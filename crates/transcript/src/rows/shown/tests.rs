@@ -1,28 +1,28 @@
 use client_core::session_log::{Position, SessionLog};
+use protocol::capability::Capabilities;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
-use protocol::event::{ContentBlock, EventBody, ExitReason, TurnOutcome};
-use serde_json::{Value, json};
-
-use protocol::capability::calls::call::{Command, MessageSubagent, Read, StartSubagent};
+use protocol::capability::calls::call::{Command, Fetch, MessageSubagent, Read};
 use protocol::capability::calls::output::{Ended, Lines};
 use protocol::capability::calls::{Call, CallOutput};
+use protocol::event::{ContentBlock, EventBody, ExitReason, TurnOutcome};
 use protocol::find::Needle;
 use protocol::fixtures::{
     approval_request, asking, command_output, decided, question, typed_call, typed_command, typed_denied, typed_result,
     typed_subagent,
 };
-use protocol::model::Seq;
-use protocol::prompt::Prompt;
+use protocol::model::{FollowNews, RunCapabilities, RunId, Seq};
+use protocol::prompt::{Prompt, PromptFrom};
+use serde_json::{Value, json};
 
 use super::{count, of_row, rows_drawing};
 use crate::find::Part;
-use crate::fixtures::{advised, event, from_the_agent, log, subagents, within};
+use crate::fixtures::{advised, event, from_the_agent, log};
 use crate::folds::Fold;
 use crate::transcript::Model;
 
 fn prompt(text: &str) -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text) }
+    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person }
 }
 
 fn agent(blocks: Vec<ContentBlock>) -> EventBody {
@@ -30,47 +30,34 @@ fn agent(blocks: Vec<ContentBlock>) -> EventBody {
 }
 
 fn says(text: &str) -> EventBody {
-    agent(vec![ContentBlock::Text { text: text.into(), images: Vec::new() }])
+    agent(vec![ContentBlock::text(text)])
 }
 
-/// The agent making `call`, as the call `id`.
 fn call(id: &str, call: Call) -> EventBody {
     agent(vec![typed_call(id, call)])
 }
 
-/// Running `command`, which the agent says is for `described`, if anything.
 fn command(command: &str, described: Option<&str>) -> Call {
     Call::Command(Command { description: described.map(Into::into), ..typed_command(command) })
 }
 
-/// A call to a tool of no kind a client knows, by the agent's name for it, and what it was given.
 fn other(tool: &str, input: Value) -> Call {
     Call::Other { tool: tool.into(), input }
 }
 
-/// `block` as what a call sent back to the agent.
 fn came_back(block: ContentBlock) -> EventBody {
     EventBody::AgentUser { subagent: None, blocks: vec![block] }
 }
 
-/// What came back for the call `id`, as words.
-fn sent_back(id: &str, text: &str) -> EventBody {
-    came_back(typed_result(id, CallOutput::Words { text: text.into() }, false))
-}
-
-/// What the command made as the call `id` printed, and that it exited with `code`, which failed unless it's 0.
 fn printed(id: &str, text: &str, code: i32) -> EventBody {
     came_back(typed_result(id, command_output(text, Some(code), Ended::Exited), code != 0))
 }
 
-/// What's found of `needle` in the row `ix`, by the part each is in.
 fn parts(log: &SessionLog, needle: &str, ix: usize) -> Vec<Part> {
     let needle = Needle::new(needle).unwrap();
     of_row(log, &Model::default(), &needle, ix).into_iter().map(|found| found.id.1).collect()
 }
 
-/// Only the kind of each call can be what draws it: a command by its command, and a tool of no kind a client knows by
-/// what it was given.
 #[test]
 fn a_call_is_drawn_as_its_kind_and_one_of_no_kind_a_client_knows_by_its_input() {
     let unknown = log([event(Seq::new(1), call("c", other("shell", json!({ "command": "cargo test parser" }))))]);
@@ -80,19 +67,8 @@ fn a_call_is_drawn_as_its_kind_and_one_of_no_kind_a_client_knows_by_its_input() 
     assert_eq!(parts(&typed, "parser", 0), [Part::Command]);
 }
 
-#[test]
-fn a_call_that_hands_work_off_gathers_its_subagent_s_work() {
-    let work = || event(Seq::new(2), within("helper", says("Looking at the parser")));
-    let unknown = log([event(Seq::new(1), call("helper", other("delegate", json!({})))), work()]);
-    let typed = log([event(Seq::new(1), call("helper", Call::Subagent(typed_subagent("Look.")))), work()]);
-
-    assert_eq!((count(&unknown, "parser", 0), count(&unknown, "parser", 1)), (0, 1), "in a row of its own");
-    assert_eq!((count(&typed, "parser", 0), count(&typed, "parser", 1)), (1, 0), "in the call's row");
-    assert_eq!(rows_drawing(&typed, &Model::default(), Position::of_row(1)), [0]);
-}
-
-/// A failed command's result holds what it printed alone, so a line in it that reads like how Claude said a command
-/// exited is something the command printed, and is found.
+/// A failed command's result holds only what it printed, so a line in it that reads like how Claude said a command
+/// exited is found.
 #[test]
 fn what_a_failed_command_printed_is_found_as_it_came() {
     let log = log([
@@ -119,6 +95,17 @@ fn what_the_person_and_the_agent_wrote_is_found_whatever_its_case() {
     assert_eq!(count(&log, "parser is", 2), 1, "however it's styled");
 }
 
+/// News of a follow is drawn as a line saying what happened, so what the hub told the agent isn't found.
+#[test]
+fn news_of_a_follow_isnt_found_by_what_the_hub_told_the_agent() {
+    let told = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Time ran out (link)."), from };
+    let news = PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } };
+    let taken = EventBody::PromptTaken { prompt: Seq::new(1) };
+    let found = |from| count(&log([event(Seq::new(1), told(from)), event(Seq::new(2), taken.clone())]), "ran out", 1);
+
+    assert_eq!((found(news), found(PromptFrom::Person)), (0, 1));
+}
+
 /// A prompt sent mid-turn is drawn where the agent took it, after the thought it was writing, and at the end of the
 /// chat until then, where nothing is found.
 #[test]
@@ -132,10 +119,10 @@ fn a_prompt_is_found_where_its_drawn() {
     let needle = |log: &SessionLog| Vec::from_fn(5, |row| count(log, "sidebar", row));
 
     assert_eq!(needle(&log), [0, 0, 0, 1, 0], "the thought, and not the prompt waiting at the end");
-    assert_eq!(rows_drawing(&log, &Model::default(), Position::of_row(2)), Vec::<usize>::new());
+    assert_eq!(rows_drawing(&log, Position::of_row(2)), Vec::<usize>::new());
     log.apply_event(event(Seq::new(5), EventBody::PromptTaken { prompt: Seq::new(3) }));
     assert_eq!(needle(&log), [0, 0, 0, 1, 1], "under the thought, in the row that took it");
-    assert_eq!(rows_drawing(&log, &Model::default(), Position::of_row(2)), [4]);
+    assert_eq!(rows_drawing(&log, Position::of_row(2)), [4]);
 }
 
 #[test]
@@ -148,16 +135,11 @@ fn a_call_s_result_is_found_in_the_call_s_row_which_draws_it() {
     assert_eq!(count(&log, "failed", 0), 1, "what it printed");
     assert_eq!(count(&log, "cargo", 0), 1, "the command");
     assert_eq!(count(&log, "the tests", 0), 1, "what the agent said it's for");
-    assert_eq!(count(&log, "failed", 1), 0, "the result draws nothing of its own");
-    assert_eq!(
-        rows_drawing(&log, &Model::default(), Position::of_row(1)),
-        [0, 1],
-        "but its call's row is counted again"
-    );
+    assert_eq!(count(&log, "failed", 1), 0, "the result draws nothing itself");
+    assert_eq!(rows_drawing(&log, Position::of_row(1)), [0, 1], "but its call's row is counted again");
 }
 
-/// A message to a subagent at work is found as its call shows it open: what it said, as what the subagent was asked,
-/// then what came back. The subagent's ID, which only names it, isn't.
+/// The subagent's ID, which only names it, isn't found.
 #[test]
 fn a_message_to_a_subagent_is_found_as_what_it_was_asked() {
     let message = MessageSubagent { subagent: "thread-1".into(), message: "Look at the parser too".into() };
@@ -171,8 +153,49 @@ fn a_message_to_a_subagent_is_found_as_what_it_was_asked() {
     assert_eq!(parts(&log, "thread-1", 0), [Part::Output], "only where it came back");
 }
 
-/// A call the person denied never ran, so what the agent was told is found once, as what the person said, and not as
-/// what it printed.
+/// A call's prose is found in the order that row shows it: what a subagent was asked, its report, and what an advisor
+/// said.
+#[test]
+fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
+    let report = CallOutput::Report { report: "The parser is sound.".into() };
+    let advice = CallOutput::Words { text: "Test the parser first.".into() };
+    let log = log([
+        event(Seq::new(1), call("helper", Call::Subagent(typed_subagent("Ask about the parser")))),
+        event(Seq::new(2), came_back(typed_result("helper", report, false))),
+        event(Seq::new(3), advised(&["own"])),
+        event(Seq::new(4), from_the_agent(came_back(typed_result("own", advice, false)))),
+    ]);
+    let unrecording =
+        Model { claims: Some(RunCapabilities::new(RunId::new(1), Capabilities::default())), ..Model::default() };
+    let needle = Needle::new("parser").unwrap();
+    let in_its_call =
+        |m: &Model| -> Vec<Part> { of_row(&log, m, &needle, 0).into_iter().map(|found| found.id.1).collect() };
+
+    assert_eq!(in_its_call(&Model::default()), [Part::Asked, Part::Report]);
+    assert_eq!(in_its_call(&unrecording), [Part::Asked, Part::Report], "for an agent that doesn't record them");
+    assert_eq!(parts(&log, "parser", 1), [], "the result draws nothing itself");
+    assert_eq!(parts(&log, "parser", 2), [Part::Advice]);
+}
+
+#[test]
+fn a_fetch_opens_to_the_page_s_address_what_was_asked_of_it_and_the_answer_in_that_order() {
+    let asking = Some("Which aspects mean stop?".to_string());
+    let fetch = Fetch { url: "https://signals.example.com/aspects".into(), asking };
+    let answer = CallOutput::Words { text: "Of the aspects, only red means stop.".into() };
+    let log = log([
+        event(Seq::new(1), call("fetch", Call::Fetch(fetch))),
+        event(Seq::new(2), came_back(typed_result("fetch", answer, false))),
+    ]);
+
+    let found = of_row(&log, &Model::default(), &Needle::new("aspects").unwrap(), 0);
+
+    let parts: Vec<Part> = found.iter().map(|found| found.id.1).collect();
+    assert_eq!(parts, [Part::Label, Part::Ask, Part::Answer]);
+    let opened = found.iter().all(|found| found.opens == [(found.id.0.clone(), Fold::Output)]);
+    assert!(opened, "each is shown once the call is opened: {found:?}");
+}
+
+/// It never ran, so what the agent was told is found once, as what the person said.
 #[test]
 fn a_denied_calls_words_are_found_as_what_the_person_said() {
     let denied = typed_denied("run", "Use the full path", Some("Use the full path"));
@@ -187,7 +210,6 @@ fn a_denied_calls_words_are_found_as_what_the_person_said() {
     assert_eq!(parts(&log, "rm -rf", 0), [Part::Command], "the command");
 }
 
-/// Failures in a row are one card, whose words are found once, in the newest, which draws them.
 #[test]
 fn a_failure_said_in_a_later_card_isn_t_found_again() {
     let first = protocol::fixtures::request_failed("You've reached your limit.", None);
@@ -216,42 +238,6 @@ fn what_the_app_writes_itself_isn_t_found() {
 }
 
 #[test]
-fn a_subagent_s_work_is_found_in_the_call_that_started_it() {
-    let log = log([
-        event(Seq::new(1), subagents(&["helper"])),
-        event(Seq::new(2), within("helper", says("Looking at the parser"))),
-    ]);
-
-    assert_eq!(count(&log, "parser", 0), 1);
-    assert_eq!(count(&log, "parser", 1), 0);
-    assert_eq!(rows_drawing(&log, &Model::default(), Position::of_row(1)), [0]);
-}
-
-/// A call's own prose is found in the row that draws it, in the order that row shows it: a call in a subagent's work
-/// in the row of the call that started the subagent, between what it was asked and its report.
-#[test]
-fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
-    let asked = StartSubagent { description: Some("Look".into()), ..typed_subagent("Ask about the parser") };
-    let report = CallOutput::Report { report: "The parser is sound.".into() };
-    let log = log([
-        event(Seq::new(1), call("helper", Call::Subagent(asked))),
-        event(Seq::new(2), within("helper", advised(&["nested"]))),
-        event(Seq::new(3), within("helper", from_the_agent(sent_back("nested", "Test the parser first.")))),
-        // In the foreground, it reports in its call's result.
-        event(Seq::new(4), came_back(typed_result("helper", report, false))),
-        event(Seq::new(5), advised(&["own"])),
-        event(Seq::new(6), from_the_agent(sent_back("own", "The parser is fine."))),
-    ]);
-    let needle = Needle::new("parser").unwrap();
-    let parts = |ix| -> Vec<Part> {
-        of_row(&log, &Model::default(), &needle, ix).into_iter().map(|found| found.id.1).collect()
-    };
-
-    assert_eq!(parts(0), [Part::Asked, Part::Advice, Part::Report], "a subagent's call is in its call's row");
-    assert_eq!(parts(4), [Part::Advice], "and this one in a row of its own");
-}
-
-#[test]
 fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
     let failed = EventBody::TurnEnded {
         outcome: TurnOutcome::Error,
@@ -263,6 +249,7 @@ fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     };
@@ -315,6 +302,33 @@ fn a_question_the_agent_asked_isn_t_found_once_it_s_answered_on_its_line() {
 }
 
 #[test]
+fn a_todo_update_and_its_result_aren_t_shown_or_found() {
+    use protocol::capability::output::{Todo, TodoList, TodoStatus};
+
+    let todos = TodoList {
+        items: vec![Todo {
+            id: None,
+            text: "Check the parser".into(),
+            status: TodoStatus::InProgress,
+            doing: None,
+            priority: None,
+            after: Vec::new(),
+        }],
+        note: None,
+    };
+    let log = log([
+        event(Seq::new(1), call("todo-1", Call::Todos(todos))),
+        event(
+            Seq::new(2),
+            came_back(typed_result("todo-1", CallOutput::Words { text: "Updated parser steps".into() }, false)),
+        ),
+    ]);
+
+    assert_eq!(count(&log, "parser", 0), 0, "the call is hidden");
+    assert_eq!(count(&log, "parser", 1), 0, "its paired result is hidden");
+}
+
+#[test]
 fn images_one_after_another_are_counted_apart_as_they_re_drawn() {
     let log = log([event(Seq::new(1), says("![Before](before.png)\n![After](after.png)"))]);
 
@@ -335,4 +349,41 @@ fn a_compaction_isn_t_found() {
     let log = log([event(Seq::new(1), compacted)]);
 
     assert_eq!(count(&log, "parser", 0), 0, "what it kept or the summary it opens to");
+}
+
+fn mcp_result(text: &str, data: Value) -> EventBody {
+    let content = vec![protocol::capability::calls::output::McpContent::Text { text: text.into() }];
+    let output = CallOutput::Mcp { content, structured: Some(data), summary: None };
+    came_back(typed_result("get", output, false))
+}
+
+#[test]
+fn find_counts_matching_mcp_fields_once_in_the_chosen_format() {
+    let call = protocol::fixtures::events::mcp("msg", "get", "timetable", "station", json!({}));
+    let result = mcp_result(r#"{"platform":4,"station":"Park"}"#, json!({"station":"Park","platform":4}));
+    let log = log([event(Seq::new(1), call), event(Seq::new(2), result)]);
+    let mut model = Model::default();
+    let find = |model: &Model, text| of_row(&log, model, &Needle::new(text).unwrap(), 0);
+
+    assert_eq!(count(&log, "Park", 0), 1);
+    let hit = find(&model, r#""platform": 4"#).pop().unwrap();
+    assert_eq!(hit.id.1, Part::Structured);
+    assert!(find(&model, r#""platform":4"#).is_empty());
+
+    model.folds.choose(hit.id.0, Fold::Structured, false);
+    let hit = find(&model, r#""platform":4"#).pop().unwrap();
+    assert_eq!(hit.id.1, Part::Original);
+    assert_eq!(hit.opens, [(hit.id.0, Fold::Output)]);
+    assert!(find(&model, r#""platform": 4"#).is_empty());
+}
+
+#[test]
+fn find_reveals_both_levels_of_an_mcp_result_drawn_on_its_own() {
+    let result = mcp_result("Showing two stations.", json!({"stations":["Park", "Siding"]}));
+    let log = log([event(Seq::new(1), result)]);
+    let hit = of_row(&log, &Model::default(), &Needle::new("Park").unwrap(), 0).pop().unwrap();
+
+    assert_eq!(hit.id.1, Part::Structured);
+    assert_eq!(hit.opens, [(hit.id.0.clone(), Fold::Output), (hit.id.0, Fold::Structured)]);
+    assert_eq!(count(&log, "Showing two", 0), 1);
 }

@@ -11,7 +11,6 @@ use serde_json::json;
 
 use super::{Shown, ToolUse};
 
-/// What's shown of what the tool was given, as text, or for a change, its file.
 fn given(asked: &ToolUse) -> Option<&str> {
     asked.given.as_ref().map(|given| match given {
         Shown::Text(text) => text.as_str(),
@@ -19,7 +18,6 @@ fn given(asked: &ToolUse) -> Option<&str> {
     })
 }
 
-/// A request to make `call`, which the agent asks for `reason`, if it said.
 fn asked(call: Call, reason: Option<&str>) -> ToolUse {
     let mut request = approval_request("a", Asks::Call { call });
     request.request.why = reason.map(str::to_string);
@@ -27,7 +25,6 @@ fn asked(call: Call, reason: Option<&str>) -> ToolUse {
     ToolUse::read(&body, Approval::of(&body).unwrap().into_owned(), true).unwrap()
 }
 
-/// Running `ls -la`, which the agent said is for `description`, if it said.
 fn command(description: Option<&str>) -> ToolUse {
     let command = Command { description: description.map(str::to_string), ..typed_command("ls -la") };
     asked(Call::Command(command), Some("It can't be checked"))
@@ -57,6 +54,8 @@ fn what_nobody_described_still_asks_something() {
     let fetch = Call::Fetch(Fetch { url: "https://example.com".into(), asking: None });
     let fetch = asked(fetch, None);
     let bare = asked(Call::Other { tool: "Ask".into(), input: json!({}) }, None);
+    let input = json!({ "title": "Signals" });
+    let mcp = asked(Call::Mcp { server: "team".into(), tool: "create_issue".into(), input }, None);
 
     assert_eq!(command(None).question.text, "Run this command?");
     assert_eq!((plain.question.text.as_str(), given(&plain)), ("Make this edit?", Some("src/lib.rs")));
@@ -65,10 +64,9 @@ fn what_nobody_described_still_asks_something() {
     assert_eq!((fetch.question.text.as_str(), given(&fetch)), ("https://example.com", None), "said once");
     assert_eq!(plain.question.options[0].description.as_deref(), Some("This once"), "nothing runs");
     assert_eq!((bare.question.text.as_str(), given(&bare), bare.reason.as_deref()), ("Use this tool?", None, None));
+    assert_eq!((mcp.question.text.as_str(), given(&mcp)), ("Use this tool?", Some("{\n  \"title\": \"Signals\"\n}")));
 }
 
-/// A patch is asked about as what it would change, as an edit is: a patch of one file by that file, and one of several
-/// as several edits.
 #[test]
 fn a_patch_is_asked_about_as_the_edits_it_would_make() {
     let file = |path: &str, change| FilePatch { path: path.into(), change };

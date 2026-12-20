@@ -1,18 +1,13 @@
-//! Signing in as a client asks, against a hub that never starts a worker and a stand-in for GitHub, on tokio's clock as
-//! it runs, since a request to the stand-in races a paused clock, as `crate::github`'s device flow tests say. So the
-//! stand-in's codes say no time between asks, and the hub asks as often as a test's hub does, so no test waits out the
-//! product's pace. How often GitHub is asked, and what its answers come to, is tested in `crate::github`, on the
-//! paused clock where it matters, and what approving keeps, and what it renews, in `crate::github_logins`.
+//! These tests run on tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
 use std::time::Duration;
 
+use github::{Answer, Script, StandIn};
 use protocol::client::HubNotice;
 use protocol::model::{GithubLoginKind, GithubSignInId, GithubSignInStatus, RecordKey};
 use protocol::worker::{GitIdentity, GithubCredential};
-use tokio::sync::broadcast;
 
 use super::*;
-use crate::github::{Answer, Script, StandIn};
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
 
@@ -41,19 +36,18 @@ async fn github(device: &'static str, polls: Vec<Answer>) -> StandIn {
     .await
 }
 
-/// How long what's waited for has to come, so a test fails rather than hangs.
 const SOON: Duration = Duration::from_secs(10);
 
-/// What `waited` comes to, failing rather than hanging when it never comes.
 async fn soon<T>(what: &str, waited: impl Future<Output = T>) -> T {
     tokio::time::timeout(SOON, waited).await.unwrap_or_else(|_| panic!("{what} never came"))
 }
 
-/// The next notice of a sign-in, or its removal, passing over the rest.
-async fn next_sign_in(feed: &mut broadcast::Receiver<HubNotice>) -> HubNotice {
+async fn next_sign_in(feed: &mut crate::hub::Notices) -> HubNotice {
     soon("a notice of a sign-in", async {
         loop {
-            if let notice @ (HubNotice::GithubSignIn(_) | HubNotice::Removed { .. }) = feed.recv().await.unwrap() {
+            if let notice @ (HubNotice::GithubSignIn(_) | HubNotice::Removed { .. }) =
+                std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap())
+            {
                 return notice;
             }
         }
@@ -61,8 +55,7 @@ async fn next_sign_in(feed: &mut broadcast::Receiver<HubNotice>) -> HubNotice {
     .await
 }
 
-/// The next notice of a sign-in that has ended, passing over the rest.
-async fn next_ended(feed: &mut broadcast::Receiver<HubNotice>) -> protocol::model::GithubSignIn {
+async fn next_ended(feed: &mut crate::hub::Notices) -> protocol::model::GithubSignIn {
     loop {
         if let HubNotice::GithubSignIn(sign_in) = next_sign_in(feed).await
             && !sign_in.status.is_waiting()
@@ -72,7 +65,6 @@ async fn next_ended(feed: &mut broadcast::Receiver<HubNotice>) -> protocol::mode
     }
 }
 
-/// Once no sign-in's job is running.
 async fn until_no_job_runs(hub: &Hub) {
     ::waiting::task::until(SOON, "the end of every sign-in's job never came", || hub.sign_ins.busy().is_empty()).await;
 }
@@ -87,9 +79,12 @@ async fn a_sign_in_waits_with_its_code_and_once_approved_every_client_hears_of_i
     let started = hub.github_sign_in_start(start("s")).await.unwrap();
     let mut heard = Vec::new();
     while !matches!(heard.last(), Some(HubNotice::GithubSignIn(sign_in)) if !sign_in.status.is_waiting()) {
-        heard.push(soon("a notice", feed.recv()).await.unwrap());
+        heard.push(std::sync::Arc::unwrap_or_clone(soon("a notice", feed.recv()).await.unwrap()));
     }
     let again = hub.github_sign_in_start(start("s")).await.unwrap();
+    // But for the observation of what GitHub calls the account's user, and the copy of its record told only for that.
+    heard.retain(|notice| !matches!(notice, HubNotice::Observation(_)));
+    heard.dedup();
 
     let GithubSignInStatus::Waiting { code, address, .. } = &started.status else { panic!("{started:?}") };
     assert_eq!((code.as_str(), address.as_str()), ("WDJB-MJHT", "https://github.com/login/device"));
@@ -133,7 +128,7 @@ async fn cancelling_a_sign_in_ends_its_job_tells_every_client_and_cancelling_aga
     assert_eq!(cancelled.status, GithubSignInStatus::Cancelled);
     assert_eq!(told, HubNotice::GithubSignIn(cancelled.clone()));
     assert_eq!(again, cancelled);
-    assert!(feed.try_recv().is_err(), "cancelling again told no one");
+    assert!(feed.try_recv().map(std::sync::Arc::unwrap_or_clone).is_err(), "cancelling again told no one");
     assert_eq!(nobodys.unwrap_err().code, ErrorCode::NotFound);
 }
 
@@ -213,8 +208,6 @@ async fn a_github_that_never_answers_one_sign_in_holds_up_only_that_one() {
     hub.stop_jobs();
 }
 
-/// The hub stopping ends every sign-in's job where it is, and starts none after. The next hub ends what they left,
-/// as `crate::run` tests.
 #[tokio::test]
 async fn the_hub_stopping_ends_every_sign_ins_job_and_starts_none_after() {
     let github = StandIn::with(Script { codes: vec![code("a-device-code")], ..Script::default() }).await;

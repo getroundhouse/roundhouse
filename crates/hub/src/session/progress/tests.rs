@@ -1,6 +1,3 @@
-//! What one step does to everything an event changes together, which the rules in `status` and the queue's hold each
-//! decide a part of.
-
 use std::collections::HashMap;
 
 use protocol::capability::turns::OwnTurn;
@@ -9,20 +6,14 @@ use protocol::event::{
     TaskOutcome, TurnOutcome,
 };
 use protocol::model::ApprovalId;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::json;
 
 use super::*;
 use crate::store::TurnEdge;
 
 fn progress(status: SessionStatus, tasks: usize) -> Progress {
-    let task = |i: usize| AgentTask {
-        id: format!("t{i}").into(),
-        description: None,
-        kind: TaskKind::Command,
-        call: None,
-        subagent: None,
-    };
+    let task = |i: usize| AgentTask::new(format!("t{i}"), TaskKind::Command);
     Progress {
         status,
         approvals: HashMap::new(),
@@ -30,8 +21,10 @@ fn progress(status: SessionStatus, tasks: usize) -> Progress {
         turn_started_at_ms: Some(1_000),
         queue: QueueWatch::default(),
         outlives_this_hub: false,
+        archive_stop: None,
         opened_by: None,
         failing: None,
+        stopped_by: None,
     }
 }
 
@@ -54,6 +47,7 @@ fn ended(started_at_ms: Option<i64>) -> EventBody {
         started_at_ms,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }
@@ -66,7 +60,7 @@ fn exited() -> EventBody {
 #[test]
 fn a_turn_starts_when_its_event_is_recorded_and_its_end_says_so_whatever_the_agent_said() {
     let mut progress = progress(SessionStatus::Idle, 0);
-    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x") };
+    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person };
 
     let Step { change, next, .. } = progress.step(Origin::Hub, prompt, true);
     progress.take(next, Seq::new(1), 42, Some(vec![Seq::new(1)]));
@@ -98,11 +92,38 @@ fn the_agent_going_away_mid_turn_ends_its_work_and_holds_the_queue_in_one_change
     assert_eq!(change.queue_held, Some(true));
 }
 
-/// As the hub stops, a chat whose only work is a wait the next hub keeps is left as that hub finds it, and one at work
-/// on anything else is cut off.
+#[test]
+fn only_the_requested_exit_of_the_run_stopped_for_archive_leaves_the_chat_idle() {
+    use SessionStatus::{Background, Idle, Interrupted, Running, WaitingApproval};
+
+    let after = |status, tasks, run, reason| {
+        let mut progress = progress(status, tasks);
+        progress.archive_stop = Some(RunId::new(1));
+        let exit = EventBody::AgentExited { reason, code: None, signal: Some(15), stderr_tail: Vec::new() };
+        let Step { change, .. } = progress.step(current(run), exit, true);
+        let status = change.status.unwrap();
+        (status.status, status.turn, change.queue_held)
+    };
+
+    let idle = (Idle, TurnEdge::Neither, None);
+    let interrupted = (Interrupted, TurnEdge::Neither, Some(true));
+    assert_eq!(after(Background, 1, 1, ExitReason::Requested), idle);
+    assert_eq!(after(Background, 0, 1, ExitReason::Requested), idle, "the agent listed nothing on its way out");
+    assert_eq!(after(Background, 1, 1, ExitReason::Unexpected), interrupted);
+    assert_eq!(after(Background, 1, 2, ExitReason::Requested), interrupted, "another run");
+    let cancelled = (Idle, TurnEdge::Ends(Some(TurnOutcome::Cancelled)), Some(true));
+    for status in [Running, WaitingApproval] {
+        assert_eq!(after(status, 1, 1, ExitReason::Requested), cancelled);
+        assert_eq!(after(status, 0, 1, ExitReason::Unexpected), interrupted);
+        assert_eq!(after(status, 0, 1, ExitReason::WorkerLost), interrupted);
+        assert_eq!(after(status, 0, 2, ExitReason::Requested), interrupted);
+    }
+}
+
+/// One at work on anything besides a wait is still cut off.
 #[test]
 fn an_agent_that_goes_with_the_hub_cuts_off_nothing_but_its_work_besides_a_wait() {
-    let wait = AgentTask { id: "w".into(), description: None, kind: TaskKind::Wait, call: None, subagent: None };
+    let wait = AgentTask::new("w", TaskKind::Wait);
     let gone = |outlives: bool, tasks: Vec<AgentTask>| {
         let mut progress = progress(SessionStatus::Background, 0);
         progress.background_tasks = tasks;
@@ -159,11 +180,11 @@ fn an_event_that_changes_nothing_has_nothing_to_commit() {
     assert!(change.is_none());
 }
 
-/// The hub dropped the prompt that started the turn before the agent said anything of it, as when its files can't be
-/// put in the worktree or its run refuses it, so the agent, running and idle, never says the turn ended.
+/// The hub drops a prompt when its files can't be put in the worktree or its run refuses it, so the agent, running and
+/// idle, never says the turn ended.
 #[test]
 fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_started() {
-    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x") };
+    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person };
     let dropped = || EventBody::PromptDropped { prompt: Seq::new(1) };
     // The status, the last event's edge, and whether the queue's held, once `opening` is recorded from `from`, and
     // then each of `then`, with an agent running if `agent`.
@@ -189,10 +210,15 @@ fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_star
     let said = |by, body| vec![(by, body), (Origin::Hub, dropped())];
 
     assert_eq!(after(idle, &prompt, alone(), true), never_started);
-    assert_eq!(after(idle, &EventBody::CompactionAsked { keeping: None }, alone(), true), never_started);
+    assert_eq!(
+        after(idle, &EventBody::CompactionAsked { client_msg_id: None, keeping: None }, alone(), true),
+        never_started
+    );
     let started =
         EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None };
     assert_eq!(after(idle, &prompt, said(current(1), started), true), never_started, "its start isn't of the turn");
+    let opened = protocol::fixtures::conversation_opened("thread".into());
+    assert_eq!(after(idle, &prompt, said(current(1), opened), true), never_started, "opening hasn't taken the prompt");
     let stale = EventBody::AgentState { state: AgentRunState::Idle };
     assert_eq!(after(idle, &prompt, said(current(1), stale), true), never_started, "an idle from before it isn't");
     let warned = EventBody::Notice { level: NoticeLevel::Warning, message: "x".into(), subagent: None };
@@ -230,14 +256,13 @@ fn ended_on_a_failure() -> EventBody {
 }
 
 fn says(text: &str, subagent: Option<&str>) -> EventBody {
-    let blocks = vec![ContentBlock::Text { text: text.into(), images: Vec::new() }];
+    let blocks = vec![ContentBlock::text(text)];
     let subagent = subagent.map(Into::into);
     EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None }
 }
 
-/// What Claude's CLI sends between two failed requests of the agent's own as one of its tasks ends and it picks up
-/// by itself, as the hub's own logs have it: a subagent's last words, its task's change and its end, the shorter list, the turn's start and
-/// the agent's own lines with no form, its state, why it picked up, and its limits.
+/// What Claude's CLI sends between two failed requests as one of its tasks ends and it picks up by itself, as the hub's
+/// own logs have it.
 fn picks_up_by_itself() -> Vec<EventBody> {
     let other = |kind: &str| EventBody::AgentOther { kind: kind.into(), subagent: None };
     vec![
@@ -253,7 +278,7 @@ fn picks_up_by_itself() -> Vec<EventBody> {
         EventBody::AgentTasks { tasks: Vec::new(), stopped: Vec::new() },
         EventBody::AgentState { state: AgentRunState::Running },
         serde_json::from_value(json!({"type": "agent_init", "agent_session_id": null, "model": null, "cwd": null,
-            "permission_mode": null, "agent_version": null}))
+            "mode": null, "agent_version": null}))
         .unwrap(),
         other("system/status"),
         EventBody::OwnTurn(OwnTurn::TaskEnded { ended: Vec::new() }),
@@ -261,14 +286,11 @@ fn picks_up_by_itself() -> Vec<EventBody> {
     ]
 }
 
-/// Records each of `bodies`, from the hub if it's a prompt and otherwise from the current agent, from seq 1, and
-/// returns what each failed request, a subagent's too, says it repeats, by its seq.
 fn agains(bodies: Vec<EventBody>) -> Vec<(u64, Option<Again>)> {
     let origin = |body: &EventBody| if matches!(body, EventBody::UserPrompt { .. }) { Origin::Hub } else { current(1) };
     agains_from(bodies.into_iter().map(|body| (origin(&body), body)).collect())
 }
 
-/// The same, each from its own origin.
 fn agains_from(bodies: Vec<(Origin, EventBody)>) -> Vec<(u64, Option<Again>)> {
     let mut progress = progress(SessionStatus::Running, 0);
     let mut said = Vec::new();
@@ -286,9 +308,7 @@ fn repeats(previous: u64, times: u32) -> Again {
     Again { previous: Seq::new(previous), times }
 }
 
-/// Each turn the agent started by itself as one of its tasks ended failed the same way again, with what the CLI sends
-/// between, and one in between came to nothing, so each failure says it repeats the one before, and how many times it
-/// has failed in a row.
+/// The repeat says how many times the failure has come in a row.
 #[test]
 fn the_same_failure_after_turns_that_came_to_nothing_else_repeats_the_one_before() {
     let mut bodies = vec![failed("limit", None), ended_on_a_failure()];
@@ -306,11 +326,10 @@ fn the_same_failure_after_turns_that_came_to_nothing_else_repeats_the_one_before
     assert_eq!(agains(bodies), [(1, None), (second, Some(repeats(1, 2))), (third, Some(repeats(second, 3)))]);
 }
 
-/// A prompt, Retry's included, anything the agent says, a turn someone stopped, and the agent going, each end the row,
-/// so the failure after starts another.
 #[test]
 fn anything_the_person_or_the_agent_does_between_two_failures_ends_the_row() {
-    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Continue") };
+    let prompt =
+        EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Continue"), from: PromptFrom::Person };
     let cancelled = protocol::fixtures::turn_ended(TurnOutcome::Cancelled);
     for between in [prompt, says("Picking up where I left off.", None), cancelled, exited()] {
         let kind = between.kind();
@@ -319,9 +338,8 @@ fn anything_the_person_or_the_agent_does_between_two_failures_ends_the_row() {
     }
 }
 
-/// Only the same failure carries on the row: one that differs only in when its limit resets, or only in its kind,
-/// starts another. A subagent's is in its own tab, so it's no part of the agent's row, doesn't end it, and repeats
-/// nothing, whatever it came with.
+/// One that differs only in when its limit resets, or only in its kind, starts another. A subagent's failure is in its
+/// own tab, so it's no part of the agent's row.
 #[test]
 fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
     let mut resets_later = failed("limit", None);
@@ -341,9 +359,7 @@ fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
     assert_eq!(agains(bodies), [(1, None), (2, None), (3, None), (4, Some(repeats(2, 2))), (5, None)]);
 }
 
-/// The failures in a row are the log's, which a session started again reads whoever said each event, so what an agent
-/// that was replaced says ends the row as the current agent's words would, and its failure counts as one of the row,
-/// with what the hub says of it rather than what it came with, though it changes nothing else.
+/// A row of failures comes from the log, which a session started again reads whoever said each event.
 #[test]
 fn what_a_replaced_agent_says_ends_the_row_too() {
     let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None };
@@ -361,4 +377,15 @@ fn what_a_replaced_agent_says_ends_the_row_too() {
 
     let expected = [(1, None), (3, None), (4, Some(repeats(3, 2))), (5, Some(repeats(4, 3)))];
     assert_eq!(agains_from(bodies), expected);
+}
+
+#[test]
+fn the_turn_keeps_the_main_request_error_even_when_a_subagent_failed_later() {
+    let mut p = progress(SessionStatus::Running, 0);
+    let main = p.step(current(1), failed("limit", None), true);
+    p.take(main.next, Seq::new(1), 1, None);
+    let step = p.step(current(1), failed("another", Some("a")), true);
+    p.take(step.next, Seq::new(2), 2, None);
+    let failed = p.step(current(1), ended_on_a_failure(), true);
+    assert_eq!(failed.change.request_error.as_deref(), Some("limit"));
 }

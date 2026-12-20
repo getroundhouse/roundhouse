@@ -1,59 +1,32 @@
-//! Every request of the hub itself, for its records or its agents' logins, or about a workspace, as a client writes it
-//! and a hub reads it.
-
-use protocol::client::{
-    ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, records, workspaces,
-};
+use protocol::client::{ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, workspaces};
 use protocol::frame;
-use protocol::model::{AgentKind, CommentDraft, DiffSide, GithubToken, HubSettingsChange, LoginToken};
+use protocol::model::{AgentKind, CommentDraft, DiffSide, FilePath, GithubToken, LoginToken, Reserve};
 
 use super::asked;
 
 #[test]
 fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
-    let ranges =
-        ClientRequest::Hello(Hello { protocol_version: 4, client: "c".into(), oldest_protocol_version: Some(3) });
+    let ranges = ClientRequest::Hello(Hello {
+        client_7_companion: false,
+        durable_retries_v1: false,
+        streams: false,
+        protocol_version: 4,
+        client: "c".into(),
+        oldest_protocol_version: Some(3),
+        device: None,
+    });
     asked(ranges, r#"{"method":"hello","protocol_version":4,"client":"c","oldest_protocol_version":3}"#);
     asked(ClientRequest::HubStatus, r#"{"method":"hub_status"}"#);
     asked(ClientRequest::HubShutdown, r#"{"method":"hub_shutdown"}"#);
     asked(ClientRequest::HubShutdownIfIdle, r#"{"method":"hub_shutdown_if_idle"}"#);
     asked(ClientRequest::HubRestart, r#"{"method":"hub_restart"}"#);
-    let settings = HubSettingsChange { keep_awake: Some(false), allow_asked_in_full_access: None };
+    let update = admin::HubUpdateTo { version: "0.1.9".into() };
+    asked(ClientRequest::HubUpdateTo(update), r#"{"method":"hub_update_to","version":"0.1.9"}"#);
     asked(
-        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
-        r#"{"method":"hub_configure","keep_awake":false}"#,
+        ClientRequest::ClientInUse(admin::ClientInUse { in_use: false }),
+        r#"{"method":"client_in_use","in_use":false}"#,
     );
-    let settings = HubSettingsChange { keep_awake: None, allow_asked_in_full_access: Some(true) };
-    asked(
-        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
-        r#"{"method":"hub_configure","allow_asked_in_full_access":true}"#,
-    );
-    let settings = HubSettingsChange::default();
-    asked(ClientRequest::HubConfigure(admin::HubConfigure { settings }), r#"{"method":"hub_configure"}"#);
     asked(ClientRequest::AgentList, r#"{"method":"agent_list"}"#);
-    asked(
-        ClientRequest::ModelsFor(admin::ModelsFor {
-            agent: AgentKind::Codex,
-            target: admin::ModelTarget::Project("r".into()),
-            again: false,
-        }),
-        r#"{"method":"models_for","agent":"codex","target":{"project":"r"}}"#,
-    );
-    asked(
-        ClientRequest::ModelsFor(admin::ModelsFor {
-            agent: AgentKind::Codex,
-            target: admin::ModelTarget::Session("s".into()),
-            again: true,
-        }),
-        r#"{"method":"models_for","agent":"codex","target":{"session":"s"},"again":true}"#,
-    );
-    asked(ClientRequest::RepoAdd(records::RepoAdd { path: "/r".into() }), r#"{"method":"repo_add","path":"/r"}"#);
-    asked(ClientRequest::RepoList, r#"{"method":"repo_list"}"#);
-    asked(ClientRequest::RecordsList, r#"{"method":"records_list"}"#);
-    asked(
-        ClientRequest::SessionSubagents(records::SessionSubagents { id: "s".into() }),
-        r#"{"method":"session_subagents","id":"s"}"#,
-    );
 }
 
 #[test]
@@ -79,8 +52,23 @@ fn every_request_about_an_agents_login_keeps_its_form() {
         r#"{"method":"account_set_default","agent":"claude","account":"claude-1"}"#,
     );
     asked(
+        ClientRequest::AccountSetAutomatic(accounts::AccountSetAutomatic { agent: AgentKind::Claude }),
+        r#"{"method":"account_set_automatic","agent":"claude"}"#,
+    );
+    asked(
         ClientRequest::AccountDisconnect(accounts::AccountDisconnect { id: "claude-1".into() }),
         r#"{"method":"account_disconnect","id":"claude-1"}"#,
+    );
+    asked(
+        ClientRequest::AccountSetReserve(accounts::AccountSetReserve {
+            account: "claude-1".into(),
+            reserve: Reserve::new(25),
+        }),
+        r#"{"method":"account_set_reserve","account":"claude-1","reserve":25}"#,
+    );
+    asked(
+        ClientRequest::AccountSetReserve(accounts::AccountSetReserve { account: "claude-1".into(), reserve: None }),
+        r#"{"method":"account_set_reserve","account":"claude-1"}"#,
     );
 }
 
@@ -98,8 +86,36 @@ fn every_request_about_a_github_account_keeps_its_form() {
         ClientRequest::GithubAccountDisconnect(github_accounts::GithubAccountDisconnect { id: "g".into() }),
         r#"{"method":"github_account_disconnect","id":"g"}"#,
     );
+    asked(
+        ClientRequest::GithubLoginPreview(github_accounts::GithubLoginPreview::Project {
+            project: "p".into(),
+            account: None,
+        }),
+        r#"{"method":"github_login_preview","change":"project","project":"p","account":null}"#,
+    );
+    asked(
+        ClientRequest::ProjectGithubSet(github_accounts::ProjectGithubSet {
+            project: "p".into(),
+            expected: protocol::model::Rev::new(8),
+            account: Some("g".into()),
+            apply_to: vec![],
+        }),
+        r#"{"method":"project_github_set","project":"p","expected":8,"account":"g"}"#,
+    );
+    asked(
+        ClientRequest::GithubLoginPreview(github_accounts::GithubLoginPreview::Account { account: "g".into() }),
+        r#"{"method":"github_login_preview","change":"account","account":"g"}"#,
+    );
+    asked(
+        ClientRequest::GithubAccountSetDefault(github_accounts::GithubAccountSetDefault {
+            account: Some("g".into()),
+            apply_to: vec!["w".into()],
+        }),
+        r#"{"method":"github_account_set_default","account":"g","apply_to":["w"]}"#,
+    );
     let default = |account: Option<&str>| {
         ClientRequest::GithubAccountSetDefault(github_accounts::GithubAccountSetDefault {
+            apply_to: Vec::new(),
             account: account.map(Into::into),
         })
     };
@@ -113,24 +129,13 @@ fn every_request_about_a_github_account_keeps_its_form() {
         ClientRequest::GithubSignInCancel(github_accounts::GithubSignInCancel { id: "s".into() }),
         r#"{"method":"github_sign_in_cancel","id":"s"}"#,
     );
+    asked(ClientRequest::HubGhLogin, r#"{"method":"hub_gh_login"}"#);
+    asked(ClientRequest::HubMachineLogins, r#"{"method":"hub_machine_logins"}"#);
+    asked(ClientRequest::GithubAccountConnectGh, r#"{"method":"github_account_connect_gh"}"#);
 }
 
 #[test]
 fn every_request_about_a_workspace_keeps_its_form() {
-    let create = ClientRequest::WorkspaceCreate(workspaces::WorkspaceCreate {
-        repo_id: "r".into(),
-        name: Some("aspen".into()),
-        base_ref: None,
-        client_request_id: Some("q".into()),
-    });
-    asked(
-        create,
-        r#"{"method":"workspace_create","repo_id":"r","name":"aspen","base_ref":null,"client_request_id":"q"}"#,
-    );
-    asked(
-        ClientRequest::WorkspaceList(workspaces::WorkspaceList { include_archived: true }),
-        r#"{"method":"workspace_list","include_archived":true}"#,
-    );
     asked(
         ClientRequest::WorkspaceArchive(workspaces::WorkspaceArchive { id: "w".into(), force: false }),
         r#"{"method":"workspace_archive","id":"w","force":false}"#,
@@ -148,24 +153,12 @@ fn every_request_about_a_workspace_keeps_its_form() {
         r#"{"method":"workspace_regenerate_title","id":"w"}"#,
     );
     asked(
-        ClientRequest::WorkspaceStatus(workspaces::WorkspaceStatus { id: "w".into() }),
-        r#"{"method":"workspace_status","id":"w"}"#,
-    );
-    asked(
-        ClientRequest::WorkspaceDiff(workspaces::WorkspaceDiff { id: "w".into() }),
-        r#"{"method":"workspace_diff","id":"w"}"#,
-    );
-    asked(
         ClientRequest::WorkspaceSetupLog(workspaces::WorkspaceSetupLog { id: "w".into() }),
         r#"{"method":"workspace_setup_log","id":"w"}"#,
     );
     asked(
         ClientRequest::WorkspaceRerunSetup(workspaces::WorkspaceRerunSetup { id: "w".into() }),
         r#"{"method":"workspace_rerun_setup","id":"w"}"#,
-    );
-    asked(
-        ClientRequest::WorkspacePullRequest(workspaces::WorkspacePullRequest { id: "w".into() }),
-        r#"{"method":"workspace_pull_request","id":"w"}"#,
     );
     let comment =
         CommentDraft { path: "a.rs".into(), side: DiffSide::New, line: 3, editing: None, text: "why?".into() };
@@ -188,10 +181,6 @@ fn every_request_about_a_comment_keeps_its_form() {
     asked(
         add,
         r#"{"method":"comment_add","workspace_id":"w","path":"a.rs","side":"old","line":3,"text":"why?","client_request_id":null}"#,
-    );
-    asked(
-        ClientRequest::CommentList(comments::CommentList { workspace_id: "w".into() }),
-        r#"{"method":"comment_list","workspace_id":"w"}"#,
     );
     asked(
         ClientRequest::CommentEdit(comments::CommentEdit { id: "c".into(), text: "why not?".into() }),
@@ -217,6 +206,11 @@ fn every_request_about_what_a_workspace_holds_keeps_its_form() {
         ClientRequest::WorkspaceFileRead(files::WorkspaceFileRead { id: "w".into(), path: "a.rs".into() }),
         r#"{"method":"workspace_file_read","id":"w","path":"a.rs"}"#,
     );
+    let path = FilePath::Outside { absolute: "/notes.md".into() };
+    asked(
+        ClientRequest::WorkspaceFileRead(files::WorkspaceFileRead { id: "w".into(), path }),
+        r#"{"method":"workspace_file_read","id":"w","path":{"absolute":"/notes.md"}}"#,
+    );
     let at = files::WorkspaceFileReadAt { id: "w".into(), commit: "c1".into(), path: "a.rs".into() };
     asked(
         ClientRequest::WorkspaceFileReadAt(at),
@@ -238,9 +232,13 @@ fn every_request_about_what_a_workspace_holds_keeps_its_form() {
         ClientRequest::WorkspaceFilePages(pages),
         r#"{"method":"workspace_file_pages","id":"w","commit":"c1","path":"a.rs","page_lines":256,"pages":[0,3]}"#,
     );
+    let range = files::WorkspaceFileReadRange { id: "w".into(), path: "a.webm".into(), start: 4096, length: 1024 };
+    asked(
+        ClientRequest::WorkspaceFileReadRange(range),
+        r#"{"method":"workspace_file_read_range","id":"w","path":"a.webm","start":4096,"length":1024}"#,
+    );
 }
 
-/// A unit request reads with fields a newer client added to it, as any request does.
 #[test]
 fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
     let read = |form: &str| frame::decode::<ClientRequest>(form.as_bytes()).unwrap();
@@ -250,8 +248,6 @@ fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
     assert_eq!(read(r#"{"method":"hub_shutdown_if_idle","newer":1}"#), ClientRequest::HubShutdownIfIdle);
     assert_eq!(read(r#"{"method":"hub_restart","newer":1}"#), ClientRequest::HubRestart);
     assert_eq!(read(r#"{"method":"agent_list","newer":1}"#), ClientRequest::AgentList);
-    assert_eq!(read(r#"{"method":"repo_list","newer":1}"#), ClientRequest::RepoList);
-    assert_eq!(read(r#"{"method":"records_list","newer":1}"#), ClientRequest::RecordsList);
     assert_eq!(read(r#"{"method":"pairing_start","newer":1}"#), ClientRequest::PairingStart);
     assert_eq!(read(r#"{"method":"device_list","newer":1}"#), ClientRequest::DeviceList);
 }

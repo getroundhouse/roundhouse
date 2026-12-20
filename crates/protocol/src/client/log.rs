@@ -1,16 +1,10 @@
-//! The requests that read what a session's log holds, without following it: its events by `seq`, or the agent's own or
-//! one subagent's by place, its prompts and its compactions a line each, and which events hold some text. Each only
-//! reads.
-
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::event::SessionEvent;
-use crate::find::Found;
-use crate::model::{CompactionLine, Place, PromptLine, Seq, SessionId, SubagentId};
+use crate::find::transcript::TranscriptMode;
+use crate::model::{ArchiveFilter, CompactionLine, Place, ProjectId, PromptLine, Seq, SessionId, SubagentId};
 
-/// Reads events from `from_seq` on. Returns at least one event if any exist, and stops at `limit` events or about
-/// `max_bytes`, as [`ReadLimit::asked`] says, so a huge event can't produce an unbounded reply.
+/// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionRead {
     pub id: SessionId,
@@ -21,31 +15,14 @@ pub struct SessionRead {
     pub include_raw: bool,
 }
 
-impl Request for SessionRead {
-    type Reply = Events;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionRead(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Events {
     pub events: Vec<SessionEvent>,
-    /// The session's newest event, so a reader knows how far the log goes.
     pub last_seq: Seq,
 }
 
-impl Reply for Events {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Events(events) = response else { return Err(response) };
-        Ok(events)
-    }
-}
-
-/// How much one read of a session's events sends, by `seq` or by place: at most `events` of them, and none after the
-/// one that brings what they take to `bytes`, as their bodies, and the raw lines it sends, are written in the log. So it
-/// sends at least one, however large.
+/// How much a read of a log sends: at most `events`, and none after the one that brings their size in the log to
+/// `bytes`, so it sends at least one, however large.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadLimit {
     pub events: u32,
@@ -53,19 +30,16 @@ pub struct ReadLimit {
 }
 
 impl ReadLimit {
+    /// The limit on bytes for a read that names none.
+    pub const BYTES: u64 = 4 * 1024 * 1024;
     /// The most events a read sends, whatever it asks for.
     pub const MOST_EVENTS: u32 = 2000;
-    /// The bytes a read that names none stops at.
-    pub const BYTES: u64 = 4 * 1024 * 1024;
 
-    /// What a read that asks for `limit` events and `max_bytes` is sent: at least one event, and at most
-    /// [`ReadLimit::MOST_EVENTS`], up to [`ReadLimit::BYTES`] if it names none.
     pub fn asked(limit: u32, max_bytes: Option<u64>) -> Self {
         ReadLimit { events: limit.clamp(1, Self::MOST_EVENTS), bytes: max_bytes.unwrap_or(Self::BYTES) }
     }
 
-    /// The events of `sized`, each with the bytes it takes, oldest first, that the read sends. It reads none after the
-    /// last it sends, and one it can't read fails it.
+    /// It reads none of `sized` after the last it sends, and one it can't read fails it.
     pub fn cut<T, E>(self, sized: impl IntoIterator<Item = Result<(T, u64), E>>) -> Result<Vec<T>, E> {
         let (mut sent, mut bytes) = (Vec::new(), 0);
         for event in sized.into_iter().take(usize::try_from(self.events).unwrap_or(usize::MAX)) {
@@ -80,9 +54,7 @@ impl ReadLimit {
     }
 }
 
-/// Reads the agent's own events, or those of the subagent `subagent`, from `from_place` on, as [`SessionRead`] reads
-/// every event, up to the same [`ReadLimit`]. A hub older than this refuses it as unsupported, and a client reads by
-/// `seq`.
+/// The agent's own events, or those of `subagent`, up to the same [`ReadLimit`] as [`SessionRead`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReadPlaces {
     pub id: SessionId,
@@ -94,42 +66,18 @@ pub struct SessionReadPlaces {
     pub include_raw: bool,
 }
 
-impl Request for SessionReadPlaces {
-    type Reply = PlacedEvents;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionReadPlaces(self)
-    }
-}
-
-/// The agent's own events, or one subagent's.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PlacedEvents {
     pub events: Vec<SessionEvent>,
-    /// The place of the newest of them, so a reader knows how far they go. 0 when there are none.
+    /// 0 when there are none.
     pub last_place: Place,
 }
 
-impl Reply for PlacedEvents {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::PlacedEvents(events) = response else { return Err(response) };
-        Ok(events)
-    }
-}
-
-/// Every prompt recorded in the session, oldest first, each as one line, for finding one in a long chat without
-/// reading the whole log. A hub older than this refuses it as unsupported.
+/// Oldest first, each as one line.
+/// Goes at client protocol 8. Clients on 6 list prompts and compactions separately.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionPromptList {
     pub id: SessionId,
-}
-
-impl Request for SessionPromptList {
-    type Reply = Prompts;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionPromptList(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -137,26 +85,11 @@ pub struct Prompts {
     pub prompts: Vec<PromptLine>,
 }
 
-impl Reply for Prompts {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Prompts(prompts) = response else { return Err(response) };
-        Ok(prompts)
-    }
-}
-
-/// Every compaction of the agent's own conversation that compacted, oldest first, each as one line, for marking them
-/// in a long chat without reading the whole log. A hub older than this refuses it as unsupported.
+/// One line per compaction of the main conversation, oldest first.
+/// Goes at client protocol 8. Clients on 6 list compactions separately.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionCompactionList {
     pub id: SessionId,
-}
-
-impl Request for SessionCompactionList {
-    type Reply = Compactions;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCompactionList(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -164,17 +97,8 @@ pub struct Compactions {
     pub compactions: Vec<CompactionLine>,
 }
 
-impl Reply for Compactions {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Compactions(compactions) = response else { return Err(response) };
-        Ok(compactions)
-    }
-}
-
-/// Which of the agent's own events, or those of the subagent `subagent`, hold `query`, by place, as
-/// [`crate::find::Needle::is_in_event`] says, for finding text in a long chat without reading the whole log. An empty
-/// query, or one longer than [`crate::find::Needle::MOST_CHARS`], is refused as invalid, and a hub older than this
-/// refuses it as unsupported.
+/// Finds `query` in the log of a chat or one of its subagents, as [`crate::find::Needle::is_in_event`] matches it. An
+/// empty query, or one longer than [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionFind {
     pub id: SessionId,
@@ -182,19 +106,79 @@ pub struct SessionFind {
     pub query: String,
 }
 
-impl Request for SessionFind {
-    type Reply = Found;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionFind(self)
-    }
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TranscriptScope {
+    #[n(1)]
+    pub project_id: Option<ProjectId>,
+    #[n(2)]
+    pub archive: ArchiveFilter,
 }
 
-impl Reply for Found {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Found(found) = response else { return Err(response) };
-        Ok(found)
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptSearch {
+    pub query: String,
+    /// Goes at client protocol 8. Make this required once every client sends its filters.
+    pub scope: Option<TranscriptScope>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptGroups {
+    #[serde(default)]
+    pub mode: TranscriptMode,
+    /// Active workspaces first, then archived. Within each set the newest match breaks ties in relevance.
+    pub groups: Vec<TranscriptGroup>,
+}
+
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptGroup {
+    #[n(1)]
+    pub workspace: crate::model::WorkspaceId,
+    #[n(2)]
+    pub count: u64,
+    #[n(3)]
+    pub newest_ms: i64,
+}
+
+/// Count messages in order of relevance within this workspace, newest first on ties, starting at zero.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptPreview {
+    pub query: String,
+    #[serde(default)]
+    pub mode: TranscriptMode,
+    pub workspace: crate::model::WorkspaceId,
+    pub newest_ms: i64,
+    pub offset: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    /// A prompt can have been dropped since the search.
+    pub exchange: Option<Exchange>,
+}
+
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Exchange {
+    #[n(1)]
+    pub chat: SessionId,
+    /// The prompt or assistant event to show. A prompt keeps its identity when the agent takes it.
+    #[n(2)]
+    pub seq: Seq,
+    /// Where to load that event. A queued prompt can be drawn on a different page.
+    #[n(3)]
+    pub place: Place,
+    #[n(4)]
+    pub at_ms: i64,
+    #[n(5)]
+    pub prompt: Option<String>,
+    #[n(6)]
+    pub from_agent: bool,
+    #[n(7)]
+    pub reply: Option<String>,
+    #[n(8)]
+    pub matched_reply: bool,
 }
 
 #[cfg(test)]
@@ -203,7 +187,22 @@ mod tests {
 
     use super::ReadLimit;
 
-    /// What a read of events of these sizes is sent, by their index.
+    #[test]
+    fn transcript_messages_without_filters_or_a_spelling_mode_use_literal_search() {
+        use super::{TranscriptGroups, TranscriptMode, TranscriptPreview, TranscriptSearch};
+        let ask: TranscriptSearch = serde_json::from_str(r#"{"query":"MCP hub"}"#).unwrap();
+        assert!(ask.scope.is_none());
+        let results: TranscriptGroups = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
+        let preview: TranscriptPreview =
+            serde_json::from_str(r#"{"query":"MCP hub","workspace":"oak","newest_ms":1,"offset":0}"#).unwrap();
+        assert_eq!(results.mode, TranscriptMode::Literal);
+        assert_eq!(preview.mode, results.mode);
+        let query = preview.mode.parse(&preview.query).unwrap();
+        assert!(query.in_message("MCP hub").is_some());
+        assert!(query.in_message("hub MCP").is_none());
+        assert!(query.in_message("MPC hub").is_none());
+    }
+
     fn sent(limit: ReadLimit, sizes: &[u64]) -> Vec<usize> {
         let Ok(sent) = limit.cut(sizes.iter().copied().enumerate().map(Ok::<_, Infallible>));
         sent

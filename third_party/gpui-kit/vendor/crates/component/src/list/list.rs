@@ -96,11 +96,22 @@ pub struct ListState<D: ListDelegate> {
     reset_on_cancel: bool,
     /// Items height recorded on the first paint while `hold_items_height` is on.
     held_items_height: Rc<Cell<Option<Pixels>>>,
+    /// The items height as last drawn, while it is recorded.
+    drawn_items_height: Rc<Cell<Option<Pixels>>>,
     searchable: bool,
     selectable: bool,
     _search_task: Task<()>,
     _load_more_task: Task<()>,
     _query_input_subscription: Subscription,
+}
+
+/// The items heights a [`ListState`] records for [`List::hold_items_height`].
+#[derive(Clone)]
+pub(crate) struct ItemsHeight {
+    /// As last drawn.
+    pub(crate) drawn: Rc<Cell<Option<Pixels>>>,
+    /// As held: a popup above its trigger keeps its items at least this tall.
+    pub(crate) held: Rc<Cell<Option<Pixels>>>,
 }
 
 impl<D> ListState<D>
@@ -130,6 +141,7 @@ where
             scroll_handle: VirtualListScrollHandle::new(),
             reset_on_cancel: true,
             held_items_height: Rc::default(),
+            drawn_items_height: Rc::default(),
             _search_task: Task::ready(()),
             _load_more_task: Task::ready(()),
             _query_input_subscription,
@@ -140,6 +152,15 @@ where
     /// next paint records it again. Call it when a popup menu is closed.
     pub(crate) fn reset_held_items_height(&self) {
         self.held_items_height.set(None);
+    }
+
+    /// The items heights recorded for [`List::hold_items_height`], shared
+    /// with the popup that shows the list.
+    pub(crate) fn items_height(&self) -> ItemsHeight {
+        ItemsHeight {
+            drawn: self.drawn_items_height.clone(),
+            held: self.held_items_height.clone(),
+        }
     }
 
     /// Sets whether the list is searchable, default is `false`.
@@ -313,11 +334,76 @@ where
         }
     }
 
+    /// Search for an input showing this list under its field. The rows only
+    /// help type the text, so unlike a search box, nothing gets highlighted.
+    pub(crate) fn search_from_input(
+        &mut self,
+        query: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search(query, false, window, cx);
+    }
+
+    /// Drop the search in flight, with whatever its delegate task still had to do.
+    pub(crate) fn cancel_search(&mut self) {
+        self._search_task = Task::ready(());
+    }
+
+    pub(crate) fn has_items(&self, cx: &App) -> bool {
+        (0..self.delegate.sections_count(cx).max(1))
+            .any(|section| self.delegate.items_count(section, cx) > 0)
+    }
+
+    /// Whether the selection still points at a row: results that arrive after
+    /// it was made may have fewer.
+    pub(crate) fn selected_item_exists(&self, cx: &App) -> bool {
+        self.selected_index
+            .is_some_and(|ix| ix.row < self.delegate.items_count(ix.section, cx))
+    }
+
+    /// Select the first row, even before the rows have been laid out.
+    pub(crate) fn select_first_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let section = (0..self.delegate.sections_count(cx).max(1))
+            .find(|section| self.delegate.items_count(*section, cx) > 0);
+        if let Some(section) = section {
+            self.select_item(IndexPath::default().section(section), window, cx);
+        }
+    }
+
+    /// Like `on_action_select_prev`, but above the first row is nothing
+    /// instead of the last row.
+    pub(crate) fn select_prev_or_none(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(selected) = self.selected_index else {
+            return;
+        };
+        let prev = self.rows_cache.prev(Some(selected));
+        let wrapped = self.rows_cache.position_of(&prev) >= self.rows_cache.position_of(&selected);
+        if wrapped {
+            self._set_selected_index(None, window, cx);
+            cx.notify();
+        } else {
+            self.select_item(prev, window, cx);
+        }
+    }
+
     fn start_search(&mut self, query: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.search(query, true, window, cx);
+    }
+
+    /// Search with `query`, highlighting the first row when `highlight_first`
+    /// and there are rows, and nothing otherwise.
+    fn search(
+        &mut self,
+        query: String,
+        highlight_first: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.set_searching(true, window, cx);
         let search = self.delegate.perform_search(&query, window, cx);
 
-        if self.rows_cache.len() > 0 {
+        if highlight_first && self.rows_cache.len() > 0 {
             self._set_selected_index(Some(IndexPath::default()), window, cx);
         } else {
             self._set_selected_index(None, window, cx);
@@ -379,7 +465,12 @@ where
         self
     }
 
-    fn on_action_cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_action_cancel(
+        &mut self,
+        _: &Cancel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.propagate();
         if self.reset_on_cancel {
             self._set_selected_index(None, window, cx);
@@ -390,7 +481,7 @@ where
         cx.notify();
     }
 
-    fn on_action_confirm(
+    pub(crate) fn on_action_confirm(
         &mut self,
         confirm: &Confirm,
         window: &mut Window,
@@ -559,6 +650,7 @@ where
         let scroll_handle = self.scroll_handle.clone();
         let record_items_height = self.options.record_items_height;
         let held_items_height = self.held_items_height.clone();
+        let drawn_items_height = self.drawn_items_height.clone();
         let items_min_height = self
             .options
             .hold_items_height
@@ -577,6 +669,7 @@ where
             .when_some(items_min_height, |this, h| this.min_h(h))
             .when(record_items_height, |this| {
                 this.on_prepaint(move |bounds, _, _| {
+                    drawn_items_height.set(Some(bounds.size.height));
                     if held_items_height.get().is_none() && bounds.size.height > px(0.) {
                         held_items_height.set(Some(bounds.size.height));
                     }

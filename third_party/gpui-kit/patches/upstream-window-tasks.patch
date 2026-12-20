@@ -1,0 +1,327 @@
+diff --git a/crates/base/src/input/base/state.rs b/crates/base/src/input/base/state.rs
+index 2970748..7161fdc 100644
+--- a/crates/base/src/input/base/state.rs
++++ b/crates/base/src/input/base/state.rs
+@@ -7586,7 +7586,7 @@ mod tests {
+                     }
+                 })
+             });
+-            let window = cx.executor().block_test(window).unwrap();
++            let window = cx.foreground_executor().block_test(window).unwrap();
+             let input = input_slot.take();
+ 
+             Self {
+@@ -8972,7 +8972,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let editor = editor_slot.take();
+         let editor = editor.unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+diff --git a/crates/base/src/input/base/tab_stops.rs b/crates/base/src/input/base/tab_stops.rs
+index c8a6b3b..c538df8 100644
+--- a/crates/base/src/input/base/tab_stops.rs
++++ b/crates/base/src/input/base/tab_stops.rs
+@@ -273,7 +273,9 @@ mod tests {
+     fn tab_stops_cross_shaped_runs_and_multibyte_characters() {
+         let text = "é\t中\t\tz\t";
+         let mut shaped = layout(text, 10., 28.);
+-        let remaining = shaped.runs[0].glyphs.split_off(3);
++        let mut glyphs = std::mem::take(&mut shaped.runs[0].glyphs).into_vec();
++        let remaining = glyphs.split_off(3).into_iter().collect();
++        shaped.runs[0].glyphs = glyphs.into_iter().collect();
+         shaped.runs.push(ShapedRun {
+             font_id: FontId(1),
+             glyphs: remaining,
+diff --git a/crates/base/src/number_input.rs b/crates/base/src/number_input.rs
+index 8b356d8..04c4c6a 100644
+--- a/crates/base/src/number_input.rs
++++ b/crates/base/src/number_input.rs
+@@ -504,7 +504,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let created = created_slot.take();
+         let state = created.unwrap();
+         let cx = &mut VisualTestContext::from_window(window.into(), cx);
+diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
+index d3b2952..e86d99e 100644
+--- a/crates/base/src/text/inline.rs
++++ b/crates/base/src/text/inline.rs
+@@ -2852,7 +2852,7 @@ pub(super) mod test_fonts {
+                 }
+                 shaped_runs.push(ShapedRun {
+                     font_id: run.font_id,
+-                    glyphs,
++                    glyphs: glyphs.into_iter().collect(),
+                 });
+                 run_start += run.len;
+             }
+diff --git a/crates/component/src/combobox.rs b/crates/component/src/combobox.rs
+index 022c849..bba5b05 100644
+--- a/crates/component/src/combobox.rs
++++ b/crates/component/src/combobox.rs
+@@ -1243,7 +1243,7 @@ mod tests {
+                 },
+             )
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let combobox = combobox_slot.take();
+         let state = combobox.unwrap();
+         let cx = &mut gpui::VisualTestContext::from_window(window.into(), cx);
+diff --git a/crates/component/src/dock/tab_panel.rs b/crates/component/src/dock/tab_panel.rs
+index 09de2af..f259d22 100644
+--- a/crates/component/src/dock/tab_panel.rs
++++ b/crates/component/src/dock/tab_panel.rs
+@@ -706,9 +706,12 @@ impl TabGroupSkin {
+             )
+             .last_empty_space(
+                 // Empty space so a panel can be moved past the last tab.
++                // Stretch rather than `h_full`: the tab row's height comes
++                // from its tabs, and a percentage of that indefinite height
++                // resolves to zero, which leaves no strip to drop on.
+                 div()
+                     .id("tab-bar-empty-space")
+-                    .h_full()
++                    .self_stretch()
+                     .flex_grow_1()
+                     .min_w_16()
+                     .when(droppable, |this| {
+diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
+index 47f93d0..dc492b0 100644
+--- a/crates/component/src/input/input.rs
++++ b/crates/component/src/input/input.rs
+@@ -1243,7 +1243,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let editor = editor_slot.take();
+         let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+         cx.update(|window, cx| {
+@@ -1606,7 +1606,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let editor = editor_slot.take();
+         let input = input_slot.take();
+         let other_focus = other_focus_slot.take();
+@@ -1690,7 +1690,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let input = input_slot.take();
+         let other_focus = other_focus_slot.take();
+         let probe_entity = probe_entity_slot.take();
+diff --git a/crates/component/src/input/overlay.rs b/crates/component/src/input/overlay.rs
+index 32cc124..b65ec5a 100644
+--- a/crates/component/src/input/overlay.rs
++++ b/crates/component/src/input/overlay.rs
+@@ -797,7 +797,7 @@ mod tests {
+                 },
+             )
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let editor = editor_slot.take();
+         let state = editor.unwrap();
+         let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+@@ -879,7 +879,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let editor = editor_slot.take();
+         let state = editor.unwrap();
+         let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+diff --git a/crates/component/src/input/popovers/hover_popover.rs b/crates/component/src/input/popovers/hover_popover.rs
+index 5179a1f..5269ad0 100644
+--- a/crates/component/src/input/popovers/hover_popover.rs
++++ b/crates/component/src/input/popovers/hover_popover.rs
+@@ -376,7 +376,7 @@ mod tests {
+                 },
+             )
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let editor = editor_slot.take();
+         let state = editor.unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+diff --git a/crates/component/src/menu/context_menu.rs b/crates/component/src/menu/context_menu.rs
+index 301b96d..1769656 100644
+--- a/crates/component/src/menu/context_menu.rs
++++ b/crates/component/src/menu/context_menu.rs
+@@ -1451,7 +1451,7 @@ mod tests {
+                 cx.new(|cx| crate::Root::new(view, window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let cx = &mut VisualTestContext::from_window(window.into(), cx);
+         _ = tooltip_painted(cx);
+ 
+diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
+index 2772324..9a6ed72 100644
+--- a/crates/component/src/menu/popup_menu.rs
++++ b/crates/component/src/menu/popup_menu.rs
+@@ -2219,7 +2219,7 @@ mod tests {
+                 },
+             )
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let menu = window.read_with(cx, |host, _| host.menu.clone()).unwrap();
+         let cx = gpui::VisualTestContext::from_window(window.into(), cx).into_mut();
+         #[cfg(feature = "gpui-fast")]
+diff --git a/crates/component/src/select.rs b/crates/component/src/select.rs
+index 5612cec..b0c8041 100644
+--- a/crates/component/src/select.rs
++++ b/crates/component/src/select.rs
+@@ -1031,7 +1031,7 @@ mod tests {
+                 },
+             )
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let select = select_slot.take();
+         let state = select.unwrap();
+         let cx = &mut gpui::VisualTestContext::from_window(window.into(), cx);
+diff --git a/crates/component/src/title_bar.rs b/crates/component/src/title_bar.rs
+index 4792355..f6218a4 100644
+--- a/crates/component/src/title_bar.rs
++++ b/crates/component/src/title_bar.rs
+@@ -676,7 +676,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| crate::Root::new(view.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         cx.update(|window, cx| window.draw(cx).clear(cx));
+         (cx, clicks)
+@@ -757,7 +757,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| crate::Root::new(view.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         cx.update(|window, cx| window.draw(cx).clear(cx));
+         cx
+diff --git a/crates/component/src/tooltip.rs b/crates/component/src/tooltip.rs
+index aa1513a..630393c 100644
+--- a/crates/component/src/tooltip.rs
++++ b/crates/component/src/tooltip.rs
+@@ -526,7 +526,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| Root::new(probe.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+         (cx, probe)
+@@ -588,7 +588,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| Root::new(probe.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+         (cx, probe)
+@@ -648,7 +648,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| Root::new(view.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+ 
+@@ -878,7 +878,7 @@ mod tests {
+                 }
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+         let builds = Rc::new(Cell::new(0));
+@@ -1020,7 +1020,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| Root::new(view.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());
+@@ -1106,7 +1106,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| Root::new(view.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+ 
+@@ -1147,7 +1147,7 @@ mod tests {
+                 move |window, cx| cx.new(|cx| Root::new(view.clone(), window, cx))
+             })
+         });
+-        let window = cx.executor().block_test(window).unwrap();
++        let window = cx.foreground_executor().block_test(window).unwrap();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+         draw(&mut cx);
+ 
+diff --git a/crates/kit/src/lib.rs b/crates/kit/src/lib.rs
+index d332b24..329b75d 100644
+--- a/crates/kit/src/lib.rs
++++ b/crates/kit/src/lib.rs
+@@ -37,7 +37,7 @@
+ //!         .run(|cx| {
+ //!             gpui_kit::init(cx);
+ //!             gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Hello))
+-//!                 .expect("failed to open window");
++//!                 .detach_and_log_err(cx);
+ //!         });
+ //! }
+ //! ```
+diff --git a/crates/kit/tests/common/mod.rs b/crates/kit/tests/common/mod.rs
+index c72a624..efd2030 100644
+--- a/crates/kit/tests/common/mod.rs
++++ b/crates/kit/tests/common/mod.rs
+@@ -30,7 +30,7 @@ pub fn open_window<V: Render>(
+ 
+ /// The output of a task the test has already run to completion, e.g. an
+ /// `open_window` request after `run_until_parked`.
+-pub fn ready<T>(task: gpui_kit::Task<T>) -> T {
++pub fn ready<T: 'static>(task: gpui_kit::Task<T>) -> T {
+     use std::future::Future as _;
+     let mut task = std::pin::pin!(task);
+     match task
+diff --git a/crates/kit/tests/integration/input/textarea.rs b/crates/kit/tests/integration/input/textarea.rs
+index 7e18706..075f121 100644
+--- a/crates/kit/tests/integration/input/textarea.rs
++++ b/crates/kit/tests/integration/input/textarea.rs
+@@ -1862,7 +1862,7 @@ impl gpui_kit::PlatformTextSystem for WideStyles {
+             }
+             shaped.push(gpui_kit::ShapedRun {
+                 font_id: run.font_id,
+-                glyphs,
++                glyphs: glyphs.into_iter().collect(),
+             });
+             start = end;
+         }

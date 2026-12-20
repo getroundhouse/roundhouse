@@ -4,19 +4,19 @@ Short answers.
 
 ## Which agents does it run?
 
-Claude, Codex and Antigravity, through their installed CLIs. Choose the agent in the new-workspace dialog, or from the chat tabs’ `+`. Codex starts with the default model and effort its CLI offers for your project, and Antigravity starts with Gemini 4 Carbon at Medium effort.
+Claude, Codex and Antigravity, through [CLIs Roundhouse downloads](../concepts/the-hub.md#agent-downloads). Choose the agent in the new-workspace dialog or from the chat tabs’ `+`. On desktop, [switch agents between turns](../guides/switch-agents.md) from the model picker. Codex gets its [models and efforts](../reference/chats/models-and-plan-mode.md) from your connected ChatGPT plan or the Codex CLI, and Antigravity gets its list from the machine’s CLI.
 
 ## Do I need an account?
 
-No. There's no Roundhouse account. You need your agent's CLI installed and signed in. Claude can also use a login added in [Settings](../reference/settings.md#agents); Codex and Antigravity use the sign-in on the worker's machine. For pull requests, you need `gh`, with a GitHub account added in [Settings](../reference/settings.md#git), or logged in.
+You don’t need a Roundhouse account. Sign in through your agent’s CLI on the machine running the workspace or add a [Claude Code](../reference/settings.md#agents) or [Codex](../guides/connect-codex.md) account to the hub. For pull requests, install `gh` and sign in or add a GitHub account in [Settings](../reference/settings.md#git).
 
 ## What does it cost?
 
-Roundhouse is open source, under Apache-2.0. Your agents run on your own agent login, as they would in a terminal. Roundhouse adds only the small calls that write titles.
+Roundhouse is open source, under Apache-2.0. Your agents run on your own agent login, as they would in a terminal. Roundhouse also makes small calls to write titles.
 
 ## What is sent to you?
 
-Nothing. The app's only requests of its own are its check for updates and, once you turn dictation on, the download of the model that hears it. [Where data is kept](../reference/where-data-is-kept.md) has the rest.
+Your agent sends your prompts to its model provider. We don’t get a copy. With a connected ChatGPT plan, the hub also asks OpenAI directly which models and efforts you can use. That lookup sends no prompt. [Where data is kept](../reference/where-data-is-kept.md) has the rest.
 
 ## Is a workspace a sandbox?
 
@@ -24,7 +24,7 @@ No. A workspace's worktree keeps its files apart from other workspaces', and tha
 
 ## What happens to my agents when I quit the app?
 
-They keep working. A hub, in a process of its own, runs them, and queued prompts still send. See [The hub](../concepts/the-hub.md).
+They keep working. A hub, a process outside the app, runs them, and queued prompts still send. See [The hub](../concepts/the-hub.md).
 
 ## Does my computer have to stay awake?
 
@@ -40,7 +40,7 @@ No. A setup script helps once a worktree needs installing or building before an 
 
 ## Can several agents work on the same branch?
 
-Several chats can share one workspace, and so one worktree and branch. Agents in different workspaces are each on a branch of their own.
+Several chats can share one workspace, and so one worktree and branch. Agents in different workspaces are each on a different branch.
 
 ## I use Conductor. What carries over?
 
@@ -48,8 +48,8 @@ Your repository's settings, scripts and variables work unchanged. See [Coming fr
 
 ## Where does the name come from?
 
-A roundhouse is the round building where a railway services its locomotives, each in its own stall around one turntable. The mark beside every workspace is one seen from above. Roundhouse is a working name.
+A roundhouse is the round building where a railway services its locomotives, each in its own stall around one turntable. The mark beside every workspace is one seen from above.
 
-## Can I change it, or build my own?
+## Can I change it, or build it myself?
 
 Yes. Every line is [on GitHub](https://github.com/getroundhouse/roundhouse), and its [README](../../../README.md#working-on-roundhouse) says how to build it.

@@ -1,0 +1,75 @@
+# The iPhone app
+
+The app runs on an iPad too, with the phone's screens at the iPad's size. It's a Rust binary, `roundhouse-ios`, drawn with GPUI's iOS backend and the same kit, theme and transcript as the desktop app. `docs/decisions/zed-ios-backend.md` says why. Everything but the start-up in `src/main.rs` also builds on the Mac, which is where its tests run.
+
+## Testing
+
+```sh
+cargo test -p mobile-ios                                    # The app in a phone-sized window, against a real hub with the fake agent
+cargo test -p mobile-ios --test ui gallery                  # iPhone and iPad scenes and handheld component sheets
+cargo test -p desktop --test ui the_phone_icon              # The app icon, against the asset catalog's
+IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo clippy -p mobile-ios --target aarch64-apple-ios -- -D warnings   # What only builds for the phone
+```
+
+The UI tests tap what someone would tap. The app pairs and connects as it does on a phone, over TLS, to a hub that listens only on loopback, so no firewall asks. What only runs on a phone, such as the Keychain and the Camera app opening a link, is checked by hand.
+
+The Mac tests start with an image on GPUI's clipboard. To check the iOS pasteboard, copy a screenshot on an iPhone or iPad, touch and hold the composer and tap **Paste**. Send the image without typing and check that it appears in the chat.
+
+The gallery draws scenes from `tools/scenes/src/phone/` with the device's size and safe area. It compares those drawings and the component sheets with approved pictures in `docs/spec/screens/phone/`. See `.context/gallery/phone/` for the latest drawings.
+
+On an iPhone Duo the status bar can run down one side. With the phone closed and upright, the iOS 27.2 Simulator gives the app 466 by 678 points and reserves 84 on the right, 34 at the bottom and none at the top. Use the window's current safe area for layout. A swipe back still starts at the edge of the display.
+
+## Running it on a phone
+
+It needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), the iOS target (`rustup target add aarch64-apple-ios`), and a phone with Developer Mode on, connected to this Mac by cable or on its network. `tools/iphone` builds, signs, installs and uploads the app, and `--help` lists what each of its commands takes.
+
+```sh
+TEAM_ID=<team> BUNDLE_ID=<id> DEVICE=<udid> cargo run -p iphone -- install
+```
+
+`TEAM_ID` is the Apple Developer team that signs it, `BUNDLE_ID` the app's identifier in that team, and `DEVICE` the phone's identifier from `xcrun devicectl list devices`. Each can be an option instead, such as `--team-id`. The script has no default for any of them, since the product's name, domains and accounts are kept privately. It builds the binary in release, has Xcode sign it, and installs and opens it. Xcode manages the signing, so the first build can register the phone and the identifier in that team's account. A locked phone gets the app but doesn't open it. An iPad installs the same way, by its own identifier.
+
+It builds in release because the first layout of a debug build overflows the 1 MB stack iOS gives the main thread. `--debug` builds one anyway, and `--no-install` stops once it's signed.
+
+## Uploading it to TestFlight
+
+CI uploads the app from `main` to TestFlight every four hours, when what it's built from has changed, and whenever `.github/workflows/testflight.yml` is run by hand, as `docs/decisions/testflight-every-four-hours.md` says. The workflow's header lists the secrets it signs with. It goes to the team's own testers only.
+
+From this Mac, `upload` does the same, to the app's record in App Store Connect, which has to exist first, with an App Store Connect key with the Admin role:
+
+```sh
+TEAM_ID=<team> BUNDLE_ID=<id> ASC_KEY_PATH=<.p8> ASC_KEY_ID=<id> ASC_ISSUER_ID=<id> cargo run -p iphone -- upload
+```
+
+It archives the app for any iPhone, unsigned, then has Xcode sign it for the App Store with the key and upload it. Then it waits for App Store Connect to process the build, which can reject it after the upload, and fails if it does. `--notes` gives testers a file's text as what to try, which `what-to-test --since <commit>` writes from the titles of the commits since then that changed the app. The version is the desktop's for the same commit, so it needs the whole history, and the build number is the minute it was made, so two uploads need a minute between them.
+
+On a schedule, the build job runs `changed-since` against the last successful run on `main`, if there is one. It skips the build when the command prints `false`. A failed comparison fails the job.
+
+The build job runs `compile` and `what-to-test` without keys. The job with the keys runs the tool it built with `upload --binary`, so no dependency compiles beside the keys.
+
+## Running it in the Simulator
+
+The Simulator runs a build for `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`), which needs no team or phone. `tools/iphone` builds for a phone, so a Simulator build is by hand, in `.context/`. Build the binary with `CARGO_RESOLVER_FEATURE_UNIFICATION=selected IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo build --release --target aarch64-apple-ios-sim -p mobile-ios --bin roundhouse-ios`. From the worktree root, copy `apps/mobile-ios/ios` to `.context/simulator/ios` so the relative path to the license notice still resolves. Run `xcodegen` there with `BUNDLE_ID` set, then `xcodebuild build -sdk iphonesimulator` with `BUNDLE_ID`, `RUST_BINARY` set to the binary, `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `CODE_SIGN_IDENTITY=-`. Xcode adds the device family to `Info.plist`, so an iPad runs it as an iPad app. Then `xcrun simctl install` and `xcrun simctl launch --console-pty`, which shows what the app prints, such as a panic.
+
+What differs there:
+
+- **The Keychain refuses the token** of a build signed with `-`, which has no entitlements, and the Simulator won't open one that has any. The app says it couldn't keep the token, and pairs again the next time it opens.
+- **iOS asks before opening a link** that `xcrun simctl openurl` sends, and `simctl` can't tap, so pairing from a link needs the Simulator's window or an XCUITest driver.
+- **The Simulator listens on the Mac's own network,** so a hub listening on loopback, as the UI tests' does, is reachable from it.
+- **The Duo has two displays.** Find the active one with `xcrun devicectl device info displays --device <udid>`. Pass its ID to `xcrun simctl io <udid> screenshot --display=<id> --mask=black <file.png>` to see where the camera cuts into the screen.
+
+## Pairing with a hub
+
+The phone reaches a hub over the network, so the hub has to listen for phones, and `roundhouse device pair` sets that up and shows the QR code. Scan it with the Camera app, which offers to open Roundhouse. `roundhouse device list` shows the paired phones, and `roundhouse device revoke` removes one.
+
+From a checkout, `cargo run -p cli -- device pair` pairs with the checkout's own hub, in `.context/dev`, so a phone used for development never reaches the hub of the app used every day.
+
+## How it's put together
+
+- **The Rust binary is the app.** `ios/project.yml` describes an app whose only source is a stub, so that Xcode signs it, and its last build phase puts the Rust binary in the stub's place. XcodeGen makes the Xcode project from it on each build, and the project isn't kept.
+- **`ios/Info.plist` says what iOS should know before the app runs:** the `roundhouse` link scheme for pairing, why it reaches the local network, GPUI's scene delegate, the 120 Hz opt-in, which ways a phone and an iPad turn it, the launch colour, and that it uses no encryption App Store Connect needs documents for. Each has a comment.
+- **`ios/PrivacyInfo.xcprivacy` declares what App Store Connect asks of every app:** nothing collected, no tracking, and why it calls the file APIs Apple asks a reason for. A new dependency can call others, which `nm -u` on the binary shows.
+- **GPUI's iOS backend and its Apple text system are copies,** in `third_party/`, with Zed's font-kit, as `third_party/README.md` lists, through `[patch.crates-io]` in the root `Cargo.toml`. Each change is marked `Changed for Roundhouse`: asking the display for 120 Hz, reading images from the pasteboard, giving the keyboard a document range from an input that reports none, without which it never appears for the kit's inputs, drawing after the keyboard edits before saying where text is, so the box around a word autocorrect would replace covers the letter just typed, and loading a font whose traits iOS gives as booleans, as it does every face of Menlo, the code font.
+- **The icon is drawn in code, like the desktop's.** `look::phone_icon` draws it, and the gallery checks it against `ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, kept without an alpha channel, since App Store Connect refuses one with it.
+
+*Not built:* testers outside the team, and the App Store, which both need Apple's review.

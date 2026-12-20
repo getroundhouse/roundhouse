@@ -1,10 +1,7 @@
-//! The selectable catalog from this app-server, in its own order, across every page.
-
 use std::collections::HashSet;
 use std::path::Path;
 
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::{EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
+use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
 use protocol::model::ModelName;
 use serde::Deserialize;
 use serde_json::json;
@@ -77,10 +74,39 @@ impl NativeModel {
 }
 
 pub async fn models_for(options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
-    let process = super::one_off::open(options, cwd).await?;
-    let result = read(&process.shared.rpc).await;
-    process.shared.stop().await;
-    result
+    match models_for_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
+        Ok(result) => result,
+        Err(never) => match never {},
+    }
+}
+
+/// Like [`models_for`], stopping early when `stop` resolves and awaiting full CLI process exit before returning.
+pub async fn models_for_until<T>(
+    options: &AgentOptions,
+    cwd: &Path,
+    stop: impl std::future::Future<Output = T>,
+) -> Result<Result<ModelCatalog, AgentError>, T> {
+    let mut stop = std::pin::pin!(stop);
+    let open = super::one_off::open_uninitialized(options, cwd);
+    let process = tokio::select! {
+        biased;
+        stopped = &mut stop => return Err(stopped),
+        opened = open => match opened {
+            Ok(process) => process,
+            Err(error) => return Ok(Err(error)),
+        },
+    };
+    let query = async {
+        super::launch::initialize(&process.shared).await?;
+        read(&process.shared.rpc).await
+    };
+    let outcome = tokio::select! {
+        biased;
+        stopped = &mut stop => Err(stopped),
+        result = query => Ok(result),
+    };
+    process.shared.run.stop().await;
+    outcome
 }
 
 async fn read(rpc: &super::rpc::Rpc) -> Result<ModelCatalog, AgentError> {

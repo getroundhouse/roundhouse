@@ -1,0 +1,9 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ReleaseOffer {
+    /// The newest release whose hub speaks every worker at work, and that has an archive of its hub, if one is newer
+    /// than this hub. `None` when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}

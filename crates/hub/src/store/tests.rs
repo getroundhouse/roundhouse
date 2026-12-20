@@ -1,15 +1,25 @@
+use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::fixtures::approval_request;
 use protocol::model::{
-    ApprovalId, ClientRequestId, DiffComment, DraftToKeep, ModelName, Rev, SessionId, SessionSettingsChange,
+    ApprovalId, ChatQuestion, ClientRequestId, DiffComment, DraftToKeep, ModelName, OpenQuestion, Rev, SessionId,
     SessionStatus, SetupStatus, Title, Workspace,
 };
 
 use super::*;
 
-/// The store in `dir`, with its backups beside it. One that isn't there yet starts as a copy of one already migrated,
-/// as `migrated` says.
-pub(super) fn open_in(dir: &Path) -> Store {
+pub(crate) fn hold_reader(store: &Store) -> parking_lot::MutexGuard<'_, rusqlite::Connection> {
+    store.reader.lock()
+}
+
+pub(crate) fn project_summaries(store: &Store) -> protocol::client::projects::ProjectList {
+    let until = std::sync::Arc::new(std::time::Instant::now() + protocol::client_to_hub::INITIAL_READ);
+    store.project_summaries(&Scan::new(&until)).unwrap()
+}
+
+/// Opens a store in `dir`, with its backups beside it. One that isn't there yet starts as a copy of one already
+/// migrated.
+pub(crate) fn open_in(dir: &Path) -> Store {
     let path = dir.join("hub.db");
     migrated::copy_to(&path);
     Store::open(&path, &dir.join("backups")).unwrap()
@@ -19,20 +29,25 @@ pub(super) fn open_in(dir: &Path) -> Store {
 pub(crate) fn store_with_session(dir: &Path) -> Store {
     let store = open_in(dir);
     let now = now_ms();
-    store.add_repo(&"r".into(), "repo", "/repo", now).unwrap();
-    store.insert_workspace(&workspace_w(now), None).unwrap();
+    store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", now).unwrap();
+    store.insert_workspace(&workspace_w(now), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     store.insert_session(&idle_session(now), None).unwrap();
     store
 }
 
-/// The session `s`, in the workspace `w`, with nothing said in it, and with no approval, no prompt and no conversation
-/// open, as the hub makes one.
+/// Adds the workspace `id` of the repository `r` that [`store_with_session`] adds, for a test of what's kept of another
+/// workspace, which the hub keeps only of one the database has.
+pub(crate) fn another_workspace(store: &Store, id: &str) {
+    let placement = WorkspacePlacement::local_checkout("/repo");
+    store.insert_workspace(&protocol::fixtures::workspace(id), &placement, None).unwrap();
+}
+
 pub(crate) fn idle_session(now: i64) -> StoredSession {
     StoredSession {
         session: Session {
             created_at_ms: now,
             updated_at_ms: now,
-            open_approvals: Some(Vec::new()),
+            open_approvals: Vec::new(),
             untaken: Some(Vec::new()),
             agent_opened: Some(false),
             ..protocol::fixtures::session("s")
@@ -42,7 +57,7 @@ pub(crate) fn idle_session(now: i64) -> StoredSession {
     }
 }
 
-/// The workspace `w`, ready in the repository `r`, before its setup has started.
+/// Ready in the repository `r`, before its setup has started.
 pub(crate) fn workspace_w(now: i64) -> Workspace {
     Workspace {
         name: "alder".into(),
@@ -55,6 +70,15 @@ pub(crate) fn workspace_w(now: i64) -> Workspace {
 
 pub(super) fn notice(text: &str) -> EventBody {
     EventBody::Notice { level: NoticeLevel::Info, message: text.into(), subagent: None }
+}
+
+pub(super) fn ask_question(store: &Store, key: &str) -> OpenQuestion {
+    let question = protocol::fixtures::question("Where?", &[], false);
+    let questions = vec![ChatQuestion { question, context: Some("Pick a branch.".into()) }];
+    let body = EventBody::QuestionAsked { question_id: key.into(), questions, reply: None, withdrawn: None };
+    let saved = store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    let Some(QuestionChange::Opened(open)) = saved.question else { panic!("no question") };
+    *open
 }
 
 #[test]
@@ -133,17 +157,16 @@ fn open_approvals_are_those_requested_and_not_resolved() {
     assert_eq!(store.open_approvals(&"s".into()).unwrap(), vec![ApprovalId::from("b")]);
 }
 
-/// Every record whole, as well as the log, so a hub that starts again on the store serves each as it was, whichever of
-/// its parts the last one changed. The daemon's `e2e/records_kept.rs` restarts a real hub once for all of a chat's.
+/// Every record whole, as well as the log, whichever of its parts the last one changed.
 #[test]
 fn data_survives_reopening_and_migrations_do_not_rerun() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let s = SessionId::from("s");
     store.append(&s, None, &notice("kept"), None, None, None).unwrap();
-    store.set_draft(&s, &DraftToKeep::new("half a thought")).unwrap();
-    let options = SessionSettingsChange { model: Some(ModelName::named("haiku")), ..SessionSettingsChange::default() };
-    store.set_session_options(&s, &options).unwrap();
+    store.set_draft(&s, &DraftToKeep::new("half a thought"), None).unwrap();
+    let options = Settings { model: Some(ModelName::named("haiku")), ..Settings::default() };
+    store.set_session_settings(&s, &options, None).unwrap();
     let before = store.list_records().unwrap();
     drop(store);
 
@@ -172,34 +195,20 @@ fn an_event_keeps_its_run_and_no_run_is_handed_out_twice() {
     assert_eq!(events.iter().map(|e| e.run).collect::<Vec<_>>(), vec![Some(first), None]);
 }
 
-#[test]
-fn a_database_from_before_runs_and_revisions_keeps_everything_in_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let rows = r#"
-        INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, last_seq, created_at_ms, updated_at_ms)
-            VALUES ('s', 'w', 'claude', 's', 'idle', 1, 0, 0);
-        INSERT INTO events (session_id, seq, ts_ms, kind, body, raw)
-            VALUES ('s', 1, 0, 'notice', '{"type":"notice","level":"info","message":"old"}', 'line');
-    "#;
-
-    let store = older::store_from_before(dir.path(), schema::BEFORE_RUNS, rows);
-
-    let events = store.read_events(&"s".into(), Seq::new(1), 10, u64::MAX, true).unwrap();
-    assert_eq!((events[0].run, &events[0].body, events[0].raw.as_deref()), (None, &notice("old"), Some("line")));
-    assert_eq!(store.append(&"s".into(), None, &notice("new"), None, None, None).unwrap().event.seq, Seq::new(2));
-    // Records from before revisions are at the first one, and anything after moves past it, as later migrations
-    // naming the session's model and effort, and filling in when the person last did something in the workspace, do.
-    let records = store.list_records().unwrap();
-    assert_eq!(records.repos[0].rev, Rev::new(1));
-    assert!(records.workspaces[0].rev > Rev::new(1));
-    let migrated = records.sessions[0].rev;
-    assert!(migrated > Rev::new(1));
-    store.retitle_session(&"s".into(), &Title::typed("t").unwrap(), Retitle::ByHand).unwrap();
-    assert!(store.get_session(&"s".into()).unwrap().session.rev > migrated);
+fn revision_comment() -> DiffComment {
+    DiffComment {
+        id: "c".into(),
+        workspace_id: "w".into(),
+        path: "a.rs".into(),
+        side: protocol::model::DiffSide::New,
+        line: 1,
+        text: "x".into(),
+        created_at_ms: 0,
+        rev: Rev::default(),
+    }
 }
 
-/// Every way a record changes moves its revision past everything before it, and a list says how far
-/// it reaches, so a client can always tell which of two copies is newer.
+/// A list says how far it reaches too, so a client can always tell which of two copies is newer.
 #[test]
 fn every_change_to_a_record_gives_it_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -217,56 +226,53 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
     newer(status_changed, "a change of status");
     store.append(&"s".into(), None, &notice("y"), None, None, None).unwrap();
     assert_eq!(session(&store), status_changed, "an event alone isn't announced, so it leaves the revision");
-    let model = SessionSettingsChange { model: Some(ModelName::named("model")), ..SessionSettingsChange::default() };
-    store.set_session_options(&"s".into(), &model).unwrap();
+    let model = Settings { model: Some(ModelName::named("model")), ..Settings::default() };
+    store.set_session_settings(&"s".into(), &model, None).unwrap();
     newer(session(&store), "a model");
     let title = Title::typed("title").unwrap();
     store.retitle_session(&"s".into(), &title, Retitle::FirstLine).unwrap();
     newer(session(&store), "a title");
     store.set_session_closed(&"s".into(), Some(1)).unwrap();
     newer(session(&store), "closing");
-    newer(store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main", None).unwrap().rev, "a ready workspace");
+    newer(store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap().rev, "a ready workspace");
     newer(store.set_workspace_setup(&"w".into(), SetupStatus::Running).unwrap().rev, "setup");
     store.set_workspace_branch(&"w".into(), &"renamed".into()).unwrap();
     newer(workspace(&store), "a branch");
     newer(store.retitle_workspace(&"w".into(), &title, Retitle::FirstLine).unwrap().record.rev, "a title");
     newer(store.start_move(&"w".into(), Move::Archive).unwrap().unwrap().rev, "being archived");
-    newer(store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap().rev, "archiving");
+    newer(store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap().0.rev, "archiving");
     let mut half_made = store.get_workspace(&"w".into()).unwrap();
     half_made.id = "w2".into();
     half_made.name = "birch".into();
     half_made.instance_id = "w2".into();
-    store.insert_workspace(&half_made, None).unwrap();
+    store.insert_workspace(&half_made, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     newer(store.get_workspace(&"w2".into()).unwrap().rev, "a new workspace");
-    newer(store.delete_workspace(&"w2".into()).unwrap().unwrap(), "removing a workspace");
+    newer(store.discard_workspace(&"w2".into(), "couldn't fetch").unwrap().0.unwrap(), "removing a workspace");
     let mut another = store.get_session(&"s".into()).unwrap();
     another.session.id = "s2".into();
     store.insert_session(&another, None).unwrap();
     newer(store.get_session(&"s2".into()).unwrap().session.rev, "a new session");
-    let comment = DiffComment {
-        id: "c".into(),
-        workspace_id: "w".into(),
-        path: "a.rs".into(),
-        side: protocol::model::DiffSide::New,
-        line: 1,
-        text: "x".into(),
-        created_at_ms: 0,
-        rev: Rev::default(),
-    };
+    let comment = revision_comment();
     let Made::New(added) = store.add_comment(&comment, None).unwrap().made else { panic!("made before") };
     newer(added.rev, "a comment");
     newer(store.delete_comment(&"c".into()).unwrap().made.unwrap(), "removing a comment");
-    newer(store.add_repo(&"r2".into(), "two", "/two", 0).unwrap().rev, "a repository");
+    newer(store.add_project(&"r2".into(), &"repo-r2".into(), "two", "/two", 0).unwrap().rev, "a project");
+    newer(store.repository_in(&"r2".into(), None).unwrap().rev, "a repository");
 
     let records = store.list_records().unwrap();
     assert_eq!(records.rev, seen);
-    let revs = records.repos.iter().map(|r| r.rev).chain(records.workspaces.iter().map(|w| w.rev));
+    let revs = records
+        .projects
+        .iter()
+        .map(|r| r.rev)
+        .chain(records.repositories.iter().map(|r| r.rev))
+        .chain(records.workspaces.iter().map(|w| w.rev));
     assert!(revs.chain(records.sessions.iter().map(|s| s.rev)).all(|rev| rev <= records.rev));
     assert_eq!(store.delete_comment(&"c".into()).unwrap().made, None, "nothing to remove");
 }
 
-/// Two of the same request can both get past the hub's check before either is stored, so the store finds
-/// what the first made, under the same lock as the insert.
+/// Two of the same request can both get past the hub's check before either is stored, so the store finds what the
+/// first made, under the same lock as the insert.
 #[test]
 fn a_request_sent_again_gets_what_it_made_the_first_time() {
     let dir = tempfile::tempdir().unwrap();
@@ -275,9 +281,12 @@ fn a_request_sent_again_gets_what_it_made_the_first_time() {
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
     let request = ClientRequestId::from("make a workspace");
     (workspace.id, workspace.name, workspace.instance_id) = ("w2".into(), "birch".into(), "w2".into());
-    let Some(Made::New(first)) = store.insert_workspace(&workspace, Some(&request)).unwrap() else { panic!() };
+    let placement = WorkspacePlacement::local_checkout("/repo");
+    let Some(Made::New(first)) = store.insert_workspace(&workspace, &placement, Some(&request)).unwrap() else {
+        panic!()
+    };
     (workspace.id, workspace.name, workspace.instance_id) = ("w3".into(), "cedar".into(), "w3".into());
-    let again = store.insert_workspace(&workspace, Some(&request)).unwrap();
+    let again = store.insert_workspace(&workspace, &placement, Some(&request)).unwrap();
     assert_eq!(again, Some(Made::Earlier(first)), "a workspace");
 
     let mut session = store.get_session(&"s".into()).unwrap();
@@ -337,7 +346,7 @@ fn each_workspace_gets_its_own_ports() {
     next.name = "birch".into();
     next.instance_id = "w2".into();
     next.port_base = 55_010;
-    store.insert_workspace(&next, None).unwrap();
+    store.insert_workspace(&next, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     assert_eq!(store.next_port_base().unwrap(), 55_020);
 }
 
@@ -357,11 +366,10 @@ fn a_setup_cut_off_by_a_restart_counts_as_failed() {
 fn adding_a_repo_twice_returns_the_same_record() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let again = store.add_repo(&"other".into(), "repo", "/repo", 0).unwrap();
+    let again = store.add_project(&"other".into(), &"repo-other".into(), "repo", "/repo", 0).unwrap();
     assert_eq!(again.id, "r".into());
 }
 
-/// Every write goes through the writer, so a store that keeps it for good makes no more.
 #[test]
 fn a_store_that_stops_writing_keeps_its_writer_for_good() {
     let dir = tempfile::tempdir().unwrap();

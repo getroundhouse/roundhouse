@@ -1,24 +1,37 @@
 use gpui_kit::component::h_flex;
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _,
+    Window, div, px,
 };
 
 use super::KeyKind;
-use crate::{Corner, Shaped as _, Space, Type, Typeset as _, colors};
+use crate::{Corner, EDGE, Input, Reach, Shaped as _, Space, Type, Typeset as _, colors};
 
-/// A key to press, as `binding` names it, such as `secondary-f` or `enter`, shown as `kind`. It's read for the system
-/// it's drawn on, so `secondary` is Cmd on a Mac and Ctrl elsewhere, and written as that system writes keys.
+/// Read for the system it's drawn on, so `secondary` is Cmd on a Mac and Ctrl elsewhere. It shows only with a pointer,
+/// and under touch takes no room.
 pub fn key(kind: KeyKind, binding: impl Into<SharedString>) -> Key {
     Key { kind, binding: binding.into() }
 }
 
-/// The symbols the kit writes on a Mac for the keys that are held, in the order it writes them: Control, Option, Shift
-/// and Command.
+pub(crate) fn menu_key(action: &dyn gpui_kit::Action, window: &Window) -> Option<impl IntoElement> {
+    Kbd::binding_for_action(action, None, window)
+        .or_else(|| Kbd::global_binding_for_action(action, window))
+        .map(|key| key.p_0().border_0().bg(gpui_kit::transparent_white()))
+}
+
+/// A capped key's height, taller on a handheld by as much as its text is, so what it says has the same room.
+fn height(window: &Window) -> Pixels {
+    match Reach::of(window) {
+        Reach::Desk => px(16.0),
+        Reach::Handheld => px(19.0),
+    }
+}
+
+/// In the order the kit writes them on a Mac.
 const HELD: [char; 4] = ['⌃', '⌥', '⇧', '⌘'];
 
-/// A key to press, which [`key`] makes.
 #[derive(IntoElement)]
 pub struct Key {
     kind: KeyKind,
@@ -26,10 +39,8 @@ pub struct Key {
 }
 
 impl Key {
-    /// The parts `binding` is written in on `os`, with what's held first. On a Mac each held key is a symbol of its
-    /// own, so it can be smaller than the key pressed, as they are on its keys, and the key pressed is the last part,
-    /// such as `Tab`. Elsewhere the parts are words, and come as one, with what goes between them. A binding that isn't
-    /// a key has none.
+    /// On a Mac each held key is one part, so it can be smaller than the key pressed, as on its keys. Elsewhere the
+    /// parts come as one. A binding that isn't a key has none.
     pub fn parts(binding: &str, os: OperatingSystem) -> Vec<String> {
         let Ok(keystroke) = Keystroke::parse_with_os(binding, os) else { return Vec::new() };
         // Escape in words, as it's written elsewhere, since the Mac's symbol for it, a circle with an arrow, reads as
@@ -49,7 +60,12 @@ impl Key {
 }
 
 impl RenderOnce for Key {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let height = height(window);
+        if Input::of(window) == Input::Touch {
+            // Out of the layout, so whatever it's beside leaves no gap for it either.
+            return div().hidden().into_any_element();
+        }
         let parts = Key::parts(&self.binding, cx.platform_info().os);
         match self.kind {
             KeyKind::Plain => parts.concat().into_any_element(),
@@ -59,18 +75,17 @@ impl RenderOnce for Key {
                 let parts = parts
                     .into_iter()
                     .enumerate()
-                    .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld)).child(part));
+                    .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld, window)).child(part));
                 h_flex()
                     .flex_none()
-                    .h(px(16.))
+                    .h(height)
                     .px(Space::XSmall)
                     .gap(Space::XSmall)
                     .corners(Corner::InlineControl)
-                    .border_1()
+                    .border(EDGE)
                     .border_color(colors.control_edge)
                     .bg(colors.raised)
-                    .typeset(Type::Key)
-                    .line_height(px(10.))
+                    .typeset(Type::Key, window)
                     .text_color(colors.text_muted)
                     .children(parts)
                     .into_any_element()
@@ -79,7 +94,6 @@ impl RenderOnce for Key {
     }
 }
 
-/// The kit's key for `binding`, as a tooltip shown for a sheet is given it, or none where it isn't a key.
 #[cfg(any(test, feature = "testing"))]
 pub(crate) fn kit_key(binding: &'static str) -> Option<Kbd> {
     Keystroke::parse(binding).ok().map(Kbd::new)

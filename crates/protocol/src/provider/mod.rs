@@ -1,27 +1,26 @@
-//! What a hub says to a provider's adapter, over the adapter's stdin and stdout. "Providers" in
-//! `docs/architecture.md` has the design: the adapter makes and ends the provider's instances, and the hub
-//! reaches each instance's worker itself, by running the command `Connect` answers with.
-//!
-//! Requests are safe to repeat. An instance operation names its instance, and a preflight names its prospective
-//! launch. The hub can ask again if the adapter restarts before answering.
-//!
-//! Each request is a type of its own, which says what the adapter answers it with, as [`Request`] does, so a hub reads
-//! each reply as that, and one of any other kind fails in one place. On the wire, a request's fields sit beside its
-//! `method`, and a reply's beside its `result`.
+//! A hub talks to a provider on its stdin and stdout. Provider 1 uses JSON. [Provider 2](v2) declares each
+//! operation and its retry policy with its service.
 
 mod hello;
 mod instances;
-mod preflight;
-pub use preflight::OpenPreflight;
-
-pub use hello::{Capabilities, Feature, Hello, HelloReply};
-pub use instances::{
-    Command, Connect, Create, Destroy, Instance, InstanceState, Instances, Kill, List, MakeBaseImage, Size, Start,
-    Stop, WorkerBinary, WorkerCommand,
+pub mod inventory;
+pub mod machines;
+pub mod v2;
+pub use hello::{
+    Capabilities, ClonePersistence, Feature, Hello, HelloReply, ProviderDetail, ProviderInfo, WorkerEnvironment,
+    WorkerFilesystem, WorkerMachines,
 };
+pub use instances::{
+    AllocationId, BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker,
+    List, MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
+};
+
+mod worker_builds;
+pub use worker_builds::{PublishedWorker, WorkerBinary, WorkerBuild, WorkerBuilds};
 
 mod messages;
 pub use messages::{
-    PROVIDER_PROTOCOL_VERSION, ProviderCall, ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest,
-    ProviderResponse, Reply, Request,
+    ANSWERED_AS_THE_HUB_STARTS_WITHIN, ANSWERED_WITHIN, HELLO_ANSWERED_WITHIN, Incoming, PROVIDER_PROTOCOL_VERSION,
+    ProviderCall, ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest, ProviderResponse, Reply, Request,
+    Respond,
 };

@@ -1,0 +1,33 @@
+[package]
+name = "agents-managed"
+description = "Downloads, verifies and caches the CLI packages the agent adapters pin."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+testing = []
+
+[dependencies]
+agents.workspace = true
+fetching.workspace = true
+flate2.workspace = true
+private-files.workspace = true
+process.workspace = true
+protocol.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+agents = { workspace = true, features = ["testing"] }
+agents-managed = { workspace = true, features = ["testing"] }
+fetching = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

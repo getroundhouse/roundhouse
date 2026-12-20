@@ -1,10 +1,8 @@
-//! Where Velopack finds the app and keeps what it downloads, and whether the app is somewhere it can replace itself,
-//! which Velopack needs to update it.
+#[cfg(test)]
+use std::path::PathBuf;
 
 #[cfg(test)]
 use super::problem::Kind;
-#[cfg(test)]
-use std::path::PathBuf;
 
 #[cfg(test)]
 mod tests;

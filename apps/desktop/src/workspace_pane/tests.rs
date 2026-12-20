@@ -14,18 +14,16 @@ fn closing_a_chat_moves_to_the_next_still_open_or_else_the_last() {
     assert_eq!(neighbor(&was_open, &"c".into(), &[]), None);
 }
 
-/// Each answer that stops a push says what's wrong, then GitHub's words or the block's, and what to do. One that
-/// doesn't, or that nothing's known of, says nothing.
 #[test]
 fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_they_can() {
     let repository = GithubRepositoryName::named("cli/cli");
     let ada = || GithubUsername::from("ada");
-    let reason = "Roundhouse's default GitHub account, ada, was disconnected, so this workspace's agents push to GitHub \
-                  as nobody. Connect it again in Roundhouse's Settings, or choose another default there.";
+    let reason = "ada, the default account, was disconnected. Until it's connected again, Roundhouse can't read pull \
+                  requests, and agents on the providers it sets up can't push. Connect it again, or choose another \
+                  default.";
     let said_of = |reach: Reach| {
         let said = said(&reach).unwrap();
         assert_eq!(said.install_at, None, "only an app's installation is given access on the app's page");
-        assert!(said.in_settings, "what it says to do is in Settings");
         (said.wrong, said.then)
     };
 
@@ -40,7 +38,7 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
         said_of(Reach::TokenRefused { repository: repository.clone(), username: ada(), installation: None });
     let blocked = said_of(Reach::Blocked { repository: repository.clone(), reason: reason.into() });
 
-    let cant = "Agents can't push to cli/cli as ada, the default GitHub account.";
+    let cant = "Agents can't push to cli/cli as ada, the project’s GitHub account.";
     assert_eq!(refused.0, cant);
     assert!(refused.1.starts_with("GitHub says: Permission to cli/cli.git denied to ada. Choose"), "{}", refused.1);
     assert!(refused.1.ends_with("ask cli to give ada access or to approve Roundhouse."), "{}", refused.1);
@@ -50,11 +48,10 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
     assert_eq!(token_refused.0, cant);
     assert!(token_refused.1.starts_with("GitHub doesn't take its token"), "{}", token_refused.1);
     assert!(token_refused.1.contains("sign in with GitHub again"), "{}", token_refused.1);
-    assert_eq!(blocked, ("Agents can't push to cli/cli.".to_string(), reason.to_string()));
+    assert_eq!(blocked, ("The project’s GitHub account can't push to cli/cli.".to_string(), reason.to_string()));
     for quiet in [
         Reach::Pushes { repository: repository.clone(), username: ada() },
         Reach::CouldntTell { repository: repository.clone(), why: "GitHub answered 502".into() },
-        Reach::MachineOwn { repository },
         Reach::NotOnGithub,
         Reach::Unknown,
     ] {
@@ -62,9 +59,8 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
     }
 }
 
-/// An app of your own's installation on adalabs is named as its bot, and given a repository of adalabs's on the app's
-/// page, never by asking the owner to approve Roundhouse. It reaches no other owner's, whatever their case, so for
-/// one of those the line says where it's installed, and has no way to the page.
+/// It's given a repository of its owner's on the app's page, never by asking the owner to approve Roundhouse. It
+/// reaches no other owner's, whatever their case.
 #[test]
 fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_repository_is() {
     let installation = || Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
@@ -88,18 +84,18 @@ fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_rep
     let token_refused =
         said(&Reach::TokenRefused { repository: ours.clone(), username: bot(), installation: installation() }).unwrap();
 
-    let install = "Install the app on AdaLabs with access to AdaLabs/app, choose another default, or connect an account \
+    let install = "Install the app on AdaLabs with access to AdaLabs/app, choose another account for this project, or connect an account \
                    that can push there.";
     assert_eq!(
         refused_ours.wrong,
-        "Agents can't push to AdaLabs/app as ada-roundhouse[bot], the default GitHub account."
+        "Agents can't push to AdaLabs/app as ada-roundhouse[bot], the project’s GitHub account."
     );
     assert_eq!(refused_ours.then, format!("GitHub says: {} {install}", reason(&ours)));
     assert_eq!(refused_ours.install_at, page);
     let elsewhere = "Its app is installed only on adalabs, so it can't push to cli's repositories.";
     assert_eq!(
         refused_theirs.wrong,
-        "Agents can't push to cli/cli as ada-roundhouse[bot], the default GitHub account."
+        "Agents can't push to cli/cli as ada-roundhouse[bot], the project’s GitHub account."
     );
     assert!(refused_theirs.then.contains(elsewhere), "{}", refused_theirs.then);
     assert_eq!(refused_theirs.install_at, None);
@@ -112,19 +108,4 @@ fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_rep
     for then in [&refused_ours.then, &refused_theirs.then, &not_found_ours.then, &token_refused.then] {
         assert!(!then.contains("Roundhouse") && !then.contains("sign in"), "{then}");
     }
-}
-
-/// Pushes that go round the default go as the machine's own whoever the default is, which the line says, with how to
-/// push as the default, which is done in the repository's git config, so it has no way to Settings.
-#[test]
-fn a_workspace_whose_pushes_go_round_the_default_says_they_go_as_the_machines_own() {
-    let repository = GithubRepositoryName::named("cli/cli");
-
-    let said = said(&Reach::PushesAsMachineOwn { repository }).expect("it says so");
-
-    assert_eq!(said.wrong, "Agents push to cli/cli as their machine's own login, not the default GitHub account.");
-    assert!(said.then.contains("isn't https://github.com/"), "{}", said.then);
-    assert!(said.then.ends_with("have origin push to https://github.com/cli/cli.git."), "{}", said.then);
-    assert!(!said.in_settings);
-    assert_eq!(said.install_at, None);
 }

@@ -1,8 +1,11 @@
-use super::RuleEffect;
-use super::{Access, AfterDenial, Asks, Covers, Decision, Kept, Lasts, NetworkProtocol, Remember, Request, Rule};
+use super::{
+    Access, AfterDenial, ApprovalMode, Asks, Beyond, Covers, Decision, Kept, Lasts, ModeChoice, Modes, NetworkProtocol,
+    Remember, Request, Rule, RuleEffect, Unasked,
+};
 use crate::capability::asking::{Choose, PlanContext, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use crate::capability::calls::{Call, CallKind};
-use crate::fixtures::typed_command;
+use crate::fixtures::{full_access, plan_mode, typed_command};
+use crate::model::AgentDescription;
 
 fn asking(asks: Asks) -> Request {
     Request { asks, suggested: vec![], always: false, why: None }
@@ -18,7 +21,8 @@ fn deny(keep: Option<Rule>) -> Decision {
 }
 
 fn question(options: usize, choose: Choose, typed: TypedAnswer) -> Question {
-    let option = |n| QuestionOption { label: format!("Option {n}"), description: None, preview: None };
+    let option =
+        |n| QuestionOption { label: format!("Option {n}"), description: None, recommended: false, preview: None };
     Question { text: "Which?".into(), header: None, options: (0..options).map(option).collect(), choose, typed }
 }
 
@@ -90,7 +94,7 @@ fn a_question_takes_each_option_once_and_what_it_doesnt_know_allows_the_least() 
 }
 
 #[test]
-fn every_other_request_takes_only_the_decisions_of_its_own_kind() {
+fn every_other_request_takes_only_the_decisions_of_its_kind() {
     let plan = asking(Asks::Plan { plan: "1. Test".into(), file: None });
     assert!(Decision::ApprovePlan { context: PlanContext::Kept }.answers(&plan));
     assert!(Decision::KeepPlanning { words: None }.answers(&plan));
@@ -117,4 +121,35 @@ fn a_decision_or_a_part_this_build_doesnt_know_is_never_sent_on() {
     assert!(!Decision::Unknown.answers(&asking(Asks::Unknown)));
     let stopping = |then| Decision::Deny { words: None, then, keep: None };
     assert!(!stopping(AfterDenial::Unknown).allowed(&claims), "denied, and then what this build doesn't know");
+}
+
+#[test]
+fn a_mode_choice_is_named_on_the_wire_as_the_agent_reads_it_and_one_this_build_has_no_name_for_reads_as_unknown() {
+    for (choice, name) in [(ModeChoice::FullAccess, "full_access"), (ModeChoice::Plan, "plan")] {
+        assert_eq!(serde_json::to_string(&choice).unwrap(), format!("\"{name}\""));
+        assert_eq!(serde_json::from_str::<ModeChoice>(&format!("\"{name}\"")).unwrap(), choice);
+        assert_eq!(choice.as_str(), name);
+    }
+    assert_eq!(serde_json::from_str::<ModeChoice>("\"ask_first\"").unwrap(), ModeChoice::Unknown);
+}
+
+#[test]
+fn a_mode_choice_is_the_agents_mode_that_does_it_if_it_has_one_it_can_pass_on() {
+    let offering = |modes| {
+        let mut agent = crate::fixtures::claude();
+        agent.capabilities.approvals.modes = Some(modes);
+        agent
+    };
+    let asks_first = ApprovalMode { unasked: Unasked::Reads, ..full_access() };
+    let starts_asking = offering(Modes { default: asks_first, others: vec![full_access(), plan_mode()] });
+    let planless = offering(Modes { default: full_access(), others: Vec::new() });
+    let newer_plan = ApprovalMode { beyond: Beyond::Unknown, ..plan_mode() };
+    let plans_newer = offering(Modes { default: full_access(), others: vec![newer_plan] });
+    let among = |agent: &AgentDescription| {
+        [ModeChoice::FullAccess, ModeChoice::Plan, ModeChoice::Unknown].map(|c| c.among(agent))
+    };
+
+    assert_eq!(among(&starts_asking), [Some(full_access()), Some(plan_mode()), None]);
+    assert_eq!(among(&planless), [Some(full_access()), None, None]);
+    assert_eq!(among(&plans_newer), [Some(full_access()), None, None], "a plan mode it couldn't pass on");
 }

@@ -10,28 +10,31 @@ What's built, and what's designed and not built. The order things are built in, 
 | **Windows** | A first preview, for amd64 and ARM64. Unsigned |
 | **Linux** | A first preview, as an AppImage for amd64 and ARM64 |
 | **Agents** | Claude, Codex and Antigravity, through their CLIs; Codex and Antigravity are exercised on macOS |
-| **The hub** | Runs on your machine; another paired desktop can connect over a LAN or VPN |
+| **The hub** | Runs on your machine. A paired desktop can connect over the internet or [on a shared network](guides/reach-a-nearby-hub.md) |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with hubs and reaches them over the internet or a shared network, switches between them as the desktop does, [switches workspaces from a chat](guides/switch-workspaces-on-iphone.md), starts workspaces and chats with any agent the hub runs, works in their chats and [shows workspace diffs](guides/review-its-changes.md#on-an-iphone-or-ipad). A chat's prompt can be dictated, from the microphone in the composer, with a model that hears it on the phone, which it downloads once dictation is turned on. An iPad shows the phone's screens, at its own size |
 
 [Install](get-started/install.md) says what each preview needs, and how it differs from the Mac.
+
+## In testing
+
+[Your own OAuth clients for project MCP servers](guides/use-an-oauth-client.md) let you reuse a registered client across servers in a project and choose permissions separately for each server. This needs Client 7.
 
 ## Designed, and not built
 
 These are part of the design, and the app is built to take them. None is built.
 
+- **Peer-to-peer Wi-Fi** between an iPhone and a Mac without a shared network.
 - **More agents,** beyond Claude, Codex and Antigravity.
-- **Codex and Antigravity logins managed by the hub,** rather than their worker machine’s native sign-ins.
+- **Antigravity logins managed by the hub.** The hub already supports Claude Code and [Codex](guides/connect-codex.md).
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.
-- **An iPhone app,** as another way in to the same hub.
+- **Computer use,** agents working in the apps on your computer.
+- **A project with several repositories,** such as an app and the API behind it.
 
 ## Smaller things that aren't built
 
-- **Search in the sidebar.** The button is there, and does nothing.
-- **Lines added and removed, on each workspace's row.**
 - **A workspace from another branch or a pull request,** and linking one to an issue.
 - **A page of what each update changes.**
 - **A sound on Windows and Linux,** when an agent needs you.
-- **Dictating a prompt on Windows and Linux.**
-- **Updates on Windows that don't wait for agents.**
 - **Alt opening the menus on Windows and Linux,** as `F10` does.
 - **Selecting all of what an opened call shows,** such as a file's lines, a diff, and output over 16 KB.
 

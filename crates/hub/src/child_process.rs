@@ -1,6 +1,4 @@
-//! Runs a child of the hub whose stdin and stdout are a stream, and ends it: a worker's command, which its provider's
-//! `connect` answers with, or a provider's adapter. The hub runs a worker's command rather than its provider, so a
-//! provider is never in a worker's stream, and ending a connection works the same whatever the provider.
+//! The hub runs a worker's command rather than its provider, so a provider is never in a worker's stream.
 
 use std::io;
 use std::path::Path;
@@ -13,7 +11,9 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
 
-/// The running child. Dropping this leaves it running, and the task watching it reaps it.
+use crate::machine_environment::MachineEnvironment;
+
+/// Dropping this leaves it running, and the task watching it reaps it.
 pub(crate) struct ChildProcess {
     program: String,
     kill: Arc<Notify>,
@@ -26,21 +26,29 @@ pub(crate) struct Spawned {
     pub writer: Box<dyn AsyncWrite + Send + Unpin>,
 }
 
-/// Where what a child writes to stderr goes.
 #[derive(Clone, Copy)]
 pub(crate) enum Stderr<'a> {
-    /// Appended to this file, which is made if need be.
+    /// Appended to, and made if need be.
     Log(&'a Path),
-    /// The hub's own.
     Hubs,
 }
 
-/// Starts `program` as the leader of a process group of its own, so Ctrl-C on a foreground hub goes through the hub's
+/// Starts `program` as the leader of a new process group, so Ctrl-C on a foreground hub goes through the hub's
 /// clean shutdown, and ending it ends whatever it started.
 pub(crate) fn spawn(
     program: &str,
     args: &[String],
-    env: &[(String, String)],
+    own: &[(String, String)],
+    machine: &MachineEnvironment,
+    stderr: Stderr<'_>,
+) -> io::Result<Spawned> {
+    spawn_in(program, args, &machine.with(own), stderr)
+}
+
+pub(crate) fn spawn_in(
+    program: &str,
+    args: &[String],
+    environment: &process::Environment,
     stderr: Stderr<'_>,
 ) -> io::Result<Spawned> {
     let context = |what: String| move |e: io::Error| io::Error::new(e.kind(), format!("{what}: {e}"));
@@ -55,19 +63,14 @@ pub(crate) fn spawn(
         Stderr::Hubs => Stdio::inherit(),
     };
     let mut child = Command::new(program);
-    child
-        .args(args)
-        .envs(env.iter().map(|(name, value)| (name, value)))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(stderr)
-        .kill_on_drop(true);
+    child.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(stderr).kill_on_drop(true);
+    environment.apply(child.as_std_mut());
     process::own_group(child.as_std_mut());
     let mut child = child.spawn().map_err(context(format!("starting {program}")))?;
     let (Some(writer), Some(reader)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(io::Error::other(format!("{program} started without its pipes")));
     };
-    info!(pid = child.id(), program, "started a child of the hub");
+    info!(name: "child.started", pid = child.id(), program, "Started a child of the hub");
     let kill = Arc::new(Notify::new());
     let (exited_tx, exited) = watch::channel(false);
     tokio::spawn(watch_child(child, kill.clone(), exited_tx));
@@ -79,8 +82,8 @@ async fn watch_child(mut child: Child, kill: Arc<Notify>, exited: watch::Sender<
     tokio::select! {
         _ = child.wait() => {}
         () = kill.notified() => {
-            // The whole group it leads, so nothing it started outlives it. A worker's agents and scripts lead groups
-            // of their own, which its provider ends.
+            // The whole group it leads, so nothing it started outlives it. A worker's agents and scripts lead their
+            // own groups, which its provider ends.
             match child.id() {
                 Some(pid) => process::signal_group(pid, process::Signal::Kill),
                 None => drop(child.start_kill()),
@@ -93,28 +96,29 @@ async fn watch_child(mut child: Child, kill: Arc<Notify>, exited: watch::Sender<
 }
 
 impl ChildProcess {
-    /// Ends it at once, without waiting.
     pub(crate) fn kill(&self) {
         self.kill.notify_one();
     }
 
-    /// Waits up to `grace` for it to exit, as it does once its stdin has closed, and ends it if it hasn't.
+    /// Waits up to `grace` for it to exit, as it does once its stdin has closed.
     pub(crate) async fn end(&self, grace: Duration) {
         let mut exited = self.exited.clone();
         if tokio::time::timeout(grace, exited.wait_for(|done| *done)).await.is_err() {
-            warn!(program = self.program, "it didn't stop in time, so it's being killed");
+            warn!(
+                name: "child.not_stopped",
+                program = self.program,
+                "A child of the hub didn't stop in time, so it's being killed"
+            );
             self.kill();
             let _ = exited.wait_for(|done| *done).await;
         }
     }
 
-    /// One that has exited already, for a stream with no child behind it.
     #[cfg(test)]
     pub(crate) fn already_exited() -> Self {
         Self { program: "nothing".to_string(), kill: Arc::new(Notify::new()), exited: watch::channel(true).1 }
     }
 
-    /// One that exits only once it's killed, for a stand-in whose stop takes all its grace.
     #[cfg(test)]
     pub(crate) fn until_killed() -> Self {
         let kill = Arc::new(Notify::new());
@@ -127,7 +131,6 @@ impl ChildProcess {
         Self { program: "a stand-in".to_string(), kill, exited }
     }
 
-    /// Resolves once it has exited, however that came about.
     pub(crate) fn exited(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut exited = self.exited.clone();
         async move {
@@ -144,7 +147,21 @@ mod tests {
     use super::*;
 
     fn sh(dir: &Path, script: &str) -> Spawned {
-        spawn("sh", &["-c".into(), script.into()], &[], Stderr::Log(&dir.join("logs/worker.log"))).unwrap()
+        let (args, machine) = (["-c".into(), script.into()], MachineEnvironment::only(&[]));
+        spawn("sh", &args, &[], &machine, Stderr::Log(&dir.join("logs/worker.log"))).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_child_has_the_machines_environment_with_its_commands_variables_over_it() {
+        let machine = MachineEnvironment::only(&[("FROM_THE_MACHINE", "the machine's"), ("BOTH", "the machine's")]);
+        let args = ["-c".into(), r#"echo "$FROM_THE_MACHINE, $BOTH""#.into()];
+        let own = [("BOTH".to_string(), "the command's".to_string())];
+
+        let Spawned { reader, .. } = spawn("sh", &args, &own, &machine, Stderr::Hubs).unwrap();
+
+        let mut line = String::new();
+        BufReader::new(reader).read_line(&mut line).await.unwrap();
+        assert_eq!(line, "the machine's, the command's\n");
     }
 
     #[tokio::test]

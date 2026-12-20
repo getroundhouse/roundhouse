@@ -1,19 +1,16 @@
-//! The sidebar of changes, and the workspace's one file tab, which shows whichever file was clicked in it last. The
-//! worker reads a workspace's diff, and what the window shows of it, and which tab shows, is the app's, so those open
-//! on a fake hub holding a made-up diff, with no worker to wait for. A file written since, and a comment, which the
-//! hub keeps, need the real ones.
+//! The app decides what the window shows of a diff, its comments, and which tab shows, on an in-memory hub.
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
+use client_core::Connection;
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::{CommitId, DiffComment, FileContents, GitDiff, SessionStatus, WorkspaceId};
+use protocol::model::{CommitId, DiffComment, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
+use test_hub::TestHub;
 
-use crate::support::{Diff, FakeHub, Stack, Ui};
+use crate::support::{Diff, Ui};
 
-/// What git says of the change [`reviewing`] makes.
 const PATCH: &str = "diff --git a/a.txt b/a.txt
 index 5626abf..814f4a4 100644
 --- a/a.txt
@@ -37,49 +34,31 @@ index 0000000..5d6e7f8
 +mod app;
 ";
 
-/// A workspace that changes `a.txt` and adds two files in folders, with its sidebar of changes open.
-fn reviewing<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Diff) {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
-    let worktree = ui.worktree(&workspace);
-    std::fs::write(worktree.join("a.txt"), "one\ntwo\n").unwrap();
-    std::fs::create_dir_all(worktree.join("src/app")).unwrap();
-    std::fs::write(worktree.join("src/app/view.rs"), "fn view() {}\n").unwrap();
-    std::fs::write(worktree.join("src/lib.rs"), "mod app;\n").unwrap();
-    let diff = ui.open_changes();
-    (ui, diff)
-}
-
-/// [`reviewing`] on a fake hub, which goes with the test, so it's returned to be kept, in one of two workspaces that
-/// each make that change and have two chats open, with the other workspace.
-fn reviewing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| world.workspace(&repo, name));
-    let base_commit = Some(CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5"));
+/// Two workspaces each make that change.
+fn reviewing_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff, WorkspaceId) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&project, name));
+    let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     for workspace in &workspaces {
         for _ in 0..2 {
-            world.chat(workspace, SessionStatus::Idle, Vec::new());
+            hub.chat(workspace, SessionStatus::Idle, Vec::new());
         }
         let diff = GitDiff { base_commit: base_commit.clone(), patch: PATCH.to_string(), truncated: false };
-        world.diffs.insert(workspace.clone(), diff);
+        hub.set_diff(workspace, diff);
     }
-    world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string() });
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
-    ui.wait("a workspace", |ui| ui.view().selected.is_some() && ui.pane().is_some());
-    let showing = ui.view().selected.clone().unwrap();
+    hub.set_base_file("a.txt", FileContents::Text { text: "one\n".to_string(), version: None });
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    let showing = ui.view().selected().cloned().unwrap();
     let other = workspaces.into_iter().find(|w| *w != showing).unwrap();
     let diff = ui.open_changes();
-    (fake, ui, diff, other)
+    (hub, ui, diff, other)
 }
 
-/// Shows `workspace` by its row in the sidebar.
 fn show(ui: &mut Ui<'_>, workspace: &WorkspaceId) {
     ui.click(SharedString::from(format!("workspace-{workspace}")));
-    ui.wait("the workspace", |ui| ui.view().selected.as_ref() == Some(workspace) && ui.pane().is_some());
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(workspace) && ui.pane().is_some());
 }
 
 fn showing(ui: &Ui<'_>) -> Showing {
@@ -92,7 +71,7 @@ fn file_tab(ui: &Ui<'_>) -> Option<String> {
 
 #[gpui_kit::test]
 fn each_file_clicked_shows_in_the_same_file_tab(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = reviewing_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = reviewing_on_a_hub(cx);
     let chats = ui.open_chats();
 
     ui.open_diff_of(&diff, "a.txt");
@@ -100,12 +79,12 @@ fn each_file_clicked_shows_in_the_same_file_tab(cx: &mut TestAppContext) {
     ui.open_diff_of(&diff, "src/lib.rs");
 
     assert_eq!((showing(&ui), file_tab(&ui).as_deref()), (Showing::File, Some("src/lib.rs")));
-    assert_eq!(ui.open_chats(), chats, "it's a tab of its own, and opens no chat");
+    assert_eq!(ui.open_chats(), chats, "it's a file tab, and opens no chat");
 }
 
 #[gpui_kit::test]
 fn the_file_tab_stays_behind_a_chat_until_its_closed(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = reviewing_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = reviewing_on_a_hub(cx);
     let chats = ui.open_chats();
     ui.open_diff_of(&diff, "a.txt");
 
@@ -121,11 +100,10 @@ fn the_file_tab_stays_behind_a_chat_until_its_closed(cx: &mut TestAppContext) {
     assert_eq!(ui.open_chats(), chats, "Cmd-W closed the file tab rather than the chat behind it");
 }
 
-/// The file tab is the leftmost tab, so it's in the same place however many chats are open, and Ctrl-Tab comes to it
-/// there.
+/// The file tab is first, so it's in the same place however many chats are open.
 #[gpui_kit::test]
 fn the_file_tab_comes_before_the_chats(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = reviewing_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = reviewing_on_a_hub(cx);
     let chats = ui.open_chats();
     assert_eq!(chats.len(), 2);
     ui.open_diff_of(&diff, "a.txt");
@@ -149,12 +127,11 @@ fn the_file_tab_comes_before_the_chats(cx: &mut TestAppContext) {
     assert_eq!(showing(&ui), Showing::File, "the last chat wraps around to it");
 }
 
-/// The composer isn't drawn while the file tab shows, so coming back to the workspace gives the diff the focus instead,
-/// or the window's keys reach nothing.
+/// The composer isn't drawn while the file tab shows, so the diff has to get the focus.
 #[gpui_kit::test]
 fn the_window_keys_work_on_the_file_tab_after_coming_back_to_it(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, other) = reviewing_on_a_fake_hub(cx);
-    let reviewed = ui.view().selected.clone().unwrap();
+    let (_hub, mut ui, diff, other) = reviewing_on_a_hub(cx);
+    let reviewed = ui.view().selected().cloned().unwrap();
     ui.open_diff_of(&diff, "a.txt");
     show(&mut ui, &other);
 
@@ -167,7 +144,7 @@ fn the_window_keys_work_on_the_file_tab_after_coming_back_to_it(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn the_files_show_in_folders_that_close(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _, _) = reviewing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _, _) = reviewing_on_a_hub(cx);
     assert!(ui.has("file-src/app/view.rs"));
     assert!(!ui.has("folder-src"), "a list until folders are chosen");
 
@@ -181,54 +158,90 @@ fn the_files_show_in_folders_that_close(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_folder_closed_stays_closed_when_a_new_file_splits_its_row(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _) = reviewing(cx, &stack);
-    let worktree = ui.worktree(ui.view().selected.as_ref().unwrap());
-    std::fs::create_dir_all(worktree.join("docs/spec")).unwrap();
-    std::fs::write(worktree.join("docs/spec/files.md"), "# Files\n").unwrap();
+    let file = |path: &str| protocol::model::ChangedFile {
+        path: path.into(),
+        from: None,
+        status: protocol::model::ChangeStatus::Added,
+        lines: Some(protocol::model::LineCounts { added: 1, removed: 0 }),
+        version: None,
+        name_not_utf8: false,
+    };
+    let summary = |workspace: &WorkspaceId, paths: &[&str]| {
+        let files = paths.iter().map(|path| file(path)).collect();
+        let value = protocol::model::ChangeSummary::listing_at_most(CommitId::from("base"), files, 100);
+        protocol::model::Observation::WorkspaceChanges {
+            workspace_id: workspace.clone(),
+            changes: protocol::model::Observed::Current { value },
+            rev: protocol::model::Rev::default(),
+        }
+    };
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.observe(summary(&workspace, &["a.txt", "docs/spec/files.md"]));
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    let _diff = ui.open_changes();
     ui.click("changes-layout");
-    // Choosing Changes again reads the diff again, as a turn's end does.
-    ui.click("sidebar-tab-changes");
     ui.wait("the folders, sharing a row", |ui| ui.has("folder-docs/spec"));
     ui.click("folder-docs/spec");
     assert!(!ui.has("file-docs/spec/files.md"));
 
-    std::fs::write(worktree.join("docs/README.md"), "# Docs\n").unwrap();
-    ui.click("sidebar-tab-changes");
+    hub.observe(summary(&workspace, &["a.txt", "docs/spec/files.md", "docs/README.md"]));
 
     ui.wait("the row to be two", |ui| ui.has("folder-docs") && !ui.has("folder-docs/spec"));
     assert!(!ui.has("file-docs/README.md"), "and the folders stay closed");
 }
 
-/// Leaves a comment on line 2 of `a.txt`, and returns it as the hub keeps it, once the diff shows it.
-fn comment_on_a_txt(ui: &mut Ui<'_>, stack: &Stack, diff: &Diff, text: &str) -> DiffComment {
-    let workspace = ui.view().selected.clone().unwrap();
+fn comment_on_a_txt(ui: &mut Ui<'_>, client: &Connection, diff: &Diff, text: &str) -> DiffComment {
+    let workspace = ui.view().selected().cloned().unwrap();
     ui.open_diff_of(diff, "a.txt");
     ui.start_comment(diff, "a.txt", 2);
     ui.input(text);
     ui.press("enter");
     let mut saved = Vec::new();
     ui.wait("the comment to be saved", |_| {
-        saved = stack.client().comment_list(&workspace).unwrap();
+        saved = test_hub::listed_comments(client, &workspace);
         !saved.is_empty()
     });
     let comment = saved.remove(0);
-    // The hub has it before the app does, and the diff draws it only once the app has it.
     ui.wait("the comment to show", |ui| ui.has(SharedString::from(format!("edit-{}", comment.id))));
     comment
 }
 
-/// Saving a comment takes its box away, and focus with it, so the window's keys still work. Then it's edited where it
-/// was left, and Add to Chat copies it, as edited, after what was typed in the composer before it was left.
+#[gpui_kit::test]
+fn a_file_with_comments_is_marked_in_the_list_until_theyre_deleted(cx: &mut TestAppContext) {
+    let (hub, mut ui, diff, _) = reviewing_on_a_hub(cx);
+    let client = hub.connect("test").unwrap();
+    let workspace = ui.view().selected().cloned().unwrap();
+    assert!(!ui.has("comments-a.txt"));
+
+    let comment = comment_on_a_txt(&mut ui, &client, &diff, "Why two?");
+    client.comment_add(&workspace, "src/lib.rs", DiffSide::New, 1, "And this?", None).unwrap();
+
+    ui.wait("the other comment to be marked", |ui| ui.has("comments-src/lib.rs"));
+    assert!(ui.has("comments-a.txt"));
+    ui.click("changes-layout");
+    assert!(!ui.has("comments-src"), "an open folder leaves it to its files");
+    ui.click("folder-src");
+    assert!(ui.has("comments-src"), "a closed folder says it holds one");
+    ui.click(SharedString::from(format!("delete-{}", comment.id)));
+    ui.wait("the mark to go with the comment", |ui| !ui.has("comments-a.txt"));
+}
+
+/// Saving a comment takes its box away, and focus with it.
 #[gpui_kit::test]
 fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_added_to_the_chat(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, diff) = reviewing(cx, &stack);
-    let workspace = ui.view().selected.clone().unwrap();
+    let (hub, mut ui, diff, _) = reviewing_on_a_hub(cx);
+    let client = hub.connect("test").unwrap();
+    let workspace = ui.view().selected().cloned().unwrap();
+    let first = ui.open_chats()[0].clone();
+    ui.show_chat(&first);
     ui.input("Keep it short.");
-    let comment = comment_on_a_txt(&mut ui, &stack, &diff, "Why two?");
+    let comment = comment_on_a_txt(&mut ui, &client, &diff, "Why two?");
 
     assert_eq!(showing(&ui), Showing::File);
     ui.press("ctrl-tab");
@@ -236,13 +249,13 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     ui.click("show-file-tab");
 
     ui.click(SharedString::from(format!("edit-{}", comment.id)));
-    let editing = ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().map(|d| d.input.read(cx).text().to_string()));
+    let editing = ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
     assert_eq!(editing.as_deref(), Some("Why two?"), "the comment's text, to edit");
     ui.input(" And not three?");
     ui.press("enter");
     let mut edited = Vec::new();
     ui.wait("the edit to be saved", |_| {
-        edited = stack.client().comment_list(&workspace).unwrap();
+        edited = test_hub::listed_comments(&client, &workspace);
         edited.len() == 1 && edited[0].id == comment.id && edited[0].text == "Why two? And not three?"
     });
     ui.wait("the edit to show", |ui| ui.comments(&diff).first().is_some_and(|c| c.text == "Why two? And not three?"));
@@ -251,18 +264,18 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     assert_eq!(showing(&ui), Showing::Chat, "Add to Chat shows the chat");
     ui.frame();
     let added = "Keep it short.\n`a.txt:2`: Why two? And not three?";
-    assert_eq!(ui.composer_text(), added, "added after what was typed, on a line of its own");
+    assert_eq!(ui.composer_text(), added, "added after what was typed, on a new line");
     // A delete would take it off the diff straight away, before the hub answers.
     let shown: Vec<_> = ui.comments(&diff).into_iter().map(|c| c.id).collect();
     assert_eq!(shown, std::slice::from_ref(&comment.id), "added to the chat, it stays on the diff");
-    assert_eq!(stack.client().comment_list(&workspace).unwrap(), edited, "and in the hub");
+    assert_eq!(test_hub::listed_comments(&client, &workspace), edited, "and in the hub");
 }
 
-/// Space is pressed as a key, through the window's bindings, as it is when typed, where a binding for it would take it
-/// from the comment. What's typed is the app's until it's saved.
+/// Space is typed in a comment when pressed through the window's bindings, as it is when typed, where a binding for it
+/// would take it from the comment.
 #[gpui_kit::test]
 fn space_is_typed_in_a_comment(cx: &mut TestAppContext) {
-    let (_hub, mut ui, diff, _) = reviewing_on_a_fake_hub(cx);
+    let (_hub, mut ui, diff, _) = reviewing_on_a_hub(cx);
     ui.open_diff_of(&diff, "a.txt");
     ui.start_comment(&diff, "a.txt", 2);
 
@@ -270,21 +283,21 @@ fn space_is_typed_in_a_comment(cx: &mut TestAppContext) {
     ui.press("space");
     ui.input("two?");
 
-    let typed = ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().map(|d| d.input.read(cx).text().to_string()));
+    let typed = ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
     assert_eq!(typed.as_deref(), Some("Why two?"));
 }
 
 #[gpui_kit::test]
 fn hiding_the_sidebar_of_changes_hides_it_in_every_workspace(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _, other) = reviewing_on_a_fake_hub(cx);
-    let first = ui.view().selected.clone().unwrap();
+    let (_hub, mut ui, _, other) = reviewing_on_a_hub(cx);
+    let first = ui.view().selected().cloned().unwrap();
     show(&mut ui, &other);
     assert!(ui.changes_open(), "open in the first, so open in the second");
 
     ui.click("toggle-diff");
     ui.press("secondary-[");
 
-    ui.wait("the first workspace", |ui| ui.view().selected.as_ref() == Some(&first));
+    ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first));
     assert!(!ui.changes_open());
     assert!(!ui.has("changed-files"), "the first workspace's changes aren't drawn either");
 }

@@ -1,101 +1,62 @@
-//! What the hub does with a terminal as a client asks: types into it, resizes it, follows it and closes it.
-
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use protocol::client::terminals::{TerminalClose, TerminalInput, TerminalResize};
-use protocol::client::{ApiError, ClientResponse, ErrorCode, HubNotice};
+use protocol::client::terminals::{TerminalClose, TerminalFit, TerminalTyped};
+use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{RecordKey, Terminal, TerminalId, WorkspaceId};
-use protocol::terminal::{TerminalUpdate, UpdateIndex};
-use protocol::worker::{self, Request, RunningTerminal, TerminalShown};
-use tokio::sync::{MutexGuard as AsyncMutexGuard, broadcast};
-use tracing::warn;
+use protocol::terminal::TerminalUpdate;
+use protocol::worker::{self, RunningTerminal};
+use tokio::sync::MutexGuard as AsyncMutexGuard;
+use tracing::{Instrument as _, warn};
 
+use super::{Open, Stage};
 use crate::hub::Hub;
 use crate::store::Store;
-use crate::worker_link::WorkerLink;
-
-use super::{Numbered, Open, Queued, Stage};
+use crate::worker_link::{WorkerLink, WorkerLinkId, answered_at_once};
 
 impl Hub {
-    /// Ends the terminal's shell, and the job it runs, and removes its record. Answers with the record as it last was.
+    /// Answers without waiting for the shell to end. The record goes once the shell's end reaches the hub, as any
+    /// shell's does.
     pub(crate) async fn terminal_close(&self, close: TerminalClose) -> Result<Terminal, ApiError> {
         let (record, link) = self.open_terminal(&close.id)?;
-        link.call(worker::TerminalStop { terminal: close.id.clone() }).await?;
-        // The worker said it ended, on its way to here, but nothing waits for that to be taken in.
-        self.terminal_ended(&close.id, link.id).await;
+        end_shell(&link, &close.id).await?;
         Ok(record)
     }
 
-    /// What's typed, sent on to the terminal's worker before anything typed after it.
-    pub(crate) async fn terminal_input(&self, typed: TerminalInput) -> Result<Queued, ApiError> {
-        self.pass_on(&typed.id, worker::TerminalInput { terminal: typed.id.clone(), input: typed.input }).await
-    }
-
-    /// A new size, sent on to the terminal's worker in order with what's typed and the sizes after it.
-    pub(crate) async fn terminal_resize(&self, resize: TerminalResize) -> Result<Queued, ApiError> {
-        self.pass_on(&resize.id, worker::TerminalResize { terminal: resize.id.clone(), size: resize.size }).await
-    }
-
-    /// Sends `request` to the worker of open terminal `id`, after what was sent before it, and answers once the worker
-    /// has.
-    async fn pass_on(
+    pub(crate) async fn terminal_typed(
         &self,
-        id: &TerminalId,
-        request: impl Request<Reply = ()> + Send + 'static,
-    ) -> Result<Queued, ApiError> {
-        let (_, link) = self.open_terminal(id)?;
-        let replied = link.send(request).await?;
-        Ok(Box::pin(async move { replied.await.map(|()| ClientResponse::Ok) }))
+        typed: TerminalTyped,
+    ) -> Result<impl Future<Output = Result<(), ApiError>> + use<>, ApiError> {
+        let (_, link) = self.open_terminal(&typed.id)?;
+        link.send(worker::TerminalTyped { terminal: typed.id, typed: typed.typed }).await
     }
 
-    /// The ID of the link to the worker of an open terminal, and the updates it sends of it from now on, for a client
-    /// that attaches.
-    pub(crate) fn terminal_follow(&self, id: &TerminalId) -> Result<(u64, broadcast::Receiver<Numbered>), ApiError> {
-        let (_, link) = self.open_terminal(id)?;
-        let open = self.terminals.open.lock();
-        let updates = open.get(id).ok_or_else(|| not_open(id))?.updates.subscribe();
-        Ok((link.id, updates))
+    /// Sent in order with what's pressed, and answered once the worker says where the cells the client named went.
+    pub(crate) async fn terminal_fit(
+        &self,
+        fit: TerminalFit,
+    ) -> Result<impl Future<Output = Result<protocol::terminal::TerminalFitReply, ApiError>> + use<>, ApiError> {
+        let TerminalFit { id, size, numbering, keep } = fit;
+        let (_, link) = self.open_terminal(&id)?;
+        let replied = link.send(worker::TerminalFit { terminal: id.clone(), size, numbering, keep }).await?;
+        Ok(async move { answered_at_once(replied).await? })
     }
 
-    /// What an open terminal shows, as the worker on link `link` says, for a client that attaches. `NotFound` once the
-    /// terminal has gone, as it has when the worker has let go of it, which it does only once the shell has ended, so
-    /// that closes it.
-    pub(crate) async fn terminal_screen(&self, id: &TerminalId, link: u64) -> Result<TerminalShown, ApiError> {
-        let (_, on) = self.open_terminal(id).ok().filter(|(_, on)| on.id == link).ok_or_else(|| not_open(id))?;
-        let shown = on.call(worker::TerminalShow { terminal: id.clone() }).await;
-        if shown.as_ref().is_err_and(|e| e.code == ErrorCode::NotFound) {
-            // Its end may not have been said yet.
-            self.terminal_ended(id, link).await;
-        }
-        shown
-    }
-
-    /// What a worker sent of one of its terminals, passed on to every client attached. A shell's end closes its
-    /// terminal.
-    pub(crate) fn terminal_update(
-        self: &Arc<Self>,
-        link: &WorkerLink,
-        id: TerminalId,
-        at: UpdateIndex,
-        update: TerminalUpdate,
-    ) {
-        let ended = matches!(update, TerminalUpdate::Exited(_));
+    /// A worker from before rows still sends what its program writes, which reads as `Unknown`, and is dropped.
+    pub(crate) fn terminal_update(self: &Arc<Self>, link: &WorkerLink, id: TerminalId, update: &TerminalUpdate) {
+        let &TerminalUpdate::Exited(exit) = update else { return };
         if let Some(open) = self.terminals.open.lock().get(&id).filter(|open| open.on(link.id)) {
-            // None may be attached.
-            let _ = open.updates.send(Numbered { at, update });
+            open.watch.copy.lock().exited(exit);
         }
-        if ended {
-            // On a task of its own, since this is called as the worker's frames are read, and taking the record away
-            // waits for `changing`, which carrying on with the worker's terminals holds while it waits for the
-            // worker's reply, which comes after this frame.
-            let (hub, link) = (self.clone(), link.id);
-            tokio::spawn(async move { hub.terminal_ended(&id, link).await });
-        }
+        // On a spawned task, since this is called as the worker's frames are read, and taking the record away waits
+        // for `changing`, which a list of the hub's records holds while it reads the database.
+        let (hub, link) = (self.clone(), link.id);
+        tokio::spawn(async move { hub.terminal_ended(&id, link).await }.in_current_span());
     }
 
-    /// Removes the record of a terminal whose shell has ended, run by the worker on link `link`, and announces that.
-    /// One still being opened is marked, for the open to refuse.
-    pub(crate) async fn terminal_ended(&self, id: &TerminalId, link: u64) {
+    /// One still being opened is marked, for the open to refuse, and so is one the hub is carrying on with, for it to
+    /// give no record.
+    pub(crate) async fn terminal_ended(&self, id: &TerminalId, link: WorkerLinkId) {
         let changing = self.terminals.changing.lock().await;
         {
             let mut open = self.terminals.open.lock();
@@ -105,42 +66,68 @@ impl Hub {
                     return;
                 }
                 Some(Stage::Open(_)) => {}
-                None => return,
+                None => {
+                    if let Some(ended) = self.terminals.asked_what_runs.lock().get_mut(&link) {
+                        ended.insert(id.clone());
+                    }
+                    return;
+                }
             }
         }
         self.forget_terminals(&changing, |terminal_id, _| terminal_id == id).await;
     }
 
-    /// Removes the records of every terminal whose shell ran on link `link`, since it has gone, and with it the
-    /// shells.
-    pub(crate) async fn terminals_lost(&self, link: u64) {
+    pub(crate) async fn terminals_lost(&self, link: WorkerLinkId) {
         let changing = self.terminals.changing.lock().await;
         self.forget_terminals(&changing, |_, open| open.on(link)).await;
     }
 
-    /// Takes on the terminals that a worker an earlier hub left is running, announcing a record for each, and says how
-    /// many it took on. One it can't give a record ends, so no shell runs that no client can see.
+    /// One it can't give a record ends, so no shell runs that no client can see. A worker that doesn't say which it
+    /// runs in time is taken to run none.
     pub(crate) async fn carry_on_terminals(&self, workspace_id: &WorkspaceId, link: &WorkerLink) -> usize {
-        // Across the call, so the end of a shell the worker lists, which can reach the hub before the list does, or
-        // just after it, waits to remove the record this makes.
+        let (carried_on, unrecorded) = self.give_records(workspace_id, link).await;
+        // Told once `changing` is let go, as an open that can't give its terminal a record tells its worker.
+        for terminal in unrecorded {
+            if let Err(e) = end_shell(link, &terminal).await {
+                warn!(name: "terminal.unended", %terminal, error = e.message, "Couldn't end a shell given no record");
+            }
+        }
+        carried_on
+    }
+
+    async fn give_records(&self, workspace_id: &WorkspaceId, link: &WorkerLink) -> (usize, Vec<TerminalId>) {
+        // Before it's asked, so the end of a shell the worker lists, which can reach the hub before the list does, is
+        // kept for this to give no record. One that comes after the list waits for `changing`, and removes the record.
+        self.terminals.asked_what_runs.lock().insert(link.id, HashSet::new());
+        let answered = link.call_at_once(worker::RunningTerminals).await.unwrap_or_else(|late| Err(late.into()));
         let _changing = self.terminals.changing.lock().await;
-        let running = match link.call(worker::RunningTerminals).await {
+        let ended = self.terminals.asked_what_runs.lock().remove(&link.id).unwrap_or_default();
+        let running = match answered {
             Ok(reply) => reply.terminals,
-            // A worker from before terminals runs none.
-            Err(e) if e.code == ErrorCode::Unsupported => return 0,
             Err(e) => {
-                warn!(%workspace_id, "asking the worker an earlier hub left for its terminals: {}", e.message);
-                return 0;
+                warn!(
+                    name: "terminal.recovery_unasked",
+                    %workspace_id,
+                    error = e.message,
+                    "Couldn't ask the worker an earlier hub left for its terminals"
+                );
+                return (0, Vec::new());
             }
         };
-        let mut carried_on = 0;
-        for RunningTerminal { terminal, opened_at_ms } in running {
+        let (mut carried_on, mut unrecorded) = (0, Vec::new());
+        for RunningTerminal { terminal, opened_at_ms } in
+            running.into_iter().filter(|running| !ended.contains(&running.terminal))
+        {
             let rev = match self.blocking(Store::next_rev).await {
                 Ok(rev) => rev,
                 Err(e) => {
-                    warn!(%terminal, "carrying on with a terminal, so it's ended: {}", e.message);
-                    // Its end waits for `changing` on a task of its own, so this can wait for the stop holding it.
-                    let _ = link.call(worker::TerminalStop { terminal }).await;
+                    warn!(
+                        name: "terminal.recovery_failed",
+                        %terminal,
+                        error = e.message,
+                        "Couldn't carry on with a terminal, so it's ended"
+                    );
+                    unrecorded.push(terminal);
                     continue;
                 }
             };
@@ -150,10 +137,9 @@ impl Hub {
             self.notify(HubNotice::Terminal(record));
             carried_on += 1;
         }
-        carried_on
+        (carried_on, unrecorded)
     }
 
-    /// The record of a terminal that's open, and the link to its worker, if that's still the workspace's worker.
     pub(super) fn open_terminal(&self, id: &TerminalId) -> Result<(Terminal, Arc<WorkerLink>), ApiError> {
         let (record, link_id) = {
             let open = self.terminals.open.lock();
@@ -164,7 +150,6 @@ impl Hub {
         Ok((record, link.ok_or_else(|| not_open(id))?))
     }
 
-    /// Removes every terminal `which` picks, announcing each removal of one with a record, under `changing`.
     async fn forget_terminals(&self, _changing: &AsyncMutexGuard<'_, ()>, which: impl Fn(&TerminalId, &Open) -> bool) {
         let gone: Vec<_> = {
             let mut open = self.terminals.open.lock();
@@ -175,12 +160,26 @@ impl Hub {
             match self.blocking(Store::next_rev).await {
                 Ok(rev) => self.notify(HubNotice::Removed { record: RecordKey::Terminal { id: record.id }, rev }),
                 // Clients that miss it drop the terminal once it's not on the next list, or once it ends.
-                Err(e) => warn!(terminal = %record.id, "announcing a terminal's removal: {}", e.message),
+                Err(e) => {
+                    warn!(
+                        name: "terminal.removal_untold",
+                        terminal = %record.id,
+                        error = e.message,
+                        "Couldn't announce a terminal's removal"
+                    );
+                }
             }
         }
     }
 }
 
-fn not_open(id: &TerminalId) -> ApiError {
+/// Doesn't wait for the shell to end: a worker answers only once it has, after its grace period, so one that stopped
+/// answering but stays connected would hold whatever waited for good. Fails only if the stop can't be sent.
+pub(super) async fn end_shell(link: &WorkerLink, terminal: &TerminalId) -> Result<(), ApiError> {
+    // Dropping the reply forgets the call, and the worker carries on with it.
+    link.send(worker::TerminalStop { terminal: terminal.clone() }).await.map(drop)
+}
+
+pub(super) fn not_open(id: &TerminalId) -> ApiError {
     ApiError::new(ErrorCode::NotFound, format!("terminal {id} isn't open"))
 }

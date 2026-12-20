@@ -3,7 +3,6 @@ use serde_json::{Value, json};
 
 use super::super::{Normalizer, Parsed, parse_line};
 
-/// A line the CLI wrote itself in the model's place, as it writes one saying the API failed, with `more` on it.
 fn written_by_the_cli(text: &str, more: &Value) -> Value {
     let mut line = json!({
         "type": "assistant",
@@ -14,7 +13,6 @@ fn written_by_the_cli(text: &str, more: &Value) -> Value {
     line
 }
 
-/// A usage limit, as the CLI says one, which it ends the turn on.
 fn limit_reached() -> Value {
     written_by_the_cli(
         "You've reached your limit. Manage usage at https://example.com/usage, to continue.",
@@ -45,7 +43,7 @@ fn a_failed_request_says_what_kind_of_failure_it_was_in_the_clis_words_and_when_
 }
 
 #[test]
-fn a_subagents_failed_request_is_its_own() {
+fn a_subagents_failed_request_names_the_subagent() {
     let mut line = limit_reached();
     line["parent_tool_use_id"] = json!("call-1");
 
@@ -77,7 +75,7 @@ fn a_failure_is_the_kind_the_cli_says_and_one_it_doesnt_name_is_unknown() {
 }
 
 #[test]
-fn what_the_cli_wrote_itself_without_an_error_is_a_note_of_its_own_and_not_the_agents_words() {
+fn what_the_cli_wrote_itself_without_an_error_is_a_notice_and_not_the_agents_words() {
     let line = written_by_the_cli("Auto-compact window set to 500k tokens", &json!({}));
 
     let note = EventBody::Notice {
@@ -102,7 +100,6 @@ fn what_a_command_printed_is_a_notice_as_the_cli_wrote_it_and_what_it_printed_as
     assert!(matches!(parsed(&typed), EventBody::AgentUser { .. }), "only a replayed line is the CLI's");
 }
 
-/// The CLI ends the turn for the API's error, with the failure's words as its result.
 fn ended_for_an_error_from_the_api() -> String {
     json!({"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "result": "x"})
         .to_string()
@@ -139,8 +136,7 @@ fn a_turn_that_ends_after_a_subagents_failed_request_says_why_it_ended_itself() 
     assert!(!request_failed(&ended.parsed));
 }
 
-/// The CLI ends a turn on its own failed request for more than an error from the API, as for a conversation that
-/// keeps filling up as fast as it's compacted, which its code says is a `blocking_limit`.
+/// Here the reason is a conversation that fills up as fast as it's compacted, which the CLI calls a `blocking_limit`.
 #[test]
 fn a_turn_that_ends_on_its_failed_request_for_any_reason_has_nothing_to_add_to_it() {
     let mut normalizer = Normalizer::default();

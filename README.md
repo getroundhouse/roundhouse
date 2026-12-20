@@ -6,26 +6,25 @@
 
 <p align="center">
   <b>Running many agents should feel calm.</b><br>
-  A native Mac app that gives each coding agent a workspace of its own, so you can hand work over and know where it stands.
+  A native Mac app that gives each coding agent its own workspace, so you can hand work over and know where it stands.
 </p>
 
 <p align="center">
-  <a href="https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-osx-Portable.zip"><b>Download for Mac</b></a>
+  <a href="https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-Portable.zip"><b>Download for Mac</b></a>
   &nbsp;·&nbsp; <a href="#where-it-stands">Windows and Linux previews</a>
   &nbsp;·&nbsp; <a href="https://getroundhouse.dev">Website</a>
   &nbsp;·&nbsp; <a href="#get-started">Get started</a>
   &nbsp;·&nbsp; <a href="docs/guide/README.md">Guide</a>
-  &nbsp;·&nbsp; <a href="docs/spec/README.md">Spec</a>
-  &nbsp;·&nbsp; <a href="docs/architecture.md">Architecture</a>
+  &nbsp;·&nbsp; <a href="docs/reference/layout.md">Architecture</a>
 </p>
 
 ![A workspace in Roundhouse: its chat in the middle, the other workspaces on the left, and its files and pull request on the right](docs/spec/screens/conversation.png)
 
-Give each task a workspace: a git worktree, a branch and chats of its own, with an agent at work in it. Roundhouse shows which agents are working, which have finished and which are waiting on you, and takes each one's work from the first prompt to a merged pull request. The workspace is the unit of delegation, and the branch and pull request are the unit of integration.
+Give each task a workspace: its own git worktree, branch and chats, with an agent at work in it. Roundhouse shows which agents are working, which have finished and which are waiting on you, and takes each one's work from the first prompt to a merged pull request. The workspace is the unit of delegation, and the branch and pull request are the unit of integration.
 
-**It's early.** It runs on a Mac with Apple silicon, with first previews for Windows and Linux, and it runs Claude, Codex and Antigravity through their installed CLIs. The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents, cloud providers and an iPhone app are designed for and not built. [Where it stands](#where-it-stands) has the rest.
+**It's early.** Roundhouse runs on a Mac with Apple silicon, with first previews for Windows and Linux. By default, it [downloads and manages the CLIs](docs/guide/concepts/the-hub.md#agent-downloads) for Claude Code, Codex and Antigravity. On Local, you can [choose the system CLI](docs/guide/guides/choose-agents-and-machines.md#choose-where-work-runs) for each agent. The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents and cloud providers are designed for and not built. An app for iPhone and iPad, built from source, pairs with hubs, works in their chats and shows workspace diffs. [Where it stands](#where-it-stands) has the rest.
 
-Roundhouse is a working name, after the round building where a railway services its locomotives, each in its own stall around one turntable. Rail is the theme for naming, and the mark beside every workspace is a roundhouse seen from above.
+Roundhouse is named after the round building where a railway services its locomotives, each in its own stall around one turntable. Rail is the theme for naming, and the mark beside every workspace is a roundhouse seen from above.
 
 ## Why this exists
 
@@ -39,17 +38,18 @@ A web client isn't a target, since nothing depends on one, but nothing rules one
 
 ## What it does
 
-- **One task, one workspace.** A worktree, a branch, ten ports and chats of its own, so agents never share files. You describe the task as you create the workspace, and the agent starts on it at once. A prompt sent while the workspace is setting up waits, then sends.
+- **One task, one workspace.** Each workspace gets a git worktree, a branch and ten ports. [Agents working together](docs/guide/concepts/orchestration.md) in the same workspace share files. You describe the task as you create the workspace, and the agent starts on it at once. A prompt sent while the workspace is setting up waits, then sends.
 - **Quiet until it needs you.** Every workspace has a mark: a light while its agent works, red when it stopped short, and its pull request's colour. A name turns bright when there's a reply you haven't read, or an agent is waiting on you. Nothing else moves.
-- **From the prompt to the merge.** Read the diff beside the chat, comment on a changed line, and send the comments to the agent. A bar above the changes says the first thing in the way of merging the pull request, and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. Every row in the sidebar shows where its pull request stands.
-- **Hand over the work.** Agents have full access, so one doesn't stall on a question while you're with another. When you'd rather see the route first, plan mode has an agent work out a plan, and ask before it changes anything. A question from an agent, or a request to use a tool, takes the composer's place until it's answered.
+- **From the prompt to the merge.** [Preview an edit](docs/guide/guides/inspect-an-edit.md) in the chat or open the workspace diff from its filename. Switch to the file to edit it yourself, or comment on a changed line and have the agent read the comments. A bar above the changes says the first thing in the way of merging the pull request, and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. Every row in the sidebar shows where its pull request stands.
+- **Hand over the work.** Agents have full access, so one doesn't stall on a question while you're with another. When you'd rather see the route first, plan mode has an agent work out a plan, and ask before it changes anything. You can answer questions in the chat while the agent works. A tool that needs permission waits for you.
+- [**Set a goal.**](docs/guide/guides/set-a-goal.md) In a Codex chat, use `/goal` to give Codex an outcome to work toward across turns. You can pause and resume it along the way.
 - **Steer or queue.** `Enter` while the agent works sends a prompt it reads at its next chance. `Cmd-Enter` queues one for when it finishes. Stopping the agent holds the queue until you say go.
-- **Agents outlive the app.** A hub, in a process of its own, owns every workspace and chat and runs the agents. Quit the app and they keep working, and queued prompts still send. An update restarts the hub at once, and running agents carry on, on the version they started with. On Windows an update still waits for them, since agents there stop with the hub.
-- **Your agent, your login.** It runs the Claude, Codex or Antigravity CLI on your Mac, with your login. There's no Roundhouse account, and nothing is sent to us: the app's only requests of its own are its check for updates and, once you turn dictation on, the download of the model that hears it.
+- **Agents outlive the app.** A hub, a process outside the app, owns every workspace and chat and runs the agents. Quit the app and they keep working, and queued prompts still send. An update restarts the local hub while running agents stay on the version they started with.
+- **Your agent, your login.** It runs the Claude, Codex or Antigravity CLI on your Mac, with your login. There's no Roundhouse account. With a [connected ChatGPT plan](docs/guide/guides/connect-codex.md), the hub asks OpenAI directly which models and efforts you can choose. The app also checks for updates and, once you turn them on, downloads dictation's model and speech's voice.
 - **See what's left.** For agents that report them, a ring beside Send shows how full the context is, and bars show what's left of your plan's limits.
-- **The small things.** Titles come from a small model, so they cost your agent no context. Archiving keeps the branch, and refuses to throw away uncommitted work. The Mac stays awake while agents work, and can sleep once they're only waiting on you.
+- **The small things.** Titles come from a small model, so they cost your agent no context. Archiving keeps the branch and asks before stopping agents at work or discarding uncommitted changes. The Mac stays awake while agents work, and can sleep once they're only waiting on you.
 - **Native.** Rust throughout: the app, the hub and the command line. The app is drawn on the GPU with [GPUI](https://www.gpui.rs), the toolkit Zed is built on, and has no web view.
-- **At home in a repository set up for Conductor.** It reads `.conductor/settings.toml`, runs its setup and archive scripts, and sets the `CONDUCTOR_*` variables, so such a repository works unchanged.
+- **Use your repository’s scripts.** Roundhouse reads setup and archive scripts from `.conductor/settings.toml` and sets the `CONDUCTOR_*` variables. You can [override either script for a project](docs/guide/guides/choose-agents-and-machines.md#run-a-script-on-every-provider) across all its providers.
 
 <table>
   <tr>
@@ -62,40 +62,42 @@ A web client isn't a target, since nothing depends on one, but nothing rules one
   </tr>
 </table>
 
-How to use it is in the [guide](docs/guide/README.md), a page for each task. What the app does, and why, is written down rule by rule in [`docs/spec/`](docs/spec/README.md), beside a picture of every screen.
+How to use it, and what it does, is in the [guide](docs/guide/README.md).
 
 ## Get started
 
 You need:
 
 - A Mac with Apple silicon.
-- Git, and a repository to work in.
-- The CLI for your agent, `claude`, `codex` or `agy`, installed and signed in. Choose the account new Claude chats use in Settings → Agents; an added default takes priority over the machine's login. Codex and Antigravity use the sign-in on the worker's machine.
+- Git. You can create a repository when you add a project.
+- A login for your agent. Sign in through its CLI on the worker’s machine or connect Claude Code or [Codex](docs/guide/guides/connect-codex.md) in Settings → Agents. An added default takes priority over the machine’s login.
 - GitHub's CLI, `gh`, for pull requests, with a GitHub account added in Settings → Git, or logged in. Everything else works without it.
 
 Then:
 
-1. [Download Roundhouse](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-osx-Portable.zip), unzip it, and move it to Applications. It's signed and notarized, and it updates itself as changes land on `main`.
-2. Click `Add project` at the top of the sidebar, and choose a repository.
+1. [Download Roundhouse](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-Portable.zip), unzip it, and move it to Applications. It's signed and notarized, and it updates itself as changes land on `main`.
+2. Click `Add project` at the top of the sidebar, choose or create one or more repositories, then click `Add project` to confirm.
 3. Click the `+` beside the project, or press `Cmd-N`, choose Claude, Codex or Antigravity, say what to work on, and press Return.
-4. To review the changes, click a file in the sidebar on the right. To comment, hover a changed line and click its add button.
+4. To review the changes, click a file in the sidebar on the right. If it's hidden, press `Cmd-Shift-B` to open it. To comment, hover a changed line and click its add button.
 5. `Cmd-Shift-P` asks the agent for a pull request. From then on, the top of that sidebar says where it stands, and offers the next thing to do about it.
 
 > [!WARNING]
-> Every agent has full access. It runs commands and changes files as you, without asking, but for the rare command its CLI asks about in any mode, such as a removal it can't check, which a setting can allow for you. A worktree is a directory, not a sandbox. In plan mode, which `Shift-Tab` turns on and off, it asks before changing anything.
+> Every agent starts with full access. It can run commands and change files as you, including outside the worktree. An agent’s CLI may still ask before running a potentially destructive command. Only [Claude Code settings](docs/guide/reference/settings.md#agents) let you skip those checks. Press `Shift-Tab` to turn on plan mode, where the agent asks before making changes.
 
 Roundhouse keeps its data in `~/Library/Application Support/roundhouse`, and puts worktrees in `~/roundhouse/workspaces`. The model, and how hard it thinks, are below the composer.
 
 | Key | Action |
 |---|---|
 | `Cmd-N` | New workspace |
-| `Cmd-[`, `Cmd-]` | Move between workspaces |
+| `Cmd-[`, `Cmd-]` | Back to the workspace shown before, and forward again |
+| `Cmd-Option-Up`, `Cmd-Option-Down` | The workspace above, and below, in the sidebar |
 | `Cmd-T` | New chat |
 | `Cmd-Shift-T` | New terminal |
 | `Cmd-W` | Close a chat, a terminal, or the file tab |
-| `Ctrl-Tab` | Move between chats and terminals |
-| `Cmd-F` | Find in the chat |
-| `Cmd-Shift-D` | Show or hide the diff |
+| `Cmd-Shift-[`, `Cmd-Shift-]` | Move between chats and terminals. `Ctrl-Tab` does too |
+| `Cmd-F` | Find in the chat, or in a file's lines |
+| `Cmd-B` | Show or hide the sidebar |
+| `Cmd-Shift-B` | Show or hide the diff |
 | `Cmd-Shift-P` | Ask the agent for a PR |
 | `Cmd-Enter` | Queue a prompt for when the agent finishes |
 | `Cmd-Shift-A` | Archive the workspace |
@@ -108,7 +110,7 @@ On Windows and Linux, `Ctrl` takes the place of `Cmd`. In a terminal, every key 
 
 ### From a terminal
 
-The `roundhouse` command-line client is inside the app, and talks to the same hub, so a workspace made in one shows in the other.
+The `roundhouse` command is inside the app. It installs a hub as a service, on a server with nobody logged in, updates and stops it, and pairs devices with it.
 
 ```sh
 alias roundhouse=/Applications/Roundhouse.app/Contents/MacOS/roundhouse
@@ -120,64 +122,64 @@ roundhouse --help
 | | |
 |---|---|
 | **Mac** | Built, for Apple silicon. |
-| **Agents** | Claude, Codex and Antigravity, through their CLIs. Codex discovers the models and efforts available to its CLI before the first prompt. Antigravity starts on Gemini 4 Carbon at Medium effort. Both integrations are exercised on macOS. |
+| **Agents** | Claude, Codex and Antigravity, through their CLIs. Before the first prompt the hub looks up Codex models through your connected ChatGPT plan or CLI, and Antigravity models through the machine’s CLI. Both integrations are exercised on macOS. |
 | **Hub** | Runs on your machine and can be controlled from another paired desktop. Cloud providers, with workspaces in VMs or sandboxes, are designed for and not built. |
-| **iPhone** | Not built. `mobile-poc/` is a proof of concept. |
-| **Windows** | A first preview. An installer is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-amd64-Setup.exe) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-arm64-Setup.exe). It's unsigned, so Windows warns about it, and the only checks that run on Windows are a lint and a hub starting and stopping. |
-| **Linux** | A first preview. An AppImage is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64.AppImage) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64.AppImage). Make it executable and open it, and it updates itself. It needs glibc 2.35 or newer, as on Ubuntu 22.04 and later, Vulkan and FUSE. The only checks that run on Linux are the tests and a hub starting and stopping. |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store: it pairs with hubs, switching between them as the desktop does, lists a hub's workspaces, works in their chats and [shows their diffs](docs/guide/guides/review-its-changes.md#on-an-iphone-or-ipad). An iPad shows the phone's screens, at its own size. `apps/mobile-ios/README.md` says how to build it. |
+| **Windows** | First-class, after the Mac and Linux, and a first preview for now. An installer is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-amd64-Setup.exe) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-arm64-Setup.exe). It's unsigned, so Windows warns about it, and the only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts. |
+| **Linux** | First-class, after the Mac, and a first preview for now. An AppImage is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-amd64.AppImage) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-linux-arm64.AppImage). Make it executable and open it, and it updates itself. It needs glibc 2.35 or newer, as on Ubuntu 22.04 and later, Vulkan and FUSE. The only checks that run on Linux are the tests and a hub starting and stopping. |
 
-What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/issues) for features, bugs, tasks, questions and risks, and [milestones](https://github.com/getroundhouse/roundhouse/milestones) for the build order.
+What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/issues) for features, bugs, flaky tests, tasks and questions, and [milestones](https://github.com/getroundhouse/roundhouse/milestones) for the build order.
 
 ## How it fits together
 
 ```
- Desktop app      CLI      iPhone app (not built)
+ Desktop app      CLI      iPhone app
       └────────────┼────────────┘
                    │
                   Hub       Owns workspaces, chats and their logs, in SQLite
                    │
                 Workers     One per workspace: git, the worktree, scripts and diffs
                    │
-                Agents      Your own Claude, Codex or Antigravity CLI
+                Agents      Claude, Codex or Antigravity CLI
 ```
 
 - **A hub owns the state.** Clients only talk to hubs, and only draw what a hub has recorded, so every client shows the same thing, and agents carry on with none open.
-- **A worker does the work,** in a process of its own, one per workspace.
+- **A worker does the work,** one process per workspace.
 - **A provider gives a hub somewhere to run workers.** This Mac is one, and no provider is special, so a workspace in a VM or a cloud sandbox changes where its worker runs and nothing else.
 
-[`docs/architecture.md`](docs/architecture.md) has the whole design, with what isn't built marked, and [`docs/ui.md`](docs/ui.md) says why the app is on GPUI.
+[`docs/reference/layout.md`](docs/reference/layout.md) has a map of the parts, [`docs/principles/`](docs/principles/) the rules they follow, with what isn't built marked, and [`docs/decisions/`](docs/decisions/README.md) why each large choice was made, such as [building on GPUI](docs/decisions/gpui-not-web-view.md).
 
 ## Working on Roundhouse
 
-It needs Rust, through [rustup](https://rustup.rs), which installs the version `rust-toolchain.toml` pins, and [Zig](https://ziglang.org/download/) 0.17 on the PATH, which builds Ghostty's terminal core. On a Mac, `brew install zig` has it.
+It needs Rust, through [rustup](https://rustup.rs), which installs the version `rust-toolchain.toml` pins, and [Zig](https://ziglang.org/download/) 0.17 on the PATH, which builds Ghostty's terminal core. Building for x86 needs [nasm](https://www.nasm.us) on the PATH too, which assembles the video decoder's fast paths. On a Mac, `brew install zig nasm` has both. The gallery's screens, which the galleries check the app against, are in [Git LFS](https://git-lfs.com), so install it and run `git lfs install` before cloning, or `git lfs pull` after.
+
+On glibc Linux for ARM64 and x86-64, install Clang and run [`tools/ci/pinned-mold.sh`](tools/ci/pinned-mold.sh) to install mold 3. Put `~/.local/bin` first on your PATH. [The build commands](docs/reference/commands.md) list the other Linux packages.
 
 ```sh
-cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, with your changes
+cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, with your changes
 cargo test                 # The backend, with a fake agent. Runs on Linux too
 cargo test --workspace     # Also the transcript and the desktop app's UI tests
 ```
 
-A build from a checkout has a hub and data of its own, in `.context/dev`, and can't reach the installed app's. So Roundhouse can be worked on from inside Roundhouse, which is how it's built: most of its code is written by agents, each in a workspace here.
+A build from a checkout keeps its own hub and data, in `.context/dev`, and can't reach the installed app's. So Roundhouse can be worked on from inside Roundhouse, which is how it's built: most of its code is written by agents, each in a workspace here.
 
-- [`AGENTS.md`](AGENTS.md) has every command, and the rules for working here, for people as much as for agents.
-- [`docs/documentation.md`](docs/documentation.md) lists the docs, and says what goes in a doc and what goes on GitHub.
-- [`docs/spec/`](docs/spec/README.md) is what the product does. The app draws every screen in it from made-up data, and a test fails when one no longer matches its picture.
+- [`AGENTS.md`](AGENTS.md) has the rules for working here, for people as much as for agents, and [`docs/reference/commands.md`](docs/reference/commands.md) has every command.
+- [`docs/README.md`](docs/README.md) lists the docs, and [`docs/standards/documentation.md`](docs/standards/documentation.md) says what goes in a doc and what goes on GitHub.
+- [`docs/guide/`](docs/guide/README.md) is the product doc, written for people using Roundhouse. Tests cover detailed behaviour. The [galleries](docs/spec/README.md) compare drawings of the app and its components with approved pictures.
 
-### Installing a build of your own
-
-`tools/install.sh` installs the current commit outside `target/`, as a version of its own, and says how to start it. `tools/install.sh --list` shows the versions, and `--use VERSION` goes back to one.
+### Going back a version
 
 An older version can't open a database that a newer one has migrated, so before migrating, the hub saves a copy in `backups/` in its data directory, named for the schema version it holds. To go back past a migration:
 
-1. Quit the app, which otherwise starts a new hub as soon as this one stops, then run `roundhouse hub stop`.
-2. Run `tools/install.sh --use VERSION` with the version from before the update, or the next hub migrates the copy again.
+1. Quit the app to prevent it from starting a replacement hub. Then run `roundhouse hub stop` with the build that came with the running hub.
+2. Install the older version before starting the hub again, or the newer hub migrates the copy again.
 3. In the data directory, delete `hub.db-wal` and `hub.db-shm`, then copy the newest backup over `hub.db`, keeping the backup.
 
 Anything recorded since the copy is lost.
 
 ## Contributing
 
-Issues are welcome: a bug, with the build shown at the bottom of the sidebar or in About Roundhouse, or something that's missing. Before a pull request that's more than a small fix, open an issue, since what the product does and how it looks are settled there first, as [`docs/documentation.md`](docs/documentation.md) says. [`docs/pull-requests.md`](docs/pull-requests.md) says how a pull request is written.
+Roundhouse is a community project, so issues are welcome from anyone: a bug, with the build shown at the bottom of the sidebar or in About Roundhouse, or something that's missing. Before a pull request that's more than a small fix, open an issue, since what the product does and how it looks are settled there first, as [`docs/standards/documentation.md`](docs/standards/documentation.md) says. [`docs/standards/pull-requests.md`](docs/standards/pull-requests.md) says how a pull request is written.
 
 ## License
 

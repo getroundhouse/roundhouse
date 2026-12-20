@@ -1,0 +1,82 @@
+use protocol::model::{Branches, Observation, ObservationKey, Observed, OtherBuild, Rev, WorkspaceId};
+
+use super::keepers::Unkept;
+use super::kept::Table;
+use super::kinds::{Form, Kind};
+use super::subjects::{ChildWorktreeKey, GoesWith};
+use super::tables::Tables;
+
+/// Current while its worker watches them, and as of when the watch ended otherwise.
+pub(crate) struct WorkspaceBranches;
+
+impl Kind for WorkspaceBranches {
+    type Of = WorkspaceId;
+    type Value = Branches;
+
+    const FORM: Form = Form { table: "workspace_branches", version: 1 };
+    const UNKEPT: Unkept = Unkept::AsOfThen;
+
+    fn observation(workspace_id: &WorkspaceId, branches: Observed<Branches>, rev: Rev) -> Option<Observation> {
+        Some(Observation::WorkspaceBranches { workspace_id: workspace_id.clone(), branches, rev })
+    }
+
+    fn key(workspace_id: &WorkspaceId) -> Option<ObservationKey> {
+        Some(ObservationKey::WorkspaceBranches { workspace_id: workspace_id.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.workspace_branches
+    }
+
+    fn goes_with(workspace_id: &WorkspaceId) -> Option<GoesWith<'_>> {
+        Some(GoesWith::Worktree(workspace_id))
+    }
+}
+
+/// Kept only in memory, since only a worker the hub carries on with can be another build, and the hub hears that of
+/// each as it does.
+pub(crate) struct WorkspaceWorkerBuild;
+
+impl Kind for WorkspaceWorkerBuild {
+    type Of = WorkspaceId;
+    type Value = OtherBuild;
+
+    const FORM: Form = Form { table: "workspace_worker_build", version: 1 };
+    const IN_MEMORY_ALONE: bool = true;
+    const UNKEPT: Unkept = Unkept::Gone;
+
+    fn observation(workspace_id: &WorkspaceId, build: Observed<OtherBuild>, rev: Rev) -> Option<Observation> {
+        Some(Observation::WorkspaceWorkerBuild { workspace_id: workspace_id.clone(), build, rev })
+    }
+
+    fn key(workspace_id: &WorkspaceId) -> Option<ObservationKey> {
+        Some(ObservationKey::WorkspaceWorkerBuild { workspace_id: workspace_id.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.workspace_worker_build
+    }
+}
+
+/// Kept once the worktree is removed, since a branch it had is still the workspace's.
+pub(crate) struct ChildWorktreeBranches;
+
+impl Kind for ChildWorktreeBranches {
+    type Of = ChildWorktreeKey;
+    type Value = Branches;
+
+    const FORM: Form = Form { table: "child_worktree_branches", version: 1 };
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(_: &ChildWorktreeKey, _: Observed<Branches>, _: Rev) -> Option<Observation> {
+        None
+    }
+
+    fn key(_: &ChildWorktreeKey) -> Option<ObservationKey> {
+        None
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.child_worktree_branches
+    }
+}

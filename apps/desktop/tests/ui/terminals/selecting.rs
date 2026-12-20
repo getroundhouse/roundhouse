@@ -1,37 +1,38 @@
-//! Selecting what a terminal shows and copying it. What's selected and copied is the app's own, from client-core's
-//! copy of what the terminal shows, so these open on a fake hub's terminal, whose screen never changes, with no hub,
-//! worker or shell.
+//! Select and copy through the app on an in-memory hub's terminal.
 
-use client_core::fake_hub::World;
+use std::sync::Arc;
+
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::input::SelectAll;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, Point, SharedString, TestAppContext, point, px};
 use protocol::model::{SessionStatus, WorkspaceStatus};
-use protocol::terminal::TerminalSize;
+use protocol::terminal::{
+    MOST_TEXT_BYTES, RowJson, RowNumber, RowRun, Span, TerminalPicture, TerminalRow, TerminalRowsReply, TerminalSize,
+};
+use protocol::worker::{WorkerFrame, WorkerRequest, WorkerResponse};
+use test_hub::{TestHub, WorkerAnswer};
+use tokio::sync::oneshot;
 
 use super::{rows, showing};
-use crate::support::{Cells, FakeHub, Ui, in_window};
+use crate::support::{Cells, Ui, direct_source, in_window};
 
-/// What the made-up terminal shows: a command, what it printed, and the prompt after it.
 const SHOWS: &[u8] = b"$ cat notes\r\ncopied\r\ndoubled word\r\neverything\r\n$ ";
 
-/// The size the made-up terminal is, which a fake hub doesn't let the view change.
+/// Kept at its seeded size so the screen stays fixed.
 const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 8 };
 
-/// What's on the clipboard before each way of copying, so what one copied doesn't count for the next.
+/// What the clipboard holds before each way, so what one way copied doesn't count for the next.
 const NOTHING_YET: &str = "nothing copied yet";
 
-/// The app on a workspace with a chat, and a terminal a fake hub holds, in front, once it shows [`SHOWS`]. The hub
-/// goes with the test, so it's returned to be kept.
-pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let tab = SharedString::from(format!("terminal-{}", world.terminal(&workspace, SIZE, SHOWS)));
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    hub.keep_terminal_sizes();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let tab = SharedString::from(format!("terminal-{}", hub.terminal(&workspace, SIZE, SHOWS)));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the terminal's tab", |ui| ui.has(tab.clone()));
 
     ui.click(tab);
@@ -39,15 +40,13 @@ pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (FakeHub, Ui<'
     ui.wait("what the terminal shows", |ui| {
         ui.has(terminal_view::SHOWN_ID) && rows(ui).iter().any(|row| row.trim_end() == "everything")
     });
-    (fake, ui)
+    (hub, ui)
 }
 
-/// The row of the terminal in front that says `text` and nothing else.
 fn row_of(ui: &Ui<'_>, text: &str) -> u16 {
     u16::try_from(rows(ui).iter().position(|row| row.trim_end() == text).unwrap()).unwrap()
 }
 
-/// Where in the window `along` cells along row `row` of the terminal in front is.
 fn place(ui: &mut Ui<'_>, along: f32, row: u16) -> Point<Pixels> {
     ui.frame();
     let terminal = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.terminal()).unwrap();
@@ -59,38 +58,26 @@ fn grid_origin(ui: &mut Ui<'_>) -> Point<Pixels> {
     ui.cx.update_window(ui.handle, |_, window, _| window.find(terminal_view::SHOWN_ID).bounds().origin).unwrap()
 }
 
-fn drag(ui: &mut Ui<'_>, from: Point<Pixels>, to: Point<Pixels>) {
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
-}
-
 fn clipboard(ui: &Ui<'_>) -> Option<String> {
     ui.cx.read_from_clipboard().and_then(|item| item.text())
 }
 
 const COPY: &str = if cfg!(target_os = "macos") { "cmd-c" } else { "ctrl-shift-c" };
 
-/// Off the Mac, Ctrl-Shift-A, which archives the workspace elsewhere in the app, since a terminal there has it for
-/// Select All, as it has Ctrl-Shift-C for Copy.
+/// Off the Mac, a terminal has Ctrl-Shift-A for Select All, as it has Ctrl-Shift-C for Copy.
 const SELECT_ALL: &str = if cfg!(target_os = "macos") { "cmd-a" } else { "ctrl-shift-a" };
 
-/// A way of selecting what the terminal shows, and of copying it.
 #[derive(Clone, Copy, Debug)]
 enum Copying {
-    /// From near the left of its first letter to near the right of its last, as a hand drags over a word, for the copy
-    /// key. A cell at either end is taken in only once the drag covers the point six tenths of the way across it, as
-    /// in Ghostty.
+    /// A cell at either end is taken in only once the drag covers the point six tenths of the way across it, as in
+    /// Ghostty.
     ADragForTheCopyKey,
-    /// A double click selects a word, which the Edit menu's Copy copies.
     ADoubleClick,
-    /// The pane's Copy, which the window's Copy reaches once focus is on what lets it go on, as a text box with
-    /// nothing selected does. The app gives the terminal focus back as soon as nothing has it, so it's asked directly.
+    /// The app gives the terminal focus back as soon as nothing has it, so it's asked directly.
     ThePanesCopyWhereverFocusIs,
-    /// As the Edit menu's items do in a text box.
     TheEditMenusSelectAll,
-    /// From the end of a word up past the top of the grid, over the tabs, which takes in everything from the start of
-    /// the first row, as a drag goes on wherever the pointer goes once it has started on the grid.
+    /// A drag goes on wherever the pointer goes once it has started on the grid.
     ADragPastTheGridsEdge,
-    /// The terminal's Select All key, and its copy key.
     TheSelectAllKey,
 }
 
@@ -100,7 +87,7 @@ impl Copying {
             Copying::ADragForTheCopyKey | Copying::ThePanesCopyWhereverFocusIs => {
                 let row = row_of(ui, "copied");
                 let (from, to) = (place(ui, 0.1, row), place(ui, 5.9, row));
-                drag(ui, from, to);
+                ui.drag(from, to);
             }
             Copying::ADoubleClick => {
                 // With another word after it, so selecting the line would copy more.
@@ -114,8 +101,8 @@ impl Copying {
             Copying::TheEditMenusSelectAll => crate::menus::choose(ui, "Edit", "Select All"),
             Copying::ADragPastTheGridsEdge => {
                 let from = place(ui, 5.9, row_of(ui, "copied"));
-                let above = grid_origin(ui) - point(px(0.), px(30.));
-                drag(ui, from, above);
+                let above = grid_origin(ui) - point(px(0.0), px(30.0));
+                ui.drag(from, above);
             }
             Copying::TheSelectAllKey => ui.press(SELECT_ALL),
         }
@@ -136,7 +123,6 @@ impl Copying {
         }
     }
 
-    /// Whether `copied` is what it selected, in a terminal whose first row says `first`.
     fn copied(self, copied: &str, first: &str) -> bool {
         match self {
             Copying::ADragForTheCopyKey | Copying::ThePanesCopyWhereverFocusIs => copied == "copied",
@@ -149,8 +135,8 @@ impl Copying {
     }
 }
 
-/// Each way in turn, in one window, in an order in which what the way before left selected isn't what this one
-/// copies, so a way that selected nothing would copy what doesn't count.
+/// What's selected in a terminal is what's copied, each way of selecting tried in an order in which what the way before
+/// left selected isn't what this one copies.
 #[gpui_kit::test]
 fn what_is_selected_in_a_terminal_is_what_is_copied(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);
@@ -179,4 +165,70 @@ fn what_is_selected_in_a_terminal_is_what_is_copied(cx: &mut TestAppContext) {
     let archived = ui.view().records().workspaces().iter().any(|w| w.status != WorkspaceStatus::Ready);
     assert!(!archived && ui.asked().is_none(), "the workspace is left as it was");
     assert_eq!(showing(&ui), Showing::Terminal);
+}
+
+#[gpui_kit::test]
+fn terminal_copy_reaches_the_clipboard_after_the_first_page_scrolls_away(cx: &mut TestAppContext) {
+    const LINES: u64 = 1_000;
+    let hub = TestHub::new();
+    hub.keep_terminal_sizes();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let line = "x".repeat(70);
+    let output = format!("{line}\r\n").repeat(usize::try_from(LINES).unwrap()) + "end";
+    let expected = output.replace('\r', "");
+    assert!(expected.len() > MOST_TEXT_BYTES);
+    let id = hub.terminal(&workspace, SIZE, output.as_bytes());
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let tab = SharedString::from(format!("terminal-{id}"));
+    ui.wait("the terminal's tab", |ui| ui.has(tab.clone()));
+    ui.click(tab);
+    ui.wait("the end of the selected output", |ui| rows(ui).last().is_some_and(|row| row == "end"));
+
+    // Let Ghostty supply both text pages. Hold the second retention check until the view sees the eviction.
+    let worker = hub.connected_worker(&workspace);
+    let (waiting, check) = flume::unbounded();
+    worker.on_request(Arc::new(move |request| {
+        let WorkerRequest::TerminalRows(rows) = request else { return None };
+        if rows.count != 0 || rows.from == RowNumber::new(0) {
+            return None;
+        }
+        let (answer, held) = oneshot::channel();
+        waiting.send((rows.clone(), answer)).unwrap();
+        Some(WorkerAnswer::Later(held))
+    }));
+    ui.cx.write_to_clipboard(ClipboardItem::new_string(NOTHING_YET.to_owned()));
+    ui.press(SELECT_ALL);
+    ui.press(COPY);
+    let mut held = None;
+    ui.wait("the second page's retention check", |_| {
+        held = check.try_recv().ok();
+        held.is_some()
+    });
+    let (check, answer) = held.unwrap();
+
+    let first = check.from;
+    let top = first.plus(LINES + 1 - u64::from(SIZE.rows));
+    let spans = vec![Span { text: "new output".into(), ..Span::default() }];
+    let row = RowJson::new(&TerminalRow { spans, ..TerminalRow::default() }).unwrap();
+    let picture = TerminalPicture {
+        numbering: check.numbering,
+        size: SIZE,
+        top,
+        first,
+        rows: vec![RowRun { from: top, rows: vec![row; usize::from(SIZE.rows)] }],
+        kept_from: top,
+        whole: true,
+        fresh: false,
+        cursor: None,
+        state: None,
+    };
+    assert!(worker.sender().unwrap().send(WorkerFrame::TerminalPicture { terminal: id, picture }));
+    ui.wait("the new output after eviction", |ui| rows(ui).last().is_some_and(|row| row == "new output"));
+    assert_eq!(clipboard(&ui).as_deref(), Some(NOTHING_YET));
+    let kept = TerminalRowsReply { numbering: check.numbering, first, top, from: check.from, rows: Vec::new() };
+    answer.send(Ok(WorkerResponse::TerminalRows(kept))).unwrap();
+
+    ui.wait("all the selected text on the clipboard", |ui| clipboard(ui).as_deref() == Some(expected.as_str()));
 }

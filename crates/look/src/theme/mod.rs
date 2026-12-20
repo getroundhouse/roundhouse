@@ -1,5 +1,5 @@
-//! The app's theme, over the kit's dark one, made from the app's colours, so the kit's own parts, such as its
-//! buttons, menus and rich text, draw with the same ones.
+//! The app's theme, laid over the kit's dark theme, so the kit's own parts, such as its buttons, menus and rich text,
+//! draw with the app's colours.
 
 #[cfg(test)]
 use crate::colors::Colors;
@@ -8,11 +8,10 @@ use crate::colors::Colors;
 mod tests;
 
 mod applying;
-pub(crate) use applying::UNDER_POINTER;
-pub use applying::apply;
 #[cfg(test)]
 use applying::config;
 #[cfg(any(test, feature = "testing"))]
-pub(crate) use applying::hex;
 #[cfg(test)]
 pub(crate) use applying::kit_colors;
+pub(crate) use applying::{CHOSEN, PRESSED, UNDER_POINTER};
+pub use applying::{apply, hex};

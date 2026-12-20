@@ -1,14 +1,14 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::sync::{mpsc, watch};
+use tracing::Instrument as _;
 
-use super::{notifications, running::Shared};
+use super::notifications;
+use super::running::Shared;
 use crate::jsonrpc::Rpc;
-use crate::{AgentOutput, stdio};
+use crate::stdio;
 
 pub(super) struct ChildPipes {
     pub(super) child: Child,
@@ -20,27 +20,27 @@ pub(super) struct ChildPipes {
     pub(super) exited_tx: watch::Sender<bool>,
 }
 
-/// Waits for one `agy` child to exit. When `replacing` is set for a mode-switch respawn, settles only that child's
-/// background tasks without ending the run; otherwise settles the run and emits [`AgentOutput::Exited`].
+/// Where `replacing` is set, for a change of mode, only this child's background tasks are settled, and the run goes on.
 pub(super) async fn supervise(pipes: ChildPipes, shared: Arc<Shared>) {
     let ChildPipes { mut child, stdout, stderr, rpc, replacing, child_gone, exited_tx } = pipes;
     let (tx, rx) = mpsc::channel(256);
-    let out = tokio::spawn(stdio::read_json_lines(stdout, shared.tap.clone(), tx));
-    let events = tokio::spawn(notifications::read(shared.clone(), rx));
-    let err = tokio::spawn(stdio::read_stderr(stderr));
-    let wakeup = tokio::spawn(super::wakeup::watch(shared.clone(), child_gone.clone()));
+    let out = tokio::spawn(stdio::read_json_lines(stdout, shared.tap.clone(), tx).in_current_span());
+    let events = tokio::spawn(notifications::read(shared.clone(), rx).in_current_span());
+    let err = tokio::spawn(stdio::read_stderr(stderr).in_current_span());
+    let wakeup = tokio::spawn(super::wakeup::watch(shared.clone(), child_gone.clone()).in_current_span());
     let status = child.wait().await;
+    shared.run.reaped();
     child_gone.store(true, Ordering::SeqCst);
     let replaced = replacing.load(Ordering::SeqCst);
     if !replaced {
-        shared.gone.store(true, Ordering::SeqCst);
+        shared.run.mark_gone();
     }
     wakeup.abort();
     let _ = wakeup.await;
     rpc.close().await;
-    stdio::drain(out).await;
-    stdio::drain(events).await;
-    let stderr_tail = stdio::drain(err).await.unwrap_or_default();
+    stdio::drain(out, shared.context.options.drain_grace).await;
+    stdio::drain(events, shared.context.options.drain_grace).await;
+    let stderr_tail = stdio::drain(err, shared.context.options.drain_grace).await.unwrap_or_default();
     let (code, signal) = status.map_or((None, None), |status| (status.code(), stdio::signal_of(status)));
     if replaced {
         super::turn::settle_replaced_child(&shared).await;
@@ -51,14 +51,10 @@ pub(super) async fn supervise(pipes: ChildPipes, shared: Arc<Shared>) {
         return;
     }
     super::turn::settle_all(&shared).await;
-    if let Some(path) = &shared.context.options.pid_file {
-        let _ = tokio::fs::remove_file(path).await;
-    }
-    let requested = shared.requested.load(Ordering::SeqCst);
+    let requested = shared.run.requested();
     if let Some(tap) = &shared.tap {
         tap.exited(code, signal, requested);
     }
-    shared.emit(AgentOutput::Exited { code, signal, stderr_tail, requested }).await;
+    shared.run.exit(code, signal, stderr_tail, requested).await;
     exited_tx.send_replace(true);
-    shared.exited.send_replace(true);
 }

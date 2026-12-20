@@ -1,109 +1,93 @@
-//! The question's options, one numbered row each, and the row under them for typing another answer. A chosen row is
-//! lit, and where several can be chosen, it has a check.
-
-use gpui_kit::component::input::{Escape, Input, Textarea};
-use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::input::{Escape, Input};
+use gpui_kit::component::{Icon, IconName, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
-use protocol::capability::asking::{Question, QuestionOption};
+use protocol::capability::asking::QuestionOption;
 
 use super::QuestionPanel;
+use super::typing::Other;
 
 /// About seven options with a line of description each. A longer list scrolls, so the transcript keeps its room.
-const OPTIONS_MOST_HEIGHT: f32 = 360.;
+const OPTIONS_MOST_HEIGHT: f32 = 360.0;
 
-/// The colours a row is drawn in.
+const ROW_SIZE: look::RowSize = look::RowSize::Regular;
+
 #[derive(Clone, Copy)]
 struct Colors {
     foreground: Hsla,
     muted: Hsla,
-    chosen: Hsla,
-    hovered: Hsla,
 }
 
-pub(super) fn list(
-    panel: &QuestionPanel,
-    question: &Question,
-    other: &super::typing::Field,
-    cx: &mut Context<QuestionPanel>,
-) -> AnyElement {
+pub(super) fn list(panel: &QuestionPanel, window: &Window, cx: &mut Context<QuestionPanel>) -> AnyElement {
     let app = look::colors(cx);
-    let colors = Colors {
-        foreground: app.text,
-        muted: app.text_muted,
-        // The kit keeps its own colour for a list's chosen row faint, so this takes a raised surface's hover, the
-        // nearest opaque step above the pane.
-        chosen: app.raised_hover,
-        hovered: app.row_hover,
-    };
-    let choice = panel.asked.get(panel.showing).map_or_default(|asked| asked.choice.clone());
+    let colors = Colors { foreground: app.text, muted: app.text_muted };
+    let asked = &panel.asked[panel.showing];
+    let question = &asked.question;
     let rows: Vec<AnyElement> = question
         .options
         .iter()
         .enumerate()
-        .map(|(o, option)| option_row(o, option, choice.has(o), question.several(), colors, cx))
+        .map(|(o, option)| option_row(o, option, asked.choice.has(o), question.several(), colors, window, cx))
         .collect();
     v_flex()
         .id("question-options")
+        .track_scroll(&asked.scroll)
+        .test_support()
         .w_full()
         .max_h(px(OPTIONS_MOST_HEIGHT))
         .overflow_y_scroll()
         .gap(look::Space::XSmall)
         .children(rows)
-        .when(panel.asks.can_type(panel.showing), |d| {
-            d.child(other_row(other, choice.other(), question.several(), colors, panel.dictation(), cx))
+        .when_some(asked.other.as_ref(), |d, other| {
+            d.child(other_row(other, asked.choice.other(), question.several(), colors, &panel.links, window, cx))
         })
         .into_any_element()
 }
 
-/// The height of a row's first line, at body size, which its number and check are centred on.
-const LINE: f32 = 20.;
+/// Over the size of its text: 20px at a desk. Its number and check are centred on its first.
+const LINES: f32 = 1.43;
 
-/// The height of a line of description, at the kit's extra-small size.
-const DESCRIPTION_LINE: f32 = 16.;
+/// Over the size of its text: 16px at a desk.
+const DESCRIPTION_LINES: f32 = 1.33;
 
 /// How far the typing row's text sits in from its edge, at its smallest size.
-const TYPING_INSET: f32 = 4.;
+const TYPING_INSET: f32 = 4.0;
 
-/// The typing row's checkbox, with a small check inside it. A chosen option's check is centred in a place as wide, so
-/// the two are in line down the rows' ends.
-const CHECKBOX: f32 = 16.;
+/// The typing row's checkbox. A chosen option's check is centred in a place as wide, so the two are in line down the
+/// rows' ends.
+const CHECKBOX: f32 = 16.0;
 
-/// A row's number, which is also its key, as a small detail.
-fn number(n: usize, muted: Hsla) -> impl IntoElement {
+fn number(n: usize, muted: Hsla, window: &Window) -> impl IntoElement {
     div()
         .flex_none()
-        .w(px(12.))
-        .h(px(LINE))
+        .w(px(12.0))
+        .h(line(window))
         .flex()
         .items_center()
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .text_color(muted)
         .child(n.to_string())
 }
 
-fn row(id: ElementId, chosen: bool, colors: Colors) -> gpui_kit::Stateful<gpui_kit::Div> {
-    h_flex()
-        .id(id)
-        .w_full()
-        .items_start()
-        .gap(look::Space::Medium)
-        .p(look::Space::Small)
-        .corners(look::Corner::Control)
-        .typeset(look::Type::Body)
-        .line_height(px(LINE))
-        .hand()
-        .map(|d| if chosen { d.bg(colors.chosen) } else { d.hover(move |style| style.bg(colors.hovered)) })
+fn row(id: impl Into<ElementId>, chosen: bool) -> look::ListRow {
+    look::list_row(id, ROW_SIZE).wraps().chosen(chosen)
 }
 
-fn check(muted: Hsla) -> impl IntoElement {
-    let check = Icon::new(IconName::Check).sized(look::IconSize::Regular).text_color(muted);
-    // As wide as the checkbox of the row to type in, so the two are in line down the rows' ends.
-    div().flex_none().w(px(CHECKBOX)).h(px(LINE)).flex().items_center().justify_center().child(check)
+fn words(window: &Window) -> gpui_kit::Div {
+    v_flex().flex_1().min_w_0().line_height(line(window))
+}
+
+fn line(window: &Window) -> Pixels {
+    look::Type::Body.lines(LINES, window)
+}
+
+fn check(muted: Hsla, window: &Window) -> impl IntoElement {
+    let check = Icon::new(IconName::Check).sized(look::IconSize::Regular, window).text_color(muted);
+    div().flex_none().w(px(CHECKBOX)).h(line(window)).flex().items_center().justify_center().child(check)
 }
 
 fn option_row(
@@ -112,85 +96,92 @@ fn option_row(
     chosen: bool,
     multiple: bool,
     colors: Colors,
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
-    // What the option means, as a small detail under it.
     let description = option.description.clone().map(|description| {
         div()
             .mt(look::Space::XSmall)
-            .typeset(look::Type::Detail)
-            .line_height(px(DESCRIPTION_LINE))
+            .typeset(look::Type::Detail, window)
+            .line_height(look::Type::Detail.lines(DESCRIPTION_LINES, window))
             .text_color(colors.muted)
             .child(description)
     });
-    row(ElementId::Name(format!("question-answer-{o}").into()), chosen, colors)
+    row(ElementId::Name(format!("question-answer-{o}").into()), chosen)
         .on_click(cx.listener(move |this, _, window, cx| this.pick(o, window, cx)))
-        .child(number(o + 1, colors.muted))
-        .child(v_flex().flex_1().min_w_0().child(option.label.clone()).children(description))
-        .when(multiple && chosen, |d| d.child(check(colors.muted)))
-        .test_support()
+        .child(number(o + 1, colors.muted, window))
+        .child(words(window).child(option.label.clone()).children(description))
+        .when(multiple && chosen, |d| d.child(check(colors.muted, window)))
         .into_any_element()
 }
 
-/// Clicking anywhere on it but its checkbox goes to its text, and Escape comes back out, so the number keys choose again.
+/// Clicking anywhere on it but its checkbox goes to its text, and Escape comes back out, so the number keys choose
+/// again.
 fn other_row(
-    other: &super::typing::Field,
+    other: &Other,
     chosen: bool,
     multiple: bool,
     colors: Colors,
-    dictation: Option<&gpui_kit::Entity<dictation_ui::Field>>,
+    links: &client_ui::references::Links<()>,
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
+    let dictation = other.dictation();
     // Its own target, so it can take back what's typed without going to the text, which would choose it again.
     let checkbox = div()
         .id("question-other-check")
         .flex_none()
-        .mt(px((LINE - CHECKBOX) / 2.))
+        .mt((line(window) - px(CHECKBOX)) / 2.0)
         .size(px(CHECKBOX))
         .flex()
         .items_center()
         .justify_center()
         .corners(look::Corner::InlineControl)
-        .border_1()
+        .border(look::EDGE)
         .border_color(colors.foreground)
         .hand()
         .on_click(cx.listener(|this, _, window, cx| {
             cx.stop_propagation();
             this.toggle_typed(window, cx);
         }))
-        .when(chosen, |d| d.child(Icon::new(IconName::Check).sized(look::IconSize::Small)))
+        .when(chosen, |d| d.child(Icon::new(IconName::Check).sized(look::IconSize::Small, window)))
         .test_support();
-    let row = row("question-other".into(), chosen, colors)
+    let row = row("question-other", chosen)
         .on_click(cx.listener(|this, _, window, cx| this.type_other(window, cx)))
+        .child(number(0, colors.muted, window))
+        // Its smallest size has the least padding, which leaves its text where the options' labels start.
+        .child(
+            words(window)
+                .ml(px(-TYPING_INSET))
+                .child(match other {
+                    Other::Text(editor) => {
+                        editor.textarea(links, window, cx).xsmall().typeset(look::Type::Body, window).into_any_element()
+                    }
+                    Other::Secret { input, .. } => Input::new(input)
+                        .appearance(false)
+                        .xsmall()
+                        .typeset(look::Type::Body, window)
+                        .into_any_element(),
+                })
+                .children(
+                    dictation
+                        .and_then(|field| field.read(cx).live_line(window, cx))
+                        .map(|line| line.pl(px(TYPING_INSET))),
+                ),
+        )
+        .when(multiple, |d| d.child(checkbox));
+    // Escape and dictation's keys come up from the text to what holds the row, which the line that says it's
+    // listening is drawn over.
+    let holder = div()
+        .relative()
         .on_action(cx.listener(|this, _: &Escape, window, cx| {
             let showing = this.showing;
             this.show(showing, window, cx);
         }))
-        .child(number(0, colors.muted))
-        // Its smallest size has the least padding, which leaves its text where the options' labels start.
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .ml(px(-TYPING_INSET))
-                .child(match other {
-                    super::typing::Field::Text(input) => {
-                        Textarea::new(input).appearance(false).xsmall().typeset(look::Type::Body).into_any_element()
-                    }
-                    super::typing::Field::Secret(input) => {
-                        Input::new(input).appearance(false).xsmall().typeset(look::Type::Body).into_any_element()
-                    }
-                })
-                .children(
-                    dictation.and_then(|field| field.read(cx).live_line(cx)).map(|line| line.pl(px(TYPING_INSET))),
-                ),
-        )
-        .when(multiple, |d| d.child(checkbox))
-        .relative()
-        .children(dictation.map(|field| field.read(cx).edge()))
-        .test_support();
+        .child(row)
+        .children(dictation.map(|field| field.read(cx).edge()));
     match dictation {
-        Some(field) => dictation_ui::Field::keys(row, field).into_any_element(),
-        None => row.into_any_element(),
+        Some(field) => dictation_ui::Field::keys(holder, field).into_any_element(),
+        None => holder.into_any_element(),
     }
 }

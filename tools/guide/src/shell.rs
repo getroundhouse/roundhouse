@@ -1,23 +1,17 @@
-//! What's around a page's own words: the site's header, the guide's navigation, the headings on the page, and the
-//! pages before and after it.
-
 use crate::contents::{Contents, Entry};
 use crate::draw::escape;
 use crate::page::{Page, PagePath};
 
-/// What the navigation calls the page the guide opens on.
 pub(crate) const FIRST_LABEL: &str = "Overview";
 
-/// A page in the order the guide is read in, by what the navigation calls it.
 #[derive(Clone, Copy)]
 pub(crate) struct Placed<'a> {
     pub(crate) page: &'a Page,
     pub(crate) label: &'a str,
 }
 
-/// The whole page, with `content` as its own words, and links to the pages read `before` and `after` it. It's drawn
-/// into `page.html`, which names each place as `{name}`. `format!` fills them, so a place with nothing to fill it, or
-/// the reverse, doesn't compile, and nothing a value says is taken for a place.
+/// `page.html` names each place as `{name}`. `format!` fills them, so a place with nothing to fill it, or the reverse,
+/// doesn't compile, and nothing a value says is taken for a place.
 pub(crate) fn around(
     page: &Page,
     contents: &Contents,
@@ -40,7 +34,6 @@ pub(crate) fn around(
     )
 }
 
-/// The contents as links, with the page showing marked.
 fn nav(from: &PagePath, contents: &Contents) -> String {
     let sections: Vec<String> = contents
         .sections
@@ -67,7 +60,6 @@ fn link(from: &PagePath, to: &PagePath, label: &str) -> String {
     format!("<a href=\"{}\"{current}>{}</a>", from.href(to), escape(label))
 }
 
-/// The page's `## ` headings, for a page with enough of them to be worth a list.
 fn on_this_page(page: &Page) -> String {
     let sections: Vec<_> = page.headings.iter().filter(|heading| heading.depth == 2).collect();
     if sections.len() < 2 {
@@ -85,7 +77,6 @@ fn on_this_page(page: &Page) -> String {
     )
 }
 
-/// Links to the pages read before and after this one.
 fn pager(from: &PagePath, before: Option<Placed<'_>>, after: Option<Placed<'_>>) -> String {
     let step = |to: Option<Placed<'_>>, class: &str, says: &str| match to {
         Some(Placed { page, label }) => {

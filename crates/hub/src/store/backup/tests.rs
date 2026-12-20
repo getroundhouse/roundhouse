@@ -6,9 +6,10 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::*;
+use crate::store::OneValue;
 
-/// A database whose WAL holds what a second connection, returned with it, keeps from moving into its file, by reading
-/// the state from before it, as another program reading the database can. So a copy of it goes through SQLite.
+/// The second connection reads the state from before, which keeps the WAL from moving into the file, so a copy goes
+/// through SQLite.
 fn held_back(path: &Path) -> (Connection, Connection) {
     let conn = Connection::open(path).unwrap();
     conn.pragma_update(None, "journal_mode", "WAL").unwrap();
@@ -23,7 +24,7 @@ fn held_back(path: &Path) -> (Connection, Connection) {
 fn notes(database: &Path) -> Vec<String> {
     let conn = Connection::open(database).unwrap();
     let mut notes = conn.prepare("SELECT text FROM notes ORDER BY rowid").unwrap();
-    notes.query_map([], |row| row.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    notes.query_map([], OneValue::read).unwrap().collect::<rusqlite::Result<_>>().unwrap()
 }
 
 proptest! {
@@ -82,8 +83,6 @@ fn a_backup_cut_off_part_way_doesnt_stop_the_next() {
     assert_eq!(files_in(&backups), ["hub-v1-1.db"]);
 }
 
-/// Once what's in the WAL is in the database's file, the file is the database, so it's what's copied, which a file
-/// system that clones files does at once.
 #[test]
 fn a_database_nothing_else_reads_is_copied_as_its_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -108,7 +107,6 @@ fn a_copy_has_what_the_wal_holds_while_another_program_reads_an_older_state() {
     assert_eq!(notes(&path), ["read", "written since"]);
 }
 
-/// How many times SQLite asked [`never_wait`] whether to wait for another connection.
 static ASKED_TO_WAIT: AtomicUsize = AtomicUsize::new(0);
 
 fn never_wait(_: i32) -> bool {
@@ -116,8 +114,7 @@ fn never_wait(_: i32) -> bool {
     false
 }
 
-/// A copy that has to go through SQLite goes at once, where waiting for the reader would hold up a hub's start for its
-/// connection's busy timeout.
+/// Waiting for the reader would hold up a hub's start for its connection's busy timeout.
 #[test]
 fn a_copy_doesnt_wait_for_whatever_holds_the_wal_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -173,4 +170,21 @@ fn only_its_owner_can_read_a_backup_however_its_copied() {
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600, "{}", path.display());
     }
     assert_eq!(fs::metadata(&backups).unwrap().permissions().mode() & 0o777, 0o700, "nor list what's kept");
+}
+
+#[test]
+fn a_copy_for_reading_has_whats_in_the_wal_and_leaves_the_database_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("hub.db");
+    let (_conn, _reading) = held_back(&path);
+    let before = fs::read(&path).unwrap();
+
+    let into = dir.path().join("copy.db");
+    copy(&path, &into).unwrap();
+
+    assert_eq!(notes(&into), ["read", "written since"]);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    #[cfg(unix)]
+    assert_eq!(fs::metadata(&into).unwrap().permissions().mode() & 0o077, 0);
+    assert!(matches!(copy(&dir.path().join("none.db"), &into), Err(BackupError::Open(_))));
 }

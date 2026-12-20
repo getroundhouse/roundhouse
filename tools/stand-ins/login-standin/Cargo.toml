@@ -1,15 +1,23 @@
 [package]
 name = "login-standin"
-description = "Stands in for the Claude CLI in tests of running under a login, answering the stream controls they send, as the example login_standin."
+description = "Stands in for the Claude CLI in tests of running under a login, answering the stream controls they send."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
-# product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
-[dev-dependencies]
-serde_json.workspace = true
+[[bin]]
+name = "login_standin"
+path = "src/main.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = ["dep:serde_json"]
+
+[dependencies]
+serde_json = { workspace = true, optional = true }
 
 [lints]
 workspace = true

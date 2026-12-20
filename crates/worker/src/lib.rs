@@ -6,19 +6,21 @@ mod asks;
 #[cfg(unix)]
 mod attach;
 pub mod attachments;
+mod bash;
 mod branch_watch;
+mod changes_watch;
 mod claim;
 mod context_dir;
 mod deleting;
 mod files;
-mod found_login;
-mod gh;
 pub mod git;
-mod git_credential;
+mod git_environment;
 mod images;
 mod instructions;
 mod linked_images;
+mod replacing;
 mod serve;
+mod settling;
 pub mod setup;
 mod terminals;
 #[cfg(test)]
@@ -30,14 +32,11 @@ mod worktree_file;
 pub use agents::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
 #[cfg(unix)]
 pub use attach::attach;
-pub use claim::{ClaimError, InstanceClaim, claim_instance};
-#[cfg(unix)]
-pub use claim::{claim_to_serve, instance_claimed};
+pub use claim::{ClaimError, InstanceClaim, claim_instance, claim_to_serve};
 pub use deleting::{Deleter, delete_trees};
-pub use git_credential::{CredentialHelper, answer_credential_request};
-#[cfg(feature = "testing")]
-pub use serve::TEST_BUILD;
-#[cfg(unix)]
-pub use serve::listen;
-pub use serve::{Config, serve};
+pub use git_environment::{CredentialHelper, answer_credential_request};
+pub use serve::{Config, DialFailed, HubLinkV7, WorkerToolsV7, serve, serve_dialing, serve_dialing_v7};
 pub use timers::Timers;
+pub use tools::ComputerHelper;
+#[cfg(any(test, feature = "testing"))]
+pub use tools::TestToolsV7;

@@ -2,14 +2,16 @@
 //! once Space is held to dictate, even if Option is released first or a dialog takes focus meanwhile.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::base::{Root, RootPlugin};
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Context, Empty, Global, InteractiveElement as _, IntoElement, KeyBinding,
-    KeyBindingContextPredicate, KeyUpEvent, KeystrokeEvent, ParentElement as _, Render, Styled as _, Window, div,
+    KeyBindingContextPredicate, KeyUpEvent, KeystrokeEvent, ParentElement as _, Render, Styled as _, Task, Window, div,
 };
 
-use crate::{recording::Started, source};
+use crate::recording::Started;
+use crate::{keyboard, source};
 
 gpui_kit::actions!(dictation, [HoldToDictate, CancelDictation]);
 
@@ -17,9 +19,17 @@ pub const HOLD_TO_DICTATE_KEY: &str = "alt-space";
 pub(crate) const SPACE: &str = "space";
 pub(crate) const CONTEXT: &str = "DictationField";
 
+/// How often the system is asked whether Space is still down while another app is in front: soon enough after it's
+/// let go of that what was said goes in as it would have.
+const ASK_AGAIN_AFTER: Duration = Duration::from_millis(50);
+
 #[derive(Default)]
 struct Held(bool);
 impl Global for Held {}
+
+#[derive(Default)]
+struct Away(Option<Task<()>>);
+impl Global for Away {}
 
 pub(crate) fn held(cx: &mut App) {
     cx.default_global::<Held>().0 = true;
@@ -27,9 +37,6 @@ pub(crate) fn held(cx: &mut App) {
 
 /// Bound after the input kit's keys, so Escape cancels a recording before it leaves a field or closes a dialog.
 pub fn bind_keys(cx: &mut App) {
-    if !dictation::HEARS {
-        return;
-    }
     let context = match KeyBindingContextPredicate::parse(CONTEXT) {
         Ok(context) => context,
         Err(error) => panic!("invalid dictation context: {error}"),
@@ -47,12 +54,51 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(bindings);
 }
 
-pub fn window_left(window: AnyWindowHandle, cx: &mut App) {
+/// Space held to dictate goes on as another app comes in front, as when the system shows something for a moment, until
+/// the system says it's been let go of, which only the app in front hears. Otherwise what's dictated in `window`
+/// stops, so the microphone isn't left on with nobody looking. As the app comes back, Space held is forgotten if the
+/// system says it's up, since no key reached the app while it was behind, and kept until its key-up where the system
+/// won't say, so its repeats don't type.
+pub fn window_activation_changed(window: AnyWindowHandle, active: bool, cx: &mut App) {
+    cx.default_global::<Away>().0 = None;
+    if active {
+        if keyboard::space_is_down(cx) == Some(false) {
+            let_go(cx);
+        }
+    } else if holding_space(window, cx) {
+        let asking = cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(ASK_AGAIN_AFTER).await;
+                if cx.update(|cx| keyboard::space_is_down(cx)) != Some(true) {
+                    return cx.update(let_go);
+                }
+            }
+        });
+        cx.default_global::<Away>().0 = Some(asking);
+    } else if let Some(field) = source::active(cx) {
+        let _ = field.update(cx, |field, cx| {
+            if field.window == window {
+                field.space_down = None;
+                field.stop(cx);
+            }
+        });
+    }
+}
+
+fn holding_space(window: AnyWindowHandle, cx: &App) -> bool {
+    let towards = source::active(cx)
+        .and_then(|field| field.upgrade())
+        .is_some_and(|field| field.read(cx).window == window && field.read(cx).space_down.is_some());
+    let held = cx.try_global::<Held>().is_some_and(|held| held.0);
+    (held || towards) && keyboard::space_is_down(cx) == Some(true)
+}
+
+fn let_go(cx: &mut App) {
     cx.default_global::<Held>().0 = false;
     if let Some(active) = source::active(cx) {
         let _ = active.update(cx, |field, cx| {
-            if field.window == window {
-                field.space_down = None;
+            field.space_down = None;
+            if field.underway.as_ref().is_some_and(|u| u.started == Started::Key) {
                 field.stop(cx);
             }
         });
@@ -80,17 +126,8 @@ impl RootPlugin for Releases {
         div()
             .size_full()
             .capture_key_up(|event: &KeyUpEvent, _, cx| {
-                if event.keystroke.key != SPACE {
-                    return;
-                }
-                cx.default_global::<Held>().0 = false;
-                if let Some(active) = source::active(cx) {
-                    let _ = active.update(cx, |field, cx| {
-                        field.space_down = None;
-                        if field.underway.as_ref().is_some_and(|u| u.started == Started::Key) {
-                            field.stop(cx);
-                        }
-                    });
+                if event.keystroke.key == SPACE {
+                    let_go(cx);
                 }
             })
             .child(surface)

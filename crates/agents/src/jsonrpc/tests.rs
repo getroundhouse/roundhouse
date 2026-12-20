@@ -26,7 +26,6 @@ async fn jsonrpc2_frames_include_version_and_route_numeric_and_string_ids() {
         !rpc.answered(&json!({ "jsonrpc": "2.0", "id": "1", "method": "session/request_permission", "params": {} }))
     );
 
-    // Reply with string or numeric ID settles the pending client request.
     assert!(rpc.answered(&json!({ "jsonrpc": "2.0", "id": "1", "result": { "stopReason": "end_turn" } })));
     assert_eq!(rx.await.unwrap().unwrap(), json!({ "stopReason": "end_turn" }));
 

@@ -1,36 +1,33 @@
-//! The workspace's setup script: its status line and its log.
-
-use gpui_kit::component::h_flex;
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    AnyElement, App, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
     div, px,
 };
-use look::{InRegion as _, Region, Typeset as _};
-use protocol::model::{Record, SetupStatus};
+use look::{InRegion as _, Lined as _, Region, Typeset as _};
+use protocol::client::workspaces::{WorkspaceRerunSetup, WorkspaceSetupLog};
+use protocol::model::SetupStatus;
 
 use super::{PaneEvent, WorkspacePane};
 
 const SETUP_LOG_REFRESH: std::time::Duration = std::time::Duration::from_secs(1);
 
-pub(super) fn setup_log_view(text: String, cx: &App) -> impl IntoElement {
+pub(super) fn setup_log_view(text: String, window: &Window, cx: &App) -> impl IntoElement {
     let colors = look::colors(cx);
     div()
         .region(Region::SetupLog)
         .flex_none()
         .w_full()
-        .max_h(px(220.))
+        .max_h(px(220.0))
         .overflow_y_scroll()
         .px(look::Space::Medium)
         .py(look::Space::Small)
-        .border_t_1()
-        .border_color(colors.edge)
-        .typeset(look::Type::Code)
+        .line_over(cx)
+        .typeset_code(window, cx)
         .text_color(colors.text_muted)
         .child(SharedString::from(if text.is_empty() { "Nothing yet.".to_string() } else { text }))
 }
 
 impl WorkspacePane {
-    /// Shows or hides the setup log. It stays current until setup finishes.
+    /// It stays current until setup finishes.
     pub fn toggle_setup_log(&mut self, cx: &mut Context<Self>) {
         if self.setup_log.take().is_some() {
             self.setup_log_refresh = None;
@@ -58,9 +55,9 @@ impl WorkspacePane {
     }
 
     pub(super) fn load_setup_log(&mut self, cx: &mut Context<Self>) {
-        let (client, id) = (self.client.clone(), self.workspace().id.clone());
+        let reading = self.linked.ask(WorkspaceSetupLog { id: self.workspace().id.clone() });
         cx.spawn(async move |this, cx| {
-            let log = cx.background_spawn(async move { client.workspace_setup_log(&id) }).await;
+            let log = reading.recv().await.map(|log| log.text);
             let _ = this.update(cx, |t, cx| {
                 if t.setup_log.is_some() {
                     t.setup_log = Some(log.unwrap_or_else(|e| format!("Couldn't read the log: {e}")));
@@ -73,18 +70,17 @@ impl WorkspacePane {
 
     pub fn rerun_setup(&mut self, cx: &mut Context<Self>) {
         let id = self.workspace().id.clone();
-        let starting = self.client.start(move |client| client.workspace_rerun_setup(&id));
+        let starting = self.linked.ask(WorkspaceRerunSetup { id });
         cx.spawn(async move |this, cx| {
-            let started = starting.recv().await;
-            let _ = this.update(cx, |t, cx| match started {
-                Ok(workspace) => t.records.take_reply(Record::Workspace(workspace)),
-                Err(e) => cx.emit(PaneEvent::Error(format!("couldn't run setup: {e}"))),
-            });
+            if let Err(e) = starting.recv().await {
+                let _ =
+                    this.update(cx, |_, cx| cx.emit(PaneEvent::Error(client_core::refusals::couldnt("run setup", &e))));
+            }
         })
         .detach();
     }
 
-    /// A line above the composer while setup matters: when it's running, or if it failed.
+    /// When it's running, or if it failed.
     pub(super) fn setup_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (message, running) = match self.workspace().setup {
             SetupStatus::Running => ("Setting up this workspace. Messages you send now wait until it's ready.", true),
@@ -92,37 +88,23 @@ impl WorkspacePane {
             SetupStatus::Failed { code: None } => ("Setup didn't finish, so the agent may find things missing.", false),
             _ => return None,
         };
-        let colors = look::colors(cx);
-        let (border, muted, warning) = (colors.edge, colors.text_muted, colors.warning);
         let log_label = if self.setup_log.is_some() { "Hide log" } else { "View log" };
+        let kind = if running { look::BannerKind::Note } else { look::BannerKind::Warning };
+        let last = if running {
+            look::button("stop-setup", look::ButtonKind::Borderless, look::ControlSize::Small, "Stop")
+                .on_click(cx.listener(|t, _, _, cx| t.stop_agent(cx)))
+        } else {
+            look::button("rerun-setup", look::ButtonKind::Borderless, look::ControlSize::Small, "Run again")
+                .on_click(cx.listener(|t, _, _, cx| t.rerun_setup(cx)))
+        };
         Some(
-            h_flex()
-                .flex_none()
-                .w_full()
-                .px(look::Space::Medium)
-                .py(look::Space::XSmall)
-                .gap(look::Space::Small)
-                .border_t_1()
-                .border_color(border)
-                .typeset(look::Type::Detail)
-                .text_color(if running { muted } else { warning })
-                .child(div().flex_1().min_w_0().child(message))
-                .child(
+            look::banner(kind)
+                .child(message)
+                .answer(
                     look::button("setup-log", look::ButtonKind::Borderless, look::ControlSize::Small, log_label)
                         .on_click(cx.listener(|t, _, _, cx| t.toggle_setup_log(cx))),
                 )
-                // The last button out past its own room, so its words end as far in as the message starts.
-                .child(if running {
-                    look::button("stop-setup", look::ButtonKind::Borderless, look::ControlSize::Small, "Stop")
-                        .stands_out(&[look::Side::Right])
-                        .on_click(cx.listener(|t, _, _, cx| t.stop_agent(cx)))
-                        .into_any_element()
-                } else {
-                    look::button("rerun-setup", look::ButtonKind::Borderless, look::ControlSize::Small, "Run again")
-                        .stands_out(&[look::Side::Right])
-                        .on_click(cx.listener(|t, _, _, cx| t.rerun_setup(cx)))
-                        .into_any_element()
-                })
+                .answer(last)
                 .into_any_element(),
         )
     }

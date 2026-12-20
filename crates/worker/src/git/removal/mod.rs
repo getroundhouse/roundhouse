@@ -1,18 +1,18 @@
-//! Removing a worktree, as its workspace is archived, or another made for the workspace's work when its hub asks. A
-//! build's output can be tens of thousands of files, which take seconds to delete, so the worktree is moved aside, and
-//! deleted once it's forgotten. One that can't be moved is refused, and left as it was, rather than deleted where it
-//! is, since git forgets a worktree it was deleting even when it stops part way, leaving half of one.
+//! A worktree is moved aside and deleted once git has forgotten it, since a build's output can take seconds to delete.
+//! One that can't be moved is refused, since git forgets a worktree even when deleting it stops part way.
+
+#[cfg(test)]
+use std::fs::File;
+#[cfg(test)]
+use std::path::{Path, PathBuf};
+
+#[cfg(test)]
+use protocol::client::{ApiError, ErrorCode};
 
 #[cfg(test)]
 use super::status;
 #[cfg(test)]
 use crate::deleting::Deleter;
-#[cfg(test)]
-use protocol::client::{ApiError, ErrorCode};
-#[cfg(test)]
-use std::fs::File;
-#[cfg(test)]
-use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 mod tests;

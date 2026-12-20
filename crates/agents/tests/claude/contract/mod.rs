@@ -1,6 +1,5 @@
-//! Checks the adapter against real `claude` output. `../fixtures/claude.jsonl` was captured from the
-//! CLI with the adapter's own flags, by `tools/smoke/capture_claude_fixture.py`. Rerun that after a
-//! CLI upgrade: a failure here means the CLI changed in a way the adapter relies on.
+//! `../fixtures/claude.jsonl` was captured with the adapter's own flags by `tools/smoke/capture_claude_fixture.py`.
+//! Rerun that after a CLI upgrade.
 
 #![cfg(test)]
 

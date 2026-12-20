@@ -1,58 +1,49 @@
-use crate::login_files::{LoginFiles, LoginSecret, Stored};
-use crate::pasted_token::pasted_token;
-use crate::store::{Connected, Connecting, IdFrom, Store, StoreError};
+use std::path::Path;
+use std::sync::Arc;
+
 use protocol::client::accounts::AccountConnect;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Account, AccountId, AgentKind, AgentLogin, HubSettings, LoginDescription, LoginToken};
-use std::path::Path;
-use std::sync::Arc;
+use tool_sign_in::chatgpt::Session;
+
+use super::secret::Secret;
+use crate::login_files::{LoginFiles, SecretsInMemory};
+use crate::pasted_token::pasted_token;
+use crate::store::{Connected, Connecting, IdFrom, Placed, Store, StoreError};
 
 /// Longer than any name a person gives an account, which every client is sent on its record.
 const MAX_NAME_BYTES: usize = 200;
 
-/// Connects, disconnects, tidies and hands out a login one at a time, under its files' lock, so none finds another half
-/// done. Synchronous, and only called off the async threads.
+/// One at a time, under its files' lock, so none finds another half done. Synchronous, and only called off the async
+/// threads.
 pub(crate) struct Logins {
     pub(super) store: Arc<Store>,
-    pub(super) files: LoginFiles<LoginToken>,
+    pub(super) files: LoginFiles<Secret>,
 }
 
-/// A token is kept as its text, and a file that isn't text holds none, since no token the hub wrote is.
-impl LoginSecret for LoginToken {
-    const DIR: &'static str = protocol::paths::LOGINS_DIR;
-
-    fn to_bytes(&self) -> std::io::Result<Vec<u8>> {
-        Ok(self.as_str().as_bytes().to_vec())
-    }
-
-    fn from_bytes(bytes: Vec<u8>) -> Stored<Self> {
-        String::from_utf8(bytes).map_or(Stored::Nothing, |token| Stored::Secret(LoginToken::new(token)))
-    }
-}
-
-/// A login the hub gives an agent it launches, or a one-off call, with the account it holds it for.
 #[derive(Debug)]
 pub(crate) struct Handed {
     pub(crate) account: AccountId,
     pub(crate) login: AgentLogin,
+    pub(crate) access_ends_at_ms: Option<i64>,
+    pub(crate) placed: Placed,
 }
 
-/// A login to connect, as a client asked: checked, trimmed and given the ID a new account would get.
 pub(crate) struct Connect {
     pub(super) agent: AgentKind,
     pub(super) name: String,
     pub(super) token: LoginToken,
-    /// The account whose login it replaces, or `None` for a new one, or the one already holding the token.
+    /// `None` for a new one, or the one already holding the token.
     pub(super) account: Option<AccountId>,
+    /// For an account whose token doesn't say whose it is. `-login-` after the kind's name, which no adapter writes,
+    /// keeps it apart from an adapter's ID.
     pub(super) new_id: AccountId,
     pub(super) connected_at_ms: i64,
     pub(super) ends_at_ms: Option<i64>,
 }
 
 impl Connect {
-    /// Trims the token and the name, since what's pasted often ends in a line break, and refuses what can't be
-    /// connected: an empty or very long name, and a token that can't be one, as [`pasted_token`] says. `login` is what
-    /// the kind's description says of its login, which says when it ends.
+    /// Trims the token and the name, since what's pasted often ends in a line break.
     pub(crate) fn new(asked: AccountConnect, login: &LoginDescription, connected_at_ms: i64) -> Result<Self, ApiError> {
         let AccountConnect { agent, name, token, account } = asked;
         let name = name.trim();
@@ -72,8 +63,7 @@ impl Connect {
     }
 }
 
-/// The account's record after a connect or a disconnect, and whether that changed it, so the hub announces only what
-/// did.
+/// An account after a change to it, with whether it changed, so the hub announces only what did.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct AccountChange {
     pub(crate) account: Account,
@@ -82,19 +72,40 @@ pub(crate) struct AccountChange {
 }
 
 impl Logins {
-    /// The logins of a hub whose data directory is `data_dir`.
     pub(crate) fn new(store: Arc<Store>, data_dir: &Path) -> Self {
-        Self { store, files: LoginFiles::new(data_dir) }
+        Self::with_files(store, LoginFiles::new(data_dir))
     }
 
-    /// Has the hub hold `connect`'s login, as `AccountConnect` says. A token it already holds changes only the name of
-    /// the account that holds it, when that's the account named, and without one finds that account under its own name
-    /// and is refused under another. Otherwise the token is kept, and then the row written, as
-    /// [`Locked::connect`](crate::login_files::Locked::connect) says.
+    pub(crate) fn in_memory(store: Arc<Store>, secrets: SecretsInMemory) -> Self {
+        Self::with_files(store, LoginFiles::in_memory(secrets))
+    }
+
+    fn with_files(store: Arc<Store>, files: LoginFiles<Secret>) -> Self {
+        Self { store, files }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_account(&self, account: &Account, token: Option<LoginToken>) -> Result<(), ApiError> {
+        let files = self.files.lock();
+        if account.held_login.is_some() {
+            let secret = token.unwrap_or_else(|| LoginToken::new("seeded-token"));
+            files.connect(&Secret::Token(secret), |file| {
+                self.store.seed_account(account, Some(file))?;
+                Ok(((), None))
+            })
+        } else {
+            self.store.seed_account(account, None)?;
+            Ok(())
+        }
+    }
+
+    /// A token it already holds changes only the name of the account that holds it, when that's the account named, and
+    /// is refused under another name. Otherwise as [`Locked::connect`](crate::login_files::Locked::connect) says.
     pub(crate) fn connect(&self, connect: &Connect) -> Result<AccountChange, ApiError> {
         let files = self.files.lock();
         let held = self.store.held_logins(connect.agent)?.into_iter().map(|held| (held.account, held.file));
-        let id = match (&connect.account, files.holding(held, &connect.token)) {
+        let secret = Secret::Token(connect.token.clone());
+        let id = match (&connect.account, files.holding(held, &secret)) {
             (None, Some(holding)) => return self.connected_already(&holding, &connect.name),
             (None, None) => &connect.new_id,
             (Some(id), holding) => {
@@ -109,7 +120,7 @@ impl Logins {
                 }
             }
         };
-        let (account, defaults) = files.connect(&connect.token, |file| {
+        let (account, defaults) = files.connect(&secret, |file| {
             let connecting = Connecting {
                 account: id,
                 agent: connect.agent,
@@ -117,6 +128,7 @@ impl Logins {
                 file,
                 connected_at_ms: connect.connected_at_ms,
                 ends_at_ms: connect.ends_at_ms,
+                registration: None,
             };
             let Connected { account, replaced, defaults } = self.store.connect_login(&connecting)?;
             Ok(((account, defaults), replaced))
@@ -124,20 +136,23 @@ impl Logins {
         Ok(AccountChange { account, changed: true, defaults })
     }
 
-    /// Has the hub forget the login it holds for `id`, as `AccountDisconnect` says. The file goes first, and then the
-    /// row, as [`Locked::disconnect`](crate::login_files::Locked::disconnect) says.
-    pub(crate) fn disconnect(&self, id: &AccountId) -> Result<AccountChange, ApiError> {
+    /// The file goes first, as [`Locked::disconnect`](crate::login_files::Locked::disconnect) says.
+    pub(crate) fn disconnect(&self, id: &AccountId) -> Result<(AccountChange, Option<Box<Session>>), ApiError> {
         let files = self.files.lock();
-        if let Some(file) = self.store.login_row(id)?.file
-            && let Some(account) = files.disconnect(&file, || Ok(self.store.clear_login(id)?))?
-        {
-            return Ok(AccountChange { account, changed: true, defaults: None });
+        if let Some(file) = self.store.login_row(id)?.file {
+            // An unreadable file mustn't stop the person removing their login from this hub.
+            let revoke = match files.read(&file).ok().and_then(crate::login_files::Stored::secret) {
+                Some(Secret::ChatGpt(session)) => Some(session),
+                Some(Secret::Token(_)) | None => None,
+            };
+            if let Some(account) = files.disconnect(&file, || Ok(self.store.clear_login(id)?))? {
+                return Ok((AccountChange { account, changed: true, defaults: None }, revoke));
+            }
         }
-        Ok(AccountChange { account: self.record(id)?, changed: false, defaults: None })
+        Ok((AccountChange { account: self.record(id)?, changed: false, defaults: None }, None))
     }
 
-    /// Makes the logins' files and the accounts' rows agree, as the hub starts, as
-    /// [`Locked::tidy`](crate::login_files::Locked::tidy) says.
+    /// Tidies the logins' files as the hub starts, as [`Locked::tidy`](crate::login_files::Locked::tidy) says.
     pub(crate) fn tidy(&self) -> Result<(), ApiError> {
         let files = self.files.lock();
         files.tidy(self.store.login_files()?, |id| {
@@ -146,8 +161,8 @@ impl Logins {
         })
     }
 
-    /// Refuses to replace the login of an account that has no record, or whose ID the hub didn't choose for a login of
-    /// this kind, since nothing says the token is that account's. One whose login was disconnected can have one again.
+    /// Refused for an account with no record, or whose ID the hub didn't choose for a login of this kind, since nothing
+    /// says the token is that account's.
     pub(super) fn renewable(&self, id: &AccountId, agent: AgentKind) -> Result<(), ApiError> {
         if self.store.login_row(id)?.id_from == IdFrom::Hub(agent) {
             return Ok(());
@@ -157,10 +172,9 @@ impl Logins {
         Err(ApiError::new(ErrorCode::InvalidRequest, message))
     }
 
-    /// What connecting a token the hub already holds for `holding` does without naming an account. Under the same name
-    /// it's the same again, as when a client didn't hear the answer, so it finds the account and changes nothing.
-    /// Under another, it's refused: the person means to add an account, and renaming the one that holds the token
-    /// would look as if they had.
+    /// Under the same name it's the same again, as when a client didn't hear the answer, so nothing changes. Under
+    /// another it's refused: the person means to add an account, and renaming the one holding the token would look as
+    /// if they had.
     pub(super) fn connected_already(&self, holding: &AccountId, name: &str) -> Result<AccountChange, ApiError> {
         let account = self.record(holding)?;
         if account.name.as_deref() == Some(name) {
@@ -177,7 +191,7 @@ impl Logins {
         })
     }
 
-    pub(super) fn record(&self, id: &AccountId) -> Result<Account, ApiError> {
+    pub(crate) fn record(&self, id: &AccountId) -> Result<Account, ApiError> {
         let found = self.store.account(id)?;
         Ok(found.ok_or_else(|| StoreError::NotFound { kind: "account", id: id.to_string() })?)
     }

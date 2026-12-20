@@ -1,30 +1,35 @@
-//! A field's recording and its lifetime. A host retains this beside its input, and tells it when that input is hidden
-//! or reused for different content; being retained by a view does not mean it is still a target.
+//! A host keeps this beside its input, and tells it when that input is hidden or reused for different content;
+//! being kept by a view doesn't mean it's still a target.
 
-use dictation::Hints;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Context, Entity, EventEmitter, Subscription, Window};
 
 use crate::fine_line::FineLine;
 use crate::holding::SpaceDown;
+use crate::place::Place;
 use crate::recording::Underway;
+use crate::{About, Sent, Within};
 
-type HintsFn = Box<dyn Fn(&App) -> Hints>;
+type AboutFn = Box<dyn Fn(&App) -> About>;
 
 pub struct Field {
+    pub(crate) place: Place,
     pub(crate) line: Entity<FineLine>,
     pub(crate) input: Entity<TextareaState>,
     pub(crate) window: AnyWindowHandle,
     pub(crate) enabled: bool,
     pub(crate) underway: Option<Underway>,
     pub(crate) space_down: Option<SpaceDown>,
-    hints: Option<HintsFn>,
+    about: Option<AboutFn>,
     _keys: Subscription,
     _input: Subscription,
 }
 
 /// Final text has already emitted the input's change event before an ending asks the host to submit it.
 pub enum Event {
+    /// Dictation has started. Comes once Space has been held long enough, rather than as it starts to listen, so a
+    /// press let go of sooner isn't taken for one.
+    Started,
     /// The recording is gone. Only a successful finish requested by the host permits its pending action.
     Ended {
         submit: bool,
@@ -35,36 +40,57 @@ pub enum Event {
 impl EventEmitter<Event> for Field {}
 
 impl Field {
-    pub fn new(input: Entity<TextareaState>, corner: look::Corner, window: &Window, cx: &mut Context<Self>) -> Self {
+    /// The host view `cx` is of is drawn again as the field's live words and controls change, and `on_event` tells it
+    /// what happens. `about` is asked as each recording starts, and `enabled` is whether the input shows now. The host
+    /// keeps the subscriptions as long as the field.
+    pub fn attach<V: 'static>(
+        input: &Entity<TextareaState>,
+        place: Place,
+        enabled: bool,
+        about: impl Fn(&V, &App) -> About + 'static,
+        on_event: impl Fn(&mut V, &Event, &mut Window, &mut Context<V>) + 'static,
+        window: &Window,
+        cx: &mut Context<V>,
+    ) -> (Entity<Self>, [Subscription; 2]) {
+        let host = cx.weak_entity();
+        let field = cx.new(|cx| {
+            let mut field = Self::new(input.clone(), place, window, cx);
+            field.about =
+                Some(Box::new(move |cx| host.upgrade().map_or_else(About::default, |host| about(host.read(cx), cx))));
+            field.enabled = enabled;
+            field
+        });
+        let events =
+            cx.subscribe_in(&field, window, move |host, _, event, window, cx| on_event(host, event, window, cx));
+        let changed = cx.observe(&field, |_, _, cx| cx.notify());
+        (field, [events, changed])
+    }
+
+    fn new(input: Entity<TextareaState>, place: Place, window: &Window, cx: &mut Context<Self>) -> Self {
         let keys = cx.observe_keystrokes(|this, event, _, _| this.key_pressed(&event.keystroke));
-        let changed = cx.subscribe(&input, |this, _, event: &InputEvent, _| {
-            if matches!(event, InputEvent::Blur) {
+        // The input is blurred as its window goes behind another app's too, which `keys` decides for itself.
+        let changed = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, _| {
+            if matches!(event, InputEvent::Blur) && window.is_window_active() {
                 this.space_down = None;
             }
         });
-        let line = cx.new(|cx| FineLine::new(corner, cx));
+        let line = cx.new(|cx| FineLine::new(place.corner(window), cx));
         Self {
+            place,
             line,
             input,
             window: window.window_handle(),
             enabled: true,
             underway: None,
             space_down: None,
-            hints: None,
+            about: None,
             _keys: keys,
             _input: changed,
         }
     }
 
-    /// Supplies the hint words to bias speech recognition toward whenever a recording starts on this field.
-    #[must_use]
-    pub fn with_hints(mut self, hints: impl Fn(&App) -> Hints + 'static) -> Self {
-        self.hints = Some(Box::new(hints));
-        self
-    }
-
-    pub(crate) fn current_hints(&self, cx: &App) -> Hints {
-        self.hints.as_ref().map_or_else(Hints::default, |f| f(cx))
+    pub(crate) fn current_about(&self, cx: &App) -> About {
+        self.about.as_ref().map_or_else(About::default, |f| f(cx))
     }
 
     /// A hidden field cannot start or keep a recording, even when its view stays alive for reopening.
@@ -79,13 +105,19 @@ impl Field {
         self.enabled && crate::source::ready(cx)
     }
 
+    /// Records `text` as sent from this field, so it can be kept beside what was dictated into it. The host says only
+    /// what the person wrote here.
+    pub fn sent(&self, within: Within, text: String, cx: &mut Context<Self>) {
+        crate::source::sent(Sent { place: self.place, within, text }, cx);
+    }
+
     pub fn is_dictating(&self) -> bool {
         self.underway.is_some()
     }
 
     /// A form can submit before the first sentence is final; submission waits for those words.
     pub fn has_live_words(&self) -> bool {
-        self.underway.as_ref().is_some_and(|u| !u.live.is_empty())
+        self.underway.as_ref().is_some_and(|u| !u.dictating.live.is_empty())
     }
 
     /// A hidden or repurposed input drops tentative words, keeping what already went in. It never performs a pending
@@ -104,32 +136,15 @@ impl Field {
     /// host can already act, including with attachments, selected options, or an empty new-workspace prompt.
     pub fn finish_before_submit(&mut self, can_submit: bool, cx: &mut Context<Self>) -> bool {
         let Some(underway) = self.underway.as_mut() else { return false };
-        if can_submit || !underway.live.is_empty() || underway.stopping {
+        if can_submit || !underway.dictating.live.is_empty() || underway.dictating.stopping {
             underway.submit = true;
             self.stop(cx);
         }
         true
     }
 
-    /// Whether what's being dictated has the sound output muted, or a recording listening towards held Space has.
-    #[cfg(feature = "testing")]
-    pub fn mutes_output(&self) -> bool {
-        self.recording().is_some_and(dictation::Recording::mutes_output)
-    }
-
-    /// Gives the field synthetic audio, including to a recording listening towards held Space.
-    #[cfg(feature = "testing")]
-    pub fn hear(&self, audio: &[f32]) {
-        if let Some(recording) = self.recording() {
-            for buffer in audio.chunks(160) {
-                recording.feed(buffer.to_vec());
-            }
-        }
-    }
-
-    /// What's being dictated, or listening towards held Space.
-    #[cfg(feature = "testing")]
-    fn recording(&self) -> Option<&dictation::Recording> {
-        self.underway.as_ref().map(|u| &u.recording).or_else(|| self.space_listening())
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn recording(&self) -> Option<&dictation::Recording> {
+        self.underway.as_ref().map(|u| &u.dictating.recording).or_else(|| self.space_listening())
     }
 }

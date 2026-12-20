@@ -1,8 +1,4 @@
-//! Where a prompt found the cache expired: a rule across the chat, drawn as a compaction's is, after the prompt and
-//! before what the agent wrote, saying how long the chat had been idle and how much its request wrote again. Only in a
-//! chat big enough for that to cost something, as the rest of what's said of the cache is.
-
-use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _};
+use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _, Window};
 use look::CacheMark;
 use protocol::model::{CACHE_WORTH_TELLING_TOKENS, Seq};
 
@@ -11,10 +7,16 @@ use crate::item_key::ItemKey;
 
 const MINUTE_MS: u64 = 60_000;
 
-/// The rule for the prompt's request at `seq`, which read `read_tokens`, what every chat shares, and wrote
-/// `written_tokens` again, `idle_ms` after the request before it. Nothing in a chat whose request held less than
+/// `read_tokens` is what every chat shares. Nothing in a chat whose request held less than
 /// [`CACHE_WORTH_TELLING_TOKENS`] in all.
-pub(super) fn line(seq: Seq, idle_ms: u64, read_tokens: u64, written_tokens: u64, cx: &App) -> AnyElement {
+pub(super) fn line(
+    seq: Seq,
+    idle_ms: u64,
+    read_tokens: u64,
+    written_tokens: u64,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     if read_tokens.saturating_add(written_tokens) < CACHE_WORTH_TELLING_TOKENS {
         return empty();
     }
@@ -22,13 +24,13 @@ pub(super) fn line(seq: Seq, idle_ms: u64, read_tokens: u64, written_tokens: u64
         let parts = ["Cache expired".to_string(), format!("{} idle", idle(idle_ms)), written(written_tokens)];
         parts.join(between)
     };
-    let middle = rule_middle(ItemKey::Event(seq, 0).element("cache-expired"), cx)
+    let middle = rule_middle(ItemKey::Event(seq, 0).element("cache-expired"), window, cx)
         .role(Role::Label)
         .aria_label(said(", "))
         .child(look::cache_mark(CacheMark::Clock, look::colors(cx).text_faint))
         .child(said(" · "))
         .test_support();
-    rule_row(middle, cx)
+    rule_row(middle)
 }
 
 /// How long the chat was idle, in its two largest units: "12m", "1h 20m", "2d 3h".
@@ -43,7 +45,7 @@ fn idle(idle_ms: u64) -> String {
 }
 
 fn written(tokens: u64) -> String {
-    format!("{} tokens written again", look::tokens(tokens))
+    format!("{} tokens written again", written_counts::shortened(tokens))
 }
 
 #[cfg(test)]
@@ -59,6 +61,6 @@ mod tests {
 
     #[test]
     fn what_was_written_again_is_counted_as_the_cards_count_it() {
-        assert_eq!(written(313_500), "313.5k tokens written again");
+        assert_eq!(written(313_500), "313k tokens written again");
     }
 }

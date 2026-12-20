@@ -1,7 +1,5 @@
-//! Scrolling a real window's transcript the way a person would, printing where the list and its scrollbar are after
-//! every step, or jumping to a prompt from the outline and printing where the list lands. A test window draws
-//! everything there is to draw between events, and a real one draws when it's ready, so these show what a test can't,
-//! such as a row whose text is still being read when it scrolls into view.
+//! A real window draws when it's ready, where a test window draws everything between events, so these show what a
+//! test can't, such as a row whose text is still being read when it scrolls into view.
 
 use std::time::{Duration, Instant};
 
@@ -44,18 +42,18 @@ impl Probe {
     /// jump prints that line before and after, and the row the prompt is in.
     pub(crate) async fn run(self, handle: &AnyWindowHandle, view: &Entity<AppView>, cx: &mut AsyncApp) {
         let transcript =
-            view.read_with(cx, |v: &AppView, cx| v.panes[v.selected.as_ref().unwrap()].read(cx).transcript().unwrap());
+            view.read_with(cx, |v: &AppView, cx| v.panes[v.selected().unwrap()].read(cx).transcript().unwrap());
         cx.background_executor().timer(SETTLE).await;
         let bounds = handle.update(cx, |_, window, _| window.find("transcript").bounds()).unwrap();
         let start = Instant::now();
         match self {
             Self::Scroll(step) => {
-                for direction in [1., -1.] {
+                for direction in [1.0, -1.0] {
                     loop {
                         dispatch(handle, cx, wheel(bounds.center(), step * direction));
                         cx.background_executor().timer(TICK).await;
                         let (fraction, top) = report(&transcript, start, None, cx);
-                        if (direction > 0. && top == (0, px(0.))) || (direction < 0. && fraction >= 1.) {
+                        if (direction > 0.0 && top == (0, px(0.0))) || (direction < 0.0 && fraction >= 1.0) {
                             break;
                         }
                     }
@@ -63,9 +61,9 @@ impl Probe {
             }
             Self::Drag(step) => {
                 // The bar shows once the list moves, with the thumb at the bottom of its track.
-                dispatch(handle, cx, wheel(bounds.center(), 10.));
+                dispatch(handle, cx, wheel(bounds.center(), 10.0));
                 cx.background_executor().timer(Duration::from_millis(50)).await;
-                let mut at = point(bounds.right() - px(8.), bounds.bottom() - px(20.));
+                let mut at = point(bounds.right() - px(8.0), bounds.bottom() - px(20.0));
                 dispatch(
                     handle,
                     cx,
@@ -91,7 +89,7 @@ impl Probe {
                 };
                 dispatch(handle, cx, up);
             }
-            Self::Jump(prompt) => jump(handle, view, &transcript, prompt, start, cx).await,
+            Self::Jump(prompt) => jump(handle, &transcript, prompt, start, cx).await,
         }
         eprintln!("PROBE done");
     }
@@ -99,19 +97,29 @@ impl Probe {
 
 async fn jump(
     handle: &AnyWindowHandle,
-    view: &Entity<AppView>,
     transcript: &Entity<Transcript>,
     prompt: usize,
     start: Instant,
     cx: &mut AsyncApp,
 ) {
-    let client = view.read_with(cx, |v: &AppView, _| v.client().unwrap());
-    let session = transcript.read_with(cx, |t, _| t.session_id().clone());
-    // Off the main thread, so the window goes on drawing while the hub answers.
-    let lines = cx.background_executor().spawn(async move { client.session_prompt_list(&session) }).await.unwrap();
-    // Where the outline puts it, which is where the agent took it, among the agent's own events.
-    let row = transcript.read_with(cx, |t, _| t.prompt_row(&lines[prompt - 1]));
-    eprintln!("PROBE prompt {prompt} of {} is in row {row}", lines.len());
+    let deadline = start + protocol::client_to_hub::INITIAL_READ;
+    while !transcript.read_with(cx, |t, _| t.log().outline_ready()) {
+        if Instant::now() >= deadline {
+            eprintln!("PROBE the outline didn't load");
+            return;
+        }
+        cx.background_executor().timer(TICK).await;
+    }
+    let Some((row, count)) = transcript.read_with(cx, |t, _| {
+        let log = t.log();
+        let mut prompts = log.prompt_lines();
+        let count = prompts.len();
+        Some((log.prompt_row(prompts.nth(prompt.checked_sub(1)?)?), count))
+    }) else {
+        eprintln!("PROBE no prompt {prompt} in a complete outline");
+        return;
+    };
+    eprintln!("PROBE prompt {prompt} of {count} is in row {row}");
     report(transcript, start, None, cx);
     let ticks = handle.update(cx, |_, window, _| window.find("outline").bounds()).unwrap();
     point_at(handle, cx, ticks.center());
@@ -144,7 +152,7 @@ fn point_at(handle: &AnyWindowHandle, cx: &mut AsyncApp, position: Point<Pixels>
 }
 
 fn wheel(position: Point<Pixels>, up: f32) -> ScrollEvent {
-    ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(0.), px(up))), ..Default::default() }
+    ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(0.0), px(up))), ..Default::default() }
 }
 
 fn press(position: Point<Pixels>) -> MouseDownEvent {
@@ -163,7 +171,6 @@ fn dispatch(handle: &AnyWindowHandle, cx: &mut AsyncApp, event: impl InputEvent)
     });
 }
 
-/// Prints where things are, and returns the thumb's place and the row at the top with how far into it.
 fn report(
     transcript: &Entity<Transcript>,
     start: Instant,
@@ -174,7 +181,7 @@ fn report(
     eprintln!(
         "PROBE {} {:.0} {} {:.1} {:.5} {:.0}",
         start.elapsed().as_millis(),
-        pointer.map_or(-1., f32::from),
+        pointer.map_or(-1.0, f32::from),
         top.row,
         f32::from(top.offset),
         fraction,

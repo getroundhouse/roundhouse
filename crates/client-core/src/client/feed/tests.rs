@@ -1,61 +1,69 @@
-// Against a stand-in hub on a Unix socket.
 #![cfg(unix)]
 
 use std::path::Path;
 use std::time::Duration;
 
-use protocol::capability::settings::Effort;
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, admin};
-use protocol::model::{AgentDescription, AgentKind, ModelName, PermissionMode, Rev, SessionSettings};
+use protocol::client::listed::Listed;
+use protocol::client::new_workspace::NewWorkspaceMade;
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, admin};
+use protocol::model::{AgentDescription, AgentKind, NewWorkspaceDraftToKeep, Rev, Session, Title, Workspace};
 
 use super::*;
+use crate::Connection;
 use crate::stand_in_hub::{self, Does};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn claude() -> AgentDescription {
-    AgentDescription {
-        capabilities: None,
-        kind: AgentKind::Claude,
-        name: "Claude".to_string(),
-        usage_heading: "Claude usage".to_string(),
-        models: Vec::new(),
-        efforts: vec![Effort::High],
-        modes: vec![PermissionMode::FullAccess],
-        defaults: SessionSettings {
-            model: ModelName::named("opus"),
-            permission_mode: PermissionMode::FullAccess,
-            effort: Effort::High,
-        },
-        features: Vec::new(),
-        login: None,
-    }
+    protocol::fixtures::claude()
 }
 
-/// Follows a stand-in hub with one workspace, which answers asking for its agents with `agents`, and waits until the
-/// copy has caught up.
-fn following(dir: &Path, agents: ReplyOutcome) -> RecordsFeed {
-    let mut agents = Some(agents);
-    let client = stand_in_hub::connect(&dir.join("hub.sock"), move |request| {
-        let answer = if matches!(request, ClientRequest::FeedSubscribe(_)) {
-            ReplyOutcome::Response(ClientResponse::Ok)
+/// One workspace, listed at revision 1. Asked for its agents, it answers with `agents`, and any other request `answers`
+/// has an answer for, with that.
+fn stand_in(
+    socket: &Path,
+    agents: ReplyOutcome,
+    mut answers: impl FnMut(&ClientRequest) -> Option<ReplyOutcome> + Send + 'static,
+) -> Connection {
+    stand_in_hub::connect(socket, move |request| {
+        let answer = if let ClientRequest::Subscribe(subscribe) = &request {
+            return stand_in_hub::subscribed(subscribe, |subscription_id, _| {
+                let workspaces = vec![protocol::fixtures::workspace("w")];
+                let records = Records { workspaces, rev: Rev::new(1), ..Records::default() };
+                vec![HubFrame::Listed { subscription_id, listed: Listed::Hub(Box::new(records)) }]
+            });
         } else if request == ClientRequest::AgentList {
-            agents.take().unwrap()
-        } else if request == ClientRequest::RecordsList {
-            let workspaces = vec![protocol::fixtures::workspace("w")];
-            ReplyOutcome::Response(ClientResponse::Records(Records {
-                workspaces,
-                rev: Rev::new(1),
-                ..Records::default()
-            }))
+            agents.clone()
+        } else if let Some(answer) = answers(&request) {
+            answer
         } else {
             return Does::Nothing;
         };
         Does::Answers(Box::new(answer))
-    });
+    })
+}
+
+fn following_on(
+    socket: &Path,
+    agents: ReplyOutcome,
+    answers: impl FnMut(&ClientRequest) -> Option<ReplyOutcome> + Send + 'static,
+) -> (Connection, RecordsFeed) {
+    let client = stand_in(socket, agents, answers);
     let feed = RecordsFeed::start(&client);
     waiting::thread::until(TIMEOUT, "the copy never caught up", || feed.connected());
-    feed
+    (client, feed)
+}
+
+fn following(dir: &Path, agents: ReplyOutcome) -> RecordsFeed {
+    following_on(&dir.join("hub.sock"), agents, |_| None).1
+}
+
+fn no_agents() -> ReplyOutcome {
+    ReplyOutcome::Response(ClientResponse::Agents(admin::Agents { agents: Vec::new() }))
+}
+
+fn renamed() -> Workspace {
+    Workspace { title: Some(Title::typed("Renamed").unwrap()), rev: Rev::new(2), ..protocol::fixtures::workspace("w") }
 }
 
 #[test]
@@ -71,13 +79,89 @@ fn the_copy_holds_what_the_hubs_agents_offer_beside_its_records() {
 }
 
 #[test]
-fn a_hub_too_old_to_describe_its_agents_still_has_its_records_followed() {
+fn a_hub_that_refuses_to_describe_its_agents_still_has_its_records_followed() {
     let dir = tempfile::tempdir().unwrap();
-    let refused = ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "an older hub"));
+    let refused = ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "refused"));
 
     let feed = following(dir.path(), refused);
 
     let shown = feed.snapshot();
     assert_eq!(*shown.agents(), Agents::default());
     assert_eq!(shown.workspaces().len(), 1);
+}
+
+/// The stand-in tells of no change, so only the replies can bring them.
+#[test]
+fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns() {
+    let dir = tempfile::tempdir().unwrap();
+    let made = NewWorkspaceMade {
+        workspace: Workspace { rev: Rev::new(3), ..protocol::fixtures::workspace("made") },
+        session: Session { workspace_id: "made".into(), rev: Rev::new(3), ..protocol::fixtures::session("s") },
+        unchosen: None,
+        unsent: None,
+    };
+    let answer = made.clone();
+    let (client, feed) = following_on(&dir.path().join("hub.sock"), no_agents(), move |request| {
+        let made = answer.clone();
+        let answer = if matches!(request, ClientRequest::WorkspaceRename(_)) {
+            ClientResponse::Workspace(renamed())
+        } else if matches!(request, ClientRequest::NewWorkspaceCreate(_)) {
+            ClientResponse::NewWorkspaceMade(Box::new(made))
+        } else {
+            return None;
+        };
+        Some(ReplyOutcome::Response(answer))
+    });
+    while feed.changed().try_recv().is_ok() {}
+
+    client.workspace_rename(&"w".into(), "Renamed").unwrap();
+    client.new_workspace_create(&NewWorkspaceDraftToKeep::default(), crate::new_request_id()).unwrap();
+
+    let shown = feed.snapshot();
+    assert_eq!(shown.workspace(&"w".into()), Some(&renamed()));
+    assert_eq!(shown.workspace(&"made".into()), Some(&made.workspace));
+    assert_eq!(shown.session(&"s".into()), Some(&made.session));
+    assert!(feed.changed().try_recv().is_ok(), "readers are told");
+}
+
+#[test]
+fn a_copy_carried_on_on_a_new_connection_takes_in_what_its_replies_carry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, feed) = following_on(&dir.path().join("first.sock"), no_agents(), |_| None);
+    let next = stand_in(&dir.path().join("next.sock"), no_agents(), |request| {
+        let renaming = matches!(request, ClientRequest::WorkspaceRename(_));
+        renaming.then(|| ReplyOutcome::Response(ClientResponse::Workspace(renamed())))
+    });
+    feed.reconnect(&next);
+    waiting::thread::until(TIMEOUT, "the copy never caught up again", || feed.connected());
+
+    next.workspace_rename(&"w".into(), "Renamed").unwrap();
+
+    assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&renamed()));
+}
+
+#[test]
+fn a_late_notice_list_or_reply_cannot_change_the_copy_on_another_connection() {
+    use protocol::client::HubNotice;
+
+    use crate::{ClientError, SubscriptionItem};
+
+    let dir = tempfile::tempdir().unwrap();
+    let answer = |_: &ClientRequest| Some(ReplyOutcome::Response(ClientResponse::Workspace(renamed())));
+    let (old, feed) = following_on(&dir.path().join("old.sock"), no_agents(), answer);
+    let next = stand_in(&dir.path().join("next.sock"), no_agents(), answer);
+
+    feed.reconnect(&next);
+    waiting::thread::until(TIMEOUT, "no replacement list", || feed.connected());
+    let records = Records { workspaces: vec![renamed()], rev: Rev::new(10), ..Records::default() };
+    for item in [
+        SubscriptionItem::Notice(Box::new(HubNotice::Workspace(renamed()))),
+        SubscriptionItem::Listed(Box::new(Listed::Hub(Box::new(records)))),
+    ] {
+        let result = feed.follow.quietly(|held| subscription::receive(&old, held, item));
+        assert!(matches!(result, Err(ClientError::Disconnected)));
+    }
+    old.workspace_rename(&"w".into(), "Renamed").unwrap();
+
+    assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&protocol::fixtures::workspace("w")));
 }

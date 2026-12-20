@@ -1,5 +1,3 @@
-//! Moving a chat to another account the hub holds a login for, and what that does to its agent and its next launch.
-
 use protocol::capability::conversation::Start;
 use protocol::client::ErrorCode;
 use protocol::event::{EventBody, ExitReason};
@@ -9,12 +7,10 @@ use protocol::worker::WorkerRequest;
 use super::two_accounts::{TwoAccounts, cold};
 use crate::hub::stand_in_workers::{TIMEOUT, the_agent_says};
 
-/// The conversation each launch of the chat's agent was started on, and whether it was to carry it on.
 fn started_on(accounts: &TwoAccounts) -> Vec<Start> {
     accounts.chats.asked.launches(&accounts.chat).into_iter().map(|spec| spec.start).collect()
 }
 
-/// How many times a stand-in was asked to stop the chat's agent.
 fn stops(accounts: &TwoAccounts) -> usize {
     let stop = |request: &WorkerRequest| {
         let WorkerRequest::AgentStop(stop) = request else { return None };
@@ -64,13 +60,12 @@ async fn a_chat_moved_to_the_account_its_on_keeps_its_agent() {
     assert_eq!(chats.launches(chat), [false], "nothing relaunched it");
 }
 
-/// The agent the move stops is at work, so the move waits for its exit, which comes once its worker has stopped it.
 #[tokio::test(flavor = "multi_thread")]
 async fn moving_a_chat_whose_agent_is_at_work_needs_force_and_leaves_it_stopped_short() {
     let dir = tempfile::tempdir().unwrap();
     let accounts = TwoAccounts::start(dir.path()).await;
     let (chats, chat) = (&accounts.chats, &accounts.chat);
-    let (seq, _) = chats.hub.session_prompt(chat.clone(), None, Prompt::new("work")).await.unwrap();
+    let (seq, _) = chats.hub.session_prompt(chat.clone(), None, Prompt::new("work"), None).await.unwrap();
     the_agent_says(&chats.hub, &chats.asked, chat, [EventBody::PromptTaken { prompt: seq }]).await;
 
     // A hub that took the move without being told to stop the agent would wait for the agent's exit, which nothing
@@ -102,18 +97,17 @@ async fn moving_a_chat_whose_agent_is_at_work_needs_force_and_leaves_it_stopped_
     assert_eq!(chats.launches(chat), [false, true]);
 }
 
-/// Another account's cache holds none of the conversation, so the first request under it writes the conversation
-/// again, as one does once the cache has expired. A move isn't taken for that.
 #[tokio::test]
 async fn the_first_request_after_a_move_isnt_taken_for_one_that_found_the_cache_expired() {
     let dir = tempfile::tempdir().unwrap();
     let accounts = TwoAccounts::start(dir.path()).await;
     let (chats, chat) = (&accounts.chats, &accounts.chat);
 
-    let moved = chats.assign(chat, &accounts.personal.id, false).await.unwrap();
+    chats.assign(chat, &accounts.personal.id, false).await.unwrap();
+    let moved = chats.cache_held(chat);
     let after_the_move = chats.token_in_turn(chat, Some(cold())).await;
 
-    assert_eq!(moved.prompt_cache, None, "the move forgot the cache");
+    assert_eq!(moved, None, "the move forgot the cache");
     assert_eq!(after_the_move.as_deref(), Some("personal-token"));
     assert_eq!(chats.found_expired(chat), []);
 }

@@ -3,7 +3,8 @@
 
 use desktop::checkout::{Checkout, built_from, take_note};
 
-/// Which build this is, from the stamp it was compiled with.
+release_guard::forbid_testing_in_release!(feature = "testing");
+
 const BUILD: protocol::Build = protocol::this_build!();
 const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 
@@ -11,5 +12,13 @@ fn main() {
     desktop::appimage::leave_behind();
     desktop::updates::run_hooks();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    desktop::run(BUILD, Checkout::of_this_build(BUILT_FROM, take_note(&mut args)));
+    let note = take_note(&mut args);
+    if args == [desktop::updates::HUB_ONLY] {
+        if let Err(error) = desktop::start_hub_only(BUILD) {
+            tracing::error!(name: "update.hub_failed", %error, "Could not start the updated hub");
+            std::process::exit(1);
+        }
+        return;
+    }
+    desktop::run(BUILD, Checkout::of_this_build(BUILT_FROM, note));
 }

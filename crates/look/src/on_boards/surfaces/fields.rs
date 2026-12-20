@@ -1,0 +1,62 @@
+use gpui_kit::component::input::InputState;
+use gpui_kit::component::{IconName, v_flex};
+use gpui_kit::{AppContext as _, IntoElement, ParentElement as _, Styled};
+
+use super::super::Undecided;
+use crate::{ControlSize, FieldKind, Space, field};
+
+/// Hold the focus edge on the name so it can be judged beside an idle search at each size.
+pub fn field_focus() -> Undecided {
+    Undecided::new(move |window, cx| {
+        let name = cx.new(|cx| InputState::new(window, cx).default_value("Tidy up the project settings"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings"));
+        let name = field("name", &name, FieldKind::Boxed, ControlSize::Large);
+        let search = field("search", &search, FieldKind::Boxed, ControlSize::Regular).icon(IconName::Search);
+        v_flex()
+            .w_full()
+            .gap(Space::Medium)
+            .child(name.drawn(window, cx).border_color(crate::surfaces(cx).field_focus))
+            .child(search)
+            .into_any_element()
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum FieldState {
+    Empty,
+    Filled,
+    Focus,
+    Disabled,
+}
+
+pub fn field_sample(kind: FieldKind, size: ControlSize, state: FieldState) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let search = cx.new(|cx| {
+            let input = InputState::new(window, cx).placeholder("Search");
+            match state {
+                FieldState::Empty => input,
+                FieldState::Filled | FieldState::Focus | FieldState::Disabled => input.default_value("Projects"),
+            }
+        });
+        let control =
+            field("search", &search, kind, size).icon(IconName::Search).off(matches!(state, FieldState::Disabled));
+        if kind == FieldKind::Bare {
+            return control.into_any_element();
+        }
+        let control = control.drawn(window, cx);
+        let control = if matches!(state, FieldState::Focus) {
+            control.border_color(crate::surfaces(cx).field_focus)
+        } else {
+            control
+        };
+        control.into_any_element()
+    })
+}
+
+pub fn name_field(value: &'static str) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        let name = field("project", &input, FieldKind::Boxed, ControlSize::Regular);
+        name.into_any_element()
+    })
+}

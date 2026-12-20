@@ -1,26 +1,24 @@
-//! Which sign-ins a check finds due, and what renewing one comes to, as GitHub answered, under the logins' lock. When,
-//! by the wall clock, is tested with the hub's check, in `crate::hub`.
+//! When, by the wall clock, is tested with the hub's check, in `crate::hub`.
 
 use std::time::Duration;
+
+use github::{GithubRefreshToken, Granted, Renewal};
 
 use super::credential::{as_ada, reason, sent};
 use super::sign_ins::{ada_signed_in, login_ending, sign_in_kept};
 use super::*;
-use crate::github::{GithubRefreshToken, Granted, Renewal};
 use crate::login_files::{LoginFile, Stored};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
-/// When the token of each sign-in here ends, by the hub's clock, which a check within the hour before finds due.
+/// A check within the hour before finds it due.
 const ENDS: i64 = 10 * HOUR;
 
-/// Each renewal a check at `now_ms` finds due, by account and what renews its token.
 fn due_at(logins: &GithubLogins, now_ms: i64) -> Vec<(String, String)> {
     let due = logins.check(now_ms).unwrap().due;
     due.iter().map(|due| (due.account.to_string(), due.refresh.as_str().to_string())).collect()
 }
 
-/// The one renewal a check at `now_ms` finds due.
 fn only_due(logins: &GithubLogins, now_ms: i64) -> Due {
     let mut due = logins.check(now_ms).unwrap().due;
     assert_eq!(due.len(), 1, "{due:?}");
@@ -38,7 +36,6 @@ fn refused() -> Renewal {
     Renewal::Refused("GitHub said bad_refresh_token: Made up.".to_string())
 }
 
-/// The file of the login the account `id` holds, and what it holds, as the logins read it.
 fn held(logins: &GithubLogins, store: &Store, id: &str) -> (LoginFile, Stored<GithubLogin>) {
     let file = store.github_login_file(&id.into()).unwrap().unwrap();
     let held = logins.files.lock().read(&file).unwrap();
@@ -52,7 +49,7 @@ fn only_a_sign_in_whose_token_ends_within_the_hour_and_that_needs_no_signing_in_
     let dir = tempfile::tempdir().unwrap();
     let (logins, store) = logins_in(dir.path());
     ada_signed_in(&logins, &store, login_ending("a-token", ENDS));
-    logins.connect(&connect("a-pasted-token", None, "pasted"), &owner(8, "grace", Some(ENDS))).unwrap();
+    logins.connected(&connect("a-pasted-token", None, "pasted"), &owner(8, "grace", Some(ENDS))).unwrap();
     let lasting = SignedIn { token_ends_at_ms: None, ..login_ending("a-lasting-token", ENDS) };
     sign_in_kept(&logins, &store, &owner(9, "lin", None), "lasting", lasting);
     sign_in_kept(&logins, &store, &owner(10, "mo", None), "refused", login_ending("a-refused-token", ENDS));
@@ -84,7 +81,7 @@ fn a_due_sign_in_that_nothing_can_renew_needs_signing_in_again_and_a_default_it_
         .collect();
     assert_eq!(needing, [("g", true), ("none", true)]);
     let reason = reason(sent(&logins));
-    assert!(reason.contains("ada, has ended") && reason.contains("Sign in with GitHub again"), "{reason}");
+    assert!(reason.contains("ada has ended") && reason.contains("Sign in with GitHub again"), "{reason}");
     assert!(again.changed.is_empty() && again.due.is_empty(), "the next check changes nothing: {again:?}");
 }
 
@@ -131,7 +128,7 @@ fn a_sign_in_whose_refresh_token_github_refused_needs_signing_in_again_and_a_def
     assert!(change.account.held_login.unwrap().needs_sign_in);
     assert_eq!(held(&logins, &store, "g"), before, "its file is as it was");
     let reason = reason(sent(&logins));
-    assert!(reason.contains("ada, has ended") && reason.contains("Sign in with GitHub again"), "{reason}");
+    assert!(reason.contains("ada has ended") && reason.contains("Sign in with GitHub again"), "{reason}");
     assert_eq!(due_at(&logins, ENDS - 1), [], "it isn't renewed again");
 }
 
@@ -181,7 +178,7 @@ fn what_renewing_came_to_is_let_go_of_once_the_account_holds_another_login_or_no
 
     assert!(after.iter().all(Option::is_none), "{after:?}");
     assert_eq!(records(), records_before, "no record changed");
-    assert_eq!(store.github_login_file(&"g".into()).unwrap(), None, "the one disconnected holds none still");
+    assert_eq!(store.github_account(&"g".into()).unwrap(), None, "the one disconnected is gone still");
     let Stored::Secret(GithubLogin::SignIn(signed_in)) = &h_before.1 else { panic!("{h_before:?}") };
     assert_eq!(signed_in.token.as_str(), "graces-new-token", "the one signed in again holds the new sign-in's");
     assert_eq!((held(&logins, &store, "h"), held(&logins, &store, "i")), (h_before, i_before));

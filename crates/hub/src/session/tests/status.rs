@@ -8,7 +8,7 @@ use crate::store::TurnEdge;
 const NOTHING: Open = Open { approvals: 0, tasks: 0, agent: true };
 const ONE_APPROVAL: Open = Open { approvals: 1, tasks: 0, agent: true };
 const ONE_TASK: Open = Open { approvals: 0, tasks: 1, agent: true };
-const NOTHING_KNOWN: Known = Known { idle_is_stale: false, opening_dropped: false };
+const NOTHING_KNOWN: Known = Known { idle_is_stale: false, opening_dropped: false, archive_stop: false };
 
 fn turn_ended() -> EventBody {
     EventBody::TurnEnded {
@@ -21,6 +21,7 @@ fn turn_ended() -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }
@@ -35,13 +36,7 @@ fn exited() -> EventBody {
 }
 
 fn tasks(count: usize) -> EventBody {
-    let task = |i: usize| AgentTask {
-        id: format!("t{i}").into(),
-        description: None,
-        kind: TaskKind::Command,
-        call: None,
-        subagent: None,
-    };
+    let task = |i: usize| AgentTask::new(format!("t{i}"), TaskKind::Command);
     EventBody::AgentTasks { tasks: Vec::from_fn(count, task), stopped: Vec::new() }
 }
 
@@ -52,21 +47,13 @@ fn stopped() -> EventBody {
 
 /// What starts every turn, including one the agent starts by itself.
 fn init() -> EventBody {
-    EventBody::AgentInit {
-        capabilities: None,
-        agent_session_id: None,
-        model: None,
-        cwd: None,
-        permission_mode: None,
-        agent_version: None,
-    }
+    protocol::fixtures::turn_init(None)
 }
 
 fn notified() -> EventBody {
     EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Ended }
 }
 
-/// The status after each event in turn, with what's open after each.
 fn after(from: SessionStatus, events: &[(EventBody, Open)]) -> SessionStatus {
     events.iter().fold(from, |current, (body, open)| next_status(current, body, *open, NOTHING_KNOWN))
 }
@@ -76,20 +63,29 @@ fn resolved() -> EventBody {
 }
 
 use SessionStatus::*;
+use protocol::prompt::PromptFrom;
 
 #[test]
 fn a_prompt_starts_running_from_any_state() {
-    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x") };
+    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person };
     for from in [Idle, Running, WaitingApproval, Interrupted, Background] {
         assert_eq!(next_status(from, &prompt, NOTHING, NOTHING_KNOWN), Running);
     }
 }
 
-/// It starts a turn of its own, so the hub refuses anything else that needs the agent to be done until it ends.
+/// It starts a new turn, so the hub refuses anything else that needs the agent to be done until it ends.
 #[test]
 fn asking_to_compact_sets_running_as_a_prompt_does() {
     for from in [Idle, Interrupted, Background] {
-        assert_eq!(next_status(from, &EventBody::CompactionAsked { keeping: None }, NOTHING, NOTHING_KNOWN), Running);
+        assert_eq!(
+            next_status(
+                from,
+                &EventBody::CompactionAsked { client_msg_id: None, keeping: None },
+                NOTHING,
+                NOTHING_KNOWN
+            ),
+            Running
+        );
     }
 }
 
@@ -143,8 +139,8 @@ fn a_turn_that_leaves_work_in_the_background_keeps_the_agent_at_work() {
     assert_eq!(turn_edge(Background, Idle, &state(AgentRunState::Idle)), TurnEdge::Neither);
 }
 
-/// It picks up again by itself once that work is done, so it's still at work until it does, as the real CLI showed
-/// for a command that finished or failed, a monitor whose command ended, and a subagent that reported.
+/// It picks up again by itself once that work is done, as the real CLI showed for a command that finished or failed, a
+/// monitor whose command ended, and a subagent that reported.
 #[test]
 fn background_work_finishing_between_turns_leaves_the_agent_at_work_until_it_picks_up_again() {
     assert_eq!(next_status(Background, &tasks(0), NOTHING, NOTHING_KNOWN), Background);
@@ -158,7 +154,8 @@ fn background_work_finishing_between_turns_leaves_the_agent_at_work_until_it_pic
     assert!(!after_background(Background, Background, 0, 0));
 }
 
-/// As when the hub takes a wait off the list for an agent that's gone, which leaves nothing to pick up again.
+/// The last of the work goes with no agent running when the hub takes a wait off the list for an agent that's gone,
+/// which leaves nothing to pick up again.
 #[test]
 fn the_last_of_the_work_going_with_no_agent_running_leaves_the_chat_idle() {
     let no_agent = Open { agent: false, ..NOTHING };
@@ -210,7 +207,7 @@ fn background_work_changing_mid_turn_leaves_the_turn_alone() {
 
 #[test]
 fn a_prompt_or_the_agent_picking_up_again_starts_a_turn_over_background_work() {
-    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x") };
+    let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person };
     assert_eq!(next_status(Background, &prompt, ONE_TASK, NOTHING_KNOWN), Running);
     assert_eq!(next_status(Background, &state(AgentRunState::Running), ONE_TASK, NOTHING_KNOWN), Running);
 }
@@ -235,7 +232,7 @@ fn a_turn_the_agent_starts_by_itself_once_its_work_finishes_is_running() {
 
 #[test]
 fn taking_a_prompt_after_the_turn_ended_is_running_again() {
-    // A prompt sent while the agent writes its last reply becomes a turn of its own, with no state event to say so.
+    // A prompt sent while the agent writes its last reply starts a new turn, with no state event to say so.
     let taken = EventBody::PromptTaken { prompt: Seq::new(7) };
 
     assert_eq!(next_status(Idle, &taken, NOTHING, NOTHING_KNOWN), Running);
@@ -281,7 +278,7 @@ fn a_turn_starts_when_the_agent_starts_working_and_ends_when_it_comes_to_rest() 
     assert_eq!(
         turn_edge(Idle, next_status(Idle, &taken, NOTHING, NOTHING_KNOWN)),
         Starts,
-        "a prompt taken after the turn it came in has ended starts its own"
+        "a prompt taken after the turn it came in has ended starts another turn"
     );
     assert_eq!(turn_edge(Idle, WaitingApproval), Starts);
     assert_eq!(turn_edge(Running, Idle), ends);

@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{
     any::TypeId,
     borrow::Cow,
@@ -583,9 +584,40 @@ impl Default for NotificationSettings {
 /// gpui keeps a single such handler (later registrations replace earlier
 /// ones), so gpui-component owns it: applications must not call
 /// [`gpui::App::on_system_notification_response`] after `gpui_component::init`.
-/// Responses to notifications the application posts itself are ignored here.
+/// Responses to notifications the application posts itself go to the handler
+/// it registers with [`on_application_response`].
 pub(crate) fn init(cx: &mut App) {
     cx.on_system_notification_response(SystemNotificationRegistry::handle_response);
+}
+
+/// Registers the handler for responses to the system notifications the
+/// application posts itself with [`gpui::App::show_system_notification`],
+/// replacing any earlier one.
+///
+/// Such a notification can carry what its response needs in its tag, so the
+/// response can be handled by a process other than the one that posted it,
+/// such as after the application restarted.
+pub fn on_application_response(
+    cx: &mut App,
+    handler: impl FnMut(SystemNotificationResponse, &mut App) + 'static,
+) {
+    cx.set_global(ApplicationResponseHandler(Some(Box::new(handler))));
+}
+
+#[derive(Default)]
+struct ApplicationResponseHandler(Option<Box<dyn FnMut(SystemNotificationResponse, &mut App)>>);
+
+impl Global for ApplicationResponseHandler {}
+
+impl ApplicationResponseHandler {
+    fn handle(response: SystemNotificationResponse, cx: &mut App) {
+        // Taken out for the call, which may register a handler in its place.
+        let Some(mut handler) = cx.default_global::<Self>().0.take() else {
+            return;
+        };
+        handler(response, cx);
+        cx.default_global::<Self>().0.get_or_insert(handler);
+    }
 }
 
 struct SystemNotificationEntry {
@@ -630,7 +662,7 @@ impl SystemNotificationRegistry {
             return;
         };
         entries.remove(ix);
-        cx.dismiss_system_notification(&tag);
+        cx.dismiss_system_notification(&tag).detach();
     }
 
     /// Retract all of the window's system notifications whose id matches the
@@ -662,17 +694,18 @@ impl SystemNotificationRegistry {
             }
         });
         for tag in tags {
-            cx.dismiss_system_notification(&tag);
+            cx.dismiss_system_notification(&tag).detach();
         }
     }
 
     fn handle_response(response: SystemNotificationResponse, cx: &mut App) {
         if !response.tag.starts_with(SYSTEM_TAG_PREFIX) {
+            ApplicationResponseHandler::handle(response, cx);
             return;
         }
         // Platforms usually remove a clicked notification themselves; retract
         // explicitly for the ones that keep it in the notification center.
-        cx.dismiss_system_notification(&response.tag);
+        cx.dismiss_system_notification(&response.tag).detach();
         // The prefix already proves the notification is ours, so activate even
         // when nothing is left to dispatch to: the platform can deliver a
         // response for a notification posted before the process restarted, and
@@ -1656,6 +1689,32 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.dismissed_system_notifications().is_empty());
+    }
+
+    /// A response to a notification the application posted itself goes to
+    /// its handler, and one to the library's own doesn't.
+    #[gpui::test]
+    fn response_for_a_foreign_tag_goes_to_the_application(cx: &mut TestAppContext) {
+        let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+        cx.update(|cx| {
+            init(cx);
+            cx.set_app_identity("com.example.test", "Test");
+            on_application_response(cx, {
+                let heard = heard.clone();
+                move |response, _| heard.borrow_mut().push(response.tag)
+            });
+        });
+        for tag in [
+            "com.example.app/own-tag".to_string(),
+            format!("{SYSTEM_TAG_PREFIX}gone"),
+        ] {
+            cx.simulate_system_notification_response(SystemNotificationResponse {
+                tag: tag.into(),
+                action_id: None,
+            });
+        }
+        cx.run_until_parked();
+        assert_eq!(*heard.borrow(), ["com.example.app/own-tag"]);
     }
 
     #[gpui::test]

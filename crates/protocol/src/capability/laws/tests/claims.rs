@@ -1,16 +1,15 @@
 use super::super::*;
-use crate::capability::Claimed;
-use crate::capability::output::{Thinking, ThinkingForm};
-use crate::capability::{Capabilities, Capability, approvals, asking, background, context, turns};
-use crate::event::{AgentTask, TokenUsage, TurnOutcome};
-use crate::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody, TaskKind};
-use crate::fixtures::{approval_request, subagent_started, turn_ended};
-use crate::model::{PermissionMode, RunId, Seq, TaskId};
-
 use super::log::*;
+use crate::capability::output::{Thinking, ThinkingForm};
+use crate::capability::{Capabilities, Capability, Claimed, approvals, asking, background, context, turns};
+use crate::event::{
+    AgentTask, CompactedBy, CompactionOutcome, ContentBlock, EventBody, TaskKind, TokenUsage, TurnOutcome,
+};
+use crate::fixtures::{approval_request, subagent_started, turn_ended};
+use crate::model::{RunId, Seq};
 
 #[test]
-fn what_a_run_records_needs_only_what_it_claims_and_the_hubs_own_records_are_its_own() {
+fn what_a_run_records_needs_only_what_it_claims_and_the_hubs_records_need_no_claim() {
     let thought = || said(vec![ContentBlock::Thinking { text: "hm".into() }]);
     let thinking = Thinking { default: ThinkingForm::Summary, others: vec![] };
     let thinks = Capabilities {
@@ -28,7 +27,7 @@ fn what_a_run_records_needs_only_what_it_claims_and_the_hubs_own_records_are_its
 }
 
 fn task(kind: TaskKind) -> AgentTask {
-    AgentTask { id: TaskId::from("t"), description: None, kind, call: None, subagent: None }
+    AgentTask::new("t", kind)
 }
 
 #[test]
@@ -111,7 +110,7 @@ fn what_the_agent_says_of_its_mode_limits_and_questions_needs_their_capabilities
     let asking = |asks| EventBody::from(approval_request("a", asks));
 
     assert_eq!(
-        needs(&EventBody::AgentMode { permission_mode: PermissionMode::Plan }),
+        needs(&EventBody::AgentMode { mode: crate::fixtures::plan_mode() }),
         [approvals::Capability::Modes.into()]
     );
     assert_eq!(

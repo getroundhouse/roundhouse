@@ -1,13 +1,15 @@
-use crate::workspace_pane::Showing;
-use crate::{
-    About, AddRepository, ArchiveWorkspace, CheckForUpdates, CloseChat, FindInChat, FindNext, FindPrevious, Hide,
-    HideOthers, Minimize, NewChat, NewTerminal, NewWorkspace, NextWorkspace, OpenSettings, PreviousWorkspace, Quit,
-    ShowAll, ToggleDiff, Zoom,
-};
+use client_core::marking::Mark;
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Menu, MenuItem, OsAction, SystemMenuType, Window};
 
-/// The system whose menus the app has, which is the one it's built for.
+use crate::workspace_pane::Showing;
+use crate::{
+    About, AddRepository, ArchiveWorkspace, CheckForUpdates, CloseChat, Find, FindNext, FindPrevious, GoBack,
+    GoForward, Hide, HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace,
+    OpenSettings, PreviousChat, PreviousWorkspace, Quit, SaveFile, ShowAll, ToggleDiff, TogglePerformanceStats,
+    ToggleSidebar, Zoom,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum System {
     Mac,
@@ -24,8 +26,6 @@ impl System {
         Self::Linux
     };
 
-    /// Whether the app draws the menus itself, behind a button in the window's top left corner, as it does wherever
-    /// the system has no menu bar for them.
     pub(crate) const fn draws_the_menus(self) -> bool {
         match self {
             System::Mac => false,
@@ -34,19 +34,20 @@ impl System {
     }
 }
 
-/// What the menus say about the selected workspace. macOS shows only what it was last given, and the menus the app
-/// draws are drawn from what it last gave GPUI, so the window gives them again when this changes.
+/// macOS shows only what it was last given, and the menus the app draws are drawn from what it last gave GPUI, so the
+/// window gives them again when this changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Says {
-    /// The sidebar of changes is open, so View has Hide Diff rather than Show Diff.
+    pub(crate) sidebar_open: bool,
     pub(crate) diff_open: bool,
-    /// What's showing under the tabs, which ⌘W closes, rather than the chat behind it when it's a tab.
+    pub(crate) performance_stats: bool,
+    /// What ⌘W closes, rather than the chat behind it when it's a tab.
     pub(crate) showing: Showing,
+    /// `None` while there's nothing to mark, when the item is greyed out.
+    pub(crate) marking: Option<Mark>,
 }
 
-/// Sets the menus, and handles the items no view does, wherever focus is. The window shows Settings itself. macOS
-/// reads each item's key from the bindings each time the bar is given, so they're bound first. `build_version` is the
-/// app's, which About says.
+/// macOS reads each item's key from the bindings each time the bar is given, so they're bound first.
 pub(crate) fn set(build_version: &'static str, cx: &mut App) {
     show(Says::default(), cx);
     cx.on_action(move |_: &About, cx| about(build_version, cx));
@@ -59,25 +60,32 @@ pub(crate) fn set(build_version: &'static str, cx: &mut App) {
     cx.on_action(|_: &Zoom, cx| in_front(cx, Window::zoom_window));
 }
 
-/// Gives the system the menus, saying this.
 pub(crate) fn show(says: Says, cx: &mut App) {
     cx.set_menus(menus(System::THIS, says));
 }
 
-/// The menus `system` has. A Mac has its app menu and its Window menu. Elsewhere there's no app menu: its Settings…
-/// and Quit end File, and About and Check for Updates… are in Help, while hiding apps and the Window menu are a Mac's
-/// alone, and the window's own buttons minimize and maximize it.
+/// Elsewhere there's no app menu: its Settings… and Quit end File, and About and Check for Updates… are in Help.
 pub(super) fn menus(system: System, says: Says) -> Vec<Menu> {
+    let stats = if says.performance_stats { "Hide Performance Stats" } else { "Show Performance Stats" };
+    let developer = Menu::new("Developer").items([MenuItem::action(stats, TogglePerformanceStats)]);
     match system {
-        System::Mac => vec![app_menu(), file_menu(system, says), edit_menu(), view_menu(system, says), window_menu()],
+        System::Mac => {
+            vec![
+                app_menu(),
+                file_menu(system, says),
+                edit_menu(),
+                view_menu(system, says),
+                developer,
+                window_menu(),
+                help_menu(system),
+            ]
+        }
         System::Windows | System::Linux => {
-            vec![file_menu(system, says), edit_menu(), view_menu(system, says), help_menu()]
+            vec![file_menu(system, says), edit_menu(), view_menu(system, says), developer, help_menu(system)]
         }
     }
 }
 
-/// The items every Mac app has, in the same order, with the app's own after About. Check for Updates… goes with About,
-/// and Services with Settings…, so the menu has fewer lines across it.
 fn app_menu() -> Menu {
     // macOS names the first menu after the app, whatever it's called here.
     Menu::new("Roundhouse").items([
@@ -95,16 +103,16 @@ fn app_menu() -> Menu {
     ])
 }
 
-/// Making things, and closing a chat or archiving the workspace, as a File menu makes and closes documents. The window
-/// handles these. ⌘W closes the file tab or the subagent tab while it shows, so the item says so then. Archiving is here
-/// for a terminal off the Mac, where its key is the terminal's Select All. Off the Mac, Settings… and quitting end it,
-/// as they do a Windows or Linux app's File menu.
+/// ⌘W closes the file tab, the subagent tab or the proposal tab while it shows, so the item says so then. Marking is
+/// here since a right-click menu shows no keys, and archiving for a terminal off the Mac, where its key is taken. Save
+/// saves what's typed in a file, and is greyed out elsewhere, since only the file tab takes it.
 fn file_menu(system: System, says: Says) -> Menu {
     let close = match says.showing {
         Showing::Chat => "Close Chat",
         Showing::File => "Close File Tab",
         Showing::Subagent => "Close Subagent Tab",
         Showing::Terminal => "Close Terminal",
+        Showing::Proposal => "Close Proposal Tab",
     };
     let mut items = vec![
         MenuItem::action("New Workspace", NewWorkspace),
@@ -113,6 +121,8 @@ fn file_menu(system: System, says: Says) -> Menu {
         MenuItem::action("Add Project…", AddRepository),
         MenuItem::separator(),
         MenuItem::action(close, CloseChat),
+        MenuItem::action("Save", SaveFile),
+        MenuItem::action(marks(says.marking), MarkWorkspace),
         MenuItem::action("Archive Workspace", ArchiveWorkspace),
     ];
     match system {
@@ -127,7 +137,13 @@ fn file_menu(system: System, says: Says) -> Menu {
     Menu::new("File").items(items)
 }
 
-/// What the item that quits is called: Exit on Windows, as its apps say, and Quit on Linux, as GNOME's and KDE's do.
+fn marks(marking: Option<Mark>) -> &'static str {
+    match marking {
+        Some(Mark::Read) => "Mark as Read",
+        Some(Mark::Unread) | None => "Mark as Unread",
+    }
+}
+
 fn quits(system: System) -> &'static str {
     match system {
         System::Mac => "Quit Roundhouse",
@@ -136,10 +152,8 @@ fn quits(system: System) -> &'static str {
     }
 }
 
-/// The kit's text boxes handle the first of these, so each works on whichever has focus, and is greyed out where none
-/// does. Each is also the system's own, which macOS sends to its own text fields first. Find is the window's, for the
-/// chat showing, in a menu of its own as a Mac app has it. macOS adds its own items at the bottom, such as Emoji &
-/// Symbols.
+/// The kit's text boxes handle the first of these, so each is greyed out where none has focus. macOS sends them to its
+/// own text fields first.
 fn edit_menu() -> Menu {
     Menu::new("Edit").items([
         MenuItem::os_action("Undo", Undo, OsAction::Undo),
@@ -151,23 +165,28 @@ fn edit_menu() -> Menu {
         MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
         MenuItem::separator(),
         MenuItem::submenu(Menu::new("Find").items([
-            MenuItem::action("Find…", FindInChat),
+            MenuItem::action("Find…", Find),
             MenuItem::action("Find Next", FindNext),
             MenuItem::action("Find Previous", FindPrevious),
         ])),
     ])
 }
 
-/// What's on screen: the diff, and which workspace. The window handles these. On a Mac, macOS adds Enter Full Screen
-/// at the bottom, after the separator that keeps it apart. Moving between chats isn't here, because GPUI can't give
-/// macOS Tab as an item's key, so ⌃⇥ would show as ⌃T.
+/// On a Mac, macOS adds Enter Full Screen at the bottom.
 fn view_menu(system: System, says: Says) -> Menu {
+    let sidebar = if says.sidebar_open { "Hide Sidebar" } else { "Show Sidebar" };
     let diff = if says.diff_open { "Hide Diff" } else { "Show Diff" };
     let mut items = vec![
+        MenuItem::action(sidebar, ToggleSidebar),
         MenuItem::action(diff, ToggleDiff),
         MenuItem::separator(),
+        MenuItem::action("Back", GoBack),
+        MenuItem::action("Forward", GoForward),
         MenuItem::action("Previous Workspace", PreviousWorkspace),
         MenuItem::action("Next Workspace", NextWorkspace),
+        MenuItem::separator(),
+        MenuItem::action("Previous Tab", PreviousChat),
+        MenuItem::action("Next Tab", NextChat),
     ];
     match system {
         System::Mac => items.push(MenuItem::separator()),
@@ -176,9 +195,8 @@ fn view_menu(system: System, says: Says) -> Menu {
     Menu::new("View").items(items)
 }
 
-/// Named Window, so GPUI makes it the system's window menu, and macOS adds the rest: arranging the window, full
-/// screen, and the list of windows. macOS puts its items above these, since it doesn't know them as its own
-/// Minimize and Zoom, so a separator keeps them a group.
+/// Named Window, so GPUI makes it the system's window menu. macOS puts its items above these, since it doesn't know
+/// them as its own Minimize and Zoom, so a separator keeps them a group.
 fn window_menu() -> Menu {
     Menu::new("Window").items([
         MenuItem::separator(),
@@ -187,25 +205,26 @@ fn window_menu() -> Menu {
     ])
 }
 
-/// What a Mac has at the top of its app menu, at the end of the menus, as Windows and Linux apps have it, with About
-/// last, as theirs have it.
-fn help_menu() -> Menu {
-    Menu::new("Help").items([
-        MenuItem::action("Check for Updates…", CheckForUpdates),
-        MenuItem::separator(),
-        MenuItem::action("About Roundhouse", About),
-    ])
+fn help_menu(system: System) -> Menu {
+    let mut items = vec![MenuItem::action("Keyboard Shortcuts…", crate::KeyboardShortcuts)];
+    if system != System::Mac {
+        items.extend([
+            MenuItem::separator(),
+            MenuItem::action("Check for Updates…", CheckForUpdates),
+            MenuItem::separator(),
+            MenuItem::action("About Roundhouse", About),
+        ]);
+    }
+    Menu::new("Help").items(items)
 }
 
-/// Says which build this is, the same as the sidebar does.
 fn about(build_version: &str, cx: &mut App) {
     let version = format!("Version {build_version}");
     crate::asking::tell("Roundhouse", version, cx);
 }
 
-/// Does something to the window in front, once the action that asked for it is done. GPUI lends a window out while
-/// an action goes through it, and until it's back the window can't be reached. With every window minimized there's
-/// none in front, so nothing happens.
+/// Does `act` to the window in front once the action that asked for it is done, since GPUI lends a window out while
+/// an action goes through it.
 fn in_front(cx: &mut App, act: fn(&Window)) {
     cx.defer(move |cx| {
         if let Some(window) = cx.active_window() {

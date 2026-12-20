@@ -1,15 +1,11 @@
-//! The hub stopping as it checks its GitHub logins: while GitHub renews a sign-in, and after, against a stand-in for
-//! GitHub on tokio's clock as it runs, since a request to the stand-in races a paused clock, and between checks, on
-//! tokio's paused clock, as nothing there asks GitHub anything.
-
 use std::sync::Arc;
 use std::time::Duration;
 
+use github::{Answer, Gate, GithubRefreshToken};
 use protocol::model::GithubToken;
 use tokio::time::Instant;
 
 use super::renewals::{hub_signed_in, renewing};
-use crate::github::{Answer, Gate, GithubRefreshToken};
 use crate::github_logins::tests::{ada_signed_in, login_ending, sign_in_held};
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;

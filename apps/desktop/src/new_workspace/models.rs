@@ -1,42 +1,68 @@
-//! The first chat's agent and its selected model and effort.
+use client_ui::Picked;
+use gpui_kit::{AnyElement, Context};
+use protocol::capability::settings::{Effort, ModelCatalog};
+use protocol::client::agent_catalog::Resolved;
+use protocol::model::{AgentDescription, AgentKind, ModelName, ProviderName};
 
 use super::NewWorkspaceDialog;
-use crate::model_picker::Picked;
-use gpui_kit::{AnyElement, Context};
-use protocol::capability::settings::Effort;
-use protocol::client::admin::ModelTarget;
-use protocol::model::{AgentDescription, AgentKind, ModelList, ModelName};
 
 impl NewWorkspaceDialog {
-    /// What the hub says of the agent the first chat runs, with what it offers in the dialog's project for one that
-    /// discovers its models. `None` from a hub that doesn't describe it, and until the agent has said what it offers.
-    pub(super) fn agent(&self) -> Option<AgentDescription> {
-        self.model_lookup.description(self.base_agent()?, self.held_models())
+    pub(super) fn effective_provider(&self) -> ProviderName {
+        if let Some(provider) = &self.provider {
+            return provider.clone();
+        }
+        let records = &self.offer.models.0;
+        if let Some(project) = records.project(&self.project) {
+            if let Ok(Some(list)) = self.providers.configurations(records)
+                && let Some(default) = list.value.default_for(project)
+            {
+                return default.clone();
+            }
+            if let Some(default) = records.provider_configurations().default_for(project) {
+                return default.clone();
+            }
+        }
+        ProviderName::from(ProviderName::LOCAL)
     }
 
-    /// What the hub holds of the list of models the dialog follows.
-    fn held_models(&self) -> Option<&ModelList> {
-        let key = self.model_lookup.key()?;
-        self.offer.model_lists.iter().find(|list| list.key == *key)
+    /// Current resolved model catalog and whether it is dynamically discovered (refreshable), or `None` while loading,
+    /// failed, or unavailable.
+    pub(super) fn models(&self) -> Option<(ModelCatalog, bool)> {
+        let kind = self.base_agent()?.kind;
+        let catalog = self.model_lookup.catalog().ok()??;
+        match catalog.for_new_chat(kind, &self.effective_provider()) {
+            Resolved::Ready { models, entry, .. } => Some((models.clone(), entry.key.is_refreshable())),
+            Resolved::Loading { .. }
+            | Resolved::Failed { .. }
+            | Resolved::Empty { .. }
+            | Resolved::Unavailable { .. }
+            | Resolved::Missing => None,
+        }
     }
 
-    /// Follows the list of models of the first chat's agent in the dialog's project, as `Lookup::follow` says. For
-    /// whenever what it's for changes, or the hub's lists do.
-    pub(crate) fn follow_models(&mut self, again: bool, cx: &mut Context<Self>) {
-        let Some(client) = self.keeping.client().cloned() else { return };
-        let (agent, held) = (self.base_agent().cloned(), self.held_models().cloned());
-        let target = ModelTarget::Project(self.repo.clone());
-        self.model_lookup.follow(&client, agent.as_ref(), target, held.as_ref(), again, cx, |d| &mut d.model_lookup);
-    }
-
-    /// Whether there's nothing to pick from yet, since the agent hasn't said what it offers.
     pub(super) fn models_waiting(&self) -> bool {
-        self.model_lookup.waiting(self.held_models())
+        let Some(kind) = self.base_agent().map(|agent| agent.kind) else { return false };
+        match self.model_lookup.catalog() {
+            Ok(Some(catalog)) => match catalog.for_new_chat(kind, &self.effective_provider()) {
+                Resolved::Ready { .. } => false,
+                Resolved::Missing => catalog.agent(kind).is_some_and(|a| a.capabilities.settings.models.is_some()),
+                Resolved::Loading { .. }
+                | Resolved::Failed { .. }
+                | Resolved::Empty { .. }
+                | Resolved::Unavailable { .. } => true,
+            },
+            Ok(None) => false,
+            Err(_) => true,
+        }
     }
 
-    /// "Loading models…", or what went wrong, with Retry.
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.model_lookup.status(self.held_models(), cx, |d, cx| d.follow_models(true, cx))
+        let kind = self.base_agent()?.kind;
+        self.model_lookup.status_for_new_chat(self.keeping.hub(), kind, &self.effective_provider(), cx)
+    }
+
+    pub(super) fn needs_selection_check(&self) -> bool {
+        self.models().is_some_and(|(_, refreshable)| refreshable)
     }
 
     pub(super) fn base_agent(&self) -> Option<&AgentDescription> {
@@ -50,42 +76,41 @@ impl NewWorkspaceDialog {
         self.chosen_agent = Some(agent);
         self.model = None;
         self.effort = None;
-        self.follow_models(false, cx);
+        self.plan(self.planning());
         self.keep(true, cx);
         cx.notify();
     }
 
-    /// The model and effort the first chat is to run: what was picked or kept, or else what its agent starts a chat
-    /// with. Either is `None` from a hub that doesn't say, until it's picked or kept, which leaves it to the hub.
+    /// Either is `None` until it's picked or kept, while the catalog names no model to start with, which leaves it to
+    /// the hub.
     pub(super) fn to_run(&self) -> (Option<ModelName>, Option<Effort>) {
-        let agent = self.agent();
-        let model = self.model.clone().or_else(|| agent.as_ref().map(|a| a.defaults.model.clone()));
+        let base = self.base_agent();
+        let catalog = self.models().map(|(models, _)| models);
+        let model = self.model.clone().or_else(|| base.and_then(|a| a.defaults(catalog.as_ref()).model));
         let effort = self
             .effort
             .clone()
-            .or_else(|| agent.as_ref().zip(model.as_ref()).map(|(a, m)| a.effort_for_choice(m, None)));
+            .or_else(|| catalog.as_ref().zip(model.as_ref()).map(|(c, m)| c.effort_for_choice(m, None)));
         (model, effort)
     }
 
     pub(super) fn selection_available(&self) -> bool {
-        self.agent().zip(self.shown()).is_some_and(|(agent, (model, effort))| {
-            agent.label(&model).is_some() && agent.offers_effort(&model, &effort)
+        self.models().zip(self.shown()).is_some_and(|((models, _), (model, effort))| {
+            models.label(&model).is_some() && models.offers_effort(&model, &effort)
         })
     }
 
-    /// The same, when both are known, for the picker to show.
     pub(super) fn shown(&self) -> Option<(ModelName, Effort)> {
         let (model, effort) = self.to_run();
         Some((model?, effort?))
     }
 
-    /// Takes what was picked in the model picker. Closing the menu gives focus back to the prompt, so typing carries
-    /// on there.
+    /// Closing the menu gives focus back to the prompt, so typing carries on there.
     pub(super) fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
         match picked {
             Picked::Model(model) => {
                 let (_, previous) = self.to_run();
-                self.effort = self.agent().map(|agent| agent.effort_for_choice(&model, previous.as_ref()));
+                self.effort = self.models().map(|(models, _)| models.effort_for_choice(&model, previous.as_ref()));
                 self.model = Some(model);
             }
             Picked::Effort(effort) => self.effort = Some(effort),

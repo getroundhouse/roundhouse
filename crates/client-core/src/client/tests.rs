@@ -1,33 +1,24 @@
-// Against a stand-in hub on a Unix socket.
 #![cfg(unix)]
 
+use std::path::Path;
 use std::time::Duration;
 
-use super::*;
-use crate::stand_in_hub::{self, Does};
+use protocol::client::{
+    CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HelloReply, HubFrame, HubNotice, ReplyOutcome,
+    subscriptions,
+};
+use protocol::terminal::Typed;
 
-/// Answers a hello, then answers the next request with a reply no build of this client can read.
-fn start_hub_with_an_unreadable_reply(socket: &Path) {
-    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut requests = BufReader::new(stream.try_clone().unwrap()).lines();
-        requests.next();
-        let outcome = ReplyOutcome::Response(stand_in_hub::hello_reply("older"));
-        stream.write_all(&frame::encode(&HubFrame::Reply { id: 1, outcome }).unwrap()).unwrap();
-        requests.next();
-        stream.write_all(b"{\"frame\":\"reply\",\"id\":2,\"response\":{\"result\":\"from_a_newer_hub\"}}\n").unwrap();
-        // Stays connected, so that only the reply can end the call.
-        requests.next();
-    });
-}
+use super::*;
+use crate::stand_in_hub::{self, Does, StandIn};
 
 #[test]
 fn a_reply_this_client_cannot_read_fails_the_call_rather_than_hanging() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
-    start_hub_with_an_unreadable_reply(&socket);
-    let client = Client::connect(&socket, "test").unwrap();
+    let unreadable = r#"{"frame":"reply","id":2,"response":{"result":"from_a_newer_hub"}}"#;
+    StandIn::of_build("older").listen(&socket, |_| Does::Writes(unreadable.to_string()));
+    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
 
     let (finished, outcome) = flume::bounded(1);
     std::thread::spawn(move || finished.send(client.hub_status()));
@@ -36,7 +27,6 @@ fn a_reply_this_client_cannot_read_fails_the_call_rather_than_hanging() {
     assert!(matches!(outcome, Err(ClientError::Unexpected(_))), "{outcome:?}");
 }
 
-/// As only a hub with a bug would answer. The connection goes on, and so does a call whose reply is that kind.
 #[test]
 fn a_reply_of_another_kind_than_its_request_names_fails_the_call() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,39 +34,20 @@ fn a_reply_of_another_kind_than_its_request_names_fails_the_call() {
         Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)))
     });
 
-    let got = client.session_get(&"s".into());
+    let got = client.workspace_setup_log(&"w".into());
 
     assert!(matches!(got, Err(ClientError::Unexpected(_))), "{got:?}");
     client.session_cancel(&"s".into()).unwrap();
 }
 
-/// Answers a hello and a feed subscription, then sends more notices than a subscription holds before
-/// anyone reads them, and reports what the client asks next.
 fn start_hub_that_floods_a_subscription(socket: &Path) -> flume::Receiver<ClientRequest> {
-    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
-    let (asked, next) = flume::unbounded();
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut requests = BufReader::new(stream.try_clone().unwrap()).lines();
-        let mut reply = |id, response| {
-            let outcome = ReplyOutcome::Response(response);
-            stream.write_all(&frame::encode(&HubFrame::Reply { id, outcome }).unwrap()).unwrap();
-        };
-        let mut read = || frame::decode::<ClientFrame>(requests.next().unwrap().unwrap().as_bytes()).unwrap();
-        let hello = read();
-        reply(hello.id, stand_in_hub::hello_reply("a"));
-        let subscribe = read();
-        let ClientRequest::FeedSubscribe(subscriptions::FeedSubscribe { subscription_id }) = subscribe.request else {
-            panic!()
-        };
-        reply(subscribe.id, ClientResponse::Ok);
-        for _ in 0..SUBSCRIPTION_CAPACITY + 10 {
-            let notice = HubFrame::Notice { subscription_id, notice: HubNotice::Resync };
-            stream.write_all(&frame::encode(&notice).unwrap()).unwrap();
-        }
-        asked.send(read().request).unwrap();
-    });
-    next
+    stand_in_hub::listen(socket, |request| {
+        let ClientRequest::Subscribe(subscribe) = request else { return Does::Nothing };
+        stand_in_hub::subscribed(&subscribe, |subscription_id, _| {
+            let notice = HubFrame::Notice { subscription_id, notice: HubNotice::Unknown };
+            vec![notice; SUBSCRIPTION_CAPACITY + 10]
+        })
+    })
 }
 
 #[test]
@@ -84,67 +55,57 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
     let asked = start_hub_that_floods_a_subscription(&socket);
-    let client = Client::connect(&socket, "test").unwrap();
-    let subscription = client.feed_subscribe().unwrap();
+    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let subscription = client.follow(subscriptions::Subject::Hub).unwrap();
 
-    let next = asked.recv_timeout(Duration::from_secs(10)).unwrap();
+    let mut asked = std::iter::from_fn(|| asked.recv_timeout(Duration::from_secs(10)).ok());
+    let Some(ClientRequest::Subscribe(started)) = asked.find(|request| matches!(request, ClientRequest::Subscribe(_)))
+    else {
+        panic!("it never subscribed")
+    };
+    let next = asked.next().expect("nothing was asked after subscribing");
 
-    assert_eq!(
-        next,
-        ClientRequest::SessionUnsubscribe(subscriptions::SessionUnsubscribe { subscription_id: subscription.id })
-    );
+    // Its ID, which it may have fallen behind on before the reply came, as here, where everything comes before it.
+    let stopped = subscriptions::Subscribe { stop: vec![started.start[0].subscription_id], start: Vec::new() };
+    assert_eq!(next, ClientRequest::Subscribe(stopped));
     assert_eq!(subscription.items.drain().count(), SUBSCRIPTION_CAPACITY);
     assert!(subscription.items.recv().is_err(), "it ended");
     assert_eq!(subscription.ended(), Some(Ended::FellBehind));
 }
 
-/// One that chose a version this client doesn't speak, which no hub should, since a hub chooses one both speak.
 #[test]
 fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut requests = BufReader::new(stream.try_clone().unwrap()).lines();
-        requests.next();
-        let newer = ClientResponse::Hello(HelloReply {
-            protocol_version: CLIENT_PROTOCOL_VERSION + 1,
-            hub_version: "a".into(),
-        });
-        let outcome = ReplyOutcome::Response(newer);
-        stream.write_all(&frame::encode(&HubFrame::Reply { id: 1, outcome }).unwrap()).unwrap();
-        requests.next();
-    });
+    let newer = HelloReply {
+        client_7_companion: false,
+        durable_retries_v1: false,
+        streams: false,
+        protocol_version: CLIENT_PROTOCOL_VERSION + 1,
+        hub_version: "a".into(),
+    };
+    StandIn::greeting(ClientResponse::Hello(newer)).listen(&socket, |_| Does::Nothing);
 
-    let connected = Client::connect(&socket, "test");
+    let connected = stand_in_hub::connect_at(&socket, "test");
 
-    assert!(
-        matches!(&connected, Err(ClientError::Api(e)) if e.code == ErrorCode::VersionMismatch),
-        "{:?}",
-        connected.err()
-    );
+    let error = connected.err().unwrap();
+    assert!(error.is_version_mismatch(), "{error:?}");
+    assert_eq!(error.older_side(), Some(OlderSide::Client { hub_version: "a".into() }));
 }
 
-/// A hub that takes the request to stop and goes before its reply gets out did what was asked, so stopping it is done,
-/// as it is for one that had already gone.
 #[test]
 fn a_hub_that_goes_before_its_reply_to_stop_gets_out_has_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let hub = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let asked = std::io::BufRead::lines(std::io::BufReader::new(&stream)).next().unwrap().unwrap();
-        serde_json::from_str::<protocol::client::ClientFrame>(&asked).unwrap().request
-    });
+    let asked = stand_in_hub::listen(&socket, |_| Does::HangsUp);
 
-    stop_hub(&socket).unwrap();
+    stand_in_hub::connect_at(&socket, "test").unwrap().stop_hub().unwrap();
 
-    assert!(matches!(hub.join().unwrap(), ClientRequest::HubShutdown), "it was asked to stop");
+    let next = || asked.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(matches!(next(), ClientRequest::Hello(_)));
+    assert!(matches!(next(), ClientRequest::HubShutdown));
 }
 
-/// What a client writes with once its hub has gone, as a socket's writer is.
 struct Gone;
 
 impl std::io::Write for Gone {
@@ -157,6 +118,18 @@ impl std::io::Write for Gone {
     }
 }
 
+struct Shuts(std::net::TcpStream);
+
+impl transport::Ends for Shuts {
+    fn end(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
+    }
+
+    fn on_this_machine(&self) -> bool {
+        true
+    }
+}
+
 /// A write fails once the hub has gone, which the reader may not have found yet, as when the hub's machine went away
 /// without a word, so the write ends the connection, as the reader would.
 #[test]
@@ -165,12 +138,123 @@ fn a_write_that_fails_ends_the_connection() {
     let stream = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     // Kept open, so the reader waits on it, and only the write can end the connection.
     let (_hub, _) = listener.accept().unwrap();
-    let reader = Box::new(stream.try_clone().unwrap());
-    let transport = transport::Transport { reader, writer: Box::new(Gone), closer: transport::Closer::tcp(stream) };
-    let client = Client::from_transport(transport).unwrap();
+    let reader = stream.try_clone().unwrap();
+    let transport = transport::Transport::new(reader, Gone, Shuts(stream));
+    let client = Connection::over(transport).unwrap();
 
-    let typed = client.terminal_input(&"t".into(), b"x");
+    let typed = client.terminal_typed(&"t".into(), Typed::Text { text: "x".into() });
 
     assert!(matches!(typed, Err(ClientError::Disconnected)), "{typed:?}");
     assert!(client.is_disconnected());
+}
+
+/// The device is the key the client dialed as, and the hello only says what it's called. A client that names no device,
+/// or dialed by no key, is on none.
+#[test]
+fn a_connection_is_on_the_device_its_key_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let [on, unnamed, keyless] = ["on", "unnamed", "keyless"].map(|name| dir.path().join(format!("{name}.sock")));
+    let heard = stand_in_hub::listen(&on, |_| Does::Nothing);
+    stand_in_hub::listen(&unnamed, |_| Does::Nothing);
+    stand_in_hub::listen(&keyless, |_| Does::Nothing);
+
+    let client = stand_in_hub::connect_as(&on, "the-key", Introduction::on("desktop", "Mac Studio")).unwrap();
+    assert_eq!(client.device().map(protocol::model::DeviceId::as_str), Some("the-key"));
+    let Ok(ClientRequest::Hello(hello)) = heard.recv() else { panic!("the hello wasn't heard first") };
+    let said = protocol::model::ClientDevice { id: "the-key".into(), name: "Mac Studio".into() };
+    assert_eq!(hello.device, Some(said));
+
+    assert_eq!(stand_in_hub::connect_as(&unnamed, "the-key", "cli").unwrap().device(), None);
+    let without_a_key = stand_in_hub::connect_at(&keyless, Introduction::on("desktop", "Mac Studio")).unwrap();
+    assert_eq!(without_a_key.device(), None);
+}
+
+#[test]
+fn a_start_answered_after_its_subscription_ended_is_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("hub.sock");
+    let (open, opened) = flume::bounded(1);
+    let heard = stand_in_hub::listen(&socket, move |request| {
+        let ClientRequest::Subscribe(subscribe) = request else { return Does::Nothing };
+        let started = ClientResponse::Subscribed(subscriptions::Subscribed::default());
+        let answered = Does::Answers(Box::new(ReplyOutcome::Response(started)));
+        if subscribe.start.is_empty() { answered } else { Does::After(opened.clone(), Box::new(answered)) }
+    });
+    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (subscription, _) = client.follow_all(Vec::new()).unwrap();
+    let (changing, starting) = (subscription.changing(), client.clone());
+    std::thread::spawn(move || changing.follow_only(&starting, vec![subscriptions::Subject::Hub]));
+    let next = |what: &str, of: &dyn Fn(&subscriptions::Subscribe) -> bool| loop {
+        let request = heard.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("never {what}"));
+        if let ClientRequest::Subscribe(subscribe) = request
+            && of(&subscribe)
+        {
+            return subscribe;
+        }
+    };
+    let start = next("the start", &|subscribe| !subscribe.start.is_empty()).start[0].subscription_id;
+
+    drop(subscription);
+    next("the stop as it ended", &|subscribe| subscribe.stop == [start]);
+    open.send(()).unwrap();
+
+    next("the stop once the start was answered", &|subscribe| subscribe.stop == [start]);
+}
+
+#[test]
+fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries() {
+    use protocol::client::comments::CommentEdit;
+    use protocol::frame;
+
+    let connect = |durable| {
+        let (transport, server) = pipe();
+        let channels = server.into_channels();
+        let client = Connection::over(transport).unwrap();
+        let answer = HubFrame::Reply {
+            id: 1,
+            outcome: ReplyOutcome::Response(ClientResponse::Hello(HelloReply {
+                protocol_version: CLIENT_PROTOCOL_VERSION,
+                hub_version: "test".into(),
+                streams: false,
+                client_7_companion: false,
+                durable_retries_v1: durable,
+            })),
+        };
+        let hello = std::thread::scope(|scope| {
+            scope.spawn(|| client.hello("test".into()).unwrap());
+            let hello = channels.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            channels.tx.send(frame::encode(&answer).unwrap()).unwrap();
+            hello
+        });
+        let call = frame::read_call::<ClientRequest>(&hello).unwrap();
+        let Ok(ClientRequest::Hello(offer)) = call.request else { panic!("expected hello") };
+        assert!(offer.durable_retries_v1);
+        (client, channels)
+    };
+
+    let (one, first) = connect(true);
+    let edit = || CommentEdit { id: "comment".into(), text: "first edit".into() };
+    let prepared = one.prepare(edit()).unwrap();
+    let send = |id| {
+        let error = protocol::client::ApiError::new(protocol::client::ErrorCode::Unavailable, "try again");
+        let answer = HubFrame::Reply { id, outcome: ReplyOutcome::Error(error) };
+        let line = std::thread::scope(|scope| {
+            scope.spawn(|| assert!(matches!(one.call_prepared(&prepared), Err(ClientError::Api(_)))));
+            let line = first.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            first.tx.send(frame::encode(&answer).unwrap()).unwrap();
+            line
+        });
+        let (call, key) = frame::read_invocation::<ClientRequest>(&line).unwrap();
+        assert_eq!(call.request.unwrap(), ClientRequest::CommentEdit(edit()));
+        key.unwrap()
+    };
+    let key = send(2);
+    assert_eq!(send(3), key);
+    let (unknown, next) = connect(true);
+    assert!(unknown.call_prepared(&prepared).is_err());
+    assert!(next.rx.try_recv().is_err());
+    let (older, last) = connect(false);
+    assert!(older.prepare(edit()).is_none());
+    assert!(older.call_prepared(&prepared).is_err());
+    assert!(last.rx.try_recv().is_err());
 }

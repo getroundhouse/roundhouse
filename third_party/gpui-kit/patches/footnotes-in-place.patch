@@ -1,0 +1,154 @@
+diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
+index d1a1f99..8635ad9 100644
+--- a/crates/base/src/text/format/markdown.rs
++++ b/crates/base/src/text/format/markdown.rs
+@@ -1233,6 +1233,14 @@ fn parse_paragraph(
+                 text.push_str(&val.value);
+             }
+         },
++        // Its label in brackets, where it's written.
++        Node::FootnoteReference(reference) if cx.markdown_extensions.keeps_footnotes_in_place() => {
++            text = format!("[{}]", reference.identifier);
++            paragraph.push(
++                mapped_inline(source, text.clone(), node, cx)
++                    .marks(vec![(0..text.len(), TextMark::default().italic())]),
++            );
++        }
+         Node::FootnoteReference(reference) => {
+             match cx.footnotes.reference(&reference.identifier, span) {
+                 // Its number, raised and linked to the footnote, standing for
+@@ -1586,7 +1594,9 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
+         cx.add_ref(identifier.into(), definition);
+     }
+     let mut footnote_definitions = Vec::new();
+-    take_footnote_definitions(&mut root, &mut footnote_definitions);
++    if !cx.markdown_extensions.keeps_footnotes_in_place() {
++        take_footnote_definitions(&mut root, &mut footnote_definitions);
++    }
+     let defines_footnotes = !footnote_definitions.is_empty();
+     cx.footnotes = Footnotes::new(footnote_definitions);
+ 
+@@ -1934,6 +1944,19 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
+             title: def.title.clone().map(|s| s.into()),
+             span: new_span(def.position, cx),
+         },
++        // A paragraph that starts with its label, where it's written. Only
++        // footnotes kept in place are still in the tree.
++        Node::FootnoteDefinition(def) => {
++            let mut paragraph = Paragraph::default();
++            let prefix = format!("[{}]: ", def.identifier);
++            paragraph.push(
++                InlineNode::new(prefix.clone())
++                    .marks(vec![(0..prefix.len(), TextMark::default().italic())]),
++            );
++            parse_inline_children(source, &mut paragraph, &def.children, cx);
++            paragraph.span = new_span(def.position, cx);
++            BlockNode::Paragraph(paragraph)
++        }
+         _ => {
+             if cfg!(debug_assertions) {
+                 tracing::warn!("unsupported node: {:#?}", value);
+@@ -3914,6 +3937,52 @@ mod tests {
+         assert_eq!(links(second), [("↩".into(), "#fnref-2".into())]);
+     }
+ 
++    #[test]
++    fn footnotes_kept_in_place_stay_where_they_are_written() {
++        let source = "A sentence with a footnote[^note].\n\n\
++                      [^note]: The footnote.\n\n\
++                      The text goes on.";
++        let mut cx = NodeContext {
++            markdown_extensions: Arc::new(MarkdownExtensions::default().footnotes_in_place()),
++            ..Default::default()
++        };
++        let document = parse(source, &mut cx).unwrap();
++        let [
++            BlockNode::Paragraph(body),
++            BlockNode::Paragraph(note),
++            BlockNode::Paragraph(_),
++        ] = document.blocks.as_slice()
++        else {
++            panic!("expected three paragraphs, got {:?}", document.blocks);
++        };
++        let italic = |paragraph: &Paragraph| {
++            paragraph
++                .children
++                .iter()
++                .flat_map(|node| {
++                    node.marks
++                        .iter()
++                        .filter(|(_, mark)| mark.italic)
++                        .map(|(range, _)| node.text[range.clone()].to_string())
++                        .collect::<Vec<_>>()
++                })
++                .collect::<Vec<_>>()
++        };
++        assert_eq!(italic(body), ["[note]"]);
++        assert_eq!(italic(note), ["[note]: "]);
++        assert!(
++            links(body).is_empty(),
++            "a reference kept in place links nowhere"
++        );
++        let span = note
++            .span
++            .expect("a definition kept in place says where it is");
++        assert_eq!(
++            source[span.start..span.end].trim_end(),
++            "[^note]: The footnote."
++        );
++    }
++
+     #[test]
+     fn footnotes_never_referenced_are_left_out_and_undefined_references_kept() {
+         let source = "Defined[^a] and undefined[^x].\n\n[^a]: Used.\n\n[^b]: Never referenced.";
+diff --git a/crates/base/src/text/markdown_ext.rs b/crates/base/src/text/markdown_ext.rs
+index d54b0da..5824033 100644
+--- a/crates/base/src/text/markdown_ext.rs
++++ b/crates/base/src/text/markdown_ext.rs
+@@ -267,6 +267,7 @@ pub struct MarkdownExtensions {
+     enable_mdx: bool,
+     enable_frontmatter: bool,
+     disable_raw_html: bool,
++    footnotes_in_place: bool,
+     block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
+     block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
+     inline_parsers: Vec<Arc<MarkdownInlineParserFn>>,
+@@ -320,6 +321,19 @@ impl MarkdownExtensions {
+         self
+     }
+ 
++    /// Keep each footnote where it is written, rather than numbering the
++    /// footnotes and listing them at the end of the document.
++    ///
++    /// A reference shows as its label in brackets, `[label]`, and a
++    /// definition as a paragraph that starts with `[label]: `, each label in
++    /// italics. Nothing is linked, and each block reads alone, so a host can
++    /// draw a document's blocks apart from one another.
++    pub fn footnotes_in_place(mut self) -> Self {
++        self.footnotes_in_place = true;
++        self.bump_revision();
++        self
++    }
++
+     /// Register a parser for block-level Markdown AST nodes.
+     pub fn block_parser<F>(mut self, parser: F) -> Self
+     where
+@@ -444,6 +458,7 @@ impl MarkdownExtensions {
+             && self.enable_mdx == other.enable_mdx
+             && self.enable_frontmatter == other.enable_frontmatter
+             && self.disable_raw_html == other.disable_raw_html
++            && self.footnotes_in_place == other.footnotes_in_place
+             && self.block_parsers.len() == other.block_parsers.len()
+             && self.block_renderers.len() == other.block_renderers.len()
+             && self.inline_parsers.len() == other.inline_parsers.len()
+@@ -509,6 +524,10 @@ impl MarkdownExtensions {
+         options
+     }
+ 
++    pub(crate) fn keeps_footnotes_in_place(&self) -> bool {
++        self.footnotes_in_place
++    }
++
+     pub(crate) fn has_block_surfaces(&self) -> bool {
+         !self.block_surfaces.is_empty()
+     }

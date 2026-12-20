@@ -1,12 +1,10 @@
-use parking_lot::Mutex;
-use protocol::client::{ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, log};
-use protocol::frame;
-use protocol::model::{Place, Seq, Session};
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
+
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
+use protocol::model::{Place, Seq, Session};
+
+use crate::stand_in_hub::{Does, StandIn};
 
 /// Far enough along that the subscription starts after the first page, so a prompt there comes only from the list.
 pub(in super::super) const LAST_SEQ: Seq = Seq::new(1800);
@@ -14,64 +12,41 @@ pub(in super::super) const LAST_SEQ: Seq = Seq::new(1800);
 /// How far the agent's own events go by place, or a subagent's: a third of the way, as if they were every third event.
 pub(in super::super) const LAST_PLACE: Place = Place::new(600);
 
-/// A hub that answers each request but its hello as `answer` says, if it says to, on each connection it's given. Each
-/// is answered on a thread of its own, so an answer can wait without holding up the rest. It reports every request
-/// it's sent, as it comes.
+/// Answers each request but its hello as `answer` says, on each connection, and none where it says `None`.
 pub(in crate::client) fn start_hub_answering(
     socket: &Path,
-    answer: impl Fn(&ClientRequest) -> Option<ReplyOutcome> + Send + Sync + 'static,
+    mut answer: impl FnMut(&ClientRequest) -> Option<ReplyOutcome> + Send + 'static,
 ) -> flume::Receiver<ClientRequest> {
-    let listener = UnixListener::bind(socket).unwrap();
-    let answer: Arc<Answer> = Arc::new(answer);
-    let (asked, heard) = flume::unbounded();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let (stream, answer, asked) = (stream.unwrap(), answer.clone(), asked.clone());
-            std::thread::spawn(move || serve(stream, &answer, &asked));
-        }
-    });
-    heard
+    StandIn::of_build("scripted").to_every_connection().listen(socket, move |request| answers(answer(&request)))
 }
 
-type Answer = dyn Fn(&ClientRequest) -> Option<ReplyOutcome> + Send + Sync;
-
-fn serve(stream: UnixStream, answer: &Arc<Answer>, asked: &flume::Sender<ClientRequest>) {
-    let writer = Arc::new(Mutex::new(stream.try_clone().unwrap()));
-    for line in BufReader::new(stream).lines() {
-        let Ok(line) = line else { return };
-        let ClientFrame { id, request } = frame::decode(line.as_bytes()).unwrap();
-        let _ = asked.send(request.clone());
-        let (writer, answer) = (writer.clone(), answer.clone());
-        std::thread::spawn(move || {
-            let outcome = if matches!(request, ClientRequest::Hello(_)) {
-                Some(ReplyOutcome::Response(crate::stand_in_hub::hello_reply("scripted")))
-            } else {
-                answer(&request)
-            };
-            if let Some(outcome) = outcome {
-                // Gone once the test is.
-                let _ = writer.lock().write_all(&frame::encode(&HubFrame::Reply { id, outcome }).unwrap());
-            }
-        });
-    }
+pub(in crate::client) fn answers(outcome: Option<ReplyOutcome>) -> Does {
+    outcome.map_or(Does::Nothing, |outcome| Does::Answers(Box::new(outcome)))
 }
 
-/// What the hub answers that a test doesn't say: a read with no events, of a session that goes to [`LAST_SEQ`] by
-/// `seq` and to [`LAST_PLACE`] by place, nothing for letting go of a subscription, which is sent without waiting for a
-/// reply, and Ok for anything else.
+/// Nothing for letting go of a subscription, which is sent without waiting for a reply.
 pub(in super::super) fn answered_simply(request: &ClientRequest) -> Option<ReplyOutcome> {
-    if matches!(request, ClientRequest::SessionRead(_)) {
+    if let ClientRequest::Subscribe(subscribe) = request {
+        let subscribed = ClientResponse::Subscribed(subscriptions::Subscribed::default());
+        (!subscribe.start.is_empty()).then_some(ReplyOutcome::Response(subscribed))
+    } else if matches!(request, ClientRequest::SessionRead(_)) {
         Some(ReplyOutcome::Response(ClientResponse::Events(log::Events { events: Vec::new(), last_seq: LAST_SEQ })))
     } else if matches!(request, ClientRequest::SessionReadPlaces(_)) {
         let placed = ClientResponse::PlacedEvents(log::PlacedEvents { events: Vec::new(), last_place: LAST_PLACE });
         Some(ReplyOutcome::Response(placed))
     } else if matches!(request, ClientRequest::SessionCompactionList(_)) {
         Some(ReplyOutcome::Response(ClientResponse::Compactions(log::Compactions { compactions: Vec::new() })))
-    } else if matches!(request, ClientRequest::SessionUnsubscribe(_)) {
-        None
     } else {
         Some(ReplyOutcome::Response(ClientResponse::Ok))
     }
+}
+
+pub(in crate::client) fn follows_session(request: &ClientRequest) -> Option<subscriptions::LogFrom> {
+    let ClientRequest::Subscribe(subscribe) = request else { return None };
+    subscribe.start.iter().find_map(|start| {
+        let subscriptions::Subject::Session { from, .. } = &start.subject else { return None };
+        Some(from.clone().unwrap_or(subscriptions::LogFrom::Seq { seq: Seq::FIRST }))
+    })
 }
 
 pub(in super::super) fn session() -> Session {
@@ -86,18 +61,26 @@ pub(in super::super) fn until(what: &str, done: impl FnMut() -> bool) {
     waiting::thread::until(Duration::from_secs(10), format!("never {what}"), done);
 }
 
-/// Every request the hub is sent until the follower's last subscription is let go, which is the last thing the
-/// follower sends once every handle on it has gone.
+/// The hub's records have their own subscription. Only the session's stop ends its requests on this connection.
 pub(in super::super) fn requests_until_unsubscribed(
     heard: &flume::Receiver<ClientRequest>,
-    subscriptions: usize,
+    earlier: Vec<ClientRequest>,
 ) -> Vec<ClientRequest> {
     let mut requests = Vec::new();
-    while requests.iter().filter(|r| matches!(r, ClientRequest::SessionUnsubscribe(_))).count() < subscriptions {
-        let Ok(request) = heard.recv_timeout(Duration::from_secs(10)) else {
-            panic!("the follower never let go: {requests:?}");
-        };
+    let mut session = None;
+    let next = || heard.recv_timeout(Duration::from_secs(10)).ok();
+    for request in earlier.into_iter().chain(std::iter::from_fn(next)) {
+        if let ClientRequest::Subscribe(change) = &request {
+            for start in &change.start {
+                if matches!(start.subject, subscriptions::Subject::Session { .. }) {
+                    session = Some(start.subscription_id);
+                }
+            }
+            if session.is_some_and(|id| change.stop.contains(&id)) {
+                return requests;
+            }
+        }
         requests.push(request);
     }
-    requests
+    panic!("the follower never let go: {requests:?}");
 }

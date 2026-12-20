@@ -1,25 +1,12 @@
-//! The requests about agents' waits on their pull request, which the hub keeps. A hub older than one refuses it, as
-//! `is_unsupported` says.
-
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, Request};
-use crate::model::{Session, SessionId, WaitId};
+use crate::model::{FollowId, SessionId};
 
-/// Calls off the session's wait `wait`, for the person, as the agent can itself, so it's over as
-/// [`WaitEnd::CalledOffByPerson`](crate::model::WaitEnd::CalledOffByPerson) says. It names the wait, as the session's
-/// record shows it, so one that has ended calls nothing off, and sent again after the agent has started another, it
-/// leaves that one going.
+/// It's over as [`FollowEnd::CalledOffByPerson`](crate::model::FollowEnd::CalledOffByPerson) says. It names the follow,
+/// so one that has ended calls nothing off, and sent again after the agent has started another, it leaves that one
+/// going. Its method and its field keep the names a wait had, since they're its form on the wire.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionCallOffWait {
     pub id: SessionId,
-    pub wait: WaitId,
-}
-
-impl Request for SessionCallOffWait {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCallOffWait(self)
-    }
+    pub wait: FollowId,
 }

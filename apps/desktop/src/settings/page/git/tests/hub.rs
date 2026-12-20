@@ -1,6 +1,3 @@
-//! Starting and cancelling a sign-in against a stand-in hub, which answers each start as a test says and keeps what
-//! it was asked, in order, so a test can see what the page asked, and when.
-
 use std::sync::Arc;
 
 use client_core::ClientError;
@@ -16,24 +13,21 @@ use super::super::kept::Kept;
 use super::super::sign_in_words;
 use super::stand_in::WithStandIn;
 
-/// How the stand-in answers a sign-in's start: with its record, waiting, or refused as too many waiting.
 #[derive(Clone, Copy)]
 enum Starts {
     Waiting,
     Refused,
 }
 
-/// What the stand-in was asked about a sign-in.
 #[derive(Clone, Debug, PartialEq)]
 enum Asked {
     Start(GithubSignInId),
     Cancel(GithubSignInId),
 }
 
-/// The page, drawn with a stand-in hub.
 struct Page {
     drawn: WithStandIn,
-    /// What the stand-in was asked, in the order it was asked, each before it answered.
+    /// In order, each before it answered.
     asked: Arc<Mutex<Vec<Asked>>>,
 }
 
@@ -46,7 +40,6 @@ fn too_many() -> ApiError {
 }
 
 impl Page {
-    /// The page, with a stand-in hub that answers each start as `starts` says.
     fn with_a_hub(cx: &mut TestAppContext, starts: Starts) -> Page {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&asked);
@@ -68,23 +61,19 @@ impl Page {
         Page { drawn, asked }
     }
 
-    /// Starts a sign-in, and answers the ID the page chose for it.
     fn start(&self, cx: &mut TestAppContext) -> GithubSignInId {
         self.drawn.kept.update(cx, |kept, cx| kept.sign_in(None, cx));
         self.drawn.kept.read_with(cx, |kept, _| kept.sign_in_panel().unwrap().id.clone())
     }
 
-    /// Cancel, in the sign-in's panel.
     fn cancel(&self, cx: &mut TestAppContext) {
         self.drawn.act(cx, Kept::cancel_sign_in);
     }
 
-    /// Whether the panel waits for the hub to answer the start of the sign-in it shows.
     fn starting(&self, cx: &mut TestAppContext) -> bool {
         self.drawn.kept.read_with(cx, |kept, _| kept.sign_in_panel().unwrap().starting)
     }
 
-    /// What the stand-in has been asked so far.
     fn asked(&self) -> Vec<Asked> {
         self.asked.lock().clone()
     }

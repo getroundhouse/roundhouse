@@ -1,6 +1,5 @@
-//! A workspace that's ready, which is the only kind whose worktree can be read or worked in, since one being made has
-//! no worktree yet, and an archived one's is gone. Only a ready workspace can be made into one, here, so whatever takes
-//! one needn't ask again whether it's ready, or whether it has its worktree's path, which a ready one always has.
+//! Only a ready workspace can be made into a `ReadyWorkspace`, so whatever takes one needn't ask again whether it's
+//! ready, or for its worktree's path.
 
 use std::sync::Arc;
 
@@ -11,14 +10,12 @@ use super::Hub;
 use crate::error::internal;
 use crate::worker_link::WorkerLink;
 
-/// A workspace that's ready, and its worktree's path.
 pub(crate) struct ReadyWorkspace {
     workspace: Workspace,
     path: String,
 }
 
 impl ReadyWorkspace {
-    /// `workspace`, if it's ready. One that isn't is refused with `Conflict`.
     pub(crate) fn new(workspace: Workspace) -> Result<Self, ApiError> {
         if workspace.status != WorkspaceStatus::Ready {
             return Err(not_ready(&workspace));
@@ -35,7 +32,6 @@ impl ReadyWorkspace {
         &self.workspace.id
     }
 
-    /// Its worktree's path on its worker's machine.
     pub(crate) fn path(&self) -> &str {
         &self.path
     }
@@ -49,7 +45,6 @@ impl ReadyWorkspace {
     }
 }
 
-/// A workspace that's ready, and its worker.
 pub(crate) struct ReadyWorktree {
     ready: ReadyWorkspace,
     link: Arc<WorkerLink>,
@@ -78,12 +73,11 @@ fn not_ready(workspace: &Workspace) -> ApiError {
 }
 
 impl Hub {
-    /// The workspace, if it's ready.
     pub(crate) async fn ready_workspace(&self, id: &WorkspaceId) -> Result<ReadyWorkspace, ApiError> {
         ReadyWorkspace::new(self.workspace(id).await?)
     }
 
-    /// The workspace, if it's ready, and its worker, started if it wasn't running.
+    /// Starts the worker if it wasn't running.
     pub(crate) async fn ready_worktree(self: &Arc<Self>, id: &WorkspaceId) -> Result<ReadyWorktree, ApiError> {
         let ready = self.ready_workspace(id).await?;
         let link = self.ensure_worker(id).await?;

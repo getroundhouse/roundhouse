@@ -1,54 +1,30 @@
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{
-        Command, Edit, LineRange, MessageSubagent, Read, Replace, Replaces, Runs, Schedule, StartSubagent,
-        StopSubagent, WebSearch, When, Workflow, Write,
-    },
-    output::{CommandOutput, Ended, FileOutcome, Lines, McpContent},
+use protocol::capability::calls::call::{
+    Command, Edit, LineRange, MessageSubagent, Read, Replace, Replaces, Runs, Schedule, StartSubagent, StopSubagent,
+    WebSearch, When, Workflow, Write,
 };
+use protocol::capability::calls::output::{CommandOutput, Ended, FileOutcome, Lines, McpContent};
+use protocol::capability::calls::{Call, CallOutput};
+use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::capability::setup::ServerName;
+use protocol::event::FileChange;
+use protocol::model::ModelName;
 use serde_json::Value;
 
-use crate::acp::{ToolCallWire, ToolKindWire, ToolStatusWire};
-
-const MCP_PREFIX: &str = "mcp_";
-const COMMAND_MARKER: &str = "\nCommand output:\n";
-const NO_OUTPUT_MARKER: &str = "\nNo output from the command.";
-const EXIT_CODE_PREFIX: &str = "Command exited with code ";
+use super::envelope;
+use crate::acp::{DiffWire, ToolCallWire, ToolKindWire, ToolStatusWire};
+use crate::{browser_summary, file_change};
 
 pub(super) fn translate_call(wire: &ToolCallWire) -> Call {
     let args = wire.args.as_ref().or(wire.raw_input.as_ref()).unwrap_or(&Value::Null);
-    if let Some(name) = wire.name.as_deref() {
-        if let Some(mcp) = translate_mcp(name, wire.title.as_deref(), args) {
-            return mcp;
-        }
-        return by_name(name, args, wire);
+    match wire.name.as_deref() {
+        Some(name) => by_name(name, args, wire),
+        None => by_kind(wire, args),
     }
-    by_kind(wire, args)
 }
 
 fn by_name(name: &str, args: &Value, wire: &ToolCallWire) -> Call {
     match name {
-        "run_command" => {
-            let given = str_field(args, &["CommandLine", "command"]);
-            // What it does is read only from the command it was given, since a title can say it otherwise.
-            let parts = given.as_deref().map_or_else(Vec::new, crate::command_parts::of);
-            Call::Command(Command {
-                command: given.or_else(|| wire.title.clone()).unwrap_or_default(),
-                cwd: None,
-                description: str_field(args, &["toolSummary", "description"]),
-                // `agy` has no time limit for a command. Its `WaitMsBeforeAsync` is how long it waits before it moves
-                // the command to the background, as its tool says, and the command goes on.
-                timeout_ms: None,
-                runs: if args.get("IsDaemon").and_then(Value::as_bool) == Some(true) {
-                    Runs::Background
-                } else {
-                    Runs::Waits
-                },
-                parts,
-                unsandboxed: None,
-            })
-        }
+        "run_command" => command_call(args, wire),
         "read_file" => match str_field(args, &["Path", "path"]).or_else(|| wire.locations.first().cloned()) {
             Some(path) => Call::Read(Read { path, lines: line_range(args), pages: None }),
             None => other(name, args),
@@ -68,26 +44,81 @@ fn by_name(name: &str, args: &Value, wire: &ToolCallWire) -> Call {
             }),
             None => other(name, args),
         },
-        "invoke_subagent" => Call::Subagent(StartSubagent {
-            persona: str_field(args, &["TypeName"]).map(Into::into),
-            description: str_field(args, &["Role", "description"]),
-            prompt: str_field(args, &["Prompt", "prompt"]).unwrap_or_default(),
-            model: None,
-            effort: None,
-            runs: Runs::Background,
-            resumes: None,
-        }),
+        "invoke_subagent" => subagent_call(args),
         "schedule" => schedule_call(args),
         "run_workflow" => Call::Workflow(Workflow { name: str_field(args, &["Description", "ScriptPath"]) }),
         "ask_question" => Call::Questions,
+        "update_steps" => steps_call(name, args),
         "send_message" => message_call(name, args),
         "manage_subagents" => stop_call(name, args),
+        "call_mcp_tool" => named_mcp_call(name, args),
         _ => other(name, args),
     }
 }
 
-/// A message to the subagent whose conversation `Recipient` names, as `invoke_subagent` gave its ID. One to a name
-/// that starts with `@`, such as `@children`, is to several at once, or none, so it's told as it is.
+/// `agy` calls every server's tools through `call_mcp_tool`.
+fn named_mcp_call(name: &str, args: &Value) -> Call {
+    match (str_field(args, &["ServerName"]), str_field(args, &["ToolName"])) {
+        (Some(server), Some(tool)) => Call::Mcp {
+            server: ServerName::from(server.as_str()),
+            tool,
+            input: args.get("Arguments").cloned().unwrap_or_default(),
+        },
+        _ => other(name, args),
+    }
+}
+
+fn command_call(args: &Value, wire: &ToolCallWire) -> Call {
+    let given = str_field(args, &["CommandLine", "command"]);
+    // What it does is read only from the command it was given, since a title can say it otherwise.
+    let parts = given.as_deref().map_or_else(Vec::new, crate::command_parts::of);
+    Call::Command(Command {
+        command: given.or_else(|| wire.title.clone()).unwrap_or_default(),
+        cwd: None,
+        description: str_field(args, &["toolSummary", "description"]),
+        // `agy` has no time limit for a command. Its `WaitMsBeforeAsync` is how long it waits before it moves the
+        // command to the background.
+        timeout_ms: None,
+        runs: if args.get("IsDaemon").and_then(Value::as_bool) == Some(true) { Runs::Background } else { Runs::Waits },
+        parts,
+        unsandboxed: None,
+    })
+}
+
+fn subagent_call(args: &Value) -> Call {
+    Call::Subagent(StartSubagent {
+        persona: str_field(args, &["TypeName"]).map(Into::into),
+        description: str_field(args, &["Role", "description"]),
+        prompt: str_field(args, &["Prompt", "prompt"]).unwrap_or_default(),
+        model: str_field(args, &["Model", "model"])
+            .filter(|model| model != "inherit")
+            .and_then(|model| ModelName::try_from(model).ok()),
+        effort: None,
+        runs: Runs::Background,
+        resumes: None,
+    })
+}
+
+/// `agy`'s `update_steps` sends the full step checklist each time.
+fn steps_call(name: &str, args: &Value) -> Call {
+    let Some(items) = args.get("steps").and_then(Value::as_array) else { return other(name, args) };
+    let Some(todos) = items.iter().map(step_todo).collect::<Option<Vec<Todo>>>() else { return other(name, args) };
+    Call::Todos(TodoList { items: todos, note: None })
+}
+
+fn step_todo(item: &Value) -> Option<Todo> {
+    let text = str_field(item, &["title"])?;
+    let status = match item.get("status").and_then(Value::as_str)? {
+        "pending" => TodoStatus::Pending,
+        "in_progress" => TodoStatus::InProgress,
+        "done" => TodoStatus::Done,
+        "skipped" => TodoStatus::Cancelled,
+        _ => TodoStatus::Unknown,
+    };
+    Some(Todo { id: None, text, status, doing: None, priority: None, after: Vec::new() })
+}
+
+/// A `Recipient` that starts with `@`, such as `@children`, is several subagents at once, or none.
 fn message_call(name: &str, args: &Value) -> Call {
     match (str_field(args, &["Recipient"]), str_field(args, &["Message"])) {
         (Some(recipient), Some(message)) if !recipient.starts_with('@') => {
@@ -97,8 +128,6 @@ fn message_call(name: &str, args: &Value) -> Call {
     }
 }
 
-/// Stopping the one subagent `kill` names in `ConversationIds`. Listing them, or stopping several, or all, is told as
-/// it is.
 fn stop_call(name: &str, args: &Value) -> Call {
     let named = args.get("ConversationIds").and_then(Value::as_array).map(Vec::as_slice);
     match (str_field(args, &["Action"]).as_deref(), named) {
@@ -109,17 +138,23 @@ fn stop_call(name: &str, args: &Value) -> Call {
     }
 }
 
+/// `agy` gives one edit as the call's own `Target` and `Replacement`, and several as its `Edits`.
 fn edit_call(name: &str, args: &Value) -> Call {
-    let path = str_field(args, &["Path", "path"]);
-    let old = str_field(args, &["Target", "old_string"]);
-    let new = args.get("Replacement").or_else(|| args.get("new_string")).and_then(Value::as_str);
-    match (path, old, new) {
-        // `agy`'s `edit_file` replaces every place its `Target` is, as its tool says.
-        (Some(path), Some(old), Some(new)) => {
-            Call::Edit(Edit { path, edits: vec![Replace { old, new: new.to_owned(), replaces: Replaces::Every }] })
-        }
+    let edits = match args.get("Edits").and_then(Value::as_array) {
+        Some(several) => several.iter().map(replace).collect(),
+        None => replace(args).map(|one| vec![one]),
+    };
+    match (str_field(args, &["Path", "path"]), edits) {
+        (Some(path), Some(edits)) if !edits.is_empty() => Call::Edit(Edit { path, edits }),
         _ => other(name, args),
     }
+}
+
+/// `agy`'s `edit_file` replaces every place a `Target` is, as its tool says.
+fn replace(edit: &Value) -> Option<Replace> {
+    let old = str_field(edit, &["Target", "old_string"])?;
+    let new = edit.get("Replacement").or_else(|| edit.get("new_string")).and_then(Value::as_str)?;
+    Some(Replace { old, new: new.to_owned(), replaces: Replaces::Every })
 }
 
 fn schedule_call(args: &Value) -> Call {
@@ -167,22 +202,6 @@ fn by_kind(wire: &ToolCallWire, args: &Value) -> Call {
     }
 }
 
-fn translate_mcp(name: &str, title: Option<&str>, args: &Value) -> Option<Call> {
-    let rest = name.strip_prefix(MCP_PREFIX)?;
-    let (server, tool) = title
-        .and_then(|t| t.split_once(": "))
-        .filter(|(srv, tl)| format!("{}_{}", srv.replace('-', "_"), tl.replace('-', "_")) == rest)
-        .unwrap_or_else(|| rest.split_once('_').unwrap_or_default());
-    if server.is_empty() || tool.is_empty() {
-        return None;
-    }
-    let mut cleaned = args.clone();
-    if let Some(obj) = cleaned.as_object_mut() {
-        obj.remove("toolSummary");
-    }
-    Some(Call::Mcp { server: ServerName::from(server), tool: tool.to_owned(), input: cleaned })
-}
-
 fn other(tool: &str, args: &Value) -> Call {
     Call::Other { tool: tool.to_owned(), input: args.clone() }
 }
@@ -193,16 +212,23 @@ fn str_field(value: &Value, keys: &[&str]) -> Option<String> {
 
 pub(super) fn translate_output(call: &Call, wire: &ToolCallWire, cancelling: bool, was_denied: bool) -> CallOutput {
     let raw = wire.raw_output.as_ref().unwrap_or(&Value::Null);
+    let failed = wire.status == Some(ToolStatusWire::Failed);
     match call {
         Call::Command(_) => command_output(raw, wire, cancelling, was_denied),
+        // Whatever the call, since one this reads as no write or edit can change a file too, as a write that adds to
+        // one does.
+        _ if let Some(diff) = wire.diff.as_ref().filter(|_| !failed) => changed_file(&diff.path, change(diff)),
+        Call::Write(_) | Call::Edit(_) if failed => CallOutput::Words { text: raw_text(raw, wire) },
         Call::Read(_) => {
             let text = raw_text(raw, wire);
             parse_read_lines(&text).map_or(CallOutput::Words { text }, CallOutput::Lines)
         }
-        Call::Write(write) => changed_file(&write.path),
-        Call::Edit(edit) => changed_file(&edit.path),
+        // `agy` leaves out what it did to a large file.
+        Call::Write(write) => changed_file(&write.path, None),
+        Call::Edit(edit) => changed_file(&edit.path, None),
         Call::Mcp { .. } => {
-            CallOutput::Mcp { content: vec![McpContent::Text { text: raw_text(raw, wire) }], structured: None }
+            let content = vec![McpContent::Text { text: raw_text(raw, wire) }];
+            browser_summary::lifted(call, CallOutput::Mcp { content, summary: None, structured: None })
         }
         Call::WriteInput(_)
         | Call::Patch(_)
@@ -245,22 +271,38 @@ fn command_output(raw: &Value, wire: &ToolCallWire, cancelling: bool, was_denied
             &fallback
         }
     };
-    let (output, parsed_exit) = parse_command_envelope(raw_out);
-    let exit_code = raw.get("exit_code").and_then(Value::as_i64).and_then(|c| i32::try_from(c).ok()).or(parsed_exit);
-    // `agy` reports both `session/cancel` and `manage_task` (`Action: "kill"`) as `status: "failed"` with
-    // `rawOutput: {"output": ""}` and no `exit_code`, whereas commands that ran to an exit carry `exit_code`
-    // and spawn or validation failures carry error text.
-    let stopped = wire.status == Some(ToolStatusWire::Failed)
-        && exit_code.is_none()
-        && !was_denied
-        && (cancelling || (explicit_text.is_some() && output.is_empty()));
-    let ended = if stopped { Ended::Stopped } else { Ended::Exited };
-    CallOutput::Command(CommandOutput { output, exit_code, ended, took_ms: None, truncated: None })
+    let about = envelope::read(raw_out);
+    let exit_code =
+        raw.get("exit_code").and_then(Value::as_i64).and_then(|c| i32::try_from(c).ok()).or(about.exit_code);
+    // `agy` reports a command it stopped as failed, and says so before its output. One cancelled with its turn can
+    // come with empty output and no `exit_code` instead, where one that ran carries `exit_code`, and one that
+    // couldn't start carries error text.
+    let stopped = about.stopped
+        || (wire.status == Some(ToolStatusWire::Failed)
+            && exit_code.is_none()
+            && !was_denied
+            && (cancelling || (explicit_text.is_some() && about.output.is_empty())));
+    let (ended, exit_code) = if stopped { (Ended::Stopped, None) } else { (Ended::Exited, exit_code) };
+    CallOutput::Command(CommandOutput {
+        output: about.output,
+        exit_code,
+        ended,
+        took_ms: about.took_ms,
+        truncated: about.truncated,
+    })
 }
 
-fn changed_file(path: &str) -> CallOutput {
+fn changed_file(path: &str, change: Option<FileChange>) -> CallOutput {
     CallOutput::Changed {
-        files: vec![FileOutcome { path: path.to_owned(), change: None, moved_to: None, diagnostics: Vec::new() }],
+        files: vec![FileOutcome { path: path.to_owned(), change, moved_to: None, diagnostics: Vec::new() }],
+    }
+}
+
+/// `agy` gives no text before for a file that was empty, as for one the call made.
+fn change(diff: &DiffWire) -> Option<FileChange> {
+    match &diff.old_text {
+        Some(old) => file_change::between(old, &diff.new_text),
+        None => Some(FileChange::Created),
     }
 }
 
@@ -294,24 +336,4 @@ fn parse_read_lines(raw: &str) -> Option<Lines> {
         })
         .collect();
     Some(Lines { first, lines, total: Some(total) })
-}
-
-/// Strips `agy`'s `Created At: …\nCompleted At: …\nCommand exited with code N.\n\nCommand output:\n` envelope (with or
-/// without timestamp lines) so the transcript shows only what the command printed and recovers its exit code.
-fn parse_command_envelope(raw: &str) -> (String, Option<i32>) {
-    if !raw.starts_with("Created At:") && !raw.starts_with(EXIT_CODE_PREFIX) {
-        return (raw.to_owned(), None);
-    }
-    let header = raw.split_once(COMMAND_MARKER).map_or(raw, |(head, _)| head);
-    let exit_code = header
-        .lines()
-        .find_map(|line| line.strip_prefix(EXIT_CODE_PREFIX)?.strip_suffix('.'))
-        .and_then(|digits| digits.parse::<i32>().ok());
-    if let Some((_, body)) = raw.split_once(COMMAND_MARKER) {
-        return (body.to_owned(), exit_code);
-    }
-    if raw.contains(NO_OUTPUT_MARKER) {
-        return (String::new(), exit_code);
-    }
-    (raw.to_owned(), exit_code)
 }

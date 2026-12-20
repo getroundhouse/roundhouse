@@ -1,6 +1,5 @@
-//! The agent's own failed requests in a row, the same failure each time, as the hub says of each as it records it,
-//! drawn as one card: the newest hosts it, with a line for what started each try, and the rows before it that the card
-//! says draw nothing.
+//! The agent's own failed requests in a row, the same failure each time, are drawn as one card: the newest hosts it,
+//! and the rows before it that the card says draw nothing.
 
 mod reading;
 mod tries;

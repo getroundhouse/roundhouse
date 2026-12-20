@@ -1,106 +1,142 @@
-use super::super::ready::ReadyWorkspace;
-use super::super::repo_source::repo_source;
-use super::super::{Hub, new_id};
-use super::naming;
-use crate::error::{internal, provider_failed};
-use crate::store::{Made, Store, now_ms};
-use naming::{Names, name_taken};
+use std::sync::Arc;
+
+use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, ClientRequestId, ProviderName, RecordKey, Repo, RepoId, Rev, SetupStatus, TitleSource,
-    Workspace, WorkspaceId, WorkspaceStatus,
+    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, Project, ProjectId, ProviderName,
+    RecordKey, Repository, RepositoryId, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId,
+    WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
-use std::sync::Arc;
 use tracing::{error, warn};
 
-/// What scripts and agents see, under the names Conductor uses, so that scripts written for it work. The root is the
-/// repository's checkout on the hub's machine, which a repository with none has no root for.
-pub(crate) fn workspace_env(workspace: &Workspace, repo: &Repo) -> Vec<(String, String)> {
-    let base = workspace.base_ref.as_deref().unwrap_or("main");
-    let mut env = vec![
-        ("CONDUCTOR_WORKSPACE_NAME".to_string(), workspace.name.clone()),
-        ("CONDUCTOR_WORKSPACE_ID".to_string(), workspace.id.to_string()),
-        ("CONDUCTOR_DEFAULT_BRANCH".to_string(), base.trim_prefix("origin/").to_string()),
-        ("CONDUCTOR_PORT".to_string(), workspace.port_base.to_string()),
-        ("CONDUCTOR_IS_LOCAL".to_string(), "1".to_string()),
-    ];
-    if let Some(root) = repo.origin.checkout() {
-        env.push(("CONDUCTOR_ROOT_PATH".to_string(), root.to_owned()));
-    }
-    if let Some(path) = &workspace.path {
-        env.push(("CONDUCTOR_WORKSPACE_PATH".to_string(), path.clone()));
-    }
-    env
+use super::super::ready::ReadyWorkspace;
+use super::super::{Hub, new_id};
+use super::naming;
+use crate::error::internal;
+use crate::store::{Made, Store, StoreError, WorkspacePlacement};
+
+pub(in crate::hub) struct WorkspaceToMake {
+    pub project_id: ProjectId,
+    pub repository_id: Option<RepositoryId>,
+    pub name: Option<String>,
+    pub base_ref: Option<String>,
+    pub client_request_id: Option<ClientRequestId>,
+    pub provider: Option<ProviderName>,
 }
 
 impl Hub {
+    #[cfg(test)]
     pub(crate) async fn workspace_create(
         self: &Arc<Self>,
-        repo_id: RepoId,
+        project_id: protocol::model::ProjectId,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
     ) -> Result<Workspace, ApiError> {
-        self.make_workspace(repo_id, name, base_ref, client_request_id, None).await
+        self.make_workspace(project_id, None, name, base_ref, client_request_id, None).await
     }
 
-    /// Makes a workspace, as `WorkspaceCreate` asks, whose first chat runs `first_chat`, if it names one, whoever asks
-    /// for that chat.
+    /// On the project's provider.
+    #[cfg(test)]
     pub(crate) async fn make_workspace(
         self: &Arc<Self>,
-        repo_id: RepoId,
+        project_id: protocol::model::ProjectId,
+        repository_id: Option<protocol::model::RepositoryId>,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
+        let request = WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, provider: None };
+        self.make_workspace_on(request, first_chat).await
+    }
+
+    /// The first chat runs `first_chat`, if it names one, whoever asks for that chat.
+    pub(in crate::hub) async fn make_workspace_on(
+        self: &Arc<Self>,
+        request: WorkspaceToMake,
+        first_chat: Option<AgentKind>,
+    ) -> Result<Workspace, ApiError> {
+        let WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, provider: chosen } =
+            request;
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
             return Ok(made);
         }
-        let repo = {
-            let repo_id = repo_id.clone();
-            self.blocking(move |store| store.get_repo(&repo_id)).await?
-        };
+        let project = self.blocking(move |store| store.get_project(&project_id)).await?;
         if let Some(name) = &name
             && !crate::names::is_valid(name)
         {
             return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{name} isn't a valid workspace name")));
         }
-        let (provider_name, provider) = self.providers.for_new_workspace()?;
+        let providers = self.providers();
+        let (provider_name, provider) = providers.for_project(&project, chosen.as_ref())?;
+        // Resolve the placement (and refuse an unknown environment or missing remote address) before recording a
+        // workspace or asking the provider for an instance.
+        let (repository, placement) = self.workspace_on(&project.id, repository_id.as_ref(), provider.as_ref()).await?;
         let mut names = Names::new(name);
-        let recorded = self.record_new_workspace(&repo, provider_name, &mut names, client_request_id, first_chat);
+        let recorded = self.record_new_workspace(
+            (&project, &repository),
+            provider_name,
+            &placement,
+            &mut names,
+            client_request_id,
+            first_chat,
+        );
         let workspace = match recorded.await? {
             Made::New(workspace) => workspace,
-            // Sent again while the first was making it.
+            // Sent again while the first request was making it.
             Made::Earlier(made) => return Ok(made),
         };
-        let made = self.prepare_new_workspace(&repo, workspace.clone(), &mut names, base_ref, provider.as_ref()).await;
-        if made.is_err() {
-            self.discard_workspace(&workspace, provider.as_ref()).await;
+        let made = self
+            .prepare_new_workspace(&repository, &placement, workspace.clone(), &mut names, base_ref, provider.as_ref())
+            .await;
+        if let Err(e) = &made {
+            self.discard_workspace(&workspace, provider.as_ref(), &e.message).await;
         }
         made
     }
 
-    /// Records a workspace in `repo`, being made, by the first of `names` that no other workspace there has, and
-    /// announces it at once, before the fetch, which can take a while. So every client can show it on its way, where
-    /// it will be, rather than working out from the list which new workspace is the one it asked for. One that can't
-    /// be made is removed, which is announced too. Before it's announced, the hub takes `first_chat` as what its first
-    /// chat runs.
+    /// Announced at once, before the fetch, which can take a while, so every client can show it on its way. Before
+    /// it's announced, the hub takes `first_chat` as what its first chat runs.
     pub(super) async fn record_new_workspace(
         &self,
-        repo: &Repo,
+        (project, repository): (&Project, &Repository),
         provider_name: &ProviderName,
+        placement: &WorkspacePlacement,
         names: &mut Names,
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
     ) -> Result<Made<Workspace>, ApiError> {
+        let workspace = self.unmade_workspace(repository, provider_name, StartedBy::Person).await?;
+        let placement = placement.clone();
+        let inserting = move |store: &Store, record: &Workspace| {
+            store.insert_workspace(record, &placement, client_request_id.as_ref())
+        };
+        let made = self.insert_under_a_name(project, names, workspace, inserting).await?;
+        if let Made::New(made) = &made {
+            if let Some(agent) = first_chat {
+                self.first_chats.lock().insert(made.id.clone(), agent);
+            }
+            self.notify(HubNotice::Workspace(made.clone()));
+        }
+        Ok(made)
+    }
+
+    /// A new workspace of `repository`'s, being made, before it's named.
+    pub(super) async fn unmade_workspace(
+        &self,
+        repository: &Repository,
+        provider_name: &ProviderName,
+        started_by: StartedBy,
+    ) -> Result<Workspace, ApiError> {
         let id = WorkspaceId::from(new_id());
-        let now = now_ms();
-        let mut workspace = Workspace {
+        let now = self.now_ms();
+        Ok(Workspace {
             id: id.clone(),
-            repo_id: repo.id.clone(),
+            repository_id: Some(repository.id.clone()),
+            project_id: repository.project_id.clone(),
             name: String::new(),
             branch: BranchName::from(""),
             base_ref: None,
@@ -109,136 +145,169 @@ impl Hub {
             provider: provider_name.clone(),
             instance_id: id.as_str().into(),
             created_at_ms: now,
+            // Making it is the first thing the person did in it, if they made it.
+            user_active_at_ms: started_by.is_person().then_some(now),
+            started_by,
             archived_at_ms: None,
-            // Making it is the first thing the person did in it.
-            user_active_at_ms: Some(now),
             setup: SetupStatus::NotStarted,
             port_base: self.blocking(Store::next_port_base).await?,
             rev: Rev::default(),
             title: None,
             title_source: TitleSource::FirstLine,
-            pull_request: None,
+            pull_request_link: None,
             comment_draft: None,
-            branches: None,
             pull_request_branch: None,
-            worker_build: None,
-        };
+        })
+    }
+
+    /// Records `workspace` under the next of `names` that `insert` finds free in `project`, as `insert` returns `None`
+    /// for a name another workspace there has.
+    pub(super) async fn insert_under_a_name<T: Send + 'static>(
+        &self,
+        project: &Project,
+        names: &mut Names,
+        mut workspace: Workspace,
+        insert: impl Fn(&Store, &Workspace) -> Result<Option<T>, StoreError> + Clone + Send + 'static,
+    ) -> Result<T, ApiError> {
         let mut taken = None;
-        while let Some(name) = names.next(self, &repo.id).await? {
+        while let Some(name) = names.next(self, &project.id).await? {
             (workspace.name, workspace.branch) = (name.clone(), crate::names::start_branch(&name));
-            let (record, request) = (workspace.clone(), client_request_id.clone());
-            match self.blocking(move |store| store.insert_workspace(&record, request.as_ref())).await? {
-                Some(Made::New(made)) => {
-                    if let Some(agent) = first_chat {
-                        self.first_chats.lock().insert(made.id.clone(), agent);
-                    }
-                    self.notify(HubNotice::Workspace(made.clone()));
-                    return Ok(Made::New(made));
-                }
-                Some(earlier) => return Ok(earlier),
-                None => taken = Some(name_taken(&name, repo)),
+            let (record, insert) = (workspace.clone(), insert.clone());
+            match self.blocking(move |store| insert(store, &record)).await? {
+                Some(inserted) => return Ok(inserted),
+                None => taken = Some(name_taken(&name, project)),
             }
         }
         Err(taken.unwrap_or_else(|| internal("no names were tried")))
     }
 
-    /// Makes the worktree for a workspace recorded as being made, and records it ready. A name git already has a
-    /// directory, a branch or a folder of branches by is refused before anything is fetched or made, so the workspace
-    /// tries the next of `names` in place, keeping its ID, and its place in every client's list. Its instance is made
-    /// again under each new name, since the provider's own tools call it by the name it was made with, and recorded as
-    /// it is.
+    /// A name git already has is refused before anything is fetched, so the workspace tries the next of `names` in
+    /// place, keeping its ID, its instance and worker, since an instance is known only by its ID.
     pub(super) async fn prepare_new_workspace(
         self: &Arc<Self>,
-        repo: &Repo,
+        repository: &Repository,
+        placement: &WorkspacePlacement,
         mut workspace: Workspace,
         names: &mut Names,
         base_ref: Option<String>,
         provider: &dyn Provider,
     ) -> Result<Workspace, ApiError> {
-        let source = repo_source(repo)?;
-        let (reply, link) = loop {
-            let display_name = format!("roundhouse-{}", workspace.name);
-            provider
-                .create(&workspace.instance_id, None, None, &display_name)
-                .await
-                .map_err(|e| provider_failed(&e))?;
-            let instance_id = workspace.instance_id.clone();
-            self.blocking(move |store| store.instance_made(&instance_id)).await?;
-            let link = self.ensure_worker(&workspace.id).await?;
+        let image = self.make_workspace_instance(&workspace, provider).await?;
+        let link = self.ensure_worker(&workspace.id).await?;
+        let reply = loop {
             let prepare = PrepareWorkspace {
-                repo_name: repo.name.clone(),
-                source: source.clone(),
+                repo_name: repository.name.clone(),
+                source: placement.source.clone(),
                 workspace_name: workspace.name.clone(),
                 branch: workspace.branch.clone(),
                 base_ref: base_ref.clone(),
+                folder: worktree_folder(placement),
             };
-            let asked = match self.refuse_a_name_git_has(&link, repo, &workspace.name, names).await {
+            let asked = match self.refuse_a_name_git_has(&link, repository, placement, &workspace.name, names).await {
                 Ok(()) => link.call(prepare).await,
                 Err(refused) => Err(refused),
             };
             match asked {
                 Err(e) if e.code == ErrorCode::NameTaken => {
                     workspace = self.rename_unready(workspace, names, e).await?;
-                    self.unmake_instance(&workspace, provider).await?;
-                    // Recorded before its provider is asked for it again, as it was with the workspace.
-                    let (instance_id, provider_name) = (workspace.instance_id.clone(), workspace.provider.clone());
-                    self.blocking(move |store| store.instance_creating(&instance_id, &provider_name)).await?;
                 }
-                asked => break (asked?, link),
+                asked => break asked?,
             }
         };
+        // Where the repository's default branch is, which the workspace's branch is at if it started there.
+        let on = reply.branches.as_ref().and_then(Branches::checked_out).filter(|_| base_ref.is_none());
+        let default_tip = on.map(|on| on.tip.clone());
         let WorkspaceReady { path, branch, base_ref, warnings, branches } = reply;
         for warning in &warnings {
-            warn!(workspace = workspace.name, "{warning}");
+            warn!(
+                name: "workspace.made_with_warning",
+                workspace_id = %workspace.id,
+                warning,
+                "A workspace was made with a warning"
+            );
         }
         let id = workspace.id.clone();
-        // Before it's ready on the record, since the reads nobody asks for start at once on a ready one with no schedule.
+        // Before it's ready on the record, since the reads nobody asks for start at once on a ready one with no
+        // schedule.
         self.nothing_to_read_yet(&id);
-        let ready = self
-            .blocking(move |store| store.workspace_ready(&id, &path, &branch, &base_ref, branches.as_ref()))
-            .await?;
+        let ready = self.committing(move |store| store.workspace_ready(&id, &path, &branch, &base_ref)).await?;
         let ready = ReadyWorkspace::new(ready)?;
+        // Before it's announced, so a client is told which branch it's on as it's ready.
+        if let Some(branches) = branches {
+            self.branches_known(ready.id(), branches).await;
+        }
         self.notify(HubNotice::Workspace(ready.workspace().clone()));
         // Once it's announced, so what the watch sees comes after.
         self.watch_branches(&ready, &link).await;
-        self.start_setup(repo.clone(), ready).await
+        self.renew_base_image(ready.workspace(), image.as_ref(), default_tip.as_ref()).await;
+        self.start_setup(ready).await
     }
 
-    /// Ends the workspace's worker, if it has one, and destroys its instance, whose record goes once it's gone.
-    pub(super) async fn unmake_instance(&self, workspace: &Workspace, provider: &dyn Provider) -> Result<(), ApiError> {
-        let link = self.workers.lock().get(&workspace.id).cloned();
+    /// Its making failed for `why`, which the agent that started it, if one did, is told.
+    pub(in super::super) async fn discard_workspace(
+        self: &Arc<Self>,
+        workspace: &Workspace,
+        provider: &dyn Provider,
+        why: &str,
+    ) {
+        let id = &workspace.id;
+        self.first_chats.lock().remove(id);
+        let link = self.workers.lock().get(id).cloned();
         if let Some(link) = link {
             self.close_worker(workspace, &link, provider).await;
         }
-        self.destroy_instance(provider, &workspace.instance_id).await
-    }
-
-    pub(super) async fn discard_workspace(&self, workspace: &Workspace, provider: &dyn Provider) {
-        let id = &workspace.id;
-        self.first_chats.lock().remove(id);
-        if let Err(e) = self.unmake_instance(workspace, provider).await {
-            warn!(%id, "cleaning up a failed workspace: {e}");
+        if let Err(e) = self.destroy_instance(provider, &workspace.instance_id).await {
+            warn!(
+                name: "workspace.failed_uncleaned",
+                workspace_id = %id,
+                error = %e,
+                "Couldn't clean up a failed workspace"
+            );
         }
-        let owned = id.clone();
-        match self.blocking(move |store| store.delete_workspace(&owned)).await {
-            Ok(Some(rev)) => self.notify(HubNotice::Removed { record: RecordKey::Workspace { id: id.clone() }, rev }),
-            Ok(None) => {}
-            Err(e) => error!(%id, "removing a failed workspace: {e}"),
+        let (owned, why) = (id.clone(), why.to_string());
+        match self.blocking(move |store| store.discard_workspace(&owned, &why)).await {
+            Ok((rev, told)) => {
+                if let Some(rev) = rev {
+                    self.notify(HubNotice::Removed { record: RecordKey::Workspace { id: id.clone() }, rev });
+                }
+                self.after_judging(told).await;
+            }
+            Err(e) => {
+                return error!(
+                    name: "workspace.failed_unremoved",
+                    workspace_id = %id,
+                    error = %e,
+                    "Couldn't remove a failed workspace"
+                );
+            }
         }
+        self.workspace_observations_gone(id).await;
     }
 
-    pub(crate) async fn repo_of(&self, workspace: &Workspace) -> Result<Repo, ApiError> {
-        let repo_id = workspace.repo_id.clone();
-        self.blocking(move |store| store.get_repo(&repo_id)).await
+    pub(crate) async fn repo_of(&self, workspace: &Workspace) -> Result<Repository, ApiError> {
+        let project_id = workspace.project_id.clone();
+        let repository_id = workspace.repository_id.clone();
+        self.blocking(move |store| store.repository_in(&project_id, repository_id.as_ref())).await
     }
 
-    /// Tells everyone following the feed what the workspace is now, read back from the store, after something with no
-    /// notice of its own has changed it, such as the person sending one of its agents something. A failure is only
-    /// logged, since what changed it has happened.
+    pub(crate) async fn github_repository_of(
+        &self,
+        workspace: &Workspace,
+    ) -> Result<Option<GithubRepositoryName>, ApiError> {
+        Ok(self.github_name_of(&self.repo_of(workspace).await?))
+    }
+
     pub(crate) async fn announce_workspace(&self, id: &WorkspaceId) {
         match self.workspace(id).await {
             Ok(workspace) => self.notify(HubNotice::Workspace(workspace)),
-            Err(e) => error!(%id, "could not announce a change to a workspace: {e}"),
+            Err(e) => {
+                error!(
+                    name: "workspace.change_untold",
+                    workspace_id = %id,
+                    error = %e,
+                    "Couldn't announce a change to a workspace"
+                );
+            }
         }
     }
 

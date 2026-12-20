@@ -1,0 +1,16 @@
+[package]
+name = "board-files"
+description = "Finds the boards in design/boards, a Rust file each in a folder for its area of the spec, and writes the Rust that makes each a module of the `boards` program and lists them. That program's build script uses it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

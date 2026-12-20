@@ -1,30 +1,31 @@
-use update_feed::Feed;
+use fetching::serving::{Reply, Server, serve};
+use update_feed::{Feed, HubRelease, Running, UpdateFeedKey, fixture};
 
 use super::*;
 use crate::updates::signing::{key_pair, public};
-use fetching::serving::{Reply, Server, serve};
+use crate::updates::{Download, Report};
 
-/// The shape `vpk` writes, with one release.
-const FEED: &str = r#"{"Assets":[{"PackageId":"Roundhouse","Version":"0.1.50","Type":"Full","FileName":"Roundhouse-0.1.50-osx-full.nupkg","SHA1":"AD4CF1813CB4589407AEEB7DA69063A25FF84566","SHA256":"0F568A995C5F5474207B3A3225F7B4059D2A268C35ED32310F1083E59CA286B7","Size":18889777}]}"#;
+const FEED: &str = r#"{"Assets":[{"PackageId":"Roundhouse","Version":"0.1.50","Type":"Full","FileName":"Roundhouse-0.1.50-macos-arm64-full.nupkg","SHA1":"AD4CF1813CB4589407AEEB7DA69063A25FF84566","SHA256":"0F568A995C5F5474207B3A3225F7B4059D2A268C35ED32310F1083E59CA286B7","Size":18889777}]}"#;
 
-/// A feed, its signature, and the key that checks it, as the release workflow makes them.
 fn signed(feed: &str) -> (Vec<u8>, Vec<u8>, UpdateFeedKey) {
     let pair = key_pair();
     (feed.as_bytes().to_vec(), pair.sign(feed.as_bytes()).as_ref().to_vec(), public(&pair))
 }
 
-/// Serves a feed and its signature, each as a list of replies in turn.
 fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
-    serve(vec![("releases.osx.json".to_string(), feed), ("releases.osx.json.sig".to_string(), signature)]).unwrap()
+    serve(vec![
+        ("releases.macos-arm64.json".to_string(), feed),
+        ("releases.macos-arm64.json.sig".to_string(), signature),
+    ])
+    .unwrap()
 }
 
-/// Reads the feed through Velopack's interface, without waiting to read it again.
 fn read_feed(server: &Server, key: UpdateFeedKey) -> Result<VelopackAssetFeed, velopack::Error> {
-    let source = SignedSource::waiting(&server.base, key, WorkersToKeep::oldest_at(None), Duration::ZERO);
-    source.get_release_feed("osx", &Manifest::default(), "")
+    let source =
+        SignedSource::waiting(&server.base, key, ToKeep::oldest_at(None), Duration::ZERO, flume::unbounded().0);
+    source.get_release_feed("macos-arm64", &Manifest::default(), "")
 }
 
-/// The source's own error, which Velopack passes on inside its `Io` variant.
 fn source_error<T: std::fmt::Debug>(result: Result<T, velopack::Error>) -> SourceError {
     match result {
         Err(velopack::Error::Io(io)) => *io.into_inner().unwrap().downcast::<SourceError>().unwrap(),
@@ -33,17 +34,14 @@ fn source_error<T: std::fmt::Debug>(result: Result<T, velopack::Error>) -> Sourc
 }
 
 fn asked_for_the_feed(server: &Server) -> usize {
-    server.asked().iter().filter(|path| *path == "releases.osx.json").count()
+    server.asked().iter().filter(|path| *path == "releases.macos-arm64.json").count()
 }
 
-/// OpenSSL signed this feed with a throwaway key, as `tools/package/feed-signature.sh` signs the real one, and
-/// `tools/package/test_publish.py` checks the same files, so the two sides can't disagree on the signature's form.
+/// Velopack reads the feed as the release workflow publishes it, whatever it says beyond what Velopack knows, such as
+/// which worker versions a release's hub speaks and where its hub's archive is.
 #[test]
 fn a_feed_openssl_signed_is_read() {
-    let key = UpdateFeedKey::from_base64(include_str!("fixture/throwaway-key.pub").trim_ascii());
-    let feed = include_bytes!("fixture/releases.osx.json");
-
-    let releases = verified(feed, include_bytes!("fixture/releases.osx.json.sig"), &key).unwrap();
+    let releases = verified(fixture::FEED, fixture::SIGNATURE, &fixture::KEY).unwrap();
 
     assert_eq!(releases.Assets[0].Version, "0.1.1");
 }
@@ -59,45 +57,12 @@ fn a_feed_signed_with_the_key_is_read() {
 }
 
 #[test]
-fn a_changed_feed_is_refused() {
-    let (mut feed, signature, key) = signed(FEED);
-    // Another size, as a changed package would have.
-    let at = feed.windows(8).position(|w| w == b"18889777").unwrap();
-    feed[at] = b'2';
-
-    assert!(matches!(verified(&feed, &signature, &key), Err(SourceError::Unsigned)));
-}
-
-#[test]
-fn a_feed_signed_with_another_key_is_refused() {
-    let (feed, signature, _) = signed(FEED);
-
-    assert!(matches!(verified(&feed, &signature, &public(&key_pair())), Err(SourceError::Unsigned)));
-}
-
-#[test]
-fn a_missing_or_cut_short_signature_is_refused() {
-    let (feed, signature, key) = signed(FEED);
-
-    assert!(matches!(verified(&feed, &[], &key), Err(SourceError::Unsigned)));
-    assert!(matches!(verified(&feed, &signature[..63], &key), Err(SourceError::Unsigned)));
-}
-
-#[test]
 fn nothing_is_read_from_a_feed_before_its_signature_checks_out() {
     let (feed, signature, key) = signed("not a feed");
 
-    assert!(matches!(verified(b"not a feed either", &signature, &key), Err(SourceError::Unsigned)));
+    assert!(matches!(verified(b"not a feed either", &signature, &key), Err(SourceError::Unsigned(_))));
     // Signed, so it's read, and only then found not to be a feed.
     assert!(matches!(verified(&feed, &signature, &key), Err(SourceError::Unreadable(_))));
-}
-
-#[test]
-fn a_key_decodes_from_base64() {
-    let counting: [u8; 32] = std::array::from_fn(|i| u8::try_from(i).unwrap());
-
-    assert_eq!(UpdateFeedKey::from_base64("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), UpdateFeedKey(counting));
-    assert_eq!(UpdateFeedKey::from_base64("//////////////////////////////////////////8=").0, [255; 32]);
 }
 
 #[test]
@@ -106,7 +71,7 @@ fn the_source_reads_a_feed_signed_with_the_key() {
     let server = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
 
     assert_eq!(read_feed(&server, key).unwrap().Assets.len(), 1);
-    assert_eq!(server.asked(), ["releases.osx.json", "releases.osx.json.sig"]);
+    assert_eq!(server.asked(), ["releases.macos-arm64.json", "releases.macos-arm64.json.sig"]);
 }
 
 #[test]
@@ -114,7 +79,7 @@ fn the_source_refuses_a_feed_signed_with_another_key_after_reading_it_again() {
     let (feed, signature, _) = signed(FEED);
     let server = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
 
-    assert!(matches!(source_error(read_feed(&server, public(&key_pair()))), SourceError::Unsigned));
+    assert!(matches!(source_error(read_feed(&server, public(&key_pair()))), SourceError::Unsigned(_)));
     assert_eq!(asked_for_the_feed(&server), 2);
 }
 
@@ -124,7 +89,7 @@ fn the_source_refuses_a_feed_changed_after_it_was_signed() {
     let changed = String::from_utf8(feed).unwrap().replace("0.1.50", "9.1.50");
     let server = serve_feed(vec![Reply::file(changed)], vec![Reply::file(signature)]);
 
-    assert!(matches!(source_error(read_feed(&server, key)), SourceError::Unsigned));
+    assert!(matches!(source_error(read_feed(&server, key)), SourceError::Unsigned(_)));
 }
 
 /// The release workflow uploads the feed, then its signature, so a check can come between them.
@@ -161,7 +126,7 @@ fn a_feed_longer_than_the_limit_once_decompressed_is_refused() {
 fn a_redirect_is_not_followed() {
     let (feed, signature, key) = signed(FEED);
     let elsewhere = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
-    let server = serve_feed(vec![Reply::redirect(&format!("{}/releases.osx.json", elsewhere.base))], vec![]);
+    let server = serve_feed(vec![Reply::redirect(&format!("{}/releases.macos-arm64.json", elsewhere.base))], vec![]);
 
     assert!(matches!(
         source_error(read_feed(&server, key)),
@@ -170,47 +135,67 @@ fn a_redirect_is_not_followed() {
     assert!(elsewhere.asked().is_empty());
 }
 
-/// A package the feed says is `size` bytes, served as `reply`, downloaded to a file of its own.
-fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir) {
-    let name = "Roundhouse-0.1.50-osx-full.nupkg";
+fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir, Vec<Download>) {
+    let name = "Roundhouse-0.1.50-macos-arm64-full.nupkg";
     let server = serve(vec![(name.to_string(), vec![reply])]).unwrap();
     let asset = VelopackAsset { FileName: name.to_string(), Size: size, ..VelopackAsset::default() };
     let dir = tempfile::tempdir().unwrap();
-    let source = SignedSource::new(&server.base, public(&key_pair()), WorkersToKeep::oldest_at(None));
-    (source.download_release_entry(&asset, &dir.path().join("package.partial"), None), dir)
+    let (reports, reported) = flume::unbounded();
+    let source = SignedSource::new(&server.base, public(&key_pair()), ToKeep::oldest_at(None), reports);
+    let result = source.download_release_entry(&asset, &dir.path().join("package.partial"), None);
+    let steps = reported
+        .try_iter()
+        .map(|report| match report {
+            Report::Download(step) => step,
+            Report::Finished { .. } => panic!("only the worker finishes a check"),
+        })
+        .collect();
+    (result, dir, steps)
 }
 
 #[test]
 fn a_package_downloads_as_long_as_the_feed_says() {
-    let (downloaded, dir) = download(5, Reply::gzipped(b"12345").unwrap());
+    let (downloaded, dir, steps) = download(5, Reply::gzipped(b"12345").unwrap());
 
     downloaded.unwrap();
+    assert_eq!(steps.first(), Some(&Download::Percent(0)));
+    assert!(steps.ends_with(&[Download::Percent(100), Download::Verifying]));
     assert_eq!(std::fs::read(dir.path().join("package.partial")).unwrap(), b"12345");
 }
 
 #[test]
 fn a_package_longer_than_the_feed_says_once_decompressed_is_refused_and_not_kept() {
-    let (downloaded, dir) = download(5, Reply::gzipped(&vec![b'0'; 10 * 1024 * 1024]).unwrap());
+    let (downloaded, dir, steps) = download(5, Reply::gzipped(&vec![b'0'; 10 * 1024 * 1024]).unwrap());
 
     assert!(matches!(
         source_error(downloaded),
         SourceError::Fetch(fetching::FetchError::TooLong { limit_bytes: 5, .. })
     ));
+    assert!(!steps.contains(&Download::Verifying));
     assert!(!dir.path().join("package.partial").exists());
 }
 
 #[test]
+fn a_missing_size_shows_no_percentage_and_still_limits_the_download() {
+    let (downloaded, _, steps) = download(0, Reply::file("12345"));
+
+    assert_eq!(steps, [Download::UnknownSize]);
+    assert!(matches!(source_error(downloaded), SourceError::Fetch(fetching::FetchError::TooLong { .. })));
+}
+
+#[test]
 fn a_package_cut_short_is_not_kept() {
-    let (downloaded, dir) = download(6, Reply::file("12345"));
+    let (downloaded, dir, steps) = download(6, Reply::file("12345"));
 
     assert!(matches!(
         source_error(downloaded),
         SourceError::Fetch(fetching::FetchError::CutShort { expected_bytes: 6, got_bytes: 5, .. })
     ));
+    assert!(!steps.contains(&Download::Verifying));
     assert!(!dir.path().join("package.partial").exists());
 }
 
-/// Releases whose hubs speak worker protocols 3 to 4, and 4 to 5, as `tools/package/publish.py` writes them, after one
+/// Releases whose hubs speak worker protocols 3 to 4, and 4 to 5, as `tools/publish` writes them, after one
 /// from before releases said.
 const SPEAKING: &str = r#"{"Assets":[
     {"PackageId":"Roundhouse","Version":"0.1.5","Type":"Full","FileName":"a","SHA1":"","Size":1},
@@ -219,12 +204,18 @@ const SPEAKING: &str = r#"{"Assets":[
     {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Full","FileName":"d","SHA1":"","Size":1,"WorkerVersions":{"oldest":4,"newest":5}}
 ]}"#;
 
-/// What Velopack is given of [`SPEAKING`] while workers as old as `oldest` are kept.
-fn kept_for(oldest: u32) -> Vec<String> {
-    let releases: VelopackAssetFeed = serde_json::from_str(SPEAKING).unwrap();
-    let feed: Feed = serde_json::from_str(SPEAKING).unwrap();
-    let kept = only_speaking(releases, &feed, oldest);
+fn kept_of(feed: &str, version: &str, workers: Option<u32>) -> Vec<String> {
+    let releases: VelopackAssetFeed = serde_json::from_str(feed).unwrap();
+    let kept = only_taking_over(
+        releases,
+        &serde_json::from_str::<Feed>(feed).unwrap(),
+        Running { version, hub: HubRelease::On(version), workers },
+    );
     kept.Assets.iter().map(|package| format!("{} {}", package.Version, package.Type)).collect()
+}
+
+fn kept_for(oldest: u32) -> Vec<String> {
+    kept_of(SPEAKING, "0.1.4", Some(oldest))
 }
 
 #[test]
@@ -233,4 +224,101 @@ fn the_feed_keeps_only_releases_whose_hub_speaks_the_workers_to_keep() {
     assert_eq!(kept_for(4), ["0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);
     assert_eq!(kept_for(5), ["0.1.7 Delta", "0.1.7 Full"]);
     assert!(kept_for(2).is_empty(), "none speaks workers that old");
+}
+
+const UPDATING_FROM: &str = r#"{"Assets":[
+    {"PackageId":"Roundhouse","Version":"0.1.6","Type":"Full","FileName":"a","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4}},
+    {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Delta","FileName":"b","SHA1":"","Size":1},
+    {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Full","FileName":"c","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4},"UpdatesFrom":"0.1.6"}
+]}"#;
+
+/// An app that's further behind takes the release before first, which its hub can migrate the database of, whether or
+/// not it has workers to keep, as on a hub whose workers stop with it.
+#[test]
+fn the_feed_keeps_only_releases_that_update_from_the_app_s_release() {
+    for workers in [Some(3), None] {
+        assert_eq!(kept_of(UPDATING_FROM, "0.1.5", workers), ["0.1.6 Full"], "{workers:?}");
+        assert_eq!(
+            kept_of(UPDATING_FROM, "0.1.6", workers),
+            ["0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"],
+            "{workers:?}"
+        );
+    }
+}
+
+/// With no workers to keep, a release from before releases said what they speak is kept, as Velopack read it before.
+#[test]
+fn with_no_workers_to_keep_every_release_that_says_no_floor_is_kept() {
+    assert_eq!(kept_of(SPEAKING, "0.1.4", None), ["0.1.5 Full", "0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);
+}
+
+#[derive(Clone, Copy)]
+enum Hub<'a> {
+    NotHeard,
+    Heard(&'a str),
+    FailedToStart,
+}
+
+fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
+    let (feed, signature, key) = signed(UPDATING_FROM);
+    let server = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
+    let keeping = ToKeep::oldest_at(None);
+    match hub {
+        Hub::NotHeard => {}
+        Hub::Heard(hub) => _ = keeping.set(Heard { workers: None, hub: hub.to_owned() }),
+        Hub::FailedToStart => _ = keeping.failed_to_start(app),
+    }
+    let source = SignedSource::waiting(&server.base, key, keeping, Duration::ZERO, flume::unbounded().0);
+    let app = Manifest { version: app.parse().unwrap(), ..Manifest::default() };
+    let releases = source.get_release_feed("macos-arm64", &app, "").unwrap();
+    releases.Assets.iter().map(|package| format!("{} {}", package.Version, package.Type)).collect()
+}
+
+/// Until the app has heard from its hub, its database may be older than any floor, so the update takes no release
+/// that says the oldest release it updates from.
+#[test]
+fn the_app_s_release_and_its_hub_s_are_where_its_update_goes_from() {
+    assert_eq!(read_from("0.1.5", Hub::Heard("0.1.5")), ["0.1.6 Full"]);
+    assert_eq!(read_from("0.1.6", Hub::Heard("0.1.6")), ["0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);
+    assert_eq!(read_from("0.1.6", Hub::Heard("0.1.5")), ["0.1.6 Full"], "the hub hasn't restarted on 0.1.6 yet");
+    assert_eq!(read_from("0.1.6", Hub::NotHeard), ["0.1.6 Full"], "no hub heard from yet");
+}
+
+/// A release that fixes a broken hub still arrives, though the hub's database may be older than its floor.
+#[test]
+fn once_its_hub_has_failed_to_start_the_app_s_update_goes_by_the_app_s_release_alone() {
+    assert_eq!(read_from("0.1.6", Hub::FailedToStart), ["0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);
+    assert_eq!(read_from("0.1.5", Hub::FailedToStart), ["0.1.6 Full"], "0.1.7 updates from 0.1.6 and nothing older");
+}
+
+/// A hub on an older release than before may have a database that an update that kept the last one's can't migrate.
+#[test]
+fn hearing_from_a_hub_on_an_older_release_is_more_to_keep() {
+    let on = |workers, hub: &str| Heard { workers: Some(workers), hub: hub.to_owned() };
+    let to_keep = ToKeep::oldest_at(Some(3));
+    let older_workers = ToKeep::oldest_at(Some(3));
+
+    assert_eq!(to_keep.set(on(3, "0.1.5")), Kept::Newer, "heard from for the first time");
+    assert_eq!(to_keep.set(on(3, "0.1.5")), Kept::Same);
+    assert_eq!(to_keep.set(on(4, "0.1.5")), Kept::Newer);
+    assert_eq!(to_keep.set(on(4, "0.1.6")), Kept::Newer, "a newer hub");
+    assert_eq!(to_keep.set(on(4, "0.1.5")), Kept::Older);
+    assert_eq!(older_workers.set(on(2, "0.1.5")), Kept::Older, "heard from for the first time, with older workers");
+}
+
+/// An update the app took while its hub had failed to start may not update from the hub's release.
+#[test]
+fn hearing_from_a_hub_older_than_the_app_after_it_failed_to_start_is_more_to_keep() {
+    let on = |hub: &str| Heard { workers: Some(3), hub: hub.to_owned() };
+    let failed = ToKeep::oldest_at(Some(3));
+    let started_on_the_app_s = ToKeep::oldest_at(Some(3));
+
+    assert_eq!(failed.failed_to_start("0.1.6"), Kept::Newer, "going by the app's own release");
+    assert_eq!(failed.failed_to_start("0.1.6"), Kept::Same, "failing again");
+    assert_eq!(failed.set(on("0.1.5")), Kept::Older, "a hub older than the app");
+    assert_eq!(failed.failed_to_start("0.1.6"), Kept::Newer, "failing once it was heard from");
+
+    started_on_the_app_s.failed_to_start("0.1.6");
+    assert_eq!(started_on_the_app_s.set(on("0.1.6")), Kept::Newer, "a hub on the app's release");
+    assert_eq!(started_on_the_app_s.failed_to_start("0.1.6"), Kept::Newer, "failing again");
 }

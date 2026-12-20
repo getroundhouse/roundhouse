@@ -1,24 +1,17 @@
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{Runs, StartSubagent},
-};
-use protocol::event::{AgentTask, ContentBlock, EventBody, TaskKind, TaskOutcome};
+use protocol::capability::calls::call::{Runs, StartSubagent};
+use protocol::capability::calls::{Call, CallOutput};
+use protocol::event::{ContentBlock, EventBody, TaskOutcome};
 use protocol::model::{SubagentId, ToolUseId};
 use serde_json::Value;
 
-use super::{
-    native::{Activity, Kind},
-    routing::Scope,
-    tracking::Run,
-};
-use crate::{
-    AgentError,
-    codex::{
-        control,
-        running::Shared,
-        state::{ThreadId, TurnId},
-    },
-};
+use super::native::{Activity, Kind};
+use super::routing::Scope;
+use super::tracking::Run;
+use crate::AgentError;
+use crate::codex::notices::TurnError;
+use crate::codex::running::Shared;
+use crate::codex::state::{ThreadId, TurnId};
+use crate::codex::{control, tasks};
 
 pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity: Activity, raw: String) {
     match activity.kind {
@@ -39,6 +32,7 @@ pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity:
                 if state.subagents.runs.contains_key(&subagent) {
                     return;
                 }
+                state.work(scope.parent.as_ref()).show_running(Some(call.as_str()));
                 let run = Run {
                     call: call.clone(),
                     parent: scope.parent.clone(),
@@ -51,6 +45,7 @@ pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity:
                 state.subagents.runs.insert(subagent.clone(), run);
             }
             shared
+                .run
                 .event(
                     EventBody::Assistant {
                         message_id: Some(call.to_string().into()),
@@ -64,14 +59,13 @@ pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity:
                 .await;
             started(shared, subagent, call, details).await;
         }
-        // These describe an operation, not the lifetime of a child turn. In particular a delayed completion
-        // activity cannot close a follow-up that has since started on the same thread.
+        // These describe an operation, not a child's turn, so a late completion can't end a follow-up started since.
         Kind::Interacted | Kind::Interrupted | Kind::Completed | Kind::Unknown => {}
     }
 }
 
-/// Binds the child's turn before routing its notifications. A new turn on a child that had finished is a follow-up,
-/// which starts the same subagent again, under the call that first started it, so its record works again.
+/// A new turn on a child that had finished is a follow-up, which starts the same subagent again under the call that
+/// first started it.
 pub(in crate::codex) async fn turn_started(shared: &Shared, params: &Value) -> Result<(), AgentError> {
     let Some(thread) = params["threadId"].as_str() else { return Ok(()) };
     let subagent = ThreadId(thread.into()).subagent();
@@ -95,10 +89,9 @@ pub(in crate::codex) async fn turn_started(shared: &Shared, params: &Value) -> R
     Ok(())
 }
 
-/// Says `subagent`, which `call` started, started, or started again for a follow-up, and what works in the background
-/// now.
 async fn started(shared: &Shared, subagent: SubagentId, call: ToolUseId, details: StartSubagent) {
     shared
+        .run
         .event(
             EventBody::SubagentStarted {
                 subagent: Some(subagent),
@@ -111,13 +104,12 @@ async fn started(shared: &Shared, subagent: SubagentId, call: ToolUseId, details
             None,
         )
         .await;
-    tasks(shared).await;
+    tasks::changed(shared).await;
 }
 
-/// Ends `subagent` as the turn `turn` says, if it's the one it's taking. Only its first end answers its call, which
-/// the chat draws it in: a follow-up's report is its record's.
+/// Only its first end answers its call, which the chat draws it in. A follow-up's report goes to its record.
 pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, turn: &Value, raw: String) {
-    let ended = {
+    let (ended, error) = {
         let mut state = shared.state.lock();
         let Some(run) = state.subagents.runs.get_mut(subagent) else { return };
         let ending: Option<TurnId> = serde_json::from_value(turn["id"].clone()).ok();
@@ -127,7 +119,10 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
         }
         run.ended = true;
         let answers = !std::mem::replace(&mut run.answered, true);
-        (run.call.clone(), run.parent.clone(), run.reply.take(), answers)
+        let ended = (run.call.clone(), run.parent.clone(), run.reply.take(), answers);
+        let work = state.work(Some(subagent));
+        work.leave_running();
+        (ended, TurnError::take(work, turn))
     };
     control::settle(shared, Some(subagent)).await;
     let outcome = match turn["status"].as_str() {
@@ -136,8 +131,12 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
         Some("failed") => TaskOutcome::Failed,
         _ => TaskOutcome::Unknown,
     };
+    if let Some(error) = error {
+        shared.run.event(error.event(Some(subagent.clone())), None).await;
+    }
     let (call, parent, report, answers) = ended;
     shared
+        .run
         .event(
             EventBody::SubagentEnded {
                 subagent: subagent.clone(),
@@ -150,6 +149,7 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
         .await;
     if answers {
         shared
+            .run
             .event(
                 EventBody::AgentUser {
                     subagent: parent,
@@ -165,31 +165,5 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
             )
             .await;
     }
-    tasks(shared).await;
-}
-
-pub(in crate::codex) async fn tasks(shared: &Shared) {
-    let (mut tasks, idle) = {
-        let state = shared.state.lock();
-        let tasks: Vec<_> = state
-            .subagents
-            .runs
-            .iter()
-            .filter(|(_, run)| !run.ended)
-            .map(|(subagent, run)| AgentTask {
-                id: run.call.to_string().into(),
-                description: run.details.description.clone(),
-                kind: TaskKind::Subagent,
-                call: Some(run.call.clone()),
-                subagent: Some(subagent.clone()),
-            })
-            .collect();
-        let idle = state.turn.is_none();
-        (tasks, idle)
-    };
-    tasks.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-    shared.event(EventBody::AgentTasks { tasks, stopped: Vec::new() }, None).await;
-    if idle {
-        control::report_state(shared).await;
-    }
+    tasks::changed(shared).await;
 }

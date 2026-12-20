@@ -1,5 +1,3 @@
-//! A workspace titled again when someone asks, from everything its chats were sent.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -8,11 +6,9 @@ use protocol::client::ErrorCode;
 use protocol::model::{Session, TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, held, images, no_title, png, within};
+use super::titling::{Named, held, images, no_title, png};
 
-/// A workspace with a generated title from its first chat's prompt, which carried an image, and a second chat with a
-/// prompt of its own, both titled `Fix the login redirect`, whose worker answers a call for a title with what `title`
-/// holds then.
+/// Its first chat's prompt carried an image, and both chats are titled `Fix the login redirect`.
 async fn worked_in(named: &Named, title: &Arc<Mutex<String>>) -> Session {
     let answer = title.clone();
     named.answers(move |_| Ok(answer.lock().clone()));
@@ -50,8 +46,6 @@ async fn asking_for_a_new_title_names_the_workspace_from_all_its_prompts_and_ima
     assert_eq!(chat.title.as_deref(), Some("Fix the login redirect"), "not its chats");
 }
 
-/// The person renames it while the agent is asked, which the hub takes as it comes, so what they typed stays, and is
-/// what the hub answers.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -64,13 +58,18 @@ async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
     let asking = tokio::spawn(async move { hub.workspace_regenerate_title(made).await });
     named.asked_for(3).await;
 
-    let renamed = within(named.hub.workspace_rename(named.made.id.clone(), "Login bug")).await.unwrap();
+    let before = named.workspace();
+    let typed = before.title.as_deref().unwrap();
+    named.rename_workspace(typed).await;
+    let renamed = named.workspace();
     let_go.now();
 
-    assert_eq!((renamed.title.as_deref(), renamed.title_source), (Some("Login bug"), TitleSource::ByHand));
+    assert_eq!(before.title_source, TitleSource::Generated);
+    assert!(renamed.rev > before.rev);
+    assert_eq!((renamed.title.as_deref(), renamed.title_source), (Some(typed), TitleSource::ByHand));
     let answered = asking.await.unwrap().unwrap();
-    assert_eq!((answered.title.as_deref(), answered.title_source), (Some("Login bug"), TitleSource::ByHand));
-    assert_eq!(named.workspace().title.as_deref(), Some("Login bug"));
+    assert_eq!((answered.title.as_deref(), answered.title_source), (Some(typed), TitleSource::ByHand));
+    assert_eq!(named.workspace().title.as_deref(), Some(typed));
 }
 
 #[tokio::test]

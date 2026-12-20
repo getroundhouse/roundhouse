@@ -6,9 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What only tests use: a longer wait for an agent's last output, building the programs tests run in place of others,
-# and the conformance runner, whose scripted model serves the Messages API over HTTP, and which checks what it saw
-# against the capability laws.
+# Stand-ins and CLI contract tests, including scripted model APIs and checks against capability laws.
 testing = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:waiting", "process/testing", "protocol/testing"]
 
 [dependencies]
@@ -22,16 +20,15 @@ serde.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
+# Finds the lines a call changed, where a CLI gives a file's text before and after.
+similar.workspace = true
 # An empty directory for a one-off call, so the CLI loads no project's instructions.
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 tracing.workspace = true
 uuid.workspace = true
-# How the conformance runner, and the tests, wait.
 waiting = { workspace = true, optional = true }
-
-[target.'cfg(unix)'.dependencies]
-# The native conformance runner and its scripted model use Unix process isolation.
+# The scripted models serve the vendor APIs over HTTP.
 http-body-util = { workspace = true, optional = true, features = ["channel"] }
 hyper = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
@@ -39,6 +36,9 @@ hyper-util = { workspace = true, optional = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 agents = { workspace = true, features = ["testing"] }
+logging = { workspace = true, features = ["testing"] }
+login-standin = { workspace = true, features = ["testing"] }
+native-standin = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 
 [lints]

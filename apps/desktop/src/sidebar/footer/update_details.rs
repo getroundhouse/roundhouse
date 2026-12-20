@@ -1,26 +1,19 @@
-//! The info mark in the update card's corner, and what it says on hover: which versions, and what happens next.
-
-use gpui_kit::component::{Icon, IconName, v_flex};
+use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{
     Anchor, AnchoredPositionMode, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, Styled as _, TestSupportExt as _, anchored, deferred, div, point, px,
+    ParentElement as _, Pixels, Styled as _, TestSupportExt as _, Window, anchored, deferred, div, point, px,
 };
+use look::{IconSizing as _, Region, Typeset as _};
 
-use look::{IconSizing as _, InRegion as _, Region, Typeset as _};
+use crate::app::{Agents, BuildLine, UpdateTarget, Updating};
 
-use crate::app::{Agents, BuildLine, Updating};
-
-/// Between the details and the top of the card they sit on.
 const GAP: look::Space = look::Space::Small;
-/// Over everything else in the window, as a tooltip is.
+/// The details' drawing priority: over everything else in the window, as a tooltip is.
 const PRIORITY: usize = 1;
 
-/// What the mark says.
 pub(super) struct Details {
-    /// The version it's updating from, and the one it's updating to.
     from: String,
     to: String,
-    /// What that means for what's running, and what happens next.
     what_happens: String,
 }
 
@@ -38,14 +31,29 @@ impl Details {
                 ),
             ),
             Updating::Finishing { hub, agents, terminals } => (hub, app, finishing(app, hub, *agents, *terminals)),
+            Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: false, .. } => (
+                hub,
+                next,
+                format!(
+                    "The hub you're connected to is {hub}, installed as a service on its machine. Updating it \
+                     downloads {next} there and restarts the hub on it, and agents keep running."
+                ),
+            ),
+            Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: true, .. } => (
+                hub,
+                next,
+                format!(
+                    "The hub is downloading {next}, and restarts on it once it's in place. Agents keep running, and \
+                     the app connects again by itself."
+                ),
+            ),
         };
         Some(Self { from: from.clone(), to: to.clone(), what_happens })
     }
 
-    /// Muted, like the detail under the card's title, since it's for whoever wants to know more. Resting the pointer
-    /// on it shows the details, which `shown` keeps.
-    pub(super) fn mark(shown: &Entity<Shown>, cx: &App) -> AnyElement {
-        let icon = Icon::new(IconName::Info).sized(look::IconSize::Regular).text_color(look::colors(cx).text_muted);
+    pub(super) fn mark(shown: &Entity<Shown>, window: &Window, cx: &App) -> AnyElement {
+        let icon =
+            Icon::new(IconName::Info).sized(look::IconSize::Regular, window).text_color(look::colors(cx).text_muted);
         let shown = shown.clone();
         // Only for when to show them, so it draws nothing, not even its own box. The kit keeps what a hover card shows
         // clear of the window's edge by more than the card is, so it couldn't line them up with the card.
@@ -59,44 +67,36 @@ impl Details {
             .id("update-details")
             .flex_none()
             // Level with the middle of the title beside it, whose line is taller than the mark.
-            .mt(px(3.))
+            .mt(px(3.0))
             .child(hover)
             .test_support()
             .into_any_element()
     }
 
-    /// While they show: the versions first, as the heading, then what that means, just above the card and as wide
-    /// as it, rather than wherever the pointer happens to be, so they read as the card's. Raised and rounded like the
-    /// card, and wrapped to its width rather than in one long line across the window.
-    pub(super) fn shown(&self, shown: &Shown, cx: &App) -> Option<AnyElement> {
+    pub(super) fn shown(&self, shown: &Shown, window: &Window, cx: &App) -> Option<AnyElement> {
         if !shown.open {
             return None;
         }
         let colors = look::colors(cx);
-        let text = v_flex()
-            .gap(look::Space::XSmall)
-            .child(div().typeset(look::Type::Body).emphasis().child(format!("{} → {}", self.from, self.to)))
-            .child(div().typeset(look::Type::Detail).text_color(colors.text_muted).child(self.what_happens.clone()));
-        // The card's edge is drawn outside where its width is measured and where its corner is, so the details reach
-        // past it by an edge on each side.
-        let details = look::raised(cx)
+        let what_happens =
+            div().typeset(look::Type::Detail, window).text_color(colors.text_muted).child(self.what_happens.clone());
+        let details = look::card(look::CardKind::Over, look::CardWidth::Fills)
             .region(Region::UpdateDetails)
-            .w(shown.card_width + look::EDGE * 2.)
-            .p(look::Space::Medium)
-            .child(text);
+            .heading(look::card_heading(format!("{} → {}", self.from, self.to)))
+            .under_heading(what_happens);
+        // The card's edge is drawn outside its measured width, so the details reach past it by an edge on each side.
+        let details = div().w(shown.card_width + look::EDGE * 2.0).child(details);
         let above = anchored()
             .position_mode(AnchoredPositionMode::Local)
             .position(point(-look::EDGE, -(look::EDGE + GAP.size())))
             .anchor(Anchor::BottomLeft)
             .child(details);
-        // From the card's corner inside its border, which is on a whole point, as GPUI rounds where it puts them to.
-        // Anywhere else in the card, such as inside its padding, could leave them half a point off its edges.
+        // From the card's corner inside its border, which GPUI puts on a whole point, so they line up with its edges.
         let corner = div().absolute().top_0().left_0().child(deferred(above).with_priority(PRIORITY));
         Some(corner.into_any_element())
     }
 }
 
-/// What finishing an update waits for. Agents waiting on you don't get done by themselves, so it says what does it.
 fn finishing(app: &str, hub: &str, agents: Agents, terminals: usize) -> String {
     let start = format!("You're on version {app} of the app, and");
     let (open, its_open, closed) = match terminals {
@@ -134,7 +134,6 @@ fn finishing(app: &str, hub: &str, agents: Agents, terminals: usize) -> String {
     }
 }
 
-/// Whether the details show, and how wide the card was last drawn, inside its border, which they match.
 #[derive(Default)]
 pub(super) struct Shown {
     open: bool,
@@ -188,7 +187,6 @@ mod tests {
         BuildLine { app: "1.0.0".to_string(), other_hub: None, update: Some(update) }
     }
 
-    /// A terminal never ends by itself, so the details say what to close.
     #[test]
     fn open_terminals_are_said_to_hold_it_up() {
         let line = |agents, terminals| updating(Updating::Finishing { hub: "0.9.0".to_string(), agents, terminals });

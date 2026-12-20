@@ -1,7 +1,7 @@
-use protocol::model::HubSettingsChange;
+use protocol::model::{HubSettings, HubSettingsChange};
 
 use crate::store::tests::store_with_session;
-use crate::store::{older, schema};
+use crate::store::{OneValue, Store, lock, older, schema};
 
 fn keep_awake(on: bool) -> HubSettingsChange {
     HubSettingsChange { keep_awake: Some(on), ..HubSettingsChange::default() }
@@ -9,6 +9,27 @@ fn keep_awake(on: bool) -> HubSettingsChange {
 
 fn allow_asked(on: bool) -> HubSettingsChange {
     HubSettingsChange { allow_asked_in_full_access: Some(on), ..HubSettingsChange::default() }
+}
+
+fn browser(on: bool) -> HubSettingsChange {
+    HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
+}
+
+fn computer(on: bool) -> HubSettingsChange {
+    HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }
+}
+
+fn codex_apps(on: bool) -> HubSettingsChange {
+    HubSettingsChange { codex_apps_on: Some(on), ..HubSettingsChange::default() }
+}
+
+fn auto_update(on: bool) -> HubSettingsChange {
+    HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() }
+}
+
+/// The store [`store_with_session`] opened in `dir`, opened again as the next hub opens it.
+fn reopened(dir: &std::path::Path) -> Store {
+    Store::open(&dir.join("hub.db"), &dir.join("backups")).unwrap()
 }
 
 #[test]
@@ -27,11 +48,9 @@ fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_rememb
     assert_eq!(listed.hub_settings, Some(off.clone()));
     assert_eq!(listed.rev, off.rev, "the list is as new as the change");
     drop(store);
-    let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
-    assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), off);
+    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), off);
 }
 
-/// The same again says nothing new either, as `same_again` has it of every record.
 #[test]
 fn a_change_that_names_no_setting_says_nothing_new() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,17 +59,6 @@ fn a_change_that_names_no_setting_says_nothing_new() {
 
     assert_eq!(store.change_hub_settings(&HubSettingsChange::default()).unwrap(), off);
     assert_eq!(store.list_records().unwrap().rev, off.rev);
-}
-
-#[test]
-fn a_hub_from_before_it_kept_settings_keeps_its_machine_awake() {
-    let dir = tempfile::tempdir().unwrap();
-
-    let store = older::store_from_before(dir.path(), schema::BEFORE_HUB_SETTINGS, "");
-
-    let settings = store.hub_settings().unwrap();
-    assert!(settings.keep_awake);
-    assert!(settings.rev > protocol::model::Rev::default(), "it has a revision, as every record does");
 }
 
 #[test]
@@ -66,40 +74,62 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
     assert!(on.keep_awake, "the other setting is left as it was");
     assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
     drop(store);
-    let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
-    assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), on);
+    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
 }
 
+/// On every hub, new or updated from before it had the switch, until someone changes it. The browser reaches whatever
+/// the hub's machine does, and computer use the person's own apps, so both start off. A hub installed as a service
+/// keeps up with releases unless someone says otherwise.
 #[test]
-fn a_hub_from_before_it_could_allow_a_tool_itself_asks_and_keeps_what_it_had() {
-    let dir = tempfile::tempdir().unwrap();
-    let before = "UPDATE hub_settings SET keep_awake = 0;";
+fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_remembers() {
+    // Its name, the schema version before it, the change that sets it, where it is in the settings, and what it starts
+    // as.
+    type Switch = (&'static str, usize, fn(bool) -> HubSettingsChange, fn(&mut HubSettings) -> &mut Option<bool>, bool);
+    let switches: [Switch; 5] = [
+        (
+            "project GitHub accounts on Local",
+            schema::BEFORE_LOCAL_PROJECT_GITHUB,
+            |on| HubSettingsChange { local_project_github: Some(on), ..Default::default() },
+            |settings| &mut settings.local_project_github,
+            false,
+        ),
+        ("the browser", schema::BEFORE_BROWSER_ON, browser, |settings| &mut settings.browser_on, false),
+        ("computer use", schema::BEFORE_COMPUTER_ON, computer, |settings| &mut settings.computer_on, false),
+        ("Codex apps", schema::BEFORE_CODEX_APPS_ON, codex_apps, |settings| &mut settings.codex_apps_on, false),
+        ("updating itself", schema::BEFORE_AUTO_UPDATE, auto_update, |settings| &mut settings.auto_update, true),
+    ];
+    for (name, before, change, switch, starts) in switches {
+        let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = store_with_session(dir.path());
+        let mut at_first = store.hub_settings().unwrap();
+        let mut updated = older::empty_store_from_before(updated_dir.path(), before).hub_settings().unwrap();
 
-    let store = older::store_from_before(dir.path(), schema::BEFORE_ALLOWING_ASKED, before);
+        let changed = store.change_hub_settings(&change(!starts)).unwrap();
 
-    let settings = store.hub_settings().unwrap();
-    assert_eq!(settings.allow_asked_in_full_access, Some(false));
-    assert!(!settings.keep_awake);
+        assert_eq!((*switch(&mut at_first), *switch(&mut updated)), (Some(starts), Some(starts)), "{name}");
+        assert!(changed.rev > at_first.rev, "{name}: {} isn't past {}", changed.rev, at_first.rev);
+        let mut only_it = HubSettings { rev: changed.rev, ..at_first };
+        *switch(&mut only_it) = Some(!starts);
+        assert_eq!(changed, only_it, "{name}: only it changed");
+        drop(store);
+        assert_eq!(reopened(dir.path()).hub_settings().unwrap(), changed, "{name}");
+    }
 }
 
-/// A hub from before it recorded what workers are sent has none on its settings until it's recorded, which it is as
-/// the hub starts.
+/// A hub from before Settings' Providers kept the `gh` login it found on each provider's machines, which the hub that
+/// starts forgets, table and all. And it hadn't said which providers GitHub is set up on.
 #[test]
-fn what_workers_are_sent_is_on_the_settings_once_recorded_and_moves_their_revision_as_it_changes() {
-    use protocol::model::SentCredential;
+fn the_gh_logins_an_older_hub_found_are_forgotten() {
     let dir = tempfile::tempdir().unwrap();
-    let store = older::store_from_before(dir.path(), schema::BEFORE_GITHUB_SENT, "");
-    let before = store.hub_settings().unwrap();
-    let account = SentCredential::Account { account: "g".into() };
+    let found = r#"INSERT INTO found_github_logins (provider, login) VALUES ('local', '{"state":"logged_out"}');"#;
 
-    let recorded = store.record_github_sent(&SentCredential::MachineOwn).unwrap().unwrap();
-    let changed = store.record_github_sent(&account).unwrap().unwrap();
+    let store = older::store_from_before(dir.path(), schema::BEFORE_GITHUB_SET_UP, found);
 
-    assert_eq!(before.github.unwrap().sent, None);
-    assert_eq!(recorded.github.as_ref().unwrap().sent, Some(SentCredential::MachineOwn));
-    assert!(recorded.rev > before.rev);
-    assert_eq!((changed.github.as_ref().unwrap().sent.as_ref(), changed.rev > recorded.rev), (Some(&account), true));
-    assert_eq!(store.list_records().unwrap().hub_settings, Some(changed));
+    assert_eq!(store.hub_settings().unwrap().github.unwrap().set_up, Vec::<protocol::model::ProviderName>::new());
+    let tables: i64 = lock(&store.reader)
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'found_github_logins'", [], OneValue::read)
+        .unwrap();
+    assert_eq!(tables, 0);
 }
 
 #[test]
@@ -107,7 +137,7 @@ fn a_hub_is_given_an_id_once_and_keeps_it() {
     let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     // Each runs every migration from nothing, since one of them chooses the ID, and a test's usual store is a copy of
     // one they ran on once.
-    let open = |dir: &std::path::Path| crate::store::Store::open(&dir.join("hub.db"), &dir.join("backups")).unwrap();
+    let open = |dir: &std::path::Path| Store::open(&dir.join("hub.db"), &dir.join("backups")).unwrap();
     let store = open(first.path());
     let id = store.hub_id().unwrap();
     assert_eq!(id.as_str().len(), 32, "{id}");
@@ -115,30 +145,4 @@ fn a_hub_is_given_an_id_once_and_keeps_it() {
     drop(store);
     assert_eq!(open(first.path()).hub_id().unwrap(), id);
     assert_ne!(open(second.path()).hub_id().unwrap(), id, "another hub is another");
-}
-
-#[test]
-fn migrating_chooses_the_newest_usable_login_once_and_keeps_an_expired_choice_visible() {
-    use protocol::model::AgentKind;
-    let dir = tempfile::tempdir().unwrap();
-    let rows = r"
-        INSERT INTO accounts (id, login_agent, login_file, login_connected_at_ms, login_ends_at_ms) VALUES
-            ('old', 'claude', '00000000-0000-4000-8000-000000000001', 100, NULL),
-            ('new', 'claude', '00000000-0000-4000-8000-000000000002', 200, NULL),
-            ('expired', 'claude', '00000000-0000-4000-8000-000000000003', 300, 500),
-            ('only-expired', 'codex', '00000000-0000-4000-8000-000000000004', 100, 500);
-    ";
-    let store = older::store_from_before(dir.path(), schema::BEFORE_ACCOUNT_DEFAULTS, rows);
-    let defaults = store.hub_settings().unwrap().account_defaults.unwrap();
-    assert_eq!(
-        defaults.iter().find(|d| d.agent == AgentKind::Claude).map(|d| d.account.as_str()),
-        Some("new"),
-        "{defaults:?}"
-    );
-    assert_eq!(defaults.iter().find(|d| d.agent == AgentKind::Codex).unwrap().account.as_str(), "only-expired");
-    store.set_account_default(AgentKind::Claude, &"old".into()).unwrap();
-    drop(store);
-    let store = crate::store::tests::open_in(dir.path());
-    let defaults = store.hub_settings().unwrap().account_defaults.unwrap();
-    assert_eq!(defaults.iter().find(|d| d.agent == AgentKind::Claude).unwrap().account.as_str(), "old");
 }

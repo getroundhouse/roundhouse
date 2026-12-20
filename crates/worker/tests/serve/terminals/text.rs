@@ -1,0 +1,33 @@
+use protocol::terminal::{Bounds, TerminalBoundsReply, TerminalPoint, TerminalRange, TerminalTextReply};
+use protocol::worker::{TerminalBounds, TerminalText, WorkerOutcome, WorkerRequest, WorkerResponse};
+
+use super::hub::{Hub, row_of};
+
+#[tokio::test]
+async fn a_word_is_found_and_copied_by_its_rows_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut hub = Hub::start(dir.path()).await;
+    hub.open("t", dir.path()).await;
+    hub.type_in("t", "echo hel''lo world").await;
+    hub.until_pictures(|pictures| row_of(pictures, "hello world").is_some()).await;
+    let (numbering, row, col) = row_of(&hub.pictures, "hello world").unwrap();
+
+    let at = TerminalPoint { row, col: col + 8 };
+    let bounds = TerminalBounds { terminal: "t".into(), numbering, at, of: Bounds::Word };
+    let WorkerOutcome::Response(WorkerResponse::TerminalBounds(TerminalBoundsReply { range: Some(range), .. })) =
+        hub.call(WorkerRequest::TerminalBounds(bounds)).await
+    else {
+        panic!("no word")
+    };
+    let text = TerminalText { terminal: "t".into(), numbering, range, rectangle: false };
+    let copied = hub.call(WorkerRequest::TerminalText(text)).await;
+
+    let word = TerminalRange { from: TerminalPoint { row, col: col + 6 }, to: TerminalPoint { row, col: col + 10 } };
+    assert_eq!(range, word);
+    let WorkerOutcome::Response(WorkerResponse::TerminalText(TerminalTextReply { text, rest: None, .. })) = copied
+    else {
+        panic!("{copied:?}")
+    };
+    assert_eq!(text, "world");
+    hub.finish().await;
+}

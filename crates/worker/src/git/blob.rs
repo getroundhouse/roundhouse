@@ -1,5 +1,5 @@
-//! A file as a commit has it, read from the repository rather than the worktree, so a client can show what a change
-//! replaced: where it is, how big it is, and its bytes.
+//! A file as a commit has it, so a client can show what a change replaced. It's read as checking it out would write
+//! it, so a file Git LFS keeps is the file rather than the pointer git holds in its place.
 
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -12,22 +12,25 @@ use tokio::io::AsyncReadExt as _;
 
 use super::{command, git_error, run};
 
-/// How much of a file is read from git at a time when it's streamed: a pipe's worth, a few times over.
+/// A pipe's worth, a few times over.
 const CHUNK_BYTES: usize = 256 * 1024;
+/// As Git LFS's spec has it.
+const MOST_POINTER_BYTES: u64 = 1024;
+const POINTER_VERSION: &str = "version https://git-lfs.github.com/spec/v1";
 
-/// A file in a commit, by the object that holds it.
 #[derive(Debug)]
 pub(crate) struct Blob {
     object: String,
+    /// Which of git's filters it's read through goes by its path.
+    path_option: String,
+    /// For a file Git LFS keeps, the size its pointer gives.
     pub(crate) bytes: u64,
-    /// What the git that reads it is given.
     given: Environment,
 }
 
-/// The file at `path` in `commit`, from the repository of the worktree at `worktree`. Refused as an invalid request
-/// unless `commit` is a full object ID, so it can't be taken for an option or name a branch that has moved since the
-/// diff, and when the commit has a folder or a submodule there. Refused as not found when the repository has no such
-/// commit, or the commit has nothing there. A link isn't followed, and is the path it leads to, as the commit holds it.
+/// Refused as an invalid request unless `commit` is a full object ID, so it can't be taken for an option or name a
+/// branch that has moved since the diff, and when the commit has a folder or a submodule at `path`. Refused as not
+/// found when there's no such commit, or nothing at `path`. A link isn't followed: its file is the path it leads to.
 pub(crate) async fn find(
     given: &Environment,
     worktree: &Path,
@@ -51,13 +54,22 @@ pub(crate) async fn find(
     let (b"blob", Some(bytes)) = (entry.kind, entry.bytes) else {
         return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{path} isn't a file in {commit}")));
     };
-    Ok(Blob { object: entry.object, bytes, given: given.clone() })
+    let mut blob = Blob { object: entry.object, path_option: format!("--path={path}"), bytes, given: given.clone() };
+    if bytes <= MOST_POINTER_BYTES
+        && let Some(bytes) = pointed_to_bytes(&blob.output(worktree, &["cat-file", "blob", &blob.object]).await?)
+    {
+        blob.bytes = bytes;
+    }
+    Ok(blob)
 }
 
 impl Blob {
-    /// Its bytes, all of them.
     pub(crate) async fn read(&self, worktree: &Path) -> Result<Vec<u8>, ApiError> {
-        let output = run(&self.given, worktree, &["cat-file", "blob", &self.object]).await?;
+        self.output(worktree, &self.filtered()).await
+    }
+
+    async fn output(&self, worktree: &Path, args: &[&str]) -> Result<Vec<u8>, ApiError> {
+        let output = run(&self.given, worktree, args).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(git_error(format!("couldn't read {}: {}", self.object, stderr.trim())));
@@ -65,16 +77,19 @@ impl Blob {
         Ok(output.stdout)
     }
 
-    /// Its bytes, a chunk at a time, as [`stream`] gives them.
+    fn filtered(&self) -> [&str; 4] {
+        ["cat-file", "--filters", &self.path_option, &self.object]
+    }
+
     pub(crate) async fn stream(
         &self,
         worktree: &Path,
         each: impl FnMut(&[u8]) -> ControlFlow<()>,
     ) -> Result<Streamed, ApiError> {
-        stream(&self.given, worktree, &self.object, each).await
+        stream(&self.given, worktree, &self.object, &self.filtered(), each).await
     }
 
-    /// Its first `most` bytes, or all of it if it's shorter, and no more, so a big file costs only its start.
+    /// Its first `most` bytes, reading no more of a big file than that.
     pub(crate) async fn start(&self, worktree: &Path, most: usize) -> Result<Vec<u8>, ApiError> {
         let mut start = Vec::new();
         self.stream(worktree, |chunk| {
@@ -86,28 +101,24 @@ impl Blob {
     }
 }
 
-/// How much of a file was streamed, and whether it stopped before the end.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Streamed {
     pub(crate) bytes: u64,
     pub(crate) stopped: bool,
 }
 
-/// The bytes of the blob `object`, given to `each` a chunk at a time as git writes them, until `each` says to stop,
-/// when git is stopped too. So a big file is never held whole by the worker, and what's past the part needed isn't
-/// read. Refused as not found when git reads nothing of it and fails, as for an object that isn't there.
+/// Stops git when `each` says to stop, so a big file is never held whole. Refused as not found when git fails having
+/// written nothing, as for an object that isn't there.
 async fn stream(
     given: &Environment,
     worktree: &Path,
     object: &str,
+    args: &[&str],
     mut each: impl FnMut(&[u8]) -> ControlFlow<()>,
 ) -> Result<Streamed, ApiError> {
     let failed = |e: std::io::Error| git_error(format!("couldn't read {object}: {e}"));
-    let mut git = command(given, worktree, &["cat-file", "blob", object])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(failed)?;
+    let mut read = command(given, worktree, args).await;
+    let mut git = read.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(failed)?;
     let Some(mut stdout) = git.stdout.take() else {
         return Err(git_error(format!("couldn't read {object}: git's output wasn't piped")));
     };
@@ -139,12 +150,20 @@ async fn stream(
     }
 }
 
+/// The size of the file a Git LFS pointer stands for, if `pointer` is one.
+fn pointed_to_bytes(pointer: &[u8]) -> Option<u64> {
+    let mut lines = std::str::from_utf8(pointer).ok()?.lines();
+    if lines.next()? != POINTER_VERSION {
+        return None;
+    }
+    lines.find_map(|line| line.strip_prefix("size "))?.parse().ok()
+}
+
 /// What git names a commit by in full: 40 hex digits, or 64 in a repository that uses SHA-256.
 fn is_object_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// One entry of `ls-tree -l`.
 struct Entry<'a> {
     kind: &'a [u8],
     object: String,
@@ -153,8 +172,7 @@ struct Entry<'a> {
     path: &'a [u8],
 }
 
-/// An entry of `ls-tree -l -z`, which is its mode, its kind, its object and its size, with spaces between, then a tab
-/// and its path. A folder's size, or a submodule's, is `-`.
+/// An entry of `ls-tree -l -z`: its mode, kind, object and size, with spaces between, then a tab and its path.
 fn entry(line: &[u8]) -> Option<Entry<'_>> {
     let tab = line.iter().position(|byte| *byte == b'\t')?;
     let (about, path) = (std::str::from_utf8(&line[..tab]).ok()?, &line[tab + 1..]);
@@ -190,6 +208,26 @@ mod tests {
 
         assert_eq!(start, b"aaaaaaaaaa");
         assert_eq!(all, b"one\n", "all of one that's shorter");
+    }
+
+    #[tokio::test]
+    async fn a_file_git_lfs_keeps_is_the_file_and_as_big_as_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = new_repo(dir.path());
+        run(&repo, &["lfs", "install", "--local"]);
+        std::fs::write(repo.join(".gitattributes"), "*.log filter=lfs diff=lfs merge=lfs -text\n").unwrap();
+        let file = "a".repeat(2048);
+        std::fs::write(repo.join("kept.log"), &file).unwrap();
+        run(&repo, &["add", "."]);
+        run(&repo, &["commit", "-qm", "kept"]);
+        let commit = CommitId::from(run(&repo, &["rev-parse", "HEAD"]));
+
+        let kept = find(&given(), &repo, &commit, "kept.log").await.unwrap();
+
+        assert!(run(&repo, &["cat-file", "blob", "HEAD:kept.log"]).starts_with("version"), "git holds a pointer");
+        assert_eq!(kept.bytes, 2048);
+        assert_eq!(kept.read(&repo).await.unwrap(), file.as_bytes());
+        assert_eq!(kept.start(&repo, 4).await.unwrap(), b"aaaa");
     }
 
     #[test]

@@ -1,105 +1,174 @@
-//! The requests that add a repository, and read the hub's records: its repositories, a session's subagents, or
-//! every record at once.
-
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{Records, Repo, Rev, SessionId, Subagent};
+use crate::model::{ClientRequestId, CloneSettings, GithubRepositoryId, ProjectId};
 
-/// Adds the repository whose checkout on the hub's machine `path` is in, and has a worker there read the address its
-/// `origin` fetches from, which the feed then tells of, as the [`Repo`] has it. Adding the same repository again
-/// returns the first record, and has its address read again.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct RepoAdd {
+/// A single add, in the order shown in the dialog. A retry carries the same ID, including after a lost reply.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ProjectAdd {
+    pub client_request_id: ClientRequestId,
+    pub project: AddTo,
+    pub repositories: Vec<RepositoryChoice>,
+    /// Absent when the app can't choose folders on this hub. Those clones are managed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clones: Option<CloneSettings>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AddTo {
+    New {
+        name: String,
+    },
+    Existing {
+        id: ProjectId,
+    },
+    /// A single save. Older hubs reject this variant rather than applying only the additions.
+    Edit {
+        id: ProjectId,
+        expected: crate::model::Rev,
+        remove: Vec<crate::model::RepositoryId>,
+        force: bool,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RepositoryChoice {
+    Folder {
+        path: String,
+    },
+    Github {
+        id: GithubRepositoryId,
+    },
+    NewLocal {
+        name: String,
+    },
+    NewGithub {
+        create: NewGithub,
+    },
+    /// An explicit request to initialize a plain folder or link a checkout. An existing row keeps its ID.
+    SetUpFolder {
+        path: String,
+        initialize: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<crate::model::RepositoryId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        github: Option<GithubTarget>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct NewGithub {
+    pub account: crate::model::GithubAccountId,
+    pub repository: crate::model::GithubRepositoryName,
+    pub visibility: super::github_repositories::RepositoryVisibility,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GithubTarget {
+    New { create: NewGithub },
+    Existing { id: GithubRepositoryId },
+}
+
+impl RepositoryChoice {
+    pub fn folder(&self) -> Option<&str> {
+        match self {
+            Self::Folder { path } | Self::SetUpFolder { path, .. } => Some(path),
+            Self::Github { .. } | Self::NewGithub { .. } | Self::NewLocal { .. } => None,
+        }
+    }
+
+    pub fn github_id(&self) -> Option<&GithubRepositoryId> {
+        match self {
+            Self::Github { id } | Self::SetUpFolder { github: Some(GithubTarget::Existing { id }), .. } => Some(id),
+            Self::Folder { .. } | Self::NewGithub { .. } | Self::NewLocal { .. } | Self::SetUpFolder { .. } => None,
+        }
+    }
+}
+
+/// The folder picker asks for the address before the person confirms the plan. The hub checks it again on add.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CheckProjectFolder {
     pub path: String,
 }
 
-impl Request for RepoAdd {
-    type Reply = Repo;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::RepoAdd(self)
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ProjectFolder {
+    pub path: String,
+    pub has_address: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<FolderState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<crate::model::GithubRepositoryName>,
 }
 
-impl Reply for Repo {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Repo(repo) = response else { return Err(response) };
-        Ok(repo)
-    }
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderState {
+    OutsideGit,
+    NoCommits,
+    HasCommits,
+    #[serde(other)]
+    Unknown,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct RepoList;
-
-impl Request for RepoList {
-    type Reply = Repos;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::RepoList
-    }
+/// The app can follow or cancel an active add by ID even after reconnecting. An inactive ID has no steps.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ProjectProgress {
+    pub client_request_id: ClientRequestId,
+    pub cancel: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Repos {
-    pub repos: Vec<Repo>,
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct ProjectAddition {
+    pub steps: Vec<RepositoryStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<ProjectId>,
+    /// If another row fails, reuse what this attempt has already made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prepared: Vec<(usize, RepositoryChoice)>,
 }
 
-impl Reply for Repos {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Repos(repos) = response else { return Err(response) };
-        Ok(repos)
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum RepositoryStep {
+    Waiting,
+    Checking,
+    Cloning,
+    Ready,
+    Failed {
+        message: String,
+    },
+    #[serde(other)]
+    Unknown,
 }
 
-/// Every repository, workspace, session and comment, read at one moment, with the revision it was read at. Follow
-/// the feed first, with [`FeedSubscribe`](super::subscriptions::FeedSubscribe), then list, and keep whichever copy of
-/// a record is newer.
-#[derive(Clone, Copy, Debug)]
-pub struct RecordsList;
-
-impl Request for RecordsList {
-    type Reply = Records;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::RecordsList
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangeProject {
+    pub id: ProjectId,
+    pub expected: crate::model::Rev,
+    pub change: ProjectChange,
 }
 
-impl Reply for Records {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Records(records) = response else { return Err(response) };
-        Ok(records)
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ProjectChange {
+    Archive { force: bool },
+    Restore,
+    Delete,
 }
 
-/// The records of the session's subagents, which the feed then says change, as [`RecordsList`] lists every other
-/// record. They're listed by session rather than with the rest, since each holds what it was asked and its report, in
-/// full. A hub older than this refuses it as unsupported.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionSubagents {
-    pub id: SessionId,
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangeArchive {
+    pub id: crate::model::WorkspaceId,
+    pub expected: crate::model::Rev,
+    pub change: ArchiveChange,
 }
 
-impl Request for SessionSubagents {
-    type Reply = Subagents;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionSubagents(self)
-    }
-}
-
-/// A session's subagents, oldest first.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Subagents {
-    pub subagents: Vec<Subagent>,
-    /// The hub's newest revision when they were read, as a list of every record carries.
-    pub rev: Rev,
-}
-
-impl Reply for Subagents {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Subagents(subagents) = response else { return Err(response) };
-        Ok(subagents)
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ArchiveChange {
+    Restore { project: crate::model::Rev, repository: Option<crate::model::RepositoryId> },
+    Delete,
 }

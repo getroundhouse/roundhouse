@@ -1,24 +1,40 @@
-//! The scenarios, in Roundhouse's terms. Each agent's binding gives each a script for its scripted model, from the
-//! words here that the script answers to.
+//! Each agent's binding gives each scenario a script for its scripted model, which answers to the words here.
 
 use std::time::Duration;
 
+use protocol::capability::approvals::Asks;
 use protocol::capability::calls::{Call, CallKind};
 use protocol::event::{ContentBlock, EventBody, TurnOutcome};
-use protocol::model::PermissionMode;
 
 use super::driver::INTERRUPTED;
 use super::scenario::{BOTH, Check, SCRIPTED_ONLY, Scenario};
 use super::trial::Trial;
 
-/// Every scenario, in the order they're played.
-pub static ALL: &[&Scenario] = &[&PLAIN_TURN, &CANCEL_COMMAND, &RESUME, &THINKING, &PLAN_APPROVED];
+/// Keep the individual tests nextest can select and the list the fixture recorder plays in step.
+#[macro_export]
+macro_rules! agent_contract_scenarios {
+    ($cases:ident) => {
+        $cases! {
+            plain_turn => PLAIN_TURN,
+            cancel_command => CANCEL_COMMAND,
+            resume => RESUME,
+            thinking => THINKING,
+            plan_approved => PLAN_APPROVED,
+        }
+    };
+}
 
-/// A prompt, one command, what it printed, and a reply.
+macro_rules! list {
+    ($($name:ident => $scenario:ident,)*) => {
+        pub static ALL: &[&Scenario] = &[$(&$scenario,)*];
+    };
+}
+agent_contract_scenarios!(list);
+
 pub static PLAIN_TURN: Scenario = Scenario {
     name: "plain_turn",
     against: BOTH,
-    mode: PermissionMode::FullAccess,
+    plans: false,
     steps: |driver| {
         Box::pin(async move {
             driver.start().await?;
@@ -41,16 +57,14 @@ pub static PLAIN_TURN: Scenario = Scenario {
     ],
 };
 
-/// What [`PLAIN_TURN`]'s command is, whose output isn't in its text, so a result that only quotes the command doesn't
-/// pass for what it printed.
+/// Bash and PowerShell both evaluate the arithmetic. Quoting the command can't pass for its output.
 pub const ECHO: &str = "echo hello-from-$((6*7))";
 pub const PRINTED: &str = "hello-from-42";
 
-/// An interrupt while a command runs, then the next prompt, to the same process.
 pub static CANCEL_COMMAND: Scenario = Scenario {
     name: "cancel_command",
     against: BOTH,
-    mode: PermissionMode::FullAccess,
+    plans: false,
     steps: |driver| {
         Box::pin(async move {
             driver.start().await?;
@@ -86,20 +100,18 @@ pub static CANCEL_COMMAND: Scenario = Scenario {
     ],
 };
 
-/// What [`CANCEL_COMMAND`]'s command makes as it starts, so the driver knows it's running.
 pub const STARTED: &str = "started";
-/// A command that runs for longer than the scenario waits. It isn't a plain `sleep`, which a CLI can refuse, as
-/// Claude's does, telling the model to wait with a tool of its own instead.
-pub const SLOW: &str = "touch started && perl -e 'sleep 30'";
+/// On Windows, Git Bash and PowerShell can both redirect a long-running loopback ping to the marker.
+/// On Unix, Claude can refuse a plain `sleep`, telling the model to use its wait tool instead.
+pub const SLOW: &str =
+    if cfg!(windows) { "ping.exe -n 31 127.0.0.1 > started" } else { "touch started && perl -e 'sleep 30'" };
 const CANCELLED: &str = "cancelled";
-/// A prompt the scripted model answers with `ready`, and the real one is asked to.
 pub const READY: &str = "Reply with the single word: ready";
 
-/// A conversation carried from one process to the next.
 pub static RESUME: Scenario = Scenario {
     name: "resume",
     against: BOTH,
-    mode: PermissionMode::FullAccess,
+    plans: false,
     steps: |driver| {
         Box::pin(async move {
             driver.start().await?;
@@ -123,7 +135,7 @@ pub static RESUME: Scenario = Scenario {
             },
         },
         Check {
-            name: "the second remembered what the first was told",
+            name: "the second process remembered what the first was told",
             check: |trial| {
                 let said = trial.results_of_turns().last().copied().flatten().unwrap_or_default();
                 holds(said.to_lowercase().contains(WORD), || format!("it said {said:?}"))
@@ -139,11 +151,10 @@ pub static RESUME: Scenario = Scenario {
 pub const WORD: &str = "pineapple";
 pub const ASKED: &str = "What word did I ask you to remember? Reply with just the word.";
 
-/// What the model thought, recorded with its reply. Only the scripted model can be told to think.
 pub static THINKING: Scenario = Scenario {
     name: "thinking",
     against: SCRIPTED_ONLY,
-    mode: PermissionMode::FullAccess,
+    plans: false,
     steps: |driver| {
         Box::pin(async move {
             driver.start().await?;
@@ -166,11 +177,10 @@ pub static THINKING: Scenario = Scenario {
 
 pub const THOUGHT: &str = "Weighing it up.";
 
-/// A chat in plan mode, whose agent presents a plan, which the driver approves, so the agent leaves plan mode.
 pub static PLAN_APPROVED: Scenario = Scenario {
     name: "plan_approved",
     against: BOTH,
-    mode: PermissionMode::Plan,
+    plans: true,
     steps: |driver| {
         Box::pin(async move {
             driver.start().await?;
@@ -187,73 +197,11 @@ pub static PLAN_APPROVED: Scenario = Scenario {
         Check {
             name: "the agent asked for the plan to be approved",
             check: |trial| {
-                let asked = trial.events().any(|event| match event {
-                    EventBody::ApprovalRequested { request, .. } => matches!(&request.asks,
-                            protocol::capability::approvals::Asks::Plan { plan, .. } if plan.contains(PLAN)),
-                    EventBody::UserPrompt { .. }
-                    | EventBody::PromptTaken { .. }
-                    | EventBody::PromptDropped { .. }
-                    | EventBody::AgentStarted { .. }
-                    | EventBody::AgentInit { .. }
-                    | EventBody::AgentState { .. }
-                    | EventBody::AgentTasks { .. }
-                    | EventBody::OwnTurn(_)
-                    | EventBody::AgentLimits { .. }
-                    | EventBody::SubagentStarted { .. }
-                    | EventBody::SubagentContext { .. }
-                    | EventBody::SubagentEnded { .. }
-                    | EventBody::Assistant { .. }
-                    | EventBody::AgentUser { .. }
-                    | EventBody::ToolCallDropped { .. }
-                    | EventBody::TurnEnded { .. }
-                    | EventBody::RequestFailed { .. }
-                    | EventBody::ApprovalResolved { .. }
-                    | EventBody::AgentExited { .. }
-                    | EventBody::Notice { .. }
-                    | EventBody::AgentMode { .. }
-                    | EventBody::TaskChanged { .. }
-                    | EventBody::AgentOther { .. }
-                    | EventBody::AgentCompacting { .. }
-                    | EventBody::CompactionAsked { .. }
-                    | EventBody::AgentCompacted { .. }
-                    | EventBody::CacheExpired { .. }
-                    | EventBody::Unknown => false,
-                });
+                let expected = PLAN.replace('`', "");
+                let asked = asks_of(trial)
+                    .any(|asks| matches!(asks, Asks::Plan { plan, .. } if plan.replace('`', "").contains(&expected)));
                 holds(asked, || {
-                    let plans: Vec<_> = trial
-                        .events()
-                        .filter_map(|e| match e {
-                            EventBody::ApprovalRequested { request, .. } => Some(format!("{:?}", request.asks)),
-                            EventBody::UserPrompt { .. }
-                            | EventBody::PromptTaken { .. }
-                            | EventBody::PromptDropped { .. }
-                            | EventBody::AgentStarted { .. }
-                            | EventBody::AgentInit { .. }
-                            | EventBody::AgentState { .. }
-                            | EventBody::AgentTasks { .. }
-                            | EventBody::OwnTurn(_)
-                            | EventBody::AgentLimits { .. }
-                            | EventBody::SubagentStarted { .. }
-                            | EventBody::SubagentContext { .. }
-                            | EventBody::SubagentEnded { .. }
-                            | EventBody::Assistant { .. }
-                            | EventBody::AgentUser { .. }
-                            | EventBody::ToolCallDropped { .. }
-                            | EventBody::TurnEnded { .. }
-                            | EventBody::RequestFailed { .. }
-                            | EventBody::ApprovalResolved { .. }
-                            | EventBody::AgentExited { .. }
-                            | EventBody::Notice { .. }
-                            | EventBody::AgentMode { .. }
-                            | EventBody::TaskChanged { .. }
-                            | EventBody::AgentOther { .. }
-                            | EventBody::AgentCompacting { .. }
-                            | EventBody::CompactionAsked { .. }
-                            | EventBody::AgentCompacted { .. }
-                            | EventBody::CacheExpired { .. }
-                            | EventBody::Unknown => None,
-                        })
-                        .collect();
+                    let plans: Vec<_> = asks_of(trial).map(|asks| format!("{asks:?}")).collect();
                     format!("no approval asked of the exact plan; requests: {plans:?}")
                 })
             },
@@ -263,11 +211,9 @@ pub static PLAN_APPROVED: Scenario = Scenario {
             check: |trial| {
                 let modes: Vec<_> = trial
                     .events()
-                    .filter_map(|event| {
-                        if let EventBody::AgentMode { permission_mode } = event { Some(*permission_mode) } else { None }
-                    })
+                    .filter_map(|event| if let EventBody::AgentMode { mode } = event { Some(*mode) } else { None })
                     .collect();
-                holds(modes.last() == Some(&PermissionMode::FullAccess), || format!("its modes were {modes:?}"))
+                holds(modes.last().is_some_and(|mode| !mode.plan), || format!("its modes were {modes:?}"))
             },
         },
         THE_TURN_SUCCEEDED,
@@ -288,8 +234,14 @@ fn holds(condition: bool, otherwise: impl FnOnce() -> String) -> Result<(), Stri
     if condition { Ok(()) } else { Err(otherwise()) }
 }
 
-/// Whether the trial's turns ended with `outcomes`, in order.
 fn turns(trial: &Trial, outcomes: &[TurnOutcome]) -> Result<(), String> {
     let ended = trial.outcomes();
     holds(ended == outcomes, || format!("the turns ended {ended:?}"))
+}
+
+fn asks_of(trial: &Trial) -> impl Iterator<Item = &Asks> {
+    trial.events().filter_map(|event| {
+        let EventBody::ApprovalRequested { request, .. } = event else { return None };
+        Some(&request.asks)
+    })
 }

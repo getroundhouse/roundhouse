@@ -1,17 +1,8 @@
-//! How each row of a file's diff is drawn: a line with its numbers, how it changed, and its code, a fold with the
-//! arrows that open it, and a comment on the band it sits on. Lines added and removed are tinted green and red, as
-//! review tools tint them, and the words that changed within them more strongly.
+//! What the diff draws in its lines' viewer: the rows between lines, its folds, comments and the comment being
+//! written, and the button in a line's gutter that adds a comment to it.
 
-use code::code;
+mod between;
+mod control;
 
-mod code;
-
-mod painting;
-pub(super) use painting::{Drawing, FOLD_HEIGHT, SIGN, row};
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-use painting::BETWEEN_ARROWS;
-pub(super) use painting::gutter;
+pub(super) use between::{between, gutter};
+pub(super) use control::add_button;

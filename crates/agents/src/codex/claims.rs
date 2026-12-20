@@ -1,20 +1,40 @@
-use protocol::capability::{Capabilities, Claimed, approvals, conversation, settings, turns};
+use protocol::capability::{
+    Capabilities, Claimed, approvals, background, context, conversation, settings, setup, turns,
+};
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
+    claims.conversation.handoff = Some(conversation::HistoryFormat::Messages);
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Chosen });
     claims.prompts.images = Some(Claimed {});
     claims.prompts.steer = Some(Claimed {});
+    claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
     claims.output.thinking = Some(protocol::capability::output::Thinking {
         default: protocol::capability::output::ThinkingForm::Summary,
         others: Vec::new(),
     });
     claims.output.stream_thinking = Some(Claimed {});
+    claims.output.retries = Some(Claimed {});
+    claims.output.rerouting = Some(Claimed {});
+    claims.output.todos = Some(Claimed {});
     claims.background.subagents = Some(Claimed {});
+    claims.background.background_commands =
+        Some(background::BackgroundCommands { hears: background::Hears::WhenItLooks });
     claims.context.usage = Some(Claimed {});
+    claims.context.auto_compaction = Some(Claimed {});
+    // `thread/compact/start` takes nothing to keep.
+    claims.context.compaction = Some(context::Compaction { keeping: context::Keeping::Ignored });
     claims.account.limits = Some(Claimed {});
+    claims.setup.tool_servers = Some(Claimed {});
+    // Not `tool_server_reload`, since its reload leaves a connected server as it is.
+    claims.setup.tool_server_reconnect = Some(Claimed {});
+    // Taking them kills the thread's background commands.
+    claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::WhenIdle });
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
+    claims.turns.goals = Some(Claimed {});
+    claims.turns.own_turns = Some(Claimed {});
+    claims.turns.tokens = Some(Claimed {});
     claims.approvals.modes = Some(approvals::Modes { default: full_access(), others: vec![plan()] });
     claims.approvals.requests = Some(approvals::Requests {
         parts: vec![approvals::DecisionPart::Stop, approvals::DecisionPart::ForConversation],
@@ -23,7 +43,7 @@ pub(super) fn claims() -> Capabilities {
     claims.asking.plan_approval = Some(Claimed {});
     claims.asking.questions = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
-    claims.settings.models = Some(settings::Models::Discoverable);
+    claims.settings.models = Some(Claimed {});
     claims.settings.live_changes = Some(settings::LiveChanges {
         model: Some(settings::Takes::NextTurn),
         mode: Some(settings::Takes::NextTurn),

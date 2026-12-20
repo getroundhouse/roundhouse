@@ -1,37 +1,46 @@
-use gpui_kit::{Bounds, Pixels, Point, TextLayout, point, px};
 use std::ops::Range;
 use std::rc::Rc;
 
-/// A plain text's pieces, each with the byte of the text it starts at. Cheap to clone.
+use gpui_kit::{Bounds, Pixels, Point, TextLayout, point, px};
+
+/// Each with the byte of the text it starts at. Cheap to clone.
 #[derive(Clone)]
 pub(crate) struct Pieces(pub(super) Rc<[Piece]>);
 
-/// One of a text's pieces: where in the text it starts, and how it's laid out.
 pub(super) struct Piece {
     pub(super) start: usize,
     pub(super) layout: TextLayout,
 }
 
 impl Piece {
-    /// Where in the text it ends, before the line break after it.
+    /// Where the piece ends, before the line break after it.
     pub(super) fn end(&self) -> usize {
         self.start + self.layout.len()
     }
 
-    /// Whether it shows in `bounds`.
     pub(super) fn shows(&self, bounds: Bounds<Pixels>) -> bool {
         self.layout.bounds().intersects(&bounds)
     }
 }
 
 impl Pieces {
-    /// A text laid out whole, in `layout`.
+    /// The byte lengths are known before the layouts have been measured.
+    pub(crate) fn stacked(lines: Vec<(usize, TextLayout)>) -> Self {
+        let mut start = 0;
+        let pieces = lines.into_iter().map(|(len, layout)| {
+            let piece = Piece { start, layout };
+            start += len + 1;
+            piece
+        });
+        Self(pieces.collect())
+    }
+
     pub(crate) fn whole(layout: TextLayout) -> Self {
         Self(Rc::from([Piece { start: 0, layout }]))
     }
 
-    /// A text laid out a piece at a time: each of `texts`, in order, a line break apart, laid out by `lay_out`, which
-    /// is given where the piece is in the whole text, and the piece's text.
+    /// Each of `texts`, in order, a line break apart. `lay_out` is given where the piece is in the whole text, and its
+    /// text.
     pub(crate) fn lines<'a>(
         texts: impl IntoIterator<Item = &'a str>,
         mut lay_out: impl FnMut(Range<usize>, &'a str) -> TextLayout,
@@ -45,8 +54,7 @@ impl Pieces {
         Self(pieces.collect())
     }
 
-    /// Whether they lay out `said`, each piece what it says from where it starts, with a line break between one and
-    /// the next, so a place in it is where it's painted.
+    /// A line break apart, so a place in it is where it's painted.
     pub(crate) fn lay_out(&self, said: &str) -> bool {
         let mut next = 0;
         let each = self.0.iter().all(|piece| {
@@ -59,34 +67,44 @@ impl Pieces {
         each && next == said.len() + 1
     }
 
-    /// Where they are in the window, all together.
     pub(in super::super) fn bounds(&self) -> Bounds<Pixels> {
         let each = self.0.iter().map(|piece| piece.layout.bounds());
         each.reduce(|all, piece| all.union(&piece)).unwrap_or_default()
     }
 
-    /// How long the text they say is, in bytes.
     pub(in super::super) fn len(&self) -> usize {
         self.0.last().map_or(0, Piece::end)
     }
 
-    /// Whether any piece shows in `bounds`, rather than only the space between two.
     pub(in super::super) fn shows(&self, bounds: Bounds<Pixels>) -> bool {
         self.0.iter().any(|piece| piece.shows(bounds))
     }
 
-    /// The place in the text nearest `at`, in a piece that shows in `shows`: on the row across from it, or the nearest
-    /// row. A point between two pieces is across from the first row of the one below it, if that shows, and otherwise
-    /// is on the last row of the one above, so where an area cuts the text short in the space between two pieces, no
-    /// point finds a place in the one it's moved out of sight. With none showing, it's the text's start.
+    /// The caret's place at `byte`, and its row's height. It's at the end of the last piece for a byte past its end.
+    pub(in crate::selection) fn caret(&self, byte: usize) -> (Point<Pixels>, Pixels) {
+        let piece = self.0.iter().find(|piece| byte <= piece.end()).or(self.0.last());
+        piece.map_or((Point::default(), Pixels::ZERO), |piece| {
+            let (bounds, row) = (piece.layout.bounds(), piece.layout.line_height());
+            let within = byte.saturating_sub(piece.start).min(piece.layout.len());
+            (piece.layout.position_for_index(within).unwrap_or(bounds.origin), row)
+        })
+    }
+
+    pub(in crate::selection) fn blocks(&self) -> Vec<Bounds<Pixels>> {
+        self.0.iter().map(|piece| piece.layout.bounds()).collect()
+    }
+
+    /// A point between two pieces is across from the first row of the one below, if that shows, and otherwise on the
+    /// last row of the one above, so no point finds a place in a piece an area has moved out of sight. With none
+    /// showing, it's the text's start.
     pub(in super::super) fn index_for_position(&self, at: Point<Pixels>, shows: Bounds<Pixels>) -> usize {
         let showing: Vec<&Piece> = self.0.iter().filter(|piece| piece.shows(shows)).collect();
         let piece = showing.iter().find(|piece| at.y < piece.layout.bounds().bottom()).or(showing.last());
         piece.map_or(0, |piece| piece.start + nearest(&piece.layout, at))
     }
 
-    /// Where `range` of what they say, `said`, is painted. A selection that starts where a line wraps is painted from
-    /// the start of the row it wraps onto, since GPUI puts that place at the end of the row before.
+    /// A selection that starts where a line wraps is painted from the start of the row it wraps onto, since GPUI puts
+    /// that place at the end of the row before.
     pub(crate) fn selected_boxes(&self, range: Range<usize>, said: &str) -> Vec<Bounds<Pixels>> {
         let spans: Vec<Span> = (self.0.iter())
             .filter(|piece| range.start <= piece.end() && piece.start <= range.end)
@@ -99,11 +117,10 @@ impl Pieces {
     }
 }
 
-/// The place in `layout` nearest `at`, as the kit finds it in a leaf of Markdown, with its private `whole_index_at`,
-/// which this follows, so a kit upgrade that changes one should change both. A character's halves go to its nearer
-/// side, but for a line's last character, which a press anywhere on goes past, as GPUI's `closest_index_for_x` has it.
-/// GPUI's own `TextLayout::index_for_position` gives the start of the character under a point, so a press on a
-/// character's right half would select from before it in plain text and after it in Markdown.
+/// The place nearest `at` in `layout`, as the kit finds it in a leaf of Markdown, with its private `whole_index_at`,
+/// which this follows, so a kit upgrade that changes one should change both. GPUI's own
+/// `TextLayout::index_for_position` gives the start of the character under a point, so a press on a character's right
+/// half would select differently in plain text and Markdown.
 fn nearest(layout: &TextLayout, at: Point<Pixels>) -> usize {
     let (bounds, row) = (layout.bounds(), layout.line_height());
     let lines = layout.line_layouts();
@@ -112,8 +129,10 @@ fn nearest(layout: &TextLayout, at: Point<Pixels>) -> usize {
         // A line can wrap onto several rows.
         let height = line.size(row).height.max(row);
         if at.y < top + height || ix + 1 == lines.len() {
-            let within =
-                point((at.x - bounds.left()).max(px(0.)), (at.y - top).clamp(px(0.), (height - px(1.)).max(px(0.))));
+            let within = point(
+                (at.x - bounds.left()).max(px(0.0)),
+                (at.y - top).clamp(px(0.0), (height - px(1.0)).max(px(0.0))),
+            );
             let (Ok(index) | Err(index)) = line.closest_index_for_position(within, row);
             return (start + index).min(layout.len());
         }
@@ -124,7 +143,6 @@ fn nearest(layout: &TextLayout, at: Point<Pixels>) -> usize {
     0
 }
 
-/// What's selected of a piece laid out in `layout`, which says `text`: `range` of it.
 fn span(layout: &TextLayout, text: &str, range: Range<usize>) -> Span {
     let (bounds, row) = (layout.bounds(), layout.line_height());
     // GPUI has a place for every index from a text's start to its end, which `range` is within.
@@ -139,8 +157,7 @@ fn span(layout: &TextLayout, text: &str, range: Range<usize>) -> Span {
     Span { start, end: place(range.end), bounds, row }
 }
 
-/// What's selected of one piece, as it's painted: from `start` to `end`, the tops of the places at either end, in a
-/// piece at `bounds`, whose rows are `row` tall.
+/// `start` and `end` are the tops of the places at either end, and `row` how tall its rows are.
 pub(super) struct Span {
     pub(super) start: Point<Pixels>,
     pub(super) end: Point<Pixels>,
@@ -148,8 +165,7 @@ pub(super) struct Span {
     pub(super) row: Pixels,
 }
 
-/// The boxes that paint `spans`, what's selected of each piece from one end of a selection to the other, in order. One
-/// that goes on into the next reaches the right edge of its last row, and the space down to the next is filled.
+/// One that goes on into the next reaches the right edge of its last row, and the space down to the next is filled.
 pub(super) fn boxes(spans: &[Span]) -> Vec<Bounds<Pixels>> {
     let mut boxes = Vec::new();
     for (ix, span) in spans.iter().enumerate() {
@@ -164,7 +180,6 @@ pub(super) fn boxes(spans: &[Span]) -> Vec<Bounds<Pixels>> {
     boxes
 }
 
-/// Where the selection from `start` to `end` in a piece at `bounds` lies: across its rows, to its edges between them.
 pub(super) fn highlight(
     start: Point<Pixels>,
     end: Point<Pixels>,

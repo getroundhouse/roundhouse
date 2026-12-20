@@ -1,7 +1,6 @@
-//! Codex's looks at an image and the images it makes, which it names only by their files, as its adapter records them.
-
-use protocol::attachment::{MediaType, NewAttachment};
+use protocol::attachment::{AttachmentBytes, MediaType, NewAttachment};
 use protocol::capability::calls::call::{GenerateImage, ViewImage};
+use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, EventBody};
 use serde_json::{Value, json};
@@ -11,7 +10,6 @@ use crate::AgentOutput;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
-/// Codex's items, `started` then `completed`, in a turn of their own, played to the adapter.
 async fn played(started: Value, completed: Value) -> Vec<AgentOutput> {
     let actions = vec![
         turn("thread", "root-turn", "inProgress"),
@@ -22,7 +20,6 @@ async fn played(started: Value, completed: Value) -> Vec<AgentOutput> {
     play(actions).await
 }
 
-/// What came back from a call, whether it failed, and the images the event that says it names for the hub to keep.
 #[derive(Debug)]
 struct Settled<'a> {
     output: &'a CallOutput,
@@ -30,7 +27,6 @@ struct Settled<'a> {
     kept: &'a [NewAttachment],
 }
 
-/// Each call the adapter recorded, and what came back from each.
 fn calls(output: &[AgentOutput]) -> (Vec<&Call>, Vec<Settled<'_>>) {
     let (mut calls, mut results) = (Vec::new(), Vec::new());
     for out in output {
@@ -51,7 +47,6 @@ fn calls(output: &[AgentOutput]) -> (Vec<&Call>, Vec<Settled<'_>>) {
     (calls, results)
 }
 
-/// The image a result is, and that it's the one its event has the hub keep, with the bytes the file held.
 fn image_of<'a>(settled: &Settled<'a>) -> Option<&'a str> {
     let CallOutput::Image { image, prompt } = settled.output else { panic!("not an image: {settled:?}") };
     let [kept] = settled.kept else { panic!("{} images kept", settled.kept.len()) };
@@ -61,8 +56,6 @@ fn image_of<'a>(settled: &Settled<'a>) -> Option<&'a str> {
     prompt.as_deref()
 }
 
-/// A look at an image is a typed look at its file, and what came back is the image, which the hub keeps, so the chat
-/// can draw it after the file is gone.
 #[tokio::test]
 async fn a_look_at_an_image_keeps_the_image() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,8 +73,6 @@ async fn a_look_at_an_image_keeps_the_image() {
     assert_eq!(image.name, "shot.png", "named for its file");
 }
 
-/// An image Codex made starts with nothing said of what it was asked for, and comes back as the image, which the hub
-/// keeps, with the prompt it was made from.
 #[tokio::test]
 async fn an_image_codex_made_is_kept_with_what_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -100,8 +91,6 @@ async fn an_image_codex_made_is_kept_with_what_it_was_asked_for() {
     assert_eq!(image_of(made), Some("A railway signal at caution"));
 }
 
-/// An image that can't be kept says why, and keeps nothing, and one Codex couldn't make fails, saying why when Codex
-/// says it to more than the model.
 #[tokio::test]
 async fn an_image_not_kept_or_not_made_says_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -144,10 +133,53 @@ async fn an_image_not_kept_or_not_made_says_why() {
         })
         .collect();
     let [not_image, gone, relative, too_big, limited, failed] = said[..] else { panic!("{said:?}") };
-    assert_eq!(not_image, (format!("The image wasn't kept: {text} isn't an image the chat draws").as_str(), false));
+    assert_eq!(not_image, (format!("The image wasn't kept: {text} isn't an image the model can see").as_str(), false));
     assert!(gone.0.starts_with(&format!("The image wasn't kept: couldn't read {missing}: ")), "{gone:?}");
     assert_eq!(relative, ("The image wasn't kept: shot.png isn't a full path", false));
     assert_eq!(too_big, (format!("The image wasn't kept: {big} is bigger than 32 MB").as_str(), false));
     assert_eq!(limited, ("Codex's limit on making images was reached", true));
     assert_eq!(failed, ("", true), "Codex tells only the model why");
+}
+
+/// Codex gives an MCP tool's image as MCP does, in base64 in the completed item's result, which is kept as an
+/// attachment the result names in its place, and the line without its bytes. A block that isn't an image, whatever it
+/// says it is, stays in the line. The browser's first text is its summary.
+#[tokio::test]
+async fn an_mcp_tools_image_is_kept_in_its_place_and_the_line_keeps_none_of_its_bytes() {
+    let base64 = AttachmentBytes::new(PNG.to_vec()).to_base64();
+    let not_an_image = AttachmentBytes::new(b"plain text".to_vec()).to_base64();
+    let call = |status: &str, result: Value| {
+        json!({"type":"mcpToolCall","id":"mcp-1","server":"browser","tool":"take_screenshot","arguments":{},
+            "status":status,"result":result,"error":null})
+    };
+    let result = json!({"content":[
+        {"type":"text","text":"Took a screenshot of example.com"},
+        {"type":"text","text":"The chat's tab as it shows now."},
+        {"type":"image","data":base64,"mimeType":"image/png"},
+        {"type":"image","data":not_an_image,"mimeType":"image/png"}
+    ],"structuredContent":null});
+
+    let output = played(call("inProgress", Value::Null), call("completed", result)).await;
+
+    let (_, results) = calls(&output);
+    let [shot] = &results[..] else { panic!("{results:?}") };
+    let CallOutput::Mcp { content, summary, .. } = shot.output else { panic!("{shot:?}") };
+    let [kept] = shot.kept else { panic!("{} images kept", shot.kept.len()) };
+    assert_eq!((kept.data.as_slice(), kept.attachment.media_type), (PNG, MediaType::Png));
+    assert_eq!(summary.as_deref(), Some("Took a screenshot of example.com"));
+    assert_eq!(
+        content,
+        &[
+            McpContent::Text { text: "The chat's tab as it shows now.".into() },
+            McpContent::Image { image: kept.attachment.clone() },
+            McpContent::Unknown,
+        ]
+    );
+    let raw = output.iter().find_map(|out| {
+        if let AgentOutput::Event { body: EventBody::AgentUser { .. }, raw, .. } = out { raw.clone() } else { None }
+    });
+    let raw = raw.expect("the completed line is kept");
+    assert!(!raw.contains(&base64), "the line keeps none of the image's bytes");
+    assert!(raw.contains(&crate::sent_images::marker(&kept.attachment.id)), "{raw}");
+    assert!(raw.contains(&not_an_image), "what isn't an image stays");
 }

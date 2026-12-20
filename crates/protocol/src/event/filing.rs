@@ -1,5 +1,3 @@
-//! How an event is filed: the kind the hub stores it under, and the subagent it's from.
-
 use super::EventBody;
 use crate::model::SubagentId;
 
@@ -29,25 +27,32 @@ impl EventBody {
             EventBody::ApprovalResolved { .. } => "approval_resolved",
             EventBody::AgentExited { .. } => "agent_exited",
             EventBody::Notice { .. } => "notice",
+            EventBody::AgentChanged { .. } => "agent_changed",
             EventBody::AgentMode { .. } => "agent_mode",
             EventBody::AgentOther { .. } => "agent_other",
             EventBody::CompactionAsked { .. } => "compaction_asked",
             EventBody::AgentCompacting { .. } => "agent_compacting",
             EventBody::AgentCompacted { .. } => "agent_compacted",
+            EventBody::QuestionAsked { .. } => "question_asked",
+            EventBody::QuestionWithdrawn { .. } => "question_withdrawn",
+            EventBody::GoalBlocked { .. } => "goal_blocked",
+            EventBody::GoalResolved { .. } => "goal_resolved",
+            EventBody::GoalMet(_) => "goal_met",
+            EventBody::ModelRerouted(_) => "model_rerouted",
             EventBody::CacheExpired { .. } => "cache_expired",
+            EventBody::ConversationStarted { .. } => "conversation_started",
             EventBody::Unknown => "unknown",
         }
     }
 
-    /// The subagent it says started, if it says one did, by the ID its agent gives it, or by its call in one recorded
-    /// before subagents had IDs of their own.
+    /// The subagent this event starts, by the ID its agent gives it, or by its call in one recorded before subagents
+    /// had their own IDs.
     pub fn subagent_started(&self) -> Option<SubagentId> {
         let EventBody::SubagentStarted { call, subagent, .. } = self else { return None };
         Some(subagent.clone().unwrap_or_else(|| SubagentId::of_call(call)))
     }
 
-    /// The subagent it's from, or `None` for the agent's own. Only what the agent and its CLI send can come from a
-    /// subagent, and only these say which.
+    /// `None` for the agent's events. Only what the agent and its CLI send can come from a subagent.
     pub fn subagent(&self) -> Option<&SubagentId> {
         match self {
             EventBody::Assistant { subagent, .. }
@@ -77,7 +82,15 @@ impl EventBody {
             | EventBody::AgentMode { .. }
             | EventBody::AgentCompacting { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
+            | EventBody::GoalBlocked { .. }
+            | EventBody::GoalResolved { .. }
+            | EventBody::GoalMet(_)
+            | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
+            | EventBody::AgentChanged { .. }
+            | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => None,
         }
     }

@@ -1,7 +1,4 @@
-//! What a tool result says, as text. Its content is a string, or a list of blocks: text, images, documents such as a
-//! PDF the agent read, references to the tools a tool search loaded, and any kind a newer CLI sends. A block of a kind
-//! this build doesn't know is shown as its JSON, so none is left out only for being new. An image's bytes become an
-//! attachment, which `images` takes, and a document's bytes can't be read as text.
+//! A block of a kind this build doesn't know is shown as its JSON, so none is left out only for being new.
 
 use std::fmt::Write as _;
 
@@ -10,11 +7,9 @@ use serde_json::Value;
 
 use super::{each_string, str_of, string_of};
 
-/// The most of any one string shown in a block's JSON. Enough for any name, path or paragraph in one, while bytes a
-/// block carries as base64 don't put megabytes into the event and every view of it.
+/// Enough for any name, path or paragraph, while bytes a block carries as base64 don't put megabytes into the event.
 const LONGEST_STRING_CHARS: usize = 2_000;
 
-/// What `content` says, each block that says anything a line apart, in order.
 pub(super) fn read(content: Option<&Value>) -> String {
     match content {
         Some(Value::String(text)) => text.clone(),
@@ -25,34 +20,28 @@ pub(super) fn read(content: Option<&Value>) -> String {
     }
 }
 
-/// What one block says, if anything. A block of a known kind without the field that kind says it in is shown as its
-/// JSON, as a kind this build doesn't know is.
 fn said(block: &Value) -> Option<String> {
     let known = match str_of(block, "type") {
         Some("image") => return None,
         // A PDF the agent read comes after a text block naming the file.
         Some("document") if is_bytes(block) => return string_of(block, "title"),
         Some("text") => string_of(block, "text"),
-        // A tool that a tool search loaded.
         Some("tool_reference") => string_of(block, "tool_name"),
         _ => None,
     };
     Some(known.unwrap_or_else(|| as_json(block)))
 }
 
-/// Whether `block` holds bytes as base64, as an image or a PDF does, rather than words.
 fn is_bytes(block: &Value) -> bool {
     block.pointer("/source/type").and_then(Value::as_str) == Some("base64")
 }
 
-/// `block` as its JSON, with each long string cut short.
 fn as_json(block: &Value) -> String {
     let mut block = block.clone();
     each_string(&mut block, &mut cut);
     block.to_string()
 }
 
-/// `text` cut to [`LONGEST_STRING_CHARS`], saying how much was left out.
 fn cut(text: &mut String) {
     let (start, cut) = start_of(text, LONGEST_STRING_CHARS);
     if !cut {

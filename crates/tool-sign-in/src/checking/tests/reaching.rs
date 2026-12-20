@@ -1,0 +1,180 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use fetching::serving::NOWHERE;
+use http::header::LOCATION;
+use http_body_util::{Either, Full};
+use protocol::client::tool_server_checks::{NoToolList, ToolServerUnreached};
+use rustls::ServerConfig;
+use rustls::pki_types::PrivatePkcs8KeyDer;
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+use tokio::time::{Instant, timeout};
+use tokio_rustls::TlsAcceptor;
+use tool_server_http::Names;
+
+use super::stand_in::{list_tools, url};
+use super::{Heard, KEY, Reply, StandIn, as_json, held_after, listed, status, with_key};
+use crate::ToolSignIn;
+use crate::checking::{CHECK_WITHIN, LONGEST_ANSWER};
+
+fn unreached(why: ToolServerUnreached) -> Result<u32, NoToolList> {
+    Err(NoToolList::Unreached { why: Some(why) })
+}
+
+fn moved(code: u16, to: &str) -> Reply {
+    let mut reply = status(code);
+    reply.headers_mut().insert(LOCATION, to.parse().unwrap());
+    reply
+}
+
+/// A server that answers at `/moved`, and anywhere else says it's at `to`.
+async fn moving(code: u16, to: impl Fn(u16) -> String + Send + Sync + 'static) -> StandIn {
+    StandIn::answering(move |heard: &Heard| {
+        if heard.path == "/moved" {
+            return as_json(&listed());
+        }
+        let here = heard.header("host").unwrap().rsplit(':').next().unwrap();
+        moved(code, &to(here.parse().unwrap()))
+    })
+    .await
+}
+
+/// Which redirects are followed is tested by `tool_server_http`'s `a_redirect_is_followed_only_within_its_origin`.
+#[tokio::test]
+async fn a_redirect_is_followed_only_within_its_origin() {
+    let within = moving(307, |_| "/moved".into()).await;
+    let named = moving(307, |here| format!("http://localhost:{here}/moved")).await;
+
+    assert_eq!(with_key(&within).await, Ok(2));
+    assert_eq!(with_key(&named).await, Err(NoToolList::Redirected));
+
+    assert!(within.heard().iter().all(|heard| heard.header("authorization") == Some(KEY)));
+}
+
+#[tokio::test]
+async fn a_server_there_is_no_connecting_to_says_why() {
+    let nowhere = NOWHERE.replace("https://", "http://");
+    assert_eq!(list_tools(&url(&nowhere), true).await, unreached(ToolServerUnreached::ConnectionRefused));
+    let nameless = ToolSignIn { names: Names::Fixed(HashMap::new()), ..ToolSignIn::new("https://client.example") };
+    let nameless = nameless.list_tools(&url("http://mcp.example.com/mcp"), None).await;
+    assert_eq!(nameless, unreached(ToolServerUnreached::NoSuchName));
+
+    let untrusted = self_signed().await;
+    assert_eq!(list_tools(&url(&untrusted), true).await, unreached(ToolServerUnreached::NotTrusted));
+    let plain = StandIn::answering(|_| as_json(&listed())).await;
+    let over_tls = list_tools(&url(&format!("https://127.0.0.1:{}/mcp", plain.port)), true).await;
+    assert_eq!(over_tls, unreached(ToolServerUnreached::NotHttps));
+    assert!(plain.heard().is_empty(), "and it's sent no key");
+}
+
+async fn self_signed() -> String {
+    let key = rcgen::KeyPair::generate().unwrap();
+    let certificate = rcgen::CertificateParams::new(vec!["127.0.0.1".into()]).unwrap().self_signed(&key).unwrap();
+    let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.der().clone()], PrivatePkcs8KeyDer::from(key.serialize_der()).into())
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("https://{}/mcp", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            // Which the client breaks off.
+            let _broken_off = TlsAcceptor::from(Arc::new(config.clone())).accept(stream).await;
+        }
+    });
+    at
+}
+
+#[tokio::test]
+async fn a_server_that_goes_before_it_answers_is_lost() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = url(&format!("http://{}/mcp", listener.local_addr().unwrap()));
+    tokio::spawn(async move {
+        loop {
+            drop(listener.accept().await.unwrap());
+        }
+    });
+    let ends = StandIn::answering(|_| {
+        let mut reply = status(200);
+        reply.headers_mut().insert("content-type", "text/event-stream".parse().unwrap());
+        *reply.body_mut() = Either::Left(Full::from(": nothing\n\n"));
+        reply
+    })
+    .await;
+
+    assert_eq!(list_tools(&at, true).await, Err(NoToolList::Lost));
+    assert_eq!(with_key(&ends).await, Err(NoToolList::Lost), "a stream that ends with no answer");
+}
+
+#[tokio::test]
+async fn no_more_of_an_answer_is_read_than_a_limit() {
+    let long = || vec![b' '; LONGEST_ANSWER + 1];
+
+    for content_type in ["application/json", "text/event-stream"] {
+        let server = StandIn::answering(move |_| held_after(content_type, long())).await;
+        assert_eq!(with_key(&server).await, Err(NoToolList::TooLong), "{content_type}");
+    }
+    let mut fits = listed().to_string().into_bytes();
+    fits.resize(LONGEST_ANSWER, b' ');
+    let fits = StandIn::answering(move |_| {
+        let mut reply = as_json(&listed());
+        *reply.body_mut() = Either::Left(Full::from(fits.clone()));
+        reply
+    })
+    .await;
+    assert_eq!(with_key(&fits).await, Ok(2));
+}
+
+/// A server that gives a session and hangs at `hangs` after sending its headers, and the call asking it for its tools.
+async fn hanging(hangs: &'static str) -> (StandIn, JoinHandle<Result<u32, NoToolList>>) {
+    let server = StandIn::answering(move |heard: &Heard| match heard.asks() {
+        asks if asks == hangs => held_after("application/json", "{"),
+        "initialize" => {
+            let mut reply = as_json(&listed());
+            reply.headers_mut().insert("mcp-session-id", "made-up-session".parse().unwrap());
+            reply
+        }
+        _ => status(400),
+    })
+    .await;
+    let at = server.url();
+    let asking = tokio::spawn(async move { list_tools(&at, true).await });
+    let asked = || server.asked().last().is_some_and(|asked| asked == hangs);
+    waiting::task::until(Duration::from_secs(10), "it wasn't asked", asked).await;
+    (server, asking)
+}
+
+#[tokio::test]
+async fn a_server_that_doesnt_answer_in_time_is_given_up_on_within_the_limit() {
+    for hangs in ["server/discover", "tools/list"] {
+        let (_server, asking) = hanging(hangs).await;
+
+        tokio::time::pause();
+        let from = Instant::now();
+        let gave_up = asking.await.unwrap();
+
+        assert_eq!(gave_up, Err(NoToolList::TimedOut), "{hangs}");
+        assert!(from.elapsed() <= CHECK_WITHIN, "{hangs}: {:?}", from.elapsed());
+        tokio::time::resume();
+    }
+}
+
+/// The clock is moved once, to when it's given up on, since the request that ends the session races one that stands
+/// still.
+#[tokio::test]
+async fn a_session_is_ended_once_its_server_is_given_up_on() {
+    let (server, asking) = hanging("tools/list").await;
+
+    tokio::time::pause();
+    tokio::time::advance(CHECK_WITHIN).await;
+    tokio::time::resume();
+
+    let gave_up = timeout(Duration::from_secs(10), asking).await.expect("it wasn't given up on").unwrap();
+    assert_eq!(gave_up, Err(NoToolList::TimedOut));
+    assert_eq!(server.asked().last().unwrap(), "DELETE");
+}

@@ -1,9 +1,10 @@
 //! How far each session has been read, which says whether its newest reply is unread.
 
 #[cfg(test)]
-use super::{Store, StoreError};
-#[cfg(test)]
 use protocol::model::Seq;
+
+#[cfg(test)]
+use super::{Store, StoreError};
 
 #[cfg(test)]
 mod tests;

@@ -1,27 +1,24 @@
 //! Run initialization is durable, and a replaced run cannot choose the conversation the next launch resumes.
-use super::super::decisions::refusal;
-use super::super::{CarriedOver, Item, LiveSession, Starting};
-use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, taking_worker};
+use std::sync::Arc;
+
 use protocol::capability::approvals::{AfterDenial, Covers, Decision, Kept, Request, Requests, Rule, RuleEffect};
 use protocol::capability::asking::{Question, QuestionAnswer, TypedAnswer};
 use protocol::capability::calls::CallKind;
 use protocol::capability::{Capabilities, Claimed};
 use protocol::client::ErrorCode;
 use protocol::event::EventBody;
-use protocol::fixtures::{approval_request, asking, deny, question, to_run};
-use protocol::model::{AgentKind, RunCapabilities, RunId};
-use std::sync::Arc;
+use protocol::fixtures::{approval_request, asking, deny, question, started_claiming, to_run};
+use protocol::model::{RunCapabilities, RunId};
+
+use super::super::decisions::refusal;
+use super::super::{CarriedOver, Item, LiveSession, Starting};
+use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, taking_worker};
 
 async fn initialized(live: &Arc<LiveSession>, run: RunId, conversation: &str, claims: Capabilities) {
-    let body = EventBody::AgentInit {
-        capabilities: Some(Box::new(claims)),
-        agent_session_id: Some(conversation.into()),
-        model: None,
-        cwd: None,
-        permission_mode: None,
-        agent_version: None,
-    };
-    live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+    let init = protocol::fixtures::conversation_opened(conversation.into());
+    for body in [started_claiming(claims), init] {
+        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+    }
     flushed(live).await;
 }
 
@@ -71,8 +68,8 @@ async fn only_the_current_run_can_choose_the_resume_id_and_its_claims_survive_re
             .await
             .unwrap()
             .len(),
-        2,
-        "stale output remains in history"
+        4,
+        "stale output remains in history, each run's start and initialization"
     );
 }
 
@@ -104,8 +101,6 @@ async fn a_secret_answer_goes_to_the_agent_and_not_the_log() {
     assert!(sent.contains("synthetic-secret"), "the agent gets it");
 }
 
-/// A run that says what it claims takes what they allow. One that says nothing is a Claude run of protocol 3 from a
-/// build before claims, which takes a decision in that protocol's form, and nothing else.
 #[test]
 fn a_decision_goes_only_to_a_run_that_takes_it() {
     let rule = Rule {
@@ -117,23 +112,21 @@ fn a_decision_goes_only_to_a_run_that_takes_it() {
     };
     let request = Request { suggested: vec![rule.clone()], ..approval_request("c", to_run("ls")).request };
     let denied = deny(None);
-    let refused = |decision: &Decision, claims: Option<&Capabilities>, agent| {
-        refusal(&request, decision, claims, agent).map(|e| e.code)
-    };
+    let refused =
+        |decision: &Decision, claims: Option<&Capabilities>| refusal(&request, decision, claims).map(|e| e.code);
     let mut claims = Capabilities::default();
 
-    assert_eq!(refused(&denied, Some(&claims), AgentKind::Claude), Some(ErrorCode::Unsupported), "none claimed");
+    assert_eq!(refused(&denied, Some(&claims)), Some(ErrorCode::Unsupported), "none claimed");
     claims.approvals.requests = Some(Requests { parts: Vec::new(), kept: Vec::new() });
-    assert_eq!(refused(&denied, Some(&claims), AgentKind::Claude), None);
-    assert_eq!(refused(&denied, None, AgentKind::Claude), None, "protocol 3 has a form for it");
-    assert_eq!(refused(&denied, None, AgentKind::Codex), Some(ErrorCode::Unsupported), "only Claude's said none");
+    assert_eq!(refused(&denied, Some(&claims)), None);
+    assert_eq!(refused(&denied, None), Some(ErrorCode::Unsupported), "none said");
     let newer = Decision::Unknown;
-    assert_eq!(refused(&newer, Some(&claims), AgentKind::Claude), Some(ErrorCode::Unsupported), "from a newer client");
+    assert_eq!(refused(&newer, Some(&claims)), Some(ErrorCode::Unsupported), "from a newer client");
     let stopping = Decision::Deny { words: None, then: AfterDenial::Stop, keep: None };
-    assert_eq!(refused(&stopping, Some(&claims), AgentKind::Claude), Some(ErrorCode::Unsupported), "a part unclaimed");
+    assert_eq!(refused(&stopping, Some(&claims)), Some(ErrorCode::Unsupported), "a part unclaimed");
     let keeping = Decision::Deny { words: None, then: AfterDenial::Continue, keep: Some(rule) };
     assert!(keeping.answers(&request));
-    assert_eq!(refused(&keeping, None, AgentKind::Claude), Some(ErrorCode::Unsupported));
+    assert_eq!(refused(&keeping, Some(&claims)), Some(ErrorCode::Unsupported), "a rule to keep, unclaimed");
 }
 
 #[test]
@@ -142,7 +135,7 @@ fn a_decision_that_doesnt_answer_what_was_asked_is_refused() {
     let request = approval_request("q", asking(vec![only_an_option])).request;
     let mut claims = Capabilities::default();
     claims.asking.questions = Some(Claimed {});
-    let decide = |answers| refusal(&request, &Decision::Answer { answers }, Some(&claims), AgentKind::Claude);
+    let decide = |answers| refusal(&request, &Decision::Answer { answers }, Some(&claims));
     let answering = |picked, typed: Option<&str>| vec![QuestionAnswer { picked, typed: typed.map(str::to_string) }];
 
     assert!(decide(answering(vec![0], None)).is_none());
@@ -155,8 +148,7 @@ fn a_decision_that_doesnt_answer_what_was_asked_is_refused() {
     }
 }
 
-/// Once the agent that asked has exited, an answer to what it asked is refused as too late, even to a request that
-/// only the claims of a run that's running could say how to answer.
+/// It's refused as too late even for a request that only the claims of a run that's running could say how to answer.
 #[tokio::test]
 async fn an_answer_once_the_agent_that_asked_has_exited_is_refused_as_too_late() {
     let dir = tempfile::tempdir().unwrap();

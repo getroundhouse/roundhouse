@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! The application's layout direction.
 //!
 //! Right-to-left support is one global setting, not a switch on each

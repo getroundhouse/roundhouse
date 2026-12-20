@@ -1,54 +1,74 @@
-//! Builds native Rust stand-ins for adapter tests on every supported platform.
-#![expect(clippy::unwrap_used, reason = "test support whose failure must fail the calling test")]
-use std::path::PathBuf;
-use std::sync::OnceLock;
+use protocol::attachment::AttachmentFile;
+use protocol::capability::Control;
+use protocol::capability::prompts::Extras;
+use protocol::model::Seq;
+use protocol::prompt::Prompt;
 
-/// One example binary, initialized once per test process, with a cross-process nextest stamp.
-pub struct Example {
-    name: &'static str,
-    program: OnceLock<PathBuf>,
+use crate::{AgentError, AgentProcess};
+
+/// An agent whose process can exit while the worker still holds its handle and has yet to forward the exit.
+#[derive(Default)]
+pub struct Process(std::sync::atomic::AtomicBool);
+
+#[async_trait::async_trait]
+impl AgentProcess for Process {
+    fn capabilities(&self) -> protocol::capability::Capabilities {
+        crate::claude::description().capabilities
+    }
+
+    async fn control(&self, _: &Control) -> Result<(), AgentError> {
+        Err(AgentError::UnknownRequest("the stand-in takes no controls".into()))
+    }
+
+    fn pid(&self) -> u32 {
+        0
+    }
+
+    fn is_gone(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    async fn stop(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
-impl Example {
-    pub const fn new(name: &'static str) -> Self {
-        Self { name, program: OnceLock::new() }
+/// Each is sent as the control the hub sends for it, so a test goes through the run's claims too.
+#[async_trait::async_trait]
+pub trait Asking {
+    async fn prompt(&self, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError>;
+    async fn cancel(&self) -> Result<(), AgentError>;
+    async fn compact(&self, asked: Seq, keeping: Option<&str>) -> Result<(), AgentError>;
+}
+
+#[async_trait::async_trait]
+impl<T: AgentProcess + ?Sized> Asking for T {
+    async fn prompt(&self, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
+        self.control(&Control::Prompt { seq, prompt: prompt.clone(), extras: Extras::default() }).await
     }
 
-    pub fn path(&self) -> PathBuf {
-        self.program.get_or_init(|| build(self.name)).clone()
+    async fn cancel(&self) -> Result<(), AgentError> {
+        self.control(&Control::Cancel).await
+    }
+
+    async fn compact(&self, asked: Seq, keeping: Option<&str>) -> Result<(), AgentError> {
+        self.control(&Control::Compact { asked, keeping: keeping.map(str::to_string) }).await
     }
 }
 
-fn build(name: &str) -> PathBuf {
-    let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp"), PathBuf::from);
-    std::fs::create_dir_all(&dir).unwrap();
-    let lock = std::fs::File::create(dir.join(format!("{name}.lock"))).unwrap();
-    lock.lock().unwrap();
-    let stamp = dir.join(format!("{name}.json"));
-    let run = std::env::var("NEXTEST_RUN_ID").ok();
-    if let Some(run) = &run
-        && let Ok(bytes) = std::fs::read(&stamp)
-        && let Ok((last, path)) = serde_json::from_slice::<(String, PathBuf)>(&bytes)
-        && last == *run
-    {
-        return path;
-    }
-    // With the whole workspace's features, as `docs/rust.md` says.
-    let output = process::testing::workspace_build()
-        .args(["--example", name, "--locked", "--message-format=json"])
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let path = String::from_utf8(output.stdout)
-        .unwrap()
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .find(|message| message["reason"] == "compiler-artifact" && message["target"]["name"] == name)
-        .and_then(|message| message["executable"].as_str().map(PathBuf::from))
-        .unwrap();
-    if let Some(run) = run {
-        std::fs::write(stamp, serde_json::to_vec(&(run, &path)).unwrap()).unwrap();
-    }
-    path
+#[cfg(test)]
+pub(crate) fn attachment_file(
+    dir: &tempfile::TempDir,
+    name: &str,
+    media_type: protocol::attachment::MediaType,
+    bytes: &[u8],
+) -> AttachmentFile {
+    use protocol::attachment::Attachment;
+    use protocol::model::AttachmentId;
+
+    let path = dir.path().join(name);
+    std::fs::write(&path, bytes).unwrap();
+    let size_bytes = u64::try_from(bytes.len()).unwrap();
+    let attachment = Attachment { id: AttachmentId::from(name), name: name.to_string(), media_type, size_bytes };
+    AttachmentFile { attachment, path: path.to_string_lossy().into_owned() }
 }

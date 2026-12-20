@@ -1,5 +1,4 @@
-//! Check the actual invocation before handing it a prompt. Settings replies are consumed here,
-//! before any transcript or conformance tap can see their credentials.
+//! Settings replies are consumed here, before any transcript or conformance tap can see their credentials.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -43,16 +42,44 @@ impl Output {
 }
 
 pub(super) async fn verify(stdin: &mut ChildStdin, output: &mut Output, login: &AgentLogin) -> Result<(), AgentError> {
+    initialize(stdin, output, Some(login), false).await
+}
+
+pub(super) const QUESTION_HOOK: &str = "roundhouse-question";
+pub(super) const QUESTION_PREFIX: &str = "mcp__roundhouse__";
+
+/// Claude accepts initialize once. Register the callback in the same exchange that checks a pinned account.
+pub(super) async fn initialize(
+    stdin: &mut ChildStdin,
+    output: &mut Output,
+    login: Option<&AgentLogin>,
+    questions: bool,
+) -> Result<(), AgentError> {
+    if login.is_none() && !questions {
+        return Ok(());
+    }
     tokio::time::timeout(TIMEOUT, async {
-        let settings = pinned(login);
-        ask(stdin, output, json!({"subtype":"apply_flag_settings", "settings":settings})).await?;
-        let initialized = ask(stdin, output, json!({"subtype":"initialize"})).await?;
-        check_account(&initialized)?;
-        let settings = ask(stdin, output, json!({"subtype":"get_settings"})).await?;
-        check_settings(&settings, login)
+        if let Some(login) = login {
+            let settings = pinned(login);
+            ask(stdin, output, json!({"subtype":"apply_flag_settings", "settings":settings})).await?;
+        }
+        let mut request = json!({"subtype":"initialize"});
+        if questions {
+            request["hooks"] = json!({"PreToolUse":[{
+                "matcher":format!("^{QUESTION_PREFIX}({}|{})$", protocol::worker::ASK_QUESTION, protocol::worker::WITHDRAW_QUESTION),
+                "hookCallbackIds":[QUESTION_HOOK]
+            }]});
+        }
+        let initialized = ask(stdin, output, request).await?;
+        if let Some(login) = login {
+            check_account(&initialized)?;
+            let settings = ask(stdin, output, json!({"subtype":"get_settings"})).await?;
+            check_settings(&settings, login)?;
+        }
+        Ok(())
     })
     .await
-    .map_err(|_| refused("the CLI did not confirm its login in time"))?
+    .map_err(|_| AgentError::Refused("Claude Code did not finish initialization in time".into()))?
 }
 
 async fn ask(stdin: &mut ChildStdin, output: &mut Output, request: Value) -> Result<Value, AgentError> {
@@ -67,17 +94,17 @@ async fn ask(stdin: &mut ChildStdin, output: &mut Output, request: Value) -> Res
         if value["type"] == "control_response" && value["response"]["request_id"] == id {
             let reply = &value["response"];
             if reply["subtype"] != "success" {
-                return Err(refused("the CLI cannot confirm its login"));
+                return Err(AgentError::Refused("Claude Code refused a startup request".into()));
             }
             return Ok(reply["response"].clone());
         }
         held_bytes += line.len();
         if held_bytes > 1024 * 1024 {
-            return Err(refused("too much output before login confirmation"));
+            return Err(AgentError::Refused("Too much output before Claude Code finished initialization".into()));
         }
         output.pending.push_back(line);
     }
-    Err(refused("the CLI exited before confirming its login"))
+    Err(AgentError::Refused("Claude Code exited before initialization finished".into()))
 }
 
 fn refused(reason: &str) -> AgentError {
@@ -129,8 +156,9 @@ fn check_settings(reply: &Value, login: &AgentLogin) -> Result<(), AgentError> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use protocol::model::LoginToken;
+
+    use super::*;
 
     #[test]
     fn identity_and_settings_must_both_confirm_the_selected_login() {

@@ -1,43 +1,32 @@
-//! One call to the CLI that isn't a session: start it, give it what to read, and wait for what it prints. A call cut
-//! short takes everything it started with it.
-
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;
 
+use process::{Environment, GroupGuard};
+use protocol::model::AgentLogin;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use process::Environment;
-use protocol::model::AgentLogin;
-
-use super::process::{command, start};
-use crate::stdio::GroupGuard;
+use super::process::start;
 use crate::{AgentError, CallFailed};
 
-/// What to run, and how long to give it.
 pub(super) struct OneOff<'a> {
     pub(super) bin: &'a Path,
-    /// Where it runs, which decides whose project settings it reads.
+    /// Decides whose project settings it reads.
     pub(super) cwd: &'a Path,
     pub(super) args: Vec<String>,
-    /// What it reads on stdin, which is then closed.
+    /// Closed once written.
     pub(super) stdin: &'a [u8],
-    /// A call still going after this long is stuck.
     pub(super) timeout: Duration,
-    /// Where to record it while it runs, so the provider can stop it if the worker is killed.
+    /// Where its pid is written, so the provider can stop it if the worker is killed.
     pub(super) pid_file: Option<PathBuf>,
-    /// The login to run it under, rather than this machine's own.
     pub(super) login: Option<&'a AgentLogin>,
-    /// Stream-json calls verify their actual login before sending their prompt.
     pub(super) verify_login: bool,
-    /// What its worker gives every process it starts.
     pub(super) environment: &'a Environment,
 }
 
-/// Runs the call and answers with what it printed and how it exited, which is for the caller to judge. Dropping the
-/// future stops the call and everything it started.
+/// How it exited is for the caller to judge. Dropping the future stops the call and everything it started.
 pub(super) async fn run(call: OneOff<'_>) -> Result<Output, AgentError> {
-    let mut command = command(call.bin, call.cwd);
+    let mut command = crate::starting::piped(call.bin, call.cwd);
     command.args(&call.args);
     let mut child = start(&mut command, call.bin, call.cwd, call.login, call.environment)?;
     let running = GroupGuard::new(child.id().unwrap_or_default(), call.pid_file.clone());
@@ -104,7 +93,6 @@ mod tests {
             .await
     }
 
-    /// Such as a CLI that prints its first lines before it has read all of a prompt with a big image in it.
     #[tokio::test]
     async fn a_call_that_prints_a_lot_before_it_reads_gets_all_it_was_given() {
         let script = format!("head -c {MORE_THAN_A_PIPE} /dev/zero; wc -c | tr -d ' '");

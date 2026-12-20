@@ -1,151 +1,105 @@
-//! Carrying out a command.
-
-use std::path::PathBuf;
-
 use anyhow::Context;
-use client_core::{Approval, Client, Daemon, FileToSend, HubAdmin, Written};
-use protocol::capability::approvals::Decision;
-use protocol::event::SessionEvent;
-use protocol::model::{ApprovalId, Repo, RepoOrigin, Session};
+use client_core::{Connection, ControlConnection, Introduction};
+use local_hub::service::{self, Definition, Manager};
+use local_hub::{ConnectError, Daemon, Starting};
+use protocol::client::{HubStart, HubStatus};
 use protocol::paths::Paths;
-use protocol::prompt::Prompt;
-use protocol::versions::Versions;
 
-use crate::agents::print_agents;
-use crate::args::{Args, Cmd, HubCmd, RepoCmd};
-use crate::session::{find_session, follow, print_log, session_command};
-use crate::workspace::workspace_command;
+use crate::args::{Acts, Args, Cmd, HubCmd};
+use crate::hubs_build;
+use crate::whose_hub::{self, Typed};
 
-fn connect(paths: &Paths) -> anyhow::Result<Client> {
-    let named = std::env::var_os(protocol::paths::ENV_DAEMON_BIN).map(PathBuf::from);
-    let daemon = Daemon::find(named, crate::BUILD).context("finding the daemon next to this binary")?;
-    Client::connect_or_start(paths, &daemon, "cli").context("connecting to the hub")
+/// Before starting a missing hub, check whether this machine's service belongs to someone else.
+fn connect(paths: &Paths, control: ControlConnection) -> anyhow::Result<Connection> {
+    let cli = Introduction { control, .."cli".into() };
+    let daemon = Daemon::find(crate::BUILD).context("finding the daemon next to this binary")?;
+    match local_hub::connect(paths, &daemon, cli.clone(), Starting::Never) {
+        Err(ConnectError::NoneStarted) => {}
+        connected => return connected.context("connecting to the hub"),
+    }
+    if let Some(served) = whose_hub::anothers_service(paths)? {
+        anyhow::bail!(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref()));
+    }
+    local_hub::connect_or_start(paths, &daemon, cli).context("connecting to the hub")
 }
 
-pub(crate) fn run(args: Args) -> anyhow::Result<()> {
-    let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
-    // Don't start a hub just to report that none is running, or to stop it.
-    if let Cmd::Hub(command) = &args.command {
-        return hub_command(&paths, command);
-    }
-    let client = connect(&paths)?;
+/// `typed` is what was typed as this build takes it. What it can't take, the build its caller's hub is on may, as a
+/// command added since this build, so that build is handed it, and answers `--help` and `--version` as itself. This
+/// build says why it can't only where there's no such build.
+pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
+    let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg);
+    let args = match typed {
+        Ok(args) => args,
+        Err(not_taken) => {
+            if let Ok(paths) = &paths {
+                hubs_build::hand_over(paths)?;
+            }
+            not_taken.exit()
+        }
+    };
+    // Its caller's own paths, or why they have none, which only a command that looks for them says. A command for
+    // another user's hub looks for none of its caller's paths. So it runs where they have no home named, as root has
+    // none where a machine's service manager runs a script.
+    let own = match args.command.acts() {
+        Acts::ForAnother => paths,
+        Acts::AsThisBuild => paths.and_then(owned),
+        Acts::AsTheHubsBuild => paths.and_then(owned).and_then(|paths| {
+            hubs_build::hand_over(&paths)?;
+            Ok(paths)
+        }),
+    };
     match args.command {
-        Cmd::Hub(_) => unreachable!("handled above"),
-        Cmd::Repo(command) => repo_command(&client, command)?,
-        Cmd::Workspace(command) => workspace_command(&client, command)?,
-        Cmd::Session(command) => session_command(&client, command)?,
-        Cmd::Agents => print_agents(&client)?,
-        Cmd::Phone(command) => crate::phone::phone_command(&client, command)?,
-        Cmd::Send { session, prompt, no_follow, client_msg_id, attach } => {
-            let session = find_session(&client, &session)?;
-            let files = attach.iter().map(|path| FileToSend::read(path)).collect::<Result<Vec<_>, _>>()?;
-            // Generated here rather than left to the hub, so a retry of this exact send is safe.
-            let msg_id = client_msg_id.unwrap_or_else(client_core::new_message_id);
-            let written = Written { client_msg_id: msg_id, prompt: Prompt::carrying(prompt, files) };
-            let (seq, duplicate) = client.send_prompt(&session.id, &written)?;
-            if duplicate {
-                eprintln!("(already recorded as event {seq})");
-            }
-            if !no_follow {
-                follow(&client, &session.id, seq, true, false)?;
-            }
-        }
-        Cmd::Attach { session, from, until_idle, json } => {
-            let session = find_session(&client, &session)?;
-            follow(&client, &session.id, from, until_idle, json)?;
-        }
-        Cmd::Log { session, from, limit, raw } => print_log(&client, &session, from, limit, raw)?,
-        Cmd::Approve { session, approval_id, deny } => {
-            let session = find_session(&client, &session)?;
-            let decision = approving(&client, &session, &approval_id, deny)?;
-            client.session_decide(&session.id, &approval_id, decision)?;
-        }
-        Cmd::Answer { session, approval_id, question, answer } => {
-            let session = find_session(&client, &session)?;
-            let asked = waiting(&client, &session, &approval_id)?;
-            let approval = Approval::of(&asked.body).context("not a request")?;
-            let decision = approval
-                .answered_in_words(&question, &answer)
-                .with_context(|| format!("approval {approval_id} asks no question {question:?}"))?;
-            client.session_decide(&session.id, &approval_id, decision)?;
-        }
-        Cmd::Cancel { session } => {
-            let session = find_session(&client, &session)?;
-            client.session_cancel(&session.id)?;
-        }
-        Cmd::Compact { session, keep } => {
-            let session = find_session(&client, &session)?;
-            client.session_compact(&session.id, keep.as_deref())?;
-        }
+        // Don't start a hub just to report that none is running, or to stop it.
+        Cmd::Hub(command) => hub_command(own, &command),
+        Cmd::Device(command) => crate::device::device_command(&connect(&own?, command.control())?, command),
     }
-    Ok(())
 }
 
-/// The request waiting in `session` under `approval`.
-fn waiting(client: &Client, session: &Session, approval: &ApprovalId) -> anyhow::Result<SessionEvent> {
-    client.waiting_request(session, approval)?.with_context(|| format!("no approval {approval} is waiting"))
+fn owned(paths: Paths) -> anyhow::Result<Paths> {
+    whose_hub::check_owner(&paths, &Typed::here())?;
+    Ok(paths)
 }
 
-/// What `roundhouse approve` decides of the request waiting under `approval`: a call allowed this once, or a plan
-/// approved, or either refused in the words `deny`.
-fn approving(
-    client: &Client,
-    session: &Session,
-    approval: &ApprovalId,
-    deny: Option<String>,
-) -> anyhow::Result<Decision> {
-    let asked = waiting(client, session, approval)?;
-    let request = Approval::of(&asked.body).context("not a request")?;
-    if request.questions().is_some() {
-        anyhow::bail!("approval {approval} asks questions: answer them with answer");
-    }
-    if deny.is_some() {
-        return Ok(request.refuse(deny));
-    }
-    request.approve().with_context(|| format!("approval {approval} asks for more than a yes"))
-}
-
-fn repo_command(client: &Client, command: RepoCmd) -> anyhow::Result<()> {
+/// `own` is the caller's paths, or why they have none, for each command that acts on their hub to ask for.
+fn hub_command(own: anyhow::Result<Paths>, command: &HubCmd) -> anyhow::Result<()> {
     match command {
-        RepoCmd::Add { path } => {
-            let absolute = std::path::absolute(&path).with_context(|| format!("resolving {path}"))?;
-            let repo = client.repo_add(&absolute.to_string_lossy())?;
-            println!("{}  {}", repo.name, place(&repo));
-        }
-        RepoCmd::List => {
-            for repo in client.repo_list()? {
-                println!("{}  {}  {}", short(repo.id.as_str()), repo.name, place(&repo));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Where a repository is, as the repository commands print it: its checkout, as every repository's was before
-/// addresses, or the address of one with no checkout on the hub's machine.
-fn place(repo: &Repo) -> String {
-    match &repo.origin {
-        RepoOrigin::Checkout { path } | RepoOrigin::Linked { path, .. } => path.clone(),
-        RepoOrigin::Remote { url } => url.to_string(),
-        RepoOrigin::Unknown => "somewhere this build can't say".to_owned(),
+        HubCmd::Status => running_hub(&own?, Running::Status),
+        HubCmd::Stop => running_hub(&own?, Running::Stop),
+        HubCmd::Update => running_hub(&own?, Running::Update),
+        HubCmd::Install { user, auto_update } => crate::service::install(user.as_deref(), *auto_update),
+        HubCmd::Uninstall => crate::service::uninstall(),
+        HubCmd::Place => crate::service::place(&own?),
+        HubCmd::Running => crate::service::print_running(&own?),
+        HubCmd::AutoUpdate { on } => crate::service::print_auto_update(&own?, *on),
     }
 }
 
-/// Through [`HubAdmin`], so these work on a hub of any version.
-fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
-    let hub = match HubAdmin::connect(&paths.socket) {
+#[derive(Clone, Copy)]
+enum Running {
+    Status,
+    Stop,
+    Update,
+}
+
+fn running_hub(paths: &Paths, command: Running) -> anyhow::Result<()> {
+    let connected = match command {
+        // Goes at client protocol 7. Updating a service still sends HubUpdateTo on control.
+        Running::Update => local_hub::connect_local(paths, "cli"),
+        Running::Status | Running::Stop => local_hub::connect_running(paths, "cli"),
+    };
+    let hub = match connected {
         Ok(hub) => hub,
         Err(client_core::ClientError::Io(e))
             if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused) =>
         {
-            println!("no hub is running");
+            println!("{}", no_hub(paths)?);
             return Ok(());
         }
         Err(e) => return Err(e).context("connecting to the hub"),
     };
     match command {
-        HubCmd::Status => {
-            let status = hub.status()?;
+        Running::Status => {
+            let status = hub.hub_status()?;
             println!(
                 "pid {}  version {}  protocol {}  {} worker(s)  {} session(s) running, waits aside  {} client(s)  {}",
                 status.pid,
@@ -154,7 +108,7 @@ fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
                 status.workers,
                 status.running_sessions,
                 status.clients,
-                if status.on_demand { "started on demand" } else { "started by hand" }
+                started(status.start()),
             );
             if status.keeping_awake {
                 println!("keeping this machine awake while there's work");
@@ -162,26 +116,54 @@ fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
             if status.hub_version != crate::BUILD.version() {
                 println!("this client is version {}", crate::BUILD.version());
             }
-            let speaks = Versions::from_hello(status.protocol_version, status.oldest_protocol_version);
-            if !speaks.speaks(protocol::client::CLIENT_PROTOCOL_VERSION) {
-                println!(
-                    "this client speaks protocol {}, so it can only stop that hub",
-                    protocol::client::CLIENT_PROTOCOL_VERSION
-                );
+            if status.start() == HubStart::AsService {
+                println!("{}", crate::updates::status(&hub)?);
             }
         }
-        HubCmd::Stop => {
+        Running::Update => update_hub(&hub, &hub.hub_status()?)?,
+        Running::Stop => {
             // Asked first, since a hub that has stopped can't say.
-            let agents = hub.status()?.running_sessions;
-            hub.stop()?;
-            println!("{}", stopped(agents));
+            let status = hub.hub_status()?;
+            hub.stop_hub()?;
+            println!("{}", stopped(status.running_sessions));
+            if status.start() == HubStart::AsService
+                && let Some(manager) = Manager::THIS
+            {
+                println!("its service keeps it stopped until it's started again, with \"{}\"", manager.start_command());
+            }
         }
     }
     Ok(())
 }
 
-/// What `hub stop` says, with this many agents at work on the hub as it stopped, which it stopped with it. One only
-/// waiting on its pull request isn't, since the next hub keeps the wait.
+fn no_hub(paths: &Paths) -> anyhow::Result<String> {
+    if let Some(manager) = service::installed_for(Definition::of_this_machine().as_ref(), &paths.data_dir)? {
+        return Ok(ConnectError::ServiceStopped(manager).to_string());
+    }
+    match whose_hub::anothers_service(paths)? {
+        Some(served) => Ok(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref())),
+        None => Ok("no hub is running".to_owned()),
+    }
+}
+
+fn started(start: HubStart) -> &'static str {
+    match start {
+        HubStart::ByHand => "started by hand",
+        HubStart::OnDemand => "started on demand",
+        HubStart::AsService => "installed as a service",
+    }
+}
+
+fn update_hub(hub: &Connection, status: &HubStatus) -> anyhow::Result<()> {
+    if status.start() != HubStart::AsService {
+        println!("only a hub installed as a service updates from here, and this one was {}", started(status.start()));
+        return Ok(());
+    }
+    println!("{}", crate::updates::update(hub)?);
+    Ok(())
+}
+
+/// `agents` leaves out one only waiting on its pull request, since the next hub keeps the wait.
 fn stopped(agents: u32) -> String {
     match agents {
         0 => "hub stopped".to_string(),
@@ -191,10 +173,6 @@ fn stopped(agents: u32) -> String {
             "hub stopped, with the {n} agents at work on it, which pick up their conversations at their next prompts"
         ),
     }
-}
-
-pub(crate) fn short(id: &str) -> &str {
-    &id[..id.len().min(8)]
 }
 
 #[cfg(test)]

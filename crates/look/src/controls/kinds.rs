@@ -1,43 +1,91 @@
-use gpui_kit::Hsla;
-use gpui_kit::component::button::{Button as KitButton, ButtonVariants as _};
+use gpui_kit::component::Selectable as _;
+use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{App, Hsla, Styled};
 
 use crate::colors::Colors;
 use crate::named::named;
+use crate::surfaces::line;
+use crate::theme::{PRESSED, UNDER_POINTER};
+use crate::{Typeset as _, Work, colors};
 
 named! {
-    /// What a button is for, which says how it's drawn: each area's one main action, an ordinary button, one that
-    /// opens something, or one of the answers to what's on its own, such as a dialog. [`crate::button`] and the other
-    /// ways to make a button each make one of a kind.
+    /// What a button is for, which says how it's drawn.
     ButtonKind {
-        /// An area's one main action, with a light fill and dark text, such as Create PR, Send, Add project or Send to
-        /// agent, so nothing competes with the one obvious next step.
+        /// An area's one main action, such as Create PR or Send, so nothing competes with the one obvious next step.
         Main,
-        /// An ordinary button, with no edge or fill until the pointer is on it, in the text's colour, such as the one
-        /// that hides the sidebar, setup's or the update card's.
+        /// An ordinary button, such as the one that hides the sidebar.
         Borderless,
-        /// A borderless button whose words and icon are muted, among what it's beside, such as Home's choices of what
-        /// to show, a row's own buttons or a project's `+`.
+        /// A borderless button whose words and icon are muted, among what it's beside, such as a row's own buttons.
         Quiet,
-        /// A borderless button whose words and icon are faint, in the heading over a list, such as the sidebar's Add
-        /// project, or at the window's foot, such as Help and Settings.
+        /// A borderless button whose words and icon are faint, such as the sidebar's Add project.
         Faint,
-        /// One that opens something, such as the pull request or a menu of choices, with an edge.
+        /// One that opens something, such as the pull request or a menu of choices.
         Outlined,
-        /// An answer that isn't the main one, to what stands on its own, such as a dialog's Not now, a plan's choices or
-        /// a failed request's Retry, with an edge and a dark fill.
+        /// An answer that isn't the main one, such as a dialog's Not now.
         Edged,
-        /// The answer that removes or forgets what can't be had back from where it's asked, such as Disconnect,
-        /// Remove or Quit with something unsent, filled in the error's colour with dark text, in the main action's
-        /// place.
+        /// The answer that removes or forgets what can't be had back from where it's asked, such as Disconnect.
         Removes,
     }
 }
 
 impl ButtonKind {
-    /// The kit's button, drawn as this kind but for its words' colour, which [`Self::words`] gives.
+    pub(super) fn painted(self, kit: KitButton, work: Option<Work>, off: bool, waiting: bool, cx: &App) -> KitButton {
+        let colors = colors(cx);
+        let fill = match (self, work) {
+            (Self::Removes, _) => Some(colors.error),
+            (Self::Main, Some(work)) => work.hue(colors),
+            _ => None,
+        };
+        match (fill, work) {
+            // The kit draws a custom button's colour faintly, so the fill is set on the button itself, which hover and
+            // press still change. Not while it's off, since the kit lays the button's own style over its greyed-out
+            // one, which would keep the fill.
+            (Some(fill), _) => {
+                let (under_the_pointer, pressed) = filled_states(fill, colors);
+                let style = ButtonCustomVariant::new(cx)
+                    .color(fill)
+                    .foreground(crate::surfaces(cx).on_light)
+                    .hover(under_the_pointer)
+                    .active(pressed);
+                let active = kit.is_selected() || kit.is_open();
+                kit.custom(style).when(!off, |kit| kit.bg(if active { pressed } else { fill }))
+            }
+            (None, _) if self == ButtonKind::Main && waiting => {
+                kit.bg(colors.button).text_color(colors.text_muted).border_color(colors.control_edge)
+            }
+            (None, _) if self == ButtonKind::Main && !off => {
+                let s = crate::surfaces(cx);
+                let style = ButtonCustomVariant::new(cx)
+                    .color(s.main)
+                    .foreground(s.on_main)
+                    .hover(s.main_hover)
+                    .active(s.main_pressed);
+                let fill = if kit.is_selected() || kit.is_open() { s.main_pressed } else { s.main };
+                let kit = kit.custom(style).bg(fill).text_color(s.on_main).emphasis();
+                Styled::shadow(kit, vec![line(s.main_edge)])
+            }
+            (None, Some(work)) if self == ButtonKind::Outlined => {
+                kit.border_color(work.edge(colors)).text_color(work.text(colors))
+            }
+            _ => kit,
+        }
+    }
+
+    pub(crate) fn focused<B: Styled>(self, action: B, colors: &Colors) -> B {
+        let mut edges = Vec::new();
+        if self == Self::Removes {
+            // Separate two warm colours with a dark hairline inside the focus outline.
+            edges.push(gpui_kit::BoxShadow { spread_radius: crate::EDGE * 2.0, ..line(colors.inset) });
+        }
+        edges.push(line(colors.brand));
+        action.border_color(colors.brand).shadow(edges)
+    }
+
+    /// Draws the kit's button as this kind, but for its words' colour, which [`Self::words`] gives.
     pub(super) fn drawn(self, button: KitButton) -> KitButton {
         match self {
-            // Its fill is the error's, which the button sets, as it does a pull request's colour.
+            // Its fill is the error colour, which the button sets, as it does a pull request's colour.
             ButtonKind::Main | ButtonKind::Removes => button.primary(),
             ButtonKind::Borderless | ButtonKind::Quiet | ButtonKind::Faint => button.ghost(),
             ButtonKind::Outlined => button.outline(),
@@ -45,7 +93,7 @@ impl ButtonKind {
         }
     }
 
-    /// The colour of its words and icon where it isn't the kit's own for the kind.
+    /// `None` where it's the kit's colour for the kind.
     pub(super) fn words(self, colors: &Colors) -> Option<Hsla> {
         match self {
             ButtonKind::Quiet => Some(colors.text_muted),
@@ -58,9 +106,13 @@ impl ButtonKind {
         }
     }
 
-    /// How the spec's table writes it: its name.
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 1] {
         [format!("{self:?}")]
     }
+}
+
+/// Under the pointer and pressed: lighter, and darker, as the main action is.
+pub(crate) fn filled_states(fill: Hsla, colors: &Colors) -> (Hsla, Hsla) {
+    (fill.blend(UNDER_POINTER.of(colors.text)), fill.blend(PRESSED.of(colors.pane)))
 }

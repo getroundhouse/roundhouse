@@ -1,0 +1,71 @@
+# CI builds and caches
+
+Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects, how Linux builds share a cache, and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
+
+## Comparing build memory and time
+
+[Build profile](../../.github/workflows/build-profile.yml) runs on `main` at 3:17 a.m. Pacific and on PRs that change the profiler or its workflow. To compare another branch, use **Run workflow** in GitHub Actions or run `gh workflow run build-profile.yml --ref BRANCH`. PR and manual runs leave the nightly history and issues alone.
+
+Each run compiles the workspace and its tests from an empty `target/` with four Cargo jobs on Linux ARM64. The summary compares the largest workspace targets with the previous successful night and the readings seven and thirty days earlier. Check the toolchain hashes before attributing a change to a commit.
+
+**Read the two peaks separately.** [Cargo](https://doc.rust-lang.org/nightly/cargo/reference/timings.html) reports the highest resident memory of one process per compilation, including linking. The compiler and linker columns sample each process's high-water mark. A dash means a sample was missing or ambiguous.
+
+For sandbox sizing, compare the peak [anonymous memory](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory) of Cargo and its children. It counts overlapping work and excludes the sampler and file cache. A crate split can lower individual peaks while leaving this one high. A large linker peak can include reclaimable file pages.
+
+**Investigate increases.** The first 14 successful nights collect observations. After that, a new crossing of 2 GiB or a newly added target above it can open a tracking issue. A target already above 2 GiB must grow by both 10% and 256 MiB. Dependencies appear separately and never trigger an issue.
+
+The comparison uses the median of up to seven previous nights, taking the lower middle reading for an even count. It holds that reference fixed until the increase clears. Two successive scheduled readings must confirm an increase. The workflow updates the same open issue when another increase qualifies. PR checks stay independent.
+
+Download the `build-profile` artifact within 90 days for Cargo's HTML timings, tool versions and `profile.json` with every compilation, its features, duration and memory in bytes. Scheduled runs also carry a month of comparisons in `history.json`. Run `cargo test --locked -p build-profile` to test the [collector and reporting rules](../build-profile/).
+
+## Linux build tools
+
+Cargo can reuse a binary after its linker changes. Each Linux job that caches `target/` runs [linux-toolchain.sh](linux-toolchain.sh) after installing its tools and before restoring the cache. The script logs the versions it hashes. Every restore prefix keeps that hash, so jobs can reuse builds across commits while a tool upgrade forces a fresh build.
+
+When adding a tool that affects compiled output, include its version in the script. Jobs that build Ghostty pass `--zig`. Only x86-64 builds include NASM. Tools that run tests, such as nextest, can change without forcing a rebuild.
+
+## Measuring macOS CI
+
+Each Studio job maps its caches once and runs the [installers](../../.github/mac-tools/) it needs. All three install Rust. CI and Release also install Zig for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
+
+### Timing a TestFlight build
+
+Build the commits from two consecutive [TestFlight](../../.github/workflows/testflight.yml) uploads in order on each runner. In a fresh checkout with the iOS target installed, set `CARGO_TARGET_DIR` to a directory outside the checkout for the app. Time `cargo build --locked -p iphone --target-dir target`, `target/debug/iphone compile OUT` and `target/debug/iphone what-to-test --since PREVIOUS`. Keep both directories when checking out the second commit. Building the same commit twice measures how quickly Cargo can skip the work.
+
+To check pruning on the Studio's `testflight` disk, run an unchanged scheduled check between builds. The cache action should prune the helper's `target/` and keep all the app's build units in `cargo-target`. Check the action's post step for both counts.
+
+Measure the wait for testers from workflow creation to the upload job's `App Store Connect processed it` line. The earlier `Uploaded` line marks the start of the processing wait. Use existing logs for both times. Running `iphone upload` publishes a build.
+
+### What a refresh buys
+
+Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
+
+Count [Release's `build-macos`](../../.github/workflows/release.yml) and TestFlight's `build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+
+Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
+
+For `build-macos`, check the `setup-dotnet` log for `Skipping download`. Each build checks which SDK patch the channel offers. The release disk keeps a separate install per patch, so a new patch costs a download even on a warm disk.
+
+- Two VMs give 7,200 slot seconds per hour. Subtract the time spent refreshing main and divide by the **mean** occupancy of a PR or merge group to estimate capacity. Include startup and teardown. GitHub's job time alone misses both.
+- A refresh pays for itself when the time it saves across jobs that use it exceeds its full occupancy. Count jobs from the time the new disk becomes available. A queued job can check out code older than the disk.
+- Compare bursts with similar arrival rates, changes to shared crates and proportions of PRs, merge groups and repeat builds. Separate jobs that reuse a PR's disk from those that start from main. Check cancellations, failures and tests over the time limit too.
+
+In `changes`, look for the notice about shared crates. The first Rust push after a quiet spell can refresh main if it changes source in `protocol`, `fetching` or `process`. The 30-minute window serves as both a cooldown and a lookback. No timer retries a change that landed during the cooldown, so it can age out before the next push.
+
+The window uses `updated_at` on completed main runs as an estimate of when the workflow finished. GitHub also returns a job record for a skipped Mac build. Its conclusion distinguishes a skip from a build that took a slot.
+
+### What Cargo rebuilt
+
+Read the previous and new revisions in the checkout log. In each Cargo step, compare the packages listed under `Checking` and `Compiling`. For nextest, separate Cargo's `Finished` time from nextest's `Summary` time. The filter chooses tests after Cargo builds the workspace.
+
+On a Mac with a warm checkout, repeat the affected command with `CARGO_LOG=cargo::compiler::fingerprint=info`. Look for the first changed input. A change to a shared crate can leave every dependent with a stale fingerprint even with incremental compilation enabled. Touching an unchanged Rust source leaves its checksum intact. Build scripts can still watch modification times.
+
+To see which targets depend on a crate, run `cargo test --workspace --locked --no-run -Z unstable-options --unit-graph` on the pinned nightly. Follow the dependency indices backwards from the crate. Check the mode, profile and features before treating two builds as duplicates.
+
+### Comparing VM sizes
+
+Run both slots at the same size. Alternate the order of the configurations across pairs of runs. Use the same two changes and independent copies of the same starting disk in fresh VMs each time. Keep the image, checkout, toolchains, test selection and 12 nextest threads fixed.
+
+1. Compare 12 and 14 CPUs at 16 GiB. Check the time to finish **both** jobs and the total occupied slot seconds. Two 14-CPU guests request 28 of the host's 30 cores.
+2. At the better CPU count, compare 16 and 20 GiB. Try 24 GiB if there is memory pressure. Sample `df -k /tmp` throughout the run to catch peaks on the RAM-backed volume. Track memory pressure and swap on the host and each guest. Temporary files and compilers compete for guest memory.
+3. Repeat across both small and widely shared changes. Check the test counts, slow tests and failures. Verify any improvement under sustained load with the same cache policy.

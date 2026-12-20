@@ -1,18 +1,14 @@
-//! Codex's waits, web searches and compactions, as its adapter records them, and what it leaves out.
-
 use protocol::capability::calls::call::{Fetch, FindInPage, Sleep, WebSearch};
 use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody};
 use serde_json::{Value, json};
 
-use super::script::{bodies, item, play, turn};
+use super::script::{bodies, item, others, play, turn};
 use crate::AgentOutput;
 
-/// What the adapter recorded, with the raw line it was recorded with.
 type Recorded<'a, T> = Vec<(&'a T, &'a str)>;
 
-/// Each call among `output`, and each result, with the raw line each was recorded with.
 fn calls(output: &[AgentOutput]) -> (Recorded<'_, Call>, Recorded<'_, CallOutput>) {
     let (mut calls, mut results) = (Vec::new(), Vec::new());
     for out in output {
@@ -33,17 +29,6 @@ fn calls(output: &[AgentOutput]) -> (Recorded<'_, Call>, Recorded<'_, CallOutput
     (calls, results)
 }
 
-/// What the adapter kept as lines it doesn't understand, but for the fake app server's own.
-fn others(output: &[AgentOutput]) -> Vec<&str> {
-    bodies(output)
-        .into_iter()
-        .filter_map(|body| {
-            let EventBody::AgentOther { kind, .. } = body else { return None };
-            (kind != "test/request").then_some(kind.as_str())
-        })
-        .collect()
-}
-
 #[tokio::test]
 async fn a_wait_is_a_call_to_wait_for_as_long_as_it_says() {
     let sleep = json!({"type":"sleep","id":"sleep-1","durationMs":20_000,"startedAtMs":1,"completedAtMs":null});
@@ -62,8 +47,6 @@ async fn a_wait_is_a_call_to_wait_for_as_long_as_it_says() {
     assert_eq!(others(&output), Vec::<&str>::new());
 }
 
-/// A search's start says nothing of what it searches for, so its call is recorded as it completes, with the line that
-/// started it, and what came back with the line that completed it.
 #[tokio::test]
 async fn a_web_search_is_recorded_as_what_it_did_once_its_done() {
     let started = |id: &str| json!({"type":"webSearch","id":id,"query":"","action":null,"results":null});
@@ -117,6 +100,29 @@ async fn a_web_search_is_recorded_as_what_it_did_once_its_done() {
 }
 
 #[tokio::test]
+async fn codex_web_search_distinguishes_omitted_results_from_zero_matches() {
+    let started = |id: &str| json!({"type":"webSearch","id":id,"query":"","action":null,"results":null});
+    let completed = |id: &str, results: Value| json!({"type":"webSearch","id":id,"query":"q","action":{"type":"search","query":"q"},"results":results});
+
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        item("thread", "root-turn", started("omitted"), false),
+        item("thread", "root-turn", completed("omitted", Value::Null), true),
+        item("thread", "root-turn", started("empty"), false),
+        item("thread", "root-turn", completed("empty", json!([])), true),
+        turn("thread", "root-turn", "completed"),
+    ])
+    .await;
+
+    let (_, results) = calls(&output);
+    let outputs: Vec<_> = results.into_iter().map(|(output, _)| output.clone()).collect();
+    assert_eq!(
+        outputs,
+        [CallOutput::Words { text: String::new() }, CallOutput::WebResults { results: Vec::new(), summary: None }]
+    );
+}
+
+#[tokio::test]
 async fn codex_compacting_its_context_is_a_compaction_it_started() {
     let compaction = |completed: Option<u64>| json!({"type":"contextCompaction","id":"compact-1","startedAtMs":1_000,"completedAtMs":completed});
 
@@ -149,8 +155,7 @@ async fn codex_compacting_its_context_is_a_compaction_it_started() {
     assert_eq!(others(&output), Vec::<&str>::new());
 }
 
-/// Codex waiting on a running command with nothing to write leaves nothing, and neither do the thread's settings as it
-/// starts, which the adapter sets with each turn. What's written to a command is kept for a later build.
+/// What's written to a running command is still kept.
 #[tokio::test]
 async fn a_wait_on_a_command_and_the_threads_settings_leave_nothing() {
     let interaction = |stdin: &str| {

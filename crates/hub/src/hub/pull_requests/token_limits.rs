@@ -1,31 +1,26 @@
-//! What's left of GitHub's hourly limit for each token the hub reads pull requests as, as GitHub said in the answer
-//! to the last query read as it. Every GraphQL answer says what's left, so the hub keeps no count of its own: how
-//! often each workspace is read sets the pace, and GitHub's word keeps it from spending the part of the limit kept
-//! for agents and the person, whose own `gh` shares it.
+//! Every GraphQL answer says what's left of a token's limit, so the hub keeps no count.
 
 use std::collections::HashMap;
 
+use github::RateLimit;
 use parking_lot::Mutex;
 
 use super::Asked;
 use super::remote::ReadsAs;
-use crate::github::RateLimit;
 
 #[derive(Default)]
 pub(in crate::hub::pull_requests) struct TokenLimits(Mutex<HashMap<ReadsAs, RateLimit>>);
 
 impl TokenLimits {
-    /// Records `limit`, what GitHub last said is left for `reads_as`, in place of what it said before. An answer that
-    /// said nothing changes nothing.
+    /// An answer that said nothing changes nothing.
     pub(in crate::hub::pull_requests) fn said(&self, reads_as: &ReadsAs, limit: Option<RateLimit>) {
         if let Some(limit) = limit {
             self.0.lock().insert(reads_as.clone(), limit);
         }
     }
 
-    /// Whether a read as `reads_as` for `asked` can go at `now_ms`, or else when GitHub's limit resets. One someone is
-    /// waiting on goes unless nothing is left. One an agent asks for, or nobody does, leaves the part kept for others.
-    /// One GitHub hasn't said of since it last reset goes, and finds out.
+    /// Whether a read may go now, or else when GitHub's limit resets. One someone waits on goes unless nothing is left,
+    /// and others leave the part kept for others. One GitHub hasn't said of since it last reset goes, and finds out.
     pub(in crate::hub::pull_requests) fn allows(
         &self,
         reads_as: &ReadsAs,
@@ -45,12 +40,11 @@ mod tests {
     use super::*;
 
     fn account(n: u64) -> ReadsAs {
-        ReadsAs::Account(GithubAccountId::from(format!("account-{n}")))
+        ReadsAs(GithubAccountId::from(format!("account-{n}")))
     }
 
-    /// Each token by what GitHub said of it alone, and none once its limit has reset.
     #[test]
-    fn a_read_leaves_the_part_kept_for_others_of_its_own_tokens_limit_until_it_resets() {
+    fn a_read_leaves_the_part_kept_for_others_of_its_tokens_limit_until_it_resets() {
         let limits = TokenLimits::default();
         let nearly_spent = RateLimit { limit: 5000, remaining: 900, resets_at_ms: 1_000 };
         limits.said(&account(1), Some(nearly_spent));
@@ -59,7 +53,7 @@ mod tests {
         assert_eq!(limits.allows(&account(1), Asked::InTurn, 500), Err(1_000));
         assert_eq!(limits.allows(&account(1), Asked::Agent, 500), Err(1_000));
         assert_eq!(limits.allows(&account(1), Asked::Waiting, 500), Ok(()), "someone is waiting on it");
-        assert_eq!(limits.allows(&account(2), Asked::InTurn, 500), Ok(()), "another token's limit is its own");
+        assert_eq!(limits.allows(&account(2), Asked::InTurn, 500), Ok(()), "another token has its own limit");
         assert_eq!(limits.allows(&account(1), Asked::InTurn, 1_000), Ok(()), "once it's reset");
         assert_eq!(limits.allows(&account(3), Asked::InTurn, 500), Ok(()), "GitHub hasn't said");
     }

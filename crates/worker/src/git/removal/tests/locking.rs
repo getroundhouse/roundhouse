@@ -1,7 +1,6 @@
 use super::Archived;
 use crate::git::worktrees::tests::while_one_is_made;
 
-/// Having git forget the worktree changes the repository's worktrees.
 #[tokio::test]
 async fn archiving_waits_for_a_worktree_of_the_repository_being_made() {
     let archived = Archived::ready().await;

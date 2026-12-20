@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use crate::input::InputModeKind;
 use aho_corasick::AhoCorasick;
 use gpui::{Context, Window};
@@ -15,6 +16,8 @@ pub struct SearchMatcher {
     pub query: Option<AhoCorasick>,
     matched_ranges: Rc<Vec<Range<usize>>>,
     current_match_ix: usize,
+    /// Whether the match at `current_match_ix` shows as the current one.
+    current_shown: bool,
     replacing: bool,
 }
 
@@ -204,6 +207,40 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
+    /// Scroll the current match into view, as stepping to it does, and
+    /// return it, or `None` without a match.
+    ///
+    /// A custom search UI calls this after [`InputBaseState::set_search_query`]
+    /// to show the match it starts at, which can be below the viewport.
+    pub fn reveal_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {
+        self.sync_search_matcher();
+        let matcher = &self.search_session.matcher;
+        let range = matcher.matched_ranges().get(matcher.current()?).cloned()?;
+        self.scroll_to_with_padding(range.end, None, ScrollPadding::SurroundingLines, cx);
+        Some(range)
+    }
+
+    /// Make match `ix` of [`SearchMatcher::matched_ranges`] the current one,
+    /// and return it, without scrolling, which
+    /// [`InputBaseState::reveal_search_match`] does. With `None`, or an `ix`
+    /// past the last match, none shows as current, as for a custom search UI
+    /// over several inputs whose current match is in another. Stepping shows
+    /// one again.
+    pub fn choose_search_match(
+        &mut self,
+        ix: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        self.sync_search_matcher();
+        let matcher = &mut self.search_session.matcher;
+        let chosen = ix.and_then(|ix| Some((ix, matcher.matched_ranges.get(ix)?.clone())));
+        matcher.current_shown = chosen.is_some();
+        cx.notify();
+        let (ix, range) = chosen?;
+        matcher.set_current_match_index(ix);
+        Some(range)
+    }
+
     pub fn next_search_match(&mut self, cx: &mut Context<Self>) -> Option<Range<usize>> {
         self.sync_search_matcher();
         let range = self.search_session.matcher.next()?;
@@ -334,6 +371,7 @@ impl SearchMatcher {
             query: None,
             matched_ranges: Rc::new(Vec::new()),
             current_match_ix: 0,
+            current_shown: true,
             replacing: false,
         }
     }
@@ -355,6 +393,8 @@ impl SearchMatcher {
                 .build([query])
                 .expect("failed to build input search query")
         });
+        // Another query shows its current match, whichever was hidden before.
+        self.current_shown = true;
         self.update_matches();
     }
 
@@ -367,9 +407,9 @@ impl SearchMatcher {
     }
 
     /// The index of the current match into [`SearchMatcher::matched_ranges`],
-    /// `None` while there is no match.
+    /// `None` while there is no match, or none is shown as current.
     pub fn current(&self) -> Option<usize> {
-        (!self.is_empty()).then_some(self.current_match_ix)
+        (!self.is_empty() && self.current_shown).then_some(self.current_match_ix)
     }
 
     pub fn len(&self) -> usize {
@@ -451,6 +491,7 @@ impl Iterator for SearchMatcher {
     fn next(&mut self) -> Option<Self::Item> {
         let ix = self.next_index()?;
         self.current_match_ix = ix;
+        self.current_shown = true;
         self.matched_ranges.get(ix).cloned()
     }
 }
@@ -464,6 +505,7 @@ impl DoubleEndedIterator for SearchMatcher {
             self.current_match_ix = self.len();
         }
         self.current_match_ix -= 1;
+        self.current_shown = true;
         self.matched_ranges.get(self.current_match_ix).cloned()
     }
 }

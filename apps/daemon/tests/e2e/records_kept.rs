@@ -1,61 +1,76 @@
-//! What a hub keeps of a chat, of the account its agent runs under, and of every other record, which the next hub
-//! serves as it was, revisions and all, since a client takes only a copy with a newer revision. The store keeps each
-//! part of a record, and its own tests read each back, and a reopened store reads the whole record back as it was, so
-//! this restarts a hub once, for everything a chat's first turn and the person leave on its record, rather than once
-//! for each.
+//! The store's own tests read each part of a record back, so this restarts a hub once, for everything a chat's first
+//! turn and the person leave on its record, rather than once for each.
 
 #![cfg(test)]
 
+use client_core::Connection;
 use protocol::event::EventBody;
-use protocol::model::{Records, Rev};
+use protocol::model::{Observation, Records, Rev, SessionId};
 
-use crate::accounts::{named_account, wait_for_adas_week};
+use crate::accounts::{limits_of, named_account, wait_for_adas_week};
+use crate::carrying_on::update;
 use crate::context::{after_prompts, wait_for_context};
-use crate::support::{Stack, wait_for_turn_end};
+use crate::support::{self, TestDaemon, wait_for_pull_request_looked_for, wait_for_turn_end, wait_until};
 
-/// A chat whose agent has had a turn, which said how full its context is, what's cached and what its account's limits
-/// are, and which the person read and then marked unread, so it's neither what a reply leaves nor what reading does.
-/// The hub that comes back carries on with its agent, and serves the chat's record, its account's and every other as
-/// they were, and goes on from them: it still knows when the request before was sent, so it finds that the next one
-/// found the cache expired.
+/// The person read the chat and then marked it unread, so it's neither what a reply leaves nor what reading does. The
+/// hub that comes back still knows when the request before was sent, so it finds the next one found the cache expired.
 #[test]
 fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has_restarted() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
+    wait_for_pull_request_looked_for(&client, &workspace.id);
     wait_for_context(&client, &session.id, &after_prompts(1));
     wait_for_adas_week(&client, &session.id);
-    let replied = client.session_get(&session.id).unwrap();
+    let replied = test_hub::listed_session(&client, &session.id);
     client.session_mark_read(&session.id, replied.reply_seq).unwrap();
     let before = client.session_mark_unread(&session.id).unwrap();
     let account = named_account(&client, &session.id).expect("the chat names its account");
-    let all_before = client.records_list().unwrap();
+    let limits = limits_of(&client, &account.id);
+    // Something cached, as the hub says.
+    wait_for_something_cached(&client, &session.id);
+    let all_before = client.records().unwrap();
 
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
-    let after = client.session_get(&session.id).unwrap();
+    update(&mut daemon);
+    let client = daemon.client();
+    let after = test_hub::listed_session(&client, &session.id);
     let account_after = named_account(&client, &session.id);
-    let all_after = client.records_list().unwrap();
+    let limits_after = limits_of(&client, &account.id);
+    let all_after = client.records().unwrap();
     client.session_prompt(&session.id, "cold", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
 
     assert!(before.unread(), "marked unread");
-    assert!(before.prompt_cache.is_some(), "something cached");
+    assert!(!limits.is_empty(), "its limits heard");
     assert_eq!(after, before, "the chat's record, its revision and all");
-    assert_eq!(account_after, Some(account), "the account's record, its limits and all");
+    assert_eq!(account_after, Some(account), "the account's record, its revision and all");
+    assert_eq!(limits_after, limits, "and its limits");
+    let [local] = all_after.providers.as_slice() else { panic!("the local provider") };
+    assert!(local.rev > all_before.rev, "the new hub published the local provider again");
     assert_eq!(kept(all_after), kept(all_before), "every record the hub keeps, revisions and all");
     let expired = events.iter().filter(|e| matches!(e.body, EventBody::CacheExpired { .. }));
     assert_eq!(expired.count(), 1, "the hub that came back knows when the request before was sent");
 }
 
-/// The records a hub keeps from one run to the next, which are all but two it asks again as it starts, each a change
-/// to its record: the login found on each provider's machines, which it forgets, and what each repository's account
-/// reaches on GitHub, which it marks as stale. Each is the record of an answer from outside, which may have changed
-/// while there was no hub, and which only asking again finds out, as the hub does once it's serving. So the hub's own
-/// revision moves too.
-fn kept(records: Records) -> Records {
-    Records { found_github_logins: Vec::new(), github_reach: Vec::new(), rev: Rev::default(), ..records }
+fn wait_for_something_cached(client: &Connection, session: &SessionId) {
+    wait_until("the cache to hold the conversation", || {
+        let held = support::at_the_hub(client, |observation| match observation {
+            Observation::SessionCache { session_id, cache, .. } if session_id == session => {
+                support::known(cache).and_then(|cache| cache.held.clone())
+            }
+            _ => None,
+        });
+        held.is_some()
+    });
+}
+
+/// At startup the hub republishes the configured providers and reads observations again as it takes on its workers.
+/// Compare the providers too, apart from those fresh revisions and the revision of the list itself.
+fn kept(mut records: Records) -> Records {
+    for provider in &mut records.providers {
+        provider.rev = Rev::default();
+    }
+    Records { observations: Vec::new(), rev: Rev::default(), ..records }
 }

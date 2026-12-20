@@ -1,18 +1,57 @@
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, antigravity, claude, codex};
-use protocol::attachment::NewAttachment;
-use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, PermissionMode, Title};
-use protocol::prompt::Prompt;
-use protocol::worker::AgentSpec;
 use std::path::Path;
 use std::sync::Arc;
+
+use protocol::attachment::NewAttachment;
+use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::settings::{Effort, ModelCatalog, Settings};
+use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService, Title};
+use protocol::prompt::Prompt;
+use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
-/// What each kind of agent this build runs is called and offers, as its adapter describes it, for the hub to give each
-/// chat what its agent starts with and to tell clients what to offer.
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, antigravity, claude, codex};
+
+/// How the hub obtains the model catalog for an agent kind (adapter-internal, never on the wire).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelSource {
+    /// Fixed list shipped with this build.
+    Static(ModelCatalog),
+    /// Discovered via a direct API (when the login uses it) or an ephemeral preflight worker.
+    Discoverable { direct: Option<ModelService> },
+}
+
 pub fn descriptions() -> Vec<AgentDescription> {
     vec![claude::description(), codex::description(), antigravity::description()]
+}
+
+pub fn model_source(kind: AgentKind) -> Option<ModelSource> {
+    match kind {
+        AgentKind::Claude => Some(ModelSource::Static(claude::static_models())),
+        AgentKind::Codex => Some(ModelSource::Discoverable { direct: Some(ModelService::OpenAi) }),
+        AgentKind::Antigravity => Some(ModelSource::Discoverable { direct: None }),
+        AgentKind::Unknown => None,
+    }
+}
+
+pub fn static_models(kind: AgentKind) -> Option<ModelCatalog> {
+    match model_source(kind)? {
+        ModelSource::Static(catalog) => Some(catalog),
+        ModelSource::Discoverable { .. } => None,
+    }
+}
+
+pub fn supports_model_discovery(kind: AgentKind) -> bool {
+    matches!(model_source(kind), Some(ModelSource::Discoverable { .. }))
+}
+
+/// The publisher's packages pinned by this build of the adapter.
+pub fn package_manifest(agent: AgentKind) -> Option<&'static str> {
+    match agent {
+        AgentKind::Claude => Some(include_str!("claude/package.json")),
+        AgentKind::Codex => Some(include_str!("codex/package.json")),
+        AgentKind::Antigravity => Some(include_str!("antigravity/package.json")),
+        AgentKind::Unknown => None,
+    }
 }
 
 pub async fn spawn(
@@ -20,9 +59,8 @@ pub async fn spawn(
     output: mpsc::Sender<AgentOutput>,
     options: AgentOptions,
 ) -> Result<Arc<dyn AgentProcess>, AgentError> {
-    let description = described(spec.agent)?;
-    let claims = description.capabilities.as_ref().ok_or(AgentError::UnknownKind)?;
-    if !spec.start.allowed(claims) || !spec.settings.allowed(claims) {
+    let claims = described(spec.agent)?.capabilities;
+    if !spec.start.allowed(&claims) || !spec.settings.allowed(&claims) {
         return Err(AgentError::Refused("The agent does not offer these launch settings".into()));
     }
     match spec.agent {
@@ -33,7 +71,6 @@ pub async fn spawn(
     }
 }
 
-/// What a launch runs its agent with, as [`launch`] reads it from the launch's typed settings.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Launch {
     pub(crate) model: ModelName,
@@ -41,44 +78,37 @@ pub(crate) struct Launch {
     pub(crate) effort: Effort,
 }
 
-/// What `spec` runs its agent with: the model it names, which every launch does, and the mode and effort it names, or
-/// its kind's, where it leaves them out, as a one-off call does. A mode or an effort this build doesn't know is
-/// refused, since the adapter couldn't tell its agent. Which mode the kind offers the hub checked, as `spawn` does.
+/// Where `spec` leaves out the mode or effort, as a one-off call does, it's what its kind's claims start a chat with. A
+/// mode or an effort this build doesn't know is refused, since the adapter couldn't tell its agent. The hub has checked
+/// that the kind offers the mode.
 pub(crate) fn launch(spec: &AgentSpec) -> Result<Launch, AgentError> {
-    launching(&described(spec.agent)?, &spec.settings)
+    launching(&described(spec.agent)?, static_models(spec.agent).as_ref(), &spec.settings)
 }
 
-/// What `kind` runs with where nothing names a setting, as a connection to its CLI that starts no conversation does.
-pub(crate) fn defaults(kind: AgentKind) -> Result<Launch, AgentError> {
-    let description = described(kind)?;
-    let settings = Settings { model: Some(description.defaults.model.clone()), ..Settings::default() };
-    launching(&description, &settings)
+/// The launch for a connection to `kind`'s CLI on `model` that starts no conversation.
+pub(crate) fn on(kind: AgentKind, model: ModelName) -> Result<Launch, AgentError> {
+    launching(&described(kind)?, static_models(kind).as_ref(), &Settings { model: Some(model), ..Settings::default() })
 }
 
-fn launching(description: &AgentDescription, settings: &Settings) -> Result<Launch, AgentError> {
+fn launching(
+    description: &AgentDescription,
+    models: Option<&ModelCatalog>,
+    settings: &Settings,
+) -> Result<Launch, AgentError> {
     let model = settings.model.clone().ok_or_else(|| AgentError::Refused("A launch names its model".into()))?;
-    let default_mode = || description.capabilities.as_ref()?.approvals.modes.as_ref().map(|modes| modes.default);
-    let mode = settings.mode.or_else(default_mode).filter(|mode| mode.is_known()).ok_or(AgentError::UnknownMode)?;
-    let effort = settings.effort.as_ref().unwrap_or(&description.defaults.effort);
-    Ok(Launch { model, mode, effort: effort.known().ok_or(AgentError::UnknownEffort)? })
+    let mode = settings.mode.or_else(|| description.default_mode());
+    let mode = mode.filter(|mode| mode.is_known()).ok_or(AgentError::UnknownMode)?;
+    let effort = settings
+        .effort
+        .clone()
+        .unwrap_or_else(|| models.map_or(Effort::Unset, |catalog| catalog.effort_for_choice(&model, None)));
+    Ok(Launch { effort: effort.known().ok_or(AgentError::UnknownEffort)?, model, mode })
 }
 
 fn described(kind: AgentKind) -> Result<AgentDescription, AgentError> {
     descriptions().into_iter().find(|description| description.kind == kind).ok_or(AgentError::UnknownKind)
 }
 
-/// `mode` as the log says a mode until the log's mode is typed too: plan mode, or full access, the only other mode a
-/// chat can be given, or unknown for one an agent reports that this build doesn't know.
-pub(crate) fn as_logged(mode: ApprovalMode) -> PermissionMode {
-    match mode {
-        mode if !mode.is_known() => PermissionMode::Unknown,
-        mode if mode.plan => PermissionMode::Plan,
-        _ => PermissionMode::FullAccess,
-    }
-}
-
-/// The account `kind`'s CLI runs under here, with `options.login` or with this machine's own, from a one-off call
-/// that runs in `scratch_dir`.
 pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
     match kind {
         AgentKind::Claude => claude::account(options, scratch_dir).await,
@@ -88,8 +118,32 @@ pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path
     }
 }
 
-/// A short title for a prompt, with the images it carried, from a one-off call to `kind`'s CLI that runs in an empty
-/// directory made inside `scratch_dir`. `options.pid_file` records it while it runs.
+/// Lists the models and efforts `kind` offers, running in `cwd` (typically an empty scratch directory).
+pub async fn models_for(kind: AgentKind, options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
+    match kind {
+        AgentKind::Codex => codex::models_for(options, cwd).await,
+        AgentKind::Antigravity => antigravity::models_for(options, cwd).await,
+        AgentKind::Claude => Err(AgentError::Refused("this agent uses a static model list".into())),
+        AgentKind::Unknown => Err(AgentError::UnknownKind),
+    }
+}
+
+/// Like [`models_for`], stopping early when `stop` resolves and awaiting CLI process exit before returning.
+pub async fn models_for_until<T>(
+    kind: AgentKind,
+    options: &AgentOptions,
+    cwd: &Path,
+    stop: impl std::future::Future<Output = T>,
+) -> Result<Result<ModelCatalog, AgentError>, T> {
+    match kind {
+        AgentKind::Codex => codex::models_for_until(options, cwd, stop).await,
+        AgentKind::Antigravity => antigravity::models_for_until(options, cwd, stop).await,
+        AgentKind::Claude => Ok(Err(AgentError::Refused("this agent uses a static model list".into()))),
+        AgentKind::Unknown => Ok(Err(AgentError::UnknownKind)),
+    }
+}
+
+/// The one-off call runs in an empty directory made inside `scratch_dir`.
 pub async fn title_for(
     kind: AgentKind,
     prompt: &Prompt<NewAttachment>,
@@ -109,11 +163,14 @@ mod tests {
     use protocol::capability::approvals::{ApprovalMode, Unasked};
     use protocol::capability::conversation::Start;
     use protocol::capability::settings::{Effort, Settings};
-    use protocol::model::{AgentKind, ModelName, RunId};
+    use protocol::model::{AgentKind, AgentSignIn, ModelName, ModelService, RunId};
     use protocol::worker::AgentSpec;
+
+    use super::ModelSource;
 
     fn launching(settings: Settings) -> AgentSpec {
         AgentSpec {
+            cli_source: protocol::model::CliSource::Managed,
             session_id: "s".into(),
             run: RunId::new(1),
             agent: AgentKind::Claude,
@@ -122,17 +179,22 @@ mod tests {
             settings,
             env: Vec::new(),
             tools_token: None,
+            chat_questions: false,
             login: None,
+            repository: None,
+            interaction: protocol::model::InteractionMode::Typing,
+            browser: false,
+            computer: false,
+            codex_apps: false,
         }
     }
 
-    /// A launch runs its agent with the model it names and the mode and effort it names, or the kind's where it names
-    /// none, and with nothing this build doesn't know.
     #[test]
     fn a_launch_runs_with_its_model_and_what_it_names_or_the_kinds() {
         let opus = ModelName::named("opus");
         let claude = super::descriptions().into_iter().find(|d| d.kind == AgentKind::Claude).unwrap();
-        let modes = claude.capabilities.as_ref().unwrap().approvals.modes.clone().unwrap();
+        let claude_models = super::static_models(AgentKind::Claude).unwrap();
+        let modes = claude.capabilities.approvals.modes.clone().unwrap();
         let planning = modes.others[0];
         let named = Settings {
             model: Some(opus.clone()),
@@ -144,7 +206,8 @@ mod tests {
         let launch = super::launch(&launching(named.clone())).unwrap();
         assert_eq!((launch.model, launch.mode, launch.effort), (opus.clone(), planning, Effort::Max));
         let only_a_model = super::launch(&launching(Settings { model: Some(opus), ..Settings::default() })).unwrap();
-        assert_eq!((only_a_model.mode, only_a_model.effort), (modes.default, claude.defaults.effort), "the kind's");
+        let kinds = (modes.default, claude.defaults(Some(&claude_models)).effort.unwrap());
+        assert_eq!((only_a_model.mode, only_a_model.effort), kinds, "the kind's");
         let unnamed = Settings { effort: Some(Effort::Persistent), ..named.clone() };
         assert_eq!(super::launch(&launching(unnamed)).unwrap().effort, Effort::Persistent, "one it has no level for");
 
@@ -157,24 +220,41 @@ mod tests {
     #[test]
     fn every_kind_claims_only_what_it_can_be_held_to() {
         for description in super::descriptions() {
-            let claims = description.capabilities.unwrap_or_default();
+            let claims = description.capabilities;
             assert_eq!(claims.unmet_needs(), [], "{:?}", description.kind);
         }
     }
 
-    /// A kind declares its modes and either offers its defaults or gets its model choices from the launch.
     #[test]
-    fn a_kind_declares_its_choices_or_gets_its_catalog_at_launch() {
+    fn a_kind_declares_its_model_source_and_valid_defaults() {
         for agent in super::descriptions() {
-            let defaults = &agent.defaults;
-
-            if agent.discovers_models() {
-                assert!(agent.models.is_empty() && agent.efforts.is_empty(), "{:?} discovers both", agent.kind);
-            } else {
-                assert!(agent.label(&defaults.model).is_some(), "{:?}'s model", agent.kind);
-                assert!(agent.efforts_for(&defaults.model).contains(&defaults.effort), "{:?}'s effort", agent.kind);
+            assert!(agent.capabilities.settings.models.is_some(), "{:?} claims models", agent.kind);
+            let source = super::model_source(agent.kind).unwrap();
+            if agent.kind == AgentKind::Codex {
+                assert_eq!(agent.sign_in, Some(AgentSignIn::ChatGpt));
+                assert_eq!(source, ModelSource::Discoverable { direct: Some(ModelService::OpenAi) });
+            } else if agent.kind == AgentKind::Antigravity {
+                assert_eq!(agent.sign_in, None);
+                assert_eq!(source, ModelSource::Discoverable { direct: None });
             }
-            assert!(agent.modes.contains(&defaults.permission_mode), "{:?}'s mode", agent.kind);
+            match source {
+                ModelSource::Discoverable { .. } => {
+                    let defaults = agent.defaults(None);
+                    assert_eq!((defaults.model, defaults.effort), (None, None), "{:?} names none", agent.kind);
+                    assert!(defaults.mode.is_some_and(ApprovalMode::is_known), "{:?}'s mode", agent.kind);
+                }
+                ModelSource::Static(models) => {
+                    let defaults = agent.defaults(Some(&models));
+                    let model = defaults.model.unwrap();
+                    assert!(models.label(&model).is_some(), "{:?}'s model", agent.kind);
+                    assert!(
+                        models.efforts_for(&model).contains(&defaults.effort.unwrap()),
+                        "{:?}'s effort",
+                        agent.kind
+                    );
+                    assert!(defaults.mode.is_some_and(ApprovalMode::is_known), "{:?}'s mode", agent.kind);
+                }
+            }
         }
     }
 }

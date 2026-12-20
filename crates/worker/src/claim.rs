@@ -1,15 +1,18 @@
-//! A worker's hold on its instance. One instance has one worker, which the hub keeps to, and this makes sure of it,
-//! since a provider's `connect` can be asked again. It also records the worker, so its provider can tell whether one
-//! is running there.
+//! One instance has one worker, since a provider's `connect` can be asked again.
 
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use process::ProcessRecord;
 use protocol::paths::{WORKER_LOCK_FILE, WORKER_RECORD_FILE};
 
-/// Held for as long as this worker serves the instance. The lock goes with the process.
+/// How long a worker that finds the claim held looks again before it takes the claim to be another worker's, since the
+/// local provider's `worker_state` holds the same lock shared for a moment to see whether anyone holds it.
+const LOOK_AGAIN_FOR: Duration = Duration::from_millis(500);
+
+/// The lock goes with the process.
 #[derive(Debug)]
 pub struct InstanceClaim {
     _lock: File,
@@ -19,32 +22,44 @@ pub struct InstanceClaim {
 pub enum ClaimError {
     #[error("another worker is serving the instance in {0}")]
     Taken(PathBuf),
-    /// What it was doing, and what went wrong.
     #[error("{what}")]
     Io { what: String, source: io::Error },
 }
 
-/// Claims the instance for a worker whose state directory is `state_dir`, or refuses if another worker has it.
 pub fn claim_instance(state_dir: &Path) -> Result<InstanceClaim, ClaimError> {
     let io = |what: String| move |source| ClaimError::Io { what, source };
     std::fs::create_dir_all(state_dir).map_err(io(format!("creating {}", state_dir.display())))?;
     let path = state_dir.join(WORKER_LOCK_FILE);
     let lock = File::create(&path).map_err(io(format!("opening {}", path.display())))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => return Err(ClaimError::Taken(state_dir.to_path_buf())),
-        Err(TryLockError::Error(e)) => return Err(io(format!("locking {}", path.display()))(e)),
+    match lock_unless_held(&lock) {
+        Ok(true) => {}
+        Ok(false) => return Err(ClaimError::Taken(state_dir.to_path_buf())),
+        Err(e) => return Err(io(format!("locking {}", path.display()))(e)),
     }
     let record = state_dir.join(WORKER_RECORD_FILE);
     ProcessRecord::write(&record, std::process::id()).map_err(io(format!("writing {}", record.display())))?;
     Ok(InstanceClaim { _lock: lock })
 }
 
-/// Claims the instance for a worker whose state directory is `state_dir`, and that serves it on a socket. `None` if
-/// another worker has it, which this leaves it to: one started at the same time, to serve the same hub, whose socket
-/// the command that started this one waits for. It can't be one that's stopping, since the command starts no worker
-/// while one holds the instance.
-#[cfg(unix)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pace a claim that's held is looked at again, in case what holds it is only the provider's look"
+)]
+fn lock_unless_held(lock: &File) -> io::Result<bool> {
+    let deadline = Instant::now() + LOOK_AGAIN_FOR;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(true),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(TryLockError::WouldBlock) => return Ok(false),
+            Err(TryLockError::Error(e)) => return Err(e),
+        }
+    }
+}
+
+/// Claims the instance for a worker that outlives its hub. `None` if another worker has it, which this leaves it to.
 pub fn claim_to_serve(state_dir: &Path) -> Result<Option<InstanceClaim>, ClaimError> {
     match claim_instance(state_dir) {
         Err(ClaimError::Taken(_)) => Ok(None),
@@ -52,32 +67,12 @@ pub fn claim_to_serve(state_dir: &Path) -> Result<Option<InstanceClaim>, ClaimEr
     }
 }
 
-/// Whether a worker whose state directory is `state_dir` holds the instance, as one that's stopping does once it has
-/// removed its socket.
-#[cfg(unix)]
-pub fn instance_claimed(state_dir: &Path) -> io::Result<bool> {
-    let lock = match File::open(state_dir.join(WORKER_LOCK_FILE)) {
-        Ok(lock) => lock,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(e),
-    };
-    // Let go of at once, as the file closes.
-    match lock.try_lock() {
-        Ok(()) => Ok(false),
-        Err(TryLockError::WouldBlock) => Ok(true),
-        Err(TryLockError::Error(e)) => Err(e),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
 
-    /// Claims the instance once its last claim has let go. A lock goes with the open file, and a process another
-    /// thread is starting holds a copy of every open file until it has started, so a claim let go a moment ago can
-    /// still read as taken. The worker's other tests start processes all the time.
+    /// A lock goes with the open file, and a process another thread is starting holds a copy of every open file until
+    /// it has started, so while other tests start processes a claim let go a moment ago can still read as taken.
     fn claim_once_let_go(state_dir: &Path) -> Result<InstanceClaim, ClaimError> {
         let mut claimed = None;
         waiting::thread::up_to(Duration::from_secs(5), || {
@@ -105,24 +100,24 @@ mod tests {
         assert!(record.is_running());
     }
 
-    #[cfg(unix)]
+    /// The lock is held shared for a moment, as the local provider's look does as a worker starts.
     #[test]
-    fn an_instance_reads_as_claimed_only_while_a_worker_holds_it() {
+    fn a_look_at_the_claim_doesnt_stop_a_worker_taking_it() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(!instance_claimed(dir.path()).unwrap(), "never claimed");
-        let claim = claim_instance(dir.path()).unwrap();
-        assert!(instance_claimed(dir.path()).unwrap());
-        assert!(instance_claimed(dir.path()).unwrap(), "asking didn't let go of it");
-        drop(claim);
-        waiting::thread::until(Duration::from_secs(5), "still claimed once let go", || {
-            !instance_claimed(dir.path()).unwrap()
+        std::fs::write(dir.path().join(WORKER_LOCK_FILE), "").unwrap();
+        let looked = File::open(dir.path().join(WORKER_LOCK_FILE)).unwrap();
+        looked.try_lock_shared().unwrap();
+        let looking = std::thread::spawn(move || {
+            waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+            drop(looked);
         });
-        // Asking holds the lock for a moment, which a process another test is starting can hold on to a moment longer.
-        assert!(claim_once_let_go(dir.path()).is_ok(), "asking didn't keep it either");
+
+        let claimed = claim_instance(dir.path());
+
+        looking.join().unwrap();
+        assert!(claimed.is_ok(), "{claimed:?}");
     }
 
-    /// As one started at the same time as another, to serve the same hub, finds the other has it.
-    #[cfg(unix)]
     #[test]
     fn a_worker_leaves_an_instance_to_another_that_has_it() {
         let dir = tempfile::tempdir().unwrap();

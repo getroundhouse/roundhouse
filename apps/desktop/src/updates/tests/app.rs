@@ -1,6 +1,5 @@
 use super::*;
 
-/// The app's window, where an alert would show.
 struct Blank;
 
 impl Render for Blank {
@@ -9,23 +8,20 @@ impl Render for Blank {
     }
 }
 
-/// An app that looks for updates at `base`, as `start` has it look, with its window open, and the directory where it
-/// notes how long the server has been out of reach.
 fn app_looking_at(
     base: &str,
     key: UpdateFeedKey,
     installed: &VelopackLocatorConfig,
     cx: &mut TestAppContext,
 ) -> tempfile::TempDir {
-    app_keeping(base, key, installed, WorkersToKeep::oldest_at(None), cx)
+    app_keeping(base, key, installed, ToKeep::oldest_at(None), cx)
 }
 
-/// The same, keeping `workers` until the app says otherwise.
 fn app_keeping(
     base: &str,
     key: UpdateFeedKey,
     installed: &VelopackLocatorConfig,
-    workers: WorkersToKeep,
+    workers: ToKeep,
     cx: &mut TestAppContext,
 ) -> tempfile::TempDir {
     // The look runs on a real thread, against a real server.
@@ -33,12 +29,16 @@ fn app_keeping(
     cx.add_window(|_, _| Blank);
     let state = tempfile::tempdir().unwrap();
     let out_of_reach = OutOfReach::in_dir(state.path());
-    let manager = manager_keeping(base, key, installed, &workers);
-    cx.update(|cx| keep_up_to_date(manager, workers, out_of_reach, cx));
+    let reports = flume::unbounded();
+    let manager = manager_keeping(base, key, installed, &workers, reports.0.clone());
+    cx.update(|cx| keep_up_to_date(manager, workers, out_of_reach, reports, cx));
     state
 }
 
-/// Waits for the update a quit would install to be `version`, and checks the card says the same.
+fn on_the_app_s_release(workers: Option<u32>) -> Heard {
+    Heard { workers, hub: "0.1.5".to_owned() }
+}
+
 fn ready_to_be(version: Option<&str>, cx: &mut TestAppContext) {
     crate::executor_waits::until(cx, LOOK_TIMEOUT, format!("{version:?} never got ready"), |cx| {
         cx.read(|cx| installs(cx).map(str::to_string)).as_deref() == version
@@ -46,7 +46,6 @@ fn ready_to_be(version: Option<&str>, cx: &mut TestAppContext) {
     assert_eq!(cx.read(|cx| ready(cx).map(str::to_string)).as_deref(), version, "what the card says");
 }
 
-/// Checks for updates, and waits for the look that answers.
 fn check(cx: &mut TestAppContext) {
     cx.update(check_now);
     answered_by_the_look(cx);
@@ -56,6 +55,46 @@ fn answered_by_the_look(cx: &mut TestAppContext) {
     crate::executor_waits::until(cx, LOOK_TIMEOUT, "no answer", |cx| !cx.read(checking));
     cx.run_until_parked();
     assert!(!cx.has_pending_prompt(), "the sidebar answers, never an alert");
+}
+
+#[gpui_kit::test]
+fn a_background_download_keeps_its_progress_when_asked_to_check_again(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let pair = key_pair();
+    let package = b"0.1.6, packaged".as_slice();
+    let (held, release) = Reply::file(package).held_after(5);
+    let server = publish(&[("0.1.6", package, held)], &pair);
+    let _state = app_looking_at(&server.base, public(&pair), &installed, cx);
+    let third = |cx: &gpui_kit::App| said(cx) == Some(Said::Download(Download::Percent(33)));
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the first third never showed", |cx| cx.read(third));
+    assert!(!cx.read(checking));
+    assert!(cx.read(|cx| ready(cx).is_none()));
+
+    cx.update(check_now);
+    assert!(cx.read(third));
+    release.now();
+
+    ready_to_be(Some("0.1.6"), cx);
+    assert!(cx.read(|cx| said(cx).is_none()));
+}
+
+#[gpui_kit::test]
+fn a_bad_checksum_replaces_progress_with_the_refusal(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let pair = key_pair();
+    let (held, release) = Reply::file("changed").held_after(0);
+    let server = publish(&[("0.1.6", b"package", held)], &pair);
+    let _state = app_looking_at(&server.base, public(&pair), &installed, cx);
+    cx.update(check_now);
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the download never started", |cx| {
+        cx.read(|cx| said(cx) == Some(Said::Download(Download::Percent(0))))
+    });
+
+    release.now();
+    answered_by_the_look(cx);
+
+    assert!(cx.read(|cx| matches!(said(cx), Some(Said::Problem(p)) if p.kind == Kind::Refused(Refusal::NotAsListed))));
+    assert!(cx.read(|cx| ready(cx).is_none()));
 }
 
 #[gpui_kit::test]
@@ -119,19 +158,14 @@ fn checking_shows_at_once_that_the_update_server_is_out_of_reach(cx: &mut TestAp
     assert_eq!(cx.read(answered), None);
 }
 
-/// Has the stand-in for Velopack's updater write down what it was asked to do, and returns where. It writes the note
-/// beside that and renames it into place, so the note is there only once it's whole, and a test that waits for it
-/// reads all of it.
+/// It writes the note beside that and renames it into place, so a test that waits for it reads all of it.
 fn updater_that_notes(installed: &VelopackLocatorConfig) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt as _;
     let noted = installed.RootAppDir.with_file_name("asked");
     let script = format!("#!/bin/sh\necho \"$@\" > '{0}.part' && mv '{0}.part' '{0}'\n", noted.display());
-    std::fs::write(&installed.UpdateExePath, script).unwrap();
-    std::fs::set_permissions(&installed.UpdateExePath, std::fs::Permissions::from_mode(0o755)).unwrap();
+    process::testing::write_program(&installed.UpdateExePath, script).unwrap();
     noted
 }
 
-/// An app that has downloaded 0.1.6, and the server it came from.
 fn with_an_update_ready(installed: &VelopackLocatorConfig, cx: &mut TestAppContext) -> (Server, tempfile::TempDir) {
     let pair = key_pair();
     let new = b"0.1.6, packaged".as_slice();
@@ -148,13 +182,59 @@ fn restarting_to_update_has_velopack_install_it_and_open_the_app_again(cx: &mut 
     let noted = updater_that_notes(&installed);
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(restart_to_update);
+    cx.update(|cx| install(Relaunch::Desktop, cx));
 
     waiting::thread::until(LOOK_TIMEOUT, "the updater wasn't started", || noted.exists());
     let asked = std::fs::read_to_string(&noted).unwrap();
     assert!(asked.starts_with("apply "), "{asked}");
     assert!(asked.contains(&format!("--waitPid {}", std::process::id())), "{asked}");
     assert!(!asked.contains("--norestart"), "{asked}");
+    assert!(!asked.contains(HUB_ONLY), "{asked}");
+}
+
+#[gpui_kit::test]
+fn quitting_relaunches_only_the_hub(cx: &mut TestAppContext) {
+    use client_core::stand_in_hub::{Does, pipe};
+    use protocol::client::{ClientRequest, ClientResponse, HubStart, ReplyOutcome};
+
+    let (_home, _, host) = crate::app::hubs::tests::host(cx);
+    let view = cx.read(|cx| host.read(cx).active());
+    let hub = test_hub::TestHub::new();
+    let mut status = hub.connector()(&"desktop".into()).unwrap().hub_status().unwrap();
+    status.started_by = Some(HubStart::OnDemand);
+    status.on_demand = true;
+    status.running_sessions = 1;
+    let (client, asked) = pipe(move |request| match request {
+        ClientRequest::HubStatus => {
+            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::HubStatus(status.clone()))))
+        }
+        _ => Does::HangsUp,
+    });
+    view.update(cx, |view, _| view.hub = view.hub.clone().with_direct(move |_| Ok(client.clone())));
+    let (_dir, installed) = installed();
+    let noted = updater_that_notes(&installed);
+    let _app = with_an_update_ready(&installed, cx);
+
+    view.update(cx, crate::app::AppView::quit);
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the updater wasn't started", |_| noted.exists());
+    assert!(matches!(asked.try_iter().last(), Some(ClientRequest::HubRestart)));
+    let asked = std::fs::read_to_string(&noted).unwrap();
+    assert!(asked.contains(&format!("--waitPid {}", std::process::id())), "{asked}");
+    assert!(asked.contains(&format!("-- {HUB_ONLY}")), "{asked}");
+    assert!(!asked.contains("--norestart"), "{asked}");
+}
+
+#[gpui_kit::test]
+fn stop_hub_and_quit_installs_without_relaunching(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let noted = updater_that_notes(&installed);
+    let _app = with_an_update_ready(&installed, cx);
+
+    assert!(cx.update(|cx| install(Relaunch::None, cx)));
+    waiting::thread::until(LOOK_TIMEOUT, "the updater wasn't started", || noted.exists());
+    let asked = std::fs::read_to_string(&noted).unwrap();
+    assert!(asked.contains("--norestart"), "{asked}");
+    assert!(!asked.contains(HUB_ONLY), "{asked}");
 }
 
 #[gpui_kit::test]
@@ -163,9 +243,9 @@ fn after_restarting_to_update_quitting_has_nothing_to_install(cx: &mut TestAppCo
     let _noted = updater_that_notes(&installed);
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(restart_to_update);
+    cx.update(|cx| install(Relaunch::Desktop, cx));
 
-    assert!(cx.read(|cx| apply(false, cx)).is_none(), "quitting would hand it to a second updater");
+    assert!(cx.read(|cx| apply(Relaunch::None, cx)).is_none(), "quitting would hand it to a second updater");
     assert!(cx.read(|cx| ready(cx).is_none()), "the card goes as the app does");
 }
 
@@ -175,15 +255,14 @@ fn an_update_that_cant_install_says_so_and_stays_ready(cx: &mut TestAppContext) 
     let (_dir, installed) = installed();
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(restart_to_update);
+    cx.update(|cx| install(Relaunch::Desktop, cx));
 
     assert_eq!(cx.read(|cx| problem_shown(cx).map(|p| p.kind)), Some(Kind::Failed(Step::Install)));
     assert_eq!(cx.read(|cx| ready(cx).map(str::to_string)).as_deref(), Some("0.1.6"));
 }
 
-/// Until the app hears from its hub, its update crosses no break in the worker protocol, and as soon as the hub says no
-/// worker as old is at work, it looks again and takes the newest. Should it come to keep older workers again, it drops
-/// the update at once, before the look that finds it can't keep them, and takes nothing.
+/// Should it come to keep older workers again, it drops the update at once, before the look that finds it can't keep
+/// them.
 #[gpui_kit::test]
 fn the_update_ready_is_the_newest_whose_hub_speaks_the_workers_to_keep(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();
@@ -196,20 +275,19 @@ fn the_update_ready_is_the_newest_whose_hub_speaks_the_workers_to_keep(cx: &mut 
         ],
         &pair,
     );
-    let _state = app_keeping(&server.base, public(&pair), &installed, WorkersToKeep::oldest_at(Some(3)), cx);
+    let _state = app_keeping(&server.base, public(&pair), &installed, ToKeep::oldest_at(Some(3)), cx);
     ready_to_be(Some("0.1.6"), cx);
 
-    cx.update(|cx| keep_workers(Some(4), cx));
+    cx.update(|cx| keep(on_the_app_s_release(Some(4)), cx));
     ready_to_be(Some("0.1.7"), cx);
 
-    cx.update(|cx| keep_workers(Some(2), cx));
+    cx.update(|cx| keep(on_the_app_s_release(Some(2)), cx));
     assert_eq!(cx.read(|cx| installs(cx).map(str::to_string)), None, "before the look");
     ready_to_be(None, cx);
 }
 
-/// A look reads which workers to keep as it reads the feed, so one that changes while the look downloads what it found
-/// has the look followed by another at once, rather than at the end of the hour, though the look takes the asks that
-/// came while it ran as answered.
+/// A look reads which workers to keep as it reads the feed, so a change while it downloads has it followed by another
+/// at once, though it takes the asks that came while it ran as answered.
 #[gpui_kit::test]
 fn workers_to_keep_that_change_during_a_look_are_looked_for_again_at_once(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();
@@ -223,12 +301,12 @@ fn workers_to_keep_that_change_during_a_look_are_looked_for_again_at_once(cx: &m
         ],
         &pair,
     );
-    let _state = app_keeping(&server.base, public(&pair), &installed, WorkersToKeep::oldest_at(Some(3)), cx);
+    let _state = app_keeping(&server.base, public(&pair), &installed, ToKeep::oldest_at(Some(3)), cx);
     waiting::thread::until(LOOK_TIMEOUT, "the first look never downloaded 0.1.6", || {
         server.asked().contains(&package_name("0.1.6"))
     });
 
-    cx.update(|cx| keep_workers(Some(4), cx));
+    cx.update(|cx| keep(on_the_app_s_release(Some(4)), cx));
     release.now();
 
     ready_to_be(Some("0.1.7"), cx);

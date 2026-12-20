@@ -11,7 +11,7 @@ Every workspace has a mark before its title: a half circle of dots, like a round
 | A light sweeping the whole fan | The agent is working |
 | A slower light on the inner row | Its turn ended with something still running, such as a test run |
 | The fan filling in | The workspace is being set up |
-| A red centre | The agent stopped short: it went away mid-turn, or its turn failed |
+| A red centre | The agent went away unexpectedly while working, or its turn failed |
 | The fan's colour | Where the pull request stands: grey for none, green open, yellow in the merge queue, purple merged |
 
 Only an agent with something running moves a mark. While an agent waits on you, its mark holds still.
@@ -33,13 +33,21 @@ A project you've collapsed in the sidebar does it for the workspaces it has put 
 
 A reply is read once its chat is showing in the window in front. One that comes while you're in another app waits until you're back.
 
-To deal with one later, right-click its row and mark it unread, or press `Cmd-Shift-U` on the workspace showing. That's the key Mail uses.
+To deal with one later, right-click its row and mark it unread, or choose File > Mark as Unread, or press `Cmd-Shift-U`, for the workspace showing. That's the key Mail uses.
+
+## Jump to unread replies
+
+When a workspace with an unread reply is out of view, an arrow at the top or bottom of the list shows how many are in that direction. Each workspace counts once, even if several chats have unread replies.
+
+Click the arrow to scroll to the nearest one without leaving your chat. If its project is collapsed, the arrow takes you to the project. Click the project to see its workspaces.
 
 ## Let it tell you
 
 When you're in another chat or another app, a notification says a chat has come to need you, and why: `Finished`, `Stopped short` or `Waiting on you`. Clicking it shows the chat. A sound plays at the same moment.
 
 Both are on unless you turn them off, under Notifications in [Settings](../reference/settings.md), where you can also choose the sound.
+
+On a Mac, the app's icon in the Dock shows how many workspaces have a chat that finished, stopped short or is waiting on you, and has no badge once none do. A workspace with several such chats counts once. Once you've allowed notifications, Roundhouse asks your Mac for the badge too, without asking you.
 
 Only what happens while the app is open is told of. When you open the app, the sidebar already shows what was waiting.
 
@@ -50,7 +58,7 @@ Only what happens while the app is open is told of. When you open the app, the s
 
 ## See everything at once
 
-Home, at the top of the sidebar, lists every workspace in one place, with a search, and choices of project and order. It's also the only place archived workspaces are listed.
+Home, at the top of the sidebar, lists every workspace in one place, with a search, and choices of project and order. You can also [search for an archived workspace](search.md) with `Cmd-K`.
 
 ![Every workspace, on Home](../../spec/screens/home.png)
 

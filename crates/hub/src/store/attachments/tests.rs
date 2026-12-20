@@ -1,7 +1,7 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::AttachmentId;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::tests::{idle_session, store_with_session};
 use super::*;
@@ -84,8 +84,7 @@ fn a_file_for_a_session_thats_been_deleted_is_refused_as_not_found() {
     assert!(matches!(added, Err(StoreError::NotFound { .. })), "{added:?}");
 }
 
-/// A title is asked from the images a workspace's prompts carried, so they're read across its chats, in the order the
-/// prompts were sent, and only images.
+/// Only images are listed.
 #[test]
 fn a_workspaces_prompt_images_are_listed_oldest_first_across_its_chats() {
     let dir = tempfile::tempdir().unwrap();
@@ -95,7 +94,11 @@ fn a_workspaces_prompt_images_are_listed_oldest_first_across_its_chats() {
     store.insert_session(&second, None).unwrap();
     let image = |id: &str| Attachment { media_type: MediaType::Png, ..log_file(id, &format!("{id}.png")) };
     let sent = |chat: &str, at_ms: i64, attachments: Vec<Attachment>| {
-        let body = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::carrying("look", attachments) };
+        let body = EventBody::UserPrompt {
+            client_msg_id: None,
+            prompt: Prompt::carrying("look", attachments),
+            from: PromptFrom::Person,
+        };
         let seq = store.append(&chat.into(), None, &body, None, None, None).unwrap().event.seq;
         let when = "UPDATE events SET ts_ms = ?1 WHERE session_id = ?2 AND seq = ?3";
         lock(&store.writer).execute(when, params![at_ms, chat, seq.get().cast_signed()]).unwrap();

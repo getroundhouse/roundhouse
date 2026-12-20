@@ -1,5 +1,5 @@
-//! Telling a worker what the hub has recorded of what it numbered, so it can let go of it. A worker keeps everything
-//! numbered until a hub says so, for the next hub, should this one go first.
+//! A worker keeps everything numbered until a hub says it's recorded, for the next hub. The hub says so as it goes,
+//! since each session's record holds only its own last number, and no one number covers every session. *Unconfirmed.*
 
 #[cfg(test)]
 mod tests;

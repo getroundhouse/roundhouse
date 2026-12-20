@@ -1,0 +1,16 @@
+//! Each recording has a folder under `recordings/` in the data directory, as `kept-recordings` has
+//! its form. It stays on this Mac: nothing here goes to a hub or is sent.
+
+mod files;
+mod kept;
+mod room;
+mod sent;
+mod writer;
+
+pub(crate) use kept::observe;
+pub(super) use kept::{keep, keeps, start};
+#[cfg(any(test, feature = "testing"))]
+pub use kept::{keep_recordings, recordings_take};
+pub(crate) use room::status_box;
+pub use room::{DELETE, STATUS};
+pub(super) use sent::sent;

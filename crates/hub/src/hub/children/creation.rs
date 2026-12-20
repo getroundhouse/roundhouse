@@ -1,37 +1,33 @@
-use self::naming::Try;
-use super::super::ready::ReadyWorkspace;
-use super::super::repo_source::repo_source;
-use super::super::{Hub, new_id};
-use super::naming;
-use crate::error::internal;
-use crate::store::{Made, now_ms};
-use crate::worker_link::WorkerLink;
+use std::sync::Arc;
+
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{
-    AskKey, BranchName, ChildStatus, ChildWorktree, GitStatus, MadeBy, Repo, Rev, SessionId, WorkspaceId,
-};
+use protocol::model::{AskKey, BranchName, ChildStatus, ChildWorktree, GitStatus, MadeBy, Rev, SessionId, WorkspaceId};
 use protocol::worker;
 use protocol::worker::{
-    AddChildWorktree, ChildBranch, ChildWorktreeAdded, ListedChild, NewWorktreeOn, OwnWorktree, WatchChildBranches,
-    WorktreeCreated, Worktrees,
+    AddChildWorktree, ChildBranch, ChildWorktreeAdded, ListedChild, NewWorktreeOn, OwnWorktree, RepoSource,
+    WatchChildBranches, WorktreeCreated, Worktrees,
 };
-use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::debug;
 
-/// What each worktree an ask tries is made with.
+use self::naming::{Had, NotKnown, Try};
+use super::super::ready::ReadyWorkspace;
+use super::super::{Hub, new_id};
+use super::naming;
+use crate::error::internal;
+use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey};
+use crate::store::Made;
+use crate::worker_link::WorkerLink;
+
 pub(super) struct Making<'a> {
     pub(super) link: &'a WorkerLink,
-    pub(super) repo: &'a Repo,
-    /// The workspace's own worktree, which the others go beside.
+    pub(super) source: RepoSource,
     pub(super) own: &'a str,
     /// What a new branch starts from, or `None` for a branch that exists.
     pub(super) base: Option<String>,
 }
 
 impl Hub {
-    /// Makes another worktree for the work of `session_id`'s agents, as a
-    /// [`CreateWorktree`](protocol::worker::CreateWorktree) asks.
     pub(in super::super) async fn create_child(
         &self,
         workspace_id: &WorkspaceId,
@@ -46,13 +42,15 @@ impl Hub {
         let ready = self.ready_workspace(workspace_id).await?;
         let (tries, base) = match &on {
             NewWorktreeOn::NewBranch { name, base } => {
-                let tries = naming::new_branches(ready.workspace(), ready.path(), name);
+                let branches = self.branches_of(ready.id());
+                let tries = naming::new_branches(ready.workspace(), branches.as_ref(), ready.path(), name)
+                    .map_err(|NotKnown| not_known(ready.id(), None))?;
                 (tries, Some(base.clone().unwrap_or_else(|| "HEAD".to_string())))
             }
             NewWorktreeOn::Existing { branch } => (self.places_of_its(&ready, branch).await?, None),
         };
-        let repo = self.repo_of(ready.workspace()).await?;
-        let making = Making { link, repo: &repo, own: ready.path(), base };
+        let source = self.workspace_placement(ready.id()).await?.source;
+        let making = Making { link, source, own: ready.path(), base };
         let (session, asked) = (session_id.clone(), key.clone());
         if let Some(earlier) = self.blocking(move |store| store.child_for_ask(&session, &asked)).await?
             && let Some(made) = self.answered_before(&making, earlier, &tries).await?
@@ -68,8 +66,9 @@ impl Hub {
                 session_id: session_id.clone(),
                 // Which of the chat's agents asked isn't told.
                 made_by: MadeBy::Undetermined,
-                created_at_ms: now_ms(),
+                created_at_ms: self.now_ms(),
                 status: ChildStatus::Creating,
+                // Kept apart, as the observation `ChildWorktreeBranches`.
                 branches: None,
                 rev: Rev::default(),
             };
@@ -88,8 +87,7 @@ impl Hub {
         Err(ApiError::new(ErrorCode::NameTaken, taken))
     }
 
-    /// Where a worktree of `branch` goes, and the numbered places after it, or `NotFound` if it isn't one of the
-    /// workspace's branches.
+    /// `NotFound` if it isn't one of the workspace's branches, and `Unavailable` where that can't be told.
     pub(super) async fn places_of_its(
         &self,
         ready: &ReadyWorkspace,
@@ -97,14 +95,26 @@ impl Hub {
     ) -> Result<Vec<Try>, ApiError> {
         let id = ready.id().clone();
         let others = self.blocking(move |store| store.every_child_of(&id)).await?;
-        naming::places_of_its(ready.workspace(), ready.path(), branch, &others).ok_or_else(|| {
-            ApiError::new(ErrorCode::NotFound, format!("{branch} isn't one of this workspace's branches"))
-        })
+        let others: Vec<_> = others
+            .into_iter()
+            .map(|other| {
+                let of = ChildWorktreeKey { workspace_id: other.workspace_id.clone(), id: other.id.clone() };
+                (other, self.observations.value_of::<ChildWorktreeBranches>(&of))
+            })
+            .collect();
+        let own = self.branches_of(ready.id());
+        let had = Had { own: own.as_ref(), others: &others };
+        match naming::places_of_its(ready.workspace(), &had, ready.path(), branch) {
+            Ok(Some(tries)) => Ok(tries),
+            Ok(None) => {
+                Err(ApiError::new(ErrorCode::NotFound, format!("{branch} isn't one of this workspace's branches")))
+            }
+            Err(NotKnown) => Err(not_known(ready.id(), Some(branch))),
+        }
     }
 
-    /// The answer for an ask heard again, from what it made the first time. One a hub stopped while making is made
-    /// again where it was to be, which its worker answers with what it made there, once it's finished making it.
-    /// `None` if that name was taken after all, which is forgotten, for the ask to try the next.
+    /// One a hub stopped while making is made again where it was to be, which its worker answers with what it made
+    /// there. `None` if that name was taken after all, which is forgotten, for the ask to try the next.
     pub(super) async fn answered_before(
         &self,
         making: &Making<'_>,
@@ -132,11 +142,9 @@ impl Hub {
         }
     }
 
-    /// Has the worker make `child`, recorded as being made, and records it there. `None` if its name was taken, and
-    /// then forgets it, as it does one the worker answers with any other error, since nothing was made. One whose
-    /// worker went before answering stays recorded as being made, since the worker may make it anyway, and so does one
-    /// the worker made that the hub then couldn't record: asking again finishes it, and the next worker to connect
-    /// settles it.
+    /// `None` if its name was taken, and then forgets it. One whose worker went before answering stays recorded as
+    /// being made, since the worker may make it anyway, and so does one the hub then couldn't record: asking again
+    /// finishes it.
     pub(super) async fn make(
         &self,
         making: &Making<'_>,
@@ -151,8 +159,6 @@ impl Hub {
         self.made(making.link, child, added).await.map(Some)
     }
 
-    /// Records `child` there, as the worker `link` added it, with its branches as the worker read them, and has the
-    /// worker watch them.
     pub(super) async fn made(
         &self,
         link: &WorkerLink,
@@ -161,25 +167,24 @@ impl Hub {
     ) -> Result<WorktreeCreated, ApiError> {
         let ChildWorktreeAdded { commit, copied, warnings, branches } = added;
         let id = child.id.clone();
-        let made = self.blocking(move |store| store.child_ready(&id, branches.as_ref())).await?;
+        let made = self.blocking(move |store| store.child_ready(&id)).await?;
         let made = made.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "it was removed as it was made"))?;
+        if let Some(branches) = branches {
+            self.child_branches_known(&made.workspace_id, made.id.clone(), branches).await;
+        }
         watch_child(link, &made).await;
         Ok(WorktreeCreated { worktree: made, commit, copied, warnings })
     }
 
-    /// Forgets a worktree its worker didn't make.
     pub(super) async fn discard(&self, child: &ChildWorktree) -> Result<(), ApiError> {
         let id = child.id.clone();
         self.blocking(move |store| store.discard_child(&id)).await
     }
 
-    /// The workspace's gate for its other worktrees, which `Hub::child_gates` describes.
     pub(in crate::hub) fn child_gate(&self, workspace_id: &WorkspaceId) -> Arc<RwLock<()>> {
         self.child_gates.lock().entry(workspace_id.clone()).or_default().clone()
     }
 
-    /// Lists the workspace's worktrees for an agent, as a [`ListWorktrees`](protocol::worker::ListWorktrees) asks,
-    /// with what their git says now.
     pub(in super::super) async fn list_worktrees(
         &self,
         workspace_id: &WorkspaceId,
@@ -197,31 +202,44 @@ impl Hub {
     }
 }
 
-/// Asks the worker for `child` where its record says. What becomes of the record when the worker refuses is for
-/// whoever asks.
 pub(super) async fn add(making: &Making<'_>, child: &ChildWorktree) -> Result<ChildWorktreeAdded, ApiError> {
     let branch = child.branch.clone();
     let on = match &making.base {
         Some(base) => ChildBranch::New { branch, base: base.clone() },
         None => ChildBranch::Existing { branch },
     };
-    let adding = AddChildWorktree {
-        source: repo_source(making.repo)?,
-        own: making.own.to_string(),
-        path: child.path.clone(),
-        on,
-    };
+    let adding =
+        AddChildWorktree { source: making.source.clone(), own: making.own.to_string(), path: child.path.clone(), on };
     making.link.call(adding).await
 }
 
-/// Has the worker watch the branches of `child`, as it does the workspace's own.
 pub(super) async fn watch_child(link: &WorkerLink, child: &ChildWorktree) {
     if let Err(e) = link.send(WatchChildBranches { path: child.path.clone() }).await {
-        debug!(path = child.path, "asking the worker to watch the branches: {}", e.message);
+        debug!(
+            name: "branches.watch_unasked",
+            path = child.path,
+            error = e.message,
+            "Couldn't ask the worker to watch the branches"
+        );
     }
 }
 
-/// What git says of the worktree at `path`, or `None` if it couldn't say, as when it's gone.
+/// `None` if git couldn't say, as when it's gone.
 pub(super) async fn git_status(link: &WorkerLink, path: &str) -> Option<GitStatus> {
     link.call(worker::GitStatus { path: path.to_owned(), archive_checkout: None }).await.ok()
+}
+
+/// For `branch`, an existing branch asked for, it says what can be asked for instead.
+fn not_known(id: &WorkspaceId, branch: Option<&BranchName>) -> ApiError {
+    let why = match branch {
+        Some(branch) => format!(
+            "whether {branch} is one of workspace {id}'s branches can't be told, since which branches its worktrees \
+             have had isn't known. A worktree on a new branch made from {branch} can be asked for instead"
+        ),
+        None => format!(
+            "which branches workspace {id}'s worktree has had isn't known until its worker says them, so where a new \
+             branch goes can't be told. Ask again in a moment"
+        ),
+    };
+    ApiError::new(ErrorCode::Unavailable, why)
 }

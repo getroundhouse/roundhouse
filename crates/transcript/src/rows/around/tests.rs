@@ -1,26 +1,26 @@
 use std::sync::Arc;
 
 use client_core::Answered;
-use client_core::session_log::{RecordedApprovals, SessionLog};
+use client_core::session_log::RecordedApprovals;
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::Read;
-use protocol::capability::calls::output::Ended;
+use protocol::capability::calls::output::{Ended, FileOutcome};
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::capability::conversation::HistoryFormat;
+use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
-use protocol::model::{
-    Lately, LatelyCall, LatelyResult, OpenApproval, PermissionMode, Place, Seq, Subagent, SubagentStatus,
-};
+use protocol::model::{AgentKind, Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
-use super::{Answer, Around, Closes, Reply, Settled, block_key, retry_at};
+use super::{Answer, Around, Asked, Closes, Reply, Settled, block_key, retry_at};
 use crate::fixtures::{
     advised, asked_a_question, asked_to_use, asking, calls, event, failed_request, from_the_agent, log, prompt, record,
-    result, subagents, turn_ended, within,
+    result, subagents, turn_ended,
 };
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
+use crate::rows::answered::Outcome;
 use crate::transcript::{AtWork, Model};
 
 #[test]
@@ -29,7 +29,7 @@ fn a_recorded_block_is_known_by_its_place_in_its_message() {
         message_id: Some("m".into()),
         subagent: None,
         model: None,
-        blocks: vec![ContentBlock::Text { text: "a".into(), images: Vec::new() }],
+        blocks: vec![ContentBlock::text("a")],
         first_index,
     };
 
@@ -38,9 +38,23 @@ fn a_recorded_block_is_known_by_its_place_in_its_message() {
 }
 
 #[test]
+fn read_only_history_keeps_the_question_when_there_is_no_editor() {
+    let question = protocol::model::ChatQuestion { question: asked_as("Where?", &[], false), context: None };
+    let body =
+        EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None, withdrawn: None };
+    let history = log([event(Seq::FIRST, body.clone())]);
+    let row = Around::read(&history, &Model::default(), Seq::FIRST, &body);
+    assert!(row.card.is_none());
+    let Some(Asked::Chat { answers, .. }) = row.asked else { panic!("missing question") };
+    assert_eq!(answers.questions[0].question.text, "Where?");
+    assert!(matches!(answers.outcome, Outcome::Unanswered));
+}
+
+#[test]
 fn a_question_is_drawn_only_once_it_s_no_longer_waiting() {
     let question = asked_a_question("q");
-    let m = Model::default();
+    let open = vec![OpenApproval { seq: Seq::new(1), approval_id: "q".into() }];
+    let m = Model { approvals: RecordedApprovals { open, through: Seq::new(1) }, ..Model::default() };
     let waiting = log([event(Seq::new(1), question.clone())]);
     assert!(Around::read(&waiting, &m, Seq::new(1), &question).asked.is_none(), "it's in the composer's place");
 
@@ -66,15 +80,15 @@ fn a_request_its_adapter_says_asks_questions_is_drawn_as_one() {
     ]);
     let m = Model::default();
 
-    let asked = Around::read(&log, &m, Seq::new(1), &questions).asked.unwrap();
+    let row = Around::read(&log, &m, Seq::new(1), &questions);
+    let Some(Asked::Native { questions, settled }) = row.asked else { panic!("missing request") };
 
-    assert_eq!(asked.questions, [question]);
-    assert_eq!(asked.settled, Settled::Answered(Answered(blue)));
+    assert_eq!(questions, [question]);
+    assert_eq!(settled, Settled::Answered(Answered(blue)));
     assert!(matches!(Around::read(&log, &m, Seq::new(2), &answered).closes, Closes::SaidElsewhere));
     assert!(Around::read(&log, &m, Seq::new(3), &tool).asked.is_none(), "a tool's use is a card");
 }
 
-/// A command the agent asked to run, as the call `call`, and for the subagent `asked_by` if it's a subagent's.
 fn asked_to_run(id: &str, call: &str, asked_by: Option<&str>) -> EventBody {
     let call_to_run = Call::Command(protocol::fixtures::typed_command("rm -rf build"));
     let mut request = approval_request(id, Asks::Call { call: call_to_run });
@@ -82,7 +96,6 @@ fn asked_to_run(id: &str, call: &str, asked_by: Option<&str>) -> EventBody {
     request.into()
 }
 
-/// The result of the call `id`, which the person denied.
 fn denied(id: &str) -> EventBody {
     EventBody::AgentUser {
         subagent: None,
@@ -145,8 +158,6 @@ fn a_typed_calls_result_says_it_was_denied_too() {
     assert!(matches!(closes, Closes::SaidElsewhere), "{closes:?}");
 }
 
-/// What a typed result holds reaches its call's row as one recorded as the agent's words does: the images that came
-/// back beside it, that it's for the model alone, and that a command went on in the background.
 #[test]
 fn a_typed_result_answers_as_fully_as_any_other() {
     use protocol::capability::calls::CallOutput;
@@ -156,7 +167,9 @@ fn a_typed_result_answers_as_fully_as_any_other() {
     let beside = protocol::fixtures::with_images(done, vec![protocol::fixtures::image("i")]);
     let backgrounded = Ended::Backgrounded { task: "t".into() };
     let answer = |block: &ContentBlock| {
-        Reply::of(block, &m).result().map(|answer| (answer.images.len(), answer.encrypted, answer.in_the_background()))
+        Reply::of(block, &m, Seq::new(1), &ItemKey::Call("c".into()))
+            .result()
+            .map(|answer| (answer.images.len(), answer.encrypted, answer.in_the_background()))
     };
 
     assert_eq!(answer(&beside), Some((1, false, false)));
@@ -175,13 +188,10 @@ fn an_approvals_card_is_open_as_the_record_says_whatever_is_loaded_after_it() {
         OpenApproval { seq: Seq::new(1), approval_id: "a".into() },
         OpenApproval { seq: Seq::new(3), approval_id: "b".into() },
     ];
-    let recorded = Model { approvals: Some(RecordedApprovals { open, through: Seq::new(3) }), ..Model::default() };
+    let recorded = |open| Model { approvals: RecordedApprovals { open, through: Seq::new(3) }, ..Model::default() };
 
-    assert!(
-        !Around::read(&with_a_gap, &Model::default(), Seq::new(1), &request).approval_open,
-        "from a hub that doesn't say"
-    );
-    assert!(Around::read(&with_a_gap, &recorded, Seq::new(1), &request).approval_open);
+    assert!(!Around::read(&with_a_gap, &recorded(Vec::new()), Seq::new(1), &request).approval_open, "none open");
+    assert!(Around::read(&with_a_gap, &recorded(open), Seq::new(1), &request).approval_open);
 }
 
 #[test]
@@ -199,7 +209,6 @@ fn calls_made_at_once_each_get_their_own_result() {
     assert!(Around::read(&log, &m, Seq::new(3), &result("a")).blocks[0].with_call);
 }
 
-/// The result of the call `id`, with an image.
 fn with_an_image(id: &str) -> EventBody {
     let mut shown = result(id);
     if let EventBody::AgentUser { blocks, .. } = &mut shown
@@ -209,6 +218,30 @@ fn with_an_image(id: &str) -> EventBody {
         images.push(Attachment { id: "i1".into(), name: "image".into(), media_type: MediaType::Png, size_bytes });
     }
     shown
+}
+
+#[test]
+fn a_call_to_an_mcp_servers_tool_has_the_persons_name_for_the_server() {
+    let call = |server: &str| {
+        let call = Call::Mcp { server: server.into(), tool: "find".into(), input: serde_json::Value::Null };
+        let blocks = vec![protocol::fixtures::typed_call("a", call)];
+        EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None }
+    };
+    let northwind = protocol::model::ToolServer {
+        name: protocol::model::ToolServerName::stored("Linear (Northwind)".into()),
+        ..protocol::fixtures::tool_server("t")
+    };
+    let mut held = client_core::records::HubRecords::default();
+    held.apply_list(protocol::fixtures::chat_with_tool_servers(vec![northwind]));
+    let m = Model { tool_servers: held.snapshot().tool_server_names(&"s".into()), ..Model::default() };
+    let shown = |body: EventBody| {
+        let log = log([event(Seq::FIRST, body.clone())]);
+        Around::read(&log, &m, Seq::FIRST, &body).blocks[0].server.clone()
+    };
+
+    assert_eq!(shown(call("Linear_Northwind")).as_deref(), Some("Linear (Northwind)"));
+    assert_eq!(shown(call("docs")).as_deref(), Some("docs"));
+    assert_eq!(shown(calls(&["a"])), None);
 }
 
 #[test]
@@ -223,29 +256,9 @@ fn a_call_s_images_are_fetched_only_once_it_s_open() {
 }
 
 #[test]
-fn a_subagent_s_images_are_fetched_with_the_call_that_started_it() {
-    let agent = subagents(&["a"]);
-    let log = log([
-        event(Seq::new(1), agent.clone()),
-        event(Seq::new(2), within("a", calls(&["b"]))),
-        event(Seq::new(3), within("a", with_an_image("b"))),
-    ]);
-    let mut m = Model::default();
-    m.folds.choose(ItemKey::Event(Seq::new(2), 0), Fold::Output, true);
-    assert!(Around::read(&log, &m, Seq::new(1), &agent).images().is_empty(), "the agent's call is closed");
-
-    m.folds.choose(ItemKey::Event(Seq::new(1), 0), Fold::Output, true);
-
-    assert_eq!(Around::read(&log, &m, Seq::new(1), &agent).images().len(), 1, "opened, it gathers its subagent's");
-}
-
-/// A chat that reads by place holds only the agent's own events, so what a working subagent has done lately comes
-/// from its record, images and all.
-#[test]
 fn a_working_subagent_s_latest_images_are_fetched_once_its_call_under_working_on_is_open() {
     let agent = subagents(&["agent"]);
-    let mut log = SessionLog::by_place(Place::default());
-    log.apply_event(SessionEvent { place: Place::new(1), ..event(Seq::new(1), agent.clone()) });
+    let log = log([event(Seq::new(1), agent.clone())]);
     let image = Attachment { id: "i1".into(), name: "image".into(), media_type: MediaType::Png, size_bytes: 1 };
     let read = Call::Read(Read { path: "a.png".into(), lines: None, pages: None });
     let output = CallOutput::Words { text: String::new() };
@@ -294,15 +307,15 @@ fn a_call_the_log_says_was_dropped_has_no_result_unless_one_came_after_all() {
 
 #[test]
 fn a_change_of_mode_knows_the_mode_it_changed_from() {
-    let changed_to = |mode| EventBody::AgentMode { permission_mode: mode };
+    let changed_to = |mode| EventBody::AgentMode { mode };
     let log = log([
-        event(Seq::new(1), changed_to(PermissionMode::Plan)),
-        event(Seq::new(2), changed_to(PermissionMode::FullAccess)),
+        event(Seq::new(1), changed_to(protocol::fixtures::plan_mode())),
+        event(Seq::new(2), changed_to(protocol::fixtures::full_access())),
     ]);
 
-    let around = Around::read(&log, &Model::default(), Seq::new(2), &changed_to(PermissionMode::FullAccess));
+    let around = Around::read(&log, &Model::default(), Seq::new(2), &changed_to(protocol::fixtures::full_access()));
 
-    assert_eq!(around.mode_before, Some(PermissionMode::Plan));
+    assert_eq!(around.mode_before, Some(protocol::fixtures::plan_mode()));
 }
 
 #[test]
@@ -318,19 +331,34 @@ fn a_result_without_its_call_nearby_is_drawn_where_it_is() {
     );
 }
 
-/// A failed command says how it exited beside what it printed.
 #[test]
 fn a_failed_result_says_how_its_command_exited() {
     let output = protocol::fixtures::command_output("no rule to make it", Some(2), Ended::Exited);
     let block = protocol::fixtures::typed_result("c", output, true);
 
-    let reply = Reply::of(&block, &Model::default());
+    let reply = Reply::of(&block, &Model::default(), Seq::new(1), &ItemKey::Call("c".into()));
     let failure = reply.result().and_then(Answer::failure).unwrap();
     assert_eq!((failure.label().as_str(), failure.output), ("Exit 2", "no rule to make it"));
 }
 
-/// Retry asks the agent to carry on from the turn it stopped short on, so only the card that turn ended on has it, and
-/// only while the agent is still stopped there.
+/// A write's line counts the lines these say it changed, so one that made a new file, which has none, shows no counts.
+#[test]
+fn only_a_change_to_a_file_that_was_there_has_lines_to_count() {
+    let wrote = |change: FileChange| {
+        let path = "signal.rs".to_string();
+        let file = FileOutcome { path, change: Some(change), moved_to: None, diagnostics: Vec::new() };
+        let block = protocol::fixtures::typed_result("w", CallOutput::Changed { files: vec![file] }, false);
+        Reply::of(&block, &Model::default(), Seq::new(1), &ItemKey::Call("c".into()))
+    };
+    let added = HunkLine { mark: LineMark::Added, text: "fn clear() {}".into() };
+    let hunk = Hunk { old_start: 1, new_start: 1, lines: vec![added] };
+
+    let (made, over) = (wrote(FileChange::Created), wrote(FileChange::Changed { hunks: vec![hunk.clone()] }));
+
+    assert_eq!(made.result().and_then(Answer::hunks), None, "all of a new file is new");
+    assert_eq!(over.result().and_then(Answer::hunks), Some(&[hunk][..]));
+}
+
 #[test]
 fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent() {
     let taken = |prompt| EventBody::PromptTaken { prompt };
@@ -347,10 +375,24 @@ fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent()
     let twice = log(turns.clone());
     let mut at_work = AtWork { reply_seq: Seq::new(8), ..AtWork::default() };
     assert_eq!(retry_at(&twice, &at_work), None, "the record doesn't say the turn failed");
-
     at_work.failed = true;
-
     assert_eq!(retry_at(&twice, &at_work), Some(Seq::new(7)), "not the older turn's");
-    let sent = log(turns.into_iter().chain([event(Seq::new(9), prompt("Try Sonnet"))]));
-    assert_eq!(retry_at(&sent, &at_work), None, "something has been sent since");
+    let reopened = event(Seq::new(9), protocol::fixtures::conversation_opened("thread".into()));
+    let restarted = log(turns.iter().cloned().chain([reopened]));
+    assert_eq!(retry_at(&restarted, &at_work), Some(Seq::new(7)), "restarting sent nothing");
+    let switched = EventBody::AgentChanged {
+        from: AgentKind::Claude,
+        to: AgentKind::Codex,
+        from_name: "Claude".into(),
+        to_name: "Codex".into(),
+        history: HistoryFormat::Messages,
+    };
+    let compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
+    for next in [prompt("Try Sonnet"), switched, compact] {
+        let sent = log(turns.iter().cloned().chain([event(Seq::new(9), next)]));
+        assert_eq!(retry_at(&sent, &at_work), None, "the chat has moved on");
+    }
+    let taken_since = [event(Seq::new(9), prompt("Continue")), event(Seq::new(10), taken(Seq::new(9)))];
+    let ran = log(turns.into_iter().chain(taken_since));
+    assert_eq!(retry_at(&ran, &at_work), None, "its prompt taken and its turn begun, before the record says so");
 }

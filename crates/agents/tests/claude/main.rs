@@ -1,5 +1,3 @@
-//! The Claude adapter, against its captured output and against scripts standing in for the CLI.
-
 #![cfg(test)]
 
 mod background;
@@ -7,8 +5,12 @@ mod background;
 mod conformance;
 mod contract;
 mod controls;
+mod covering;
 mod process;
+mod questions;
 mod results;
 mod run_files;
+mod told;
+mod tool_servers;
 
 mod login;

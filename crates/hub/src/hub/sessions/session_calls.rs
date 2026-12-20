@@ -1,33 +1,38 @@
-use super::super::Hub;
-use crate::error::internal;
-use crate::session::{Command, LiveSession};
-use crate::store::{Places, Reading, Store, StoreError};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
 use protocol::capability::approvals::Decision;
+use protocol::capability::settings::Settings;
+use protocol::capability::setup::ServerName;
+use protocol::client::agent::PromptSent;
+use protocol::client::listed::SessionRecords;
 use protocol::client::log::ReadLimit;
-use protocol::client::{ApiError, ErrorCode, HubNotice, log, records};
+use protocol::client::{ApiError, ErrorCode, HubNotice, log};
 use protocol::event::SessionEvent;
 use protocol::find::{Found, Needle};
 use protocol::model::{
-    ApprovalId, AttachmentId, ClientMessageId, CompactionLine, DecisionDraft, DraftToKeep, Place, PromptLine,
-    RecordKey, Seq, Session, SessionId, SessionSettingsChange, SubagentId, WorkspaceId,
+    ApprovalId, AttachmentId, ClientDevice, ClientMessageId, CompactionLine, DecisionDraft, DraftToKeep, Ending, Level,
+    MessageId, Place, PromptLine, RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
 };
 use protocol::prompt::Prompt;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use tokio::sync::oneshot;
-use tracing::warn;
 
-/// The sessions the hub has in memory, and the ones it has deleted since it started.
+use super::super::Hub;
+use crate::error::internal;
+use crate::hub::SessionKey;
+use crate::session::{Command, LiveSession, ReadingOn, Unready};
+use crate::store::{Places, Reading, Store, StoreError};
+
 #[derive(Default)]
 pub(in super::super) struct Sessions {
     pub(in super::super) live: HashMap<SessionId, Arc<LiveSession>>,
-    /// So a session read from the store just before it was deleted isn't brought back once it's gone.
+    /// The sessions deleted, so one read from the store just before it was deleted isn't brought back once it's gone.
     pub(super) deleted: HashSet<SessionId>,
 }
 
 impl Sessions {
-    /// The one in memory, or else the one `start` makes from a copy just read from the store, unless the session has
-    /// been deleted since.
+    /// Returns the session's live copy, starting one with `start` if there's none, or an error if the session has been
+    /// deleted.
     pub(in super::super) fn keep(
         &mut self,
         id: &SessionId,
@@ -39,8 +44,7 @@ impl Sessions {
         Ok(self.live.entry(id.clone()).or_insert_with(start).clone())
     }
 
-    /// Lets go of a session that's been deleted, and gives back what was in memory of it, if anything was.
-    pub(super) fn forget(&mut self, id: &SessionId) -> Option<Arc<LiveSession>> {
+    pub(in crate::hub) fn forget(&mut self, id: &SessionId) -> Option<Arc<LiveSession>> {
         self.deleted.insert(id.clone());
         self.live.remove(id)
     }
@@ -72,7 +76,6 @@ impl Hub {
         .await
     }
 
-    /// Every prompt in the session, as a line each. A session that isn't there is refused, as a read is.
     pub(crate) async fn session_prompt_list(&self, id: SessionId) -> Result<Vec<PromptLine>, ApiError> {
         self.blocking(move |store| {
             store.get_session(&id)?;
@@ -81,8 +84,6 @@ impl Hub {
         .await
     }
 
-    /// Every compaction of the agent's own conversation that compacted, as a line each. A session that isn't there is
-    /// refused, as a read is.
     pub(crate) async fn session_compaction_list(&self, id: SessionId) -> Result<Vec<CompactionLine>, ApiError> {
         self.blocking(move |store| {
             store.get_session(&id)?;
@@ -91,8 +92,6 @@ impl Hub {
         .await
     }
 
-    /// Which of the agent's own events, or the subagent `subagent`'s, hold `query`. A session that isn't there is
-    /// refused, as a read is, and so is a query with nothing to look for or too much.
     pub(crate) async fn session_find(
         &self,
         id: SessionId,
@@ -108,8 +107,6 @@ impl Hub {
         .await
     }
 
-    /// The subagent `named` names in the session `id`, as [`Store::recorded_subagent`] finds it, if there's a record
-    /// of it.
     pub(crate) async fn recorded_subagent(
         &self,
         id: SessionId,
@@ -130,8 +127,6 @@ impl Hub {
         self.blocking(move |store| store.read_events(&id, from_seq, limit, ReadLimit::BYTES, false)).await
     }
 
-    /// Reads the agent's own events, or the subagent `subagent`'s, by place, as [`Hub::session_read`] reads every event
-    /// by `seq`.
     pub(crate) async fn session_read_places(
         &self,
         id: SessionId,
@@ -152,7 +147,7 @@ impl Hub {
         .await
     }
 
-    /// Reads by place for a subscriber, as [`Hub::read_page`] does by `seq`, never past `through`.
+    /// Never past `through`.
     pub(crate) async fn read_places_page(
         &self,
         id: SessionId,
@@ -168,27 +163,54 @@ impl Hub {
         .await
     }
 
-    /// The session's subagents, oldest first, with the revision they're as of.
-    pub(crate) async fn session_subagents(&self, id: SessionId) -> Result<records::Subagents, ApiError> {
-        self.blocking(move |store| {
+    /// Read under the lock a change to one takes, so the list's revision takes in none it lacks.
+    pub(crate) async fn session_records(&self, id: SessionId) -> Result<SessionRecords, ApiError> {
+        let level = Level::Session { id: id.clone() };
+        let list = self.blocking(move |store| {
             store.get_session(&id)?;
-            let (subagents, rev) = store.list_subagents(&id)?;
-            Ok(records::Subagents { subagents, rev })
-        })
-        .await
+            store.list_session_records(&id)
+        });
+        let (records, observations) = self.observations.listed_with(&level, list).await;
+        Ok(SessionRecords { observations, ..records? })
     }
 
+    /// Goes at client protocol 8: clients of protocol 6 from before `session_send` send it.
     pub(crate) async fn session_prompt(
         self: &Arc<Self>,
         id: SessionId,
         client_msg_id: Option<ClientMessageId>,
         prompt: Prompt<AttachmentId>,
+        device: Option<ClientDevice>,
     ) -> Result<(Seq, bool), ApiError> {
+        let sent = self.session_send(id, client_msg_id, prompt, device, Unready::AsAPrompt).await?;
+        let PromptSent::Recorded { seq, duplicate } = sent else {
+            return Err(internal("a prompt sent with session_prompt wasn't recorded"));
+        };
+        Ok((seq, duplicate))
+    }
+
+    pub(crate) async fn session_send(
+        self: &Arc<Self>,
+        id: SessionId,
+        client_msg_id: Option<ClientMessageId>,
+        prompt: Prompt<AttachmentId>,
+        device: Option<ClientDevice>,
+        unready: Unready,
+    ) -> Result<PromptSent, ApiError> {
         prompt.check()?;
         let session = self.live_session(&id).await?;
-        let (reply, recorded) = oneshot::channel();
-        session.command(Command::Prompt { client_msg_id, prompt, reply }).await?;
-        recorded.await.map_err(|_| internal("the session has stopped"))?
+        let (reply, sent) = oneshot::channel();
+        session
+            .command(Command::Prompt {
+                operation: crate::store::operations::Operation::current(),
+                client_msg_id,
+                prompt,
+                device,
+                unready,
+                reply,
+            })
+            .await?;
+        sent.await.map_err(|_| internal("the session has stopped"))?
     }
 
     pub(crate) async fn session_decide(
@@ -206,37 +228,70 @@ impl Hub {
     pub(crate) async fn session_configure(
         self: &Arc<Self>,
         id: SessionId,
-        options: SessionSettingsChange,
+        change: Settings,
     ) -> Result<Session, ApiError> {
+        crate::session::ChatSettings::keeps(&change)?;
         let session = self.live_session(&id).await?;
-        self.offered(session.agent(), &options)?;
         // Not through the session's queue, because a prompt waiting on setup holds that. The choice
         // has to apply when that prompt finally starts the agent.
-        session.configure(options).await
+        session.configure(change, None).await
     }
 
-    /// A chat nothing has been sent in has nothing to go back to, so closing it deletes it, along with any files added
-    /// to it, which no prompt carried. The reply is then the session as it was, and the feed says it's gone. It's
-    /// deleted before anything else, so nothing of it is brought into memory only to be let go.
+    /// A chat nothing has been sent in has nothing to go back to, so closing it deletes it, before anything else, so
+    /// nothing of it is brought into memory only to be let go.
     pub(crate) async fn session_close(self: &Arc<Self>, id: SessionId) -> Result<Session, ApiError> {
         let owned = id.clone();
-        let Some((was, rev)) = self.blocking(move |store| store.delete_unused_session(&owned)).await? else {
+        let Some((was, rev, told)) = self.committing(move |store| store.delete_unused_session(&owned)).await? else {
             return self.live_session(&id).await?.close().await;
         };
         let forgotten = self.sessions.lock().forget(&id);
         self.notify(HubNotice::Removed { record: RecordKey::Session { id: id.clone() }, rev });
+        self.after_judging(told).await;
         if let Some(session) = forgotten {
             session.end().await;
         }
+        // After its agent's end, so nothing it said after is kept.
+        self.session_observations_gone(&SessionKey { workspace_id: was.workspace_id.clone(), session_id: id.clone() })
+            .await;
         // Gone whether or not its files are, so failing only leaves them on disk.
-        if let Err(e) = self.attachment_files.remove_session(&id).await {
-            warn!(session = %id, "{e}");
-        }
+        self.remove_session_files(&id).await;
         Ok(was)
     }
 
     pub(crate) async fn session_reopen(self: &Arc<Self>, id: SessionId) -> Result<Session, ApiError> {
         self.live_session(&id).await?.reopen().await
+    }
+
+    pub(crate) async fn session_conversation_start(
+        self: &Arc<Self>,
+        id: SessionId,
+        device: ClientDevice,
+    ) -> Result<Session, ApiError> {
+        self.live_session(&id).await?.start_conversation(device).await
+    }
+
+    pub(crate) async fn session_conversation_end(self: &Arc<Self>, id: SessionId) -> Result<Session, ApiError> {
+        self.live_session(&id).await?.end_conversation().await
+    }
+
+    pub(crate) async fn session_reply_heard(
+        self: &Arc<Self>,
+        id: SessionId,
+        device: Option<&ClientDevice>,
+        message: MessageId,
+        ending: Ending,
+    ) -> Result<(), ApiError> {
+        self.live_session(&id).await?.keep_reply_heard(device, message, ending).await
+    }
+
+    pub(crate) async fn session_speaking(
+        self: &Arc<Self>,
+        id: SessionId,
+        device: Option<&ClientDevice>,
+        on: ReadingOn,
+        through: SpokenThrough,
+    ) -> Result<(), ApiError> {
+        self.live_session(&id).await?.speaking(device, on, through).await
     }
 
     pub(crate) async fn session_mark_read(&self, id: SessionId, through_seq: Seq) -> Result<Session, ApiError> {
@@ -247,8 +302,14 @@ impl Hub {
         self.change_session(move |store| store.mark_unread(&id)).await
     }
 
-    pub(crate) async fn session_draft(&self, id: SessionId, draft: DraftToKeep) -> Result<Session, ApiError> {
-        self.change_session(move |store| store.set_draft(&id, &draft)).await
+    /// Keeps the chat's draft, unless what's there was typed after it.
+    pub(crate) async fn session_draft(
+        &self,
+        id: SessionId,
+        draft: DraftToKeep,
+        typed_at_ms: Option<i64>,
+    ) -> Result<Session, ApiError> {
+        self.change_session(move |store| store.set_draft(&id, &draft, typed_at_ms)).await
     }
 
     pub(crate) async fn session_decision_draft(
@@ -259,15 +320,13 @@ impl Hub {
         self.change_session(move |store| store.set_decision_draft(&id, draft.as_ref())).await
     }
 
-    /// Changes something kept on a session that its agent doesn't need to hear of, such as how far it's read. Only
-    /// the store's lock orders this against an agent's events, so this can announce its copy after one of theirs that's
-    /// newer, which the feed then leaves out, as `Feed::send` says. Nothing is announced when nothing changed, since the
-    /// revision didn't move.
+    /// Only the store's lock orders this against an agent's events, so this can announce its copy after a newer one of
+    /// theirs, which the feed then leaves out.
     pub(super) async fn change_session(
         &self,
         change: impl FnOnce(&Store) -> Result<Reading, StoreError> + Send + 'static,
     ) -> Result<Session, ApiError> {
-        let Reading { session, changed } = self.blocking(change).await?;
+        let Reading { session, changed } = self.committing(change).await?;
         if changed {
             self.notify(HubNotice::Session(session.session.clone()));
         }
@@ -277,21 +336,56 @@ impl Hub {
     pub(crate) async fn session_compact(
         self: &Arc<Self>,
         id: SessionId,
+        client_msg_id: Option<ClientMessageId>,
         keeping: Option<String>,
     ) -> Result<(), ApiError> {
         let session = self.live_session(&id).await?;
         self.compacts(session.agent())?;
         let (reply, done) = oneshot::channel();
-        session.command(Command::Compact { keeping, reply }).await?;
+        session
+            .command(Command::Compact {
+                operation: crate::store::operations::Operation::current(),
+                client_msg_id,
+                keeping,
+                reply,
+            })
+            .await?;
         done.await.map_err(|_| internal("the session has stopped"))?
     }
 
-    pub(crate) async fn session_cancel(self: &Arc<Self>, id: SessionId) -> Result<(), ApiError> {
+    pub(crate) async fn session_goal(
+        self: &Arc<Self>,
+        id: SessionId,
+        change: protocol::client::agent::GoalChange,
+    ) -> Result<(), ApiError> {
         let session = self.live_session(&id).await?;
-        // A prompt waiting on setup holds this session's commands, so stopping has to reach setup directly.
-        self.cancel_setup(&session.workspace_id);
         let (reply, done) = oneshot::channel();
-        session.command(Command::Cancel { reply }).await?;
+        let stopped = session.stops.subscribe();
+        session.command(Command::Goal { change, reply, stopped }).await?;
         done.await.map_err(|_| internal("the session has stopped"))?
+    }
+
+    pub(crate) async fn session_reload_tool_server(
+        self: &Arc<Self>,
+        id: SessionId,
+        server: ServerName,
+    ) -> Result<(), ApiError> {
+        let session = self.live_session(&id).await?;
+        let (reply, done) = oneshot::channel();
+        session.command(Command::ReloadToolServer { server, reply }).await?;
+        done.await.map_err(|_| internal("the session has stopped"))?
+    }
+
+    pub(crate) async fn session_restart_agent(
+        self: &Arc<Self>,
+        id: SessionId,
+        run: RunId,
+        force: bool,
+    ) -> Result<Session, ApiError> {
+        self.live_session(&id).await?.restart_agent(run, force).await
+    }
+
+    pub(crate) async fn session_cancel(self: &Arc<Self>, id: SessionId) -> Result<(), ApiError> {
+        self.live_session(&id).await?.cancel(protocol::model::StoppedBy::Person).await
     }
 }

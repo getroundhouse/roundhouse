@@ -1,42 +1,74 @@
-//! What a workspace says when agents can't push to its repository on GitHub as the default GitHub account, against a
-//! real hub that checks with a stand-in for GitHub, once from its check to the line, and against a fake hub that says
-//! what it found for the rest. Every token is plainly made up.
-
 #![cfg(test)]
 
-use client_core::fake_hub::{NOW_MS, World};
 use desktop::workspace_pane::{INSTALL_APP, OPEN_GIT};
 use gpui_kit::TestAppContext;
-use hub::{GithubAnswer, GithubScript};
-use protocol::model::{GithubReach, GithubRepositoryName, GithubToken, InstalledApp, Reach, Rev, SessionStatus};
+use protocol::fixtures::observed;
+use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus};
+use test_hub::TestHub;
 
-use crate::support::{Stack, Ui, git, open_on_the_world};
+use crate::support::Ui;
 
-const TOKEN: &str = "github_pat_made_up_for_a_test";
+#[gpui_kit::test]
+fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("cli");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let repository = GithubRepositoryName::named("cli/cli");
+    let reason = "Permission to cli/cli.git denied to ada.".to_string();
+    let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
+    let repo = hub.workspace_record(&workspace).repository_id.unwrap();
+    hub.observe(observed::reach(repo.as_str(), reach));
+    let mut ui = Ui::open_on(cx, &hub);
 
-/// From the hub's check to the line in the workspace, and from its button to where it says what to do. The
-/// repository's `origin` is `cli/cli` on GitHub, which refuses `ada`. Nothing has been fetched from it, so the
-/// workspace starts from the checkout's own branch, and nothing reaches GitHub.
+    ui.wait("the refusal checked", |ui| {
+        matches!(ui.view().records().github_reach(&repo), Some(Reach::Refused { .. })) && ui.pane().is_some()
+    });
+    ui.redraw();
+
+    assert!(!ui.has(OPEN_GIT), "no line on this machine");
+}
+
 #[gpui_kit::test]
 fn a_workspace_says_why_agents_cant_push_and_its_line_opens_git(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let refused = GithubAnswer::git_says(403, "Permission to cli/cli.git denied to ada.");
-    let script = GithubScript {
-        users: vec![(TOKEN, GithubAnswer::user(7, "ada", None))],
-        pushes: vec![("cli/cli", vec![refused])],
-        ..GithubScript::default()
-    };
-    let _github = stack.start_hub_with_stand_in_github(script);
-    let repo = stack.repo();
-    git(&repo, &["remote", "add", "origin", "git@github.com:cli/cli.git"]);
-    let client = stack.client();
-    client.github_account_connect(GithubToken::new(TOKEN), None).unwrap();
-    client.repo_add(repo.to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    use protocol::model::{Observation, ProviderDeclaration, Rev};
+    use protocol::provider::{Capabilities, WorkerEnvironment};
 
-    ui.new_workspace();
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("cli");
+    hub.prepare_preview_providers(&project);
+    let workspace = hub.workspace(&project, "ledger");
+    hub.update_workspace(&workspace, |w| w.provider = "remote".into());
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let repository = GithubRepositoryName::named("cli/cli");
+    let reason = "Permission to cli/cli.git denied to ada.".to_string();
+    let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
+    let repo = hub.workspace_record(&workspace).repository_id.unwrap();
+    hub.observe(observed::reach(repo.as_str(), reach));
+    let mut ui = Ui::open_with_provider_list(cx, &hub);
+
     ui.wait("the line saying so", |ui| ui.has(OPEN_GIT));
+    ui.hover("workspace-title");
+    ui.wait_out_a_tooltip();
+    ui.wait("the saved provider label on the card", |ui| {
+        ui.label("Runs on").as_deref() == Some("Runs on Linux sandbox")
+    });
+    ui.hover("send");
+    ui.wait_out_a_tooltip();
+
+    hub.observe(Observation::ProviderDeclared {
+        name: "remote".into(),
+        declaration: observed::current(ProviderDeclaration {
+            info: None,
+            capabilities: Capabilities::default(),
+            environment: WorkerEnvironment::default(),
+        }),
+        rev: Rev::default(),
+    });
+    ui.wait("the worker uses its own login", |ui| !ui.has(OPEN_GIT));
+    assert!(matches!(ui.view().records().github_reach(&repo), Some(Reach::Refused { .. })));
+    hub.observe(observed::managed_provider("remote"));
+    ui.wait("the managed worker warning returns", |ui| ui.has(OPEN_GIT));
     let installs = ui.has(INSTALL_APP);
     ui.click(OPEN_GIT);
 
@@ -45,29 +77,22 @@ fn a_workspace_says_why_agents_cant_push_and_its_line_opens_git(cx: &mut TestApp
     assert!(!installs, "a token's line has no way to an app's page");
 }
 
-/// An app of your own's installation on adalabs, the default, refused `adalabs/app`, which the person didn't give it
-/// there, so the line has a way to GitHub's page for installing the app, where they do that. Which installation the
-/// hub finds, and what it says of it, is the hub's own tests', `github_reach`'s among them, so this opens on a fake hub
-/// that says it.
 #[gpui_kit::test]
 fn an_installations_line_opens_where_its_app_is_installed(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("app");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let hub = TestHub::new();
+    let project = hub.project("app");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.observe(observed::managed_provider("remote"));
+    hub.update_workspace(&workspace, |w| w.provider = "remote".into());
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let bot = "ada-roundhouse[bot]";
     let installation = Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
     let reason = format!("Permission to adalabs/app.git denied to {bot}.");
     let repository = GithubRepositoryName::named("adalabs/app");
     let reach = Reach::Refused { repository, username: bot.into(), reason, installation };
-    world.github_reach.push(GithubReach {
-        repo,
-        reach,
-        answered_at_ms: Some(NOW_MS),
-        stale: false,
-        rev: Rev::default(),
-    });
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let repo = hub.workspace_record(&workspace).repository_id.unwrap();
+    hub.observe(observed::reach(repo.as_str(), reach));
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("the line saying so", |ui| ui.has(INSTALL_APP));
     ui.click(INSTALL_APP);

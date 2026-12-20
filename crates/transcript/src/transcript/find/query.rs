@@ -1,51 +1,55 @@
-use super::super::{Model, Transcript, TranscriptEvent};
-use super::{bar, count, stepping, stretch};
-use crate::find::FindLook;
-use crate::find::reveal::Reveal;
-use crate::rows::{NEAR, REACH, found_in_row, rows_drawing, rows_to_count};
-use bar::Bar;
-use client_core::session_log::{Position, Row, SessionLog};
-use client_core::{Client, Search, Searched};
-use count::{At, Counts};
-use gpui_kit::{Context, Task, Window};
-use protocol::find::Needle;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
-use stepping::Revealing;
 
-/// Where finding has got to in one chat, while its bar is open.
-pub(crate) struct Finding {
-    pub(super) bar: Bar,
-    /// What's typed, once it's been looked for.
-    pub(super) query: Option<Query>,
-    /// Where the match being shown was drawn, which rows are drawn with.
-    pub(super) reveal: Reveal,
-    pub(super) revealing: Revealing,
+use bar::Bar;
+use client_core::session_log::{Position, Row, SessionLog};
+use client_core::{Search, Searched};
+use count::{At, Counts};
+use gpui_kit::{Context, Task, Window};
+use protocol::find::Needle;
+use protocol::find::transcript::TranscriptQuery;
+use protocol::model::Seq;
+
+use super::super::{Model, Transcript, TranscriptEvent};
+use super::{bar, count, stretch};
+use crate::find::FindLook;
+use crate::reveal::Wanted;
+use crate::rows::{NEAR, found_in_row, rows_drawing, rows_to_count};
+
+pub(crate) enum Finding {
+    Chat {
+        bar: Bar,
+        query: Option<Box<Query>>,
+    },
+    /// The palette names a message. The log decides which row draws it.
+    Message {
+        seq: Seq,
+        row: usize,
+        pending: Option<TranscriptQuery>,
+    },
 }
 
-/// Something typed, being looked for. Each is new, so nothing found for one typed before is kept.
-pub(super) struct Query {
+/// Each is new, so nothing found for one typed before is kept.
+pub(crate) struct Query {
     pub(super) needle: Needle,
     pub(super) search: Search,
     pub(super) counts: Counts,
-    /// Where every event known to hold the needle is in the log: those the log holds that do, and those the hub
-    /// named.
+    /// Every event known to hold the needle: those the log holds that do, and those the hub named.
     pub(super) candidates: BTreeSet<Position>,
-    /// The match being shown.
     pub(super) at: Option<At>,
-    /// A match whose row is loading, to show once it has.
+    /// Whose row is loading, to show once it has.
     pub(super) going_to: Option<At>,
-    /// Whether the first match is still to be shown, once it's known which it is.
+    /// Whether it's still to go to the first match, once it's known which it is.
     pub(super) first: bool,
-    /// Counting the last stretch the search read, on another thread, since it can be a thousand events.
+    /// On another thread, since it can be a thousand events.
     pub(super) counting: Option<Task<()>>,
 }
 
 impl Query {
-    pub(super) fn new(needle: Needle, client: &Client, session: &client_core::OpenSession) -> Self {
+    pub(super) fn new(needle: Needle, session: &client_core::OpenSession) -> Self {
         Self {
-            search: session.search(client, needle.clone(), NEAR),
+            search: session.search(needle.clone(), NEAR),
             needle,
             counts: Counts::default(),
             candidates: BTreeSet::new(),
@@ -56,112 +60,84 @@ impl Query {
         }
     }
 
-    /// Whether every match is counted, with the whole chat in the log if the hub wasn't asked or couldn't say.
+    /// Whether every match is counted: once the hub has searched, or with the whole chat in the log if the hub wasn't
+    /// asked or failed.
     pub(super) fn complete(&self, everything_held: bool) -> bool {
         match self.searched() {
             Searched::Done => true,
             Searched::Underway => false,
-            Searched::TooShort | Searched::CantFind | Searched::Failed => everything_held,
+            Searched::TooShort | Searched::Failed => everything_held,
         }
     }
 
-    /// How far the search has got, with what it's read counted.
     pub(super) fn searched(&self) -> Searched {
         if self.counting.is_some() { Searched::Underway } else { self.search.searched() }
     }
 
-    /// What the bar says of the matches.
-    pub(super) fn says(&self, everything_held: bool) -> String {
-        let more = match self.searched() {
-            _ if self.complete(everything_held) => More::No,
-            Searched::Underway => More::Counting,
-            Searched::Done | Searched::TooShort | Searched::CantFind | Searched::Failed => More::Unlooked,
+    /// Only what the log holds is looked through when the hub wasn't asked or failed.
+    pub(super) fn found(&self, everything_held: bool) -> look::Found {
+        let counted = match self.searched() {
+            _ if self.complete(everything_held) => look::Counted::All,
+            Searched::Underway => look::Counted::Counting,
+            Searched::Done | Searched::TooShort | Searched::Failed => look::Counted::Loaded,
         };
-        says(self.at.and_then(|at| self.counts.place(at)), self.counts.total(), more)
-    }
-}
-
-/// Whether there may be more matches than are counted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum More {
-    No,
-    /// They're still being counted.
-    Counting,
-    /// Only what the log holds was looked through.
-    Unlooked,
-}
-
-/// What the bar says of `total` matches, with the one shown at `place`, counting from 0: `…` while there may be more
-/// counted, and `+` when there may be more that weren't looked for.
-pub(super) fn says(place: Option<usize>, total: usize, more: More) -> String {
-    let mark = match more {
-        More::No => "",
-        More::Counting => "…",
-        More::Unlooked => "+",
-    };
-    match (place, more) {
-        (Some(place), _) => format!("{} of {total}{mark}", place + 1),
-        (None, _) if total > 0 => format!("{total} found{mark}"),
-        (None, More::No) => "No matches".to_string(),
-        (None, More::Counting) => "Finding…".to_string(),
-        (None, More::Unlooked) => "No matches loaded".to_string(),
+        let shown = self.at.and_then(|at| self.counts.place(at));
+        look::Found { shown, total: self.counts.total(), counted }
     }
 }
 
 impl Transcript {
-    /// Opens the bar, or brings focus back to it with what's in it selected.
+    /// Opens the find bar, or brings focus back to it with what's in it selected.
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.finding.is_none() {
-            let bar = Bar::new(window, cx);
-            self.finding =
-                Some(Finding { bar, query: None, reveal: Reveal::default(), revealing: Revealing::default() });
+        if !self.find_bar_open() {
+            self.clear_match();
+            self.finding = Some(Finding::Chat { bar: Bar::new(window, cx), query: None });
         }
-        if let Some(finding) = &self.finding {
-            finding.bar.focus(window, cx);
+        if let Some(Finding::Chat { bar, .. }) = &self.finding {
+            bar.focus(window, cx);
         }
         cx.notify();
     }
 
-    /// Whether the bar is open.
+    pub(in crate::transcript) fn find_bar_open(&self) -> bool {
+        matches!(self.finding, Some(Finding::Chat { .. }))
+    }
+
     pub fn is_finding(&self) -> bool {
         self.finding.is_some()
     }
 
-    /// What the bar says of the matches, while it's open.
     pub fn find_says(&self) -> Option<String> {
-        let finding = self.finding.as_ref()?;
+        let Finding::Chat { query, .. } = self.finding.as_ref()? else { return None };
         let everything_held = self.log.holds_every_event();
-        Some(finding.query.as_ref().map_or_default(|query| query.says(everything_held)))
+        Some(query.as_ref().map_or_default(|query| query.found(everything_held).said()))
     }
 
-    /// The row the match being shown is in.
-    pub fn found_row(&self) -> Option<usize> {
-        self.query().and_then(|query| query.at).map(|at| at.row)
-    }
-
-    /// Closes the bar, and the matches go. A call opened to show one stays open.
+    /// A call opened to show one stays open.
     pub fn close_find(&mut self, cx: &mut Context<Self>) {
         if self.finding.take().is_none() {
             return;
         }
-        self.model.borrow_mut().find = Rc::default();
+        self.clear_match();
         cx.emit(TranscriptEvent::FindClosed);
         cx.notify();
     }
 
-    /// Looks for what's typed in the bar now, from the start.
+    pub(super) fn clear_match(&self) {
+        self.list.let_go();
+        self.selection.reveal().done_with(Wanted::Match);
+        self.model.borrow_mut().find = Rc::default();
+    }
+
     pub(crate) fn find_again(&mut self, cx: &mut Context<Self>) {
-        let Some(finding) = &mut self.finding else { return };
-        let needle = Needle::new(&finding.bar.query(cx)).ok();
-        finding.reveal.done();
-        finding.query = needle.clone().map(|needle| Query::new(needle, &self.client, &self.session));
-        self.model.borrow_mut().find =
-            Rc::new(FindLook::new(needle.clone(), None, finding.reveal.clone(), look::colors(cx)));
+        let Some(Finding::Chat { bar, query }) = &mut self.finding else { return };
+        let needle = Needle::new(&bar.query(cx)).ok();
+        let reveal = self.selection.reveal();
+        reveal.done_with(Wanted::Match);
+        *query = needle.clone().map(|needle| Box::new(Query::new(needle, &self.session)));
+        self.model.borrow_mut().find = Rc::new(FindLook::new(needle.clone(), None, reveal.clone(), look::colors(cx)));
         if let Some(needle) = needle {
-            let (found, rows) = {
-                let m = self.model.borrow();
-                held_to_count(&self.log, &m, &needle)
-            };
+            let (found, rows) = held_to_count(&self.log, &needle);
             if let Some(query) = self.query_mut() {
                 query.candidates.extend(found);
             }
@@ -170,18 +146,15 @@ impl Transcript {
         self.after_counting(cx);
     }
 
-    /// Carries on on a new connection, asking again of a search that failed, or of a hub that couldn't find, since it
-    /// may be a newer one.
     pub(crate) fn find_on_new_connection(&mut self) {
-        let (client, session) = (&self.client, &self.session);
-        let Some(query) = self.finding.as_mut().and_then(|finding| finding.query.as_mut()) else { return };
-        if matches!(query.search.searched(), Searched::Failed | Searched::CantFind) {
-            query.search = session.search(client, query.needle.clone(), NEAR);
+        let session = &self.session;
+        let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
+        if query.search.searched() == Searched::Failed {
+            query.search = session.search(query.needle.clone(), NEAR);
         }
     }
 
-    /// Counts again what each of `rows` the log holds draws, as it draws it. A row the log doesn't hold keeps what it
-    /// was counted as.
+    /// A row the log doesn't hold keeps what it was counted as.
     pub(super) fn count_rows(&mut self, rows: BTreeSet<usize>, cx: &mut Context<Self>) {
         let Some(needle) = self.query().map(|query| query.needle.clone()) else { return };
         let counted = {
@@ -196,15 +169,11 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Follows what changed in the log's `changed` rows. Each event there that holds the needle, and each row there
-    /// with matches, is counted again from what's held now, and so is each row there that draws an event after them,
-    /// such as a call whose result has just come, or a subagent's work.
+    /// Each event there that holds the needle, and each row there with matches, is counted again, and so is each row
+    /// there that draws an event after them, such as a call whose result has just come.
     pub(crate) fn find_in_changes(&mut self, changed: Range<usize>, cx: &mut Context<Self>) {
         let Some(query) = self.query() else { return };
-        let (found, rows) = {
-            let m = self.model.borrow();
-            changed_to_count(&self.log, &m, (&query.needle, &query.candidates, &query.counts), changed)
-        };
+        let (found, rows) = changed_to_count(&self.log, (&query.needle, &query.candidates, &query.counts), changed);
         if let Some(query) = self.query_mut() {
             query.candidates.extend(found);
         }
@@ -212,7 +181,7 @@ impl Transcript {
         self.after_counting(cx);
     }
 
-    /// Counts the next stretch the search has read, unless it's counting one, and says if the search failed.
+    /// Counts what the search has found since, and says if the search failed.
     pub(crate) fn find_news(&mut self, cx: &mut Context<Self>) {
         let model = self.model.clone();
         let settled = self.log.settled_prompts();
@@ -226,14 +195,13 @@ impl Transcript {
             query.counting = Some(Self::count_stretch(stretch, query.needle.clone(), known, cx));
         }
         if let Some(e) = query.search.take_error() {
-            cx.emit(TranscriptEvent::Error(format!("couldn't find in the whole chat: {e}")));
+            cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt("find in the whole chat", &e)));
         }
         self.after_counting(cx);
     }
 
-    /// Once counts have changed: shows the first match if it's due and known, keeps the one shown as near as it can
-    /// be, and draws again. The first is the first at or below the top of the chat, once nothing between the top and
-    /// it can hold another: once every row there is held, or the search can't say more.
+    /// The first is the first at or below the top of the chat, once nothing between the top and it can hold another:
+    /// once every row there is held, or the search can't say more.
     pub(super) fn after_counting(&mut self, cx: &mut Context<Self>) {
         let top = self.list.top().row;
         let everything_held = self.log.holds_every_event();
@@ -253,30 +221,27 @@ impl Transcript {
     }
 
     pub(super) fn query(&self) -> Option<&Query> {
-        self.finding.as_ref().and_then(|finding| finding.query.as_ref())
+        let Finding::Chat { query, .. } = self.finding.as_ref()? else { return None };
+        query.as_deref()
     }
 
     pub(super) fn query_mut(&mut self) -> Option<&mut Query> {
-        self.finding.as_mut().and_then(|finding| finding.query.as_mut())
+        let Finding::Chat { query, .. } = self.finding.as_mut()? else { return None };
+        query.as_deref_mut()
     }
 }
 
-/// Where the events the log holds that hold the needle are, and the rows that draw them, to count when something's
-/// typed.
-pub(super) fn held_to_count(log: &SessionLog, m: &Model, needle: &Needle) -> (Vec<Position>, BTreeSet<usize>) {
+pub(super) fn held_to_count(log: &SessionLog, needle: &Needle) -> (Vec<Position>, BTreeSet<usize>) {
     let holding = log.loaded().filter(|event| needle.is_in_event(&event.body));
-    let found: Vec<Position> = holding.map(|event| log.position(event)).collect();
-    let rows = found.iter().flat_map(|position| rows_to_count(log, m, *position)).collect();
+    let found: Vec<Position> = holding.map(Position::of).collect();
+    let rows = found.iter().flat_map(|position| rows_to_count(log, *position)).collect();
     (found, rows)
 }
 
-/// What to count again once the log's `changed` rows have changed: the events there that hold the needle, and the rows
-/// to count. Those are the rows there with matches, the rows that draw the events there that hold it, and the rows of
-/// any events after them that hold it and are drawn in a row there, such as a subagent's work in the call that started
-/// it.
+/// The rows are those there with matches, those that draw the events there that hold it, and those of any events after
+/// them that hold it and are drawn in a row there, such as a call's result in the call's row.
 pub(super) fn changed_to_count(
     log: &SessionLog,
-    m: &Model,
     (needle, candidates, counts): (&Needle, &BTreeSet<Position>, &Counts),
     changed: Range<usize>,
 ) -> (Vec<Position>, BTreeSet<usize>) {
@@ -284,24 +249,23 @@ pub(super) fn changed_to_count(
     let mut found = Vec::new();
     for ix in changed.start..changed.end.min(log.row_count()) {
         let Row::Event(event) = log.row(ix) else { continue };
-        let position = log.position(event);
+        let position = Position::of(event);
         if candidates.contains(&position) || needle.is_in_event(&event.body) {
             found.push(position);
-            rows.extend(rows_to_count(log, m, position));
+            rows.extend(rows_to_count(log, position));
         }
     }
-    let after = Position::of_rows(changed.end..changed.end + REACH);
+    let after = Position::of_rows(changed.end..changed.end + NEAR);
     for &position in candidates.range(after) {
-        let drawn_here = || rows_drawing(log, m, position).iter().any(|row| changed.contains(row));
+        let drawn_here = || rows_drawing(log, position).iter().any(|row| changed.contains(row));
         if position.row().is_some_and(|row| is_loaded(log, row)) && drawn_here() {
-            rows.extend(rows_to_count(log, m, position));
+            rows.extend(rows_to_count(log, position));
         }
     }
     (found, rows)
 }
 
-/// What each of `rows` the log holds counts to, as it's drawn. A row the log doesn't hold isn't counted here, and keeps
-/// what it was counted as.
+/// A row the log doesn't hold isn't counted here, and keeps what it was counted as.
 pub(super) fn count_held(log: &SessionLog, m: &Model, needle: &Needle, rows: BTreeSet<usize>) -> Vec<(usize, usize)> {
     rows.into_iter()
         .filter(|row| is_loaded(log, *row))
@@ -309,8 +273,6 @@ pub(super) fn count_held(log: &SessionLog, m: &Model, needle: &Needle, rows: BTr
         .collect()
 }
 
-/// The first match to show: the first at or below `top`, once nothing between `top` and it can hold another, because
-/// every row there is held or the count is `settled`, and with none below once it's settled, the first of all.
 pub(super) fn first_match(counts: &Counts, top: usize, settled: bool, log: &SessionLog) -> Option<At> {
     match counts.rows().find(|row| *row >= top) {
         Some(row) if settled || log.holds(top..row) => Some(At { row, nth: 0 }),
@@ -319,7 +281,6 @@ pub(super) fn first_match(counts: &Counts, top: usize, settled: bool, log: &Sess
     }
 }
 
-/// Whether the row at `ix` is an event the log holds.
 pub(super) fn is_loaded(log: &SessionLog, ix: usize) -> bool {
     matches!(log.row(ix), Row::Event(_))
 }

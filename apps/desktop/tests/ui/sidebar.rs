@@ -1,24 +1,25 @@
-//! The sidebar's list of workspaces. What a row shows of a workspace's record, and what the pointer and the keys do to
-//! it, are the app's, so those open on a fake hub, with no worker or agent to wait for. Archiving, sending and adding a
-//! project are the hub's, so those open on a real one.
-
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::busy::Busy;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::model::{WorkspaceId, WorkspaceStatus};
-
-use crate::support::{
-    FakeHub, Held, MORE_THAN_FIT, Stack, Ui, home_row, open_on_the_world, pencil, sidebar_row as row, with_a_chat,
+use protocol::model::{
+    LineCounts, Local, Observation, Observed, OwnPullRequest, PrState, Rev, WorkspaceId, WorkspaceStatus,
 };
+use protocol::worker::WorkerRequest;
+use test_hub::TestHub;
 
-/// Off every row, for the pointer to wait on.
-const ELSEWHERE: &str = "workspace-title";
+use crate::support::{MORE_THAN_FIT, Ui, home_row, pencil, sidebar_row as row, with_a_chat};
+
+/// Off every row and the title, whose card would start to fade in while the pointer waits.
+const ELSEWHERE: &str = look::Region::Transcript.id();
 
 fn archive_button(id: &WorkspaceId) -> ElementId {
     ElementId::Name(SharedString::from(format!("archive-{id}")))
+}
+
+fn lines(id: &WorkspaceId) -> ElementId {
+    ElementId::Name(SharedString::from(format!("lines-{id}")))
 }
 
 fn archived(ui: &Ui, id: &WorkspaceId) -> bool {
@@ -26,22 +27,20 @@ fn archived(ui: &Ui, id: &WorkspaceId) -> bool {
     listed && ui.view().busy == Busy::Free
 }
 
-/// A window on a fake hub with two workspaces in one repository, each with a chat that's had nothing said in it, as a
-/// new one's hasn't, and the second the newer. The hub goes with the test, so it's returned to be kept.
-fn two_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 2]) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let made = ["ledger", "points"].map(|name| with_a_chat(&mut world, &repo, name));
-    let (fake, ui) = open_on_the_world(cx, world);
-    (fake, ui, made)
+fn two_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 2]) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let made = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
+    let ui = Ui::open_on(cx, &hub);
+    (hub, ui, made)
 }
 
 #[gpui_kit::test]
 fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&mut world, &repo, &format!("more-{i}")));
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&hub, &project, &format!("more-{i}")));
+    let mut ui = Ui::open_on(cx, &hub);
     // Each was worked in as it was made, so the sidebar lists the newest first.
     let (first, last) = (row(&made[MORE_THAN_FIT - 1]), row(&made[0]));
 
@@ -49,21 +48,20 @@ fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &
     assert!(!ui.has(last.clone()), "a row below the bottom isn't drawn");
 
     // Over a row, since the kit's test window only finds what it records, and the list itself isn't.
-    ui.scroll(first.clone(), ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
+    ui.scroll(first.clone(), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
 
     assert!(ui.has(last), "scrolling reaches the last row");
     assert!(!ui.has(first), "a row above the top isn't drawn");
 }
 
-/// Once it's let go, archiving runs through, so the row's menu archives the workspace showing without waiting.
 #[gpui_kit::test]
 fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening_it_as_its_menu_does(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let held = Held::archive(&stack);
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let (going, showing) = (ui.new_workspace(), ui.new_workspace());
+    let (hub, mut ui, [going, showing]) = two_on_a_hub(cx);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.has("send"));
+    let held =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
     ui.hover("send");
     assert!(!ui.visible(archive_button(&going)), "the pointer is elsewhere");
     assert!(!ui.visible(archive_button(&showing)), "not even the workspace showing has one");
@@ -75,10 +73,9 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
 
     ui.wait("it to start archiving", |_| held.runs() == 1);
     // Held open, so nothing that comes once it's archived has moved the selection yet.
-    assert_eq!(ui.view().selected.as_ref(), Some(&showing), "pressing it doesn't also open the workspace");
+    assert_eq!(ui.view().selected(), Some(&showing), "pressing it doesn't also open the workspace");
     ui.hover("send");
-    // The row says so from the workspace's record, which reaches the app on the hub's feed, apart from the script the
-    // hub runs once it has recorded it, so it's waited for rather than read as soon as the script has run.
+    // The row says so from the record, which comes on the feed apart from the script, so it's waited for.
     ui.wait("its row to say so, wherever the pointer is", |ui| ui.shows_label(&format!("doing-{going}"), "Archiving…"));
     assert!(!ui.has(SharedString::from(format!("doing-{showing}"))), "the workspace showing isn't going");
     held.release();
@@ -92,17 +89,14 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
     assert!(!ui.has(row(&showing)), "it leaves the list, and only Home shows it");
 }
 
-/// The hub's record says a workspace is being archived, so every client shows it, wherever it was asked for, such as
-/// the command line, and this app goes on archiving others meanwhile. That a workspace leaves the list once its
-/// record says it's archived is the test above's.
 #[gpui_kit::test]
 fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_be_archived(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let [going, other] = ["ledger", "points"].map(|name| with_a_chat(&mut world, &repo, name));
-    world.workspace_mut(&going).status = WorkspaceStatus::Archiving;
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let [going, other] = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
+    hub.update_workspace(&going, |w| w.status = WorkspaceStatus::Archiving);
 
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("its row to say so", |ui| ui.shows_label(&format!("doing-{going}"), "Archiving…"));
     assert_eq!(ui.view().busy, Busy::Free, "this app asked for nothing");
@@ -110,14 +104,13 @@ fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_
     assert!(ui.on(archive_button(&other)), "so it can archive another");
 }
 
-/// A quick press is made as the pointer comes to rest, so it moves while the button is down. Once pressed, the row says
-/// the pointer has left it at the first move, which would take the button away from under the press.
+/// A quick press is made as the pointer comes to rest, so it moves while the button is down.
 #[gpui_kit::test]
 fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let held = Held::archive(&stack);
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let (going, showing) = (ui.new_workspace(), ui.new_workspace());
+    let (hub, mut ui, [going, showing]) = two_on_a_hub(cx);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.pane().is_some());
+    let held =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
     ui.hover(row(&going));
     let button = archive_button(&going);
 
@@ -127,7 +120,7 @@ fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut Te
             let at = window.find(button.clone()).bounds().center();
             window.pointer_move(at, None, cx);
             window.pointer_down(at, MouseButton::Left, cx);
-            let at = at + point(px(1.), px(0.));
+            let at = at + point(px(1.0), px(0.0));
             window.pointer_move(at, Some(MouseButton::Left), cx);
             (window.try_find(button.clone()).is_some(), at)
         })
@@ -138,16 +131,15 @@ fn a_rows_archive_button_stays_under_a_press_while_the_pointer_moves(cx: &mut Te
     ui.cx.update_window(ui.handle, |_, window, cx| window.pointer_up(at, MouseButton::Left, cx)).unwrap();
 
     ui.wait("it to start archiving", |_| held.runs() == 1);
-    assert_eq!(ui.view().selected.as_ref(), Some(&showing), "letting go doesn't open the workspace instead");
+    assert_eq!(ui.view().selected(), Some(&showing), "letting go doesn't open the workspace instead");
     held.release();
     ui.wait("it to be archived", |ui| archived(ui, &going));
 }
 
-/// A press on the row itself moves as it's made too, and the row then says the pointer has left, though it hasn't. The
-/// button, and what made room for it, would go and come back around every click.
+/// A press on the row moves as it's made too, and the row then says the pointer has left, though it hasn't.
 #[gpui_kit::test]
 fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_elsewhere(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [pressed, showing]) = two_on_a_fake_hub(cx);
+    let (_fake, mut ui, [pressed, showing]) = two_on_a_hub(cx);
     show(&mut ui, &showing);
     let button = archive_button(&pressed);
     ui.hover(row(&pressed));
@@ -157,7 +149,7 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
         ui.cx
             .update_window(ui.handle, |_, window, cx| {
                 window.pointer_down(on_row, MouseButton::Left, cx);
-                window.pointer_move(on_row + point(px(1.), px(0.)), held, cx);
+                window.pointer_move(on_row + point(px(1.0), px(0.0)), held, cx);
             })
             .unwrap();
     };
@@ -172,34 +164,31 @@ fn a_rows_archive_button_stays_while_the_row_is_pressed_and_goes_if_its_let_go_e
         })
         .unwrap();
     assert!(!ui.has(button.clone()), "let go off the row, the pointer has left it");
-    assert_eq!(ui.view().selected.as_ref(), Some(&showing), "and that's no click");
+    assert_eq!(ui.view().selected(), Some(&showing), "and that's no click");
 
     ui.hover(row(&pressed));
     press_and_move(&mut ui);
-    let at = on_row + point(px(1.), px(0.));
+    let at = on_row + point(px(1.0), px(0.0));
     ui.cx.update_window(ui.handle, |_, window, cx| window.pointer_up(at, MouseButton::Left, cx)).unwrap();
-    ui.wait("the workspace", |ui| ui.view().selected.as_ref() == Some(&pressed));
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&pressed));
     assert!(ui.has(button.clone()), "let go on the row, the pointer is still over it");
     ui.hover(ELSEWHERE);
     assert!(!ui.has(button), "and it goes once the pointer does");
 }
 
-/// Shows the workspace, as its row does, and waits until it's showing.
 fn show(ui: &mut Ui, id: &WorkspaceId) {
     ui.click(row(id));
-    ui.wait("the workspace", |ui| ui.view().selected.as_ref() == Some(id) && !ui.has("home-page"));
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(id) && !ui.has("home-page"));
 }
 
-/// Shows Home in place of the workspace showing, and waits until it's there.
 fn show_home(ui: &mut Ui) {
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
 }
 
-/// What's typed and not sent is kept in the app, so sending it, which only a real hub takes, is the next test's.
 #[gpui_kit::test]
 fn a_rows_pencil_shows_while_something_typed_in_it_isnt_sent(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [other, typed_in]) = two_on_a_fake_hub(cx);
+    let (_fake, mut ui, [other, typed_in]) = two_on_a_hub(cx);
     show(&mut ui, &typed_in);
     ui.input("  ");
     show(&mut ui, &other);
@@ -219,9 +208,11 @@ fn a_rows_pencil_shows_while_something_typed_in_it_isnt_sent(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let typed_in = ui.new_workspace();
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let typed_in = with_a_chat(&hub, &project, "ledger");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&typed_in) && ui.pane().is_some());
     ui.input("half typed");
     show_home(&mut ui);
     assert!(ui.visible(pencil(&typed_in)), "while it isn't sent");
@@ -230,23 +221,25 @@ fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
     ui.press("enter");
 
     ui.wait("the prompt to be taken", |ui| ui.composer_text().is_empty());
+    // The composer empties as the prompt goes, and a prompt on its way is still unsent, so the pencil stays until the
+    // hub has it.
+    let (chat, app_hub) = (ui.active_chat(), ui.view().hub().clone());
+    ui.wait("the hub to have the prompt", |_| !app_hub.is_sending(&chat));
     show_home(&mut ui);
     assert!(!ui.has(pencil(&typed_in)), "sending it leaves nothing unsent");
 }
 
-/// The button's place is the row's right end, which a pencil rests in rather than beside, so no name is cut short for
-/// a button that isn't there.
 #[gpui_kit::test]
 fn a_rows_pencil_rests_in_its_buttons_place_and_slides_aside_while_the_button_shows(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [other, typed_in]) = two_on_a_fake_hub(cx);
+    let (_fake, mut ui, [other, typed_in]) = two_on_a_hub(cx);
     show(&mut ui, &typed_in);
     ui.input("half typed");
     show(&mut ui, &other);
-    // Somewhere with no tooltip, which would ask for frames of its own as it came.
+    // Somewhere with no tooltip, which would ask for frames as it came.
     ui.hover(ELSEWHERE);
     ui.allow_motion();
-    let repo = ui.view().records().repos()[0].id.clone();
-    let under = ui.bounds(ElementId::Name(format!("new-in-{repo}").into())).center().x;
+    let project = ui.view().records().projects()[0].id.clone();
+    let under = ui.bounds(ElementId::Name(format!("new-in-{project}").into())).center().x;
     let (pencil, button) = (pencil(&typed_in), archive_button(&typed_in));
     let rests = ui.bounds(pencil.clone());
     assert_eq!(rests.center().x, under, "under the project's button, where its own button goes");
@@ -276,59 +269,91 @@ fn a_rows_pencil_rests_in_its_buttons_place_and_slides_aside_while_the_button_sh
 }
 
 #[gpui_kit::test]
-fn the_heading_adds_the_first_project_and_stays_to_add_another(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open(cx, &stack);
-    assert!(ui.view().records().repos().is_empty());
+fn a_rows_lines_show_once_the_hub_has_read_them_and_slide_aside_for_its_button(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let [read, current, not_read, unchanged] =
+        ["ledger", "points", "relay", "siding"].map(|name| with_a_chat(&hub, &project, name));
+    let observed = |workspace_id: &WorkspaceId, added, removed, as_of_ms: Option<i64>| {
+        let value = LineCounts { added, removed };
+        let lines = match as_of_ms {
+            Some(as_of_ms) => Observed::AsOf { value, as_of_ms },
+            None => Observed::Current { value },
+        };
+        Observation::WorkspaceLines { workspace_id: workspace_id.clone(), lines, rev: Rev::default() }
+    };
+    hub.observe(observed(&read, 37_412, 1_250, Some(1_000)));
+    hub.observe(observed(&current, 3, 0, None));
+    hub.observe(observed(&unchanged, 0, 0, None));
+    let mut ui = Ui::open_on(cx, &hub);
 
-    ui.click("add-project");
-    let folder = stack.repo();
-    ui.cx.simulate_path_prompt_response(move |_| Some(vec![folder]));
+    ui.wait("the lines read", |ui| ui.has(lines(&read)));
 
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    assert!(ui.has("add-project"), "it's still there to add another");
+    assert!(ui.shows_label(&format!("lines-{read}"), "37,412 lines added and 1,250 removed, as last read"));
+    assert!(ui.shows_label(&format!("lines-{current}"), "3 lines added"));
+    assert!(!ui.has(lines(&not_read)), "nothing while they're not known");
+    assert!(!ui.has(lines(&unchanged)), "nothing for no changes");
+    let alone = ui.bounds(lines(&read));
+    ui.hover(row(&read));
+    ui.settle(look::motion::FADE);
+    let button = ui.bounds(archive_button(&read));
+    assert!(alone.right() > button.left() && ui.bounds(lines(&read)).right() <= button.left(), "aside for the button");
 }
 
 #[gpui_kit::test]
 fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_reading_stand_in_github();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    // Made before the script, so archiving it isn't held.
-    let earlier = ui.new_workspace();
-    stack.client().workspace_archive(&earlier, false).unwrap();
-    ui.wait("the earlier one to be archived", |ui| archived(ui, &earlier));
-    let held = Held::archive(&stack);
-    let other = ui.new_workspace();
-    let id = ui.new_workspace();
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let [earlier, other, id] = ["earlier", "other", "merged"].map(|name| with_a_chat(&hub, &project, name));
+    hub.update_workspace(&earlier, |w| w.status = WorkspaceStatus::Archived);
     // Merged, so the pull request's bar offers Archive too.
-    let (branch, at) = ui.push(&id);
-    github.pull_requests.set_at(7, hub::GithubPullRequestState::Merged, &branch, &at);
-    stack.client().workspace_pull_request(&id).unwrap();
+    let mut pr = protocol::fixtures::pull_request(7);
+    pr.summary.said.state = PrState::Merged;
+    let merged = OwnPullRequest { pull_request: pr, local: Local::default() };
+    hub.set_pull_request(&id, Some(&merged));
+    let client = hub.connect("test").unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the pull request's Archive", |ui| ui.shows_label("pull-request-action", "Archive"));
+    let held =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
 
     ui.press("secondary-shift-a");
     ui.wait("it to start archiving", |_| held.runs() == 1);
     assert!(ui.off("pull-request-action"), "the pull request's Archive can't be pressed meanwhile");
-    // Why is the workspace's record's, which reaches the app on the hub's feed, apart from the script the hub runs once
-    // it has recorded it, so it's waited for rather than read as soon as the script has run.
+    // The record says why, and it comes on the feed apart from the script, so it's waited for.
     ui.wait("the row to say why, in place of its button", |ui| ui.shows_label(&format!("doing-{id}"), "Archiving…"));
     assert!(ui.shows_label("pull-request-action", "Archiving…"), "and the pull request's Archive does too");
     ui.hover(row(&other));
     assert!(ui.off(archive_button(&other)), "another row's can't be pressed either");
     ui.press("secondary-shift-a");
-    // Only Home lists an archived workspace, and pressing its row there brings it back.
     ui.click("home");
-    ui.click("home-archived");
-    ui.click_menu_item("Showing all");
+    assert!(ui.off(SharedString::from(format!("home-restore-{earlier}"))));
     ui.click(home_row(&earlier));
+    ui.wait("the archive to open while another workspace is being archived", |ui| ui.has("restore-workspace"));
+    assert!(ui.off("restore-workspace"));
     held.release();
 
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(held.runs(), 1, "the second press didn't archive it again");
     assert_eq!(ui.view().error, None);
     assert!(archived(&ui, &id));
-    let workspaces = stack.client().workspace_list(true).unwrap();
+    let workspaces = client.records().unwrap().workspaces;
     let restored = workspaces.iter().any(|w| w.id == earlier && w.status != WorkspaceStatus::Archived);
     assert!(!restored, "pressing an archived row meanwhile didn't restore it");
+}
+
+#[gpui_kit::test]
+fn the_workspace_the_selection_falls_back_to_is_followed_at_its_own_level(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let [first, second] = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
+    let following = hub.following();
+
+    let mut ui = Ui::open_on(cx, &hub);
+
+    ui.wait("a workspace to be selected", |ui| ui.view().selected().is_some());
+    let selected = ui.view().selected().cloned().unwrap();
+    assert!(selected == first || selected == second, "{selected}");
+    let followed = move || following.any(|level| *level == protocol::model::Level::Workspace { id: selected.clone() });
+    ui.wait("it to be followed at its own level", |_| followed());
 }

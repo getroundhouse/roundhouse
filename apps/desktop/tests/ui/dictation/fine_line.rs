@@ -1,32 +1,36 @@
-//! The native treatment keeps recording actions alone, follows real audio and stops requesting frames at rest.
-
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
+use protocol::model::SessionStatus;
+use test_hub::TestHub;
 
-use super::support::{ended, hearing, ready, say, sent};
-use crate::support::{Stack, Ui};
+use super::microphone::choose_desk;
+use super::support::{ended, hear, hearing, open_on_a_chat, ready, say, sent};
+use crate::support::{Ui, open_on_the_chat};
 
 #[gpui_kit::test]
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    // Several agents, so the new-workspace dialog draws its agent picker before the model picker.
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     ui.input("Keep this");
-    ui.press_at_once(&["tab", "tab", "tab"]);
+    ui.press_at_once(&["tab", "tab", "tab", "tab"]);
     assert_eq!(
         ui.cx.update_window(ui.handle, |_, window, _| window.find("dictate").focused()).unwrap(),
         Some(true),
-        "Tab reaches the microphone after Attach and Model"
+        "Tab reaches the microphone after Attach, Model and Conversation mode"
     );
     press_control(&mut ui, "space");
     assert!(ui.has(dictation_ui::STOP));
     let pane = ui.pane().unwrap();
     assert!(
         ui.cx
-            .update_window(ui.handle, |_, window, cx| pane.read(cx).composer.focus_handle(cx).is_focused(window))
+            .update_window(ui.handle, |_, window, cx| pane.read(cx).composer().focus_handle(cx).is_focused(window))
             .unwrap(),
         "recording starts with the input focused"
     );
@@ -57,7 +61,7 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
     assert_eq!(ui.dialog_text(), "Keep the prompt here");
 }
 
-/// Native control keys, without forcing a whole-window redraw that could repair focus left on a removed button.
+/// Presses `key` without forcing a whole-window redraw, which could repair focus left on a removed button.
 fn press_control(ui: &mut Ui<'_>, key: &'static str) {
     let keystroke = Keystroke::parse(key).unwrap();
     ui.cx
@@ -78,9 +82,7 @@ fn press_control(ui: &mut Ui<'_>, key: &'static str) {
 
 #[gpui_kit::test]
 fn recording_replaces_the_toolbar_and_restores_it_after_finish_or_cancel(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Keep this");
     ui.click("dictate");
@@ -109,25 +111,40 @@ fn recording_replaces_the_toolbar_and_restores_it_after_finish_or_cancel(cx: &mu
 }
 
 #[gpui_kit::test]
+fn the_line_shows_only_once_a_slow_microphone_has_opened(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    ready(&mut ui);
+    choose_desk(&mut ui);
+    ui.allow_motion();
+    ui.cx.update(desktop::dictating::hold_openings);
+
+    ui.click("dictate");
+    ui.settle(Duration::from_millis(20));
+    hear(&mut ui, &[0.1; 480]);
+    let while_opening = ui.play(Duration::from_millis(200));
+    ui.cx.update(desktop::dictating::finish_openings);
+
+    assert_eq!(while_opening, 0, "no line while the microphone opens");
+    ui.wait("the opened microphone to show the line", |ui| ui.play(Duration::from_millis(20)) > 0);
+}
+
+#[gpui_kit::test]
 fn the_line_moves_with_audio_and_rests_in_silence_after_cancel_and_under_reduce_motion(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.allow_motion();
     ui.click("dictate");
     ui.settle(Duration::from_millis(20));
     assert_eq!(ui.play(Duration::from_millis(20)), 0, "listening in silence has no loop");
-    let pane = ui.pane().unwrap();
-    ui.cx.update(|cx| pane.read(cx).hear(&vec![0.1; 480], cx));
+    hear(&mut ui, &[0.1; 480]);
     ui.wait("audio to wake the line", |ui| ui.play(Duration::from_millis(20)) > 0);
     assert!(ui.play(Duration::from_millis(200)) > 0, "a sustained sound keeps its ripple moving");
 
-    ui.cx.update(|cx| pane.read(cx).hear(&vec![0.; 480], cx));
+    hear(&mut ui, &[0.0; 480]);
     ui.settle(Duration::from_millis(20));
     assert_eq!(ui.play(Duration::from_millis(20)), 0);
     ui.cx.update(|cx| cx.set_reduce_motion(true));
-    ui.cx.update(|cx| pane.read(cx).hear(&vec![0.1; 480], cx));
+    hear(&mut ui, &[0.1; 480]);
     ui.settle(Duration::from_millis(20));
     assert_eq!(ui.play(Duration::from_millis(200)), 0, "Reduce Motion keeps the trace still");
     ui.click(dictation_ui::CANCEL);

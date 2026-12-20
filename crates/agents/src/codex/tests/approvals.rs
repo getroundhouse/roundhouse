@@ -2,6 +2,8 @@
 use protocol::capability::asking::TypedAnswer;
 use serde_json::json;
 
+use crate::testing::Asking;
+
 #[test]
 fn native_questions_preserve_choices_open_text_and_secrets() {
     let typed = crate::codex::approvals::typed_answer;
@@ -14,21 +16,24 @@ fn native_questions_preserve_choices_open_text_and_secrets() {
     assert_eq!(typed(&json!({"options":choices,"isSecret":true})), TypedAnswer::Secret);
 }
 
+use protocol::capability::Control;
+use protocol::capability::approvals::Decision;
+use protocol::capability::settings::Settings;
+use protocol::event::{ContentBlock, EventBody, TurnOutcome};
+use protocol::model::Seq;
+use protocol::prompt::Prompt;
+
 use super::harness::Harness;
 use super::script::{bodies, command, item, play, turn};
 use crate::codex::claims::{full_access, plan};
 use crate::{AgentOutput, AgentProcess};
-use protocol::capability::settings::Settings;
-use protocol::capability::{Control, approvals::Decision};
-use protocol::event::{ContentBlock, EventBody, TurnOutcome};
-use protocol::model::Seq;
-use protocol::prompt::Prompt;
 
 #[tokio::test]
 async fn keeping_a_plan_restores_read_only_even_after_settings_changed() {
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"result":{"turn":{"id":"planning"}}}]}]));
     let agent = h.started().await;
-    crate::codex::approvals::plan(&agent.shared, "Make the change".into()).await;
+    let saved = crate::codex::plans::Plan::save(&agent.shared, "Make the change".into()).await.unwrap();
+    crate::codex::approvals::plan(&agent.shared, saved).await;
     let id = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = h.next().await {
             break approval_id;
@@ -57,7 +62,7 @@ async fn native_request_ids_are_private_to_one_run_and_questions_work_in_both_mo
         ]}]));
         let agent = h.started().await;
         agent.control(&Control::Change(Settings { mode: Some(mode), ..Settings::default() })).await.unwrap();
-        agent.send_prompt(Seq::FIRST, &Prompt::new("Ask")).await.unwrap();
+        agent.prompt(Seq::FIRST, &Prompt::new("Ask")).await.unwrap();
         let id = loop {
             if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, .. }, .. } =
                 h.next().await
@@ -106,7 +111,8 @@ async fn codex_refusing_the_turn_after_an_approved_plan_ends_the_plans_turn_and_
     use protocol::capability::asking::PlanContext;
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"error":{"code":-32600,"message":"busy"}}]}]));
     let agent = h.started().await;
-    crate::codex::approvals::plan(&agent.shared, "Make the change".into()).await;
+    let saved = crate::codex::plans::Plan::save(&agent.shared, "Make the change".into()).await.unwrap();
+    crate::codex::approvals::plan(&agent.shared, saved).await;
     let id = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = h.next().await {
             break approval_id;
@@ -125,8 +131,7 @@ async fn codex_refusing_the_turn_after_an_approved_plan_ends_the_plans_turn_and_
     assert_eq!(ends, [(TurnOutcome::Error, vec!["busy".to_owned()])], "the plan's turn ends, with why");
 }
 
-/// What Codex is told of its two questions, a color to choose and a name that can be typed, once they're decided
-/// with `decision`.
+/// What Codex is told of its two questions, a color to choose and a name that can be typed.
 async fn codex_hears(decision: Decision) -> Option<serde_json::Value> {
     use protocol::capability::asking::Choose;
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[
@@ -139,7 +144,7 @@ async fn codex_hears(decision: Decision) -> Option<serde_json::Value> {
         ]}}
     ]}]));
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("Ask")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("Ask")).await.unwrap();
     let id = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, .. }, .. } =
             h.next().await
@@ -185,8 +190,6 @@ async fn codex_hears_only_the_answers_each_question_allows() {
     assert_eq!(answered, Some(json!({"color":{"answers":["Red"]},"name":{"answers":["Bo"]}})));
 }
 
-/// Codex has no way to be told the person chose not to answer, so it's told no answer to each question, as a skip
-/// says it.
 #[tokio::test]
 async fn questions_the_person_chose_not_to_answer_reach_codex_as_no_answers() {
     use protocol::capability::asking::QuestionAnswer;
@@ -197,8 +200,6 @@ async fn questions_the_person_chose_not_to_answer_reach_codex_as_no_answers() {
     assert_eq!(answered, Some(json!({"color":{"answers":[]},"name":{"answers":[]}})));
 }
 
-/// A request to make a call names the call, as Claude's do, so a client ties what the call's result says to it, such as
-/// that the person denied it.
 #[tokio::test]
 async fn a_request_to_make_a_call_names_the_call() {
     let asked = |id: u64, kind: &str, call: &str| {

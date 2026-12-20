@@ -1,0 +1,142 @@
+# Uploads the iPhone app from main to TestFlight for the team's testers, as
+# docs/decisions/testflight-every-four-hours.md says.
+#
+# The `release` environment's secrets, rather than variables so the public logs never show them, which infra/github.tf
+# sets, from the Apple Developer account the app is published under:
+#   IOS_TEAM_ID, IOS_BUNDLE_ID    The team, and the app's identifier, whose record in App Store Connect gets the build
+#   IOS_TEAM_NAME                 The team's name, which a certificate's name holds, only so a log never shows it
+#   IOS_API_KEY_P8, IOS_API_KEY_ID, IOS_API_ISSUER_ID
+#                                 An App Store Connect key with the Admin role, the .p8 file's text, and its IDs, which
+#                                 Xcode signs with, making the profile and the distribution certificate it needs
+name: TestFlight
+
+on:
+  schedule:
+    # Off the hour, when GitHub's scheduled runs crowd.
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, since a build's number is the minute it's made, and an upload can't reuse one.
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on:
+      - homelab-macos=${{ github.run_id }}
+      - cpu=12
+      - ram=16
+      - sticky=testflight:80gb:work
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+    permissions:
+      contents: read
+      # To find the last run that passed.
+      actions: read
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version counts the commits, and the last run's commit is compared with this one.
+          fetch-depth: 0
+          persist-credentials: false
+          # Keep the helper's target/ on the Studio's disk between runs.
+          clean: false
+      - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+        with:
+          # The action prunes each target directory separately. Keep the iOS build in its own
+          # directory so a run that builds only the helper leaves the app's dependencies intact.
+          sticky_cache: |
+            rustup
+            cargo-target
+      - run: .github/mac-tools/rust.sh
+      - run: rustup target add aarch64-apple-ios
+      - name: Find the last successful TestFlight run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last="$(gh run list --workflow testflight.yml --branch main --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // empty')"
+          echo "LAST=$last" >> "$GITHUB_ENV"
+      - run: cargo build --locked -p iphone --target-dir target
+      - id: changes
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$LAST" ]; then
+            changed="$(target/debug/iphone changed-since "$LAST")"
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      # What TestFlight tells testers to try is written here, where the crates are fetched.
+      - if: steps.changes.outputs.changed == 'true'
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/app"
+          cp target/debug/iphone "$RUNNER_TEMP/app/iphone"
+          target/debug/iphone compile "$RUNNER_TEMP/app/roundhouse-ios"
+          target/debug/iphone what-to-test ${LAST:+--since "$LAST"} | tee "$RUNNER_TEMP/app/what-to-test.txt"
+      - if: steps.changes.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The key is only in the step that uses it, which removes it.
+  upload:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    environment: release
+    runs-on: xcode-27
+    env:
+      # This path is specific to GitHub's image. The Studio selects Xcode when it builds the VM image.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+      # Renovate updates these two pins together.
+      XCODEGEN_VERSION: 2.49.0
+      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+    # The tool waits up to 30 minutes for App Store Connect to process the build.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Checked, since it runs beside the key.
+      - name: Install XcodeGen
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app
+      - name: Package, sign and upload
+        env:
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+          TEAM_NAME: ${{ secrets.IOS_TEAM_NAME }}
+          KEY: ${{ secrets.IOS_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.IOS_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.IOS_API_ISSUER_ID }}
+        run: |
+          [ -n "$TEAM_NAME" ] \
+            || { echo "::error::IOS_TEAM_NAME isn't set, so a log could show the team's name"; exit 1; }
+          echo "::add-mask::$TEAM_NAME"
+          export ASC_KEY_PATH="$RUNNER_TEMP/testflight.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          key="${KEY%$'\n'}"
+          [[ "$key" == "-----BEGIN PRIVATE KEY-----"$'\n'* ]] \
+            || { echo "::error::IOS_API_KEY_P8 isn't the text of a .p8 file"; exit 1; }
+          (umask 077 && printf '%s\n' "$key" > "$ASC_KEY_PATH")
+          chmod +x "$RUNNER_TEMP/app/iphone" "$RUNNER_TEMP/app/roundhouse-ios"
+          "$RUNNER_TEMP/app/iphone" upload --binary "$RUNNER_TEMP/app/roundhouse-ios" \
+            --notes "$RUNNER_TEMP/app/what-to-test.txt"

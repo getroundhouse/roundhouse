@@ -1,5 +1,5 @@
-//! Audio awaiting recognition, bounded by samples rather than callback count. Closing wakes capture separately
-//! from recognition, so neither a full queue nor a blocked model can delay releasing the microphone.
+//! Closing wakes capture apart from recognition, so neither a full queue nor a blocked model can delay letting go of
+//! the microphone.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -7,7 +7,6 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use super::recording::Input;
-use crate::DictationError;
 use crate::level::Meter;
 
 /// Thirty seconds leaves room for model startup without letting a stuck recognizer accumulate audio indefinitely.
@@ -28,13 +27,15 @@ struct State {
     samples: usize,
     accepting: bool,
     ending: Option<Input>,
+    copy: Option<flume::Sender<Vec<f32>>>,
 }
 
 impl Buffer {
-    pub(super) fn new() -> Self {
+    /// `copy` is given all the audio that comes, what recognition never reaches included.
+    pub(super) fn new(copy: Option<flume::Sender<Vec<f32>>>) -> Self {
         let (wake, ready) = flume::bounded(1);
         let (close, closed) = flume::bounded(1);
-        let state = State { audio: VecDeque::new(), samples: 0, accepting: true, ending: None };
+        let state = State { audio: VecDeque::new(), samples: 0, accepting: true, ending: None, copy };
         Self { state: Arc::new(Mutex::new(state)), wake, ready, close, closed, meter: Meter::new() }
     }
 
@@ -43,8 +44,11 @@ impl Buffer {
         if !state.accepting || audio.is_empty() {
             return;
         }
+        if let Some(copy) = &state.copy {
+            let _ = copy.send(audio.clone());
+        }
         if audio.len() > MAX_SAMPLES - state.samples {
-            self.finish(&mut state, Input::Failed(DictationError::AudioBacklog));
+            self.finish(&mut state, Input::Backlog);
             return;
         }
         self.meter.hear(&audio);
@@ -53,8 +57,9 @@ impl Buffer {
         let _ = self.wake.try_send(());
     }
 
-    /// Stop keeps all accepted audio in order. Failure and cancellation discard it, keeping only text already final.
-    /// The terminal event has its own slot, so a full audio buffer cannot lose a stop or block its caller.
+    /// Stop keeps all accepted audio in order, and so does a microphone that stops by itself, so what was said into
+    /// it isn't lost. A backlog and cancellation discard it, keeping only text already final. The terminal event has
+    /// its own slot, so a full audio buffer cannot lose a stop or block its caller.
     pub(super) fn end(&self, ending: Input) {
         self.finish(&mut self.state.lock(), ending);
     }
@@ -64,7 +69,8 @@ impl Buffer {
             return;
         }
         state.accepting = false;
-        if !matches!(ending, Input::Stop) {
+        state.copy = None;
+        if matches!(ending, Input::Backlog | Input::Cancel) {
             state.audio.clear();
             state.samples = 0;
         }
@@ -75,17 +81,24 @@ impl Buffer {
 
     pub(super) fn next(&self) -> Input {
         loop {
-            let mut state = self.state.lock();
-            if let Some(audio) = state.audio.pop_front() {
-                state.samples -= audio.len();
-                return Input::Audio(audio);
+            if let Some(input) = self.take() {
+                return input;
             }
-            if let Some(ending) = state.ending.take() {
-                return ending;
-            }
-            drop(state);
             let _ = self.ready.recv();
         }
+    }
+
+    pub(super) fn take(&self) -> Option<Input> {
+        let mut state = self.state.lock();
+        if let Some(audio) = state.audio.pop_front() {
+            state.samples -= audio.len();
+            return Some(Input::Audio(audio));
+        }
+        state.ending.take()
+    }
+
+    pub(super) fn ready(&self) -> &flume::Receiver<()> {
+        &self.ready
     }
 
     pub(super) fn accepting(&self) -> bool {

@@ -1,145 +1,301 @@
-//! The workspace's one file tab, which shows the file last clicked in the sidebar of changes: its diff when it's
-//! clicked in Changes, and the file itself when it's clicked in All files. Clicking another file shows that one in the
-//! same tab, so reviewing a branch never leaves a trail of tabs.
+//! Clicking another file shows that one in the same tab, so reviewing a branch never leaves a trail of tabs.
+
+use std::num::NonZeroU32;
+use std::path::PathBuf;
 
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::{
-    Anchor, AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, StyleRefinement, Styled, Window,
-};
-use look::{IconSizing as _, Region};
+use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
+use look::IconSizing as _;
+use protocol::model::FilePath;
 
 use super::{Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
+use crate::file_view::{FileView, Leaving};
+use crate::patch::FileStatus;
+use crate::review::{ChangedEntry, Diffed};
+use crate::sides::Side;
 
-/// What the file tab shows of its file, which depends on where it was opened from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opened {
-    /// Its diff, opened from Changes.
-    Diff,
-    /// The file as it is in the worktree, opened from All files.
+    /// Opened from the diff, of the untracked file at its path or not, as `untracked` says, since one path can be two
+    /// changed files, as a file taken out of git's index and left in the worktree is.
+    Diff { untracked: bool },
+    /// The current file on the worker.
     File,
 }
 
-/// The file tab, while it's open.
 pub(super) struct FileTab {
-    pub(super) path: SharedString,
+    pub(super) path: FilePath,
     pub(super) opened: Opened,
-    /// It covers the active chat.
     pub(super) in_front: bool,
+    /// Where the tab goes if the diff an edit asked for turns out to have nothing in it.
+    falls_back_to: Option<TabTo>,
+}
+
+/// Where the file tab goes, as asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum TabTo {
+    File(FilePath, Option<NonZeroU32>),
+    Diff(ChangedEntry),
+    Inspect(ChangedEntry, Option<NonZeroU32>),
+    /// The file an edit named, at the line it changed, where the workspace's diff has nothing of the file: it's as
+    /// the base has it again, or git ignores it.
+    NoDiff(SharedString, Option<NonZeroU32>),
+    Close,
+}
+
+impl TabTo {
+    fn tab(&self) -> Option<(Opened, FilePath)> {
+        match self {
+            Self::File(path, _) => Some((Opened::File, path.clone())),
+            Self::NoDiff(path, _) => Some((Opened::File, FilePath::from(path.as_ref()))),
+            Self::Diff(entry) | Self::Inspect(entry, _) => {
+                Some((Opened::Diff { untracked: entry.untracked }, FilePath::from(entry.path.as_ref())))
+            }
+            Self::Close => None,
+        }
+    }
+
+    fn falls_back_to(&self) -> Option<Self> {
+        match self {
+            Self::Inspect(entry, line) => Some(Self::NoDiff(entry.path.clone(), *line)),
+            _ => None,
+        }
+    }
 }
 
 impl WorkspacePane {
-    /// The file the file tab shows, if it's open.
     pub fn file_tab(&self) -> Option<SharedString> {
-        self.diff.as_ref()?.tab.as_ref().map(|tab| tab.path.clone())
+        self.diff.as_ref()?.tab.as_ref().map(|tab| tab.path.as_str().to_owned().into())
     }
 
-    /// What the file tab shows of its file, if it's open.
     pub fn file_tab_opened(&self) -> Option<Opened> {
         self.diff.as_ref()?.tab.as_ref().map(|tab| tab.opened)
     }
 
-    /// Shows a file's diff in the file tab, opening the tab if it isn't, and brings it to the front.
-    pub fn open_diff(&mut self, path: SharedString, cx: &mut Context<Self>) {
-        self.set_file_tab(Some((Opened::Diff, path)), cx);
-        self.bring_to_front(Showing::File, cx);
+    pub(super) fn inspect(
+        &mut self,
+        path: SharedString,
+        line: Option<NonZeroU32>,
+        deletion: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(diff) = &self.diff else { return };
+        let entry = diff
+            .review
+            .read(cx)
+            .listing()
+            .and_then(|list| {
+                list.rows
+                    .iter()
+                    .filter(|r| r.path == path)
+                    .min_by_key(|r| (r.status == FileStatus::Removed) != deletion)
+            })
+            .map_or(ChangedEntry { path, untracked: false }, crate::review::ChangedRow::entry);
+        self.go(TabTo::Inspect(entry, line), cx);
     }
 
-    /// Shows a file as it is in the worktree in the file tab, opening the tab if it isn't, and brings it to the front.
-    pub fn open_file(&mut self, path: SharedString, cx: &mut Context<Self>) {
-        self.set_file_tab(Some((Opened::File, path)), cx);
-        self.bring_to_front(Showing::File, cx);
+    pub(super) fn switch_to_diff(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.file_tab() else { return };
+        let line = self
+            .diff
+            .as_ref()
+            .and_then(|d| d.viewer.read(cx).lines_shown(cx))
+            .and_then(|lines| NonZeroU32::new(u32::try_from(lines.read(cx).place(cx) + 1).ok()?));
+        self.inspect(path, line, false, cx);
+    }
+
+    pub(super) fn switch_to_file(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.file_tab() else { return };
+        let Some(diff) = &self.diff else { return };
+        let line = diff.file.read(cx).current_line(cx).filter(|line| {
+            diff.viewer.read(cx).lines_shown(cx).is_none_or(|lines| lines.read(cx).place(cx) + 1 != line.get() as usize)
+        });
+        self.go(TabTo::File(path.as_ref().into(), line), cx);
+    }
+
+    pub(super) fn inspected(&mut self, cx: &mut Context<Self>) {
+        let Some(diff) = &mut self.diff else { return };
+        let Some(tab) = diff.tab.as_mut().filter(|t| t.falls_back_to.is_some()) else { return };
+        let result = diff.review.read(cx).diffed();
+        if matches!(result, Diffed::Loading) {
+            return;
+        }
+        let unchanged = matches!(result, Diffed::Unchanged);
+        if let Some(file) = tab.falls_back_to.take().filter(|_| unchanged) {
+            self.move_file_tab(&file, cx);
+        }
+    }
+
+    pub fn open_diff(&mut self, entry: ChangedEntry, cx: &mut Context<Self>) {
+        self.go(TabTo::Diff(entry), cx);
+    }
+
+    pub fn open_file(&mut self, path: String, cx: &mut Context<Self>) {
+        self.go(TabTo::File(FilePath::Worktree(path), None), cx);
     }
 
     pub fn show_file_tab(&mut self, cx: &mut Context<Self>) {
         self.bring_to_front(Showing::File, cx);
     }
 
-    /// Closes the file tab, folding what was opened of each file's diff, and shows the chat it covered.
     pub fn close_file_tab(&mut self, cx: &mut Context<Self>) {
-        self.set_file_tab(None, cx);
-        if let Some(diff) = &self.diff {
-            diff.file.update(cx, FileDiff::fold_all);
-        }
-        self.bring_to_front(Showing::Chat, cx);
+        self.go(TabTo::Close, cx);
     }
 
-    /// Opens the file tab on a file, in place of the one it showed, or closes it. It's the only way the tab's file
-    /// changes, so the tab's view and the sidebar's marked row always say the same file, and only one of the two views
-    /// and one of the two lists has it.
-    fn set_file_tab(&mut self, tab: Option<(Opened, SharedString)>, cx: &mut Context<Self>) {
+    /// Asks the file the tab shows whether it can be left, and goes where `to` says once it can. Until then the tab,
+    /// the sidebar's marked row and what's in front stay as they are, and while what's typed can't be saved, the file
+    /// stays shown.
+    pub(super) fn go(&mut self, to: TabTo, cx: &mut Context<Self>) {
+        if self.drawn() && Side::Right.over(cx) {
+            crate::sides::dismiss(cx);
+        }
+        let Some(diff) = &mut self.diff else { return };
+        // Asking for the file already shown also drops a pending leave or link.
+        diff.leaving_for = None;
+        diff.drop_pending_link();
+        if let Some(tab) = &mut diff.tab
+            && to.tab().is_some_and(|(opened, path)| tab.opened == opened && tab.path == path)
+        {
+            tab.falls_back_to = to.falls_back_to();
+            match to {
+                TabTo::File(_, Some(line)) => diff.viewer.update(cx, |viewer, cx| viewer.show_linked_line(line, cx)),
+                TabTo::File(FilePath::Outside { .. }, None) => diff.viewer.update(cx, FileView::refresh),
+                TabTo::Inspect(_, Some(line)) => diff.file.update(cx, |file, cx| file.near(line, cx)),
+                _ => {}
+            }
+            self.bring_to_front(Showing::File, cx);
+            return self.inspected(cx);
+        }
+        let leaving = match diff.tab.as_ref().map(|tab| tab.opened) {
+            Some(Opened::File) => diff.viewer.update(cx, FileView::leave),
+            Some(Opened::Diff { .. }) | None => Leaving::Now,
+        };
+        match leaving {
+            Leaving::Now => self.move_file_tab(&to, cx),
+            Leaving::Later => diff.leaving_for = Some(to),
+            Leaving::Kept => self.bring_to_front(Showing::File, cx),
+        }
+    }
+
+    /// Going elsewhere drops a leave waiting for what's typed to be saved, so a file that's moved to once its save is
+    /// in only ever moves while the file tab is in front, and never takes another tab's place.
+    pub(super) fn leave_dropped_unless_in_front(&mut self) {
+        if !self.in_front() {
+            self.stays();
+        }
+    }
+
+    /// The file the tab shows can be left for where it was asked to go, now that what's typed in it is saved. Another
+    /// tab or workspace coming in front since dropped where it was to go.
+    pub(super) fn may_leave(&mut self, cx: &mut Context<Self>) {
+        if let Some(to) = self.diff.as_mut().and_then(|diff| diff.leaving_for.take()) {
+            self.move_file_tab(&to, cx);
+        }
+    }
+
+    fn in_front(&self) -> bool {
+        self.drawn() && self.showing() == Showing::File
+    }
+
+    /// The file is read for the summary of the workspace's changes only while its tab is in front, and while there's a
+    /// worktree to read it from. Hiding the pane or losing the worktree also drops any pending link.
+    pub(super) fn file_tab_follows(&mut self, cx: &mut Context<Self>) {
+        let available = self.drawn() && self.worktree_readable();
+        let in_front = available && self.showing() == Showing::File;
+        if let Some(diff) = &mut self.diff {
+            if !available {
+                diff.drop_pending_link();
+            }
+            let viewing = in_front && diff.tab.as_ref().is_some_and(|tab| tab.opened == Opened::File);
+            diff.viewer.update(cx, |v, cx| v.set_in_front(viewing, cx));
+        }
+    }
+
+    /// What's typed in the file the tab shows can't be saved, or the person typed in it again or went elsewhere, so it
+    /// stays, and where it was asked to go is dropped.
+    pub(super) fn stays(&mut self) {
+        if let Some(diff) = &mut self.diff {
+            diff.leaving_for = None;
+        }
+    }
+
+    /// The only way the tab's file changes, so the tab's view and the sidebar's marked row always say the same file.
+    fn move_file_tab(&mut self, to: &TabTo, cx: &mut Context<Self>) {
+        let workspace = self.workspace();
+        let worktree_here = workspace.provider.is_local().then(|| workspace.path.clone().map(PathBuf::from)).flatten();
+        let changes = self.shown.all().workspace_changes(&workspace.id);
         let Some(diff) = &mut self.diff else { return };
         let in_front = diff.tab.as_ref().is_some_and(|tab| tab.in_front);
-        diff.tab = tab.clone().map(|(opened, path)| FileTab { path, opened, in_front });
-        let (diffed, viewed) = match tab {
-            Some((Opened::Diff, path)) => (Some(path), None),
-            Some((Opened::File, path)) => (None, Some(path)),
-            None => (None, None),
+        diff.tab = to.tab().map(|(opened, path)| FileTab { path, opened, in_front, falls_back_to: to.falls_back_to() });
+        let diffed = match to {
+            TabTo::Diff(entry) | TabTo::Inspect(entry, _) => Some(entry.clone()),
+            TabTo::File(..) | TabTo::NoDiff(..) | TabTo::Close => None,
         };
-        diff.file.update(cx, |f, cx| f.show(diffed.clone(), cx));
-        diff.changes.update(cx, |c, cx| c.set_showing(diffed, cx));
-        diff.viewer.update(cx, |v, cx| v.show(viewed.clone(), cx));
-        diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
+        let viewed = diff.tab.as_ref().filter(|tab| tab.opened == Opened::File).map(|tab| &tab.path);
+        diff.review.update(cx, |r, cx| r.show_diff_of(diffed.clone(), cx));
+        diff.file.update(cx, |f, cx| f.show(diffed.as_ref().map(|entry| entry.path.clone()), cx));
+        if let TabTo::Inspect(_, Some(line)) = to {
+            diff.file.update(cx, |f, cx| f.near(*line, cx));
+        }
+        diff.changes.update(cx, |c, cx| c.set_showing(diffed.clone(), cx));
+        diff.viewer.update(cx, |v, cx| {
+            v.set_worktree_here(worktree_here);
+            if diffed.as_ref().is_none_or(|entry| Some(entry.path.as_ref()) != v.path()) {
+                v.show(viewed.cloned(), changes, cx);
+            }
+            match to {
+                TabTo::File(_, Some(line)) => v.show_linked_line(*line, cx),
+                TabTo::NoDiff(_, line) => v.show_edited_line(*line, cx),
+                _ => {}
+            }
+        });
+        let marked = match viewed {
+            Some(FilePath::Worktree(path)) => Some(path.clone().into()),
+            Some(FilePath::Outside { .. }) | None => None,
+        };
+        diff.all_files.update(cx, |a, cx| a.set_showing(marked, cx));
+        match to {
+            TabTo::NoDiff(..) if !in_front => cx.notify(),
+            TabTo::NoDiff(..) | TabTo::File(..) | TabTo::Diff(_) | TabTo::Inspect(..) => {
+                self.bring_to_front(Showing::File, cx);
+            }
+            TabTo::Close => {
+                diff.file.update(cx, FileDiff::fold_all);
+                self.bring_to_front(Showing::Chat, cx);
+            }
+        }
     }
 
-    /// Adds a comment to what's typed in the active chat's composer, on a line of its own, and shows the chat with the
-    /// composer ready to say more.
+    /// Adds `text` to the composer on a new line, and shows the chat with the composer ready to say more.
     pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
         self.show_chat(cx);
         self.with_window(cx, move |t, window, cx| {
-            let typed = t.composer.read(cx).text().to_string();
+            let typed = t.composer.text(cx);
             let joined = if typed.trim().is_empty() { text } else { format!("{}\n{text}", typed.trim_end()) };
-            let end = joined.len();
-            t.composer.update(cx, |c, cx| {
-                c.set_value(joined, window, cx);
-                c.set_selected_range(end..end, cx);
-            });
+            t.composer.restore_at_end(joined, window, cx);
             t.keep_typed(true, cx);
         });
     }
 
-    /// Closes whichever tab is showing, as `Cmd-W` does.
-    pub fn close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.showing() == Showing::Subagent {
-            self.close_subagent_tab(cx);
-        } else if self.showing() == Showing::File {
-            self.close_file_tab(cx);
-        } else if let Some(id) = self.terminal_in_front().cloned() {
-            self.close_terminal(id, cx);
-        } else if let Some(id) = self.active.clone() {
-            self.close_chat(id, window, cx);
-        }
-    }
-
-    /// The file tab, before the chats, named for the file it shows, whether it shows its diff or the file itself. Its
-    /// name is in italics, because it's replaced rather than added to. It's built as a chat's tab is, with the same
-    /// width, underline and close button, so the row reads as one row of tabs.
-    pub(super) fn file_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// Its name is in italics, because it's replaced rather than added to.
+    pub(super) fn file_tab_element(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (path, opened) = (self.file_tab()?, self.file_tab_opened()?);
         let name = path.rsplit('/').next().unwrap_or_default().to_string();
         let selected = self.showing() == Showing::File;
-        let muted = look::colors(cx).text_muted;
         let label = match opened {
-            Opened::Diff => format!("Diff of {path}"),
+            Opened::Diff { .. } => format!("Diff of {path}"),
             Opened::File => path.to_string(),
         };
         let close = tab::close_button("close-file-tab", "Close file tab", cx, |t, _, cx| t.close_file_tab(cx));
-        let face = tab::face("show-file-tab", selected, label)
-            // Muted whether or not it's showing, as the chats' titles are: the underline says which tab is.
-            .text_color(muted)
-            .on_click(cx.listener(|t, _, _, cx| t.show_file_tab(cx)))
-            .child(Icon::new(IconName::File).sized(look::IconSize::Large))
-            .child(tab::name().italic().child(name));
-        let tab = tab::tab("file-tab", face, close, selected, cx);
-        // Two files can share a name, so the whole path is a hover away, under the tab, with the button that copies it.
-        let path = path.to_string();
-        let tab = crate::says_more::on_hover(
-            look::hover_card_with_a_button("file-path-hover"),
-            tab,
-            Anchor::TopLeft,
-            StyleRefinement::default().flex_none().h_full(),
-            move |cx| crate::says_more::path_card(Region::FilePathCard, path, "copy-file-path", cx),
-        );
+        let tab = look::tab("show-file-tab", name, look::TabWidth::Even)
+            .label(label)
+            .mark(Icon::new(IconName::File).sized(look::IconSize::Large, window))
+            .replaced()
+            .showing(selected)
+            .closes(close)
+            .on_click(cx.listener(|t, _, _, cx| t.show_file_tab(cx)));
+        // Two files can share a name, so the whole path is on the bar under the tab.
         Some(tab.into_any_element())
     }
 }

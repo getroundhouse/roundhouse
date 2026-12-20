@@ -1,5 +1,3 @@
-//! Draws a page's Markdown as HTML.
-
 mod callout;
 
 mod html;

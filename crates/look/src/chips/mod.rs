@@ -1,11 +1,13 @@
-//! Chips: a thing the app knows, such as a file or a subagent, drawn with its kind's mark, its name and what's said of
-//! it, in one frame whatever its kind, so a line full of different chips reads as one system. `docs/spec/components.md`
-//! has the table of its kinds, which a test holds to these.
-
 #[cfg(test)]
 mod tests;
 
 mod chip;
 mod kinds;
+mod links;
+mod sizes;
+mod states;
 pub use chip::{Chip, chip};
 pub use kinds::ChipKind;
+pub use links::{ProposalStands, proposal_chip, unresolved_chip};
+pub use sizes::ChipSize;
+pub use states::{GithubState, IssueState, PullRequestState};

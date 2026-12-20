@@ -1,38 +1,36 @@
-//! How the file tab shows a diff: in one column, side by side, or the whole file. Every workspace shares the choice
-//! until the app quits, as it shares the sidebar's, and the switch for it is at the right end of the file tab's bar.
+//! Every workspace shares the choice until the app quits, as it shares the sidebar's.
 
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::{AnyElement, App, Global, IntoElement as _};
+
+use crate::file_view::is_markdown;
+use crate::shared_choice::OnASwitch;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiffView {
-    /// One column, with the file before and after a change one above the other, and the lines git left out folded.
     #[default]
     Unified,
-    /// The file before on the left and after on the right, folded as in one column.
     Split,
-    /// Every line of the file, in one column, with its changes where they are.
-    WholeFile,
+    /// Each block removed is struck through on red, and each added is on green. Another file shows in one column while
+    /// it's chosen.
+    Rendered,
 }
 
-impl DiffView {
-    /// In the order the switch shows them.
-    pub const ALL: [Self; 3] = [Self::Unified, Self::Split, Self::WholeFile];
+impl OnASwitch for DiffView {
+    const ALL: &'static [Self] = &[Self::Unified, Self::Split, Self::Rendered];
 
-    /// The ID of its button on the switch.
-    pub fn id(self) -> &'static str {
+    fn id(self) -> &'static str {
         match self {
             Self::Unified => "diff-unified",
             Self::Split => "diff-split",
-            Self::WholeFile => "diff-whole-file",
+            Self::Rendered => "diff-rendered",
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Self::Unified => "Unified",
-            Self::Split => "Split",
-            Self::WholeFile => "Whole file",
+            Self::Unified => "Show changes in one column",
+            Self::Split => "Show changes side by side",
+            Self::Rendered => "Show rendered Markdown",
         }
     }
 
@@ -40,42 +38,27 @@ impl DiffView {
         match self {
             Self::Unified => Lucide::TextAlignStart,
             Self::Split => Lucide::Columns2,
-            Self::WholeFile => Lucide::FileText,
+            Self::Rendered => Lucide::Eye,
         }
     }
+}
 
-    /// Whether the old side is beside the new one.
+impl DiffView {
+    const OF_LINES: &'static [Self] = &[Self::Unified, Self::Split];
+
+    /// Rendered only if it's Markdown, and otherwise in one column.
+    pub(super) fn of(self, path: &str) -> Self {
+        if self == Self::Rendered && !is_markdown(path) { Self::Unified } else { self }
+    }
+
+    pub(super) fn for_file(path: &str) -> &'static [Self] {
+        if is_markdown(path) { Self::ALL } else { Self::OF_LINES }
+    }
+
     pub(super) fn split(self) -> bool {
         self == Self::Split
     }
-
-    /// Whether every line shows, with nothing folded.
-    pub(super) fn everything(self) -> bool {
-        self == Self::WholeFile
-    }
 }
 
-/// The view chosen, which every workspace shares until the app quits.
-pub(super) struct Chosen(DiffView);
-
-impl Global for Chosen {}
-
-/// The view chosen last, or the first, before any has been.
-pub(super) fn chosen(cx: &App) -> DiffView {
-    cx.try_global::<Chosen>().map_or_default(|chosen| chosen.0)
-}
-
-/// The three views, as one switch on a track, with the one showing on.
-pub(super) fn switch(cx: &App) -> AnyElement {
-    let showing = chosen(cx);
-    DiffView::ALL
-        .into_iter()
-        .fold(look::switch(look::SwitchKind::Tracked), |switch, view| {
-            switch.icon(view.id(), view.icon(), view.name(), view == showing, move |_, cx| {
-                if chosen(cx) != view {
-                    cx.set_global(Chosen(view));
-                }
-            })
-        })
-        .into_any_element()
-}
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct WholeFile(pub(super) bool);

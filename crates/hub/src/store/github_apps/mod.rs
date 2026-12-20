@@ -1,6 +1,4 @@
-//! The apps of your own the hub holds the key of, as each app's row has them: what GitHub calls it, who made it, its
-//! bot, and which file its key is in. The key is never in the database, as `crate::github_logins` says. Which GitHub
-//! accounts are its installations is on theirs.
+//! The key is never in the database, and what GitHub calls the app, its owner and its bot the hub only observes.
 
 #[cfg(test)]
 mod tests;

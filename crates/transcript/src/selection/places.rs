@@ -1,6 +1,3 @@
-//! Places in the texts a selection is made in: where a point in the window falls among the texts drawn, what's
-//! selected of a text between two places, as a copy has it, and the word and the line around a place.
-
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -9,8 +6,7 @@ use gpui_kit::{Pixels, Point, point, px};
 use super::{Drawn, Spot};
 use crate::texts::{ATOM, Leaves, TextAt, TextKey};
 
-/// What's selected from `start` to `end` of `texts`, as text: what's selected of each leaf a line apart, and of each
-/// text a blank line apart, leaving out a leaf, or a text, that has none of it selected.
+/// Each leaf a line apart and each text a blank line apart, leaving out a leaf or a text with none of it selected.
 pub(super) fn copied(start: Spot, end: Spot, texts: &[(TextAt, Leaves)]) -> String {
     let mut copied = Vec::new();
     for (at, leaves) in texts {
@@ -25,20 +21,19 @@ pub(super) fn copied(start: Spot, end: Spot, texts: &[(TextAt, Leaves)]) -> Stri
     copied.join("\n\n")
 }
 
-/// What a copy has of `range` of the leaf `leaf` of `leaves`, if the leaf has it: what it shows, but for an image in
-/// Markdown, which is an [`ATOM`] there.
+/// A reference in Markdown says its link's words, and an image says an [`ATOM`], which a copy leaves out.
 fn copied_of(leaves: &Leaves, leaf: u64, range: Range<usize>) -> Option<Cow<'_, str>> {
-    let text = leaves.leaf(leaf)?.get(range)?;
-    Some(match leaves {
-        Leaves::Markdown(_) => Cow::Owned(text.replace(ATOM, "")),
-        Leaves::Plain(_) => Cow::Borrowed(text),
-    })
+    match leaves {
+        Leaves::Markdown(leaves) => {
+            let says = leaves.get(usize::try_from(leaf).ok()?)?.says(range)?;
+            Some(if says.contains(ATOM) { Cow::Owned(says.replace(ATOM, "")) } else { says })
+        }
+        Leaves::Plain(text) => text.copied(range),
+    }
 }
 
-/// What's selected from `start` to `end` of the text at `at`, whose leaves say `leaves`, by leaf. An end keeps its
-/// byte while its text is parsed again, and a leaf can say other than it did when the end was put there, so a byte
-/// past a leaf's end, or inside one of its characters, is taken as the nearest place before, as [`word_around`] takes
-/// it. So what's painted as selected is what a copy has.
+/// An end keeps its byte while its text is parsed again, so a byte past a leaf's end, or inside one of its characters,
+/// is taken as the nearest place before, as [`word_around`] takes it. So what's painted as selected is what a copy has.
 pub(super) fn selected<'a>(
     start: Spot,
     end: Spot,
@@ -63,23 +58,20 @@ pub(super) fn selected<'a>(
     })
 }
 
-/// The text drawn in this frame that `position` is on, if it's on one that shows any of its leaves.
+/// If it's on one that shows any of its leaves.
 pub(super) fn text_under(drawn: &[Drawn], position: Point<Pixels>) -> Option<&Drawn> {
-    drawn.iter().find(|drawn| drawn.bounds.contains(&position) && !drawn.leaves.is_empty())
+    drawn.iter().find(|drawn| drawn.bounds.contains(&position) && drawn.showing().next().is_some())
 }
 
-/// The place in what shows of the texts drawn in this frame nearest `position`, and the text it's in: in the leaf
-/// under it, or across from it, or at the end of what shows of the last leaf above it, or the start of the first if
-/// it's above them all. A point on a text is in that text, so one in the space its element gives it above its first
-/// leaf, such as a block's around what a command printed, is at that leaf's start, rather than at the end of the text
-/// above. What an area that scrolls a text has moved out of sight doesn't show, so a leaf it cuts short ends where it's
-/// cut, and one it cuts at its top starts there, for a point anywhere above it.
+/// A point on a text is in that text, so one in the space its element gives it above its first leaf is at that leaf's
+/// start, rather than at the end of the text above. A leaf an area cuts short ends where it's cut, and one it cuts at
+/// its top starts there.
 pub(super) fn spot_at(drawn: &[Drawn], position: Point<Pixels>) -> Option<(Spot, &TextKey)> {
     let on = text_under(drawn, position);
     let mut nearest = None;
     for drawn in on.map_or(drawn, std::slice::from_ref) {
         let text = &drawn.text;
-        for (leaf, geometry) in &drawn.leaves {
+        for (leaf, geometry) in drawn.showing() {
             let (at, leaf, whole) = (drawn.at, *leaf, geometry.bounds());
             let shows = whole.intersect(&drawn.bounds);
             if position.y < shows.top() {
@@ -100,7 +92,7 @@ pub(super) fn spot_at(drawn: &[Drawn], position: Point<Pixels>) -> Option<(Spot,
                 continue;
             }
             let cut = shows.bottom() < whole.bottom();
-            let end = point(shows.right(), shows.bottom() - px(1.));
+            let end = point(shows.right(), shows.bottom() - px(1.0));
             let byte = if cut { geometry.index_for_position(end, shows) } else { geometry.len() };
             nearest = Some((Spot { at, leaf, byte }, text));
         }
@@ -108,13 +100,11 @@ pub(super) fn spot_at(drawn: &[Drawn], position: Point<Pixels>) -> Option<(Spot,
     nearest
 }
 
-/// The word `byte` is in or at the start of in `text`, or the character there if it isn't in one. `byte` is a place in
-/// the text as it was drawn in the last frame, and the text can say other than it did then, once a parse of it on
-/// another thread has landed since, so a byte past its end, or inside one of its characters, is taken as the nearest
-/// place before.
+/// The word around `byte`, or the character there if it isn't in one. The text can say other than it did when it was
+/// drawn, once a parse has landed since, so a byte past its end, or inside one of its characters, is taken as the
+/// nearest place before.
 pub(super) fn word_around(text: &str, byte: usize) -> Range<usize> {
     let byte = text.floor_char_boundary(byte);
-    let in_a_word = |c: char| c.is_alphanumeric() || c == '_';
     let (before, after) = text.split_at(byte);
     let Some(here) = after.chars().next().or_else(|| before.chars().next_back()) else { return byte..byte };
     if !in_a_word(here) {
@@ -128,9 +118,12 @@ pub(super) fn word_around(text: &str, byte: usize) -> Range<usize> {
     start..end
 }
 
-/// The line `byte` is in, in `text`, without the line break that ends it, which a triple-click in plain text selects,
-/// so it's a line of what a command printed however that's laid out. A byte past its end, or inside one of its
-/// characters, is taken as the nearest place before, as [`word_around`] takes it.
+pub(super) fn in_a_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The line `byte` is in, without the line break that ends it, so it's a line of what a command printed however that's
+/// laid out. A byte past its end, or inside one of its characters, is taken as the nearest place before.
 pub(super) fn line_around(text: &str, byte: usize) -> Range<usize> {
     let byte = text.floor_char_boundary(byte);
     let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);
@@ -145,11 +138,10 @@ mod tests {
     use super::super::test_layouts::in_pieces;
     use super::super::{Drawn, Geometry, Spot};
     use super::{copied, line_around, selected, spot_at, text_under, word_around};
-    use crate::texts::{ATOM, Leaves, TextAt, TextKey};
+    use crate::texts::{ATOM, Leaf, Leaves, TextAt, TextKey};
 
-    /// The leaves of Markdown that says `leaves`.
     fn markdown(leaves: &[&str]) -> Leaves {
-        Leaves::Markdown(leaves.iter().map(ToString::to_string).collect())
+        Leaves::Markdown(leaves.iter().map(|leaf| Leaf::new(leaf.to_string(), [])).collect())
     }
 
     #[test]
@@ -162,9 +154,8 @@ mod tests {
         assert_eq!(copied(start, end, &texts), "two");
     }
 
-    /// The leaf showed the backtick that opens its code span when the selection ended before the dash, and the one
-    /// that closes it has come since, so the leaf is a byte shorter there and the end's byte is inside the dash, which
-    /// is three bytes.
+    /// The closing backtick has come since the selection ended before the dash, so the leaf is a byte shorter there and
+    /// the end's byte is inside the dash, which is three bytes.
     #[test]
     fn a_copy_of_a_leaf_that_s_changed_under_an_end_ends_at_the_character_before() {
         let at = TextAt::only(Seq::new(1), 0);
@@ -176,26 +167,23 @@ mod tests {
         assert_eq!(copied(inside, after, &texts), "— bar", "and one that starts inside it starts with it");
     }
 
-    /// Each leaf of a text a line apart, such as each paragraph of a reply, and each text a blank line apart, such as
-    /// a command and what it printed. An image in Markdown is an [`ATOM`] in its leaf, which a copy leaves out, and one
-    /// in plain text is a character it says.
+    /// An image's atom says nothing, a reference's says what named it, and one in plain text is a character it says.
     #[test]
-    fn a_copy_has_each_leaf_a_line_apart_each_text_a_blank_line_apart_and_an_atom_only_where_it_s_said() {
+    fn a_copy_has_each_leaf_a_line_apart_each_text_a_blank_line_apart_and_an_atom_as_what_it_says() {
         let (reply, command, output) =
             (TextAt::only(Seq::new(1), 0), TextAt::only(Seq::new(2), 0), TextAt::only(Seq::new(2), 1));
         let printed = format!("one\nfound {ATOM} in it");
+        let says = Leaf::new(format!("See {ATOM}here, in {ATOM}"), [Box::from(ATOM.to_string()), Box::from("#12")]);
         let texts = [
-            (reply, markdown(&[&format!("See {ATOM}here"), "Then this"])),
+            (reply, Leaves::Markdown([says, Leaf::new("Then this".to_string(), [])].into())),
             (command, Leaves::Plain("grep -r x".into())),
             (output, Leaves::Plain(printed.clone().into())),
         ];
         let (start, end) = (Spot { at: reply, leaf: 0, byte: 0 }, Spot { at: output, leaf: 0, byte: printed.len() });
 
-        assert_eq!(copied(start, end, &texts), format!("See here\nThen this\n\ngrep -r x\n\n{printed}"));
+        assert_eq!(copied(start, end, &texts), format!("See here, in #12\nThen this\n\ngrep -r x\n\n{printed}"));
     }
 
-    /// What's selected of a text runs from one end to the other: from the first end, in its leaf, to the last, in
-    /// its, through every leaf between. A text between the ends is selected whole, and one outside them not at all.
     #[test]
     fn what_s_selected_of_a_text_runs_from_one_end_to_the_other() {
         let (first, between, after) =
@@ -224,23 +212,20 @@ mod tests {
         assert_eq!(line(100), "three", "and past its end is its last line");
     }
 
-    /// A text that shows none of its leaves, such as an output whose block shows only the space it gives it at the
-    /// list's edge, isn't one to be on: a press there is on no text, as one between two texts is, and a drag over it
-    /// goes to the nearest place in what shows of the texts drawn. Here that's in the text above, which an area cuts
-    /// short in the space between its two pieces, so it's the end of the first, not a place in the second, which
-    /// doesn't show, as it is for a point on the text above just over where it's cut.
+    /// A drag over it goes to the nearest place in what shows of the texts drawn, here the end of the text above, which
+    /// an area cuts short in the space between its two pieces.
     #[gpui_kit::test]
     fn a_text_that_shows_none_of_its_leaves_is_not_one_to_be_on(cx: &mut TestAppContext) {
-        let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.);
-        let cut = (layouts[0].bounds().bottom() + layouts[1].bounds().top()) / 2.;
+        let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.0);
+        let cut = (layouts[0].bounds().bottom() + layouts[1].bounds().top()) / 2.0;
         let shows = Bounds::from_corners(pieces.bounds().origin, point(pieces.bounds().right(), cut));
         let (above, edge) = (TextAt::only(Seq::new(1), 0), TextAt::only(Seq::new(2), 0));
         let leaves = vec![(0, Geometry::Plain(pieces))];
         let cut_short = Drawn { text: TextKey::named("above"), at: above, bounds: shows, area: None, leaves };
-        let bounds = Bounds::new(point(px(0.), cut), size(px(200.), px(8.)));
+        let bounds = Bounds::new(point(px(0.0), cut), size(px(200.0), px(8.0)));
         let edge = Drawn { text: TextKey::named("edge"), at: edge, bounds, area: None, leaves: vec![] };
         let drawn = [cut_short, edge];
-        let (inside, just_over) = (point(px(10.), cut + px(4.)), point(px(150.), cut - px(1.)));
+        let (inside, just_over) = (point(px(10.0), cut + px(4.0)), point(px(150.0), cut - px(1.0)));
         let found = |at| spot_at(&drawn, at).map(|(spot, text)| (spot.at, spot.byte, text.clone()));
 
         assert!(text_under(&drawn, inside).is_none());

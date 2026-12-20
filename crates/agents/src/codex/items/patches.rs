@@ -1,8 +1,6 @@
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{FilePatch, Patch, PatchChange, PatchHunk},
-    output::FileOutcome,
-};
+use protocol::capability::calls::call::{FilePatch, Patch, PatchChange, PatchHunk};
+use protocol::capability::calls::output::FileOutcome;
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{FileChange, Hunk, HunkLine, LineMark};
 
 use super::native::{Change, ChangeKind};

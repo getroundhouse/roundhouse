@@ -1,10 +1,11 @@
-//! The rule's rows for what the hub keeps for every workspace: its settings, the accounts agents run under, and the
-//! new workspace's draft.
+use protocol::model::{
+    HubSettingsChange, NewWorkspaceDraftToKeep, Reserve, Rev, SentCredential, ToolServer, ToolServerAuth,
+    ToolServerName, ToolServerUrl, ToolSignInStatus,
+};
 
-use protocol::model::{HubSettingsChange, LimitWindow, NewWorkspaceDraftToKeep, Rev, SentCredential, UsageLimit};
-
-use super::super::Store;
+use super::super::{AddingToolServer, EditingToolServer, KnownBy, Store};
 use super::rule::Said;
+use crate::login_files::LoginFile;
 
 pub(super) fn settings(store: &Store) -> Rev {
     store.hub_settings().unwrap().rev
@@ -20,27 +21,45 @@ pub(super) fn allow(store: &Store) -> Said {
     Said::record(&store.change_hub_settings(&allowing).unwrap())
 }
 
-pub(super) fn sent(store: &Store) -> Said {
-    Said::Changed(store.record_github_sent(&SentCredential::MachineOwn).unwrap().is_some())
+pub(super) fn browser(store: &Store) -> Said {
+    let on = HubSettingsChange { browser_on: Some(true), ..HubSettingsChange::default() };
+    Said::record(&store.change_hub_settings(&on).unwrap())
 }
 
-pub(super) fn machines(store: &Store) -> Said {
+pub(super) fn computer(store: &Store) -> Said {
+    let on = HubSettingsChange { computer_on: Some(true), ..HubSettingsChange::default() };
+    Said::record(&store.change_hub_settings(&on).unwrap())
+}
+
+pub(super) fn codex_apps(store: &Store) -> Said {
+    let on = HubSettingsChange { codex_apps_on: Some(true), ..HubSettingsChange::default() };
+    Said::record(&store.change_hub_settings(&on).unwrap())
+}
+
+pub(super) fn auto_update(store: &Store) -> Said {
+    let off = HubSettingsChange { auto_update: Some(false), ..HubSettingsChange::default() };
+    Said::record(&store.change_hub_settings(&off).unwrap())
+}
+
+pub(super) fn sent(store: &Store) -> Said {
+    let sent = SentCredential::NoAccount { reason: "Connect one".into() };
+    Said::Changed(store.record_github_sent(&sent).unwrap().is_some())
+}
+
+pub(super) fn no_default(store: &Store) -> Said {
     Said::record(&store.set_github_default(None).unwrap())
+}
+
+pub(super) fn ada(store: &Store) {
+    store.account_made(&"ada".into()).unwrap();
 }
 
 pub(super) fn account(store: &Store) -> Rev {
     store.account(&"ada".into()).unwrap().unwrap().rev
 }
 
-pub(super) fn limits(store: &Store) -> Said {
-    let limit = UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 4,
-        resets_at_ms: Some(9_000),
-        heard_at_ms: None,
-    };
-    Said::Changed(store.hear_limits(&"ada".into(), &[limit], false, 100).unwrap().is_some())
+pub(super) fn reserve(store: &Store) -> Said {
+    Said::Changed(store.set_reserve(&"ada".into(), Reserve::new(20)).unwrap().is_some())
 }
 
 pub(super) fn new_draft_rev(store: &Store) -> Rev {
@@ -49,9 +68,66 @@ pub(super) fn new_draft_rev(store: &Store) -> Rev {
 
 pub(super) fn new_draft(store: &Store) -> Said {
     let typed = NewWorkspaceDraftToKeep {
-        repo_id: Some("r".into()),
+        project_id: Some("r".into()),
         text: "fix the login".into(),
         ..NewWorkspaceDraftToKeep::default()
     };
     Said::Changed(store.set_new_workspace_draft(&typed).unwrap().1)
+}
+
+pub(super) fn tool_server(store: &Store) {
+    let ToolServer { id, name, url, auth, .. } = protocol::fixtures::tool_server("t");
+    let adding = AddingToolServer { id: &id, name: &name, url: &url, auth: &auth, secret: None, project: None };
+    store.add_tool_server(&adding).unwrap();
+}
+
+pub(super) fn edit_name(store: &Store) -> Said {
+    let name = ToolServerName::stored("Sentry".into());
+    let editing = EditingToolServer { name: Some(&name), ..EditingToolServer::default() };
+    Said::Changed(store.edit_tool_server(&"t".into(), &editing).unwrap().is_some())
+}
+
+pub(super) fn edit(store: &Store) -> Said {
+    let (name, url) = (ToolServerName::stored("Sentry".into()), ToolServerUrl::stored("https://example.com".into()));
+    let (auth, file) = (ToolServerAuth::Neither, LoginFile::parse("0b9c7d1e-5a52-4a0e-9d7c-0f6e2f6b8f11").unwrap());
+    let known_by = Some(KnownBy { auth: &auth, secret: Some(&file) });
+    let editing = EditingToolServer { name: Some(&name), url: Some(&url), known_by };
+    Said::Changed(store.edit_tool_server(&"t".into(), &editing).unwrap().is_some())
+}
+
+pub(super) fn needs_sign_in(store: &Store) -> Said {
+    let auth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
+    Said::Changed(store.set_tool_server_auth(&"t".into(), &auth).unwrap().is_some())
+}
+
+pub(super) fn tool_server_rev(store: &Store) -> Rev {
+    store.tool_server(&"t".into()).unwrap().unwrap().0.rev
+}
+
+pub(super) fn client(store: &Store) {
+    let registration =
+        protocol::client::mcp_oauth::Registration { issuer: "https://example.com".into(), client_id: "client".into() };
+    let project = "r".into();
+    let binding =
+        crate::store::Binding::New { project: &project, registration: &registration, name: "Office", file: None };
+    let server = protocol::fixtures::tool_server("docs");
+    let adding = AddingToolServer {
+        id: &server.id,
+        name: &server.name,
+        url: &server.url,
+        auth: &server.auth,
+        secret: None,
+        project: Some(&project),
+    };
+    store.add_with_client(&adding, Some(&binding)).unwrap();
+}
+
+pub(super) fn rename_client(store: &Store) -> Said {
+    let id = store.oauth_clients(&"r".into()).unwrap()[0].id;
+    store.edit_oauth_client(id, "Archive", None).unwrap();
+    Said::record(&client_rev(store))
+}
+
+pub(super) fn client_rev(store: &Store) -> Rev {
+    store.oauth_clients(&"r".into()).unwrap()[0].saved.revision
 }

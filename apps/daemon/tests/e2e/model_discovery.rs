@@ -1,76 +1,99 @@
-//! The first workspace's model choices come from the same CLI as its first turn.
+use std::path::Path;
 
-use crate::support::{Stack, git, wait_until};
-use protocol::capability::settings::Effort;
-use protocol::client::admin::{ModelTarget, ModelsFor};
-use protocol::model::{
-    AgentKind, ModelListKey, ModelLookup, ModelName, NewWorkspaceDraftToKeep, SessionSettingsChange,
-};
+use agents_managed::AgentClis;
+use protocol::capability::settings::{Effort, ModelCatalog, Settings};
+use protocol::client::agent_catalog::{Choices, RefreshOutcome};
+use protocol::dialing::{WorkerProtocol, WorkerTicket};
+use protocol::model::{AgentKind, CliVersion, ModelListKey, ModelName, NewWorkspaceDraftToKeep, ProviderName};
 use serde_json::{Value, json};
 
-#[test]
-fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
-    let program = agents::testing::Example::new("native_standin").path();
-    let mut stack = Stack::start_with(vec![(agents::ENV_CODEX_BIN, program.to_string_lossy().into_owned())]);
-    stack.make_through_an_adapter();
-    let client = stack.client();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let model = ModelName::named("model-from-this-login");
-    offer_models(&stack, &model);
+use crate::support::{TestDaemon, git, wait_until};
 
-    let asked = ModelsFor { agent: AgentKind::Codex, target: ModelTarget::Project(repo.id.clone()), again: false };
-    let first = client.models_for(asked.clone()).unwrap();
-    let catalog = answered(&stack, &first.key, 1);
-    assert!(client.workspace_list(true).unwrap().is_empty());
-    let launch: protocol::provider::OpenPreflight =
-        serde_json::from_slice(&std::fs::read(stack.path("instances-made.preflight")).unwrap()).unwrap();
-    assert_eq!(launch.project, repo.origin);
-    assert_eq!(launch.agent, AgentKind::Codex);
-    assert!(stack.instances_made().is_empty());
-    let (effort, no_effort) = as_offered(&catalog, &model);
-    assert!(!probe(&stack).contains("thread/start") && !probe(&stack).contains("turn/start"));
-
-    let draft = NewWorkspaceDraftToKeep {
-        agent: Some(AgentKind::Codex),
-        repo_id: Some(repo.id),
-        model: Some(model.clone()),
-        effort: Some(effort),
-        text: "read the project".into(),
-        ..Default::default()
-    };
-    let mut obsolete = draft.clone();
-    obsolete.model = Some(ModelName::named("removed-from-the-account"));
-    client.new_workspace_draft_keep(&obsolete).unwrap();
-    assert!(client.new_workspace_create(&obsolete, "obsolete".into()).is_err());
-    assert!(client.workspace_list(true).unwrap().is_empty());
-    assert_eq!(client.records_list().unwrap().new_workspace_draft.unwrap().text, obsolete.text);
-    let made = client.new_workspace_create(&draft, "discovery".into()).unwrap();
-    assert_eq!(made.workspace.provider.as_str(), "recording");
-    assert_eq!(made.unchosen, None);
-    assert_eq!(made.unsent, None);
-    saw_first_turn(&made.workspace, &model);
-    let chat = client.models_for(ModelsFor { target: ModelTarget::Session(made.session.id.clone()), ..asked.clone() });
-    assert_eq!(chat.unwrap().key, first.key, "the chat's list is the dialog's");
-    assert_eq!(lists_asked(&stack), 1, "the dialog's list served the checks and the first chat");
-    let obsolete = SessionSettingsChange { model: obsolete.model, ..Default::default() };
-    assert!(
-        client.session_configure(&made.session.id, obsolete).is_err(),
-        "a model no longer offered, from any client"
-    );
-    let change =
-        |effort| SessionSettingsChange { model: Some(no_effort.clone()), effort: Some(effort), permission_mode: None };
-    assert!(client.session_configure(&made.session.id, change(Effort::None)).is_err());
-    assert_eq!(client.session_get(&made.session.id).unwrap().model, model);
-    let cleared = client.session_configure(&made.session.id, change(Effort::Unset)).unwrap();
-    assert_eq!(cleared.model, no_effort);
-    assert_eq!(cleared.effort, Effort::Unset);
-
-    client.models_for(ModelsFor { again: true, ..asked }).unwrap();
-    answered(&stack, &first.key, 2);
+fn codex_daemon(proactive: bool) -> TestDaemon {
+    let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
+    let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let script_dir = daemon.path("preflight-standin");
+    std::fs::create_dir_all(&script_dir).unwrap();
+    daemon.env.set("NATIVE_STANDIN_DIR", script_dir.to_string_lossy().as_ref());
+    if proactive {
+        let (var, val) = hub::Watchers { model_catalog: true, ..hub::Watchers::NONE }.env();
+        daemon.env.set(var, &val);
+    }
+    daemon
 }
 
-/// The default effort of `model`, which the catalog offers first, at its efforts, and the model after it, which has none.
-fn as_offered(catalog: &protocol::capability::settings::ModelCatalog, model: &ModelName) -> (Effort, ModelName) {
+fn preflight_dir(daemon: &TestDaemon) -> std::path::PathBuf {
+    daemon.path("preflight-standin")
+}
+
+fn preflight_key(provider: &str, cli_version: Option<CliVersion>) -> ModelListKey {
+    ModelListKey::Preflight {
+        agent: AgentKind::Codex,
+        provider: ProviderName::from(provider),
+        account: None,
+        cli_version,
+    }
+}
+
+fn managed_codex_version() -> CliVersion {
+    CliVersion::new(AgentClis::managed_version(AgentKind::Codex).expect("codex has a managed CLI version"))
+}
+
+fn wait_ready(
+    watch: &client_core::ListWatch<protocol::client::agent_catalog::Catalog>,
+    key: &ModelListKey,
+) -> ModelCatalog {
+    let mut found = None;
+    wait_until("catalog entry ready", || {
+        if let Ok(Some(published)) = watch.current()
+            && let Some(entry) = published.value.entry(key)
+            && let Choices::Ready(catalog) = &entry.choices
+        {
+            found = Some(catalog.clone());
+            return true;
+        }
+        false
+    });
+    found.unwrap()
+}
+
+fn live_provider_instances(daemon: &TestDaemon) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(daemon.path("provider-instances")) else { return Vec::new() };
+    entries.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+}
+
+fn script_json(model: &ModelName) -> String {
+    let other = json!({"model":"without-effort","displayName":"No effort control","isDefault":false,"hidden":false,"supportedReasoningEfforts":[]});
+    let native = json!({"model":model,"displayName":"Discovery model","isDefault":true,"hidden":false,
+        "supportedReasoningEfforts":[{"reasoningEffort":"none"},{"reasoningEffort":"deliberate","displayName":"Take time"}],"defaultReasoningEffort":"deliberate"});
+    json!([
+        {"on":"model/list","params":{"cursor":null,"includeHidden":false},"actions":[{"result":{"data":[native],"nextCursor":"page-two"}}]},
+        {"on":"model/list","params":{"cursor":"page-two","includeHidden":false},"actions":[{"result":{"data":[other],"nextCursor":null}}]},
+        {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}
+    ])
+    .to_string()
+}
+
+pub(super) fn offer_models(daemon: &TestDaemon, model: &ModelName) {
+    let script = script_json(model);
+    std::fs::write(daemon.repo().join("native-script.json"), &script).unwrap();
+    git(&daemon.repo(), &["add", "native-script.json"]);
+    git(&daemon.repo(), &["commit", "-qm", "the project's model source"]);
+    if preflight_dir(daemon).is_dir() {
+        std::fs::write(preflight_dir(daemon).join("native-script.json"), &script).unwrap();
+    }
+}
+
+fn preflight_requests(daemon: &TestDaemon) -> Vec<Value> {
+    let asked = std::fs::read_to_string(preflight_dir(daemon).join("native-requests.jsonl")).unwrap_or_default();
+    asked.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
+}
+
+fn lists_asked(daemon: &TestDaemon) -> usize {
+    preflight_requests(daemon).iter().filter(|v| v["method"] == "model/list" && v["params"]["cursor"].is_null()).count()
+}
+
+fn as_offered(catalog: &ModelCatalog, model: &ModelName) -> (Effort, ModelName) {
     let [offer, no_effort] = catalog.offered.as_slice() else { panic!("unexpected catalog: {catalog:?}") };
     assert_eq!(catalog.default_model.as_ref(), Some(model));
     assert_eq!(offer.model, *model);
@@ -82,48 +105,8 @@ fn as_offered(catalog: &protocol::capability::settings::ModelCatalog, model: &Mo
     (effort, no_effort.model.clone())
 }
 
-/// The catalog of the list at `key`, as every client lists it, once the agent has been asked for it `times` in all,
-/// and has answered.
-fn answered(stack: &Stack, key: &ModelListKey, times: usize) -> protocol::capability::settings::ModelCatalog {
-    let client = stack.client();
-    let mut catalog = None;
-    wait_until("the agent's answer", || {
-        let lists = client.records_list().unwrap().model_lists;
-        let list = lists.into_iter().find(|list| list.key == *key && list.lookup == ModelLookup::Answered);
-        catalog = list.and_then(|list| list.catalog);
-        catalog.is_some() && lists_asked(stack) == times
-    });
-    catalog.unwrap()
-}
-
-/// What the agent's CLI was asked in the project's checkout, where the hub asks it what it offers.
-fn probe(stack: &Stack) -> String {
-    std::fs::read_to_string(stack.repo().join("native-requests.jsonl")).unwrap_or_default()
-}
-
-/// How many times the agent's CLI was asked for its first page of models.
-fn lists_asked(stack: &Stack) -> usize {
-    let asked = probe(stack);
-    let requests = asked.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok());
-    requests.filter(|v| v["method"] == "model/list" && v["params"]["cursor"].is_null()).count()
-}
-
-fn offer_models(stack: &Stack, model: &ModelName) {
-    let other = json!({"model":"without-effort","displayName":"No effort control","isDefault":false,"hidden":false,"supportedReasoningEfforts":[]});
-    let native = json!({"model":model,"displayName":"Discovery model","isDefault":true,"hidden":false,
-        "supportedReasoningEfforts":[{"reasoningEffort":"none"},{"reasoningEffort":"deliberate","displayName":"Take time"}],"defaultReasoningEffort":"deliberate"});
-    let script = json!([
-        {"on":"model/list","params":{"cursor":null,"includeHidden":false},"actions":[{"result":{"data":[native],"nextCursor":"page-two"}}]},
-        {"on":"model/list","params":{"cursor":"page-two","includeHidden":false},"actions":[{"result":{"data":[other],"nextCursor":null}}]},
-        {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}
-    ]);
-    std::fs::write(stack.repo().join("native-script.json"), script.to_string()).unwrap();
-    git(&stack.repo(), &["add", "native-script.json"]);
-    git(&stack.repo(), &["commit", "-qm", "the project's model source"]);
-}
-
-fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
-    let requests = std::path::Path::new(workspace.path.as_ref().unwrap()).join("native-requests.jsonl");
+pub(super) fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
+    let requests = Path::new(workspace.path.as_ref().unwrap()).join("native-requests.jsonl");
     wait_until("first turn with the selected model and effort", || {
         std::fs::read_to_string(&requests)
             .unwrap_or_default()
@@ -135,4 +118,152 @@ fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
                     && v["params"]["effort"] == "deliberate"
             })
     });
+}
+
+#[test]
+fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any_project() {
+    let mut daemon = codex_daemon(true);
+    let model = ModelName::named("model-from-this-login");
+    offer_models(&daemon, &model);
+    daemon.make_through_a_provider();
+
+    let on_hub = daemon.hub();
+    let watch = on_hub.hub().watch_catalog();
+    let key = preflight_key("recording", Some(managed_codex_version()));
+    let local_key = preflight_key("local", Some(managed_codex_version()));
+    let catalog = wait_ready(&watch, &key);
+    let _local = wait_ready(&watch, &local_key);
+    let (effort, no_effort) = as_offered(&catalog, &model);
+
+    // Proactively discovered before any project or workspace exists, over Worker 7, with ephemeral instance torn down.
+    let client = daemon.client();
+    assert!(client.records().unwrap().workspaces.is_empty());
+    wait_until("ephemeral preflight instance destroyed", || live_provider_instances(&daemon).is_empty());
+    let tickets = daemon.tickets_given();
+    assert!(!tickets.is_empty(), "provider must have started an ephemeral worker with a ticket");
+    assert!(
+        tickets.iter().any(|(_, raw)| WorkerTicket::from(raw.clone()).read().unwrap().protocol == WorkerProtocol::V7)
+    );
+    let before_workspace = lists_asked(&daemon);
+    assert_eq!(before_workspace, 2, "proactive discovery ran once on local and once on recording");
+
+    // Static agents are present alongside dynamic entries in the same unified Catalog.
+    let snapshot = watch.current().unwrap().unwrap().value;
+    assert!(snapshot.entry(&ModelListKey::Static { agent: AgentKind::Claude }).is_some());
+    assert!(preflight_requests(&daemon).iter().all(|v| v["method"] != "thread/start" && v["method"] != "turn/start"));
+
+    verify_workspace_and_chat_validation(&daemon, &client, &key, &model, (effort, &no_effort), before_workspace);
+}
+
+fn verify_workspace_and_chat_validation(
+    daemon: &TestDaemon,
+    client: &client_core::Connection,
+    key: &ModelListKey,
+    model: &ModelName,
+    (effort, no_effort): (Effort, &ModelName),
+    before_workspace: usize,
+) {
+    let repo = test_hub::add_checkout(client, &daemon.repo());
+    let draft = NewWorkspaceDraftToKeep {
+        agent: Some(AgentKind::Codex),
+        project_id: Some(repo.id),
+        model: Some(model.clone()),
+        effort: Some(effort),
+        text: "read the project".into(),
+        ..Default::default()
+    };
+    let mut obsolete = draft.clone();
+    obsolete.model = Some(ModelName::named("removed-from-the-account"));
+    client.new_workspace_draft_keep(&obsolete).unwrap();
+    assert!(client.new_workspace_create(&obsolete, "obsolete".into()).is_err());
+    assert!(client.records().unwrap().workspaces.is_empty());
+
+    let made = client.new_workspace_create(&draft, "discovery".into()).unwrap();
+    assert_eq!(made.workspace.provider.as_str(), "recording");
+    assert_eq!((made.unchosen, made.unsent), (None, None));
+    saw_first_turn(&made.workspace, model);
+    assert_eq!(
+        lists_asked(daemon),
+        before_workspace,
+        "proactive catalog served creation and first chat without re-running preflight"
+    );
+
+    let bad = Settings { model: obsolete.model, ..Settings::default() };
+    assert!(client.session_configure(&made.session.id, bad).is_err());
+    let change = |e| Settings { model: Some(no_effort.clone()), effort: Some(e), ..Settings::default() };
+    assert!(client.session_configure(&made.session.id, change(Effort::None)).is_err());
+    let cleared = client.session_configure(&made.session.id, change(Effort::Unset)).unwrap();
+    assert_eq!((cleared.model, cleared.effort), (no_effort.clone(), Effort::Unset));
+
+    // Explicit refresh runs preflight a second time and cleans up the second ephemeral instance too.
+    assert_eq!(client.refresh_models(key.clone()).unwrap(), RefreshOutcome::Started);
+    wait_until("explicit preflight refresh completed", || lists_asked(daemon) == before_workspace + 1);
+    wait_until("refreshed ephemeral instance destroyed", || live_provider_instances(daemon).len() == 1);
+}
+
+#[test]
+fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemeral_instances() {
+    let mut daemon = codex_daemon(true);
+    // No native-script.json in preflight-standin yet, so the stand-in fails on startup.
+    daemon.make_through_ephemeral_provider();
+
+    let on_hub = daemon.hub();
+    let watch = on_hub.hub().watch_catalog();
+    let key = preflight_key("recording", Some(managed_codex_version()));
+    wait_until("proactive discovery fails", || {
+        watch.current().ok().flatten().is_some_and(|published| {
+            matches!(published.value.entry(&key).map(|e| &e.choices), Some(Choices::Failed { previous: None, .. }))
+        })
+    });
+    wait_until("failed ephemeral instance destroyed", || live_provider_instances(&daemon).is_empty());
+
+    let client = daemon.client();
+    for bad in [preflight_key("recording", Some(CliVersion::new("0.0.0-stale"))), preflight_key("recording", None)] {
+        assert!(matches!(client.refresh_models(bad).unwrap(), RefreshOutcome::Unavailable { .. }));
+    }
+
+    let model = ModelName::named("recovered-model");
+    offer_models(&daemon, &model);
+    assert_eq!(client.refresh_models(key.clone()).unwrap(), RefreshOutcome::Started);
+    let catalog = wait_ready(&watch, &key);
+    assert_eq!(catalog.default_model.as_ref(), Some(&model));
+    wait_until("recovered ephemeral instance destroyed", || live_provider_instances(&daemon).is_empty());
+
+    // After a clean restart, the per-workspace provider serves the pinned catalog from SQLite with no new VM boot.
+    let instances_before_restart = daemon.instances_made().len();
+    drop(watch);
+    drop(on_hub);
+    daemon.stop_hub();
+    daemon.start_hub();
+
+    let restarted = daemon.hub();
+    let watch = restarted.hub().watch_catalog();
+    let cached = wait_ready(&watch, &key);
+    assert_eq!(cached.default_model, Some(model));
+    assert_eq!(
+        daemon.instances_made().len(),
+        instances_before_restart,
+        "pinned per-workspace catalog served across restart without starting another ephemeral instance"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn shutting_down_during_in_flight_preflight_destroys_the_ephemeral_instance() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("hanging-codex-started");
+    let hanging = dir.path().join("hanging-codex");
+    process::testing::write_program(&hanging, format!("#!/bin/sh\ntouch '{}'\nexec sleep 60\n", marker.display()))
+        .unwrap();
+    let (var, val) = hub::Watchers { model_catalog: true, ..hub::Watchers::NONE }.env();
+    let mut daemon =
+        TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, hanging.to_string_lossy().into_owned()), (var, val)]);
+    daemon.make_through_a_provider();
+
+    wait_until("ephemeral preflight worker started and running", || {
+        marker.exists() && !live_provider_instances(&daemon).is_empty()
+    });
+    let client = daemon.client();
+    client.hub_shutdown().unwrap();
+    wait_until("ephemeral instance destroyed on shutdown", || live_provider_instances(&daemon).is_empty());
 }

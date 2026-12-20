@@ -37,7 +37,6 @@ const IN_A_PARAGRAPH: &[&str] = &[
     "![h][h]",
 ];
 
-/// What [`Holds::of`] says of a paragraph, by what its images say.
 #[derive(Clone, Debug)]
 enum Held {
     OnlyAnImage(String),
@@ -45,7 +44,6 @@ enum Held {
     TheKits,
 }
 
-/// What `Holds::of` says of each paragraph of `text`, as the kit's parser offers them, with what each was written as.
 fn held(text: &str) -> Vec<(String, Held)> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let noting = Arc::clone(&seen);
@@ -64,7 +62,6 @@ fn held(text: &str) -> Vec<(String, Held)> {
     seen.lock().clone()
 }
 
-/// What the kit's parser makes of `paragraph` on its own, if it's one paragraph: what's in it that draws something.
 fn the_kits(paragraph: &str) -> Option<Vec<InlineNode>> {
     let blocks = parse_markdown(paragraph, Arc::default()).ok()?;
     let [BlockNode::Paragraph(paragraph)] = blocks.as_slice() else { return None };
@@ -72,7 +69,6 @@ fn the_kits(paragraph: &str) -> Option<Vec<InlineNode>> {
     Some(paragraph.children().iter().filter(draws).cloned().collect())
 }
 
-/// What the images in `nodes` that aren't in a link say, in order.
 fn bare(nodes: &[InlineNode]) -> Vec<String> {
     let images = nodes.iter().filter_map(InlineNode::as_image).filter(|image| image.link.is_none());
     images.map(|image| image.alt.as_ref().map_or_default(ToString::to_string)).collect()
@@ -86,8 +82,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// `Holds` says of a paragraph what the kit draws of it: one image whole when it says it's only that, and its
-    /// images among words, at the height of the text, when it says it holds words, each that isn't in a link taken.
     #[test]
     fn what_a_paragraph_holds_is_what_the_kit_draws_of_it(pieces in vec(select(IN_A_PARAGRAPH), 1..12)) {
         let text = images_apart(&pieces.concat()).into_owned();
@@ -109,15 +103,13 @@ proptest! {
     }
 }
 
-/// A text that goes on is parsed again from near its end, so an image is known by where it starts in all of the text,
-/// and no two share a name.
 #[test]
 fn an_image_the_transcript_draws_is_taken_as_its_text_is_parsed_and_known_by_where_it_starts_in_all_of_it() {
     let text = "![alone](a.png)\n\nWords ![among](b.png) and [![a link](c.png)](https://example.com)\n\n\
                 # ![heading](d.png)";
     let from = 100;
 
-    let blocks = parse_markdown(text, to_read(from)).unwrap();
+    let blocks = parse_markdown(text, Arc::new(to_read(MarkdownExtensions::default(), from))).unwrap();
 
     let taken = |node: &MarkdownNode| (node.name().to_string(), node.data::<Pointed>().map(|image| image.at));
     let alone: Vec<_> = (blocks.iter())
@@ -137,7 +129,6 @@ fn an_image_the_transcript_draws_is_taken_as_its_text_is_parsed_and_known_by_whe
     assert_eq!(in_lines.iter().filter(|node| node.as_image().is_some()).count(), 2, "a link's and a heading's");
 }
 
-/// What `text`'s first paragraph holds, by what its images say.
 fn holds(text: &str) -> String {
     let root = markdown::to_mdast(text, &ParseOptions::gfm()).unwrap();
     let Some(Node::Paragraph(paragraph)) = root.children().and_then(|blocks| blocks.first()) else {
@@ -186,9 +177,9 @@ fn a_paragraph_of_images_that_isnt_one_alone_is_the_kits() {
 
 #[test]
 fn something_set_in_the_middle_of_a_line_is_as_far_above_the_baseline_whichever_sign_the_descent_has() {
-    let (height, ascent, descent) = (px(18.), px(14.), px(4.));
+    let (height, ascent, descent) = (px(18.0), px(14.0), px(4.0));
 
-    assert_eq!(in_the_middle(height, ascent, descent), px(14.));
-    assert_eq!(in_the_middle(height, ascent, -descent), px(14.), "as the text system headless tests draw with has it");
-    assert_eq!(in_the_middle(px(4.), ascent, descent), px(4.), "never outside what it's the baseline of");
+    assert_eq!(in_the_middle(height, ascent, descent), px(14.0));
+    assert_eq!(in_the_middle(height, ascent, -descent), px(14.0), "as the text system headless tests draw with has it");
+    assert_eq!(in_the_middle(px(4.0), ascent, descent), px(4.0), "never outside what it's the baseline of");
 }

@@ -1,19 +1,26 @@
-use super::super::WorkerRequest;
-use super::{ReadPullRequests, StartPullRequestWait};
-use super::{pull_requests, worktrees};
+use protocol_macros::protocol;
+use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
+use worktrees::{
+    CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+};
+
+use super::super::{ProxiedServer, WorkerRequest};
+use super::{
+    AskForToolAccess, BrowserAnswer, ComputerAllowed, DiffComments, FollowAnswer, ProjectRead, ProposalRecord, Propose,
+    ReadProposal, ReadPullRequests, RenewToolServer, Revise, StartFollow, StartPullRequestWait, StartWorkspace,
+    StopFollow, ToolAccess, UseBrowser, UseComputer, Withdraw, WorkspaceStarted, pull_requests, worktrees,
+};
 use crate::client::Outcome;
 use crate::frame;
 use crate::frame::Call;
-#[cfg(test)]
-use pull_requests::ReadPullRequest;
-use pull_requests::{CancelWait, PullRequestAnswer, ReadWait, StartWait, WaitAnswer};
-use serde::de::IgnoredAny;
-use serde::{Deserialize, Serialize};
-#[cfg(test)]
-use worktrees::WorktreeRemoval;
-use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved, Worktrees, WouldLose};
+use crate::worker::reads::{
+    ChatRead, ListWorkspaces, ReadChat, ReadPrompts, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff, TranscriptRead,
+    WorkspaceDiffRead, WorkspaceRead, WorkspacesListed,
+};
 
-/// Which of a worker's asks an answer is for. They're numbered by the worker, apart from the hub's calls.
+/// Numbered by the worker, apart from the hub's calls.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct AskId(pub(super) u64);
@@ -23,9 +30,9 @@ impl AskId {
         Self(id)
     }
 
-    /// The ask a worker's frame is, when the frame as a whole didn't decode, as one from a newer worker after a
-    /// rollback, so the hub can still refuse it rather than leave the agent's call waiting until the worker gives up.
-    /// Of the frames that name an `id`, only an ask says `"frame":"ask"`.
+    /// Reads an ask's ID from a frame that didn't decode, as one from a newer worker after a rollback, so the hub can
+    /// still refuse it rather than leave the agent's call waiting. Of the frames that name an `id`, only an ask says
+    /// `"frame":"ask"`.
     pub fn of_unreadable(line: &[u8]) -> Option<Self> {
         #[derive(Deserialize)]
         struct Ask {
@@ -36,15 +43,15 @@ impl AskId {
     }
 }
 
-/// A line from a hub to its worker: a call for the worker to answer, or the answer to something it asked. A call's
-/// request is unread when this build can't read it, for the worker to refuse, as [`frame::read_call`] says.
+/// A call's request is unread when this build can't read it, for the worker to refuse, as [`frame::read_call`] says.
 #[derive(Debug)]
+#[expect(clippy::large_enum_variant, reason = "a line is taken apart as it's read, so its size costs nothing")]
 pub enum ToWorker {
     Call(Call<WorkerRequest>),
     Answer(AskAnswer),
 }
 
-/// Only for telling an answer from a call that didn't read, by the field only an answer has.
+/// Tells an answer from a call that didn't read, by the field only an answer has.
 #[derive(Deserialize)]
 struct Answering {
     pub(super) answer: Option<IgnoredAny>,
@@ -52,8 +59,7 @@ struct Answering {
 
 impl ToWorker {
     /// Reads a call as a call, once, and only a line that names no call as an answer. An untagged enum would read
-    /// every line twice, and the second time from a copy of it, which for a call carrying a file costs the file again.
-    /// A line that's neither fails with what's wrong with it as an answer if it names one, and as a call if not.
+    /// every line twice, which for a call carrying a file costs the file again.
     pub fn decode(line: &[u8]) -> serde_json::Result<Self> {
         let not_a_call = match frame::read_call(line) {
             Ok(call) => return Ok(Self::Call(call)),
@@ -66,7 +72,6 @@ impl ToWorker {
     }
 }
 
-/// The hub's answer to the worker's [`super::super::WorkerFrame::Ask`] that `answer` names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AskAnswer {
     pub answer: AskId,
@@ -76,17 +81,15 @@ pub struct AskAnswer {
 
 pub type AskOutcome = Outcome<AskReply>;
 
-/// Something a worker asks its hub, which names what the hub answers it with.
 pub trait Ask {
     type Answer: Answer;
 
-    /// It among every other ask, as it goes on the wire.
     fn into_ask(self) -> WorkerAsk;
 }
 
-/// What a hub answers an ask with, read from the reply it came as.
-pub trait Answer: Sized {
-    /// Gives the reply back when it's of another kind, for whoever asked to say so.
+pub trait Answer: Sized + serde::Serialize + serde::de::DeserializeOwned + Send + 'static {
+    fn tagged(self) -> AskReply;
+
     #[expect(
         clippy::result_large_err,
         reason = "an answer is moved once, as it's read, so boxing one of another kind would only add an allocation"
@@ -94,38 +97,144 @@ pub trait Answer: Sized {
     fn read(reply: AskReply) -> Result<Self, AskReply>;
 }
 
-/// Every ask. Each says on its type what it asks and what it's answered with. One with no fields is a variant with
-/// none, as [`WorkerRequest`] says of a request. A hub answers one it doesn't know with `Unsupported`, as it does a
-/// client's, and a hub from before workers could ask doesn't answer at all, so a worker gives up after a while.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub enum WorkerAsk {
-    /// See [`ReadPullRequest`](super::ReadPullRequest).
-    PullRequest,
-    StartWait(StartWait),
-    PullRequests(ReadPullRequests),
-    StartPullRequestWait(StartPullRequestWait),
-    Wait(ReadWait),
-    CancelWait(CancelWait),
-    CreateWorktree(CreateWorktree),
-    RemoveWorktree(RemoveWorktree),
-    /// See [`ListWorktrees`](super::ListWorktrees).
-    ListWorktrees,
-    #[serde(other)]
-    Unknown,
+/// Asked only after the CLI says the conversation it was to resume is missing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RecoverHistory {
+    pub run: crate::model::RunId,
 }
 
-/// Every answer, each read as the type of its own that an ask names.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "result", rename_all = "snake_case")]
-pub enum AskReply {
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RecentHistory {
+    pub items: Vec<crate::capability::conversation::HistoryItem>,
+}
+
+#[protocol(asks)]
+pub trait Worker {
+    #[call(stream = control, retry = keyed(key))]
+    fn forward_mcp(request: crate::worker::ForwardMcp) -> crate::mcp::Response;
+
+    #[call(stream = control, retry = safe)]
+    fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
+    #[call(stream = control, retry = safe)]
+    fn recover_history(request: RecoverHistory) -> RecentHistory;
+    #[call(stream = control, retry = keyed(key))]
+    fn create_worktree(request: CreateWorktree) -> WorktreeCreated;
+    #[call(stream = control, retry = never)]
+    fn remove_worktree(request: RemoveWorktree) -> WorktreeRemoval;
+    #[call(stream = control, retry = safe, unit)]
+    fn list_worktrees(request: super::ListWorktrees) -> Worktrees;
+
+    // Goes at worker protocol 8: workers on 6 that serve `roundhouse` themselves send these per-tool asks.
+    #[call(stream = control, retry = safe)]
+    fn read_workspace_diff(request: ReadWorkspaceDiff) -> WorkspaceDiffRead;
+    #[call(stream = control, retry = safe)]
+    fn read_transcript(request: ReadTranscript) -> TranscriptRead;
+    #[call(stream = control, retry = safe)]
+    fn read_prompts(request: ReadPrompts) -> TranscriptRead;
+    #[call(stream = control, retry = safe)]
+    fn read_chat(request: ReadChat) -> ChatRead;
+    #[call(stream = control, retry = safe)]
+    fn read_workspace(request: ReadWorkspace) -> WorkspaceRead;
+    #[call(stream = control, retry = safe)]
+    fn list_workspaces(request: ListWorkspaces) -> WorkspacesListed;
+    #[call(stream = control, retry = safe, unit)]
+    fn read_project(request: super::ReadProject) -> ProjectRead;
+    #[call(stream = control, retry = keyed(key))]
+    fn start_workspace(request: StartWorkspace) -> WorkspaceStarted;
+    #[call(stream = control, retry = safe, unit)]
+    fn pull_request(request: ReadPullRequest) -> PullRequestAnswer;
+    #[call(stream = control, retry = safe)]
+    fn pull_requests(request: ReadPullRequests) -> crate::model::PullRequestsSnapshot;
+    #[call(stream = control, retry = never)]
+    fn start_pull_request_wait(request: StartPullRequestWait) -> WaitAnswer;
+    #[call(stream = control, retry = safe)]
+    fn wait(request: ReadWait) -> WaitAnswer;
+    #[call(stream = control, retry = safe)]
+    fn cancel_wait(request: CancelWait) -> WaitAnswer;
+    #[call(stream = control, retry = durable(key))]
+    fn start_follow(request: StartFollow) -> FollowAnswer;
+    #[call(stream = control, retry = safe)]
+    fn stop_follow(request: StopFollow) -> FollowAnswer;
+    #[call(stream = control, retry = safe, unit)]
+    fn diff_comments(request: super::ReadDiffComments) -> DiffComments;
+    #[call(stream = control, retry = durable(key))]
+    fn propose(request: Propose) -> ProposalRecord;
+    #[call(stream = control, retry = durable(key))]
+    fn revise(request: Revise) -> ProposalRecord;
+    #[call(stream = control, retry = safe)]
+    fn withdraw(request: Withdraw) -> ProposalRecord;
+    #[call(stream = control, retry = safe)]
+    fn read_proposal(request: ReadProposal) -> ProposalRecord;
+
+    #[call(stream = control, retry = safe)]
+    fn renew_tool_server(request: RenewToolServer) -> ProxiedServer;
+    #[call(stream = control, retry = safe)]
+    fn ask_for_tool_access(request: AskForToolAccess) -> ToolAccess;
+    #[call(stream = control, retry = by_request)]
+    fn browser(request: UseBrowser) -> BrowserAnswer;
+    #[call(stream = control, retry = safe)]
+    fn computer(request: UseComputer) -> ComputerAllowed;
+}
+
+crate::rpc::shared_responses! {
+    AskReply, Answer;
+    Mcp(crate::mcp::Response),
     PullRequest(PullRequestAnswer),
     PullRequests(crate::model::PullRequestsSnapshot),
     Wait(WaitAnswer),
+    Follow(FollowAnswer),
     WorktreeCreated(WorktreeCreated),
-    WorktreeRemoved(WorktreeRemoved),
-    WouldLose(WouldLose),
+    WorktreeRemoved[WorktreeRemoved],
+    WouldLose[WouldLose],
     Worktrees(Worktrees),
+    DiffComments(DiffComments),
+    Proposal(ProposalRecord),
+    WorkspacesListed(WorkspacesListed),
+    WorkspaceRead(WorkspaceRead),
+    ChatRead(ChatRead),
+    TranscriptRead(TranscriptRead),
+    WorkspaceDiffRead(WorkspaceDiffRead),
+    ProjectRead(ProjectRead),
+    AgentLogin(crate::model::AgentLogin),
+    RecentHistory(RecentHistory),
+    ToolServer(ProxiedServer),
+    ToolAccess(ToolAccess),
+    Browser(BrowserAnswer),
+    Computer(ComputerAllowed),
+    WorkspaceStarted(WorkspaceStarted),
+}
+
+impl AskReply {
+    /// The reply's kind, without what's in it, which can be what someone wrote.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        match self {
+            AskReply::Mcp(_) => "mcp",
+            AskReply::PullRequest(_) => "pull_request",
+            AskReply::PullRequests(_) => "pull_requests",
+            AskReply::Wait(_) => "wait",
+            AskReply::Follow(_) => "follow",
+            AskReply::WorktreeCreated(_) => "worktree_created",
+            AskReply::WorktreeRemoved(_) => "worktree_removed",
+            AskReply::WouldLose(_) => "would_lose",
+            AskReply::Worktrees(_) => "worktrees",
+            AskReply::DiffComments(_) => "diff_comments",
+            AskReply::Proposal(_) => "proposal",
+            AskReply::WorkspacesListed(_) => "workspaces_listed",
+            AskReply::WorkspaceRead(_) => "workspace_read",
+            AskReply::ChatRead(_) => "chat_read",
+            AskReply::TranscriptRead(_) => "transcript_read",
+            AskReply::WorkspaceDiffRead(_) => "workspace_diff_read",
+            AskReply::ProjectRead(_) => "project_read",
+            AskReply::AgentLogin(_) => "agent_login",
+            AskReply::RecentHistory(_) => "recent_history",
+            AskReply::ToolServer(_) => "tool_server",
+            AskReply::ToolAccess(_) => "tool_access",
+            AskReply::Browser(_) => "browser",
+            AskReply::Computer(_) => "computer",
+            AskReply::WorkspaceStarted(_) => "workspace_started",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -189,7 +298,6 @@ mod tests {
         assert_eq!(AskId::of_unreadable(b"not json"), None);
     }
 
-    /// The rest are each the variant that holds them, which the compiler checks.
     #[test]
     fn an_ask_with_no_fields_is_sent_as_its_own_method() {
         assert_eq!(serde_json::to_string(&ReadPullRequest.into_ask()).unwrap(), r#"{"method":"pull_request"}"#);
@@ -203,7 +311,6 @@ mod tests {
         assert_eq!(WaitAnswer::read(pull_request.clone()), Err(pull_request));
     }
 
-    /// An agent told a worktree wasn't removed is told what it would lose, which is an answer of its own.
     #[test]
     fn a_removal_reads_either_of_its_answers_and_gives_any_other_back() {
         let removed = WorktreeRemoved { worktree: fixtures::child_worktree("c"), last: None };

@@ -1,51 +1,57 @@
-use super::super::{Command, LiveSession, LiveState};
-use crate::hub::Hub;
-use crate::store::{Changed, Queued, Queuing, Reading};
-use protocol::attachment::Attachment;
+use std::sync::Arc;
+
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{AttachmentId, ClientMessageId, QueuedPrompt, Seq, Session, SessionStatus};
-use protocol::prompt::{Prompt, PromptProblem};
-use std::sync::Arc;
+use protocol::model::{
+    AttachmentId, ClientDevice, ClientMessageId, QueueDelivery, QueueIntent, QueueOrigin, QueuedPrompt, Seq, Session,
+    SessionStatus,
+};
+use protocol::prompt::{Prompt, PromptFrom, PromptProblem};
 use tokio::sync::oneshot;
 use tracing::{error, warn};
 
-/// A recorded prompt to get to the agent, and where it's recorded.
-type Delivery = (Seq, Prompt<Attachment>);
+use super::super::commands::{Asked, Unable, read_as_compaction};
+use super::super::conversation::{Sending, has_the_conversation};
+use super::super::{Command, LiveSession, LiveState};
+use crate::hub::Hub;
+use crate::store::{Changed, Queuing, Reading, Store, StoreError, Unqueued};
 
-/// What the log says about whether the agent can take a queued prompt as a turn of its own.
+type Delivery = Seq;
+
+/// What becomes of a compaction to queue when one is queued already.
+pub(in super::super) enum IfOneIsQueued {
+    /// As a typed one is, since what each says to keep may differ.
+    QueueAnother,
+    /// As `Compact` is, since a second would compact what the first just did.
+    Leave,
+}
+
 #[derive(Debug, Default)]
 pub(in super::super) struct QueueWatch {
-    /// Recorded prompts the agent hasn't taken or dropped, oldest first, as the store keeps them. Until it has taken
-    /// every one, a queued prompt could fold into the turn one of them starts.
+    /// Oldest first. Until the agent has taken every one, a queued prompt could fold into the turn one of them starts.
     pub(super) untaken: Vec<Seq>,
-    /// The queue waits for the person, as `Session::queue_held` says.
     pub(super) held: bool,
 }
 
 impl QueueWatch {
-    /// For a session as the store has it. The hub has already dropped every prompt its last run's agents had.
+    /// The hub has already dropped every prompt its last run's agents had.
     pub(in super::super) fn starting(held: bool) -> Self {
         Self { held, ..Self::default() }
     }
 
-    /// Whether the queue waits for the person.
     pub(in super::super) fn is_held(&self) -> bool {
         self.held
     }
 
-    /// Whether the agent can take a queued prompt as a turn of its own, in a session with this status. One that went
-    /// away mid-turn can, once the person lets the queue go on, since sending a prompt resumes the conversation.
+    /// One that went away mid-turn can, once the person lets the queue go on, since sending a prompt resumes the
+    /// conversation.
     pub(in super::super) fn ready(&self, status: SessionStatus, closed: bool) -> bool {
         status.is_done() && self.untaken.is_empty() && !self.held && !closed
     }
 
-    /// Whether the queue is held after an event for the session that takes its status `from` one `to` another, if
-    /// that changes, and `never_started` says whether it's a turn that never did, as
-    /// [`super::super::status::never_started`] says. The agent stopped, went away or failed its turn, or the hub
-    /// couldn't give it the prompt that started one, and it's for the person to say whether to go on, since the next
-    /// prompt could fail as the turn did, as on a usage limit. A prompt the person sends lets it go on once its turn
-    /// ends.
+    /// The agent stopped, went away or failed its turn, or the hub couldn't give it the prompt that started one, so
+    /// it's for the person to say whether to go on, since the next prompt could fail as the turn did. A prompt the
+    /// person sends lets it go on once its turn ends.
     pub(in super::super) fn held_after(
         &self,
         body: &EventBody,
@@ -53,9 +59,13 @@ impl QueueWatch {
         to: SessionStatus,
         never_started: bool,
     ) -> Option<bool> {
-        let stopped = matches!(body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled | TurnOutcome::Error, .. });
+        let stopped = matches!(body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled | TurnOutcome::Error, .. })
+            || (from.in_turn() && matches!(body, EventBody::AgentExited { .. }));
         let went_away = to == SessionStatus::Interrupted && from != SessionStatus::Interrupted;
-        let held = if matches!(body, EventBody::UserPrompt { .. }) {
+        // Only the person's prompt lets a held queue go on. One the hub wrote, such as an answer to a proposal, goes
+        // from the queue once the queue's let go, or when the person sends it now, which sends only it.
+        let held = if matches!(body, EventBody::UserPrompt { from: PromptFrom::Person | PromptFrom::FreshContext, .. })
+        {
             false
         } else {
             self.held || stopped || went_away || never_started
@@ -67,7 +77,6 @@ impl QueueWatch {
         self.held = held;
     }
 
-    /// Whether an `idle` comes from before a prompt the agent has yet to take, so the agent isn't idle after all.
     pub(in super::super) fn idle_is_stale(&self) -> bool {
         !self.untaken.is_empty()
     }
@@ -82,32 +91,82 @@ impl QueueWatch {
 }
 
 impl LiveSession {
-    /// Queues a prompt the hub has checked can go. Each of its files has to be one of the session's.
+    /// Each of its files has to be one of the session's. One said out loud has to come from the device that has the
+    /// conversation. A `/compact` is refused before the agent has had a turn, since there's nothing to compact.
     pub(crate) async fn queue(
         &self,
         client_msg_id: ClientMessageId,
         prompt: Prompt<AttachmentId>,
+        device: Option<&ClientDevice>,
     ) -> Result<Session, ApiError> {
-        let hub = self.hub()?;
+        let compaction =
+            read_as_compaction(&prompt, &PromptFrom::Person, self.available_claims(&*self.hub()?).as_ref());
+        let refused = if prompt.spoken {
+            has_the_conversation(&self.state.lock().interaction, device).err()
+        } else if compaction.is_some() && self.unable_to_compact() == Some(Unable::NothingYet) {
+            Some(Unable::NothingYet.error())
+        } else {
+            None
+        };
+        if let Some(refusal) = refused {
+            // Queued or sent already under its ID, so this is a retry, which gets what the first one got.
+            let (id, retried) = (self.id.clone(), client_msg_id.clone());
+            if !self.hub()?.blocking(move |store| store.queued_or_sent(&id, &retried)).await? {
+                return Err(refusal);
+            }
+        }
         let id = self.id.clone();
-        let queued = {
-            let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(move |store| {
-                let Prompt { text, files } = prompt;
-                let prompt = Prompt::carrying(text, store.attachments(&id, &files)?);
-                store.queue_prompt(&id, &QueuedPrompt { client_msg_id, prompt })
+        let ((), queued) = self
+            .queue_with(move |store| {
+                let files = store.attachments(&id, &prompt.files)?;
+                let prompt = prompt.with_files(files);
+                let prompt = QueuedPrompt {
+                    intent: Some(QueueIntent::PERSON),
+                    client_msg_id,
+                    prompt,
+                    from: PromptFrom::Person,
+                    compaction,
+                };
+                Ok(((), store.queue_prompt(&id, &prompt)?.queuing()))
             })
-            .await?
+            .await?;
+        queued.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that prompt has already been sent"))
+    }
+
+    pub(in super::super) async fn queue_compaction(
+        &self,
+        prompt: QueuedPrompt,
+        if_one_is_queued: IfOneIsQueued,
+    ) -> Result<Session, ApiError> {
+        let id = self.id.clone();
+        let ((), queued) = self
+            .queue_with(move |store| {
+                let queued = match if_one_is_queued {
+                    IfOneIsQueued::QueueAnother => store.queue_prompt(&id, &prompt)?,
+                    IfOneIsQueued::Leave => store.queue_unless_compacting(&id, &prompt)?,
+                };
+                Ok(((), queued.queuing()))
+            })
+            .await?;
+        queued.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that compaction has already been asked for"))
+    }
+
+    /// `write` keeps it in the store with whatever else it writes, such as the answer to a proposal. Returns what
+    /// `write` did, and the session as queuing left it, unless the prompt had been sent already.
+    pub(crate) async fn queue_with<T: Send + 'static>(
+        &self,
+        write: impl FnOnce(&Store) -> Result<(T, Option<Queuing>), StoreError> + Send + 'static,
+    ) -> Result<(T, Option<Session>), ApiError> {
+        let hub = self.hub()?;
+        let (written, queued) = {
+            let _not_while_sending = self.queue_lock.lock().await;
+            hub.committing(write).await?
         };
-        let Queued::Done(queuing) = queued else {
-            return Err(ApiError::new(ErrorCode::Conflict, "that prompt has already been sent"));
-        };
-        let Queuing { reading, account } = *queuing;
-        // Queuing it moved when the person last did something in its workspace, if it changed the queue, and maybe
-        // when its account was last used.
-        let moved = reading.changed;
+        let Some(Queuing { reading, noted_active, account }) = queued else { return Ok((written, None)) };
+        // Queuing the person's prompt moved when they last did something in its workspace, if it changed the queue,
+        // and maybe when its account was last used.
         let session = self.changed_queue(reading);
-        if moved {
+        if noted_active {
             hub.announce_workspace(&self.workspace_id).await;
         }
         if let Some(account) = account {
@@ -117,52 +176,60 @@ impl LiveSession {
         if self.ready_for_queue() {
             self.wake_queue();
         }
-        Ok(session)
+        Ok((written, Some(session)))
     }
 
-    /// Changes the text of a queued prompt, unless it's too late to.
     pub(crate) async fn change_queued(
         &self,
         client_msg_id: ClientMessageId,
         text: String,
+        editor: PromptFrom,
     ) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        let id = self.id.clone();
+        let (id, claims) = (self.id.clone(), self.available_claims(&hub));
+        let read = move |queued: &QueuedPrompt| read_as_compaction(&queued.prompt, &queued.from, claims.as_ref());
         let changed = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(move |store| store.change_queued(&id, &client_msg_id, &text)).await?
+            hub.committing(move |store| store.change_queued(&id, &client_msg_id, &text, editor, read)).await?
         };
         match changed {
             Changed::Done(reading) => Ok(self.changed_queue(*reading)),
             Changed::AlreadySent => Err(ApiError::new(ErrorCode::Conflict, "that prompt has already been sent")),
             Changed::NotQueued => Err(ApiError::new(ErrorCode::NotFound, "that prompt isn't queued")),
             Changed::WouldBeEmpty => Err(PromptProblem::Empty.into()),
+            Changed::NotWritten => {
+                Err(ApiError::new(ErrorCode::Conflict, "the hub wrote that prompt, so it can't be changed"))
+            }
         }
     }
 
-    pub(crate) async fn unqueue(&self, client_msg_id: ClientMessageId) -> Result<Session, ApiError> {
+    pub(crate) async fn unqueue(&self, client_msg_id: ClientMessageId, by_agent: bool) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         let id = self.id.clone();
-        let reading = {
+        let Unqueued { reading, taken_back, told } = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?
+            hub.committing(move |store| store.remove_queued(&id, &client_msg_id, by_agent)).await?
         };
-        Ok(self.changed_queue(reading))
+        if let Some(proposal) = taken_back {
+            hub.notify(HubNotice::Proposal(proposal));
+        }
+        let session = self.changed_queue(reading);
+        hub.after_judging(told).await;
+        Ok(session)
     }
 
     pub(in super::super) fn ready_for_queue(&self) -> bool {
         self.state.lock().ready_for_queue()
     }
 
-    /// Asks the command task to send the first queued prompt. It looks again whether the agent is ready when it gets
-    /// there, so asking when it's no longer ready, or twice, does nothing.
+    /// It looks again whether the agent is ready when it gets there, so asking when it's no longer ready, or twice,
+    /// does nothing.
     pub(in super::super) fn wake_queue(&self) {
         if let Err(e) = self.commands.try_send(Command::SendQueued) {
-            warn!(session = %self.id, "couldn't ask for the queue to be sent: {e}");
+            warn!(name: "queue.unasked", session_id = %self.id, error = %e, "Couldn't ask for the queue to be sent");
         }
     }
 
-    /// Sends the first queued prompt, if the agent is ready for it.
     pub(in super::super) async fn send_queued(&self) {
         let Ok(hub) = self.hub() else { return };
         let to_deliver = {
@@ -171,26 +238,43 @@ impl LiveSession {
                 return;
             }
             let id = self.id.clone();
-            let next = match hub.blocking(move |store| store.first_queued(&id)).await {
+            let mut next = match hub.blocking(move |store| store.first_queued(&id)).await {
                 Ok(Some(next)) => next,
                 Ok(None) => return,
-                Err(e) => return error!(session = %self.id, "couldn't read the queue: {e}"),
+                Err(e) => {
+                    return error!(
+                        name: "queue.unread",
+                        session_id = %self.id,
+                        error = %e,
+                        "Couldn't read the queue"
+                    );
+                }
             };
-            match self.send_from_queue(&hub, next).await {
+            next.prompt.separate_turn = true;
+            match self.send_from_queue(&hub, next, Sending::Automatic).await {
                 Ok(to_deliver) => to_deliver,
-                Err(e) => return warn!(session = %self.id, "couldn't send a queued prompt: {}", e.message),
+                Err(_) if !self.ready_for_queue() => return,
+                Err(e) => {
+                    return warn!(
+                        name: "queue.prompt_unsent",
+                        session_id = %self.id,
+                        error = e.message,
+                        "Couldn't send a queued prompt"
+                    );
+                }
             }
         };
-        if let Some((seq, prompt)) = to_deliver {
-            self.deliver_prompt(&hub, seq, prompt).await;
+        if let Some(seq) = to_deliver {
+            self.hand_over_line(seq).await;
         }
     }
 
-    /// Sends the queued prompt with this ID now, whether or not the agent is ready for it: into the turn it's working on,
-    /// which steers it, or as a turn of its own. Answers once the prompt is recorded, as a prompt does.
+    /// Sends a queued prompt now, into the turn the agent is working on, which steers it, or as a new turn.
+    /// Answers once the prompt is recorded.
     pub(in super::super) async fn send_queued_now(
         &self,
         client_msg_id: ClientMessageId,
+        by_agent: bool,
         reply: oneshot::Sender<Result<Session, ApiError>>,
     ) {
         let hub = match self.hub() {
@@ -204,7 +288,12 @@ impl LiveSession {
             let _no_changes_meanwhile = self.queue_lock.lock().await;
             let (id, wanted) = (self.id.clone(), client_msg_id);
             match hub.blocking(move |store| store.queued_prompt(&id, &wanted)).await {
-                Ok(Some(prompt)) => self.send_from_queue(&hub, prompt).await,
+                Ok(Some(mut prompt)) => {
+                    prompt.prompt.separate_turn = false;
+                    let sending = if by_agent { Sending::Agent } else { Sending::Now };
+                    self.send_from_queue(&hub, prompt, sending).await
+                }
+                Ok(None) if by_agent => Err(ApiError::new(ErrorCode::NotFound, "that prompt isn't queued")),
                 // Sent already, or taken out.
                 Ok(None) => Ok(None),
                 Err(e) => Err(e),
@@ -219,25 +308,47 @@ impl LiveSession {
         };
         let id = self.id.clone();
         let _ = reply.send(hub.blocking(move |store| store.get_session(&id)).await.map(|stored| stored.session));
-        if let Some((seq, prompt)) = to_deliver {
-            self.deliver_prompt(&hub, seq, prompt).await;
+        if let Some(seq) = to_deliver {
+            self.hand_over_line(seq).await;
         }
     }
 
-    /// Records a queued prompt as a prompt, under its own ID, which takes it out of the queue in the same commit. The
-    /// caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
-    /// Returns what to deliver, which is nothing if the prompt was recorded already.
+    /// The caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
+    /// Returns nothing if the prompt was recorded already. A compaction is refused while the agent is on a turn, and
+    /// stays queued. One with nothing to compact, since the agent never opened a conversation, is taken out, so the
+    /// queue goes on past it. A prompt goes as `sending` says.
     pub(super) async fn send_from_queue(
         &self,
         hub: &Arc<Hub>,
         prompt: QueuedPrompt,
+        sending: Sending<'_>,
     ) -> Result<Option<Delivery>, ApiError> {
-        let QueuedPrompt { client_msg_id, prompt } = prompt;
-        let (seq, duplicate) = self.record_carrying(hub, Some(client_msg_id), &prompt).await?;
-        Ok((!duplicate).then_some((seq, prompt)))
+        let intent = prompt.intent();
+        if intent.origin == QueueOrigin::Unknown
+            || intent.delivery == QueueDelivery::Unknown
+            || prompt.from == PromptFrom::Unknown
+        {
+            return Err(ApiError::new(ErrorCode::Unsupported, "this hub can't deliver that kind of prompt"));
+        }
+        let QueuedPrompt { client_msg_id, prompt, from, compaction, .. } = prompt;
+        if let Some(compaction) = compaction {
+            return match self.ask_to_compact(hub, Some(client_msg_id.clone()), &compaction, sending).await? {
+                Asked::Recorded { seq, duplicate } => Ok((!duplicate).then_some(seq)),
+                Asked::Unable(Unable::Busy) => Err(Unable::Busy.error()),
+                Asked::Unable(Unable::NothingYet) => {
+                    let id = self.id.clone();
+                    let Unqueued { reading, .. } =
+                        hub.blocking(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?;
+                    self.changed_queue(reading);
+                    self.wake_queue();
+                    Ok(None)
+                }
+            };
+        }
+        let (seq, prompt) = self.record_carrying(hub, Some(client_msg_id), prompt, from, sending).await?;
+        Ok(prompt.map(|_| seq))
     }
 
-    /// Tells everyone following the feed, if the queue changed.
     pub(super) fn changed_queue(&self, reading: Reading) -> Session {
         if reading.changed
             && let Ok(hub) = self.hub()
@@ -249,8 +360,7 @@ impl LiveSession {
 }
 
 impl LiveState {
-    /// Whether the agent can take a queued prompt as a turn of its own now, in a chat that's open.
     pub(in super::super) fn ready_for_queue(&self) -> bool {
-        self.progress.queue.ready(self.progress.status, !self.is_open())
+        self.progress.approvals.is_empty() && self.progress.queue.ready(self.progress.status, !self.is_open())
     }
 }

@@ -1,6 +1,5 @@
-//! The hub's record of each instance it asks a provider for. It's written before the provider is asked, so the hub
-//! knows which instances are its own whatever a provider lists, and can finish making or destroying one that a crash
-//! cut short. Whether an instance exists, and whether it's running, is the provider's to say.
+//! Written before the provider is asked, so the hub knows which instances it made and can finish what a crash cut
+//! short.
 
 #[cfg(test)]
 use super::Store;
@@ -8,6 +7,12 @@ use super::Store;
 #[cfg(test)]
 mod tests;
 
+mod base_image_rows;
 mod instance_rows;
+mod machines;
+mod worker_scope;
+pub use base_image_rows::BaseImage;
+pub(crate) use instance_rows::WorkerAdmission;
 pub(super) use instance_rows::record_instance;
 pub use instance_rows::{InstanceStage, RecordedInstance};
+pub(crate) use worker_scope::WorkerScope;

@@ -1,35 +1,35 @@
-//! Losing the hub, and what's waiting when the app comes back.
-
 #![cfg(test)]
 
-use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use client_core::Client;
-use desktop::app::Connection;
+use desktop::app::Linking;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::SessionStatus;
+use protocol::capability::approvals::{Asks, Decision};
+use protocol::capability::calls::Call;
+use protocol::capability::settings::Settings;
+use protocol::fixtures::{plan_mode, typed_command};
+use protocol::model::{AgentKind, SessionStatus};
+use test_hub::{TestHub, ask_about_call};
 
-use crate::support::{Diff, Stack, TIMEOUT, Ui};
+use crate::support::{Diff, TIMEOUT, TestDaemon, Ui};
 
-/// The same workspace view carries on on the new hub, with the history it had and what was typed: a comment on the
-/// diff, which is only in the app until it's sent, and each chat's composer, which is in the app as well as the hub,
-/// which keeps it once it's had the change.
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let daemon = TestDaemon::quick_to_find_hub_gone();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
+    let mut ui = Ui::open(cx, &daemon);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let id = ui.new_workspace();
     let first = ui.active_chat();
-    ui.input("say:before");
+    ui.paste_text("say:before");
     ui.press("enter");
     ui.wait_idle_with("the first turn", |text| text.contains("before"));
     let second = ui.new_chat();
-    ui.input("say:from the second chat");
+    ui.paste_text("say:from the second chat");
     ui.show_chat(&first);
     ui.frame();
-    ui.input("say:after");
+    ui.paste_text("say:after");
     std::fs::write(ui.worktree(&id).join("a.txt"), "one\ntwo\n").unwrap();
     let diff = ui.open_changes();
     ui.open_diff_of(&diff, "a.txt");
@@ -37,20 +37,21 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.input("Why");
     let (pane, transcript) = (ui.pane().unwrap(), ui.transcript().unwrap());
 
-    let pid = stack.crash_hub();
+    let pid = daemon.crash_hub();
 
-    ui.wait_for_new_hub(&stack, pid);
+    ui.wait_for_new_hub(&daemon, pid);
     assert_eq!(ui.pane().unwrap().entity_id(), pane.entity_id(), "the same workspace view");
     assert_eq!(ui.transcript().unwrap().entity_id(), transcript.entity_id(), "the same chat's view");
-    // The comment still has the keys, so the rest of it doesn't go to the agent, and saves in the new hub.
     ui.input(" two?");
     ui.press("enter");
-    ui.wait("the comment to be saved", |_| {
-        stack.client().comment_list(&id).unwrap().iter().map(|c| c.text.clone()).collect::<Vec<_>>() == ["Why two?"]
-    });
+    let client = daemon.client();
+    ui.wait_saying(
+        "the comment to be saved",
+        |_| test_hub::listed_comments(&client, &id).iter().map(|c| c.text.clone()).collect::<Vec<_>>() == ["Why two?"],
+        |ui| format!("error {:?}", ui.view().error),
+    );
     assert_eq!(ui.composer_text(), "say:after", "the first chat's draft");
     ui.wait("the history", |ui| ui.assistant_text().contains("before"));
-    // Each chat keeps its draft, and sends it on the new hub.
     ui.show_chat(&second);
     ui.frame();
     assert_eq!(ui.composer_text(), "say:from the second chat", "the second chat's draft");
@@ -62,28 +63,26 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.wait_idle_with("the first chat's next turn", |text| text.contains("after"));
 }
 
-/// After a reconnect, a pane reads the worktree again once it's on screen, so the hub doesn't start a worker for
-/// every pane at once.
 #[gpui_kit::test]
 fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let daemon = stack.without_a_daemon();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let mut daemon = TestDaemon::new();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
+    let real = daemon.without_a_daemon();
+    let mut ui = Ui::open(cx, &daemon);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let archived = ui.new_workspace();
     let hidden = ui.new_workspace();
-    ui.input("say:still here");
+    ui.paste_text("say:still here");
     let hidden_diff = open_empty_diff(&mut ui);
     let shown = ui.new_workspace();
     let shown_diff = open_empty_diff(&mut ui);
-    lose_the_hub(&mut ui, &stack);
+    ui.lose_the_hub(&daemon);
     // A kept pane does nothing until there's a connection for it, even when a shortcut reaches the window.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
     ui.frame();
-    ui.press("secondary-shift-d");
+    ui.press("secondary-shift-b");
     assert!(ui.changes_open());
-    let client = Client::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
+    let client = local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     client.workspace_archive(&archived, false).unwrap();
     for id in [&hidden, &shown] {
         std::fs::write(ui.worktree(id).join("a.txt"), "one\nchanged while away\n").unwrap();
@@ -92,7 +91,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     ui.click("try-hub-again");
 
     ui.wait("the pane on screen to catch up", |ui| {
-        matches!(ui.view().connection(), Connection::Ready(_)) && shows_changes(ui, &shown_diff)
+        matches!(ui.view().linking(), Linking::Ready) && shows_changes(ui, &shown_diff)
     });
     assert!(!ui.view().panes.contains_key(&archived));
     assert!(!shows_changes(&ui, &hidden_diff), "it waits until it's shown");
@@ -101,48 +100,38 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     assert_eq!(ui.composer_text(), "say:still here");
 }
 
-/// A pane still behind from one reconnect, and shown while the hub's gone again, doesn't try the lost
-/// connection. It catches up on the next. While the hub is gone, the heading stays over the repositories, which are
-/// still listed, and Add project waits for it.
 #[gpui_kit::test]
 fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let daemon = stack.without_a_daemon();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let mut daemon = TestDaemon::new();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
+    let real = daemon.without_a_daemon();
+    let mut ui = Ui::open(cx, &daemon);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let behind = ui.new_workspace();
     let diff = open_empty_diff(&mut ui);
     ui.new_workspace();
     assert!(ui.on("add-project"), "with a hub, a project can be added");
-    lose_the_hub(&mut ui, &stack);
-    assert_eq!(ui.view().records().repos().len(), 1, "the repository is still listed");
+    ui.lose_the_hub(&daemon);
+    assert_eq!(ui.view().records().projects().len(), 1, "the repository is still listed");
     assert!(ui.has("add-project"), "so the heading stays over it");
     assert!(ui.off("add-project"), "with no hub to add one to");
-    Client::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
+    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
-    ui.wait("the hub to come back", |ui| matches!(ui.view().connection(), Connection::Ready(_)));
-    lose_the_hub(&mut ui, &stack);
+    ui.wait("the hub to come back", |ui| matches!(ui.view().linking(), Linking::Ready));
+    ui.lose_the_hub(&daemon);
     std::fs::write(ui.worktree(&behind).join("a.txt"), "one\nchanged while away\n").unwrap();
 
     ui.click(SharedString::from(format!("workspace-{behind}")));
     ui.frame();
 
-    assert_eq!(ui.view().selected.as_ref(), Some(&behind));
+    assert_eq!(ui.view().selected(), Some(&behind));
     assert_eq!(ui.view().error.as_deref(), None);
-    Client::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
+    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
-    ui.wait("it to catch up", |ui| matches!(ui.view().connection(), Connection::Ready(_)) && shows_changes(ui, &diff));
+    ui.wait("it to catch up", |ui| matches!(ui.view().linking(), Linking::Ready) && shows_changes(ui, &diff));
     assert_eq!(ui.view().error.as_deref(), None);
 }
 
-/// Stops the hub, and waits for the app to find it can't start another.
-fn lose_the_hub(ui: &mut Ui<'_>, stack: &Stack) {
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
-    ui.wait("the app to find no hub", |ui| matches!(ui.view().connection(), Connection::Failed(_)));
-}
-
-/// Opens the selected workspace's diff, which has nothing in it yet.
 fn open_empty_diff(ui: &mut Ui<'_>) -> Diff {
     let diff = ui.open_changes();
     assert!(!shows_changes(ui, &diff));
@@ -150,90 +139,140 @@ fn open_empty_diff(ui: &mut Ui<'_>) -> Diff {
 }
 
 fn shows_changes(ui: &Ui<'_>, diff: &Diff) -> bool {
-    ui.cx.read_entity(&diff.review, |r, _| r.files.as_ref().is_some_and(|files| !files.is_empty()))
+    ui.cx.read_entity(&diff.review, |r, _| r.listing().is_some_and(|listing| listing.changed() > 0))
 }
 
 #[gpui_kit::test]
 fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    let daemon = stack.without_a_daemon();
-    let mut ui = Ui::open_without_waiting(cx, &stack);
-    ui.wait("the failure", |ui| matches!(ui.view().connection(), Connection::Failed(_)));
-    let _hub = Client::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
+    let mut daemon = TestDaemon::new();
+    let real = daemon.without_a_daemon();
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
+    ui.wait("the failure", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
+    let _hub = local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
 
     ui.click("try-hub-again");
 
-    ui.wait("the connection", |ui| matches!(ui.view().connection(), Connection::Ready(_)));
+    ui.wait("the connection", |ui| matches!(ui.view().linking(), Linking::Ready));
+}
+
+fn workspace_with_model_discovery() -> (TestHub, protocol::model::WorkspaceId) {
+    let agent = protocol::fixtures::claude();
+    let catalog = protocol::fixtures::claude_models();
+    let offer = test_hub::AgentOffer::discoverable(agent, None);
+    let hub = TestHub::builder().scripted_agent().agent_offers(vec![offer]).build();
+    let repo = hub.project("signals");
+    hub.offer_models(AgentKind::Claude, &catalog);
+    hub.on_model_preflight(move |_, _, _| Ok(catalog.clone()));
+    let workspace = hub.workspace(&repo, "ledger");
+    (hub, workspace)
 }
 
 #[gpui_kit::test]
 fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let workspace = client.workspace_create(&repo.id, None, None, None).unwrap();
+    let (hub, workspace) = workspace_with_model_discovery();
+    let ran = Arc::new(AtomicBool::new(false));
+    let ran_in_turn = Arc::clone(&ran);
+    hub.queue_turn(move |mut turn| {
+        let ran = Arc::clone(&ran_in_turn);
+        async move {
+            let call = Call::Command(typed_command("echo answered > answered.txt"));
+            let (_, decision) = ask_about_call(&mut turn, call.clone(), Asks::Call { call }).await;
+            if matches!(decision, Some(Decision::Allow { .. })) {
+                ran.store(true, Ordering::SeqCst);
+                turn.say("answered");
+            }
+        }
+    });
+    let client = hub.connect("elsewhere").unwrap();
     let session = client
         .session_create(
-            &workspace.id,
-            protocol::model::AgentKind::Claude,
-            protocol::model::SessionSettingsChange {
-                permission_mode: Some(protocol::model::PermissionMode::Plan),
-                ..protocol::model::SessionSettingsChange::default()
-            },
+            &workspace,
+            AgentKind::Claude,
+            Settings { mode: Some(plan_mode()), ..Settings::default() },
             None,
         )
         .unwrap();
-    client.session_prompt(&session.id, "tool:echo answered > answered.txt", None).unwrap();
+    client.session_prompt(&session.id, "run it", None).unwrap();
     waiting::thread::until(TIMEOUT, "the agent never asked", || {
-        client.session_get(&session.id).unwrap().status == SessionStatus::WaitingApproval
+        test_hub::listed_session(&client, &session.id).status == SessionStatus::WaitingApproval
     });
 
     // The app opens after the question was asked, so it has to learn about it from history.
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
-    ui.allow_tool_use();
-    ui.wait("the tool to run", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle)
-            && PathBuf::from(workspace.path.clone().unwrap()).join("answered.txt").exists()
+    let refused = Arc::new(AtomicBool::new(false));
+    let once = refused.clone();
+    let gate = waiting::Gate::closed();
+    let first = gate.clone();
+    let connect = hub.connector_allowing(move |name| {
+        let deny = name == "AgentCatalog.current" && !once.swap(true, Ordering::SeqCst);
+        let first = first.clone();
+        async move {
+            if deny {
+                first.opened().await;
+            }
+            !deny
+        }
     });
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
+    ui.wait("the transcript while the catalog is pending", |ui| {
+        refused.load(Ordering::SeqCst) && ui.transcript().is_some()
+    });
+    ui.allow_tool_use();
+    ui.wait_idle_with("the tool to run", |text| text.contains("answered"));
+    assert!(ran.load(Ordering::SeqCst));
+    gate.open();
+    ui.wait("a refused model list", |ui| ui.texts_shown().contains("Retry"));
+    ui.click("load-models");
+    ui.wait("the picker in the same chat", |ui| !ui.has("load-models") && ui.has("model-picker"));
+    assert_eq!(ui.active_chat(), session.id);
 }
 
 #[gpui_kit::test]
 fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut ui = Ui::open(cx, &daemon);
     assert!(ui.pane().is_none());
-    let pid = stack.crash_hub();
-    ui.wait_for_new_hub(&stack, pid);
-    // And it's really connected: something added elsewhere still shows up.
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let pid = daemon.crash_hub();
+    ui.wait_for_new_hub(&daemon, pid);
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 }
 
-/// The app restarts an older hub the moment it's idle, which is often just as someone starts typing their next
-/// prompt. The workspace stays on screen meanwhile, so nothing typed is lost. Enter waits too: the hub may be one
-/// that's being stopped, which would take the prompt and then cut its agent off.
+/// Enter waits, since the hub may be one being stopped, which would take the prompt and then cut its agent off.
 #[gpui_kit::test]
 fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let daemon = TestDaemon::new();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
+    let mut ui = Ui::open(cx, &daemon);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();
     ui.input("say:be");
-    let pid = stack.client().hub_status().unwrap().pid;
+    let pid = daemon.client().hub_status().unwrap().pid;
 
     // Typed and sent before anything else runs, so the app is surely still connecting.
     ui.cx.update(|cx| ui.view.update(cx, |view, cx| view.restart_hub(pid, cx)));
-    assert!(matches!(ui.view().connection(), Connection::Connecting));
+    assert!(matches!(ui.view().linking(), Linking::Connecting));
     ui.input("fore");
     ui.press("enter");
 
     assert_eq!(ui.composer_text(), "say:before", "typed, and not sent");
-    ui.wait_for_new_hub(&stack, pid);
+    ui.wait_for_new_hub(&daemon, pid);
     assert_eq!(ui.composer_text(), "say:before");
     assert!(ui.events().is_empty(), "nothing reached either hub");
-    // The composer still has the keys, and sends once the hub is back.
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text.contains("before"));
+}
+
+/// The app still open as a test ends connects again as the test stops its hub, which would start a hub nothing stops.
+#[gpui_kit::test]
+fn a_test_that_ends_with_its_app_open_leaves_no_hub_running(cx: &mut TestAppContext) {
+    let daemon = TestDaemon::new();
+    let mut ui = Ui::open(cx, &daemon);
+    let (dir, paths) = (daemon.dir.path().to_path_buf(), daemon.hub.paths.clone());
+
+    drop(daemon);
+
+    ui.wait("the app to be refused a hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
+    assert!(local_hub::connect_local(&paths, "test").is_err(), "no hub is running there");
+    assert!(!dir.exists(), "nothing made its directory again");
 }

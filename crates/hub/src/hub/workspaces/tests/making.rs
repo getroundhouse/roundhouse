@@ -1,30 +1,28 @@
-//! Making a workspace, with a stand-in for its worker, and settling one an earlier hub left part way through being
-//! archived or restored.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, Branch, Branches, ClientRequestId, Head, RecordKey, SessionSettingsChange, SetupStatus, WorkspaceId,
-    WorkspaceStatus,
+    AgentKind, Branch, Branches, ClientRequestId, DiffSide, Head, ObservationKey, RecordKey, SetupStatus, Workspace,
+    WorkspaceId, WorkspaceStatus,
 };
-use protocol::worker::{PrepareWorkspace, RepoSource, SetupDone, WorkerRequest, WorkerResponse, WorktreeThereReply};
+use protocol::worker::{
+    PrepareWorkspace, RepoSource, SetupDone, WorkerRequest, WorkerResponse, WorktreeFolder, WorktreeThereReply,
+};
 
 use crate::hub::stand_in_workers::{TIMEOUT, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
 use crate::hub::tests::{described, hub_looking_often, serving};
+use crate::hub::{WorkspaceBranches, WorkspaceWorkerBuild};
 use crate::store::{Ended, Move};
 use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
 
-/// The worktree a worker was asked to make.
 fn worktree_asked_for(request: &WorkerRequest) -> Option<PrepareWorkspace> {
     let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };
     Some(prepare.clone())
 }
 
-/// Its worker is asked for a worktree from the repository's checkout, on a branch in a folder of the workspace's name,
-/// and where the worker says it made it is where the workspace is.
 #[tokio::test]
 async fn a_workspace_is_ready_where_its_worker_made_the_worktree_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -38,6 +36,7 @@ async fn a_workspace_is_ready_where_its_worker_made_the_worktree_it_was_asked_fo
         workspace_name: "birch".to_string(),
         branch: "birch/start".into(),
         base_ref: Some("origin/next".to_string()),
+        folder: WorktreeFolder::Workspace,
     };
     assert_eq!(asked.requests(worktree_asked_for), [asked_for]);
     assert_eq!(
@@ -47,8 +46,6 @@ async fn a_workspace_is_ready_where_its_worker_made_the_worktree_it_was_asked_fo
     assert_eq!(hub.workspace(&made.id).await.unwrap().path.as_deref(), Some("/ws/birch"), "as its record says");
 }
 
-/// So a client shows it on its way until it goes: it's announced as soon as it's recorded, and once its worker couldn't
-/// make the worktree, its removal, which is newer, and nothing of it is left.
 #[tokio::test]
 async fn a_workspace_that_cant_be_made_is_announced_on_its_way_and_then_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +57,7 @@ async fn a_workspace_that_cant_be_made_is_announced_on_its_way_and_then_removed(
 
     let refused = hub.workspace_create("r".into(), Some("doomed".into()), None, None).await.map_err(|e| e.code);
 
-    let told: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok())
+    let told: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone))
         .filter(|notice| matches!(notice, HubNotice::Workspace(_) | HubNotice::Removed { .. }))
         .collect();
     let [HubNotice::Workspace(making), HubNotice::Removed { record, rev }] = told.as_slice() else {
@@ -73,8 +70,35 @@ async fn a_workspace_that_cant_be_made_is_announced_on_its_way_and_then_removed(
     assert!(hub.workspace_list(true).await.unwrap().iter().all(|workspace| workspace.id != making.id));
 }
 
-/// So a client that loses the reply can send it again, whatever has happened meanwhile, and get what it made rather
-/// than a refusal, or a second one. Here the workspace has been archived since, where a new chat is refused.
+/// Each is told as it happens, so every client shows the workspace on its way and setting up.
+#[tokio::test]
+async fn a_workspace_is_announced_on_its_way_then_ready_then_as_its_setup_runs_and_finishes() {
+    use SetupStatus::{NotStarted, Running, Succeeded};
+    use WorkspaceStatus::{Creating, Ready};
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let mut feed = hub.subscribe_feed();
+
+    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+
+    let mut told: Vec<Workspace> = Vec::new();
+    while told.last().is_none_or(|it| it.setup != Succeeded) {
+        let notice = tokio::time::timeout(TIMEOUT, feed.recv()).await;
+        let notice = notice.unwrap_or_else(|_| panic!("timed out waiting for its setup to finish, told {told:?}"));
+        if let HubNotice::Workspace(it) = Arc::unwrap_or_clone(notice.unwrap())
+            && it.id == made.id
+        {
+            told.push(it);
+        }
+    }
+    let shown: Vec<_> = told.iter().map(|it| (it.status, it.setup)).collect();
+    assert_eq!(shown, [(Creating, NotStarted), (Ready, NotStarted), (Ready, Running), (Ready, Succeeded)]);
+    for (last, next) in told.iter().zip(&told[1..]) {
+        assert!(next.rev > last.rev, "a copy no newer than the last: {next:?}");
+    }
+}
+
+/// Here the workspace has been archived since, where a new chat is refused.
 #[tokio::test]
 async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_since() {
     let dir = tempfile::tempdir().unwrap();
@@ -82,37 +106,37 @@ async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_sinc
     let a_workspace = || hub.workspace_create("r".into(), None, None, Some("a workspace".into()));
     let workspace = a_workspace().await.unwrap();
     let a_chat = |request: &str| {
-        let (unchanged, request) = (SessionSettingsChange::default(), ClientRequestId::from(request));
+        let (unchanged, request) = (Settings::default(), ClientRequestId::from(request));
         hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, Some(request))
     };
+    let a_comment = || {
+        let request = Some(ClientRequestId::from("a comment"));
+        hub.comment_add(workspace.id.clone(), "a.txt".into(), DiffSide::New, 1, "Rename this".into(), request)
+    };
     let chat = a_chat("a chat").await.unwrap();
+    let comment = a_comment().await.unwrap();
     hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
 
     let (workspace_again, chat_again) = (a_workspace().await.unwrap(), a_chat("a chat").await.unwrap());
+    let comment_again = a_comment().await.unwrap();
 
     assert_eq!((&workspace_again.id, workspace_again.status), (&workspace.id, WorkspaceStatus::Archived));
     assert_eq!(chat_again.id, chat.id);
+    assert_eq!(comment_again.id, comment.id, "the comment it added");
+    assert_eq!(hub.comment_list(workspace.id.clone()).await.unwrap().len(), 1, "and no second comment");
     assert_eq!(asked.requests(worktree_asked_for).len(), 1, "its worker wasn't asked for a second worktree");
     let another = a_chat("another chat").await.map_err(|refused| refused.code);
     assert_eq!(another.err(), Some(ErrorCode::Conflict), "a new one is checked, and refused");
 }
 
-/// How far an earlier hub got with archiving or restoring a workspace is for the worker that was doing it to say, by
-/// whether the worktree is there once it has finished with it. The hub records what it says, even with the worktree's
-/// folder there, which git makes before it has finished with it. An archive that left the worktree, or a restore that
-/// didn't put it back, got no further than that, so the workspace is as it was. An archive that removed it is done, on
-/// the branch the worktree was last seen on, and a restore that put it back is done, and sets the worktree up again,
-/// as one that wasn't cut short does. One the worker can't say of is put back as it was.
-///
-/// Then its worker is dealt with as the workspace now is: an archived one's is asked to stop, and a ready one's to
-/// watch the worktree's branches, as one the hub carries on with is, and to stop once nothing is at work in it, if
-/// it's another build's. Each is asked once: a restore that put the worktree back has it watch them as it's recorded,
-/// as one that wasn't cut short does, and not again once it's settled.
+/// The hub records what the worker says, even with the worktree's folder there, which git makes before it has finished
+/// with it. One the worker can't say of is put back as it was. Then its worker is dealt with as the workspace now is,
+/// and each is asked once.
 #[tokio::test]
 async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_there() {
     use WorkspaceStatus::{Archived, Ready};
     let there = |there| Ok(WorkerResponse::WorktreeThere(WorktreeThereReply { there }));
-    let cant_say = Err(ApiError::new(ErrorCode::Worker, "a worker that doesn't know the question"));
+    let cant_say = Err(ApiError::new(ErrorCode::Worker, "a worker that's gone"));
     let (seen_on, made_on, ours, another) = ("fix-the-login-bug", "alder", None, Some("0.9.0"));
     let last_seen = Branch { name: seen_on.into(), tip: "c1".into(), upstream: None };
     let last_seen = Branches { head: Head::Branch { name: seen_on.into() }, had: vec![last_seen] };
@@ -133,8 +157,8 @@ async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_
         let id = WorkspaceId::from("w");
         let worktree = dir.path().join("ws/alder");
         std::fs::create_dir_all(&worktree).unwrap();
-        hub.store.workspace_ready(&id, worktree.to_str().unwrap(), &made_on.into(), "main", None).unwrap();
-        hub.store.set_workspace_branches(&id, &last_seen).unwrap();
+        hub.store.workspace_ready(&id, worktree.to_str().unwrap(), &made_on.into(), "main").unwrap();
+        hub.branches_known(&id, last_seen.clone()).await;
         hub.store.start_move(&id, Move::Archive).unwrap();
         if moving == Move::Restore {
             hub.store.end_move(&id, Move::Archive, Ended::Done).unwrap();
@@ -150,6 +174,9 @@ async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_
         let got = (workspace.status, workspace.branch.as_str(), set_up_again);
         if got != settled {
             wrong.push(format!("{name}: {got:?}, not {settled:?}"));
+        }
+        if hub.observations.keeps::<WorkspaceWorkerBuild>(&id) != build.is_some() {
+            wrong.push(format!("{name}: which build its worker is wasn't said while it's kept to be replaced"));
         }
         if waiting::task::up_to(TIMEOUT, || *asked.lock() == dealt_with).await {
             settled_by.push((name, dir, hub, asked, dealt_with));
@@ -167,13 +194,36 @@ async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_
     assert!(wrong.is_empty(), "status, branch, whether it was set up again, and what its worker was asked: {wrong:#?}");
 }
 
-/// One of what a worker is asked that says what becomes of it: to watch the worktree's branches.
+#[tokio::test]
+async fn a_restore_put_back_forgets_what_was_said_of_the_worktree_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_looking_often(dir.path());
+    let id = WorkspaceId::from("w");
+    hub.store.workspace_ready(&id, "/ws/alder", &"alder".into(), "main").unwrap();
+    hub.store.start_move(&id, Move::Archive).unwrap();
+    hub.store.end_move(&id, Move::Archive, Ended::Done).unwrap();
+    hub.store.start_move(&id, Move::Restore).unwrap();
+    let branches = Branches { head: Head::Detached { commit: "c1".into() }, had: Vec::new() };
+    hub.branches_known(&id, branches).await;
+    let kept_while_restoring = hub.observations.keeps::<WorkspaceBranches>(&id);
+    let (link, _) = worker_saying(Ok(WorkerResponse::WorktreeThere(WorktreeThereReply { there: false })));
+    serving(&hub, &link);
+    let mut feed = hub.subscribe_feed();
+
+    hub.clone().settle_moves(vec![(id.clone(), Move::Restore)]).await;
+
+    assert!(kept_while_restoring, "said while it was being restored");
+    assert_eq!(hub.store.get_workspace(&id).unwrap().status, WorkspaceStatus::Archived, "put back");
+    assert!(!hub.observations.keeps::<WorkspaceBranches>(&id), "forgotten as it was put back");
+    let removed = std::iter::from_fn(|| feed.try_recv().ok()).any(|notice| {
+        matches!(&*notice, HubNotice::ObservationRemoved { observation: ObservationKey::WorkspaceBranches { .. }, .. })
+    });
+    assert!(removed, "clients told");
+}
+
 const WATCH: &str = "watch the branches";
-/// The other: to stop.
 const STOP: &str = "stop";
 
-/// A stand-in for a worker that says `said` of whether the worktree is there, passes its setup script, and does
-/// whatever else it's asked, and which of [`WATCH`] and [`STOP`] it was asked, in order.
 fn worker_saying(said: Result<WorkerResponse, ApiError>) -> (Arc<WorkerLink>, Arc<Mutex<Vec<&'static str>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let kept = asked.clone();
@@ -193,4 +243,55 @@ fn worker_saying(said: Result<WorkerResponse, ApiError>) -> (Arc<WorkerLink>, Ar
         })
     });
     (link, asked)
+}
+
+#[tokio::test]
+async fn each_workspace_uses_its_repository_but_names_are_taken_across_the_project() {
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
+    use protocol::model::{Linking, RepoOrigin, Repository, Rev};
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let plan = ProjectAdd {
+        client_request_id: "both".into(),
+        project: AddTo::New { name: "Site".into() },
+        repositories: vec![
+            RepositoryChoice::Folder { path: "/web".into() },
+            RepositoryChoice::Folder { path: "/api".into() },
+        ],
+        clones: None,
+    };
+    let repos = ["web", "api"].map(|name| Repository {
+        id: name.into(),
+        project_id: "site".into(),
+        name: name.into(),
+        detached: false,
+        short_name: None,
+        origin: RepoOrigin::Checkout { path: format!("/{name}") },
+        link: Linking::NoAddress,
+        rev: Rev::default(),
+    });
+    let added = hub.store.finish_project(&plan, &"site".into(), &repos, &std::collections::BTreeMap::new()).unwrap();
+    assert_eq!(added.project.origin, repos[0].origin);
+    let again =
+        hub.store.finish_project(&plan, &"different".into(), &repos, &std::collections::BTreeMap::new()).unwrap();
+    assert_eq!(again.repositories, added.repositories);
+    assert_eq!(again.project, added.project);
+
+    let make = |repo: &str, name: &str| {
+        hub.make_workspace("site".into(), Some(repo.into()), Some(name.into()), None, None, None)
+    };
+    assert!(make("r", "wrong").await.is_err());
+    let web = make("web", "cedar").await.unwrap();
+    assert_eq!(make("api", "cedar").await.unwrap_err().code, ErrorCode::NameTaken);
+    let api = make("api", "birch").await.unwrap();
+    assert_eq!(web.project_id, api.project_id);
+    assert_eq!(hub.repo_of(&web).await.unwrap(), added.repositories[0]);
+    assert_eq!(hub.repo_of(&api).await.unwrap(), added.repositories[1]);
+    let requests = asked.requests(worktree_asked_for);
+    assert_eq!(requests.len(), 2);
+    for (request, repo, branch) in [(&requests[0], "web", "cedar/start"), (&requests[1], "api", "birch/start")] {
+        assert_eq!(request.repo_name, repo);
+        assert_eq!(request.source, RepoSource::Checkout { path: format!("/{repo}") });
+        assert_eq!(request.branch.as_str(), branch);
+    }
 }

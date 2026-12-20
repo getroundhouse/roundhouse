@@ -16,17 +16,22 @@ pub struct TextViewStyle {
     foreground: Hsla,
     muted_foreground: Hsla,
     link: Hsla,
+    /// The color of the link under the pointer, or [`Self::link`] when `None`.
+    link_hover: Option<Hsla>,
     selection: Hsla,
     code_background: Hsla,
     border: Hsla,
     paragraph_gap: Rems,
+    list_item_gap: f32,
     heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
+    heading_scales: [f32; 6],
     code_block: StyleRefinement,
     table: StyleRefinement,
     table_head: StyleRefinement,
     table_cell: StyleRefinement,
     strong: HighlightStyle,
     inline_code: HighlightStyle,
+    inline_code_scale: f32,
     /// Explicit inline code refinements, applied after theme and surface colors.
     inline_code_style: StyleRefinement,
     /// Explicit list marker refinements, applied after theme and surface colors.
@@ -46,20 +51,24 @@ pub struct TextViewStyle {
 impl PartialEq for TextViewStyle {
     fn eq(&self, other: &Self) -> bool {
         self.paragraph_gap == other.paragraph_gap
+            && self.list_item_gap == other.list_item_gap
             && self.foreground == other.foreground
             && self.muted_foreground == other.muted_foreground
             && self.link == other.link
+            && self.link_hover == other.link_hover
             && self.selection == other.selection
             && self.code_background == other.code_background
             && self.border == other.border
             && (Arc::ptr_eq(&self.heading, &other.heading)
                 || (1..=6).all(|level| (self.heading)(level) == (other.heading)(level)))
+            && self.heading_scales == other.heading_scales
             && self.code_block == other.code_block
             && self.table == other.table
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
             && self.strong == other.strong
             && self.inline_code == other.inline_code
+            && self.inline_code_scale == other.inline_code_scale
             && self.inline_code_style == other.inline_code_style
             && self.list_style == other.list_style
             && self.blockquote_style == other.blockquote_style
@@ -94,11 +103,14 @@ impl TextViewStyle {
             foreground: colors.foreground,
             muted_foreground: colors.muted_foreground,
             link: colors.primary,
+            link_hover: None,
             selection: colors.selection,
             code_background: colors.accent,
             border: colors.border,
             paragraph_gap: rems(0.75),
+            list_item_gap: 0.25,
             heading: Arc::new(|_| StyleRefinement::default()),
+            heading_scales: [1.8, 4. / 3., 17. / 15., 1., 14. / 15., 13. / 15.],
             code_block: StyleRefinement::default(),
             table: StyleRefinement::default(),
             table_head: StyleRefinement::default(),
@@ -111,6 +123,7 @@ impl TextViewStyle {
                 background_color: Some(colors.accent),
                 ..Default::default()
             },
+            inline_code_scale: 0.875,
             inline_code_style: StyleRefinement::default(),
             list_style: StyleRefinement::default(),
             blockquote_style: StyleRefinement::default(),
@@ -135,6 +148,13 @@ impl TextViewStyle {
     /// Sets the link text color.
     pub fn with_link(mut self, color: Hsla) -> Self {
         self.link = color;
+        self
+    }
+
+    /// Sets the color of the link under the pointer. Unset, a hovered link
+    /// keeps the [link color](Self::with_link) and only the cursor changes.
+    pub fn with_link_hover(mut self, color: Hsla) -> Self {
+        self.link_hover = Some(color);
         self
     }
 
@@ -174,6 +194,21 @@ impl TextViewStyle {
         self
     }
 
+    /// Sets how big a heading is at each level, from 1 to 6, as a share of the
+    /// size of the body text.
+    ///
+    /// 1.8, 4/3, 17/15, 1, 14/15 and 13/15 by default. A font size given to
+    /// [`Self::with_heading`] takes precedence. A non-finite or non-positive
+    /// share leaves its level as it was.
+    pub fn with_heading_scales(mut self, scales: [f32; 6]) -> Self {
+        for (scale, given) in self.heading_scales.iter_mut().zip(scales) {
+            if given.is_finite() && given > 0. {
+                *scale = given;
+            }
+        }
+        self
+    }
+
     /// Sets the style refinement for code blocks.
     ///
     /// Set `overflow.y` to `Overflow::Scroll` together with a max height to
@@ -207,6 +242,17 @@ impl TextViewStyle {
         self
     }
 
+    /// Sets how big inline code is, as a share of the size of the text around it.
+    ///
+    /// 0.875 by default. A font size given to [`Self::with_inline_code_style`]
+    /// takes precedence. A non-finite or non-positive share is ignored.
+    pub fn with_inline_code_scale(mut self, scale: f32) -> Self {
+        if scale.is_finite() && scale > 0. {
+            self.inline_code_scale = scale;
+        }
+        self
+    }
+
     /// Overrides inline code typography and its box presentation.
     ///
     /// Supports font family, size, features, fallbacks, weight, style, color, underline and
@@ -219,6 +265,16 @@ impl TextViewStyle {
     /// inverted surfaces.
     pub fn with_inline_code_style(mut self, style: StyleRefinement) -> Self {
         self.inline_code_style = normalize_inline_code_style(style);
+        self
+    }
+
+    /// Sets the gap between a list's items, as a share of the body text's size.
+    ///
+    /// 0.25 by default. A non-finite or negative share is ignored.
+    pub fn with_list_item_gap(mut self, gap: f32) -> Self {
+        if gap.is_finite() && gap >= 0. {
+            self.list_item_gap = gap;
+        }
         self
     }
 
@@ -304,9 +360,20 @@ impl TextViewStyle {
         self.muted_foreground
     }
 
+    fn without_link_hover(mut self) -> Self {
+        self.link_hover = None;
+        self
+    }
+
     /// The link text color.
     pub fn link(&self) -> Hsla {
         self.link
+    }
+
+    /// The color of the link under the pointer: the hover color when one is
+    /// set, the link color otherwise.
+    pub fn link_hover(&self) -> Hsla {
+        self.link_hover.unwrap_or(self.link)
     }
 
     /// The background painted behind selected text.
@@ -332,6 +399,12 @@ impl TextViewStyle {
     /// The style refinement for a heading at `level` (1-6).
     pub fn heading(&self, level: u8) -> StyleRefinement {
         (self.heading)(level)
+    }
+
+    /// How big a heading at `level` (1-6) is, as a share of the size of the
+    /// body text. A level past 6 is sized as 6.
+    pub fn heading_scale(&self, level: u8) -> f32 {
+        self.heading_scales[usize::from(level.clamp(1, 6)) - 1]
     }
 
     /// The style refinement for code blocks.
@@ -370,9 +443,19 @@ impl TextViewStyle {
         self.inline_code
     }
 
+    /// How big inline code is, as a share of the size of the text around it.
+    pub fn inline_code_scale(&self) -> f32 {
+        self.inline_code_scale
+    }
+
     /// Explicit inline code typography and box refinements.
     pub fn inline_code_style(&self) -> &StyleRefinement {
         &self.inline_code_style
+    }
+
+    /// The gap between a list's items, as a share of the body text's size.
+    pub fn list_item_gap(&self) -> f32 {
+        self.list_item_gap
     }
 
     /// Explicit list marker refinements.
@@ -426,6 +509,7 @@ impl TextViewStyle {
         let mut style = style
             .with_muted_foreground(color.opacity(0.7))
             .with_link(color)
+            .without_link_hover()
             .with_selection(color.opacity(0.25))
             .with_code_background(code_background)
             .with_border(color.opacity(0.2))
@@ -485,6 +569,22 @@ mod tests {
     use gpui::{Styled as _, px};
 
     use super::*;
+
+    #[test]
+    fn a_hovered_link_keeps_the_link_color_until_given_its_own() {
+        let style = TextViewStyle::default().with_link(gpui::blue());
+        assert_eq!(style.link_hover(), gpui::blue());
+
+        let style = style.with_link_hover(gpui::red());
+        assert_eq!(style.link_hover(), gpui::red());
+        assert!(style != TextViewStyle::default().with_link(gpui::blue()));
+
+        // On an inverted surface links take the surface text color, and a
+        // hovered link stays with it.
+        let colors = ColorTokens::light();
+        let inverted = style.on_text_color(colors.primary_foreground);
+        assert_eq!(inverted.link_hover(), inverted.link());
+    }
 
     #[test]
     fn selection_layout_fingerprint_covers_callback_table_and_theme_fields() {
@@ -596,6 +696,22 @@ mod tests {
     }
 
     #[test]
+    fn heading_scales_default_to_the_kits_and_ignore_an_unusable_share() {
+        let base = TextViewStyle::default();
+        assert_eq!(base.heading_scale(1), 1.8);
+        assert_eq!(base.heading_scale(9), 13. / 15.);
+
+        let style = base
+            .clone()
+            .with_heading_scales([2., f32::NAN, 1.2, 0., 1., 0.9]);
+        assert_eq!(style.heading_scale(1), 2.);
+        assert_eq!(style.heading_scale(2), 4. / 3.);
+        assert_eq!(style.heading_scale(3), 1.2);
+        assert_eq!(style.heading_scale(4), 1.);
+        assert!(style != base);
+    }
+
+    #[test]
     fn inline_code_falls_back_to_the_code_background() {
         let style = TextViewStyle::default()
             .with_code_background(gpui::rgb(0x123456).into())
@@ -635,6 +751,51 @@ mod tests {
                 .on_text_color(colors.primary_foreground)
                 .inline_code_style(),
             &refinement
+        );
+    }
+
+    #[test]
+    fn inline_code_scale_ignores_what_no_text_can_be() {
+        let plain = TextViewStyle::default();
+        assert_eq!(plain.inline_code_scale(), 0.875);
+        for scale in [f32::NAN, f32::INFINITY, 0., -1.] {
+            assert_eq!(
+                plain
+                    .clone()
+                    .with_inline_code_scale(scale)
+                    .inline_code_scale(),
+                0.875
+            );
+        }
+
+        let colors = ColorTokens::light();
+        let style = plain.clone().with_inline_code_scale(0.5);
+        assert!(style != plain);
+        assert_eq!(
+            style
+                .on_text_color(colors.primary_foreground)
+                .inline_code_scale(),
+            0.5
+        );
+    }
+
+    #[test]
+    fn list_item_gap_ignores_what_no_gap_can_be() {
+        let plain = TextViewStyle::default();
+        assert_eq!(plain.list_item_gap(), 0.25);
+        for gap in [f32::NAN, f32::INFINITY, -1.] {
+            assert_eq!(plain.clone().with_list_item_gap(gap).list_item_gap(), 0.25);
+        }
+        assert_eq!(plain.clone().with_list_item_gap(0.).list_item_gap(), 0.);
+
+        let colors = ColorTokens::light();
+        let style = plain.clone().with_list_item_gap(1.);
+        assert!(style != plain);
+        assert_eq!(
+            style
+                .on_text_color(colors.primary_foreground)
+                .list_item_gap(),
+            1.
         );
     }
 

@@ -1,0 +1,73 @@
+//! One frame on its way at a time, so a client on a slow link is sent the newest of what the terminal shows rather than
+//! all that came between, and what's queued behind it waits behind at most one frame.
+
+use std::sync::Arc;
+
+use protocol::client::HubFrame;
+use protocol::terminal::{PictureSending, TerminalExit, TerminalPicture, TerminalUpdate};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
+
+use crate::hub::Watcher;
+use crate::server::Outgoing;
+
+pub(in crate::server) struct Watching {
+    pub(in crate::server) subscription_id: u64,
+    pub(in crate::server) frames: mpsc::Sender<Outgoing>,
+}
+
+enum Next {
+    Picture(TerminalPicture),
+    Exited(TerminalExit),
+}
+
+impl Watching {
+    /// Whenever its last frame has been written, until the shell ends or the client stops watching.
+    pub(in crate::server) async fn watch(self, mut watcher: Watcher) {
+        let room = Arc::new(Semaphore::new(1));
+        let mut sending = PictureSending::default();
+        loop {
+            // Room first, so what's sent is the newest picture as of when there's room for it.
+            let Ok(written) = room.clone().acquire_owned().await else { return };
+            let next = match sending.rest() {
+                Some(rest) => Next::Picture(rest),
+                None => newest(&mut sending, &mut watcher).await,
+            };
+            let (frame, ended) = match next {
+                Next::Picture(picture) => {
+                    (HubFrame::TerminalPicture { subscription_id: self.subscription_id, picture }, false)
+                }
+                Next::Exited(exit) => {
+                    let update = TerminalUpdate::Exited(exit);
+                    (HubFrame::Terminal { subscription_id: self.subscription_id, update }, true)
+                }
+            };
+            if !self.send(frame, written).await || ended {
+                return;
+            }
+        }
+    }
+
+    /// False once the client has gone.
+    async fn send(&self, frame: HubFrame, written: OwnedSemaphorePermit) -> bool {
+        self.frames.send(Outgoing { frame, written: Some(written) }).await.is_ok()
+    }
+}
+
+async fn newest(sending: &mut PictureSending, watcher: &mut Watcher) -> Next {
+    loop {
+        let now = watcher.watched.borrow_and_update().clone();
+        if let Some(shown) = now.shown {
+            let (kept, numbering) = (watcher.kept.clone(), shown.numbering);
+            if let Some(picture) = sending.next((*shown).clone(), |number| kept.lock().row(numbering, number)) {
+                return Next::Picture(picture);
+            }
+        }
+        if let Some(exit) = now.exited {
+            return Next::Exited(exit);
+        }
+        // Its record has gone, with its shell or its worker.
+        if watcher.watched.changed().await.is_err() {
+            return Next::Exited(TerminalExit { code: None });
+        }
+    }
+}

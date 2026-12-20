@@ -2,22 +2,29 @@
 
 mod agent;
 mod connection;
+mod dialing;
+mod given_servers;
 mod hello;
-#[cfg(unix)]
-mod listen;
+mod holding;
 mod moves;
 mod outbox;
+mod pictures;
 mod scripts;
+mod server_icons;
+mod shutdown;
+mod temporary;
+#[cfg(test)]
+mod tests;
+mod tool_reports;
+mod v7;
 mod worktrees;
 
-#[cfg(unix)]
-pub use listen::listen;
-pub(crate) use outbox::Outbox;
+pub use dialing::{DialFailed, serve_dialing};
+pub(crate) use outbox::{HubConnection, Outbox, Outgoing};
+pub use v7::{HubLinkV7, WorkerToolsV7, serve_dialing_v7};
 
 mod worker;
 
-#[cfg(feature = "testing")]
-pub use hello::TEST_BUILD;
 use hello::hello;
 pub use worker::{Config, serve};
 use worker::{RunningAgent, State, Worker, handle};

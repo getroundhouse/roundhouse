@@ -1,47 +1,50 @@
-use super::super::Transcript;
-use super::{hover, list};
-use crate::list::TranscriptList;
-use client_core::session_log::SessionLog;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use client_core::follows::{Subject, words};
+use client_core::records::Snapshot;
+use client_core::session_log::{PromptState, SessionLog};
+use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, ElementId, Entity, EntityId, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Role, ScrollEvent, StatefulInteractiveElement, Styled, TestSupportExt as _,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, ElementId, Entity, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Role, ScrollEvent, StatefulInteractiveElement, Styled, TestSupportExt as _, WeakEntity,
     Window, canvas, deferred, div, px,
 };
 use hover::{Hover, Part, Showing};
 use look::{InRegion as _, LineText, Region};
-use protocol::model::{CompactionLine, PromptLine};
-use std::ops::Range;
-use std::rc::Rc;
+use protocol::model::{CompactionLine, PromptFrom, PromptLine, Proposal, ProposalId, Rev, RevisionNumber, Seq};
 
-/// The most ticks shown at once. A chat with more shows those around the prompt being read, and fades a tick at an
-/// end that has more past it.
+use super::super::Transcript;
+use super::steps::Step;
+use super::{hover, list};
+use crate::list::Reading;
+
+/// A chat with more shows those around the prompt being read, and fades a tick at an end that has more past it.
 pub(super) const MOST_TICKS: usize = 16;
-/// From one tick to the next, which is also how tall each is to the pointer.
-const TICK_PITCH: Pixels = px(12.);
-/// The ticks are at least this many ticks tall to the pointer, so one or two are as easy to rest on as three. The
-/// room past the last tick is empty.
-const FEWEST_TICKS_TALL: f32 = 3.;
-/// Narrow enough to fit between the scrollbar and the rows, which are inset 28px from the pane's edge, so in a narrow
-/// pane, as at the size the app opens at, a prompt at the right of the column has a gap beside its ticks, rather than
-/// seeming to touch them.
-const TICK_WIDTH: Pixels = px(12.);
-const TICK_HEIGHT: Pixels = px(3.);
-/// A compaction's dot, a different shape from a tick's, so it reads as neither a prompt nor a gap.
-const DOT: Pixels = px(4.);
-/// How faint a tick is with more past it.
+/// How far apart the ticks are, which is also how tall each is to the pointer.
+const TICK_PITCH: Pixels = px(12.0);
+/// How many ticks' room the outline takes at least, so one or two are as easy to rest on as three.
+const FEWEST_TICKS_TALL: f32 = 3.0;
+/// Narrow enough to fit between the scrollbar and the rows, which are inset 28px from the pane's edge, so a prompt at
+/// the right of the column has a gap beside its ticks.
+const TICK_WIDTH: Pixels = px(12.0);
+const TICK_HEIGHT: Pixels = px(3.0);
+/// A different shape from a tick's, so it reads as neither a prompt nor a gap.
+const DOT: Pixels = px(4.0);
 const FADED: f32 = 0.35;
-/// In from the pane's right edge, clear by a pixel of the scrollbar's thumb, which reaches 12px in while it's dragged,
-/// and down from the tabs.
-const RIGHT: Pixels = px(13.);
+/// Clear by a pixel of the scrollbar's thumb, which reaches 12px in while it's dragged.
+const RIGHT: Pixels = px(13.0);
 const TOP: look::Space = look::Space::XLarge;
-/// How far above the ticks the list's edge is, so its first row starts level with them.
-const LIST_ABOVE: Pixels = px(4.);
+/// How far above the ticks the list starts, so its first row starts level with them.
+const LIST_ABOVE: Pixels = px(4.0);
 /// Over the rows and the composer, as a menu is.
 const PRIORITY: usize = 1;
 
-/// A prompt or a compaction, and the row of the chat it's drawn in, which the log says, since the chat's rows go by the
-/// agent's own events, or from a hub that can't read them apart, by every event.
+/// A prompt's or a compaction's line in the outline, which the log says, since the chat's rows go by the agent's own
+/// events.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Line {
     pub(super) kind: Kind,
@@ -50,38 +53,114 @@ pub(super) struct Line {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// The prompt `number` places from the first, counting from 1. Compactions aren't counted.
+    /// Counting from 1. Compactions aren't counted, nor is what the hub told the agent.
     Prompt {
         line: PromptLine,
         number: usize,
     },
+    /// A prompt the hub wrote to tell the agent the person's answer to a proposal, or news of a follow, which the chat
+    /// draws as a line with `icon`.
+    Told {
+        line: PromptLine,
+        icon: IconName,
+        said: String,
+    },
     Compaction(CompactionLine),
 }
 
-impl Line {
-    pub(super) fn is_prompt(&self) -> bool {
-        matches!(self.kind, Kind::Prompt { .. })
+/// `Answered`, or `Replied` for another round, and the proposal's title once its record has come.
+fn answered(proposal: Option<&Proposal>, revision: RevisionNumber) -> String {
+    let line = crate::proposal_response_line(proposal, revision);
+    match line.title {
+        Some(title) => format!("{} {title}", line.verb),
+        None => "Answered a proposal".to_string(),
     }
 }
 
-/// The prompts and compactions as the outline last read them, in the order they're drawn in the chat, and the list's
-/// rows for them. A frame reads them once, so the ticks and the list agree, and copies them only when the log's have
-/// changed.
+impl Line {
+    pub(super) fn seq(&self) -> Seq {
+        match &self.kind {
+            Kind::Prompt { line, .. } | Kind::Told { line, .. } => line.seq(),
+            Kind::Compaction(line) => line.seq,
+        }
+    }
+
+    pub(super) fn is_prompt(&self) -> bool {
+        matches!(self.kind, Kind::Prompt { .. })
+    }
+
+    pub(super) fn prompt(&self) -> Option<&PromptLine> {
+        match &self.kind {
+            Kind::Prompt { line, .. } => Some(line),
+            Kind::Told { .. } | Kind::Compaction(_) => None,
+        }
+    }
+}
+
+/// A frame reads them once, so the ticks and the list agree, and copies them only when the log's have changed.
 #[derive(Default)]
 pub(in super::super) struct Outline {
     pub(super) changes: u64,
+    names: Vec<Subject>,
+    renamed: bool,
+    /// How many proposals there were and the newest revision, as of the last read, so an answer's line takes its
+    /// proposal's title, and what was said to it, once its record has them.
+    pub(super) proposals: (usize, Option<Rev>),
     pub(super) lines: Rc<[Line]>,
     pub(super) rows: list::Rows,
 }
 
 impl Outline {
-    pub(super) fn read(&mut self, log: &SessionLog) -> Rc<[Line]> {
+    pub(in super::super) fn names_changed(&mut self, before: &Snapshot, now: &Snapshot) -> bool {
+        self.renamed |= self.names.iter().any(|subject| subject.live_name(before) != subject.live_name(now));
+        self.renamed
+    }
+
+    pub(super) fn read(
+        &mut self,
+        log: &SessionLog,
+        proposals: &HashMap<ProposalId, Arc<Proposal>>,
+        records: &Snapshot,
+    ) -> Rc<[Line]> {
         let changed = {
-            let changed = log.outline_changes() != self.changes;
+            let known = (proposals.len(), proposals.values().map(|proposal| proposal.rev).max());
+            let changed = self.renamed || log.outline_changes() != self.changes || known != self.proposals;
             if changed {
-                let prompts = log.prompt_lines().zip(1..).map(|(line, number)| Line {
-                    row: log.prompt_row(line),
-                    kind: Kind::Prompt { line: line.clone(), number },
+                self.names.clear();
+                self.renamed = false;
+                let mut number = 0;
+                let prompts = log.prompt_lines().filter_map(|line| {
+                    let told = |icon, said| Kind::Told { line: line.clone(), icon, said };
+                    let kind = match line.author() {
+                        PromptFrom::QuestionReply { .. } => {
+                            if log.prompt_state(line.seq()) == PromptState::Dropped {
+                                return None;
+                            }
+                            told(IconName::MessageCircleQuestionMark, "Answered".into())
+                        }
+                        PromptFrom::ProposalResponse { proposal, revision, .. } => {
+                            told(crate::PROPOSAL_ICON, answered(proposals.get(proposal).map(Arc::as_ref), *revision))
+                        }
+                        PromptFrom::Follow { news, .. } => {
+                            let said = match words(news) {
+                                Some(words) => {
+                                    let said = words.in_a_line(records);
+                                    if words.subject.is_live() {
+                                        self.names.push(words.subject);
+                                    }
+                                    said
+                                }
+                                None => line.text().trim().to_string(),
+                            };
+                            told(crate::follow_news_icon(news), said)
+                        }
+                        PromptFrom::FreshContext => told(IconName::RotateCw, crate::rows::RESTARTED.into()),
+                        PromptFrom::Person | PromptFrom::Session { .. } | PromptFrom::Unknown => {
+                            number += 1;
+                            Kind::Prompt { line: line.clone(), number }
+                        }
+                    };
+                    Some(Line { row: log.prompt_row(line), kind })
                 });
                 let compactions = log
                     .compaction_lines()
@@ -91,6 +170,7 @@ impl Outline {
                 lines.sort_by_key(|line| line.row);
                 self.lines = lines.into();
                 self.changes = log.outline_changes();
+                self.proposals = known;
             }
             changed
         };
@@ -101,41 +181,41 @@ impl Outline {
     }
 }
 
-/// How a tick is drawn. The one being read is never at a faded end, since the ticks shown are around it.
+/// The one being read is never at a faded end, since the ticks shown are around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tick {
     BeingRead,
-    /// At an end with more past it.
     Faded,
     Plain,
 }
 
-/// What a click on a prompt in the list needs: the outline's state, to close the list, and the chat's list, to scroll,
-/// and the transcript, to draw it there.
 #[derive(Clone)]
 pub(super) struct Jumps {
     pub(super) hover: Entity<Hover>,
-    pub(super) chat_list: TranscriptList,
-    pub(super) transcript: EntityId,
+    pub(super) transcript: WeakEntity<Transcript>,
 }
 
 impl Jumps {
-    /// Shows the prompt or compaction in `row` at the bottom of the chat, with what came before it above it, and
-    /// closes the list, so it isn't over where it jumped to.
-    pub(super) fn to(&self, row: usize) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-        let Jumps { hover, chat_list, transcript } = self.clone();
+    pub(super) fn to(&self, seq: Seq) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let Jumps { hover, transcript } = self.clone();
         move |_, _, cx| {
             hover.update(cx, Hover::jumped);
-            chat_list.go_to_row_at_bottom(row);
-            cx.notify(transcript);
+            let _ = transcript.update(cx, |transcript, cx| transcript.jump(Step::To(seq), cx));
         }
     }
 }
 
 impl Transcript {
-    /// The chat, with the ticks over it, and the list while it's open, once it has a prompt. One prompt is enough,
-    /// since a long turn takes it far above the screen, and the list is the way back up to it. Compactions alone
-    /// aren't, since one is never the prompt being read.
+    pub(super) fn outline_lines(&mut self) -> Rc<[Line]> {
+        if !self.log.outline_ready() {
+            return Rc::default();
+        }
+        let m = self.model.borrow();
+        self.outline.read(&self.log, &m.proposals_by_id, &m.records)
+    }
+
+    /// One prompt is enough, since a long turn takes it far above the screen, and the list is the way back up to it.
+    /// Compactions with no prompt aren't, since one is never the prompt being read.
     pub(in super::super) fn with_outline(
         &mut self,
         chat: AnyElement,
@@ -144,11 +224,11 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> Div {
         let around = div().relative().size_full();
-        let lines = self.outline.read(&self.log);
+        let lines = self.outline_lines();
         if !lines.iter().any(Line::is_prompt) {
             return around.child(chat);
         }
-        let at = being_read(&lines, self.list.bottom_row(), !self.list.is_scrolled_up());
+        let at = being_read(&lines, self.list.reading());
         let hover = window.use_keyed_state("outline", cx, |_, _| Hover::default());
         let showing = hover.update(cx, |hover, _| hover.frame());
         if showing == Showing::Opened {
@@ -159,7 +239,7 @@ impl Transcript {
             let on_hover = window.listener_for(&hover, |h: &mut Hover, hovered: &bool, _, cx| {
                 h.hovered(Part::List, *hovered, cx);
             });
-            let jumps = Jumps { hover: hover.clone(), chat_list: self.list.clone(), transcript: cx.entity_id() };
+            let jumps = Jumps { hover: hover.clone(), transcript: cx.weak_entity() };
             let list = list::draw(lines, at, &self.outline.rows, jumps, on_hover, line_text, cx);
             // Over the ticks, which it hides while it's open, with its right edge on theirs.
             let over = div().absolute().top(-LIST_ABOVE).right_0().child(list);
@@ -172,9 +252,8 @@ impl Transcript {
     }
 }
 
-/// Tells the outline the wheel turned, so it knows when that was with the pointer on the ticks. The chat takes the
-/// wheel before anything drawn over it hears it, and GPUI offers it first to what was drawn first, so this is drawn
-/// before the chat, and draws nothing.
+/// The chat takes the wheel before anything drawn over it hears it, and GPUI offers it first to what was drawn first,
+/// so this is drawn before the chat, and draws nothing.
 fn tells_the_outline_of_the_wheel(hover: &Entity<Hover>) -> AnyElement {
     let hover = hover.clone();
     canvas(
@@ -192,9 +271,8 @@ fn tells_the_outline_of_the_wheel(hover: &Entity<Hover>) -> AnyElement {
     .into_any_element()
 }
 
-/// The ticks and dots around the prompt being read. They take the pointer from what's under them, such as a tool
-/// call's line reaching under them in a narrow pane, but let the wheel through to the chat. They're drawn while the
-/// list is open too, under it, so they hear the pointer leave.
+/// They take the pointer from what's under them, but let the wheel through to the chat. They're drawn while the list is
+/// open too, under it, so they hear the pointer leave.
 fn ticks(lines: &[Line], at: usize, hover: &Entity<Hover>, window: &mut Window, cx: &App) -> AnyElement {
     let shown = shown(lines.len(), at);
     let prompts = lines.iter().filter(|line| line.is_prompt()).count();
@@ -215,7 +293,6 @@ fn ticks(lines: &[Line], at: usize, hover: &Entity<Hover>, window: &mut Window, 
         .into_any_element()
 }
 
-/// How the tick or dot for line `ix` of `count` is drawn, with `at` being read and the ticks `shown`.
 pub(super) fn look(ix: usize, at: usize, shown: &Range<usize>, count: usize) -> Tick {
     if ix == at {
         Tick::BeingRead
@@ -226,7 +303,6 @@ pub(super) fn look(ix: usize, at: usize, shown: &Range<usize>, count: usize) -> 
     }
 }
 
-/// A prompt's tick, or a compaction's dot, of the chat's `prompts`.
 fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let color = if look == Tick::BeingRead { colors.text } else { colors.text_faint };
@@ -238,6 +314,7 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
         Kind::Compaction(compaction) => {
             ("outline-dot", crate::rows::compaction::who(compaction.by).to_string(), div().size(DOT))
         }
+        Kind::Told { said, .. } => ("outline-dot", said.clone(), div().size(DOT)),
     };
     div()
         .id(ElementId::Name(format!("{id}/{}", line.row).into()))
@@ -254,17 +331,17 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// Which prompt is being read, as an index into `lines`: the last one at or above the bottom row, whose part of the
-/// chat is at the bottom, or before any has reached it, the first. At the end of the chat, it's the last prompt, as its
-/// row makes it once the end is laid out, and also before then, when the list is first drawn. A compaction is never
-/// the one being read, so the white tick is always a prompt's.
-pub(super) fn being_read(lines: &[Line], bottom: usize, at_end: bool) -> usize {
-    let reached = if at_end { lines.len() } else { lines.partition_point(|line| line.row <= bottom) };
+/// The last one at or above the bottom row, or before any has reached it, the first. At the end of the chat, it's the
+/// last prompt. A compaction is never the one being read.
+pub(super) fn being_read(lines: &[Line], reading: Reading) -> usize {
+    let reached = match reading {
+        Reading::Kept(bottom) | Reading::Scrolled(bottom) => lines.partition_point(|line| line.row <= bottom),
+        Reading::End => lines.len(),
+    };
     lines[..reached].iter().rposition(Line::is_prompt).or_else(|| lines.iter().position(Line::is_prompt)).unwrap_or(0)
 }
 
-/// The ticks and dots to show, as a range of `count` lines: all of them if they fit, and otherwise as many as fit,
-/// around the prompt being read.
+/// All of them if they fit, and otherwise as many as fit, around the prompt being read.
 pub(super) fn shown(count: usize, at: usize) -> Range<usize> {
     if count <= MOST_TICKS {
         return 0..count;

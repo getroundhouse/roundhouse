@@ -4,7 +4,21 @@ What an agent can ask you, and how each is answered.
 
 ## Questions
 
-A question from the agent takes the composer's place until it's answered. What's typed and attached in the composer waits behind it.
+A question in the chat leaves the composer free. **Review** counts every question on cards that are partly or entirely out of view. A tall card counts as visible while it fills the chat. Choose **Review** to jump to the top of a card. On a phone, tap the title behind a blocked goal to bring the questions forward.
+
+An agent can mark one numbered option or any number of checkboxes as **Recommended**. This leaves the question unanswered until you choose an option or write an answer.
+
+Choosing a numbered option takes you to the next unanswered question on the card. Use the left and right arrow keys to move between questions when the card has focus. In an answer or note, those keys move the cursor.
+
+**Send answers** or `Cmd-Enter` on the focused card sends all its answers. Questions you leave blank count as skipped. To skip the whole card, choose **Skip** or **Skip all**. See [Answer its questions](../../guides/answer-its-questions.md).
+
+An agent can [withdraw a question](../../guides/answer-its-questions.md#when-the-agent-withdraws-a-question) it no longer needs. The first question stays in the chat with **Withdrawn** and a count of any other questions on the card.
+
+Stopping the agent keeps the card and your draft. Your answer waits in the queue until you resume sending. Removing a queued answer reopens the card. Closing the chat clears your draft. Reopen the chat to answer.
+
+## Questions in the composer’s place
+
+Some tools wait for an answer. Your draft and attachments stay behind the question until you answer or skip it.
 
 ![A question from the agent, with choices](../../../spec/screens/question.png)
 
@@ -44,16 +58,16 @@ An ordinary answered question is a line in the chat where the agent asked it: `A
 
 ## Approvals
 
-An agent in plan mode asks before a tool needs permission. An agent with full access asks only about what its own CLI won't do unasked in any mode, such as a command that removes something it can't check, and Claude can allow those automatically with **Skip Claude's safety checks** on in [Settings](../settings.md). Codex's plan mode uses a read-only sandbox, Antigravity's asks before edits and commands, and both hold a completed plan for approval before implementation.
+An agent in plan mode asks before a tool needs permission. An agent with full access asks only about what its own CLI won't do unasked in any mode, such as a command that removes something it can't check, and Claude can allow those automatically with **Skip Claude's safety checks** on in [Claude Code settings](../settings.md#agents). Codex's plan mode uses a read-only sandbox, Antigravity's asks before edits and commands, and both hold a completed plan for approval before implementation.
 
 Codex and Antigravity offer Allow and Deny for tool approvals, without a field for a written denial.
 
-Either way, the request takes the composer's place, as a question does, and is answered by the same keys.
+The request takes the composer’s place. The same keys work here.
 
 ![A removal waiting to be allowed, asked about with full access](../../../spec/screens/approval-full-access.png)
 
-- **Its header says what the call is,** such as `Command` or `Edit`, or the tool's name where it has no kind of its own, then what the subagent that asks is for, when one does.
-- **Under what the agent says it's for is the command, whole.** A long one scrolls. An edit, or a file to write, shows what it would change, under the file's path. A patch of several files, as Codex makes, says how many, and shows each file's path over what it would change. Another tool shows its main input, such as a URL.
+- **Its header says what the call is,** such as `Command` or `Edit`, or the tool's name where it has no kind, with the MCP server it's from, by the name you gave it if it's one of Roundhouse's, such as `Create issue · GitHub (Northwind)`. Then it says what the subagent that asks is for, when one does.
+- **Under what the agent says it's for is the command, whole.** A long one scrolls. An edit, or a file to write, shows what it would change, under the file's path. A patch of several files, as Codex makes, says how many, and shows each file's path over what it would change. A fetch or a search shows its main input, such as a URL. A tool with no kind, such as an MCP server's, shows its whole input, as JSON.
 - **Under that is why the agent asks,** in its own words, when it says.
 - **`1` allows it and `2` denies it,** and `Enter` or the arrow sends what's chosen.
 - **`0` goes to the row for saying what to do instead, when the agent accepts a written denial.** What's typed there denies the request, and the agent is told in those words. `Enter` there sends only what's typed, so it never allows.
@@ -72,7 +86,3 @@ When its plan is ready, the agent asks you to approve it, on a card in the chat.
 - **Its mark holds still,** and the working line goes, since what it asks says it's your turn.
 - **A notification says `Waiting on you`,** if you're elsewhere.
 - **Ordinary answers you've chosen and typed are kept by the hub,** so it's there when the app opens again, and wherever else the chat is open. A choice made there makes the panel here ignore keys for half a second, so an Enter you meant for your own choice can't send it.
-
-## From the command line
-
-`roundhouse approve` and `roundhouse answer` do the same from a terminal. See [The command line](../command-line.md).

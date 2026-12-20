@@ -1,48 +1,79 @@
-//! Extracting domain terms, file stems and code identifiers in order of how close they are to what the person is
-//! writing, budgeting conversation messages apart from tool calls so a tool-heavy turn doesn't push recent chat out.
+use std::collections::HashMap;
 
-use std::collections::HashSet;
-
-use protocol::capability::asking::Question;
+use hint_words::{Asked, HintWord, PickedFrom, Proposal, Workspace};
 use protocol::event::{ContentBlock, EventBody};
 
 use super::english::{all_common_english, is_boilerplate};
 use crate::calls::{EditFile, ReadFile, Recorded, ToSubagents, ToolCall, WriteFile};
-use crate::records::InWorkspace;
 use crate::session_log::{Row, SessionLog};
 
 const MAX_HINTS: usize = 160;
 const MAX_TEXT_MESSAGES: usize = 24;
 const MAX_TOOL_EVENTS: usize = 30;
 const MAX_PATH_PARENTS: usize = 2;
+/// A proposal's Markdown can be long, so it gives at most this many, leaving room for the names around it.
+const MAX_PROPOSAL_MARKDOWN_HINTS: usize = 40;
 
-/// Accumulates candidate hint phrases, most immediate first, deduplicating case-insensitively on [`Self::finish`].
-#[derive(Default)]
-pub struct HintCollector {
-    seen: HashSet<String>,
-    out: Vec<String>,
+/// Most immediate first: what's typed, what the field is about, names from the workspace, then words from `chat`, as
+/// far as `from` says it was loaded. What's kept of a dictation is `from`, so nothing else goes into them.
+pub fn pick(from: &PickedFrom, chat: Option<&SessionLog>) -> Vec<HintWord> {
+    let mut collector = HintCollector::default();
+    collector.add_prose(&from.typed);
+    collector.add_paths(from.attached.iter().chain(&from.open_file));
+    if let Some(question) = &from.question {
+        collector.add_asked(question);
+    }
+    if let Some(proposal) = &from.proposal {
+        collector.add_proposal(proposal);
+    }
+    collector.add_paths(&from.comment_on);
+    for name in &from.repos {
+        collector.add_own_name(name);
+    }
+    if let Some(workspace) = &from.workspace {
+        collector.add_workspace(workspace);
+    }
+    collector.add_paths(&from.changed);
+    if let Some(chat) = chat {
+        collector.add_session_log(chat);
+    }
+    collector.out
+}
+
+/// One of each phrase whatever its case, `spelled` unless only the workspace's own names gave it.
+pub(super) struct HintCollector {
+    seen: HashMap<String, usize>,
+    out: Vec<HintWord>,
+    /// [`MAX_HINTS`] but while one source is held to a budget.
+    limit: usize,
+}
+
+impl Default for HintCollector {
+    fn default() -> Self {
+        Self { seen: HashMap::new(), out: Vec::new(), limit: MAX_HINTS }
+    }
 }
 
 impl HintCollector {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Adds a pre-vetted name such as a repository name.
-    pub fn add_name(&mut self, raw: &str) {
-        self.insert(raw, true);
+    /// Already vetted, such as a repository's name.
+    fn add_own_name(&mut self, raw: &str) {
+        self.insert(raw, true, Whose::Own);
     }
 
     pub(super) fn add_term(&mut self, raw: &str) {
-        self.insert(raw, false);
+        self.insert(raw, false, Whose::Named);
     }
 
     pub(super) fn add_proper_noun(&mut self, raw: &str) {
-        self.insert(raw, true);
+        self.insert(raw, true, Whose::Named);
     }
 
-    fn insert(&mut self, raw: &str, proper_noun: bool) {
-        if self.out.len() >= MAX_HINTS {
+    fn add_own_term(&mut self, raw: &str) {
+        self.insert(raw, false, Whose::Own);
+    }
+
+    fn insert(&mut self, raw: &str, proper_noun: bool, whose: Whose) {
+        if self.out.len() >= self.limit {
             return;
         }
         let cleaned = raw.trim().trim_matches(|ch: char| {
@@ -51,34 +82,55 @@ impl HintCollector {
         if !worth_keeping(cleaned) || (!proper_noun && all_common_english(cleaned)) {
             return;
         }
-        if self.seen.insert(cleaned.to_lowercase()) {
-            self.out.push(cleaned.to_string());
+        let spelled = whose == Whose::Named;
+        if let Some(&at) = self.seen.get(&cleaned.to_lowercase()) {
+            self.out[at].spelled |= spelled;
+        } else {
+            self.seen.insert(cleaned.to_lowercase(), self.out.len());
+            self.out.push(HintWord { text: cleaned.to_string(), spelled });
         }
     }
 
-    /// Adds a question's header, short option labels, and code spans or identifiers in its text and descriptions.
-    pub fn add_question(&mut self, question: &Question) {
-        if let Some(header) = &question.header {
+    /// The Markdown's spans and identifiers come last, since it's longer and less likely said.
+    fn add_proposal(&mut self, proposal: &Proposal) {
+        self.add_prose(&proposal.title);
+        for question in &proposal.questions {
+            self.add_asked(question);
+        }
+        let limit = std::mem::replace(&mut self.limit, (self.out.len() + MAX_PROPOSAL_MARKDOWN_HINTS).min(MAX_HINTS));
+        for markdown in &proposal.markdown {
+            self.add_prose(markdown);
+        }
+        self.limit = limit;
+    }
+
+    fn add_asked(&mut self, asked: &Asked) {
+        if let Some(header) = &asked.header {
             self.add_short_label(header);
         }
-        for option in &question.options {
+        for option in &asked.options {
             self.add_short_label(&option.label);
             self.add_prose(&option.label);
-            if let Some(desc) = &option.description {
-                self.add_prose(desc);
+            if let Some(description) = &option.description {
+                self.add_prose(description);
             }
         }
-        self.add_prose(&question.text);
+        self.add_prose(&asked.text);
     }
 
-    /// Adds the leaf file stem and up to [`MAX_PATH_PARENTS`] meaningful parent segments of `path`, leaf first.
-    pub fn add_path(&mut self, path: &str) {
+    fn add_paths<'a>(&mut self, paths: impl IntoIterator<Item = &'a String>) {
+        for path in paths {
+            self.add_path(path);
+        }
+    }
+
+    pub(super) fn add_path(&mut self, path: &str) {
         let mut segments: Vec<&str> =
             path.split(['/', '\\']).map(str::trim).filter(|seg| !seg.is_empty() && !seg.starts_with('.')).collect();
         if let Some(leaf) = segments.pop() {
             let stem = leaf.rsplit_once('.').map_or(leaf, |(stem, _)| stem);
             if !is_boilerplate(stem) {
-                self.add_term(stem);
+                self.add_own_term(stem);
             }
         }
         let mut added_parents = 0;
@@ -87,39 +139,29 @@ impl HintCollector {
                 break;
             }
             if !is_boilerplate(seg) {
-                self.add_term(seg);
+                self.add_own_term(seg);
                 added_parents += 1;
             }
         }
     }
 
-    /// Adds the workspace's name, branches, repository name, pull request title terms and commented diff paths.
-    pub fn add_workspace(&mut self, shown: &InWorkspace) {
-        let workspace = shown.workspace();
-        self.add_proper_noun(&workspace.name);
-        self.add_branch(workspace.branch.as_str());
-        if let Some(branches) = &workspace.branches {
-            if let Some(checked_out) = branches.checked_out() {
-                self.add_branch(checked_out.name.as_str());
-            }
-            for branch in &branches.had {
-                self.add_branch(branch.name.as_str());
-            }
+    fn add_workspace(&mut self, workspace: &Workspace) {
+        self.add_own_name(&workspace.name);
+        for branch in &workspace.branches {
+            self.add_branch(branch);
         }
-        if let Some(repo) = shown.all().repo(&workspace.repo_id) {
-            self.add_proper_noun(&repo.name);
+        if let Some(repo) = &workspace.repo {
+            self.add_own_name(repo);
         }
-        if let Some(pr) = workspace.known_pull_request() {
-            self.add_prose(&pr.title);
-        }
-        for comment in shown.comments().iter().rev() {
-            self.add_path(&comment.path);
+        self.add_paths(&workspace.commented);
+        if let Some(title) = &workspace.pull_request {
+            self.add_prose(title);
         }
     }
 
-    /// Walks `log` newest-first with separate budgets for conversation messages and tool calls, so a turn with dozens
-    /// of tool calls doesn't crowd out the names discussed a turn or two earlier.
-    pub fn add_session_log(&mut self, log: &SessionLog) {
+    /// Messages and tool calls have separate budgets, so a turn with dozens of tool calls doesn't crowd out the names
+    /// discussed a turn or two earlier.
+    fn add_session_log(&mut self, log: &SessionLog) {
         let mut text_messages = 0;
         let mut tool_events = 0;
         for index in (0..log.row_count()).rev() {
@@ -131,21 +173,17 @@ impl HintCollector {
         }
     }
 
-    pub fn finish(self) -> Vec<String> {
-        self.out
-    }
-
     fn add_short_label(&mut self, label: &str) {
-        let clean = label.strip_prefix("(Recommended)").map_or(label, str::trim).trim();
-        if clean.split_whitespace().count() <= 3 && !all_common_english(clean) {
-            self.add_proper_noun(clean);
+        let label = label.trim();
+        if label.split_whitespace().count() <= 3 && !all_common_english(label) {
+            self.add_proper_noun(label);
         }
     }
 
     fn add_branch(&mut self, branch: &str) {
         for seg in branch.split('/') {
             if !is_boilerplate(seg) {
-                self.add_term(seg);
+                self.add_own_term(seg);
             }
         }
     }
@@ -155,25 +193,19 @@ impl HintCollector {
             EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
                 self.add_blocks(blocks, text_messages, tool_events);
             }
-            EventBody::UserPrompt { prompt, .. } if *text_messages < MAX_TEXT_MESSAGES => {
-                for file in &prompt.files {
-                    self.add_path(&file.name);
-                }
+            EventBody::UserPrompt { prompt, from, .. } if from.is_person() && *text_messages < MAX_TEXT_MESSAGES => {
+                self.add_paths(prompt.files.iter().map(|file| &file.name));
                 self.add_prose(&prompt.text);
                 *text_messages += 1;
             }
             EventBody::ApprovalRequested { .. } if *tool_events < MAX_TOOL_EVENTS => {
-                if let Some(call) = Recorded::asked(body) {
-                    self.add_call(ToolCall::read(call));
-                    *tool_events += 1;
-                }
+                let Some(call) = Recorded::asked(body) else { return };
+                self.add_call(ToolCall::read(call));
+                *tool_events += 1;
             }
             EventBody::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
-                if let Some(desc) = description {
-                    self.add_prose(desc);
-                }
-                if let Some(p) = prompt {
-                    self.add_prose(p);
+                for text in description.iter().chain(prompt) {
+                    self.add_prose(text);
                 }
                 *tool_events += 1;
             }
@@ -206,7 +238,15 @@ impl HintCollector {
             | EventBody::AgentCompacting { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
+            | EventBody::GoalBlocked { .. }
+            | EventBody::GoalResolved { .. }
+            | EventBody::GoalMet(_)
+            | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
+            | EventBody::AgentChanged { .. }
+            | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => {}
         }
     }
@@ -255,7 +295,7 @@ impl HintCollector {
                 }
             }
             ToolCall::ToSubagents(ToSubagents::Message { message, .. }) => self.add_prose(message),
-            ToolCall::Typed(_) | ToolCall::Other(_) | ToolCall::MakeImage(_) => {
+            ToolCall::Typed(_) | ToolCall::Other(_) | ToolCall::MakeImage(_) | ToolCall::Browser(_) => {
                 if let Some(summary) = call.summary() {
                     self.add_prose(&summary);
                 }
@@ -267,6 +307,14 @@ impl HintCollector {
             | ToolCall::Advisor => {}
         }
     }
+}
+
+/// Where a name comes from. `Own` is one from the workspace, such as its branch's words or a file name, which a
+/// person also says as words. `Named` is any other, such as a package's name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    Own,
+    Named,
 }
 
 fn worth_keeping(cleaned: &str) -> bool {

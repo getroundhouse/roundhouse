@@ -1,40 +1,63 @@
-use protocol::model::{GithubRepositoryName, Reach};
+use github::{Github, PushAnswer};
+use protocol::model::{GithubRepositoryName, GithubUsername, InstalledApp, Reach, Unlinked};
 
-use crate::github::{Github, PushAnswer};
 use crate::github_logins::DefaultCredential;
 
-/// Where a repository's pushes go, as its record and the worker that read its address say.
+/// Nothing of GitHub's works for one `Unlinked` until it's linked, so the check asks GitHub nothing of it. Its `why` is
+/// `None` while the hub hasn't asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct PushesTo {
-    /// The repository on GitHub its address names, if it names one.
-    pub(super) repository: Option<GithubRepositoryName>,
-    /// Whether a push from its checkout goes round the git credential the hub hands workers, as
-    /// [`PushRoute::Around`](protocol::worker::PushRoute::Around) says.
-    pub(super) around: bool,
+pub(super) enum PushesTo {
+    Linked(GithubRepositoryName),
+    Unlinked { repository: GithubRepositoryName, why: Option<Unlinked> },
+    Nowhere,
 }
 
-/// What a push to `pushes_to` meets as `default`: GitHub's answer, for an account's, as [`Github::push_reach`] says,
-/// asked with the username and token git gives GitHub, and naming the account as GitHub knows it, and otherwise what
-/// the default says without asking, since the hub holds no token for each machine's own login, and a block is what
-/// every push meets. Not on GitHub, for none, whatever the default. One that goes round the git credential goes as the
-/// machine's own login whatever the default is, so GitHub isn't asked, and nor is a block met, but under the machine's
-/// own, which is what that says already.
-pub(super) async fn reach(github: &Github, pushes_to: PushesTo, default: &DefaultCredential) -> Reach {
-    let PushesTo { repository, around } = pushes_to;
-    let Some(repository) = repository else { return Reach::NotOnGithub };
-    let (credential, username, installation) = match default {
-        DefaultCredential::MachineOwn => return Reach::MachineOwn { repository },
-        _ if around => return Reach::PushesAsMachineOwn { repository },
+/// Check the linked repository with the project's account. The hub has no token for machine logins.
+pub(super) async fn reach(github: &Github, pushes_to: PushesTo, login: &DefaultCredential) -> (Reach, bool) {
+    let (repository, unlinked_for) = match pushes_to {
+        PushesTo::Linked(repository) => (repository, None),
+        PushesTo::Unlinked { repository, why } => (repository, Some(why)),
+        PushesTo::Nowhere => return (Reach::NotOnGithub, false),
+    };
+    let (credential, username, installation) = match login {
         DefaultCredential::Account { credential, username, installation, .. } => {
             (credential, username.clone(), installation.clone())
         }
-        DefaultCredential::Blocked { reason, .. } => return Reach::Blocked { repository, reason: reason.clone() },
+        DefaultCredential::NoAccount { reason } | DefaultCredential::Blocked { reason, .. } => {
+            return (Reach::Blocked { repository, reason: reason.clone() }, false);
+        }
+        // Which the check of reach checks nothing with, since it can't name the account. Can't tell, were it asked.
+        DefaultCredential::Unnamed { reason, .. } => {
+            return (Reach::CouldntTell { repository, why: reason.clone() }, false);
+        }
     };
-    match github.push_reach(&repository, credential).await {
+    if let Some(why) = unlinked_for {
+        return (unlinked(repository, username, installation, why), false);
+    }
+    let reach = match github.push_reach(&repository, credential).await {
         Ok(PushAnswer::Takes) => Reach::Pushes { repository, username },
         Ok(PushAnswer::Refused(reason)) => Reach::Refused { repository, username, reason, installation },
         Ok(PushAnswer::NotFound) => Reach::NotFound { repository, username, installation },
         Ok(PushAnswer::TokenRefused) => Reach::TokenRefused { repository, username, installation },
         Err(e) => Reach::CouldntTell { repository, why: e.message },
+    };
+    (reach, true)
+}
+
+/// Where no connected account can see it, nor can the project account, which is one of them. Otherwise it can't be told
+/// without asking GitHub of it.
+fn unlinked(
+    repository: GithubRepositoryName,
+    username: GithubUsername,
+    installation: Option<InstalledApp>,
+    why: Option<Unlinked>,
+) -> Reach {
+    match why {
+        Some(Unlinked::NotFound { .. }) => Reach::NotFound { repository, username, installation },
+        Some(Unlinked::CouldntTell { why }) => Reach::CouldntTell { repository, why },
+        Some(Unlinked::NoAccount | Unlinked::Unknown) | None => {
+            let why = "the hub hasn't asked GitHub which repository it is as the project account".to_owned();
+            Reach::CouldntTell { repository, why }
+        }
     }
 }

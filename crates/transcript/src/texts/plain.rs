@@ -1,8 +1,11 @@
-//! The plain text a call shows, such as a command, what it printed and a question's answers, drawn with the
-//! transcript's selection, as its Markdown is, rather than the kit's selectable text, which belongs to the window and
-//! lets go of what's selected once a row holding either end of it isn't painted. A plain text is one leaf, what it
-//! says as find searches it, which a row lays out as it likes: whole, or in `Pieces`, such as a line of what a command
-//! printed at a time. What's selected is painted behind what draws it, as `Pieces` says.
+//! Drawn with the transcript's selection rather than the kit's selectable text, which belongs to the window and lets go
+//! of what's selected once a row holding either end of it isn't painted. Not as the kit's code blocks either, since
+//! output too long to draw whole and a file's numbered lines can't be those, so the transcript lays out all its plain
+//! text one way.
+
+use std::borrow::Cow;
+use std::ops::Range;
+use std::rc::Rc;
 
 use gpui_kit::base::Theme;
 use gpui_kit::{
@@ -11,32 +14,66 @@ use gpui_kit::{
 };
 
 use super::{Place, Text, TextAt, TextKey, Texts};
+use crate::log_block::TAB;
 use crate::selection::{Geometry, Pieces, Selection};
 
-/// One of the chat's plain texts, as a row draws it: where it goes, what it's known by, the area that scrolls it, what
-/// draws it, what it says, and how what draws it lays that out.
+/// Positions in a selection count bytes as drawn. A copy restores each tab selected in full.
+#[derive(Clone)]
+pub(crate) struct PlainText {
+    pub(super) shown: SharedString,
+    tabs: Option<Rc<[usize]>>,
+}
+
+impl<T: Into<SharedString>> From<T> for PlainText {
+    fn from(text: T) -> Self {
+        Self { shown: text.into(), tabs: None }
+    }
+}
+
+impl PlainText {
+    pub(crate) fn expanding_tabs(text: String) -> Self {
+        if !text.contains('\t') {
+            return text.into();
+        }
+        let tabs = text.match_indices('\t').enumerate().map(|(i, (at, _))| at + i * (TAB.len() - 1)).collect();
+        Self { shown: text.replace('\t', TAB).into(), tabs: Some(tabs) }
+    }
+
+    pub(crate) fn copied(&self, range: Range<usize>) -> Option<Cow<'_, str>> {
+        let selected = self.shown.get(range.clone())?;
+        let Some(tabs) = &self.tabs else { return Some(Cow::Borrowed(selected)) };
+        let mut start = range.start;
+        let mut copy = String::with_capacity(selected.len());
+        for &at in tabs.iter().filter(|&&at| range.start <= at && at + TAB.len() <= range.end) {
+            copy.push_str(&self.shown[start..at]);
+            copy.push('\t');
+            start = at + TAB.len();
+        }
+        copy.push_str(&self.shown[start..range.end]);
+        Some(Cow::Owned(copy))
+    }
+}
+
 pub(crate) struct Plain {
     pub(crate) at: Place,
-    /// What it's known by, which only it is, and which stays the same while it's the same text.
+    /// Stays the same while it's the same text.
     pub(crate) element: ElementId,
     pub(crate) area: ElementId,
     pub(crate) drawn: AnyElement,
-    /// What it says, as find searches it, which a copy takes.
-    pub(crate) said: SharedString,
-    /// How `drawn` lays out what it says.
+    pub(crate) said: PlainText,
     pub(crate) pieces: Pieces,
 }
 
 impl Texts {
-    /// Draws `plain`, and keeps what it says for a copy.
     pub(crate) fn draw_plain(&self, selection: &Selection, plain: Plain) -> AnyElement {
         let Plain { at, element, area, drawn, said, pieces } = plain;
         let known = TextKey(element);
         let mut store = self.0.borrow_mut();
         let at = store.noted(&known, at);
-        store.texts.insert(known.clone(), Text::Plain { said: said.clone() });
+        let shown = said.shown.clone();
+        store.texts.insert(known.clone(), Text::Plain { said });
         drop(store);
-        PlainElement { known, at, area, drawn, said, pieces, selection: selection.clone() }.into_any_element()
+        PlainElement { known, at, area, drawn, said: shown, pieces, selection: selection.clone() }.into_any_element()
     }
 }
 
@@ -50,18 +87,9 @@ struct PlainElement {
     selection: Selection,
 }
 
-impl IntoElement for PlainElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for PlainElement {
-    type RequestLayoutState = ();
-    /// Where the pointer is over it, which shows it's text to select.
     type PrepaintState = Hitbox;
+    type RequestLayoutState = ();
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -119,5 +147,21 @@ impl Element for PlainElement {
             }
         }
         self.drawn.paint(window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PlainText;
+
+    #[test]
+    fn a_copy_keeps_whole_tabs_and_only_the_selected_spaces_of_a_partial_tab() {
+        let code = PlainText::expanding_tabs("\t    é\t\n\tend".into());
+
+        assert_eq!(code.copied(0..4).unwrap(), "\t");
+        assert_eq!(code.copied(1..3).unwrap(), "  ");
+        assert_eq!(code.copied(2..12).unwrap(), "      é  ");
+        assert_eq!(code.copied(4..17).unwrap(), "    é\t\n  ");
+        assert_eq!(code.copied(10..22).unwrap(), "\t\n\tend");
     }
 }

@@ -1,12 +1,8 @@
-//! Pulling code spans, file paths, identifiers and mid-sentence proper nouns out of Markdown prose and commands.
-
-use super::HintCollector;
-use super::english::is_common_word;
+use super::collect::HintCollector;
+use super::english::{is_common_word, is_rare_lowercase};
 
 impl HintCollector {
-    /// Extracts inline Markdown code spans (`` `…` ``), paths, code identifiers (`CamelCase`, `snake_case`, acronyms),
-    /// and mid-sentence proper nouns (`Core ML`, `Neural Engine`, `Whisper`, `Parakeet`) from `text`.
-    pub fn add_prose(&mut self, text: &str) {
+    pub(super) fn add_prose(&mut self, text: &str) {
         let mut inside = false;
         for part in text.split('`') {
             if inside {
@@ -69,6 +65,8 @@ impl HintCollector {
                 if !is_common_word(word) {
                     self.add_proper_noun(word);
                 }
+            } else if is_rare_lowercase(word) {
+                self.add_term(word);
             }
             at_sentence_start = ends_clause;
             idx += 1;
@@ -76,7 +74,6 @@ impl HintCollector {
     }
 }
 
-/// Drops `](url)` link targets so `file:///Users/...` or `https://...` addresses aren't scanned as prose paths.
 fn strip_markdown_targets(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -119,7 +116,6 @@ fn is_capitalized_word(word: &str) -> bool {
     first.is_ascii_uppercase() && word.len() >= 2 && chars.all(|c| c.is_alphanumeric() || c == '-')
 }
 
-/// Code names inside unquoted prose: `snake_case` or internal uppercase (`SQLite`, `WorkspacePane`, `GPUI`).
 fn looks_like_code_identifier(word: &str) -> bool {
     if word.len() < 2 || word.len() > 40 || word.starts_with('-') || !word.chars().any(char::is_alphabetic) {
         return false;

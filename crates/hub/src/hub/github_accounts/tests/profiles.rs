@@ -1,22 +1,17 @@
-//! Asking GitHub again who an account is, as the hub's check does, against a hub that never starts a worker and a
-//! stand-in for GitHub, on tokio's clock as it runs, as `renewals` says. Which accounts are due, and what each of
-//! GitHub's answers keeps, is tested in `crate::github_logins`.
-
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::model::{GithubToken, GithubUser, GithubUserId};
+use github::{Answer, Gate, GithubProfile, StandIn, TokenOwner};
+use protocol::model::{GithubToken, GithubUser, GithubUserId, Observation, Observed};
 use protocol::worker::{GitIdentity, GithubCredential};
 
 use super::*;
-use crate::github::{Answer, Gate, StandIn, TokenOwner};
-use crate::github_logins::Connect;
+use crate::github_logins::{Connect, DefaultCredential};
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
-use crate::store::{GithubProfile, now_ms};
+use crate::store::now_ms;
 
-/// A hub calling `github`, whose default is ada, connected at 1000 by her token, `a-token`, as GitHub said then that
-/// she had no name and showed no email, so the first check asks again.
+/// Nothing is kept of who she is on GitHub, so the first check asks.
 fn hub_with_ada(dir: &std::path::Path, github: &StandIn) -> Arc<Hub> {
     let hub = hub_calling_github(dir, github.api());
     let connect = Connect::new(GithubAccountConnect { token: GithubToken::new("a-token"), id: None }, 1000).unwrap();
@@ -26,7 +21,6 @@ fn hub_with_ada(dir: &std::path::Path, github: &StandIn) -> Arc<Hub> {
     hub
 }
 
-/// Ada has named herself on GitHub since, shows an email, and has renamed herself there.
 #[tokio::test]
 async fn a_check_asks_github_who_an_account_is_and_clients_hear_of_its_new_username_and_workers_of_its_name() {
     let renamed = Answer::user_with_profile(7, "ada-lovelace", Some("Ada Lovelace"), Some("ada@example.com"));
@@ -34,21 +28,27 @@ async fn a_check_asks_github_who_an_account_is_and_clients_hear_of_its_new_usern
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_ada(dir.path(), &github);
     let mut feed = hub.subscribe_feed();
+    let unnamed = hub.git_credential().borrow().clone();
+    let read_as_before = hub.reading_as(None).map_err(|e| e.code);
 
     hub.check_github_logins(now_ms()).await;
     hub.check_github_logins(now_ms()).await;
 
-    let told: Vec<HubNotice> = std::iter::from_fn(|| feed.try_recv().ok()).collect();
-    let [HubNotice::GithubAccount(account)] = told.as_slice() else { panic!("{told:?}") };
-    assert_eq!(account.user.name.as_str(), "ada-lovelace");
+    assert!(matches!(unnamed, DefaultCredential::Unnamed { .. }), "{unnamed:?}");
+    assert_eq!(read_as_before, Err(ErrorCode::Worker), "no pull request is read as an account not named");
+    let told: Vec<HubNotice> =
+        std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect();
+    let [HubNotice::Observation(Observation::GithubUsername { username, .. })] = told.as_slice() else {
+        panic!("{told:?}")
+    };
+    assert!(matches!(username, Observed::AsOf { value, .. } if value.as_str() == "ada-lovelace"), "{username:?}");
     let GithubCredential::Account(credential) = hub.git_credential().borrow().for_workers() else { panic!() };
     let identity = GitIdentity { name: "Ada Lovelace".to_string(), email: "ada@example.com".to_string() };
     assert_eq!((credential.username.as_str(), credential.identity), ("ada-lovelace", Some(identity)));
     assert_eq!(github.asked().len(), 1, "the check waited for GitHub's answer, and the next didn't ask again");
 }
 
-/// GitHub holding back who ada is, as the first check asks, until after the stop. A stop that waited would wait for the
-/// call's 15 s, so each wait here fails after 5 s rather than wait on.
+/// A stop that waited would wait for the call's 15 s, so each wait here fails after 5 s rather than wait on.
 #[tokio::test]
 async fn a_stop_while_the_check_asks_github_who_an_account_is_waits_for_no_answer() {
     let gate = Gate::closed();

@@ -1,29 +1,29 @@
-//! A compaction as one line, for marking it in a long chat.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Place, Seq};
 use crate::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 
-/// A compaction the agent made of its own conversation, as one line: where it is in the log and among the agent's own
-/// events, who started it, and how many tokens the context went from and to. Only one that compacted has a line, since
-/// one that failed changed nothing, and only the agent's own, since a subagent's isn't in the chat.
+/// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the
+/// agent's compactions, since a subagent's isn't in the chat.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CompactionLine {
+    #[n(1)]
     pub seq: Seq,
-    /// 0 from a hub that doesn't record places.
-    #[serde(default)]
+    #[n(2)]
     pub place: Place,
     #[serde(default)]
+    #[n(3)]
     pub by: CompactedBy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub before_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub after_tokens: Option<u64>,
 }
 
 impl CompactionLine {
-    /// The line for `event`, if it's a compaction of the agent's own conversation that compacted, as the hub lists it.
     pub fn of(event: &SessionEvent) -> Option<Self> {
         if event.subagent.is_some() {
             return None;
@@ -98,10 +98,11 @@ mod tests {
     }
 
     #[test]
-    fn a_line_with_only_its_seq_reads_with_nothing_else_known() {
-        let line: CompactionLine = serde_json::from_value(serde_json::json!({ "seq": 9 })).unwrap();
+    fn a_line_with_only_its_seq_and_place_reads_with_nothing_else_known_and_one_without_its_place_doesnt_read() {
+        let line: CompactionLine = serde_json::from_value(serde_json::json!({ "seq": 9, "place": 7 })).unwrap();
 
-        assert_eq!(line.place, Place::default());
+        assert!(serde_json::from_value::<CompactionLine>(serde_json::json!({ "seq": 9 })).is_err());
+        assert_eq!(line.place, Place::new(7));
         assert_eq!(line.by, CompactedBy::Unknown);
         assert_eq!((line.before_tokens, line.after_tokens), (None, None));
     }

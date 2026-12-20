@@ -1,18 +1,17 @@
-//! How long a shell `sleep` in the code can be. A script a test runs that sleeps a set time, so a process stays up while
-//! the test does something, races the test on a busy machine, so a script waits on something the test makes instead.
+//! A script a test runs that sleeps a set time, so a process stays up while the test does something, races the test on
+//! a busy machine, so a script waits on something the test makes instead.
 
 use std::path::Path;
 
 use super::rust_standards::{add_rust_files, covered_crates};
 use super::workspace::workspace;
 
-/// The longest sleep that's a pace for checking on something, such as in `until [ -e ready ]; do sleep 0.05; done`.
+/// A sleep up to this is a pace for checking on something, as in `until [ -e ready ]; do sleep 0.05; done`.
 const LONGEST_POLL: f64 = 0.05;
 
-/// The shortest sleep that's holding a process up until it's stopped, which nothing waits out.
+/// A sleep from this holds a process up until it's stopped, which nothing waits out.
 const SHORTEST_HOLD: f64 = 30.0;
 
-/// Each `sleep N` in `text`, as (line, N), where N is a number.
 fn sleeps(text: &str) -> Vec<(usize, f64)> {
     let mut found = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -33,7 +32,7 @@ fn a_sleep_either_paces_a_check_or_holds_a_process_until_its_stopped() {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut files = Vec::new();
-    for dir in covered_crates(&metadata) {
+    for dir in covered_crates(metadata) {
         add_rust_files(&dir, &mut files);
     }
     assert!(files.len() > 100, "found only {} files, so this isn't looking in the right place", files.len());

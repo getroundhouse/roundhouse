@@ -1,84 +1,107 @@
-use super::{Model, events, find, outline, record};
-use crate::attachments::Picture;
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::linked_images::LinkedImages;
-use crate::list::TranscriptList;
-use crate::questions::QuestionPanel;
-use crate::selection::Selection;
-use crate::texts::{Of, Texts};
-use client_core::hints::HintCollector;
-use client_core::session_log::{RecordedApprovals, SessionLog};
-use client_core::{Client, OpenSession, View};
-use events::TranscriptEvent;
-use find::Finding;
-use gpui_kit::{
-    AnyElement, App, AppContext, Context, ElementId, Entity, EventEmitter, IntoElement, ParentElement as _, Render,
-    Task, Window,
-};
-use look::LineText;
-use protocol::attachment::Attachment;
-use protocol::event::SessionEvent;
-use protocol::model::{Seq, Session, SessionId, SubagentId};
-use record::{AtWork, tick};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-type DictationHints = Box<dyn Fn(&mut HintCollector, &App)>;
+use client_core::hints::Around;
+use client_core::session_log::{RecordedApprovals, SessionLog};
+use client_core::{Hub, OpenSession, RecordsFeed, Round, View};
+use client_ui::references::References;
+use events::TranscriptEvent;
+use find::Finding;
+use gpui_kit::{
+    App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement as _, StyleRefinement, Styled as _,
+    Task, div,
+};
+use look::MovingMarks;
+use protocol::attachment::Attachment;
+use protocol::event::SessionEvent;
+use protocol::model::{Seq, Session, SessionId, SubagentId};
+use record::{AtWork, tick};
+
+use super::drawing::row_of;
+use super::{Model, events, find, outline, record};
+use crate::DictationHints;
+use crate::attachments::Loaded;
+use crate::folds::Fold;
+use crate::item_key::ItemKey;
+use crate::linked_images::{LinkedImages, ReadFrom};
+use crate::list::TranscriptList;
+use crate::questions::QuestionPanel;
+use crate::selection::{Asked, Selection};
+use crate::texts::{Of, Texts};
 
 pub struct Transcript {
-    pub(super) client: Client,
+    pub(super) hub: Hub,
+    /// The hub's round as of the last catch up, since it asks again for what failed on the one before once on each new
+    /// one.
+    pub(super) round: Round,
+    pub(super) read_only: bool,
     pub(super) session_id: SessionId,
-    /// What its list is known by, which differs between a chat and the subagent tab showing its work.
+    /// The list's id, which differs between a chat and the subagent tab showing its work.
     pub(super) list_id: String,
-    /// Client-core's copy of the session, which this only reads.
     pub(super) session: OpenSession,
-    /// The version of the session's log the transcript last caught up with, which is what it shows: the list was told
-    /// of its rows, every row of a frame is drawn from it, and everything else reads it, until the next catch up.
+    /// Every row of a frame is drawn from it, and everything else reads it, until the next catch up.
     pub(super) log: Arc<SessionLog>,
     pub(super) model: Rc<RefCell<Model>>,
-    /// The images the agent's text points to.
-    pub(super) linked: LinkedImages,
-    /// The texts the transcript draws from the kit's blocks, parsed.
+    pub(super) linked: LinkedImages<Of>,
+    pub(super) references: References<Of>,
     pub(super) texts: Texts,
-    /// What's selected of them.
     pub(super) selection: Selection,
     pub(super) list: TranscriptList,
+    pub(super) goal: Option<super::GoalInChat>,
     pub(super) _changes: Task<()>,
-    /// Draws the time so far again while the agent works, and how long the cache has left while it doesn't.
     pub(super) ticking: Option<Task<()>>,
     pub(super) outline: outline::Outline,
-    /// The oldest question or tool's use waiting on an answer, asked in the composer's place.
     pub(super) asking: Option<Entity<QuestionPanel>>,
-    /// Where each request that's asked in the composer's place while it waits is in the log. The transcript draws a
-    /// question once it's answered.
+    /// The transcript draws a question once it's answered.
     pub(super) waiting: Vec<Seq>,
-    /// Finding text in the chat, while its bar is open.
     pub(super) finding: Option<Finding>,
-    /// Workspace-wide dictation hints supplied by the host pane, such as the branch and changed files.
     pub(super) dictation_hints: Option<DictationHints>,
+    /// The moving marks the rows leave room for, which [`Transcript::drawn`] paints, so their frames don't draw the
+    /// transcript again.
+    pub(super) moving: MovingMarks,
 }
 
 impl EventEmitter<TranscriptEvent> for Transcript {}
 
 impl Transcript {
-    /// A chat: the agent's own events, with each subagent's call drawn from its record. From a hub that can't read
-    /// them apart, every event, with each subagent's work gathered into its call.
-    pub fn new(client: Client, session: &Session, cx: &mut Context<Self>) -> Self {
-        Self::start(client, session, View::Own, AtWork::of(session), cx)
+    /// Each subagent's call is drawn from its record, which `records` keeps, as it does the chat's other records while
+    /// this shows it.
+    pub fn new(hub: Hub, records: &RecordsFeed, session: &Session, cx: &mut Context<Self>) -> Self {
+        let at_work = AtWork::of(&records.snapshot(), session);
+        Self::start(hub, records, session, View::Own, at_work, cx)
     }
 
-    /// The work of `subagent`, alone, for the subagent tab. Whether it's at work is its record's to say, once
-    /// [`Transcript::set_subagents`] passes it on.
-    pub fn subagent(client: Client, session: &Session, subagent: SubagentId, cx: &mut Context<Self>) -> Self {
-        let transcript = Self::start(client, session, View::Subagent(subagent.clone()), AtWork::default(), cx);
+    #[must_use]
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self.model.borrow_mut().retry_at = None;
+        self
+    }
+
+    #[must_use]
+    pub fn with_file_links(mut self, files: crate::FileLinks) -> Self {
+        self.selection.file_links = Some(files);
+        self
+    }
+
+    /// Its record says whether it's at work. The chat says what it has in the background.
+    pub fn subagent(
+        hub: Hub,
+        records: &RecordsFeed,
+        session: &Session,
+        subagent: SubagentId,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let view = View::Subagent(subagent.clone());
+        let transcript = Self::start(hub, records, session, view, AtWork::default(), cx);
         transcript.model.borrow_mut().alone = Some(subagent);
         transcript
     }
 
     pub(super) fn start(
-        client: Client,
+        hub: Hub,
+        records: &RecordsFeed,
         session: &Session,
         view: View,
         at_work: AtWork,
@@ -86,45 +109,50 @@ impl Transcript {
     ) -> Self {
         let list_id = match &view {
             View::Subagent(call) => format!("{}-{call}", session.id),
-            View::Whole | View::Own => session.id.to_string(),
+            View::Own => session.id.to_string(),
         };
-        let open = OpenSession::start_view(&client, session, view);
+        let open = hub.open_session(session, view);
         let log = open.version();
-        let (rows, loaded) = rows_and_loaded(&log);
         let this = cx.weak_entity();
         let texts = Texts::new(move |of, cx| {
             let _ = this.update(cx, |transcript, cx| transcript.redrawn(of, cx));
         });
-        let selection = Selection::new(texts.clone(), cx.focus_handle());
+        let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
+        references.links.follow_records(records.clone());
+        let selection = Selection::new(texts.clone(), cx.focus_handle()).with_links(&references);
         let list = TranscriptList::new(selection.clone(), cx);
+        let (rows, loaded) = rows_and_loaded(&log);
         list.set_rows(rows, loaded);
-        let linked = LinkedImages::new(client.clone(), session.id.clone(), cx.weak_entity());
+        let linked = LinkedImages::new(
+            hub.clone(),
+            ReadFrom::Chat(session.id.clone()),
+            Self::remeasure_waiting(cx.weak_entity()),
+        );
         let ticking = tick(&at_work, cx);
-        let approvals = RecordedApprovals::of(session);
         let model = Rc::new(RefCell::new(Model {
-            approvals,
+            approvals: RecordedApprovals::of(session),
+            groups: crate::rows::repeated::Groups::read(&log, |_| false),
             claims: session.agent_capabilities.clone(),
+            tool_servers: records.snapshot().tool_server_names(&session.id),
+            records: records.snapshot(),
             ..Model::with(at_work)
         }));
-        let signals = open.changed().clone();
-        let following = cx.spawn(async move |this, cx| {
-            while signals.recv_async().await.is_ok() {
-                if this.update(cx, Transcript::catch_up).is_err() {
-                    return;
-                }
-            }
-        });
+        let following = Self::listen(&open, cx);
         Self {
-            client,
+            round: hub.round(),
+            hub,
+            read_only: false,
             session_id: session.id.clone(),
             list_id,
             session: open,
             log,
             model,
             linked,
+            references,
             texts,
             selection,
             list,
+            goal: None,
             _changes: following,
             ticking,
             outline: outline::Outline::default(),
@@ -132,22 +160,40 @@ impl Transcript {
             waiting: Vec::new(),
             finding: None,
             dictation_hints: None,
+            moving: MovingMarks::default(),
         }
+    }
+
+    fn listen(open: &OpenSession, cx: &mut Context<Self>) -> Task<()> {
+        let signals = open.changed().clone();
+        cx.spawn(async move |this, cx| {
+            while signals.recv_async().await.is_ok() {
+                if this.update(cx, Transcript::catch_up).is_err() {
+                    return;
+                }
+            }
+        })
+    }
+
+    /// Cached, so it's drawn again only when it changes, with the marks that move at the end of the chat painted over
+    /// it.
+    pub fn drawn(this: &Entity<Self>, cx: &App) -> impl IntoElement {
+        let over = this.read(cx).moving.over();
+        let cached = this.clone().cached(StyleRefinement::default().size_full());
+        div().relative().size_full().child(cached).child(over)
     }
 
     pub fn log(&self) -> &SessionLog {
         &self.log
     }
 
-    /// Gives question answers in this transcript the workspace's own hint words when dictating.
-    pub fn set_dictation_hints(&mut self, hints: impl Fn(&mut HintCollector, &App) + 'static) {
+    pub fn set_dictation_hints(&mut self, hints: impl for<'a> Fn(&'a App) -> Around<'a> + 'static) {
         self.dictation_hints = Some(Box::new(hints));
     }
 
-    pub(crate) fn add_dictation_hints(&self, collector: &mut HintCollector, cx: &App) {
-        if let Some(hints) = &self.dictation_hints {
-            hints(collector, cx);
-        }
+    pub(crate) fn dictation_around<'a>(&'a self, cx: &'a App) -> Around<'a> {
+        let around = self.dictation_hints.as_ref().map_or_else(Around::default, |hints| hints(cx));
+        Around { chat: Some(&self.log), ..around }
     }
 
     pub fn session_id(&self) -> &SessionId {
@@ -158,55 +204,79 @@ impl Transcript {
         &self.list
     }
 
-    /// Carries on on a new connection to the hub, keeping what's shown and where.
-    pub fn reconnect(&mut self, client: &Client) {
-        self.session.reconnect(client);
-        self.client = client.clone();
+    /// Asks again for what failed on the one before, in case the connection was why. It's called whenever the session
+    /// or the records change.
+    pub(super) fn caught_up_again(&mut self, cx: &mut Context<Self>) {
+        let round = self.hub.round();
+        if std::mem::replace(&mut self.round, round) == round {
+            return;
+        }
         self.find_on_new_connection();
-        // Asked for again the next time they're drawn, in case the connection was what failed.
-        self.model.borrow_mut().pictures.retain(|_, picture| !matches!(picture, Picture::Unreadable));
-        self.linked.reconnect(client);
+        self.model.borrow_mut().fresh_unavailable = false;
+        self.model.borrow_mut().pictures.retain(|_, picture| !matches!(picture, Loaded::Unreadable));
+        self.linked.caught_up_again(cx);
+        // A row asks for its pictures as it's drawn, and the list keeps each row it has drawn until it's out of date.
+        self.list.all_out_of_date();
+        cx.notify();
     }
 
-    /// The approvals waiting on an answer, newest last.
+    /// Newest last.
     pub fn open_approvals(&self) -> Vec<SessionEvent> {
         let m = self.model.borrow();
-        self.log.open_approvals(m.approvals.as_ref()).into_iter().cloned().collect()
+        self.log.open_approvals(&m.approvals).into_iter().cloned().collect()
     }
 
     pub fn loaded_events(&self) -> usize {
         self.log.loaded_events()
     }
 
-    /// Rows in the list, not counting the streaming tail.
+    /// Not counting the streaming tail.
     pub fn row_count(&self) -> usize {
         self.log.row_count()
     }
 
-    /// Copies what's selected of the chat's texts, drawn or not, or lets the action go on when nothing is.
+    /// Copies what's selected, or lets the action go on when nothing is.
     pub fn copy_selection(&self, cx: &mut App) {
         self.selection.copy(cx);
     }
 
-    /// Shows what changed in the session since this last looked, however much that is. It takes the log as it is now,
-    /// with what changed since, and tells the list of its rows, so every frame until the next is drawn from a log
-    /// whose changes the list has been told of.
+    /// Scrolls up a page, for the same key from the composer.
+    pub fn page_up(&self, cx: &mut Context<Self>) {
+        self.selection.paging().ask(Asked::Screens(-1.0));
+        cx.notify();
+    }
+
+    /// Scrolls down a page, for the same key from the composer.
+    pub fn page_down(&self, cx: &mut Context<Self>) {
+        self.selection.paging().ask(Asked::Screens(1.0));
+        cx.notify();
+    }
+
+    /// Takes the session's newest log and tells the list what changed, so every frame until the next is drawn from a
+    /// log whose changes the list has been told of.
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
+        self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();
+        self.model.borrow_mut().update_groups(&self.log, &log, &changes, &self.list);
         self.log = log;
         let errors = self.session.take_errors();
-        // What's asked opens and closes with an event, a row of its own rather than the tail, or is fetched alone.
+        // What's asked opens and closes with an event, its own row rather than the tail, or is fetched separately.
         let events = self.log.row_count();
         let events_changed = changes.rows.as_ref().is_some_and(|changed| changed.start < events);
         let (rows, loaded) = rows_and_loaded(&self.log);
         self.list.set_rows(rows, loaded);
+        self.list.follow_prompt(|seq| self.log.outline_row(seq));
         self.follow_retry();
         self.texts.let_go(&self.log, self.selection.held().as_ref());
+        self.model.borrow_mut().outputs.let_go(&self.log);
         if let Some(changed) = changes.rows {
-            // A failure of the agent's own changes how rows around it are drawn.
+            // The agent's own failure, unlike a subagent's, changes how rows around it are drawn.
             let redrawn = crate::rows::redrawn_with(&self.log, changed);
             self.list.out_of_date(redrawn.clone());
             self.find_in_changes(redrawn, cx);
+        }
+        if events_changed {
+            self.locate_goal(cx);
         }
         if events_changed || changes.requests_fetched {
             self.follow_question(cx);
@@ -223,18 +293,16 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Opens or closes a fold drawn in the row of the event at `seq`, which changes that row's height. The row stays
-    /// where it is in the window, with the fold where it was clicked, as far as the chat's end lets it.
+    /// The row stays where it is in the window, with the fold where it was clicked, as far as the chat's end lets it.
     pub(crate) fn set_open(&mut self, seq: Seq, key: ItemKey, fold: Fold, open: bool, cx: &mut Context<Self>) {
-        self.model.borrow_mut().folds.choose(key, fold, open);
+        self.model.borrow_mut().choose_fold(key, fold, open, &self.list);
         if let Some(row) = self.log.row_of(seq) {
             self.list.keep_still(row, open);
         }
         self.remeasure(seq, cx);
     }
 
-    /// Opens or closes a fold drawn at the chat's end, such as the line for several background tasks, which changes
-    /// the last row's height. The row stays where it is in the window, as far as the chat's end lets it.
+    /// The row stays where it is in the window, as far as the chat's end lets it.
     pub(crate) fn set_open_at_end(&mut self, key: ItemKey, fold: Fold, open: bool, cx: &mut Context<Self>) {
         self.model.borrow_mut().folds.choose(key, fold, open);
         self.list.keep_still(self.list.row_count().saturating_sub(1), open);
@@ -242,7 +310,6 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Measures the row the event at `seq` is drawn in again, since what it draws has changed height, and draws it.
     pub(crate) fn remeasure(&mut self, seq: Seq, cx: &mut Context<Self>) {
         // Not loaded, so not measured either.
         if let Some(row) = self.log.row_drawing(seq) {
@@ -253,27 +320,18 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Measures the row `of` is drawn in again, since it draws what it drew another way, and draws it.
     pub(crate) fn redrawn(&mut self, of: Of, cx: &mut Context<Self>) {
-        let row = match of {
-            Of::Event(seq) => self.log.row_of(seq),
-            Of::Head | Of::Tail | Of::Foot => {
-                self.list.row_count().checked_sub(1).and_then(|tail| crate::rows::list_row_of(of, tail))
-            }
-        };
-        if let Some(row) = row {
+        if let Some(row) = row_of(&self.log, self.list.row_count(), of) {
             self.remeasure_row(row, cx);
         }
     }
 
-    /// Measures `row` again, since what it draws has changed height, and draws it.
     pub(crate) fn remeasure_row(&mut self, row: usize, cx: &mut Context<Self>) {
         self.list.out_of_date(row..row + 1);
         cx.notify();
     }
 
-    /// Whether thinking shows open, here and as it streams, rather than as a line to open. A block someone opened
-    /// or closed stays as they left it.
+    /// A block someone opened or closed stays as they left it.
     pub fn set_thinking_open(&mut self, open: bool, cx: &mut Context<Self>) {
         if !self.model.borrow_mut().folds.set_thinking_open(open) {
             return;
@@ -283,22 +341,45 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Fetches an image a row is drawing, and measures the row again once it's here, since its shape can change the
-    /// row's height: one a tool sent back is as tall as its shape makes it, and a prompt's is as wide as its shape
-    /// makes it, which can take the next one onto another line.
+    /// Swaps in a smaller copy to draw of a picture that's here already and too big to draw as one picture, once it's
+    /// decoded, which takes a while. Until then it draws nothing.
+    pub(crate) fn shrink_to_draw(id: protocol::model::AttachmentId, picture: Loaded, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let picture = cx.background_spawn(async move { picture.shrunk_to_draw() }).await;
+            let _ = this.update(cx, |t, cx| {
+                t.model.borrow_mut().pictures.insert(id, picture);
+                t.list.all_out_of_date();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Its shape can change the row's height: one a tool sent back is as tall as its shape makes it, and a prompt's can
+    /// take the next one onto another line.
     pub(crate) fn load_picture(&mut self, seq: Option<Seq>, attachment: Attachment, cx: &mut Context<Self>) {
-        let (client, session) = (self.client.clone(), self.session_id.clone());
+        let (hub, session) = (self.hub.clone(), self.session_id.clone());
         cx.spawn(async move |this, cx| {
             let id = attachment.id.clone();
-            let picture = cx
+            let (picture, round) = cx
                 .background_spawn(async move {
-                    client
-                        .attachment_read(&session, &attachment.id)
-                        .map_or(Picture::Unreadable, |bytes| Picture::read(attachment.media_type, bytes))
+                    let round = hub.round();
+                    let read = hub.read_attachment(&session, &attachment.id).ok();
+                    let picture = attachment.media_type.bitmap().zip(read);
+                    (
+                        picture
+                            .map_or(Loaded::Unreadable, |(bitmap, bytes)| Loaded::read(bitmap, bytes).shrunk_to_draw()),
+                        round,
+                    )
                 })
                 .await;
             let _ = this.update(cx, |t, cx| {
-                t.model.borrow_mut().pictures.insert(id, picture);
+                // One that couldn't be read before a new connection caught up is asked for again as it's next drawn.
+                if matches!(picture, Loaded::Unreadable) && t.hub.round() != round {
+                    t.model.borrow_mut().pictures.remove(&id);
+                } else {
+                    t.model.borrow_mut().pictures.insert(id, picture);
+                }
                 match seq {
                     Some(seq) => t.remeasure(seq, cx),
                     None => cx.notify(),
@@ -309,57 +390,7 @@ impl Transcript {
     }
 }
 
-impl Transcript {
-    /// What draws each of the list's rows in this frame, by its index, from the version of the log the transcript last
-    /// caught up with, as `rows`' `render_row` says.
-    pub(super) fn frame_rows(
-        &self,
-        line_text: LineText,
-        cx: &mut Context<Self>,
-    ) -> impl Fn(usize, &mut App) -> Option<AnyElement> + 'static {
-        let (model, log) = (self.model.clone(), self.log.clone());
-        let shared = crate::rows::Shared {
-            this: cx.weak_entity(),
-            linked: self.linked.clone(),
-            line_text,
-            texts: self.texts.clone(),
-            selection: self.selection.clone(),
-        };
-        let tail = self.list.row_count().saturating_sub(1);
-        move |ix, cx| crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, cx)
-    }
-}
-
-impl Render for Transcript {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.keep_revealing(window);
-        let wanted = self.session.clone();
-        let recorded = self.log.row_count();
-        let line_text = LineText::new(window, cx);
-        let row = self.frame_rows(line_text.clone(), cx);
-        let room_under = crate::rows::room_under(&self.model.borrow());
-        let rows = self.list.render(
-            ElementId::Name(self.list_id.clone().into()),
-            move |ix, _, cx| row(ix, cx),
-            move |rows, unfetched| {
-                // This frame's tail isn't a log row. Before the first catch-up it is row 0, even if history has
-                // arrived on the session's thread; asking for it there would fetch the start of a chat opened at its end.
-                if recorded > 0 {
-                    wanted.want(rows.start..rows.end.min(recorded), unfetched.filter(|row| *row < recorded));
-                }
-            },
-            room_under,
-            window,
-            cx,
-        );
-        let bar = self.find_bar(cx);
-        let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar);
-        self.selection.with_keys(chat)
-    }
-}
-
-/// How many rows the list has, and which of them are loaded. The row after the log is the streaming tail, which is
-/// always there, and always loaded. An empty one has no height.
+/// The row after the log is the streaming tail, which is always there, and always loaded.
 pub(super) fn rows_and_loaded(log: &SessionLog) -> (usize, Vec<std::ops::Range<usize>>) {
     let rows = log.row_count() + 1;
     let mut loaded = log.loaded_rows();

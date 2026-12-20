@@ -1,5 +1,3 @@
-//! Newline-delimited JSON-RPC framing over child stdio, with independent client and server request IDs.
-
 mod client;
 #[cfg(test)]
 mod tests;

@@ -28,7 +28,6 @@ fn replace(old: &str, new: &str, replaces: Replaces) -> Replace {
     Replace { old: old.into(), new: new.into(), replaces }
 }
 
-/// That each of `calls`, a tool, its input and the call it makes, makes that call.
 fn makes(calls: impl IntoIterator<Item = (&'static str, Value, Call)>) {
     for (tool, input, expected) in calls {
         assert_eq!(call(tool, &input), expected, "{tool} {input}");
@@ -151,31 +150,6 @@ fn each_of_the_cli_s_other_tools_is_the_call_it_makes() {
             }),
         ),
         (
-            "TodoWrite",
-            json!({"todos": [{"content": "Test", "status": "in_progress", "activeForm": "Testing"}, {"content": "Ship", "status": "completed"}]}),
-            Call::Todos(TodoList {
-                items: vec![
-                    Todo {
-                        id: None,
-                        text: "Test".into(),
-                        status: TodoStatus::InProgress,
-                        doing: Some("Testing".into()),
-                        priority: None,
-                        after: Vec::new(),
-                    },
-                    Todo {
-                        id: None,
-                        text: "Ship".into(),
-                        status: TodoStatus::Done,
-                        doing: None,
-                        priority: None,
-                        after: Vec::new(),
-                    },
-                ],
-                note: None,
-            }),
-        ),
-        (
             "Skill",
             json!({"skill": "review", "args": "low"}),
             Call::Skill(UseSkill { name: "review".into(), arguments: Some("low".into()) }),
@@ -196,6 +170,37 @@ fn each_of_the_cli_s_other_tools_is_the_call_it_makes() {
 }
 
 #[test]
+fn task_tools_are_typed_as_todos() {
+    let todo = |id: Option<&str>, text: &str, status, doing: Option<&str>, after: Vec<&str>| {
+        Call::Todos(TodoList {
+            items: vec![Todo {
+                id: id.map(Into::into),
+                text: text.into(),
+                status,
+                doing: doing.map(Into::into),
+                priority: None,
+                after: after.into_iter().map(Into::into).collect(),
+            }],
+            note: None,
+        })
+    };
+    makes([
+        (
+            "TaskCreate",
+            json!({"subject": "Test", "activeForm": "Testing"}),
+            todo(None, "Test", TodoStatus::Pending, Some("Testing"), vec![]),
+        ),
+        (
+            "TaskUpdate",
+            json!({"taskId": "1", "subject": "Ship", "status": "completed", "addBlockedBy": ["0"]}),
+            todo(Some("1"), "Ship", TodoStatus::Done, None, vec!["0"]),
+        ),
+        ("TaskList", json!({}), Call::Todos(TodoList { items: Vec::new(), note: None })),
+        ("TaskGet", json!({"taskId": "1"}), todo(Some("1"), "", TodoStatus::Unknown, None, vec![])),
+    ]);
+}
+
+#[test]
 fn any_other_tool_and_any_input_its_kind_doesnt_take_are_told_as_they_are() {
     let other = |tool: &str, input: Value| Call::Other { tool: tool.into(), input };
 
@@ -205,14 +210,17 @@ fn any_other_tool_and_any_input_its_kind_doesnt_take_are_told_as_they_are() {
     );
     assert_eq!(call("mcp__odd", &json!({})), other("mcp__odd", json!({})));
     assert_eq!(call("ToolSearch", &json!({"query": "x"})), other("ToolSearch", json!({"query": "x"})));
+    assert_eq!(call("TodoWrite", &json!({"todos": []})), other("TodoWrite", json!({"todos": []})));
+    assert_eq!(call("TaskCreate", &json!({})), other("TaskCreate", json!({})));
+    assert_eq!(call("TaskUpdate", &json!({})), other("TaskUpdate", json!({})));
     assert_eq!(call("Bash", &json!({"cmd": "ls"})), other("Bash", json!({"cmd": "ls"})), "a command it doesn't name");
     assert_eq!(call("Edit", &json!({"file_path": "a"})), other("Edit", json!({"file_path": "a"})));
 }
 
-/// What came back for `tool` called with `input`, in the CLI's words `text`, on a line that says `beside`.
 fn output(tool: Option<(&str, Value)>, is_error: bool, text: &str, beside: &Value) -> CallOutput {
     let call = tool.map(|(tool, input)| call(tool, &input));
-    outputs::of(call.as_ref(), text.into(), is_error, &json!({ "tool_use_result": beside }))
+    let said = outputs::Said { text: text.into(), texts: None };
+    outputs::of(call.as_ref(), said, is_error, &json!({ "tool_use_result": beside }))
 }
 
 fn printed(output: &str, exit_code: Option<i32>) -> CallOutput {
@@ -369,6 +377,9 @@ fn a_fetch_is_its_page_a_subagent_its_report_and_an_mcp_tool_what_it_said() {
     assert_eq!(output(agent, false, launched, &Value::Null), CallOutput::Backgrounded { task: None });
     let CallOutput::Mcp { content, .. } = output(mcp(), false, "an issue", &Value::Null) else { panic!() };
     assert_eq!(content.len(), 1);
-    assert_eq!(output(mcp(), false, "", &Value::Null), CallOutput::Mcp { content: Vec::new(), structured: None });
+    assert_eq!(
+        output(mcp(), false, "", &Value::Null),
+        CallOutput::Mcp { content: Vec::new(), summary: None, structured: None }
+    );
     assert_eq!(output(Some(("ToolSearch", json!({}))), false, "found 2", &Value::Null), words("found 2"));
 }

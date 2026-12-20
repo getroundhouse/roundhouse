@@ -1,59 +1,114 @@
-//! Every record at once, for a client that's starting to follow the feed.
-
-use protocol::model::Records;
+use protocol::client::listed::SessionRecords;
+use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
 use rusqlite::{Row, Transaction};
 
 use super::accounts::accounts;
-use super::comments::{COMMENT_COLUMNS, comment_from_row};
-use super::found_github_logins::found_github_logins;
+use super::comments::{CommentColumns, comment_from_row};
 use super::github_accounts::github_accounts;
 use super::github_apps::github_apps;
-use super::github_reach::github_reach;
 use super::github_sign_ins::github_sign_ins;
 use super::hub_settings::hub_settings;
 use super::new_workspace_draft::new_workspace_draft;
-use super::repos::{REPO_COLUMNS, repo_from_row};
-use super::sessions::{SESSION_COLUMNS, session_from_row};
-use super::workspaces::{WORKSPACE_COLUMNS, workspace_from_row};
-use super::{Store, StoreError, current_rev, lock};
+use super::proposals::proposals_of;
+use super::replies_heard::replies_heard_of;
+use super::repos::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
+use super::sessions::{SessionColumns, session_from_row};
+use super::subagents::subagents_of;
+use super::tool_servers::tool_servers;
+use super::workspaces::{WorkspaceColumns, workspace_from_row};
+use super::{Columns, Scan, Store, StoreError, current_rev, lock};
 
 impl Store {
-    /// Read in one transaction, so it's everything as of one revision. Repositories, workspaces, sessions and comments
-    /// are each in the order `protocol` lists them in, as [`Repo::by_name`] and the `oldest_first` of each of the others
-    /// say.
-    ///
-    /// [`Repo::by_name`]: protocol::model::Repo::by_name
+    pub(crate) fn catalog_accounts(&self, scan: &Scan) -> Result<(Rev, Vec<Account>), StoreError> {
+        let mut conn = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
+        let tx = conn.transaction()?;
+        let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?);
+        tx.commit()?;
+        Ok(listed)
+    }
+
+    /// Distinct `(agent, provider)` pairs with an open session pinned to the ambient login.
+    pub(crate) fn open_ambient_agent_providers(&self) -> Result<Vec<(AgentKind, ProviderName)>, StoreError> {
+        use super::{ByColumn as _, text_at};
+        super::columns! {
+            struct Ambient { agent = "s.agent", provider = "w.provider" }
+        }
+        let c = Ambient::at(0);
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT DISTINCT {} FROM sessions s
+             JOIN workspaces w ON w.id = s.workspace_id
+             WHERE s.closed_at_ms IS NULL AND w.archived_at_ms IS NULL AND s.account_source = 'ambient'",
+            Ambient::LIST
+        ))?;
+        let rows = statement
+            .query_map([], |row| Ok((text_at(row, c.agent)?, ProviderName::from(row.at::<String>(c.provider)?))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Lists every record in one transaction, so it's everything as of one revision. Each kind is in the order
+    /// `protocol` lists them in.
     pub fn list_records(&self) -> Result<Records, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
         let sessions =
-            rows(&tx, &format!("SELECT {SESSION_COLUMNS}, rev FROM sessions ORDER BY created_at_ms, id"), |row| {
+            rows(&tx, &format!("SELECT {} FROM sessions ORDER BY created_at_ms, id", SessionColumns::LIST), |row| {
                 session_from_row(row).map(|stored| stored.session)
             })?;
         let records = Records {
-            repos: rows(&tx, &format!("SELECT {REPO_COLUMNS}, rev FROM repos ORDER BY name, id"), repo_from_row)?,
+            projects: rows(
+                &tx,
+                &format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST),
+                project_from_row,
+            )?,
+            repositories: rows(
+                &tx,
+                &format!("SELECT {} FROM repositories ORDER BY project_id, position", RepositoryColumns::LIST),
+                repository_from_row,
+            )?,
             workspaces: rows(
                 &tx,
-                &format!("SELECT {WORKSPACE_COLUMNS}, rev FROM workspaces ORDER BY created_at_ms, id"),
+                &format!("SELECT {} FROM workspaces ORDER BY created_at_ms, id", WorkspaceColumns::LIST),
                 workspace_from_row,
             )?,
             sessions,
             comments: rows(
                 &tx,
-                &format!("SELECT {COMMENT_COLUMNS}, rev FROM diff_comments ORDER BY created_at_ms, id"),
+                &format!("SELECT {} FROM diff_comments ORDER BY created_at_ms, id", CommentColumns::LIST),
                 comment_from_row,
             )?,
             hub_settings: Some(hub_settings(&tx)?),
-            accounts: accounts(&tx)?,
+            accounts: accounts(&tx, None)?,
             new_workspace_draft: Some(new_workspace_draft(&tx)?),
             github_accounts: github_accounts(&tx)?,
             github_sign_ins: github_sign_ins(&tx)?,
-            found_github_logins: found_github_logins(&tx)?,
             github_apps: github_apps(&tx)?,
-            github_reach: github_reach(&tx)?,
-            // Kept in memory rather than here, as `Terminal` and `ModelList` say, so the hub adds them.
+            tool_servers: tool_servers(&tx)?,
+            // The hub adds the records it keeps in memory.
+            providers: Vec::new(),
             terminals: Vec::new(),
             model_lists: Vec::new(),
+            hub_update: None,
+            // Kept apart from the database, as `docs/principles/keeping-observations.md` says.
+            observations: Vec::new(),
+            rev: current_rev(&tx)?,
+        };
+        tx.commit()?;
+        Ok(records)
+    }
+
+    /// Lists the session's records in one transaction, so they're all as of one revision.
+    pub fn list_session_records(&self, session_id: &SessionId) -> Result<SessionRecords, StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let records = SessionRecords {
+            session_id: session_id.clone(),
+            subagents: subagents_of(&tx, session_id)?,
+            proposals: proposals_of(&tx, session_id)?,
+            open_questions: super::questions::open_questions(&tx, session_id)?,
+            replies_heard: replies_heard_of(&tx, session_id)?,
+            // Observations, which the hub keeps, and lists with these.
+            observations: Vec::new(),
             rev: current_rev(&tx)?,
         };
         tx.commit()?;

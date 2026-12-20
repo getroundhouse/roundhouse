@@ -1,191 +1,299 @@
-use super::drawn;
-use crate::attachments::image_format;
-use crate::transcript::Transcript;
-use client_core::Client;
-use gpui_kit::component::text::MarkdownExtensions;
-use gpui_kit::{App, AppContext as _, Image, ImageCacheError, ImageSource, RenderImage, SharedUri, WeakEntity, Window};
-use parking_lot::Mutex;
-use protocol::attachment::{AttachmentBytes, MediaType};
-use protocol::event::LinkedImage;
-use protocol::model::{AttachmentId, Seq, SessionId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// How a text drawn from the kit's blocks draws the images it points to: what the kit draws each image [`to_read`](drawn::to_read)
-/// took with, and the resolver the kit finds the rest with, which is all of them in a text parsed without it.
-pub(crate) struct Images {
-    pub(crate) plugins: Arc<MarkdownExtensions>,
-    pub(crate) resolver: Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>,
+use client_core::{Hub, Round};
+use client_ui::attached::bitmap_format;
+use client_ui::references::Waiter;
+use gpui_kit::component::text::MarkdownExtensions;
+use gpui_kit::{
+    App, AppContext as _, Entity, Image, ImageCacheError, ImageSource, RenderImage, SharedUri, SvgRenderer, Window,
+};
+use image_view::{Drawing, Ground, PixelSize};
+use parking_lot::Mutex;
+use protocol::attachment::{ImageKind, MediaType};
+use protocol::client::files::WorkspaceFileRead;
+use protocol::event::{LinkedImage, SkippedImage};
+use protocol::model::FileContents;
+
+use super::drawn;
+use super::sources::{ReadFrom, Source, embedded};
+use crate::attachments::size_of;
+use crate::diagrams::{self, NotDrawn};
+use crate::images_that_open::{Decoded, Picture};
+use crate::videos::{Still, VideoPlayer, VideoSource, still};
+
+/// `W` is what waits for one, such as the row of a transcript, which is told when it comes. Cheap to clone.
+pub(crate) struct LinkedImages<W>(Arc<Shared<W>>);
+
+impl<W> Clone for LinkedImages<W> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
 }
 
-/// The images one transcript's text points to, by where each comes from. Cheap to clone.
-#[derive(Clone)]
-pub(crate) struct LinkedImages(pub(super) Arc<Shared>);
-
-pub(super) struct Shared {
-    pub(super) session: SessionId,
-    /// Replaced when the transcript reconnects.
-    pub(super) client: Mutex<Client>,
-    pub(super) images: Mutex<HashMap<Source, Linked>>,
-    pub(super) transcript: WeakEntity<Transcript>,
+struct Shared<W> {
+    reads: ReadFrom,
+    hub: Hub,
+    /// The hub's round as of the last catch up, so what couldn't be read is asked for again once on each new one.
+    round: Mutex<Round>,
+    images: Mutex<HashMap<Source, Linked<W>>>,
+    arrived: Arrived<W>,
 }
 
-pub(super) enum Linked {
-    /// With the events whose rows are waiting for it.
-    Loading(Vec<Seq>),
-    Ready(Arc<RenderImage>),
-    /// The hub couldn't give it, or it isn't an image, so it's not asked for again on this connection.
+type Arrived<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
+
+enum Linked<W> {
+    Loading(Vec<W>),
+    Ready(Ready),
+    /// It couldn't be read, so it's not asked for again until a new connection has caught up.
     Unreadable,
+    /// A diagram that can't be drawn, which nothing changes, since it's drawn from its text.
+    NotDrawn(NotDrawn),
 }
 
-/// Where an image a text points to comes from, if it's drawn.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Source {
-    /// The copy the hub kept when the text came.
-    Kept(AttachmentId),
-    /// Written into the text, by its whole address.
-    Embedded(String),
+#[derive(Clone)]
+pub(super) struct Ready {
+    pub(super) picture: Picture<Decoded>,
+    /// Plays where it's drawn alone, and its still is drawn anywhere else.
+    pub(super) player: Option<Entity<VideoPlayer>>,
 }
 
-impl LinkedImages {
-    pub(crate) fn new(client: Client, session: SessionId, transcript: WeakEntity<Transcript>) -> Self {
-        let images = Mutex::new(HashMap::new());
-        Self(Arc::new(Shared { session, client: Mutex::new(client), images, transcript }))
+impl Ready {
+    fn preview(&self) -> Arc<RenderImage> {
+        self.picture.image.drawn().clone()
+    }
+}
+
+impl<W> Linked<W> {
+    fn drawn(&self) -> Option<Arc<RenderImage>> {
+        match self {
+            Linked::Ready(ready) => Some(ready.preview()),
+            Linked::Loading(_) | Linked::Unreadable | Linked::NotDrawn(_) => None,
+        }
+    }
+}
+
+impl<W: Waiter> LinkedImages<W> {
+    pub(crate) fn new(hub: Hub, reads: ReadFrom, arrived: impl Fn(Vec<W>, &mut App) + Send + Sync + 'static) -> Self {
+        let (images, round) = (Mutex::new(HashMap::new()), Mutex::new(hub.round()));
+        Self(Arc::new(Shared { reads, hub, round, images, arrived: Box::new(arrived) }))
     }
 
-    /// Carries on on a new connection, and asks again for what couldn't be read, in case the connection was why.
-    pub(crate) fn reconnect(&self, client: &Client) {
-        *self.0.client.lock() = client.clone();
-        self.0.images.lock().retain(|_, linked| !matches!(linked, Linked::Unreadable));
+    /// Asks again for what couldn't be read, in case the connection was why, and stops each video playing, since what
+    /// it was reading went with the last connection. Its owner calls this whenever it's told something changed.
+    pub(crate) fn caught_up_again(&self, cx: &mut App) {
+        let round = self.0.hub.round();
+        if std::mem::replace(&mut *self.0.round.lock(), round) == round {
+            return;
+        }
+        let mut players = Vec::new();
+        self.0.images.lock().retain(|source, linked| match linked {
+            Linked::Ready(ready) => {
+                players.extend(ready.player.iter().cloned());
+                true
+            }
+            Linked::Unreadable => matches!(source, Source::Diagram(..)),
+            Linked::Loading(_) | Linked::NotDrawn(_) => true,
+        });
+        for player in players {
+            player.update(cx, VideoPlayer::stop_for_new_connection);
+        }
     }
 
-    /// How a text drawn from the kit's blocks, which names `kept`, in the row of the event at `seq`, draws the images
-    /// it points to.
-    pub(crate) fn images(&self, seq: Seq, kept: &[LinkedImage]) -> Images {
-        Images { plugins: Arc::new(drawn::to_draw(self, seq, kept)), resolver: Box::new(self.resolver(seq, kept)) }
+    /// Reads each image in the worktree again, showing it as it was until it comes, and forgets each that couldn't be
+    /// read, so it's asked for again as it's next drawn. Its owner calls this when the worktree may have changed.
+    pub(crate) fn read_again(&self, cx: &mut App) {
+        let mut again = Vec::new();
+        self.0.images.lock().retain(|source, linked| {
+            if !matches!(source, Source::Worktree { .. }) {
+                return true;
+            }
+            match linked {
+                Linked::Ready(Ready { player: None, .. }) => again.push(source.clone()),
+                Linked::Unreadable => return false,
+                Linked::Loading(_) | Linked::Ready(Ready { player: Some(_), .. }) | Linked::NotDrawn(_) => {}
+            }
+            true
+        });
+        for source in again {
+            self.load(source, cx);
+        }
     }
 
-    /// The image at `uri` in a text that names `kept`, in the row of the event at `seq`, once it's here, or `None`
-    /// while it loads, if it can't be shown, or if it isn't one that's drawn.
-    pub(super) fn ready(&self, uri: &str, kept: &[LinkedImage], seq: Seq, cx: &mut App) -> Option<Arc<RenderImage>> {
-        self.image(&source(uri, kept)?, seq, cx)?.ok()
+    /// Lets go of each picture on the GPU, for an owner that's done with them, such as a document showing another file.
+    /// One drawn again goes back on.
+    pub(crate) fn release(&self, cx: &mut App) {
+        let pictures: Vec<_> = self.0.images.lock().values().filter_map(Linked::drawn).collect();
+        cx.defer(move |cx| {
+            for picture in pictures {
+                cx.drop_image(picture, None);
+            }
+        });
     }
 
-    /// What the kit draws for the image at an address in a text that names `kept`, in the row of the event at `seq`.
+    pub(crate) fn drawing(
+        &self,
+        waiter: W,
+        kept: &[LinkedImage],
+        skipped: &[SkippedImage],
+        extensions: MarkdownExtensions,
+    ) -> MarkdownExtensions {
+        drawn::to_draw(self, waiter, kept, skipped, extensions)
+    }
+
+    /// `None` while it loads, if it can't be shown, or if it isn't one that's drawn.
+    pub(super) fn ready(&self, uri: &str, kept: &[LinkedImage], waiter: W, cx: &mut App) -> Option<Ready> {
+        self.lookup(&self.0.reads.source(uri, kept)?, waiter, cx, Clone::clone)?.ok()
+    }
+
     pub(crate) fn resolver(
         &self,
-        seq: Seq,
+        waiter: W,
         kept: &[LinkedImage],
     ) -> impl Fn(&SharedUri) -> ImageSource + Send + Sync + 'static {
         let (images, kept) = (self.clone(), kept.to_vec());
         move |uri| {
-            let (images, source) = (images.clone(), source(uri, &kept));
+            let (images, source) = (images.clone(), images.0.reads.source(uri, &kept));
             ImageSource::Custom(Arc::new(move |_: &mut Window, cx: &mut App| match &source {
-                Some(source) => images.image(source, seq, cx),
+                Some(source) => images
+                    .lookup(source, waiter, cx, Ready::preview)
+                    .map(|result| result.map_err(|_| ImageCacheError::Asset("it can't be shown".into()))),
                 None => Some(Err(ImageCacheError::Asset("not an image that's drawn".into()))),
             }))
         }
     }
 
-    /// The image from `source` if it's here, an error if it can't be shown, or `None` while it loads, which it starts
-    /// doing the first time it's asked for.
-    pub(super) fn image(
+    /// Takes just what the caller draws under one lock. Starts the load on the first lookup and returns
+    /// `None` until it finishes.
+    pub(super) fn lookup<T>(
         &self,
         source: &Source,
-        seq: Seq,
+        waiter: W,
         cx: &mut App,
-    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+        take: impl FnOnce(&Ready) -> T,
+    ) -> Option<Result<T, NotDrawn>> {
         let mut images = self.0.images.lock();
         match images.get_mut(source) {
-            Some(Linked::Ready(image)) => return Some(Ok(image.clone())),
-            Some(Linked::Unreadable) => return Some(Err(ImageCacheError::Asset("it can't be shown".into()))),
+            Some(Linked::Ready(ready)) => return Some(Ok(take(ready))),
+            Some(Linked::Unreadable) => return Some(Err(NotDrawn::Unsaid)),
+            Some(Linked::NotDrawn(why)) => return Some(Err(why.clone())),
             Some(Linked::Loading(waiting)) => {
-                if !waiting.contains(&seq) {
-                    waiting.push(seq);
+                if !waiting.contains(&waiter) {
+                    waiting.push(waiter);
                 }
                 return None;
             }
             None => {}
         }
-        images.insert(source.clone(), Linked::Loading(vec![seq]));
+        images.insert(source.clone(), Linked::Loading(vec![waiter]));
         drop(images);
         self.load(source.clone(), cx);
         None
     }
 
-    pub(super) fn load(&self, source: Source, cx: &mut App) {
-        let (images, client, session) = (self.clone(), self.0.client.lock().clone(), self.0.session.clone());
+    fn load(&self, source: Source, cx: &mut App) {
+        let (images, hub) = (self.clone(), self.0.hub.clone());
+        let round = hub.round();
         let (renderer, reading) = (cx.svg_renderer(), source.clone());
         let loading = cx.background_spawn(async move {
             let bytes = match reading {
-                Source::Kept(id) => client.attachment_read(&session, &id).ok(),
+                Source::Kept { session, id } => hub.read_attachment(&session, &id).ok(),
+                Source::Video { session, id } => return video(VideoSource::Kept { hub, session, id }),
+                Source::Worktree { workspace, path } => {
+                    match hub
+                        .call(WorkspaceFileRead { id: workspace.clone(), path: path.as_str().into() })
+                        .ok()?
+                        .contents
+                    {
+                        FileContents::Image { data, .. } => Some(data.into_vec()),
+                        // Such as an SVG, which is sent as its text.
+                        FileContents::Text { text, .. } => Some(text.into_bytes()),
+                        FileContents::Video { .. } => return video(VideoSource::Worktree { hub, workspace, path }),
+                        FileContents::Binary | FileContents::TooBig { .. } | FileContents::Unknown => None,
+                    }
+                }
                 Source::Embedded(uri) => embedded(&uri),
+                Source::Diagram(text, palette) => match diagrams::svg(&text, &palette) {
+                    Ok(svg) => return drawing(&svg, Ground::Pane, renderer),
+                    Err(why) => return Some(Read::NotDrawn(why)),
+                },
             };
-            bytes
-                .and_then(|bytes| {
-                    Image::from_bytes(image_format(MediaType::sniff(&bytes))?, bytes).to_image_data(renderer).ok()
-                })
-                .map_or(Linked::Unreadable, Linked::Ready)
+            read_image(bytes?, renderer)
         });
         cx.spawn(async move |cx| {
-            let linked = loading.await;
-            let waiting = match images.0.images.lock().insert(source, linked) {
+            let read = loading.await;
+            let linked = cx.update(|cx| match read {
+                Some(Read::Image(picture)) => Some(Linked::Ready(Ready { picture, player: None })),
+                Some(Read::NotDrawn(why)) => Some(Linked::NotDrawn(why)),
+                Some(Read::Video(video, still)) => {
+                    let picture = Picture { image: Decoded::Whole(still.image.clone()), size: still.size };
+                    let player = cx.new(|cx| VideoPlayer::new(video, still, cx));
+                    Some(Linked::Ready(Ready { picture, player: Some(player) }))
+                }
+                // Read on a connection before the one that has caught up now, so it's asked for again as it's next
+                // drawn, rather than kept as unreadable.
+                None if images.0.hub.round() != round => None,
+                None => Some(Linked::Unreadable),
+            });
+            let mut held = images.0.images.lock();
+            let was = match linked {
+                Some(linked) => held.insert(source, linked),
+                None => held.remove(&source),
+            };
+            drop(held);
+            // One read again takes the place of what showed, which nothing draws now.
+            let replaced = was.as_ref().and_then(Linked::drawn);
+            let waiting = match was {
                 Some(Linked::Loading(waiting)) => waiting,
                 _ => Vec::new(),
             };
-            let _ = images.0.transcript.update(cx, |transcript, cx| {
-                for seq in waiting {
-                    transcript.remeasure(seq, cx);
+            cx.update(|cx| {
+                if let Some(replaced) = replaced {
+                    cx.drop_image(replaced, None);
                 }
+                (images.0.arrived)(waiting, cx);
             });
         })
         .detach();
     }
 }
 
-/// Where the image at `uri` comes from, from a Markdown image's address and what its text's block names, or `None` if
-/// it isn't drawn: on the web, elsewhere on the machine, or in the workspace without a copy the hub kept.
-fn source(uri: &str, kept: &[LinkedImage]) -> Option<Source> {
-    if uri.starts_with("data:") {
-        return Some(Source::Embedded(uri.to_string()));
-    }
-    kept.iter().find(|image| image.address == uri).map(|image| Source::Kept(image.attachment.id.clone()))
+fn video(video: VideoSource) -> Option<Read> {
+    still(&video).map(|still| Read::Video(video, still))
 }
 
-/// The bytes a `data:` URL holds, if it's written as base64, as an image has to be.
-fn embedded(uri: &str) -> Option<Vec<u8>> {
-    let (meta, base64) = uri.strip_prefix("data:")?.split_once(',')?;
-    meta.ends_with(";base64").then(|| AttachmentBytes::from_base64(base64)).flatten().map(AttachmentBytes::into_vec)
+enum Read {
+    Image(Picture<Decoded>),
+    Video(VideoSource, Still),
+    NotDrawn(NotDrawn),
 }
 
-#[cfg(test)]
-mod tests {
-    use protocol::attachment::{Attachment, MediaType};
-    use protocol::event::LinkedImage;
-    use protocol::model::AttachmentId;
-
-    use super::{Source, embedded, source};
-
-    #[test]
-    fn an_image_in_the_workspace_is_the_copy_its_text_names_by_the_address_it_gives() {
-        let attachment = Attachment {
-            id: AttachmentId::from("a1".to_string()),
-            name: "shot.png".into(),
-            media_type: MediaType::Png,
-            size_bytes: 3,
-        };
-        let kept = [LinkedImage { address: "docs/a%20shot.png".into(), attachment }];
-
-        assert_eq!(source("docs/a%20shot.png", &kept), Some(Source::Kept(AttachmentId::from("a1".to_string()))));
-        assert_eq!(source("docs/a shot.png", &kept), None, "only by the address as the text gives it");
-        assert_eq!(source("docs/other.png", &kept), None, "one with no copy isn't drawn");
+/// Reads and decodes an image on a background thread. `None` if it can't be shown.
+fn read_image(bytes: Vec<u8>, renderer: SvgRenderer) -> Option<Read> {
+    match MediaType::sniff(&bytes).image_kind()? {
+        ImageKind::Bitmap(bitmap) => {
+            let image = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
+            // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
+            if let Some(size) = size_of(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
+                return Decoded::shrunk(&image).map(|image| Read::Image(Picture { image, size }));
+            }
+            let image = image.to_image_data(renderer).ok()?;
+            let size = pixels(&image)?;
+            Some(Read::Image(Picture { image: Decoded::Whole(image), size }))
+        }
+        ImageKind::Svg => drawing(&bytes, Ground::Transparent, renderer),
     }
+}
 
-    #[test]
-    fn an_image_written_into_the_text_is_its_own_bytes_and_one_on_the_web_isnt_drawn() {
-        assert_eq!(embedded("data:image/png;base64,R0lGODlh"), Some(b"GIF89a".to_vec()));
-        assert_eq!(embedded("data:image/svg+xml,<svg/>"), None);
-        assert_eq!(source("https://example.com/shot.png", &[]), None);
-        assert_eq!(source("", &[]), None);
-    }
+fn drawing(bytes: &[u8], ground: Ground, renderer: SvgRenderer) -> Option<Read> {
+    let drawing = Drawing::parse(bytes, ground, renderer)?;
+    let size = drawing.size();
+    Some(Read::Image(Picture { image: Decoded::Drawing(drawing), size }))
+}
+
+/// `None` for one with none, which has no shape to draw it at.
+fn pixels(image: &RenderImage) -> Option<PixelSize> {
+    let pixels = image.size(0);
+    let side = |pixels: i32| u32::try_from(pixels).ok().filter(|side| *side > 0);
+    Some(PixelSize::new(side(pixels.width.0)?, side(pixels.height.0)?))
 }

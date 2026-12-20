@@ -1,36 +1,46 @@
-//! The adapter's process handling, with small scripts standing in for the CLI.
-
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agents::claude::spawn_at;
+use agents::testing::Asking;
 use agents::{AgentError, AgentOptions, AgentOutput};
+use protocol::capability::Report;
+use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody, NoticeLevel};
-use protocol::model::{AgentKind, PermissionMode, RunId, Seq, SessionSettings};
+use protocol::event::{AgentRunState, CompactedBy, CompactionOutcome, ContentBlock, EventBody, NoticeLevel};
+use protocol::fixtures;
+use protocol::model::{AgentKind, RunId, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
-/// A script standing in for the CLI, which runs `body`.
 pub(crate) fn script(dir: &Path, body: &str) -> PathBuf {
-    agents::conformance::executable(dir, "fake-cli", &format!("#!/bin/sh\n{body}\n")).unwrap()
+    let script = dir.join("fake-cli");
+    process::testing::write_program(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+    script
 }
 
 pub(crate) fn spec(dir: &Path) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,
         cwd: dir.to_string_lossy().into_owned(),
         start: protocol::capability::conversation::Start::New { conversation: Some("s".into()) },
-        settings: typed(&agents::claude::description().defaults),
+        settings: agents::claude::description().defaults(Some(&agents::claude::static_models())),
         env: vec![],
         tools_token: None,
+        chat_questions: false,
         login: None,
+        repository: None,
+        interaction: protocol::model::InteractionMode::Typing,
+        browser: false,
+        computer: false,
+        codex_apps: false,
     }
 }
 
@@ -86,23 +96,46 @@ printf '{"type":"assistant","message":{"id":"m","content":[{"type":"text","text"
     assert!(got_it, "{seen:?}");
 }
 
+/// The CLI reports `init` only as a turn starts, so a prompt dropped before the first turn is said without one.
+#[tokio::test]
+async fn a_prompt_cancelled_before_the_first_turn_is_said_to_be_dropped_without_the_agent_exiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = mpsc::channel(16);
+    // What the CLI wrote when it was sent a prompt, then an interrupt, as it started, then stays up as it did.
+    let body = r#"
+while read -r line; do case "$line" in *'"type":"user"'*) break;; esac; done
+uuid=$(printf '%s' "$line" | sed 's/.*"uuid":"\([^"]*\)".*/\1/')
+printf '{"type":"system","subtype":"session_state_changed","state":"running"}\n'
+printf '{"type":"command_lifecycle","command_uuid":"%s","state":"queued"}\n' "$uuid"
+printf '{"type":"command_lifecycle","command_uuid":"%s","state":"cancelled"}\n' "$uuid"
+printf '{"type":"system","subtype":"session_state_changed","state":"idle"}\n'
+exec sleep 100"#;
+    let agent = spawn_at(script(dir.path(), body), spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
+
+    agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
+
+    let mut said = Vec::new();
+    while said.len() < 3 {
+        let item = timeout(Duration::from_secs(10), rx.recv()).await.expect("what the CLI said").expect("output");
+        let AgentOutput::Event { body, .. } = item else { panic!("{item:?}") };
+        said.push(body);
+    }
+    let state = |state| EventBody::AgentState { state };
+    let dropped = EventBody::PromptDropped { prompt: Seq::new(1) };
+    assert_eq!(said, [state(AgentRunState::Running), dropped, state(AgentRunState::Idle)]);
+    agent.stop().await;
+}
+
 fn in_plan_mode(dir: &Path) -> AgentSpec {
-    let defaults = agents::claude::description().defaults;
-    AgentSpec { settings: typed(&SessionSettings { permission_mode: PermissionMode::Plan, ..defaults }), ..spec(dir) }
+    let defaults = agents::claude::description().defaults(Some(&agents::claude::static_models()));
+    AgentSpec { settings: Settings { mode: Some(fixtures::plan_mode()), ..defaults }, ..spec(dir) }
 }
 
-/// `settings`, as a hub of this build sends them to a worker.
-fn typed(settings: &SessionSettings) -> protocol::capability::settings::Settings {
-    settings.for_capabilities(&agents::claude::description().capabilities.unwrap()).unwrap()
-}
+pub(crate) const READS_TWO_LINES: &str = "read -r first; read -r second; printf '%s\\n%s\\n' \"$first\" \"$second\" > lines.tmp; mv lines.tmp lines; exec sleep 100";
 
-/// Reads the first two lines the agent is sent into `lines`, then waits to be stopped.
-const READS_TWO_LINES: &str = "read first; read second; printf '%s\\n%s\\n' \"$first\" \"$second\" > lines.tmp; mv lines.tmp lines; exec sleep 100";
-
-/// The two lines [`READS_TWO_LINES`] read.
-async fn two_lines_read(dir: &Path) -> Vec<serde_json::Value> {
+pub(crate) async fn lines_read(dir: &Path) -> Vec<serde_json::Value> {
     let read = dir.join("lines");
-    waiting::task::until(Duration::from_secs(10), "the script to read two lines", || read.exists()).await;
+    waiting::task::until(Duration::from_secs(10), "the script to read its lines", || read.exists()).await;
     let text = std::fs::read_to_string(&read).unwrap();
     text.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
@@ -120,33 +153,44 @@ async fn an_agent_starting_in_plan_mode_is_asked_into_it_before_its_first_prompt
     let agent = spawn_at(script(dir.path(), READS_TWO_LINES), in_plan_mode(dir.path()), tx, AgentOptions::default())
         .await
         .unwrap();
-    agent.send_prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
+    agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
 
-    asked_into_plan_mode_then_prompted(&two_lines_read(dir.path()).await);
+    asked_into_plan_mode_then_prompted(&lines_read(dir.path()).await);
     agent.stop().await;
 }
 
-/// A launch that has to be corrected, here because the conversation to resume isn't there, is a new process, which
-/// starts with full access too.
+/// A corrected launch, here because the conversation to resume isn't there, is a new process, which starts with full
+/// access too.
 #[tokio::test]
 async fn an_agent_relaunched_in_plan_mode_is_asked_into_it_again() {
     let dir = tempfile::tempdir().unwrap();
     let (tx, _rx) = mpsc::channel(16);
     let body = format!(
-        r#"case " $* " in *" --resume "*) read line; echo "No conversation found with session ID: s" >&2; exit 1;; esac
+        r#"case " $* " in *" --resume s "*) read mode; read prompt; echo "No conversation found with session ID: s" >&2; exit 1;; esac
+while [ "$#" -gt 0 ] && [ "$1" != --resume ]; do shift; done
+cat "$2" > history
 {READS_TWO_LINES}"#
     );
     let mut resumed = in_plan_mode(dir.path());
     resumed.start = protocol::capability::conversation::Start::Resume { conversation: "s".into() };
 
-    let agent = spawn_at(script(dir.path(), &body), resumed, tx, AgentOptions::default()).await.unwrap();
-    agent.send_prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
+    let history = agents::HistoryRequest::new(async {
+        let items = vec![protocol::capability::conversation::HistoryItem::User { text: "earlier".into() }];
+        Ok(protocol::worker::RecentHistory { items })
+    });
+    let options = AgentOptions { history: Some(history), ..Default::default() };
+    let agent = spawn_at(script(dir.path(), &body), resumed, tx, options).await.unwrap();
+    agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
 
-    asked_into_plan_mode_then_prompted(&two_lines_read(dir.path()).await);
+    let lines = lines_read(dir.path()).await;
+    asked_into_plan_mode_then_prompted(&lines);
+    assert_eq!(lines[1]["message"]["content"][0]["text"], "go");
+    let bytes = std::fs::read(dir.path().join("history")).unwrap();
+    let row: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(row["message"]["content"][0]["text"], "earlier");
     agent.stop().await;
 }
 
-/// Its switch into plan mode is how it starts there, not a change to report. A later one is.
 #[tokio::test]
 async fn an_agent_starting_in_plan_mode_reports_only_the_changes_after() {
     let dir = tempfile::tempdir().unwrap();
@@ -168,15 +212,15 @@ printf '{{"type":"system","subtype":"init","session_id":"s","permissionMode":"pl
     let _agent =
         spawn_at(script(dir.path(), &body), in_plan_mode(dir.path()), tx, AgentOptions::default()).await.unwrap();
 
-    let reported: Vec<PermissionMode> = until_exit(&mut rx)
+    let reported: Vec<ApprovalMode> = until_exit(&mut rx)
         .await
         .into_iter()
         .filter_map(|item| match item {
-            AgentOutput::Event { body: EventBody::AgentMode { permission_mode }, .. } => Some(permission_mode),
+            AgentOutput::Event { body: EventBody::AgentMode { mode }, .. } => Some(mode),
             _ => None,
         })
         .collect();
-    assert_eq!(reported, [PermissionMode::FullAccess, PermissionMode::Plan]);
+    assert_eq!(reported, [fixtures::full_access(), fixtures::plan_mode()]);
 }
 
 #[tokio::test]
@@ -200,8 +244,7 @@ exec sleep 100"#;
     assert!(matches!(seen.last(), Some(AgentOutput::Exited { signal: Some(15), requested: false, .. })), "{seen:?}");
 }
 
-/// One that starts a turn first may be about to use a tool with full access. It's stopped before the turn's start goes
-/// on, since that would say the chat isn't planning.
+/// One that starts a turn first may be about to use a tool with full access.
 #[tokio::test]
 async fn an_agent_that_starts_on_a_prompt_before_going_into_plan_mode_is_stopped_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -224,8 +267,6 @@ exec sleep 100"#;
     assert!(matches!(seen.last(), Some(AgentOutput::Exited { signal: Some(15), requested: false, .. })), "{seen:?}");
 }
 
-/// What stands in for the CLI's answers to control requests: success to each, with nothing to say, but for
-/// `get_settings`, which it answers with what `dir/settings.json` holds.
 fn answering_with_settings(dir: &Path) -> String {
     let settings = dir.join("settings.json");
     format!(
@@ -268,8 +309,6 @@ async fn an_effort_the_cli_says_it_took_and_doesnt_report_in_use_is_refused_as_n
     }
 }
 
-/// Only the adapter knows how Claude is asked to compact, and which recorded request each line it sent is, so the
-/// compaction names the request, and what it said to keep, and the turn's end says it was only that.
 #[tokio::test]
 async fn a_compaction_names_the_request_for_it_and_its_turn_says_it_was_only_that() {
     let dir = tempfile::tempdir().unwrap();
@@ -304,4 +343,26 @@ printf '{"type":"result","subtype":"success","num_turns":0,"result":""}\n'
     let CompactionOutcome::Compacted { by, summary, .. } = outcome else { panic!("{outcome:?}") };
     assert_eq!((by, summary.as_deref()), (CompactedBy::Asked, Some("1. What was asked")));
     assert!(only, "{seen:?}");
+}
+
+/// They're a report, since the hub keeps only the newest of each, by the account.
+#[tokio::test]
+async fn the_limits_the_cli_says_by_itself_are_a_report_and_not_an_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = mpsc::channel(16);
+    let line = r#"{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"seven_day":{"utilization":0.25,"resetsAt":4102444800}}}}"#;
+    let body = format!("printf '%s\\n' '{line}'");
+    spawn_at(script(dir.path(), &body), spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
+
+    let seen = until_exit(&mut rx).await;
+
+    let reported = seen.iter().find_map(|item| {
+        let AgentOutput::Report(Report::Limits { limits, every_models_week }) = item else { return None };
+        Some((
+            limits.iter().map(|limit| (limit.window_minutes, limit.used_percent)).collect::<Vec<_>>(),
+            *every_models_week,
+        ))
+    });
+    assert_eq!(reported, Some((vec![(Some(7 * 24 * 60), 25)], false)), "{seen:?}");
+    assert!(!seen.iter().any(|item| matches!(item, AgentOutput::Event { body: EventBody::AgentLimits { .. }, .. })));
 }

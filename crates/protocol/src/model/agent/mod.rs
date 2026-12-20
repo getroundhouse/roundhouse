@@ -1,12 +1,10 @@
-//! What a kind of agent is called and offers, as its adapter describes it.
-
 #[cfg(test)]
-use super::{AgentKind, ModelName, PermissionMode, SessionSettings, SessionSettingsChange};
-#[cfg(test)]
-use crate::capability::settings::Effort;
+use super::{AgentKind, ModelName};
 
 #[cfg(test)]
 mod tests;
 
 mod description;
-pub use description::{AgentDescription, AgentFeature, LoginDescription, ModelChoice, NotOffered, RunCapabilities};
+mod refusal;
+pub use description::{AgentDescription, AgentSignIn, CliSource, LoginDescription, NotOffered, RunCapabilities};
+pub use refusal::Refusal;

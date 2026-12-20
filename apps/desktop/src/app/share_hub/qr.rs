@@ -1,4 +1,4 @@
-//! Vector QR code tile for a pairing link, painted in one GPUI canvas element with no bitmap blur.
+//! Painted in one GPUI canvas element, so the code has no bitmap blur.
 
 use gpui_kit::{
     AnyElement, App, Bounds, IntoElement as _, ParentElement as _, Styled as _, canvas, div, fill, point, px, size,

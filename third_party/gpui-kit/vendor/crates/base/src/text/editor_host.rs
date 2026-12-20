@@ -27,14 +27,15 @@
 use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ElementId, HighlightStyle, Hsla, ImageSource,
+    AnyElement, App, Bounds, ClickEvent, Div, ElementId, HighlightStyle, Hsla, ImageSource,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point, SharedString,
-    SharedUri, TextLayout, Window, WrappedLineLayout, div, point, px,
+    SharedUri, Stateful, StyleRefinement, TextLayout, Window, WrappedLineLayout, div, point, px,
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::{
     TextViewDefaults, TextViewStyle,
+    caret::{PaintedLines, whole_caret_at, whole_index_at, whole_position_for_caret},
     document::{NodeRenderOptions, PrevBlock, flow_position},
     editor_seam::{self, EditorSink},
     format::markdown,
@@ -44,7 +45,7 @@ use super::{
 
 pub use super::node::{
     BlockNode, BlockState, CODE_BLOCK_GROUP, CodeBlock, ColumnumnAlign as ColumnAlign, ImageNode,
-    InlineNode, LinkMark, Paragraph, Span, Table, TextMark,
+    InlineNode, LinkMark, Paragraph, Span, Table, TableCellAt, TableData, TextMark, TextScript,
 };
 
 /// Parses Markdown with the parser [`TextView`](super::TextView) uses,
@@ -103,6 +104,53 @@ impl RenderContext {
         self.node.code_block_actions = Some(Arc::new(move |code_block, window, cx| {
             actions(code_block, window, cx).into_any_element()
         }));
+        self
+    }
+
+    /// Wraps the whole of each code block as it's drawn, its actions and its
+    /// language included, given the block and the element it's drawn as,
+    /// which has its own ID, so the host can give the block a behaviour,
+    /// such as a menu that opens where it's pressed.
+    pub fn with_code_block_wrap<F>(mut self, wrap: F) -> Self
+    where
+        F: Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.node.code_block_wrap = Some(Arc::new(wrap));
+        self
+    }
+
+    /// Styles each table row over the style the table gives it, given the
+    /// table and the row's index, counting the header as the first, so the
+    /// host can mark one, such as a row that changed. The style is on what
+    /// holds the row's cells, inside the line under the row, so a border it
+    /// gives the row is at the row's own edge, whatever room its first
+    /// column's alignment leaves, and in any colour. A border takes
+    /// its width from the row's cells, so the columns stay lined up where
+    /// every row has the same, clear where the host marks none. A table that
+    /// scrolls keeps its columns no narrower than it measured them at, so
+    /// there a border hides as much of the row's end.
+    pub fn with_table_row_style<F>(mut self, style: F) -> Self
+    where
+        F: Fn(&TableData, usize) -> Option<StyleRefinement> + Send + Sync + 'static,
+    {
+        self.node.table_row_style = Some(Arc::new(style));
+        self
+    }
+
+    /// Styles each table cell over the style the table gives its cells, given
+    /// the table and where the cell is in it, so the host can mark one, such
+    /// as a column that changed. A cell it gives a fill has the room beside it
+    /// in its column filled too. A cell is as wide as the kit measured its
+    /// column at, so a style that changes its size, such as a border or
+    /// padding, puts it out of line with the cells above and below it.
+    pub fn with_table_cell_style<F>(mut self, style: F) -> Self
+    where
+        F: Fn(&TableData, TableCellAt) -> Option<StyleRefinement> + Send + Sync + 'static,
+    {
+        self.node.table_cell_style = Some(Arc::new(style));
         self
     }
 
@@ -175,6 +223,22 @@ impl RenderContext {
     pub fn with_foreground_ranges(mut self, key: u64, ranges: Vec<(Range<usize>, Hsla)>) -> Self {
         let foregrounds = self.node.foregrounds.get_or_insert_with(Default::default);
         Arc::make_mut(foregrounds).insert(key, ranges);
+        self
+    }
+
+    /// Supplies this render's text styles for a keyed paragraph leaf, as
+    /// [`with_foreground_ranges`](Self::with_foreground_ranges) does its
+    /// colors, such as a strikethrough over a range of words. Replaces any
+    /// styles for the same key. Each field a style sets overrides the marks'
+    /// and links', and the foreground ranges' color, and later ranges win
+    /// overlaps. An object takes only a color, as a foreground range gives it.
+    pub fn with_range_styles(
+        mut self,
+        key: u64,
+        styles: Vec<(Range<usize>, HighlightStyle)>,
+    ) -> Self {
+        let range_styles = self.node.range_styles.get_or_insert_with(Default::default);
+        Arc::make_mut(range_styles).insert(key, styles);
         self
     }
 
@@ -392,9 +456,6 @@ impl LayoutSnapshot {
     fn text(&self) -> &str {
         &self.text
     }
-    fn line_layouts(&self) -> &[Arc<WrappedLineLayout>] {
-        &self.lines
-    }
 
     fn position_for_index(&self, index: usize) -> Option<Point<Pixels>> {
         let mut origin = self.bounds.origin;
@@ -409,6 +470,21 @@ impl LayoutSnapshot {
             origin.y += line.size(self.line_height).height;
         }
         None
+    }
+}
+
+impl PaintedLines for LayoutSnapshot {
+    fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds
+    }
+    fn line_height(&self) -> Pixels {
+        self.line_height
+    }
+    fn text_len(&self) -> usize {
+        self.len
+    }
+    fn lines(&self) -> &[Arc<WrappedLineLayout>] {
+        &self.lines
     }
 }
 
@@ -745,97 +821,6 @@ impl LeafGeometry {
     }
 }
 
-/// The closest index in a whole-leaf layout for a window point.
-fn whole_index_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> usize {
-    let bounds = layout.bounds();
-    let line_height = layout.line_height();
-    let mut top = bounds.top();
-    let mut start = 0;
-    let lines = layout.line_layouts();
-    for (ix, line) in lines.iter().enumerate() {
-        let height = line.size(line_height).height.max(line_height);
-        let is_last = ix + 1 == lines.len();
-        if at.y < top + height || is_last {
-            let local = point(
-                (at.x - bounds.left()).max(px(0.)),
-                (at.y - top).clamp(px(0.), (height - px(1.)).max(px(0.))),
-            );
-            let index = match line.closest_index_for_position(local, line_height) {
-                Ok(ix) | Err(ix) => ix,
-            };
-            return start + index;
-        }
-        top += height;
-        start += line.len() + 1;
-    }
-    0
-}
-
-/// The byte offsets where each soft-wrapped row after the first starts.
-fn wrap_starts(line: &WrappedLineLayout) -> impl Iterator<Item = usize> + '_ {
-    line.wrap_boundaries
-        .iter()
-        .map(|b| line.unwrapped_layout.runs[b.run_ix].glyphs[b.glyph_ix].index)
-}
-
-/// [`whole_index_at`] plus the affinity of the visual row that was hit.
-fn whole_caret_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> Caret {
-    let index = whole_index_at(layout, at);
-    let bounds = layout.bounds();
-    let line_height = layout.line_height();
-    let mut top = bounds.top();
-    let mut start = 0;
-    let lines = layout.line_layouts();
-    for (ix, line) in lines.iter().enumerate() {
-        let height = line.size(line_height).height.max(line_height);
-        if at.y < top + height || ix + 1 == lines.len() {
-            let row = ((at.y - top).max(px(0.)) / line_height) as usize;
-            // The hit row ends where the next row starts: an index there is
-            // the end of the hit row.
-            let row_end = wrap_starts(line).nth(row).map(|i| start + i);
-            return if row_end == Some(index) {
-                Caret::upstream(index)
-            } else {
-                Caret::new(index)
-            };
-        }
-        top += height;
-        start += line.len() + 1;
-    }
-    Caret::new(index)
-}
-
-/// The top of `caret` in a whole-leaf layout, on the row its affinity names.
-fn whole_position_for_caret(layout: &LayoutSnapshot, caret: Caret) -> Option<Point<Pixels>> {
-    let index = caret.index.min(layout.len());
-    let line_height = layout.line_height();
-    let mut origin = layout.bounds().origin;
-    let mut start = 0;
-    for line in layout.line_layouts() {
-        if index <= start + line.len() {
-            let local = index - start;
-            let unwrapped = &line.unwrapped_layout;
-            // Row starts: 0, then each wrap. Pick the last row starting at or
-            // before `local`; upstream steps back off a row that starts there.
-            let mut row = 0;
-            let mut row_start = 0;
-            for (ix, wrap) in wrap_starts(line).enumerate() {
-                if wrap < local || (wrap == local && caret.affinity == CaretAffinity::Downstream) {
-                    row = ix + 1;
-                    row_start = wrap;
-                } else {
-                    break;
-                }
-            }
-            let x = unwrapped.x_for_index(local) - unwrapped.x_for_index(row_start);
-            return Some(origin + point(x, line_height * row as f32));
-        }
-        start += line.len() + 1;
-        origin.y += line.size(line_height).height;
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -858,14 +843,6 @@ mod tests {
         out: Geometries,
         /// Replaces `collect_leaf_geometry` with a custom sink.
         sink: Option<Rc<dyn EditorSink>>,
-    }
-
-    #[cfg(not(feature = "gpui-fast"))]
-    impl IntoElement for Probe {
-        type Element = Self;
-        fn into_element(self) -> Self::Element {
-            self
-        }
     }
 
     impl Element for Probe {

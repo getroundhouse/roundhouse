@@ -7,7 +7,7 @@ fn rect(left: i32, top: i32, width: i32, height: i32) -> Rect {
     Rect { left, top, right: left + width, bottom: top + height }
 }
 
-/// The frame GPUI takes off a window's rect, in pixels: left, top, right and bottom.
+/// Left, top, right and bottom, in pixels.
 type Frame = (i32, i32, i32, i32);
 
 /// What GPUI's `calculate_client_rect` gives a window placed at `rect`.
@@ -29,8 +29,6 @@ fn a_rect() -> impl Strategy<Value = Rect> {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Whatever the frame, the display's scale and where the window goes, moving GPUI's bounds by how far the window
-    /// moved gives the bounds GPUI gives a window placed where it went.
     #[test]
     fn moving_gpuis_bounds_gives_what_gpui_gives_where_the_window_went(
         placed_at in a_rect(),
@@ -44,9 +42,8 @@ proptest! {
     }
 }
 
-/// Stretched to the height of a display at 150%, above a taskbar 72 pixels tall, from 860 points tall halfway down,
-/// as measured on Windows 11, where GPUI takes 11 pixels off each side of the window's rect, 5 off its top and 6 off
-/// its bottom.
+/// Where a window's placement puts it and where it is, as measured on Windows 11 at 150%, above a taskbar 72 pixels
+/// tall, where GPUI takes 11 pixels off each side of the window's rect, 5 off its top and 6 off its bottom.
 const STRETCHED: (Rect, Rect) =
     (Rect { left: 654, top: 394, right: 3415, bottom: 1695 }, Rect { left: 654, top: 0, right: 3415, bottom: 2097 });
 const STRETCHED_FRAME: Frame = (11, 5, 11, 6);
@@ -65,10 +62,10 @@ fn a_window_stretched_to_its_displays_height_is_where_it_is_rather_than_where_it
 
 #[test]
 fn a_minimized_window_has_no_bounds_however_it_goes_back() {
-    let usual = gpui_bounds(rect(100, 100, 1320, 860), STRETCHED_FRAME, 1.);
+    let usual = gpui_bounds(rect(100, 100, 1320, 860), STRETCHED_FRAME, 1.0);
 
     for gpui in [WindowBounds::Windowed(usual), WindowBounds::Maximized(usual), WindowBounds::Fullscreen(usual)] {
-        assert_eq!(bounds(gpui, Shown::Minimized, 1.), None, "{gpui:?}");
+        assert_eq!(bounds(gpui, Shown::Minimized, 1.0), None, "{gpui:?}");
     }
 }
 

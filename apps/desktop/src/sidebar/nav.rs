@@ -1,52 +1,55 @@
-//! The top of the sidebar, above the workspaces: Home, a new workspace, and search.
-
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{IconName, IconNamed, Selectable as _, h_flex, v_flex};
-use gpui_kit::{Context, IntoElement, ParentElement, Styled};
-use look::{Hand as _, Off as _, Typeset as _};
+use gpui_kit::component::{IconName, IconNamed, h_flex, v_flex};
+use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, Window};
+use look::Lined as _;
 
-use super::{LIST_PAD, ROW_PAD, ROW_SIZE, row_icon};
-use crate::app::AppView;
+use super::{LIST_PAD, ROW_SIZE, row_icon};
+use crate::app::{AppView, TOP_STRIP};
 
-/// The block of items, with a line under it before the workspaces, and as much room around it as around the list, so
-/// their icons line up.
-pub(super) fn nav(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
-    let border = look::colors(cx).edge;
+/// The switcher starts at the same inset in the workspace list and Settings.
+pub(crate) fn navigation(window: &Window) -> Div {
+    v_flex().flex_none().pt(TOP_STRIP.height(window) + LIST_PAD.size()).px(LIST_PAD)
+}
+
+/// The hub, Home, Create and Search, with as much room around them as around the list, so their icons line up.
+pub(super) fn nav(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     // The dialog opens while another workspace is being made, and its Create waits.
-    let can_create = app.current_repo().is_some();
-    v_flex()
-        .flex_none()
+    let can_create = app.current_project().is_some();
+    navigation(window)
         .w_full()
-        .p(LIST_PAD)
+        .pb(LIST_PAD)
         .gap(look::Space::XSmall)
-        .border_b_1()
-        .border_color(border)
-        .child(super::hub::render(app, cx))
+        .line_under(cx)
+        .child(super::hub::render(app, window, cx))
         .child(
-            item("home", Lucide::House, "Home", cx)
-                .selected(app.home_showing())
-                .hand()
+            item("home", Lucide::House, "Home", window, cx)
+                .chosen(app.home_showing())
                 .on_click(cx.listener(|t, _, window, cx| t.open_home(window, cx))),
         )
         .child(
-            item("create", IconName::Plus, "Create", cx)
-                .off_while(!can_create)
+            item("create", IconName::Plus, "Create", window, cx)
+                .off(!can_create)
+                .tooltip_with_action("New workspace", &crate::NewWorkspace)
                 .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
         )
-        // Search isn't built, so it's only a place for it.
-        .child(item("search", IconName::Search, "Search", cx))
+        .child(
+            item("search", IconName::Search, "Search", window, cx)
+                .off(!app.is_connected())
+                .tooltip_with_action("Search transcripts", &crate::SearchTranscripts)
+                .on_click(cx.listener(|t, _, window, cx| t.open_palette(true, window, cx))),
+        )
 }
 
-/// An item: a muted icon and label, filled while what it opens is showing.
-fn item(id: &'static str, icon: impl IconNamed, label: &'static str, cx: &mut Context<AppView>) -> Button {
+/// An item: a muted icon and label, chosen while what it opens is showing.
+fn item(
+    id: &'static str,
+    icon: impl IconNamed,
+    label: &'static str,
+    window: &Window,
+    cx: &mut Context<AppView>,
+) -> look::ListRow {
     let muted = look::colors(cx).text_muted;
-    let content = h_flex()
-        .w_full()
-        .gap(look::Space::Small)
-        .typeset(look::Type::Body)
-        .text_color(muted)
-        .child(row_icon(icon, muted))
-        .child(label);
-    Button::new(id).accessibility_label(label).ghost().w_full().h(ROW_SIZE.height()).px(ROW_PAD).child(content)
+    let content =
+        h_flex().w_full().gap(look::Space::Small).text_color(muted).child(row_icon(icon, muted, window)).child(label);
+    look::list_row(id, ROW_SIZE).button(label).child(content)
 }

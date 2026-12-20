@@ -1,40 +1,43 @@
-//! Adding and listing repositories.
-
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Repo, RepoId};
+use protocol::model::Repository;
 
-use super::{Hub, new_id};
-use crate::store::{Store, now_ms};
+use super::Hub;
 
-fn find_repo_root(path: &Path) -> Result<PathBuf, ApiError> {
-    let canonical = path
-        .canonicalize()
-        .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, format!("{}: {e}", path.display())))?;
-    canonical.ancestors().find(|dir| dir.join(".git").exists()).map(Path::to_path_buf).ok_or_else(|| {
-        ApiError::new(ErrorCode::InvalidRequest, format!("{} isn't in a git repository", path.display()))
+pub(super) fn find_repo_root(path: &Path) -> Result<PathBuf, ApiError> {
+    let (canonical, root) = folder_and_root(path)?;
+    root.ok_or_else(|| {
+        ApiError::new(ErrorCode::InvalidRequest, format!("{} isn't in a git repository", canonical.display()))
     })
 }
 
-impl Hub {
-    /// Adds the repository whose checkout `path` is in, and has a worker on this machine read its address, as
-    /// [`Hub::read_repo_urls_here`] says. Adding it again returns the first record, and reads its address again.
-    pub(crate) async fn repo_add(self: &Arc<Self>, path: String) -> Result<Repo, ApiError> {
-        let root = find_repo_root(Path::new(&path))?;
-        let name = root
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, format!("{path} has no directory name")))?;
-        let (id, checkout) = (RepoId::from(new_id()), root.to_string_lossy().into_owned());
-        let repo = self.blocking(move |store| store.add_repo(&id, &name, &checkout, now_ms())).await?;
-        self.notify(HubNotice::Repo(repo.clone()));
-        self.read_repo_urls_here().await;
-        Ok(repo)
+pub(super) fn folder_and_root(path: &Path) -> Result<(PathBuf, Option<PathBuf>), ApiError> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, format!("{}: {e}", path.display())))?;
+    if !canonical.is_dir() {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "Choose a folder."));
     }
+    for dir in canonical.ancestors() {
+        match dir.join(".git").symlink_metadata() {
+            Ok(_) => return Ok((canonical.clone(), Some(dir.to_path_buf()))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(ApiError::new(ErrorCode::InvalidRequest, e.to_string())),
+        }
+    }
+    Ok((canonical, None))
+}
 
-    pub(crate) async fn repo_list(&self) -> Result<Vec<Repo>, ApiError> {
-        self.blocking(Store::list_repos).await
+impl Hub {
+    pub(super) async fn announce_repository(&self, repository: Repository) {
+        let project_id = repository.project_id.clone();
+        self.notify(HubNotice::Repository(repository));
+        match self.blocking(move |store| store.get_project(&project_id)).await {
+            Ok(project) => self.notify(HubNotice::Project(project)),
+            Err(e) => {
+                tracing::warn!(name: "project.unread", error=e.message, "Couldn't read the project for older clients");
+            }
+        }
     }
 }

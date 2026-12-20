@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::ops::{Range, RangeBounds};
 
 /// A selection in the text, represented by start and end byte indices.
@@ -53,8 +54,10 @@ impl RangeBounds<usize> for Selection {
 }
 
 use gpui::Pixels;
+use sum_tree::Bias;
 
 use super::selection::CursorId;
+use super::state::offset_after_edits;
 
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub(super) struct CursorSelection {
@@ -106,6 +109,23 @@ impl CursorSelection {
 
     pub(super) fn is_collapsed(&self) -> bool {
         self.is_empty()
+    }
+
+    /// Where it is after `made`, edits made elsewhere, in ascending order by
+    /// their ranges in the text before them, each with the length of its
+    /// replacement: on the text around it, as a caret and the start of a
+    /// selection stay with the text after them, and the end of a selection
+    /// with the text before it.
+    pub(super) fn kept_through(mut self, made: &[(Range<usize>, usize)]) -> Self {
+        let end_bias = if self.is_collapsed() {
+            Bias::Right
+        } else {
+            Bias::Left
+        };
+        self.start = offset_after_edits(self.start, made, Bias::Right);
+        self.end = offset_after_edits(self.end, made, end_bias);
+        self.column_anchor = None;
+        self
     }
 }
 

@@ -1,46 +1,79 @@
-//! Moving a chat to another account the hub holds a login for, from the menu beside whose account it is, against a real
-//! hub with two added accounts. Every token is plainly made up.
+//! Every token is plainly made up.
 
 #![cfg(test)]
 
+use client_core::Connection;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
+use protocol::capability::Report;
+use protocol::capability::account::Limit;
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{AccountId, AgentKind, LoginToken, SessionStatus};
+use protocol::model::{AccountId, AgentKind, ContextUsage, LoginToken, Reserve, SessionStatus};
+use test_hub::TestHub;
 
-use crate::support::{Gate, MENU, Stack, Ui};
+use crate::support::{MENU, Ui, open_on_the_chat};
 
-/// A login the hub was given from elsewhere, called `name`.
-fn connected(stack: &Stack, name: &str, token: &str) -> AccountId {
-    stack.client().account_connect(AgentKind::Claude, name, LoginToken::new(token), None).unwrap().id
+const A_WEEK_MINUTES: u32 = 7 * 24 * 60;
+/// The start of 2100, in milliseconds, so the limit hasn't reset whenever a test runs.
+const RESETS_AT_MS: i64 = 4_102_444_800_000;
+
+fn connected(client: &Connection, name: &str, token: &str) -> AccountId {
+    client.account_connect(AgentKind::Claude, name, LoginToken::new(token), None).unwrap().id
 }
 
-/// A new workspace whose chat has had a turn under Work, which is the default, being added first, so the chat is on it,
-/// with Personal added too, so there's somewhere to move it. Its agent heard of Work's limits, so they have bars.
-fn under_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, AccountId, AccountId) {
-    let work = connected(stack, "Work", "work-token");
-    let personal = connected(stack, "Personal", "personal-token");
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    ui.new_workspace();
-    ui.input("say:hello");
+fn script_account_turns(hub: &TestHub) {
+    hub.on_prompt(|mut turn| async move {
+        if turn.spec().login.as_ref().is_some_and(|login| login.token.as_str() == "work-token") {
+            let limit = Limit {
+                window_minutes: Some(A_WEEK_MINUTES),
+                model: None,
+                used_percent: 4,
+                resets_at_ms: Some(RESETS_AT_MS),
+                name: None,
+            };
+            turn.report(Report::Limits { limits: vec![limit], every_models_week: false });
+        }
+        let context = ContextUsage {
+            used_tokens: 16_000,
+            max_tokens: 200_000,
+            model_tokens: Some(1_000_000),
+            max_set_by: None,
+            parts: Vec::new(),
+        };
+        turn.report(Report::Context { context });
+        turn.say(turn.text().strip_prefix("say:").unwrap_or(turn.text()).to_string());
+    });
+}
+
+/// Work is the default, being added first, so the chat is on it. Its agent heard of Work's limits, so they have bars.
+fn under_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AccountId, AccountId) {
+    let hub = TestHub::scripted();
+    script_account_turns(&hub);
+    let client = hub.connect("test").unwrap();
+    let work = connected(&client, "Work", "work-token");
+    let personal = connected(&client, "Personal", "personal-token");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.paste_text("say:hello");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
-    ui.wait("the limits' bars", |ui| ui.has("usage"));
-    (ui, work, personal)
+    // The context observation can arrive after the bars.
+    ui.wait("the limits' bars and the context ring", |ui| ui.has("usage") && ui.has("context"));
+    (hub, ui, work, personal)
 }
 
-/// The account the chat showing is on, as the app shows it.
 fn on(ui: &Ui<'_>) -> Option<AccountId> {
     let pane = ui.pane()?;
     ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.hub_account().cloned()))
 }
 
-/// The account the chat showing names, as the app shows it.
 fn named(ui: &Ui<'_>) -> Option<AccountId> {
     let pane = ui.pane()?;
     ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.account.clone()))
 }
 
-/// Rests on `slot`, the bars or the ring, whose card says whose account it is, and opens the menu beside that.
+/// The card of `slot`, the bars or the ring, says whose account it is.
 fn open_the_menu(ui: &mut Ui<'_>, slot: &str) {
     ui.hover(slot.to_string());
     ui.wait_out_a_tooltip();
@@ -50,10 +83,9 @@ fn open_the_menu(ui: &mut Ui<'_>, slot: &str) {
 
 #[gpui_kit::test]
 fn moving_a_chat_whose_agent_is_working_asks_first_and_moves_it_only_if_told_to(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, work, personal) = under_work(cx, &stack);
-    let done = Gate::new(&stack, "done");
-    ui.paste_text(&format!("hang-until:{done}"));
+    let (hub, mut ui, work, personal) = under_work(cx);
+    hub.hold_turn();
+    ui.paste_text("hang");
     ui.press("enter");
     ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
 
@@ -74,19 +106,16 @@ fn moving_a_chat_whose_agent_is_working_asks_first_and_moves_it_only_if_told_to(
     assert_eq!(kept, (Some(work), Some(SessionStatus::Running)), "kept working, and not moved");
 }
 
-/// The chat moves to Personal from the menu beside the bars, and back from the one beside the ring. Personal is
-/// disconnected meanwhile, which the chat says until it's moved back, and once it's back on Work, there's no other
-/// login that works, so nowhere to move it.
+/// Personal is disconnected meanwhile, which the chat says until it's moved back.
 #[gpui_kit::test]
 fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_says_so_until_then(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, work, personal) = under_work(cx, &stack);
+    let (hub, mut ui, work, personal) = under_work(cx);
+    let client = hub.connect("test").unwrap();
     let before = on(&ui);
     open_the_menu(&mut ui, "usage");
-    // The menu is drawn outside the card, so with the pointer on it, only the menu keeps the card open, and with it
-    // the menu.
+    // The menu is drawn outside the card, so with the pointer on it, only the menu keeps the card open.
     ui.hover(MENU);
     ui.wait_out_a_tooltip();
     let held = ui.visible("usage-card") && ui.visible(MENU);
@@ -95,20 +124,21 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
     let moved_names = named(&ui);
     // Nothing has been heard of Personal's limits, so there are no bars, and the ring's card says whose it is.
     ui.wait("the bars to go", |ui| !ui.has("usage"));
-    stack.client().account_disconnect(&personal).unwrap();
+    client.account_disconnect(&personal).unwrap();
 
-    ui.input("say:blocked");
+    ui.paste_text("say:blocked");
     ui.press("enter");
     ui.wait("the agent not to start", |ui| ui.events().iter().any(|e| failed_to_start(&e.body)));
     let said = ui.events().into_iter().find(|e| failed_to_start(&e.body)).map(|e| e.body);
     open_the_menu(&mut ui, "context");
     let menu = ElementId::Name(MENU.into());
     let listed = ui.labelled("Personal").iter().any(|item| item.path().contains(&menu));
-    ui.click_menu_item("Work");
+    // Work's row says how much of its week is left, as the scripted agent reported it.
+    ui.click_menu_item("Work, 96% of 7d");
     ui.wait("the chat to move back", |ui| on(ui).as_ref() == Some(&work));
-    let hubs = stack.client().records_list().unwrap().sessions.into_iter().next().unwrap();
+    let hubs = client.records().unwrap().sessions.into_iter().next().unwrap();
     let hubs = (hubs.hub_account().cloned(), hubs.account);
-    ui.input("say:unblocked");
+    ui.paste_text("say:unblocked");
     ui.press("enter");
     ui.wait_idle_with("a turn under Work", |text| text.contains("unblocked"));
     ui.wait("Work's bars", |ui| ui.has("usage"));
@@ -129,4 +159,33 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
 
 fn failed_to_start(body: &EventBody) -> bool {
     matches!(body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. })
+}
+
+/// Automatic finds no account to spare for it.
+#[gpui_kit::test]
+fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    script_account_turns(&hub);
+    let client = hub.connect("test").unwrap();
+    let work = connected(&client, "Work", "work-token");
+    for account in [&work, &connected(&client, "Personal", "personal-token")] {
+        client.account_set_reserve(account, Some(Reserve::ALL)).unwrap();
+    }
+    client.account_set_automatic(AgentKind::Claude).unwrap();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.paste_text("say:hello");
+    ui.press("enter");
+    let start_on_work = format!("start-on-{work}");
+
+    ui.wait("the card", |ui| ui.has(start_on_work.clone()));
+    assert_eq!(on(&ui), None);
+    ui.click(start_on_work.clone());
+    ui.wait("the chat to be on Work", |ui| on(ui).as_ref() == Some(&work));
+    ui.wait("the card to go", |ui| !ui.has(start_on_work.clone()));
+    ui.paste_text("say:again");
+    ui.press("enter");
+    ui.wait_idle_with("a turn under Work", |text| text.contains("again"));
 }

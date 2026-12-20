@@ -1,35 +1,50 @@
-//! What the hub's workers give their processes for github.com, as `crate::github_logins` works it out, for each
-//! worker's link to follow, and as it records it on the hub's settings, for every client to hear of, and the check by
-//! the wall clock that finds the default's token has ended, and which sign-ins to renew before theirs does, until the
-//! hub stops.
-
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::Ordering;
 
 use protocol::client::HubNotice;
+use protocol::model::ProviderName;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tokio::time::MissedTickBehavior;
-use tracing::error;
+use tracing::warn;
 
 use super::super::Hub;
+use super::super::wall_clock::check_by_the_wall_clock;
 use crate::github_logins::DefaultCredential;
-use crate::store::now_ms;
+use crate::hub::{GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, InstalledOn};
 
 impl Hub {
-    /// What workers are to give their processes for github.com, from now on, as it changes, as
-    /// [`GithubLogins::git_credential`](crate::github_logins::GithubLogins::git_credential) says.
+    pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
+        if name.is_local() {
+            return !self.local_project_github.load(Ordering::Relaxed);
+        }
+        self.providers().leaves_github_to_machine(name)
+    }
+
+    pub(crate) async fn worker_credential(
+        &self,
+        id: protocol::model::WorkspaceId,
+        managed: bool,
+        reconnect: bool,
+    ) -> Result<watch::Receiver<protocol::worker::GithubCredential>, protocol::client::ApiError> {
+        let logins = self.github_logins.clone();
+        let clock = self.clock().clone();
+        super::super::off_thread(move || logins.follow_worker(id, managed, reconnect, clock.now_ms())).await
+    }
+
+    pub(crate) fn project_credentials(&self) -> watch::Receiver<crate::github_logins::ProjectCredentials> {
+        self.github_logins.project_credentials()
+    }
+
+    pub(crate) fn project_credential(&self, project: &protocol::model::ProjectId) -> DefaultCredential {
+        self.project_credentials().borrow().for_project(project).clone()
+    }
+
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
         self.github_logins.git_credential()
     }
 
-    /// Tells every client of the hub's settings each time what workers are sent is recorded anew on them, as
-    /// [`GithubLogins::recorded_settings`](crate::github_logins::GithubLogins::recorded_settings) says, from when this
-    /// is called, so the hub calls it before it serves any client, here or paired, and no client misses a change made
-    /// after the records it lists. Each change to the logins has the logins record it, whatever made it, which is why
-    /// it's followed here rather than told of by each, and a client drops a copy no newer than one it has, so the
-    /// settings told of by what changed the default can come before or after. Until the task it runs on is ended, as
-    /// the hub stops.
+    /// The hub calls it before it serves any client, so no client misses a change made after the records it lists. It's
+    /// followed here rather than told of by each change, since each change to the logins has the logins record it.
     pub(crate) fn tell_of_what_workers_are_sent(self: &Arc<Self>) -> impl Future<Output = ()> + Send + 'static {
         let (hub, mut recorded) = (Arc::clone(self), self.github_logins.recorded_settings());
         async move {
@@ -42,62 +57,44 @@ impl Hub {
         }
     }
 
-    /// Checks the GitHub logins as the hub starts and every
-    /// [`check_github_logins_every`](crate::Timers::check_github_logins_every) after, by the wall clock, as
-    /// [`Hub::check_github_logins`] says, each once the last has finished, until
-    /// [`Hub::stop_checking_github_logins`].
     pub(crate) async fn watch_github_logins(self: Arc<Self>) {
+        // Each is read again each day while the checks run, so what's read of it meanwhile is current.
+        self.observations_kept_current::<GithubUsername>().await;
+        self.observations_kept_current::<GithubProfile>().await;
+        self.observations_kept_current::<GithubAppSaid>().await;
+        self.observations_kept_current::<GithubAppBot>().await;
+        self.observations_kept_current::<InstalledOn>().await;
         let stopped = stopped(self.github_checks_stopped.subscribe());
-        check_by_the_wall_clock(self.timers.check_github_logins_every, now_ms, stopped, |now_ms| {
-            let hub = Arc::clone(&self);
-            async move { hub.check_github_logins(now_ms).await }
-        })
+        let clock = self.clock().clone();
+        check_by_the_wall_clock(
+            self.timers.check_github_logins_every,
+            move || clock.now_ms(),
+            stopped,
+            |now_ms| {
+                let hub = Arc::clone(&self);
+                async move { hub.check_github_logins(now_ms).await }
+            },
+        )
         .await;
+        self.observations_no_longer_kept::<GithubUsername>().await;
+        self.observations_no_longer_kept::<GithubProfile>().await;
+        self.observations_no_longer_kept::<GithubAppSaid>().await;
+        self.observations_no_longer_kept::<GithubAppBot>().await;
+        self.observations_no_longer_kept::<InstalledOn>().await;
     }
 
-    /// Stops checking the GitHub logins, as the hub stops, and waits for `watching`, the task
-    /// [`Hub::watch_github_logins`] runs on, to end, before the hub lets go of its lock. It ends at once between checks.
-    /// A check under way that hasn't started its renewals starts none, and one that has ends once they have, each
-    /// within [`ASK_WITHIN`](crate::github::ASK_WITHIN), 15 s, and then its write, which waits on nothing outside the
-    /// hub. So the wait is at most the check's own work, a renewal's call and its write. GitHub revokes what a renewal
-    /// renews as it gives the next, so a stop that dropped what GitHub gave would have the account need signing in
-    /// again, where waiting makes a stop at most about 15 s longer. Making an installation's token, and looking for
-    /// where an app of your own is installed, are dropped where they are, since GitHub revokes nothing as it makes a
-    /// token, so dropping one costs only another call, at the next hub's first check.
+    /// A check under way that has started its renewals ends once they have, since GitHub revokes what a renewal renews
+    /// as it gives the next, so dropping what it gave would have the account need signing in again. That makes a stop
+    /// at most about 15 s longer. Making a token and looking for an app's installations are dropped where they are.
     pub(crate) async fn stop_checking_github_logins(&self, watching: JoinHandle<()>) {
         self.github_checks_stopped.send_replace(true);
         if let Err(e) = watching.await {
-            error!("checking the GitHub logins failed as the hub stopped: {e}");
+            warn!(name: "github.logins_unchecked", error = %e, "Couldn't check the GitHub logins as the hub stopped");
         }
     }
 }
 
-/// Once `checks_stopped` says the hub has stopped checking, or the hub has gone.
 pub(super) async fn stopped(mut checks_stopped: watch::Receiver<bool>) {
     // An error says the hub has gone, which stops the checks too.
     let _gone = checks_stopped.wait_for(|stopped| *stopped).await;
-}
-
-/// Has `check` check at once, and every `every` after, at the time `wall_clock` says then, each once the last has
-/// finished, so no two run at once, until `stopped`, which a check under way runs to its end past. One that comes late,
-/// as on a hub that's busy or after a check that took long, isn't followed by others to catch up.
-pub(super) async fn check_by_the_wall_clock<F>(
-    every: Duration,
-    wall_clock: impl Fn() -> i64,
-    stopped: impl Future<Output = ()>,
-    mut check: impl FnMut(i64) -> F,
-) where
-    F: Future<Output = ()>,
-{
-    let mut checks = tokio::time::interval(every);
-    checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut stopped = std::pin::pin!(stopped);
-    loop {
-        tokio::select! {
-            biased;
-            () = &mut stopped => return,
-            _ = checks.tick() => {}
-        }
-        check(wall_clock()).await;
-    }
 }

@@ -1,4 +1,4 @@
-//! Bytes that travel as base64 text, since a frame is JSON, such as an attachment's or what a terminal's program wrote.
+//! Bytes that travel as base64 text, since a frame is JSON.
 
 #[cfg(test)]
 mod tests;

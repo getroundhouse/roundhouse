@@ -1,14 +1,10 @@
-//! What the CLI's `can_use_tool` asks, typed: questions, a plan, or the call a tool's use makes, with the rules the CLI
-//! suggests keeping, why it asks, and whether it asks whatever the mode.
-
-use super::super::typed;
-use super::super::typed::{PLAN, QUESTIONS};
 use protocol::capability::approvals::{Asks, Covers, Kept, Request, Rule, RuleEffect};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use serde_json::Value;
 
-/// What the CLI's request `asked`, to use `tool` with `input`, asks. Whatever the CLI sent is taken: a question without
-/// its text is left out, as is an option without its label, and a plan without its text is an empty one.
+use super::super::typed;
+use super::super::typed::{PLAN, QUESTIONS};
+
 pub(in super::super) fn request(tool: &str, input: &Value, asked: &Value) -> Request {
     let asks = match tool {
         QUESTIONS => Asks::Questions { questions: questions(input) },
@@ -24,8 +20,7 @@ pub(in super::super) fn request(tool: &str, input: &Value, asked: &Value) -> Req
     Request { asks, suggested, always, why }
 }
 
-/// The rules the CLI suggests keeping, from its `permission_suggestions`. Only those that add a rule are rules: the
-/// rest, such as changing the mode or adding a directory, the raw line keeps.
+/// Only suggestions that add a rule are read. The raw line keeps the rest, such as adding a directory.
 fn suggested(suggestions: Option<&Value>) -> Vec<Rule> {
     let suggestions = suggestions.and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     suggestions
@@ -53,7 +48,6 @@ fn suggested(suggestions: Option<&Value>) -> Vec<Rule> {
         .collect()
 }
 
-/// Where the CLI keeps a rule, by its name for the place.
 fn kept(destination: Option<&str>) -> Kept {
     match destination {
         Some("session") => Kept::Conversation,
@@ -64,7 +58,6 @@ fn kept(destination: Option<&str>) -> Kept {
     }
 }
 
-/// The CLI's name for where `kept` keeps a rule, or `None` for a place it has no name for.
 pub(in super::super) fn destination(kept: Kept) -> Option<&'static str> {
     match kept {
         Kept::Conversation => Some("session"),
@@ -91,6 +84,7 @@ fn questions(input: &Value) -> Vec<Question> {
                         Some(QuestionOption {
                             label: text_of(option, "label")?,
                             description: text_of(option, "description"),
+                            recommended: false,
                             preview: text_of(option, "preview"),
                         })
                     })
@@ -131,8 +125,14 @@ mod tests {
 
         let Asks::Questions { questions } = asks("AskUserQuestion", &input) else { panic!() };
 
-        let red = QuestionOption { label: "Red".into(), description: Some("Warm".into()), preview: None };
-        let blue = QuestionOption { label: "Blue".into(), description: None, preview: Some("#00f".into()) };
+        let red =
+            QuestionOption { label: "Red".into(), description: Some("Warm".into()), recommended: false, preview: None };
+        let blue = QuestionOption {
+            label: "Blue".into(),
+            description: None,
+            recommended: false,
+            preview: Some("#00f".into()),
+        };
         let question = |text: &str, header: Option<&str>, options, choose| Question {
             text: text.into(),
             header: header.map(str::to_string),
@@ -158,10 +158,13 @@ mod tests {
         };
         assert_eq!(command.command, "ls", "and says what call that is");
         let theirs = Call::Mcp { server: "team".into(), tool: "AskUserQuestion".into(), input: json!({}) };
-        assert_eq!(asks("mcp__team__AskUserQuestion", &json!({})), Asks::Call { call: theirs }, "only the CLI's own");
+        assert_eq!(
+            asks("mcp__team__AskUserQuestion", &json!({})),
+            Asks::Call { call: theirs },
+            "only the CLI's tool of that name"
+        );
     }
 
-    /// As `claude.jsonl` has it: a rule to add, and a directory, which isn't a rule.
     #[test]
     fn the_rules_it_suggests_are_those_it_would_add_in_its_own_form() {
         let asked = json!({"permission_suggestions":[
@@ -191,7 +194,6 @@ mod tests {
         );
     }
 
-    /// As `claude_full_access.jsonl` has it.
     #[test]
     fn a_check_it_makes_whatever_the_mode_says_so_and_why_and_keeps_no_rule() {
         let asked = json!({"decision_reason":"Dangerous rm operation","decision_reason_type":"safetyCheck",

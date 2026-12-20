@@ -1,143 +1,182 @@
 use gpui_kit::{App, Global, Hsla, rgba};
 
-/// Declares the roles once, with their dark values as `0xrrggbbaa`, so the struct, the list the spec's table and the
-/// sheet are checked against, and the dark theme can't disagree about which roles there are.
+use super::contrast::Contrast;
+use super::made::Made::{Grey, Text, Tint, Wash};
+use super::made::{Recipe, color};
+#[cfg(any(test, feature = "testing"))]
+use super::named::NamedColor;
+use super::ramp::{Chroma, Lightness, Ramp, Stop};
+use super::srgb::Srgb;
+use super::strength::Strength;
+
+/// Makes the struct, the list of every role, a role named by itself, and the dark theme from one list of roles, so they
+/// can't disagree about which roles there are.
 macro_rules! colors {
-    ($($group:literal { $($(#[doc = $doc:literal])+ $role:ident = $dark:literal,)+ })+) => {
+    ($($group:literal { $($(#[doc = $doc:literal])+ $role:ident = $made:expr,)+ })+) => {
         /// The colours of the theme the app draws with, which [`colors`](fn@crate::colors) gives.
-        #[derive(Clone, Debug)]
+        #[derive(Clone, Debug, PartialEq)]
         pub struct Colors {
             $($($(#[doc = $doc])+ pub $role: Hsla,)+)+
         }
 
         impl Colors {
-            /// The dark theme's, which is the app's.
             pub fn dark() -> Self {
-                Self { $($($role: hsla($dark),)+)+ }
+                Self { $($($role: color($made, &DARK),)+)+ }
             }
 
-            /// Each role, in the order they're declared, which is the spec table's, for the sheet that shows them.
             #[cfg(any(test, feature = "testing"))]
             pub fn roles(&self) -> Vec<NamedColor> {
-                vec![$($(NamedColor { group: $group, name: stringify!($role), color: self.$role },)+)+]
+                vec![$($(NamedColor {
+                    group: $group,
+                    name: stringify!($role),
+                    color: self.$role,
+                    made: super::made::Made::from($made),
+                },)+)+]
             }
+        }
+
+        impl Color {
+            $($($(#[doc = $doc])+ pub fn $role() -> Self {
+                Color(|colors| colors.$role)
+            })+)+
         }
     };
 }
 
-/// One of the [`Colors`], with its name and the group it's in, such as `pane` in the surfaces.
-#[cfg(any(test, feature = "testing"))]
+/// A role of [`Colors`] named by itself, such as `Color::text_muted()`, for what says which colour something is drawn
+/// in before there's a theme to take it from, as a design's board does.
 #[derive(Clone, Copy, Debug)]
-pub struct NamedColor {
-    pub group: &'static str,
-    pub name: &'static str,
-    pub color: Hsla,
-}
+pub struct Color(fn(&Colors) -> Hsla);
 
-#[cfg(any(test, feature = "testing"))]
-impl NamedColor {
-    /// As the spec's table writes it: `#rrggbb`, or `#rrggbbaa` if it isn't opaque.
-    pub fn hex(&self) -> String {
-        crate::theme::hex(self.color)
+impl Color {
+    /// The role's colour in the theme `colors` is.
+    pub fn of(self, colors: &Colors) -> Hsla {
+        (self.0)(colors)
     }
 }
+
+/// Whose hue the greys take.
+const BRAND: Srgb = Srgb::from_hex(0xd0_8a5c);
+// Roles that mean different things but look alike take one colour, written once, so they change together until one
+// is given a different colour.
+const AMBER: Srgb = Srgb::from_hex(0xe9_b24c);
+const GREEN: Srgb = Srgb::from_hex(0x6c_c488);
+const RED: Srgb = Srgb::from_hex(0xee_6f64);
+/// The darkest, so everything else is lighter than the page.
+const PAGE: Stop = Stop(0);
+const SIDEBAR: Stop = Stop(1);
+/// A status sits as far above the sidebar as an inset does above the page.
+const INSET_STEPS: u8 = 2;
+/// Where body text reads best.
+const TEXT: Contrast = Contrast(92.0);
+pub(super) const MUTED: Contrast = Contrast(60.0);
+const PROMPT: f64 = 0.18;
+/// The dark theme's recipe, so tuning the palette is changing one of these: eleven stops on the brand's hue, at a
+/// chroma faint enough to read as warm rather than coloured.
+pub(super) const DARK: Recipe = Recipe {
+    greys: Ramp {
+        tint: BRAND,
+        chroma: Chroma(0.0105),
+        darkest: Lightness(0.175),
+        lightest: Lightness(0.304),
+        stops: 11,
+    },
+    page: PAGE,
+    brand: BRAND,
+    text: TEXT,
+};
 
 colors! {
     "Surfaces" {
-        /// The workspace's pane, Home and Settings' pages, and the window's ground.
-        pane = 0x1513_12ff,
-        /// The sidebars, the one with the workspaces and the one with a workspace's changes.
-        sidebar = 0x1a17_15ff,
-        /// What's set into a surface: the composer, a prompt waiting in the queue above it, and what a call shows, such
-        /// as its output or a code block.
-        inset = 0x1e1b_19ff,
-        /// Anything raised over the pane, whether it opens over the rest, such as a card, a menu, a tooltip or what a
-        /// hover shows, or sits in place, such as a pill, a file's header, the update card, or an open pull request's
-        /// bar while there's something to do first.
-        raised = 0x2420_1eff,
-        /// A prompt's bubble: a wash of the brand's copper over the pane, so what was asked is easy to find when
-        /// scrolling past the agent's work.
-        prompt = 0x3728_1fff,
-        /// The top of the app icon's tile, a step above the pane's colour it fades down to.
+        /// The workspace's pane and the window's ground.
+        pane = Grey(PAGE),
+        /// The sidebars.
+        sidebar = Grey(SIDEBAR),
+        /// A dialog, so what's in it is lighter than it, as what's on the pane is.
+        dialog = Grey(PAGE),
+        /// What's set into a surface, such as the composer or a call's output.
+        inset = Grey(Stop(PAGE.0 + INSET_STEPS)),
+        /// A status in the sidebar, such as an update waiting to install.
+        sidebar_status = Grey(Stop(SIDEBAR.0 + INSET_STEPS)),
+        /// What opens over the rest, such as a menu, a tooltip or a hover card.
+        over = Grey(Stop(3)),
+        /// What's raised where it sits, such as a pill or a file's header.
+        raised = Grey(Stop(6)),
+        /// Behind code within a line of text, which the kit draws as its accent.
+        inline_code = Grey(Stop(7)),
+        /// A prompt's bubble, so what was asked is easy to find when scrolling past the agent's work.
+        prompt = Wash(PROMPT),
+        /// The top of the app icon's tile, which fades down to the pane's colour.
         icon_tile_top = 0x211d_1bff,
     }
     "Under the pointer, pressed or chosen" {
-        /// A row in a list under the pointer, such as Home's or a file's.
-        row_hover = 0x211e_1cff,
-        /// A call's line under the pointer, and the compaction's.
-        line_hover = 0x1e1b_19ff,
-        /// A menu's row under the pointer, a step above the menu, a page in Settings' sidebar, under the pointer or
-        /// open, and behind code within a line of text, which the kit draws in the grey of its menus' rows.
-        menu_hover = 0x2823_21ff,
+        /// A call's line under the pointer.
+        line_hover = Grey(Stop(2)),
         /// Something raised, under the pointer.
-        raised_hover = 0x2b27_24ff,
-        /// Something raised, pressed, and a row of the sidebar that's selected.
-        raised_pressed = 0x322d_2aff,
+        raised_hover = Grey(Stop(8)),
+        /// Something raised, pressed.
+        raised_pressed = Grey(Stop(10)),
     }
     "Edges and the shadow" {
-        /// The one thin edge that separates, around a card, along a header or between rows.
-        edge = 0x2a26_24ff,
-        /// The edge of something to use: the composer, a chip, a key, a field such as Settings' search, a button that
-        /// opens something, and the button back down to a chat's end.
-        control_edge = 0x3531_30ff,
-        /// Under what opens over the rest, faint, at the strengths `look::raised` gives it.
+        /// The one thin edge that separates.
+        edge = Grey(Stop(8)),
+        /// The edge of something to use, such as the composer or a field.
+        control_edge = Grey(Stop(10)),
+        /// Under what opens over the rest, at the strengths `look::over` gives it.
         shadow = 0x0000_00ff,
     }
     "Text" {
         /// What to read.
-        text = 0xebe7_e3ff,
-        /// What's secondary: details beside the main text, and a name that needs nothing from you.
-        text_muted = 0xa39d_97ff,
-        /// Quieter than muted: line numbers, meta, hints, and a mark with no pull request.
-        text_faint = 0x6f69_64ff,
+        text = Text(TEXT),
+        /// What's secondary, such as details beside the main text.
+        text_muted = Text(MUTED),
+        /// Quieter than muted, such as line numbers and hints.
+        text_faint = Text(Contrast(30.0)),
     }
     "Buttons" {
         /// A button with an edge, such as a dialog's Cancel.
-        button = 0x211e_1cff,
+        button = Grey(Stop(4)),
         /// The one main action an area has, such as Send.
-        main = 0xf2ee_e9ff,
+        main = Text(Contrast(97.0)),
         /// The main action under the pointer.
-        main_hover = 0xffff_ffff,
+        main_hover = Text(Contrast(107.0)),
         /// The main action pressed.
-        main_pressed = 0xddd8_d2ff,
-        /// What's on the main action, and on any other light fill, such as an action in its pull request's colour.
-        on_main = 0x1d1a_18ff,
+        main_pressed = Text(Contrast(83.0)),
+        /// What's on the main action, and on any other light fill.
+        on_main = Grey(Stop(2)),
     }
     "The brand" {
-        /// The brand's copper: empty states, the app icon, keyboard focus, the caret, the edge of a comment being
-        /// written, and, quieter, a composer that's planning. Never a status.
-        brand = 0xd08a_5cff,
-        /// The brand's copper paled toward the text, which marks the chat showing, as the line under its tab, and,
-        /// faint, what's found.
-        current = 0xd8c2_b3ff,
+        /// The brand's copper, such as keyboard focus and the caret. Never a status.
+        brand = BRAND,
+        /// The line under the tab showing, and, faint, what's found.
+        current = Tint(Contrast(72.0)),
         /// A link in text.
-        link = 0xdba2_7cff,
+        link = Tint(Contrast(58.0)),
         /// A link under the pointer.
-        link_hover = 0xe8b8_96ff,
+        link_hover = Tint(Contrast(69.0)),
     }
     "What happened" {
         /// The card that needs you, such as an approval.
-        needs_you = 0xe9b2_4cff,
-        /// A warning, such as setup that failed or one the agent's CLI gave.
-        warning = 0xe9b2_4cff,
-        /// Something ready, or done, such as dictation's model once it's prepared.
-        done = 0x6cc4_88ff,
-        /// The agent stopped short: the turntable of its mark, and what the chat says of it, such as a turn that
-        /// failed.
-        stopped = 0xee6f_64ff,
-        /// Something else that went wrong, such as a call that failed or the hub that couldn't be reached.
-        error = 0xee6f_64ff,
+        needs_you = AMBER,
+        /// A warning, such as setup that failed.
+        warning = AMBER,
+        /// Something ready, or done.
+        done = GREEN,
+        /// The agent stopped short.
+        stopped = RED,
+        /// Something else that went wrong, such as a call that failed.
+        error = RED,
         /// Lines and counts added to a file.
-        added = 0x6cc4_88ff,
+        added = GREEN,
         /// Lines and counts removed from a file.
-        removed = 0xee6f_64ff,
+        removed = RED,
         /// A file that's changed, and what changed in an image.
-        modified = 0xe9b2_4cff,
+        modified = AMBER,
     }
-    // In GitHub's colours on a dark background, which the people Roundhouse is for already know.
+    // In GitHub's colours on a dark background, but for an open one, which is the app's own green.
     "A pull request" {
         /// Open.
-        pr_open = 0x3fb9_50ff,
+        pr_open = GREEN,
         /// Merged.
         pr_merged = 0xa371_f7ff,
         /// Closed: muted, so it doesn't read as the agent stopping short.
@@ -148,53 +187,86 @@ colors! {
         pr_queued = 0xd299_22ff,
     }
     "The window" {
-        /// Over everything behind a dialog.
-        dim = 0x0000_0099,
-        /// A scrollbar's thumb.
-        scroll_thumb = 0xffff_ff1f,
-        /// A scrollbar's thumb under the pointer.
-        scroll_thumb_hover = 0xffff_ff33,
-        /// Windows' close button under the pointer, as Windows draws its own.
+        /// Windows' close button under the pointer, as Windows draws its close buttons.
         windows_close = 0xc42b_1cff,
         /// The glyph on Windows' close button under the pointer.
         on_windows_close = 0xffff_ffff,
+    }
+    // Code is in Visual Studio's Dark+, with `text` for its plain colour, so code is as warm as the words around it.
+    "Code" {
+        /// A keyword, such as `if`, `return` or `use`.
+        code_keyword = 0xc586_c0ff,
+        /// A word that declares or is built in, such as `self`, `u32` or `true`, a markup tag's name, and a heading.
+        code_storage = 0x569c_d6ff,
+        /// A comment.
+        code_comment = 0x608b_4eff,
+        /// A string.
+        code_string = 0xd69d_85ff,
+        /// An escape in a string, such as `\n`.
+        code_escape = 0xe3bb_abff,
+        /// A number.
+        code_number = 0xb5ce_a8ff,
+        /// A constant.
+        code_constant = 0xb4ce_a8ff,
+        /// A function's name where it's declared or called.
+        code_function = 0xdcdc_aaff,
+        /// A type's name, and the class one inherits.
+        code_type = 0x4ec9_b0ff,
+        /// A variable, property or label.
+        code_variable = 0x9cdc_feff,
+        /// An attribute's name in markup or code.
+        code_attribute = 0x92ca_f4ff,
+        /// A markup doctype.
+        code_tag = 0x8080_80ff,
+        /// A preprocessor's line, such as `#include`.
+        code_preprocessor = 0x9b9b_9bff,
     }
 }
 
 impl Global for Colors {}
 
-/// How strongly the brand's copper shows behind what's selected: as strongly as the kit lets a selection show, which
-/// it holds its own to.
-const SELECTION: f32 = 0.3;
-/// How strongly what's found shows behind the text: faint, so the matches read as a trail through it without hiding
-/// it, and the match being shown more strongly, so it stands out from the rest.
-const FOUND: f32 = 0.22;
-const FOUND_HERE: f32 = 0.55;
+/// As strongly as the kit lets a selection show.
+const SELECTION: Strength = Strength::Strong;
+/// Faint, so the matches read as a trail through the text without hiding it.
+const FOUND: Strength = Strength::Medium;
+const FOUND_HERE: Strength = Strength::XStrong;
+/// Much, so it reads as out of reach.
+const DIM: Strength = Strength::XStrong;
+const THUMB: Strength = Strength::Soft;
+const THUMB_UNDER_POINTER: Strength = Strength::Medium;
 
 impl Colors {
-    /// Behind what's selected in text: the brand's copper, faint.
     pub fn selection(&self) -> Hsla {
-        self.brand.opacity(SELECTION)
+        SELECTION.of(self.brand)
     }
 
-    /// Behind each match of what's being found: the colour of the chat showing, faint.
     pub fn found(&self) -> Hsla {
-        self.current.opacity(FOUND)
+        FOUND.of(self.current)
     }
 
-    /// Behind the match being shown, in the brand's copper.
     pub fn found_here(&self) -> Hsla {
-        self.brand.opacity(FOUND_HERE)
+        FOUND_HERE.of(self.brand)
+    }
+
+    pub fn dim(&self) -> Hsla {
+        DIM.of(self.shadow)
+    }
+
+    pub fn scroll_thumb(&self) -> Hsla {
+        THUMB.of(self.text)
+    }
+
+    pub fn scroll_thumb_hover(&self) -> Hsla {
+        THUMB_UNDER_POINTER.of(self.text)
     }
 }
 
-/// The colours the app draws with, which `apply` installs with the theme.
+/// `apply` installs them, with the theme.
 pub fn colors(cx: &App) -> &Colors {
     cx.global::<Colors>()
 }
 
-/// A colour from `0xrrggbbaa`, made as the kit makes one from `#rrggbbaa`, a byte at a time, so a role and the kit's
-/// theme give exactly the same colour.
+/// A byte at a time, as the kit makes one from `#rrggbbaa`, so a role and the kit's theme give exactly the same colour.
 pub(super) fn hsla(value: u32) -> Hsla {
     rgba(value).into()
 }

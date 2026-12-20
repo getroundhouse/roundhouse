@@ -1,9 +1,11 @@
 use std::ops::Range;
 
-use super::*;
 use protocol::model::Seq;
 
-/// The prompt `line`, in its own row in a chat that holds every event.
+use super::*;
+
+/// A prompt's line, in the row its `seq` puts it in a chat no subagent has worked in, where each event's place is its
+/// `seq`.
 fn prompt(line: PromptLine) -> Line {
     Line { row: usize::try_from(line.seq().get()).unwrap() - 1, kind: Kind::Prompt { line, number: 1 } }
 }
@@ -12,10 +14,8 @@ fn lines(seqs: &[u64]) -> Vec<Line> {
     seqs.iter().map(|seq| prompt(PromptLine::new(Seq::new(*seq), "a prompt", 0))).collect()
 }
 
-/// Which rows of the prompts before a change are measured again, as how many of those after.
 type Changed = (Range<usize>, usize);
 
-/// The prompts before and after a change, and what of them changed.
 fn changes() -> Vec<(&'static str, Vec<Line>, Vec<Line>, Changed)> {
     let mut longer = lines(&[1, 5, 9]);
     longer[1] = prompt(PromptLine::new(

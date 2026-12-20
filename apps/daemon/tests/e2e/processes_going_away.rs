@@ -1,28 +1,27 @@
-//! Processes going away.
-
 #![cfg(test)]
 
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use client_core::{Client, ClientError, SubscriptionItem};
-use hub::Timers;
+use client_core::{ClientError, SubscriptionItem};
 use protocol::client::ErrorCode;
 use protocol::event::{EventBody, ExitReason, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
-use protocol::paths::WORKER_SOCKET_FILE;
+use protocol::testing::ENV_TEST_PROCESS;
 
+use crate::support::calls::wait_for_tool;
 use crate::support::{
-    Follower, Stack, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of, pending_approval,
-    read_all, signal, started_pid, terminate, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
+    Follower, Gate, TIMEOUT, TestDaemon, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of,
+    pending_approval, read_all, signal, started_pid, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
 };
 
-/// As when the machine goes down. A hub that only crashed leaves the agent running, as `carrying_on` tests.
+/// The agent goes with its hub, as when the machine goes down. A hub that only crashed leaves the agent running, as
+/// `carrying_on` tests.
 #[test]
 fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conversation() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace_planning(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "say:remember mango; tool:echo x", None).unwrap();
     wait_for_approval(&client, &session.id);
     let events = read_all(&client, &session.id);
@@ -35,12 +34,12 @@ fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conver
         .unwrap();
     drop(client);
 
-    stack.kill_hub_and_workers();
+    daemon.kill_hub_and_workers();
     wait_until("the agent to stop", || !is_alive(agent_pid));
 
-    stack.start_hub();
-    let client = stack.client();
-    let recovered = client.session_get(&session.id).unwrap();
+    daemon.start_hub();
+    let client = daemon.client();
+    let recovered = test_hub::listed_session(&client, &session.id);
     assert_eq!(recovered.status, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
     assert_gapless(&events);
@@ -60,41 +59,34 @@ fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conver
 
 #[test]
 fn a_worker_crash_is_reported_and_the_next_prompt_gets_a_new_worker() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "hang", None).unwrap();
-    let mut agent_pid = None;
-    wait_until("the agent to start", || {
-        agent_pid = read_all(&client, &session.id).iter().find_map(|e| match &e.body {
-            EventBody::AgentStarted { pid, .. } => Some(*pid),
-            _ => None,
-        });
-        agent_pid.is_some()
-    });
-    let agent_pid = agent_pid.unwrap();
-    let out = Command::new("ps").args(["-o", "ppid=", "-p", &agent_pid.to_string()]).output().unwrap();
-    let worker_pid: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
-    // SAFETY: kill(2) has no memory effects. This is the worker's PID, read just above.
-    unsafe { libc::kill(worker_pid, libc::SIGKILL) };
+    // AgentStarted can be recorded while the prompt is still on its way. The tool call proves the turn is underway.
+    wait_for_tool(&client, &session.id);
+    let agent_pid = started_pid(&read_all(&client, &session.id)).unwrap();
+    let worker_pid = daemon.worker_pid();
+
+    assert_eq!(signal(worker_pid, libc::SIGKILL), 0);
 
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
     assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })));
-
     wait_until("the agent to stop along with its worker", || !is_alive(agent_pid));
 
     client.session_prompt(&session.id, "say:back", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 1);
     assert_gapless(&events);
     assert!(assistant_text(&events).ends_with("back"));
+    assert_ne!(daemon.worker_pid(), worker_pid);
 }
 
 #[test]
 fn an_agent_dying_during_an_approval_closes_it() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace_planning(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "tool:echo x", None).unwrap();
     let approval_id = wait_for_approval(&client, &session.id);
     let agent_pid = read_all(&client, &session.id)
@@ -121,9 +113,9 @@ fn an_agent_dying_during_an_approval_closes_it() {
 
 #[test]
 fn an_agent_crash_is_reported_and_the_next_prompt_resumes() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:before; crash:3", None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
@@ -140,15 +132,15 @@ fn an_agent_crash_is_reported_and_the_next_prompt_resumes() {
 
 #[test]
 fn a_missing_agent_binary_is_reported_in_the_log_rather_than_hanging() {
-    let mut stack = Stack::start();
-    stack.kill_hub();
-    let mut command = stack.command();
+    let mut daemon = TestDaemon::start();
+    daemon.kill_hub();
+    let mut command = daemon.command();
     command.env("ROUNDHOUSE_CLAUDE_BIN", "/nonexistent/claude");
-    stack.hub = Some(command.spawn().unwrap().into());
-    wait_until("the hub", || Client::connect(&stack.socket(), "test").is_ok());
+    daemon.hub = Some(command.spawn().unwrap().into());
+    wait_until("the hub", || local_hub::connect_local(&daemon.paths(), "test").is_ok());
 
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let (prompt, _) = client.session_prompt(&session.id, "say:hi", None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
@@ -165,9 +157,9 @@ fn a_missing_agent_binary_is_reported_in_the_log_rather_than_hanging() {
 
 #[test]
 fn killing_the_hub_and_worker_together_cannot_lead_to_two_agents() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:first; hang", None).unwrap();
     let mut agent_pid = 0;
     wait_until("the tool to start", || {
@@ -178,65 +170,73 @@ fn killing_the_hub_and_worker_together_cannot_lead_to_two_agents() {
     let worker_pid = parent_of(agent_pid);
     drop(client);
     signal(worker_pid, libc::SIGKILL);
-    stack.kill_hub();
+    daemon.kill_hub();
     assert!(is_alive(agent_pid), "the fake keeps hanging after its stdin closes, like a real long tool");
 
-    stack.start_hub();
-    let client = stack.client();
+    daemon.start_hub();
+    let client = daemon.client();
     client.session_prompt(&session.id, "say:second", None).unwrap();
     wait_until("the second turn to finish", || assistant_text(&read_all(&client, &session.id)).ends_with("second"));
     assert!(!is_alive(agent_pid), "the old agent must be gone before a new one runs on its conversation");
 }
 
+fn patient_with_output() -> worker::Timers {
+    worker::Timers { agent_drain: Duration::from_mins(1), ..worker::Timers::FOR_TESTS }
+}
+
 #[test]
-fn the_next_hub_ends_a_worker_the_last_one_left_still_stopping() {
-    // The worker waits a minute for its agent's last output, so it's still stopping when the next hub starts. The next
-    // hub gives a worker ten minutes to say hello, so one that waited for it to stop would hold the hub up far longer
-    // than the test waits for it to serve, however slow the machine.
-    let hellos = Timers { hello_within: Duration::from_mins(10), ..Timers::FOR_TESTS };
-    let mut stack = Stack::start_with(vec![(agents::ENV_DRAIN_GRACE_MS, "60000".into()), hellos.env()]);
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
-    let go = stack.path("late-output");
-    client.session_prompt(&session.id, &format!("say:first; late:{}:ghost; hang", go.display()), None).unwrap();
-    let mut agent_pid = 0;
-    wait_until("the tool to start", || {
-        let events = read_all(&client, &session.id);
-        agent_pid = started_pid(&events).unwrap_or(0);
-        agent_pid != 0 && assistant_text(&events).contains("first")
-    });
-    let worker_pid = parent_of(agent_pid);
+fn the_next_hub_waits_for_a_worker_the_last_one_left_still_stopping_and_recovers_once_it_has_gone() {
+    // The test daemon stops its worker once this process exits and the worker has no hub. Closing the pipe lets
+    // the test choose when, and also lets it exit if the test fails.
+    let mut test_process = Command::new("cat").env_clear().stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let mut daemon =
+        TestDaemon::start_with(vec![patient_with_output().env(), (ENV_TEST_PROCESS, test_process.id().to_string())]);
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let go = Gate::new(&daemon, "late-output");
+    client.session_prompt(&session.id, &format!("late:{go}:ghost; say:first; hang"), None).unwrap();
+    wait_until("the agent to leave its output open", || assistant_text(&read_all(&client, &session.id)) == "first");
+    let agent_pid = started_pid(&read_all(&client, &session.id)).unwrap();
+    let worker_pid = daemon.worker_pid();
     drop(client);
 
-    // A hub stopping for good asks its worker to stop, and this one goes before it's done.
-    terminate(stack.hub_pid());
-    let socket = stack.paths().instances_dir.join(workspace.instance_id.to_string()).join(WORKER_SOCKET_FILE);
-    wait_until("the worker to start stopping", || !socket.exists());
-    stack.kill_hub();
+    // The old hub must be gone before the worker starts stopping, so it can't end the worker through its provider.
+    daemon.kill_hub();
+    drop(test_process.stdin.take());
+    assert!(test_process.wait().unwrap().success());
     wait_until("the agent to stop", || !is_alive(agent_pid));
     assert!(is_alive(worker_pid), "the worker should still be waiting for its agent's last output");
-    // Rather than waiting for a worker that may be stuck.
-    stack.start_hub();
-    let client = stack.client();
-    assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Interrupted);
-    client.session_prompt(&session.id, "say:second", None).unwrap();
 
+    // The next hub serves while the worker drains. Shorten the startup wait since this worker won't dial again.
+    daemon.env.set(ENV_TEST_PROCESS, std::process::id().to_string());
+    let quick = hub::Timers { before_serving: Duration::from_millis(500), ..hub::Timers::FOR_TESTS };
+    let (name, value) = quick.env();
+    daemon.env.set(name, value);
+    daemon.start_hub();
+    let client = daemon.client();
+    assert!(is_alive(worker_pid), "the next hub ended a worker that wasn't gone");
+    assert_eq!(
+        test_hub::listed_session(&client, &session.id).status,
+        SessionStatus::Running,
+        "the next hub interrupted the session before its worker was gone"
+    );
+
+    go.open();
+    wait_until("the worker to stop", || !is_alive(worker_pid));
+    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
+    client.session_prompt(&session.id, "say:second", None).unwrap();
     wait_until("the second turn to finish", || assistant_text(&read_all(&client, &session.id)).ends_with("second"));
-    assert!(!is_alive(worker_pid), "the worker the last hub left should have been ended");
-    std::fs::write(&go, "").unwrap();
 }
 
 #[test]
 fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
-    // The worker waits a minute for the old agent's last output, rather than a few seconds, so it's this
-    // test that ends the wait, however slowly it gets there.
-    let stack = Stack::start_with(vec![(agents::ENV_DRAIN_GRACE_MS, "60000".into())]);
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    // A minute rather than a few seconds, so it's this test that ends the wait, however slowly it gets there.
+    let daemon = TestDaemon::start_with(vec![patient_with_output().env()]);
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
 
-    // Something it started keeps its stdout open, so the worker waits to report the exit, and writes to
-    // it when told, just before letting go.
-    let go = stack.path("late-output");
+    // Something it started keeps its stdout open, so the worker waits to report the exit.
+    let go = daemon.path("late-output");
     client.session_prompt(&session.id, &format!("say:first; late:{}:ghost; crash:3", go.display()), None).unwrap();
     let mut first = None;
     wait_until("the agent to start", || {
@@ -256,7 +256,7 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
 
     // A prompt in that window goes to a new agent, rather than failing on the dead one's pipe. The new
     // agent leaves text streaming, which the old one's exit mustn't clear.
-    let subscription = client.session_subscribe(&session.id, Seq::new(1)).unwrap();
+    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
     let mut follower = Follower::default();
     client.session_prompt(&session.id, "partial:still writing; hang", None).unwrap();
     follower.drain_until(&subscription, "the new agent's text", |f| f.tail_text().contains("still writing"));
@@ -277,12 +277,11 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
     assert_gapless(&events);
     assert!(!events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. })));
 
-    // It's in the log, but it wasn't about the agent running now: not its status, and not its text,
-    // either for a client that was watching or for one that starts watching now.
-    assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Running);
+    // It's in the log, but not the running agent's status or text, for a client watching or one starting now.
+    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Running);
     assert!(is_alive(second));
     assert_eq!(follower.tail_text(), "still writing");
-    let joining = client.session_subscribe(&session.id, Seq::new(1)).unwrap();
+    let joining = client.follow_session(&session.id, Seq::new(1)).unwrap();
     let snapshot = loop {
         if let SubscriptionItem::Tail(tail) = joining.items.recv_timeout(Duration::from_secs(30)).unwrap() {
             break tail;
@@ -298,39 +297,50 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
 
 #[test]
 fn a_prompt_sent_as_the_agent_dies_is_delivered_to_a_new_one() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let mut seen = 0;
+    let daemon = TestDaemon::start_with(vec![patient_with_output().env()]);
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     for trial in 0..3 {
-        // A burst leaves output queued behind the process, which keeps its exit from being noticed.
-        client.session_prompt(&session.id, "burst:20000; crash:3", None).unwrap();
-        // The agent from the last trial takes this prompt, or a new one on the first.
-        let mut agent_pid = None;
-        wait_until("an agent to be running", || {
-            agent_pid = latest_started_pid(&read_all(&client, &session.id));
-            agent_pid.is_some()
+        // The helper keeps stdout open after the crash, holding the exit report until the replacement answers.
+        let output = Gate::new(&daemon, &format!("late-output-{trial}"));
+        let (crash, _) = client.session_prompt(&session.id, &format!("late:{output}:ghost; crash:3"), None).unwrap();
+        let (run, pid) = waiting::thread::until_ok(TIMEOUT, || {
+            let events = read_all(&client, &session.id);
+            // The hub has to know the crashing CLI opened the conversation before it can resume it.
+            let opened = events.iter().find(|e| e.seq > crash && matches!(e.body, EventBody::AgentInit { .. }));
+            opened.and_then(|e| e.run).zip(latest_started_pid(&events)).ok_or("the crashing turn didn't start")
         });
-        wait_until("the agent to die", || !is_alive(agent_pid.unwrap()));
-        let marker = format!("after-{trial}");
-        client.session_prompt(&session.id, &format!("say:{marker}"), None).unwrap();
+        wait_until("the agent to die", || !is_alive(pid));
 
-        let mut events = Vec::new();
-        wait_until("the prompt to be answered", || {
-            events = read_all(&client, &session.id);
-            assistant_text(&events[seen..]).contains(&marker)
+        let marker = format!("after-{trial}");
+        let (prompt, _) = client.session_prompt(&session.id, &format!("say:{marker}"), None).unwrap();
+
+        let old_exit = |e: &SessionEvent| e.run == Some(run) && matches!(e.body, EventBody::AgentExited { .. });
+        let events = waiting::thread::until_ok(TIMEOUT, || {
+            let events = read_all(&client, &session.id);
+            assert!(!events.iter().any(old_exit), "trial {trial} reported the exit before the replacement answered");
+            let dropped =
+                events.iter().any(|e| matches!(e.body, EventBody::PromptDropped { prompt: p } if p == prompt));
+            assert!(!dropped, "trial {trial} dropped the replacement's prompt");
+            assistant_text(&events).contains(&marker).then_some(events).ok_or("the replacement didn't answer")
         });
         assert_gapless(&events);
+        assert_ne!(latest_started_pid(&events).unwrap(), pid, "trial {trial} didn't start a replacement");
         let failed =
             events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. }));
         assert!(!failed, "trial {trial} reported a failed start");
+
+        output.open();
+        wait_until("the old exit to be reported", || read_all(&client, &session.id).iter().any(old_exit));
         wait_for_status(&client, &session.id, SessionStatus::Idle);
-        seen = events.len();
     }
 
-    // The hub must still know about the agent it's on now, so losing it is noticed.
-    client.session_prompt(&session.id, "hang", None).unwrap();
-    wait_until("the tool to start", || read_all(&client, &session.id).len() > seen + 2);
+    let (hang, _) = client.session_prompt(&session.id, "hang", None).unwrap();
+    wait_until("the agent to take the prompt", || {
+        read_all(&client, &session.id)
+            .iter()
+            .any(|e| matches!(e.body, EventBody::PromptTaken { prompt } if prompt == hang))
+    });
     let agent_pid = latest_started_pid(&read_all(&client, &session.id)).unwrap();
     signal(parent_of(agent_pid), libc::SIGKILL);
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);

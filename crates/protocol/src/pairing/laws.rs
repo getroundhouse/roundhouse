@@ -1,22 +1,22 @@
-//! What has to hold for any pairing link: a phone reads back exactly what the hub wrote, and nothing it's given can
-//! make it panic.
-
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
-use super::{Fingerprint, PairingCode, PairingLink};
+use super::{PairingCode, PairingLink};
 
-/// Any name and code, including spaces, `+`, `&`, `%` and text that isn't ASCII, and hosts as a hub writes them.
+/// Any name and code, including spaces, `+`, `&`, `%` and text that isn't ASCII, a relay of any text, and the addresses
+/// a hub with none names.
 fn link() -> impl Strategy<Value = PairingLink> {
-    let host =
-        ("[a-zA-Z0-9.-]{1,20}|[0-9]{1,3}(\\.[0-9]{1,3}){3}", 1u16..).prop_map(|(host, port)| format!("{host}:{port}"));
-    (".{1,30}", vec(host, 1..5), any::<[u8; 32]>(), ".{1,30}").prop_map(|(hub_name, hosts, digest, code)| PairingLink {
-        hub_name,
-        hosts,
-        fingerprint: Fingerprint::of_sha256(digest),
-        code: PairingCode::from(code),
-    })
+    let addr = (any::<[u8; 4]>(), 1u16..).prop_map(|(ip, port)| std::net::SocketAddr::from((ip, port)));
+    (".{1,30}", any::<[u8; 32]>(), ".{1,30}", proptest::option::of(".{1,30}"), vec(addr, 0..3)).prop_map(
+        |(hub_name, key, code, relay, direct)| PairingLink {
+            hub_name,
+            hub_key: key.iter().fold(String::new(), |hex, byte| hex + &format!("{byte:02x}")),
+            relay: relay.filter(|relay| !relay.is_empty()),
+            direct,
+            code: PairingCode::from(code),
+        },
+    )
 }
 
 proptest! {
@@ -28,6 +28,8 @@ proptest! {
 
     #[test]
     fn a_link_reads_back_as_it_was_written(link in link()) {
+        let encoded = rrpc::encode(&link).unwrap();
+        prop_assert_eq!(rrpc::decode::<PairingLink>(&encoded), Ok(link.clone()));
         prop_assert_eq!(PairingLink::parse(&link.to_string()), Ok(link));
     }
 

@@ -3,7 +3,6 @@ use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The `AppImage` the app runs from, once `leave_behind` has found it.
 pub(in super::super) static RUNNING_FROM: OnceLock<AppImage> = OnceLock::new();
 
 pub(in super::super) struct AppImage {
@@ -43,27 +42,23 @@ pub(in super::super) fn sharing<T>(fds: &[RawFd], start: impl FnOnce() -> T) -> 
     started
 }
 
-/// `path` without its entries inside `mount`.
 pub(in super::super) fn outside(path: &OsStr, mount: &Path) -> Result<OsString, std::env::JoinPathsError> {
     std::env::join_paths(std::env::split_paths(path).filter(|entry| !entry.starts_with(mount)))
 }
 
-/// The descriptors this process holds besides standard input, output and error, which are the ones it inherited
-/// while it has opened none of its own.
+/// Besides standard input, output and error. They're the inherited ones while this process has opened none.
 pub(in super::super) fn inherited() -> Vec<RawFd> {
     let Ok(entries) = std::fs::read_dir("/proc/self/fd") else { return Vec::new() };
     entries.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok()).filter(|fd| *fd > 2).collect()
 }
 
-/// Whether a descriptor this process holds is open in what it starts.
 #[derive(Clone, Copy)]
 pub(in super::super) enum InChildren {
     Open,
     Closed,
 }
 
-/// Leaves each of `fds` open or closed in whatever this process starts from now on, while it keeps them itself,
-/// and says which were open. One that isn't, such as the one that listed them, is left alone.
+/// Says which of `fds` were open. One that isn't, such as the one that listed them, is left alone.
 pub(in super::super) fn leave(fds: &[RawFd], in_children: InChildren) -> Vec<RawFd> {
     fds.iter()
         .copied()

@@ -1,9 +1,6 @@
-//! Keys for the tests, made as the update feed's is, and the form the app holds them in.
-
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
-
-use super::source::UpdateFeedKey;
+use update_feed::UpdateFeedKey;
 
 pub(crate) fn key_pair() -> Ed25519KeyPair {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();

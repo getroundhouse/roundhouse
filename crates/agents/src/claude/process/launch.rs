@@ -1,22 +1,18 @@
-//! Starting the CLI: its arguments, its environment, and finding the binary.
-
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
-use process::{Environment, ProcessRecord};
+use process::Environment;
 use protocol::model::AgentLogin;
 use protocol::worker::AgentSpec;
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
-use tracing::warn;
+use tokio::process::{Child, Command};
 
 use super::Tap;
+use crate::starting::Launched;
 use crate::{AgentError, AgentOptions, BinaryLookup};
 
-/// Set by a parent Claude session. If the hub was started from inside one, these would make a new
-/// agent think it's part of that session. Login and provider settings such as `ANTHROPIC_API_KEY`
-/// are the user's own choice, so they pass through, unless the agent's hub hands it a login to run under, as
-/// `claude::login` says.
-pub const SCRUBBED_ENV: &[&str] = &[
+/// A CLI that inherits these takes itself for part of the Claude session that set them. So a program that starts the
+/// CLI, and can be started inside a session, removes them in its `main` before it starts a thread, as the daemon and
+/// the conformance example do. Login settings such as `ANTHROPIC_API_KEY` come from the user, so they pass through.
+pub const PARENT_SESSION_ENV: &[&str] = &[
     "CLAUDECODE",
     "CLAUDE_AGENT_SDK_VERSION",
     "CLAUDE_CODE_CHILD_SESSION",
@@ -30,9 +26,8 @@ pub const SCRUBBED_ENV: &[&str] = &[
     "CLAUDE_PID",
 ];
 
-/// The CLI's arguments, which always name the model, the approval mode and the effort, so the CLI never picks any of
-/// them for itself. A level this build has no name for is refused rather than left out, which would leave it to the
-/// CLI.
+/// They always name the model, the approval mode and the effort, so the CLI never picks one for itself. A level this
+/// build has no name for is refused rather than left out.
 pub fn build_args(spec: &AgentSpec, resume: bool) -> Result<Vec<String>, AgentError> {
     // Every launch has full access, even one for a chat that's planning, which `plan` asks into plan mode once it's
     // running.
@@ -71,39 +66,37 @@ pub(in crate::claude) fn resolve_binary(lookup: &BinaryLookup) -> Option<PathBuf
 pub(super) fn conversation(spec: &AgentSpec) -> Result<&protocol::model::AgentSessionId, AgentError> {
     use protocol::capability::conversation::Start;
     match &spec.start {
-        Start::New { conversation: Some(id) } | Start::Resume { conversation: id } => Ok(id),
-        Start::New { conversation: None } | Start::Fork { .. } | Start::Import { .. } => {
-            Err(AgentError::Refused("Claude cannot start that conversation".into()))
-        }
+        Start::New { conversation: Some(id) }
+        | Start::Handoff { conversation: Some(id), .. }
+        | Start::Resume { conversation: id } => Ok(id),
+        Start::New { conversation: None }
+        | Start::Handoff { conversation: None, .. }
+        | Start::Fork { .. }
+        | Start::Import { .. } => Err(AgentError::Refused("Claude cannot start that conversation".into())),
     }
 }
 
-pub(super) struct Launched {
-    pub(super) child: Child,
-    pub(super) pid: u32,
-    pub(super) stdin: ChildStdin,
-    pub(super) stdout: ChildStdout,
-    pub(super) stderr: ChildStderr,
-}
-
-/// Starts the CLI for `spec`, telling `tap` what it's started with.
 pub(super) fn launch(
     bin: &Path,
     spec: &AgentSpec,
     resume: bool,
     options: &AgentOptions,
     tap: Option<&Tap>,
+    seed: Option<&Path>,
 ) -> Result<Launched, AgentError> {
     let cwd = Path::new(&spec.cwd);
-    let mut command = command(bin, cwd);
-    let args = build_args(spec, resume)?;
+    let mut command = crate::starting::piped(bin, cwd);
+    let mut args = build_args(spec, resume)?;
+    if !resume && let Some(path) = seed {
+        args.extend(["--resume".into(), path.to_string_lossy().into_owned(), "--fork-session".into()]);
+    }
     if let Some(tap) = tap {
         tap.launched(resume, Some(conversation(spec)?), &args);
     }
     command
         .args(args)
         // Reports idle, running and waiting directly. Counting `result` events can't, because a
-        // prompt sent mid-turn folds into the running turn and produces no result of its own.
+        // prompt sent mid-turn folds into the running turn and shares its result.
         .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
         .envs(spec.env.iter().map(|(k, v)| (k, v)));
     if let Some(told) = &options.instructions {
@@ -111,33 +104,17 @@ pub(super) fn launch(
     }
     if let Some(tools) = options.tools.as_ref().and_then(super::tools::args) {
         command.args(tools).env(super::tools::TAKES_TASKS, "1");
+        if options.questions.enabled() {
+            command.args(["--disallowedTools", "AskUserQuestion"]);
+        }
+    } else if options.questions.enabled() {
+        return Err(AgentError::Refused("Claude Code needs its Roundhouse server to ask questions".into()));
     }
-    let mut child = start(&mut command, bin, cwd, options.login.as_ref(), &options.environment)?;
-    let pid = child.id().unwrap_or_default();
-    record(options.pid_file.as_deref(), pid);
-    let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
-    else {
-        return Err(AgentError::NoPipes { bin: bin.display().to_string() });
-    };
-    Ok(Launched { child, pid, stdin, stdout, stderr })
+    let child = start(&mut command, bin, cwd, options.login.as_ref(), &options.environment)?;
+    Launched::new("Claude", bin, child, options.pid_file.as_deref())
 }
 
-/// The CLI at `bin`, run in `cwd` with its stdio piped. It's in a process group of its own, so a stop reaches
-/// everything it starts and a signal to the hub's terminal doesn't reach it directly, and it doesn't get what a
-/// parent Claude session set.
-pub(in crate::claude) fn command(bin: &Path, cwd: &Path) -> Command {
-    let mut command = Command::new(bin);
-    command.current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    process::own_group(command.as_std_mut());
-    for name in SCRUBBED_ENV {
-        command.env_remove(name);
-    }
-    command
-}
-
-/// Starts `command`, which runs `bin` in `cwd`, under `login` if its hub sent one, with what its worker gives every
-/// process, and says which if it can't. The login goes on here, last but for that, so every start of the CLI has it
-/// and nothing a caller set can undo it.
+/// The login goes on here, so every start of the CLI has it and nothing a caller set can undo it.
 pub(in crate::claude) fn start(
     command: &mut Command,
     bin: &Path,
@@ -147,14 +124,4 @@ pub(in crate::claude) fn start(
 ) -> Result<Child, AgentError> {
     crate::claude::login::run_under(command, login);
     crate::starting::start(command, bin, cwd, environment)
-}
-
-/// Records a running process at `pid_file`, so the provider can stop it if this worker is killed. Failing to only
-/// loses that, so it's logged rather than stopping the process.
-fn record(pid_file: Option<&Path>, pid: u32) {
-    if let Some(path) = pid_file
-        && let Err(e) = ProcessRecord::write(path, pid)
-    {
-        warn!("could not record {pid} in {}: {e}", path.display());
-    }
 }

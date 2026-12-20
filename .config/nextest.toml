@@ -1,23 +1,43 @@
-# How CI runs the tests: `cargo nextest run --profile ci`. Locally they run under `cargo test`, as docs/rust.md says.
+[test-groups]
+real-chrome = { max-threads = 4 }
+real-chrome-mac = { max-threads = 8 }
+daemon-copies = { max-threads = 1 }
+
 [profile.ci]
-# Every test runs, so one failure doesn't hide another behind it.
 fail-fast = false
-# No retries, since a test that passes on a second try is flaky, and AGENTS.md says to fix one rather than hide it.
+# A test that passes on a second try is flaky, and gets fixed rather than hidden.
 retries = 0
-# Two tests at once per core on CI's 16 cores, rather than nextest's one. The tests spend much of their time waiting
-# rather than computing, so at one per core every slot is full while the cores are about half idle. More than two
-# saved only a few seconds, and loaded the tests enough to widen a race in one of them.
+# Two per core on CI's 16 cores, since the tests spend much of their time waiting. More than two loaded the tests
+# enough to widen a race in one of them.
 test-threads = 32
-# A test takes under 5s, so the log marks one that takes longer, and the end of the run lists them. One that takes
-# longer than 10s fails the job, as docs/rust.md says, even if it passed. Those are for CI's test job's runner, 16 cores
-# of the 8th Graviton generation or later, at the 32 tests at once above, and a slower runner or fewer cores would need
-# them measured again. CI reads how long each took from the report below once every test has run, rather than stopping
-# a test at 10s, so one that waits on something that never comes runs on to its own timeout and says what it waited
-# for. One still running after 2 minutes has hung, since its waits give up well before then, and is stopped and fails,
-# rather than holding the job until its 60-minute limit. `terminate-after` counts periods, so 24 of 5s is 2 minutes.
+# Marks a test over 5 s. CI fails one over 10 s from the report below, rather than stopping it, so it runs on to
+# its own timeout and says what it waited for. One still running after 2 minutes, 24 periods of 5 s, has hung.
 slow-timeout = { period = "5s", terminate-after = 24 }
 final-status-level = "slow"
 
-# How long each test took, in target/nextest/ci/junit.xml, which .github/tests-over-limit.py reads.
+# Which .github/tests-over-limit.py reads.
 [profile.ci.junit]
 path = "junit.xml"
+
+# Each of these starts a Chrome, which is several processes, so 4 run at once of the 32. The slowest then takes about
+# 4 s on CI's Linux runner.
+[[profile.ci.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "real-chrome"
+
+[profile.mac]
+inherits = "ci"
+# One per core on the self-hosted Mac's VMs of 12. At 24, 10 to 18 tests a run took over 10 s, and at 16, 3.
+test-threads = 12
+
+# Up to 4 Chrome tests run at once (8 of the 12 threads, 2 each), leaving 4 threads for other tests instead of
+# blocking the whole runner while they run.
+[[profile.mac.overrides]]
+filter = "package(browser) & binary(browser) & test(/^real_chrome::/)"
+test-group = "real-chrome-mac"
+threads-required = 2
+
+# Each hub-copy test copies and signs the debug daemon, so running them one at a time keeps them from piling up.
+[[profile.mac.overrides]]
+filter = "package(daemon) & binary(e2e) & test(/^hub_copies::/)"
+test-group = "daemon-copies"

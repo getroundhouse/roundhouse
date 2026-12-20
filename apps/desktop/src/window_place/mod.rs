@@ -1,9 +1,8 @@
-//! Where the window was left: its place and size, the display it was on, and whether it filled the screen, so the app
-//! opens as it was last used. It belongs to this computer, as a setting does, but nobody chooses it in Settings, so it
-//! has a file of its own in the app's data directory.
+//! It belongs to this computer, as a setting does, but nobody chooses it in Settings, so it has its own file,
+//! `window.json`.
 
 #[cfg(test)]
-use crate::saving::write_json;
+use client_core::this_device::write_json;
 #[cfg(test)]
 use gpui_kit::{Bounds, DisplayId, Pixels, WindowBounds, point, px, size};
 
@@ -17,4 +16,4 @@ pub use placement::Opens;
 pub(crate) use placement::SETTLES_AFTER;
 #[cfg(test)]
 use placement::{Attached, DisplayUuid, FILE, Mode, Place, read};
-pub(crate) use placement::{follow, last_look, open_at};
+pub(crate) use placement::{MIN_WIDTH, follow, last_look, minimum_size, open_at};

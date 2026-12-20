@@ -1,52 +1,74 @@
-//! Beside Send: the ring for how full the agent's context is, the bars for the account's limits, and the card each
-//! shows while the pointer rests on it.
-
 #![cfg(test)]
 
-use client_core::fake_hub::events::{replied, taken, text, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::capability::Report;
 use protocol::event::EventBody;
-use protocol::fixtures::account;
-use protocol::model::{Account, ContextUsage, LimitWindow, MaxSetBy, Seq, SessionStatus, UsageLimit};
+use protocol::fixtures::{account, observed};
+use protocol::model::{AccountIdentity, ContextUsage, LimitWindow, MaxSetBy, Seq, SessionStatus, UsageLimit};
+use test_hub::TestHub;
+use test_hub::events::{first_turn, replied, text, user_prompt};
 
-use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
 
-/// How full the record of the chat showing says its agent's context is.
 fn context(ui: &Ui<'_>) -> Option<ContextUsage> {
     let pane = ui.pane()?;
-    ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.context.clone()))
+    let session = ui.cx.read_entity(&pane, |pane, _| pane.session().cloned())?;
+    ui.view().records().context(&session).cloned()
 }
 
-/// What the ring says to assistive apps, which is how full it's drawn.
 fn ring_says(ui: &mut Ui<'_>, said: &str) -> bool {
     ui.labelled(said).iter().any(|ring| ring.path().last().is_some_and(|id| *id == "context".into()))
 }
 
-/// A new workspace whose agent has taken one turn, and said how full its context is.
-fn after_a_turn<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    ui.new_workspace();
-    ui.input("say:hello");
+fn after_a_turn(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.queue_turn(|mut turn| async move {
+        turn.report(Report::Context {
+            context: ContextUsage {
+                used_tokens: 16_000,
+                max_tokens: 200_000,
+                model_tokens: None,
+                max_set_by: None,
+                parts: Vec::new(),
+            },
+        });
+        turn.say("hello");
+    });
+    ui.paste_text("say:hello");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
     ui.wait("the ring", |ui| ui.has("context"));
-    ui
+    (hub, ui)
 }
 
-/// The ring and the bars follow the chat's record and the account's, as the hub changes them from what the agent says,
-/// with nothing in the app asking for either, so the bars come even while another app is in front.
+/// Nothing in the app asks for either, so the bars come even while another app is in front.
 #[gpui_kit::test]
 fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_app_is_in_front(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let account = account("claude-0000000000000001");
+    let account_id = account.id.clone();
+    hub.accounts().add(&account);
+    hub.update_session(&chat, |s| s.account = Some(account_id.clone()));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     assert!(!ui.has("context"), "a chat whose agent has said nothing has no ring");
-    ui.input("say:hello");
     ui.send_to_back();
 
-    // The agent hears of the week's limit as it works, with nobody looking.
-    ui.press("enter");
-    ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
+    let week = UsageLimit {
+        window: LimitWindow::SevenDays,
+        model: None,
+        used_percent: 4,
+        resets_at_ms: None,
+        heard_at_ms: None,
+    };
+    let usage = |used_tokens| ContextUsage {
+        used_tokens,
+        max_tokens: 200_000,
+        model_tokens: None,
+        max_set_by: None,
+        parts: Vec::new(),
+    };
+    hub.observe(observed::limits(account_id, vec![week]));
+    hub.observe(observed::context(chat.clone(), usage(16_000)));
 
     ui.wait("the limits' bars", |ui| ui.has("usage"));
     assert!(
@@ -54,21 +76,18 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
             .iter()
             .any(|bars| bars.path().last().is_some_and(|id| *id == "usage".into()))
     );
-    // The fake agent's context holds 15,000 tokens before anything is said, and 1,000 more for each prompt, of 200,000.
     ui.wait("the agent to say how full its context is", |ui| context(ui).is_some_and(|c| c.used_tokens == 16_000));
     assert!(ring_says(&mut ui, "Context 8.0% used"));
     ui.bring_to_front();
-    ui.input("say:more");
-    ui.press("enter");
-    ui.wait_idle_with("the next turn to finish", |text| text.contains("more"));
+    hub.observe(observed::context(chat, usage(17_000)));
     ui.wait("the ring to follow", |ui| ring_says(ui, "Context 8.5% used"));
 }
 
-/// Whether the chat's log holds a request to compact that said `keeping`, and the compaction that answers it.
 fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
     let events = ui.events();
-    let asked =
-        events.iter().find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: k } if k.as_deref() == keeping));
+    let asked = events
+        .iter()
+        .find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: k, .. } if k.as_deref() == keeping));
     asked.is_some_and(|asked| {
         events
             .iter()
@@ -76,18 +95,16 @@ fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
     })
 }
 
-/// The card's button and `/compact` ask the same way, so a compaction is recorded and drawn the same whichever way it's
-/// asked, and what follows `/compact` is what to keep. Neither can ask while the agent is on a turn: the button is off,
-/// and what's typed is refused and stays typed.
+/// What follows `/compact` is what to keep. While the agent is on a turn, the button and what's typed each wait in the
+/// queue for the turn to end, and the button is off once one does.
 #[gpui_kit::test]
-fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_except_while_it_is_on_a_turn(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = after_a_turn(cx, &stack);
+fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_each_queues_it(cx: &mut TestAppContext) {
+    let (hub, mut ui) = after_a_turn(cx);
     ui.hover("context");
     ui.wait_out_a_tooltip();
     assert!(ui.on("context-compact"));
 
-    // Off the ring, and onto the card, which waits for the pointer to cross.
+    // The card waits for the pointer to cross to it.
     ui.click("context-compact");
 
     ui.wait("the agent to compact, as the button asked", |ui| compacted(ui, None));
@@ -104,25 +121,31 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_except_while_it_
     let typed = ui.events().iter().any(|e| matches!(e.body, EventBody::UserPrompt { .. } if e.seq > Seq::new(2)));
     assert!(!typed, "it isn't a prompt");
 
-    let done = Gate::new(&stack, "done");
-    ui.paste_text(&format!("hang-until:{done}"));
+    hub.hold_turn();
+    ui.paste_text("hang");
     ui.press("enter");
     ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
+    let queued = |ui: &Ui<'_>| crate::queue::queued(ui).iter().filter(|queued| queued.compaction.is_some()).count();
+    ui.hover("context");
+    ui.wait_out_a_tooltip();
+    assert_eq!(ui.label("context-compact").as_deref(), Some("Compact"));
+    ui.click("context-compact");
+    ui.wait("the button's to be queued", |ui| queued(ui) == 1);
+    ui.hover("context");
+    assert!(ui.off("context-compact"), "one is queued");
+
+    ui.click("composer");
     ui.input("/compact");
     ui.press("enter");
 
-    ui.wait("it to come back", |ui| ui.composer_text() == "/compact");
-    assert!(ui.view().error.as_deref().is_some_and(|error| error.starts_with("couldn't compact")));
-    ui.hover("context");
-    ui.wait_out_a_tooltip();
-    assert!(ui.off("context-compact"), "the card's button is off while the agent is on a turn");
+    ui.wait("what's typed to be queued too", |ui| queued(ui) == 2);
+    assert_eq!(ui.composer_text(), "");
 }
 
-/// A chat whose agent has said how full its context is, a fifth of what its model holds, as the agent's settings make
-/// it, under an account whose agent has heard of the week's limit, as the fake agent says them after a turn.
-fn after_a_turn_on_a_fake_hub(cx: &mut TestAppContext) -> (crate::support::FakeHub, Ui<'_>) {
-    let events = vec![user_prompt("say:hello"), taken(Seq::new(1)), text("msg-1", "hello"), replied("hello", 2, 0.01)];
-    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+/// A fifth of what its model holds, as the agent's settings make it.
+fn after_a_turn_on_a_hub(cx: &mut TestAppContext) -> (test_hub::TestHub, Ui<'_>) {
+    let events = first_turn(user_prompt("say:hello"), [text("msg-1", "hello"), replied("hello", 2, 0.01)]);
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let week = UsageLimit {
         window: LimitWindow::SevenDays,
         model: None,
@@ -131,34 +154,31 @@ fn after_a_turn_on_a_fake_hub(cx: &mut TestAppContext) -> (crate::support::FakeH
         resets_at_ms: None,
         heard_at_ms: None,
     };
-    let account = Account {
-        email: Some("ada@example.com".to_string()),
-        limits: vec![week],
-        ..account("claude-0000000000000001")
-    };
-    let session = world.sessions.last_mut().unwrap();
-    session.context = Some(ContextUsage {
+    let account = account("claude-0000000000000001");
+    let ada = AccountIdentity { email: Some("ada@example.com".to_string()), ..AccountIdentity::default() };
+    hub.accounts().add(&account);
+    hub.observe(observed::identity(account.id.clone(), ada));
+    hub.observe(observed::limits(account.id.clone(), vec![week]));
+    let context = ContextUsage {
         used_tokens: 16_000,
         max_tokens: 200_000,
         model_tokens: Some(1_000_000),
         max_set_by: Some(MaxSetBy::Settings),
         parts: Vec::new(),
-    });
-    session.account = Some(account.id.clone());
-    world.accounts.push(account);
-    open_on_the_chat(cx, world, &chat)
+    };
+    hub.observe(observed::context(chat.clone(), context));
+    hub.update_session(&chat, |s| s.account = Some(account.id.clone()));
+    let ui = open_on_the_chat(cx, &hub, &chat);
+    (hub, ui)
 }
 
-/// Each card shows once the pointer has rested on what it's for, and the ring's, which holds a button, goes only once
-/// the pointer could have reached it. The ring's says only the context, and what made it smaller than its model's,
-/// since the limits' card says whose account it is.
+/// The ring's card, which holds a button, goes only once the pointer could have reached it.
 #[gpui_kit::test]
 fn each_card_shows_once_the_pointer_rests_and_the_rings_says_only_the_context_and_the_limits_whose_they_are(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui) = after_a_turn_on_a_fake_hub(cx);
-    // The agent heard of the week's limit as it worked, which the account's record says, so the bars come without the
-    // pointer going near them.
+    let (_hub, mut ui) = after_a_turn_on_a_hub(cx);
+    // The account's record says the limit, so the bars come without the pointer going near them.
     ui.wait("the ring and the limits' bars", |ui| ui.has("context") && ui.has("usage"));
 
     ui.hover("context");

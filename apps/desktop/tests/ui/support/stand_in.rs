@@ -1,33 +1,43 @@
-//! A hub of another build, as `tools/stand-ins/stand-in-hub/` describes, which says what a test has it say.
+//! A hub of another build, as `tools/stand-ins/stand-in-hub/` describes.
 
 #![cfg(test)]
 
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 
-use super::{Stack, TIMEOUT, binaries, hub_environment};
+use super::{TIMEOUT, TestDaemon, hub_environment, stand_in_hub};
 
-/// The hub, and its data directory, where a test writes what it says. Goes away with the test, even a failed one,
-/// since nothing else would stop it.
+/// Goes away with the test, even a failed one, since nothing else would stop it.
 pub(crate) struct StandInHub(pub(crate) Child, PathBuf);
 
 impl StandInHub {
-    /// Has it say this many agents are running from now on, as if some had started or finished.
     pub(crate) fn set_running(&self, agents: u32) {
         self.write("stand-in-running", agents);
     }
 
-    /// Has it say this many requests are under way besides the one asking from now on, as if some had come or ended.
+    /// Besides the one asking.
     pub(crate) fn set_requests(&self, requests: u32) {
         self.write("stand-in-requests", requests);
     }
 
-    /// Has it say this many setup scripts are running from now on, as if some had started or finished.
     pub(crate) fn set_setups(&self, setups: u32) {
         self.write("stand-in-setups", setups);
     }
 
-    /// Whether it went for a restart, rather than to stop.
+    pub(crate) fn hold_status(&self) {
+        std::fs::write(self.1.join("stand-in-status-held"), "").unwrap();
+    }
+
+    pub(crate) fn holding_status(&self) -> bool {
+        self.1.join("stand-in-status-holding").exists()
+    }
+
+    /// Lets the held status be answered, with what it read as each was asked, and the rest at once.
+    pub(crate) fn answer_status(&self) {
+        std::fs::remove_file(self.1.join("stand-in-status-held")).unwrap();
+    }
+
+    /// Whether it was asked to restart rather than to stop.
     pub(crate) fn restarted(&self) -> bool {
         self.1.join("stand-in-restarted").exists()
     }
@@ -47,11 +57,10 @@ impl Drop for StandInHub {
     }
 }
 
-impl Stack {
-    /// A hub of another build, run with these arguments.
+impl TestDaemon {
     pub(crate) fn start_stand_in_hub(&self, args: &[&str]) -> StandInHub {
         let hub = hub_environment()
-            .command(binaries().join("examples/stand_in_hub"))
+            .command(stand_in_hub())
             .args(args)
             .env(protocol::paths::ENV_HOME, &self.hub.paths.data_dir)
             .env(protocol::paths::ENV_WORKSPACES, &self.hub.paths.workspaces_root)
@@ -60,9 +69,10 @@ impl Stack {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let hub = StandInHub(hub, self.hub.paths.data_dir.clone());
+        let mut hub = StandInHub(hub, self.hub.paths.data_dir.clone());
         waiting::thread::until(TIMEOUT, "timed out waiting for it to listen", || {
-            client_core::HubAdmin::connect(&self.hub.paths.socket).is_ok()
+            assert!(hub.0.try_wait().unwrap().is_none(), "the stand-in hub exited before it listened");
+            local_hub::open_local(&self.hub.paths).is_ok()
         });
         hub
     }

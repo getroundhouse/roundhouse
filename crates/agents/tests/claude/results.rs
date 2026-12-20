@@ -1,5 +1,3 @@
-//! What the CLI's tools sent back, as the adapter records it, from the same captured output as `contract`.
-
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::ContentBlock;
 use protocol::model::ToolUseId;
@@ -8,7 +6,7 @@ use super::contract::blocks;
 
 #[test]
 fn a_command_that_printed_nothing_has_an_empty_result() {
-    // Each of the fixture's commands writes to a file, and the CLI says it printed nothing in a sentence of its own.
+    // Each of the fixture's commands writes to a file, and the CLI writes a sentence saying it printed nothing.
     let worked: Vec<String> = results_of(|call| matches!(call, Call::Command(_)))
         .into_iter()
         .filter_map(|result| match result {
@@ -37,7 +35,6 @@ fn a_tool_search_s_result_names_the_tools_it_loaded() {
     assert_eq!(found, ["ExitPlanMode"]);
 }
 
-/// The result of each call in the fixture that `made` says is one.
 fn results_of(made: impl Fn(&Call) -> bool) -> Vec<ContentBlock> {
     let blocks = blocks();
     let calls: Vec<ToolUseId> = blocks

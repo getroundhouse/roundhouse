@@ -1,0 +1,133 @@
+diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
+index 8b3787d..b12538c 100644
+--- a/crates/component/src/menu/popup_menu.rs
++++ b/crates/component/src/menu/popup_menu.rs
+@@ -114,6 +114,8 @@ pub enum PopupMenuItem {
+         accessibility_label: Option<SharedString>,
+         disabled: bool,
+         checked: bool,
++        /// Destructive command: the item, its icon, and highlight use the theme danger color.
++        danger: bool,
+         action: Option<Box<dyn Action>>,
+         render: Box<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>,
+         handler: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
+@@ -156,6 +158,7 @@ impl PopupMenuItem {
+             accessibility_label: None,
+             disabled: false,
+             checked: false,
++            danger: false,
+             action: None,
+             render: Box::new(move |window, cx| builder(window, cx).into_any_element()),
+             handler: None,
+@@ -277,10 +280,13 @@ impl PopupMenuItem {
+     /// Uses the theme danger color for the label, icon, and hover/selection highlight;
+     /// a disabled destructive item falls back to `muted_foreground`.
+     ///
+-    /// Only works for [`PopupMenuItem::Item`].
++    /// Only works for [`PopupMenuItem::Item`] and [`PopupMenuItem::ElementItem`].
+     pub fn danger(mut self) -> Self {
+-        if let PopupMenuItem::Item { danger, .. } = &mut self {
+-            *danger = true;
++        match &mut self {
++            PopupMenuItem::Item { danger, .. } | PopupMenuItem::ElementItem { danger, .. } => {
++                *danger = true;
++            }
++            _ => {}
+         }
+         self
+     }
+@@ -1375,6 +1381,7 @@ impl PopupMenu {
+         checked: bool,
+         icon: Option<Icon>,
+         style: &PopupMenuStyle,
++        color: Option<Hsla>,
+         _: &mut Window,
+         _: &mut Context<Self>,
+     ) -> Option<impl IntoElement> {
+@@ -1382,8 +1389,11 @@ impl PopupMenu {
+             return None;
+         }
+ 
++        // An item's own colour, such as a destructive item's, over the style's.
+         let icon = if let Some(icon) = icon {
+-            icon.when_some(style.icon_color, |icon, color| icon.text_color(color))
++            icon.when_some(color.or(style.icon_color), |icon, color| {
++                icon.text_color(color)
++            })
+         } else if checked {
+             Icon::new(IconName::Check)
+         } else {
+@@ -1512,6 +1522,7 @@ impl PopupMenu {
+                             false,
+                             None,
+                             style,
++                            None,
+                             window,
+                             cx,
+                         ))
+@@ -1521,14 +1532,17 @@ impl PopupMenu {
+                 render,
+                 icon,
+                 disabled,
++                danger,
+                 ..
+-            } => this
+-                .when(!disabled, |this| {
++            } => {
++                let danger_text = danger_text_color(*danger, *disabled, cx.theme());
++                this.when(!disabled, |this| {
+                     this.on_click(cx.listener(move |this, event, window, cx| {
+                         this.on_click(ix, event, window, cx)
+                     }))
+                 })
+                 .disabled(*disabled)
++                .danger(*danger)
+                 .child(
+                     h_flex()
+                         .flex_row_dir(cx)
+@@ -1544,12 +1558,14 @@ impl PopupMenu {
+                             is_left_check,
+                             icon.clone(),
+                             style,
++                            danger_text,
+                             window,
+                             cx,
+                         ))
+                         .child((render)(window, cx))
+                         .children(right_check_icon.map(|icon| icon.ms(rems(0.75), cx))),
+-                ),
++                )
++            }
+             PopupMenuItem::Item {
+                 icon,
+                 label,
+@@ -1563,10 +1579,6 @@ impl PopupMenu {
+                 let action = action.as_ref().map(|action| action.boxed_clone());
+                 let key = self.render_key_binding(action, window, cx);
+                 let danger_text = danger_text_color(*danger, *disabled, cx.theme());
+-                let icon = icon.clone().map(|icon| match danger_text {
+-                    Some(color) => icon.text_color(color),
+-                    None => icon,
+-                });
+ 
+                 this.when(!disabled, |this| {
+                     this.on_click(cx.listener(move |this, event, window, cx| {
+@@ -1580,8 +1592,9 @@ impl PopupMenu {
+                 .children(Self::render_icon(
+                     has_left_icon,
+                     is_left_check,
+-                    icon,
++                    icon.clone(),
+                     style,
++                    danger_text,
+                     window,
+                     cx,
+                 ))
+@@ -1669,6 +1682,7 @@ impl PopupMenu {
+                             false,
+                             icon.clone(),
+                             style,
++                            None,
+                             window,
+                             cx,
+                         ))

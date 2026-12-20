@@ -1,8 +1,9 @@
-use crate::keys::{Key, KeyPress, Mods};
-use crate::{Mirror, Size};
+use protocol::terminal::{Key, KeyPress, Mods, TerminalSize, Typed};
+
+use crate::Mirror;
 
 fn mirror_of(written: &[u8]) -> Mirror {
-    let mut mirror = Mirror::new(Size { cols: 20, rows: 4 }).unwrap();
+    let mut mirror = Mirror::new(TerminalSize { cols: 20, rows: 4 }).unwrap();
     mirror.write(written);
     mirror
 }
@@ -60,19 +61,36 @@ fn a_paste_loses_its_escapes_and_has_its_marks_if_the_program_asked() {
     assert_eq!(bracketed, b"\x1b[200~a\nb\x1b[201~");
 }
 
-/// A full-screen program's screen has no history, so it's told of the wheel as arrow keys, to scroll itself.
 #[test]
 fn the_wheel_over_a_full_screen_program_sends_arrow_keys() {
     let mut mirror = mirror_of(b"\x1b[?1049h");
 
-    assert_eq!(mirror.wheel(-2).unwrap(), b"\x1b[A\x1b[A");
-    assert_eq!(mirror.wheel(1).unwrap(), b"\x1b[B");
+    assert_eq!(mirror.typed(&Typed::Wheel { lines: -2 }).unwrap(), b"\x1b[A\x1b[A");
+    assert_eq!(mirror.typed(&Typed::Wheel { lines: 1 }).unwrap(), b"\x1b[B");
 }
 
-/// Until the mouse is sent to programs, since one that asked for it, such as tmux, takes arrow keys for keys typed.
+/// Nothing is sent until the mouse is sent to programs, since one that asked for it, such as tmux, takes arrow keys for
+/// keys typed.
 #[test]
 fn the_wheel_over_a_program_that_asked_for_the_mouse_sends_nothing() {
     let mut mirror = mirror_of(b"\x1b[?1049h\x1b[?1000h");
 
-    assert_eq!(mirror.wheel(-1).unwrap(), b"");
+    assert_eq!(mirror.typed(&Typed::Wheel { lines: -1 }).unwrap(), b"");
+}
+
+/// The worker's copy is never scrolled, since each client scrolls its own copy, so where it says the cursor is stays
+/// put. A turn is held to a screen's worth, since each line is a key, and a key a newer client knows is sent as its
+/// text.
+#[test]
+fn what_the_worker_is_sent_never_scrolls_its_copy() {
+    let mut shell = mirror_of(&b"line\r\n".repeat(10));
+    let cursor = shell.shown().unwrap().cursor;
+    let wheel = shell.typed(&Typed::Wheel { lines: -3 }).unwrap();
+    let mut program = mirror_of(b"\x1b[?1049h");
+    let unknown = Typed::Key(KeyPress { key: Key::Unknown, mods: NONE, text: Some("x".into()), consumed: NONE });
+
+    assert_eq!((wheel, shell.shown().unwrap().cursor), (Vec::new(), cursor));
+    assert!(cursor.is_some());
+    assert_eq!(program.typed(&Typed::Wheel { lines: i32::MAX }).unwrap(), b"\x1b[B".repeat(4));
+    assert_eq!(program.typed(&unknown).unwrap(), b"x");
 }

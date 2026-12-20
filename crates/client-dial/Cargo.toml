@@ -1,0 +1,26 @@
+[package]
+name = "client-dial"
+description = "A client's connection to a hub over iroh, as the blocking one client-core reads and writes: the runtime iroh runs on, a device's pairing with a hub, and what it keeps of one."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rrpc.workspace = true
+rrpc-runtime.workspace = true
+rrpc-iroh.workspace = true
+client-core.workspace = true
+client-endpoint.workspace = true
+connection-iroh.workspace = true
+connection-rpc.workspace = true
+protocol.workspace = true
+serde.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+hub-endpoint.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

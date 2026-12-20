@@ -1,5 +1,3 @@
-//! The dialog over the window, if there's one: whether one is open, and what it asks.
-
 #![cfg(test)]
 
 use gpui_kit::AppContext as _;
@@ -13,7 +11,7 @@ impl Ui<'_> {
         self.cx.update_window(self.handle, |_, window, cx| look::dialog_open(window, cx)).unwrap()
     }
 
-    /// What the dialog in front asks, and what it says under that, while one asks, such as before quitting.
+    /// The title and what it says under that, while one asks, such as before quitting.
     pub(crate) fn asked(&mut self) -> Option<(String, String)> {
         self.frame();
         self.cx

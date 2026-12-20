@@ -1,120 +1,164 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use protocol::model::{Branches, ChildWorktreeId, Head, Upstream, WorkspaceId};
+use protocol::worker::{WatchBranches, WorkerFrame};
+use tracing::{debug, warn};
+
 use super::super::Hub;
 use super::super::pull_requests::When;
 use super::super::ready::ReadyWorkspace;
-use crate::store::BranchesSet;
+use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey, WorkerWord, WorkspaceBranches};
 use crate::worker_link::WorkerLink;
-use protocol::client::HubNotice;
-use protocol::model::{Branches, Head, Upstream, WorkspaceId};
-use protocol::worker::{WatchBranches, WorkerFrame};
-use std::sync::Arc;
-use std::time::Duration;
-use tracing::{debug, warn};
 
 /// A worker reads the branches in milliseconds. Hitting this means something is wrong with it.
 const FIRST_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// What a change to the branches means for the pull request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Moved {
-    /// Another branch is checked out, so the pull request known may be another branch's.
     Switched,
-    /// The branch checked out was pushed, so GitHub has something new of it.
     Pushed,
 }
 
 impl Hub {
-    /// Has a ready workspace's worker watch its worktree's branches. Not waited on: the worker
-    /// answers only that it's watching, and what it sees comes in frames of its own.
-    ///
-    /// Its other worktrees' records are settled, and those there watched, on a task of their own.
+    /// Asks the worker to watch the workspace's branches, without waiting: it answers only that it's watching, and what
+    /// it sees comes in later frames.
     pub(in super::super) async fn watch_branches(self: &Arc<Self>, ready: &ReadyWorkspace, link: &Arc<WorkerLink>) {
+        self.branches_kept_current(ready.id(), link).await;
         let path = ready.path().to_owned();
         if let Err(e) = link.send(WatchBranches { path }).await {
-            debug!(id = %ready.id(), "asking the worker to watch the branches: {}", e.message);
+            debug!(
+                name: "branches.watch_unasked",
+                workspace_id = %ready.id(),
+                error = e.message,
+                "Couldn't ask the worker to watch the branches"
+            );
         }
         self.settle_children_later(ready.id(), link);
+        self.changes_watching_soon(ready.id());
     }
 
-    /// The same, waiting until the worker has sent what the branches are now, and the hub has recorded it, for a
-    /// worktree that's just come back, so its record says which branch it's on before it's announced.
+    /// Waits until the hub has kept what the branches are now, so it knows which branch a worktree that's just come
+    /// back is on before it's announced.
     pub(in super::super) async fn watch_branches_from_now(
         self: &Arc<Self>,
         ready: &ReadyWorkspace,
         link: &Arc<WorkerLink>,
     ) {
         self.settle_children_later(ready.id(), link);
+        self.branches_kept_current(ready.id(), link).await;
         let path = ready.path().to_owned();
         let first = tokio::time::timeout(FIRST_READ_TIMEOUT, link.call(WatchBranches { path })).await;
         let id = ready.id();
         match first {
             Ok(Ok(())) => {}
-            Ok(Err(e)) => debug!(%id, "asking the worker to watch the branches: {}", e.message),
-            Err(_) => warn!(%id, "the worker didn't read the branches within {FIRST_READ_TIMEOUT:?}"),
+            Ok(Err(e)) => {
+                debug!(
+                    name: "branches.watch_unasked",
+                    workspace_id = %id,
+                    error = e.message,
+                    "Couldn't ask the worker to watch the branches"
+                );
+            }
+            Err(_) => {
+                warn!(
+                    name: "branches.first_read_late",
+                    workspace_id = %id,
+                    within = ?FIRST_READ_TIMEOUT,
+                    "A worker didn't read the branches in time"
+                );
+            }
         }
     }
 
-    /// What the workspace's worker read of the branches of one of its worktrees: its own, or another made for it.
-    /// Gives back a frame that isn't either. Only from the worker the workspace has now, since one that's been
-    /// replaced may still have frames on the way, which say less than the new one's.
+    /// Takes in a frame of branches, only from the workspace's current worker, since a replaced one may still have
+    /// frames on the way. Gives back a frame that isn't of branches.
     pub(crate) async fn branches_frame(
         self: &Arc<Self>,
         id: &WorkspaceId,
         link: &Arc<WorkerLink>,
         frame: WorkerFrame,
     ) -> Option<WorkerFrame> {
-        let current = || link.is_current(&self.workers.lock(), id);
         if let WorkerFrame::Branches { branches } = frame {
-            if current() {
-                self.branches_read(id, branches).await;
+            if let Some(word) = self.worker_word(id, link) {
+                self.branches_read(id, &word, branches).await;
+                // Its first word of them, as the hub takes it on, or a checkout, a rebase or a reset, which can change
+                // what the worktree adds and removes against its base.
+                self.read_lines(id, link);
             }
             return None;
         }
         if let WorkerFrame::ChildBranches { path, branches } = frame {
-            if current() {
-                self.child_branches_read(id, path, branches).await;
+            if let Some(word) = self.worker_word(id, link) {
+                self.child_branches_read(id, &word, path, branches).await;
             }
             return None;
         }
         Some(frame)
     }
 
-    /// What the workspace's worker read of the branches of another of its worktrees, which go on that worktree's
-    /// record.
-    pub(super) async fn child_branches_read(&self, id: &WorkspaceId, path: String, branches: Branches) {
+    async fn child_branches_read(&self, id: &WorkspaceId, word: &WorkerWord<'_>, path: String, branches: Branches) {
         let owned = id.clone();
-        if let Err(e) = self.blocking(move |store| store.set_child_branches(&owned, &path, &branches)).await {
-            debug!(%id, "recording another worktree's branches: {}", e.message);
-        }
-    }
-
-    /// What the workspace's worker read of its own worktree's branches.
-    pub(super) async fn branches_read(self: &Arc<Self>, id: &WorkspaceId, branches: Branches) {
-        let (owned, after) = (id.clone(), branches.clone());
-        let (before, workspace) = match self.blocking(move |store| store.set_workspace_branches(&owned, &after)).await {
-            Ok(BranchesSet { before, workspace: Some(workspace) }) => (before, workspace),
-            Ok(BranchesSet { workspace: None, .. }) => return,
+        let child = match self.blocking(move |store| store.child_at(&owned, &path)).await {
+            Ok(Some(child)) => child,
+            Ok(None) => return,
             Err(e) => {
-                warn!(%id, "recording the branches: {}", e.message);
-                return;
+                return debug!(
+                    name: "branches.worktree_unfound",
+                    workspace_id = %id,
+                    error = e.message,
+                    "Couldn't find the worktree whose branches were read"
+                );
             }
         };
-        self.notify(HubNotice::Workspace(workspace));
-        // With nothing recorded before, there's nothing to say what moved. A pull request found on another branch is
-        // read in turn even so, merged or not.
-        match before.and_then(|before| moved(&before, &branches)) {
+        let of = ChildWorktreeKey { workspace_id: id.clone(), id: child.id };
+        word.read::<ChildWorktreeBranches>(of, branches, self.now_ms()).await;
+    }
+
+    pub(in super::super) async fn child_branches_known(
+        &self,
+        id: &WorkspaceId,
+        child: ChildWorktreeId,
+        branches: Branches,
+    ) {
+        let of = ChildWorktreeKey { workspace_id: id.clone(), id: child };
+        self.observation_read::<ChildWorktreeBranches>(of, branches, self.now_ms()).await;
+    }
+
+    async fn branches_read(self: &Arc<Self>, id: &WorkspaceId, word: &WorkerWord<'_>, branches: Branches) {
+        let before = self.observations.value_of::<WorkspaceBranches>(id);
+        word.read::<WorkspaceBranches>(id.clone(), branches.clone(), self.now_ms()).await;
+        // Nothing was known before, as after the hub's cache was emptied, so the pull request is read now it can be.
+        let Some(before) = before else { return self.read_pull_request_after_move(id, When::Always) };
+        match moved(&before, &branches) {
             Some(Moved::Switched) => self.read_pull_request_after_move(id, When::OnAnotherBranch),
             Some(Moved::Pushed) => self.read_pull_request_after_move(id, When::Always),
             None => {}
         }
     }
+
+    pub(crate) async fn branches_known(&self, id: &WorkspaceId, branches: Branches) {
+        self.observation_read::<WorkspaceBranches>(id.clone(), branches, self.now_ms()).await;
+    }
+
+    /// `None` until its worker has said them since the hub's cache was emptied.
+    pub(crate) fn branches_of(&self, id: &WorkspaceId) -> Option<Branches> {
+        self.observations.value_of::<WorkspaceBranches>(id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn keep_branches_as_read(&self, id: &WorkspaceId, branches: Branches, read_at_ms: i64) {
+        self.observations.keep_as_read::<WorkspaceBranches>(id.clone(), branches, read_at_ms);
+    }
+
+    async fn branches_kept_current(&self, id: &WorkspaceId, link: &Arc<WorkerLink>) {
+        let Some(word) = self.worker_word(id, link) else { return };
+        word.keeps::<WorkspaceBranches>(id.clone()).await;
+    }
 }
 
-/// What moved for the pull request between two reads of the branches. A push changes where the branch checked out
-/// is pushed, or brings what the worktree knows of it there up to the branch's own newest commit, which hasn't moved.
-/// A fetch moves only what's there, such as `origin/main` under a branch made from it, which tracks it, a commit moves
-/// only the branch, and a pull moves both to the same commit, so none is a push, and GitHub has nothing new of the
-/// branch until one. Nor is a commit pushed before the branches are next read, which a turn's end reads instead. A
-/// detached HEAD has no pull request.
+/// A push changes where the branch is pushed, or brings the worktree's copy of its upstream up to the branch's own
+/// commit, which hasn't moved. So a fetch, a commit and a pull aren't pushes, and GitHub has nothing new of the branch.
 pub(super) fn moved(before: &Branches, after: &Branches) -> Option<Moved> {
     if !matches!(after.head, Head::Branch { .. }) {
         return None;

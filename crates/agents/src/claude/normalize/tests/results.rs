@@ -1,15 +1,15 @@
-//! What comes back for a call: its text, its images and what it changed, and the advisor's, which the agent sends.
-
-use super::super::*;
 use protocol::attachment::{AttachmentBytes, MediaType};
+use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, FileChange};
 use serde_json::json;
 
-/// The start of a PNG, which is enough for its bytes to say what it is.
+use super::super::*;
+
+/// Enough for its bytes to say what it is.
 pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
-/// A read of an image, as the CLI sends it: in the result, and again in its own record of the read.
+/// A read of an image as the CLI sends it: in the result, and again in its own record of the read.
 pub(super) fn read_an_image(base64: &str) -> String {
     json!({"type":"user","message":{"role":"user","content":[{
         "type":"tool_result","tool_use_id":"t1","content":[
@@ -67,8 +67,7 @@ fn a_result_written_for_the_model_is_still_its_call_s_result() {
     assert!(matches!(blocks.as_slice(), [ContentBlock::CallResult { is_error: true, .. }]), "{blocks:?}");
 }
 
-/// Even when the call it answers isn't known, as when the CLI answers one from before it was started again, since the
-/// CLI names the file.
+/// An edit's result carries what it changed even when the call it answers isn't known, since the CLI names the file.
 #[test]
 fn an_edit_s_result_carries_what_it_changed() {
     let line = json!({"type":"user","message":{"role":"user","content":[{
@@ -109,7 +108,6 @@ fn a_command_that_printed_nothing_has_an_empty_result() {
     assert_eq!(result("(Bash completed with no output)", "x"), "(Bash completed with no output)", "it printed");
 }
 
-/// A line from the agent with only `block`, as Claude sends each block of a message.
 pub(super) fn from_the_agent(block: &Value) -> String {
     json!({"type":"assistant","message":{"id":"m","content":[block]}}).to_string()
 }
@@ -162,4 +160,46 @@ fn the_advisor_s_result_has_its_advice_only_when_it_can_be_read() {
     // Nothing says these are encrypted, so they aren't taken to be.
     assert_eq!(result(json!({"type":"advisor_result_v2","text":"Newer."})), said("Newer."));
     assert_eq!(result(Value::Null), said(""));
+}
+
+/// The browser's summary comes as its own text before the rest, so an MCP tool's texts are kept apart as the CLI writes
+/// them, whether the call failed or not, and the browser's first of two is its summary.
+#[test]
+fn an_mcp_tool_s_texts_are_kept_apart_failed_or_not_and_the_browsers_first_is_its_summary() {
+    let result_of = |server: &str, content: Value, is_error: bool| {
+        let name = format!("mcp__{server}__click");
+        let call = json!({"type":"tool_use","id":"t1","name":name,"input":{"element":3}});
+        let mut normalizer = Normalizer::default();
+        normalizer.line(&from_the_agent(&call));
+        let line = json!({"type":"user","message":{"role":"user","content":[{
+            "type":"tool_result","tool_use_id":"t1","content":content,"is_error":is_error
+        }]},"tool_use_result":content});
+        let parsed = normalizer.line(&line.to_string()).parsed;
+        let Parsed::Event(EventBody::AgentUser { blocks, .. }) = parsed else { panic!("{parsed:?}") };
+        let [ContentBlock::CallResult { output, .. }] = blocks.as_slice() else { panic!("{blocks:?}") };
+        output.clone()
+    };
+    let result = |content: Value, is_error: bool| result_of("browser", content, is_error);
+    let texts = |summary: Option<&str>, texts: &[&str]| CallOutput::Mcp {
+        content: texts.iter().map(|text| McpContent::Text { text: (*text).to_string() }).collect(),
+        summary: summary.map(Into::into),
+        structured: None,
+    };
+    let blocks = |first: &str, then: &str| json!([{"type":"text","text":first},{"type":"text","text":then}]);
+
+    assert_eq!(
+        result(blocks("Clicked Next page", "Loaded \"Cables\""), false),
+        texts(Some("Clicked Next page"), &["Loaded \"Cables\""])
+    );
+    assert_eq!(
+        result(blocks("Couldn't click Next page", "It's covered."), true),
+        texts(Some("Couldn't click Next page"), &["It's covered."])
+    );
+    assert_eq!(result(json!([{"type":"text","text":"Loaded"}]), false), texts(None, &["Loaded"]));
+    assert_eq!(result(json!("The browser is off."), true), CallOutput::Words { text: "The browser is off.".into() });
+    assert_eq!(
+        result_of("playwright", blocks("Clicked", "Loaded"), false),
+        texts(None, &["Clicked", "Loaded"]),
+        "a server a person added"
+    );
 }

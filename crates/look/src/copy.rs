@@ -1,22 +1,51 @@
-//! The button that copies some text, with the pointing hand over it.
-
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::{Sizable as _, Size};
-use gpui_kit::{App, Div, ElementId, ParentElement as _, SharedString, Styled as _, div};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled, Window, div,
+};
 
-use crate::{Corner, EDGE, Hand as _, Shaped as _, colors};
+use crate::{ControlSize, Corner, EDGE, Hand as _, Input, Shaped as _, colors, tooltip_words};
 
-/// The kit's size whose square a Copy button is, a small button's, as a test holds it.
-pub(crate) const KIT_SIZE: Size = Size::Small;
+/// A small control, so it grows on a handheld as the text beside it does. `label` names it in its tooltip and to
+/// assistive apps. The kit's copy button keeps the arrow, so the hand is asked for by a layer over it, which lets every
+/// press through.
+pub fn copy_button(
+    id: impl Into<ElementId>,
+    value: impl Into<SharedString>,
+    label: &'static str,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let copy = Clipboard::new(id).value(value).accessibility_label(label);
+    let size = ControlSize::Small;
+    let copy = copy.with_size(Size::Size(size.height(window))).icon_size(Size::Size(size.icon().size(window)));
+    let copy = copy.when_some(tooltip_words(label, window), Clipboard::tooltip);
+    in_the_cutout(div().opacity(SHOWN).child(copy), cx)
+}
 
-/// A button that copies `value`, which its tooltip and assistive apps call `label`: a small button's square, since it's
-/// set beside text, such as a turn's time or a command. The kit's copy button takes no style, only the kit's size of
-/// the button inside it, so it's given a small square's. It keeps the arrow, so the hand is asked for by something
-/// drawn over it. That takes no press of its own, and the button under it still does. Its pane-coloured cutout reaches
-/// one edge width past the button without taking layout space, so the same treatment fits within existing rows.
-pub fn copy_button(id: impl Into<ElementId>, value: impl Into<SharedString>, label: &'static str, cx: &App) -> Div {
-    let copy = Clipboard::new(id).value(value).tooltip(label).accessibility_label(label);
-    let copy = copy.with_size(KIT_SIZE);
+/// How much of the icon shows, so it's quieter than the text it's beside.
+pub(crate) const SHOWN: f32 = 0.8;
+
+/// A surround in the pane's colour that reaches past the button without taking room, so it stands apart from a bubble
+/// it overlaps without drawing an edge.
+pub fn in_the_cutout(button: impl IntoElement, cx: &App) -> Div {
     let cutout = div().absolute().inset(-EDGE).corners(Corner::Control).bg(colors(cx).pane);
-    div().relative().child(cutout).child(div().opacity(0.8).child(copy)).child(div().absolute().inset_0().hand())
+    div().relative().child(cutout).child(button).child(div().absolute().inset_0().hand())
+}
+
+/// A copy button shown while the pointer is over `group`, or over the button itself, for one that reaches past `group`.
+/// `None` under touch, where a long press copies instead, with [`crate::RightClickMenu::copied_by_a_long_press`].
+pub fn copy_button_shown_while_over(
+    group: impl Into<SharedString>,
+    id: impl Into<ElementId>,
+    value: impl Into<SharedString>,
+    label: &'static str,
+    window: &Window,
+    cx: &App,
+) -> Option<Div> {
+    let group = group.into();
+    (Input::of(window) == Input::Pointer).then(|| {
+        copy_button(id, value, label, window, cx).invisible().group_hover(group, Styled::visible).hover(Styled::visible)
+    })
 }

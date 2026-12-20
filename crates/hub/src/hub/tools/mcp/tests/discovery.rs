@@ -1,0 +1,114 @@
+use serde_json::json;
+
+use super::*;
+use crate::hub::tools::mcp::pull_requests;
+
+pub(super) const CONTROLS: [&str; 7] = [
+    "change_workspace",
+    "change_chat",
+    "stop_chat",
+    "close_chat",
+    "reopen_chat",
+    "archive_workspace",
+    "restore_workspace",
+];
+
+/// Alike whether the client takes tasks, since none of them starts one.
+#[tokio::test]
+async fn the_tools_listed_are_the_ones_it_answers() {
+    let server = Server::new();
+
+    let answer = answered(&server, &headers("tools/list", None), &offering_tasks("tools/list", &json!({}))).await;
+    let without_tasks = answered(&server, &headers("tools/list", None), &request("tools/list", &json!({}))).await;
+    let mut all = vec![
+        pull_requests::READ,
+        follows::CHAT,
+        follows::FOLLOW,
+        follows::STOP,
+        diff_comments::NAME,
+        proposals::PROPOSE,
+        proposals::REVISE,
+        proposals::WITHDRAW,
+        proposals::GET,
+        proposals::ANSWER,
+        questions::ANSWER,
+        project::NAME,
+        project::UPDATE,
+        "list_projects",
+        "list_workspaces",
+        "get_workspace",
+        "get_workspace_diff",
+        "get_chat",
+        "get_transcript",
+        "search_transcript",
+        workspaces::START,
+        workspaces::chat::NAME,
+        "prompt_chat",
+        "change_chat_queue",
+    ];
+    all.extend(CONTROLS);
+    assert_eq!(names(&answer), all);
+    assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
+    for name in all {
+        assert!(Tool::named(name).is_some(), "{name} is answered");
+    }
+    let tools = answer.to_json()["result"]["tools"].clone();
+    for tool in tools.as_array().unwrap() {
+        let changes = [
+            follows::CHAT,
+            follows::FOLLOW,
+            follows::STOP,
+            proposals::PROPOSE,
+            proposals::REVISE,
+            proposals::WITHDRAW,
+            proposals::ANSWER,
+            questions::ANSWER,
+            project::UPDATE,
+            workspaces::START,
+            workspaces::chat::NAME,
+            "prompt_chat",
+            "change_chat_queue",
+        ];
+        let reads = !changes.into_iter().chain(CONTROLS).any(|name| tool["name"] == *name);
+        assert_eq!(tool["annotations"]["readOnlyHint"], reads, "wrong readOnlyHint for {}", tool["name"]);
+    }
+}
+
+#[tokio::test]
+async fn instructions_are_the_same_with_and_without_tasks() {
+    let server = Server::new();
+    let discover_with =
+        answered(&server, &headers("server/discover", None), &offering_tasks("server/discover", &json!({}))).await;
+    let discover_without =
+        answered(&server, &headers("server/discover", None), &request("server/discover", &json!({}))).await;
+
+    let instructions = |answer: &Answer| answer.to_json()["result"]["instructions"].clone();
+    assert_eq!(instructions(&discover_with), instructions(&discover_without));
+    assert!(instructions(&discover_with).as_str().unwrap_or_default().contains("following them"));
+}
+
+#[tokio::test]
+async fn each_roundhouse_tool_has_an_output_schema_and_both_versions_agree_on_shared_tools() {
+    let server = Server::new();
+    let current = answered(&server, &headers("tools/list", None), &request("tools/list", &json!({}))).await.to_json();
+    let legacy = answered(&server, &said(), &body("tools/list", &json!({}))).await.to_json();
+    let tools = current["result"]["tools"].as_array().unwrap();
+    let older = legacy["result"]["tools"].as_array().unwrap();
+    for tool in tools.iter().chain(older) {
+        assert_eq!(tool["outputSchema"]["type"], "object", "{}", tool["name"]);
+    }
+    for tool in tools {
+        if tool["name"] != pull_requests::READ {
+            let other = older.iter().find(|t| t["name"] == tool["name"]).unwrap();
+            for key in ["inputSchema", "outputSchema"] {
+                assert_eq!(tool[key], other[key], "{}", tool["name"]);
+            }
+        }
+    }
+}
+
+fn names(answer: &Answer) -> Vec<String> {
+    let tools = answer.to_json()["result"]["tools"].clone();
+    let tools = tools.as_array().cloned().unwrap_or_default();
+    tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
+}

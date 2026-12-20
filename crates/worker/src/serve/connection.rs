@@ -1,22 +1,22 @@
-//! One hub's connection to the worker: its calls in, and the replies and what agents say out.
-
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::frame::{self, Call};
-use protocol::worker::{GitCredentialSet, Hello, ToWorker, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
+use protocol::worker::{
+    GitCredentialSet, Hello, ToWorker, ToolServersSet, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
+};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
+use super::pictures::Pictures;
 use super::scripts::setup_requested;
-use super::{Worker, handle, hello};
+use super::{Outgoing, Worker, handle, hello};
 
 /// Enough for a burst of what agents say, without holding much for a hub that's slow to read.
 const QUEUED_FRAMES: usize = 1024;
 
-/// What the hub said about losing it, which decides whether the worker carries on once it has gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ended {
     /// It asked the worker to stop, or never asked it to keep running without a hub.
@@ -25,40 +25,44 @@ pub(crate) enum Ended {
     Lost,
 }
 
-/// A connection the hub has stopped sending on, which can still send the hub whatever is on its way.
 pub(crate) struct Closing {
-    #[cfg_attr(not(unix), expect(dead_code, reason = "only a worker on a socket carries on once its hub has gone"))]
     pub(crate) ended: Ended,
-    frames: mpsc::Sender<Arc<WorkerFrame>>,
+    frames: mpsc::Sender<Outgoing>,
     writer: JoinHandle<()>,
 }
 
 impl Closing {
-    /// Once every reply under way has gone, and everything else sent to it, such as what agents said as they stopped.
-    /// The outbox has to have let go of it first.
+    /// Waits until everything sent has been written. The outbox has to have let go of it first.
     pub(crate) async fn finish(self) {
         drop(self.frames);
         let _ = self.writer.await;
     }
 
-    /// Without what hasn't gone yet. The outbox keeps that for the next hub, if this one asked.
-    #[cfg(unix)]
+    /// Stops writing, without sending what hasn't gone yet. The outbox keeps that for the next hub, if this one asked.
     pub(crate) fn abandon(self) {
         self.writer.abort();
     }
 }
 
-/// Until the hub stops sending. A worker that can't serve this hub, because of `refused`, answers every call by saying
-/// so, and sends it nothing else.
-pub(crate) async fn serve<R, W>(worker: &Worker, reader: R, writer: W, refused: Option<String>) -> Closing
+/// A worker `refused` answers every call by saying so, and sends nothing else.
+pub(crate) async fn serve<R, W>(
+    worker: &Worker,
+    reader: R,
+    writer: W,
+    refused: Option<String>,
+    mut dialed: Option<connection_iroh::Connection>,
+) -> Closing
 where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
     let (frames, outgoing) = mpsc::channel(QUEUED_FRAMES);
-    let writer = tokio::spawn(write_frames(writer, outgoing));
+    let pictures = Pictures::default();
+    let feeds = pictures.feeds.clone();
+    let writer = tokio::spawn(write_frames(writer, outgoing, pictures));
     // `None` until the hub has said hello, and then whether it asked the worker to keep running without it.
     let mut keep_running = None;
+    let mut calls = tokio::task::JoinSet::new();
     let mut asked_to_stop = false;
     let mut reader = BufReader::new(reader);
     let mut line = Vec::new();
@@ -75,46 +79,40 @@ where
         };
         let reply = move |answer: Result<WorkerResponse, ApiError>| {
             let outcome = answer.map_or_else(WorkerOutcome::Error, WorkerOutcome::Response);
-            Arc::new(WorkerFrame::Reply { id, outcome })
+            Outgoing::from(Arc::new(WorkerFrame::Reply { id, outcome }))
         };
         if let Some(reason) = &refused {
             let _ = frames.send(reply(Err(ApiError::new(ErrorCode::Conflict, reason.clone())))).await;
             continue;
         }
-        // Answered here rather than on a task of their own, since what the hub asks in them has to hold for every
-        // call after, and when the connection ends, or happen in the order it was asked, as typing does.
+        // Answered here rather than on spawned tasks, since what the hub asks in them has to hold for every call after,
+        // and when the connection ends, or happen in the order it was asked, as typing does.
         match request {
             Ok(WorkerRequest::Hello(asked)) => {
-                keep_running = greet(worker, &frames, asked, reply).await.or(keep_running);
+                // Goes at worker protocol 7 if it requires streams on iroh. A hub on 6 can omit the offer.
+                let streams = asked.streams && dialed.is_some();
+                if let Some(keep) = greet(worker, &frames, asked, streams, reply).await {
+                    keep_running = Some(keep);
+                    if streams && let Some(connection) = dialed.take() {
+                        let _ = feeds.set(connection_rpc::feeds::Feeds::new(connection.clone()));
+                        calls.spawn(independent(worker.clone(), connection, frames.clone()));
+                    }
+                }
             }
             Ok(WorkerRequest::Stop) => {
                 asked_to_stop = true;
                 let _ = frames.send(reply(Ok(WorkerResponse::Ok))).await;
             }
-            // Before the next frame is read, so sets apply in the order sent, and what's asked after one has it.
             Ok(WorkerRequest::GitCredentialSet(GitCredentialSet { credential })) => {
-                let answer = worker.state.credentials.set(credential).await;
+                let answer = worker.state.git_environment.set(credential).await;
                 let _ = frames.send(reply(answer.map(|()| WorkerResponse::Ok))).await;
             }
-            Ok(WorkerRequest::TerminalInput(typed)) => {
-                let typed = worker.state.terminals.input(typed);
-                let _ = frames.send(reply(typed.map(|()| WorkerResponse::Ok))).await;
-            }
-            Ok(WorkerRequest::TerminalResize(resize)) => {
-                let resized = worker.state.terminals.resize(resize);
-                let _ = frames.send(reply(resized.map(|()| WorkerResponse::Ok))).await;
+            Ok(WorkerRequest::ToolServersSet(ToolServersSet { servers })) => {
+                worker.state.tools.proxy.set(servers);
+                let _ = frames.send(reply(Ok(WorkerResponse::Ok))).await;
             }
             request => {
-                // Each call runs on a task of its own, so a stop read after this could otherwise be handled before the
-                // setup it's for has begun.
-                if matches!(request, Ok(WorkerRequest::SetupWorkspace(_))) {
-                    setup_requested(&worker.state);
-                }
-                let (worker, frames) = (worker.clone(), frames.clone());
-                tokio::spawn(async move {
-                    let answer = handle(&worker.state, &worker.forwarders, request).await;
-                    let _ = frames.send(reply(answer)).await;
-                });
+                queue(worker, &frames, reply, request).await;
             }
         }
     }
@@ -122,16 +120,78 @@ where
     Closing { ended, frames, writer }
 }
 
-/// Answers the hub's hello, and once the worker speaks the hub's version, sends it what's on its way and says whether
-/// it asked the worker to keep running without it.
+async fn queue(
+    worker: &Worker,
+    frames: &mpsc::Sender<Outgoing>,
+    reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Outgoing + Copy + Send + 'static,
+    request: Result<WorkerRequest, serde_json::Error>,
+) {
+    let Some(request) = hand_to_terminal(worker, frames, reply, request).await else { return };
+    // Each call runs on a spawned task, so a stop read after this could otherwise be handled before the
+    // setup it's for has begun.
+    if matches!(request, Ok(WorkerRequest::SetupWorkspace(_))) {
+        setup_requested(&worker.state);
+    }
+    let (worker, frames) = (worker.clone(), frames.clone());
+    tokio::spawn(async move {
+        let answer = handle(&worker.state, &worker.forwarders, request).await;
+        let _ = frames.send(reply(answer)).await;
+    });
+}
+
+async fn independent(worker: Worker, connection: connection_iroh::Connection, frames: mpsc::Sender<Outgoing>) {
+    connection_rpc::serve(connection, WorkerRequest::route, move |request, _| {
+        let worker = worker.clone();
+        // Closing::finish waits for the last sender. Even a call that replies on its own stream may have
+        // cleanup to finish on stop, such as removing a cancelled clone's temporary checkout.
+        let pending = frames.clone();
+        async move {
+            let answer = handle(&worker.state, &worker.forwarders, request).await;
+            drop(pending);
+            answer
+        }
+    })
+    .await;
+}
+
+/// Hands typing and fits to their terminal as they're read, so they reach it in order. Gives back any other request.
+async fn hand_to_terminal(
+    worker: &Worker,
+    frames: &mpsc::Sender<Outgoing>,
+    reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Outgoing + Send + 'static,
+    request: Result<WorkerRequest, serde_json::Error>,
+) -> Option<Result<WorkerRequest, serde_json::Error>> {
+    let terminals = &worker.state.terminals;
+    let handed = match request {
+        Ok(WorkerRequest::TerminalTyped(typed)) => terminals.typed(typed),
+        Ok(WorkerRequest::TerminalFit(fit)) => {
+            let (fitted, frames) = (terminals.fit(fit), frames.clone());
+            tokio::spawn(async move {
+                let answer = match fitted {
+                    Ok(fitted) => fitted.await.map(WorkerResponse::TerminalFit),
+                    Err(refused) => Err(refused),
+                };
+                let _ = frames.send(reply(answer)).await;
+            });
+            return None;
+        }
+        request => return Some(request),
+    };
+    let _ = frames.send(reply(handed.map(|()| WorkerResponse::Ok))).await;
+    None
+}
+
+/// `None` unless the worker speaks the hub's version, and otherwise whether it asked to keep running without it.
 async fn greet(
     worker: &Worker,
-    frames: &mpsc::Sender<Arc<WorkerFrame>>,
+    frames: &mpsc::Sender<Outgoing>,
     asked: Hello,
-    reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Arc<WorkerFrame>,
+    streams: bool,
+    reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Outgoing,
 ) -> Option<bool> {
-    let Hello { protocol_version, oldest_protocol_version, keep_running_without_hub } = asked;
-    let answer = hello(worker.state.config.build, protocol_version, oldest_protocol_version);
+    let Hello { protocol_version, oldest_protocol_version, keep_running_without_hub, .. } = asked;
+    let answer =
+        hello(worker.state.config.build, protocol_version, oldest_protocol_version, streams, asked.durable_retries_v1);
     let greeted = answer.is_ok();
     let _ = frames.send(reply(answer)).await;
     if !greeted {
@@ -139,12 +199,12 @@ async fn greet(
     }
     // After the reply, so the hub knows which version this is before anything else reaches it.
     worker.state.outbox.attach(frames.clone(), keep_running_without_hub).await;
-    worker.state.asks.ask_again().await;
+    let connection = worker.state.outbox.connection().await;
+    worker.state.asks.ask_again(connection, asked.durable_retries_v1).await;
     Some(keep_running_without_hub)
 }
 
-/// The next call the hub sends, or answer to what the worker asked, or `None` once it has stopped sending, or sent more
-/// than a frame can hold.
+/// `None` once the hub has stopped sending, or sent more than a frame can hold.
 async fn next_line<R: AsyncRead + Unpin>(reader: &mut BufReader<R>, line: &mut Vec<u8>) -> Option<ToWorker> {
     loop {
         frame::clear_buffer(line);
@@ -153,33 +213,51 @@ async fn next_line<R: AsyncRead + Unpin>(reader: &mut BufReader<R>, line: &mut V
             Ok(0) => return None,
             Ok(_) => {}
             Err(e) => {
-                error!("reading from the hub failed: {e}");
+                warn!(name: "hub.unread", error = %e, "Couldn't read from the hub");
                 return None;
             }
         }
         if line.len() > frame::MAX_FRAME_BYTES {
-            error!("frame from the hub is too large");
+            error!(name: "hub.frame_too_large", "A frame from the hub is too large");
             return None;
         }
         match ToWorker::decode(line) {
             Ok(read) => return Some(read),
-            Err(e) => warn!("ignoring a frame that didn't parse: {e}"),
+            Err(e) => {
+                warn!(
+                    name: "hub.frame_unread",
+                    kind = ?e.classify(),
+                    column = e.column(),
+                    "Ignoring a frame that didn't parse"
+                );
+            }
         }
     }
 }
 
-async fn write_frames<W: AsyncWrite + Unpin>(mut writer: W, mut frames: mpsc::Receiver<Arc<WorkerFrame>>) {
-    while let Some(item) = frames.recv().await {
+/// Lets go of each frame's permit only once it's written. Shutting `writer` waits until the hub has everything, as on
+/// a stream a worker dialed.
+async fn write_frames<W: AsyncWrite + Unpin>(
+    mut writer: W,
+    mut frames: mpsc::Receiver<Outgoing>,
+    mut pictures: Pictures,
+) {
+    while let Some(next) = frames.recv().await {
+        let Some(Outgoing { frame: item, written }) = pictures.route(next) else { continue };
         let line = match frame::encode(item.as_ref()) {
             Ok(line) => line,
             Err(e) => {
-                error!("could not encode a frame: {e}");
+                error!(name: "hub.frame_unencoded", error = %e, "Couldn't encode a frame");
                 continue;
             }
         };
         if let Err(e) = writer.write_all(&line).await.and(writer.flush().await) {
             // The hub is gone. Keep draining, so agents stop cleanly rather than blocking on us.
-            warn!("writing to the hub failed: {e}");
+            debug!(name: "hub.unwritten", error = %e, "Couldn't write to the hub");
         }
+        drop(written);
+    }
+    if let Err(e) = writer.shutdown().await {
+        debug!(name: "hub.unshut", error = %e, "Couldn't finish what goes to the hub");
     }
 }

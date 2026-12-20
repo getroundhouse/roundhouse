@@ -1,53 +1,60 @@
-//! A prompt as one line, for finding it in a long chat.
-
 use serde::{Deserialize, Serialize};
 
-use super::{Place, Seq};
+use super::{Place, PromptFrom, Seq};
 use crate::event::{EventBody, SessionEvent};
 use crate::short_text::one_line;
 
-/// A recorded prompt as one line: where it is in the log, where it was settled, and how it starts. Every way to make
-/// one tidies its text, including reading one from a hub, so a line from a hub that tidies differently still reads as
-/// one line. A prompt is one of the agent's own events, so it has a place among them too.
+/// A recorded prompt as one line, for finding it in a long chat. Reading one from a hub tidies its text too, so a line
+/// from a hub that tidies differently still reads as one line.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(from = "Sent")]
 pub struct PromptLine {
+    #[n(1)]
     seq: Seq,
+    #[n(2)]
     place: Place,
+    #[n(3)]
+    #[cbor(decode_with = "label")]
     text: String,
+    #[n(4)]
     files: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     settled: Option<SettledAt>,
+    #[serde(skip_serializing_if = "PromptFrom::is_person")]
+    #[n(6)]
+    from: PromptFrom,
 }
 
-/// Where the event is that settled a prompt: the last `PromptTaken` or `PromptDropped` that names it, such as where the
-/// agent took it after it was dropped with a lost worker, and which of them it is. A chat draws the prompt there, after
-/// what the agent did before then.
+/// The last `PromptTaken` or `PromptDropped` that names a prompt, where a chat draws the prompt.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettledAt {
+    #[n(1)]
     pub seq: Seq,
-    /// Among the agent's own events, or 0 from a hub that doesn't record places.
-    #[serde(default)]
+    #[n(2)]
     pub place: Place,
-    /// Whether the agent took it or it was dropped. `None` from a hub that doesn't say.
+    /// `None` reads as one this build doesn't know, which a client works out from what's loaded after the prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub how: Option<Settlement>,
 }
 
-/// Which way a prompt was settled.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Settlement {
-    /// The agent took it.
+    #[n(1)]
     Taken,
-    /// The agent never got it, because it was stopped first, or went away.
+    #[n(2)]
     Dropped,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
 impl SettledAt {
-    /// Where `event` is, if it settles a prompt, and the prompt it settles.
     pub fn of(event: &SessionEvent) -> Option<(Seq, Self)> {
         let (prompt, how) = if let EventBody::PromptTaken { prompt } = event.body {
             (prompt, Settlement::Taken)
@@ -60,87 +67,94 @@ impl SettledAt {
     }
 }
 
-/// A line as it's sent, before it's tidied.
 #[derive(Deserialize)]
 struct Sent {
     seq: Seq,
-    /// A hub from before places sends none.
-    #[serde(default)]
     place: Place,
     text: String,
     files: u32,
-    /// A hub from before it said where each prompt was settled sends none.
     #[serde(default)]
     settled: Option<SettledAt>,
+    #[serde(default)]
+    from: PromptFrom,
 }
 
 impl From<Sent> for PromptLine {
     fn from(sent: Sent) -> Self {
         let line = Self::new(sent.seq, &sent.text, sent.files).placed(sent.place);
-        Self { settled: sent.settled, ..line }
+        Self { settled: sent.settled, from: sent.from, ..line }
     }
 }
 
+fn label<C>(decoder: &mut rrpc::minicbor::Decoder<'_>, _: &mut C) -> Result<String, rrpc::minicbor::decode::Error> {
+    Ok(one_line(decoder.str()?, PromptLine::MOST_CHARS))
+}
+
 impl PromptLine {
-    /// The most of a prompt's text a line keeps. Far more than a line in a list shows, and short enough that a chat
-    /// with hundreds of prompts, some of them pasted logs, lists them in a small reply.
+    /// Far more than a line in a list shows, and short enough that a chat with hundreds of prompts, some of them pasted
+    /// logs, lists them in a small reply.
     pub const MOST_CHARS: usize = 200;
 
-    /// The line for a prompt recorded at `seq` that says `text` and carries `files` files, with no place until
-    /// [`PromptLine::placed`] gives it one.
+    /// A line with no place until [`PromptLine::placed`] gives it one.
     pub fn new(seq: Seq, text: &str, files: u32) -> Self {
-        Self { seq, place: Place::default(), text: one_line(text, Self::MOST_CHARS), files, settled: None }
+        let text = one_line(text, Self::MOST_CHARS);
+        Self { seq, place: Place::default(), text, files, settled: None, from: PromptFrom::Person }
     }
 
-    /// The same line, at `place` among the agent's own events.
     #[must_use]
     pub fn placed(self, place: Place) -> Self {
         Self { place, ..self }
     }
 
-    /// The same line, settled `at`.
     #[must_use]
-    pub fn settled_at(self, at: SettledAt) -> Self {
-        Self { settled: Some(at), ..self }
+    pub fn written_by(self, from: PromptFrom) -> Self {
+        Self { from, ..self }
     }
 
-    /// The same line, saying nothing of where it was settled, for keeping apart from what keeps that.
+    pub fn settle(&mut self, at: SettledAt) {
+        self.settled = Some(at);
+    }
+
+    #[must_use]
+    pub fn settled_at(mut self, at: SettledAt) -> Self {
+        self.settle(at);
+        self
+    }
+
     #[must_use]
     pub fn unsettled(self) -> Self {
         Self { settled: None, ..self }
     }
 
-    /// The line for `event`, if it's a prompt, as the hub lists it.
     pub fn of(event: &SessionEvent) -> Option<Self> {
-        let EventBody::UserPrompt { prompt, .. } = &event.body else { return None };
+        let EventBody::UserPrompt { prompt, from, .. } = &event.body else { return None };
         let files = u32::try_from(prompt.files.len()).unwrap_or(u32::MAX);
-        Some(Self::new(event.seq, &prompt.text, files).placed(event.place))
+        Some(Self::new(event.seq, &prompt.text, files).placed(event.place).written_by(from.clone()))
     }
 
-    /// Where the prompt is in the log.
     pub fn seq(&self) -> Seq {
         self.seq
     }
 
-    /// Where the prompt is among the agent's own events, or 0 from a hub that doesn't record places.
     pub fn place(&self) -> Place {
         self.place
     }
 
-    /// The start of what was typed, as it reads on one line, tidied as a title is: each run of whitespace is one space,
-    /// and characters that show as nothing or reorder what follows are gone. It stops at [`PromptLine::MOST_CHARS`].
-    /// Empty for a prompt that only carries files.
+    /// Tidied as a title is: each run of whitespace is one space, and characters that show as nothing or reorder what
+    /// follows are gone. Empty for a prompt that only carries files.
     pub fn text(&self) -> &str {
         &self.text
     }
 
-    /// How many files it carries.
     pub fn files(&self) -> u32 {
         self.files
     }
 
-    /// Where it was settled, as the hub listed it. `None` while the agent hasn't taken it, from a hub that doesn't
-    /// say, and for a line made from the prompt's event, which can't.
+    pub fn author(&self) -> &PromptFrom {
+        &self.from
+    }
+
+    /// `None` while the agent hasn't taken it, and for a line made from the prompt's event.
     pub fn settled(&self) -> Option<SettledAt> {
         self.settled
     }
@@ -183,7 +197,8 @@ mod tests {
     #[test]
     fn a_prompt_has_a_line_at_its_place_and_nothing_else_does() {
         let event = |seq, place, body| SessionEvent { place: Place::new(place), ..crate::fixtures::event(seq, body) };
-        let body = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Fix\nit") };
+        let body =
+            EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Fix\nit"), from: PromptFrom::Person };
 
         assert_eq!(
             PromptLine::of(&event(Seq::new(4), 3, body)),
@@ -195,17 +210,17 @@ mod tests {
     #[test]
     fn a_line_read_from_a_hub_is_tidied_and_cut() {
         let long = "x".repeat(PromptLine::MOST_CHARS + 1);
-        let sent = serde_json::json!({ "seq": 7, "text": format!("Fix\u{202E}\n{long}"), "files": 2 });
+        let sent = serde_json::json!({ "seq": 7, "place": 3, "text": format!("Fix\u{202E}\n{long}"), "files": 2 });
 
         let line: PromptLine = serde_json::from_value(sent).unwrap();
 
-        assert_eq!(line, PromptLine::new(Seq::new(7), &format!("Fix {long}"), 2));
+        assert_eq!(line, PromptLine::new(Seq::new(7), &format!("Fix {long}"), 2).placed(Place::new(3)));
         assert!(line.text().starts_with("Fix x"), "{line:?}");
         assert_eq!(line.text().chars().count(), PromptLine::MOST_CHARS);
     }
 
     #[test]
-    fn a_line_says_where_it_was_settled_and_one_from_a_hub_that_doesnt_say_or_records_no_places_has_neither() {
+    fn a_line_says_where_it_was_settled_and_one_without_its_place_doesnt_read() {
         let at = SettledAt { seq: Seq::new(9), place: Place::new(6), how: None };
         let line = PromptLine::new(Seq::new(7), "Fix it", 2).placed(Place::new(3)).settled_at(at);
 
@@ -213,8 +228,10 @@ mod tests {
 
         assert_eq!(sent["settled"], serde_json::json!({ "seq": 9, "place": 6 }));
         assert_eq!(serde_json::from_value::<PromptLine>(sent).unwrap(), line);
-        let older = serde_json::json!({ "seq": 7, "text": "Fix it", "files": 2 });
-        let older = serde_json::from_value::<PromptLine>(older).unwrap();
-        assert_eq!((older.settled(), older.place()), (None, Place::default()));
+        let unsettled = serde_json::json!({ "seq": 7, "place": 3, "text": "Fix it", "files": 2 });
+        let unsettled = serde_json::from_value::<PromptLine>(unsettled).unwrap();
+        assert_eq!((unsettled.settled(), unsettled.place()), (None, Place::new(3)));
+        let unplaced = serde_json::json!({ "seq": 7, "text": "Fix it", "files": 2 });
+        assert!(serde_json::from_value::<PromptLine>(unplaced).is_err());
     }
 }

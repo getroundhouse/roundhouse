@@ -3,27 +3,30 @@ use std::sync::Arc;
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TokenUsage, TurnOutcome};
 use protocol::model::Seq;
 use serde_json::Value;
+use tracing::Instrument as _;
 
+use super::running::Shared;
 use super::state::{Ending, InFlightPrompt};
-use super::{approvals, notifications, running::Shared};
+use super::{approvals, notifications};
 use crate::acp::{self, StopReason};
 use crate::jsonrpc::RpcReply;
 
 pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: RpcReply, raw: String) {
-    let transcript_path = shared.state.lock().transcript.as_ref().map(|(path, _)| path.clone());
-    let settled_len = match transcript_path {
-        Some(path) => tokio::fs::metadata(path).await.ok().map(|meta| meta.len()),
-        None => None,
-    };
+    // Wait out an idle prompt's write-and-take so `entry.taken` is settled and `PromptTaken` is out before the reply.
+    drop(shared.intake.lock().await);
+    let transcript_len = read_transcript_len(shared).await;
     let (entry, has_remaining, was_cancelling) = {
-        let mut state = shared.state.lock();
+        let mut guard = shared.state.lock();
+        let state = &mut *guard;
         let Some(pos) = state.prompts.iter().position(|p| p.rpc_id == rpc_id) else { return };
         let entry = state.prompts.remove(pos);
         let has_remaining = !state.prompts.is_empty();
         if !has_remaining {
             state.ending = Ending::Recording;
-            if let (Some((_, floor)), Some(len)) = (&mut state.transcript, settled_len) {
-                *floor = (*floor).max(len);
+            if let Some(len) = transcript_len
+                && let Some(cursor) = state.transcript.as_mut()
+            {
+                cursor.advance(len);
             }
         }
         (entry, has_remaining, state.cancelling)
@@ -42,25 +45,47 @@ pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: Rp
                 }
                 let event =
                     if cancelled { EventBody::PromptDropped { prompt } } else { EventBody::PromptTaken { prompt } };
-                shared.event(event, None).await;
+                shared.run.event(event, None).await;
             }
         }
         (Err(error), true) => {
             if !entry.taken
                 && let Some(prompt) = entry.seq()
             {
-                shared.event(EventBody::PromptDropped { prompt }, None).await;
+                shared.run.event(EventBody::PromptDropped { prompt }, None).await;
             }
             shared
+                .run
                 .event(
                     EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None },
                     Some(raw),
                 )
                 .await;
         }
-        (Err(error), false) => finish_last_err(shared, &entry, &error, raw).await,
-        (Ok(result), false) => finish_last_ok(shared, &entry, &result, raw).await,
+        (reply, false) => finish_last(shared, &entry, reply, raw).await,
     }
+}
+
+async fn finish_last(shared: &Arc<Shared>, entry: &InFlightPrompt, reply: RpcReply, raw: String) {
+    match (reply, entry.origin) {
+        (Err(error), super::state::PromptOrigin::Compact { asked, .. }) => {
+            super::compact::finish_err(shared, asked, &error, raw).await;
+        }
+        (Ok(result), super::state::PromptOrigin::Compact { asked, started_at }) => {
+            super::compact::finish_ok(shared, asked, started_at, &result, raw).await;
+        }
+        (Err(error), super::state::PromptOrigin::Prompt(_)) => {
+            finish_last_err(shared, entry, &error, raw).await;
+        }
+        (Ok(result), super::state::PromptOrigin::Prompt(_)) => {
+            finish_last_ok(shared, entry, &result, raw).await;
+        }
+    }
+}
+
+async fn read_transcript_len(shared: &Shared) -> Option<u64> {
+    let path = shared.state.lock().transcript.as_ref().map(|cursor| cursor.path.clone())?;
+    tokio::fs::metadata(path).await.ok().map(|meta| meta.len())
 }
 
 async fn finish_last_err(shared: &Arc<Shared>, entry: &InFlightPrompt, error: &crate::AgentError, raw: String) {
@@ -68,28 +93,10 @@ async fn finish_last_err(shared: &Arc<Shared>, entry: &InFlightPrompt, error: &c
     if !entry.taken {
         shared.state.lock().reply = None;
         if let Some(prompt) = entry.seq() {
-            shared.event(EventBody::PromptDropped { prompt }, None).await;
+            shared.run.event(EventBody::PromptDropped { prompt }, None).await;
         }
     }
     shared.state.lock().cancelling = false;
-    if entry.is_drain() && !entry.started_own_turn() {
-        let why = shared.state.lock().take_ended_own_turn();
-        let Some(why) = why else {
-            shared
-                .event(
-                    EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None },
-                    Some(raw),
-                )
-                .await;
-            settle_turn(shared).await;
-            shared.count_end(&mut shared.state.lock(), Ending::Not);
-            report_state(shared).await;
-            schedule_pending_mode_swap(shared);
-            return;
-        };
-        shared.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
-        shared.event(EventBody::OwnTurn(why), None).await;
-    }
     settle_turn(shared).await;
     record_end(shared, TurnOutcome::Error, Some(error.to_string()), None, Some(raw)).await;
 }
@@ -103,55 +110,74 @@ async fn finish_last_ok(shared: &Arc<Shared>, entry: &InFlightPrompt, result: &V
         state.cancelling = false;
         was
     };
-    let self_cancelled = !was_cancelling && entry.self_cancelled();
-    let cancelled = was_cancelling || (!self_cancelled && parsed.stop_reason == StopReason::Cancelled);
+    let cancelled = was_cancelling || parsed.stop_reason == StopReason::Cancelled;
     if !entry.taken
         && let Some(prompt) = entry.seq()
     {
         let event = if cancelled { EventBody::PromptDropped { prompt } } else { EventBody::PromptTaken { prompt } };
-        shared.event(event, None).await;
+        shared.run.event(event, None).await;
     }
-    if entry.is_drain() && !entry.started_own_turn() {
-        settle_turn(shared).await;
-        shared.count_end(&mut shared.state.lock(), Ending::Not);
-        report_state(shared).await;
-        schedule_pending_mode_swap(shared);
-        return;
-    }
-    let ended_normally = self_cancelled || parsed.stop_reason == StopReason::EndTurn;
-    let held_plan = if !cancelled && ended_normally {
-        let mut state = shared.state.lock();
-        let plan = if state.hold_plans
-            && state.process_mode.plan
-            && state.waiting.is_empty()
-            && !state.awaiting_background_work()
-        {
-            state.reply.take().filter(|text| !text.trim().is_empty())
-        } else {
-            None
-        };
-        if plan.is_some() {
-            state.add_tokens(parsed.tokens);
-        }
-        plan
-    } else {
-        None
-    };
-    if let Some(plan) = held_plan {
-        approvals::ask_plan(shared, plan).await;
-        shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
+    if !cancelled && parsed.stop_reason == StopReason::EndTurn && hold_plan_for_approval(shared, parsed.tokens).await {
         return;
     }
     settle_turn(shared).await;
-    let outcome = if cancelled {
-        TurnOutcome::Cancelled
-    } else if self_cancelled {
-        TurnOutcome::Success
-    } else {
-        parsed.stop_reason.outcome()
+    let outcome = if cancelled { TurnOutcome::Cancelled } else { parsed.stop_reason.outcome() };
+    record_end(shared, outcome, None, parsed.tokens, Some(raw)).await;
+}
+
+/// Returns `true` where the wakeup was settled, for the watcher to go back to `Idle`.
+pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcome, watch_offset: u64) -> bool {
+    let _ordered = shared.controls.lock().await;
+    let active = {
+        let mut state = shared.state.lock();
+        if !state.prompts.is_empty() || state.ending != Ending::Not || !state.waiting.is_empty() {
+            return false;
+        }
+        if let Some(cursor) = state.transcript.as_mut() {
+            cursor.wakeup_floor = cursor.wakeup_floor.max(watch_offset);
+        }
+        let active = state.idle_own_turn == super::wakeup::IdleOwnTurn::Active;
+        if active {
+            state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
+            state.ending = Ending::Recording;
+        }
+        active
     };
-    let end_raw = (!self_cancelled).then_some(raw);
-    record_end(shared, outcome, None, parsed.tokens, end_raw).await;
+    if !active {
+        return true;
+    }
+    notifications::flush_streams(shared).await;
+    if outcome == TurnOutcome::Success && hold_plan_for_approval(shared, None).await {
+        return true;
+    }
+    settle_turn(shared).await;
+    record_end(shared, outcome, None, None, None).await;
+    true
+}
+
+async fn hold_plan_for_approval(shared: &Shared, tokens: Option<TokenUsage>) -> bool {
+    let artifact = {
+        let mut state = shared.state.lock();
+        if !(state.hold_plans
+            && state.process_mode.plan
+            && state.waiting.is_empty()
+            && !state.awaiting_background_work())
+        {
+            return false;
+        }
+        state.plan_artifact.take()
+    };
+    let Some(artifact) = artifact else { return false };
+    let content = tokio::fs::read_to_string(&artifact.path).await.ok().or(artifact.written_content);
+    let Some(plan) = content.as_deref().map(str::trim).filter(|text| !text.is_empty()) else { return false };
+    {
+        let mut state = shared.state.lock();
+        state.reply = None;
+        state.add_tokens(tokens);
+    }
+    approvals::ask_plan(shared, plan.to_owned(), artifact.path.to_string_lossy().into_owned()).await;
+    shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
+    true
 }
 
 pub(super) async fn record_end(
@@ -161,13 +187,26 @@ pub(super) async fn record_end(
     tokens: Option<TokenUsage>,
     raw: Option<String>,
 ) {
+    record_compacted_end(shared, outcome, error, tokens, false, raw).await;
+}
+
+pub(super) async fn record_compacted_end(
+    shared: &Arc<Shared>,
+    outcome: TurnOutcome,
+    error: Option<String>,
+    tokens: Option<TokenUsage>,
+    only_compacted: bool,
+    raw: Option<String>,
+) {
     let (reply, model, tokens) = {
         let mut state = shared.state.lock();
+        state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
         state.add_tokens(tokens);
         (state.reply.take(), state.model.clone(), state.earlier_tokens.take())
     };
     let models = if outcome == TurnOutcome::Cancelled && reply.is_none() { Vec::new() } else { vec![model] };
     shared
+        .run
         .event(
             EventBody::TurnEnded {
                 outcome,
@@ -179,16 +218,17 @@ pub(super) async fn record_end(
                 started_at_ms: None,
                 models,
                 tokens,
-                only_compacted: false,
+                reroutes: Vec::new(),
+                only_compacted,
                 request_failed: false,
             },
             raw,
         )
         .await;
-    // Counted once `TurnEnded` is out, so whatever waits on the end finds it told, and before the state is reported,
-    // which reads it.
-    shared.count_end(&mut shared.state.lock(), Ending::Not);
+    // Report the post-turn state before releasing `Ending::Recording`, so an `Idle` from this turn can't arrive after
+    // the next prompt's `PromptTaken` and `Running`.
     report_state(shared).await;
+    shared.count_end(&mut shared.state.lock(), Ending::Not);
     schedule_pending_mode_swap(shared);
 }
 
@@ -197,33 +237,38 @@ fn schedule_pending_mode_swap(shared: &Arc<Shared>) {
         return;
     }
     let shared = shared.clone();
-    tokio::spawn(async move {
-        let _ordered = shared.controls.lock().await;
-        let _ = super::swap::ensure_mode_process(&shared).await;
-    });
+    let span = shared.run.span();
+    tokio::spawn(
+        async move {
+            let _ordered = shared.controls.lock().await;
+            let _ = super::swap::ensure_mode_process(&shared).await;
+        }
+        .instrument(span),
+    );
 }
 
 pub(super) async fn settle_replaced_child(shared: &Shared) {
     notifications::flush_streams(shared).await;
     let (dropped, stopped) = shared.state.lock().take_replaced_child_tasks();
     for tool_use_id in dropped {
-        shared.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
+        shared.run.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
     }
     if let Some(stopped) = stopped {
-        shared.event(EventBody::AgentTasks { tasks: Vec::new(), stopped }, None).await;
+        shared.run.event(EventBody::AgentTasks { tasks: Vec::new(), stopped }, None).await;
     }
 }
 
 pub(super) async fn settle_all(shared: &Shared) {
     let prompts: Vec<Seq> = {
         let mut state = shared.state.lock();
+        state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
         for open in state.calls.values_mut() {
             open.outlives_turn = false;
         }
         state.prompts.drain(..).filter(|entry| !entry.taken).filter_map(|entry| entry.seq()).collect()
     };
     for prompt in prompts {
-        shared.event(EventBody::PromptDropped { prompt }, None).await;
+        shared.run.event(EventBody::PromptDropped { prompt }, None).await;
     }
     settle_turn(shared).await;
 }
@@ -243,20 +288,18 @@ pub(super) async fn settle_turn(shared: &Shared) {
             }
         });
         state.denied_calls.retain(|id| state.calls.contains_key(id));
-        if state.async_agents == super::state::AsyncAgents::SpawnedThisTurn {
-            state.async_agents = super::state::AsyncAgents::Active;
-        }
+        state.plan_artifact = None;
         let surviving_tasks = state.list_surviving_commands();
         (requests, calls, surviving_tasks)
     };
     for approval_id in requests {
-        shared.event(EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }, None).await;
+        shared.run.event(EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }, None).await;
     }
     for tool_use_id in calls {
-        shared.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
+        shared.run.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
     }
     if let Some(tasks) = surviving_tasks {
-        shared.event(EventBody::AgentTasks { tasks, stopped: Vec::new() }, None).await;
+        shared.run.event(EventBody::AgentTasks { tasks, stopped: Vec::new() }, None).await;
     }
 }
 
@@ -265,11 +308,14 @@ pub(super) async fn report_state(shared: &Shared) {
         let state = shared.state.lock();
         if !state.waiting.is_empty() {
             AgentRunState::RequiresAction
-        } else if state.in_turn() {
+        } else if !state.prompts.is_empty()
+            || state.idle_own_turn == super::wakeup::IdleOwnTurn::Active
+            || state.ending == Ending::HeldForPlan
+        {
             AgentRunState::Running
         } else {
             AgentRunState::Idle
         }
     };
-    shared.event(EventBody::AgentState { state }, None).await;
+    shared.run.event(EventBody::AgentState { state }, None).await;
 }

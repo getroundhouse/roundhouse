@@ -1,9 +1,5 @@
-//! Numbers a hub hands out, each a type of its own.
-
 use serde::{Deserialize, Serialize};
 
-/// Declares counters a hub hands out: numbers that only go up, with a type each so that one can't be
-/// passed as another. They're plain numbers on the wire and in storage.
 macro_rules! counters {
     ($($(#[$meta:meta])* $name:ident),+ $(,)?) => {$(
         $(#[$meta])*
@@ -30,38 +26,30 @@ macro_rules! counters {
 }
 
 counters!(
-    /// When a record last changed, from one counter per hub, so a client can tell which of two copies is
-    /// newer. A hub that doesn't keep revisions sends none, which reads as 0, and one that does never
-    /// uses 0.
+    /// A record's revision, taken from one counter per hub that every record shares, so a copy at a higher one
+    /// replaces one at a lower. 0 is no record's.
     #[derive(Default)]
+    #[rrpc::message(transparent)]
     Rev,
-    /// One launch of an agent. The hub picks it before the launch, and it never repeats, even across
-    /// hub restarts, so whatever a run produced can always be told apart from its replacement's. A
-    /// later launch has a higher one.
+    /// One launch of an agent. It never repeats, even across hub restarts, and a later launch has a higher one.
+    #[rrpc::message(transparent)]
     RunId,
-    /// An event's position in its session's log, which the hub gives it as it records it. The first is 1, and there are
-    /// no gaps, so 0 is before the first, where no event is. So a bound that reaches no event yet is 0 rather than
-    /// `None`, such as how far a session with no events has got, or how far one nobody has read is read.
-    /// [`Session::reply_seq`](super::Session::reply_seq) is 0 until a turn has ended, as
-    /// [`Session::has_reply`](super::Session::has_reply) says, and any other seq that may name no event is an `Option`.
+    /// An event's position in its session's log, from 1 with no gaps. A bound that reaches no event yet is 0 rather
+    /// than `None`, and any other seq that may name no event is an `Option`.
     #[derive(Default)]
+    #[rrpc::message(transparent)]
     Seq,
-    /// An event's place among the events from the same agent or subagent in its session, so a client can follow one of
-    /// them apart from the rest. The first is 1, and there are no gaps. A hub that doesn't record it sends none, which
-    /// reads as 0.
+    /// An event's place among the events from the same agent or subagent in its session, from 1 with no gaps.
     #[derive(Default)]
+    #[rrpc::message(transparent)]
     Place,
 );
 
-/// Gives counters that number a log's events, from 1 with no gaps, the first and the one after each.
 macro_rules! log_positions {
     ($($name:ident),+ $(,)?) => {$(
         impl $name {
-            /// The first event's.
             pub const FIRST: Self = Self(1);
 
-            /// The one after this one, which after 0 is the first. The last a `u64` holds is the last, rather than
-            /// wrapping round to 0, though no log gets that far.
             #[must_use]
             pub const fn next(self) -> Self {
                 Self(self.0.saturating_add(1))
@@ -71,14 +59,6 @@ macro_rules! log_positions {
 }
 
 log_positions!(Seq, Place);
-
-impl Rev {
-    /// Whether a copy at this revision replaces one at `held`: it's newer, or it has none, and then copies replace each
-    /// other in the order they arrive.
-    pub fn supersedes(self, held: Rev) -> bool {
-        self == Rev::default() || self > held
-    }
-}
 
 #[cfg(test)]
 mod tests {

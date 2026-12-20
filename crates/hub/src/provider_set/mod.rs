@@ -1,12 +1,11 @@
-//! The providers a hub runs workspaces on, by the name each workspace records, and the one new workspaces go to.
-//!
-//! The local provider is always there. *Not built:* naming the others in the hub's settings, as "Providers" in
-//! `docs/architecture.md` has it. Until then a hub reads them from `providers.json` in its data directory, as it
-//! starts:
-//!
-//! ```json
-//! {"default": "incus", "providers": [{"name": "incus", "program": "/path/to/roundhouse-incus", "args": []}]}
-//! ```
+//! The hub keeps provider connections in SQLite. On first use it imports the hub's previous
+//! providers.json, including custom launch commands and worker builds. Only a published
+//! provider can be added through Settings. Local is always available on the hub.
+
+#[cfg(test)]
+use std::path::Path;
+#[cfg(test)]
+use std::sync::Arc;
 
 #[cfg(test)]
 use protocol::Build;
@@ -14,13 +13,13 @@ use protocol::Build;
 use protocol::client::{ApiError, ErrorCode};
 #[cfg(test)]
 use providers::Provider;
-#[cfg(test)]
-use std::path::Path;
-#[cfg(test)]
-use std::sync::Arc;
 
 #[cfg(test)]
-mod tests;
+mod launch_tests;
+#[cfg(test)]
+pub(crate) mod tests;
 
 mod configuration;
-pub(crate) use configuration::ProviderSet;
+mod editing;
+mod worker_builds;
+pub(crate) use configuration::{Entry, Making, ProviderConfiguration, ProviderSet, StandIn};

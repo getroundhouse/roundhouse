@@ -5,7 +5,6 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-build = "build/main.rs"
 
 [[bin]]
 name = "roundhouse-desktop"
@@ -18,17 +17,46 @@ path = "src/lib.rs"
 [features]
 # What only tests use: showing that updating failed, or that a check is under way, without an installed app, and
 # dictating to a stand-in for the model, from audio the test gives it.
-testing = ["dictation/testing", "dictation-ui/testing"]
+testing = [
+    "client-ui/testing",
+    "conversation/testing",
+    "dictation/testing",
+    "dictation-ui/testing",
+    "image-view/testing",
+    "transcript/testing",
+]
 
 [dependencies]
 protocol.workspace = true
+release-guard.workspace = true
 client-core.workspace = true
+client-dial.workspace = true
+client-endpoint.workspace = true
+# The app's key in the system's credential store.
+device-key.workspace = true
+# The words a kept recording was biased toward, as its file has them.
+hint-words.workspace = true
+kept-recordings.workspace = true
+local-hub.workspace = true
+logging.workspace = true
+private-files.workspace = true
 transcript.workspace = true
+client-ui.workspace = true
+# What an MP4 or a QuickTime file says of its video, which the file tab shows, and the system's player plays.
+video.workspace = true
 terminal-view.workspace = true
+code-view.workspace = true
+# The picture an image is drawn from in the file tab and the diff, and the view it zooms and moves in.
+image-view.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
-dictation = { workspace = true, features = ["download"] }
+written-counts.workspace = true
+conversation.workspace = true
+dictation.workspace = true
 dictation-ui.workspace = true
+model-asr-nemotron.workspace = true
+models = { workspace = true, features = ["download"] }
+sound.workspace = true
 fetching.workspace = true
 anyhow.workspace = true
 serde.workspace = true
@@ -37,10 +65,13 @@ thiserror.workspace = true
 velopack.workspace = true
 update-feed.workspace = true
 flume.workspace = true
-percent-encoding.workspace = true
 qrcode.workspace = true
 parking_lot.workspace = true
 ring.workspace = true
+# The copy of a video from another machine that the system's player opens, which goes once it's done with.
+tempfile.workspace = true
+tracing.workspace = true
+url.workspace = true
 # Turns a pasted image an agent can't be given, such as a TIFF, into a PNG, and decodes the images the file tab draws
 # and compares. GPUI already builds these.
 image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
@@ -49,50 +80,90 @@ image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "we
 libc.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+# Where an earlier version kept the app's key in the Keychain, which only GPUI's own reader finds as GPUI wrote it.
+gpui_platform_apple.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
+objc2-user-notifications.workspace = true
 
 # Whether the mouse's left button is down, which GPUI doesn't say of a move over the window's frame, a window
-# button's command, for a screen reader, which presses it without the pointer, and where a window Windows has snapped
-# or minimized is, which GPUI gets wrong.
+# button's command, for a screen reader, which presses it without the pointer, where a window Windows has snapped
+# or minimized is, which GPUI gets wrong, the app's item in the system tray, which GPUI has no way to make, and how long
+# since someone last used the computer.
 [target.'cfg(target_os = "windows")'.dependencies]
+# Where an earlier version kept the app's key in Credential Manager.
+keyring-core.workspace = true
 raw-window-handle.workspace = true
+windows-native-keyring-store.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Says which file a failure to embed the app's icon was about.
+# Where an earlier version kept the app's key in the Secret Service.
+[target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
+keyring-core.workspace = true
+zbus-secret-service-keyring-store.workspace = true
+
 [build-dependencies]
-anyhow.workspace = true
+windows-resources.workspace = true
 
 [dev-dependencies]
+scenes.workspace = true
 agents = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
+code-view = { workspace = true, features = ["testing"] }
+daemon-for-tests = { workspace = true, features = ["testing"] }
+fake-claude = { workspace = true, features = ["testing"] }
+local-hub = { workspace = true, features = ["testing"] }
+stand-in-hub = { workspace = true, features = ["testing"] }
 desktop = { workspace = true, features = ["testing"] }
 dictation = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
+logging = { workspace = true, features = ["testing"] }
 look = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 transcript = { workspace = true, features = ["testing"] }
+update-feed = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 terminal-view = { workspace = true, features = ["testing"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
+headless.workspace = true
 image = { workspace = true, features = ["png"] }
-tempfile.workspace = true
+video = { workspace = true, features = ["testing"] }
 tokio.workspace = true
 proptest.workspace = true
-similar.workspace = true
+spec-screens.workspace = true
+test-hub.workspace = true
 waiting.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-gpui-pre-apple.workspace = true
+gpui_platform_apple.workspace = true
+# The gallery's clips, which it writes as videos.
+block2.workspace = true
+objc2.workspace = true
+objc2-av-foundation = { workspace = true, features = [
+    "AVAssetWriter",
+    "AVAssetWriterInput",
+    "AVVideoSettings",
+    "objc2-core-media",
+    "objc2-core-video",
+] }
+objc2-core-foundation.workspace = true
+objc2-core-media.workspace = true
+objc2-core-video = { workspace = true, features = ["CVBase"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSObject", "NSURL", "NSValue"] }
 
 [lints]
 workspace = true

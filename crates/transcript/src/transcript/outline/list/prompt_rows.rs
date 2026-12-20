@@ -1,5 +1,6 @@
-use super::super::{Jumps, Kind, Line};
-use crate::rows::{RULE_ICON, compaction};
+use std::ops::Range;
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -8,33 +9,33 @@ use gpui_kit::{
     ListState, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, TestSupportExt as _,
     Window, div, list, px,
 };
-use look::{Hand as _, IconSizing as _, LineText, Shaped as _};
+use look::{IconSizing as _, LineText};
 use protocol::model::{CompactionLine, PromptLine};
-use std::ops::Range;
-use std::rc::Rc;
 
-/// Room for two lines of most prompts, and narrow enough to leave the chat beside the list.
-const WIDTH: Pixels = px(360.);
-/// Around the rows, inside the edge.
-const INSET: look::Space = look::Space::XSmall;
-/// The tallest the rows get before they scroll: about eight prompts of two lines.
-const TALLEST: Pixels = px(420.);
+use super::super::{Jumps, Kind, Line};
+use crate::rows::{RULE_ICON, compaction};
+
+/// Room for two lines of most prompts: a card's regular width, as what opens over the chat is.
+const WIDTH: Pixels = px(380.0);
+const INSET: look::Space = look::ROWS_INSET;
+/// About eight prompts of two lines.
+const TALLEST: Pixels = px(420.0);
 const GAP: look::Space = look::Space::XSmall;
-/// Room for a prompt's number, up to four digits.
-const NUMBER_WIDTH: Pixels = px(28.);
-/// How far past the list's window rows are laid out, so one is ready before it scrolls in.
-const OVERDRAW: Pixels = px(200.);
-/// How many prompts show above the one being read when the list opens, so it's seen among those before it.
+const ROW_SIZE: look::RowSize = look::RowSize::Regular;
+/// Up to four digits.
+const NUMBER_WIDTH: Pixels = px(28.0);
+/// How far past the list's edges rows are drawn, so one is ready before it scrolls in.
+const OVERDRAW: Pixels = px(200.0);
+/// How many rows above the prompt being read the list opens at, so it's seen among those before it.
 const LEAD: usize = 2;
 
-/// A row's width: the list's, less [`INSET`] and the edge on each side. It's set rather than left to the list, because
-/// the list measures a row before it knows how wide it is, which would count a long prompt's lines unwrapped.
+/// Set rather than left to the list, because the list measures a row before it knows how wide it is, which would count
+/// a long prompt's lines unwrapped.
 fn row_width() -> Pixels {
-    WIDTH - (INSET.size() + look::EDGE) * 2.
+    WIDTH - (INSET.size() + look::EDGE) * 2.0
 }
 
-/// The list's rows, kept for as long as the chat is, so each is measured once rather than each time the list opens.
-/// They follow the chat's prompts whether or not the list is open.
+/// Kept for as long as the chat is, so each is measured once rather than each time the list opens.
 pub(in super::super) struct Rows {
     pub(super) state: ListState,
     pub(super) lines: Rc<[Line]>,
@@ -47,7 +48,6 @@ impl Default for Rows {
 }
 
 impl Rows {
-    /// Makes the rows those of `lines`, measuring again only the ones that changed.
     pub(in super::super) fn follow(&mut self, lines: &Rc<[Line]>) {
         let (changed, count) = changed(&self.lines, lines);
         if changed.is_empty() && count == 0 {
@@ -58,25 +58,19 @@ impl Rows {
         self.lines = lines.clone();
     }
 
-    /// Scrolls so the prompt at `being_read` shows, with [`LEAD`] before it, as the list opens. It goes by place rather
-    /// than by how tall each row is, since none may have been measured yet. A list that can't go that far stops at its
-    /// end.
+    /// It goes by place rather than by how tall each row is, since none may have been measured yet.
     pub(in super::super) fn open_at(&self, being_read: usize) {
-        self.state.scroll_to(ListOffset { item_ix: being_read.saturating_sub(LEAD), offset_in_item: px(0.) });
+        self.state.scroll_to(ListOffset { item_ix: being_read.saturating_sub(LEAD), offset_in_item: px(0.0) });
     }
 }
 
-/// What changed from `was` to `now`, as the rows of `was` to replace and how many rows of `now` replace them: those
-/// between the start and the end the two share. A prompt recorded joins the end, one the hub lists can come anywhere,
-/// and one whose text changed stays where it was.
+/// A prompt recorded joins the end, one the hub lists can come anywhere, and one whose text changed stays where it was.
 pub(super) fn changed(was: &[Line], now: &[Line]) -> (Range<usize>, usize) {
     let start = was.iter().zip(now).take_while(|(was, now)| was == now).count();
     let end = was[start..].iter().rev().zip(now[start..].iter().rev()).take_while(|(was, now)| was == now).count();
     (start..was.len() - end, now.len() - start - end)
 }
 
-/// The list, with the prompt at `being_read` lit, as a hovered row is. It's as tall as its rows, up to [`TALLEST`],
-/// and only the rows in view are drawn. The wheel over it scrolls only the list.
 pub(in super::super) fn draw(
     lines: Rc<[Line]>,
     being_read: usize,
@@ -87,14 +81,18 @@ pub(in super::super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let count = lines.len();
-    let rows = list(rows.state.clone(), move |ix, _, cx| {
+    let rows = list(rows.state.clone(), move |ix, window, cx| {
         div()
+            .w(row_width())
             .when(ix + 1 < count, |d| d.pb(GAP))
             .child(match &lines[ix].kind {
                 Kind::Prompt { line, number } => {
                     row(lines[ix].row, line, *number, ix == being_read, &jumps, &line_text, cx)
                 }
-                Kind::Compaction(compaction) => compaction_row(lines[ix].row, compaction, &jumps, &line_text, cx),
+                Kind::Compaction(compaction) => {
+                    compaction_row(lines[ix].row, compaction, &jumps, &line_text, window, cx)
+                }
+                Kind::Told { icon, said, .. } => told_row(&lines[ix], *icon, said, &jumps, &line_text, window, cx),
             })
             .into_any_element()
     })
@@ -104,14 +102,14 @@ pub(in super::super) fn draw(
     // to fit inside it, rather than the card growing to the list's whole height.
     .flex_1()
     .min_h_0();
-    look::raised(cx)
+    look::over(cx)
         .flex()
         .flex_col()
         .id("outline-list")
         .role(Role::ListBox)
         .aria_label("Jump to a prompt or a compaction")
         .w(WIDTH)
-        .max_h(TALLEST + (INSET.size() + look::EDGE) * 2.)
+        .max_h(TALLEST + (INSET.size() + look::EDGE) * 2.0)
         .p(INSET)
         // The wheel scrolls the list and not the chat under it.
         .occlude()
@@ -121,64 +119,42 @@ pub(in super::super) fn draw(
         .into_any_element()
 }
 
-/// The prompt drawn in the chat's `row`: its number, smaller, on the baseline of its first line, and up to two lines
-/// of it, quieter than the one being read.
 fn row(
     row: usize,
     prompt: &PromptLine,
     number: usize,
-    lit: bool,
+    being_read: bool,
     jumps: &Jumps,
     line_text: &LineText,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let fill = colors.raised_hover;
     let label = label(prompt);
     let number = div().w(NUMBER_WIDTH).flex_none().text_right().text_color(colors.text_faint).child(number.to_string());
     let number = line_text.detail.set(number);
-    let text = div()
-        .flex_1()
-        .min_w_0()
-        .line_clamp(2)
-        .text_ellipsis()
-        .text_color(if lit { colors.text } else { colors.text_muted })
-        .child(label.clone());
+    let text =
+        div().flex_1().min_w_0().line_clamp(2).text_ellipsis().text_color(colors.text_muted).child(label.clone());
     let text = line_text.body.set(text);
-    div()
-        .id(ElementId::Name(format!("outline-prompt/{row}").into()))
-        .role(Role::ListBoxOption)
-        .aria_label(label)
-        .aria_selected(lit)
-        .w(row_width())
-        .flex()
-        .gap(look::Space::Medium)
-        .pl(look::Space::XSmall)
-        .pr(look::Space::Medium)
-        .py(look::Space::Small)
-        .corners(look::Corner::Control)
-        .hand()
-        .when(lit, |d| d.bg(fill))
-        .hover(move |d| d.bg(fill))
-        .on_click(jumps.to(row))
+    look::list_row(ElementId::Name(format!("outline-prompt/{row}").into()), ROW_SIZE)
+        .wraps()
+        .chosen(being_read)
+        .listed(label)
+        .on_click(jumps.to(prompt.seq()))
         .child(number)
         .child(text)
-        .test_support()
         .into_any_element()
 }
 
-/// The compaction drawn in the chat's `row`: its icon where a prompt's number goes, then what its rule in the chat says,
-/// faint and on one line, so it reads as a mark between the prompts rather than one of them. It's never lit, since
-/// it's never the one being read.
+/// Faint and on one line, so it reads as a mark between the prompts rather than one of them.
 fn compaction_row(
     row: usize,
     compaction: &CompactionLine,
     jumps: &Jumps,
     line_text: &LineText,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let fill = colors.raised_hover;
     let said = |to, between| -> SharedString {
         let freed = compaction::freed(compaction.before_tokens, compaction.after_tokens, to);
         let who = compaction::who(compaction.by);
@@ -187,32 +163,45 @@ fn compaction_row(
     // In words, since a screen reader would read the arrow out as one.
     let (label, said) = (said("to", ", "), said("→", " · "));
     // The compaction's icon, as its rule in the chat has it.
-    let icon = Icon::new(IconName::FoldVertical).sized(RULE_ICON).text_color(colors.text_faint);
+    let icon = Icon::new(crate::rows::compaction::ICON).sized(RULE_ICON, window).text_color(colors.text_faint);
     let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
     let text = div().flex_1().min_w_0().truncate().text_color(colors.text_faint).child(said);
     let text = line_text.detail.set(text);
-    div()
-        .id(ElementId::Name(format!("outline-compaction/{row}").into()))
-        .role(Role::ListBoxOption)
-        .aria_label(label)
-        .w(row_width())
-        .flex()
-        .items_center()
-        .gap(look::Space::Medium)
-        .pl(look::Space::XSmall)
-        .pr(look::Space::Medium)
-        .py(look::Space::Small)
-        .corners(look::Corner::Control)
-        .hand()
-        .hover(move |d| d.bg(fill))
-        .on_click(jumps.to(row))
+    look::list_row(ElementId::Name(format!("outline-compaction/{row}").into()), ROW_SIZE)
+        .listed(label)
+        .on_click(jumps.to(compaction.seq))
         .child(icon)
         .child(text)
-        .test_support()
         .into_any_element()
 }
 
-/// What the prompt says, or for one that only carries files, how many.
+/// Faint and on one line, as a compaction is, so an answer's row is as tall whether or not the proposal's title has
+/// come.
+fn told_row(
+    line: &Line,
+    icon: IconName,
+    said: &str,
+    jumps: &Jumps,
+    line_text: &LineText,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let colors = look::colors(cx);
+    let row = line.row;
+    let said = SharedString::from(said.to_string());
+    let icon = Icon::new(icon).sized(RULE_ICON, window).text_color(colors.text_faint);
+    let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
+    let text = div().flex_1().min_w_0().truncate().text_color(colors.text_faint).child(said.clone());
+    let text = line_text.detail.set(text);
+    look::list_row(ElementId::Name(format!("outline-told/{row}").into()), ROW_SIZE)
+        .listed(said)
+        .on_click(jumps.to(line.seq()))
+        .child(icon)
+        .child(text)
+        .into_any_element()
+}
+
+/// What a prompt's line in the outline says: its text, or for one that only carries files, how many.
 pub(super) fn label(line: &PromptLine) -> SharedString {
     if line.text().is_empty() {
         crate::calls::count(usize::try_from(line.files()).unwrap_or(usize::MAX), "file", "files").into()

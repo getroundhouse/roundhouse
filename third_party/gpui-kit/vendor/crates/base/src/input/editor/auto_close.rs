@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::ops::Range;
 
 /// Delimiters inserted by the editor, retained across edits and history replay.
@@ -26,6 +27,15 @@ impl AutoClosedPairs {
         self.pairs
             .iter()
             .any(|(_, close)| close.start + index == cursor && close.len() == len)
+    }
+
+    /// Moves the pairs through `made`, edits in ascending order by their
+    /// ranges in the text before them, each with the length of its
+    /// replacement, dropping a pair an edit reaches into.
+    pub(crate) fn adjust_all(&mut self, made: &[(Range<usize>, usize)]) {
+        for (edit, new_len) in made.iter().rev() {
+            self.adjust(edit, *new_len);
+        }
     }
 
     pub(crate) fn adjust(&mut self, edit: &Range<usize>, new_len: usize) {

@@ -1,29 +1,28 @@
-//! The File and View menus, whose items are the window's own shortcuts. What each shortcut does is tested by
-//! pressing it, beside what it's about, so here choosing one is only the example that shows the wiring. Which item
-//! holds which action, and its key, is in `bindings.rs`.
+//! What each shortcut does is tested by pressing it, beside what it's about, so here choosing one is only the example
+//! that shows the wiring.
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff};
+use test_hub::TestHub;
 
 use super::{can_find, choose, enabled, in_a_workspace, items, key, keyed, on};
 
-/// What needs a workspace to act on.
-const NEEDS_A_WORKSPACE: [(&str, &str); 6] = [
+const NEEDS_A_WORKSPACE: [(&str, &str); 8] = [
     ("File", "New Chat"),
     ("File", "New Terminal"),
     ("File", "Close Chat"),
     ("File", "Archive Workspace"),
     ("View", "Show Diff"),
     ("View", "Next Workspace"),
+    ("View", "Previous Tab"),
+    ("View", "Next Tab"),
 ];
 
-/// macOS greys out an item when nothing where focus is takes its action, so the window takes each only where it can
-/// act: New Workspace once there's a repository to put it in, and the rest once there's a workspace. Nor can Paste or
-/// Select All act where there's no text box, but Copy can, since text selected in a chat copies wherever focus is.
+/// Paste and Select All can't act where there's no text box, but Copy can, since text selected in a chat copies
+/// wherever focus is.
 #[gpui_kit::test]
 fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = on(cx, World::default());
+    let (_hub, mut ui) = on(cx, TestHub::new());
 
     assert!(enabled(&mut ui, "File", "Add Project…"), "Add Project… with nothing to put it in");
     assert!(!enabled(&mut ui, "File", "New Workspace"), "there's no repository to put it in");
@@ -32,13 +31,12 @@ fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut 
     }
 }
 
-/// There's no chat to find in either.
 #[gpui_kit::test]
 fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_the_rest_cant(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.repo("signals");
-    let (_hub, mut ui) = on(cx, world);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let hub = TestHub::new();
+    hub.project("signals");
+    let (_hub, mut ui) = on(cx, hub);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 
     assert!(enabled(&mut ui, "File", "New Workspace"), "with a repository");
     for (menu, item) in NEEDS_A_WORKSPACE {
@@ -49,30 +47,28 @@ fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_t
     assert!(!can_find(&mut ui), "with no chat to find in");
 }
 
-/// The sidebar of changes starts open, so its item offers to hide it, and says what it'll do as the header's button
-/// does, whichever way the diff opened or closed. ⌘W closes the file tab while it shows, rather than the chat behind
-/// it, so the item says what it'll close.
+/// ⌘W closes the file tab while it shows, rather than the chat behind it.
 #[gpui_kit::test]
 fn in_a_workspace_every_item_can_be_chosen_and_says_what_it_does_to_what_shows(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = in_a_workspace(cx, |world, workspace| {
+    let (_hub, mut ui) = in_a_workspace(cx, |hub, workspace| {
         let patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
-        let base_commit = Some(CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5"));
-        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: patch.to_string(), truncated: false });
-        world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string() });
+        let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
+        hub.set_diff(workspace, GitDiff { base_commit, patch: patch.to_string(), truncated: false });
+        hub.set_base_file("a.txt", FileContents::Text { text: "one\n".to_string(), version: None });
     });
     for (menu, item) in NEEDS_A_WORKSPACE {
         let item = if item == "Show Diff" { "Hide Diff" } else { item };
         assert!(enabled(&mut ui, menu, item), "{item} in a workspace");
     }
     assert!(enabled(&mut ui, "File", "New Workspace"), "New Workspace in a workspace");
-    assert_eq!(items(&ui, "View")[0], "Hide Diff", "it starts open");
+    assert_eq!(items(&ui, "View")[1], "Hide Diff", "it starts open");
 
     choose(&mut ui, "View", "Hide Diff");
 
     assert!(!ui.changes_open(), "Hide Diff hid it");
-    assert_eq!(items(&ui, "View")[0], "Show Diff", "hidden from the menu");
+    assert_eq!(items(&ui, "View")[1], "Show Diff", "hidden from the menu");
     ui.click("toggle-diff");
-    assert_eq!(items(&ui, "View")[0], "Hide Diff", "shown from the header's button");
+    assert_eq!(items(&ui, "View")[1], "Hide Diff", "shown from the header's button");
 
     let diff = ui.open_changes();
     ui.open_diff_of(&diff, "a.txt");

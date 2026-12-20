@@ -1,11 +1,12 @@
 #![cfg(test)]
-use super::harness::Harness;
-use crate::{AgentOutput, AgentProcess};
-use protocol::event::{EventBody, TurnOutcome};
+use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
-
 use serde_json::json;
+
+use super::harness::Harness;
+use crate::testing::Asking;
+use crate::{AgentError, AgentOutput, AgentProcess};
 
 fn turn(id: &str, complete: bool) -> Vec<serde_json::Value> {
     let mut events = vec![
@@ -20,8 +21,23 @@ fn turn(id: &str, complete: bool) -> Vec<serde_json::Value> {
 }
 
 #[tokio::test]
+async fn a_late_start_reply_cannot_reopen_a_turn_after_another_has_finished() {
+    let mut actions = turn("first", true);
+    let reply = actions.remove(0);
+    actions.extend(turn("next", true).into_iter().skip(1));
+    actions.push(reply);
+    let mut h = Harness::new(&json!([{"on":"turn/start","actions":actions}]));
+    let agent = h.started().await;
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+
+    let active = agent.shared.state.lock().turn.clone();
+    agent.stop().await;
+    assert_eq!(active, None, "a prompt now would steer the finished turn");
+}
+
+#[tokio::test]
 async fn steering_crosses_completion_in_either_order_without_losing_or_duplicating_the_prompt() {
-    // What Codex 0.169.0 answers a steer of a turn that has ended.
+    // What Codex answers a steer of a turn that has ended.
     let refusal = json!({"error":{"code":-32600,"message":"no active turn to steer"}});
     let completion = json!({"method":"turn/completed","params":{"turn":{"id":"first","status":"completed"}}});
     for order in [vec![refusal.clone(), completion.clone()], vec![completion, refusal]] {
@@ -31,13 +47,13 @@ async fn steering_crosses_completion_in_either_order_without_losing_or_duplicati
             {"on":"turn/steer","actions":order}
         ]));
         let agent = h.started().await;
-        agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+        agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
         loop {
             if matches!(h.next().await, AgentOutput::Event { body: EventBody::PromptTaken { .. }, .. }) {
                 break;
             }
         }
-        agent.send_prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
+        agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
         let mut done = agent.shared.turn_done.subscribe();
         tokio::time::timeout(
             std::time::Duration::from_secs(10),
@@ -78,7 +94,7 @@ async fn a_missing_intake_reply_is_settled_after_shutdown_without_a_restartable_
         let mut h = Harness::new(&json!([{"on":"turn/start","actions":messages}]));
         let agent = h.started().await;
         let sender = agent.clone();
-        let sending = tokio::spawn(async move { sender.send_prompt(Seq::FIRST, &Prompt::new("first")).await });
+        let sending = tokio::spawn(async move { sender.prompt(Seq::FIRST, &Prompt::new("first")).await });
         let mut taken = 0;
         loop {
             match h.next().await {
@@ -87,9 +103,7 @@ async fn a_missing_intake_reply_is_settled_after_shutdown_without_a_restartable_
                 AgentOutput::Event { .. }
                 | AgentOutput::Delta(_)
                 | AgentOutput::Retrying(_)
-                | AgentOutput::Context(_)
-                | AgentOutput::Cache(_)
-                | AgentOutput::Limits { .. }
+                | AgentOutput::Report(_)
                 | AgentOutput::Exited { .. } => {}
             }
         }
@@ -106,9 +120,7 @@ async fn a_missing_intake_reply_is_settled_after_shutdown_without_a_restartable_
                 AgentOutput::Event { .. }
                 | AgentOutput::Delta(_)
                 | AgentOutput::Retrying(_)
-                | AgentOutput::Context(_)
-                | AgentOutput::Cache(_)
-                | AgentOutput::Limits { .. }
+                | AgentOutput::Report(_)
                 | AgentOutput::Exited { .. } => {}
             }
         }
@@ -129,7 +141,7 @@ async fn a_broken_input_pipe_stops_the_process_and_settles_the_prompt() {
             break;
         }
     }
-    assert!(agent.send_prompt(Seq::FIRST, &Prompt::new("undelivered")).await.is_ok());
+    assert!(agent.prompt(Seq::FIRST, &Prompt::new("undelivered")).await.is_ok());
     assert!(agent.is_gone());
     let mut dropped = 0;
     while let Some(output) = h.rx.recv().await {
@@ -139,9 +151,7 @@ async fn a_broken_input_pipe_stops_the_process_and_settles_the_prompt() {
             AgentOutput::Event { .. }
             | AgentOutput::Delta(_)
             | AgentOutput::Retrying(_)
-            | AgentOutput::Context(_)
-            | AgentOutput::Cache(_)
-            | AgentOutput::Limits { .. }
+            | AgentOutput::Report(_)
             | AgentOutput::Exited { .. } => {}
         }
     }
@@ -154,7 +164,7 @@ async fn a_prompt_codex_failed_on_or_answered_with_nothing_stops_it_and_is_dropp
     for answer in [json!({"error":{"code":-32603,"message":"internal error"}}), json!({})] {
         let mut h = Harness::new(&json!([{"on":"turn/start","actions":[answer]}]));
         let agent = h.started().await;
-        assert!(agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.is_ok(), "the prompt isn't refused");
+        assert!(agent.prompt(Seq::FIRST, &Prompt::new("first")).await.is_ok(), "the prompt isn't refused");
         assert!(agent.is_gone(), "Codex is stopped rather than left in a state nobody knows");
         let mut dropped = 0;
         while let Some(output) = h.rx.recv().await {
@@ -167,9 +177,56 @@ async fn a_prompt_codex_failed_on_or_answered_with_nothing_stops_it_and_is_dropp
 }
 
 #[tokio::test]
+async fn stop_during_startup_interrupts_the_turn_once_codex_announces_it() {
+    let mut first = turn("first", false);
+    let reply = first.remove(0);
+    let mut h = Harness::new(&json!([
+        {"on":"turn/start","at":1,"actions":[reply]},
+        {"on":"test/begin","actions":first},
+        {"on":"turn/interrupt","actions":[{"result":{}},super::script::turn("thread","first","interrupted")]},
+        {"on":"turn/start","at":2,"actions":turn("second",true)}
+    ]));
+    let agent = h.started().await;
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+
+    // Poll Stop before letting the stand-in send turn/started, with both writes on the same pipe.
+    let (cancelled, begun) = tokio::join!(
+        biased;
+        agent.cancel(),
+        agent.shared.rpc.notify("test/begin", json!({})),
+    );
+    begun.unwrap();
+    cancelled.unwrap();
+    agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
+
+    let mut started = false;
+    let mut interrupts = Vec::new();
+    let mut ends = Vec::new();
+    while ends.len() < 2 {
+        let AgentOutput::Event { body, raw, .. } = h.next().await else { continue };
+        if let EventBody::AgentState { state: AgentRunState::Running } = body {
+            started = true;
+        }
+        if let EventBody::TurnEnded { outcome, .. } = body {
+            ends.push(outcome);
+        }
+        if matches!(body, EventBody::AgentOther { kind, .. } if kind == "test/request") {
+            let request: serde_json::Value = serde_json::from_str(&raw.unwrap()).unwrap();
+            if request["params"]["method"] == "turn/interrupt" {
+                assert!(started, "Codex can refuse an interrupt before turn/started");
+                interrupts.push(request["params"]["params"].clone());
+            }
+        }
+    }
+    assert_eq!(interrupts, [json!({"threadId":"thread","turnId":"first"})]);
+    assert_eq!(ends, [TurnOutcome::Cancelled, TurnOutcome::Success]);
+    agent.stop().await;
+}
+
+#[tokio::test]
 async fn cancelling_as_the_turn_finishes_records_how_it_finished_and_keeps_codex_running() {
-    // The turn ends before Codex reads the interrupt, which it then refuses, as 0.169.0 does. Its end can reach the
-    // adapter before the refusal, or after it, which the test sends once the adapter has read the refusal.
+    // The turn ends before Codex reads the interrupt, which it then refuses. Its end can reach the adapter before the
+    // refusal or after it.
     let finished = json!({"method":"turn/completed","params":{"turn":{"id":"first","status":"completed"}}});
     let refusal = json!({"error":{"code":-32600,"message":"no active turn to interrupt"}});
     let refused = json!({"method":"test/refused","params":{}});
@@ -182,7 +239,7 @@ async fn cancelling_as_the_turn_finishes_records_how_it_finished_and_keeps_codex
             {"on":"test/finish","actions":[finished]}
         ]));
         let agent = h.started().await;
-        agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+        agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
         loop {
             if matches!(h.next().await, AgentOutput::Event { body: EventBody::PromptTaken { .. }, .. }) {
                 break;
@@ -190,7 +247,7 @@ async fn cancelling_as_the_turn_finishes_records_how_it_finished_and_keeps_codex
         }
         let interrupting = tokio::spawn({
             let agent = agent.clone();
-            async move { agent.interrupt().await }
+            async move { agent.cancel().await }
         });
         if !end_first {
             loop {
@@ -215,9 +272,7 @@ async fn cancelling_as_the_turn_finishes_records_how_it_finished_and_keeps_codex
     }
 }
 
-/// Any refusal but one for want of a turn leaves a turn that may still be going, so Codex is stopped then, rather than
-/// once the turn's end comes. Here it comes just after the refusal, which an interrupt that waited for it would take
-/// as the interrupt done.
+/// The turn's end follows the refusal, which an interrupt that waited for it would take as done.
 #[tokio::test]
 async fn an_interrupt_refused_while_the_turn_goes_on_stops_codex_at_once() {
     let refusal = json!({"error":{"code":-32600,"message":"expected active turn id `other` but found `first`"}});
@@ -227,23 +282,22 @@ async fn an_interrupt_refused_while_the_turn_goes_on_stops_codex_at_once() {
         {"on":"turn/interrupt","actions":[refusal, completion]}
     ]));
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
     loop {
         if matches!(h.next().await, AgentOutput::Event { body: EventBody::PromptTaken { .. }, .. }) {
             break;
         }
     }
 
-    let interrupted = agent.interrupt().await;
+    let interrupted = agent.cancel().await;
 
     assert!(interrupted.is_err(), "the interrupt waited for the turn's end, and took it as done");
     assert!(agent.is_gone(), "a turn that may still be going is stopped with its process");
 }
 
-/// Any refusal but one for want of a turn is the prompt's, at once, rather than a wait for the turn's end to start the
-/// next with it. Here the end comes just after the refusal, which a prompt that waited for it would go on to start.
+/// The turn's end follows the refusal, which a prompt that waited for it would go on to start.
 #[tokio::test]
-async fn a_steer_refused_while_the_turn_goes_on_is_refused_at_once() {
+async fn a_steer_refused_while_the_turn_goes_on_is_for_after_the_turn_at_once() {
     let refusal = json!({"error":{"code":-32600,"message":"cannot steer a review turn"}});
     let completion = json!({"method":"turn/completed","params":{"turn":{"id":"first","status":"completed"}}});
     let mut h = Harness::new(&json!([
@@ -251,16 +305,57 @@ async fn a_steer_refused_while_the_turn_goes_on_is_refused_at_once() {
         {"on":"turn/steer","actions":[refusal, completion]}
     ]));
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
     loop {
         if matches!(h.next().await, AgentOutput::Event { body: EventBody::PromptTaken { .. }, .. }) {
             break;
         }
     }
 
-    let steered = agent.send_prompt(Seq::new(2), &Prompt::new("second")).await;
+    let steered = agent.prompt(Seq::new(2), &Prompt::new("second")).await;
 
-    assert!(steered.is_err(), "the prompt waited for the turn's end, and started the next with it");
+    assert!(matches!(steered, Err(AgentError::AfterTheTurn)), "not waited for, nor a failure: {steered:?}");
     assert!(!agent.is_gone(), "a refused prompt leaves Codex running");
+    agent.stop().await;
+}
+
+#[tokio::test]
+async fn a_handoff_injects_history_into_the_new_thread_before_announcing_it_or_starting_a_turn() {
+    use protocol::capability::conversation::{HistoryItem, Start};
+
+    let script = json!([
+        {"on":"thread/start","actions":[{"result":{"thread":{"id":"fresh"},"model":"gpt-6-luna"}}]},
+        {"on":"thread/inject_items","actions":[{"result":{}}]},
+        {"on":"turn/start","actions":turn("first",true)}
+    ]);
+    let start = Start::Handoff { conversation: None, history: vec![HistoryItem::User { text: "plan".into() }] };
+    let mut h = Harness::starting(&script, crate::AgentOptions::default(), start);
+    let agent = h.started().await;
+    let mut injected = false;
+    loop {
+        if let AgentOutput::Event { body, raw, .. } = h.next().await {
+            if let EventBody::AgentInit { agent_session_id, .. } = body {
+                assert_eq!(agent_session_id.unwrap().as_str(), "fresh");
+                assert!(injected, "the worker announced an unseeded thread");
+                break;
+            }
+            if let EventBody::AgentOther { kind, .. } = body
+                && kind == "test/request"
+            {
+                let request: serde_json::Value = serde_json::from_str(&raw.unwrap()).unwrap();
+                let method = &request["params"]["method"];
+                assert_ne!(method, "turn/start");
+                if method == "thread/inject_items" {
+                    assert!(!injected);
+                    let params = &request["params"]["params"];
+                    assert_eq!(params["threadId"], "fresh");
+                    assert_eq!(params["items"][0]["content"][0]["text"], "plan");
+                    injected = true;
+                }
+            }
+        }
+    }
+    agent.prompt(Seq::FIRST, &Prompt::new("implement")).await.unwrap();
+    assert_eq!(h.request("turn/start").await["params"]["threadId"], "fresh");
     agent.stop().await;
 }

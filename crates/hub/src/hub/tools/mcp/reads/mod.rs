@@ -1,0 +1,15 @@
+//! Reads share a single set of inputs and results between the MCP versions.
+mod calls;
+mod chats;
+mod files;
+mod input;
+mod pages;
+mod projects;
+mod schemas;
+mod search;
+mod transcript;
+mod values;
+mod workspaces;
+pub(super) use calls::{Read, definitions};
+#[cfg(test)]
+mod tests;

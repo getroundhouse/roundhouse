@@ -1,5 +1,4 @@
-# What only Windows catches: code that no longer compiles there, and a hub a client can't start, reach or stop. It
-# doesn't block merges.
+# What only Windows catches, for each PR that changes the code. It doesn't block merges.
 name: Windows
 
 on:
@@ -8,19 +7,29 @@ on:
       - "**.rs"
       - Cargo.lock
       - "**/Cargo.toml"
+      - crates/agents/src/*/package.json
       - rust-toolchain.toml
       - .cargo/**
       - .github/workflows/windows.yml
+      - .github/measure-windows-disk.ps1
       - .github/actions/zig/**
-  # Only main saves caches, so PRs start warm.
+      - .github/actions/nasm/**
+      # On a PR, only this compiles libvpx with MSVC.
+      - third_party/libvpx/**
   push:
     branches: [main]
     paths:
+      - "**.rs"
       - Cargo.lock
       - "**/Cargo.toml"
+      - crates/agents/src/*/package.json
       - rust-toolchain.toml
+      - .cargo/**
       - .github/workflows/windows.yml
+      - .github/measure-windows-disk.ps1
       - .github/actions/zig/**
+      - .github/actions/nasm/**
+      - third_party/libvpx/**
   workflow_dispatch:
 
 permissions:
@@ -32,24 +41,35 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  # The free runner, since nothing waits for it. The lint took 14 minutes cold.
+  # The free runner, since nothing waits for it.
   windows:
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
     defaults:
       run:
-        # Git's bash, as in the other workflows.
         shell: bash
     steps:
+      # Windows' storage service stalls the runner's disk for up to a minute, a few minutes into most jobs, and a test
+      # that is waiting on a Chrome then times out. This uses cmd because cmd carries on after an error, and stopping a
+      # service that has already stopped is an error.
+      - name: Stop the storage service
+        shell: cmd
+        run: |
+          sc.exe config StorSvc start= disabled
+          sc.exe stop StorSvc
+          sc.exe query StorSvc
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The Zig that builds Ghostty's terminal core, and Zig's global cache, which the last step saves.
       - id: zig
         uses: ./.github/actions/zig
         with:
-          cache-name: windows-2025-vs2026
+          cache-name: test-windows-amd64-windows-2025-vs2026
+      - uses: ./.github/actions/nasm
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -58,26 +78,42 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named for the runner, since a target/ fits only its image and checkout path.
-          key: windows-2025-vs2026-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: windows-2025-vs2026-
+          key: test-windows-amd64-windows-2025-vs2026-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: test-windows-amd64-windows-2025-vs2026-
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
-      # Tests of what Windows does differently below the hub, and of Ghostty's terminal core, built by Zig for MSVC,
-      # which only a Windows machine can build.
-      - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state
+      - run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      - name: Test the pinned agent harnesses
+        run: |
+          cargo run --locked -p agents-managed --example agents_for_tests
+          cargo test --locked -p agents-managed --test contracts
+      - name: Prepare and start Chrome for Testing
+        run: cargo run --locked -p browser --example chrome_for_tests
+      # Two at a time, since most start a Chrome. With four on the runner's four cores, a Chrome answered nothing for up
+      # to 10 seconds, and two at a time take no longer.
+      - name: Test the browser
+        shell: pwsh
+        run: ./.github/measure-windows-disk.ps1 { cargo test --locked -p browser -- --test-threads=2 }
+      - name: Test the daemon
+        shell: pwsh
+        run: >-
+          ./.github/measure-windows-disk.ps1 {
+          cargo test --locked -p daemon --test e2e --
+          dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
+          }
       - run: cargo build --locked -p daemon -p cli --bins
-      # Short, since a hub a failed step left running could hold it open.
       - name: Run the CLI and a hub it starts
         timeout-minutes: 5
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
           export ROUNDHOUSE_HOME="$RUNNER_TEMP/smoke/home" ROUNDHOUSE_WORKSPACES="$RUNNER_TEMP/smoke/workspaces"
           cli=target/debug/roundhouse.exe
-          # Whatever fails, no hub is left behind.
           trap '"$cli" hub stop > /dev/null 2>&1 || true' EXIT
           # Needs a hub, so it starts one.
-          "$cli" repo list
+          "$cli" device list
           "$cli" hub status | tee "$RUNNER_TEMP/smoke/status.txt"
           grep -q "started on demand" "$RUNNER_TEMP/smoke/status.txt"
           "$cli" hub stop
@@ -92,9 +128,11 @@ jobs:
       - name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
-      # Only the dependencies are worth keeping, as in ci.yml.
+      # Leave the downloaded Chrome and agent packages out of the build cache.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean --workspace
+        run: cargo clean --workspace && rm -rf target/tmp/chrome-for-testing target/tmp/agent-clis
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -104,8 +142,6 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      # Zig's global cache, once Zig has built something, which it hasn't when target/ held Ghostty's build. What it
-      # built is then listed in h/.
       - if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''

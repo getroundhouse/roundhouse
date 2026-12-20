@@ -1,10 +1,8 @@
-//! The Git page's unit tests, but for what's drawn, which the gallery and the UI tests see.
-
 /// Against a stand-in hub, which listens on a Unix socket.
 #[cfg(unix)]
 mod app_hub;
 mod apps;
-/// Against a stand-in hub, which listens on a Unix socket.
+mod gh_choice;
 #[cfg(unix)]
 mod hub;
 mod kept;

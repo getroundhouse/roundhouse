@@ -1,6 +1,4 @@
-//! What an approval asks of the person, for a client to draw, the decisions that answer it, and what was answered, for
-//! a client to say. A request says what it asks, typed, as its adapter read it, and [`ToolUseAsked`] says what one that
-//! asks to make a call says of it. No client reads an agent's tools.
+//! A request says what it asks, typed, as its adapter read it, so no client reads an agent's tools.
 
 #[cfg(test)]
 mod tests;

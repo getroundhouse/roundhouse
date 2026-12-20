@@ -1,43 +1,31 @@
-//! The rule's rows for a repository, a workspace, the comments on its diff, and its child worktrees.
-
 use protocol::fixtures;
-use protocol::model::{
-    BranchName, Branches, ChildStatus, ChildWorktree, DiffComment, DiffSide, RepoUrl, Rev, SetupStatus,
-};
+use protocol::model::{BranchName, ChildStatus, ChildWorktree, DiffComment, DiffSide, RepoUrl, Rev, SetupStatus};
 
 use super::super::Store;
 use super::rule::Said;
 
+pub(super) fn repository(store: &Store) -> Rev {
+    store.repository_in(&"r".into(), None).unwrap().rev
+}
+
 pub(super) fn repo(store: &Store) -> Rev {
-    store.get_repo(&"r".into()).unwrap().rev
+    store.get_project(&"r".into()).unwrap().rev
 }
 
 pub(super) fn read_address(store: &Store) -> Said {
     let url = RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap();
-    Said::Changed(store.read_repo_url(&"r".into(), "/repo", Some(&url), None).unwrap().is_some())
+    Said::Changed(store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap().is_some())
 }
 
 pub(super) fn workspace(store: &Store) -> Rev {
     store.get_workspace(&"w".into()).unwrap().rev
 }
 
-pub(super) fn older_build(store: &Store) -> Said {
-    Said::Changed(store.set_workspace_worker_build(&"w".into(), Some("0.9.0")).unwrap().is_some())
-}
-
-pub(super) fn on_older_build(store: &Store) {
-    older_build(store);
-}
-
-pub(super) fn own_build(store: &Store) -> Said {
-    Said::Changed(store.set_workspace_worker_build(&"w".into(), None).unwrap().is_some())
-}
-
 pub(super) fn setup(store: &Store) -> Said {
     Said::record(&store.set_workspace_setup(&"w".into(), SetupStatus::Running).unwrap())
 }
 
-/// As archiving it records the branch its worktree was on.
+/// Sets the branch of `w`, as archiving it does to record the branch its worktree was on.
 pub(super) fn branch(store: &Store) -> Said {
     Said::Changed(store.set_workspace_branch(&"w".into(), &BranchName::from("alder/renamed")).unwrap())
 }
@@ -79,7 +67,7 @@ pub(super) fn made_child(store: &Store) {
     store.insert_child(&child, &"k1".into()).unwrap();
 }
 
-pub(super) fn branches(store: &Store) -> Said {
-    let on = Branches { head: protocol::model::Head::Branch { name: BranchName::from("alder/x") }, had: vec![] };
-    Said::Changed(store.set_child_branches(&"w".into(), "/c/x", &on).unwrap().is_some())
+/// Marks the worktree `a` ready, as when its worker answers that it's made, which a worker asked again answers again.
+pub(super) fn ready(store: &Store) -> Said {
+    Said::Changed(store.child_ready(&"a".into()).unwrap().is_some())
 }

@@ -1,9 +1,8 @@
-//! What a connection does itself for a client's terminals: follows one for a client that attaches, and sends on what's
-//! typed and new sizes in the order they came.
-
 #[cfg(test)]
 mod tests;
 
-mod following;
+mod reading;
+// Goes at client protocol 8. Clients on 6 follow pictures by JSON subscription ID.
+mod watching;
 
-pub(super) use following::{Answering, attach, in_order};
+pub(super) use watching::Watching;

@@ -1,10 +1,12 @@
 use std::collections::{HashMap, VecDeque};
 
 use protocol::capability::approvals::{ApprovalMode, Request};
-use protocol::model::{ApprovalId, Seq, SubagentId, ToolUseId};
+use protocol::capability::calls::Call;
+use protocol::model::{ApprovalId, MessageId, Seq, SubagentId, ToolUseId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::notices::TurnError;
 use crate::registry::Launch;
 
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -24,16 +26,62 @@ pub(super) struct Waiting {
 
 #[derive(Default)]
 pub(super) struct Work {
-    /// Native terminal session IDs for unfinished foreground calls, never OS PIDs.
-    pub(super) terminals: HashMap<ToolUseId, String>,
-    pub(super) calls: HashMap<ToolUseId, protocol::capability::calls::Call>,
-    /// The line that started each web search, until it completes, since only then does Codex say what it searched for,
-    /// so its call is recorded then, from this line.
+    pub(super) pending_error: Option<TurnError>,
+    pub(super) writing: Vec<(MessageId, super::streaming::Kind)>,
+    /// Cancelling the turn stops these, including any already on the background list.
+    pub(super) terminals: HashMap<ToolUseId, Terminal>,
+    pub(super) calls: HashMap<ToolUseId, Call>,
     pub(super) searches: HashMap<ToolUseId, String>,
+    /// Commands shown in the chat, including those left by earlier turns.
+    pub(super) background: HashMap<ToolUseId, String>,
+}
+
+/// Codex's terminal session ID, distinct from the shell's OS PID.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct ProcessId(pub(super) String);
+
+pub(super) enum Terminal {
+    Started(ProcessId),
+    /// The command started with a request for approval. Codex gives its process ID only in the terminal list.
+    Approved,
+}
+
+impl Work {
+    /// Codex gives even a quick command a terminal. Another item starting on the same thread shows the overlap.
+    pub(super) fn show_running(&mut self, starting: Option<&str>) -> bool {
+        let before = self.background.len();
+        for id in self.terminals.keys() {
+            if Some(id.as_str()) != starting
+                && !self.background.contains_key(id)
+                && let Some(Call::Command(command)) = self.calls.get(id)
+            {
+                self.background.insert(id.clone(), command.command.clone());
+            }
+        }
+        self.background.len() != before
+    }
+
+    pub(super) fn leave_running(&mut self) -> bool {
+        let changed = self.show_running(None);
+        for (id, _) in self.terminals.drain() {
+            self.calls.remove(&id);
+        }
+        changed
+    }
+
+    pub(super) fn drop_calls(&mut self) -> (Vec<ToolUseId>, bool) {
+        self.searches.clear();
+        let before = self.background.len();
+        for (id, _) in self.terminals.drain() {
+            self.background.remove(&id);
+        }
+        (self.calls.drain().map(|(id, _)| id).collect(), self.background.len() != before)
+    }
 }
 
 pub(super) enum NativeRequest {
-    Command(Value),
+    Command { id: Value, call: ToolUseId },
     File(Value),
     Questions { id: Value, keys: Vec<String> },
     Plan,
@@ -42,32 +90,48 @@ pub(super) enum NativeRequest {
 impl NativeRequest {
     pub(super) fn id(&self) -> Option<&Value> {
         match self {
-            Self::Command(id) | Self::File(id) | Self::Questions { id, .. } => Some(id),
+            Self::Command { id, .. } | Self::File(id) | Self::Questions { id, .. } => Some(id),
             Self::Plan => None,
         }
     }
 }
 
-/// How a root turn ended, as Codex said, held while a cancel waits for it, so a turn that finished as it was cancelled
-/// is recorded as it finished.
 pub(super) struct Ended {
     pub(super) outcome: protocol::event::TurnOutcome,
-    pub(super) error: Option<String>,
+    pub(super) error: Option<TurnError>,
     pub(super) raw: String,
+}
+
+pub(super) struct AskedCompaction {
+    pub(super) asked: Seq,
+    pub(super) turn: Option<TurnId>,
+    pub(super) answered: bool,
+}
+
+pub(super) struct PendingPrompt {
+    pub(super) seq: Seq,
+    pub(super) may_inline_text: bool,
 }
 
 pub(super) struct Conversation {
     pub(super) thread: Option<ThreadId>,
+    pub(super) goal: Option<protocol::capability::turns::Goal>,
+    pub(super) pending_completion: Option<protocol::capability::turns::GoalMet>,
+    pub(super) blocked_turn: Option<TurnId>,
+    pub(super) reply_id: Option<MessageId>,
     pub(super) turn: Option<TurnId>,
-    /// The root turn that ended last. It's set under the same lock that clears `turn`, so a turn that `turn/start`
-    /// answered with, but that ended before its caller got the answer, isn't taken back as the active one.
+    /// Set under the same lock that clears `turn`, so a turn that ended before `turn/start`'s caller got the answer
+    /// isn't taken back as the active one.
     pub(super) last_ended: Option<TurnId>,
-    /// The end of the turn a cancel is waiting for, which the cancel records.
     pub(super) held_end: Option<Ended>,
+    pub(super) retries: u32,
     pub(super) settings: Launch,
+    pub(super) usage: super::usage::Usage,
     /// Settings accepted while working belong to the next turn, not the one finishing.
     pub(super) turn_mode: Option<ApprovalMode>,
-    pub(super) untaken: VecDeque<Seq>,
+    pub(super) untaken: VecDeque<PendingPrompt>,
+    /// The compaction asked for, from when it's sent until the turn Codex compacts in ends.
+    pub(super) compaction: Option<AskedCompaction>,
     /// A native intake call can cross a turn boundary; the old turn cannot settle this prompt.
     pub(super) sending: Option<Seq>,
     pub(super) waiting: HashMap<ApprovalId, Waiting>,
@@ -82,12 +146,19 @@ impl Conversation {
     pub(super) fn new(settings: Launch) -> Self {
         Self {
             thread: None,
+            goal: None,
+            pending_completion: None,
+            blocked_turn: None,
+            reply_id: None,
             turn: None,
             last_ended: None,
             held_end: None,
+            retries: 0,
             settings,
+            usage: super::usage::Usage::default(),
             turn_mode: None,
             untaken: VecDeque::new(),
+            compaction: None,
             sending: None,
             waiting: HashMap::new(),
             work: HashMap::new(),
@@ -97,43 +168,63 @@ impl Conversation {
             cancelling: false,
         }
     }
-    /// Whether the agent itself, rather than one of its subagents, has a request open, which a new turn of its own
-    /// would leave unanswered. A subagent's runs on its own thread, so it holds up nothing of the agent's.
+
+    pub(super) fn started(&mut self, id: TurnId) -> Option<Seq> {
+        self.turn = Some(id.clone());
+        self.reply = None;
+        self.reply_id = None;
+        self.blocked_turn = None;
+        self.retries = 0;
+        self.plan = None;
+        let Some(asked) = self.compaction.as_mut().filter(|asked| asked.turn.is_none()) else {
+            self.usage.model.get_or_insert_with(|| self.settings.model.clone());
+            return None;
+        };
+        // Codex chooses the model for a compaction we ask for and can omit a reroute.
+        self.usage.model = None;
+        asked.turn = Some(id);
+        Some(asked.asked)
+    }
+
+    /// A subagent's request is on its own thread, so it holds up nothing on the agent's thread.
     pub(super) fn asking(&self) -> bool {
         self.waiting.values().any(|waiting| waiting.parent.is_none())
     }
+
     pub(super) fn work(&mut self, parent: Option<&SubagentId>) -> &mut Work {
         self.work.entry(parent.cloned()).or_default()
     }
+
+    pub(super) fn writing_final_answer(&self) -> bool {
+        self.work
+            .get(&None)
+            .is_some_and(|work| work.writing.iter().any(|(_, kind)| *kind == super::streaming::Kind::FinalAnswer))
+    }
+
+    pub(super) fn is_current_turn(&self, parent: Option<&SubagentId>, params: &Value) -> bool {
+        let turn = match parent {
+            None => self.turn.as_ref(),
+            Some(id) => self.subagents.runs.get(id).filter(|run| !run.ended).and_then(|run| run.turn.as_ref()),
+        };
+        turn.is_some_and(|id| Some(id.0.as_str()) == params["turnId"].as_str())
+    }
+
     pub(super) fn take_plan(&mut self) -> Option<String> {
         let mode = self.turn_mode.take();
-        self.plan.take().or_else(|| {
-            mode.is_some_and(|mode| mode.plan)
-                .then(|| self.reply.take())
-                .flatten()
-                .filter(|text| !text.trim().is_empty())
-                .map(plan_text)
-        })
+        self.plan.take().filter(|text| mode.is_some_and(|m| m.plan) && !text.trim().is_empty())
     }
-}
-
-fn plan_text(reply: String) -> String {
-    if let Some((_, rest)) = reply.split_once("<proposed_plan>")
-        && let Some((plan, _)) = rest.split_once("</proposed_plan>")
-    {
-        return plan.trim().to_owned();
-    }
-    reply
 }
 
 #[cfg(test)]
 mod tests {
+    use protocol::model::AgentKind;
+
     use super::Conversation;
     use crate::codex::claims::{full_access, plan};
-    use protocol::model::AgentKind;
     #[test]
     fn next_turn_settings_do_not_turn_a_reply_into_a_plan_or_release_a_plan() {
-        let mut state = Conversation::new(crate::registry::defaults(AgentKind::Codex).unwrap());
+        let mut state =
+            Conversation::new(crate::registry::on(AgentKind::Codex, super::super::one_off::ONE_OFF_MODEL).unwrap());
         state.turn_mode = Some(full_access());
         state.settings.mode = plan();
         state.reply = Some("Done".into());
@@ -141,7 +232,7 @@ mod tests {
         assert_eq!(state.reply.as_deref(), Some("Done"));
         state.turn_mode = Some(plan());
         state.settings.mode = full_access();
-        state.reply = Some("<proposed_plan>Do this</proposed_plan> Please approve".into());
+        state.plan = Some("Do this".into());
         assert_eq!(state.take_plan().as_deref(), Some("Do this"));
     }
 }

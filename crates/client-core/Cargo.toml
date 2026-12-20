@@ -6,40 +6,28 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What only tests use, such as asking for a session's account as clients did before accounts were records, and the
-# fake hub, which makes its records from protocol's fixtures.
 testing = ["protocol/testing"]
 
 [dependencies]
-ring.workspace = true
-rustls.workspace = true
-socket2.workspace = true
-webpki.workspace = true
+rrpc.workspace = true
+rrpc-views.workspace = true
 parking_lot.workspace = true
-private-files.workspace = true
+patching.workspace = true
 protocol.workspace = true
 flume.workspace = true
-process.workspace = true
+hint-words.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-terminal-state.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_Storage_FileSystem",
-    "Win32_System_IO",
-    "Win32_System_Threading",
-] }
+written-counts.workspace = true
 
 [dev-dependencies]
 libc.workspace = true
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+terminal-state.workspace = true
 waiting.workspace = true
 
 [lints]

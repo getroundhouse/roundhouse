@@ -1,24 +1,22 @@
-//! A field of a panel on a page of its own, such as the one a token is pasted into, which does what the panel does as
-//! Enter is pressed in it, and how it's drawn: what it's called above it, and what goes in it under it.
-
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, ParentElement as _, Pixels, Styled as _, Subscription, Window, div, px,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _, Window, div, px,
 };
 use look::Typeset as _;
 
-/// How wide a field is at most, so a token's isn't as wide as a wide window.
-pub(super) const FIELDS_WIDTH: Pixels = px(560.);
+/// The widest a field grows, so a token's field isn't as wide as a wide window.
+pub(super) const FIELDS_WIDTH: Pixels = px(560.0);
 
-/// A field, kept by the page's state `T`, which has `entered` done to it as Enter is pressed in the field.
+/// `entered` is done to the page's state `T` as Enter is pressed in it.
 pub(super) struct Field {
     pub(super) input: Entity<InputState>,
     _entered: Subscription,
+    _changed: Option<Subscription>,
 }
 
 impl Field {
-    /// A field made with `made`, with the cursor in it.
     pub(super) fn new<T: 'static>(
         window: &mut Window,
         cx: &mut Context<T>,
@@ -32,10 +30,24 @@ impl Field {
             }
         });
         input.update(cx, |input, cx| input.focus(window, cx));
-        Field { input, _entered: entered }
+        Field { input, _entered: entered, _changed: None }
     }
 
-    /// A field for a token, whose text shows only as dots, and can't be copied from.
+    pub(super) fn on_change<T: 'static>(
+        self,
+        window: &mut Window,
+        cx: &mut Context<T>,
+        changed: fn(&mut T, &mut Window, &mut Context<T>),
+    ) -> Field {
+        let changed = cx.subscribe_in(&self.input, window, move |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                changed(this, window, cx);
+            }
+        });
+        Field { _changed: Some(changed), ..self }
+    }
+
+    /// Its text shows only as dots, and can't be copied from.
     pub(super) fn token<T: 'static>(
         window: &mut Window,
         cx: &mut Context<T>,
@@ -44,7 +56,6 @@ impl Field {
         Field::new(window, cx, |input| input.masked(true), entered)
     }
 
-    /// Whether anything but spaces is in it.
     pub(super) fn filled(&self, cx: &App) -> bool {
         !self.input.read(cx).value().trim().is_empty()
     }
@@ -54,22 +65,39 @@ impl Field {
     }
 }
 
-/// A field `called` something, of what `input` holds, with what goes in it said under it. `id` is its own, for tests to
-/// find it by. It's a setting's, so it's a regular one, as tall as the panel's buttons.
 pub(super) fn labelled(
     called: &'static str,
     id: &'static str,
     input: &Entity<InputState>,
-    says: &'static str,
+    says: impl Into<SharedString>,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    captioned(called, id, setting_field(called, id, input), says, window, cx)
+}
+
+/// A setting's field, so it's regular size, as tall as the panel's buttons.
+pub(super) fn setting_field(called: &'static str, id: &'static str, input: &Entity<InputState>) -> look::Field {
+    look::field(id, input, look::FieldKind::Boxed, look::ControlSize::Regular).accessibility_label(called)
+}
+
+/// An assistive app calls it what it calls itself, and is told what's said under it.
+pub(super) fn captioned(
+    called: &'static str,
+    id: &'static str,
+    control: impl IntoElement,
+    says: impl Into<SharedString>,
+    window: &Window,
     cx: &App,
 ) -> Div {
     let colors = look::colors(cx);
-    let input = look::field(id, input, look::FieldKind::Boxed, look::ControlSize::Regular).accessibility_label(called);
+    let said = says.into();
+    let says = div().id(SharedString::from(format!("{id}-says"))).role(Role::Label).aria_label(said.clone());
     v_flex()
         .w_full()
         .max_w(FIELDS_WIDTH)
         .gap(look::Space::Small)
         .child(div().emphasis().child(called))
-        .child(input)
-        .child(div().typeset(look::Type::Detail).text_color(colors.text_faint).child(says))
+        .child(control)
+        .child(says.typeset(look::Type::Detail, window).text_color(colors.text_faint).child(said).test_support())
 }

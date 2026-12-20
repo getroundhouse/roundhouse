@@ -1,48 +1,36 @@
-//! What a fake hub holds for a test of what Settings draws, or of where its keys go, which asks the hub to change
-//! nothing it records: a workspace whose agent thought before it answered, and the logins of Agents and the GitHub
-//! accounts of Git. Every account is plainly made up, and none has a token here, since a hub keeps those.
-
 #![cfg(test)]
 
-use client_core::fake_hub::events::{finished_turn, taken, text, thought, user_prompt};
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::TestAppContext;
-use protocol::fixtures::{account, github_account};
-use protocol::model::{
-    Account, AccountDefault, AgentKind, GithubAccount, GithubSettings, HeldLogin, SentCredential, Seq, SessionStatus,
-};
+use protocol::fixtures::{account, claude_default, github_account, observed};
+use protocol::model::{Account, AgentKind, GithubAccount, HeldLogin, SessionStatus};
+use test_hub::events::{finished_turn, first_turn, text, thought, user_prompt};
+use test_hub::{NOW_MS, TestHub};
 
 use super::agents::to_agents;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 pub(super) const DAY_MS: i64 = 24 * 60 * 60_000;
 
-/// A workspace with one chat, whose agent thought, then answered.
-pub(super) fn thought_then_answered() -> World {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let events = vec![
+pub(super) fn thought_then_answered() -> TestHub {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let events = first_turn(
         user_prompt("Ponder it"),
-        taken(Seq::new(1)),
-        thought("msg-1", "Weighing the levers"),
-        text("msg-2", "first answer"),
-        finished_turn(4, 0.01),
-    ];
-    world.chat(&workspace, SessionStatus::Idle, events);
-    world
+        [thought("msg-1", "Weighing the levers"), text("msg-2", "first answer"), finished_turn(4, 0.01)],
+    );
+    hub.chat(&workspace, SessionStatus::Idle, events);
+    hub
 }
 
-/// A window on [`thought_then_answered`], once its chat shows. The hub goes with the test, so it's returned to be kept.
-pub(super) fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let fake = FakeHub::holding(thought_then_answered());
-    let mut ui = Ui::open_on(cx, &fake);
+/// The hub goes with the test, so it's returned to be kept.
+pub(super) fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = thought_then_answered();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the answer", |ui| ui.assistant_text().contains("first answer"));
-    (fake, ui)
+    (hub, ui)
 }
 
-/// A login the person gave the hub, called `name`, which it holds, and which ends `ends_in_ms` from now, a year after
-/// it was connected.
 pub(super) fn added(id: &str, name: &str, ends_in_ms: i64) -> Account {
     let ends_at_ms = NOW_MS + ends_in_ms;
     Account {
@@ -53,27 +41,28 @@ pub(super) fn added(id: &str, name: &str, ends_in_ms: i64) -> Account {
     }
 }
 
-/// A hub holding `accounts`, the first Claude's default.
-pub(super) fn holding_logins(accounts: Vec<Account>) -> World {
-    let mut world = World::default();
-    world.account_defaults = vec![AccountDefault { agent: AgentKind::Claude, account: accounts[0].id.clone() }];
-    world.accounts = accounts;
-    world
+/// The first account is Claude's default.
+pub(super) fn holding_logins(accounts: Vec<Account>) -> TestHub {
+    let hub = TestHub::new();
+    let first = accounts[0].id.clone();
+    for account in accounts {
+        hub.accounts().add(&account);
+    }
+    hub.accounts().set_default(&claude_default(&first));
+    hub
 }
 
-/// The GitHub account `ada`, whose token the hub holds, as the default, on a hub that sends workers its login.
-pub(super) fn with_ada(world: &mut World) -> GithubAccount {
+pub(super) fn with_ada(hub: &TestHub) -> GithubAccount {
     let ada = github_account("github-0001");
-    let sent = SentCredential::Account { account: ada.id.clone() };
-    world.github = Some(GithubSettings { account: Some(ada.id.clone()), sent: Some(sent) });
-    world.github_accounts = vec![ada.clone()];
+    hub.github().add_account(&ada);
+    hub.observe(observed::username(ada.id.clone(), "ada"));
+    hub.github().set_default(&ada.id);
     ada
 }
 
-/// A window on `world`, in Agents, once the hub has said what makes a login, so Connect account is on.
-pub(super) fn in_agents_of(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+/// Opens the app on the Agents page of Settings, once the hub has said what makes a login, so Connect account is on.
+pub(super) fn in_agents_of(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
+    let mut ui = Ui::open_on(cx, &hub);
     to_agents(&mut ui);
-    (fake, ui)
+    (hub, ui)
 }

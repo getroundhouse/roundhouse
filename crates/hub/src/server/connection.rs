@@ -1,135 +1,168 @@
-//! Serving clients, on the Unix socket and over TLS for paired devices. Each connection reads its requests in order,
-//! and answers them alongside one another.
-
-use super::terminals::{self, Answering};
-use super::{admit, dispatch};
+//! Serving clients over iroh. Control stays ordered while independent calls can finish in either order.
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::listener::Listener;
 use parking_lot::Mutex;
-use protocol::client::{HubFrame, ReplyOutcome};
+use protocol::client::{ClientRequest, HubFrame, ReplyOutcome};
+use protocol::dialing::ClientProtocol;
 use protocol::frame;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, watch};
-use tokio::task::{AbortHandle, JoinHandle};
-use tokio::time::Instant;
-use tracing::{debug, warn};
+use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc, watch};
+use tracing::{Instrument as _, debug};
 
-use admit::{Admit, Gate};
-
-use crate::hub::Hub;
+use super::dispatch;
+use super::hello::{Greeting, HelloAction, HelloState};
+use super::in_order::{Answering, Subscribes, in_order};
+use super::subscribing::Served;
+use crate::hub::{Counted, Hub, InUse};
+use crate::incoming::{AdmittedClient, ClientAccess};
+use crate::spans;
 
 /// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
 pub(crate) const PUMP_PAGE_EVENTS: u32 = 256;
 
+static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
+
 /// Bounded, so a client that stops reading holds back only its own subscriptions.
 const CONNECTION_QUEUE: usize = 1024;
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the pause after a connection that couldn't be accepted, for what it needed to come free"
-)]
-pub(crate) async fn accept_loop(hub: Arc<Hub>, mut listener: Listener) {
-    loop {
-        match listener.accept().await {
-            Ok((read, write)) => {
-                tokio::spawn(serve_connection(hub.clone(), read, write, Gate::local(&hub)));
-            }
-            Err(e) => {
-                warn!("accepting a connection failed: {e}");
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-        }
-    }
-}
-
 pub(super) struct Connection {
-    pub(super) frames: mpsc::Sender<HubFrame>,
-    pub(super) subscriptions: Mutex<HashMap<u64, AbortHandle>>,
-    /// True once nothing more will be read, so a request that only waits, with nothing to carry on with, can stop.
+    pub(super) id: u64,
+    pub(super) access: ClientAccess,
+    pub(super) feeds: std::sync::OnceLock<connection_rpc::feeds::Feeds>,
+    pub(super) frames: mpsc::Sender<Outgoing>,
+    /// Each ended as it's dropped, which happens as the connection does.
+    pub(super) subscriptions: Mutex<HashMap<u64, Served>>,
+    /// True once the connection has closed, so a request that only waits, with nothing to carry on with, can stop.
     pub(super) closed: Arc<watch::Sender<bool>>,
+    pub(super) closer: Closer,
+    /// Whether someone could be working in the client, which holds back a hub that updates itself.
+    pub(super) in_use: InUse,
 }
 
-impl Drop for Connection {
-    fn drop(&mut self) {
-        for (_, subscription) in self.subscriptions.lock().drain() {
-            subscription.abort();
-        }
+/// No frame tells a client that one subscription has ended, so the hub closes the connection, and the client follows
+/// everything again. What feeds a subscription holds this rather than the connection, which would keep its
+/// subscriptions alive.
+#[derive(Clone, Default)]
+pub(super) struct Closer(Arc<Notify>);
+
+impl Closer {
+    pub(super) fn close(&self) {
+        self.0.notify_one();
+    }
+
+    async fn closing(&self) {
+        self.0.notified().await;
     }
 }
 
-/// Why a connection stopped reading.
+/// What it holds until written, as a terminal's follower holds its room for its next frame.
+#[derive(Debug)]
+pub(super) struct Outgoing {
+    pub(super) frame: HubFrame,
+    pub(super) written: Option<OwnedSemaphorePermit>,
+}
+
+impl From<HubFrame> for Outgoing {
+    fn from(frame: HubFrame) -> Self {
+        Self { frame, written: None }
+    }
+}
+
 enum Ending {
-    /// It closed, sent something unreadable, or was refused. What's queued for it is still sent.
+    /// It closed, sent something unreadable, or was refused, or the hub closed it. What's queued for it is still sent.
     Closed,
     /// Its device was revoked, so nothing more is sent.
     Revoked,
 }
 
-pub(super) async fn serve_connection(
+pub(crate) async fn serve_dialed(
+    hub: &Arc<Hub>,
+    client: &mut AdmittedClient,
+    protocol: ClientProtocol,
+    connection: &connection_iroh::Connection,
+    (send, recv): (connection_iroh::SendStream, connection_iroh::RecvStream),
+) {
+    let versions = match protocol {
+        ClientProtocol::V7 => return super::rpc::client(hub, client, connection, (send, recv)).await,
+        // Goes at client protocol 8. Only the versioned ALPN for 6 fixes the JSON version before Hello.
+        ClientProtocol::V6 => protocol::versions::Versions::only(6),
+        // Goes at client protocol 7. The full range here and in serve_local would let a JSON Hello select 7.
+        ClientProtocol::Legacy => crate::versions::CLIENTS,
+    };
+    let hello = HelloState::new(client, versions, Some(connection.clone()));
+    serve_connection(hub.clone(), recv, send, hello).await;
+}
+
+pub(crate) async fn serve_local(
     hub: Arc<Hub>,
     read: impl AsyncRead + Unpin,
     write: impl AsyncWrite + Unpin + Send + 'static,
-    mut gate: Gate,
+    client: &mut AdmittedClient,
 ) {
-    let (frames, queued) = mpsc::channel::<HubFrame>(CONNECTION_QUEUE);
-    let mut writer = tokio::spawn(write_frames(write, queued));
-    let closed = Arc::new(watch::Sender::new(false));
-    let connection = Arc::new(Connection { frames, subscriptions: Mutex::new(HashMap::new()), closed: closed.clone() });
-    let revoked = gate.revoked();
-    let mut revoking = revoked.clone();
-
-    let serving = serve_requests(&hub, connection, &mut gate, BufReader::new(read), &revoked, &mut writer);
-    // Around everything the connection does, so revoking closes it however it's waiting: on the device to send, on
-    // room to queue a reply, or on a device that has stopped reading to take what's queued.
-    let revoked = tokio::select! {
-        biased;
-        Ok(_) = revoking.wait_for(|revoked| *revoked) => true,
-        ending = serving => matches!(ending, Ending::Revoked),
-    };
-    closed.send_replace(true);
-    if revoked {
-        // Nothing more is sent, and the stream closes as its halves are dropped.
-        writer.abort();
-    }
-    if let Some(device) = &gate.device {
-        hub.device_disconnected(device).await;
-    }
-    // Last, so it stops counting among the hub's clients once everything else is done.
-    drop(gate);
+    let hello = HelloState::new(client, crate::versions::CLIENTS, None);
+    serve_connection(hub, read, write, hello).await;
 }
 
-/// Reads and answers requests until the connection ends, and then, unless its device was revoked, sends what's
-/// queued, such as the error for a version mismatch.
-async fn serve_requests<R>(
-    hub: &Arc<Hub>,
-    connection: Arc<Connection>,
-    gate: &mut Gate,
-    reader: R,
-    revoked: &watch::Receiver<bool>,
-    writer: &mut JoinHandle<()>,
-) -> Ending
-where
-    R: tokio::io::AsyncBufRead + Unpin,
-{
-    let ending = read_requests(hub, &connection, gate, reader, revoked).await;
+async fn serve_connection(
+    hub: Arc<Hub>,
+    read: impl AsyncRead + Unpin,
+    write: impl AsyncWrite + Unpin + Send + 'static,
+    mut hello: HelloState<'_>,
+) {
+    let (frames, queued) = mpsc::channel::<Outgoing>(CONNECTION_QUEUE);
+    let mut writer = tokio::spawn(write_frames(write, queued));
+    let id = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
+    let subscriptions = Mutex::new(HashMap::new());
+    let connection = Arc::new(Connection {
+        id,
+        access: hello.client.access(),
+        feeds: std::sync::OnceLock::new(),
+        frames,
+        subscriptions,
+        closed: Arc::new(watch::Sender::new(false)),
+        closer: Closer::default(),
+        in_use: hub.updates.clients.connection(),
+    });
+    let revoked = hello.client.revoked();
+    let mut revoking = revoked.clone();
+
+    // Hello takes the dialed connection to serve independent streams.
+    let dialed = hello.dialed.clone();
+    let ending = tokio::select! {
+        biased;
+        Ok(_) = revoking.wait_for(|revoked| *revoked) => Ending::Revoked,
+        ending = read_requests(&hub, &connection, &mut hello, BufReader::new(read), &revoked) => ending,
+    };
     connection.closed.send_replace(true);
-    // The writer finishes once nothing can queue a frame, and this is one thing that can.
-    drop(connection);
-    if let Ending::Closed = ending {
-        let _ = writer.await;
+    connection.in_use.end();
+    let revoked = match ending {
+        Ending::Revoked => true,
+        Ending::Closed => {
+            // Let the writer drain queued replies unless the device is revoked while it isn't reading.
+            drop(connection);
+            tokio::select! {
+                biased;
+                Ok(_) = revoking.wait_for(|revoked| *revoked) => true,
+                _ = &mut writer => false,
+            }
+        }
+    };
+    if revoked {
+        // Close QUIC before releasing the writer. A clean end to the stream can hide the revocation.
+        if let Some(dialed) = dialed {
+            dialed.close(protocol::dialing::REVOKED.into(), b"revoked");
+        }
+        writer.abort();
     }
-    ending
 }
 
 async fn read_requests<R>(
     hub: &Arc<Hub>,
     connection: &Arc<Connection>,
-    gate: &mut Gate,
+    hello: &mut HelloState<'_>,
     mut reader: R,
     revoked: &watch::Receiver<bool>,
 ) -> Ending
@@ -137,9 +170,15 @@ where
     R: tokio::io::AsyncBufRead + Unpin,
 {
     let mut line = Vec::new();
+    // Dropped as the connection stops reading, which ends its task once it has taken each `Subscribe` read before.
+    let subscribes = Subscribes::start(hub, connection);
+    let mut calls = tokio::task::JoinSet::new();
     loop {
         line.clear();
-        let read = read_line(&mut reader, &mut line, gate.max_frame_bytes(), gate.deadline()).await;
+        let read = tokio::select! {
+            read = read_line(&mut reader, &mut line, frame::MAX_FRAME_BYTES) => read,
+            () = connection.closer.closing() => return Ending::Closed,
+        };
         // As well as around the whole connection, so a revoked device can't slip in a request that had already
         // arrived.
         if *revoked.borrow() {
@@ -148,74 +187,111 @@ where
         if !read {
             return Ending::Closed;
         }
-        let request = match frame::read_call::<protocol::client::ClientRequest>(&line) {
+        let (request, operation_id) = match frame::read_invocation::<ClientRequest>(&line) {
             Ok(request) => request,
             Err(e) => {
-                debug!("closing a connection that sent a bad frame: {e}");
+                debug!(
+                    name: "client.frame_unread",
+                    kind = ?e.classify(),
+                    column = e.column(),
+                    "Closing a connection that sent a bad frame"
+                );
                 return Ending::Closed;
             }
         };
         let (asked, unreadable) = match request.request {
             Ok(asked) => (asked, None),
-            Err(error) => (protocol::client::ClientRequest::Unknown, Some(error)),
+            Err(error) => (ClientRequest::Unknown, Some(error)),
         };
-        let (outcome, close) = match gate.admit(hub, asked).await {
-            Admit::Handle(handled) => {
-                let (hub, connection) = (hub.clone(), connection.clone());
-                hub.requests.fetch_add(1, Ordering::Relaxed);
-                let read = match unreadable {
-                    Some(error) => Err(error),
-                    None => Ok(handled),
-                };
-                let answering = terminals::in_order(&hub, read).await;
-                tokio::spawn(async move {
-                    let answered = match answering {
-                        Answering::Queued(queued) => queued.await,
-                        Answering::OnATask(Ok(request)) => dispatch::handle(&hub, &connection, request).await,
-                        Answering::OnATask(Err(error)) => Err(hub.unsupported(Some(&error))),
-                    };
-                    let outcome = match answered {
-                        Ok(response) => ReplyOutcome::Response(response),
-                        Err(error) => ReplyOutcome::Error(error),
-                    };
-                    hub.requests.fetch_sub(1, Ordering::Relaxed);
-                    let _ = connection.frames.send(HubFrame::Reply { id: request.id, outcome }).await;
-                });
+        let (outcome, close) = match hello.receive(hub.build(), asked, &connection.in_use) {
+            HelloAction::Handle(handled) => {
+                let read = unreadable.map_or(Ok(handled), Err);
+                let mut greeting = hello.greeting();
+                // Goes at client protocol 8. Client 6 negotiates durable retries in Hello.
+                if hello.durable {
+                    greeting.operation_id = operation_id;
+                }
+                answer(hub, connection, &subscribes, greeting, request.id, read).await;
                 continue;
             }
-            Admit::Answer(outcome) => (outcome, false),
-            Admit::Refuse(outcome) => (outcome, true),
+            HelloAction::Answer(outcome) => {
+                if let Some(dialed) = hello.dialed.take() {
+                    let _ = connection.feeds.set(connection_rpc::feeds::Feeds::new(dialed.clone()));
+                    let serving = super::streams::serve(dialed, hub.clone(), connection.clone(), hello);
+                    calls.spawn(serving);
+                }
+                (outcome, false)
+            }
+            HelloAction::Refuse(outcome) => (outcome, true),
         };
-        let _ = connection.frames.send(HubFrame::Reply { id: request.id, outcome }).await;
+        let _ = connection.frames.send(HubFrame::Reply { id: request.id, outcome }.into()).await;
         if close {
             return Ending::Closed;
         }
     }
 }
 
-/// Reads one line into `line`. False once there's nothing more to read: the connection closed or failed, the line
-/// was too long, or it didn't arrive by the deadline.
-async fn read_line<R>(reader: &mut R, line: &mut Vec<u8>, limit: usize, deadline: Option<Instant>) -> bool
+/// One taken in order before the next request is read, and any other on its own task.
+async fn answer(
+    hub: &Arc<Hub>,
+    connection: &Arc<Connection>,
+    subscribes: &Subscribes,
+    greeting: Greeting,
+    id: u64,
+    read: Result<ClientRequest, serde_json::Error>,
+) {
+    let (hub, connection) = (hub.clone(), connection.clone());
+    // Then held by the request's task, so the count comes down however the request ends, even if the connection stops
+    // reading before the task starts, as it can while typing waits for room at its worker.
+    let under_way = Counted::request(&hub);
+    let span = spans::request(connection.id, id);
+    let answering = match read {
+        Ok(ClientRequest::Subscribe(asked)) => {
+            return subscribes.queue(&connection, id, asked, under_way).await;
+        }
+        read => in_order(&hub, &connection, read).instrument(span.clone()).await,
+    };
+    // A prompt read just before the client quits still runs. Each handler decides how long it needs the
+    // connection. A project rename needs it until the writer admits the edit. See also `ToolServerSave`.
+    tokio::spawn(
+        async move {
+            let answered = match answering {
+                Answering::Queued(queued) => queued.await,
+                Answering::OnATask(Ok(request)) => dispatch::handle(&hub, &connection, greeting, request).await,
+                Answering::OnATask(Err(error)) => Err(hub.unsupported(Some(&error))),
+            };
+            let outcome = match answered {
+                Ok(response) => ReplyOutcome::Response(response),
+                Err(error) => ReplyOutcome::Error(error),
+            };
+            drop(under_way);
+            let _ = connection.frames.send(HubFrame::Reply { id, outcome }.into()).await;
+        }
+        .instrument(span),
+    );
+}
+
+/// Reads one line into `line`. False once there's nothing more to read: the connection closed or failed, or the line
+/// was too long.
+async fn read_line<R>(reader: &mut R, line: &mut Vec<u8>, limit: usize) -> bool
 where
     R: tokio::io::AsyncBufRead + Unpin,
 {
     let mut limited = reader.take(limit as u64 + 1);
-    let read = limited.read_until(b'\n', line);
-    let read = match deadline {
-        Some(deadline) => tokio::time::timeout_at(deadline, read).await.unwrap_or(Ok(0)),
-        None => read.await,
-    };
+    let read = limited.read_until(b'\n', line).await;
     matches!(read, Ok(n) if n > 0 && line.len() <= limit)
 }
 
-async fn write_frames<W: AsyncWrite + Unpin>(mut write: W, mut queued: mpsc::Receiver<HubFrame>) {
-    while let Some(item) = queued.recv().await {
-        let Ok(line) = frame::encode(&item) else { continue };
-        // Flushed each time, because TLS can hold a write back until the next one.
+/// Writes and flushes each queued frame, and only then lets go of what each holds.
+async fn write_frames<W: AsyncWrite + Unpin>(mut write: W, mut queued: mpsc::Receiver<Outgoing>) {
+    while let Some(Outgoing { frame, written }) = queued.recv().await {
+        let Ok(line) = frame::encode(&frame) else { continue };
+        // Flushed each time, so a reply isn't held back until the next.
         if write.write_all(&line).await.is_err() || write.flush().await.is_err() {
             return;
         }
+        drop(written);
     }
-    // Says it's finished, which TLS needs to tell a close from a connection that was cut.
+    // Says it's finished, so the other end tells a close from a connection that was cut.
     let _ = write.shutdown().await;
 }

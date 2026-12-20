@@ -1,0 +1,279 @@
+use std::sync::Arc;
+
+use protocol::terminal::{
+    Bounds, Numbering, RowNumber, TerminalBoundsReply, TerminalFitReply, TerminalPicture, TerminalPoint,
+    TerminalRowsReply, TerminalSize, Typed, Wheel,
+};
+
+use super::fetching::{Fetching, Heading};
+use super::fitting::Fitting;
+use super::painting::{Colors, GHOSTTYS_COLORS};
+use super::rows::{Incomplete, Rows, Taken};
+use super::selecting::{Selecting, Step};
+use crate::drawn::{Frame, Rgb, Row, Selected};
+
+/// What the window asks of the hub. Each but what's typed waits for a reply, which comes back as a [`Replied`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::client::open_terminal) enum Ask {
+    Typed(Typed),
+    Rows { numbering: Numbering, from: RowNumber, count: u32 },
+    Fit { size: TerminalSize, numbering: Numbering, keep: Vec<TerminalPoint> },
+    Bounds { numbering: Numbering, at: TerminalPoint, of: Bounds, step: Step },
+}
+
+pub(in crate::client::open_terminal) enum Replied {
+    /// The reply to an ask for rows in `numbering` from `from`, as asked, which the reply's own `from` can be later
+    /// than.
+    Rows {
+        numbering: Numbering,
+        from: RowNumber,
+        reply: Option<TerminalRowsReply>,
+    },
+    /// The reply to a fit for `size`, which kept the cells `asked` for.
+    Fit {
+        size: TerminalSize,
+        asked: Vec<TerminalPoint>,
+        reply: TerminalFitReply,
+    },
+    Bounds {
+        step: Step,
+        reply: Option<TerminalBoundsReply>,
+    },
+    Copied {
+        numbering: Numbering,
+        text: String,
+        reply: flume::Sender<String>,
+    },
+    /// What was asked failed, or never reached the hub, so it can be asked again.
+    Failed,
+}
+
+pub(in crate::client::open_terminal) struct Window {
+    pub(super) rows: Rows,
+    pub(super) colors: Colors,
+    pub(super) view_colors: (Rgb, Rgb),
+    /// The view's top row while it's scrolled back through the history, and none at the bottom.
+    pub(super) scrolled: Option<RowNumber>,
+    pub(super) selecting: Selecting,
+    pub(super) fetching: Fetching,
+    /// Which way the view last moved through the history, which it asks ahead in.
+    pub(super) heading: Heading,
+    pub(super) room: Option<TerminalSize>,
+    pub(super) fitting: Option<Fitting>,
+    /// True until the first picture on a connection, which takes the terminal back to the view's own size. One that
+    /// comes after falling behind on the same connection keeps a size another device gave it, so two devices don't
+    /// take it from each other.
+    pub(super) connecting: bool,
+    pub(super) drawn: Vec<Arc<Row>>,
+    pub(super) changed: bool,
+}
+
+impl Window {
+    pub(in crate::client::open_terminal) fn new() -> Self {
+        let colors = Colors::new(&protocol::terminal::ScreenState::default(), GHOSTTYS_COLORS);
+        Self {
+            rows: Rows::default(),
+            colors,
+            view_colors: GHOSTTYS_COLORS,
+            scrolled: None,
+            selecting: Selecting::default(),
+            fetching: Fetching::default(),
+            heading: Heading::default(),
+            room: None,
+            fitting: None,
+            connecting: true,
+            drawn: Vec::new(),
+            changed: true,
+        }
+    }
+
+    /// A picture in a numbering the window didn't ask a fit for takes the view to the bottom with nothing selected,
+    /// since its rows have gone.
+    pub(in crate::client::open_terminal) fn take(&mut self, picture: TerminalPicture) -> Result<Vec<Ask>, Incomplete> {
+        let fresh = picture.fresh;
+        let taken = self.rows.take(picture, &self.colors)?;
+        if taken == Taken::Gathered {
+            return Ok(Vec::new());
+        }
+        self.changed = true;
+        let screen = self.rows.screen.as_ref().map(|screen| (screen.numbering, screen.size, screen.state.clone()));
+        let Some((numbering, size, state)) = screen else { return Ok(Vec::new()) };
+        let colors = Colors::new(&state, self.view_colors);
+        if colors != self.colors {
+            self.colors = colors;
+            self.rows.repaint(&self.colors);
+        }
+        let connected = fresh && std::mem::take(&mut self.connecting);
+        let mut asks = Vec::new();
+        match taken {
+            Taken::Gathered | Taken::Same => {}
+            Taken::Fresh => {
+                self.fetching.clear();
+                if connected {
+                    asks.extend(self.fit_to_room(false));
+                }
+                asks.extend(self.fetch_above());
+            }
+            Taken::Anew => {
+                self.fetching.clear();
+                self.anew(numbering, size);
+                if connected {
+                    asks.extend(self.fit_to_room(false));
+                }
+                asks.extend(self.fetch_above());
+            }
+        }
+        self.scrolled = self.scrolled.map(|top| self.clamped(top));
+        asks.extend(self.fetch());
+        Ok(asks)
+    }
+
+    /// Lets go of the history, since rows on the screen could change before they leave it. The screen is drawn until
+    /// the next picture.
+    pub(in crate::client::open_terminal) fn disconnected(&mut self) {
+        self.connecting = true;
+        self.rows.forget();
+        self.fetching.clear();
+        self.fitting = None;
+        self.selecting.not_coming();
+    }
+
+    pub(in crate::client::open_terminal) fn replied(&mut self, replied: Replied) -> Vec<Ask> {
+        match replied {
+            Replied::Rows { numbering, from, reply } => {
+                self.fetching.replied(numbering, from);
+                let Some(reply) = reply.filter(|r| r.numbering == numbering && (!r.rows.is_empty() || r.first > from))
+                else {
+                    return Vec::new();
+                };
+                self.rows.came(reply, &self.colors);
+                self.scrolled = self.scrolled.map(|top| self.clamped(top));
+                self.changed = true;
+                self.fetch()
+            }
+            Replied::Fit { size, asked, reply } => self.fitted(size, &asked, &reply),
+            Replied::Bounds { step, reply } => {
+                let range = reply.and_then(|reply| {
+                    let screen = self.rows.screen.as_ref()?;
+                    reply.range.filter(|range| reply.numbering == screen.numbering && range.from.row >= screen.first)
+                });
+                if self.selecting.bounds(step, range) {
+                    self.changed = true;
+                }
+                Vec::new()
+            }
+            Replied::Copied { numbering, text, reply } => {
+                if self.rows.screen.as_ref().is_some_and(|screen| screen.numbering == numbering) {
+                    let _ = reply.send(text);
+                }
+                Vec::new()
+            }
+            // Which ask failed isn't said, so none is waited for any more, and what's still lacking is asked for again.
+            Replied::Failed => {
+                self.fetching.clear();
+                self.fitting = None;
+                self.selecting.not_coming();
+                Vec::new()
+            }
+        }
+    }
+
+    pub(in crate::client::open_terminal) fn set_colors(&mut self, foreground: Rgb, background: Rgb) {
+        self.view_colors = (foreground, background);
+        let state = self.rows.screen.as_ref().map_or_default(|screen| screen.state.clone());
+        self.colors = Colors::new(&state, self.view_colors);
+        self.rows.repaint(&self.colors);
+        self.changed = true;
+    }
+
+    /// Takes the view back to the bottom and clears what's selected, as typing does in Ghostty.
+    pub(in crate::client::open_terminal) fn typed(&mut self, typed: Typed) -> Vec<Ask> {
+        if self.rows.screen.is_none() {
+            return Vec::new();
+        }
+        self.scrolled = None;
+        self.selecting.clear();
+        self.unkept(true, true);
+        self.changed = true;
+        vec![Ask::Typed(typed)]
+    }
+
+    pub(in crate::client::open_terminal) fn wheel(&mut self, lines: isize) -> Vec<Ask> {
+        if self.waiting() {
+            return Vec::new();
+        }
+        let Some(screen) = &self.rows.screen else { return Vec::new() };
+        match screen.state.wheel {
+            Wheel::Arrows => {
+                let lines = i32::try_from(lines).unwrap_or(if lines < 0 { i32::MIN } else { i32::MAX });
+                return vec![Ask::Typed(Typed::Wheel { lines })];
+            }
+            Wheel::Program => return Vec::new(),
+            Wheel::Scrolls | Wheel::Unknown => {}
+        }
+        let top = self.scrolled.unwrap_or(screen.top).get();
+        let by = u64::try_from(lines.unsigned_abs()).unwrap_or(u64::MAX);
+        let moved = if lines < 0 { top.saturating_sub(by) } else { top.saturating_add(by) };
+        if lines != 0 {
+            self.heading = if lines < 0 { Heading::Up } else { Heading::Down };
+        }
+        let bottom = screen.top;
+        self.unkept(true, false);
+        self.scrolled = Some(self.clamped(RowNumber::new(moved))).filter(|top| *top < bottom);
+        self.changed = true;
+        self.fetch()
+    }
+
+    pub(super) fn clamped(&self, top: RowNumber) -> RowNumber {
+        self.rows.screen.as_ref().map_or(top, |screen| top.clamp(screen.first, screen.top))
+    }
+
+    pub(super) fn top(&self) -> Option<RowNumber> {
+        let screen = self.rows.screen.as_ref()?;
+        Some(self.scrolled.unwrap_or(screen.top))
+    }
+
+    /// `None` unless it has changed since the last frame. A row it lacks is blank until it comes.
+    pub(in crate::client::open_terminal) fn frame(&mut self) -> Option<Arc<Frame>> {
+        if self.waiting() || !std::mem::take(&mut self.changed) {
+            return None;
+        }
+        let top = self.top()?;
+        let screen = self.rows.screen.as_ref()?;
+        let size = screen.size;
+        let blank = Arc::new(Row::default());
+        let rows: Vec<Arc<Row>> = (0..u64::from(size.rows))
+            .map(|at| top.plus(at))
+            .map(|number| {
+                let painted = self.rows.row(number).map_or_else(|| blank.clone(), |held| held.painted.clone());
+                match self.selecting.cells(number, size.cols) {
+                    Some((col, end)) => {
+                        // Off a wide character's second cell at the start, and onto it at the end, as Ghostty draws it.
+                        let col = col - u16::from(col > 0 && painted.wide_at(col - 1));
+                        let end = end + u16::from(painted.wide_at(end));
+                        let selected = Selected { col, cells: end.saturating_sub(col) + 1 };
+                        Arc::new(Row { selected: Some(selected), ..(*painted).clone() })
+                    }
+                    None => painted,
+                }
+            })
+            .collect();
+        // A row that's the same as last time is the same `Arc`, so a view can tell.
+        let rows = rows
+            .into_iter()
+            .enumerate()
+            .map(|(at, row)| match self.drawn.get(at) {
+                Some(was) if Arc::ptr_eq(was, &row) || **was == *row => was.clone(),
+                Some(_) | None => row,
+            })
+            .collect::<Vec<_>>();
+        self.drawn.clone_from(&rows);
+        let cursor = screen.cursor.and_then(|cursor| {
+            let on = screen.top.plus(u64::from(cursor.row));
+            let row = u16::try_from(on.get().checked_sub(top.get())?).ok().filter(|row| *row < size.rows)?;
+            Some(self.colors.cursor(cursor, row, &rows[usize::from(row)]))
+        });
+        let (foreground, background) = (self.colors.foreground, self.colors.background);
+        Some(Arc::new(Frame { size, rows, cursor, foreground, background }))
+    }
+}

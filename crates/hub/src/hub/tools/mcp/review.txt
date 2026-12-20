@@ -1,0 +1,18 @@
+# Independent reviews
+
+## If you're reviewing
+
+Read and follow the project's review guidance before you begin. If your assignment doesn't point to it, check the project's instructions yourself. Do the review yourself. Leave the worktree unchanged and report your findings in your reply.
+
+## If you're arranging a review
+
+Before starting reviewers, check the project's instructions for review guidance. Read any guide they reference and use it to organize the review. Follow the person's choices and use these defaults where the project gives no guidance.
+
+1. Use `start_chat` on the `roundhouse` server for each reviewer. Skip subagents. Start a fresh chat in the workspace with the change so it sees uncommitted edits and new files. Omit `workspace` for the current workspace.
+2. Set `follow` to `true`. Preserve any restrictions on the task. Otherwise omit `mode` to keep full access. Plan mode can require approval just to inspect a diff.
+3. Give each reviewer the goal, what to compare, any new files and their assignment. If there's a review guide, include its path in each prompt and explicitly ask the reviewer to read and follow it. Don't restate the guide. Include this instruction in the prompt.
+
+   > Review this yourself. Don't change anything, delegate further or post comments. Reply here with findings, file locations and consequences. Say if you found none.
+
+4. Leave the files under review alone until you hear back. End your turn when all that's left is waiting. Roundhouse sends updates as prompts. Use `stop_following` when you no longer need them.
+5. Check findings against the change and report back. Only make fixes if they're part of your task.

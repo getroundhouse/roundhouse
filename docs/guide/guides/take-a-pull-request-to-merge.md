@@ -20,7 +20,7 @@ From then on, the top of the sidebar of changes is the pull request's bar. It ha
 
 ![Every state of the pull request's bar](../../spec/screens/pull-request-states.png)
 
-The bar is green only once nothing is in the way, so green always means go. While there's something to do first, it's in the window's own colours. A place in the merge queue is yellow, a draft grey, merged purple and closed red.
+An open pull request's bar is green, whatever's in the way. A red ✕ and red words say something has to be fixed first, a spinner that it's waiting on GitHub or someone else, and a check that it's ready to merge. A place in the merge queue is yellow, a draft grey, merged purple and closed red.
 
 ## Do the one thing
 
@@ -42,17 +42,19 @@ While it's waiting on GitHub or on someone else, such as checks running or a rev
 
 ## Let the agent wait for you
 
-Claude starts a wait on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to wait on the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive.
+An agent starts a follow on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to follow the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive. Asking it to follow the same pull requests again changes what that follow waits for, rather than starting another.
 
-Each wait has its own line and `Stop` button in the chat. You can have several at once. Stopping one leaves the others waiting; closing the chat or archiving the workspace stops them all.
+When the chat [groups work in the background](../reference/chats/what-a-chat-shows.md#work-in-the-background), the follows share one line. It shows as many PR chips as fit, with failed checks first. Click a chip to open that PR. Click the count or a number such as `+3` to see each follow and its `Stop` button.
 
-![Independent waits on a stack's checks and another PR's merge](../../spec/screens/waiting-on-stacks.png)
+![Nine follows on one line at the end of the chat](../../spec/screens/following-several.png)
 
-The hub keeps the waits, and reads their pull requests from GitHub itself, as the default GitHub account in [Settings](../reference/settings.md#git), or with none, as the machine's own `gh` login, so they go on with the app closed, and through an update. Waits on the same account are read together, so many cost little of GitHub's hourly limit. Only repositories on github.com can be read, so not those on GitHub Enterprise Server or on a `ghe.com` host. You can ask for a time limit; without one, a wait continues until it reaches its condition or needs attention.
+A follow for checks counts the ones it waits for, such as `2 required checks running`, which can be fewer than the bar counts, since the bar counts every check. A follow for merging says what the bar would say of the pull request holding it, such as `Running checks in the queue`. Stopping one leaves the others following. Closing the chat or archiving the workspace stops them all.
 
-If GitHub temporarily cannot be read, the wait keeps its last observation and says what failed. A changed dependency stack ends the wait so the agent can reconsider what to watch.
+![Independent waits on a stack's required checks and another PR's merge, which is in the merge queue](../../spec/screens/waiting-on-stacks.png)
 
-Codex and Antigravity can use Roundhouse's tool to read a pull request's status; they do not offer these background waits.
+The hub keeps the follows, and reads their pull requests from GitHub itself, using [the project’s GitHub account](../concepts/who-agents-are-on-github.md), so they go on with the app closed, and through an update. Follows on the same account are read together, so many cost little of GitHub's hourly limit, and with the workspace's own pull request, so a follow of it and the bar always agree. Only repositories on github.com can be read, so not those on GitHub Enterprise Server or on a `ghe.com` host. You can ask for a time limit.
+
+If GitHub temporarily cannot be read, the follow keeps its last observation and says what failed.
 
 ## Watch them all
 
@@ -62,4 +64,4 @@ Roundhouse reads each pull request again on its own, and stays within what GitHu
 
 ## Finish
 
-Once the pull request is merged or closed, the bar offers `Archive`. [Archive and restore](archive-and-restore.md) says what that keeps.
+Once the pull request is merged or closed, the bar offers `Archive`. You can also [ask the agent to archive its workspace](archive-and-restore.md#ask-the-agent-to-archive-its-workspace) when the pull request merges.

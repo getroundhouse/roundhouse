@@ -8,7 +8,6 @@ use super::{DENIED, KEEP_PLANNING, NOT_ANSWERED, Waiting, response};
 use crate::claude::approvals::request;
 use crate::claude::claims::claims;
 
-/// The CLI's input for two questions, the second of which takes several answers.
 fn two_questions() -> Value {
     json!({"questions": [
         {"question": "Red or blue?", "options": [{"label": "Red"}, {"label": "Blue"}]},
@@ -122,8 +121,6 @@ fn a_kept_rule_goes_to_the_cli_as_the_update_it_suggested() {
     assert_eq!(once_more, None, "the CLI keeps no rule that's only for this use");
 }
 
-/// Every decision the hub passes on, on each kind of request the CLI makes, is one the CLI is told, so the hub never
-/// records a decision the agent never hears.
 #[test]
 fn every_decision_the_hub_passes_on_reaches_the_cli() {
     let suggests = json!({"permission_suggestions": [{"type": "addRules", "rules": [{"toolName": "Bash",

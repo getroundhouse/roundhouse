@@ -1,16 +1,10 @@
-//! What stands in for process groups and `ps` on Windows: a process's descendants, found from each process's parent,
-//! and its start time, both through the Win32 API. Also which of a process's handles its children get, and a console
-//! of its own for one started apart from this process, and the program each process runs from.
-//!
-//! A descendant whose own parent has exited isn't found, since nothing links it to the tree any more. A job object
-//! would hold it.
-
 use std::ffi::OsString;
+use std::io;
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use std::os::windows::process::CommandExt as _;
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 
 use windows_sys::Win32::Foundation::{
     FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation, WAIT_TIMEOUT,
@@ -19,10 +13,14 @@ use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_IN
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::JobObjects::{
+    JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject,
+};
 use windows_sys::Win32::System::Threading::{
-    CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, GetProcessTimes, OpenProcess,
+    PROCESS_ACCESS_RIGHTS, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 
 use crate::{RunningProgram, Signal};
@@ -30,11 +28,10 @@ use crate::{RunningProgram, Signal};
 /// The System Idle Process is 0 and System is 4, and both are the parent of much that isn't theirs to end.
 const LAST_SYSTEM_PID: u32 = 4;
 
-/// What a process that's ended this way exits with, since Windows records no signal.
 const ENDED_EXIT_CODE: u32 = 1;
 
-/// How long ending a process waits for it to be gone. Windows only starts ending it when asked, and it almost always
-/// goes within a few milliseconds. One that takes longer is left to finish, so a stop is never held up for long.
+/// Windows only starts ending a process when asked, and it almost always goes within a few milliseconds. One that takes
+/// longer is left to finish, so a stop isn't held up.
 const ENDING_WAIT_MS: u32 = 200;
 
 /// A process held open, so its PID can't go to another process meanwhile.
@@ -46,7 +43,6 @@ struct Process {
 }
 
 impl Process {
-    /// `None` if there's no such process, it has exited, or this user may not open it.
     fn open(pid: u32, access: PROCESS_ACCESS_RIGHTS) -> Option<Self> {
         // SAFETY: OpenProcess takes any PID, and returns a new handle or null.
         let raw = unsafe { OpenProcess(access | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid) };
@@ -55,8 +51,8 @@ impl Process {
         }
         // SAFETY: `raw` is an open handle that nothing else owns.
         let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
-        // A process that has exited can still be opened while anything holds a handle to it, as whatever started
-        // it does, and it's only signalled once it has exited.
+        // An exited process can still be opened while anything holds a handle to it, and it's signalled only once
+        // it has exited.
         // SAFETY: `handle` is open, with the right to wait on it.
         if unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } != WAIT_TIMEOUT {
             return None;
@@ -72,7 +68,7 @@ impl Process {
         Some(Self { pid, handle, started })
     }
 
-    /// Ends it, and waits a moment for it to be gone, since until then it can still start another process.
+    /// Waits a moment for it to be gone, since until then it can still start another process.
     fn end(&self) {
         // SAFETY: `handle` is open, with the rights to terminate and to wait, and neither call touches memory.
         unsafe {
@@ -81,7 +77,6 @@ impl Process {
         }
     }
 
-    /// The program it runs from, as a path with a drive letter. `None` if Windows can't say.
     fn program(&self) -> Option<PathBuf> {
         let mut path = vec![0u16; LONGEST_PATH];
         let mut length = u32::try_from(path.len()).ok()?;
@@ -103,10 +98,8 @@ impl Process {
     }
 }
 
-/// The most characters a path can have on Windows, in UTF-16.
 const LONGEST_PATH: usize = 32_768;
 
-/// Every process this user may open, but the system's own, with the program it runs from.
 pub(crate) fn running_programs() -> Vec<RunningProgram> {
     let running = parents().into_iter().map(|(pid, _)| pid).filter(|pid| *pid > LAST_SYSTEM_PID);
     running.filter_map(|pid| Some(RunningProgram { pid, program: Process::open(pid, 0)?.program()? })).collect()
@@ -117,18 +110,48 @@ pub(crate) fn own_group(command: &mut Command) {
     command.creation_flags(CREATE_NEW_PROCESS_GROUP);
 }
 
-/// Every signal ends the leader and what it started. It doesn't ask first with Ctrl-Break, the nearest thing Windows
-/// has to `SIGTERM`.
 pub(crate) fn signal_group(leader: u32, signal: Signal) {
     match signal {
         Signal::Hangup | Signal::Interrupt | Signal::Terminate | Signal::Kill => end_tree(leader),
     }
 }
 
-/// A console of its own with no window, without this process's own input and output.
-pub(crate) fn detach(command: &mut Command) {
-    without_window(command);
+/// Starts `program` with a new console, but no window, since without one everything it starts would open a console
+/// window each. Windows starts a process without forking this one, so it needs no `starter`.
+pub(crate) fn detached(_starter: &Path, program: &Path) -> Command {
+    let mut command = Command::new(program);
+    let leaves = if job_lets_children_leave() { CREATE_BREAKAWAY_FROM_JOB } else { 0 };
+    command.creation_flags(CREATE_NO_WINDOW | leaves);
     keep_stdio_from_children();
+    command
+}
+
+/// It's apart from this process as it's created.
+pub(crate) fn spawn_detached(command: &mut Command) -> io::Result<Child> {
+    command.spawn()
+}
+
+/// Nothing runs it, since Windows starts a process apart from this one, or on a pseudoconsole, as it creates it.
+pub(crate) fn exec_in_session(_asked: &[OsString]) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, "Windows has no session to lead")
+}
+
+/// Starting a child that asks to leave a job that doesn't allow it fails, as under Cargo.
+fn job_lets_children_leave() -> bool {
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    let Ok(size) = u32::try_from(size_of_val(&limits)) else { return false };
+    // SAFETY: a null job is this process's job. The call writes no more than `size` bytes to `limits`, which outlives
+    // it, and nothing to the null length.
+    let read = unsafe {
+        QueryInformationJobObject(
+            std::ptr::null_mut(),
+            JobObjectExtendedLimitInformation,
+            (&raw mut limits).cast(),
+            size,
+            std::ptr::null_mut(),
+        )
+    };
+    read != 0 && limits.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_BREAKAWAY_OK != 0
 }
 
 pub(crate) fn without_window(command: &mut Command) {
@@ -143,26 +166,22 @@ pub(crate) fn keep_stdio_from_children() {
     }
 }
 
-/// Stops the children this process starts from here on getting a copy of `handle`. Anything that isn't an open
-/// handle, such as null, is left as it is.
 fn keep_from_children(handle: HANDLE) {
     // SAFETY: SetHandleInformation takes any value as a handle, failing for one that isn't, and touches no memory.
     unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
 }
 
-/// In the system's own count, as a number.
 pub(crate) fn start_time(pid: u32) -> Option<String> {
     Process::open(pid, 0).map(|process| process.started.to_string())
 }
 
-/// Whether `pid` is the process that started at `started`, as [`start_time`] gave it.
 pub(crate) fn started_at(pid: u32, started: &str) -> bool {
     start_time(pid).as_deref() == Some(started)
 }
 
-/// Ends `leader` and everything it started. It looks again after each round, because a process can start another
-/// before it's gone. Holding each one open keeps its PID from being reused, so a process naming it as its parent
-/// really is its child, as long as it started later.
+/// Looks again after each round, since a process can start another before it's gone. A parent's PID stays on its
+/// children after it exits, and can go to another process, so a child counts only if it started after a parent held
+/// open. A descendant whose own parent has exited isn't found.
 fn end_tree(leader: u32) {
     if leader <= LAST_SYSTEM_PID {
         return;
@@ -189,8 +208,7 @@ fn end_tree(leader: u32) {
     }
 }
 
-/// Every running process's PID with its parent's, parents before the children they started where Windows lists
-/// them so. A parent's PID stays on its children after it exits, and can then go to an unrelated process.
+/// `(pid, parent)` for every running process.
 fn parents() -> Vec<(u32, u32)> {
     // SAFETY: the call takes no pointers, and returns a new handle or INVALID_HANDLE_VALUE.
     let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
@@ -219,12 +237,19 @@ mod tests {
     use std::process::Stdio;
     use std::time::Duration;
 
-    use windows_sys::Win32::Foundation::GetHandleInformation;
+    use windows_sys::Win32::Foundation::{GetHandleInformation, WAIT_OBJECT_0};
 
     use super::*;
 
-    fn children_of(pid: u32) -> Vec<u32> {
-        parents().into_iter().filter(|(_, parent)| *parent == pid).map(|(child, _)| child).collect()
+    /// An older process can name a previous owner of the leader's PID as its parent. Hold the actual children
+    /// open so a new process can't take a child's PID while the test waits.
+    fn children_of(leader: &Process) -> Vec<Process> {
+        parents()
+            .into_iter()
+            .filter(|(_, parent)| *parent == leader.pid)
+            .filter_map(|(pid, _)| Process::open(pid, 0))
+            .filter(|child| child.started >= leader.started)
+            .collect()
     }
 
     #[test]
@@ -233,19 +258,37 @@ mod tests {
         command.args(["/c", "ping -n 60 127.0.0.1"]).stdout(Stdio::piped());
         own_group(&mut command);
         let mut leader = command.spawn().unwrap();
-        // Once `ping` has printed, it's running. A console's own process can be the leader's child too, so every
-        // child counts, rather than whichever comes first.
+        // A console's own process can be the leader's child too, so every child counts.
         let mut line = String::new();
-        BufReader::new(leader.stdout.take().unwrap()).read_line(&mut line).unwrap();
-        let started = children_of(leader.id());
-        assert!(!started.is_empty(), "the leader has started nothing, after printing {line:?}");
+        let mut output = BufReader::new(leader.stdout.take().unwrap());
+        output.read_line(&mut line).unwrap();
+        let mut children = children_of(&Process::open(leader.id(), 0).unwrap());
+        let ping = children.iter().any(|child| {
+            child
+                .program()
+                .is_some_and(|path| path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("ping.exe")))
+        });
 
         signal_group(leader.id(), Signal::Terminate);
 
         assert_eq!(leader.wait().unwrap().code(), i32::try_from(ENDED_EXIT_CODE).ok());
-        waiting::thread::until(Duration::from_secs(5), "what the leader started is still running", || {
-            started.iter().all(|child| start_time(*child).is_none())
-        });
+        assert!(ping, "no ping child after printing {line:?}");
+        waiting::thread::until_or_say(
+            Duration::from_secs(5),
+            "the leader's children to exit",
+            &mut children,
+            |left| {
+                left.retain(|child| {
+                    // SAFETY: Each child has an open handle with the right to wait on it.
+                    unsafe { WaitForSingleObject(child.handle.as_raw_handle(), 0) != WAIT_OBJECT_0 }
+                });
+                left.is_empty()
+            },
+            |left| {
+                let running: Vec<_> = left.iter().map(|child| (child.pid, child.started, child.program())).collect();
+                format!("still running (pid, start time, program): {running:?}")
+            },
+        );
     }
 
     #[test]
@@ -255,7 +298,6 @@ mod tests {
         // SAFETY: `writer` is an open handle, and the call touches no memory.
         unsafe { SetHandleInformation(writer.as_raw_handle(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
         keep_from_children(writer.as_raw_handle());
-        // Given none of the pipe, and still running after the pipe's owner lets go, as what an agent left behind is.
         let mut command = Command::new("cmd");
         command.args(["/c", "ping -n 30 127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         own_group(&mut command);
@@ -275,13 +317,12 @@ mod tests {
     fn what_this_process_starts_after_detaching_one_gets_none_of_its_output() {
         // SAFETY: GetStdHandle takes any of the three and touches no memory.
         let output = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
-        assert!(!output.is_null() && output != INVALID_HANDLE_VALUE, "this test has no output of its own");
-        // Passed on to children, as a process's own output is when it was started with it.
+        assert!(!output.is_null() && output != INVALID_HANDLE_VALUE, "this test has no output handle");
         // SAFETY: `output` is this process's open output, and the call touches no memory.
         let marked = unsafe { SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
         assert_ne!(marked, 0, "its output couldn't be passed on");
 
-        detach(&mut Command::new("cmd"));
+        detached(Path::new("unused"), Path::new("cmd"));
 
         let mut flags = 0;
         // SAFETY: `output` is open, and `flags` is somewhere for the answer to go.

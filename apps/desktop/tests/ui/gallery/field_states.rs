@@ -1,6 +1,4 @@
-//! Every kind of field in every state, in one picture, as `look::FieldKind` has them: each by its name, as a search at
-//! a regular size, empty, with something typed, typed in, and off. Each typed in is pressed for real, one at a time,
-//! so the cursor is in it as the app draws it.
+//! Each field typed in is pressed for real, one at a time, so the cursor is in it as the app draws it.
 
 #![cfg(test)]
 
@@ -13,25 +11,21 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, div, px, size,
 };
 use look::{ControlSize, FieldKind, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "field-states";
-/// The spec's file that shows it.
-pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::FieldKind";
-const NAME_WIDTH: f32 = 90.;
-const STATE_WIDTH: f32 = 200.;
-const FIELD_WIDTH: f32 = 184.;
-const HEADING: f32 = 32.;
-const ROW: f32 = 56.;
-const MARGIN: f32 = 16.;
+const NAME_WIDTH: f32 = 90.0;
+const STATE_WIDTH: f32 = 200.0;
+const FIELD_WIDTH: f32 = 184.0;
+const HEADING: f32 = 32.0;
+const ROW: f32 = 56.0;
+const MARGIN: f32 = 16.0;
 
-/// Each state a field is drawn in, by what the sheet's heading calls it.
 #[derive(Clone, Copy)]
 enum State {
     Empty,
@@ -52,7 +46,6 @@ impl State {
         }
     }
 
-    /// What it says, typed in it.
     fn typed(self) -> &'static str {
         match self {
             State::Empty => "",
@@ -61,8 +54,7 @@ impl State {
     }
 }
 
-/// The ID of the box around one of the fields, which a field typed in is pressed in the middle of, and whose pixels
-/// the sheet takes from the picture where it's pressed.
+/// A field typed in is pressed in its middle, and the sheet takes its pixels from the picture where it's pressed.
 fn cell(kind: FieldKind, state: State) -> ElementId {
     ElementId::Name(format!("{kind:?}-{}", state.heading()).into())
 }
@@ -73,14 +65,14 @@ impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Copied, since each field's input is kept with the window, which takes the context.
         let colors = look::colors(cx).clone();
-        let words = |width: f32| div().w(px(width)).typeset(Type::Detail);
+        let words = |width: f32, window: &Window| div().w(px(width)).typeset(Type::Detail, window);
         let heading = h_flex()
             .h(px(HEADING))
             .border_b_1()
             .border_color(colors.edge)
             .text_color(colors.text_faint)
-            .child(words(NAME_WIDTH))
-            .children(State::ALL.map(|state| words(STATE_WIDTH).child(state.heading())));
+            .child(words(NAME_WIDTH, window))
+            .children(State::ALL.map(|state| words(STATE_WIDTH, window).child(state.heading())));
         let mut row = |kind: FieldKind| {
             let [name] = kind.written();
             let place = places::id(KIND, &name);
@@ -94,7 +86,7 @@ impl Render for Sheet {
                     .icon(IconName::Search)
                     .off(matches!(state, State::Off));
                 // Room around it for the ring it has while it's typed in, which is drawn outside its edge.
-                let field = div().id(cell(kind, state)).test_support().p(px(4.)).w(px(FIELD_WIDTH)).child(field);
+                let field = div().id(cell(kind, state)).test_support().p(px(4.0)).w(px(FIELD_WIDTH)).child(field);
                 // The design system's page shows each kind by its name as it is empty.
                 let field = match state {
                     State::Empty => field.id(place.clone()).test_support().into_any_element(),
@@ -106,7 +98,7 @@ impl Render for Sheet {
                 .h(px(ROW))
                 .border_b_1()
                 .border_color(colors.edge)
-                .child(words(NAME_WIDTH).text_color(colors.text_muted).child(name))
+                .child(words(NAME_WIDTH, window).text_color(colors.text_muted).child(name))
                 .children(states)
         };
         let rows: Vec<_> = FieldKind::ALL.iter().map(|&kind| row(kind)).collect();
@@ -114,13 +106,13 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind's field.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows and states")]
     let (rows, states) = (FieldKind::ALL.len() as f32, State::ALL.len() as f32);
-    let width = px(MARGIN * 2. + NAME_WIDTH + states * STATE_WIDTH);
-    let size = size(width, px(MARGIN * 2. + HEADING + rows * ROW));
+    let width = px(MARGIN * 2.0 + NAME_WIDTH + states * STATE_WIDTH);
+    let size = size(width, px(MARGIN * 2.0 + HEADING + rows * ROW));
     let names: Vec<String> = FieldKind::ALL.iter().map(|kind| kind.written()[0].clone()).collect();
     let pressed: Vec<(ElementId, Pointer)> =
         FieldKind::ALL.iter().map(|&kind| (cell(kind, State::TypedIn), Pointer::Pressing)).collect();

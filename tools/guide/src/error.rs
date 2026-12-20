@@ -1,8 +1,5 @@
-//! Why the guide couldn't be built.
-
-use std::fmt;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fmt, io};
 
 use crate::page::PagePath;
 use crate::source::RepoPath;
@@ -15,7 +12,7 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    #[error("{} is already there. The guide is built into a directory of its own", .0.display())]
+    #[error("{} is already there. The guide is built into a new directory", .0.display())]
     OutExists(PathBuf),
     #[error("{} has a name that isn't UTF-8, which a page's address has to be", .0.display())]
     NotUtf8(PathBuf),
@@ -33,6 +30,8 @@ pub enum Error {
     ListedTwice(PagePath),
     #[error("{page}: links to {target}, which isn't there")]
     Missing { page: PagePath, target: String },
+    #[error("{page}: links to {target}, which isn't published")]
+    NotPublished { page: PagePath, target: PagePath },
     #[error("{page}: links to {target}, which is outside the repository")]
     Outside { page: PagePath, target: String },
     #[error("{page}: links to `#{fragment}` in {target}, which has no heading that makes it")]
@@ -43,8 +42,7 @@ pub enum Error {
     NotAPng { page: PagePath, picture: RepoPath },
 }
 
-/// What a page can hold that the guide's pages aren't drawn with. Each is refused rather than left out, so a page
-/// reads the same on the site as it does on GitHub.
+/// Each is refused rather than left out, so a page reads the same on the site as it does on GitHub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotDrawn {
     Html,
@@ -53,18 +51,17 @@ pub enum NotDrawn {
     Footnote,
     /// A list's item with a box to tick.
     Task,
-    /// A second `# ` heading, when a page has one title.
     SecondTitle,
     /// A heading that makes no slug, such as one of only punctuation, so nothing could link to it.
     HeadingWithoutWords,
     /// A link in a heading, which links to itself already.
     LinkInHeading,
-    /// A picture that isn't a file in the repository, such as one on the web.
     PictureElsewhere,
     /// An address that's neither a path nor on the web, such as `javascript:`.
     AddressKind,
-    /// What Markdown, as the guide reads it, doesn't make: math, front matter, MDX, or part of a list or a table
-    /// outside one.
+    /// Any but `published: false`.
+    FrontMatter,
+    /// What Markdown, as the guide reads it, doesn't make: math, MDX, or part of a list or a table outside one.
     NotMade,
 }
 
@@ -80,12 +77,12 @@ impl fmt::Display for NotDrawn {
             Self::LinkInHeading => "a link in a heading",
             Self::PictureElsewhere => "a picture that isn't a file in the repository",
             Self::AddressKind => "an address that's neither a path nor on the web",
+            Self::FrontMatter => "front matter other than `published: false`",
             Self::NotMade => "something Markdown, as the guide reads it, doesn't make",
         })
     }
 }
 
-/// What turns an I/O error into one that says which file it was about.
 pub(crate) fn io_error(path: &Path) -> impl FnOnce(io::Error) -> Error {
     let path = path.to_path_buf();
     move |source| Error::Io { path, source }

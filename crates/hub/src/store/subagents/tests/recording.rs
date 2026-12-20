@@ -1,11 +1,13 @@
-use super::super::*;
-use crate::store::now_ms;
-use crate::store::tests::store_with_session;
 use protocol::capability::calls::call::Read;
 use protocol::capability::calls::{Call, CallOutput};
+use protocol::client::listed::SessionRecords;
 use protocol::event::{ExitReason, TaskOutcome};
 use protocol::fixtures;
 use protocol::model::SubagentStatus::{Finished, Stopped, Working};
+
+use super::super::*;
+use crate::store::tests::store_with_session;
+use crate::store::{ByColumn, Columns, columns, lock, now_ms};
 
 pub(super) fn started(call: &str) -> EventBody {
     EventBody::SubagentStarted {
@@ -22,22 +24,18 @@ pub(super) fn ended(call: &str, outcome: TaskOutcome, report: Option<&str>) -> E
     EventBody::SubagentEnded { subagent: call.into(), outcome, report: report.map(Into::into), context_tokens: None }
 }
 
-/// Reading the file named `id`.
 pub(super) fn read(id: &str) -> Call {
     Call::Read(Read { path: id.into(), lines: None, pages: None })
 }
 
-/// The call [`read`] makes, as the block it comes in.
 pub(super) fn reading(id: &str) -> ContentBlock {
     fixtures::typed_call(id, read(id))
 }
 
-/// A message from the agent, or from the subagent `from` started.
 pub(super) fn message(from: Option<&str>, blocks: Vec<ContentBlock>) -> EventBody {
     EventBody::Assistant { message_id: None, subagent: from.map(Into::into), model: None, blocks, first_index: None }
 }
 
-/// A reply from `model`, from the agent, or from the subagent `from` started.
 pub(super) fn reply(from: Option<&str>, model: &str, blocks: Vec<ContentBlock>) -> EventBody {
     let mut reply = message(from, blocks);
     if let EventBody::Assistant { model: named, .. } = &mut reply {
@@ -50,15 +48,10 @@ pub(super) fn model(store: &Store, call: &str) -> Option<String> {
     subagent(store, call).model.map(String::from)
 }
 
-pub(super) fn other(kind: &str) -> EventBody {
-    EventBody::AgentOther { kind: kind.into(), subagent: None }
-}
-
 pub(super) fn exited() -> EventBody {
     EventBody::AgentExited { reason: ExitReason::HubRestart, code: None, signal: None, stderr_tail: vec![] }
 }
 
-/// Records `body` in the session `s`, and says which subagents' records it changed.
 pub(super) fn record(store: &Store, body: &EventBody) -> (SessionEvent, Vec<String>) {
     let appended = store.append(&"s".into(), None, body, None, None, None).unwrap();
     (appended.event, appended.subagents.iter().map(|call| call.as_str().to_owned()).collect())
@@ -79,12 +72,11 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
     assert_eq!((first.status, first.started_at_ms, first.calls, &first.lately), (Working, start.ts_ms, 0, &None));
     assert_eq!((first.kind.as_deref(), first.prompt.as_deref()), (Some("Explore"), Some("Find where the tests live.")));
 
-    assert_eq!(record(&store, &message(None, vec![reading("own")])).1, Vec::<String>::new(), "the agent's own");
+    assert_eq!(record(&store, &message(None, vec![reading("own")])).1, Vec::<String>::new(), "the agent's message");
     assert_eq!(record(&store, &message(Some("other"), vec![reading("x")])).1, Vec::<String>::new(), "no record");
     let text = vec![ContentBlock::Thinking { text: "x".into() }];
     assert_eq!(record(&store, &message(Some("agent"), text)).1, Vec::<String>::new(), "nothing it shows");
-    let blocks =
-        vec![reading("read-1"), ContentBlock::Text { text: "x".into(), images: Vec::new() }, reading("read-2")];
+    let blocks = vec![reading("read-1"), ContentBlock::text("x"), reading("read-2")];
     assert_eq!(record(&store, &message(Some("agent"), blocks)).1, ["agent"]);
     let working = subagent(&store, "agent");
     assert_eq!(working.calls, 2);
@@ -105,8 +97,6 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
     assert_eq!(subagent(&store, "agent"), finished);
 }
 
-/// A subagent the agent says started again, as Claude's does when it's messaged after it ended, works again, under the
-/// call that first started it, which its row is drawn for, rather than the call that messaged it.
 #[test]
 fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_first_started_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -120,22 +110,27 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     record(&store, &message(Some("task-1"), vec![reading("read")]));
     record(&store, &ended("task-1", TaskOutcome::Finished, Some("They're in tests/.")));
     let finished = subagent(&store, "task-1");
-    // So it starts again later than it ended, as it would after any time finished.
-    let ended_at = finished.ended_at_ms.unwrap();
-    let later = || now_ms() > ended_at;
-    waiting::thread::until(std::time::Duration::from_secs(10), "the clock never passed when it ended", later);
+    let (between, _) = record(&store, &started("between"));
+    // So it starts again later than it ended, as it would after any time finished, and than another started since.
+    let later = || now_ms() > between.ts_ms;
+    waiting::thread::until(std::time::Duration::from_secs(10), "the clock stood still", later);
 
     let (restart, changed) = record(&store, &start("toolu_send", true));
     assert_eq!(changed, ["task-1"]);
 
     let again = subagent(&store, "task-1");
-    assert_eq!((again.status, again.ended_at_ms, again.report), (Working, None, None), "its next report is its own");
+    assert_eq!((again.status, again.ended_at_ms, again.report), (Working, None, None), "no report until it ends again");
     assert_eq!((again.call.as_str(), again.calls, again.in_background), ("toolu_agent", 1, true));
     assert_eq!(again.prompt, finished.prompt, "as it first started");
     assert_eq!(again.started_at_ms, restart.ts_ms, "at it from when it started again");
     assert!(again.rev > finished.rev);
-    let (subagents, _) = store.list_subagents(&"s".into()).unwrap();
-    assert_eq!(subagents.len(), 1, "no record for the call that messaged it");
+    let subagents = store.list_session_records(&"s".into()).unwrap().subagents;
+    let listed: Vec<SubagentId> = subagents.iter().map(|subagent| subagent.id.clone()).collect();
+    assert_eq!(
+        listed,
+        [SubagentId::from("between"), "task-1".into()],
+        "by when each last started, and none for the call that messaged it"
+    );
     let mut other = started("toolu_agent");
     if let EventBody::SubagentStarted { subagent, .. } = &mut other {
         *subagent = Some("task-2".into());
@@ -143,10 +138,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     assert_eq!(record(&store, &other).1, Vec::<String>::new(), "a call starts only one");
 }
 
-/// A subagent its agent gives an ID of its own is kept by that ID, which its events and its end name, with the call that
-/// started it beside it. It's found by either, since a client from before subagents had IDs names each by its call, as
-/// `Subagent::named` says, which a fake hub finds one by, so the store finds each as it does, and one whose ID is
-/// another's call by its ID.
+/// One whose ID is another's call is found by its ID.
 #[test]
 fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too() {
     let dir = tempfile::tempdir().unwrap();
@@ -165,16 +157,17 @@ fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too(
     record(&store, &ended("thread-1", TaskOutcome::Finished, Some("Done.")));
 
     let kept = subagent(&store, "thread-1");
-    assert_eq!((kept.id(), kept.call.as_str()), ("thread-1".into(), "toolu_9"));
+    assert_eq!((kept.id.clone(), kept.call.as_str()), ("thread-1".into(), "toolu_9"));
     assert_eq!((kept.calls, kept.status, kept.report.as_deref()), (1, Finished, Some("Done.")));
     let named = |name: &str| store.subagent_named(&"s".into(), &name.into()).unwrap();
     assert_eq!((named("thread-1"), named("toolu_9")), ("thread-1".into(), "thread-1".into()));
     assert_eq!(named("unknown"), "unknown".into(), "one it doesn't know is taken as it is");
     record(&store, &start("toolu_10", "toolu_9"));
-    let (listed, _) = store.list_subagents(&"s".into()).unwrap();
-    for name in ["thread-1", "toolu_9", "toolu_10", "unknown"] {
+    for (name, expected) in
+        [("thread-1", Some("thread-1")), ("toolu_9", Some("toolu_9")), ("toolu_10", Some("toolu_9")), ("unknown", None)]
+    {
         let recorded = store.recorded_subagent(&"s".into(), &name.into()).unwrap();
-        assert_eq!(recorded, Subagent::named(&listed, &name.into()).map(Subagent::id), "named {name}");
+        assert_eq!(recorded, expected.map(SubagentId::from), "named {name}");
     }
     assert_eq!(named("toolu_9"), "toolu_9".into(), "by its ID, though it's another's call");
 }
@@ -195,7 +188,7 @@ fn a_subagents_record_names_the_model_of_its_newest_reply_and_changes_only_when_
 
     assert_eq!(record(&store, &message(Some("agent"), thinking())).1, unchanged, "a reply that names none");
     assert_eq!(record(&store, &reply(Some("agent"), "not a model", thinking())).1, unchanged, "a name that names none");
-    assert_eq!(record(&store, &reply(None, "claude-opus-5-5", thinking())).1, unchanged, "the agent's own");
+    assert_eq!(record(&store, &reply(None, "claude-opus-5-5", thinking())).1, unchanged, "the agent's reply");
     assert_eq!(subagent(&store, "agent"), on_haiku, "it keeps its revision, so it isn't sent again");
 
     let (_, changed) = record(&store, &reply(Some("agent"), "claude-sonnet-5-5", vec![reading("read")]));
@@ -218,6 +211,7 @@ fn a_subagents_record_counts_what_its_conversation_holds_and_changes_only_when_t
     let counted = subagent(&store, "agent");
     assert_eq!(counted.context_tokens, Some(1_200));
 
+    assert_eq!(record(&store, &holds("agent", 1_200)).1, unchanged, "the count it had");
     assert_eq!(record(&store, &holds("nobody", 7)).1, unchanged, "one the agent never said it started");
     assert_eq!(subagent(&store, "agent"), counted, "it keeps its revision, so it isn't sent again");
     assert_eq!(record(&store, &holds("agent", 900)).1, ["agent"]);
@@ -242,18 +236,50 @@ fn a_subagents_record_counts_what_its_conversation_holds_and_changes_only_when_t
     assert_eq!(subagent(&store, "other").context_tokens, Some(2_000), "the count as it ended");
 }
 
-fn said(text: &str) -> ContentBlock {
-    ContentBlock::Text { text: text.into(), images: Vec::new() }
+/// Such as a status it doesn't know or what it's done lately in another form, unless the rule sets that itself.
+#[test]
+fn a_record_keeps_what_a_newer_build_stored_in_it_when_another_field_of_it_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    record(&store, &started("newer"));
+    record(&store, &started("working"));
+    columns! {
+        struct Stored { status, lately }
+    }
+    let c = Stored::at(0);
+    let stored = |id: &str| -> (String, Option<String>) {
+        let sql = format!("SELECT {} FROM subagents WHERE id = ?", Stored::LIST);
+        lock(&store.writer).query_row(&sql, [id], |row| Ok((row.at(c.status)?, row.at(c.lately)?))).unwrap()
+    };
+    let newer_form = r#""a newer form""#;
+    lock(&store.writer)
+        .execute_batch(&format!(
+            "UPDATE subagents SET lately = '{newer_form}';
+             UPDATE subagents SET status = 'pondering' WHERE id = 'newer';"
+        ))
+        .unwrap();
+
+    let reply = reply(Some("newer"), "claude-haiku-5-5", vec![reading("read")]);
+    assert_eq!(record(&store, &reply).1, ["newer"]);
+    let holds = EventBody::SubagentContext { subagent: "working".into(), tokens: 1_200 };
+    assert_eq!(record(&store, &holds).1, ["working"]);
+
+    let newer = subagent(&store, "newer");
+    assert_eq!((newer.calls, model(&store, "newer").as_deref()), (1, Some("claude-haiku-5-5")));
+    assert_eq!(stored("newer"), ("pondering".into(), Some(newer_form.into())), "its status and what it did");
+    assert_eq!(subagent(&store, "working").context_tokens, Some(1_200));
+    assert_eq!(stored("working"), ("working".into(), Some(newer_form.into())), "what it did");
 }
 
-/// What came back for the call `id`, as words, to the agent, or to the subagent `to` started.
+fn said(text: &str) -> ContentBlock {
+    ContentBlock::text(text)
+}
+
 pub(super) fn answer(to: Option<&str>, id: &str, text: &str) -> EventBody {
     let result = fixtures::typed_result(id, CallOutput::Words { text: text.into() }, false);
     EventBody::AgentUser { subagent: to.map(Into::into), blocks: vec![result] }
 }
 
-/// What the subagent has said since its newest call, and each of its calls kept, with the words that came back for
-/// it.
 pub(super) fn lately(store: &Store, call: &str) -> (Option<String>, Vec<(String, Option<String>)>) {
     let work = subagent(store, call).lately.unwrap_or_default();
     let words = |output: CallOutput| {
@@ -277,7 +303,7 @@ fn a_working_subagents_record_keeps_what_it_has_done_lately_and_lets_go_of_it_wh
 
     assert_eq!(record(&store, &message(Some("agent"), vec![said("I'll read it."), reading("read")])).1, ["agent"]);
     assert_eq!(record(&store, &answer(Some("agent"), "read", "1→fn main() {}")).1, ["agent"], "what came back");
-    assert_eq!(record(&store, &answer(None, "read", "the agent's own")).1, Vec::<String>::new());
+    assert_eq!(record(&store, &answer(None, "read", "the agent's result")).1, Vec::<String>::new());
     assert_eq!(record(&store, &message(Some("agent"), vec![said("It's there.")])).1, ["agent"], "what it said");
     assert_eq!(record(&store, &message(Some("other"), vec![reading("grep")])).1, ["other"]);
 
@@ -292,6 +318,9 @@ fn a_working_subagents_record_keeps_what_it_has_done_lately_and_lets_go_of_it_wh
     let finished = subagent(&store, "agent");
     assert_eq!((finished.lately, finished.calls), (None, 1), "it's only shown while it works");
     assert_eq!(record(&store, &message(Some("agent"), vec![said("Late.")])).1, Vec::<String>::new());
+    assert_eq!(record(&store, &message(Some("agent"), vec![reading("late")])).1, ["agent"], "a call it made late");
+    let late = subagent(&store, "agent");
+    assert_eq!((late.lately, late.calls), (None, 2), "counted, but not shown");
     record(&store, &exited());
     assert_eq!(subagent(&store, "other").lately, None, "nor once it's gone with its agent");
 }
@@ -325,12 +354,12 @@ fn a_sessions_subagents_are_listed_oldest_first_as_of_a_revision() {
     record(&store, &started("a"));
     store.append(&"t".into(), None, &started("c"), None, None, None).unwrap();
 
-    let (subagents, rev) = store.list_subagents(&"s".into()).unwrap();
+    let SessionRecords { subagents, rev, .. } = store.list_session_records(&"s".into()).unwrap();
 
     let calls: Vec<&str> = subagents.iter().map(|subagent| subagent.call.as_str()).collect();
     assert_eq!(calls, ["b", "a"], "in the order they started, not by name");
     assert!(subagents.iter().all(|subagent| subagent.rev <= rev));
-    assert_eq!(store.list_subagents(&"t".into()).unwrap().0.len(), 1);
+    assert_eq!(store.list_session_records(&"t".into()).unwrap().subagents.len(), 1);
 
     record(&store, &ended("a", TaskOutcome::Finished, None));
     assert!(subagent(&store, "a").rev > rev, "a change since is newer than the list");

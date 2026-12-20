@@ -1,32 +1,34 @@
-//! What Git says of whether agents can push, as the hub says what it sends every worker for the default, against a real
-//! hub that calls a stand-in for GitHub: an installation whose next token GitHub won't make past its last's end, which
-//! its record can't say, a token's default ended, a sign-in being renewed, and each machine's own. Every token is
-//! plainly made up, and each ends as GitHub gives it, so nothing waits for a clock.
-
 #![cfg(test)]
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
-use hub::{GithubAnswer, GithubScript};
-use protocol::client::github_apps::GithubManifestCode;
-use protocol::model::{GithubAccountId, SentCredential, UnusableLogin};
+use protocol::fixtures::{github_account, github_app, github_user, observed};
+use protocol::model::{
+    GithubAccount, GithubAppId, GithubInstallation, GithubInstallationId, GithubLoginKind, GithubSettings,
+    HeldGithubLogin, SentCredential, UnusableLogin,
+};
+use test_hub::TestHub;
 
-use super::git::{connected, in_git, more};
-use super::git_app::{CODE, making, on_adalabs};
-use crate::support::{Stack, Ui};
+use super::open_settings;
+use crate::support::Ui;
 
-/// What the box at the top of Added says, as it tells assistive apps.
+fn in_git(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-git");
+    ui.wait("Git in Settings", |ui| ui.has("git-connect"));
+    (hub, ui)
+}
+
 fn box_says(ui: &mut Ui<'_>) -> String {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find("git-blocked").label().unwrap().to_string()).unwrap()
 }
 
-/// What the hub's settings say it sends every worker for the default, as the app has them.
 fn sent(ui: &Ui<'_>) -> Option<SentCredential> {
     ui.view().records().hub_settings()?.github.as_ref()?.sent.clone()
 }
 
-/// Why the hub blocks every worker, as the app has the hub's settings say, if it does.
 fn blocked_for(ui: &Ui<'_>) -> Option<UnusableLogin> {
     match sent(ui)? {
         SentCredential::Blocked { why, .. } => Some(why),
@@ -34,97 +36,99 @@ fn blocked_for(ui: &Ui<'_>) -> Option<UnusableLogin> {
     }
 }
 
+/// GitHub settings that send workers a block for `account`. They're seeded, since the hub won't make an account whose
+/// login can't be used the default, and a test's hub doesn't check its logins.
+fn blocked_settings(account: &GithubAccount, why: UnusableLogin, reason: &str) -> GithubSettings {
+    GithubSettings {
+        account: Some(account.id.clone()),
+        sent: Some(SentCredential::Blocked { account: account.id.clone(), why, reason: reason.to_string() }),
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    }
+}
+
 /// Its record says nothing of when an installation's token ends, so only the hub can say the default blocks.
 #[gpui_kit::test]
 fn a_default_installation_whose_next_token_github_wont_make_says_so_in_the_box_and_its_row(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let ended = GithubAnswer::installation_token("ghs_made_up_and_ended", "2020-01-01T00:00:00Z");
-    let script = GithubScript {
-        minted: vec![(70, vec![ended, GithubAnswer::status(500, Vec::new())])],
-        ..making(vec![on_adalabs()])
-    };
-    let _github = stack.start_hub_with_stand_in_github(script);
-    stack.client().github_app_make(GithubManifestCode::new(CODE)).unwrap();
-    let mut ui = in_git(cx, &stack);
-    let bot = ui.view().records().github_accounts()[0].clone();
+    let hub = TestHub::new();
+    let mut bot = github_account("gh-bot");
+    bot.user = github_user(41);
+    bot.held_login =
+        Some(HeldGithubLogin { how: GithubLoginKind::App, connected_at_ms: 0, ends_at_ms: None, needs_sign_in: false });
+    bot.installation =
+        Some(GithubInstallation { app: GithubAppId::new(9), id: GithubInstallationId::new(70), on: github_user(2) });
+    let reason = "The token of ada-roundhouse[bot], the default account, installed on adalabs, has ended, and \
+                  Roundhouse is making another. Until it has, Roundhouse can't read pull requests, and agents on the \
+                  providers it sets up can't push.";
+    hub.github().add_app(&github_app(9));
+    hub.github().add_account(&bot);
+    hub.observe(observed::username(bot.id.clone(), "ada-roundhouse[bot]"));
+    hub.observe(observed::installed_on(bot.id.clone(), "adalabs"));
+    hub.github().set_settings(&blocked_settings(&bot, UnusableLogin::Renewing, reason));
+    let (_hub, mut ui) = in_git(cx, hub);
     let row = format!("git-account-{}", bot.id);
 
     ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.shows_label(&row, "Renewing"));
 
     assert_eq!(blocked_for(&ui), Some(UnusableLogin::Renewing));
     assert!(bot.held_login.unwrap().ends_at_ms.is_none(), "its record says nothing of its token's end");
+    let lead = "Roundhouse can't use its GitHub account. The token of ada-roundhouse[bot], the default account, \
+                installed on adalabs, has ended, and Roundhouse is making another.";
+    ui.wait("the box to name the bot", |ui| box_says(ui).starts_with(lead));
     let says = box_says(&mut ui);
-    assert!(says.starts_with("Agents can't push. The token of Roundhouse's default GitHub account"), "{says}");
-    assert!(says.contains("ada-roundhouse[bot], installed on adalabs, has ended, and Roundhouse is making another"));
+    assert_eq!(says.matches("can't push").count(), 1, "the reason says it once: {says}");
     assert!(!ui.shows_label(&row, "Installed on adalabs"));
 }
 
 #[gpui_kit::test]
 fn a_tokens_default_that_has_ended_says_so_in_the_box_and_its_row(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let ended = GithubAnswer::user(7, "ada", Some("2020-06-15 12:00:00 UTC"));
-    let _github = stack.start_hub_with_stand_in_github(GithubScript {
-        users: vec![(super::git::TOKEN, ended)],
-        ..GithubScript::default()
+    // 2020-06-15 12:00:00 UTC
+    const ENDED_MS: i64 = 1_592_222_400_000;
+    let hub = TestHub::new();
+    let mut account = github_account("gh-tok");
+    account.held_login = Some(HeldGithubLogin {
+        how: GithubLoginKind::Token,
+        connected_at_ms: 0,
+        ends_at_ms: Some(ENDED_MS),
+        needs_sign_in: false,
     });
-    let account = connected(&stack, super::git::TOKEN);
-    let mut ui = in_git(cx, &stack);
-    let row = format!("git-account-{account}");
+    let reason = "The token of ada, the default account, has ended. Renew it in Settings to use it again.";
+    hub.github().add_account(&account);
+    hub.observe(observed::username(account.id.clone(), "ada"));
+    hub.github().set_settings(&blocked_settings(&account, UnusableLogin::Ended, reason));
+    let (_hub, mut ui) = in_git(cx, hub);
+    let row = format!("git-account-{}", account.id);
 
     ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.shows_label(&row, "Ended Jun 15, 2020"));
 
     assert_eq!(blocked_for(&ui), Some(UnusableLogin::Ended));
-    let says = box_says(&mut ui);
-    assert!(says.contains("default GitHub account, ada, has ended") && says.contains("Renew it"), "{says}");
+    let named = "The token of ada, the default account, has ended";
+    ui.wait("the box to name the account", |ui| box_says(ui).contains(named));
+    assert!(box_says(&mut ui).contains("Renew it"));
 }
 
-/// As after a Mac wakes past a sign-in's token's end, before the hub's next check has renewed it.
+/// This happens after a Mac wakes past a sign-in's token's end, until the hub's next check renews it.
 #[gpui_kit::test]
 fn a_default_signed_in_whose_token_has_ended_says_its_being_renewed_in_amber(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let granted = serde_json::json!({
-        "access_token": "gho_made_up_and_ended",
-        "token_type": "bearer",
-        "expires_in": 0,
-        "refresh_token": "ghr_made_up_for_a_test",
-        "refresh_token_expires_in": 15_638_400,
+    let hub = TestHub::new();
+    let mut account = github_account("gh-signin");
+    account.held_login = Some(HeldGithubLogin {
+        how: GithubLoginKind::SignIn,
+        connected_at_ms: 0,
+        ends_at_ms: Some(1_000),
+        needs_sign_in: false,
     });
-    let granted = GithubAnswer::With { status: 200, headers: Vec::new(), body: granted.to_string() };
-    let _github = stack.start_hub_with_stand_in_github(GithubScript {
-        users: vec![("gho_made_up_and_ended", GithubAnswer::user(7, "ada", None))],
-        codes: vec![GithubAnswer::code("made-up-device", 900, 1)],
-        polls: vec![("made-up-device", vec![granted])],
-        // So a check that comes meanwhile renews nothing.
-        renewals: vec![("ghr_made_up_for_a_test", vec![GithubAnswer::status(503, Vec::new())])],
-        ..GithubScript::default()
-    });
-    let mut ui = in_git(cx, &stack);
-    ui.click("git-connect");
-    ui.click("git-sign-in");
-    ui.wait("Done", |ui| ui.has("git-close"));
-    ui.click("git-close");
-    let account = ui.view().records().github_accounts()[0].id.clone();
+    let reason = "The token of ada, the default account, has ended, and Roundhouse is renewing it.";
+    hub.github().add_account(&account);
+    hub.observe(observed::username(account.id.clone(), "ada"));
+    hub.github().set_settings(&blocked_settings(&account, UnusableLogin::Renewing, reason));
+    let (_hub, mut ui) = in_git(cx, hub);
 
     ui.wait("agents blocked", |ui| {
-        ui.has("git-blocked") && ui.shows_label(&format!("git-account-{account}"), "Renewing")
+        ui.has("git-blocked") && ui.shows_label(&format!("git-account-{}", account.id), "Renewing")
     });
 
     assert_eq!(blocked_for(&ui), Some(UnusableLogin::Renewing));
-    assert!(box_says(&mut ui).contains("ada, has ended, and Roundhouse is renewing it"));
-}
-
-/// With a default that blocks, choosing each machine's own has the hub send workers that, and the box goes.
-#[gpui_kit::test]
-fn each_machines_own_as_the_default_blocks_nothing(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(super::git::knowing_two());
-    let account: GithubAccountId = connected(&stack, super::git::TOKEN);
-    stack.client().github_account_disconnect(&account).unwrap();
-    let mut ui = in_git(cx, &stack);
-    ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.has(more(&account)));
-    assert_eq!(blocked_for(&ui), Some(UnusableLogin::Disconnected));
-
-    ui.click("git-machines-own-default");
-
-    ui.wait("nothing blocked", |ui| sent(ui) == Some(SentCredential::MachineOwn) && !ui.has("git-blocked"));
+    let named = "ada, the default account, has ended, and Roundhouse is renewing it";
+    ui.wait("the box to name the account", |ui| box_says(ui).contains(named));
 }

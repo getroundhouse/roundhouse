@@ -1,12 +1,11 @@
-//! Asking the CLI how full its context is as it works, and reporting what it answers.
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use protocol::capability::Report;
 use protocol::event::EventBody;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tracing::debug;
+use tracing::{Instrument as _, debug};
 
 use super::asking::{Over, Work, work};
 use super::{Shared, control};
@@ -14,36 +13,29 @@ use crate::claude::context::{ModelWindows, context_usage};
 use crate::claude::normalize::value_of;
 use crate::{AgentError, AgentOutput};
 
-/// The least time between two asks in the middle of a turn. Each report that differs is an event in the session's
-/// log, and a turn's requests to the model can come every few seconds, so this keeps them to a few a minute while
-/// the ring still moves as the agent works.
+/// Each report that differs is announced to every client, and a turn's requests to the model can come every few
+/// seconds, so this keeps them to a few a minute.
 const MID_TURN_GAP: Duration = Duration::from_secs(15);
 
-/// Where asking has got to.
 #[derive(Default)]
 pub(super) struct ContextWatch {
     asked_at: Option<Instant>,
     ask: Ask,
-    /// Why nothing more is asked or reported, once that's so.
     over: Option<Over>,
-    /// How much each model holds, which every report says of its own.
     windows: ModelWindows,
 }
 
-/// Whether the CLI is being asked now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Ask {
     #[default]
     None,
     OnItsWay,
-    /// A turn ended while an ask was on its way, so what that one answers may be from before the end, and it's
-    /// asked once more.
+    /// A turn ended while an ask was on its way, whose answer may be from before the end.
     OnItsWayAndWantedAgain,
 }
 
 impl ContextWatch {
-    /// Whether to start asking now. A turn's end always asks, since that's what the context holds until the next
-    /// turn. Anything else waits out [`MID_TURN_GAP`].
+    /// A turn's end always asks, since that's what the context holds until the next turn.
     fn begin(&mut self, turn_ended: bool, now: Instant) -> bool {
         if self.over.is_some() {
             return false;
@@ -65,15 +57,13 @@ impl ContextWatch {
         true
     }
 
-    /// The ask is over. Whether to ask once more, because a turn ended while it was on its way.
     fn finish(&mut self) -> bool {
         let again = self.ask == Ask::OnItsWayAndWantedAgain && self.over.is_none();
         self.ask = if again { Ask::OnItsWay } else { Ask::None };
         again
     }
 
-    /// The process was launched again, as a launch that fails is, once. What the failed one was asked was about
-    /// another process, so the new one is asked as if for the first time.
+    /// What the failed launch was asked was about another process, so the new one is asked as if for the first time.
     pub(super) fn relaunched(&mut self) {
         self.asked_at = None;
     }
@@ -85,8 +75,7 @@ impl ContextWatch {
     }
 }
 
-/// Notes how much each model holds from the `line` a turn's end came in, the only line that says, so the report its
-/// end asks for has it.
+/// A turn's end is the only line that says how much each model holds.
 pub(super) fn heard(shared: &Shared, body: &EventBody, line: &str) {
     if !matches!(body, EventBody::TurnEnded { .. }) {
         return;
@@ -96,39 +85,41 @@ pub(super) fn heard(shared: &Shared, body: &EventBody, line: &str) {
     }
 }
 
-/// Asks after an event that says the context has moved: the start of a turn, something the agent itself wrote, and
-/// a turn's end. The answer comes through the loop that calls this, so the ask runs on a task of its own.
+/// The answer comes through the loop that calls this, so the ask runs on a separate task.
 pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sender<AgentOutput>) {
     let turn_ended = match work(body) {
         Work::TurnEnded => true,
         Work::Started | Work::Wrote { subagent: false } => false,
-        // A subagent's work is in a context of its own.
-        Work::Wrote { subagent: true } | Work::HeardLimits | Work::Other => return,
+        // A subagent's work is in its own context, not the agent's.
+        Work::Wrote { subagent: true } | Work::Other => return,
     };
     if !shared.context.lock().begin(turn_ended, Instant::now()) {
         return;
     }
     let (shared, output) = (shared.clone(), output.clone());
-    tokio::spawn(async move {
-        loop {
-            let answer = control(&shared, json!({"subtype": "get_context_usage"})).await;
-            report(&shared, &output, answer);
-            if !shared.context.lock().finish() {
-                break;
+    let span = shared.run.span();
+    tokio::spawn(
+        async move {
+            loop {
+                let answer = control(&shared, json!({"subtype": "get_context_usage"})).await;
+                report(&shared, &output, answer);
+                if !shared.context.lock().finish() {
+                    break;
+                }
             }
         }
-    });
+        .instrument(span),
+    );
 }
 
-/// Reports what the CLI answered. It's sent under the lock, without waiting, so it can't come after the process's
-/// exit, and a report there's no room for is dropped, since only the newest matters and the next ask brings one.
-/// Whether it's a change is the hub's to say, which knows what the session's record has.
+/// Sent under the lock, without waiting, so it can't come after the process's exit. A report there's no room for is
+/// dropped, since the next ask brings another. Whether it's a change is the hub's to say.
 fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Value, AgentError>) {
     let mut watch = shared.context.lock();
     let context = match answer {
         Ok(reply) => context_usage(&reply, &watch.windows),
         Err(e) => {
-            debug!("the agent didn't say how full its context is: {e}");
+            debug!(name: "claude.context_unsaid", error = %e, "An agent didn't say how full its context is");
             if let Some(over) = Over::after(&e) {
                 watch.over.get_or_insert(over);
             }
@@ -138,7 +129,7 @@ fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Va
     if let Some(context) = context
         && watch.over != Some(Over::Exited)
     {
-        let _ = output.try_send(AgentOutput::Context(context));
+        let _ = output.try_send(AgentOutput::Report(Report::Context { context }));
     }
 }
 

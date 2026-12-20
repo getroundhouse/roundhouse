@@ -1,6 +1,3 @@
-//! What an agent says that [`EventBody`](crate::event::EventBody) has no kind for, each naming the capability it needs
-//! and saying who keeps it, so the hub can drop one its run doesn't claim, and record one the log keeps as an event.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -8,19 +5,20 @@ use super::account::{Credits, Limit};
 use super::approvals::{Denied, Rule, Verdict};
 use super::calls::output::FileOutcome;
 use super::conversation::Outside;
-use super::output::{CallSummary, Rerouted, Retracted, Retrying, TodoList};
+use super::output::{CallSummary, CoverLine, CoverWait, Rerouted, Retracted, Retrying, TodoList};
 use super::prompts::{AgentCommand, ListedSkill};
 use super::settings::{ModelOffer, Persona, Speed, StyleName};
 use super::setup::{HookRun, ToolServerState};
 use super::turns::{Finding, Goal};
-use super::{Capability, account, approvals, background, calls, context, conversation, output, prompts, settings};
-use super::{setup, turns};
+use super::{
+    Capability, account, approvals, background, calls, context, conversation, output, prompts, settings, setup, turns,
+};
 use crate::model::{ApprovalId, CacheRequest, ContextUsage, Seq, TaskId, ToolUseId};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "report", rename_all = "snake_case")]
 pub enum Report {
-    /// The agent's commands, whole.
+    /// Whole.
     Commands {
         commands: Vec<AgentCommand>,
     },
@@ -33,15 +31,14 @@ pub enum Report {
     Styles {
         styles: Vec<StyleName>,
     },
-    /// The models the chat can run, whole.
+    /// Whole.
     Models {
         models: Vec<ModelOffer>,
     },
-    /// The speed the agent runs at, when it isn't the one chosen, or `None` once it is again.
+    /// When it isn't the one chosen, or `None` once it is again.
     Speed {
         speed: Option<Speed>,
     },
-    /// The answer to the aside recorded at `asked`.
     Aside {
         asked: Seq,
         answer: String,
@@ -50,7 +47,7 @@ pub enum Report {
         tokens: u64,
     },
     Todos(TodoList),
-    /// What the turn has changed so far, file by file, whole.
+    /// Whole.
     TurnChanges {
         files: Vec<FileOutcome>,
     },
@@ -64,34 +61,34 @@ pub enum Report {
     Notification {
         text: String,
     },
-    /// What the running call `call` has done since it last said.
+    Covering(CoverLine),
+    Covered {
+        wait: CoverWait,
+    },
     CallProgress {
         call: ToolUseId,
         progress: Progress,
     },
-    /// A reviewer's verdict on the request `approval`, which resolves it.
+    /// Resolves the request.
     Verdict {
         approval: ApprovalId,
         verdict: Verdict,
     },
     Denied(Denied),
-    /// The rules the agent goes by, whole.
+    /// Whole.
     Rules {
         rules: Vec<Rule>,
     },
-    /// The conversation was taken back to before the prompt recorded at `before`, and these files were put back, for a
-    /// run whose rewinds put them back.
+    /// `files` are those put back, for a run whose rewinds do.
     Rewound {
         before: Seq,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<FileOutcome>,
     },
     RewindUndone,
-    /// The files that were put back.
     FilesRestored {
         files: Vec<FileOutcome>,
     },
-    /// The files that would be put back, and how many lines they'd gain and lose in all, where the agent says.
     WouldRestoreFiles {
         paths: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -99,18 +96,18 @@ pub enum Report {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         deletions: Option<u32>,
     },
-    /// The chat's goal as it stands, or `None` once there's none.
+    /// `None` once there's none.
     Goal {
         goal: Option<Goal>,
     },
     Findings {
         findings: Vec<Finding>,
     },
-    /// The turn's last reply, as the JSON its prompt's schema asked for.
+    /// The agent's reply, as the JSON its prompt's schema asked for.
     Reply {
         json: Value,
     },
-    /// What a background task has printed so far.
+    /// What it has printed so far.
     TaskOutput {
         task: TaskId,
         output: String,
@@ -125,23 +122,30 @@ pub enum Report {
     ToolServers {
         servers: Vec<ToolServerState>,
     },
+    /// Catalogs and icons that arrived after the agent named its servers. A refresh here
+    /// says nothing about whether the agent has finished reloading.
+    ToolServerDetails {
+        servers: Vec<ToolServerState>,
+    },
     Hook(HookRun),
-    /// What the adapter's own asking found of the account's limits. What the agent hears of them in its conversation
-    /// is an event, which the log keeps.
     Limits {
         limits: Vec<Limit>,
+        /// Whether `limits` holds every model's own week the account has, so one the hub heard of earlier that isn't
+        /// among them has gone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        every_models_week: bool,
     },
     Credits(Credits),
-    /// How full the context is, as of the agent's newest request to its model.
+    /// How much of the context is used, as of the agent's newest request to its model.
     Context {
         context: ContextUsage,
     },
-    /// What one of the agent's own requests to its model read from the API's cache and wrote to it, as the model
-    /// started to answer it.
+    /// What one of the agent's requests, not a subagent's, read from the cache and wrote to it, said as the model
+    /// started to answer.
     Cache {
         request: CacheRequest,
     },
-    /// The conversations the agent holds that Roundhouse didn't start, whole.
+    /// Whole.
     Outside {
         conversations: Vec<Outside>,
     },
@@ -149,40 +153,35 @@ pub enum Report {
     Unknown,
 }
 
-/// What a running call has done since it last said.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "progress", rename_all = "snake_case")]
 pub enum Progress {
-    /// What a command printed since.
+    /// What a command printed.
     Output { text: String },
-    /// A line saying how far it has got, such as a tool server's.
+    /// How far it has got, such as a tool server says.
     Message { text: String },
-    /// The input it's being given, as much as has streamed.
+    /// The call's input, as much of it as has streamed.
     Input { json: String },
     #[serde(other)]
     Unknown,
 }
 
-/// Who keeps a report, which is what makes it the hub's state rather than the agent's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keeper {
-    /// It's an event in the session's log, so every client sees it, and so does a client that comes later.
+    /// An event in the session's log.
     Log,
-    /// Only the newest matters, which the hub keeps on the session's record, and announces when it changes.
+    /// The hub keeps the newest for the session, as an observation or on its record, and announces when it changes.
     Session,
-    /// Only the newest matters, which the hub keeps on the account's record, since agents in any workspace can run
-    /// under the account.
+    /// The hub keeps the newest on the account's record, since agents in any workspace can run under the account.
     Account,
-    /// It's shown as it comes, and kept nowhere, as a streamed reply is, since what it shows is recorded once it's
-    /// done.
+    /// Kept nowhere, since what it shows is recorded once it's done.
     Shown,
-    /// It answers the hub's own asking, and nothing keeps it.
+    /// An answer to the hub's own asking, which nothing keeps.
     Answer,
 }
 
 impl Report {
-    /// The capability it needs, which its adapter claims, or `None` for one this build doesn't know, which the hub
-    /// drops.
+    /// `None` for one this build doesn't know, which the hub drops.
     pub fn needs(&self) -> Option<Capability> {
         let needs: Capability = match self {
             Report::Commands { .. } => prompts::Capability::Commands.into(),
@@ -201,6 +200,7 @@ impl Report {
             Report::Suggestion { .. } => output::Capability::Suggestions.into(),
             Report::CallSummary(_) => output::Capability::CallSummaries.into(),
             Report::Notification { .. } => output::Capability::Notifications.into(),
+            Report::Covering(_) | Report::Covered { .. } => output::Capability::CoverLines.into(),
             Report::CallProgress { progress: Progress::Input { .. }, .. } => calls::Capability::StreamInput.into(),
             Report::CallProgress { .. } => calls::Capability::Progress.into(),
             Report::Verdict { .. } => approvals::Capability::ReviewVerdicts.into(),
@@ -216,7 +216,7 @@ impl Report {
             Report::TaskOutput { .. } => background::Capability::TaskOutput.into(),
             Report::Pruned { .. } => context::Capability::Pruning.into(),
             Report::InstructionFiles { .. } => setup::Capability::InstructionFiles.into(),
-            Report::ToolServers { .. } => setup::Capability::ToolServers.into(),
+            Report::ToolServers { .. } | Report::ToolServerDetails { .. } => setup::Capability::ToolServers.into(),
             Report::Hook(_) => setup::Capability::Hooks.into(),
             Report::Limits { .. } => account::Capability::Limits.into(),
             Report::Credits(_) => account::Capability::Credits.into(),
@@ -228,7 +228,10 @@ impl Report {
         Some(needs)
     }
 
-    /// Who keeps it.
+    pub fn allowed(&self, claims: &super::Capabilities) -> bool {
+        self.needs().is_some_and(|needs| claims.has(needs))
+    }
+
     pub fn keeper(&self) -> Keeper {
         match self {
             Report::Aside { .. }
@@ -259,10 +262,14 @@ impl Report {
             | Report::Goal { .. }
             | Report::InstructionFiles { .. }
             | Report::ToolServers { .. }
+            | Report::ToolServerDetails { .. }
             | Report::Context { .. }
             | Report::Cache { .. } => Keeper::Session,
             Report::Limits { .. } | Report::Credits(_) => Keeper::Account,
-            Report::ThinkingProgress { .. } | Report::CallProgress { .. } => Keeper::Shown,
+            Report::ThinkingProgress { .. }
+            | Report::CallProgress { .. }
+            | Report::Covering(_)
+            | Report::Covered { .. } => Keeper::Shown,
             Report::WouldRestoreFiles { .. } | Report::TaskOutput { .. } | Report::Outside { .. } | Report::Unknown => {
                 Keeper::Answer
             }

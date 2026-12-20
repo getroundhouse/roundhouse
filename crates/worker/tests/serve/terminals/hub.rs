@@ -1,5 +1,3 @@
-//! The hub's end of a worker's stream, for the terminal tests.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -8,53 +6,49 @@ use protocol::client::ErrorCode;
 use protocol::frame;
 use protocol::model::TerminalId;
 use protocol::paths::AGENTS_DIR;
-use protocol::terminal::{TerminalSize, TerminalUpdate, UpdateIndex};
+use protocol::terminal::{Numbering, RowNumber, TerminalPicture, TerminalSize, TerminalUpdate, Typed};
 use protocol::worker::{
-    RunningTerminalsReply, TerminalInput, TerminalShow, TerminalShown, TerminalStart, WorkerCall, WorkerFrame,
-    WorkerOutcome, WorkerRequest, WorkerResponse,
+    RunningTerminalsReply, TerminalStart, TerminalTyped, TerminalWatch, WorkerCall, WorkerFrame, WorkerOutcome,
+    WorkerRequest, WorkerResponse,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, WriteHalf};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
 use super::super::{config, hello, start_worker};
 
 pub(super) const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
-/// When the hub says it opened each terminal.
 pub(super) const OPENED_AT_MS: i64 = 5;
 /// Long enough for a shell to start on a busy machine.
 pub(super) const WAIT: Duration = Duration::from_secs(20);
 
-/// The hub's end of a worker's stream, keeping what its terminals send.
 pub(super) struct Hub {
     write: WriteHalf<DuplexStream>,
     frames: mpsc::UnboundedReceiver<WorkerFrame>,
     running: JoinHandle<()>,
     calls: u64,
     replies: HashMap<u64, WorkerOutcome>,
-    /// Everything the terminals' programs wrote, in order.
-    pub(super) output: Vec<u8>,
-    /// How much of `output` the waits so far have found what they waited for in.
-    searched: usize,
-    /// Every update but output, in order.
     pub(super) updates: Vec<TerminalUpdate>,
-    /// How many of `updates` the waits so far have found what they waited for in.
+    /// How many of `updates` the waits so far have searched.
     updates_searched: usize,
-    /// The `at` each terminal's next update should have.
-    pub(super) next: HashMap<TerminalId, UpdateIndex>,
+    pub(super) pictures: Vec<(TerminalPicture, Instant)>,
+    /// Where the waits so far found what they waited for among the lines of `pictures`: the frame, and the line in it
+    /// after what was found.
+    shown_searched: (usize, usize),
 }
 
 impl Hub {
-    /// A worker for workspaces in `dir`, with the timers a test's worker runs with, which keeps its process records in
-    /// [`process_records_dir`].
     pub(super) async fn start(dir: &Path) -> Self {
         Self::start_with(dir, worker::Timers::FOR_TESTS).await
     }
 
-    /// A worker for workspaces in `dir`, as [`Hub::start`] makes, that runs with `timers`.
     pub(super) async fn start_with(dir: &Path, timers: worker::Timers) -> Self {
         let config = worker::Config { timers, ..config(dir, None) };
+        Self::configured(config).await
+    }
+
+    pub(super) async fn configured(config: worker::Config) -> Self {
         let super::super::Worker { read, write, running } = start_worker(config);
         let (sending, frames) = mpsc::unbounded_channel();
         // Read as they come, so the worker never waits on the test.
@@ -64,57 +58,62 @@ impl Hub {
                 let _ = sending.send(frame::decode(line.as_bytes()).unwrap());
             }
         });
-        let (replies, output, updates, next) = (HashMap::new(), Vec::new(), Vec::new(), HashMap::new());
-        let mut hub =
-            Self { write, frames, running, calls: 0, replies, output, searched: 0, updates, updates_searched: 0, next };
+        let mut hub = Self {
+            write,
+            frames,
+            running,
+            calls: 0,
+            replies: HashMap::new(),
+            updates: Vec::new(),
+            updates_searched: 0,
+            pictures: Vec::new(),
+            shown_searched: (0, 0),
+        };
         hub.call(hello()).await;
         hub
     }
 
-    /// Opens terminal `terminal` running `sh` in `dir`.
     pub(super) async fn open(&mut self, terminal: &str, dir: &Path) {
+        self.open_unwatched(terminal, dir).await;
+        self.watch(terminal, true).await;
+    }
+
+    pub(super) async fn open_unwatched(&mut self, terminal: &str, dir: &Path) {
         let started = self.start_terminal(terminal, dir, SIZE).await;
         assert_eq!(started, WorkerOutcome::Response(WorkerResponse::Ok));
     }
 
-    /// Asks the worker to start terminal `terminal` running `sh` in `dir`, with `dir` for its home, so it reads no
-    /// one's profile, and with variables a parent Claude session and terminal apps set, as a hub started from inside
-    /// them has, and a `GH_TOKEN`, as a worker started where one is set has.
+    pub(super) async fn watch(&mut self, terminal: &str, watching: bool) {
+        let watch = WorkerRequest::TerminalWatch(TerminalWatch { terminal: terminal.into(), watching });
+        assert_eq!(self.call(watch).await, WorkerOutcome::Response(WorkerResponse::Ok));
+    }
+
+    /// `dir` is its home, so it reads no one's profile. It's given terminal apps' variables, as a hub started from
+    /// inside one has, and a `GH_TOKEN`, as a worker started where one is set has.
     pub(super) async fn start_terminal(&mut self, terminal: &str, dir: &Path, size: TerminalSize) -> WorkerOutcome {
         let home = dir.to_string_lossy().into_owned();
         let env = [
             ("SHELL", "/bin/sh"),
             ("HOME", home.as_str()),
             ("PORT", "55000"),
-            ("CLAUDECODE", "1"),
             ("TMUX", "/tmp/tmux-501/default,1,0"),
             ("GHOSTTY_RESOURCES_DIR", "/Applications/Ghostty.app/Contents/Resources/ghostty"),
-            ("GH_TOKEN", "the-machines-own"),
+            ("GH_TOKEN", "the-machines-token"),
         ];
         let env = env.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect();
         let start = TerminalStart { terminal: terminal.into(), size, cwd: home, env, opened_at_ms: OPENED_AT_MS };
         self.call(WorkerRequest::TerminalStart(start)).await
     }
 
-    /// What the worker lists as running, with when the hub opened each.
     pub(super) async fn listed(&mut self) -> Vec<(TerminalId, i64)> {
         let listed = self.call(WorkerRequest::RunningTerminals).await;
-        let WorkerOutcome::Response(WorkerResponse::RunningTerminals(RunningTerminalsReply { terminals })) = listed
+        let WorkerOutcome::Response(WorkerResponse::RunningTerminals(RunningTerminalsReply { terminals, .. })) = listed
         else {
             panic!("the worker didn't list its terminals: {listed:?}");
         };
         terminals.into_iter().map(|running| (running.terminal, running.opened_at_ms)).collect()
     }
 
-    pub(super) async fn shown(&mut self, terminal: &str) -> TerminalShown {
-        let shown = self.call(WorkerRequest::TerminalShow(TerminalShow { terminal: terminal.into() })).await;
-        let WorkerOutcome::Response(WorkerResponse::TerminalShown(shown)) = shown else {
-            panic!("the terminal didn't say what it shows: {shown:?}");
-        };
-        shown
-    }
-
-    /// Types `line` and Return.
     pub(super) async fn type_in(&mut self, terminal: &str, line: &str) {
         let typed = self.call(input(terminal, &format!("{line}\r"))).await;
         assert_eq!(typed, WorkerOutcome::Response(WorkerResponse::Ok));
@@ -127,34 +126,37 @@ impl Hub {
         self.until(|hub| hub.replies.remove(&id)).await
     }
 
-    /// Until a program writes `text`, after what the last wait found, and then how many updates have come of the
-    /// terminal, as there's one.
-    pub(super) async fn until_output(&mut self, text: &str) -> UpdateIndex {
-        self.until(|hub| {
-            let found = hub.output[hub.searched..].windows(text.len()).position(|window| window == text.as_bytes())?;
-            hub.searched += found + text.len();
-            Some(hub.next.values().copied().max().unwrap_or(UpdateIndex::new(0)))
-        })
-        .await
+    /// Searches only after the line the last wait found.
+    pub(super) async fn until_shown(&mut self, text: &str) {
+        self.until_line(|line| line.contains(text).then_some(())).await;
     }
 
     /// The number a program writes after `label`, at the end of a line, as a PID it echoed.
     pub(super) async fn until_pid(&mut self, label: &str) -> u32 {
-        loop {
-            self.until_output(label).await;
-            let start = self.searched;
-            self.until(|hub| hub.output[start..].iter().position(|b| !b.is_ascii_digit())).await;
-            let after = &self.output[start..];
-            let digits = after.iter().take_while(|b| b.is_ascii_digit()).count();
-            // The echo of what was typed has the label too, followed by what the shell works out.
-            if digits > 0 && matches!(after[digits], b'\r' | b'\n') {
-                return std::str::from_utf8(&after[..digits]).unwrap().parse().unwrap();
-            }
-        }
+        // The echo of what was typed has the label too, followed by what the shell works out.
+        self.until_line(|line| line.rsplit_once(label)?.1.trim_end().parse().ok()).await
     }
 
-    /// Until the worker sends `update`, after what the last wait for an update found. It can come before the reply to
-    /// what caused it, as `Resized` does, since the worker replies once the terminal's thread is told.
+    /// Searches each line once, so a flood's pictures aren't searched again for each frame that comes.
+    async fn until_line<T>(&mut self, mut found: impl FnMut(&str) -> Option<T>) -> T {
+        self.until(|hub| {
+            let (mut frame, mut from) = hub.shown_searched;
+            while let Some((picture, _)) = hub.pictures.get(frame) {
+                for (at, line) in lines(picture).iter().enumerate().skip(from) {
+                    if let Some(found) = found(line) {
+                        hub.shown_searched = (frame, at + 1);
+                        return Some(found);
+                    }
+                }
+                (frame, from) = (frame + 1, 0);
+            }
+            hub.shown_searched = (frame, 0);
+            None
+        })
+        .await
+    }
+
+    /// Searches only after what the last wait for an update found.
     pub(super) async fn until_update(&mut self, update: &TerminalUpdate) {
         self.until(|hub| {
             let found = hub.updates[hub.updates_searched..].iter().position(|came| came == update)?;
@@ -164,8 +166,7 @@ impl Hub {
         .await;
     }
 
-    /// Ends the hub's stream, as a hub that goes does, and waits for the worker to stop what it runs and exit. Every
-    /// update but output, including those the worker sent as it stopped.
+    /// Every update, including those the worker sent as it stopped.
     pub(super) async fn finish(mut self) -> Vec<TerminalUpdate> {
         self.write.shutdown().await.unwrap();
         let rest = timeout(WAIT, async {
@@ -178,7 +179,25 @@ impl Hub {
         self.updates
     }
 
-    /// Until `found` finds something in what has come, keeping each frame as it comes.
+    /// Keeps what comes for `long`, for what mustn't come.
+    pub(super) async fn keep_for(&mut self, long: Duration) {
+        let waited = waiting::task::for_what_mustnt_happen(long);
+        tokio::pin!(waited);
+        loop {
+            tokio::select! {
+                () = &mut waited => return,
+                frame = self.frames.recv() => match frame {
+                    Some(frame) => self.keep(frame),
+                    None => return,
+                },
+            }
+        }
+    }
+
+    pub(super) async fn until_pictures(&mut self, mut found: impl FnMut(&[(TerminalPicture, Instant)]) -> bool) {
+        self.until(|hub| found(&hub.pictures).then_some(())).await;
+    }
+
     async fn until<T>(&mut self, mut found: impl FnMut(&mut Self) -> Option<T>) -> T {
         timeout(WAIT, async {
             loop {
@@ -190,7 +209,10 @@ impl Hub {
             }
         })
         .await
-        .unwrap_or_else(|_| panic!("what was waited for never came: {:?}", String::from_utf8_lossy(&self.output)))
+        .unwrap_or_else(|_| {
+            let shown: Vec<_> = self.pictures.iter().rev().take(3).map(|(picture, _)| lines(picture)).collect();
+            panic!("what was waited for never came, after the newest pictures, newest first: {shown:?}")
+        })
     }
 
     fn keep(&mut self, frame: WorkerFrame) {
@@ -198,21 +220,13 @@ impl Hub {
             WorkerFrame::Reply { id, outcome } => {
                 self.replies.insert(id, outcome);
             }
-            WorkerFrame::Terminal { terminal, at, update } => {
-                let next = self.next.entry(terminal).or_insert(UpdateIndex::new(0));
-                assert_eq!(at, *next, "an update came out of order: {update:?}");
-                *next = at.next();
-                match update {
-                    TerminalUpdate::Output { output } => self.output.extend_from_slice(output.as_slice()),
-                    update => self.updates.push(update),
-                }
-            }
+            WorkerFrame::Terminal { update, .. } => self.updates.push(update),
+            WorkerFrame::TerminalPicture { picture, .. } => self.pictures.push((picture, Instant::now())),
             _ => {}
         }
     }
 }
 
-/// Where the worker [`Hub::start`] starts for workspaces in `dir` records what its terminals run.
 pub(super) fn process_records_dir(dir: &Path) -> PathBuf {
     config(dir, None).state_dir.join(AGENTS_DIR)
 }
@@ -222,10 +236,38 @@ pub(super) fn refused(outcome: &WorkerOutcome, code: ErrorCode) -> bool {
 }
 
 pub(super) fn input(terminal: &str, typed: &str) -> WorkerRequest {
-    let terminal: TerminalId = terminal.into();
-    WorkerRequest::TerminalInput(TerminalInput { terminal, input: typed.as_bytes().into() })
+    WorkerRequest::TerminalTyped(TerminalTyped { terminal: terminal.into(), typed: Typed::Text { text: typed.into() } })
 }
 
-pub(super) fn contains(bytes: &[u8], text: &str) -> bool {
-    bytes.windows(text.len()).any(|window| window == text.as_bytes())
+/// Each row that wraps joined to the next.
+fn lines(picture: &TerminalPicture) -> Vec<String> {
+    let mut lines = Vec::new();
+    for run in &picture.rows {
+        let mut line = String::new();
+        for row in &run.rows {
+            let row = row.row();
+            line.extend(row.spans.iter().map(|span| span.text.as_str()));
+            if !row.wraps {
+                lines.push(std::mem::take(&mut line));
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// The numbering and number of a row ending with `text`, which the shell's prompt can share, and the column `text`
+/// starts at.
+pub(super) fn row_of(pictures: &[(TerminalPicture, Instant)], text: &str) -> Option<(Numbering, RowNumber, u16)> {
+    pictures.iter().rev().find_map(|(picture, _)| {
+        picture.rows.iter().find_map(|run| {
+            let texts =
+                run.rows.iter().map(|row| row.row().spans.iter().map(|span| span.text.clone()).collect::<String>());
+            let (number, row) = (run.from.get()..).zip(texts).find(|(_, row)| row.ends_with(text))?;
+            let col = u16::try_from(row.chars().count() - text.chars().count()).unwrap();
+            Some((picture.numbering, RowNumber::new(number), col))
+        })
+    })
 }

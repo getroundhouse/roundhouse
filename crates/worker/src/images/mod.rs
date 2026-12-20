@@ -1,10 +1,11 @@
-//! Reading an image in a worktree, so the hub can keep one that the agent's text points to. Text an agent writes is
-//! untrusted, so only a file inside the worktree can be read, once every link on the way is followed, and only an
-//! image the transcript draws, so nothing else in the worktree or on the machine can be read this way.
+//! Proposals stay inside the worktree. Agent replies can also embed an image at an explicit path on the worker.
 
 #[cfg(test)]
 mod tests;
 
+mod dimensions;
 mod reading;
 
-pub(crate) use reading::read;
+#[cfg(test)]
+use reading::read;
+pub(crate) use reading::{attachment, in_reply};

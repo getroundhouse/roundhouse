@@ -1,24 +1,23 @@
-//! Views of typed calls. Legacy tool inputs are decoded only by `recorded`; these read the contract directly.
-
 use std::fmt::Write as _;
 
+use protocol::capability::calls::call::{CellEdit, CommandPart, FilePatch, NotebookEdit, Patch, PatchChange};
+use protocol::capability::calls::output::{FileOutcome, Found};
+use protocol::capability::calls::{Call, CallKind, CallOutput};
+
 use super::agent::Agent;
+use super::browser::Browser;
 use super::command::Only;
 use super::other::{self, Other};
 use super::search::{Looks, Search};
 use super::subagents::ToSubagents;
 use super::web::{Fetch, WebSearch};
 use super::{Command, EditFile, ReadFile, Recorded, ToolCall, WriteFile, count, first_line, plain};
-use protocol::capability::calls::call::{CellEdit, CommandPart, FilePatch, NotebookEdit, Patch, PatchChange};
-use protocol::capability::calls::output::{FileOutcome, Found, McpContent};
-use protocol::capability::calls::{Call, CallOutput};
 
 pub(super) fn read(call: &Call) -> ToolCall<'_> {
     match call {
         Call::Command(command) => ToolCall::Command(Command {
             command: &command.command,
-            // What says nothing of what it's for isn't its title.
-            description: command.description.as_deref().map(str::trim).filter(|said| !said.is_empty()),
+            description: command.described(),
             only: only(command),
         }),
         Call::Read(file) => ToolCall::Read(ReadFile { path: &file.path, lines: file.lines.as_ref() }),
@@ -44,10 +43,9 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
         Call::MessageSubagent(to) => ToolCall::ToSubagents(to.into()),
         Call::WaitForSubagents(wait) => ToolCall::ToSubagents(wait.into()),
         Call::StopSubagent(stop) => ToolCall::ToSubagents(stop.into()),
-        Call::Mcp { server, tool, input } => ToolCall::Other(Other::typed(Some(server.as_str()), tool, input)),
-        Call::Other { tool, input } => ToolCall::Other(Other::typed(None, tool, input)),
+        Call::Mcp { .. } if let Some(browser) = Browser::of(call) => ToolCall::Browser(browser),
+        Call::Mcp { tool, input, .. } | Call::Other { tool, input } => ToolCall::Other(Other::typed(tool, input)),
         Call::Advisor => ToolCall::Advisor,
-        // Drawn as any typed call until each is drawn as its kind.
         Call::WriteInput(_)
         | Call::FindInPage(_)
         | Call::Todos(_)
@@ -63,9 +61,29 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
     }
 }
 
-/// All a command does, as its agent read the command, where that's one kind of call: reading one file, or one search
-/// of what's in files, for a pattern it says. `None` for one that reads several files or searches several ways, or does
-/// anything else, or whose agent didn't say what it does.
+/// `None` when grouping would hide a description. A read or search shows the file or pattern
+/// instead of the command's description until it moves to the background.
+pub fn group_kind(call: &Call, background: bool) -> Option<CallKind> {
+    if let Call::Command(command) = call {
+        return match only(command).filter(|_| !background) {
+            Some(Only::Reads(_)) => Some(CallKind::Read),
+            Some(Only::Searches(_)) => Some(CallKind::Search),
+            None => command.described().is_none().then_some(CallKind::Command),
+        };
+    }
+    let description = if let Call::Subagent(start) = call {
+        Agent::typed(start).described()
+    } else if let Call::Monitor(monitor) = call {
+        plain::monitor_description(monitor)
+    } else if let Call::Mcp { input, .. } | Call::Other { input, .. } = call {
+        super::description(input).filter(|_| Browser::of(call).is_none())
+    } else {
+        None
+    };
+    description.is_none().then(|| call.kind())
+}
+
+/// `None` unless every part of the command, as its agent read it, reads the same file or makes the same search.
 fn only(command: &protocol::capability::calls::call::Command) -> Option<Only<'_>> {
     let mut does = command.parts.iter().map(|part| match part {
         CommandPart::Read { path } => Some(Only::Reads(path)),
@@ -78,8 +96,7 @@ fn only(command: &protocol::capability::calls::call::Command) -> Option<Only<'_>
     does.all(|part| part == Some(first)).then_some(first)
 }
 
-/// What a call is, in words, as the CLI prints it and a request to make it is headed. The chat draws some kinds with
-/// titles of their own that say more, such as how many lines a read read.
+/// The chat draws some kinds with their own titles that say more, such as how many lines a read read.
 pub fn title(call: &Call) -> String {
     let words = match call {
         Call::Command(_) => "Command",
@@ -115,8 +132,6 @@ pub fn title(call: &Call) -> String {
     words.into()
 }
 
-/// What a call read as any typed call is about, on one line, as [`ToolCall::summary`] says: the input that says most
-/// of what it does, as any other tool's is. `None` for one with nothing to say, such as a wait for any subagent.
 pub(super) fn summary(call: &Call) -> Option<String> {
     let about = match call {
         Call::WriteInput(input) => Some(input.text.as_str()),
@@ -129,7 +144,6 @@ pub(super) fn summary(call: &Call) -> Option<String> {
         Call::Schedule(schedule) => Some(schedule.prompt.as_str()),
         Call::Workflow(workflow) => workflow.name.as_deref(),
         Call::Advisor | Call::Questions | Call::Plan | Call::Unknown => None,
-        // Read as kinds of their own, which say what they're about themselves.
         Call::Command(_)
         | Call::Read(_)
         | Call::Write(_)
@@ -152,7 +166,6 @@ pub(super) fn summary(call: &Call) -> Option<String> {
     about.map(first_line).filter(|about| !about.is_empty()).map(str::to_string)
 }
 
-/// What changing a notebook's cell does to it, in words.
 pub fn notebook_title(edit: &NotebookEdit) -> &'static str {
     match edit.does {
         CellEdit::Replace => "Edit a cell",
@@ -162,14 +175,12 @@ pub fn notebook_title(edit: &NotebookEdit) -> &'static str {
     }
 }
 
-/// What came back for the file `file` of a patch, by its path, once what came back says, as `output` does when it's
-/// what the patch changed, file by file.
+/// `None` until what came back says what the patch changed.
 pub fn outcome<'a>(file: &FilePatch, output: Option<&'a CallOutput>) -> Option<&'a FileOutcome> {
     let Some(CallOutput::Changed { files }) = output else { return None };
     files.iter().find(|outcome| outcome.path == file.path)
 }
 
-/// The paths of the files a patch changes, in its order.
 pub(super) fn paths(patch: &Patch) -> String {
     patch.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>().join(", ")
 }
@@ -247,7 +258,6 @@ fn patch_input(patch: &Patch) -> String {
         .join("\n")
 }
 
-/// Readable output for clients that show a tool's result as text. Rich data stays available alongside this view.
 pub fn output(output: &CallOutput) -> String {
     match output {
         CallOutput::Command(command) => command.output.clone(),
@@ -256,24 +266,14 @@ pub fn output(output: &CallOutput) -> String {
         CallOutput::Lines(lines) => lines.lines.join("\n"),
         CallOutput::Paths(paths) => paths.paths.join("\n"),
         CallOutput::Changed { files } => files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>().join("\n"),
-        CallOutput::Mcp { content, structured } => {
-            let mut texts: Vec<String> = content
-                .iter()
-                .filter_map(|c| match c {
-                    McpContent::Text { text } => Some(text.clone()),
-                    McpContent::Resource { uri, text } => Some(text.clone().unwrap_or_else(|| uri.clone())),
-                    McpContent::Image { .. } | McpContent::Other { .. } | McpContent::Unknown => None,
-                })
-                .collect();
-            if let Some(value) = structured {
-                texts.push(serde_json::to_string_pretty(value).unwrap_or_default());
-            }
-            texts.join("\n")
-        }
+        // A summary is said as the call's line, not again under it.
+        CallOutput::Mcp { content, structured, summary: _ } => super::mcp::plain(content, structured.as_ref()),
         // An image says what it was made from, if it's one the agent made.
         CallOutput::Image { prompt, .. } => prompt.clone().unwrap_or_default(),
         CallOutput::Encrypted | CallOutput::Backgrounded { .. } => String::new(),
-        CallOutput::Document { pages } => pages.map_or_else(|| "Document".into(), |n| format!("{n} pages")),
+        CallOutput::Document { pages } => {
+            pages.map_or_else(|| "Document".into(), |n| format!("{} pages", written_counts::whole(n)))
+        }
         CallOutput::Unknown => "Unknown tool output".into(),
         CallOutput::Found(found) => found_text(found),
         CallOutput::WebResults { results, summary } => {
@@ -288,7 +288,7 @@ pub fn output(output: &CallOutput) -> String {
     }
 }
 
-/// What a search found, as ripgrep prints it: each matching line as `path:number:text`, or the files, one to a line.
+/// As ripgrep prints a search.
 fn found_text(found: &Found) -> String {
     match found {
         Found::Lines { lines, .. } => {

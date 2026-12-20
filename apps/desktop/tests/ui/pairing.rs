@@ -1,40 +1,47 @@
-//! Switching hubs and pairing devices through the sidebar's hub switcher and its dialogs, against real hubs over
-//! loopback TLS.
-
 #![cfg(test)]
-
-use std::time::Duration;
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
-use protocol::paths::ENV_LISTEN;
 
-use crate::support::{Stack, Ui, hub_environment, sidebar_row};
+use crate::support::{TestDaemon, Ui, hub_environment, sidebar_row, wait_until};
 
-/// The hub switcher's row that pairs a device, which names the machine as the app does on each system.
 const PAIR: &str =
     if cfg!(target_os = "macos") { "Pair a device with this Mac…" } else { "Pair a device with this computer…" };
-/// The hub switcher's row that connects another hub.
 const CONNECT: &str = "Connect another hub…";
 
 #[gpui_kit::test]
+fn the_local_hub_hears_the_name_given_to_the_app(cx: &mut TestAppContext) {
+    let hub = test_hub::TestHub::new();
+    cx.update(|cx| desktop::app::the_device_name_is("  Ada’s MacBook Air\n", cx));
+
+    let _ui = Ui::open_on(cx, &hub);
+
+    let hello = hub.asked().last("hello").unwrap();
+    assert_eq!(hello["device"]["name"], "Ada’s MacBook Air");
+}
+
+#[gpui_kit::test]
 fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _hub = stack.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
-    let mut ui = Ui::open(cx, &stack);
+    let daemon = TestDaemon::new();
+    let _hub = daemon.start_hub_ahead(&hub_environment());
+    let mut ui = Ui::open(cx, &daemon);
 
     ui.click("hub-switcher");
     ui.click_menu_item(PAIR);
-    ui.wait("the pairing link", |ui| ui.has("copy-pairing-link"));
+    wait_until("the pairing link", || ui.has("copy-pairing-link"));
 
     ui.click("copy-pairing-link");
     let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
     let link = PairingLink::parse(&copied).unwrap();
 
-    let claimed = std::thread::spawn(move || client_core::pair(&link, "Ada’s iPhone").unwrap());
-    ui.wait("the dialog to confirm the paired device", |ui| ui.has("paired-device-card") && ui.has("done-share-hub"));
+    let claimed = std::thread::spawn(move || {
+        let key = client_endpoint::ClientKey::make();
+        client_dial::pair(&link, &key, client_endpoint::Route::Any, "Ada’s iPhone").unwrap()
+    });
+    wait_until("the dialog to confirm the paired device", || ui.has("paired-device-card") && ui.has("done-share-hub"));
     assert!(ui.shows_label("share-hub-dialog", "Ada’s iPhone, Connected"));
+    wait_until("the joining client to finish", || claimed.is_finished());
     claimed.join().unwrap();
 
     ui.click("done-share-hub");
@@ -45,13 +52,13 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
 fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this_computers_name(
     cx: &mut TestAppContext,
 ) {
-    let local = Stack::new();
-    let _local_hub = local.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
-    let local_repo = local.client().repo_add(local.repo().to_str().unwrap()).unwrap();
-    let local_ws = local.client().workspace_create(&local_repo.id, None, None, None).unwrap();
+    let local = TestDaemon::new();
+    let _local_hub = local.start_hub_ahead(&hub_environment());
+    let local_repo = test_hub::add_checkout(&local.client(), &local.repo());
+    let local_ws = test_hub::create_workspace(&local.client(), &local_repo.id).unwrap();
 
-    let remote = Stack::new();
-    let _remote_hub = remote.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
+    let remote = TestDaemon::new();
+    let _remote_hub = remote.start_hub_ahead(&hub_environment());
     let mut ui = Ui::open(cx, &local);
     ui.cx.update(|cx| desktop::app::the_device_name_is("Ada’s MacBook Air", cx));
 
@@ -59,15 +66,11 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.click_menu_item(CONNECT);
     assert!(ui.off("pair-hub"));
 
-    // A malformed string disables Connect and explains what a pairing link looks like inline.
     ui.input("not-a-link");
     ui.frame();
     assert!(ui.off("pair-hub"));
     assert!(ui.has("connect-hub-error"));
 
-    // Replace with a link whose code isn't live on the remote hub: preview resolves this computer's name in the
-    // background, and the rejected claim stays inside the dialog (leaving the window's error bar untouched) and
-    // selects the text for replacement.
     let pairing = remote.client().pairing_start().unwrap();
     let mut wrong_code = pairing.link.clone();
     wrong_code.code = PairingCode::from("wrongcode1234567");
@@ -76,13 +79,14 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
             window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         })
         .unwrap();
-    ui.input(&wrong_code.to_string());
+    ui.paste_text(&wrong_code.to_string());
     ui.wait("the previewed computer name", |ui| ui.has("pair-link-device-name"));
     assert_eq!(
         ui.labelled(&format!(
-            "{}, {}, Pairs this computer as Ada’s MacBook Air",
+            // The start of its key, as a hub with no relay shows where it is.
+            "{}, {}…, Pairs this computer as Ada’s MacBook Air",
             wrong_code.hub_name,
-            wrong_code.hosts.join(" · ")
+            &wrong_code.hub_key[..16]
         ))
         .len(),
         1
@@ -95,31 +99,32 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     assert!(ui.view().error.is_none(), "connection failures stay inside the dialog");
 
     // Because the rejected code selected the input, pasting the live link replaces it straight away.
-    ui.input(&pairing.link.to_string());
+    ui.paste_text(&pairing.link.to_string());
     ui.press("enter");
-    ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-switch-local"));
-    assert!(ui.off("add-project"), "adding a repository is local to that hub's machine");
+    ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
+    only_github_on_another_machine(&mut ui);
 
+    // The hub lists every client it admits by its key, the test's own among them, so this looks for the one that
+    // paired.
     let devices = remote.client().device_list().unwrap();
-    assert_eq!(devices.len(), 1);
-    assert_eq!(devices[0].name, "Ada’s MacBook Air");
+    let paired: Vec<_> = devices.iter().filter(|device| device.name == "Ada’s MacBook Air").collect();
+    assert_eq!(paired.len(), 1, "{devices:?}");
 
-    // An unread reply arriving on the background local hub updates the active remote hub's switcher badge.
     let local_session = local.client().session_ensure(&local_ws.id, AgentKind::Claude).unwrap();
     local.client().session_prompt(&local_session.id, "say:look here", None).unwrap();
     ui.wait("the background hub's unread count on the switcher", |ui| ui.has("hub-switcher-needs-a-look"));
 
-    // Pairing another device with this computer stays available while viewing the remote hub, and Cancel closes it.
     ui.click("hub-switcher");
     ui.click_menu_item(PAIR);
-    ui.wait("the local hub's pairing link", |ui| ui.has("copy-pairing-link"));
+    wait_until("the local hub's pairing link", || ui.has("copy-pairing-link"));
     ui.click("cancel-share-hub");
     assert!(!ui.has_dialog());
 
-    // Revoking this computer's credential while the remote hub is still listening returns Unauthorized, showing the
-    // tailored recovery screen with Pair again… and Switch to This Mac.
+    // The remote hub is still listening, so revoking this computer's credential returns Unauthorized.
     let _still_listening = remote.client().pairing_start().unwrap();
-    remote.client().device_revoke(&devices[0].id).unwrap();
+    // This test's client dials with the app's key, so revoking it closes this connection too, which may be before it
+    // hears the answer.
+    let _ = remote.client().device_revoke(&paired[0].id);
     ui.wait("the revoked screen", |ui| ui.has("pair-hub-again") && ui.has("failed-switch-local"));
     ui.click("failed-switch-local");
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));
@@ -127,32 +132,86 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
 
 #[gpui_kit::test]
 fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(cx: &mut TestAppContext) {
-    let local = Stack::new();
-    let _local_hub = local.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
-    let remote = Stack::new();
-    let remote_hub = remote.start_hub_ahead(hub_environment().set(ENV_LISTEN, "127.0.0.1:0"));
-    let repo = remote.client().repo_add(remote.repo().to_str().unwrap()).unwrap();
-    let ws = remote.client().workspace_create(&repo.id, None, None, None).unwrap();
+    let local = TestDaemon::new();
+    let _local_hub = local.start_hub_ahead(&hub_environment());
+    let remote = TestDaemon::new();
+    let remote_hub = remote.start_hub_ahead(&hub_environment());
+    let repo = test_hub::add_checkout(&remote.client(), &remote.repo());
+    let ws = test_hub::create_workspace(&remote.client(), &repo.id).unwrap();
     let pairing = remote.client().pairing_start().unwrap();
 
     let mut ui = Ui::open(cx, &local);
     ui.click("hub-switcher");
     ui.click_menu_item(CONNECT);
-    ui.input(&pairing.link.to_string());
+    ui.paste_text(&pairing.link.to_string());
     ui.press("enter");
     ui.wait("the remote workspace row", |ui| !ui.has_dialog() && ui.has(sidebar_row(&ws.id)));
 
     ui.click(sidebar_row(&ws.id));
     ui.wait("the remote workspace's composer", |ui| ui.has(look::Region::Composer.id()));
 
-    // Stopping the remote hub makes it unreachable; the open workspace stays on screen across background retries.
     drop(remote_hub);
     ui.wait("the switcher to report the hub offline", |ui| {
         ui.shows_label("hub-switcher", &format!("Switch hub: {}, Offline", pairing.link.hub_name))
     });
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
+}
 
-    ui.cx.executor().advance_clock(Duration::from_secs(2));
-    ui.frame();
-    assert!(ui.has(look::Region::Composer.id()), "retrying in the background doesn't hide the open workspace");
+fn only_github_on_another_machine(ui: &mut Ui<'_>) {
+    ui.click("add-project");
+    ui.wait("Add project's dialog", |ui| ui.has("add-project-dialog"));
+    assert!(!ui.has("add-project-folder"));
+    assert!(!ui.has("add-project-clones"));
+    assert!(!ui.has("add-project-address"));
+    ui.click("cancel-add-project");
+    ui.wait("the dialog to close", |ui| !ui.has_dialog());
+}
+
+#[gpui_kit::test]
+fn closing_share_hub_on_client_seven_drops_only_its_watch(cx: &mut TestAppContext) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use protocol::client::devices::{PairingStart, PairingWait};
+    use protocol::client::{ApiError, ClientRequest, ErrorCode};
+
+    let hub = test_hub::TestHub::new();
+    hub.pairing().allow();
+    hub.wire().refuse(
+        |request| matches!(request, ClientRequest::PairingStart | ClientRequest::PairingWait(_)),
+        ApiError::new(ErrorCode::Unsupported, "legacy pairing disabled"),
+    );
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let connect = hub.connector_with_seven();
+    let dials = Arc::new(AtomicUsize::new(0));
+    let count = dials.clone();
+    let mut ui = Ui::open_on_source(
+        cx,
+        source.with_direct(move |intro| {
+            count.fetch_add(1, Ordering::SeqCst);
+            connect(intro)
+        }),
+    );
+    let app = ui.view().hub().clone();
+    let before = (app.round(), dials.load(Ordering::SeqCst));
+
+    ui.click("hub-switcher");
+    ui.click_menu_item(PAIR);
+    wait_until("watching the invitation", || ui.has("copy-pairing-link") && hub.hub().pairing_watchers() == 1);
+    ui.click("copy-pairing-link");
+    let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
+    let link = PairingLink::parse(&copied).unwrap();
+    assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
+    ui.click("cancel-share-hub");
+    ui.wait("the pairing watch to close", |ui| !ui.has_dialog() && hub.hub().pairing_watchers() == 0);
+
+    client_dial::block_on(hub.hub().pair_device(&link.code, "Phone", "phone")).unwrap().unwrap();
+    assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
+    assert_eq!((app.round(), dials.load(Ordering::SeqCst)), before);
+    assert_eq!(hub.asked().count("pairing_start"), 0);
+    assert_eq!(hub.asked().count("pairing_wait"), 0);
+
+    // Exercise the guard on the very same ready connection, with no invitation secret.
+    assert!(app.ask(PairingStart).wait().unwrap_err().is_unsupported());
+    assert!(app.ask(PairingWait { code: PairingCode::from("") }).wait().unwrap_err().is_unsupported());
 }

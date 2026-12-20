@@ -1,42 +1,43 @@
-//! A project's row in the sidebar: its folder and name, and the button for a new workspace in it. Pressing the row
-//! collapses the project, which puts its workspaces away under the row, or brings them back, as
-//! [`fold`](super::fold) draws, and dragging it moves the project among the others.
-
 use std::f32::consts::FRAC_PI_2;
 
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, radians,
+    Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, radians,
 };
 use look::{Hand as _, IconSizing as _, Typeset as _};
-use protocol::model::{Repo, RepoId, WorkspaceId};
+use protocol::model::{Project, ProjectId, WorkspaceId};
 
 use super::drag::{Dragged, Dragging};
 use super::{ROW_PAD, ROW_SIZE, has_line, lists, needs_a_look, row_icon};
 use crate::app::AppView;
+use crate::sides::{Side, Sidebar};
 
-/// The row of a project that's `collapsed` or not, whose workspaces are `out` from under it, from 0 to 1. Dragging it
-/// moves the project among the others, as [`drag`](super::drag) says, and a press collapses it. A project with no
-/// workspaces has nothing to collapse, so a press does nothing. A collapsed project speaks for the workspaces it has
-/// put away: its name stands out while one of them needs a look, as theirs would, and it says how many do. It has no
-/// mark, since what its agents are doing isn't about the person.
-pub(super) fn row(app: &AppView, repo: &Repo, collapsed: bool, out: f32, cx: &mut Context<AppView>) -> AnyElement {
-    let toggled = repo.id.clone();
-    let group = SharedString::from(format!("project-{}", repo.id));
-    let empty = !app.records().workspaces().iter().any(|w| w.repo_id == repo.id && has_line(w));
+/// A collapsed project's name stands out while one of its workspaces needs a look. It has no mark, since what its
+/// agents are doing isn't about the person.
+pub(super) fn row(
+    app: &AppView,
+    project: &Project,
+    collapsed: bool,
+    out: f32,
+    window: &Window,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    let toggled = project.id.clone();
+    let group = SharedString::from(format!("project-{}", project.id));
+    let empty = !app.records().workspaces().iter().any(|w| w.project_id == project.id && has_line(w));
     let (text, muted, faint) = {
         let colors = look::colors(cx);
         (colors.text, colors.text_muted, colors.text_faint)
     };
-    let chevron = (!empty).then(|| chevron(collapsed, out, group.clone(), faint));
-    let its = app.records().workspaces().iter().filter(|w| w.repo_id == repo.id && lists(w));
+    let chevron = (!empty).then(|| chevron(collapsed, out, group.clone(), faint, window));
+    let its = app.records().workspaces().iter().filter(|w| w.project_id == project.id && lists(w));
     let to_look_at = if collapsed { its.filter(|w| needs_a_look(app, w, cx)).count() } else { 0 };
     let name_color = if to_look_at > 0 { text } else { muted };
-    let name = div().min_w_0().truncate().typeset(look::Type::Body).emphasis().text_color(name_color);
-    let to_look_at = (to_look_at > 0).then(|| needing_a_look(&repo.id, to_look_at));
-    let (dragged, this) = (Dragged(repo.id.clone()), cx.weak_entity());
+    let name = div().min_w_0().truncate().typeset(look::Type::Body, window).emphasis().text_color(name_color);
+    let to_look_at = (to_look_at > 0).then(|| needing_a_look(&project.id, to_look_at));
+    let (dragged, this) = (Dragged(project.id.clone()), cx.weak_entity());
     h_flex()
         .id(ElementId::Name(group.clone()))
         .group(group)
@@ -52,97 +53,109 @@ pub(super) fn row(app: &AppView, repo: &Repo, collapsed: bool, out: f32, cx: &mu
         })
         .when(!empty, |row| {
             row.role(Role::Button)
-                .aria_label(repo.name.clone())
+                .aria_label(project.name.clone())
                 .aria_expanded(!collapsed)
                 .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
         })
         .w_full()
-        .h(ROW_SIZE.height())
+        .h(ROW_SIZE.height(window))
         .px(ROW_PAD)
         .gap(look::Space::Small)
-        .child(row_icon(IconName::Folder, faint))
+        .child(row_icon(IconName::Folder, faint, window))
         .child(
-            h_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(name.child(repo.name.clone())).children(chevron),
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(look::Space::XSmall)
+                .child(name.child(project.name.clone()))
+                .children(chevron),
         )
         .children(to_look_at)
-        .child(new_workspace(app, repo, cx))
+        .child(new_workspace(app, project, cx))
         .test_support()
         .into_any_element()
 }
 
-/// The button for a new workspace in the project, at its row's right end.
-fn new_workspace(app: &AppView, repo: &Repo, cx: &mut Context<AppView>) -> look::Button {
-    let new_in = repo.id.clone();
-    let creating = app.busy.creating_in() == Some(&repo.id);
-    look::icon_button(
-        ElementId::Name(format!("new-in-{}", repo.id).into()),
+fn new_workspace(app: &AppView, project: &Project, cx: &mut Context<AppView>) -> look::Button {
+    let new_in = project.id.clone();
+    let creating = app.busy.creating_in() == Some(&project.id);
+    let button = look::icon_button(
+        ElementId::Name(format!("new-in-{}", project.id).into()),
         look::ButtonKind::Quiet,
         look::ControlSize::Small,
         IconName::Plus,
-    )
-    .tooltip("New workspace")
-    .waiting(creating)
-    // A left press stops here, so the row under it isn't pressed too, which would collapse the project, or
-    // start dragging it.
-    .keeps_its_press()
-    .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
+    );
+    let button = if app.is_connected() && app.current_project().as_ref() == Some(&project.id) {
+        button.tooltip_with_action("New workspace", &crate::NewWorkspace, None)
+    } else {
+        button.tooltip("New workspace")
+    };
+    button
+        .waiting(creating)
+        // A left press stops here, so the row under it isn't pressed too, which would collapse the project, or
+        // start dragging it.
+        .keeps_its_press()
+        .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
 }
 
-/// How many of a collapsed project's workspaces need a look, before its button for a new workspace, at the brightness
-/// of a name that needs one.
-fn needing_a_look(repo: &RepoId, count: usize) -> look::Count {
+fn needing_a_look(project: &ProjectId, count: usize) -> look::Count {
     let says = if count == 1 { "1 workspace needs a look".into() } else { format!("{count} workspaces need a look") };
     look::count(look::CountKind::NeedsALook, count)
-        .said(ElementId::Name(format!("project-needs-a-look-{repo}").into()), says)
+        .said(ElementId::Name(format!("project-needs-a-look-{project}").into()), says)
 }
 
-/// A chevron after the project's name, which shows while the pointer is on the project's row, so it's plain that a
-/// press collapses it, and for as long as it's collapsed, so it isn't taken for a project with no workspaces. It
-/// points down at workspaces that show and right at a collapsed project, and turns with the fold, by how far `out`
-/// the workspaces are, in `color`.
-fn chevron(collapsed: bool, out: f32, group: SharedString, color: Hsla) -> Div {
-    let chevron = Icon::new(IconName::ChevronRight).sized(look::IconSize::Regular).text_color(color);
+/// Shows under the pointer, so it's plain a press collapses the project, and while it's collapsed, so it isn't taken
+/// for a project with no workspaces. It turns with the fold, by how far `out` the workspaces are.
+fn chevron(collapsed: bool, out: f32, group: SharedString, color: Hsla, window: &Window) -> Div {
+    let chevron = Icon::new(IconName::ChevronRight).sized(look::IconSize::Regular, window).text_color(color);
     let chevron = chevron.rotate(radians(FRAC_PI_2 * out));
     let chevron = div().flex_none().child(chevron);
     if collapsed { chevron } else { chevron.invisible().group_hover(group, Styled::visible) }
 }
 
 impl AppView {
-    /// Collapses a project in the sidebar, or brings its workspaces back, as pressing its row does. It's a setting,
-    /// so it lasts once the app quits, and the app draws again for when it changes.
-    pub(crate) fn toggle_project(&mut self, repo: &RepoId, cx: &mut Context<Self>) {
-        self.sidebar.folding.insert(repo.clone());
+    pub(crate) fn toggle_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+        self.sidebar.folding.insert(project.clone());
         crate::settings::change(cx, |settings| {
-            if !settings.collapsed_projects.remove(repo) {
-                settings.collapsed_projects.insert(repo.clone());
+            if !settings.collapsed_projects.remove(project) {
+                settings.collapsed_projects.insert(project.clone());
             }
         });
     }
 
-    /// Brings back the workspaces of the project this one is in, if it's collapsed, so a workspace opened from
-    /// somewhere else, such as Home, has its row in the sidebar.
     pub(crate) fn show_in_sidebar(&mut self, workspace: &WorkspaceId, cx: &mut Context<Self>) {
-        let Some(repo) = self.records().workspace(workspace).map(|w| w.repo_id.clone()) else { return };
-        if crate::settings::get(cx).collapsed_projects.contains(&repo) {
-            self.toggle_project(&repo, cx);
+        let Some(project) = self.records().workspace(workspace).map(|w| w.project_id.clone()) else { return };
+        self.expand_project(&project, cx);
+    }
+
+    fn expand_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+        if crate::settings::get(cx).collapsed_projects.contains(project) {
+            self.toggle_project(project, cx);
         }
     }
 
-    /// Whether a project is being dragged, or is on its way to its place from where it was let go.
-    #[cfg(feature = "testing")]
+    pub(crate) fn reveal_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+        let Some((_, group)) = self.sidebar.groups.iter().find(|(id, _)| id == project) else { return };
+        self.sidebar_scroll.set_offset(gpui_kit::point(self.sidebar_scroll.offset().x, -group.start));
+        if Side::Left.state(cx) == Sidebar::Hidden {
+            Side::Left.toggle(cx);
+        }
+        self.expand_project(project, cx);
+        cx.notify();
+    }
+
+    #[cfg(any(test, feature = "testing"))]
     pub fn dragging_a_project(&self) -> bool {
         self.sidebar.dragging.is_some()
     }
 
-    /// How many projects' workspaces are on their way out from under their rows, or away under them.
-    #[cfg(feature = "testing")]
+    #[cfg(any(test, feature = "testing"))]
     pub fn projects_folding(&self) -> usize {
         self.sidebar.folding.len()
     }
 
-    /// The projects' order as the settings have it, which a drag saves once it's let go.
-    #[cfg(feature = "testing")]
-    pub fn saved_project_order(cx: &gpui_kit::App) -> Vec<RepoId> {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn saved_project_order(cx: &gpui_kit::App) -> Vec<ProjectId> {
         crate::settings::get(cx).project_order
     }
 }

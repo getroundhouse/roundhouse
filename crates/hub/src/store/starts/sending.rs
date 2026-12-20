@@ -1,0 +1,120 @@
+//! What the hub writes as it carries an agent's start on once its workspace is ready: the chat it found or made, and
+//! then the prompt queued there, from the asking chat. Each finds the start the follow `follow` is of, so nothing is
+//! written once it's gone, as when the person archived the workspace meanwhile.
+
+use protocol::model::{FollowId, QueueDelivery, QueueIntent, QueuedPrompt, SessionId, WorkspaceId};
+use protocol::prompt::{Prompt, PromptFrom};
+use rusqlite::{OptionalExtension, params};
+
+use super::super::attachments::{AddedBy, add_on};
+use super::super::queue::push_on;
+use super::super::reading::session_on;
+use super::super::{OneValue, Store, StoreError, StoredSession, lock};
+use super::pending::{PendingStart, pending_on, set_pending_on};
+
+impl Store {
+    /// The workspace's start, while its prompt hasn't been queued.
+    pub fn pending_start(&self, workspace: &WorkspaceId) -> Result<Option<PendingStart>, StoreError> {
+        pending_on(&lock(&self.reader), workspace)
+    }
+
+    /// Each ready workspace with a start, as a hub that stopped partway leaves it, oldest first.
+    pub fn ready_starts(&self) -> Result<Vec<WorkspaceId>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut query = conn.prepare(
+            "SELECT id FROM workspaces WHERE start IS NOT NULL AND status = 'ready' ORDER BY created_at_ms, id",
+        )?;
+        let ids = query.query_map([], OneValue::read::<String>)?;
+        Ok(ids.map(|id| id.map(WorkspaceId::from)).collect::<Result<_, _>>()?)
+    }
+
+    /// Keeps `session` as the chat of `workspace`'s start, started by whoever started the workspace, and returns it as
+    /// it's kept now. `None`, writing nothing, once the start has gone.
+    pub fn start_chat_made(
+        &self,
+        workspace: &WorkspaceId,
+        follow: &FollowId,
+        session: &SessionId,
+    ) -> Result<Option<StoredSession>, StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let Some(mut start) = pending_on(&tx, workspace)?.filter(|start| start.follow == *follow) else {
+            return Ok(None);
+        };
+        if start.follow_chat && start.session.is_none() {
+            follow_started_chat(&tx, follow, session, self.clock.now_ms())?;
+        }
+        start.session = Some(session.clone());
+        set_pending_on(&tx, workspace, Some(&start))?;
+        tx.execute(
+            "UPDATE sessions SET started_by = (SELECT started_by FROM workspaces WHERE id = ?1) WHERE id = ?2",
+            params![workspace.as_str(), session.as_str()],
+        )?;
+        let session = session_on(&tx, session)?;
+        tx.commit()?;
+        Ok(Some(session))
+    }
+
+    /// Queues the prompt of `workspace`'s start in its chat, from the chat that asked for it, with its files recorded
+    /// as the chat's, and clears the start, in one commit, whether or not that chat still follows it. The hub has
+    /// written their bytes into the chat's folder first. Returns the chat as it's kept now. `None`, writing nothing,
+    /// once the start has gone, or before its chat is kept.
+    pub fn queue_start_prompt(
+        &self,
+        workspace: &WorkspaceId,
+        follow: &FollowId,
+    ) -> Result<Option<StoredSession>, StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let Some(start) = pending_on(&tx, workspace)?.filter(|start| start.follow == *follow) else {
+            return Ok(None);
+        };
+        let Some(session) = &start.session else { return Ok(None) };
+        let asking = tx
+            .query_row("SELECT session_id FROM follows WHERE id = ?", [follow.as_str()], OneValue::read::<String>)
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "follow", id: follow.to_string() })?;
+        let at_ms = self.clock.now_ms();
+        for file in &start.files {
+            add_on(&tx, session, file, AddedBy::Client, at_ms)?;
+        }
+        let prompt = QueuedPrompt {
+            intent: Some(QueueIntent::chat(QueueDelivery::Steer)),
+            client_msg_id: start.prompt_id(),
+            prompt: Prompt::carrying(start.prompt.as_str(), start.files.clone()),
+            from: PromptFrom::Session { session: asking.into() },
+            compaction: None,
+        };
+        push_on(&tx, session, &prompt)?;
+        set_pending_on(&tx, workspace, None)?;
+        let session = session_on(&tx, session)?;
+        tx.commit()?;
+        Ok(Some(session))
+    }
+}
+
+/// Stopping the startup report leaves the request to follow the chat in place.
+/// A closed caller can no longer follow, but its workspace still starts.
+fn follow_started_chat(
+    tx: &rusqlite::Connection,
+    start: &FollowId,
+    target: &SessionId,
+    at_ms: i64,
+) -> Result<(), StoreError> {
+    let source = tx
+        .query_row(
+            "SELECT f.session_id FROM follows f JOIN sessions s ON s.id=f.session_id
+         JOIN workspaces w ON w.id=s.workspace_id WHERE f.id=? AND s.closed_at_ms IS NULL AND w.status='ready'",
+            [start.as_str()],
+            OneValue::read::<String>,
+        )
+        .optional()?;
+    let Some(source) = source else { return Ok(()) };
+    super::super::queue::check_prompt_target(tx, target)?;
+    let id = super::super::follows::ensure_on(tx, &source.into(), target, at_ms)?;
+    tx.execute(
+        "UPDATE follows SET told=json_set(told,'$.chat_follow_id',?) WHERE id=?",
+        params![id.as_str(), start.as_str()],
+    )?;
+    Ok(())
+}

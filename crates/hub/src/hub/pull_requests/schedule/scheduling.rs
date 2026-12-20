@@ -1,36 +1,37 @@
-use super::super::Asked;
-use protocol::model::{MergeState, PrState, PullRequest, Workspace, WorkspaceId, WorkspaceStatus};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
+
+use protocol::model::{Branches, MergeState, OwnPullRequest, PrState, Workspace, WorkspaceId, WorkspaceStatus};
 use tokio::time::Instant;
 
-/// The shortest wait between two reads nobody asked for. Soon enough to see a check finish or the merge queue merge it
-/// within a couple of minutes.
+use super::super::Asked;
+use super::super::own::found_on_another_branch;
+
+/// Soon enough to see a check finish or the merge queue merge it within a couple of minutes.
 pub(super) const SOONEST: Duration = Duration::from_mins(2);
 
-/// The longest, for one that has come back the same time after time, such as a branch with no pull request that
-/// nobody is working on. A turn there, or showing it, reads it at once anyway.
+/// How often one a client shows in full, as the pull request's bar does, is read while it's open, however long it has
+/// come back the same, so what's on screen is no staler than this. *Unconfirmed.*
+pub(super) const SHOWN: Duration = Duration::from_secs(30);
+
+/// A turn there, or showing it, reads it at once anyway.
 pub(super) const LATEST: Duration = Duration::from_mins(30);
 
-/// When a workspace's pull request was last read, and how long it goes before the next read nobody asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) struct Schedule {
     pub(in super::super) read_at: Instant,
-    /// Whether the read then found it.
     pub(in super::super) found: bool,
-    pub(super) every: Duration,
+    pub(in super::super) every: Duration,
 }
 
 impl Schedule {
-    /// Read just now, or found nothing to read, as when a workspace is made from its base, so there's no pull request
-    /// yet.
     pub(in super::super) fn starting(now: Instant) -> Self {
         Self { read_at: now, found: false, every: SOONEST }
     }
 
-    /// After a read: back to the soonest when it changed, someone was waiting on it, or it's still moving on GitHub,
-    /// and otherwise twice as long as the last wait, up to the latest. So is one that failed, since while GitHub
-    /// can't be reached, every workspace would otherwise be tried at the soonest until it can be.
+    /// Back to the soonest when it changed, someone was waiting on it, or it's still moving on GitHub, and otherwise
+    /// double the last interval, up to the latest. So is one that failed, since otherwise every workspace would be
+    /// tried at the soonest while GitHub can't be reached.
     pub(in super::super) fn after(last: Option<Self>, read_at: Instant, asked: Asked, went: Went) -> Self {
         let every = match went {
             Went::Changed => SOONEST,
@@ -44,59 +45,58 @@ impl Schedule {
         self.read_at + self.every
     }
 
-    /// When one an agent waits on is due, which is always at the soonest.
-    pub(super) fn due_at_soonest(self) -> Instant {
-        self.read_at + SOONEST
+    /// At the soonest however long it has come back the same, but one that failed waits longer each time, as any does.
+    pub(in super::super) fn due_at_soonest(self) -> Instant {
+        self.read_at + if self.found { SOONEST } else { self.every }
     }
 }
 
-/// How a read went.
+pub(in crate::hub) fn read_in_turn(workspace: &Workspace) -> bool {
+    workspace.status == WorkspaceStatus::Ready
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) enum Went<'a> {
-    /// It found something other than what was known.
     Changed,
-    /// It found what was known.
-    Same(Option<&'a PullRequest>),
-    /// It couldn't be read, such as while GitHub can't be reached, or without `gh`, a login to it or a worker to read
-    /// it with. Showing it reads it at once anyway.
+    Same(Option<&'a OwnPullRequest>),
+    /// Showing it reads it at once anyway.
     Failed,
 }
 
-/// Whether GitHub is still working on it by itself: checks running, a place in the merge queue, or working out
-/// whether it can merge.
-fn moving(pr: &PullRequest) -> bool {
-    pr.state == PrState::Open
-        && (pr.checks.pending > 0 || pr.queue.is_some() || pr.merge_state == MergeState::Computing)
+fn moving(own: &OwnPullRequest) -> bool {
+    let (pr, said) = (&own.pull_request, own.pull_request.said());
+    said.state == PrState::Open
+        && (pr.checks_said().is_some_and(|checks| checks.counts().pending > 0)
+            || said.queue.is_some()
+            || said.merge_state == MergeState::Computing)
 }
 
-/// The ready workspaces that are due to be read, in the order to read them. One not read since the hub started comes
-/// first, those with an open pull request first among them, since they're the likeliest to have moved. Then whichever
-/// has been due longest. A merged or closed pull request is done, so it's left until someone shows it or an agent's turn ends,
-/// unless it was found on another branch than the one checked out, so it isn't the workspace's now, as when the read
-/// that should have followed the worktree checking out another failed. One an agent waits on, in `waited`, is due at
-/// the soonest, however long it has come back the same, even when it was last read as done, since a read that came
-/// before the wait started didn't end it.
+/// Each beside its pull request's state, `None` where the hub knows none. One not read since the hub started comes
+/// first, open ones first, then whichever has been due longest. A merged or closed one is left unless it was found on
+/// another branch than the one checked out. One an agent waits on is due at the soonest even when last read as done,
+/// and one a client shows in full every [`SHOWN`] while it's not done.
 pub(in super::super) fn due<'a>(
-    workspaces: &'a [Workspace],
+    listed: &'a [(Workspace, Option<PrState>, Option<Branches>)],
     schedules: &HashMap<WorkspaceId, Schedule>,
     waited: &HashSet<WorkspaceId>,
+    shown: &HashSet<WorkspaceId>,
     now: Instant,
 ) -> Vec<&'a Workspace> {
-    let state = |w: &Workspace| w.known_pull_request().map(|pr| pr.state);
-    let done = |w: &Workspace| {
-        matches!(state(w), Some(PrState::Merged | PrState::Closed))
-            && !w.pull_request_found_on_another_branch()
+    let done = |w: &Workspace, state: Option<PrState>, branches: Option<&Branches>| {
+        matches!(state, Some(PrState::Merged | PrState::Closed))
+            && !found_on_another_branch(w, branches)
             && !waited.contains(&w.id)
     };
     let due_at = |w: &Workspace, schedule: &Schedule| {
-        if waited.contains(&w.id) { schedule.due_at_soonest() } else { schedule.due_at() }
+        let due_at = if waited.contains(&w.id) { schedule.due_at_soonest() } else { schedule.due_at() };
+        if shown.contains(&w.id) { due_at.min(schedule.read_at + SHOWN) } else { due_at }
     };
-    let mut due: Vec<_> = workspaces
+    let mut due: Vec<_> = listed
         .iter()
-        .filter(|w| w.status == WorkspaceStatus::Ready && !done(w))
-        .map(|w| (w, schedules.get(&w.id).map(|schedule| due_at(w, schedule))))
-        .filter(|(_, due_at)| due_at.is_none_or(|due_at| due_at <= now))
+        .filter(|(w, state, branches)| read_in_turn(w) && !done(w, *state, branches.as_ref()))
+        .map(|(w, state, _)| (w, *state, schedules.get(&w.id).map(|schedule| due_at(w, schedule))))
+        .filter(|(_, _, due_at)| due_at.is_none_or(|due_at| due_at <= now))
         .collect();
-    due.sort_by_key(|(w, due_at)| (due_at.is_some(), state(w) != Some(PrState::Open), *due_at));
-    due.into_iter().map(|(w, _)| w).collect()
+    due.sort_by_key(|(_, state, due_at)| (due_at.is_some(), *state != Some(PrState::Open), *due_at));
+    due.into_iter().map(|(w, _, _)| w).collect()
 }

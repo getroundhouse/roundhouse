@@ -1,13 +1,11 @@
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, RepoId};
+use protocol::model::{AgentKind, ModelName, ProjectId, ProviderName};
 
 const OPUS: ModelName = ModelName::named("opus");
 
 use super::*;
 use crate::store::Store;
-use crate::store::older::store_from_before;
-use crate::store::schema::BEFORE_NEW_WORKSPACE_DRAFT_NAMES;
 use crate::store::tests::store_with_session;
 
 fn log_file(id: &str) -> Attachment {
@@ -17,12 +15,14 @@ fn log_file(id: &str) -> Attachment {
 fn typed(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep {
         agent: None,
-        repo_id: Some(RepoId::from("r")),
+        project_id: Some(ProjectId::from("r")),
+        repository_id: Some("web".into()),
         text: text.to_string(),
         files: files.iter().map(|&id| id.into()).collect(),
         model: Some(OPUS),
         effort: Some(Effort::High),
-        plan: true,
+        mode: Some(protocol::fixtures::plan_mode()),
+        provider: Some("sandbox".into()),
     }
 }
 
@@ -38,7 +38,6 @@ fn a_hub_starts_with_nothing_kept_and_a_revision_for_it() {
     assert_eq!(store.list_records().unwrap().new_workspace_draft, Some(draft));
 }
 
-/// The same again changes nothing, as `same_again` has it of every record.
 #[test]
 fn whats_kept_is_there_until_something_else_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -49,8 +48,10 @@ fn whats_kept_is_there_until_something_else_is() {
     let (replaced, _) = store.set_new_workspace_draft(&typed("fix the logout", &[])).unwrap();
 
     assert!(changed && kept.rev > before);
-    assert_eq!((kept.repo_id.as_ref(), kept.text.as_str()), (Some(&RepoId::from("r")), "fix the login"));
-    assert_eq!((kept.model.clone(), kept.effort.clone(), kept.plan), (Some(OPUS), Some(Effort::High), true));
+    assert_eq!((kept.project_id.as_ref(), kept.text.as_str()), (Some(&ProjectId::from("r")), "fix the login"));
+    let planning = Some(protocol::fixtures::plan_mode());
+    assert_eq!((kept.model.clone(), kept.effort.clone(), kept.mode), (Some(OPUS), Some(Effort::High), planning));
+    assert_eq!(kept.provider.as_ref().map(ProviderName::as_str), Some("sandbox"));
     assert!(replaced.rev > kept.rev);
     assert_eq!(store.new_workspace_draft().unwrap(), replaced);
 }
@@ -128,31 +129,8 @@ fn a_file_renewed_waits_as_long_again_to_be_named() {
     assert_eq!(store.new_workspace_draft_file_ids().unwrap(), [AttachmentId::from("renewed")].into());
 }
 
-/// Renaming the tables keeps what's in them, and the record's revision still moves under its new name.
-#[test]
-fn whats_kept_of_the_dialog_before_its_tables_were_named_for_it_is_still_kept() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = log_file("f1");
-    let kept = NewWorkspaceDraft { text: "fix the login".to_string(), files: vec![file.clone()], ..Default::default() };
-    let rows = format!(
-        "UPDATE workspace_draft SET draft = '{}';
-         INSERT INTO workspace_draft_files (id, name, media_type, size_bytes, created_at_ms)
-             VALUES ('f1', 'f1.log', '{}', 3, 0);",
-        serde_json::to_string(&kept).unwrap(),
-        text_of(&file.media_type),
-    );
-
-    let store = store_from_before(dir.path(), BEFORE_NEW_WORKSPACE_DRAFT_NAMES, &rows);
-
-    let before = store.new_workspace_draft().unwrap();
-    assert_eq!(before, NewWorkspaceDraft { rev: before.rev, ..kept });
-    let (after, changed) = store.set_new_workspace_draft(&typed("fix the logout", &["f1"])).unwrap();
-    assert!(changed);
-    assert_eq!(after.files, vec![file], "its file is still the hub's");
-    assert!(after.rev > before.rev, "clients follow records by revision, so the feed would miss it otherwise");
-}
-
-/// So the hub empties the dialog once a workspace is made from it, without losing what's typed in it since.
+/// Replacing only what was asked lets the hub empty the dialog once a workspace is made from it, without losing
+/// what's typed in it since.
 #[test]
 fn whats_in_the_dialog_is_replaced_only_if_it_says_what_was_asked() {
     let dir = tempfile::tempdir().unwrap();
@@ -161,7 +139,7 @@ fn whats_in_the_dialog_is_replaced_only_if_it_says_what_was_asked() {
     let (made, _) = store.set_new_workspace_draft(&typed("fix the login", &["f1"])).unwrap();
     let emptied = typed("", &[]);
     let since = [typed("fix the login and more", &["f1"]), typed("fix the login", &[]), {
-        NewWorkspaceDraftToKeep { plan: false, ..typed("fix the login", &["f1"]) }
+        NewWorkspaceDraftToKeep { mode: None, ..typed("fix the login", &["f1"]) }
     }];
 
     for typed_since in since {
@@ -172,7 +150,8 @@ fn whats_in_the_dialog_is_replaced_only_if_it_says_what_was_asked() {
     }
     let (there, changed) = store.replace_new_workspace_draft(&typed("fix the login", &["f1"]), &emptied).unwrap();
     assert!(changed);
-    assert_eq!((there.text.as_str(), there.files.as_slice(), there.plan), ("", [].as_slice(), true));
+    let planning = Some(protocol::fixtures::plan_mode());
+    assert_eq!((there.text.as_str(), there.files.as_slice(), there.mode), ("", [].as_slice(), planning));
     assert!(there.rev > made.rev);
 }
 

@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Boundary displacement shared by inputs and scroll viewports.
 //!
 //! Viewport owners keep their logical scroll position clamped and apply this
@@ -75,6 +76,11 @@ impl Overscroll {
     /// How far the text is drawn from where it scrolled to.
     pub(crate) fn offset(&self) -> f32 {
         self.physics.offset()
+    }
+
+    /// Whether a released edge is still on its way.
+    pub(crate) fn is_moving(&self) -> bool {
+        self.physics.is_moving()
     }
 
     /// A new gesture starts: it may stretch the edge again.

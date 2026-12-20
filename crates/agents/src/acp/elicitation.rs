@@ -1,5 +1,4 @@
-use protocol::capability::asking::QuestionAnswer;
-use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
+use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -56,7 +55,6 @@ pub(crate) fn permission_cancelled() -> Value {
     json!({ "outcome": { "outcome": "cancelled" } })
 }
 
-/// A parsed ACP `elicitation/create` form and the per-question schema keys needed to encode the person's reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ElicitationForm {
     pub(crate) questions: Vec<Question>,
@@ -120,7 +118,7 @@ fn choices_of(prop: &Map<String, Value>) -> (Choose, Vec<QuestionOption>, Vec<St
         let Some(val) = entry.get("const").and_then(Value::as_str) else { continue };
         let label = entry.get("title").and_then(Value::as_str).unwrap_or(val).to_owned();
         let description = entry.get("description").and_then(Value::as_str).map(str::to_owned);
-        options.push(QuestionOption { label, description, preview: None });
+        options.push(QuestionOption { label, description, recommended: false, preview: None });
         consts.push(val.to_owned());
     }
     if multi { (Choose::Several, options, consts, true) } else { (Choose::One, options, consts, false) }

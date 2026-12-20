@@ -1,24 +1,22 @@
-//! One recording, from its start through the final words delivered after it stops. Dropping it cancels both the
-//! recording and the task that hears it, so a field can never receive a previous recording's late updates.
+//! Dropping a recording cancels both it and the task that hears it, so a field can never receive a previous
+//! recording's late updates.
 
-use dictation::{DictationError, Ending, Permission, Recording, Update};
+use dictation::Update;
 use gpui_kit::{Context, Task, Window};
 
+use crate::dictating::{self, Dictating, Heard, NOTHING_HEARD, Refused};
 use crate::fine_line::FineLine;
+use crate::source::Recorded;
 use crate::text::Before;
-use crate::{Event, Field, source};
-
-pub const NOTHING_HEARD: &str = "No speech was heard.";
-const ALLOW_THE_MICROPHONE: &str =
-    "Allow Roundhouse to use the microphone in System Settings › Privacy & Security › Microphone, then try again.";
+use crate::{Event, Field, keyboard, source};
 
 pub(crate) struct Underway {
     pub(crate) started: Started,
-    pub(crate) stopping: bool,
-    pub(crate) live: String,
+    pub(crate) dictating: Dictating,
     before: Before,
     pub(crate) submit: bool,
-    pub(crate) recording: Recording,
+    /// Each disconnects as this is dropped, which is however the recording ends.
+    over: Vec<flume::Sender<()>>,
     _hearing: Task<()>,
 }
 
@@ -35,23 +33,20 @@ impl Field {
         }
         self.space_down = None;
         source::claim(cx);
-        if source::uses_microphone(cx) {
-            match dictation::microphone_permission() {
-                Permission::Allowed => {}
-                Permission::NotAsked => return dictation::ask_for_microphone(|_| {}),
-                Permission::Denied => return cx.emit(Event::Error(ALLOW_THE_MICROPHONE.to_string())),
-            }
+        match dictating::may_start(self.place, look::Reach::of(window), cx) {
+            Ok(()) => {}
+            Err(Refused::Asking) => return,
+            Err(Refused::Denied(what_to_do)) => return cx.emit(Event::Error(what_to_do)),
         }
-        let hints = self.current_hints(cx);
-        if let Some((recording, updates)) = source::record(hints, cx) {
-            self.start_with(recording, updates, started, window, cx);
+        let about = self.current_about(cx);
+        if let Some(recorded) = source::record(about, cx) {
+            self.start_with(recorded, started, window, cx);
         }
     }
 
     pub(crate) fn start_with(
         &mut self,
-        recording: Recording,
-        updates: flume::Receiver<Update>,
+        recorded: Recorded,
         started: Started,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -59,48 +54,54 @@ impl Field {
         if self.underway.is_some() || !self.can_dictate(cx) {
             return;
         }
+        let (dictating, updates) = Dictating::begin(recorded, self.place, cx);
         let before = Before::of(self.input.read(cx));
-        // Only now, rather than as held Space starts to listen, so a press let go of before it dictates doesn't cut
-        // what's playing.
-        if source::mutes_output(cx) {
-            recording.mute_output();
-        }
+        cx.emit(Event::Started);
         let hearing = cx.spawn_in(window, async move |this, cx| {
             while let Ok(update) = updates.recv_async().await {
-                if this.update_in(cx, |field, window, cx| field.heard(update, window, cx)).is_err() {
+                if this.update_in(cx, |field, window, cx| field.heard(update, &updates, window, cx)).is_err() {
                     return;
                 }
             }
             let _ = this.update(cx, |field, cx| {
-                let submit = field.underway.take().is_some_and(|u| u.submit);
+                let underway = field.underway.take();
+                // Asked only now, so the system's question doesn't stop the first recording held to dictate, as
+                // another app coming in front would.
+                if underway.as_ref().is_some_and(|u| u.started == Started::Key) {
+                    keyboard::ask_to_see_the_keyboard(cx);
+                }
+                let submit = underway.is_some_and(|u| u.submit);
                 field.line.update(cx, FineLine::hide);
                 cx.emit(Event::Ended { submit });
                 cx.notify();
             });
         });
-        self.line.update(cx, |line, cx| line.listen(recording.levels(), cx));
-        self.underway = Some(Underway {
-            started,
-            stopping: false,
-            live: String::new(),
-            before,
-            submit: false,
-            recording,
-            _hearing: hearing,
-        });
+        // The line shows once the microphone hears, so a slow opening, such as iOS fading out music, doesn't look like
+        // listening.
+        if !dictating.recording.opens_a_microphone() {
+            self.line.update(cx, |line, cx| line.listen(dictating.recording.levels(), cx));
+        }
+        self.underway =
+            Some(Underway { started, dictating, before, submit: false, over: Vec::new(), _hearing: hearing });
         cx.notify();
     }
 
     pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
-        if let Some(underway) = self.underway.as_mut().filter(|u| !u.stopping) {
-            underway.stopping = true;
+        if self.underway.as_mut().is_some_and(|underway| underway.dictating.stop()) {
             self.line.update(cx, FineLine::settle);
-            underway.recording.stop();
             cx.notify();
         }
     }
 
-    /// Starts from the button or stops, independently of whether the input currently has keyboard focus.
+    /// Stops it as letting go does, so what was said goes in. What this gives disconnects once the recording is over,
+    /// and it's `None` with nothing being dictated.
+    pub(crate) fn finish(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
+        let (over, ended) = flume::bounded(0);
+        self.underway.as_mut()?.over.push(over);
+        self.stop(cx);
+        Some(ended)
+    }
+
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.underway.is_some() {
             self.stop(cx);
@@ -109,40 +110,31 @@ impl Field {
         }
     }
 
-    pub(crate) fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.space_down = None;
-        let Some(underway) = self.underway.take() else { return };
+        let Some(mut underway) = self.underway.take() else { return };
+        underway.dictating.cancelled();
         self.line.update(cx, FineLine::hide);
         self.put_back(&underway.before, window, cx);
         cx.emit(Event::Ended { submit: false });
         cx.notify();
     }
 
-    fn heard(&mut self, update: Update, window: &mut Window, cx: &mut Context<Self>) {
+    fn heard(&mut self, update: Update, more: &flume::Receiver<Update>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(underway) = self.underway.as_mut() else { return };
-        match update {
-            Update::Hearing(text) => underway.live = text,
-            Update::Final(text) => self.put_in(&text, window, cx),
-            Update::Ended(Ending::Heard) => {}
-            Update::Ended(Ending::NothingHeard) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),
-            Update::Failed(error) => {
+        match underway.dictating.heard(update, more) {
+            None => {}
+            Some(Heard::Opened) => {
+                let levels = underway.dictating.recording.levels();
+                self.line.update(cx, |line, cx| line.listen(levels, cx));
+            }
+            Some(Heard::Final(text)) => self.put_in(&text, window, cx),
+            Some(Heard::Nothing) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),
+            Some(Heard::Failed(error)) => {
                 underway.submit = false;
-                cx.emit(Event::Error(failure(&error)));
+                cx.emit(Event::Error(dictating::failure(&error, look::Reach::of(window))));
             }
         }
         cx.notify();
-    }
-}
-
-fn failure(error: &DictationError) -> String {
-    match error {
-        DictationError::MicrophoneDenied => ALLOW_THE_MICROPHONE.to_string(),
-        DictationError::MicrophoneNotAsked => {
-            "Dictate again, and allow Roundhouse to use the microphone when asked.".to_string()
-        }
-        DictationError::NoMicrophone => "There's no microphone to dictate with.".to_string(),
-        DictationError::Microphone(_) | DictationError::Engine(_) | DictationError::AudioBacklog => {
-            format!("Dictation stopped: {error}.")
-        }
     }
 }

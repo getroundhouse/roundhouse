@@ -1,11 +1,9 @@
-//! Approvals.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
 
 use client_core::calls::typed::output as said;
-use client_core::{Client, ClientError};
+use client_core::{ClientError, Connection};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::calls::{CallKind, CallOutput};
 use protocol::client::ErrorCode;
@@ -13,28 +11,31 @@ use protocol::event::{ContentBlock, Denied, EventBody, SessionEvent};
 use protocol::fixtures::{allow_once, deny};
 use protocol::model::{ApprovalId, SessionId, SessionStatus};
 
-use crate::support::{Stack, read_all, wait_for_approval, wait_for_status, wait_for_turn_end};
+use crate::support::{TestDaemon, read_all, wait_for_approval, wait_for_status, wait_for_turn_end};
 
-/// A chat in plan mode, which asks before each command, and the worktree its commands run in.
 struct Planning {
-    stack: Stack,
-    client: Client,
+    daemon: TestDaemon,
+    client: Connection,
     chat: SessionId,
     worktree: PathBuf,
 }
 
 impl Planning {
     fn start() -> Self {
-        let stack = Stack::start();
-        let client = stack.client();
-        let (workspace, chat) = stack.workspace_planning(&client);
+        let daemon = TestDaemon::start();
+        let client = daemon.client();
+        let (workspace, chat) = daemon.workspace_planning(&client);
         let worktree = PathBuf::from(workspace.path.unwrap());
-        Self { stack, client, chat: chat.id, worktree }
+        Self { daemon, client, chat: chat.id, worktree }
     }
 
-    /// Has the agent run `command` in the chat's `turn`th turn, decides the approval it asks for with `decision`,
-    /// through `client`, and returns the approval and what that turn recorded.
-    fn run(&self, client: &Client, turn: usize, command: &str, decision: Decision) -> (ApprovalId, Vec<SessionEvent>) {
+    fn run(
+        &self,
+        client: &Connection,
+        turn: usize,
+        command: &str,
+        decision: Decision,
+    ) -> (ApprovalId, Vec<SessionEvent>) {
         let before = read_all(client, &self.chat).len();
         client.session_prompt(&self.chat, &format!("tool:{command}"), None).unwrap();
         let approval = wait_for_approval(client, &self.chat);
@@ -43,8 +44,6 @@ impl Planning {
     }
 }
 
-/// Each way an approval is answered, one after another in one chat in plan mode, each the answer to a request of its
-/// own, and what each leaves on the record.
 #[test]
 fn an_approval_is_answered_and_recorded_as_it_was_given_however_it_was_given() {
     let chat = Planning::start();
@@ -54,18 +53,17 @@ fn an_approval_is_answered_and_recorded_as_it_was_given_however_it_was_given() {
     a_failed_command_recorded_as_one(&chat);
 }
 
-/// It doesn't run before it's approved, and a client other than the one that saw it asked, which has gone since, can
-/// answer it, once: answering twice is an error rather than sending the agent a second response.
+/// The client that saw it asked has gone, and answering twice is an error rather than a second response to the agent.
 fn allowed_by_a_different_client_once(chat: &Planning) {
-    let Planning { stack, chat: id, worktree, .. } = chat;
-    let first = stack.client();
+    let Planning { daemon, chat: id, worktree, .. } = chat;
+    let first = daemon.client();
     first.session_prompt(id, "tool:echo approved > approved.txt", None).unwrap();
     let approval = wait_for_approval(&first, id);
     wait_for_status(&first, id, SessionStatus::WaitingApproval);
     assert!(!worktree.join("approved.txt").exists(), "must not run before it's approved");
     drop(first);
 
-    let other = stack.client();
+    let other = daemon.client();
     other.session_decide(id, &approval, allow_once()).unwrap();
     let events = wait_for_turn_end(&other, id, 1);
     let twice = other.session_decide(id, &approval, allow_once());
@@ -79,7 +77,6 @@ fn allowed_by_a_different_client_once(chat: &Planning) {
     assert!(matches!(&twice, Err(ClientError::Api(e)) if e.code == ErrorCode::Conflict), "answered twice: {twice:?}");
 }
 
-/// Each result to a call, by what it told the agent, with what it says of a denial.
 fn denials(events: &[SessionEvent]) -> Vec<(String, Option<Denied>)> {
     let blocks = events.iter().flat_map(|e| match &e.body {
         EventBody::AgentUser { blocks, .. } => blocks.as_slice(),
@@ -92,8 +89,7 @@ fn denials(events: &[SessionEvent]) -> Vec<(String, Option<Denied>)> {
     blocks.filter_map(result).collect()
 }
 
-/// A denied tool doesn't run, and the agent hears why, and its result says it was denied, and who said why. With
-/// nothing said, the agent is told in the adapter's words, which aren't the person's.
+/// With nothing said, the agent is told in the adapter's words, which aren't the person's.
 fn denied_with_why_and_without(chat: &Planning) {
     let (_, events) = chat.run(&chat.client, 2, "echo nope > nope.txt", deny(Some("not that")));
     assert!(!chat.worktree.join("nope.txt").exists(), "a denied tool ran");
@@ -105,9 +101,8 @@ fn denied_with_why_and_without(chat: &Planning) {
     assert_eq!(denied, Some(Denied { said: None }), "denied with nothing said");
 }
 
-/// So a client draws each from what's recorded, with none of the agent's names for its tools: the request to run a
-/// command, the call, and what came back all say it's a command, and what came back says how the command exited
-/// apart from what it printed.
+/// The request, the call and its result each say a failed command is a command, so a client draws each from what's
+/// recorded, with none of the agent's names for its tools.
 fn a_failed_command_recorded_as_one(chat: &Planning) {
     let (_, events) = chat.run(&chat.client, 4, "echo kinds && exit 3", allow_once());
 

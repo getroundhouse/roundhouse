@@ -1,188 +1,279 @@
-//! Pairing devices, authenticating them, and revoking them, and listening on the network only while a device
-//! could connect.
+//! Pairing devices, listing the clients the hub admits by their keys, and revoking them. The relay is reached only once
+//! a device is paired or pairing.
 
 use std::sync::Arc;
-use std::time::Instant;
 
+use protocol::client::pairing::{Invitation, PairedDevice, PairingId, Status};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::DeviceId;
-use protocol::pairing::{Device, DeviceToken, Pairing, PairingCode, PairingLink, device_name_from};
-use tokio::sync::MutexGuard;
+use protocol::pairing::{Device, PairingCode, device_name_from};
+use tokio::sync::{MutexGuard, watch};
+use tokio::time::Instant;
 use tracing::{info, warn};
 
-use super::{Hub, new_id};
-use crate::error::internal;
+use super::{Counted, Hub};
+use crate::incoming::{ClientAccess, Endpoint};
+use crate::remote::DeviceLink;
 use crate::remote::codes::Waiting;
-use crate::remote::machine::this_machine;
-use crate::remote::{DeviceLink, Revoke, random_text};
-use crate::store::{Store, TokenHash, now_ms};
+use crate::store::Store;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum PairingStartError {
+    #[error(transparent)]
+    Unauthorized(ApiError),
+    #[error(transparent)]
+    Prepare(ApiError),
+}
+
+// Goes at client protocol 8. The JSON caller gets the original error.
+impl From<PairingStartError> for ApiError {
+    fn from(error: PairingStartError) -> Self {
+        match error {
+            PairingStartError::Unauthorized(error) | PairingStartError::Prepare(error) => error,
+        }
+    }
+}
 
 fn unauthorized(message: &str) -> ApiError {
     ApiError::new(ErrorCode::Unauthorized, message)
 }
 
 impl Hub {
-    /// At startup, a hub with paired devices listens for them. One that can't says why in its log, and the socket
-    /// still works.
+    /// At startup, a hub with a paired device reaches its relay, so the device finds it. One that can't says why in its
+    /// log, and the clients on its machine are served all the same.
     pub(crate) async fn listen_if_paired(self: &Arc<Self>) {
         let _changing = self.remote.changing.lock().await;
-        match self.blocking(Store::has_devices).await {
+        match self.blocking(Store::has_paired_devices).await {
             Ok(false) => {}
             Ok(true) => {
-                if let Err(e) = self.remote.listen(self).await {
-                    warn!("not listening for paired devices: {e}");
+                self.incoming.restore_discovery().await;
+                if let Err(e) = self.incoming.ensure_listening(Endpoint::Relayed).await {
+                    warn!(
+                        name: "device.not_listening",
+                        error = %e,
+                        "Not listening for paired devices on the endpoint with relays"
+                    );
                 }
             }
-            Err(e) => warn!("not listening for paired devices, because they couldn't be read: {e}"),
+            Err(e) => {
+                warn!(
+                    name: "device.not_listening",
+                    error = %e,
+                    "Not listening for paired devices, because they couldn't be read"
+                );
+            }
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "a pairing code's life, after which it's let go")]
-    pub(crate) async fn pairing_start(self: &Arc<Self>) -> Result<Pairing, ApiError> {
-        let machine = tokio::task::spawn_blocking(this_machine).await.map_err(|e| internal(e.to_string()))?;
-        let hosts = self.remote.hosts(machine.hosts);
-        if hosts.is_empty() {
-            return Err(ApiError::new(ErrorCode::Conflict, "this machine has no address a phone could reach"));
-        }
-        let code = PairingCode::from(random_text::<16>()?);
+    pub(crate) async fn pairing_start(&self, access: &ClientAccess) -> Result<Invitation, PairingStartError> {
+        access.authorize().map_err(PairingStartError::Unauthorized)?;
+        // Bound now if it isn't, so a device that pairs finds it, and before `changing` is taken, since reaching the
+        // relay can take seconds, and every client that's admitted waits for that lock.
+        let prepared = self.pairing_host.prepare().await;
         let _changing = self.remote.changing.lock().await;
-        let port = self.remote.listen(self).await?;
-        let fingerprint = self.remote.fingerprint().await?;
+        // Revocation can win while the endpoint is being prepared.
+        access.authorize().map_err(PairingStartError::Unauthorized)?;
+        let link = prepared.map_err(PairingStartError::Prepare)?;
+        let id = PairingId::from(super::new_id());
         let life = self.remote.pairing_life;
-        let expires_at = self.remote.codes.lock().add(code.clone(), Instant::now(), life);
-        let hub = self.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep_until(expires_at.into()).await;
-            hub.codes_expired().await;
-        });
-        let link = PairingLink {
-            hub_name: machine.name,
-            hosts: hosts.iter().map(|host| format!("{host}:{port}")).collect(),
-            fingerprint,
-            code: code.clone(),
-        };
-        let expires_at_ms = now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
-        Ok(Pairing { link, code, expires_at_ms })
+        let expires_at_ms = self.now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
+        self.remote.codes.lock().add(link.code.clone(), id.clone(), expires_at_ms, Instant::now(), life);
+        Ok(Invitation { id, link, expires_at_ms })
     }
 
+    pub(crate) fn pairing_status(&self, id: &PairingId) -> Option<(Status, Waiting)> {
+        let mut waiting = self.remote.codes.lock().status(id)?;
+        Some((waiting.current(Instant::now()), waiting))
+    }
+
+    // Goes at client protocol 8. Clients on 6 send the code and wait for one reply.
     pub(crate) async fn pairing_wait(&self, code: PairingCode) -> Result<Device, ApiError> {
-        loop {
-            // Listening before looking, so a device that pairs in between still wakes this.
-            let paired = self.remote.paired.notified();
-            tokio::pin!(paired);
-            paired.as_mut().enable();
-            let waiting = self.remote.codes.lock().waiting(&code, Instant::now());
-            match waiting {
-                Waiting::Paired(device) => return Ok(device),
-                Waiting::Gone => return Err(ApiError::new(ErrorCode::NotFound, "that pairing code has expired")),
-                Waiting::Until(expires_at) => {
-                    let _ = tokio::time::timeout_at(expires_at.into(), paired).await;
-                }
-            }
+        let waiting = self.remote.codes.lock().waiting(&code);
+        if let Some(waiting) = waiting
+            && let Status::Paired(device) = waiting.finish().await
+        {
+            return Ok(Device {
+                id: device.id,
+                name: device.name,
+                paired_at_ms: device.paired_at_ms,
+                last_seen_ms: device.paired_at_ms,
+                connections: 0,
+            });
         }
+        Err(ApiError::new(ErrorCode::NotFound, "that pairing code has expired"))
     }
 
+    /// The clients that paired and are still listed, which is what the owner chooses to keep or revoke. A client on the
+    /// hub's machine that listed itself isn't here: it lists itself again as it connects, so revoking it would last no
+    /// longer than that. The hub admits it all the same.
     pub(crate) async fn device_list(&self) -> Result<Vec<Device>, ApiError> {
-        let mut devices = self.blocking(Store::list_devices).await?;
+        let listed = self.authorized_clients.read().await?;
+        let times = self.blocking(Store::paired_times).await?;
+        let now = self.now_ms();
+        let mut devices: Vec<Device> = listed
+            .into_iter()
+            .filter_map(|listed| {
+                let paired = times.get(&listed.key)?;
+                Some(Device {
+                    id: DeviceId::from(listed.key),
+                    name: listed.name,
+                    paired_at_ms: paired.paired_at_ms,
+                    last_seen_ms: paired.last_seen_ms,
+                    connections: 0,
+                })
+            })
+            .collect();
         for device in &mut devices {
             device.connections = self.remote.connection_count(&device.id);
+            if device.connections > 0 {
+                device.last_seen_ms = now;
+            }
         }
         Ok(devices)
     }
 
-    pub(crate) async fn device_revoke(&self, id: DeviceId) -> Result<(), ApiError> {
-        let changing = self.remote.changing.lock().await;
-        let removing = id.clone();
-        if self.blocking(move |store| store.remove_device(&removing)).await? {
-            info!(device = %id, "revoked a device");
+    pub(crate) async fn enroll_discovery(
+        self: &Arc<Self>,
+        connection: &connection_iroh::Connection,
+        check: Option<[u8; 16]>,
+        revoked: &watch::Receiver<bool>,
+    ) -> bool {
+        let changing = self.remote.changing.clone().lock_owned().await;
+        // Revocation can win the lock after admission but before enrollment.
+        if *revoked.borrow() {
+            return false;
         }
-        self.remote.close_all(&id);
-        self.stop_listening_if_unneeded(&changing).await
+        // An RPC timeout must not release the lock while the disk write can still undo a revocation.
+        let (hub, connection) = (self.clone(), connection.clone());
+        tokio::spawn(async move {
+            let _changing = changing;
+            let _count = Counted::request(&hub);
+            hub.incoming.enroll(&connection, check).await
+        })
+        .await
+        .unwrap_or(false)
     }
 
-    /// The first request on a connection from the network, with a code from a pairing link. Revoking the device
-    /// sets the connection's `revoke`.
-    pub(crate) async fn pair(
+    /// Takes the device off the list, and closes every connection it has open at once.
+    pub(crate) async fn device_revoke(&self, id: DeviceId) -> Result<(), ApiError> {
+        let _changing = self.remote.changing.lock().await;
+        let key = id.as_str().to_string();
+        let unlisted = self.authorized_clients.remove(key).await?;
+        // Don't keep sessions alive during cleanup. A device revoking itself can lose the reply.
+        self.remote.close_all(&id);
+        self.incoming.forget_discovery(id.as_str()).await;
+        let forgetting = id.as_str().to_string();
+        let noted = self.blocking(move |store| store.remove_paired_device(&forgetting)).await;
+        if unlisted || matches!(noted, Ok(true)) {
+            info!(name: "device.revoked", device = %id, "Revoked a device");
+        }
+        noted?;
+        Ok(())
+    }
+
+    /// A device that's pairing over iroh, with the code from a pairing link: lists the key its connection proved, under
+    /// the name it gave, and notes when. The code works once, and until it expires. The device is the key the handshake
+    /// proved, which is all the request holds to name it, and no hello says otherwise.
+    pub(crate) async fn pair_by_key(
         &self,
         code: &PairingCode,
         device_name: &str,
-        revoke: &Revoke,
-    ) -> Result<(DeviceToken, DeviceLink), ApiError> {
-        let name = device_name_from(device_name)?;
+        key: &str,
+        connection: Option<&connection_iroh::Connection>,
+    ) -> Result<(PairedDevice, bool), ApiError> {
+        let name = device_name_from(device_name)?.to_string();
+        let _changing = self.claim(code).await?;
+        let now = match self.list_paired(key, &name).await {
+            Ok(now) => now,
+            Err(e) => {
+                // Nothing was listed, so the code works again, and whoever waits on it keeps waiting.
+                self.remote.codes.lock().release(code);
+                return Err(e);
+            }
+        };
+        let discovery = match connection {
+            Some(connection) => self.incoming.enroll(connection, None).await,
+            None => false,
+        };
+        let device = PairedDevice { id: key.into(), name, paired_at_ms: now };
+        info!(name: "device.paired", device = %device.id, "Paired a device by its key");
+        self.remote.codes.lock().paired(code, device.clone());
+        Ok((device, discovery))
+    }
+
+    /// Notes that `key` paired, and then lists it under `name`, which is what admits it, so a key is listed only once
+    /// the rest is kept. Returns when it paired.
+    async fn list_paired(&self, key: &str, name: &str) -> Result<i64, ApiError> {
+        let (now, paired) = (self.now_ms(), key.to_string());
+        self.blocking(move |store| store.add_paired_device(&paired, now)).await?;
+        let (listed, as_name) = (key.to_string(), name.to_string());
+        self.authorized_clients.set_name(listed, as_name).await?;
+        Ok(now)
+    }
+
+    /// Takes the pairing code for one device, if it's live, holding `changing` for as long as the guard is.
+    async fn claim(&self, code: &PairingCode) -> Result<MutexGuard<'_, ()>, ApiError> {
         let wrong_code =
             || unauthorized("that pairing code is wrong, used or expired. Make a new one on the hub's machine");
         // Checked before waiting on anything, so a connection with a wrong code holds up nobody.
         if !self.remote.codes.lock().is_live(code, Instant::now()) {
             return Err(wrong_code());
         }
-        let _changing = self.remote.changing.lock().await;
+        let changing = self.remote.changing.lock().await;
         if !self.remote.codes.lock().claim(code, Instant::now()) {
             return Err(wrong_code());
         }
-        let token = DeviceToken::from(random_text::<32>()?);
-        let now = now_ms();
-        let device = Device {
-            id: new_id().into(),
-            name: name.to_string(),
-            paired_at_ms: now,
-            last_seen_ms: now,
-            connections: 0,
-        };
-        let (saving, hash) = (device.clone(), TokenHash::of(&token));
-        self.blocking(move |store| store.add_device(&saving, &hash)).await?;
-        info!(device = %device.id, name = device.name, "paired a device");
-        let link = self.remote.connected(&device.id, revoke);
-        self.remote.codes.lock().paired(code, device);
-        self.remote.paired.notify_waiters();
-        Ok((token, link))
+        Ok(changing)
     }
 
-    /// The first request on a connection from a device that has paired. Revoking the device sets the connection's
-    /// `revoke`.
-    pub(crate) async fn authenticate(&self, token: &DeviceToken, revoke: &Revoke) -> Result<DeviceLink, ApiError> {
-        let not_paired = || unauthorized("this device isn't paired with this hub, or was revoked. Pair it again");
-        let hash = TokenHash::of(token);
-        // Looked up before waiting on anything, so a connection with a wrong token holds up nobody.
-        let device = self.blocking(move |store| store.device_with_token(&hash)).await?.ok_or_else(not_paired)?;
-        // A revoke holds this while it removes the device and closes its connections. So the device is either gone
-        // by now, and noting it was seen says so, or this connection is noted before the revoke looks for it.
+    /// A client whose key the handshake found on the list, and which has opened its stream: notes its connection as the
+    /// device its key names, under the name it's listed under, so revoking it closes the connection. A key that was
+    /// taken off the list since the handshake is refused. Revoking holds `changing` while it takes a key off and closes
+    /// what's noted, so a connection is either refused here or noted before the revoke looks for it.
+    pub(crate) async fn admit_listed(&self, key: &str) -> Result<(DeviceLink, watch::Receiver<bool>), ApiError> {
         let _changing = self.remote.changing.lock().await;
-        let (id, now) = (device.id.clone(), now_ms());
-        if !self.blocking(move |store| store.device_seen(&id, now)).await? {
-            return Err(not_paired());
-        }
-        Ok(self.remote.connected(&device.id, revoke))
+        let listed = key.to_string();
+        let name =
+            self.authorized_clients.name_of(listed).await?.ok_or_else(|| {
+                unauthorized("this client's key isn't on the hub's list, or was revoked. Pair it again")
+            })?;
+        Ok(self.remote.connected(key.into(), name))
     }
 
     pub(crate) async fn device_disconnected(&self, link: &DeviceLink) {
         self.remote.disconnected(link);
-        let (id, now) = (link.device_id.clone(), now_ms());
-        if let Err(e) = self.blocking(move |store| store.device_seen(&id, now)).await {
-            warn!(device = %link.device_id, "noting when a device was last seen failed: {e}");
+        let (id, now) = (link.device_id.clone(), self.now_ms());
+        let seen = self.blocking(move |store| store.paired_device_seen(id.as_str(), now)).await;
+        if let Err(e) = seen {
+            warn!(
+                name: "device.last_seen_unkept",
+                device = %link.device_id,
+                error = %e,
+                "Couldn't note when a device was last seen"
+            );
         }
-    }
-
-    async fn codes_expired(&self) {
-        let changing = self.remote.changing.lock().await;
-        self.remote.codes.lock().forget_expired(Instant::now());
-        if let Err(e) = self.stop_listening_if_unneeded(&changing).await {
-            warn!("checking whether to keep listening for devices failed: {e}");
-        }
-    }
-
-    /// Stops listening once no device is paired and no code is open. Takes the guard to show it's held.
-    async fn stop_listening_if_unneeded(&self, _changing: &MutexGuard<'_, ()>) -> Result<(), ApiError> {
-        let open = self.remote.codes.lock().any_open(Instant::now());
-        if !open && !self.blocking(Store::has_devices).await? {
-            self.remote.stop_listening().await;
-        }
-        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn revocation_during_preparation_leaves_no_invitation() {
+        let hub = Hub::in_memory(crate::hub::doubles::in_memory_hub(crate::clock::Clock::fixed(10_000))).await.unwrap();
+        let (access, revoke) = ClientAccess::for_test("desktop");
+        let changing = hub.remote.changing.lock().await;
+        let mut opening = std::pin::pin!(hub.pairing_start(&access));
+        assert!(opening.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+
+        revoke.send_replace(true);
+        drop(changing);
+
+        let result = opening.await;
+        assert!(hub.remote.codes.lock().is_empty());
+        assert!(matches!(result, Err(PairingStartError::Unauthorized(_))));
+    }
 
     #[test]
     fn a_device_name_is_trimmed_and_has_no_control_or_format_characters() {

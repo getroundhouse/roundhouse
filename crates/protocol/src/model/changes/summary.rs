@@ -1,0 +1,81 @@
+use serde::{Deserialize, Serialize};
+
+use super::{ChangedFile, ChangedFileAt, LineCounts};
+use crate::model::CommitId;
+
+/// Committed, uncommitted and untracked changes, but no file git ignores. A worker sends it to its hub, and the hub to
+/// clients as [`Observation::WorkspaceChanges`](crate::model::Observation::WorkspaceChanges), in the same form.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangeSummary {
+    /// The merge base with the workspace's base ref, or HEAD's commit when there's no base ref or no merge base. A
+    /// file's lines change when this does, though its version doesn't.
+    pub base_commit: CommitId,
+    /// Including the files `files` leaves out.
+    pub lines: LineCounts,
+    /// At most [`MOST_FILES_LISTED`], tracked ones first, so an unignored folder of 300,000 files doesn't crowd out
+    /// the agent's ten edits.
+    pub files: Vec<ChangedFile>,
+    /// A client says how many there are, and reads none of them. 0 from a worker from before the bound.
+    #[serde(default, skip_serializing_if = "crate::skipped::is_zero")]
+    pub left_out: u64,
+}
+
+/// The most files a [`ChangeSummary`] lists. At about 150 bytes a file in JSON, the most a summary sends is about
+/// 750 KB, which every client that follows its workspace is sent whole on each change.
+pub const MOST_FILES_LISTED: usize = 5_000;
+
+impl ChangeSummary {
+    pub fn new(base_commit: CommitId, files: Vec<ChangedFile>) -> Self {
+        Self::listing_at_most(base_commit, files, MOST_FILES_LISTED)
+    }
+
+    pub fn listing_at_most(base_commit: CommitId, files: Vec<ChangedFile>, most: usize) -> Self {
+        let lines = files.iter().filter_map(|file| file.lines).fold(LineCounts::default(), LineCounts::plus);
+        let (files, left_out) = first_in_order(files, most);
+        Self { base_commit, lines, files, left_out }
+    }
+}
+
+/// Read from the worktree as it is when it's asked for, so it can be newer than the summary it follows.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangedFilesPage {
+    /// A page against another base than the summary's is of the worktree after the base moved, so doesn't follow it.
+    pub base_commit: CommitId,
+    /// At most [`MOST_FILES_LISTED`], after the file the page was asked to follow.
+    pub files: Vec<ChangedFile>,
+    /// 0 on the last page.
+    pub left_out: u64,
+}
+
+impl ChangedFilesPage {
+    /// The file `after` names needn't be in `files`: the page starts at the first file after where it would be.
+    pub fn after(base_commit: CommitId, files: Vec<ChangedFile>, after: &ChangedFileAt, most: usize) -> Self {
+        Self::after_occurrence(base_commit, files, after, usize::MAX, most)
+    }
+
+    /// A lossy path can name several entries. Stable sorting preserves their input order.
+    pub fn after_occurrence(
+        base_commit: CommitId,
+        mut files: Vec<ChangedFile>,
+        after: &ChangedFileAt,
+        mut occurrence: usize,
+        most: usize,
+    ) -> Self {
+        files.retain(|file| match file.order().cmp(&(after.untracked, after.path.as_str())) {
+            std::cmp::Ordering::Less => false,
+            std::cmp::Ordering::Equal if occurrence > 0 => {
+                occurrence -= 1;
+                false
+            }
+            std::cmp::Ordering::Equal | std::cmp::Ordering::Greater => true,
+        });
+        let (files, left_out) = first_in_order(files, most);
+        Self { base_commit, files, left_out }
+    }
+}
+
+fn first_in_order(mut files: Vec<ChangedFile>, most: usize) -> (Vec<ChangedFile>, u64) {
+    files.sort_by(|a, b| a.order().cmp(&b.order()));
+    let left_out = files.split_off(files.len().min(most)).len();
+    (files, u64::try_from(left_out).unwrap_or(u64::MAX))
+}

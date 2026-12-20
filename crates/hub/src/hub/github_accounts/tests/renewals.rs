@@ -1,17 +1,13 @@
-//! Renewing as the hub's check does, against a hub that never starts a worker and a stand-in for GitHub, on tokio's
-//! clock as it runs, since a request to the stand-in races a paused clock. Which sign-ins are due, what each of
-//! GitHub's answers keeps, and what renewing one that has changed meanwhile comes to, is tested in
-//! `crate::github_logins`, and what GitHub is asked, and what its answers come to, in `crate::github`.
+//! These tests run on tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
 use std::path::Path;
 use std::sync::Arc;
 
+use github::{Answer, Script, StandIn};
 use protocol::model::{GithubToken, SentCredential, UnusableLogin};
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
-use tokio::sync::broadcast;
 
 use super::*;
-use crate::github::{Answer, Script, StandIn};
 use crate::github_logins::tests::{ada_signed_in, login_ending};
 use crate::hub::Hub;
 use crate::hub::tests::hub_calling_github;
@@ -32,9 +28,8 @@ pub(super) async fn renewing(answers: Vec<Answer>) -> StandIn {
     StandIn::with(Script { renewals: vec![("a-token-refresh", answers)], ..Script::default() }).await
 }
 
-/// Every notice in `feed` so far.
-fn told(feed: &mut broadcast::Receiver<HubNotice>) -> Vec<HubNotice> {
-    std::iter::from_fn(|| feed.try_recv().ok()).collect()
+fn told(feed: &mut crate::hub::Notices) -> Vec<HubNotice> {
+    std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect()
 }
 
 fn sent(hub: &Hub) -> GithubCredential {
@@ -65,14 +60,16 @@ async fn a_check_renews_a_sign_in_thats_due_and_tells_every_client_of_its_record
     let [HubNotice::GithubAccount(account)] = told.as_slice() else { panic!("{told:?}") };
     let ends_at_ms = account.held_login.unwrap().ends_at_ms.unwrap();
     assert!(ends_at_ms >= checked_at_ms + 8 * HOUR_MS, "it ends 8 hours from when GitHub gave it, not {ends_at_ms}");
-    assert_eq!(hub.store.github_account(&account.id).unwrap().as_ref(), Some(account));
+    let kept = hub.store.github_account(&account.id).unwrap();
+    assert_eq!(kept.as_ref(), Some(account), "what's kept");
     assert_eq!(sent(&hub), as_ada("a-renewed-token"));
     let asked = github.asked();
     assert_eq!(asked.len(), 1, "GitHub was asked once, and the check waited for its answer");
     assert!(asked[0].contains(r#""refresh_token":"a-token-refresh""#), "{}", asked[0]);
 }
 
-/// As GitHub answers what renews a token that has ended, been revoked or been used already.
+/// GitHub answers `bad_refresh_token` as it does to a renewal of a token that has ended, been revoked or been used
+/// already.
 #[tokio::test]
 async fn a_check_has_a_sign_in_github_wont_renew_need_signing_in_again_tells_every_client_and_blocks_its_default() {
     let github = renewing(vec![Answer::device_flow_error("bad_refresh_token")]).await;
@@ -110,8 +107,6 @@ async fn a_renewal_that_may_pass_leaves_the_sign_in_as_it_is_and_past_its_end_it
     assert!(reason.contains("has ended, and Roundhouse is renewing it"), "{reason}");
 }
 
-/// The settings that say so, once the hub follows them as it does as it serves, as a renewal that fails leaves the
-/// default blocked past its renewed token's end, and the same settings as a renewal changes only the token.
 #[tokio::test]
 async fn every_client_is_told_of_the_settings_as_what_workers_are_sent_changes_and_not_as_a_renewal_does() {
     let renewals = vec![
@@ -130,7 +125,7 @@ async fn every_client_is_told_of_the_settings_as_what_workers_are_sent_changes_a
     hub.check_github_logins(now_ms() + 9 * HOUR_MS).await;
     let told = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
-            if let HubNotice::HubSettings(settings) = feed.recv().await.unwrap() {
+            if let HubNotice::HubSettings(settings) = std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap()) {
                 return settings;
             }
         }
@@ -145,5 +140,5 @@ async fn every_client_is_told_of_the_settings_as_what_workers_are_sent_changes_a
     assert_eq!(why, UnusableLogin::Renewing);
     assert_eq!(GithubCredential::Blocked { reason }, sent(&hub), "with the reason workers are given");
     assert!(told.rev > before.rev);
-    assert_eq!(hub.store.hub_settings().unwrap(), told);
+    assert_eq!(hub.as_clients_see(hub.store.hub_settings().unwrap()), told);
 }

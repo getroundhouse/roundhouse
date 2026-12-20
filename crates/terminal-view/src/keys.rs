@@ -1,11 +1,8 @@
-//! A key GPUI heard, as a key for the terminal, unless it's one the app keeps for itself.
-
 use gpui_kit::{KeyDownEvent, OperatingSystem};
-use terminal_state::keys::{Key, KeyPress, Mods};
+use protocol::terminal::{Key, KeyPress, Mods};
 
-/// The key for the terminal, or none for one that isn't the terminal's: Command with anything on a Mac, which is the
-/// app's, as in other Mac terminal apps, but for the keys `bind_keys` gives the meaning Ghostty does, which never come
-/// here, a modifier pressed alone, and a key the terminal has no use for.
+/// None for Command with anything on a Mac, which the app takes, as in other Mac terminal apps, for a modifier pressed
+/// alone, and for a key the terminal has no use for. The keys `bind_keys` binds never come here.
 pub(crate) fn key_press(event: &KeyDownEvent, os: OperatingSystem) -> Option<KeyPress> {
     let (keystroke, mac) = (&event.keystroke, os == OperatingSystem::Mac);
     let held = &keystroke.modifiers;
@@ -46,7 +43,6 @@ pub(crate) fn key_press(event: &KeyDownEvent, os: OperatingSystem) -> Option<Key
     Some(KeyPress { key, mods, text, consumed })
 }
 
-/// A function key by its name, such as `f5`, or a key that types one character.
 fn named_or_char(name: &str) -> Option<Key> {
     if let Some(number) = name.strip_prefix('f').and_then(|number| number.parse::<u8>().ok()) {
         return (1..=12).contains(&number).then_some(Key::F(number));
@@ -61,7 +57,7 @@ fn named_or_char(name: &str) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use gpui_kit::{KeyDownEvent, Keystroke, Modifiers, OperatingSystem};
-    use terminal_state::keys::{Key, KeyPress, Mods};
+    use protocol::terminal::{Key, KeyPress, Mods};
 
     use super::key_press;
 
@@ -94,8 +90,7 @@ mod tests {
         assert!(press.mods.ctrl);
     }
 
-    /// On a Mac, Command is the app's, so its shortcuts work from a terminal. Elsewhere it's Super, which goes to the
-    /// terminal, but for the keys the app binds, which take it first.
+    /// Elsewhere it's Super, which goes to the terminal, but for the keys the app binds, which take it first.
     #[test]
     fn command_is_the_apps_on_a_mac() {
         let command = Modifiers { platform: true, ..Modifiers::default() };
@@ -118,7 +113,7 @@ mod tests {
     /// GPUI gives Return the text `"\n"` on a Mac, and none elsewhere, and either way the program reads Return.
     #[test]
     fn return_is_read_as_a_carriage_return_whatever_text_it_comes_with() {
-        let mut mirror = terminal_state::Mirror::new(terminal_state::Size { cols: 20, rows: 4 }).unwrap();
+        let mut mirror = terminal_state::Mirror::new(protocol::terminal::TerminalSize { cols: 20, rows: 4 }).unwrap();
 
         for typed in [Some("\n"), None] {
             let press = key_press(&stroke("enter", typed, Modifiers::default()), MAC).unwrap();
@@ -130,7 +125,7 @@ mod tests {
     /// keys as keys, as Claude Code reads Shift-Return.
     #[test]
     fn shift_return_reaches_a_program_that_reads_keys_as_keys() {
-        let mut mirror = terminal_state::Mirror::new(terminal_state::Size { cols: 20, rows: 4 }).unwrap();
+        let mut mirror = terminal_state::Mirror::new(protocol::terminal::TerminalSize { cols: 20, rows: 4 }).unwrap();
         mirror.write(b"\x1b[>1u");
         let shifted = Modifiers { shift: true, ..Modifiers::default() };
 
@@ -144,7 +139,7 @@ mod tests {
     /// since it didn't go into typing anything.
     #[test]
     fn option_with_a_key_that_types_nothing_is_sent_as_alt_on_a_mac() {
-        let mut mirror = terminal_state::Mirror::new(terminal_state::Size { cols: 20, rows: 4 }).unwrap();
+        let mut mirror = terminal_state::Mirror::new(protocol::terminal::TerminalSize { cols: 20, rows: 4 }).unwrap();
         let option = Modifiers { alt: true, ..Modifiers::default() };
 
         for typed in [Some("\n"), None] {
@@ -159,7 +154,7 @@ mod tests {
     /// keyboard, so it's typed. Control and Alt that didn't are sent with the key.
     #[test]
     fn a_character_typed_with_altgr_is_typed() {
-        let mut mirror = terminal_state::Mirror::new(terminal_state::Size { cols: 20, rows: 4 }).unwrap();
+        let mut mirror = terminal_state::Mirror::new(protocol::terminal::TerminalSize { cols: 20, rows: 4 }).unwrap();
         let altgr = Modifiers { control: true, alt: true, ..Modifiers::default() };
 
         let altgr_q = KeyDownEvent { prefer_character_input: true, ..stroke("q", Some("@"), altgr) };

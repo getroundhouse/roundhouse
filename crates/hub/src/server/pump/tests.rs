@@ -1,5 +1,3 @@
-//! What a subscription is sent of the tail.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,12 +9,16 @@ use protocol::tail::{DeltaChange, StreamDelta};
 use super::*;
 use crate::hub::Hub;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, writing};
+use crate::server::Outgoing;
 use crate::session::{Item, LiveSession};
+
+async fn frame(sent: &mut mpsc::Receiver<Outgoing>) -> Option<HubFrame> {
+    sent.recv().await.map(|queued| queued.frame)
+}
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The hub can take what a worker kept of what its agent is writing after a client has started following the chat,
-/// so the client is sent the tail again, whole, since no delta says what changed.
+/// No delta says what changed, so the client is sent the tail again, whole.
 #[tokio::test]
 async fn a_subscriber_is_sent_the_tail_again_once_the_hub_takes_what_a_worker_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -26,19 +28,18 @@ async fn a_subscriber_is_sent_the_tail_again_once_the_hub_takes_what_a_worker_ke
     let live = session.subscribe();
     let following = Following::Log { next: Seq::new(1) };
     tokio::spawn(pump(hub.clone(), session.clone(), "s".into(), 1, following, live, frames));
-    let first = tokio::time::timeout(TIMEOUT, sent.recv()).await.unwrap();
+    let first = tokio::time::timeout(TIMEOUT, frame(&mut sent)).await.unwrap();
     assert!(matches!(first, Some(HubFrame::Tail { ref tail, .. }) if tail.is_empty()), "{first:?}");
 
     session.send_item(Item::Tail { run: RunId::new(1), tail: writing(RunId::new(1), "Reading the") }).await;
 
-    let next = tokio::time::timeout(TIMEOUT, sent.recv()).await.unwrap();
+    let next = tokio::time::timeout(TIMEOUT, frame(&mut sent)).await.unwrap();
     let Some(HubFrame::Tail { tail, .. }) = next else { panic!("{next:?}") };
     assert_eq!(tail, writing(RunId::new(1), "Reading the"));
 }
 
-/// A client can name a subagent by the call that started it before the agent has said it started, as one that opens it
-/// as soon as its call shows does. Once the agent says, it's followed by the ID its agent gives it, as a subscriber
-/// that named it after would follow it.
+/// A client opens a subagent as soon as its call shows. Once the agent says it started, it's followed by the ID the
+/// agent gives it.
 #[tokio::test]
 async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows_it_once_it_has() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,7 +58,7 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
         session.subscribe(),
         frames,
     ));
-    let first = tokio::time::timeout(TIMEOUT, sent.recv()).await.unwrap();
+    let first = tokio::time::timeout(TIMEOUT, frame(&mut sent)).await.unwrap();
     assert!(matches!(first, Some(HubFrame::Tail { .. })), "{first:?}");
     // One whose pump starts only once the start is recorded, so it's before the snapshot.
     let late = named().await.unwrap();
@@ -70,15 +71,15 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
         prompt: None,
         in_background: true,
     };
-    let said = vec![ContentBlock::Text { text: "Found it.".into(), images: Vec::new() }];
-    let its_own = EventBody::Assistant {
+    let said = vec![ContentBlock::text("Found it.")];
+    let its_message = EventBody::Assistant {
         message_id: None,
         subagent: Some("task_1".into()),
         model: None,
         blocks: said,
         first_index: None,
     };
-    for body in [started, its_own] {
+    for body in [started, its_message] {
         session
             .send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None })
             .await;
@@ -90,7 +91,7 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
 
     for sent in [&mut sent, &mut sent_late] {
         let event = loop {
-            match tokio::time::timeout(TIMEOUT, sent.recv()).await.unwrap() {
+            match tokio::time::timeout(TIMEOUT, frame(sent)).await.unwrap() {
                 Some(HubFrame::Event { event, .. }) => break event,
                 Some(_) => {}
                 None => panic!("the pump stopped"),
@@ -100,7 +101,6 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
     }
 }
 
-/// The subagent `task_1`, which the call `toolu_1` started, in the background or not, as the agent says it started.
 fn subagent_started(in_background: bool) -> EventBody {
     EventBody::SubagentStarted {
         call: "toolu_1".into(),
@@ -112,26 +112,22 @@ fn subagent_started(in_background: bool) -> EventBody {
     }
 }
 
-/// What the agent of `run`, or its subagent `from`, has started writing, named for `text`.
 fn writes(session: &LiveSession, run: RunId, from: Option<&str>, text: &str) -> impl Future<Output = ()> {
     let change = DeltaChange::Thinking { index: 0, text: text.into() };
     let delta = StreamDelta { run: Some(run), message_id: text.into(), subagent: from.map(Into::into), change };
     session.send_item(Item::Delta { run, delta })
 }
 
-/// A subscription to the session `s` of `hub` that follows the agent's own events, or those of the subagent `task_1`,
-/// as a pump feeds it.
-async fn following(hub: &Arc<Hub>, session: &Arc<LiveSession>, subagent: Option<&str>) -> mpsc::Receiver<HubFrame> {
+async fn following(hub: &Arc<Hub>, session: &Arc<LiveSession>, subagent: Option<&str>) -> mpsc::Receiver<Outgoing> {
     let follows = Following::places(hub, &"s".into(), subagent.map(Into::into), Place::FIRST).await.unwrap();
     let (frames, sent) = mpsc::channel(8);
     tokio::spawn(pump(hub.clone(), session.clone(), "s".into(), 1, follows, session.subscribe(), frames));
     sent
 }
 
-/// The next tail `sent`, by who is writing each of its messages.
-async fn next_tail(sent: &mut mpsc::Receiver<HubFrame>) -> Vec<Option<SubagentId>> {
+async fn next_tail(sent: &mut mpsc::Receiver<Outgoing>) -> Vec<Option<SubagentId>> {
     loop {
-        match tokio::time::timeout(TIMEOUT, sent.recv()).await.expect("the follower was never sent the tail") {
+        match tokio::time::timeout(TIMEOUT, frame(sent)).await.expect("the follower was never sent the tail") {
             Some(HubFrame::Tail { tail, .. }) => return tail.messages.into_iter().map(|m| m.subagent).collect(),
             Some(_) => {}
             None => panic!("the pump stopped"),
@@ -139,8 +135,6 @@ async fn next_tail(sent: &mut mpsc::Receiver<HubFrame>) -> Vec<Option<SubagentId
     }
 }
 
-/// A client that starts following the agent, or one subagent, while both are writing, starts from what that one is
-/// writing and nothing of the other's.
 #[tokio::test]
 async fn a_follower_that_joins_as_a_subagent_writes_starts_from_only_what_it_follows() {
     let dir = tempfile::tempdir().unwrap();
@@ -156,12 +150,11 @@ async fn a_follower_that_joins_as_a_subagent_writes_starts_from_only_what_it_fol
 
     let (mut own, mut work) = (following(&hub, &session, None).await, following(&hub, &session, Some("task_1")).await);
 
-    assert_eq!(next_tail(&mut own).await, [None], "the agent's own");
+    assert_eq!(next_tail(&mut own).await, [None], "the agent's tail");
     assert_eq!(next_tail(&mut work).await, [Some(SubagentId::from("task_1"))], "the subagent's");
 }
 
-/// Cancelling a turn ends it, and with it what a subagent in the foreground was writing. Its follower doesn't follow
-/// the agent's own events, so it never sees the end, and is sent the tail again, with nothing half written left in it.
+/// Its follower doesn't follow the agent's own events, so it never sees the turn end, and is sent the tail again.
 #[tokio::test]
 async fn the_end_of_a_turn_leaves_a_subagent_in_the_foreground_s_follower_nothing_half_written() {
     let dir = tempfile::tempdir().unwrap();
@@ -178,5 +171,5 @@ async fn the_end_of_a_turn_leaves_a_subagent_in_the_foreground_s_follower_nothin
     session.send_item(event(turn_ended(TurnOutcome::Cancelled))).await;
 
     assert_eq!(next_tail(&mut work).await, [], "the tail again, once the turn has ended");
-    assert!(work.try_recv().is_err(), "nothing else, since the end is the agent's own: {:?}", work.try_recv());
+    assert!(work.try_recv().is_err(), "nothing else, since the end is the agent's event: {:?}", work.try_recv());
 }

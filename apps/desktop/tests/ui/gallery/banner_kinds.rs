@@ -1,0 +1,65 @@
+#![cfg(test)]
+
+use std::sync::Arc;
+
+use gpui_kit::component::v_flex;
+use gpui_kit::{
+    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, PlatformTextSystem, Render,
+    Styled as _, TestSupportExt as _, Window, div, px, size,
+};
+use look::{BannerKind, ButtonKind, ControlSize, Type, Typeset as _};
+use spec_screens::Picture;
+
+use super::headless;
+use super::places::{self, Places};
+
+/// In `docs/spec/screens/`.
+pub(crate) const NAME: &str = "banner-kinds";
+const KIND: &str = "look::BannerKind";
+const MARGIN: f32 = 32.0;
+const BETWEEN: f32 = 24.0;
+/// About a pane's width.
+const WIDTH: f32 = 640.0;
+
+fn banner(kind: BannerKind) -> AnyElement {
+    let [name, ..] = kind.written();
+    let small =
+        |id: &'static str, words: &'static str| look::button(id, ButtonKind::Borderless, ControlSize::Small, words);
+    let drawn = match kind {
+        BannerKind::Error => look::banner(kind)
+            .child("Couldn't move the chat: the hub is older than this app")
+            .answer(small("dismiss", "Dismiss")),
+        BannerKind::Warning => look::banner(kind)
+            .child("Setup failed, so the agent may find things missing.")
+            .answer(small("log", "View log"))
+            .answer(small("again", "Run again")),
+        BannerKind::Note => look::banner(kind).child("There are so many files that some aren't shown"),
+    };
+    div().id(places::id(KIND, &name)).test_support().child(drawn).into_any_element()
+}
+
+struct Sheet;
+
+impl Render for Sheet {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = look::colors(cx);
+        div().size_full().p(px(MARGIN)).bg(colors.inset).child(
+            v_flex()
+                .w(px(WIDTH))
+                .gap(px(BETWEEN))
+                .py(px(BETWEEN))
+                .bg(colors.pane)
+                .typeset(Type::Body, window)
+                .text_color(colors.text)
+                .children(BannerKind::ALL.iter().map(|kind| banner(*kind))),
+        )
+    }
+}
+
+/// At the app's scale, as the screens are.
+pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
+    let mut cx = headless::app(text_system);
+    let kinds: Vec<String> = BannerKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
+    let size = size(px(MARGIN * 2.0 + WIDTH), px(MARGIN * 2.0 + BETWEEN * 4.0 + 32.0 * 3.0));
+    headless::draw_and_measure(&mut cx, size, None, |_| Sheet, |window| Places::of(window, &[(KIND, &kinds)]))
+}

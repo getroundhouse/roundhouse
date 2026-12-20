@@ -1,17 +1,13 @@
-use std::path::Path;
-use std::process::Stdio;
-
-use protocol::capability::conversation::Start;
+use protocol::capability::conversation::{HistoryItem, Start};
 use protocol::event::EventBody;
+use protocol::model::SessionId;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
-use tracing::warn;
 
 use super::running::Shared;
 use super::state::ThreadId;
 use crate::registry::Launch;
-use crate::{AgentError, AgentOptions};
+use crate::{AgentError, AgentOptions, ToolServers};
 
 pub(super) const ARGS: [&str; 10] = [
     "app-server",
@@ -19,7 +15,7 @@ pub(super) const ARGS: [&str; 10] = [
     "-c",
     "features.memories=false",
     "-c",
-    "features.goals=false",
+    "features.goals=true",
     "-c",
     "features.default_mode_request_user_input=true",
     // Codex warns of an under-development feature, such as the one above, in every thread. It's Roundhouse's choice,
@@ -28,45 +24,21 @@ pub(super) const ARGS: [&str; 10] = [
     "suppress_unstable_features_warning=true",
 ];
 
-pub(super) struct Launched {
-    pub(super) child: Child,
-    pub(super) pid: u32,
-    pub(super) stdin: ChildStdin,
-    pub(super) stdout: ChildStdout,
-    pub(super) stderr: ChildStderr,
+/// Codex connects `codex_apps` from the machine's local Codex login even when a launch uses a custom provider,
+/// so hub-held logins keep apps off rather than leaking another account's connectors.
+pub(super) fn allow_apps(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> bool {
+    matches!(purpose, Purpose::Agent) && spec.codex_apps && options.login.is_none()
 }
 
-pub(super) fn launch(
-    bin: &Path,
-    cwd: &Path,
-    env: &[(String, String)],
-    options: &AgentOptions,
-) -> Result<Launched, AgentError> {
-    if options.login.is_some() {
-        return Err(AgentError::Refused("Codex uses the login on its worker's machine".into()));
+pub(super) fn arguments(options: &AgentOptions, allow_apps: bool) -> Vec<&'static str> {
+    let mut args = ARGS.to_vec();
+    if !allow_apps {
+        args.extend(["-c", "features.apps=false"]);
     }
-    let mut command = Command::new(bin);
-    command
-        .args(ARGS)
-        .current_dir(cwd)
-        .envs(env.iter().map(|(key, value)| (key, value)))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    process::own_group(command.as_std_mut());
-    let mut child = crate::starting::start(&mut command, bin, cwd, &options.environment)?;
-    let pid = child.id().unwrap_or_default();
-    if let Some(path) = &options.pid_file
-        && let Err(error) = process::ProcessRecord::write(path, pid)
-    {
-        warn!("could not record Codex {pid} in {}: {error}", path.display());
+    if options.questions.enabled() {
+        args.extend(["-c", "tools.experimental_request_user_input.enabled=false"]);
     }
-    let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
-    else {
-        return Err(AgentError::NoPipes { bin: bin.display().to_string() });
-    };
-    Ok(Launched { child, pid, stdin, stdout, stderr })
+    args
 }
 
 pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
@@ -76,20 +48,56 @@ pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
             "initialize",
             json!({
                 "clientInfo":{"name":"roundhouse","version":env!("CARGO_PKG_VERSION")},
-                "capabilities":{"experimentalApi":true}
+                "capabilities":{"experimentalApi":true,"optOutNotificationMethods":super::notifications::UNUSED}
             }),
         )
         .await?;
     shared.rpc.write(&json!({"method":"initialized"})).await
 }
 
-/// What a thread is started for, which decides whether it's kept and what it's told.
+/// What a thread is started or resumed with, but for its settings, which change as it runs.
+#[derive(Clone)]
+pub(super) struct Opened {
+    pub(super) session_id: SessionId,
+    pub(super) cwd: String,
+    pub(super) uses_plan: bool,
+    pub(super) allow_apps: bool,
+    pub(super) instructions: Option<String>,
+    pub(super) tools: Option<ToolServers>,
+    pub(super) required_environment: Vec<(String, String)>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Purpose {
-    /// An agent's work, which is kept, so it can be resumed, and told what every agent is told.
     Agent,
-    /// Naming a task, in a thread that isn't kept, told how in place of Codex's own instructions.
+    /// Naming a task, told how in place of Codex's built-in instructions.
     Title(&'static str),
+}
+
+fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened {
+    let uses_plan = options.login.is_some();
+    let instructions = match purpose {
+        Purpose::Agent => options.instructions.as_ref().map(|told| {
+            let mut text = told.text.clone();
+            if uses_plan {
+                text.push_str(
+                    "\n\nNative Codex subagents are unavailable with this ChatGPT sign-in. For an independent review, \
+                     start and follow another Codex chat in this workspace using the Roundhouse tools.",
+                );
+            }
+            text
+        }),
+        Purpose::Title(instructions) => Some(instructions.to_owned()),
+    };
+    Opened {
+        session_id: spec.session_id.clone(),
+        cwd: spec.cwd.clone(),
+        uses_plan,
+        allow_apps: allow_apps(spec, options, purpose),
+        instructions,
+        tools: options.tools.clone(),
+        required_environment: options.required_environment.clone(),
+    }
 }
 
 pub(super) async fn conversation(
@@ -99,13 +107,49 @@ pub(super) async fn conversation(
     purpose: Purpose,
 ) -> Result<(), AgentError> {
     let settings = shared.state.lock().settings.clone();
-    let told = match purpose {
-        Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
-        Purpose::Title(instructions) => Some(instructions),
-    };
-    let mut params = configuration(spec, &settings, options, told);
+    let opened = opening(spec, options, purpose);
+    let (response, recovered) = open_thread(shared, spec, &opened, &settings, purpose, options).await?;
+    check_provider(&opened, &response)?;
+    let id =
+        response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
+    let history = if let Start::Handoff { history, .. } = &spec.start { history } else { &recovered };
+    if !history.is_empty() {
+        let params = json!({"threadId": id, "items": super::history::items(history)});
+        shared.rpc.ask("thread/inject_items", params).await?;
+    }
+    shared.questions.opened_thread(id);
+    shared.state.lock().thread = Some(ThreadId(id.into()));
+    *shared.opened.lock() = Some(opened);
+    shared
+        .run
+        .event(
+            EventBody::AgentInit {
+                launch_only: true,
+                recovered: !recovered.is_empty(),
+                agent_session_id: Some(id.into()),
+                model: response["model"].as_str().map(str::to_owned),
+                cwd: Some(spec.cwd.clone()),
+                mode: Some(settings.mode),
+                agent_version: None,
+            },
+            None,
+        )
+        .await;
+    Ok(())
+}
+
+async fn open_thread(
+    shared: &Shared,
+    spec: &AgentSpec,
+    opened: &Opened,
+    settings: &Launch,
+    purpose: Purpose,
+    options: &AgentOptions,
+) -> Result<(Value, Vec<HistoryItem>), AgentError> {
+    let mut recovered = Vec::new();
+    let mut params = configuration(opened, settings);
     let response = match &spec.start {
-        Start::New { conversation: None } => {
+        Start::New { conversation: None } | Start::Handoff { conversation: None, .. } => {
             params["ephemeral"] = json!(matches!(purpose, Purpose::Title(_)));
             if let Purpose::Title(instructions) = purpose {
                 title_configuration(shared, &mut params, instructions).await?;
@@ -115,62 +159,77 @@ pub(super) async fn conversation(
         Start::Resume { conversation } => {
             params["threadId"] = json!(conversation);
             params["excludeTurns"] = json!(true);
-            match shared.rpc.ask("thread/resume", params).await {
+            let resumed = match super::goals::before_resume(shared, conversation.as_str()).await {
+                Ok(()) => shared.rpc.ask("thread/resume", params).await,
+                Err(error) => Err(error),
+            };
+            match resumed {
                 Ok(response) => response,
                 Err(AgentError::Refused(message))
                     if message.contains("no rollout found") || message.contains("thread not found") =>
                 {
-                    shared.event(EventBody::Notice { level: protocol::event::NoticeLevel::Warning,
-                        message: "Codex could not find this conversation. Starting a new one without its previous context.".into(), subagent: None }, None).await;
-                    shared.rpc.ask("thread/start", configuration(spec, &settings, options, told)).await?
+                    let (items, notice) = options.recover("Codex").await?;
+                    shared.run.event(notice, None).await;
+                    recovered = items;
+                    super::goals::forget_missing_thread(shared).await;
+                    shared.rpc.ask("thread/start", configuration(opened, settings)).await?
                 }
                 Err(error) => return Err(error),
             }
         }
-        Start::New { conversation: Some(_) } | Start::Fork { .. } | Start::Import { .. } => {
+        Start::New { conversation: Some(_) }
+        | Start::Handoff { conversation: Some(_), .. }
+        | Start::Fork { .. }
+        | Start::Import { .. } => {
             return Err(AgentError::Refused("Codex cannot start that conversation".into()));
         }
     };
-    let id =
-        response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
-    shared.state.lock().thread = Some(ThreadId(id.into()));
-    shared
-        .event(
-            EventBody::AgentInit {
-                // The worker says what the run claims as it starts it.
-                capabilities: None,
-                agent_session_id: Some(id.into()),
-                model: response["model"].as_str().map(str::to_owned),
-                cwd: Some(spec.cwd.clone()),
-                permission_mode: Some(crate::registry::as_logged(settings.mode)),
-                agent_version: None,
-            },
-            None,
-        )
-        .await;
+    Ok((response, recovered))
+}
+
+pub(super) fn check_provider(opened: &Opened, response: &Value) -> Result<(), AgentError> {
+    if opened.uses_plan && response["modelProvider"].as_str() != Some(super::credential::PROVIDER) {
+        return Err(AgentError::Refused("Codex didn't select the ChatGPT plan for this chat".into()));
+    }
     Ok(())
 }
 
-/// A thread's parameters, told `instructions` as its developer's.
-fn configuration(spec: &AgentSpec, settings: &Launch, options: &AgentOptions, instructions: Option<&str>) -> Value {
+pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
     let plan = settings.mode.plan;
-    let mut config = json!({"features.memories":false,"features.goals":false,"features.default_mode_request_user_input":true,
+    let mut config = json!({"features.memories":false,"features.goals":true,"features.default_mode_request_user_input":true,
         "model_reasoning_summary":"auto"});
+    if !opened.allow_apps {
+        config["features.apps"] = json!(false);
+    }
     if let Some(level) = settings.effort.as_str() {
         config["model_reasoning_effort"] = json!(level);
     }
-    if let Some(tools) = &options.tools {
-        config["mcp_servers.roundhouse"] = json!({"url":tools.url,
-            "http_headers":{"Authorization":format!("Bearer {}", tools.token.as_str())}});
+    // Codex adds what's in `set` after its policy's filters, which can drop a variable whose name has `KEY` in it, or
+    // all but a few, and merges these into the person's `set`.
+    for (name, value) in &opened.required_environment {
+        config[format!("shell_environment_policy.set.{name}")] = json!(value);
     }
-    json!({"cwd":spec.cwd,"model":settings.model.as_str(),
+    if let Some(tools) = &opened.tools {
+        for (name, url, authorization) in tools.with_authorization() {
+            config[format!("mcp_servers.{name}")] = json!({"url":url,"http_headers":{"Authorization":authorization}});
+        }
+    }
+    let mut params = json!({"cwd":opened.cwd,"model":settings.model.as_str(),
         "approvalPolicy":if plan { "on-request" } else { "never" },
         "sandbox":if plan { "read-only" } else { "danger-full-access" },
-        "developerInstructions":instructions,"config":config,"experimentalRawEvents":false})
+        "developerInstructions":opened.instructions,"config":config,"experimentalRawEvents":false});
+    if opened.uses_plan {
+        params["modelProvider"] = json!(super::credential::PROVIDER);
+        // ChatGPT plan requests can reject a subagent's report on every subsequent turn (#4140).
+        // An explicit V2 setting overrides agents.enabled, and the model can select V2 on its own.
+        params["config"]["agents.enabled"] = json!(false);
+        params["config"]["features.multi_agent_v2"] = json!(false);
+    }
+    params
 }
 
-/// Native config overrides merge tables, so an empty `mcp_servers` table leaves the user's servers enabled. Disable
-/// each named server and plugin loading for title generation without changing the person's configuration on disk.
+/// Codex merges config overrides into the person's tables, so an empty `mcp_servers` would leave their servers on, and
+/// each is turned off by name.
 async fn title_configuration(shared: &Shared, params: &mut Value, instructions: &str) -> Result<(), AgentError> {
     let native = shared.rpc.ask("config/read", json!({"cwd":params["cwd"],"includeLayers":false})).await?;
     let mut servers = serde_json::Map::new();
@@ -183,12 +242,12 @@ async fn title_configuration(shared: &Shared, params: &mut Value, instructions: 
     params["approvalPolicy"] = json!("never");
     params["sandbox"] = json!("read-only");
     params["config"]["mcp_servers"] = Value::Object(servers);
+    params["config"]["features.goals"] = json!(false);
     params["config"]["features.plugins"] = json!(false);
     params["config"]["features.hooks"] = json!(false);
     params["config"]["features.apps"] = json!(false);
-    // Nothing answers a title's questions, and it has no use for subagents, a browser, the computer or making images.
-    // Codex offers its model the same tools with these off, and refuses a call to one that's off, so they keep a title
-    // from asking where Codex honours them, and `read_title` ends one that asks anyway.
+    // A title has no use for these. Codex still offers their tools with them off, but refuses a call to one, and
+    // `read_title` ends a title that asks a question anyway.
     params["config"]["features.default_mode_request_user_input"] = json!(false);
     params["config"]["features.multi_agent"] = json!(false);
     params["config"]["features.browser_use"] = json!(false);

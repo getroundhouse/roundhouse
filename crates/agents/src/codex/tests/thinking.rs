@@ -5,6 +5,7 @@ use protocol::tail::DeltaChange;
 use serde_json::json;
 
 use super::harness::Harness;
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 #[tokio::test]
@@ -20,7 +21,7 @@ async fn thinking_is_requested_from_codex_and_preserved_as_summary_text() {
     let agent = h.started().await;
     let launch = h.request("thread/start").await;
     assert_eq!(launch["params"]["config"]["model_reasoning_summary"], "auto");
-    agent.send_prompt(Seq::FIRST, &Prompt::new("Think it through")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("Think it through")).await.unwrap();
     let start = h.request("turn/start").await;
     assert_eq!(start["params"]["summary"], "auto");
     let mut streamed = false;
@@ -37,9 +38,7 @@ async fn thinking_is_requested_from_codex_and_preserved_as_summary_text() {
             AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. } => break,
             AgentOutput::Event { .. }
             | AgentOutput::Retrying(_)
-            | AgentOutput::Context(_)
-            | AgentOutput::Cache(_)
-            | AgentOutput::Limits { .. }
+            | AgentOutput::Report(_)
             | AgentOutput::Exited { .. } => {}
         }
     }

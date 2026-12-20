@@ -2,23 +2,24 @@
 //! while it's drawn.
 
 mod failures;
+mod heard;
 mod nearby;
+mod outputs;
 mod reply;
 mod settled;
 mod subagent;
 
 pub(crate) use failures::redrawn_with;
 pub(super) use failures::{Started, Tries, Try};
+pub(super) use heard::Heard;
+pub(crate) use outputs::Outputs;
 pub(super) use reply::{Answer, Outcome, Reply};
 pub(super) use settled::{AnswerTo, Settled};
 pub(super) use subagent::{Names, Subagent};
-pub(crate) use subagent::{REACH, SubagentCalls, drawn_in_its_call, its_call};
 
 #[cfg(test)]
 mod tests;
 
 mod neighbors;
-#[cfg(test)]
-pub(super) use neighbors::block_key;
-pub(super) use neighbors::{Around, Asked, BlockAround, Closes, Opening, asks_questions, blocks_of, denied};
-pub(crate) use neighbors::{NEAR, drawn_in_row, drawn_with_its_call, retry_at};
+pub(super) use neighbors::{Answers, Around, Asked, BlockAround, Closes, Opening, asks_questions, block_key, denied};
+pub(crate) use neighbors::{NEAR, blocks_of, drawn_with_its_call, retry_at};

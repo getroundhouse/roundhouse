@@ -1,11 +1,9 @@
 use hyper::StatusCode;
 use serde_json::{Value, json};
 
-use crate::conformance::{
-    http::{self, Server, json_response},
-    scenario::Scenario,
-    scenarios::{ASKED, ECHO, PLAN, READY, SLOW, THOUGHT, WORD},
-};
+use crate::conformance::http::{self, Server, json_response};
+use crate::conformance::scenario::Scenario;
+use crate::conformance::scenarios::{ASKED, ECHO, PLAN, READY, SLOW, THOUGHT, WORD};
 
 pub(super) async fn start(scenario: &'static Scenario) -> std::io::Result<Server> {
     Server::start(move |path, request, made| {
@@ -52,9 +50,9 @@ fn script(name: &str, request: &Value, made: u64) -> Vec<Value> {
         .find(|item| item["type"] == "custom_tool_call_output")
         .map(|item| item["output"].to_string());
     match name {
-        "plain_turn" => vec![output.map_or_else(|| command(ECHO, made, false), |printed| message(&printed, made))],
+        "plain_turn" => vec![output.map_or_else(|| command(ECHO, made), |printed| message(&printed, made))],
         "cancel_command" if last_user.contains(READY) => vec![message("ready", made)],
-        "cancel_command" => vec![command(SLOW, made, true)],
+        "cancel_command" => vec![command(SLOW, made)],
         "resume" if last_user.contains(ASKED) => {
             vec![message(if request.to_string().contains(WORD) { WORD } else { "I don't know" }, made)]
         }
@@ -74,12 +72,12 @@ fn message(text: &str, made: u64) -> Value {
         "content":[{"type":"output_text","text":text,"annotations":[]}]})
 }
 
-fn command(command: &str, made: u64, wait: bool) -> Value {
-    let options = json!({"cmd":command,"login":false,"yield_time_ms":if wait {1} else {1000}});
+/// Yield so Codex reports the command's start before an interrupt. Even a short command can yield a
+/// session, in which case the model needs to wait for its output before ending the turn.
+fn command(command: &str, made: u64) -> Value {
+    let options = json!({"cmd":command,"login":false,"yield_time_ms":1});
     let mut code = format!("const result = await tools.exec_command({options}); text(result);");
-    if wait {
-        code.push_str(" if (result.session_id) text(await tools.write_stdin({session_id:result.session_id,chars:'',yield_time_ms:30000}));");
-    }
+    code.push_str(" if (result.session_id) text(await tools.write_stdin({session_id:result.session_id,chars:'',yield_time_ms:30000}));");
     json!({"type":"custom_tool_call","id":format!("fc_{made}"),"call_id":format!("call_{made}"),
         "name":"exec","namespace":"functions","input":code})
 }

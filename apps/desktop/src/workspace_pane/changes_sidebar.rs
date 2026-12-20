@@ -1,35 +1,36 @@
-//! The sidebar of changes on the right: the pull request's bar, then the workspace's changes or all its files, as the
-//! tabs under the bar choose. Clicking a file in either shows it in the workspace's file tab.
-
 use gpui_kit::component::v_flex;
-use gpui_kit::{AnyElement, App, AppContext as _, Context, IntoElement as _, ParentElement as _, Styled as _, div};
-use look::LineText;
+use gpui_kit::{
+    AnyElement, App, AppContext as _, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div,
+};
+use look::{LineText, Lined as _};
 use protocol::model::WorkspaceStatus;
 
 use super::{Diff, Opened, PaneEvent, WorkspacePane};
 use crate::all_files::{AllFiles, AllFilesEvent};
 use crate::changes::{Changes, ChangesEvent};
 use crate::file_diff::{FileDiff, FileDiffEvent};
-use crate::file_view::FileView;
-use crate::review::{Review, ReviewEvent};
+use crate::file_view::{FileView, FileViewEvent};
+use crate::review::{Listing, Review, ReviewEvent};
 use crate::sidebar_tabs::{self, SidebarTab, TabShown};
 use crate::sides::{self, Side, Sidebar};
 
 impl WorkspacePane {
-    /// The sidebar of changes shows, in every workspace.
     pub fn changes_open(&self, cx: &App) -> bool {
-        Side::Right.chosen(cx).sidebar == Sidebar::Open
+        Side::Right.state(cx) == Sidebar::Open
     }
 
-    /// Shows or hides the sidebar of changes, in every workspace, reading again what it shows as it opens.
+    fn tracking_changes(&self, cx: &App) -> bool {
+        Side::Right.chosen(cx).sidebar == Sidebar::Open || self.changes_open(cx)
+    }
+
     pub fn toggle_changes(&mut self, cx: &mut Context<Self>) {
         Side::Right.toggle(cx);
         self.load_changes(cx);
         cx.notify();
     }
 
-    /// Shows the workspace's changes or all its files in the sidebar of changes, reading again what it shows, as
-    /// opening the sidebar does.
+    /// What the read finds is what the tab clicked is told the workspace changes, which a summary the hub keeps current
+    /// says without a read.
     pub fn show_sidebar_tab(&mut self, tab: SidebarTab, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         diff.sidebar_tab.click(tab);
@@ -37,12 +38,10 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Which of the two the sidebar of changes shows, once the workspace's changes are read or a tab is clicked.
     pub fn sidebar_tab(&self) -> Option<SidebarTab> {
         self.diff.as_ref().and_then(|diff| diff.sidebar_tab.tab())
     }
 
-    /// Tells the tab shown something that may move it, and lists the files if All files is what shows now.
     fn tell_tab(&mut self, tell: impl FnOnce(&mut TabShown), cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         let before = diff.sidebar_tab.tab();
@@ -53,19 +52,23 @@ impl WorkspacePane {
         }
     }
 
-    /// Whether the worktree can be read, which the hub refuses once the workspace is on its way out, so what was last
-    /// read of it stays until it's gone.
-    fn worktree_readable(&self) -> bool {
+    /// The hub refuses once the workspace is on its way out, so what was last read of it stays until it's gone.
+    pub(super) fn worktree_readable(&self) -> bool {
         self.workspace().status == WorkspaceStatus::Ready
     }
 
-    /// Loads the diff, or loads it again, if the sidebar of changes or the file tab shows it, with what else they show
-    /// of the worktree.
+    pub(super) fn tell_review_whether_readable(&self, cx: &mut Context<Self>) {
+        let Some(diff) = &self.diff else { return };
+        let readable = self.worktree_readable();
+        diff.review.update(cx, |r, cx| r.set_worktree_readable(readable, cx));
+    }
+
     pub(super) fn load_changes(&mut self, cx: &mut Context<Self>) {
         if !self.worktree_readable() {
             return;
         }
-        let open = self.changes_open(cx);
+        // Keep a folded sidebar current so widening the window needs no further worktree event.
+        let open = self.tracking_changes(cx);
         match &self.diff {
             Some(diff) if open || diff.tab.is_some() => self.reread_worktree(cx),
             // The changes it starts reading choose the tab, and All files lists its files if it's the one.
@@ -74,9 +77,16 @@ impl WorkspacePane {
         }
     }
 
-    /// Reads again what the sidebar of changes and the file tab show of the worktree, for when it may have changed,
-    /// such as at the end of a turn: the diff, all the files if they show, and the file the file tab shows, if it's
-    /// opened from them.
+    /// Whether the file tab has something typed and not saved, which quitting saves first.
+    pub(crate) fn has_unsaved(&self, cx: &App) -> bool {
+        self.diff.as_ref().is_some_and(|diff| diff.viewer.read(cx).has_unsaved())
+    }
+
+    /// Saves what's typed in the file tab, as quitting does. The receiver hears once nothing's left that can be saved.
+    pub(crate) fn finish_typing(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
+        self.diff.as_ref()?.viewer.update(cx, FileView::finish)
+    }
+
     pub(super) fn reread_worktree(&mut self, cx: &mut Context<Self>) {
         let Some(diff) = self.diff.as_ref().filter(|_| self.worktree_readable()) else { return };
         diff.review.update(cx, Review::refresh);
@@ -86,11 +96,9 @@ impl WorkspacePane {
         self.list_files_if_shown(cx);
     }
 
-    /// Reads again what the agent may have changed when a turn ends. The files are listed again only if the pane is on
-    /// screen, and otherwise once it is, since listing the files of every workspace that shows All files at every
-    /// turn would be wasted.
+    /// The files are listed again only once the pane is on screen, since listing the files of every workspace that
+    /// shows All files at every turn would be wasted.
     pub(super) fn turn_ended(&mut self, cx: &mut Context<Self>) {
-        // Such as the agents archiving stops.
         if !self.worktree_readable() {
             return;
         }
@@ -106,104 +114,121 @@ impl WorkspacePane {
         }
     }
 
-    /// Lists the files again if a turn ended while the pane wasn't on screen, for when it comes on screen.
     pub(super) fn catch_up_files(&mut self, cx: &mut Context<Self>) {
         if self.diff.as_ref().is_some_and(|diff| diff.files_behind) {
             self.list_files_if_shown(cx);
         }
     }
 
-    /// Lists the worktree's files again while All files shows, and not otherwise, since a big repository has
-    /// thousands.
+    /// Lists the files again while All files shows, and not otherwise, since a big repository has thousands.
     fn list_files_if_shown(&mut self, cx: &mut Context<Self>) {
-        let shown = self.changes_open(cx) && self.sidebar_tab() == Some(SidebarTab::AllFiles);
+        let shown = self.tracking_changes(cx) && self.sidebar_tab() == Some(SidebarTab::AllFiles);
         let Some(diff) = self.diff.as_mut().filter(|_| shown) else { return };
         diff.files_behind = false;
         diff.all_files.update(cx, AllFiles::refresh);
     }
 
-    /// Makes the diff, and the views of the worktree, of which the diff's start loading it.
-    fn make_diff(&mut self, cx: &mut Context<Self>) {
-        let (client, records, id) = (self.client.clone(), self.records.clone(), self.workspace().id.clone());
+    pub(super) fn make_diff(&mut self, cx: &mut Context<Self>) {
+        let (hub, id) = (self.linked.clone(), self.workspace().id.clone());
         let comments = self.shown.comments().to_vec();
-        let review = cx.new(|cx| Review::new(client.clone(), records, id.clone(), comments, cx));
-        let file = cx.new(|cx| FileDiff::new(review.clone(), cx));
-        let viewer = cx.new(|cx| FileView::new(client.clone(), id.clone(), cx));
+        let readable = self.worktree_readable();
+        let review = cx.new(|cx| Review::new(hub.clone(), id.clone(), comments, readable, cx));
+        let links = Self::file_links(cx);
+        let file = cx.new(|cx| FileDiff::new(review.clone(), links.clone(), cx));
+        file.read(cx).links.follow_records(self.records.clone());
+        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, links, cx));
         let changes = cx.new(|cx| Changes::new(review.clone(), cx));
-        let all_files = cx.new(|_| AllFiles::new(client, id));
+        let all_files = cx.new(|_| AllFiles::new(hub, id));
         let review_events = cx.subscribe(&review, |this, _, event: &ReviewEvent, cx| match event {
             ReviewEvent::Error(message) => {
                 cx.emit(PaneEvent::Error(message.clone()));
                 this.tell_tab(TabShown::read_failed, cx);
             }
-            ReviewEvent::SendToAgent(prompt) => {
-                if let Some(transcript) = this.transcript() {
-                    transcript.update(cx, |t, cx| t.send_prompt(prompt.clone(), cx));
-                }
-                // So the agent can be seen taking them up.
-                this.show_chat(cx);
-            }
-            ReviewEvent::Loaded => {
-                let files = this.diff.as_ref().and_then(|diff| diff.review.read(cx).files.as_ref().map(Vec::len));
-                if let Some(files) = files {
-                    this.tell_tab(|tab| tab.read(files), cx);
-                }
-            }
-            // A hub from before saving took the comment being written with it still has it, so it's told what's
-            // here now.
-            ReviewEvent::Saved => this.keep_writing(true, cx),
+            ReviewEvent::Counted(files) => this.tell_tab(|tab| tab.read(*files), cx),
+            ReviewEvent::Loaded => this.inspected(cx),
             ReviewEvent::NotSaved(saving) => this.give_back_writing(saving.clone(), cx),
         });
         let file_events = cx.subscribe(&file, |this, _, event: &FileDiffEvent, cx| match event {
+            FileDiffEvent::File => this.switch_to_file(cx),
             FileDiffEvent::AddToChat(text) => this.add_to_composer(text.clone(), cx),
             FileDiffEvent::Writing { at_once } => this.keep_writing(*at_once, cx),
             FileDiffEvent::Save(saving) => this.save_writing(saving.clone(), cx),
             FileDiffEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
         });
         let changes_events = cx.subscribe(&changes, |this, _, event: &ChangesEvent, cx| match event {
-            ChangesEvent::Open(path) => this.open_diff(path.clone(), cx),
+            ChangesEvent::Open(entry) => this.open_diff(entry.clone(), cx),
         });
         let all_files_events = cx.subscribe(&all_files, |this, _, event: &AllFilesEvent, cx| match event {
-            AllFilesEvent::Open(path) => this.open_file(path.clone(), cx),
+            AllFilesEvent::Open(path) => this.open_file(path.to_string(), cx),
             AllFilesEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
-            AllFilesEvent::Unsupported => this.tell_tab(TabShown::hub_cant_list_files, cx),
         });
-        self.subscriptions.extend([review_events, file_events, changes_events, all_files_events]);
-        let (tab, files_behind, sidebar_tab) = (None, false, TabShown::default());
-        self.diff = Some(Diff { review, file, viewer, changes, all_files, sidebar_tab, tab, files_behind });
-        // The comment being written, as the hub kept it.
+        let viewer_events = cx.subscribe(&viewer, |this, _, event: &FileViewEvent, cx| match event {
+            FileViewEvent::Diff => this.switch_to_diff(cx),
+            FileViewEvent::Saved => this.may_leave(cx),
+            FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
+        });
+        self.subscriptions.extend([review_events, file_events, changes_events, all_files_events, viewer_events]);
+        let (tab, leaving_for, files_behind, sidebar_tab, following) = (None, None, false, TabShown::default(), 0);
+        self.diff = Some(Diff {
+            review,
+            file,
+            viewer,
+            changes,
+            all_files,
+            sidebar_tab,
+            tab,
+            leaving_for,
+            files_behind,
+            following,
+        });
+        // From the hub's summary, where it sends one, rather than waiting for the whole diff.
+        self.take_changed_files(cx);
+        if let Some(diff) = &self.diff {
+            diff.review.update(cx, Review::refresh);
+        }
         self.take_writing(cx);
     }
 
-    /// Whether there's a sidebar of changes to draw beside the chat, shown or hidden.
+    pub(super) fn take_changed_files(&mut self, cx: &mut Context<Self>) {
+        let Some(diff) = &self.diff else { return };
+        let summary = self.shown.all().workspace_changes(&self.workspace().id);
+        diff.review.update(cx, |r, cx| r.take_summary(summary, cx));
+        if self.worktree_readable() {
+            diff.viewer.update(cx, |v, cx| v.take_summary(summary, cx));
+        }
+    }
+
     pub(crate) fn lists_changes(&self) -> bool {
         self.diff.is_some()
     }
 
-    /// The sidebar of changes, beside the chat and the file tab, with the pull request's bar at its top, level with the
-    /// workspace's header, and the tabs that choose what it lists under that, level with the chat tabs. `None` while
-    /// none of it shows, or there's nothing to show in it yet.
-    pub(super) fn changes_sidebar(&self, line_text: &LineText, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// `None` while none of it shows, or there's nothing to show in it yet.
+    pub(super) fn changes_sidebar(
+        &self,
+        line_text: &LineText,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let diff = self.diff.as_ref()?;
         let shown = Side::Right.shown(cx)?;
         let act = cx.listener(|t, action, _, cx| t.act(*action, cx));
-        let doing = crate::busy::doing(self.workspace().status);
-        let bar = crate::pull_request::bar(&self.pull_request, &self.busy, doing, act, cx);
-        let changed = diff.review.read(cx).files.as_ref().map(Vec::len);
+        let doing = client_core::moving::doing(self.workspace().status);
+        let bar = crate::pull_request::bar(&self.pull_request(), &self.busy, doing, act, window, cx);
+        let changed = diff.review.read(cx).listing().map(Listing::changed);
         let chosen = diff.sidebar_tab.tab();
         let (controls, list) = match chosen {
             Some(SidebarTab::Changes) => (
-                Some(crate::changes::controls(&diff.changes, &line_text.code, cx)),
+                Some(crate::changes::controls(&diff.changes, &line_text.code, window, cx)),
                 Some(diff.changes.clone().into_any_element()),
             ),
             Some(SidebarTab::AllFiles) => (None, Some(diff.all_files.clone().into_any_element())),
-            // Neither, for the moment until the changes are read, rather than one that the other then replaces.
+            // Neither, until the changes are read, rather than one that the other then replaces.
             None => (None, None),
         };
         let on_pick = cx.listener(|t, tab: &SidebarTab, _, cx| t.show_sidebar_tab(*tab, cx));
-        let tabs = sidebar_tabs::bar(chosen, changed, controls, on_pick, line_text, cx);
+        let tabs = sidebar_tabs::bar(chosen, changed, controls, on_pick, cx);
         let colors = look::colors(cx);
-        let column = v_flex().size_full().border_l_1().border_color(colors.edge).bg(colors.sidebar);
+        let column = v_flex().size_full().line_left(cx).bg(colors.sidebar);
         let column = column.child(bar).child(tabs).child(div().flex_1().min_h_0().children(list));
         Some(sides::frame(Side::Right, shown, column, cx).into_any_element())
     }

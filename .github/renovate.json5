@@ -6,13 +6,14 @@
     'security:minimumReleaseAgeCrate',
   ],
   semanticCommits: 'disabled',
+  // Let Renovate replace a superseded release even after the App has refreshed its checksums.
+  gitIgnoredAuthors: ['/^\\d+\\+roundhouse-bot\\[bot\\]@users\\.noreply\\.github\\.com$/'],
   schedule: [
     '* * * * 1',
   ],
   ignorePaths: [
     '**/node_modules/**',
-    'third_party/gpui-kit/vendor/Cargo.toml',
-    'third_party/gpui-kit/vendor/crates/**',
+    'third_party/**',
   ],
   dependencyDashboard: {
     labels: [
@@ -33,6 +34,32 @@
     commitMessageExtra: 'to its newest compatible version',
   },
   packageRules: [
+    {
+      description: [
+        'Propose new agent CLIs on the next run. Workers use the pinned versions until Roundhouse ships an update.',
+        'Renovate checks npm for Claude and Codex releases. Workers download the binaries directly from the publishers.',
+      ],
+      matchManagers: ['custom.regex'],
+      matchFileNames: ['crates/agents/src/*/package.json'],
+      additionalBranchPrefix: 'agent-cli-',
+      schedule: ['* * * * *'],
+      minimumReleaseAge: null,
+      prPriority: 1,
+      automerge: true,
+      automergeType: 'pr',
+      platformAutomerge: true,
+      prBodyNotes: [
+        'The agent update workflow refreshes the packages for every platform. GitHub queues the updated PR after CI passes. If the publisher is still rolling out the release, retry the refresh once all platforms are available.',
+      ],
+    },
+    {
+      description: [
+        "Codex tags each release rust-vX.Y.Z, which Renovate doesn't match to the npm version without help, so its PRs would carry no release notes.",
+        'The prefix is optional because the same pattern also filters the npm versions, and it drops prereleases, which Renovate skips anyway.',
+      ],
+      matchPackageNames: ['@openai/codex'],
+      extractVersion: '^(?:rust-v)?(?<version>\\d+\\.\\d+\\.\\d+)$',
+    },
     {
       description: 'CI runs everything for a Cargo.lock change but the gallery, which is pixel for pixel.',
       matchManagers: [
@@ -80,18 +107,33 @@
     },
     {
       description: [
-        'tools/kit-sync moves gpui-kit to the version of our copy of it, and gpui-pre-apple to the GPUI the kit pins,',
-        'which may not be its newest, so Renovate leaves both alone.',
+        'tools/third-party-sync moves gpui-kit to the version of our copy of it, and gpui_platform_apple to the GPUI the kit',
+        'pins, which may not be its newest. gpui_platform_ios has to be on that GPUI too, and moves when its copy in',
+        'third_party/ is replaced with that release. So Renovate leaves all three alone in Cargo.toml.',
+      ],
+      matchFileNames: [
+        'Cargo.toml',
       ],
       matchPackageNames: [
         'gpui-kit',
-        'gpui-pre-apple',
+        'gpui_platform_apple',
+        'gpui_platform_ios',
       ],
       enabled: false,
     },
     {
       description: [
-        'docs/architecture.md: the app builds its own copy of gpui-kit, which tools/kit-sync brings to a release,',
+        "gpui_platform_web, which gpui-kit builds on the web, pins unicode-properties to exactly 0.1.3, and a lockfile",
+        'holds only one version of it, so it stays there until GPUI moves it.',
+      ],
+      matchPackageNames: [
+        'unicode-properties',
+      ],
+      allowedVersions: '/^0\\.1\\.3$/',
+    },
+    {
+      description: [
+        'docs/decisions/gpui-kit-copy.md: the app builds its own copy of gpui-kit, which tools/third-party-sync brings to a release,',
         'merged with our changes. The newest release is taken at least once a week, as third_party/README.md says, so',
         'its PR opens on the schedule, for a person to finish.',
       ],
@@ -99,7 +141,19 @@
         'longbridge/gpui-kit',
       ],
       prBodyNotes: [
-        '> [!WARNING]\n> This changes only `RELEASE`. Set `COMMIT` in `tools/kit-sync/src/pin.rs` to the commit the new tag points at, run `cargo run -p kit-sync`, and settle any conflicts, as `third_party/README.md` says, then run the full checks and the gallery, before merging. The policy test fails until the copy is on the release the tool pins.',
+        '> [!WARNING]\n> This changes only `GPUI_KIT_RELEASE` and `GPUI_KIT_COMMIT` in `tools/third-party-sync/src/pin.rs`. Run `cargo run -p third-party-sync -- gpui-kit`, which checks the tag is at that commit, and settle any conflicts, as `third_party/README.md` says, then run the full checks and the gallery, before merging. The policy test fails until the copy is on the release the tool pins.',
+      ],
+    },
+    {
+      description: [
+        'docs/decisions/computer-use-through-cua-driver.md: agents use apps through our copy of Cua Driver, which',
+        'tools/third-party-sync brings to a release, merged with our changes, as it does gpui-kit.',
+      ],
+      matchDepNames: [
+        'trycua/cua',
+      ],
+      prBodyNotes: [
+        '> [!WARNING]\n> This changes only `CUA_VERSION` and `CUA_COMMIT` in `tools/third-party-sync/src/pin.rs`. Run `cargo run -p third-party-sync -- cua`, which checks the `cua-driver-rs-v` tag is at that commit, and settle any conflicts, as `third_party/README.md` says, then run the full checks, before merging. The policy test fails until the copy is on the release the tool pins.',
       ],
     },
     {
@@ -114,20 +168,41 @@
       groupName: 'Velopack',
       groupSlug: 'velopack',
       dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "> [!WARNING]\n> Move `zip` in `Cargo.toml` to the version this Velopack uses, so `Cargo.lock` holds one copy. Velopack 1.2.161 is on zip 8, and zip 9 fixes advisories that #3521 would have taken alone. In zip 9, `name()` returns a `Result`, so `crates/browser/src/unpacking/archive.rs` needs `entry.name()?.into_owned()`. Once both are on zip 9, remove this note from `.github/renovate.json5`.",
+      ],
     },
     {
       description: [
-        'rust-toolchain.toml enforces a standard, so a new Rust needs the owner, and its new lints usually need code',
-        "changes. AGENTS.md's Docker command moves with it.",
+        "The microsandbox provider fetches msb from the release with its library's version, since the library refuses a",
+        'newer one. So the crate and the release move in one PR, and the release waits as long as the crate does. A test',
+        "in the provider fails unless they're one version.",
       ],
+      matchPackageNames: [
+        'microsandbox',
+        'superradcompany/microsandbox',
+      ],
+      groupName: 'microsandbox',
+      groupSlug: 'microsandbox',
+      minimumReleaseAge: '3 days',
+      schedule: [
+        '* * */3 * *',
+      ],
+    },
+    {
+      description: 'rust-toolchain.toml enforces a standard, so its PR needs the owner.',
       matchDatasources: [
         'rust-version',
       ],
       groupName: 'Rust',
       groupSlug: 'rust',
-      dependencyDashboardApproval: true,
+      minimumReleaseAge: '3 days',
+      internalChecksFilter: 'strict',
       labels: [
         'needs/owner',
+      ],
+      prBodyNotes: [
+        "> [!WARNING]\n> Follow \"Moving to a new nightly\" in `docs/standards/toolchain.md` before merging.",
       ],
     },
     {
@@ -230,6 +305,26 @@
     },
     {
       description: [
+        "The owner publishes zlangbert/homelab-ci-action for the Mac's CI, so there's no stranger's release to wait",
+        "three days on. A new version gets a separate PR on the next run, rather than going in Monday's PR for the other",
+        'actions. Its tag moving still waits for approval, as the rule above has it.',
+      ],
+      matchPackageNames: [
+        'zlangbert/homelab-ci-action',
+      ],
+      matchUpdateTypes: [
+        'major',
+        'minor',
+        'patch',
+      ],
+      groupName: null,
+      minimumReleaseAge: null,
+      schedule: [
+        'at any time',
+      ],
+    },
+    {
+      description: [
         'The Linux build runs in an Ubuntu release for its glibc, the oldest the AppImage supports, so it stays on',
         'that release, pinned to an image that moves with its fixes, alongside the actions.',
       ],
@@ -257,25 +352,13 @@
       dependencyDashboardApproval: true,
     },
     {
-      description: 'The .NET SDK the jobs that package install names only its major and minor, so it takes their patches itself.',
-      matchDepNames: [
-        'dotnet-sdk',
+      description: "The relay's image in infra/relay/iroh-relay.container, which reaches the relay only when someone applies infra/.",
+      matchPackageNames: [
+        'docker.io/n0computer/iroh-relay',
       ],
-      matchUpdateTypes: [
-        'minor',
-        'patch',
+      prBodyNotes: [
+        '> [!NOTE]\n> Merging this changes only the file. The next `terraform apply` in `infra/` replaces each relay\'s machine with one on this image, as `infra/relay/README.md` says. Apply it once the iroh crate in `Cargo.toml` is on the same release.',
       ],
-      enabled: false,
-    },
-    {
-      description: 'vpk has to run on the .NET SDK, and a new major has stopped it before, so one waits for approval.',
-      matchDepNames: [
-        'dotnet-sdk',
-      ],
-      matchUpdateTypes: [
-        'major',
-      ],
-      dependencyDashboardApproval: true,
     },
     {
       description: "rustup's installer is pinned by checksum too, which Renovate can't work out.",
@@ -285,6 +368,46 @@
       dependencyDashboardApproval: true,
       prBodyNotes: [
         "> [!WARNING]\n> Renovate can't update the installer's checksums in `release.yml`. Replace both with the new release's, from `https://static.rust-lang.org/rustup/archive/{{{newVersion}}}/<x86_64 or aarch64>-unknown-linux-gnu/rustup-init.sha256`, before merging.",
+      ],
+    },
+    {
+      description: [
+        "third_party/libvpx is made for libvpx's release by tools/libvpx-sync.sh, which pins the commit the tag was and",
+        "writes each target's config, so a new release takes a person to run it and check the build.",
+      ],
+      matchDepNames: [
+        'webmproject/libvpx',
+      ],
+      allowedVersions: '!/-rc/',
+      prBodyNotes: [
+        "> [!WARNING]\n> This changes only `LIBVPX_VERSION` and `LIBVPX_COMMIT`. Run `tools/libvpx-sync.sh`, which checks the tag is at that commit, as `third_party/README.md` says, then `cargo test -p video` on a Mac, and let CI build it for Windows and x86 Linux, before merging. The policy test fails until `third_party/libvpx` is for the release the script pins.",
+      ],
+    },
+    {
+      description: "nasm for Windows x64 runners is pinned by checksum too, which Renovate can't work out. Its tags are `nasm-<version>`.",
+      matchDepNames: [
+        'netwide-assembler/nasm',
+      ],
+      extractVersion: '^nasm-(?<version>\\d+\\.\\d+(?:\\.\\d+)?)$',
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "> [!WARNING]\n> Renovate can't update the checksum in `.github/actions/nasm/action.yml`. Replace `NASM_SHA256` with the SHA-256 of the new release's `https://www.nasm.us/pub/nasm/releasebuilds/{{{newVersion}}}/win64/nasm-{{{newVersion}}}-win64.zip` before merging.",
+      ],
+    },
+    {
+      description: [
+        "ONNX Runtime, which the Windows and Linux packages carry and the ONNX encoder's tests and the speech eval",
+        "load, is pinned by checksum too, which Renovate can't work out. It's held at 1.24.4, since the repository",
+        "Microsoft builds it from is gone, unexplained, so a newer release's source, and the patches to the Eigen",
+        "inside it that `tools/package/onnxruntime/` keeps for 1.24.4, can't be read.",
+      ],
+      matchDepNames: [
+        'Microsoft.ML.OnnxRuntime',
+      ],
+      allowedVersions: '/^1\\.24\\.4$/',
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "> [!WARNING]\n> Renovate can't update the checksums in `tools/onnxruntime-fetch.sh`. Replace `ONNXRUNTIME_SHA256` with the SHA-256 of the new version's package from `https://api.nuget.org/v3-flatcontainer/`, raise `ort`'s `api-` feature in `Cargo.toml` to the new minor version, and run the speech eval's `--engine onnx` before merging.",
       ],
     },
     {
@@ -298,10 +421,11 @@
       ],
     },
     {
-      description: [
-        'The worker runs whichever Claude CLI the person has, so nothing pins it, but the fixtures say which release',
-        'they came from, so a newer one shows on the Dashboard as a reason to capture them again.',
+      description: 'A reminder to recapture Claude fixtures, independent of the CLI the adapter pins.',
+      matchFileNames: [
+        '/^crates/agents/tests/fixtures/claude[^/]*\\.jsonl$/',
       ],
+      additionalBranchPrefix: 'fixtures-',
       matchDepNames: [
         '@anthropic-ai/claude-code',
       ],
@@ -309,28 +433,6 @@
       prBodyNotes: [
         "> [!WARNING]\n> Don't merge this: it only renames the release in the fixtures. Capture them again with `tools/smoke/capture_claude_fixture.py` on the new CLI, then run `cargo test -p agents`.",
       ],
-    },
-    {
-      description: [
-        'mobile-poc is a prototype on pinned GPUI snapshots, which docs/rust.md exempts, so all of its updates, its',
-        "patched sources' among them, are on the Dashboard, and come in one PR when approved.",
-      ],
-      matchFileNames: [
-        'mobile-poc/**',
-      ],
-      groupName: 'the mobile proof of concept',
-      groupSlug: 'mobile-poc',
-      dependencyDashboardApproval: true,
-    },
-    {
-      description: 'Its lockfiles hold the GPUI snapshots it was built on.',
-      matchFileNames: [
-        'mobile-poc/**',
-      ],
-      matchUpdateTypes: [
-        'lockFileMaintenance',
-      ],
-      enabled: false,
     },
     {
       description: "infra/ is applied by hand, so its updates wait for approval, and come in one PR, as its providers have to agree with RunsOn's module.",
@@ -354,13 +456,94 @@
       ],
       enabled: false,
     },
+    {
+      description: [
+        "tools/nemotron-export makes the dictation model's files from NVIDIA's checkpoint with NeMo, torch and ONNX",
+        'Runtime, so a new version of any of them can change what it makes. Its updates wait for approval, in one PR.',
+      ],
+      matchFileNames: [
+        'tools/nemotron-export/**',
+      ],
+      groupName: 'the dictation model export',
+      groupSlug: 'nemotron-export',
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        '> [!WARNING]\n> Merging this changes no model the app downloads. Run `nemotron-export export` and `check` on this branch, as `tools/nemotron-export/README.md` says, and compare the check with the last one before merging. A new checkpoint revision needs its `SHA256` in `checkpoint.py` too.',
+      ],
+    },
+    {
+      description: 'Its uv.lock moves only with the updates above, not with the lockfile refresh for Cargo.lock.',
+      matchFileNames: [
+        'tools/nemotron-export/**',
+      ],
+      matchUpdateTypes: [
+        'lockFileMaintenance',
+      ],
+      enabled: false,
+    },
   ],
+  customDatasources: {
+    antigravity: {
+      defaultRegistryUrlTemplate: 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json',
+      format: 'json',
+      // The manifest has no notes, and the GitHub releases are tagged with the bare version Renovate looks for.
+      transformTemplates: ['{"releases": [{"version": version}], "sourceUrl": "https://github.com/google-antigravity/antigravity-cli"}'],
+    },
+  },
   customManagers: [
+    {
+      customType: 'regex',
+      description: 'The release each agent adapter pins in its package manifest.',
+      managerFilePatterns: ['crates/agents/src/*/package.json'],
+      matchStrings: [
+        '"datasource": "(?<datasource>[^"]+)",\\s+"depName": "(?<depName>[^"]+)",\\s+"version": "(?<currentValue>[^"]+)"',
+      ],
+      versioningTemplate: 'semver',
+    },
+    {
+      customType: 'regex',
+      description: 'Each mold release archive has a different SHA-256, which identifies the architecture to update.',
+      managerFilePatterns: [
+        '/^tools/ci/pinned-mold\\.sh$/',
+      ],
+      matchStrings: [
+        '# renovate: depName=(?<depName>\\S+) datasource=(?<datasource>\\S+)\\s+tag=(?<currentValue>v\\S+)\\s+sha256=(?<currentDigest>[a-f0-9]{64})',
+      ],
+    },
+    {
+      customType: 'regex',
+      description: 'The pinned SHA-256 identifies xcodegen.zip so Renovate can hash the same asset in the new release.',
+      managerFilePatterns: [
+        '/^\\.github/workflows/testflight\\.yml$/',
+      ],
+      matchStrings: [
+        'XCODEGEN_VERSION: (?<currentValue>\\S+)\\s+XCODEGEN_SHA256: (?<currentDigest>[a-f0-9]{64})',
+      ],
+      depNameTemplate: 'yonaskolb/XcodeGen',
+      datasourceTemplate: 'github-release-attachments',
+    },
+    {
+      customType: 'regex',
+      description: [
+        "Each archive of msb and libkrunfw the microsandbox provider fetches: its release's tag, and the SHA-256 that",
+        'identifies it, so Renovate can read the same archive\'s checksum in the new release.',
+      ],
+      managerFilePatterns: [
+        '/^apps/microsandbox-provider/src/msb\\.rs$/',
+      ],
+      matchStrings: [
+        'tag: "(?<currentValue>v[^"]+)",\\s+sha256: "(?<currentDigest>[a-f0-9]{64})"',
+      ],
+      depNameTemplate: 'superradcompany/microsandbox',
+      datasourceTemplate: 'github-release-attachments',
+    },
     {
       customType: 'regex',
       description: [
         'A version with a `# renovate:` comment on the line above it, such as',
         '`# renovate: datasource=crate depName=cargo-nextest` over the line that sets `NEXTEST_VERSION`.',
+        'Where the next line that sets anything sets a name ending `_COMMIT`, as under `LIBVPX_VERSION`, that commit is',
+        'the one the version tags, and moves with it.',
       ],
       managerFilePatterns: [
         '**/*.sh',
@@ -368,7 +551,7 @@
         '/(^|/)\\.github/.+\\.ya?ml$/',
       ],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*[\\w.-]+\\s*[=:]\\s*["\']?v?(?<currentValue>[^"\'\\s]+)',
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*[\\w.-]+\\s*[=:]\\s*["\']?v?(?<currentValue>[^"\'\\s]+)(?:["\']?\\s*\\n(?:\\s*#[^\\n]*\\n)*\\s*\\w+_COMMIT\\s*[=:]\\s*["\']?(?<currentDigest>[0-9a-f]{40}))?',
       ],
       versioningTemplate: '{{#if versioning}}{{{versioning}}}{{else}}loose{{/if}}',
       extractVersionTemplate: '^v?(?<version>.+)$',
@@ -377,16 +560,19 @@
       customType: 'regex',
       description: [
         'A version in Rust with a `// renovate:` comment on the line above it, such as',
-        "`// renovate: datasource=github-tags depName=longbridge/gpui-kit` over the line that sets kit-sync's `RELEASE`.",
+        "`// renovate: datasource=github-tags depName=longbridge/gpui-kit` over the line that sets third-party-sync's `GPUI_KIT_RELEASE`.",
+        'An `extractVersion=` after the name reads the version from tags that start with something else, as Cua\'s do.',
+        'Where the next constant is one whose name ends `_COMMIT`, as under `GPUI_KIT_RELEASE`, that commit is the one',
+        'the version tags, and moves with it.',
       ],
       managerFilePatterns: [
         '**/*.rs',
       ],
       matchStrings: [
-        '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s*\\n\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+: &str = "v?(?<currentValue>[^"]+)"',
+        '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+: &str = "v?(?<currentValue>[^"]+)"(?:;\\s*\\n(?:\\s*//[^\\n]*\\n)*\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+_COMMIT: &str = "(?<currentDigest>[0-9a-f]{40})")?',
       ],
       versioningTemplate: 'loose',
-      extractVersionTemplate: '^v?(?<version>.+)$',
+      extractVersionTemplate: '{{#if extractVersion}}{{{extractVersion}}}{{else}}^v?(?<version>.+)${{/if}}',
     },
     {
       customType: 'regex',
@@ -396,6 +582,7 @@
       ],
       managerFilePatterns: [
         '**/*.sh',
+        '**/*.py',
       ],
       matchStrings: [
         '# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) branch=(?<currentValue>\\S+)\\s*\\n\\s*[\\w.-]+\\s*=\\s*["\']?(?<currentDigest>[0-9a-f]{7,40})',
@@ -403,9 +590,9 @@
     },
     {
       customType: 'regex',
-      description: 'The Docker command in AGENTS.md uses the same Rust as rust-toolchain.toml.',
+      description: "The Docker command's image, a stable release, since its rustup installs the pinned nightly.",
       managerFilePatterns: [
-        '/^AGENTS\\.md$/',
+        '/^docs/reference/commands\\.md$/',
       ],
       matchStrings: [
         'rust:(?<currentValue>\\d+\\.\\d+\\.\\d+)',
@@ -416,9 +603,9 @@
     },
     {
       customType: 'regex',
-      description: 'The Docker command in AGENTS.md installs the same Zig as the workflows.',
+      description: 'The Docker command in docs/reference/commands.md installs the same Zig as the workflows.',
       managerFilePatterns: [
-        '/^AGENTS\\.md$/',
+        '/^docs/reference/commands\\.md$/',
       ],
       matchStrings: [
         '\\bv=(?<currentValue>\\d+\\.\\d+\\.\\d+); z=zig-',

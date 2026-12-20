@@ -1,0 +1,28 @@
+[package]
+name = "conversation"
+description = "The voice on this device, for every client: conversation mode's reading out, which client-core decides, and a text read aloud on its own, each read with Phonon through the speakers, and Phonon's files fetched once speech is on. No UI and no async runtime."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+testing = []
+
+[dependencies]
+client-core.workspace = true
+flume.workspace = true
+models = { workspace = true, features = ["download"] }
+parking_lot.workspace = true
+phonon.workspace = true
+protocol.workspace = true
+speaking.workspace = true
+
+[dev-dependencies]
+client-core = { workspace = true, features = ["testing"] }
+fetching = { workspace = true, features = ["testing"] }
+protocol = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

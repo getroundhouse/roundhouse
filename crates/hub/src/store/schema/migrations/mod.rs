@@ -1,32 +1,32 @@
-//! The database's migrations, from the first, which `first.rs` has. `before.rs` has how many there were before some of
-//! them, for tests.
+//! The schema at the floor is in `at_floor.sql`.
 
 mod account_defaults;
 mod accounts;
-mod activity;
-mod agent_runs;
-mod cache;
-mod comments;
+mod auto_update;
+mod browser;
+mod codex_apps;
+mod computer;
+mod conversations;
 mod devices;
 mod drafts;
-mod first;
+mod event_kinds;
+mod follows;
 mod github_accounts;
-mod github_sign_ins;
-mod hub_settings;
-mod limits;
-mod logins;
+mod instances;
+mod proposals;
 mod providers;
-mod replies;
+mod questions;
 mod repos;
 mod session_accounts;
-mod subagents;
-mod tools;
-mod typed_calls;
-mod typed_requests;
-mod waiting;
+mod sessions;
+mod started_by;
+mod tasks;
+mod titles;
+mod todos;
+mod tool_servers;
+mod transcripts;
 mod waits;
-mod workers;
 mod workspaces;
 
 mod sequence;
-pub(super) use sequence::MIGRATIONS;
+pub(super) use sequence::{AT_FLOOR, MIGRATIONS};

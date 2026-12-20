@@ -1,40 +1,31 @@
-//! Taking in what the agent sends.
-
 use std::sync::Arc;
 
 use protocol::attachment::NewAttachment;
-use protocol::capability::approvals::{Asks, Decision, Remember, Request};
-use protocol::event::{CompactionOutcome, EventBody, ExitReason, SessionEvent};
-use protocol::model::{ApprovalId, ContextUsage, PermissionMode, RunId, SessionSettingsChange};
+use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Remember, Request};
+use protocol::event::{CompactionOutcome, EventBody, ExitReason};
+use protocol::model::{ApprovalId, RunId};
 use protocol::tail::{Retrying, StreamDelta, Tail};
 use tokio::sync::mpsc;
-use tracing::{error, warn};
+use tracing::{Instrument as _, error, warn};
 
 use super::{Item, LiveItem, LiveSession, Origin, publish};
 use crate::store::cancelled_approval;
+use crate::worker_link::WorkerLinkId;
 
 pub(crate) async fn run_ingest(session: Arc<LiveSession>, mut items: mpsc::Receiver<Item>) {
     while let Some(item) = items.recv().await {
         match item {
-            Item::Event { run, seq, .. }
-            | Item::Context { run, seq, .. }
-            | Item::Cache { run, seq, .. }
-            | Item::Limits { run, seq, .. }
-                if session.recorded_already(run, seq) => {}
+            Item::Event { run, seq, .. } | Item::Report { run, seq, .. } if session.recorded_already(run, seq) => {}
             Item::Event { run, body, raw, attachments, seq } => {
                 ingest_event(&session, run, *body, raw, attachments, seq).await;
             }
             Item::Delta { run, delta } => session.apply_delta(run, delta),
             Item::Tail { run, tail } => session.take_tail(run, tail),
             Item::Retrying { run, retrying } => session.retrying(run, retrying),
-            Item::Context { run, context, .. } => session.note_context(run, context).await,
-            // Sent when the hub took it, by the hub's clock, less how long the model took to start answering.
-            Item::Cache { run, request, .. } => session.note_cache(run, request, crate::store::now_ms()).await,
-            // Heard when the hub took it, by the hub's clock, as an event the agent said it in is timed.
-            Item::Limits { run, limits, every_models_week, .. } => {
-                session.heard_limits(run, limits, every_models_week, crate::store::now_ms());
+            Item::Report { run, report, seq } => session.take_report(run, report, seq).await,
+            Item::AgentLost { link, reason } => {
+                session.agent_lost(link, reason).await;
             }
-            Item::AgentLost { link, reason } => session.agent_lost(link, reason).await,
             Item::PickupDue { wait } => session.no_pickup(wait).await,
             Item::Flush(done) => {
                 let _ = done.send(());
@@ -52,17 +43,27 @@ async fn ingest_event(
     attachments: Vec<NewAttachment>,
     numbered: Option<u64>,
 ) {
+    // Said in the log only by a worker of a build from before its adapters said the account's limits in a report.
+    // Goes at worker protocol 8: a worker of protocol 6 may send it while the hub speaks 6.
+    if let EventBody::AgentLimits { limits } = body {
+        // Heard as the hub takes it in, as a report is.
+        if let Ok(hub) = session.hub() {
+            session.heard_limits(run, limits, false, hub.now_ms());
+        }
+        return;
+    }
     if !attachments.is_empty()
         && let Ok(hub) = session.hub()
     {
         hub.keep_from_agent(&session.id, attachments).await;
     }
     let current = session.state.lock().agent.is_some_and(|agent| agent.run == run);
+    let body = from_worker(body);
     follow(session, run, current, &body).await;
     let body = session.with_waits(body).await;
     let origin = Origin::Run { run, current, numbered };
-    if current && let Some((approval_id, request)) = allowed_by_the_hub(session, &body) {
-        allow(session, origin, (body, raw), approval_id, request).await;
+    if current && let Some(approval_id) = allowed_by_the_hub(session, &body) {
+        allow(session, origin, (body, raw), approval_id).await;
         return;
     }
     let stale_approval = if let EventBody::ApprovalRequested { approval_id, .. } = &body
@@ -72,45 +73,84 @@ async fn ingest_event(
     } else {
         None
     };
-    match session.record(origin, body, raw).await {
-        // Heard when the hub recorded it, by the hub's clock, as everything else in the log is timed.
-        Ok((SessionEvent { body: EventBody::AgentLimits { limits }, ts_ms, .. }, _)) => {
-            // What the agent hears by itself says nothing of the limits it leaves out.
-            session.heard_limits(run, limits, false, ts_ms);
-        }
-        Ok(_) => {}
-        Err(e) => error!(session = %session.id, "could not record agent output: {e}"),
+    if let Err(e) = session.record(origin, body, raw).await {
+        error!(name: "session.output_unrecorded", session_id = %session.id, error = %e, "Couldn't record agent output");
     }
     if let Some(approval_id) = stale_approval {
         session.record_or_log(Origin::Hub, cancelled_approval(approval_id)).await;
     }
 }
 
-/// The request in `body`, and its ID, if the hub allows it itself, as [`the_hub_allows`] says.
-fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<(ApprovalId, Request)> {
+/// Only the hub can change agents or record a chat question, answer or withdrawal. A notice keeps the worker's
+/// event number in the log.
+pub(super) fn from_worker(body: EventBody) -> EventBody {
+    if matches!(body, EventBody::UserPrompt { from: protocol::prompt::PromptFrom::FreshContext, .. }) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker request to restart the conversation.".into(),
+            subagent: None,
+        };
+    }
+    if matches!(body, EventBody::AgentChanged { .. }) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker request to change agents.".into(),
+            subagent: None,
+        };
+    }
+    if matches!(
+        body,
+        EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
+            | EventBody::UserPrompt { from: protocol::prompt::PromptFrom::QuestionReply { .. }, .. }
+    ) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker event for a chat question.".into(),
+            subagent: None,
+        };
+    }
+    if let EventBody::ApprovalRequested { approval_id, .. } | EventBody::ApprovalResolved { approval_id, .. } = &body
+        && approval_id.is_project_change()
+    {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker event that used a reserved approval ID.".into(),
+            subagent: None,
+        };
+    }
+    body
+}
+
+fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<ApprovalId> {
     let EventBody::ApprovalRequested { approval_id, request, .. } = body else { return None };
-    let mode = session.state.lock().settings.permission_mode;
     let set_to = session.hub().is_ok_and(|hub| hub.allows_asked_in_full_access());
-    the_hub_allows(mode, request, set_to).then(|| (approval_id.clone(), Request::clone(request)))
+    let state = session.state.lock();
+    the_hub_allows(state.kind, state.settings.mode, request, set_to).then(|| approval_id.clone())
 }
 
-/// Whether the hub allows `request` itself, in a session in `mode`, when its settings are `set_to`: a call asked about
-/// with full access, which comes whatever the mode, as Claude's CLI asks before a command it can't check. Anything
-/// else is the person's to decide whatever the settings say, and so is anything asked in plan mode.
-pub(super) fn the_hub_allows(mode: PermissionMode, request: &Request, set_to: bool) -> bool {
-    set_to && mode == PermissionMode::FullAccess && matches!(request.asks, Asks::Call { .. })
+/// A call asked about with full access, which comes whatever the mode, as Claude's CLI asks before a command it can't
+/// check. The person decides anything else, and anything in plan mode. The hub decides this, not an adapter, since
+/// the setting is the hub's.
+pub(super) fn the_hub_allows(
+    agent: protocol::model::AgentKind,
+    mode: ApprovalMode,
+    request: &Request,
+    set_to: bool,
+) -> bool {
+    agent == protocol::model::AgentKind::Claude
+        && set_to
+        && mode.is_full_access()
+        && matches!(request.asks, Asks::Call { .. })
 }
 
-/// Records the request `asked`, which is `request`, with the hub's decision allowing it, and passes that on to the
-/// agent. It's passed on from a task of its own, since the agent's worker replies on the connection whose events this
-/// task takes in, and waits for this task when there are many, so waiting for the reply here could leave each waiting
-/// on the other.
+/// Passed on from a spawned task, since the agent's worker replies on the connection whose events this task takes
+/// in, so waiting for the reply here could leave each waiting on the other.
 async fn allow(
     session: &Arc<LiveSession>,
     origin: Origin,
     asked: (EventBody, Option<String>),
     approval_id: ApprovalId,
-    request: Request,
 ) {
     let allowed = Decision::Allow { remember: Remember::Once };
     let answer = EventBody::ApprovalResolved {
@@ -119,19 +159,30 @@ async fn allow(
         by_setting: true,
     };
     if let Err(e) = session.record_answered(origin, asked, answer).await {
-        error!(session = %session.id, "could not record a tool's use the hub allowed: {e}");
+        error!(
+            name: "session.allowed_unrecorded",
+            session_id = %session.id,
+            error = %e,
+            "Couldn't record a tool's use the hub allowed"
+        );
         return;
     }
     let session = session.clone();
-    tokio::spawn(async move {
-        if let Err(e) = session.pass_on(approval_id, allowed, &request).await {
-            warn!(session = %session.id, "could not pass on a tool's use the hub allowed: {e}");
+    tokio::spawn(
+        async move {
+            if let Err(e) = session.pass_on(approval_id, allowed).await {
+                warn!(
+                    name: "session.allowed_undelivered",
+                    session_id = %session.id,
+                    error = %e,
+                    "Couldn't pass on a tool's use the hub allowed"
+                );
+            }
         }
-    });
+        .in_current_span(),
+    );
 }
 
-/// What the session does about an event from the agent of `run` before it's recorded, `current` if that's the agent
-/// it has now.
 async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &EventBody) {
     match body {
         EventBody::AgentInit { .. } => {
@@ -139,10 +190,9 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
                 session.launched(run);
             }
         }
-        EventBody::AgentMode { permission_mode } if current => session.note_mode(*permission_mode).await,
         // What the cache held is no longer the conversation, and the next request writes the summary.
         EventBody::AgentCompacted { outcome: CompactionOutcome::Compacted { .. }, .. } if current => {
-            session.announce_cache(None).await;
+            session.cache_holds(None).await;
         }
         EventBody::AgentExited { .. } => {
             if current {
@@ -175,25 +225,21 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
+        | EventBody::GoalBlocked { .. }
+        | EventBody::GoalResolved { .. }
+        | EventBody::GoalMet(_)
+        | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
+        | EventBody::AgentChanged { .. }
+        | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => {}
     }
 }
 
-/// Whether what `run` said of its context changes what the session's record says. A run that isn't the one going is
-/// one that's been replaced or has exited, and what it says is of a conversation the session has moved on from.
-pub(super) fn says_something_new(
-    current: Option<RunId>,
-    known: Option<&ContextUsage>,
-    run: RunId,
-    said: &ContextUsage,
-) -> bool {
-    current == Some(run) && known != Some(said)
-}
-
 impl LiveSession {
-    /// Only the current run's live output reaches anyone. A replaced agent's is dropped here, so it
-    /// can't appear beside its replacement's.
+    /// Only the current run's live output reaches anyone, so a replaced agent's can't appear beside its replacement's.
     fn apply_delta(&self, run: RunId, mut delta: StreamDelta) {
         let mut state = self.state.lock();
         if state.agent.is_none_or(|agent| agent.run != run) {
@@ -204,19 +250,22 @@ impl LiveSession {
         publish(&mut state, LiveItem::Delta(delta));
     }
 
-    /// Takes what the agent of `run` is writing from what its worker kept of it, in place of what this hub heard. Only
-    /// the current run's reaches anyone, as with its deltas.
-    fn take_tail(&self, run: RunId, tail: Tail) {
+    /// Only the current run's reaches anyone, as with its deltas.
+    fn take_tail(&self, run: RunId, mut tail: Tail) {
         let mut state = self.state.lock();
         if state.agent.is_none_or(|agent| agent.run != run) {
             return;
+        }
+        // The worker keeps the line said for the agent until its adapter closes the wait, which it may not have yet
+        // after the mode ended, but nobody is listening for it.
+        if state.interaction.is_typing() {
+            tail.covering = None;
         }
         state.tail.replace_run(run, tail);
         publish(&mut state, LiveItem::Rewritten);
     }
 
-    /// The agent of `run` is trying a failed request again. Only the current run's reaches anyone, as with its deltas,
-    /// and each subscriber is sent the tail whole, since no delta says it.
+    /// Each subscriber is sent the tail whole, since no delta says it.
     fn retrying(&self, run: RunId, retrying: Retrying) {
         let mut state = self.state.lock();
         if state.agent.is_none_or(|agent| agent.run != run) {
@@ -226,46 +275,7 @@ impl LiveSession {
         publish(&mut state, LiveItem::Rewritten);
     }
 
-    /// The agent said how full its context is. Only the current run speaks for the session, and only a change is kept
-    /// and announced, so the feed isn't told what it knows.
-    async fn note_context(&self, run: RunId, context: ContextUsage) {
-        let Ok(hub) = self.hub() else { return };
-        {
-            let state = self.state.lock();
-            let current = state.agent.map(|agent| agent.run);
-            if !says_something_new(current, state.context.as_ref(), run, &context) {
-                return;
-            }
-        }
-        let (id, kept) = (self.id.clone(), context.clone());
-        if let Err(e) = hub.blocking(move |store| store.set_session_context(&id, &kept)).await {
-            error!(session = %self.id, "could not record how full the agent's context is: {e}");
-            return;
-        }
-        self.state.lock().context = Some(context);
-        if let Err(e) = self.announce(&hub).await {
-            error!(session = %self.id, "could not announce how full the agent's context is: {e}");
-        }
-    }
-
-    /// The agent changed mode, or confirmed a change. The next launch has to start in this one, so a chat that was
-    /// planning when its agent went is still planning when it comes back.
-    async fn note_mode(&self, mode: PermissionMode) {
-        let Ok(hub) = self.hub() else { return };
-        if self.state.lock().settings.permission_mode == mode {
-            return;
-        }
-        let newer = SessionSettingsChange { permission_mode: Some(mode), ..SessionSettingsChange::default() };
-        if let Err(e) = self.keep_options(&hub, newer).await {
-            error!(session = %self.id, "could not record the agent's mode: {e}");
-            return;
-        }
-        if let Err(e) = self.announce(&hub).await {
-            error!(session = %self.id, "could not announce the agent's mode: {e}");
-        }
-    }
-
-    /// Closes open approvals that nobody can answer now: those from `run`, or all if it's `None`.
+    /// Those from `run`, or all if it's `None`.
     pub(crate) async fn cancel_approvals(&self, run: Option<RunId>) {
         let open: Vec<ApprovalId> = {
             let state = self.state.lock();
@@ -277,49 +287,70 @@ impl LiveSession {
         }
     }
 
-    /// Whether the session has recorded this already, as [`heard_before`] says.
     fn recorded_already(&self, run: RunId, seq: Option<u64>) -> bool {
         seq.is_some_and(|seq| heard_before(&mut self.state.lock().recorded, run, seq))
     }
 
-    /// Reports that the agent is gone, unless a newer one has already replaced it.
-    pub(crate) async fn agent_lost(&self, link: u64, reason: ExitReason) {
+    /// Records that the agent on `link` has gone, unless a newer one has already replaced it. Returns whether it was
+    /// recorded, so the caller knows what it recorded.
+    pub(crate) async fn agent_lost(&self, link: WorkerLinkId, reason: ExitReason) -> bool {
         let lost = {
             let mut state = self.state.lock();
             let lost = state.agent.filter(|agent| agent.link == link);
             if lost.is_some() {
                 state.agent = None;
+                // Nothing's left to stop.
+                state.pending_stop = None;
             }
             lost
         };
         if let Some(lost) = lost {
             self.cancel_approvals(None).await;
-            // Its agent went with its worker, so it can't say it dropped what it hadn't taken.
-            let untaken = self.state.lock().progress.queue.untaken().to_vec();
+            // Its agent went with its worker, so it can't say it dropped what it hadn't taken. What it hadn't been
+            // handed is still waiting, for the next agent.
+            let untaken = self.state.lock().handed_untaken();
             for prompt in untaken {
                 self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
             }
             let body = EventBody::AgentExited { reason, code: None, signal: None, stderr_tail: vec![] };
             self.record_or_log(Origin::Run { run: lost.run, current: true, numbered: None }, body).await;
         }
+        lost.is_some()
     }
 
-    /// Lets go of its agent if it's on the worker `link`, which the hub is about to stop with nothing at work, to
-    /// replace it. The agent's exit is then of one the session has moved on from, so it changes nothing, even if a
-    /// prompt is recorded first, and the next prompt starts an agent on the next worker, which resumes the
-    /// conversation.
-    pub(crate) fn let_go_of_agent_on(&self, link: u64) {
-        let mut state = self.state.lock();
-        if state.agent.is_some_and(|agent| agent.link == link) {
+    /// Its open approvals are cancelled, the prompts its agent hadn't taken are dropped, and its exit is recorded for
+    /// `reason`. A session whose only work is a wait the hub keeps, `waiting`, stays at work in the background.
+    pub(crate) async fn interrupted_with_no_agent(&self, waiting: bool, reason: ExitReason) {
+        // It's not on the worker, so the next prompt starts one rather than finding this one lost.
+        {
+            let mut state = self.state.lock();
             state.agent = None;
+            state.pending_stop = None;
         }
+        self.cancel_approvals(None).await;
+        let untaken = self.state.lock().handed_untaken();
+        for prompt in untaken {
+            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
+        }
+        if waiting {
+            self.outlive_this_hub().await;
+        }
+        let body = EventBody::AgentExited { reason, code: None, signal: None, stderr_tail: vec![] };
+        self.record_or_log(Origin::Hub, body).await;
+    }
+
+    /// The agent's exit is then of one the session has moved on from, so it changes nothing, and the next prompt starts
+    /// an agent on the next worker. Returns the run it let go of, since its exit may never reach the hub.
+    pub(crate) fn let_go_of_agent_on(&self, link: WorkerLinkId) -> Option<RunId> {
+        let mut state = self.state.lock();
+        let let_go = state.agent.filter(|agent| agent.link == link)?;
+        state.agent = None;
+        Some(let_go.run)
     }
 }
 
-/// Whether what the worker numbered `seq`, from the agent `run`, is at or before `recorded`, the last the session took
-/// in, which a worker sends again to a hub that connects to it until a hub says it has recorded it. Otherwise it's the
-/// last from then on, since a worker numbers what it sends in order, and the session takes it in in that order. What
-/// another run sent is never the same.
+/// A worker sends it again to a hub that connects to it until a hub says it has recorded it. Otherwise it's the last
+/// from then on, since a worker numbers what it sends in order. What another run sent is never the same.
 pub(super) fn heard_before(recorded: &mut Option<(RunId, u64)>, run: RunId, seq: u64) -> bool {
     if recorded.is_some_and(|(recorded_run, through)| recorded_run == run && seq <= through) {
         return true;

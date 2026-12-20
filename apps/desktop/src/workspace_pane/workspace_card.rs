@@ -1,136 +1,159 @@
-//! What resting the pointer on a workspace's name in its header shows: where its worktree is, with a button that copies
-//! the path, which build its agents are on, where they run, and the ports set aside for it. One worker does all of a
-//! workspace's work, every chat's included, so this is the workspace's rather than a chat's.
+//! One worker does all of a workspace's work, every chat's included, so this card is the workspace's, not a chat's.
 
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{
-    Anchor, AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
-    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, px,
-};
-use look::{HoverCard, InRegion as _, Region, Typeset as _};
+use client_core::records::{Snapshot, WorkerBuild};
+use client_ui::WorkspaceDetails;
+use gpui_kit::{Anchor, IntoElement, ParentElement as _, Role, SharedString, StyleRefinement, Styled as _, div};
+use look::{HoverCard, Typeset as _};
 use protocol::model::{PORTS_PER_WORKSPACE, Workspace};
 
-const WIDTH: Pixels = px(380.);
-/// As wide as the widest label, so the values line up.
-const LABEL: Pixels = px(56.);
+use crate::warnings::{self, OpenGit, Warning};
 
-/// `name`, the workspace's name in the header, with the card it opens under it, with its left edge on the name's.
-/// `hub_version` is the hub's build, which the next worker is, empty when the app hasn't heard it.
-pub(super) fn card(name: impl IntoElement + 'static, workspace: &Workspace, hub_version: &str) -> HoverCard {
-    let said = Said::of(workspace, hub_version);
-    // It holds the button that copies the path, so it waits a moment for the pointer to cross from the name to it.
+/// A warning's Open Settings does what `open_git` does.
+pub(super) fn card(
+    name: impl IntoElement + 'static,
+    said: Said,
+    location: Option<String>,
+    open_git: OpenGit,
+) -> HoverCard {
+    // It holds a button, so it waits a moment for the pointer to cross from the name to it.
     look::hover_card_with_a_button("workspace-card-hover")
         .anchor(Anchor::TopLeft)
+        .fades()
+        .dismissible()
         // So the name can still give way to the button beside it, and end in an ellipsis.
         .trigger_style(StyleRefinement::default().min_w_0().overflow_hidden())
+        .on_focus(Role::Group, said.details.name.clone(), "Workspace details")
         .trigger(name)
-        .content(move |_, _, cx| said.card(cx))
+        .content(move |_, window, cx| {
+            let mut details =
+                said.warnings.iter().map(|warning| warnings::drawn(warning, &open_git, window, cx)).collect::<Vec<_>>();
+            if let Some(text) = &location {
+                details.push(div().typeset_code(window, cx).child(text.clone()).into_any_element());
+            }
+            said.details.popover(details, window, cx)
+        })
 }
 
-/// What the card says, from the workspace's record and the hub's build. The path, the version and the ports are each
-/// left out while they aren't known.
-struct Said {
-    path: Option<SharedString>,
-    version: Option<SharedString>,
-    /// The hub's build, while the workspace's worker is another, which the hub moves it to once nothing in it is at
-    /// work.
-    moving_to: Option<SharedString>,
-    runs_on: SharedString,
-    ports: Option<SharedString>,
+/// The path, the version and the ports are each left out while they aren't known.
+pub(super) struct Said {
+    /// First, since they're what needs doing.
+    warnings: Vec<Warning>,
+    details: WorkspaceDetails,
 }
 
 impl Said {
-    fn of(workspace: &Workspace, hub_version: &str) -> Self {
+    pub(super) fn of(
+        records: &Snapshot,
+        providers: Option<&protocol::client::providers::Configurations>,
+        workspace: &Workspace,
+        hub_version: &str,
+        here: bool,
+        warnings: &[Warning],
+    ) -> Self {
         let hub = (!hub_version.is_empty()).then(|| SharedString::from(hub_version.to_string()));
-        let worker = workspace.worker_build.as_deref().map(|build| SharedString::from(build.to_string()));
-        let moving_to = hub.clone().filter(|hub| worker.as_ref().is_some_and(|worker| worker != hub));
+        let (version, moving_to) = match records.worker_build(workspace) {
+            WorkerBuild::NotKnown => (None, None),
+            WorkerBuild::Other(build) => {
+                let moving_to = hub.filter(|hub| hub != build);
+                (Some(SharedString::from(build.to_string())), moving_to)
+            }
+        };
         // A workspace from before each had its own ports has none.
         let ports = (workspace.port_base > 0).then(|| {
             let last = workspace.port_base.saturating_add(PORTS_PER_WORKSPACE - 1);
             format!("{}–{last}", workspace.port_base).into()
         });
         Self {
-            path: workspace.path.clone().map(SharedString::from),
-            version: worker.or(hub),
-            moving_to,
-            runs_on: runs_on(workspace),
-            ports,
+            warnings: warnings.to_vec(),
+            details: WorkspaceDetails {
+                id: workspace.id.clone(),
+                name: workspace.name.clone().into(),
+                path: workspace.path.clone().map(SharedString::from),
+                version,
+                moving_to,
+                runs_on: crate::names::runs_on(
+                    providers,
+                    workspace,
+                    if here { crate::names::THIS_MACHINE } else { "This hub" },
+                ),
+                ports,
+            },
         }
     }
-
-    /// Raised like the app's other cards: the path and the button that copies it, then under a rule, the rest.
-    fn card(&self, cx: &App) -> AnyElement {
-        let colors = look::colors(cx);
-        let path = self.path.clone().map(|path| {
-            // Cut at its start, if it's too long, since its end is the workspace's own folder.
-            let text = div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis_start();
-            let text = text.typeset(look::Type::Code).child(path.clone());
-            let copy = look::copy_button("copy-workspace-path", path, "Copy path", cx);
-            let row = h_flex().gap(look::Space::Small).text_color(colors.text_muted).child(text).child(copy);
-            v_flex().child(row).child(div().my(look::Space::Small).h(look::EDGE).bg(colors.edge))
-        });
-        let version = self.version.clone().map(|version| {
-            let moving = self.moving_to.clone().map(|to| {
-                div().text_color(colors.text_faint).child(format!("Moves to {to} once nothing in it is at work"))
-            });
-            let said = match &self.moving_to {
-                Some(to) => format!("Version {version}, moves to {to} once nothing in it is at work"),
-                None => format!("Version {version}"),
-            };
-            row("Version", said, v_flex().child(version).children(moving), cx)
-        });
-        let ports = self.ports.clone().map(|ports| row("Ports", format!("Ports {ports}"), div().child(ports), cx));
-        let rows = v_flex()
-            .gap(look::Space::XSmall)
-            .typeset(look::Type::Detail)
-            .text_color(colors.text_muted)
-            .children(version)
-            .child(row("Runs on", format!("Runs on {}", self.runs_on), div().child(self.runs_on.clone()), cx))
-            .children(ports);
-        let card = look::raised(cx).region(Region::WorkspaceCard).flex().flex_col().w(WIDTH).p(look::Space::Medium);
-        card.children(path).child(rows).into_any_element()
-    }
-}
-
-/// A label, faint, and what it says beside it, read out as `said`, since a screen reader would read the two apart.
-fn row(label: &'static str, said: String, value: Div, cx: &App) -> Stateful<Div> {
-    let row = h_flex().id(label).role(Role::Label).aria_label(said).items_start().gap(look::Space::Medium);
-    row.child(div().flex_none().w(LABEL).text_color(look::colors(cx).text_faint).child(label))
-        .child(value.flex_1().min_w_0())
-}
-
-/// Where the workspace's worker runs. Every hub the app reaches is on this machine, so the local provider's workers
-/// are too.
-fn runs_on(workspace: &Workspace) -> SharedString {
-    if !workspace.provider.is_local() {
-        return workspace.provider.to_string().into();
-    }
-    format!("This {}", crate::names::MACHINE).into()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use client_core::records::HubRecords;
+    use protocol::client::providers::Configurations;
+    use protocol::model::{
+        ConfiguredProvider, Observation, Observed, OtherBuild, ProviderSettings, ProviderStatus, Records, Rev,
+    };
+
     use super::*;
 
     fn aspen() -> Workspace {
         Workspace { path: Some("/workspaces/aspen".into()), port_base: 4000, ..protocol::fixtures::workspace("w") }
     }
 
-    #[test]
-    fn a_workspace_on_the_hub_s_build_says_only_that() {
-        let said = Said::of(&aspen(), "1.0.0");
+    fn said_of(workspace: &Workspace, other: Option<OtherBuild>, hub_version: &str) -> WorkspaceDetails {
+        let observations = other.map(|other| Observation::WorkspaceWorkerBuild {
+            workspace_id: workspace.id.clone(),
+            build: Observed::Current { value: other },
+            rev: Rev::new(2),
+        });
+        let mut held = HubRecords::default();
+        let listed = Records {
+            workspaces: vec![workspace.clone()],
+            observations: observations.into_iter().collect(),
+            rev: Rev::new(2),
+            ..Records::default()
+        };
+        held.apply_list(listed);
+        Said::of(&held.snapshot(), None, workspace, hub_version, true, &[]).details
+    }
 
-        assert_eq!(said.version.as_deref(), Some("1.0.0"));
-        assert_eq!(said.moving_to, None);
+    #[test]
+    fn only_local_on_this_hub_names_this_computer_and_a_missing_provider_keeps_its_id() {
+        let records = HubRecords::default().snapshot();
+        let workspace = aspen();
+        assert_eq!(Said::of(&records, None, &workspace, "", false, &[]).details.runs_on.as_ref(), "This hub");
+        assert_eq!(
+            Said::of(&records, None, &workspace, "", true, &[]).details.runs_on.as_ref(),
+            crate::names::THIS_MACHINE
+        );
+        let remote = Workspace { provider: "retired".into(), ..workspace };
+        assert_eq!(said_of(&remote, None, "").runs_on.as_ref(), "retired");
+
+        let saved = ConfiguredProvider {
+            name: remote.provider.clone(),
+            settings: Some(ProviderSettings { label: Some("Build Mac".into()), ..Default::default() }),
+            kind: None,
+            is_default: false,
+            status: ProviderStatus::Disconnected,
+            rev: Rev::new(1),
+        };
+        let providers = Configurations { through: saved.rev, items: vec![saved], display: BTreeMap::new() };
+        assert_eq!(crate::names::runs_on(Some(&providers), &remote, "Studio").as_ref(), "Build Mac");
+    }
+
+    /// The hub names a worker's build only when it isn't the hub's build.
+    #[test]
+    fn a_workspace_whose_worker_isn_t_known_says_no_version() {
+        let said = said_of(&aspen(), None, "1.0.0");
+        let unnamed = said_of(&aspen(), Some(OtherBuild { said: None }), "1.0.0");
+
+        assert_eq!((said.version, said.moving_to), (None, None));
+        assert_eq!((unnamed.version, unnamed.moving_to), (None, None), "nor one whose worker's hello named none");
         assert_eq!(said.ports.as_deref(), Some("4000–4009"));
         assert_eq!(said.path.as_deref(), Some("/workspaces/aspen"));
     }
 
     #[test]
-    fn a_workspace_still_on_another_build_says_which_it_moves_to() {
-        let workspace = Workspace { worker_build: Some("0.9.0".into()), ..aspen() };
-
-        let said = Said::of(&workspace, "1.0.0");
+    fn a_workspace_still_on_another_build_says_which_and_what_it_moves_to() {
+        let said = said_of(&aspen(), Some(OtherBuild { said: Some("0.9.0".into()) }), "1.0.0");
 
         assert_eq!((said.version.as_deref(), said.moving_to.as_deref()), (Some("0.9.0"), Some("1.0.0")));
     }
@@ -139,7 +162,7 @@ mod tests {
     fn what_isn_t_known_is_left_out() {
         let workspace = Workspace { path: None, port_base: 0, ..aspen() };
 
-        let said = Said::of(&workspace, "");
+        let said = said_of(&workspace, None, "");
 
         assert_eq!((said.path, said.version, said.ports), (None, None, None));
     }

@@ -1,15 +1,14 @@
-//! Claude's launch for the shared conformance replayer.
-use super::stream_json::StreamJson;
-use crate::conformance::{
-    lines::Lines,
-    replay::{self, Binding, Launch},
-    scenario::{Failed, Scenario},
-    trial::Report,
-};
-use crate::{AgentOptions, AgentOutput, AgentProcess};
-use async_trait::async_trait;
 use std::sync::Arc;
+
+use async_trait::async_trait;
 use tokio::sync::mpsc;
+
+use super::stream_json::StreamJson;
+use crate::conformance::lines::Lines;
+use crate::conformance::replay::{self, Binding, Launch};
+use crate::conformance::scenario::{Failed, Scenario};
+use crate::conformance::trial::Report;
+use crate::{AgentOptions, AgentOutput, AgentProcess};
 
 struct Claude;
 #[async_trait]
@@ -17,6 +16,7 @@ impl Binding for Claude {
     fn lines(&self) -> &'static dyn Lines {
         &StreamJson
     }
+
     async fn spawn(
         &self,
         launch: Launch<'_>,

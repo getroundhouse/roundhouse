@@ -2,14 +2,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use logging::testing::Logs;
+use serde_json::json;
 use tokio::sync::mpsc;
+use tracing::info;
 
 use super::*;
 
 const LIMITS: Limits = Limits { work: Duration::from_secs(60), after: Duration::from_secs(10) };
 const KIND: JobKind = JobKind::ReadOwnPullRequests;
 
-/// Sets its flag once it's dropped, as a job's work is when it's stopped.
 struct Dropped(Arc<AtomicBool>);
 
 impl Drop for Dropped {
@@ -18,7 +20,6 @@ impl Drop for Dropped {
     }
 }
 
-/// An after-step that says how the work ended.
 fn telling(ends: &mpsc::UnboundedSender<Ended>) -> impl FnOnce(Ended) -> std::future::Ready<()> + Send + 'static {
     let ends = ends.clone();
     move |ended| {
@@ -27,19 +28,15 @@ fn telling(ends: &mpsc::UnboundedSender<Ended>) -> impl FnOnce(Ended) -> std::fu
     }
 }
 
-/// The next way a job ended, failing rather than hanging if none does.
 async fn next(ended: &mut mpsc::UnboundedReceiver<Ended>) -> Ended {
     tokio::time::timeout(Duration::from_secs(600), ended.recv()).await.unwrap().unwrap()
 }
 
-/// Waits for a job's work to say it has got to where a test needs it, failing with `what` rather than hanging if it
-/// never does.
 async fn reached(said: tokio::sync::oneshot::Receiver<()>, what: &str) {
     let reached = tokio::time::timeout(Duration::from_secs(600), said).await;
     assert!(matches!(reached, Ok(Ok(()))), "{what}");
 }
 
-/// Waits until `done`, on the test's paused clock, which moves on while it does.
 async fn until(done: impl Fn() -> bool) {
     waiting::task::until(Duration::from_secs(600), "timed out waiting for the jobs", done).await;
 }
@@ -125,9 +122,9 @@ async fn a_job_about_a_busy_key_or_past_what_its_kind_may_run_at_once_isnt_start
         jobs.start(KIND, key.clone(), LIMITS, async move { drop(finished.recv().await) }, telling(&ends)).unwrap();
     }
 
-    let same_key = jobs.start(JobKind::ReadWaitedPullRequests, "w".into(), LIMITS, async {}, telling(&ends));
+    let same_key = jobs.start(JobKind::LookUpModels, "w".into(), LIMITS, async {}, telling(&ends));
     let same_kind = jobs.start(KIND, "v".into(), LIMITS, async {}, telling(&ends));
-    let other_kind = jobs.start(JobKind::ReadWaitedPullRequests, "v".into(), LIMITS, async {}, telling(&ends));
+    let other_kind = jobs.start(JobKind::LookUpModels, "v".into(), LIMITS, async {}, telling(&ends));
 
     assert_eq!(same_key, Err(NotStarted::KeyBusy));
     assert_eq!(same_kind, Err(NotStarted::KindBusy));
@@ -136,7 +133,7 @@ async fn a_job_about_a_busy_key_or_past_what_its_kind_may_run_at_once_isnt_start
     for _ in 0..=keys.len() {
         assert_eq!(next(&mut ended).await, Ended::Finished);
     }
-    until(|| !jobs.busy().contains(&"w".to_string())).await;
+    until(|| !jobs.busy().iter().any(|workspace| workspace == "w")).await;
     assert!(jobs.has_room(KIND));
 }
 
@@ -156,7 +153,7 @@ async fn a_job_that_panics_ends_alone_and_its_after_step_still_runs() {
         telling(&ends),
     )
     .unwrap();
-    jobs.start(JobKind::ReadWaitedPullRequests, "v", LIMITS, async {}, telling(&ends)).unwrap();
+    jobs.start(JobKind::LookUpModels, "v", LIMITS, async {}, telling(&ends)).unwrap();
 
     let mut how = [next(&mut ended).await, next(&mut ended).await];
     how.sort_by_key(|ended| matches!(ended, Ended::Finished));
@@ -244,7 +241,7 @@ async fn a_job_called_off_ends_where_it_is_and_its_after_step_runs_once_what_it_
         assert!(seen.load(Ordering::SeqCst), "{ended:?} ran before what was uncut ended");
         tell(ended)
     };
-    jobs.start(JobKind::ReadWaitedPullRequests, "v", LIMITS, keeping, after).unwrap();
+    jobs.start(JobKind::LookUpModels, "v", LIMITS, keeping, after).unwrap();
     reached(at_its_step, "the job never got to its step").await;
 
     jobs.call_off(&"w");
@@ -257,4 +254,72 @@ async fn a_job_called_off_ends_where_it_is_and_its_after_step_runs_once_what_it_
     assert!(matches!(how, Ended::CalledOff { began_uncut: true, .. }), "{how:?}");
     assert!(how.finished_or_ran_uncut());
     until(|| jobs.busy().is_empty()).await;
+}
+
+/// A job of another kind about the key is refused, and one asked for again goes with the job about its key when that's
+/// called off.
+#[tokio::test(start_paused = true)]
+async fn a_job_asked_for_again_while_one_about_its_key_runs_runs_once_more_after_it() {
+    const ONCE_MORE: JobKind = JobKind::ReadWorkspaceChanges;
+    let jobs = Jobs::new();
+    let (ends, mut ended) = mpsc::unbounded_channel();
+    let happened = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
+    let saying = |what: String| {
+        let happened = happened.clone();
+        async move { happened.lock().push(what) }
+    };
+    let (finish, finished) = tokio::sync::oneshot::channel::<()>();
+    let (tell, after_step) = (telling(&ends), saying("the first's after-step".into()));
+    let after = move |ended| async move {
+        after_step.await;
+        tell(ended).await;
+    };
+    jobs.start(ONCE_MORE, "w", LIMITS, async move { drop(finished.await) }, after).unwrap();
+
+    let asked: Vec<_> =
+        (1..=3).map(|n| jobs.start(ONCE_MORE, "w", LIMITS, saying(format!("asked {n}")), telling(&ends))).collect();
+    let other_kind = jobs.start(KIND, "w", LIMITS, async {}, telling(&ends));
+    finish.send(()).unwrap();
+
+    assert_eq!(asked, [Ok(()); 3]);
+    assert_eq!(other_kind, Err(NotStarted::KeyBusy));
+    assert_eq!([next(&mut ended).await, next(&mut ended).await], [Ended::Finished, Ended::Finished]);
+    until(|| jobs.busy().is_empty()).await;
+    assert_eq!(*happened.lock(), ["the first's after-step", "asked 3"]);
+
+    let (began, beginning) = tokio::sync::oneshot::channel();
+    let waiting = async move {
+        began.send(()).unwrap();
+        std::future::pending::<()>().await;
+    };
+    jobs.start(ONCE_MORE, "v", LIMITS, waiting, telling(&ends)).unwrap();
+    jobs.start(ONCE_MORE, "v", LIMITS, saying("asked again".into()), telling(&ends)).unwrap();
+    reached(beginning, "the job never began").await;
+
+    jobs.call_off(&"v");
+
+    let how = next(&mut ended).await;
+    assert!(matches!(how, Ended::CalledOff { .. }), "{how:?}");
+    until(|| jobs.busy().is_empty()).await;
+    drop(ends);
+    assert_eq!(ended.recv().await, None, "nothing else ran");
+    assert_eq!(*happened.lock(), ["the first's after-step", "asked 3"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_job_logs_says_which_it_is_and_so_does_what_it_runs_uncut() {
+    let logs = Logs::capture();
+    let jobs = Jobs::new();
+    let (ends, mut ended) = mpsc::unbounded_channel();
+
+    let work = async {
+        info!(name: "a.job", "Its work");
+        uncut(async { info!(name: "a.job", "What it runs uncut") }).await;
+    };
+    jobs.start(KIND, "w", LIMITS, work, telling(&ends)).unwrap();
+    next(&mut ended).await;
+
+    let job = json!({ "kind": KIND.to_string(), "key": "w" });
+    let contexts: Vec<_> = logs.events().into_iter().map(|event| event["context"].clone()).collect();
+    assert_eq!(contexts, [job.clone(), job]);
 }

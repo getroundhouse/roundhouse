@@ -1,26 +1,22 @@
-//! A GitHub account connected through a real hub, which asks a stand-in for GitHub whose its token is, as what a
-//! workspace's git uses for github.com: the hub makes it the default and sets it on the workspace's worker, whose setup
-//! script's git gets it, and commits as it, and a block once it's disconnected, and the next token the hub's check of
-//! its logins makes an app's installation. And who a provider's machine's own `gh` is logged in as, which the hub
-//! records once a worker there has said, and whether the default can push to a workspace's repository.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
 
-use hub::{GithubAnswer, GithubGate, GithubScript, GithubStandIn};
-use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect};
+use hub::{GithubAnswer, GithubGate, GithubRepositories, GithubScript, GithubStandIn, Watchers};
+use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect, HubMachineLogins};
 use protocol::client::github_apps::{GithubAppMake, GithubManifestCode};
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::{
-    FoundGithubLogin, GhLogin, GhLoginWorks, GithubReach, GithubRepositoryName, GithubToken, Reach, SetupStatus,
+    GhLogin, GhLoginWorks, GithubRepositoryName, GithubToken, MachineLogins, Observation, Observed, Reach, SetupStatus,
+    SshLogin,
 };
-use protocol::paths::ENV_TEST_GITHUB_API;
+use protocol::testing::ENV_TEST_GITHUB_API;
 
+use crate::carrying_on::update;
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH, StandInGh};
-use crate::support::{Stack, commit_settings, git, wait_for_setup, wait_until};
+use crate::support::{TestDaemon, commit_settings, git, wait_for_setup, wait_until};
 
-/// Asks git for github.com's credential at once, keeping what it filled in `first`, then asks again until git can't
-/// fill it, as once the hub has blocked it, keeping what git said then in `said`, or fails after five seconds or so.
+/// Keeps git's first fill in `first`, then asks until git can't fill it, keeping what git said then in `said`.
 const ASKS_GIT: &str = r"fill() { printf 'protocol=https\nhost=github.com\n\n' | git credential fill; }
 fill > first.tmp 2>&1
 mv first.tmp first
@@ -37,12 +33,26 @@ const TOKEN: &str = "github_pat_made_up_for_a_test";
 fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_disconnected() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
-    let stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
-    let client = stack.client();
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    daemon.make_through_a_provider();
+    check_login_and_disconnect(&daemon);
+}
+
+#[test]
+fn local_git_uses_the_project_login_and_loses_it_on_disconnect() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
+    let daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    assert_eq!(daemon.client().set_switch(Switch::LocalProjectGithub, true).unwrap(), SetOutcome::Applied);
+    check_login_and_disconnect(&daemon);
+}
+
+fn check_login_and_disconnect(daemon: &TestDaemon) {
+    commit_settings(daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
+    let client = daemon.client();
     // The first account the hub has a record of becomes the default.
     let account = client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
-    let (workspace, _) = stack.workspace(&client);
+    let (workspace, _) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     wait_until("the setup script's first ask", || worktree.join("first").exists());
     let first = std::fs::read_to_string(worktree.join("first")).unwrap();
@@ -52,30 +62,54 @@ fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_
     assert!(first.contains(&format!("username=ada\npassword={TOKEN}\n")), "{first}");
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded, "git was blocked");
     let said = std::fs::read_to_string(worktree.join("said")).unwrap();
-    assert!(said.contains("Roundhouse's default GitHub account, ada, was disconnected"), "{said}");
+    assert!(said.contains("Roundhouse has no GitHub account. Until"), "{said}");
 }
 
-/// Commits as git does on a machine with no name or email of its own, since `user.useConfigOnly` takes them only from
-/// git's config, rather than guessing them from the machine, then says who the commit is by and who committed it.
+/// The git config git is to include, and the directory `gh` keeps its logins in, each as an empty line where there's
+/// none.
+const GIVEN: &str = r#"printf '%s\n%s\n' "$(git config --get include.path)" "$GH_CONFIG_DIR" > given"#;
+
+#[test]
+fn local_git_and_gh_keep_the_machines_login_by_default() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
+    // The stand-in serves HTTP, so connecting the account needs no certificates from the machine.
+    let daemon = TestDaemon::start_with(vec![
+        (ENV_TEST_GITHUB_API, github.api()),
+        ("SSL_CERT_FILE", "no-such-file.pem".to_owned()),
+        ("SSL_CERT_DIR", "no-such-directory".to_owned()),
+    ]);
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{GIVEN}\n'''\n"));
+    let client = daemon.client();
+    client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
+
+    let (workspace, _) = daemon.workspace(&client);
+
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
+    let given = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("given")).unwrap();
+    assert_eq!(given, "\n\n");
+}
+
+/// `user.useConfigOnly` takes the name and email only from git's config, as on a machine with none set, rather
+/// than guessing them from the machine.
 const COMMITS: &str = "git -c user.useConfigOnly=true commit --allow-empty -qm 'by an agent'
 git log -1 --format='%an <%ae>, %cn <%ce>' > by";
 
-/// As GitHub's profile of the account's user says, when the hub asks whose its token is: her name, and the address
-/// GitHub gives her, since she shows no email. In a repository on github.com, since the commit identity is only for
-/// those, with a stand-in for `gh`, so nothing the worker asks `gh` of it reaches GitHub.
+/// Her name, and the address GitHub gives her, since she shows no email.
 #[test]
 fn a_workspaces_commits_are_by_the_default_github_account_on_a_machine_with_no_git_identity() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let ada = GithubAnswer::user_with_profile(7, "ada", Some("Ada Lovelace"), None);
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, ada)]));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    let _gh = StandInGh::start(&mut stack);
-    git(&stack.repo(), &["remote", "add", "origin", "https://github.com/ada/rails.git"]);
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{COMMITS}\n'''\n"));
-    let client = stack.client();
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    daemon.make_through_a_provider();
+    let _gh = StandInGh::start(&mut daemon);
+    git(&daemon.repo(), &["remote", "add", "origin", "https://github.com/ada/rails.git"]);
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{COMMITS}\n'''\n"));
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
 
-    let (workspace, _) = stack.workspace(&client);
+    let (workspace, _) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded, "git couldn't commit");
     let by = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("by")).unwrap();
@@ -83,8 +117,6 @@ fn a_workspaces_commits_are_by_the_default_github_account_on_a_machine_with_no_g
     assert_eq!(by, format!("{ada}, {ada}\n"));
 }
 
-/// Asks git for github.com's credential until it fills one, as once the hub has the default's next token, keeping what
-/// it filled in `filled`, or fails after five seconds or so.
 const ASKS_GIT_UNTIL_FILLED: &str = r"tries=0
 until printf 'protocol=https\nhost=github.com\n\n' | git credential fill > filled 2> said; do
   tries=$((tries + 1))
@@ -92,9 +124,8 @@ until printf 'protocol=https\nhost=github.com\n\n' | git credential fill > fille
   sleep 0.01
 done";
 
-/// An app of your own, made from a code, whose installation's first token GitHub gives as having ended already, so
-/// the default, which the installation becomes, blocks. The hub checks its logins as it starts, and then once a
-/// minute, so only the hub that starts again makes the next token, which a workspace's git gets.
+/// GitHub gives the installation's first token as having ended, so the default blocks. The hub checks its logins as it
+/// starts and then once a minute, so only the hub that starts again makes the next token.
 #[test]
 fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_starts_again() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -109,13 +140,15 @@ fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_st
         minted: vec![(70, tokens)],
         ..GithubScript::default()
     }));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{ASKS_GIT_UNTIL_FILLED}\n'''\n"));
-    stack.client().call(GithubAppMake { code: GithubManifestCode::new("a-code") }).unwrap();
+    let watchers = Watchers { github_logins: true, ..Watchers::NONE };
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
+    daemon.make_through_a_provider();
+    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT_UNTIL_FILLED}\n'''\n"));
+    daemon.client().call(GithubAppMake { code: GithubManifestCode::new("a-code") }).unwrap();
 
-    stack.restart_hub();
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    update(&mut daemon);
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded, "git never filled it");
     let filled = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("filled")).unwrap();
@@ -124,89 +157,67 @@ fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_st
     assert_eq!(minted, 2, "as the app was made, and as the hub started again");
 }
 
-/// Through the real worker of the local provider, and a stand-in for `gh` on its `PATH`, whose token the hub checks
-/// against a stand-in for GitHub, to every client.
 #[test]
-fn a_hub_records_who_its_machines_own_gh_is_logged_in_as_once_a_worker_there_has_said() {
+fn a_hub_says_who_gh_and_the_ssh_key_on_its_machine_are_as_a_client_asks() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(LOGGED_IN_WITH, GithubAnswer::user(7, "ada", None))]));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    let _gh = StandInGh::start(&mut stack);
-    let client = stack.client();
-    let listed = || client.records_list().unwrap().found_github_logins;
-    let before = listed();
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let _gh = StandInGh::start(&mut daemon);
+    let client = daemon.client();
 
-    stack.workspace(&client);
-    wait_until("a found login", || !listed().is_empty());
+    let said = client.call(HubMachineLogins).unwrap();
 
-    assert_eq!(before, []);
-    let [FoundGithubLogin { provider, login, .. }] = &listed()[..] else { panic!("{:?}", listed()) };
-    let works = GhLogin::LoggedIn { username: LOGGED_IN_AS.into(), works: GhLoginWorks::Yes };
-    assert_eq!((provider.as_str(), login), ("local", &works));
+    let gh = GhLogin::LoggedIn { username: LOGGED_IN_AS.into(), works: GhLoginWorks::Yes };
+    assert_eq!(said, MachineLogins { gh: Some(gh), ssh: SshLogin::Key { username: LOGGED_IN_AS.into() } });
 }
 
-/// Through the real worker of the local provider, which reads the address of its repository's `origin`, checked with
-/// the default's token against a stand-in for GitHub, to every client, with when GitHub answered. A hub that starts
-/// again has it at once, as the last run's, until it has checked again, which GitHub holds back here until the test
-/// has seen it. Nothing has been fetched from `origin`, so the workspace starts from the checkout's own branch, and
-/// nothing reaches GitHub.
+/// GitHub holds back the check of a hub that starts again until the test has seen the last run's.
 #[test]
 fn a_hub_records_whether_the_default_can_push_to_a_workspaces_repository_on_github_and_when() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let refused = GithubAnswer::git_says(403, "Permission to cli/cli.git denied to ada.");
     let gate = GithubGate::closed();
     let held = GithubAnswer::After(gate.clone(), Box::new(refused.clone()));
+    let repositories = GithubRepositories::default();
+    repositories.set("R_cli", "cli/cli");
     let github = runtime.block_on(GithubStandIn::with(GithubScript {
         users: vec![(TOKEN, GithubAnswer::user(7, "ada", None))],
         pushes: vec![("cli/cli", vec![refused, held])],
+        repositories: Some(repositories),
         ..GithubScript::default()
     }));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    let repo = stack.repo();
+    let watchers = Watchers { github_reach: true, ..Watchers::NONE };
+    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
+    let repo = daemon.repo();
     git(&repo, &["remote", "add", "origin", "git@github.com:cli/cli.git"]);
-    let client = stack.client();
+    let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
-    let listed = |stack: &Stack| stack.client().records_list().unwrap().github_reach;
+    // As the hub's level lists it to a client of this version: current while it's checked, and otherwise as of then.
+    let listed = |daemon: &TestDaemon| -> Vec<Observed<Reach>> {
+        let observations = daemon.client().records().unwrap().observations;
+        let reach = observations.into_iter().filter_map(|observed| {
+            let Observation::RepositoryReach { reach, .. } = observed else { return None };
+            Some(reach)
+        });
+        reach.collect()
+    };
 
-    stack.workspace(&client);
-    wait_until("the repository's reach", || !listed(&stack).is_empty());
-    let [checked] = &listed(&stack)[..] else { panic!("{:?}", listed(&stack)) };
-    stack.restart_hub();
-    let [left] = &listed(&stack)[..] else { panic!("{:?}", listed(&stack)) };
+    daemon.workspace(&client);
+    wait_until("the repository's reach", || {
+        listed(&daemon).iter().any(|reach| matches!(reach, Observed::Current { .. }))
+    });
+    let [checked] = &listed(&daemon)[..] else { panic!("{:?}", listed(&daemon)) };
+    update(&mut daemon);
+    let [left] = &listed(&daemon)[..] else { panic!("{:?}", listed(&daemon)) };
     gate.open();
-    wait_until("it checked again", || listed(&stack).first().is_some_and(|reach| !reach.stale));
+    wait_until("it checked again", || {
+        listed(&daemon).first().is_some_and(|reach| matches!(reach, Observed::Current { .. }))
+    });
 
     let reason = "Permission to cli/cli.git denied to ada.".to_string();
     let cli = GithubRepositoryName::named("cli/cli");
-    assert_eq!(checked.reach, Reach::Refused { repository: cli, username: "ada".into(), reason, installation: None });
-    assert!(!checked.stale && checked.answered_at_ms.is_some(), "{checked:?}");
-    let as_it_was = GithubReach { stale: true, rev: left.rev, ..checked.clone() };
-    assert_eq!(left, &as_it_was, "the last run's, as it was, with when GitHub answered");
-    let [again] = &listed(&stack)[..] else { panic!() };
-    assert!(again.answered_at_ms > checked.answered_at_ms, "{again:?}");
-}
-
-/// Through the real worker of the local provider, whose checkout's `origin` is `cli/cli` over SSH, as `ssh://`, which
-/// the worker's rewriting of GitHub's SSH addresses doesn't take, so agents push there with the machine's own key,
-/// which the hub says without asking GitHub. Nothing is fetched from `origin`, so nothing reaches GitHub.
-#[test]
-fn a_hub_says_agents_push_as_the_machines_own_where_pushes_go_round_the_git_credential() {
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let github = runtime.block_on(GithubStandIn::with(GithubScript {
-        users: vec![(TOKEN, GithubAnswer::user(7, "ada", None))],
-        ..GithubScript::default()
-    }));
-    let stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    git(&stack.repo(), &["remote", "add", "origin", "ssh://github.com/cli/cli.git"]);
-    let client = stack.client();
-    client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
-    let listed = || client.records_list().unwrap().github_reach;
-
-    stack.workspace(&client);
-    wait_until("the repository's reach", || !listed().is_empty());
-
-    let [said] = &listed()[..] else { panic!("{:?}", listed()) };
-    assert_eq!(said.reach, Reach::PushesAsMachineOwn { repository: GithubRepositoryName::named("cli/cli") });
-    let pushes: Vec<_> = github.asked().into_iter().filter(|asked| asked.contains("git-receive-pack")).collect();
-    assert_eq!(pushes, [] as [String; 0], "GitHub isn't asked of a push the default doesn't make");
+    let refused = Reach::Refused { repository: cli, username: "ada".into(), reason, installation: None };
+    assert_eq!(checked, &Observed::Current { value: refused.clone() });
+    let Observed::AsOf { value, .. } = left else { panic!("{left:?}") };
+    assert_eq!(value, &refused, "the last run's, as it was, as of when GitHub answered");
 }

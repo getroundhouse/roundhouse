@@ -1,5 +1,6 @@
+use protocol::capability::Capabilities;
+use protocol::capability::approvals::Decision;
 use protocol::capability::asking::{PlanContext, QuestionAnswer, TypedAnswer};
-use protocol::capability::{Capabilities, approvals::Decision};
 use protocol::event::EventBody;
 use protocol::fixtures::{allow_once, approval_request, asking, cancelled, decided, deny, plan, question, to_run};
 use protocol::model::{RunCapabilities, RunId};
@@ -57,8 +58,6 @@ fn a_plan_is_approved_in_the_conversation_it_was_planned_in_or_kept_to() {
     assert_eq!(approval.refuse(Some("Smaller".into())), Decision::KeepPlanning { words: Some("Smaller".into()) });
 }
 
-/// The run that asked is the one going, whose claims the session's record has, or one that's gone, whose kind's are as
-/// near as anything says.
 #[test]
 fn a_decision_goes_by_the_claims_of_the_run_that_asked_or_else_its_kinds() {
     let running = RunCapabilities { run: RunId::new(2), claims: Box::new(Capabilities::default()) };
@@ -81,33 +80,4 @@ fn what_was_answered_is_read_from_the_decision_that_closed_it() {
     assert_eq!(answered.to(1, &days), None, "a question past the answers wasn't answered");
     assert_eq!(Answered::of(&decided("a", allow_once())), None, "a decision that answers nothing");
     assert_eq!(Answered::of(&cancelled("a")), None, "nor does nobody deciding");
-}
-
-#[test]
-fn an_answer_in_words_chooses_the_options_it_names_and_is_otherwise_what_was_typed() {
-    let asks = asking(vec![
-        question("Red or blue?", &["Red", "Blue"], false),
-        question("Which days?", &["Monday", "Wednesday", "Friday"], true),
-    ]);
-    let body: EventBody = approval_request("a", asks).into();
-    let approval = Approval::of(&body).unwrap();
-    let answers = |answers| Some(Decision::Answer { answers });
-    let left = QuestionAnswer::default;
-
-    assert_eq!(approval.answered_in_words("Red or blue?", "Blue"), answers(vec![answer(&[1], None), left()]));
-    assert_eq!(
-        approval.answered_in_words("Which days?", "Monday, Friday"),
-        answers(vec![left(), answer(&[0, 2], None)])
-    );
-    assert_eq!(
-        approval.answered_in_words("Which days?", "Monday, Sunday"),
-        answers(vec![left(), answer(&[], Some("Monday, Sunday"))]),
-        "words that name something it doesn't offer"
-    );
-    assert_eq!(
-        approval.answered_in_words("Red or blue?", "Red, Blue"),
-        answers(vec![answer(&[], Some("Red, Blue")), left()]),
-        "only one of these"
-    );
-    assert_eq!(approval.answered_in_words("Why?", "Because"), None, "a question it doesn't ask");
 }

@@ -1,43 +1,43 @@
-use super::super::Approval;
-use crate::calls::{EditFile, Recorded, ToolCall, WriteFile};
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::Patch;
+use protocol::capability::setup::ServerName;
 use protocol::event::EventBody;
 use protocol::model::{SubagentId, UseChoice};
+use serde_json::{Map, Value};
 
-/// A tool's use the agent asks about.
+use super::super::Approval;
+use crate::calls::{EditFile, Recorded, ToolCall, WriteFile, typed};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUseAsked<'a> {
-    /// The tool, by a name to show: the agent's own for one of its tools, and a readable one for any other.
+    /// A name to show: the agent's name for one of its tools, and a readable one for any other.
     pub tool: String,
-    /// What the use is for, which for a command is the agent's own line about it. `None` where it says nothing, which
-    /// leaves what the tool was given to say it.
+    /// As its agent calls it, which [`crate::tool_servers::ToolServerNames`] says how to show. `None` for a tool from
+    /// none.
+    pub server: Option<&'a ServerName>,
+    /// For a command, the agent's own line about it. Where it's `None`, what the tool was given says it.
     pub about: Option<&'a str>,
     pub given: Option<Given<'a>>,
-    /// Why the agent asks, in its own words, when it says.
     pub reason: Option<&'a str>,
-    /// The subagent that asks, or `None` for the agent itself.
+    /// `None` for the agent itself.
     pub asked_by: Option<&'a SubagentId>,
 }
 
 /// What a tool was given, which is what allowing its use allows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Given<'a> {
-    /// A command, whole, with every line of it.
     Command(&'a str),
-    /// An edit to a file, with what each part of it replaces and with what.
     Edit(EditFile<'a>),
-    /// A file written whole, with all it will hold.
     Write(WriteFile<'a>),
-    /// Files changed at once, each added, deleted, or changed and maybe moved, with each change.
     Patch(&'a Patch),
+    /// All that a tool with no kind was given, as JSON over several lines.
+    Input(String),
     /// The input that matters most to any other tool, on one line, such as a URL.
     MainInput(String),
 }
 
 impl Given<'_> {
-    /// The file it changes, for an edit, a write, or a patch of one file.
     pub fn path(&self) -> Option<&str> {
         match self {
             Given::Edit(EditFile { path, .. }) | Given::Write(WriteFile { path, .. }) => Some(path),
@@ -45,7 +45,7 @@ impl Given<'_> {
                 [file] => Some(&file.path),
                 _ => None,
             },
-            Given::Command(_) | Given::MainInput(_) => None,
+            Given::Command(_) | Given::Input(_) | Given::MainInput(_) => None,
         }
     }
 }
@@ -60,12 +60,10 @@ pub enum ToolUseAnswer {
 impl ToolUseAnswer {
     pub const ALL: [ToolUseAnswer; 2] = [ToolUseAnswer::Allow, ToolUseAnswer::Deny];
 
-    /// The answer at `place` in [`ToolUseAnswer::ALL`], or `None` past its end.
     pub fn at(place: usize) -> Option<Self> {
         Self::ALL.get(place).copied()
     }
 
-    /// Its place in [`ToolUseAnswer::ALL`].
     pub fn place(self) -> usize {
         match self {
             ToolUseAnswer::Allow => 0,
@@ -73,7 +71,6 @@ impl ToolUseAnswer {
         }
     }
 
-    /// It, as a draft keeps what's chosen.
     pub fn chosen(self) -> UseChoice {
         match self {
             ToolUseAnswer::Allow => UseChoice::Allow,
@@ -81,7 +78,6 @@ impl ToolUseAnswer {
         }
     }
 
-    /// What a draft keeps as chosen, or `None` for a choice this build doesn't know.
     pub fn of(chosen: UseChoice) -> Option<Self> {
         match chosen {
             UseChoice::Allow => Some(ToolUseAnswer::Allow),
@@ -92,22 +88,28 @@ impl ToolUseAnswer {
 }
 
 impl<'a> ToolUseAsked<'a> {
-    /// What the request `body` asks, where it asks to make a call. `None` for anything else it asks, and for any other
-    /// event.
     pub fn of(body: &'a EventBody) -> Option<Self> {
         let EventBody::ApprovalRequested { asked_by, request, .. } = body else { return None };
-        let Recorded::Typed(typed) = Recorded::asked(body)?;
-        let call = ToolCall::read(Recorded::Typed(typed));
+        let recorded = Recorded::asked(body)?;
+        let Recorded::Typed(typed) = recorded;
+        let call = ToolCall::read(recorded);
         let summary = call.summary();
-        let tool = crate::calls::typed::title(typed);
+        let tool = typed::title(typed);
         let (tool, about, given) = match call {
             ToolCall::Command(command) => (tool, command.described(), Some(Given::Command(command.command))),
             ToolCall::Edit(edit) => (tool, None, Some(Given::Edit(edit))),
             ToolCall::Write(write) => (tool, None, Some(Given::Write(write))),
             ToolCall::Patch(patch) => (tool, None, Some(Given::Patch(patch))),
             // Asked about by its typed input, which holds what it puts in the cell.
-            ToolCall::NotebookEdit(_) => (tool, None, Some(Given::MainInput(crate::calls::typed::input(typed)))),
-            ToolCall::Other(other) => (other.name().to_string(), None, summary.map(Given::MainInput)),
+            ToolCall::NotebookEdit(_) => (tool, None, Some(Given::MainInput(typed::input(typed)))),
+            ToolCall::Other(other) => {
+                let given = gives_something(recorded.input()).then(|| Given::Input(typed::input(typed)));
+                (other.name().to_string(), None, given)
+            }
+            ToolCall::Browser(browser) => {
+                let given = gives_something(recorded.input()).then(|| Given::Input(typed::input(typed)));
+                (browser.doing(), None, given)
+            }
             ToolCall::Read(_)
             | ToolCall::Search(_)
             | ToolCall::Agent(_)
@@ -119,14 +121,18 @@ impl<'a> ToolUseAsked<'a> {
             | ToolCall::Advisor => (tool, None, summary.map(Given::MainInput)),
         };
         let about = about.map(str::trim).filter(|about| !about.is_empty());
-        Some(Self { tool, about, given, reason: request.why.as_deref(), asked_by: asked_by.as_ref() })
+        let (server, reason) = (recorded.server(), request.why.as_deref());
+        Some(Self { tool, server, about, given, reason, asked_by: asked_by.as_ref() })
     }
 }
 
+fn gives_something(input: &Value) -> bool {
+    !input.is_null() && !input.as_object().is_some_and(Map::is_empty)
+}
+
 impl Approval<'_> {
-    /// The decision `answer` makes of a tool's use: what's typed denies it in those words, whatever's chosen with it,
-    /// and otherwise the one answer chosen says, by its place in [`ToolUseAnswer::ALL`]. `None` for an answer that
-    /// chooses none of them, or more than one.
+    /// What's typed denies the use in those words, whatever's chosen with it. Otherwise the one answer chosen decides,
+    /// by its place in [`ToolUseAnswer::ALL`], and `None` for none or several.
     pub fn deciding_tool_use(&self, answer: &QuestionAnswer) -> Option<Decision> {
         if let Some(instead) = &answer.typed {
             return Some(self.refuse(Some(instead.clone())));

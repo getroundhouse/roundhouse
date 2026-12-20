@@ -1,34 +1,31 @@
-//! Surviving a client restart.
-
 #![cfg(test)]
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use client_core::session_log::{Row, SessionLog};
-use client_core::{OpenSession, SubscriptionItem};
+use client_core::{SubscriptionItem, View};
 use protocol::client::{ClientRequest, Hello, subscriptions};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 use protocol::tail::Tail;
 
 use crate::support::{
-    Follower, Gate, Stack, TIMEOUT, assert_gapless, assistant_text, is_alive, wait_for_status, wait_for_turn_end,
+    Follower, Gate, TestDaemon, assert_gapless, assistant_text, is_alive, wait_for_status, wait_for_turn_end,
     wait_for_turn_end_while_progressing, wait_until,
 };
 
 #[test]
 fn work_continues_with_no_client_and_a_new_client_catches_up_with_no_gaps() {
-    let stack = Stack::start();
-    // The reply goes on until this exists, so it's still streaming once the client has gone, and the next is said
-    // only after.
-    let done = stack.path("done");
+    let daemon = TestDaemon::start();
+    // The reply goes on until this exists, so it's still streaming once the client has gone.
+    let done = daemon.path("done");
     let (session_id, seen, agent_pid) = {
-        let client = stack.client();
-        let (_, session) = stack.workspace(&client);
+        let client = daemon.client();
+        let (_, session) = daemon.workspace(&client);
         let script = format!("slow-until:{}:chunk; say:after the client left", done.display());
         client.session_prompt(&session.id, &script, None).unwrap();
-        let subscription = client.session_subscribe(&session.id, Seq::new(1)).unwrap();
+        let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
         let mut follower = Follower::default();
         follower.drain_until(&subscription, "streaming text", |f| f.tail_text().contains("chunk3"));
         let agent_pid = follower
@@ -42,19 +39,18 @@ fn work_continues_with_no_client_and_a_new_client_catches_up_with_no_gaps() {
         (session.id, follower.events.len() as u64, agent_pid)
         // The client disconnects here, mid-turn.
     };
-    let watcher = stack.client();
+    let watcher = daemon.client();
     wait_until("the hub to see the client leave", || watcher.hub_status().unwrap().clients == 1);
-    assert_eq!(watcher.session_get(&session_id).unwrap().status, SessionStatus::Running);
+    assert_eq!(test_hub::listed_session(&watcher, &session_id).status, SessionStatus::Running);
     assert!(is_alive(agent_pid), "the agent must outlive its client");
     std::fs::write(&done, "").unwrap();
 
-    let client = stack.client();
+    let client = daemon.client();
     let events = wait_for_turn_end(&client, &session_id, 1);
     assert_gapless(&events);
     assert!(assistant_text(&events).contains("after the client left"), "the agent went on with nobody attached");
 
-    // Subscribing from the last seq seen delivers exactly the rest.
-    let subscription = client.session_subscribe(&session_id, Seq::new(seen + 1)).unwrap();
+    let subscription = client.follow_session(&session_id, Seq::new(seen + 1)).unwrap();
     let mut follower = Follower::default();
     let total = events.len();
     follower.drain_until(&subscription, "the rest of the log", |f| f.events.len() as u64 + seen >= total as u64);
@@ -63,7 +59,6 @@ fn work_continues_with_no_client_and_a_new_client_catches_up_with_no_gaps() {
     stitched.extend(follower.events.iter().map(|e| e.seq.get()));
     assert_eq!(stitched, (1..=total as u64).collect::<Vec<_>>());
 
-    // The session is still usable, on the same agent process.
     client.session_prompt(&session_id, "say:still here", None).unwrap();
     let events = wait_for_turn_end(&client, &session_id, 2);
     assert!(assistant_text(&events).ends_with("still here"));
@@ -71,52 +66,18 @@ fn work_continues_with_no_client_and_a_new_client_catches_up_with_no_gaps() {
 }
 
 #[test]
-fn a_client_attaching_mid_message_sees_the_partial_text_at_once() {
-    let stack = Stack::start();
-    let first = stack.client();
-    let (_, session) = stack.workspace(&first);
-    // The reply goes on until this exists, so it's still streaming as the second client attaches.
-    let done = stack.path("done");
-    first.session_prompt(&session.id, &format!("slow-until:{}:part", done.display()), None).unwrap();
-    let live = first.session_subscribe(&session.id, Seq::new(1)).unwrap();
-    let mut watcher = Follower::default();
-    watcher.drain_until(&live, "some streaming", |f| f.tail_text().contains("part5"));
-
-    let second = stack.client();
-    let subscription = second.session_subscribe(&session.id, Seq::new(1)).unwrap();
-    let mut late = Follower::default();
-    // Its first tail should already hold what was streamed, without waiting for more.
-    late.drain_until(&subscription, "the tail snapshot", |f| f.tail_text().contains("part5"));
-    std::fs::write(&done, "").unwrap();
-
-    // And after that, its view stays identical to a client that was there from the start.
-    late.drain_until(&subscription, "the turn to end", |f| {
-        f.events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. }))
-    });
-    watcher.drain_until(&live, "the turn to end", |f| {
-        f.events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. }))
-    });
-    let seqs = |f: &Follower| f.events.iter().map(|e| e.seq).collect::<Vec<_>>();
-    let common = seqs(&late).len().min(seqs(&watcher).len());
-    assert_eq!(seqs(&late)[..common], seqs(&watcher)[..common]);
-    assert_eq!(assistant_text(&late.events), assistant_text(&watcher.events));
-    assert!(late.tail.is_empty() && watcher.tail.is_empty());
-}
-
-#[test]
 fn every_chunk_reaches_the_tail_exactly_once_while_streaming() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let streaming = Gate::new(&stack, "streaming");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let streaming = Gate::new(&daemon, "streaming");
     client.session_prompt(&session.id, &format!("slow-until:{streaming}:x"), None).unwrap();
-    let subscription = client.session_subscribe(&session.id, Seq::new(1)).unwrap();
+    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
     let mut follower = Follower::default();
     follower.drain_until(&subscription, "a chunk after the first", |f| f.tail_text().contains("x1 "));
     streaming.open();
     wait_for_turn_end(&client, &session.id, 1);
 
-    // The fake agent says a line beside the gate for each chunk it has sent.
     let sent = std::fs::read_to_string(format!("{streaming}.said")).unwrap().lines().count();
     let every_chunk = Vec::from_iter((0..sent).map(|i| format!("x{i} "))).concat();
     let last = format!("x{} ", sent - 1);
@@ -135,19 +96,15 @@ impl Drop for SetOnDrop<'_> {
 
 #[test]
 fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
-    // Each attach is one chance to catch a race, and the attaches go up with the chunks rather than
-    // with time, so fewer chunks would let a narrow race through more often. A busy machine can take
-    // longer than `TIMEOUT` over this many.
+    // Each attach is one chance to catch a race, and the attaches go up with the chunks rather than with time.
     const CHUNKS: u32 = 40_000;
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let expected: String = (0..CHUNKS).map(|i| i.to_string() + " ").collect();
 
-    // Attach and detach over and over while deltas pour in. A chunk could land both in a client's
-    // snapshot and in the live stream after it, or in neither. Whenever it's checked, a client's
-    // tail must be an exact prefix of the text being written: a lagging client can be short, but
-    // nothing else can differ.
+    // A chunk could land both in a client's snapshot and in the live stream after it, or in neither, so a client's
+    // tail must always be an exact prefix of the text being written.
     let done = AtomicBool::new(false);
     // The most text any attacher has held, so the wait for the turn goes on for as long as it grows.
     let furthest = AtomicUsize::new(0);
@@ -157,8 +114,8 @@ fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
                 let mut snapshots_mid_stream = 0u32;
                 let mut attaches = 0u32;
                 while !done.load(Ordering::Relaxed) {
-                    let client = stack.client();
-                    let subscription = client.session_subscribe(&session.id, Seq::new(1)).unwrap();
+                    let client = daemon.client();
+                    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
                     attaches += 1;
                     let mut tail = Tail::default();
                     for _ in 0..50 {
@@ -174,7 +131,10 @@ fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
                                 tail = snapshot;
                             }
                             SubscriptionItem::Event(event) => tail.on_event(event.seq, event.run, &event.body),
-                            SubscriptionItem::Notice(_) | SubscriptionItem::Terminal(_) => {}
+                            SubscriptionItem::Notice(_)
+                            | SubscriptionItem::Listed(_)
+                            | SubscriptionItem::Terminal(_)
+                            | SubscriptionItem::TerminalPicture(_) => {}
                         }
                     }
                     let held: String = tail.messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect();
@@ -209,85 +169,70 @@ fn common_prefix(a: &str, b: &str) -> usize {
 
 #[test]
 fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
-    use protocol::client::{ClientFrame, HubFrame};
-    use std::io::{BufRead, BufReader, Write};
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    use std::io::Write;
 
-    // A client that subscribes, then doesn't read its socket until everything has finished.
-    let mut stream = std::os::unix::net::UnixStream::connect(stack.socket()).unwrap();
+    use protocol::client::{ClientFrame, HubFrame};
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+
+    // A client that subscribes, then doesn't read what the hub sends until everything has finished.
+    let (reader, mut writer, _open) = local_hub::dial(&daemon.paths()).unwrap().into_parts();
     let requests = [
         ClientRequest::Hello(Hello {
+            client_7_companion: false,
+            durable_retries_v1: false,
+            streams: false,
             protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
             client: "stalled".into(),
             oldest_protocol_version: None,
+            device: None,
         }),
-        ClientRequest::SessionSubscribe(subscriptions::SessionSubscribe {
-            id: session.id.clone(),
-            from_seq: Seq::new(1),
-            subscription_id: 7,
+        ClientRequest::Subscribe(subscriptions::Subscribe {
+            stop: Vec::new(),
+            start: vec![subscriptions::Subscription::new(
+                7,
+                subscriptions::Subject::Session {
+                    id: session.id.clone(),
+                    from: Some(subscriptions::LogFrom::Seq { seq: Seq::new(1) }),
+                },
+            )],
         }),
     ];
     for (id, request) in requests.into_iter().enumerate() {
-        stream.write_all(&protocol::frame::encode(&ClientFrame { id: id as u64, request }).unwrap()).unwrap();
+        writer.write_all(&protocol::frame::encode(&ClientFrame { id: id as u64, request }).unwrap()).unwrap();
     }
-    // Many short messages put events and deltas side by side in the live stream, and then the agent
-    // dies mid-message. An event read ahead of the deltas before it would let them land after the
-    // agent's exit, and nothing would ever clear them. Sized to overflow the connection's queue, so
-    // the hub falls behind, without overflowing the live buffer, which would resync instead.
-    let mut script = Vec::from_fn(500, |i| format!("say:message {i}"));
+    // An event read ahead of the deltas before it would let them land after the agent's exit, and nothing would clear
+    // them. The first message is longer than the 1.25 MB a QUIC stream takes before its reader reads, so the hub waits
+    // on this client from there, and the short ones after it overflow the connection's queue without overflowing the
+    // live buffer, which would resync instead.
+    let mut script = vec![format!("whole:{}", "x".repeat(3 << 19))];
+    script.extend((0..500).map(|i| format!("say:message {i}")));
     script.extend(["partial:cut off".to_string(), "crash:3".to_string()]);
     client.session_prompt(&session.id, &script.join("; "), None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
 
-    stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-    let mut reader = BufReader::new(stream);
+    // Read only now, until the hub has sent nothing for a second.
+    let frames = crate::support::read_frames(reader);
     let mut tail = Tail::default();
-    let mut line = String::new();
     let mut ended = false;
-    loop {
-        line.clear();
-        if reader.read_line(&mut line).is_err() || line.is_empty() {
-            break;
-        }
-        match serde_json::from_str::<HubFrame>(&line).unwrap() {
+    while let Ok(frame) = frames.recv_timeout(Duration::from_secs(1)) {
+        match frame {
             HubFrame::Event { event, .. } => {
                 ended |= matches!(event.body, EventBody::AgentExited { .. });
                 tail.on_event(event.seq, event.run, &event.body);
             }
             HubFrame::Delta { delta, .. } => tail.apply(&delta),
             HubFrame::Tail { tail: snapshot, .. } => tail = snapshot,
-            HubFrame::Reply { .. } | HubFrame::Notice { .. } | HubFrame::Terminal { .. } => {}
+            HubFrame::Reply { .. }
+            | HubFrame::Notice { .. }
+            | HubFrame::Terminal { .. }
+            | HubFrame::TerminalPicture { .. }
+            | HubFrame::Listed { .. } => {}
         }
     }
     assert!(ended, "the client should have read through the agent's exit");
     assert!(tail.is_empty(), "stale partial text would stay on screen: {} message(s)", tail.messages.len());
-}
-
-#[test]
-fn status_is_already_current_when_an_event_is_delivered() {
-    // A client that sees the agent go idle and then asks for status must not read an old value:
-    // with nothing more coming, it would wait forever.
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let subscription = client.session_subscribe(&session.id, Seq::new(1)).unwrap();
-    let mut idles = 0;
-    client.session_prompt(&session.id, "say:0", None).unwrap();
-    let deadline = Instant::now() + TIMEOUT;
-    while idles < 200 {
-        let wait = deadline.saturating_duration_since(Instant::now());
-        let SubscriptionItem::Event(event) = subscription.items.recv_timeout(wait).expect("more events") else {
-            continue;
-        };
-        // The event that moves the status from running to idle.
-        if matches!(event.body, EventBody::TurnEnded { .. }) {
-            assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Idle, "after {idles} turns");
-            idles += 1;
-            client.session_prompt(&session.id, &format!("say:{idles}"), None).unwrap();
-        }
-    }
 }
 
 /// Every event the open session holds, if it holds all of them, in order.
@@ -302,21 +247,20 @@ fn held(log: &SessionLog) -> Option<Vec<SessionEvent>> {
 
 #[test]
 fn an_open_session_carries_on_from_where_it_got_to_on_a_new_connection() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let open = OpenSession::start(&client, &session);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let hub = daemon.hub();
+    let open = hub.hub().open_session(&session, View::Own);
     client.session_prompt(&session.id, "say:before", None).unwrap();
     wait_until("the first turn", || open.read(held).is_some_and(|events| assistant_text(&events).contains("before")));
 
     drop(client);
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
-    open.reconnect(&client);
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     client.session_prompt(&session.id, "say:after", None).unwrap();
 
-    // Everything the hub has, with nothing missing.
     let hub_has = || client.session_read(&session.id, Seq::new(1), 1000, false).unwrap().0;
     wait_until("the second turn", || {
         open.read(held).is_some_and(|events| assistant_text(&events).contains("after") && events == hub_has())

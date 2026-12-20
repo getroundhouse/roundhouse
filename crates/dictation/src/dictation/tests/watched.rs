@@ -1,5 +1,3 @@
-//! The fake engine, watched by a test, and held where the test says.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -26,14 +24,10 @@ impl Gate {
     }
 }
 
-/// What a test sees of a [`Watched`] engine.
 #[derive(Clone)]
 pub(super) struct Watch {
-    /// How many recordings it has started hearing.
     listened: Arc<AtomicUsize>,
-    /// How many samples of audio it has heard live.
     heard: Arc<AtomicUsize>,
-    /// Told each time an engine is let go of.
     let_go: flume::Sender<()>,
 }
 
@@ -70,21 +64,18 @@ impl Engine for Watched {
         self.engine.longest_piece()
     }
 
-    fn listen(&self, hints: &crate::Hints, language: crate::Language) -> Box<dyn crate::Listening + '_> {
+    fn session(&self, hints: &crate::Hints, language: crate::Language) -> crate::Session<'_> {
         self.watch.listened.fetch_add(1, Ordering::SeqCst);
-        Box::new(WatchedListening { listening: self.engine.listen(hints, language), heard: &self.watch.heard })
-    }
-
-    fn transcribe(
-        &self,
-        piece: &[f32],
-        hints: &crate::Hints,
-        language: crate::Language,
-    ) -> Result<String, EngineError> {
-        if let Some(gate) = &self.gate {
-            gate.pass();
-        }
-        self.engine.transcribe(piece, hints, language)
+        let crate::Session { live, mut finalizer } = self.engine.session(hints, language);
+        let live = Box::new(WatchedListening { listening: live, heard: &self.watch.heard });
+        let gate = self.gate.as_ref();
+        let finalizer = Box::new(move |piece: &[f32]| {
+            if let Some(gate) = gate {
+                gate.pass();
+            }
+            finalizer(piece)
+        });
+        crate::Session { live, finalizer }
     }
 }
 

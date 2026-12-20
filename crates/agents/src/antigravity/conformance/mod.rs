@@ -1,7 +1,6 @@
-mod gemini;
-mod live;
-mod replay;
-mod wire;
+mod binding;
+pub(super) mod gemini;
 
-pub use live::{Live, Options, find_cli, live};
-pub use replay::replay;
+pub(crate) use binding::live;
+#[cfg(unix)]
+pub use binding::replay;

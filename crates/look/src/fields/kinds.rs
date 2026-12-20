@@ -1,19 +1,16 @@
 use crate::named::named;
 
 named! {
-    /// How a field is drawn, by where it is. [`crate::field`] makes one of a kind.
+    /// How a field is drawn, by where it is.
     FieldKind {
-        /// On its own, with an edge and a faint fill, and a copper ring while it's typed in, such as a dialog's, a
-        /// setting's or Settings' search.
+        /// On its own, such as a dialog's or Settings' search.
         Boxed,
-        /// Set in something that frames it already, with no edge, fill or ring of its own, such as Home's search in
-        /// its bar or the find bar's.
+        /// Set in something that frames it already, such as the find bar's.
         Bare,
     }
 }
 
 impl FieldKind {
-    /// How the spec's table writes it: its name.
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 1] {
         [format!("{self:?}")]

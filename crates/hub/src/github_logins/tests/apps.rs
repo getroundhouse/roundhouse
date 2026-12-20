@@ -1,40 +1,35 @@
-//! Keeping an app of your own's key, connecting its installations as accounts, making each its next token, and
-//! forgetting them, as GitHub accounts' logins, and what workers are sent of each.
-
 use std::path::Path;
 
+use github::{GithubAppKey, Installation, MadeApp, Minted};
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::model::{
-    GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId, GithubLoginKind, InstalledApp,
-    SentCredential, UnusableLogin,
+    GithubAccount, GithubApp, GithubAppId, GithubAppSaid, GithubInstallation, GithubInstallationId, GithubLoginKind,
+    InstalledApp, SentCredential, UnusableLogin,
 };
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 
 use super::super::*;
 use super::credential::{reason, sent};
 use super::{default_of, logins_in};
-use crate::github::{GithubAppKey, Installation, MadeApp, Minted};
 
-const APP: GithubAppId = GithubAppId::new(9);
+pub(super) const APP: GithubAppId = GithubAppId::new(9);
 
 /// When the first installation's token ends: an hour after the logins started, as GitHub has one last.
-const ENDS_AT_MS: i64 = 1000 + 3_600_000;
+pub(super) const ENDS_AT_MS: i64 = 1000 + 3_600_000;
 
 fn user(id: u64, name: &str) -> GithubUser {
     GithubUser { id: GithubUserId::new(id), name: name.into() }
 }
 
-fn bot() -> GithubUser {
+pub(super) fn bot() -> GithubUser {
     user(41, "ada-roundhouse[bot]")
 }
 
-fn code() -> GithubManifestCode {
+pub(super) fn code() -> GithubManifestCode {
     GithubManifestCode::new("a-code")
 }
 
-/// The app 9, as GitHub made it from [`code`], under the organization adalabs, with a key that only needs to be kept,
-/// since nothing here signs with it.
-fn made() -> MadeApp {
+pub(super) fn made() -> MadeApp {
     MadeApp {
         id: APP,
         slug: "ada-roundhouse".into(),
@@ -44,22 +39,27 @@ fn made() -> MadeApp {
     }
 }
 
-/// The installation `id` of the app on the organization adalabs, its owner.
-fn on_adalabs(id: u64) -> Installation {
+pub(super) fn on_adalabs(id: u64) -> Installation {
     Installation { id: GithubInstallationId::new(id), on: user(2, "adalabs") }
 }
 
-fn kept(logins: &GithubLogins) -> GithubApp {
-    logins.keep_app(&made(), &code()).unwrap().app
+pub(super) fn kept(logins: &GithubLogins) -> GithubApp {
+    let app = logins.keep_app(&made(), &code()).unwrap().app;
+    let MadeApp { slug, name, owner, .. } = made();
+    logins.observations.keep_as_read::<crate::hub::GithubAppSaid>(APP, GithubAppSaid { slug, name, owner }, 1000);
+    app
 }
 
-/// `installation`, connected at 1000 as the hub's check would, with `token`, which ends at `ends_at_ms`.
-fn installed(logins: &GithubLogins, installation: &Installation, token: &str, ends_at_ms: i64) -> GithubAccount {
+pub(super) fn installed(
+    logins: &GithubLogins,
+    installation: &Installation,
+    token: &str,
+    ends_at_ms: i64,
+) -> GithubAccount {
     let token = InstallationToken { token: GithubToken::new(token), token_ends_at_ms: ends_at_ms };
-    logins.connect_installation(APP, &bot(), installation, token, false, 1000).unwrap().unwrap().account
+    logins.installation_connected(APP, &bot(), installation, token, false, 1000).unwrap().unwrap().account
 }
 
-/// What workers are sent while the default is an installation whose token is `token`.
 fn bots(token: &str) -> GithubCredential {
     let identity = GitIdentity {
         name: "ada-roundhouse[bot]".into(),
@@ -88,8 +88,6 @@ fn an_apps_key_is_kept_once_for_its_code_and_number_and_changes_nothing_workers_
     let same_number = logins.keep_app(&made(), &GithubManifestCode::new("another-code")).unwrap();
 
     assert!(first.changed && !again.changed && !same_number.changed);
-    let owner = user(2, "adalabs");
-    assert_eq!((first.app.slug.as_str(), &first.app.owner, &first.app.bot), ("ada-roundhouse", &owner, &None));
     assert_eq!(logins.made_from(&code()).unwrap(), Some(first.app.clone()));
     assert_eq!(logins.app_key(APP).unwrap(), (first.app, GithubAppKey::new("a-made-up-key")));
     assert_eq!(files_in(dir.path()), [r#"{"format":"app","key":"a-made-up-key"}"#]);
@@ -104,8 +102,10 @@ fn an_installation_is_its_apps_bot_on_its_user_and_as_the_default_workers_commit
 
     let account = installed(&logins, &on_adalabs(70), "ghs_first", ENDS_AT_MS);
 
-    let installation = GithubInstallation { app: APP, id: GithubInstallationId::new(70), on: user(2, "adalabs") };
-    assert_eq!((&account.user, account.installation), (&bot(), Some(installation)));
+    let installation =
+        GithubInstallation { app: APP, id: GithubInstallationId::new(70), on: user(2, "adalabs").number() };
+    assert_eq!((account.user, account.installation.clone()), (bot().number(), Some(installation)));
+    assert_eq!(logins.named(&account), bot().name, "its username is its bot's");
     let held = account.held_login.unwrap();
     assert_eq!((held.how, held.ends_at_ms), (GithubLoginKind::App, None), "its record changes for no new token");
     assert_eq!(default_of(&store), Some(account.id), "the first account the hub holds becomes the default");
@@ -130,7 +130,7 @@ fn a_default_installation_whose_app_has_no_record_blocks() {
     logins.check(2000).unwrap();
 
     let reason = reason(sent(&logins));
-    let why = "no record of the app its default GitHub account, ada-roundhouse[bot], is an installation of";
+    let why = "no record of the app the GitHub account, ada-roundhouse[bot], is an installation of";
     assert!(reason.contains(why), "{reason}");
 }
 
@@ -142,7 +142,8 @@ fn an_installation_github_no_longer_lists_is_forgotten_and_a_default_that_was_it
     kept(&logins);
     let account = installed(&logins, &on_adalabs(70), "ghs_first", ENDS_AT_MS);
 
-    let looked = logins.installations_found(APP, &[], false, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let looked = logins.installations_found(&before, &[], false, 2000).unwrap();
 
     assert!(looked.connect.is_empty());
     assert_eq!(
@@ -157,14 +158,17 @@ fn an_installation_github_no_longer_lists_is_forgotten_and_a_default_that_was_it
     );
 }
 
-/// Disconnecting one was the person's, so only they connect it again, and one held already isn't connected twice.
+/// The person disconnected one, so only they connect it again, and one held already isn't connected twice.
 #[test]
 fn the_clock_connects_an_installation_once_and_one_the_person_disconnected_only_when_they_ask() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, _) = logins_in(dir.path());
     kept(&logins);
     let found = [on_adalabs(70)];
-    let connecting = |by_person| logins.installations_found(APP, &found, by_person, 2000).unwrap().connect;
+    let connecting = |by_person| {
+        let before = logins.installation_logins(APP).unwrap();
+        logins.installations_found(&before, &found, by_person, 2000).unwrap().connect
+    };
 
     let new = connecting(false);
     let account = installed(&logins, &found[0], "ghs_first", ENDS_AT_MS);
@@ -173,15 +177,15 @@ fn the_clock_connects_an_installation_once_and_one_the_person_disconnected_only_
     let by_the_clock = connecting(false);
     let by_the_person = connecting(true);
     let token = InstallationToken { token: GithubToken::new("ghs_late"), token_ends_at_ms: ENDS_AT_MS };
-    let late = logins.connect_installation(APP, &bot(), &found[0], token, false, 2000).unwrap();
+    let late = logins.installation_connected(APP, &bot(), &found[0], token, false, 2000).unwrap();
 
     assert_eq!((new, held), (found.to_vec(), Vec::new()));
     assert_eq!((by_the_clock, by_the_person), (Vec::new(), found.to_vec()));
     assert!(late.is_none(), "a token the clock made is let go once the person has disconnected it meanwhile");
 }
 
-/// As GitHub would list one once the person had made the app public there and someone else installed it, which is
-/// theirs, not the person's.
+/// GitHub lists an installation on another user once the person has made the app public there and someone else has
+/// installed it, which is theirs, not the person's.
 #[test]
 fn only_an_installation_on_the_apps_owner_is_connected() {
     let dir = tempfile::tempdir().unwrap();
@@ -190,15 +194,18 @@ fn only_an_installation_on_the_apps_owner_is_connected() {
     let elsewhere = Installation { id: GithubInstallationId::new(80), on: user(3, "evelabs") };
     let token = InstallationToken { token: GithubToken::new("ghs_elsewhere"), token_ends_at_ms: ENDS_AT_MS };
 
-    let looked = logins.installations_found(APP, &[elsewhere.clone(), on_adalabs(70)], true, 2000).unwrap();
-    let connected = logins.connect_installation(APP, &bot(), &elsewhere, token, true, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let looked = logins.installations_found(&before, &[elsewhere.clone(), on_adalabs(70)], true, 2000).unwrap();
+    let connected = logins.installation_connected(APP, &bot(), &elsewhere, token, true, 2000).unwrap();
 
     assert_eq!(looked.connect, [on_adalabs(70)]);
     assert!(connected.is_none(), "{connected:?}");
-    assert_eq!(sent(&logins), GithubCredential::MachineOwn, "nothing became the default");
+    let nothing = matches!(sent(&logins), GithubCredential::Blocked { reason } if reason.contains("no GitHub account"));
+    assert!(nothing, "nothing became the default");
 }
 
-/// So it's the same account as before, which may be the default, rather than another of the same bot on the same user.
+/// The new installation takes the last one's account, which may be the default, rather than making another of the
+/// same bot on the same user.
 #[test]
 fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last() {
     let dir = tempfile::tempdir().unwrap();
@@ -206,7 +213,8 @@ fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last
     kept(&logins);
     let first = installed(&logins, &on_adalabs(70), "ghs_first", ENDS_AT_MS);
 
-    let looked = logins.installations_found(APP, &[on_adalabs(71)], false, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let looked = logins.installations_found(&before, &[on_adalabs(71)], false, 2000).unwrap();
     let again = installed(&logins, &on_adalabs(71), "ghs_again", ENDS_AT_MS);
 
     assert_eq!((looked.forgot.len(), looked.connect), (1, vec![on_adalabs(71)]));
@@ -218,7 +226,7 @@ fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last
     assert_eq!(sent(&logins), bots("ghs_again"));
 }
 
-/// The next token is made before the last ends, and a default whose last has ended meanwhile blocks until it is.
+/// A default whose last token has ended meanwhile blocks until the next is made.
 #[test]
 fn a_check_makes_an_installations_next_token_before_its_last_ends_and_workers_are_sent_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -246,8 +254,7 @@ fn a_check_makes_an_installations_next_token_before_its_last_ends_and_workers_ar
     assert!(logins.check(ENDS_AT_MS + 1).unwrap().minting.is_empty(), "the next isn't due till it has 20 minutes left");
 }
 
-/// Its record says nothing of when its token ends, so only the hub can say it blocks once it has, and a new token,
-/// which changes only the token, changes nothing the settings say.
+/// Its record says nothing of when its token ends, so only the hub can say it blocks once it has.
 #[test]
 fn the_settings_say_a_default_installation_whose_token_has_ended_blocks_until_the_next_is_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -285,11 +292,10 @@ fn an_installation_github_has_no_more_as_its_token_is_made_is_forgotten() {
     let forgot = logins.minted(&due, Minted::Gone, ENDS_AT_MS).unwrap().unwrap();
 
     assert_eq!((forgot.account.id, forgot.account.held_login), (account.id, None));
-    assert!(reason(sent(&logins)).contains("the app uninstalled there"));
+    assert!(reason(sent(&logins)).contains("the app uninstalled from adalabs"));
 }
 
-/// Its installations' logins go first, then its key, then its record, so a hub stopped between leaves no token or key
-/// that was to be forgotten, and tidying removes a record whose key is gone.
+/// Each file goes before its record, so a hub stopped between leaves no token or key that was to be forgotten.
 #[test]
 fn removing_an_app_forgets_its_installations_logins_its_key_and_its_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -312,7 +318,7 @@ fn removing_an_app_forgets_its_installations_logins_its_key_and_its_record() {
         store.github_account(&account.id).unwrap().is_some(),
         "its accounts' records stay, as disconnecting keeps one"
     );
-    assert!(reason(sent(&logins)).contains("was disconnected, or the app uninstalled there"));
+    assert!(reason(sent(&logins)).contains("was disconnected, or the app uninstalled from adalabs"));
 }
 
 #[test]
@@ -329,4 +335,30 @@ fn tidying_removes_an_app_whose_key_is_gone_as_removing_it_would_have() {
 
     assert_eq!(refused.code, ErrorCode::Conflict);
     assert_eq!(store.github_app(APP).unwrap(), None);
+}
+
+/// While the app's record doesn't say its bot, as once the app is removed, the installation's name is asked of GitHub
+/// with no login, by its bot's number.
+#[test]
+fn a_check_reads_what_github_calls_an_installation_from_its_apps_bot() {
+    let dir = tempfile::tempdir().unwrap();
+    let (logins, _) = logins_in(dir.path());
+    kept(&logins);
+    let token = InstallationToken { token: GithubToken::new("ghs_first"), token_ends_at_ms: ENDS_AT_MS };
+    let account = logins.connect_installation(APP, &bot(), &on_adalabs(70), token, false, 1000).unwrap().unwrap();
+    let day_ms = i64::try_from(super::super::PROFILE_READ_EVERY.as_millis()).unwrap();
+
+    let without_a_bot = logins.check(1001).unwrap().profiles;
+    logins.observations.keep_as_read::<crate::hub::GithubAppBot>(APP, bot(), 1002);
+    let not_known = logins.check(1002).unwrap().profiles;
+    logins.observations.keep_as_read::<crate::hub::GithubUsername>(account.account.id.clone(), bot().name, 1002);
+    let read = logins.check(1003).unwrap().profiles;
+    let a_day_on = logins.check(1002 + day_ms).unwrap().profiles;
+
+    let [asked] = without_a_bot.as_slice() else { panic!("{without_a_bot:?}") };
+    assert_eq!((&asked.from, asked.user), (&ReadFrom::Nobody, bot().id), "by the bot's number");
+    let [due] = not_known.as_slice() else { panic!("{not_known:?}") };
+    assert!(matches!(&due.from, ReadFrom::Bot(bot) if bot.as_str() == "ada-roundhouse[bot]"), "{due:?}");
+    assert!(read.is_empty(), "{read:?}");
+    assert_eq!(a_day_on.len(), 1, "{a_day_on:?}");
 }

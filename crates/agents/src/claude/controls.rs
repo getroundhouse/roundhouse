@@ -1,5 +1,3 @@
-//! The typed runtime boundary, translated into Claude's existing protocol operations.
-
 use protocol::capability::Control;
 
 use super::process::ClaudeProcess;
@@ -10,11 +8,16 @@ pub(super) async fn apply(process: &ClaudeProcess, control: &Control) -> Result<
         return Err(unsupported());
     }
     match control {
-        Control::Prompt { seq, prompt, .. } => process.send_prompt(*seq, prompt).await,
+        Control::Prompt { seq, prompt, extras } => process.send_prompt(*seq, prompt, extras).await,
         Control::Cancel => process.interrupt().await,
-        Control::Compact { asked, keeping } => process.compact(*asked, keeping.as_deref()).await,
+        Control::Compact { asked, keeping } => process.ask_to_compact(*asked, keeping.as_deref()).await,
         Control::Change(settings) => process.change(settings).await,
         Control::Decide { approval, decision } => process.decide(approval, decision).await,
+        Control::Interaction { mode } => {
+            process.interaction(*mode).await;
+            Ok(())
+        }
+        Control::Reconnect { server } | Control::Reload { server } => process.reconnect(server).await,
         Control::Note { .. }
         | Control::Aside { .. }
         | Control::Overrule { .. }
@@ -25,11 +28,13 @@ pub(super) async fn apply(process: &ClaudeProcess, control: &Control) -> Result<
         | Control::RunCommand { .. }
         | Control::StopTask { .. }
         | Control::ReadTaskOutput { .. }
-        | Control::Reconnect { .. }
         | Control::SignInToServer { .. }
+        | Control::SetToolServers { .. }
         | Control::SetGoal { .. }
-        | Control::PauseGoal
-        | Control::ClearGoal
+        | Control::PauseGoal { .. }
+        | Control::ResumeGoal { .. }
+        | Control::SetGoalBudget { .. }
+        | Control::ClearGoal { .. }
         | Control::Review { .. }
         | Control::ReadRules
         | Control::ListModels

@@ -1,10 +1,15 @@
-//! One model catalog supplies the capability offers and older clients' model picker.
-use protocol::capability::settings::Effort;
-use protocol::capability::settings::{Input, ModelOffer, Models, Stage};
+use protocol::capability::settings::{Effort, Input, ModelCatalog, ModelOffer, Stage};
 use protocol::model::ModelName;
 
-pub(crate) fn models(models: &[(ModelName, &str)], efforts: &[Effort], default: &Effort) -> Models {
-    Models::Static {
+/// `starts_on` is the model a chat starts on, and the effort every model thinks at when none is chosen.
+pub(crate) fn models(
+    models: &[(ModelName, &str)],
+    efforts: &[Effort],
+    starts_on: &(ModelName, Effort),
+) -> ModelCatalog {
+    let (default_model, default) = starts_on;
+    ModelCatalog {
+        default_model: Some(default_model.clone()),
         offered: models
             .iter()
             .map(|(model, label)| ModelOffer {

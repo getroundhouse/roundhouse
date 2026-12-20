@@ -1,0 +1,79 @@
+use std::sync::Arc;
+
+use client_ui::references::{References, Waiter};
+use gpui_kit::base::text::editor_host::RenderContext;
+use gpui_kit::component::text::MarkdownExtensions;
+use gpui_kit::{ImageSource, SharedUri};
+use protocol::event::{LinkedImage, SkippedImage};
+
+use super::{Taken, fences};
+use crate::linked_images::LinkedImages;
+
+#[derive(Default)]
+pub(crate) enum Draws {
+    #[default]
+    Standard,
+    Prompt(MarkdownExtensions),
+    Document(Extensions),
+    Agent(Extensions),
+}
+
+pub(crate) struct Extensions {
+    plugins: MarkdownExtensions,
+    resolver: Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>,
+}
+
+impl Draws {
+    pub(crate) fn prompt<W: Waiter>(references: &References<W>, waiter: W) -> Self {
+        Self::Prompt(crate::references::drawing(MarkdownExtensions::default().footnotes_in_place(), references, waiter))
+    }
+
+    pub(crate) fn document(linked: &LinkedImages<()>) -> Self {
+        Self::Document(Extensions::new(linked, (), &[], &[]))
+    }
+
+    /// The same Markdown draws while the reply streams. Copies of images and reasons for skipping them arrive
+    /// with the recorded reply.
+    pub(crate) fn agent<W: Waiter>(
+        linked: &LinkedImages<W>,
+        references: &References<W>,
+        waiter: W,
+        kept: &[LinkedImage],
+        skipped: &[SkippedImage],
+    ) -> Self {
+        let mut extensions = Extensions::new(linked, waiter, kept, skipped);
+        extensions.plugins = crate::references::drawing(extensions.plugins, references, waiter)
+            .plugin(crate::file_links::DrawsFileChips);
+        Self::Agent(extensions)
+    }
+
+    pub(super) fn taken(&self, file_chips: bool) -> Taken {
+        match self {
+            Self::Standard => Taken::Standard,
+            Self::Prompt(_) => Taken::Prompt,
+            Self::Document(_) => Taken::Document,
+            Self::Agent(_) => Taken::Agent { file_chips },
+        }
+    }
+
+    pub(super) fn apply(self, context: RenderContext) -> RenderContext {
+        match self {
+            Self::Standard => context,
+            Self::Prompt(plugins) => context.with_markdown_extensions(Arc::new(plugins)),
+            Self::Document(extensions) | Self::Agent(extensions) => {
+                context.with_image_source(extensions.resolver).with_markdown_extensions(Arc::new(extensions.plugins))
+            }
+        }
+    }
+}
+
+impl Extensions {
+    fn new<W: Waiter>(linked: &LinkedImages<W>, waiter: W, kept: &[LinkedImage], skipped: &[SkippedImage]) -> Self {
+        let images = linked.clone();
+        let plugins = fences::drawing(move |fence, window, cx| match fence.renderer {
+            fences::Renderer::Mermaid => images.diagram(fence, waiter, window, cx),
+        });
+        let plugins = linked.drawing(waiter, kept, skipped, plugins);
+        Self { plugins, resolver: Box::new(linked.resolver(waiter, kept)) }
+    }
+}

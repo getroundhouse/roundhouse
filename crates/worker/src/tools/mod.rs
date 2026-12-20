@@ -1,29 +1,39 @@
-//! The worker's tools, which it serves to its agents over MCP, on 127.0.0.1, and answers by asking its hub. Each agent
-//! is given a token by its hub, which says whose a call is, so the server is for this worker's agents alone.
-
-#[cfg(test)]
-use crate::asks::Asks;
-#[cfg(test)]
-use protocol::Build;
 #[cfg(test)]
 use std::net::SocketAddr;
 #[cfg(test)]
 use std::sync::Arc;
 #[cfg(test)]
 use std::time::Duration;
+
 #[cfg(test)]
 use tokio::net::TcpSocket;
 
+#[cfg(test)]
+use crate::asks::Asks;
+
+mod browser;
+mod calls;
+mod computer;
+mod definition;
+mod files;
 mod http;
+mod hub;
+mod input;
+mod listings;
+pub(crate) use listings::{Listing, Source};
 mod mcp;
-mod pull_request;
-mod pull_requests;
+mod proxy;
 #[cfg(test)]
 mod tests;
-mod wait;
 
 mod server;
-use server::PATH;
-pub(crate) use server::Tools;
+use calls::key_of;
+pub use computer::ComputerHelper;
+pub(crate) use computer::{Computers, Lease};
+#[cfg(any(test, feature = "testing"))]
+pub use http::TestToolsV7;
+use protocol::mcp::call_of;
+pub(crate) use server::{Addresses, Caller, ServeError, Tools};
+use server::{BROWSER_PATH, COMPUTER_PATH, PATH};
 #[cfg(test)]
 use server::{Serving, answered, listen};

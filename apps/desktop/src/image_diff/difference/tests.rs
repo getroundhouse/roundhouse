@@ -1,4 +1,5 @@
 use image::{Rgba, RgbaImage};
+use image_view::PixelSize;
 
 use super::{CELL, Changes, Place, joined, uncovered};
 
@@ -9,7 +10,6 @@ fn white(width: u32, height: u32) -> RgbaImage {
     RgbaImage::from_pixel(width, height, WHITE)
 }
 
-/// `image` with each of `pixels` a shade off white.
 fn with_changes(mut image: RgbaImage, pixels: &[(u32, u32)]) -> RgbaImage {
     for (x, y) in pixels {
         image.put_pixel(*x, *y, Rgba([255, 255, 254, 255]));
@@ -40,7 +40,7 @@ fn a_pixel_a_shade_off_is_a_change_tinted_its_own_colour() {
     assert_eq!(*changes.picture(&before, &after, YELLOW).get_pixel(25, 7), Rgba([240, 216, 138, 255]));
 }
 
-/// By the boxes around them, wherever they fall in the squares changes are first gathered in.
+/// Changes are told apart by the boxes around them, wherever they fall in the squares changes are first gathered in.
 #[test]
 fn changes_up_to_a_cell_apart_are_one_place_and_farther_two() {
     let before = white(200, 100);
@@ -74,7 +74,8 @@ fn places_whose_boxes_meet_or_nearly_are_one() {
     assert_eq!(other.places(), [Place { x: CELL - 1, y: 50, width: CELL + 2, height: 1 }]);
 }
 
-/// From their top left, so what only the wider one covers is set apart, and only what both cover is compared.
+/// The images line up from their top left, so what only the wider one covers is set apart, and only what both cover
+/// is compared.
 #[test]
 fn what_only_one_image_covers_is_set_apart_and_not_compared() {
     let (before, after) = (white(10, 10), with_changes(white(12, 10), &[(3, 3), (11, 4)]));
@@ -83,13 +84,16 @@ fn what_only_one_image_covers_is_set_apart_and_not_compared() {
 
     assert_eq!((changes.width, changes.height, changes.count()), (12, 10, 1));
     assert_eq!(changes.places(), [Place { x: 3, y: 3, width: 1, height: 1 }]);
-    assert_eq!(uncovered([(10, 10), (12, 10)]), [Place { x: 10, y: 0, width: 2, height: 10 }]);
+    assert_eq!(
+        uncovered([PixelSize::new(10, 10), PixelSize::new(12, 10)]),
+        [Place { x: 10, y: 0, width: 2, height: 10 }]
+    );
 }
 
 /// One wider and the other taller: each has what's to the right of or below what both cover.
 #[test]
 fn what_only_one_covers_is_found_whichever_way_each_is_bigger() {
-    let [wider, taller] = [(100, 50), (50, 100)];
+    let [wider, taller] = [PixelSize::new(100, 50), PixelSize::new(50, 100)];
 
     assert_eq!(
         uncovered([wider, taller]),

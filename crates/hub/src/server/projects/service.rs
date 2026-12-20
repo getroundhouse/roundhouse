@@ -1,0 +1,50 @@
+use protocol::client::projects::{ProjectList, Projects, Rename, RenameOutcome};
+use rrpc::{Context, Error, Feed, HandlerResult, Result};
+
+use crate::hub::{Counted, Hub, off_thread};
+use crate::server::lists::{List, failure};
+use crate::server::rpc::Service;
+use crate::store::{Renaming, Scan};
+
+impl Projects for Service {
+    async fn rename(&self, cx: Context, request: Rename) -> HandlerResult<RenameOutcome> {
+        let count = Counted::request(&self.hub);
+        self.access.authorize().map_err(|e| failure(e.code))?;
+        let (hub, access, deadline) = (self.hub.clone(), self.access.clone(), cx.deadline());
+        let result = off_thread(move || {
+            // Shutdown must still see an admitted write while its caller is gone.
+            let _count = count;
+            hub.rename_on_writer(&access, &request, Some(deadline))
+        })
+        .await
+        .map_err(|e| failure(e.code))?;
+        match result {
+            Renaming::TimedOut => Err(Error::Timeout),
+            Renaming::Applied(_) => cx.reply(RenameOutcome::Renamed),
+            Renaming::EmptyName => cx.reply(RenameOutcome::EmptyName),
+            Renaming::ControlCharacter => cx.reply(RenameOutcome::ControlCharacter),
+            Renaming::ProjectMissing => cx.reply(RenameOutcome::ProjectMissing),
+        }
+    }
+
+    async fn summaries(&self, cx: Context) -> Result<Feed<ProjectList, ProjectList>> {
+        self.list(cx, self.hub.project_changes()).await
+    }
+}
+
+impl List for ProjectList {
+    type Change = Self;
+
+    async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
+        let list = hub.blocking(move |store| store.project_summaries(&scan)).await.map_err(|e| failure(e.code))?;
+        Ok((list, None))
+    }
+
+    fn through(&self) -> u64 {
+        self.through.get()
+    }
+
+    fn changes(&self, next: &Self) -> Option<Self> {
+        (self.projects != next.projects).then(|| next.clone())
+    }
+}

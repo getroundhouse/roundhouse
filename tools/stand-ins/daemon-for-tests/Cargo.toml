@@ -1,0 +1,51 @@
+[package]
+name = "daemon-for-tests"
+description = "The daemon with a main for tests."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "daemon_for_tests"
+path = "src/bin/daemon_for_tests/main.rs"
+required-features = ["testing"]
+
+[[bin]]
+name = "earlier_worker"
+path = "src/bin/earlier_worker.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = [
+    "dep:anyhow",
+    "dep:connection-iroh",
+    "dep:daemon",
+    "daemon/testing",
+    "dep:hub",
+    "hub/testing",
+    "dep:process",
+    "process/testing",
+    "dep:protocol",
+    "protocol/testing",
+    "dep:tokio",
+    "dep:worker",
+    "worker/testing",
+    "dep:worker-endpoint",
+]
+
+[dependencies]
+anyhow = { workspace = true, optional = true }
+connection-iroh = { workspace = true, optional = true }
+daemon = { workspace = true, optional = true }
+hub = { workspace = true, optional = true }
+process = { workspace = true, optional = true }
+protocol = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+worker = { workspace = true, optional = true }
+worker-endpoint = { workspace = true, optional = true }
+
+[lints]
+workspace = true

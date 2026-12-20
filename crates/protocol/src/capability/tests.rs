@@ -1,16 +1,16 @@
 use serde_json::json;
 
-use super::approvals::{Access, Asks, Covers, Lasts, Request, Rule, RuleEffect, Unasked};
-use super::approvals::{AfterDenial, ApprovalMode, Beyond, Decision, DecisionPart, Kept, Modes, Remember, Requests};
-use super::asking::PlanContext;
-use super::asking::ServerAnswer;
+use super::approvals::{
+    Access, AfterDenial, ApprovalMode, Asks, Beyond, Covers, Decision, DecisionPart, Kept, Lasts, Modes, Remember,
+    Request, Requests, Rule, RuleEffect, Unasked,
+};
+use super::asking::{PlanContext, ServerAnswer};
 use super::calls::CallKind;
 use super::context::{Compaction, Keeping};
 use super::conversation::{AgentPoint, PromptPoint, Start};
 use super::output::ThinkingForm;
 use super::prompts::Extras;
-use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, Settings, Takes};
-use super::settings::{PersonaName, Verbosity};
+use super::settings::{Budget, BudgetUnit, Budgets, Effort, LiveChanges, PersonaName, Settings, Takes, Verbosity};
 use super::*;
 use crate::model::{AgentSessionId, ApprovalId, Seq, TaskId};
 use crate::prompt::Prompt;
@@ -184,7 +184,7 @@ fn a_report_needs_what_it_reports_and_one_this_build_doesnt_know_needs_nothing_a
     assert_eq!(would.needs(), Some(conversation::Capability::PreviewRestoreFiles.into()));
     assert_eq!(Report::FilesRestored { files: vec![] }.keeper(), Keeper::Log);
     assert_eq!(would.keeper(), Keeper::Answer);
-    assert_eq!(Report::Limits { limits: vec![] }.keeper(), Keeper::Account);
+    assert_eq!(Report::Limits { limits: vec![], every_models_week: false }.keeper(), Keeper::Account);
     assert_eq!(unknown, Report::Unknown);
     assert_eq!((unknown.needs(), unknown.keeper()), (None, Keeper::Answer));
 }
@@ -318,10 +318,9 @@ fn a_new_conversation_is_named_exactly_where_the_kind_takes_the_hubs_ids() {
     assert!(!fork(false).allowed(&Capabilities::default()), "forking isn't claimed");
 }
 
-/// Where a run says whether it takes a change of one setting live.
 type LiveSetting = fn(&mut LiveChanges) -> &mut Option<Takes>;
 
-/// A run that claims every setting, and takes a change of none of them live.
+/// Takes a change of none of them live.
 fn every_setting() -> Capabilities {
     let mut claims = claimed();
     claims.settings.effort = Some(Claimed {});
@@ -383,4 +382,6 @@ fn a_reports_keeper_is_where_its_state_is_kept() {
     assert_eq!(Report::Models { models: vec![] }.keeper(), Keeper::Session);
     assert_eq!(aside.keeper(), Keeper::Log);
     assert_eq!(Report::ThinkingProgress { tokens: 1 }.keeper(), Keeper::Shown);
+    let covered = Report::Covered { wait: output::CoverWait(1) };
+    assert_eq!((covered.needs(), covered.keeper()), (Some(output::Capability::CoverLines.into()), Keeper::Shown));
 }

@@ -1,0 +1,384 @@
+use gpui_kit::px;
+use look::Region;
+use protocol::client::ClientRequest;
+use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
+use spec_screens::chats;
+use test_hub::TestHub;
+
+use super::frame::{COMPOSER, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
+use super::screens::FOCUS;
+use super::steps::{Screen, Step, Target};
+use super::unseen_screens::unseen;
+use super::worlds::{conversation, sidebar, titled};
+
+/// What's typed for a workspace the screen's hub never finishes making.
+const TASK: &str = "Keep the PR badge at its own width when the sidebar is narrow";
+
+const EUSTON: &str = "euston";
+const WORKSPACE: Step = Step::Hover { on: Target::Id("workspace-title"), shows: Region::WorkspaceCard.id() };
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "workspace-one-sidebar",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(800.0))],
+    },
+    Screen {
+        name: "workspace-smallest",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0))],
+    },
+    Screen {
+        name: "workspace-smallest-changes",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0)), Step::Click("toggle-diff")],
+    },
+    Screen {
+        name: "workspace-smallest-card",
+        hub: Some(conversation),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0)), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-smallest-list",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0)), Step::Click("toggle-sidebar")],
+    },
+    Screen {
+        name: "workspace-card",
+        hub: Some(|| at_station(conversation(), EUSTON)),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(EUSTON), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-moving",
+        hub: Some(on_the_older_build),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(EUSTON), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-warning",
+        hub: Some(|| at_station(unseen(), EUSTON)),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(EUSTON), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-train",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-copy-name",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Point("workspace-name-row")],
+    },
+    Screen {
+        name: "workspace-card-copy-path",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Point("workspace-path-row")],
+    },
+    Screen {
+        name: "workspace-card-station-name",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Point("station")],
+    },
+    Screen {
+        name: "workspace-card-station",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-long-station",
+        hub: Some(|| at_station(some_titled(), "ogilvie-2")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("ogilvie-2"), WORKSPACE, Step::Point("station")],
+    },
+    Screen {
+        name: "workspace-card-ogilvie",
+        hub: Some(|| at_station(some_titled(), "ogilvie-2")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("ogilvie-2"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-retiro",
+        hub: Some(|| at_station(some_titled(), "retiro")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("retiro"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-embarcadero",
+        hub: Some(|| at_station(some_titled(), "embarcadero")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("embarcadero"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-no-path",
+        hub: Some(without_path),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Click("workspace-ws-4"), WORKSPACE],
+    },
+    Screen {
+        name: "new-workspace-projects",
+        hub: Some(titled),
+        frame: Frame::Dialog,
+        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-repo")],
+    },
+    Screen {
+        name: "new-workspace-menu",
+        hub: Some(titled),
+        frame: Frame::Dialog,
+        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-add")],
+    },
+    Screen {
+        name: "creating-workspace",
+        hub: Some(creating),
+        frame: SIDEBAR,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Type(TASK),
+            Step::Click("new-workspace-create"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "new-workspace-waiting",
+        hub: Some(creating),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Type(TASK),
+            Step::Click("new-workspace-create"),
+            // The project's own `+` waits while one is being made in it, and the sidebar's Create opens the dialog.
+            Step::Click("create"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "setting-up",
+        hub: Some(setting_up),
+        frame: Frame::Around(Part::Region(Region::SetupLog), &[Part::Region(Region::Composer)]),
+        steps: &[Step::Select(FOCUS), Step::OpenSetupLog],
+    },
+    Screen {
+        name: "push-refused",
+        hub: Some(push_refused),
+        frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "push-not-found",
+        hub: Some(push_not_found),
+        frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "push-refused-app",
+        hub: Some(push_refused_app),
+        frame: Frame::Around(Part::Region(Region::PushLine), &[Part::Region(Region::Composer)]),
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen { name: "titles-in-the-sidebar", hub: Some(some_titled), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "renaming-in-the-sidebar",
+        hub: Some(renaming),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::Click("regenerate-title"), Step::MoveAway],
+    },
+    Screen {
+        name: "long-title",
+        hub: Some(long_titled),
+        frame: Frame::Exactly(Part::Region(Region::Header), &[]),
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "workspace-link-menu",
+        hub: Some(|| {
+            let hub = some_titled();
+            let chat = hub.chat(&hub.find_workspace("alder").unwrap(), SessionStatus::Idle, chats::finished());
+            hub.read_reply(&chat);
+            hub
+        }),
+        frame: SIDEBAR_MENU,
+        steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-1")],
+    },
+    Screen {
+        name: "workspace-link-draft",
+        hub: Some(titled),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type("Check roundhouse://workspace/ws-1 for tests we can reuse."),
+        ],
+    },
+    Screen {
+        name: "workspace-link-wrapped",
+        hub: Some(titled),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type(
+                "Before you change how we handle redirects, check the work in roundhouse://workspace/ws-1 for tests we can reuse.",
+            ),
+        ],
+    },
+    Screen {
+        name: "workspace-link-missing",
+        hub: Some(titled),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type("Check roundhouse://workspace/missing for tests we can reuse."),
+        ],
+    },
+    Screen {
+        name: "untitled-workspace-menu",
+        hub: Some(conversation),
+        // The screen's own workspace, the fourth, which nothing has titled yet.
+        frame: SIDEBAR_MENU,
+        steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-4")],
+    },
+];
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn creating() -> TestHub {
+    let hub = titled();
+    let roundhouse = hub.projects().into_iter().find(|project| project.name == "roundhouse").unwrap().id;
+    let made = hub.workspace(&roundhouse, "gale");
+    hub.update_workspace(&made, |workspace| {
+        workspace.status = WorkspaceStatus::Creating;
+        workspace.path = None;
+    });
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::NewWorkspaceCreate(_)));
+    hub
+}
+
+fn renaming() -> TestHub {
+    let hub = titled();
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::WorkspaceRegenerateTitle(_)));
+    hub
+}
+
+fn setting_up() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    hub.update_workspace(&focus, |workspace| workspace.setup = SetupStatus::Running);
+    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    let log = "Copying .env\nCopying .env.local\n$ npm install\nadded 1,204 packages in 38s\n$ npm run build\n";
+    hub.set_setup_log(&focus, log);
+    hub
+}
+
+const ON_GITHUB: GithubRepositoryName = GithubRepositoryName::named("railworks/roundhouse");
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn reaching(reach: Reach) -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.observe(protocol::fixtures::observed::managed_provider("remote"));
+    hub.update_workspace(&focus, |w| w.provider = "remote".into());
+    let repo = hub.workspace_record(&focus).repository_id.unwrap();
+    hub.observe(protocol::fixtures::observed::reach(repo.as_str(), reach));
+    hub
+}
+
+/// GitHub refuses the push, as it does for a user who can't write to the repository.
+fn push_refused() -> TestHub {
+    let reason = "Permission to railworks/roundhouse.git denied to ada.";
+    reaching(Reach::Refused {
+        repository: ON_GITHUB,
+        username: "ada".into(),
+        reason: reason.into(),
+        installation: None,
+    })
+}
+
+fn push_not_found() -> TestHub {
+    reaching(Reach::NotFound { repository: ON_GITHUB, username: "ada".into(), installation: None })
+}
+
+fn push_refused_app() -> TestHub {
+    let bot = "railworks-roundhouse[bot]";
+    let reason = format!("Permission to railworks/roundhouse.git denied to {bot}.");
+    let installation = Some(InstalledApp { slug: "railworks-roundhouse".into(), on: "railworks".into() });
+    reaching(Reach::Refused { repository: ON_GITHUB, username: bot.into(), reason, installation })
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn some_titled() -> TestHub {
+    let hub = conversation();
+    let long_prompt = "When the sidebar is narrow, the PR badge runs over the workspace's name. Let the name shrink.";
+    let titles = [
+        ("alder", Title::tidied("Fix the login redirect")),
+        ("birch", Title::from_first_line(long_prompt)),
+        (FOCUS, Title::tidied("Show PR state in the sidebar")),
+        ("elm", Title::tidied("Retry a failed setup")),
+    ];
+    for (name, title) in titles {
+        let id = hub.find_workspace(name).unwrap();
+        hub.update_workspace(&id, |workspace| workspace.title = title);
+    }
+    hub
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn long_titled() -> TestHub {
+    let hub = titled();
+    let long =
+        "Let the workspace's name shrink and end in an ellipsis when the sidebar is narrow, and keep the badge whole";
+    let focus = hub.find_workspace(FOCUS).unwrap();
+    hub.update_workspace(&focus, |workspace| workspace.title = Title::tidied(long));
+    hub
+}
+
+pub fn at_sants() -> TestHub {
+    at_station(some_titled(), "sants-4")
+}
+
+/// Use the same station in the title, the worktree path and any branch still named after the workspace.
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn at_station(hub: TestHub, name: &str) -> TestHub {
+    let id = hub.find_workspace(FOCUS).unwrap();
+    hub.update_workspace(&id, |workspace| {
+        if workspace.branch.as_str() == workspace.name {
+            workspace.branch = format!("{name}/start").into();
+        }
+        workspace.name = name.into();
+        workspace.path = Some(format!("/Users/developer/roundhouse/workspaces/roundhouse/{name}"));
+    });
+    hub
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn on_the_older_build() -> TestHub {
+    let hub = at_station(conversation(), EUSTON);
+    let id = hub.find_workspace(EUSTON).unwrap();
+    hub.observe(protocol::fixtures::observed::worker_build(id, Some("0.9.0")));
+    hub
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn without_path() -> TestHub {
+    let hub = at_station(conversation(), EUSTON);
+    let id = hub.find_workspace(EUSTON).unwrap();
+    hub.update_workspace(&id, |workspace| {
+        workspace.path = None;
+        workspace.port_base = 0;
+    });
+    hub
+}

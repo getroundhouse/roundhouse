@@ -1,149 +1,258 @@
-use self::kept::{Kept, To};
-use super::super::account_row::COLUMN_WIDTH;
-use super::super::lists::{heading, list, said_in_the_list};
-use super::super::{Asking, Body, OfHub, Page, PageId, Within};
-use super::{kept, panel, row, words};
-use client_core::Agents;
+use std::rc::Rc;
+
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{IconName, v_flex};
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, Div, Entity, IntoElement, ParentElement as _, RenderOnce, ScrollHandle, Styled as _,
-    Window, div,
+    App, Context, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, TestSupportExt as _, Window,
+    div,
 };
-use protocol::model::{Account, AccountDefault, AgentDescription, AgentKind};
+use protocol::client::providers::Configurations;
+use protocol::client::switches::{Switch, Switches};
+use protocol::model::AgentKind;
 
-pub(in super::super) fn page(hub: &OfHub) -> Page {
+use super::super::machine_info::Machine;
+use super::super::panel::Closes;
+use super::super::screens::{AccountForm, AgentAction, AgentPage, Agents, Login, MachineLogin, ProviderPage};
+use super::super::{Asking, Body, OfHub, Page, PageId, Within};
+use super::choosing::Choice;
+use super::kept::{Form, Kept, To};
+use super::{row, words};
+
+pub(in super::super) fn page(hub: &OfHub, switches: Option<(Option<client_core::Round>, Switches)>) -> Page {
+    let switches = switches.and_then(|(round, s)| round.map(|round| (round, s)));
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
-        AgentsPage { records: records.clone(), asking: asking.clone(), within: within.clone() }.into_any_element()
+        AgentsPage { switches, records: records.clone(), asking: asking.clone(), within: within.clone() }
+            .into_any_element()
     });
     let body = Body::Own { about: words::ABOUT, draw };
-    Page { id: PageId::Agents, name: "Agents", icon: Lucide::Bot, body }
+    Page { id: PageId::Agents, name: "Agents".into(), icon: Lucide::Bot, body }
 }
 
-/// The page, drawn from the hub's records, with the hub to ask while there's one, within Settings.
 #[derive(IntoElement)]
 struct AgentsPage {
+    switches: Option<(client_core::Round, Switches)>,
     pub(super) records: Snapshot,
     pub(super) asking: Option<Asking>,
     pub(super) within: Within,
 }
 
-/// What every part of the page is drawn with.
-pub(super) struct Drawing<'a> {
-    pub(super) kept: &'a Entity<Kept>,
-    pub(super) agents: &'a Agents,
-    /// The scroll of Settings' page, to bring a panel into sight as it opens.
-    pub(super) scroll: &'a ScrollHandle,
-    /// The one moment every row says a time as of.
-    pub(super) now_ms: i64,
-    pub(super) defaults: Option<&'a [AccountDefault]>,
-}
-
-impl Drawing<'_> {
-    /// Whether `account` is the default for its kind, as the hub's settings say.
-    pub(super) fn is_default(&self, account: &Account) -> bool {
-        self.defaults.is_some_and(|defaults| defaults.iter().any(|choice| choice.account == account.id))
-    }
-}
-
 impl RenderOnce for AgentsPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let kept = window.use_keyed_state("settings-agents", cx, |_, _| Kept::default());
+        let key = format!("agents-{}", self.within.chosen.entity_id());
+        let machine = Machine::read(&key, self.asking.as_ref().map(|a| &a.hub), window, cx);
+        let kept = window.use_keyed_state(key, cx, |_, _| Kept::default());
         let now_ms = look::now_ms(cx);
-        let (found, added) = listed(self.records.accounts());
-        let changes_at_ms =
-            row::changes_at_ms(found.iter().chain(&added).copied(), now_ms, look::next_day_at_ms(now_ms, cx));
-        let focus = self.within.focus.clone();
-        kept.update(cx, |kept, cx| kept.drawn(self.asking, focus, changes_at_ms, cx));
-        let defaults = self.records.hub_settings().and_then(|settings| settings.account_defaults.as_deref());
-        let drawing =
-            Drawing { kept: &kept, agents: self.records.agents(), scroll: &self.within.scroll, now_ms, defaults };
-        v_flex()
-            .w_full()
-            .max_w(COLUMN_WIDTH)
-            .gap(look::Space::XXLarge)
-            .pb(look::Space::Large)
-            .child(super::defaults::section(&drawing, &added, cx))
-            .child(found_list(&drawing, &found, cx))
-            .child(added_list(&drawing, &added, cx))
-    }
-}
-
-/// The accounts in each list, Found then Added, each by what its row calls it, and in Added, the logins the hub holds
-/// before those that were disconnected, since they're the ones agents can run under.
-pub(super) fn listed<'a>(accounts: impl Iterator<Item = &'a Account>) -> (Vec<&'a Account>, Vec<&'a Account>) {
-    let (mut added, mut found): (Vec<&Account>, Vec<&Account>) =
-        accounts.partition(|account| account.login_agent.is_some());
-    found.sort_by_cached_key(|account| (crate::names::called(account).to_lowercase(), account.id.clone()));
-    added.sort_by_cached_key(|account| {
-        (account.held_login.is_none(), crate::names::called(account).to_lowercase(), account.id.clone())
-    });
-    (found, added)
-}
-
-/// Whether the hub is from before hubs kept logins: one that describes its agents, none of them with a login, or that
-/// refused to connect one as too old to, as `refused_as_older` says. A hub that hasn't described any yet isn't taken
-/// for one, since nothing it said says so.
-pub(super) fn older_hub(agents: &Agents, refused_as_older: bool) -> bool {
-    refused_as_older || (agents.named().next().is_some() && agents.with_logins().next().is_none())
-}
-
-fn found_list(drawing: &Drawing<'_>, found: &[&Account], cx: &App) -> Div {
-    let rows = found.iter().map(|account| row::row(drawing, account, cx));
-    let none =
-        found.is_empty().then(|| said_in_the_list("accounts-none-found", words::none_found(drawing.agents).into(), cx));
-    let list = list(cx).children(none).children(rows);
-    v_flex().child(heading("Found", None, words::found_says(drawing.agents), None, cx)).child(list)
-}
-
-/// Added, with Connect account by its heading. The panel for a new account is under the heading, where the account
-/// will be, and the one for an account's own login is at its row. Nothing is said of the hub's age without a hub to
-/// ask, and Connect account is off then, as it is with nothing to connect.
-fn added_list(drawing: &Drawing<'_>, added: &[&Account], cx: &App) -> Div {
-    let kinds: Vec<&AgentDescription> = drawing.agents.with_logins().collect();
-    let kept = drawing.kept.read(cx);
-    let can_ask = kept.can_ask();
-    let older = can_ask && older_hub(drawing.agents, kept.refused_as_older);
-    let connect = connect_button(drawing, &kinds, can_ask && !older);
-    let panel = kept.panel.as_ref().filter(|panel| matches!(panel.to, To::New { .. }));
-    let panel = panel.map(|panel| div().py(look::Space::Large).child(panel::panel(drawing, panel, cx)));
-    let said = if older {
-        Some(("accounts-older-hub", words::OLDER_HUB))
-    } else {
-        (added.is_empty() && panel.is_none()).then_some(("accounts-none-added", words::NONE_ADDED))
-    };
-    let said = said.map(|(id, said)| said_in_the_list(id, said.into(), cx));
-    let rows = added.iter().map(|account| row::row(drawing, account, cx));
-    let list = list(cx).children(panel).children(said).children(rows);
-    v_flex().child(heading("Added", None, words::added_says(drawing.defaults.is_some()), Some(connect), cx)).child(list)
-}
-
-/// Connect account, which opens the panel for a new account of the one kind the hub can hold a login for, or a menu
-/// of the kinds when it can hold one for several, which opens towards the left, so it stays inside the page's column.
-/// It's on only while `on` and there's a kind.
-fn connect_button(drawing: &Drawing<'_>, kinds: &[&AgentDescription], on: bool) -> AnyElement {
-    let button =
-        look::button("accounts-connect", look::ButtonKind::Outlined, look::ControlSize::Regular, "Connect account")
-            .icon(IconName::Plus)
-            .off(!on || kinds.is_empty());
-    let open = |kept: &Entity<Kept>, agent: AgentKind| {
-        let kept = kept.clone();
-        move |window: &mut Window, cx: &mut App| kept.update(cx, |kept, cx| kept.open_new(agent, window, cx))
-    };
-    if let [only] = kinds {
-        let open = open(drawing.kept, only.kind);
-        return button.on_click(move |_, window, cx| open(window, cx)).into_any_element();
-    }
-    let choices: Vec<(String, AgentKind)> = kinds.iter().map(|agent| (agent.name.clone(), agent.kind)).collect();
-    let kept = drawing.kept.clone();
-    button
-        .menu(Anchor::TopRight, move |menu: look::Menu, _, _| {
-            choices.iter().fold(menu, |menu, (name, agent)| {
-                let open = open(&kept, *agent);
-                menu.row(look::menu_row(name.clone()).on_choose(move |window, cx| open(window, cx)))
-            })
+        let records = &self.records;
+        let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
+        let changes_at_ms = row::changes_at_ms(records, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
+        let agents = records.agents().named().cloned().collect::<Vec<_>>();
+        let target = kept.clone();
+        let within = self.within.clone();
+        let snapshot = records.clone();
+        let round = self.switches.map(|(round, _)| round);
+        let handle = Rc::new(move |action, window: &mut Window, cx: &mut App| {
+            target.update(cx, |state, cx| state.act(action, round, &snapshot, &within, window, cx));
+        });
+        kept.update(cx, |state, cx| {
+            state.drawn(self.asking, self.within.focus.clone(), changes_at_ms, cx);
+            let agent = state
+                .agent
+                .filter(|kind| agents.iter().any(|a| a.kind == *kind))
+                .unwrap_or_else(|| records.agents().for_new_chat());
+            let machine = machine.read(cx);
+            let info = machine.info.as_ref();
+            let (form, error, busy) = state.form(machine.error.clone());
+            let page = page_holder(&kept, state, form.as_ref(), &self.within);
+            let view = Agents {
+                records,
+                agents: &agents,
+                agent,
+                machines: &machine_logins(providers.as_deref(), info),
+                defaults: records.hub_settings().and_then(|s| s.account_defaults.as_deref()).unwrap_or_default(),
+                page: &state.page,
+                // Goes at client protocol 7. On 6, machine info signals both CLI choice and Claude-only checks.
+                local: info.is_some() && providers.as_ref().is_some_and(|l| l.items.iter().any(|p| p.name.is_local())),
+                skip_checks: info.and(self.switches).and_then(|(_, s)| s.allow_asked_in_full_access),
+                codex_apps: self.switches.and_then(|(_, s)| s.codex_apps_on),
+                now_ms,
+                disabled: !state.can_ask() || busy,
+                handle,
+            };
+            let area = if agent == AgentKind::Codex { "plan" } else { "accounts" };
+            page.test_support()
+                .children(error.map(|why| super::super::panel::refusal(area, why, window, cx)))
+                .child(view.draw(self.within.width, form, window, cx))
         })
-        .into_any_element()
+    }
+}
+
+fn page_holder(
+    kept: &gpui_kit::Entity<Kept>,
+    state: &Kept,
+    form: Option<&AccountForm<'_>>,
+    within: &Within,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let mut page = div().id(match form {
+        Some(AccountForm::Reserve(_)) => "reserve-panel",
+        Some(_) => "accounts-panel",
+        None => "agent-logins",
+    });
+    if form.is_some() {
+        let cancel = kept.clone();
+        within.open_panel.drawn(&Closes::new(move |window, cx| {
+            cancel.update(cx, |state, cx| state.cancel(window, cx));
+        }));
+    }
+    if let Some(panel) = &state.panel {
+        let target = kept.clone();
+        let scroll = within.scroll.clone();
+        page = page.track_focus(&panel.focus).on_prepaint(move |bounds, window, cx| {
+            target.update(cx, |state, _| state.laid_out(bounds, &scroll, window));
+        });
+    }
+    page
+}
+
+fn machine_logins(
+    providers: Option<&Configurations>,
+    info: Option<&protocol::client::machines::MachineInfo>,
+) -> Vec<MachineLogin> {
+    info.into_iter()
+        .flat_map(|m| &m.logins)
+        .map(|m| {
+            let machine = if m.provider.is_local() {
+                info.map_or("Local", |i| &i.name).to_owned()
+            } else {
+                let label = crate::names::provider(providers, &m.provider);
+                format!("{label} · {}", m.machine)
+            };
+            MachineLogin {
+                agent: m.agent,
+                provider: m.provider.clone(),
+                instance: m.instance.clone(),
+                machine,
+                email: m.identity.email.clone(),
+                method: m.identity.login.as_deref().map(|method| match method {
+                    "oauth" if m.agent == AgentKind::Antigravity => "Google OAuth".to_string(),
+                    "api_key" => "API key".to_string(),
+                    other => other.to_owned(),
+                }),
+                plan: m.identity.plan.clone(),
+                last_seen_ms: m.read_at_ms,
+                account: m.identity.id.clone(),
+            }
+        })
+        .collect()
+}
+
+impl Kept {
+    fn form(&self, machine_error: Option<String>) -> (Option<AccountForm<'_>>, Option<String>, bool) {
+        let mut error = self.choosing.error.clone().or(machine_error);
+        if let AgentPage::Login(Login::Hub(id)) = &self.page
+            && let Some(why) = self.not_disconnected(id)
+        {
+            error = Some(why.to_owned());
+        }
+        let mut busy = self.choosing.pending.is_some();
+        let form = if let Some(panel) = &self.panel {
+            error = panel.refused.clone().or(error);
+            Some(match &panel.form {
+                Form::Paste { token, name, connecting } => {
+                    busy |= connecting.is_some();
+                    AccountForm::Token { token: &token.input, name: name.as_ref().map(|n| &n.input) }
+                }
+                Form::ChatGpt(plan) => AccountForm::ChatGpt(plan.view(&panel.to)),
+            })
+        } else if let Some(reserve) = &self.reserving {
+            busy |= reserve.saving.is_some();
+            error = reserve.refused.clone().or(error);
+            Some(AccountForm::Reserve(reserve.chosen))
+        } else {
+            None
+        };
+        (form, error, busy)
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reserving.is_some() {
+            self.save_reserve(cx);
+        } else if matches!(self.panel.as_ref().map(|p| &p.form), Some(Form::ChatGpt(_))) {
+            self.sign_in(cx);
+        } else {
+            self.connect(window, cx);
+        }
+    }
+
+    fn act(
+        &mut self,
+        action: AgentAction,
+        round: Option<client_core::Round>,
+        records: &Snapshot,
+        within: &Within,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let agent = self.agent.unwrap_or_else(|| records.agents().for_new_chat());
+        let sign_in = records.agents().of(agent).and_then(|a| a.sign_in);
+        match action {
+            AgentAction::Select(kind) => {
+                self.cancel(window, cx);
+                self.agent = Some(kind);
+                self.page = AgentPage::List;
+                self.choosing.error = None;
+            }
+            AgentAction::Open(page) => {
+                self.cancel(window, cx);
+                if page == AgentPage::Connect {
+                    self.open(agent, sign_in, To::New, window, cx);
+                }
+                self.page = page;
+            }
+            AgentAction::Installation(kind) => {
+                within.open_provider(ProviderPage::Installations(Some(kind)), window, cx);
+            }
+            AgentAction::ChooseDefault(id) => self.choose_default(agent, Choice::Account(id), cx),
+            AgentAction::Automatic => self.choose_default(agent, Choice::Automatic, cx),
+            AgentAction::SkipChecks(enabled) => {
+                if agent == AgentKind::Claude
+                    && let Some((asking, round)) = self.asking.as_ref().zip(round)
+                {
+                    drop(asking.hub.set_switch(round, Switch::AllowAskedInFullAccess, enabled));
+                }
+            }
+            AgentAction::CodexApps(enabled) => {
+                if agent == AgentKind::Codex
+                    && let Some((asking, round)) = self.asking.as_ref().zip(round)
+                {
+                    drop(asking.hub.set_switch(round, Switch::CodexApps, enabled));
+                }
+            }
+            AgentAction::Renew(id) => {
+                if let Some(account) = records.account(&id) {
+                    let name = crate::names::called(records, account);
+                    self.page = AgentPage::Login(Login::Hub(id.clone()));
+                    self.open(agent, sign_in, To::Account { id, name }, window, cx);
+                }
+            }
+            AgentAction::Disconnect(id) => {
+                if let Some(account) = records.account(&id) {
+                    let name = crate::names::called(records, account);
+                    self.page = AgentPage::Login(Login::Hub(id.clone()));
+                    self.ask_to_disconnect(id, &name, sign_in, window, cx);
+                }
+            }
+            AgentAction::Reserve(id) => {
+                if let Some(account) = records.account(&id) {
+                    self.page = AgentPage::Login(Login::Hub(id));
+                    self.open_reserving(account, cx);
+                }
+            }
+            AgentAction::PreviewReserve(choice) => self.choose_reserve(choice, cx),
+            AgentAction::Cancel => self.cancel(window, cx),
+            AgentAction::Submit => self.submit(window, cx),
+        }
+        cx.notify();
+    }
 }

@@ -1,12 +1,8 @@
-//! A dot for each question, between arrows to the one before and after. A filled dot has an answer, and a ring
-//! goes round the one showing. In its place, where what's asked is one question, how many more requests wait behind
-//! it.
-
 use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, Typeset as _};
 use protocol::capability::asking::QuestionAnswer;
@@ -14,23 +10,22 @@ use protocol::capability::asking::QuestionAnswer;
 use super::QuestionPanel;
 use super::heading::said;
 
-/// How many more requests wait to be asked once this one is answered, as a small detail, or nothing with none. It
-/// starts where the rows' numbers do.
-pub(super) fn more_waiting(more: usize, cx: &mut Context<QuestionPanel>) -> Option<AnyElement> {
+/// It starts where the rows' numbers do.
+pub(super) fn more_waiting(more: usize, window: &Window, cx: &mut Context<QuestionPanel>) -> Option<AnyElement> {
     let muted = look::colors(cx).text_muted;
     let waiting = |more| {
         said("question-more-waiting", format!("{more} more waiting"))
             .pl(look::Space::Small)
-            .typeset(look::Type::Detail)
+            .typeset(look::Type::Detail, window)
             .text_color(muted)
     };
     (more > 0).then(|| waiting(more).test_support().into_any_element())
 }
 
-/// Nothing when there's only one question, since there's nowhere to go.
 pub(super) fn pager(
     panel: &QuestionPanel,
     answered: &[Option<QuestionAnswer>],
+    window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> Option<AnyElement> {
     let count = panel.asked.len();
@@ -45,18 +40,18 @@ pub(super) fn pager(
         .enumerate()
         .map(|(q, answer)| {
             let inner = div()
-                .size(px(8.))
+                .size(px(8.0))
                 .rounded_full()
-                .map(|d| if answer.is_some() { d.bg(foreground) } else { d.border_1().border_color(muted) });
+                .map(|d| if answer.is_some() { d.bg(foreground) } else { d.border(look::EDGE).border_color(muted) });
             div()
                 .id(ElementId::Name(format!("question-dot-{q}").into()))
-                .size(px(12.))
+                .size(px(12.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_full()
                 .hand()
-                .when(q == showing, |d| d.border_1().border_color(muted))
+                .when(q == showing, |d| d.border(look::EDGE).border_color(muted))
                 .on_click(cx.listener(move |this, _, window, cx| this.show(q, window, cx)))
                 .child(inner)
                 .test_support()
@@ -77,7 +72,7 @@ pub(super) fn pager(
         h_flex()
             .items_center()
             // The arrows' squares stand out past the panel's edge inside, so their icons line up with it.
-            .ml(-look::ControlSize::Small.inset())
+            .ml(-look::ControlSize::Small.inset(window))
             .child(back)
             .child(h_flex().gap(look::Space::XSmall).children(dots))
             .child(next)

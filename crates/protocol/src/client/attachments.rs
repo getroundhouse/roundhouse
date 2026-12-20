@@ -1,15 +1,34 @@
-//! The requests about a session's files: adding one for a prompt to carry, reading one back, and letting go of one
-//! that's no longer going anywhere.
-
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::attachment::{Attachment, AttachmentBytes, MediaType};
+use crate::attachment::{AttachmentBytes, MediaType};
+use crate::client_to_hub::RPC_TIMEOUT;
 use crate::model::{AttachmentId, SessionId};
 
-/// Adds a file to a session, for a prompt to carry. Sending the same `id` again returns the attachment it made,
-/// whatever else it says. Refused if the file is too big, or isn't the kind it says, as [`MediaType::check`] decides.
-/// A hub older than attachments refuses it as unsupported, so a client finds out before it sends the prompt.
+#[rrpc::service]
+pub trait Attachments {
+    /// Where the worker put a prompt's file, even after the hub released its bytes. The file may have changed or gone.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn location(chat: SessionId, id: AttachmentId) -> Query<Location>;
+}
+
+#[must_use]
+#[rrpc::message]
+#[derive(Debug, PartialEq, Eq)]
+pub enum Location {
+    /// The worker's full path. Opening it reads the file as it is now.
+    #[n(1)]
+    Placed(#[n(1)] String),
+    /// The chat has this attachment but the worker hasn't saved it there yet.
+    #[n(2)]
+    NotPlaced,
+    /// This chat has no attachment with that ID.
+    #[n(3)]
+    NotFound,
+}
+
+/// Sending the same `id` again returns the attachment it made, whatever else it says. Refused as [`MediaType::check`]
+/// decides. A hub refuses a kind it doesn't know as unsupported, so a client finds out before it sends the prompt, and
+/// can add the file as [`MediaType::Other`] instead.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentAdd {
     pub session_id: SessionId,
@@ -19,36 +38,13 @@ pub struct AttachmentAdd {
     pub data: AttachmentBytes,
 }
 
-impl Request for AttachmentAdd {
-    type Reply = Attachment;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::AttachmentAdd(self)
-    }
-}
-
-/// What a file added is answered with: the file as the hub keeps it.
-impl Reply for Attachment {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Attachment(attachment) = response else { return Err(response) };
-        Ok(attachment)
-    }
-}
-
-/// A file's bytes, for drawing an image, or for putting a draft's file back in the composer. Only the session it was
-/// added to has it, and once its prompt has gone, the hub keeps only images, so any other file is not found.
+/// Only the session it was added to has it, and once its prompt has gone, the hub keeps only images made of pixels, so
+/// any other file, an SVG included, is not found. A video is refused with `InvalidRequest`, since it's read with
+/// [`AttachmentReadRange`] as it plays.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentRead {
     pub session_id: SessionId,
     pub id: AttachmentId,
-}
-
-impl Request for AttachmentRead {
-    type Reply = AttachmentData;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::AttachmentRead(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -56,27 +52,33 @@ pub struct AttachmentData {
     pub data: AttachmentBytes,
 }
 
-impl Reply for AttachmentData {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::AttachmentData(data) = response else { return Err(response) };
-        Ok(data)
-    }
-}
-
-/// Lets go of a file a client added to a session that's no longer going anywhere, such as one taken off a draft. The
-/// hub keeps one the session's draft, a prompt waiting in its queue or a prompt it was sent still names, and one put in
-/// the worktree, and it never lets go of an image from the agent. One that isn't there changes nothing, so sending it
-/// again does nothing more. Answers with `Ok` either way. A hub older than this refuses it, as `is_unsupported` says.
+/// Looks up the worker's path even after the hub has let go of the file's bytes.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct AttachmentRemove {
+pub struct AttachmentLocate {
     pub session_id: SessionId,
     pub id: AttachmentId,
 }
 
-impl Request for AttachmentRemove {
-    type Reply = ();
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AttachmentLocation {
+    /// The full path the worker chose, or `None` if it hasn't put the file in the worktree.
+    pub path: Option<String>,
+}
 
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::AttachmentRemove(self)
-    }
+/// Reads part of an attachment, for playing a video an agent's text points to. Not found as `AttachmentRead`'s file
+/// is, and refused with `InvalidRequest` when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`].
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AttachmentReadRange {
+    pub session_id: SessionId,
+    pub id: AttachmentId,
+    pub start: u64,
+    pub length: u32,
+}
+
+/// The hub keeps one the session's draft, a queued prompt or a sent prompt still names, and one put in the worktree,
+/// and never lets go of an image from the agent. One that isn't there changes nothing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AttachmentRemove {
+    pub session_id: SessionId,
+    pub id: AttachmentId,
 }

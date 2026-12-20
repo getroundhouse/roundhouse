@@ -1,12 +1,13 @@
-//! One hub's records, kept current by following its feed, so a client only reads them.
-
-#[cfg(test)]
-use crate::Agents;
 #[cfg(test)]
 use protocol::model::Records;
 
 #[cfg(test)]
+use crate::Agents;
+
+#[cfg(test)]
 mod tests;
 
+mod folding;
 mod subscription;
+pub(super) use folding::Folding;
 pub use subscription::RecordsFeed;

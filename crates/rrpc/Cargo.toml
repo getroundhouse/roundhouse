@@ -1,0 +1,14 @@
+[package]
+name = "rrpc"
+description = "Typed remote calls and subscriptions."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rrpc-core.workspace = true
+rrpc-macros.workspace = true
+
+[lints]
+workspace = true

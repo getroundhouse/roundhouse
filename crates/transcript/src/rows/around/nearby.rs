@@ -1,65 +1,63 @@
-//! Finding events near another in the log, for what drawing it needs from other rows, such as a call's result. An
-//! event's row is the log's to say, since a log of the agent's own events or one subagent's holds only some `seq`s.
+//! An event's row is the log's to say, since a log of only the agent's events, or only one subagent's, holds only
+//! some `seq`s.
 
-use client_core::calls::Recorded;
 use client_core::session_log::{Row, SessionLog};
+use protocol::capability::approvals::ApprovalMode;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{PermissionMode, Seq, ToolUseId};
+use protocol::model::{Seq, ToolUseId};
 
 use super::NEAR;
 
-/// The events after the one at `seq`, in order, as far as `reach` rows on. A row that isn't loaded is skipped.
+/// A row that isn't loaded is skipped.
 pub(super) fn events_after(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {
     let after = log.row_of(seq).map_or(log.row_count(), |row| row + 1);
     (after..after.saturating_add(reach).min(log.row_count())).filter_map(|ix| event_in(log, ix))
 }
 
-/// The events before the one at `seq`, nearest first, as far as `reach` rows back.
+/// The hub checks the same events in `can_retry_fresh` even if this client hasn't seen them yet.
+pub(super) fn moved_on_after(log: &SessionLog, seq: Seq) -> bool {
+    events_after(log, seq, usize::MAX).any(|event| {
+        matches!(
+            event.body,
+            EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. } | EventBody::CompactionAsked { .. }
+        )
+    })
+}
+
 pub(super) fn events_before(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {
     let row = log.row_of(seq).unwrap_or(0);
     (row.saturating_sub(reach)..row).rev().filter_map(|ix| event_in(log, ix))
 }
 
-/// The call `id`, among the events as far as `reach` rows before the one at `seq`: the seq of the event it's in,
-/// and whether it hands work to a subagent.
-pub(super) fn call_before(log: &SessionLog, seq: Seq, id: &ToolUseId, reach: usize) -> Option<(Seq, bool)> {
+/// The seq of the event it's in.
+pub(super) fn call_before(log: &SessionLog, seq: Seq, id: &ToolUseId, reach: usize) -> Option<Seq> {
     events_before(log, seq, reach).find_map(|event| {
         let EventBody::Assistant { blocks, .. } = &event.body else { return None };
-        blocks.iter().find_map(|block| {
-            let ContentBlock::Call { id: made, .. } = block else {
-                return None;
-            };
-            (made == id).then(|| (event.seq, Recorded::of(block).is_some_and(|call| call.hands_off())))
-        })
+        let made = |block: &ContentBlock| matches!(block, ContentBlock::Call { id: made, .. } if made == id);
+        blocks.iter().any(made).then_some(event.seq)
     })
 }
 
-/// The events before the one at `seq`, nearest first, back to the start of the log or to a row that isn't loaded.
+/// Back to the start of the log or to a row that isn't loaded.
 pub(super) fn loaded_before(log: &SessionLog, seq: Seq) -> impl Iterator<Item = &SessionEvent> {
     let row = log.row_of(seq).unwrap_or(0);
     (0..row).rev().map_while(|ix| event_in(log, ix))
 }
 
-/// The mode the agent was in before the event at `seq`: the last one it reported, as a change or at the start of a
-/// turn. `None` if it hadn't reported one, or that part of the log isn't loaded, so it isn't guessed past what isn't.
-pub(super) fn mode_before(log: &SessionLog, seq: Seq) -> Option<PermissionMode> {
+/// The last one it reported, as a change or at the start of a turn. `None` if that part of the log isn't loaded, so it
+/// isn't guessed past what isn't.
+pub(super) fn mode_before(log: &SessionLog, seq: Seq) -> Option<ApprovalMode> {
     loaded_before(log, seq).find_map(|event| {
-        if let EventBody::AgentMode { permission_mode } = &event.body {
-            return Some(*permission_mode);
+        if let EventBody::AgentMode { mode } = &event.body {
+            return Some(*mode);
         }
-        let EventBody::AgentInit { permission_mode, .. } = &event.body else { return None };
-        *permission_mode
+        let EventBody::AgentInit { mode, .. } = &event.body else { return None };
+        *mode
     })
 }
 
-/// The event at `seq`, if it's loaded.
 pub(super) fn event_at(log: &SessionLog, seq: Seq) -> Option<&SessionEvent> {
     log.row_of(seq).and_then(|row| event_in(log, row))
-}
-
-/// Whether the event at `seq` is loaded, so its row is drawn.
-pub(super) fn is_loaded(log: &SessionLog, seq: Seq) -> bool {
-    log.row_of(seq).is_some_and(|row| event_in(log, row).is_some())
 }
 
 fn event_in(log: &SessionLog, ix: usize) -> Option<&SessionEvent> {
@@ -69,8 +67,7 @@ fn event_in(log: &SessionLog, ix: usize) -> Option<&SessionEvent> {
     }
 }
 
-/// The agent's own failed request that the turn ending at `end` ended on, if that turn's end says it did and both are
-/// loaded: the newest since the turn before it ended, or a prompt was recorded.
+/// The newest since the turn before it ended, or a prompt was recorded.
 pub(super) fn failed_request_ending(log: &SessionLog, end: Seq) -> Option<Seq> {
     let ended = log.row_of(end).and_then(|row| event_in(log, row))?;
     if !matches!(ended.body, EventBody::TurnEnded { request_failed: true, .. }) {
@@ -84,26 +81,16 @@ pub(super) fn failed_request_ending(log: &SessionLog, end: Seq) -> Option<Seq> {
 
 #[cfg(test)]
 mod tests {
+    use protocol::capability::approvals::ApprovalMode;
     use protocol::event::{EventBody, TurnOutcome};
-    use protocol::model::PermissionMode::{FullAccess, Plan};
-    use protocol::model::{PermissionMode, Seq};
+    use protocol::fixtures::{full_access, plan_mode};
+    use protocol::model::Seq;
 
     use super::{call_before, events_after, events_before, failed_request_ending, mode_before};
     use crate::fixtures::{calls, event, failed_request, log, prompt, result, turn_ended};
 
-    fn changed_to(mode: PermissionMode) -> EventBody {
-        EventBody::AgentMode { permission_mode: mode }
-    }
-
-    fn turn_started_in(mode: PermissionMode) -> EventBody {
-        EventBody::AgentInit {
-            capabilities: None,
-            agent_session_id: None,
-            model: None,
-            cwd: None,
-            permission_mode: Some(mode),
-            agent_version: None,
-        }
+    fn changed_to(mode: ApprovalMode) -> EventBody {
+        EventBody::AgentMode { mode }
     }
 
     #[test]
@@ -126,11 +113,7 @@ mod tests {
             event(Seq::new(3), result("c")),
         ]);
 
-        assert_eq!(
-            call_before(&log, Seq::new(3), &"c".into(), 5),
-            Some((Seq::new(2), false)),
-            "a command, which hands nothing off"
-        );
+        assert_eq!(call_before(&log, Seq::new(3), &"c".into(), 5), Some(Seq::new(2)));
         assert_eq!(call_before(&log, Seq::new(3), &"a".into(), 1), None, "further back than it looks");
         assert_eq!(call_before(&log, Seq::new(3), &"d".into(), 5), None);
     }
@@ -138,20 +121,20 @@ mod tests {
     #[test]
     fn the_mode_before_is_the_last_one_the_agent_reported() {
         let log = log([
-            event(Seq::new(1), turn_started_in(Plan)),
-            event(Seq::new(2), changed_to(FullAccess)),
+            event(Seq::new(1), protocol::fixtures::turn_init(Some(plan_mode()))),
+            event(Seq::new(2), changed_to(full_access())),
             event(Seq::new(3), result("a")),
-            event(Seq::new(4), changed_to(Plan)),
+            event(Seq::new(4), changed_to(plan_mode())),
         ]);
 
         assert_eq!(mode_before(&log, Seq::new(1)), None);
-        assert_eq!(mode_before(&log, Seq::new(2)), Some(Plan), "as a turn started");
-        assert_eq!(mode_before(&log, Seq::new(4)), Some(FullAccess));
+        assert_eq!(mode_before(&log, Seq::new(2)), Some(plan_mode()), "as a turn started");
+        assert_eq!(mode_before(&log, Seq::new(4)), Some(full_access()));
     }
 
     #[test]
     fn the_mode_before_isnt_guessed_past_what_isnt_loaded() {
-        let log = log([event(Seq::new(1), changed_to(Plan)), event(Seq::new(3), changed_to(FullAccess))]);
+        let log = log([event(Seq::new(1), changed_to(plan_mode())), event(Seq::new(3), changed_to(full_access()))]);
 
         assert_eq!(mode_before(&log, Seq::new(3)), None);
     }
@@ -159,16 +142,16 @@ mod tests {
     #[test]
     fn an_agent_other_event_does_not_hide_the_mode_before_it() {
         let log = log([
-            event(Seq::new(1), changed_to(Plan)),
+            event(Seq::new(1), changed_to(plan_mode())),
             event(Seq::new(2), EventBody::AgentOther { kind: "future/event".into(), subagent: None }),
-            event(Seq::new(3), changed_to(FullAccess)),
+            event(Seq::new(3), changed_to(full_access())),
         ]);
 
-        assert_eq!(mode_before(&log, Seq::new(3)), Some(Plan));
+        assert_eq!(mode_before(&log, Seq::new(3)), Some(plan_mode()));
     }
 
     #[test]
-    fn the_failed_request_a_turn_ended_on_is_the_agents_own_newest_in_that_turn() {
+    fn the_failed_request_a_turn_ended_on_is_the_agents_newest_failure_in_that_turn() {
         let ended = log([
             event(Seq::new(1), prompt("Go on")),
             event(Seq::new(2), failed_request(None)),

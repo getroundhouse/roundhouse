@@ -1,10 +1,6 @@
-mod live;
+mod binding;
 mod responses;
-mod wire;
 
-pub use live::{Live, Options, find_cli, live};
-
+pub(crate) use binding::live;
 #[cfg(unix)]
-mod replay;
-#[cfg(unix)]
-pub use replay::replay;
+pub use binding::replay;

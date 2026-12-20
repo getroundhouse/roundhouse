@@ -1,17 +1,14 @@
-//! What a worker says to a hub of another version.
-
-use protocol::StampedBuild;
 use protocol::client::ErrorCode;
-use protocol::frame;
 use protocol::worker::{
     Hello, HelloReply, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+use protocol::{StampedBuild, frame};
 use worker::Config;
 
 use super::{config, hello, replies_to};
 
-/// From a newer hub: one it doesn't know, and a known one with a value it can't read. Either is refused, so the hub
-/// does without it, rather than left for the hub's call to wait on until the connection closes.
+/// One it doesn't know, and a known one with a value it can't read. Each is refused rather than left for the hub's call
+/// to wait on until the connection closes.
 #[tokio::test]
 async fn a_request_from_a_newer_hub_is_refused_and_the_worker_carries_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -30,8 +27,6 @@ async fn a_request_from_a_newer_hub_is_refused_and_the_worker_carries_on() {
     assert!(matches!(answered[&3], WorkerOutcome::Response(WorkerResponse::Hello(_))), "it carried on");
 }
 
-/// A worker refused its instance answers every request by saying so, one it can't read included, so the hub can tell
-/// it from a worker that failed to start.
 #[tokio::test]
 async fn a_refused_worker_says_so_even_to_a_request_it_cant_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -43,14 +38,20 @@ async fn a_refused_worker_says_so_even_to_a_request_it_cant_read() {
     assert!(matches!(&answered[&1], WorkerOutcome::Error(e) if e.code == ErrorCode::Conflict), "{answered:?}");
 }
 
-/// A hub speaks the version before its own too, until the next break, and a worker takes one whose hello names
-/// its own version, but not one that no longer speaks it. It says which build it was given.
+/// A hub also speaks the version before its current one, until the next break. The worker says which build it was
+/// given.
 #[tokio::test]
 async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
     let dir = tempfile::tempdir().unwrap();
     let ours = WORKER_PROTOCOL_VERSION;
     let hello = |protocol_version, oldest_protocol_version| {
-        WorkerRequest::Hello(Hello { protocol_version, oldest_protocol_version, keep_running_without_hub: false })
+        WorkerRequest::Hello(Hello {
+            durable_retries_v1: false,
+            streams: false,
+            protocol_version,
+            oldest_protocol_version,
+            keep_running_without_hub: false,
+        })
     };
     let hellos = [hello(ours + 1, Some(ours)), hello(ours + 2, Some(ours + 1)), hello(ours, None)];
     let calls: Vec<_> = hellos
@@ -63,7 +64,14 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
     let answered = replies_to(config, &calls).await;
 
     let build = Some("given".to_string());
-    let chosen = WorkerOutcome::Response(WorkerResponse::Hello(HelloReply { protocol_version: ours, build }));
+    let chosen = WorkerOutcome::Response(WorkerResponse::Hello(HelloReply {
+        durable_retries_v1: false,
+        streams: false,
+        protocol_version: ours,
+        build,
+        reports_what_it_holds: true,
+        takes_history: protocol::model::AgentKind::ALL.to_vec(),
+    }));
     assert_eq!(answered[&0], chosen, "a newer hub that still speaks this worker's version");
     assert!(matches!(&answered[&1], WorkerOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "{answered:?}");
     assert_eq!(answered[&2], chosen, "a hub from before ranges");

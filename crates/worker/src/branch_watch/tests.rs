@@ -1,4 +1,3 @@
-use crate::testing::given;
 use std::path::Path;
 
 use protocol::model::{BranchName, Branches, Head};
@@ -6,22 +5,22 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::git::tests::{new_repo, run};
+use crate::serve::Outgoing;
+use crate::testing::given;
 
 /// Long enough for a busy machine, and only waited out when the watcher has failed to send.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 
-/// How long a watcher has to stay asleep to count as not woken, which is waited out each time.
 const QUIET: Duration = Duration::from_millis(500);
 
 struct Watching {
     worktree: PathBuf,
-    /// What reached the hub, through the worker's outbox.
-    frames: mpsc::Receiver<Arc<WorkerFrame>>,
+    frames: mpsc::Receiver<Outgoing>,
     _stopping: watch::Sender<bool>,
 }
 
 impl Watching {
-    /// Once it's said it's watching, by when it has sent the first frame.
+    /// Returns once the first frame is sent.
     async fn start(worktree: &Path) -> Self {
         Self::start_as(worktree, Whose::Own).await
     }
@@ -39,7 +38,7 @@ impl Watching {
     }
 
     async fn next(&mut self) -> Branches {
-        let frame = tokio::time::timeout(PATIENCE, self.frames.recv()).await.expect("no frame came").unwrap();
+        let frame = tokio::time::timeout(PATIENCE, self.frames.recv()).await.expect("no frame came").unwrap().frame;
         let WorkerFrame::Branches { branches } = &*frame else { panic!("not the branches: {frame:?}") };
         branches.clone()
     }
@@ -49,8 +48,7 @@ impl Watching {
     }
 }
 
-/// The OS's watcher for `worktree`, once anything it heard of before it was watching has come and gone, and what it
-/// wakes.
+/// Starts watching `worktree`'s branches, and returns once anything heard before it was watching has come and gone.
 async fn listening(worktree: &Path) -> (Arc<Wakes>, Option<Box<dyn Watcher + Send>>) {
     let places = branches::places(&given(), worktree).await.unwrap();
     let read = branches::read(&given(), worktree, &places).await.unwrap();
@@ -68,8 +66,8 @@ fn heard(kind: EventKind, file: PathBuf) -> Event {
     Event::new(kind).add_path(file)
 }
 
-/// Every git command opens `HEAD` and the config, which inotify tells of, so a watcher woken by that would read again
-/// after each of its own reads, for ever.
+/// Every git command opens `HEAD` and the config, so a watcher woken by that would read again after each read it
+/// made, for ever.
 #[tokio::test]
 async fn reading_the_branches_wakes_nothing_and_switching_does() {
     let dir = tempfile::tempdir().unwrap();
@@ -87,7 +85,6 @@ async fn reading_the_branches_wakes_nothing_and_switching_does() {
     assert!(switched, "so it was listening");
 }
 
-/// Another worktree's commit rewrites only its own branch's ref, and its own files.
 #[tokio::test]
 async fn another_worktrees_commit_wakes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,7 +104,7 @@ async fn another_worktrees_commit_wakes_nothing() {
     assert!(here, "so it was listening");
 }
 
-/// As inotify tells of them, whatever the OS the test runs on.
+/// The events are as inotify tells of them, whatever the OS the test runs on.
 #[tokio::test]
 async fn a_file_only_opened_or_read_doesnt_matter_and_one_written_does() {
     let dir = tempfile::tempdir().unwrap();
@@ -135,7 +132,7 @@ async fn it_sends_the_branches_at_once_and_again_when_they_change() {
     run(&repo, &["worktree", "add", "-q", "--no-track", "-b", "aspen", worktree.to_str().unwrap(), "main"]);
     let mut watching = Watching::start(&worktree).await;
 
-    let at_once = watching.frames.try_recv().expect("sent before it said it was watching");
+    let at_once = watching.frames.try_recv().expect("sent before it said it was watching").frame;
     let WorkerFrame::Branches { branches: at_once } = &*at_once else { panic!() };
     watching.git(&["switch", "-q", "-c", "header"]);
     let switched = watching.next().await;
@@ -169,7 +166,7 @@ async fn it_sends_a_push_of_a_branch_already_pushed() {
     assert_eq!(upstream_tip(&pushed), tip);
 }
 
-/// Where the worktree keeps its HEAD and reflog in a reftable of its own, which a switch rewrites.
+/// Where the worktree keeps its HEAD and reflog in its own reftable, which a switch rewrites.
 #[tokio::test]
 async fn it_sends_a_switch_in_a_reftable_worktree() {
     let dir = tempfile::tempdir().unwrap();
@@ -189,14 +186,13 @@ async fn it_sends_a_switch_in_a_reftable_worktree() {
     assert_eq!(watching.next().await.head, Head::Branch { name: BranchName::from("header") });
 }
 
-/// Another worktree's branches go in a frame that names it, so the hub can tell whose they are.
 #[tokio::test]
 async fn another_worktree_s_branches_are_sent_naming_it() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let mut watching = Watching::start_as(&repo, Whose::Child).await;
 
-    let frame = tokio::time::timeout(PATIENCE, watching.frames.recv()).await.expect("no frame came").unwrap();
+    let frame = tokio::time::timeout(PATIENCE, watching.frames.recv()).await.expect("no frame came").unwrap().frame;
 
     let WorkerFrame::ChildBranches { path, branches } = &*frame else { panic!("not another's: {frame:?}") };
     assert_eq!(Path::new(path), repo);

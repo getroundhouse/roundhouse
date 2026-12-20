@@ -1,21 +1,24 @@
-//! Command-line client. It only talks to the hub, the same way the desktop app will.
-
-mod agents;
 mod args;
-mod phone;
-mod render;
+mod device;
+mod hubs_build;
 mod run;
-mod session;
-mod workspace;
+mod service;
+mod updates;
+mod whose_hub;
 
 use clap::Parser;
 
-/// Which build this is, from the stamp it was compiled with.
+release_guard::forbid_testing_in_release!();
+
 const BUILD: protocol::Build = protocol::this_build!();
 
+/// What comes before an error this program prints, which a command that runs this program again takes off the error
+/// it passes on.
+const ERROR_PREFIX: &str = "error: ";
+
 fn main() {
-    if let Err(e) = run::run(args::Args::parse()) {
-        eprintln!("error: {e:#}");
+    if let Err(e) = run::run(args::Args::try_parse()) {
+        eprintln!("{ERROR_PREFIX}{e:#}");
         std::process::exit(1);
     }
 }

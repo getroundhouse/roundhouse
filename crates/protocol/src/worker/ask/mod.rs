@@ -1,21 +1,40 @@
-//! What a worker asks its hub, for a tool its agent called, and the hub's answers. The hub knows which workspace a
-//! worker is for, so an ask reaches that workspace and nothing else.
-//!
-//! Each ask is a type of its own, which says what the hub answers it with, as [`Ask`] does, so a worker reads each
-//! answer as that, and one of any other kind fails in one place, as a hub reads a worker's replies. On the wire, an
-//! ask's fields sit beside its `method`, and an answer's beside its `result`.
+//! The hub knows which workspace a worker is for, so an ask reaches that workspace, and the tool servers every worker
+//! has, and nothing else.
 
+mod browser;
+mod comments;
+mod login;
+pub use login::RenewAgentLogin;
+pub mod computer;
+mod follows;
 mod pr_watch;
+mod projects;
+mod proposals;
 mod pull_requests;
+mod tool_servers;
+mod workspaces;
 mod worktrees;
 
-pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, StartWait, WaitAnswer};
+pub use browser::{
+    BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, BrowserToolName, FormField, PageImage, PageImageBytes,
+    ScrollDirection, UseBrowser,
+};
+pub use comments::{DiffComments, ReadDiffComments};
+pub use computer::{ComputerAllowed, UseComputer};
+pub use follows::{FollowAnswer, StartFollow, StopFollow};
+pub use projects::{ImageSetup, ProjectRead, ReadProject, RepositoryRead};
+pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
+pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
+pub use tool_servers::{AskForToolAccess, RenewToolServer, ToolAccess};
+pub use workspaces::{StartWorkspace, WorkspaceStarted};
 pub use worktrees::{
     CreateWorktree, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, RemoveWorktree, WorktreeCreated,
     WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
 };
 
 mod messages;
-pub use messages::{Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, ToWorker, WorkerAsk};
-
+pub use messages::{
+    Answer, AnswerWith, Ask, AskAnswer, AskId, AskOutcome, AskReply, IncomingAsk, RecentHistory, RecoverHistory,
+    ToWorker, WorkerAsk,
+};
 pub use pr_watch::{PullRequestWaitUntil, ReadPullRequests, StartPullRequestWait};

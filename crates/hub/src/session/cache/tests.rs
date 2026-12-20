@@ -5,12 +5,11 @@ use super::*;
 const OPUS: ModelName = ModelName::named("claude-opus-5-5");
 const HAIKU: ModelName = ModelName::named("claude-haiku-5-5");
 
-/// What a request to Opus sent at 1 s left: 252.8k tokens of a conversation, warm for an hour.
+/// What a request to Opus sent at 1 s left: 252,800 tokens of a conversation, warm for an hour.
 fn before() -> PromptCache {
     PromptCache { used_at_ms: 1_000, ttl: CacheTtl::OneHour, model: Some(OPUS), tokens: 252_800 }
 }
 
-/// What a request to `model` that read `read_tokens` and wrote `written_tokens`, sent at 1 s, left in the cache.
 fn asked(model: ModelName, read_tokens: u64, written_tokens: u64) -> PromptCache {
     let request = CacheRequest { model: Some(model), ..request(read_tokens, written_tokens) };
     after(None, &request, 1_000).unwrap()
@@ -54,7 +53,7 @@ fn nothing_is_found_without_a_request_before_or_by_one_that_isnt_a_prompts_first
 
     assert_eq!(found_expired(None, &request(14_800, 238_000), 2_000), None);
     assert_eq!(found_expired(Some(&before()), &not_first, 2_000), None);
-    assert_eq!(found_expired(Some(&unsaid), &request(14_800, 238_000), 2_000), None, "a hub that didn't keep it");
+    assert_eq!(found_expired(Some(&unsaid), &request(14_800, 238_000), 2_000), None, "the last read and wrote none");
 }
 
 #[test]
@@ -69,7 +68,7 @@ fn a_request_to_another_model_isnt_one_that_found_the_cache_expired() {
 }
 
 #[test]
-fn a_request_that_wrote_nothing_keeps_the_ttl_of_what_it_read_and_one_that_wrote_takes_its_own() {
+fn a_request_that_wrote_nothing_keeps_the_ttl_of_what_it_read_and_one_that_wrote_takes_its_ttl() {
     let haiku = HAIKU;
     let read_only = CacheRequest { ttl: None, model: None, ..request(250_000, 0) };
     let wrote = CacheRequest { ttl: Some(CacheTtl::FiveMinutes), model: Some(haiku.clone()), ..request(0, 9_000) };

@@ -1,13 +1,18 @@
-use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, output, settings, turns};
+use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, output, settings, setup, turns};
+use protocol::model::CacheTtl;
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
+    claims.conversation.handoff = Some(conversation::HistoryFormat::Messages);
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Given });
     claims.prompts.images = Some(Claimed {});
     claims.prompts.steer = Some(Claimed {});
+    claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
     claims.output.thinking = Some(output::Thinking { default: output::ThinkingForm::Summary, others: Vec::new() });
     claims.output.stream_thinking = Some(Claimed {});
+    claims.output.todos = Some(Claimed {});
+    claims.output.cover_lines = Some(Claimed {});
     claims.calls.typed = Some(Claimed {});
     // The CLI says what an edit or a write changed beside its result, with the file's own line numbers. It says how a
     // command exited only when it failed, so it doesn't claim `exit_codes`.
@@ -24,11 +29,7 @@ pub(super) fn claims() -> Capabilities {
     claims.asking.questions = Some(Claimed {});
     claims.asking.plan_approval = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
-    claims.settings.models = Some(crate::model_offers::models(
-        &super::description::MODELS,
-        &super::description::EFFORTS,
-        &protocol::capability::settings::Effort::Xhigh,
-    ));
+    claims.settings.models = Some(Claimed {});
     claims.settings.live_changes = Some(settings::LiveChanges {
         model: Some(settings::Takes::NextTurn),
         mode: Some(settings::Takes::Now),
@@ -41,7 +42,14 @@ pub(super) fn claims() -> Capabilities {
     claims.context.compaction_tokens = Some(Claimed {});
     claims.context.compaction_progress = Some(Claimed {});
     claims.context.usage = Some(Claimed {});
+    claims.context.cache = Some(context::Cache {
+        kind: context::CacheKind::Marked { ttls: vec![CacheTtl::FiveMinutes, CacheTtl::OneHour] },
+    });
     claims.account.limits = Some(Claimed {});
+    claims.setup.tool_servers = Some(Claimed {});
+    claims.setup.tool_server_reconnect = Some(Claimed {});
+    claims.setup.tool_server_reload = Some(Claimed {});
+    claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::AtOnce });
     claims.background.subagents = Some(Claimed {});
     claims.background.background_commands = Some(protocol::capability::background::BackgroundCommands {
         hears: protocol::capability::background::Hears::AtOnce,
@@ -50,8 +58,6 @@ pub(super) fn claims() -> Capabilities {
     claims
 }
 
-/// What a decision on a request can say: a rule it suggests can be kept wherever the CLI keeps one, and a refusal can
-/// say what to do instead, and stop the turn.
 fn requests() -> approvals::Requests {
     approvals::Requests {
         parts: vec![approvals::DecisionPart::KeepAllow, approvals::DecisionPart::Words, approvals::DecisionPart::Stop],
@@ -64,7 +70,6 @@ fn requests() -> approvals::Requests {
     }
 }
 
-/// Full access, the CLI's `bypassPermissions`: it does everything unasked, but for what it asks about in any mode.
 pub(super) fn full_access() -> approvals::ApprovalMode {
     approvals::ApprovalMode {
         unasked: approvals::Unasked::Everything,
@@ -74,7 +79,6 @@ pub(super) fn full_access() -> approvals::ApprovalMode {
     }
 }
 
-/// Plan mode, the CLI's `plan`: it reads unasked, and asks about the rest until its plan is approved.
 pub(super) fn plan() -> approvals::ApprovalMode {
     approvals::ApprovalMode { unasked: approvals::Unasked::Reads, plan: true, ..full_access() }
 }

@@ -2,8 +2,10 @@ use std::rc::Rc;
 
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::{AppContext as _, TestAppContext};
 
 use super::{Body, Control, OfHub, Page, PageId, Section, Setting, found, shown};
+use crate::tool_sign_in::ToolSigningIn;
 
 fn setting(name: &'static str, does: &'static str) -> Setting {
     let control = Control::Switch { is_on: Box::new(|_| Some(false)), set: Rc::new(|_, _| {}) };
@@ -12,13 +14,12 @@ fn setting(name: &'static str, does: &'static str) -> Setting {
 
 /// A page made up for a test. Only `shown` tells pages apart by their ID, and there's one page to tell apart.
 fn page(name: &'static str, settings: Vec<Setting>) -> Page {
-    Page { id: PageId::General, name, icon: Lucide::Settings2, body: Body::Settings(settings) }
+    Page { id: PageId::General, name: name.into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 
-/// A page that draws what's on it itself, about `about`.
 fn own(name: &'static str, about: &'static str) -> Page {
     let draw = Box::new(|_: &_| unreachable!("a search doesn't draw a page"));
-    Page { id: PageId::Agents, name, icon: Lucide::Bot, body: Body::Own { about, draw } }
+    Page { id: PageId::Agents, name: name.into(), icon: Lucide::Bot, body: Body::Own { about, draw } }
 }
 
 fn all() -> Vec<Section> {
@@ -32,8 +33,6 @@ fn all() -> Vec<Section> {
     ]
 }
 
-/// What's left, as an outline: each heading, then each of its pages, then each of their settings. A page of its own
-/// is left whole, and lists nothing under it.
 fn left(sections: &[Section]) -> Vec<String> {
     let mut lines = Vec::new();
     for section in sections {
@@ -65,7 +64,7 @@ fn a_search_leaves_what_matches_by_name_or_by_what_it_does_in_any_case() {
 }
 
 #[test]
-fn a_page_of_its_own_is_found_whole_by_its_name_or_what_its_about() {
+fn a_page_that_draws_itself_is_found_whole_by_its_name_or_what_its_about() {
     assert_eq!(left(&found(all(), "keys")), ["Project", "Project / Keys"]);
     assert_eq!(left(&found(all(), "Token")), ["Project", "Project / Keys"]);
     assert_eq!(
@@ -81,33 +80,69 @@ fn a_page_or_heading_with_nothing_left_goes() {
     assert!(found(all(), "nothing like it").is_empty());
 }
 
-/// The real pages, under their headings, as nobody has searched, with no hub yet.
-fn real() -> Vec<Section> {
-    super::sections(&OfHub { records: Snapshot::default(), asking: None })
+fn real(cx: &mut TestAppContext) -> Vec<Section> {
+    let tool_sign_in = cx.new(|_| ToolSigningIn::default());
+    let hub = OfHub {
+        opened: std::rc::Rc::new(|_, _, _| {}),
+        manage: std::rc::Rc::new(|_, _, _| {}),
+        records: Snapshot::default(),
+        asking: None,
+        tool_sign_in,
+    };
+    super::sections(&hub, None, None)
 }
 
-#[test]
-fn agents_is_found_by_what_someone_would_look_for_it_by() {
-    for search in ["agents", "accounts", "login", "token", "Connect", "renew", "disconnect"] {
+#[gpui_kit::test]
+fn agents_is_found_by_what_someone_would_look_for_it_by(cx: &mut TestAppContext) {
+    for search in
+        ["agents", "accounts", "login", "token", "Connect", "renew", "disconnect", "Codex", "ChatGPT", "Claude Code"]
+    {
         let pages: Vec<PageId> =
-            found(real(), search).iter().flat_map(|section| &section.pages).map(|page| page.id).collect();
+            found(real(cx), search).iter().flat_map(|section| &section.pages).map(|page| page.id.clone()).collect();
 
         assert!(pages.contains(&PageId::Agents), "{search} doesn't find it, only {pages:?}");
     }
-    let pages = found(real(), "sound");
+    let pages = found(real(cx), "sound");
     assert!(pages.iter().flat_map(|section| &section.pages).all(|page| page.id != PageId::Agents));
 }
 
-#[test]
-fn the_page_chosen_shows_or_the_first_with_none_chosen_or_none_with_nothing_left_by_the_search() {
-    let first = real()[0].pages[0].id;
+#[gpui_kit::test]
+fn the_page_chosen_shows_or_the_first_with_none_chosen_or_none_with_nothing_left_by_the_search(
+    cx: &mut TestAppContext,
+) {
+    let first = real(cx)[0].pages[0].id.clone();
     let cases = [
-        ("the page chosen", real(), Some(PageId::Agents), Some(PageId::Agents)),
-        ("nothing chosen", real(), None, Some(first)),
-        ("nothing left by the search", found(real(), "nothing like it"), Some(PageId::General), None),
+        ("the page chosen", real(cx), Some(PageId::Agents), Some(PageId::Agents)),
+        ("nothing chosen", real(cx), None, Some(first)),
+        ("nothing left by the search", found(real(cx), "nothing like it"), Some(PageId::General), None),
     ];
 
     for (name, sections, chosen, want) in cases {
-        assert_eq!(shown(&sections, chosen).map(|page| page.id), want, "{name}");
+        assert_eq!(shown(&sections, chosen).map(|page| page.id.clone()), want, "{name}");
     }
+}
+
+fn names_on(page: &PageId, cx: &mut TestAppContext) -> Vec<&'static str> {
+    let sections = real(cx);
+    let page = sections.iter().flat_map(|section| &section.pages).find(|shown| &shown.id == page);
+    match page.map(|page| &page.body) {
+        Some(Body::Settings(settings)) => settings.iter().map(|setting| setting.name).collect(),
+        Some(Body::Own { .. }) | None => Vec::new(),
+    }
+}
+
+/// Speech only where this platform speaks.
+#[gpui_kit::test]
+fn dictation_and_speech_are_on_voice_after_general(cx: &mut TestAppContext) {
+    let pages: Vec<PageId> = real(cx).iter().flat_map(|section| &section.pages).map(|page| page.id.clone()).collect();
+    assert_eq!(pages[..2], [PageId::General, PageId::Voice]);
+    let voice = names_on(&PageId::Voice, cx);
+    assert_eq!(voice.first(), Some(&"Dictation"));
+    let speech = voice.iter().filter(|name| name.starts_with("Speech"));
+    let expected: &[&str] = if conversation::SPEAKS { &["Speech", "Speech speed"] } else { &[] };
+    assert_eq!(speech.copied().collect::<Vec<_>>(), expected);
+    assert_eq!(voice.last() == Some(&"Speech speed"), conversation::SPEAKS, "speech comes last: {voice:?}");
+    assert!(voice.contains(&"Dictation language"), "{voice:?}");
+    let general = names_on(&PageId::General, cx);
+    assert!(general.iter().all(|name| !name.contains("Dictation") && !name.contains("Speech")), "{general:?}");
 }

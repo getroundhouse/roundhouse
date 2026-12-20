@@ -1,59 +1,40 @@
-//! Windows' minimize, maximize and close, which the app draws at the right end of the strip along the top, standing
-//! in for Windows, where the tests mostly don't build. GPUI's Windows backend works each from a press the app lets
-//! propagate, so these check what the app does with the press, and what's in the strip ends before them. What the app
-//! draws and does with a press is its own, so these open on a fake hub, holding a workspace whose branch has a pull
-//! request.
+//! GPUI's Windows backend works each button from a press the app lets propagate, so these check what the app does
+//! with the press.
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::app::{TitleBar, the_title_bar_is};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, DispatchEventResult, ElementId, InputEvent as _, MouseButton, MouseDownEvent, MouseUpEvent,
     Pixels, Point, TestAppContext, px, size,
 };
-use protocol::model::{Checks, Local, MergeState, PrState, PullRequest, Review, SessionStatus};
+use protocol::model::{Local, OwnPullRequest, SessionStatus};
+use test_hub::TestHub;
 
-use crate::support::{FakeHub, Ui, open_on_the_world};
+use crate::support::Ui;
 
-/// How wide the three are together.
-const BUTTONS: Pixels = px(138.);
+const BUTTONS: Pixels = px(138.0);
 
 const BUTTON_IDS: [&str; 3] = ["window-minimize", "window-maximize", "window-close"];
 
-/// The window on a fake hub holding a workspace, with a chat, whose pull request has a failed check, so its bar
-/// offers Fix checks. The hub goes with the test, so it's returned to be kept.
-fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let check_failed = PullRequest {
-        number: 7,
-        url: "https://example.com/pull/7".to_string(),
-        title: "T".to_string(),
-        state: PrState::Open,
-        is_draft: false,
-        base: Some("main".into()),
-        merge_state: MergeState::default(),
-        review: Review::default(),
-        checks: Checks { passed: 0, failed: 1, pending: 0 },
-        queue: None,
-        left_queue: None,
-        changes_requested_at_ms: None,
-        local: Local::default(),
-    };
-    world.pull_requests.insert(workspace, check_failed);
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let pull_request = protocol::fixtures::checked(protocol::fixtures::pull_request(7), 0, 1, 0);
+    let check_failed = OwnPullRequest { pull_request, local: Local::default() };
+    hub.set_pull_request(&workspace, Some(&check_failed));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());
-    (fake, ui)
+    (hub, ui)
 }
 
 #[gpui_kit::test]
 fn on_windows_a_press_on_a_window_button_goes_on_to_windows_and_nothing_in_the_app_hears_it(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
-    let (_fake, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
 
     for id in BUTTON_IDS {
         let pressed = click(&mut ui, id);
@@ -67,7 +48,7 @@ fn on_windows_a_press_on_a_window_button_goes_on_to_windows_and_nothing_in_the_a
 #[gpui_kit::test]
 fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
-    let (_fake, mut ui) = in_a_workspace(cx);
+    let (_hub, mut ui) = in_a_workspace(cx);
     ui.open_new_workspace();
 
     for id in BUTTON_IDS {
@@ -78,14 +59,11 @@ fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext
     assert!(ui.has_dialog(), "and the dialog stays open");
 }
 
-/// At its narrowest, the bar at the top of the sidebar of changes has less room beside the buttons than the number
-/// and Fix checks need, so the number goes, rather than the action running under them.
 #[gpui_kit::test]
 fn on_windows_the_pull_requests_bar_at_its_narrowest_ends_before_the_window_buttons(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
-    let (_fake, mut ui) = in_a_workspace(cx);
-    // Narrow enough that the sidebar of changes is at its narrowest.
-    ui.cx.simulate_window_resize(ui.handle, size(px(900.), px(800.)));
+    let (_hub, mut ui) = in_a_workspace(cx);
+    ui.cx.simulate_window_resize(ui.handle, size(px(900.0), px(800.0)));
     ui.wait("the bar to offer Fix checks", |ui| ui.shows_label("pull-request-bar", "Fix checks"));
 
     let across = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size().width).unwrap();
@@ -109,4 +87,31 @@ fn click(ui: &mut Ui<'_>, id: &'static str) -> DispatchEventResult {
     ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_event(up.to_platform_input(), cx)).unwrap();
     ui.frame();
     pressed
+}
+
+#[gpui_kit::test]
+fn at_the_minimum_width_windows_buttons_leave_room_for_the_title_and_changes(cx: &mut TestAppContext) {
+    cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
+    let (_hub, mut ui) = in_a_workspace(cx);
+    let width = px(480.0);
+    ui.cx.simulate_window_resize(ui.handle, size(width, px(800.0)));
+    assert!(ui.bounds("toggle-diff").right() <= width - BUTTONS);
+    assert!(ui.bounds("workspace-title").size.width > px(0.0));
+    ui.click("toggle-diff");
+    ui.wait("the action in the sidebar", |ui| ui.has("pull-request-action"));
+    assert!(ui.bounds("pull-request-action").right() <= width - BUTTONS);
+}
+
+#[gpui_kit::test]
+fn the_way_back_from_each_settings_list_clears_the_window_buttons(cx: &mut TestAppContext) {
+    cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
+    let (_hub, mut ui) = in_a_workspace(cx);
+    let width = px(480.0);
+    ui.cx.simulate_window_resize(ui.handle, size(width, px(800.0)));
+    crate::settings::open_settings(&mut ui);
+    for button in ["settings-back", "settings-all", "settings-back"] {
+        assert!(ui.bounds(button).right() <= width - BUTTONS);
+        ui.click(button);
+    }
+    assert!(ui.has("workspace-title"));
 }

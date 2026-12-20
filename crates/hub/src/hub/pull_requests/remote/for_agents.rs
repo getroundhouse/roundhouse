@@ -1,16 +1,15 @@
-//! The pull requests an agent asks for, or starts a wait on, read by the hub itself from GitHub, so a read needs no
-//! worker to call GitHub, and every agent reads as the default does.
+//! Read by the hub itself, so a read needs no worker, and each agent reads as its project.
 
-use super::WorkspaceId;
-use super::{ApiError, Arc, Asked, ErrorCode, Hub, Instant, PullRequestSelection, PullRequestsSnapshot, ReadsHeld};
-use crate::github::PullRequestsAsk;
+use github::PullRequestsAsk;
+
+use super::{
+    ApiError, Arc, Asked, ErrorCode, Hub, Instant, PullRequestSelection, PullRequestsSnapshot, ReadsHeld, WorkspaceId,
+};
 use crate::jobs;
-use crate::store::now_ms;
 
 impl Hub {
-    /// Reads `selection` of the workspace's repository on GitHub, and those open under them in their stacks, for an
-    /// agent, one of its agents' reads at a time, and no sooner than [`crate::Timers::agent_spacing`] after the last.
-    /// Returns its agents' reads held back, for a wait to be recorded before another of them can judge it.
+    /// No sooner than [`crate::Timers::agent_spacing`] after the last. Returns its agents' reads held back, so a wait
+    /// is recorded before another of them can judge it.
     pub(in crate::hub) async fn read_remote_for_agent(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -23,19 +22,17 @@ impl Hub {
         self.pull_requests.remote_read_at.lock().insert(id.clone(), Instant::now());
         let workspace = self.workspace(id).await?;
         let repository = self.on_github(&workspace).await?;
-        let (reads_as, token) = self.reading_as(&workspace).await?;
-        self.pull_requests.limits.allows(&reads_as, Asked::Agent, now_ms()).map_err(|_| {
+        let (reads_as, token) = self.reading_as(Some(&workspace.project_id))?;
+        self.pull_requests.limits.allows(&reads_as, Asked::Agent, self.now_ms()).map_err(|_| {
             ApiError::new(
                 ErrorCode::Worker,
                 "GitHub's limit for reading pull requests is nearly used up until it resets",
             )
         })?;
         jobs::step("waiting for GitHub to answer for the pull requests");
-        let read = self
-            .github
-            .read_pull_requests(&token, vec![PullRequestsAsk { repository, selection }], Asked::Agent.leaving())
-            .await;
-        self.github_said(&reads_as, read.rate_limit, read.refused);
+        let ask = PullRequestsAsk { repository, selection, known_rules: Vec::new() };
+        let read = self.read_pull_requests(&reads_as, &token, vec![ask], Asked::Agent.leaving()).await;
+        self.github_said(&reads_as, read.rate_limit);
         let answer = read.answers.into_iter().next().ok_or_else(|| ApiError::new(ErrorCode::Worker, "no answer"))?;
         let snapshot = answer.map_err(|unread| unread.error)?;
         Ok((snapshot, held))

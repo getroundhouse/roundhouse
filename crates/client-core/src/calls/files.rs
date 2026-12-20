@@ -1,10 +1,8 @@
-//! Calls that read, write or edit one file, and what Claude sends back for a read: each line after its number.
-
 use protocol::capability::calls::CallOutput;
 
 pub struct ReadFile<'a> {
     pub path: &'a str,
-    /// The lines the call asked for, where it named them, rather than reading from the top.
+    /// `None` reads from the top.
     pub lines: Option<&'a protocol::capability::calls::call::LineRange>,
 }
 
@@ -15,21 +13,17 @@ pub struct WriteFile<'a> {
     pub content: &'a str,
 }
 
-/// One edit or several, to one file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditFile<'a> {
     pub path: &'a str,
-    /// What each edit replaced, and with what, in order.
+    /// Each edit's old and new text, in order.
     pub edits: Vec<(&'a str, &'a str)>,
 }
 
-/// The last part of a path, which is what a line has room for.
 pub fn file_name(path: &str) -> &str {
     path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(path)
 }
 
-/// The lines a read sent back, each with its number in the file, as `output` says them. None for anything else, such as
-/// what a command that reads printed, which has no numbers.
 pub fn lines(output: &CallOutput) -> Vec<(u32, &str)> {
     let CallOutput::Lines(lines) = output else { return Vec::new() };
     (lines.first..).zip(lines.lines.iter().map(String::as_str)).collect()
@@ -44,7 +38,6 @@ mod tests {
     use super::super::{Recorded, ToolCall};
     use super::{file_name, lines};
 
-    /// A read's lines are numbered from where the read started, and anything else has no numbers to read.
     #[test]
     fn a_read_s_lines_are_numbered_from_where_it_started() {
         let read = CallOutput::Lines(Lines { first: 28, lines: vec!["a".into(), "b".into()], total: None });

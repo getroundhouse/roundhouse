@@ -1,13 +1,9 @@
-//! What a capture's lines are in Claude's stream-json.
-
 use serde_json::{Value, json};
 
 use crate::conformance::lines::Lines;
 
-/// The rules of Claude's stream-json, as a fixture and a replay need them.
 pub(super) struct StreamJson;
 
-/// The control requests the adapter makes by itself, after a turn ends or as limits change.
 const ASKED_BY_ITSELF: &[&str] = &["get_context_usage", "get_usage"];
 
 impl Lines for StreamJson {
@@ -17,8 +13,7 @@ impl Lines for StreamJson {
         subtype.map_or_else(|| kind.to_string(), |subtype| format!("{kind}/{subtype}"))
     }
 
-    /// A control request's ID, and a prompt's `uuid`. An answer to the CLI's own request keeps the CLI's ID, which
-    /// a replay writes as it was.
+    /// An answer to the CLI's own request keeps the CLI's ID, which a replay writes as it was.
     fn fresh_ids(&self, line: &Value) -> &'static [&'static [&'static str]] {
         match line["type"].as_str() {
             Some("control_request") => &[&["request_id"]],

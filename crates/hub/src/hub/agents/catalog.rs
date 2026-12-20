@@ -1,44 +1,117 @@
-use super::super::Hub;
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentDescription, AgentFeature, AgentKind, SessionSettings, SessionSettingsChange};
+use protocol::model::{AgentDescription, AgentKind, AgentSignIn, ModelService, Refusal};
+
+use super::super::Hub;
+
+/// How the hub obtains the model catalog for an agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelSource {
+    /// Compiled-in catalog, served directly as `ModelListKey::Static { agent }`.
+    Static(ModelCatalog),
+    /// Discovered at runtime from a live service or ephemeral worker preflight.
+    Discoverable { direct: Option<ModelService> },
+}
+
+/// An agent the hub runs, pairing its client-facing description with how its model catalog is sourced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentOffer {
+    pub description: AgentDescription,
+    pub models: ModelSource,
+}
+
+impl AgentOffer {
+    #[must_use]
+    pub fn static_models(description: AgentDescription, catalog: ModelCatalog) -> Self {
+        Self { description, models: ModelSource::Static(catalog) }
+    }
+
+    #[must_use]
+    pub fn discoverable(description: AgentDescription, direct: Option<ModelService>) -> Self {
+        Self { description, models: ModelSource::Discoverable { direct } }
+    }
+
+    #[must_use]
+    pub fn kind(&self) -> AgentKind {
+        self.description.kind
+    }
+
+    #[must_use]
+    pub fn discovers_models(&self) -> bool {
+        matches!(self.models, ModelSource::Discoverable { .. })
+    }
+
+    #[must_use]
+    pub fn static_catalog(&self) -> Option<&ModelCatalog> {
+        match &self.models {
+            ModelSource::Static(catalog) => Some(catalog),
+            ModelSource::Discoverable { .. } => None,
+        }
+    }
+
+    #[must_use]
+    pub fn direct_service(&self) -> Option<ModelService> {
+        match self.models {
+            ModelSource::Discoverable { direct } => direct,
+            ModelSource::Static(_) => None,
+        }
+    }
+
+    /// Whether this hub can refresh a `ModelListKey::Direct` entry for `service` on this agent.
+    #[must_use]
+    pub fn supports_direct(&self, service: ModelService) -> bool {
+        self.direct_service() == Some(service) && direct_sign_in(service).is_some()
+    }
+
+    /// The live model service to query directly when `sign_in` grants access to it.
+    #[must_use]
+    pub fn direct_service_for(&self, sign_in: Option<AgentSignIn>) -> Option<ModelService> {
+        let service = self.direct_service()?;
+        let required = direct_sign_in(service)?;
+        (sign_in == Some(required)).then_some(service)
+    }
+}
+
+/// Which sign-in kind authorizes direct catalog calls to `service`, or `None` if this hub cannot call it.
+fn direct_sign_in(service: ModelService) -> Option<AgentSignIn> {
+    match service {
+        ModelService::OpenAi => Some(AgentSignIn::ChatGpt),
+        ModelService::Unknown => None,
+    }
+}
 
 impl Hub {
-    /// Every kind's description, which doesn't change while the hub runs.
     pub(crate) fn agent_list(&self) -> Vec<AgentDescription> {
-        self.agents.clone()
+        self.agents.iter().map(|offer| offer.description.clone()).collect()
     }
 
-    /// The kind a chat runs when nothing names one, such as the first chat of a workspace made from the new-workspace
-    /// dialog: the first described, as client-core picks for a new chat, or Claude, which a hub that describes none
-    /// refuses as it would any kind.
+    /// The first described, as client-core picks for a new chat, or Claude, which a hub that describes none refuses.
     pub(in super::super) fn new_chat_kind(&self) -> AgentKind {
-        self.agents.first().map_or(AgentKind::Claude, |agent| agent.kind)
+        self.agents.first().map_or(AgentKind::Claude, AgentOffer::kind)
     }
 
-    /// `kind`'s description, or a refusal for a kind this hub doesn't run.
+    /// Refused in words that say which kinds the hub runs.
+    pub(crate) fn agent_offer(&self, kind: AgentKind) -> Result<&AgentOffer, ApiError> {
+        let described = self.agents.iter().find(|offer| offer.kind() == kind);
+        described.ok_or_else(|| {
+            let not_run = Refusal::NotRun { asked: kind, runs: self.agents.iter().map(AgentOffer::kind).collect() };
+            ApiError::new(ErrorCode::InvalidRequest, not_run.to_string())
+        })
+    }
+
+    /// Refused in words that say which kinds the hub runs.
     pub(crate) fn agent(&self, kind: AgentKind) -> Result<&AgentDescription, ApiError> {
-        let described = self.agents.iter().find(|agent| agent.kind == kind);
-        described.ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "this hub doesn't run that kind of agent"))
+        self.agent_offer(kind).map(|offer| &offer.description)
     }
 
-    /// Refuses what a chat running `kind` can't be given, as [`AgentDescription::takes`] says.
-    pub(crate) fn offered(&self, kind: AgentKind, change: &SessionSettingsChange) -> Result<(), ApiError> {
+    pub(crate) fn offered(&self, kind: AgentKind, settings: &Settings) -> Result<(), ApiError> {
         let not_offered = |e: protocol::model::NotOffered| ApiError::new(ErrorCode::InvalidRequest, e.to_string());
-        self.agent(kind)?.takes(change).map_err(not_offered)
+        let offer = self.agent_offer(kind)?;
+        offer.description.takes(offer.static_catalog(), settings).map_err(not_offered)
     }
 
-    /// `settings`, as the hub keeps a chat's, as a launch of `kind` names them: by the modes its kind claims.
-    pub(crate) fn launch_settings(&self, kind: AgentKind, settings: &SessionSettings) -> Result<Settings, ApiError> {
-        let claims = self.agent(kind)?.capabilities.as_ref().ok_or_else(|| {
-            ApiError::new(ErrorCode::InvalidRequest, "this hub doesn't know what that kind of agent can do")
-        })?;
-        settings.for_capabilities(claims).map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))
-    }
-
-    /// Refuses a compaction of an agent that doesn't compact when asked.
     pub(in super::super) fn compacts(&self, kind: AgentKind) -> Result<(), ApiError> {
-        if self.agent(kind)?.has(AgentFeature::Compacts) {
+        if self.agent(kind)?.compacts() {
             Ok(())
         } else {
             Err(ApiError::new(ErrorCode::InvalidRequest, "this agent doesn't compact when asked"))

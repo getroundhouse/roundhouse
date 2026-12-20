@@ -12,9 +12,12 @@ fn what_is_saved_reads_back_the_same() {
     let chosen = Settings {
         always_expand_thinking: true,
         sidebar_sort: Sort::Oldest,
-        collapsed_projects: BTreeSet::from([RepoId::from("one"), RepoId::from("another")]),
-        project_order: vec![RepoId::from("another"), RepoId::from("one")],
+        collapsed_projects: BTreeSet::from([ProjectId::from("one"), ProjectId::from("another")]),
+        project_order: vec![ProjectId::from("another"), ProjectId::from("one")],
+        dictation_microphone: Some(sound::MicrophoneChoice { id: "usb:1".into(), name: "Studio USB Mic".into() }),
         mute_while_dictating: true,
+        pause_while_dictating: true,
+        keep_in_menu_bar: Some(false),
         ..Settings::default()
     };
 
@@ -30,10 +33,11 @@ fn nothing_saved_reads_as_nobody_has_chosen() {
     assert_eq!(file.read(), Settings::default());
     assert!(!Settings::default().always_expand_thinking);
     assert!(!Settings::default().mute_while_dictating, "the whole system's sound is left alone until it's chosen");
+    assert!(!Settings::default().pause_while_dictating, "other apps are left alone until it's chosen");
 }
 
 #[test]
-fn notifications_and_their_sound_are_on_unless_turned_off() {
+fn notifications_and_their_sound_are_on_unless_turned_off_and_the_menu_bar_is_unchosen() {
     let (_dir, file) = file();
     std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
     std::fs::write(&file.path, r#"{"always_expand_thinking": true}"#).unwrap();
@@ -41,6 +45,8 @@ fn notifications_and_their_sound_are_on_unless_turned_off() {
     let settings = file.read();
 
     assert!(settings.notify && settings.play_sound);
+    assert_eq!(settings.dictation_microphone, None);
+    assert_eq!(settings.keep_in_menu_bar, None);
     assert_eq!(settings.sound, Sound::Chime);
 }
 
@@ -90,7 +96,12 @@ fn saving_keeps_what_a_newer_build_wrote() {
             "sound": "chime",
             "dictation": "ask_first",
             "dictation_language": "auto",
+            "dictate_elsewhere": false,
             "mute_while_dictating": false,
+            "pause_while_dictating": false,
+            "keep_recordings": false,
+            "speech": "ask_first",
+            "speech_speed": "normal",
             "from_later": [1, 2],
         })
     );
@@ -117,4 +128,24 @@ fn saving_leaves_nothing_else_in_the_directory() {
     let names: Vec<_> =
         std::fs::read_dir(file.path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names, ["settings.json"]);
+}
+
+/// A hub saved with a token can't be dialed, so it's left out, and the other settings are kept.
+#[test]
+fn a_hub_saved_with_a_token_is_left_out_without_resetting_the_other_settings() {
+    let (_dir, file) = file();
+    let key = "ab".repeat(32);
+    let saved = format!(
+        r#"{{"notify": false, "hubs": [
+            {{"name": "Studio", "hosts": ["studio.local:7867"], "fingerprint": "q3B0", "device": "d1"}},
+            {{"hub_name": "Den", "hub_key": "{key}"}}
+        ]}}"#
+    );
+    std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
+    std::fs::write(&file.path, saved).unwrap();
+
+    let read = file.read();
+
+    assert!(!read.notify, "the other settings are kept");
+    assert_eq!(read.hubs.iter().map(|hub| hub.hub_name.as_str()).collect::<Vec<_>>(), ["Den"]);
 }

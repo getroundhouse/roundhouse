@@ -1,36 +1,26 @@
 #!/usr/bin/env bash
-# Packages Windows binaries as Roundhouse's installer and its update package, with Velopack's `vpk`. It runs on a Mac or
-# on Linux, since vpk packages for Windows from either, and it takes the three binaries already built, which
-# `tools/build.sh --package` makes on Windows and stamps with the version. Unsigned. Needs `jq`, `unzip`, Python 3 and
-# the .NET SDK 8, 9 or 10, which runs `vpk`.
+# Packages the binaries `tools/build.sh --package` built on Windows as Roundhouse's installer and update package, with
+# Velopack's `vpk`, unsigned. They hold ONNX Runtime beside the app, from `tools/onnxruntime-fetch.sh`, and Setup
+# installs Microsoft's Visual C++ runtime first wherever it's missing, as
+# `docs/decisions/windows-installs-visual-cpp-runtime.md` says. Runs on a Mac or on Linux, and needs `curl`, `jq`,
+# `unzip`, Python 3 and the .NET SDK for `vpk`.
 #
 #   tools/package/package-windows.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
 #   tools/package/package-windows.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
 #   tools/package/package-windows.sh --prebuilt DIR --out DIR    Write to DIR rather than target/package-windows-ARCH
 #   tools/package/package-windows.sh --print-version             Print the version this commit packages as, and stop
 #
-# Writes `releases/`: the installer people download, a portable zip, the full package and the feed. The default
-# directory's `releases/` starts empty. Another directory's keeps what's there, and a package from an earlier version
-# gets a delta to this one.
-#
-# The version is `0.1.<commits>`, as for the Mac, and each platform publishes to a feed of its own. An app looks for
-# updates in the channel it was packaged for, which is `win-amd64` for amd64 and `win-arm64` for ARM64, so each gets its
-# own processor's. The installer puts the app in `%LOCALAPPDATA%\Roundhouse`, for one user, without asking for an
-# administrator.
+# Writes `releases/`. The default directory's `releases/` starts empty. Another directory's keeps what's there, and a
+# package from an earlier version gets a delta to this one.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# BINARIES, ROOT, version, stamp and target_dir.
 # shellcheck source=SCRIPTDIR/../build.sh
 source "$HERE/../build.sh"
-# PACK_ID, die, dotnet_tools, dotnet_here, refuse_vpk_variables, check_newer and full_package.
 # shellcheck source=SCRIPTDIR/vpk.sh
 source "$HERE/vpk.sh"
-# The app's icon, with a drawing for each size, which `ico.py` makes and the program has too. `docs/spec/components.md` says
-# which style it is.
 ICON="$ROOT/apps/desktop/icons/AppIcon.ico"
 
-# Which processor a Windows program is built for, as this script names them, from the program's header.
 built_for() {
   python3 - "$1" << 'PYTHON'
 import struct, sys
@@ -43,8 +33,6 @@ print({0x8664: "amd64", 0xAA64: "arm64"}.get(machine, "something else"))
 PYTHON
 }
 
-# Puts the binaries in `bins/`, in a directory of their own, once each binary is this build, for this processor. The
-# binaries can't be run here to ask them, but each holds its build.
 stage() {
   local staging=$1 prebuilt=$2 bin for
   mkdir "$staging/bins"
@@ -55,11 +43,14 @@ stage() {
     [ "$for" = "$ARCH" ] || die "$bin.exe in $prebuilt is built for $for, not $ARCH"
     cp "$prebuilt/$bin.exe" "$staging/bins/$bin.exe"
   done
+  stage_onnxruntime "$staging/bins" "$RUNTIME" onnxruntime.dll
+  for="$(built_for "$staging/bins/onnxruntime.dll")"
+  [ "$for" = "$ARCH" ] || die "ONNX Runtime for $RUNTIME is built for $for, not $ARCH"
 }
 
 # Checks vpk made what the release workflow publishes, under the names it publishes them by.
 check() {
-  local releases=$1 bin file full held
+  local releases=$1 bin file full held app spec
   for file in "$PACK_ID-$CHANNEL-Setup.exe" "$PACK_ID-$CHANNEL-Portable.zip" "$FEED"; do
     [ -f "$releases/$file" ] || die "vpk didn't make $file. It made: $(cd "$releases" && echo *)"
   done
@@ -69,24 +60,32 @@ check() {
   for bin in "${BINARIES[@]}"; do
     grep -q "/$bin\.exe\$" <<< "$held" || die "$full doesn't hold $bin.exe"
   done
+  app="$(grep -x '.*/roundhouse-desktop\.exe' <<< "$held")"
+  for file in "${NOTICES[@]}"; do
+    unzip -p "$releases/$full" "${app%/*}/$file" | cmp "$HERE/$file" - || die "$full is missing $file"
+  done
+  check_onnxruntime "$full" "${app%/*}" "$held"
+  # vpk writes the package's manifest beside the app, and Setup reads what to install first from it.
+  spec="$(unzip -p "$releases/$full" "${app%/*}/sq.version")"
+  grep -q "<runtimeDependencies>.*$VISUAL_CPP" <<< "$spec" || die "$full doesn't ask for $VISUAL_CPP"
 }
 
 package() {
   local out=$1 prebuilt=$2
-  refuse_vpk_variables
-  dotnet_tools
+  prepare_vpk
   VERSION="$(version)"
-  stamp no package
+  stamp no
   mkdir -p "$out/releases"
   check_newer "$out/releases" "$FEED"
   # Not local, because the trap outlives this function if anything fails.
   staging="$(mktemp -d)"
   trap 'rm -rf "$staging"' EXIT
   stage "$staging" "$prebuilt"
+  stage_notice "$staging/bins"
   # `[win]` has vpk package for Windows wherever it runs.
   dotnet_here vpk '[win]' --skip-updates pack --packId "$PACK_ID" --packVersion "$VERSION" --packTitle Roundhouse \
     --runtime "$RUNTIME" --channel "$CHANNEL" --packDir "$staging/bins" --mainExe roundhouse-desktop.exe \
-    --icon "$ICON" --outputDir "$out/releases"
+    --framework "$VISUAL_CPP" --icon "$ICON" --outputDir "$out/releases"
   check "$out/releases"
   echo "Packaged $VERSION for Windows on $ARCH, build $BUILD:"
   echo "  $out/releases/$PACK_ID-$CHANNEL-Setup.exe"
@@ -103,11 +102,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-# The channel names the feed and what people download, as `publish.py` knows them. Each names its processor, as Linux's
-# do. RUNTIME is the processor as vpk names it.
+# `roundhouse-publish` knows the feed and the downloads by the channel.
 case "$ARCH" in
-  amd64) CHANNEL=win-amd64 RUNTIME=win-x64 ;;
-  arm64) CHANNEL=win-arm64 RUNTIME=win-arm64 ;;
+  amd64) CHANNEL=win-amd64 RUNTIME=win-x64 VISUAL_CPP=vcredist143-x64 ;;
+  arm64) CHANNEL=win-arm64 RUNTIME=win-arm64 VISUAL_CPP=vcredist143-arm64 ;;
   *) die "--arch is amd64 or arm64, not $ARCH" ;;
 esac
 FEED="releases.$CHANNEL.json"

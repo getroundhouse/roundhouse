@@ -1,0 +1,29 @@
+//! What's being designed and isn't decided, built as it would be, for boards only. Nothing but a board uses it, and a
+//! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
+
+mod approvals;
+mod background;
+mod cards;
+mod chat;
+mod plan;
+mod questions;
+mod recovery;
+mod repeated_calls;
+mod resolved;
+mod switching_agents;
+mod turn;
+
+pub use approvals::{
+    ApprovalChat, ApprovalWindow, Placement, ToolRequest, ToolReview, answered_tool, approval_chat, approval_window,
+    command_review, excerpt, review_at, tool_review, waiting_to_review,
+};
+pub use background::{Background, background};
+pub use cards::{Entry, History, badge_question, badge_reminder, entry, history};
+pub use chat::{allow_app, failed_step, from_a_chat, quiet_prompt, refused_step, working, yours};
+pub use plan::plan_tab;
+pub use questions::{Answer, PastQuestion, QuestionView, Withdrawn, answer, past_question, withdrawn_question};
+pub use recovery::{Recovery, request_failure};
+pub use repeated_calls::{RepeatedCalls, repeated_calls};
+pub use resolved::{GoalOutcome, GoalProgress, goal_history, goal_thread};
+pub use switching_agents::{Handoff, agent_change};
+pub use turn::{Turn, models_in_turn, rerouted};

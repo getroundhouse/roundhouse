@@ -1,64 +1,119 @@
-use super::super::{Store, StoreError, from_text, json_at, lock, rev_of, text_of};
 use protocol::model::{
-    AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, HubSettingsChange,
-    SentCredential,
+    AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, SentCredential,
 };
 use rusqlite::{Connection, params};
 
+use super::super::{
+    ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
+};
+
+columns! {
+    struct SettingsColumns {
+        keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, rev,
+        github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
+    }
+}
+
+columns! {
+    struct DefaultColumns { agent, account_id, automatic }
+}
+
+/// As they're stored, whatever the hub can do. Which of them a client sees is the hub's to say, as
+/// [`Hub::as_clients_see`](crate::hub::Hub::as_clients_see) does.
 pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
-    let columns = "keep_awake, allow_asked_in_full_access, rev, github_account_id, github_sent";
-    conn.query_row(&format!("SELECT {columns} FROM hub_settings"), [], |row| {
+    let c = SettingsColumns::at(0);
+    conn.query_row(&format!("SELECT {} FROM hub_settings", SettingsColumns::LIST), [], |row| {
         // The outer SELECT remains active while the defaults are read, keeping one SQLite snapshot.
-        let mut defaults = conn.prepare_cached("SELECT agent, account_id FROM account_defaults ORDER BY agent")?;
+        let d = DefaultColumns::at(0);
+        let mut defaults =
+            conn.prepare_cached(&format!("SELECT {} FROM account_defaults ORDER BY agent", DefaultColumns::LIST))?;
         let account_defaults = defaults
             .query_map([], |row| {
-                Ok(AccountDefault { agent: from_text(row.get(0)?)?, account: row.get::<_, String>(1)?.into() })
+                Ok(AccountDefault {
+                    agent: text_at(row, d.agent)?,
+                    account: row.at::<String>(d.account_id)?.into(),
+                    automatic: row.at(d.automatic)?,
+                })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(HubSettings {
+            clones: Some(json_at(row, c.clones)?.unwrap_or_default()),
             account_defaults: Some(account_defaults),
-            keep_awake: row.get(0)?,
-            allow_asked_in_full_access: Some(row.get(1)?),
+            keep_awake: row.at(c.keep_awake)?,
+            allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),
+            browser_on: Some(row.at(c.browser_on)?),
+            computer_on: Some(row.at(c.computer_on)?),
+            codex_apps_on: Some(row.at(c.codex_apps_on)?),
+            project_tool_servers: true,
+            auto_update: Some(row.at(c.auto_update)?),
+            local_project_github: Some(row.at(c.local_project_github)?),
             github: Some(GithubSettings {
-                account: row.get::<_, Option<String>>(3)?.map(GithubAccountId::from),
-                sent: json_at(row, 4)?,
+                account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
+                sent: json_at(row, c.github_sent)?,
+                left_to_machine: json_at(row, c.github_left_to_machine)?.unwrap_or_default(),
+                set_up: json_at(row, c.github_set_up)?.unwrap_or_default(),
             }),
-            rev: rev_of(row, 2)?,
+            rev: rev_of(row, c.rev)?,
         })
     })
 }
 
 impl Store {
-    /// Called with the logins lock held, after checking the account and its token.
+    /// Called with the logins lock held, after checking the account and its token. It ends Automatic for the kind.
     pub(crate) fn set_account_default(&self, agent: AgentKind, account: &AccountId) -> Result<HubSettings, StoreError> {
         self.lasting(|tx| {
             tx.execute(
                 "INSERT INTO account_defaults (agent, account_id) VALUES (?1, ?2)
-                ON CONFLICT (agent) DO UPDATE SET account_id = excluded.account_id
-                WHERE account_id != excluded.account_id",
+                ON CONFLICT (agent) DO UPDATE SET account_id = excluded.account_id, automatic = 0
+                WHERE account_id != excluded.account_id OR automatic",
                 params![text_of(&agent), account.as_str()],
             )?;
             hub_settings(tx)
         })
     }
 
-    /// Makes `account` the default GitHub account, or each machine's own login with `None`. Called with the GitHub
-    /// logins' lock held, after checking the account and its login. Only a default that ends up different gives the
-    /// settings a newer revision.
+    /// Keeping the account chosen for it. `None` when none has been chosen, as before any login for it was added.
+    /// Called with the logins lock held.
+    pub(crate) fn set_automatic(&self, agent: AgentKind) -> Result<Option<HubSettings>, StoreError> {
+        self.lasting(|tx| {
+            let chosen = tx.execute(
+                "UPDATE account_defaults SET automatic = 1 WHERE agent = ? AND NOT automatic",
+                [text_of(&agent)],
+            )? > 0
+                || tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM account_defaults WHERE agent = ?)",
+                    [text_of(&agent)],
+                    OneValue::read,
+                )?;
+            chosen.then(|| hub_settings(tx)).transpose()
+        })
+    }
+
+    /// Called with the GitHub logins' lock held, after checking the account and its login. Only a default that ends up
+    /// different moves the revision.
+    #[cfg(test)]
     pub(crate) fn set_github_default(&self, account: Option<&GithubAccountId>) -> Result<HubSettings, StoreError> {
+        self.choose_github_default(account, &[])
+    }
+
+    pub(crate) fn choose_github_default(
+        &self,
+        account: Option<&GithubAccountId>,
+        apply_to: &[protocol::model::WorkspaceId],
+    ) -> Result<HubSettings, StoreError> {
         self.lasting(|tx| {
             tx.execute(
                 "UPDATE hub_settings SET github_account_id = ?1 WHERE github_account_id IS NOT ?1",
                 [account.map(GithubAccountId::as_str)],
             )?;
+            super::super::worker_logins::apply_account(tx, None, account, apply_to)?;
             hub_settings(tx)
         })
     }
 
-    /// Records `sent` as what the hub sends every worker for the default GitHub account, and answers with the settings
-    /// when that changed them, which moves their revision, so a renewal that changes only the token changes nothing.
-    /// Called with the GitHub logins' lock held, as what's sent is worked out. Not synced, since the hub works it out
-    /// and records it again as it starts, before any client reads it.
+    /// Returns the settings when that changed them, so a renewal that changes only the token changes nothing. Called
+    /// with the GitHub logins' lock held. Not synced, since the hub records it again as it starts, before any client
+    /// reads it.
     pub(crate) fn record_github_sent(&self, sent: &SentCredential) -> Result<Option<HubSettings>, StoreError> {
         let sent = serde_json::to_string(sent)?;
         let conn = lock(&self.writer);
@@ -68,7 +123,7 @@ impl Store {
 
     /// This hub's ID, made when its database was.
     pub fn hub_id(&self) -> Result<HubId, StoreError> {
-        let id: String = lock(&self.reader).query_row("SELECT hub_id FROM hub_identity", [], |row| row.get(0))?;
+        let id: String = lock(&self.reader).query_row("SELECT hub_id FROM hub_identity", [], OneValue::read)?;
         Ok(id.as_str().into())
     }
 
@@ -76,17 +131,8 @@ impl Store {
         Ok(hub_settings(&lock(&self.reader))?)
     }
 
-    /// Changes the settings `change` names. Only a setting that ends up different gives the record a newer revision,
-    /// so setting the same again says nothing new.
-    pub fn change_hub_settings(&self, change: &HubSettingsChange) -> Result<HubSettings, StoreError> {
-        let conn = lock(&self.writer);
-        if let Some(keep_awake) = change.keep_awake {
-            conn.execute("UPDATE hub_settings SET keep_awake = ?1 WHERE keep_awake != ?1", params![keep_awake])?;
-        }
-        if let Some(allow) = change.allow_asked_in_full_access {
-            let sql = "UPDATE hub_settings SET allow_asked_in_full_access = ?1 WHERE allow_asked_in_full_access != ?1";
-            conn.execute(sql, params![allow])?;
-        }
-        Ok(hub_settings(&conn)?)
+    pub(crate) fn hub_settings_for(&self, scan: &Scan) -> Result<HubSettings, StoreError> {
+        let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
+        Ok(hub_settings(&reader)?)
     }
 }

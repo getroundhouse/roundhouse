@@ -1,7 +1,9 @@
-use super::super::*;
+use protocol::capability::approvals::ApprovalMode;
 use protocol::event::{ContentBlock, TurnOutcome};
-use protocol::model::{PermissionMode, SubagentId};
+use protocol::model::SubagentId;
 use serde_json::json;
+
+use super::super::*;
 
 #[test]
 fn output_that_is_not_json_is_kept_rather_than_failing() {
@@ -54,7 +56,7 @@ fn surrogate_repair_only_touches_what_is_broken() {
     };
     let wrap =
         |inner: &str| format!(r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"{inner}"}}]}}}}"#);
-    let block = |s: &str| vec![ContentBlock::Text { text: s.to_string(), images: Vec::new() }];
+    let block = |s: &str| vec![ContentBlock::text(s)];
     // A whole pair is an ordinary character.
     assert_eq!(text(&wrap(r"\ud83d\ude00 ok")), block("\u{1f600} ok"));
     // A low surrogate with no high one, and a high one followed by something else.
@@ -96,8 +98,8 @@ fn control_requests_other_than_approval_ask_for_an_error_reply() {
     );
 }
 
-/// A note of how much the CLI shrank an image says nothing the image kept with its result doesn't. Anything else it
-/// writes for the model is kept for a later build, since it can hold what nothing else records, such as a skill's text.
+/// Only a shrunk image's note is dropped. Anything else written for the model is kept, since it can hold what nothing
+/// else records, such as a skill's text.
 #[test]
 fn a_line_written_for_the_model_isn_t_shown() {
     let line = |note: &str| {
@@ -114,7 +116,6 @@ fn a_line_written_for_the_model_isn_t_shown() {
     );
 }
 
-/// What the CLI's own interface shows of git and GitHub, which the worker and the agent's calls say.
 #[test]
 fn what_the_cli_shows_of_git_and_github_is_left_out() {
     let changed = json!({"type":"system","subtype":"vcs_state_changed","kind":"push","branch":"b","cwd":"/w"});
@@ -128,9 +129,9 @@ fn what_the_cli_shows_of_git_and_github_is_left_out() {
 #[test]
 fn a_mode_change_is_reported_as_a_mode_a_chat_can_have_or_as_unknown() {
     let line = r#"{"type":"system","subtype":"status","status":null,"permissionMode":"plan"}"#;
-    assert_eq!(parse_line(line), Parsed::Event(EventBody::AgentMode { permission_mode: PermissionMode::Plan }));
+    assert_eq!(parse_line(line), Parsed::Event(EventBody::AgentMode { mode: protocol::fixtures::plan_mode() }));
     let line = r#"{"type":"system","subtype":"status","status":null,"permissionMode":"default"}"#;
-    assert_eq!(parse_line(line), Parsed::Event(EventBody::AgentMode { permission_mode: PermissionMode::Unknown }));
+    assert_eq!(parse_line(line), Parsed::Event(EventBody::AgentMode { mode: ApprovalMode::UNKNOWN }));
 }
 
 #[test]
@@ -211,7 +212,6 @@ fn a_prompts_lifecycle_names_it_by_the_uuid_it_was_sent_with() {
 
 #[test]
 fn heartbeats_are_not_kept_and_a_status_not_understood_is() {
-    // How long a call has run, and that a request to the model has started, which nothing in the log needs.
     let progress = json!({"type":"tool_progress","tool_use_id":"t1","tool_name":"Bash","elapsed_time_seconds":3});
     let requesting = json!({"type":"system","subtype":"status","status":"requesting","session_id":"s"});
     let unknown = json!({"type":"system","subtype":"status","status":"thinking_harder","session_id":"s"});
@@ -226,7 +226,7 @@ fn heartbeats_are_not_kept_and_a_status_not_understood_is() {
 #[test]
 fn only_a_line_from_a_subagent_names_it() {
     let note = json!({"type":"user","message":{"content":[]},"isSynthetic":true,"parent_tool_use_id":"agent"});
-    // About a subagent, but the agent's own: it names the call in `tool_use_id`.
+    // About a subagent, but the agent's line: it names the call in `tool_use_id`.
     let started = json!({"type":"system","subtype":"task_started","tool_use_id":"agent","parent_tool_use_id":null});
 
     let subagent = |line: serde_json::Value| {
@@ -253,9 +253,7 @@ fn a_reply_names_the_model_it_came_from() {
     assert_eq!(model("claude-haiku-5-5").as_deref(), Some("claude-haiku-5-5"));
 }
 
-/// With full access, the CLI asks to make a call only where it asks whatever the mode, as for a removal it can't rule
-/// out, which one from before it said so doesn't mark, so the request keeps no rule either. In plan mode it asks before
-/// any change, so it's asked as it comes.
+/// In plan mode the CLI asks before any change, so a request there is asked as it comes.
 #[test]
 fn a_call_asked_about_with_full_access_is_asked_whatever_the_mode_and_keeps_no_rule() {
     let suggested = json!([{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"rm:*"}],"behavior":"allow",

@@ -1,0 +1,18 @@
+[package]
+name = "patching"
+description = "Saving an edit of a text as a patch: making the hunks of a unified diff of one file, reading them, and applying them with their context matched exactly, as the app and the worker both do. No IO."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+protocol.workspace = true
+similar.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

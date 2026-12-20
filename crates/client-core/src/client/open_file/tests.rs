@@ -1,4 +1,4 @@
-//! Opening a file and reading its pages, on hubs scripted for what a real hub can't be made to do on cue.
+//! Tests on hubs scripted for what a real hub can't be made to do on cue.
 
 use std::ops::Range;
 use std::path::Path;
@@ -11,10 +11,9 @@ use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{CommitId, FileOpened, FilePage, FilePages, OpenedText, PageLine, WorkspaceId};
 
 use super::{OpenFile, Opening};
-use crate::client::Client;
 use crate::client::open_session::tests::{refused, start_hub_answering};
+use crate::{Hub, stand_in_hub};
 
-/// How many lines the files here have, and a page of them.
 const LINES: u32 = 600;
 const PAGE_LINES: u32 = 256;
 
@@ -40,29 +39,27 @@ fn page(index: u32) -> FilePage {
     FilePage { index, lines: lines.collect() }
 }
 
-fn start(socket: &Path) -> OpenFile {
-    OpenFile::start(&Client::connect(socket, "test").unwrap(), &WorkspaceId::from("w"), &CommitId::from("c"), "f")
+fn start(socket: &Path) -> (Hub, OpenFile) {
+    let hub = Hub::caught_up_on(&stand_in_hub::connect_at(socket, "test").unwrap());
+    let open = hub.open_file(&WorkspaceId::from("w"), &CommitId::from("c"), "f");
+    (hub, open)
 }
 
-/// Waits for `open` to say it changed, until `done` holds of what it holds.
 fn wait_for(open: &OpenFile, what: &str, done: impl Fn(&Opening) -> bool) {
     while !open.read(&done) {
         open.changed().recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("waiting for {what}"));
     }
 }
 
-/// Line `number`, if it's held.
 fn line(opening: &Opening, number: u32) -> Option<String> {
     let Opening::Text(text) = opening else { return None };
     text.line(number).map(|line| line.text.clone())
 }
 
-/// One run of lines, by number, as a view asks for them.
 fn run(lines: Range<u32>) -> [Range<u32>; 1] {
     [lines]
 }
 
-/// Polls `done` until it holds, failing after a while.
 fn poll(what: &str, done: impl Fn() -> bool) {
     waiting::thread::until(Duration::from_secs(10), format!("waiting for {what}"), done);
 }
@@ -72,7 +69,7 @@ fn the_pages_a_view_wants_are_fetched_once_and_it_hears_when_they_come() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
     let asked = start_hub_answering(&socket, |request| Some(answered(request)));
-    let open = start(&socket);
+    let (_hub, open) = start(&socket);
     wait_for(&open, "the file to open", |opening| matches!(opening, Opening::Text(_)));
 
     open.want(&run(300..310));
@@ -90,22 +87,19 @@ fn the_pages_a_view_wants_are_fetched_once_and_it_hears_when_they_come() {
 }
 
 #[test]
-fn a_file_that_couldnt_be_opened_is_opened_on_the_next_connection_but_not_on_a_hub_too_old() {
+fn a_file_that_couldnt_be_opened_is_opened_again_on_the_next_connection() {
     let dir = tempfile::tempdir().unwrap();
-    let (failing, older, newer) = (dir.path().join("1.sock"), dir.path().join("2.sock"), dir.path().join("3.sock"));
+    let (failing, newer) = (dir.path().join("1.sock"), dir.path().join("2.sock"));
     start_hub_answering(&failing, |_| Some(refused(ErrorCode::Internal, "no")));
-    start_hub_answering(&older, |_| Some(refused(ErrorCode::Unsupported, "unknown request")));
     start_hub_answering(&newer, |request| Some(answered(request)));
-    let (failed, old) = (start(&failing), start(&older));
+    let (hub, failed) = start(&failing);
 
     wait_for(&failed, "it to fail", |opening| matches!(opening, Opening::Failed));
-    wait_for(&old, "the hub to say it's too old", |opening| matches!(opening, Opening::Unsupported));
-    assert!(failed.reconnect(&Client::connect(&newer, "test").unwrap()), "opened again");
-    assert!(!old.reconnect(&Client::connect(&newer, "test").unwrap()), "not opened again");
+    hub.carry_on_to(&stand_in_hub::connect_at(&newer, "test").unwrap());
+    assert!(failed.open_again(), "opened again");
 
     wait_for(&failed, "it to open", |opening| matches!(opening, Opening::Text(_)));
     assert_eq!(failed.take_errors().len(), 1, "what went wrong the first time");
-    assert!(old.read(|opening| matches!(opening, Opening::Unsupported)), "not asked again");
 }
 
 #[test]
@@ -118,7 +112,7 @@ fn a_page_that_couldnt_be_fetched_is_fetched_when_its_next_wanted() {
         let fails = matches!(request, ClientRequest::WorkspaceFilePages(_)) && !failing.swap(true, Ordering::SeqCst);
         Some(if fails { refused(ErrorCode::Internal, "no") } else { answered(request) })
     });
-    let open = start(&socket);
+    let (_hub, open) = start(&socket);
     wait_for(&open, "the file to open", |opening| matches!(opening, Opening::Text(_)));
 
     open.want(&run(1..2));

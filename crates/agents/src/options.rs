@@ -1,15 +1,25 @@
-use process::Environment;
-use protocol::model::AgentLogin;
-use protocol::worker::ToolsToken;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::time::Duration;
 
-/// Where to look for an agent's CLI. `main` reads these from the environment.
+use process::Environment;
+use protocol::model::{AgentLogin, LoginToken};
+use tokio::sync::{mpsc, oneshot};
+
+/// The worker adds the run before asking its hub to check or replace access.
+#[derive(Debug)]
+pub struct RenewLogin {
+    pub previous: LoginToken,
+    pub can_reuse: bool,
+    pub reply: oneshot::Sender<Result<AgentLogin, protocol::client::ApiError>>,
+}
+
+use crate::ToolServers;
+
 #[derive(Clone, Debug, Default)]
 pub struct BinaryLookup {
     /// Used as given, without looking anywhere else.
     pub explicit: Option<PathBuf>,
-    /// The `PATH` to search, as the OS holds it.
     pub path: Option<OsString>,
     /// For the places the installers use under it.
     pub home: Option<PathBuf>,
@@ -18,42 +28,47 @@ pub struct BinaryLookup {
 #[derive(Clone, Debug, Default)]
 pub struct AgentOptions {
     pub binary: BinaryLookup,
-    /// Records the running process, so something can stop it if this worker is killed. See
-    /// `providers::local`. Removed when the process exits.
+    /// Where the process's pid is written, so something can stop it if this worker is killed. Removed when the process
+    /// exits.
     pub pid_file: Option<PathBuf>,
-    /// The worker's tools, which the agent is told about as it starts. `None` for a one-off call, and for an agent
-    /// that goes without them.
-    pub tools: Option<ToolServer>,
-    /// What the agent is told about working in Roundhouse, added to its system prompt at every launch. `None` for a
-    /// one-off call, which has a system prompt of its own.
+    /// `None` for a one-off call, and for an agent that goes without them.
+    pub tools: Option<ToolServers>,
+    pub questions: crate::ChatQuestions,
+    /// `None` for a one-off call, which has its own system prompt.
     pub instructions: Option<Instructions>,
-    /// The login its hub holds for the account to run under, which the CLI is given for as long as it runs and nothing
-    /// keeps afterwards. `None` runs it under this machine's own login.
+    /// `None` runs it under this machine's own login.
     pub login: Option<AgentLogin>,
-    /// What its worker gives every process it starts, such as the git credential its hub set, which goes on the CLI
-    /// last as it starts.
+    pub renewal: Option<mpsc::Sender<RenewLogin>>,
+    /// Only a resume that can't find its saved conversation needs to ask the hub.
+    pub history: Option<crate::HistoryRequest>,
+    /// Goes on the CLI last as it starts.
     pub environment: Environment,
+    /// The part of `environment` that the agent's commands must have too, which a CLI that filters what its commands
+    /// inherit, as Codex can, gives them anyway. Empty where nothing is required.
+    pub required_environment: Vec<(String, String)>,
+    pub drain_grace: DrainGrace,
 }
 
-/// Where an agent reaches the worker's tools, over MCP.
-#[derive(Clone, Debug)]
-pub struct ToolServer {
-    /// Such as `http://127.0.0.1:50123/mcp`.
-    pub url: String,
-    /// Says whose a call is, sent with every request.
-    pub token: ToolsToken,
-    /// Where the agent's CLI is told about them, written as it starts and removed once it has exited. It holds the
-    /// token, so on Unix only its user can read it, and on Windows whoever its folder lets. Kept out of the worktree,
-    /// where the agent and git would see it.
-    pub config: PathBuf,
+/// How long an exited CLI's output is read before its run ends without the rest, since something it started can hold
+/// its output open for good.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrainGrace(pub Duration);
+
+impl DrainGrace {
+    /// Long enough for what the CLI printed as it exited to be read.
+    pub const DEFAULT: Self = Self(Duration::from_secs(5));
 }
 
-/// What an agent is told about working in Roundhouse, and where its CLI reads it from, if it reads it from a file.
+impl Default for DrainGrace {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Instructions {
     pub text: String,
-    /// Where a CLI that's given them in a file, as Claude's is, reads them, written at each launch and removed once the
-    /// run ends. A file keeps them off the CLI's command line, where they'd fill every listing of its processes. Kept out
-    /// of the worktree, where the agent and git would see it. Not private, since they're the same for every agent.
+    /// For a CLI that reads them from a file, as Claude's does, which keeps them off its command line, where they'd
+    /// fill every listing of its processes. Out of the worktree, where the agent and git would see it.
     pub file: PathBuf,
 }

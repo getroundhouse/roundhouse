@@ -1,6 +1,3 @@
-//! A `user` line: what the agent's tool calls sent back, with any images among it, something written for the model, or
-//! what a command the CLI ran printed.
-
 use protocol::capability::calls::CallOutput;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::SubagentId;
@@ -8,21 +5,19 @@ use serde_json::Value;
 
 use super::{Parsed, blocks, images, said};
 
-/// How the CLI's note of how much it shrank an image the agent read starts. It's written so the model can map a point on
-/// the image back, and says nothing the record doesn't, since the image is kept with the result it came in.
+/// How the CLI's note of how much it shrank an image starts. It says nothing the record doesn't, since the image is
+/// kept with its result.
 const SHRUNK_IMAGE: &str = "[Image: original ";
 
-/// What the line `value` says, from the subagent `from`, or from the agent itself.
 pub(super) fn line(value: &Value, from: Option<SubagentId>) -> Parsed {
-    // What a command the CLI ran printed is the CLI's, not the agent's. What a typed `/compact` printed is read first,
-    // since the compaction says it better.
+    // What a command the CLI ran printed is the CLI's, not the agent's.
     if let Some((stream, text)) = said::printed(value) {
         return Parsed::Event(said::printed_notice(stream, text));
     }
     let content = value.get("message").and_then(|message| message.get("content"));
     let mut blocks = blocks::read(content);
-    // Written for the model rather than the person, such as an image's size once the CLI has shrunk it. A compaction's
-    // summary is one too, but `compaction` reads it first. A result is shown even so, or its call would never get one.
+    // Written for the model rather than the person, such as a shrunk image's size. A result is shown even so, or its
+    // call would never get one.
     let for_the_model = value.get("isSynthetic").and_then(Value::as_bool) == Some(true);
     if for_the_model && !blocks.iter().any(|block| matches!(block, ContentBlock::CallResult { .. })) {
         if let [ContentBlock::Text { text, .. }] = blocks.as_slice()
@@ -46,13 +41,10 @@ pub(super) fn line(value: &Value, from: Option<SubagentId>) -> Parsed {
     Parsed::EventWithImages { body, images: taken.into_iter().map(|found| found.kept).collect(), raw }
 }
 
-/// What the CLI sends as a command's result when the command printed nothing.
 const NOTHING_PRINTED: &str = "(Bash completed with no output)";
 
-/// Whether a command's result only says that it printed nothing, which a client says in its own words, as it would
-/// for any command that printed nothing. Only the CLI's own sentence, with nothing on either stream beside it, is
-/// taken for that, so a message that's about something else, such as a command left running in the background, is
-/// kept.
+/// A client says that in its own words. Only the CLI's own sentence, with nothing on either stream beside it, counts,
+/// so a note about something else, such as a command left running in the background, is kept.
 fn printed_nothing(line: &Value, text: &str) -> bool {
     let Some(result) = line.get("tool_use_result") else { return false };
     let empty = |stream| result.get(stream).and_then(Value::as_str) == Some("");

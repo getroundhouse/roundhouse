@@ -1,49 +1,41 @@
-//! Overlapping scopes share one read. Disjoint scopes keep separate retries, so one failing PR cannot starve them.
+//! Overlapping scopes share one ask. Disjoint scopes are asked apart, so one failing PR cannot fail the others.
 
-use protocol::model::{GitHubRepository, PullRequestNumber, PullRequestSelection, Wait, WorkspaceId};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet, HashMap};
 
-pub(in crate::hub::pull_requests) type GroupKey = (WorkspaceId, String, Vec<PullRequestNumber>);
-#[derive(Clone)]
-pub(super) struct Group {
-    pub(super) repository: GitHubRepository,
-    pub(super) selection: PullRequestSelection,
+use protocol::model::{
+    Follow, FollowOf, GitHubRepository, PullRequestFollow, PullRequestNumber, PullRequestSelection, WorkspaceId,
+};
+
+/// The pull requests waited for in one repository, with every wait whose scope meets another's taken together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::hub::pull_requests) struct Waited {
+    pub(in crate::hub::pull_requests) repository: GitHubRepository,
+    pub(in crate::hub::pull_requests) selection: PullRequestSelection,
 }
 
-pub(super) fn groups(waits: Vec<Wait>) -> BTreeMap<GroupKey, Group> {
-    let mut groups: Vec<(WorkspaceId, GitHubRepository, BTreeSet<PullRequestNumber>)> = Vec::new();
+pub(in crate::hub::pull_requests) fn waited(waits: Vec<Follow>) -> HashMap<WorkspaceId, Vec<Waited>> {
+    let mut groups: HashMap<WorkspaceId, Vec<(GitHubRepository, BTreeSet<PullRequestNumber>)>> = HashMap::new();
     for wait in waits {
-        let Some(watch) = wait.watch else { continue };
+        let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = wait.of else { continue };
         let mut numbers: BTreeSet<_> = watch.requested.numbers().iter().copied().collect();
-        numbers.extend(
-            watch
-                .snapshot
-                .pull_requests
-                .iter()
-                .filter_map(|pr| PullRequestNumber::try_from(pr.pull_request.number).ok()),
-        );
+        numbers.extend(watch.snapshot.pull_requests.iter().map(|pr| pr.number));
+        let theirs = groups.entry(wait.workspace_id).or_default();
         // Revisit after each union: a wait can join two formerly independent groups through a shared dependency.
         let mut index = 0;
-        while index < groups.len() {
-            let (workspace, repository, existing) = &groups[index];
-            if *workspace == wait.workspace_id
-                && *repository == watch.snapshot.repository
-                && !numbers.is_disjoint(existing)
-            {
-                numbers.extend(groups.swap_remove(index).2);
+        while index < theirs.len() {
+            let (repository, existing) = &theirs[index];
+            if *repository == watch.snapshot.repository && !numbers.is_disjoint(existing) {
+                numbers.extend(theirs.swap_remove(index).1);
                 index = 0;
             } else {
                 index += 1;
             }
         }
-        groups.push((wait.workspace_id, watch.snapshot.repository, numbers));
+        theirs.push((watch.snapshot.repository, numbers));
     }
-    groups
-        .into_iter()
-        .filter_map(|(workspace, repository, numbers)| {
-            let numbers: Vec<_> = numbers.into_iter().collect();
-            let selection = PullRequestSelection::try_from(numbers.clone()).ok()?;
-            Some(((workspace, repository.url.clone(), numbers), Group { repository, selection }))
-        })
-        .collect()
+    let waited = |(repository, numbers): (GitHubRepository, BTreeSet<_>)| {
+        let selection = PullRequestSelection::try_from(numbers.into_iter().collect::<Vec<_>>()).ok()?;
+        Some(Waited { repository, selection })
+    };
+    groups.into_iter().map(|(id, theirs)| (id, theirs.into_iter().filter_map(waited).collect())).collect()
 }

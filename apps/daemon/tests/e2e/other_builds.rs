@@ -1,50 +1,57 @@
-//! A worker an earlier hub left running that's another build, as after an update, which the next hub carries on with
-//! while anything in its workspace is at work, and then replaces with its own.
-
 #![cfg(test)]
 
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::SessionStatus;
+use protocol::model::{Observation, SessionStatus};
 
 use crate::carrying_on::restart;
 use crate::support::{
-    Stack, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
-    wait_for_turn_end, wait_until, workspace,
+    self, TestDaemon, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
+    wait_for_turn_end, wait_until,
 };
 
-/// What the hub logs as a look at the workspace keeps its worker from another build, since something there is at work.
-const KEPT: &str = "keeping a worker from another build, with something at work";
+const KEPT: &str = "worker.other_build_kept";
 
-/// As an update has it: the hub restarts as a newer build than the workers it leaves, and every worker the next hub
-/// starts is its own build.
-fn update(stack: &mut Stack) {
-    stack.env.remove(worker::TEST_BUILD);
-    restart(stack);
-    stack.start_hub();
+/// Restarts the hub as an update does: the next hub is a newer build than the workers it leaves.
+fn update(daemon: &mut TestDaemon) {
+    daemon.env.remove(protocol::testing::ENV_TEST_BUILD);
+    restart(daemon);
+    daemon.start_hub();
 }
 
 #[test]
 fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_work() {
-    // With the hub's debug lines, which say each time a look keeps the worker.
-    let log = (protocol::paths::ENV_LOG, "info,hub=debug".to_string());
-    let mut stack = Stack::start_with(vec![(worker::TEST_BUILD, "older".to_string()), log]);
-    let client = stack.client();
-    let (made, session) = stack.workspace(&client);
-    let done = stack.path("done");
+    let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_BUILD, "older".to_string())]);
+    let client = daemon.client();
+    let (made, session) = daemon.workspace(&client);
+    let done = daemon.path("done");
     client.session_prompt(&session.id, &format!("background:{}", done.display()), None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Background);
     let older = parent_of(started_pid(&read_all(&client, &session.id)).unwrap());
+    assert_eq!(crate::tools::roundhouse_version(&daemon), "older");
     drop(client);
 
-    update(&mut stack);
+    update(&mut daemon);
     // Its agent has work in the background, so the next hub carries on with the worker the agent is on, over the two
-    // looks that would have stopped it with nothing at work.
-    let kept = || std::fs::read_to_string(stack.hub_log()).unwrap().matches(KEPT).count();
+    // looks that would have stopped it with nothing at work. The hub says each time a look keeps the worker, at debug,
+    // which every test daemon's hub logs its own code at.
+    let kept = || std::fs::read_to_string(daemon.hub_log()).unwrap().matches(KEPT).count();
     wait_until("two looks to keep the worker from the older build", || kept() >= 2);
     assert!(is_alive(older), "the worker from the older build was stopped while its agent was at work");
-    let client = stack.client();
-    let build = |client| workspace(client, &made.id).worker_build;
+    let client = daemon.client();
+    let build = |client| {
+        support::at_the_hub(client, |observation| match observation {
+            Observation::WorkspaceWorkerBuild { workspace_id, build, .. } if *workspace_id == made.id => {
+                support::known(build).and_then(|build| build.said.clone())
+            }
+            _ => None,
+        })
+    };
     assert_eq!(build(&client).as_deref(), Some("older"), "the workspace doesn't say its worker is the older build");
+    assert_eq!(
+        crate::tools::roundhouse_version(&daemon),
+        protocol::Build::UNSTAMPED.version(),
+        "the same worker now serves the new hub's definitions"
+    );
     std::fs::write(&done, "").unwrap();
     wait_for_turn_end(&client, &session.id, 2);
     wait_until("the worker from the older build to stop", || !is_alive(older));

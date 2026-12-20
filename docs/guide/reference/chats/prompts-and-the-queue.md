@@ -25,7 +25,9 @@ A prompt can carry files, and one with files needs no text.
 
 ![A prompt that carried a screenshot and a log, and two more files waiting in the composer](../../../spec/screens/attachments.png)
 
-In the chat, a prompt's images show small above its text, and a click opens one. Other files show their name and size.
+In the chat, a prompt's images show small above its text. Click one to [zoom in and move it](what-a-chat-shows.md#an-opened-image).
+
+Other files show their name and size. On desktop, click a sent text file to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files). You see the workspace copy, including any changes since you sent it.
 
 The hub keeps each image, so it's still there after the workspace is archived. Other files are only in the worktree, so archiving takes them with it.
 
@@ -44,27 +46,36 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 
 - **Until it's read, it shows faint,** at the end of the chat, above the working line.
 - **Once it's read, it's where the agent read it,** after what the agent did before then.
-- **One sent while the agent writes its last reply** starts a turn of its own straight after.
+- **One sent while the agent writes its last reply** starts a new turn straight after.
+- **One the agent can't read during its turn,** as Codex can't during a review, it reads once the turn ends, with any you sent after it.
 
 ## The queue
 
 `Cmd-Enter` queues what's typed for after the agent finishes.
 
-- **Each queued prompt is a turn of its own,** sent in order once the agent has nothing left to do.
+- **Each queued prompt is its own turn,** sent in order once the agent has nothing left to do.
 - **The queue sits above the composer,** a line for each prompt. A prompt with files says so after its text.
 - **A prompt's buttons show while the pointer is over it:** change it, take it out, or send it now.
 - **A change is made in place.** `Enter` keeps it, and Escape leaves it as it was. It changes only the text, and the files stay as they were queued.
 - **The arrow steers the agent with the prompt,** as `Enter` would, rather than leaving it to wait.
 - **The hub owns the queue,** so it's sent with the app closed, and every client shows the same one.
+- **A compaction waits here too,** typed as `/compact` or from `Compact` on the context's card, as `Compact` and what to keep, and the agent compacts when its turn comes. It can be changed or taken out like a prompt. Its arrow can't steer the agent, since the agent compacts only between turns.
+- **Your reply to a proposal waits here too** while the queue is held. It says `Answered` if you chose an option or wrote an answer, or `Replied` if you sent just a note. You can send it now. To change it, take it out of the queue. That takes your reply back and lets you answer the proposal again.
+
+An agent can steer or queue a prompt in another chat on the same hub. Click the chat name beside `Message` to open the receiving chat, or the name beside `From` to go back to the sender. The prompt waits if the receiving agent needs approval.
+
+You and agents in other chats on the hub can edit, remove or send any queued prompt that you or an agent wrote. The chat shows whoever last changed the text as the sender.
 
 ## Stopping
 
 `Cmd-.` and the Stop button stop the agent's turn. The agent itself stays, and takes the next prompt.
 
-- **A steered prompt the agent hasn't read is dropped,** and says so in the chat.
+- **A steered prompt the agent hasn't read is dropped,** and says so in the chat. So is one still waiting, for setup to end or for the agent's machine to be reached.
 - **The queue holds,** and says it's waiting. It also holds when the agent goes away mid-turn, or its turn fails, as on a usage limit, or the hub can't give it the prompt that would start a turn.
-- **Sending any prompt lets the queue go on,** once that turn ends. So does the arrow on a queued prompt, which sends it as a turn of its own.
+- **Sending any prompt lets the queue go on,** once that turn ends. So does the arrow on a queued prompt, which sends it as a new turn.
 
 The hold lasts through a restart of the hub.
+
+If the hub can't reach the agent's machine when you stop, Stop answers at once and holds the queue, and the agent's turn is stopped as soon as the machine can be reached. The same goes for an approval you answer meanwhile: it's recorded, and the agent gets it then. A restart of the hub in between, an update's or a crash, loses neither the prompts you sent nor your answer: the agent gets each once, and the queue goes on. What it loses is a Stop that was waiting for the machine, though the queue stays held, so stop again if the turn goes on. An answer with a secret typed in it can't be kept, so the question is asked again. A machine still running an older version of Roundhouse can't keep anything for when it's reached, so a prompt sent to it meanwhile is dropped, and an approval isn't taken until it can be reached.
 
 Stopping a turn doesn't reach work the agent left in the background, such as a server it started.

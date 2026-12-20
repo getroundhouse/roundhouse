@@ -1,26 +1,61 @@
-//! Questions from the agent, asked in the composer's place. Each is answered to the agent, which goes on, so these run
-//! on a real hub.
-
 #![cfg(test)]
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::capability::approvals::{Asks, Decision};
+use protocol::capability::asking::{Question, by_text};
+use protocol::capability::calls::Call;
 use protocol::event::EventBody;
+use protocol::fixtures::question;
 use protocol::model::SessionStatus;
+use test_hub::events::{denied, said};
+use test_hub::{AgentTurn, TestHub, ask_about_call};
 
-use crate::support::{Stack, Ui, id};
-use crate::tools::in_a_new_workspace;
+use crate::support::{Ui, id, scripted_workspace};
 
-/// The line a question leaves in the transcript once it's no longer waiting, for one question and for two.
 const ASKED: &str = "Asked";
 const ASKED_TWO: &str = "Asked 2 questions";
 
+fn open_scripted(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        turn.say(turn.text().strip_prefix("say:").unwrap_or(turn.text()).to_string());
+    });
+    (hub, ui)
+}
+
+async fn ask_in_turn(turn: &mut AgentTurn, questions: Vec<Question>) {
+    let asks = Asks::Questions { questions: questions.clone() };
+    let (tool_use_id, decision) = ask_about_call(turn, Call::Questions, asks).await;
+    let result = match decision {
+        Some(Decision::Answer { answers }) => {
+            let answered = by_text(&questions, &answers);
+            if answered.is_empty() {
+                denied(tool_use_id.as_str(), "The user chose not to answer.", None)
+            } else {
+                let pairs: Vec<_> = answered.iter().map(|(q, a)| format!("\"{q}\"={a}")).collect();
+                said(tool_use_id.as_str(), &format!("Your questions have been answered: {}.", pairs.join(", ")))
+            }
+        }
+        _ => denied(tool_use_id.as_str(), "denied", None),
+    };
+    turn.event(result);
+}
+
+fn queue_questions(hub: &TestHub, questions: Vec<Question>) {
+    hub.queue_turn(move |mut turn| {
+        let questions = questions.clone();
+        async move {
+            ask_in_turn(&mut turn, questions).await;
+        }
+    });
+}
+
 #[gpui_kit::test]
 fn a_question_is_answered_by_choosing_or_typing_and_several_are_asked_one_at_a_time(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
+    let (hub, mut ui) = open_scripted(cx);
 
-    // It takes the composer's place, and a choice waits for the arrow, so it can be changed first.
-    ui.ask("ask:Red or blue?=Red/Blue");
+    queue_questions(&hub, vec![question("Red or blue?", &["Red", "Blue"], false)]);
+    ui.ask("ask:Red or blue?");
     assert!(!ui.has(id("add")), "the composer is put away");
     ui.click(id("question-answer-0"));
     ui.click(id("question-answer-1"));
@@ -29,9 +64,8 @@ fn a_question_is_answered_by_choosing_or_typing_and_several_are_asked_one_at_a_t
     ui.wait_for_the_turn();
     assert!(ui.has(id("add")), "the composer is back");
 
-    // Typed in the row under the options, it's the answer, and Enter sends it with nothing left to answer. Focus goes
-    // back to the composer, and the answer isn't sent as a prompt too.
-    ui.ask("ask:Which day?=Monday/Tuesday");
+    queue_questions(&hub, vec![question("Which day?", &["Monday", "Tuesday"], false)]);
+    ui.ask("ask:Which day?");
     ui.click(id("question-other"));
     ui.input("Friday, if that works");
     ui.press("enter");
@@ -44,22 +78,28 @@ fn a_question_is_answered_by_choosing_or_typing_and_several_are_asked_one_at_a_t
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text.contains("back"));
 
-    several_questions_are_asked_one_at_a_time(&mut ui);
+    several_questions_are_asked_one_at_a_time(&hub, &mut ui);
 }
 
-fn several_questions_are_asked_one_at_a_time(ui: &mut Ui<'_>) {
-    ui.ask("ask:*Which colors?=Red/Green/Blue|How many?=One/Two|Why?=Because");
+fn several_questions_are_asked_one_at_a_time(hub: &TestHub, ui: &mut Ui<'_>) {
+    queue_questions(
+        hub,
+        vec![
+            question("Which colors?", &["Red", "Green", "Blue"], true),
+            question("How many?", &["One", "Two"], false),
+            question("Why?", &["Because"], false),
+        ],
+    );
+    ui.ask("ask:several");
     // Only the first question has a third option.
     let showing_the_first = |ui: &mut Ui| ui.has(id("question-answer-2"));
 
     assert!(ui.off(id("question-send")), "nothing's chosen yet, so the arrow sends nothing");
 
-    // Several can be chosen for the first, and since more could follow, it stays.
     ui.click(id("question-answer-0"));
     ui.click(id("question-answer-2"));
     assert!(showing_the_first(ui));
 
-    // Enter goes on to the next without an answer. That one takes one answer, so choosing it goes on again.
     ui.press("enter");
     assert!(!showing_the_first(ui));
     ui.click(id("question-answer-1"));
@@ -70,7 +110,6 @@ fn several_questions_are_asked_one_at_a_time(ui: &mut Ui<'_>) {
     ui.click(id("question-dot-0"));
     assert!(showing_the_first(ui));
 
-    // The arrow sends what's answered, and leaves out the third, which isn't.
     ui.click(id("question-send"));
     ui.wait("the answers to the several", |ui| ui.told_to_agent().contains(r#""How many?"=Two"#));
     let told = ui.told_to_agent();
@@ -80,33 +119,32 @@ fn several_questions_are_asked_one_at_a_time(ui: &mut Ui<'_>) {
 
 #[gpui_kit::test]
 fn a_question_answered_or_skipped_stays_as_a_line_that_opens_to_what_was_answered(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
+    let (hub, mut ui) = open_scripted(cx);
 
-    // While it waits, it's asked in the composer's place, and the transcript leaves it out.
-    ui.ask("ask:Red or blue?=Red/Blue|Why?=Because");
+    queue_questions(
+        &hub,
+        vec![question("Red or blue?", &["Red", "Blue"], false), question("Why?", &["Because"], false)],
+    );
+    ui.ask("ask:two");
     assert!(ui.labelled(ASKED_TWO).is_empty(), "not in the transcript while it waits");
 
-    // Once it's answered, here only the first of the two, it's a line, and so is one that was skipped. The turn's end
-    // can reach the app before the record that closes the question does, so each waits for its line, which comes
-    // once the question has gone from the composer's place.
+    // The turn's end can reach the app before the record that closes the question, so each waits for its line.
     ui.click(id("question-answer-1"));
     ui.click(id("question-send"));
     ui.wait("the answered question's line", |ui| ui.labelled(ASKED_TWO).len() == 1);
     ui.wait_for_the_turn();
-    ui.ask("ask:Now or later?=Now/Later");
+    queue_questions(&hub, vec![question("Now or later?", &["Now", "Later"], false)]);
+    ui.ask("ask:one");
     ui.click(id("question-skip"));
-    // Skipping lets the agent know, and once it's over, typing is a new message again.
     ui.wait("the skip", |ui| ui.told_to_agent().contains("chose not to answer"));
     ui.wait("the skipped question's line", |ui| ui.labelled(ASKED).len() == 1);
     ui.wait_for_the_turn();
-    ui.input("say:a new message");
+    ui.paste_text("say:a new message");
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text.contains("a new message"));
-    assert_eq!(ui.labelled(ASKED_TWO).len(), 1, "the first is still a line of its own");
+    assert_eq!(ui.labelled(ASKED_TWO).len(), 1, "the first still has its own line");
     assert!(ui.shown("asked/").is_empty(), "each starts closed");
 
-    // Opened, each says what was answered to each question, or that nobody answered it.
     ui.click_labelled(ASKED_TWO, 0);
     assert_eq!(ui.shown("asked/").len(), 1);
     assert_eq!(ui.shown("answer-0/").len(), 1, "what was answered to the first");
@@ -115,28 +153,47 @@ fn a_question_answered_or_skipped_stays_as_a_line_that_opens_to_what_was_answere
     assert_eq!(ui.shown("not-answered-0/").len(), 1, "the one that was skipped");
 }
 
-/// What's asked takes keys once it settles: the arrows move between questions, a number chooses, 0 goes to the typing
-/// row and Escape comes back out of it, and Enter sends. Closing Settings gives the focus to one that came meanwhile.
 #[gpui_kit::test]
 fn the_keys_answer_once_what_is_asked_settles_and_closing_settings_gives_it_the_focus(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    ui.ask("ask:*Which colors?=Red/Green/Blue|How many?=One/Two");
+    let (hub, mut ui) = open_scripted(cx);
+    // Asked after a reply that makes the chat a few screens long, for Page Up to scroll.
+    let long_prose = (0..20)
+        .map(|i| format!("Paragraph {i}: {}", "signal box keeps the ledger of every train that passes. ".repeat(4)))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let first_questions =
+        vec![question("Which colors?", &["Red", "Green", "Blue"], true), question("How many?", &["One", "Two"], false)];
+    hub.queue_turn(move |mut turn| {
+        let prose = long_prose.clone();
+        let questions = first_questions.clone();
+        async move {
+            turn.say(prose);
+            ask_in_turn(&mut turn, questions).await;
+        }
+    });
+    ui.ask("prose and ask");
     ui.let_what_is_asked_settle();
     let showing_the_first = |ui: &mut Ui| ui.has(id("question-answer-2"));
+    let scrolled = |ui: &Ui| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().scrolled());
 
-    // The arrows move between questions.
+    let end = scrolled(&ui);
+    ui.press("pageup");
+    let up = scrolled(&ui);
+    ui.press("pagedown");
+    assert!(up < end, "Page Up scrolled the chat up, to {up:?} from {end:?}");
+    assert_eq!(scrolled(&ui), end, "and Page Down back down");
+
     ui.press("right");
     assert!(!showing_the_first(&mut ui));
     ui.press("left");
     assert!(showing_the_first(&mut ui));
 
-    // 0 goes to the typing row, and its checkbox takes back what's typed there.
     ui.press("0");
+    ui.press("pageup");
+    assert!(scrolled(&ui) < end, "Page Up scrolled the chat up from the typing row");
     ui.input("Teal");
     ui.click(id("question-other-check"));
 
-    // Escape comes back out, so a number chooses again rather than being typed.
     ui.press("escape");
     ui.press("1");
     ui.press("right");
@@ -149,7 +206,8 @@ fn the_keys_answer_once_what_is_asked_settles_and_closing_settings_gives_it_the_
 
     // It takes focus from the composer, and keys that come straight away are taken as typing meant for the composer.
     // Once it settles, a number chooses and Enter sends.
-    ui.ask("ask:Tea or coffee?=Tea/Coffee");
+    queue_questions(&hub, vec![question("Tea or coffee?", &["Tea", "Coffee"], false)]);
+    ui.ask("ask:Tea or coffee?");
     ui.press("1");
     ui.press("enter");
     ui.let_what_is_asked_settle();
@@ -159,16 +217,17 @@ fn the_keys_answer_once_what_is_asked_settles_and_closing_settings_gives_it_the_
     assert!(!ui.told_to_agent().contains("=Tea"), "keys before it settled chose nothing");
     ui.wait_for_the_turn();
 
-    closing_settings_gives_focus_to_a_question_that_came_meanwhile(&mut ui, &stack);
+    closing_settings_gives_focus_to_a_question_that_came_meanwhile(&mut ui, &hub);
 }
 
-fn closing_settings_gives_focus_to_a_question_that_came_meanwhile(ui: &mut Ui<'_>, stack: &Stack) {
+fn closing_settings_gives_focus_to_a_question_that_came_meanwhile(ui: &mut Ui<'_>, hub: &TestHub) {
     let chat = ui.active_chat();
+    let client = hub.connect("test").unwrap();
     ui.click("composer");
 
-    // Settings keeps the composer's focus to give back, and the question comes while it shows.
     ui.press("secondary-,");
-    stack.client().session_prompt(&chat, "ask:Now or later?=Now/Later", None).unwrap();
+    queue_questions(hub, vec![question("Now or later?", &["Now", "Later"], false)]);
+    client.session_prompt(&chat, "ask:Now or later?", None).unwrap();
     ui.wait("the question", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.next_open_approval();
     ui.press("escape");

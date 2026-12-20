@@ -1,20 +1,13 @@
-//! Looking past what a chat doesn't show as it's written: what Markdown marks text with, how much whitespace there is,
-//! and how JSON writes a string. A needle and a text are each read as a run of characters, in lower case, without
-//! [`MARKS`], and with each run of whitespace as one space, and the needle's run is looked for in the text's.
-
 use super::MARKS;
 
-/// How a text is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Written {
-    /// As it is.
     Plain,
     /// As JSON writes a string, with each escape read as what it stands for.
     Json,
 }
 
-/// A needle as looking past marks reads it, with where a partial match carries on from when the next character isn't
-/// the one wanted, as Knuth, Morris and Pratt's search has it, so a text is read once, a character at a time.
+/// Searched as Knuth, Morris and Pratt's search does, so a text is read once, a character at a time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Loose {
     chars: Vec<char>,
@@ -39,7 +32,6 @@ impl Loose {
         Self { chars, fallback }
     }
 
-    /// Whether there's nothing left of the needle, as of one that's nothing but marks.
     pub(super) fn is_empty(&self) -> bool {
         self.chars.is_empty()
     }
@@ -48,7 +40,7 @@ impl Loose {
         self.chars.first() == Some(&' ') || self.chars.last() == Some(&' ')
     }
 
-    /// Whether `text`, written as `written` says, holds the needle. Never, for a needle with nothing left.
+    /// Never true for a needle with nothing left.
     pub(super) fn is_in(&self, text: &str, written: Written) -> bool {
         let Some(last) = self.chars.len().checked_sub(1) else { return false };
         let mut matched = 0;
@@ -67,7 +59,6 @@ impl Loose {
     }
 }
 
-/// The characters of `text` as looking past marks reads them.
 fn loosely(text: &str, written: Written) -> impl Iterator<Item = char> + '_ {
     let mut after_space = false;
     decoded(text, written)
@@ -81,7 +72,6 @@ fn loosely(text: &str, written: Written) -> impl Iterator<Item = char> + '_ {
         .flat_map(char::to_lowercase)
 }
 
-/// The characters `text` stands for, written as `written` says.
 fn decoded(text: &str, written: Written) -> impl Iterator<Item = char> + '_ {
     let mut chars = text.chars();
     std::iter::from_fn(move || {

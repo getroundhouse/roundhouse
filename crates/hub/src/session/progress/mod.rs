@@ -1,4 +1,7 @@
-//! Where a session's agent has got to, and what recording an event does to all of it, in one step.
+#[cfg(test)]
+use protocol::event::EventBody;
+#[cfg(test)]
+use protocol::model::{RunId, Seq, SessionStatus};
 
 #[cfg(test)]
 use super::Origin;
@@ -6,10 +9,6 @@ use super::Origin;
 use super::queue::QueueWatch;
 #[cfg(test)]
 use crate::store::SessionChange;
-#[cfg(test)]
-use protocol::event::EventBody;
-#[cfg(test)]
-use protocol::model::{RunId, Seq, SessionStatus};
 
 #[cfg(test)]
 mod tests;

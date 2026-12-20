@@ -1,8 +1,9 @@
 //! A later effort read also returns effective settings, which include the pinned login.
 //! Captures keep only the applied model and effort, as the conformance fixtures do.
 
-use serde_json::{Value, json};
 use std::borrow::Cow;
+
+use serde_json::{Value, json};
 
 pub(super) fn safe_line(line: &str) -> Cow<'_, str> {
     let Ok(mut value) = serde_json::from_str::<Value>(line) else { return Cow::Borrowed(line) };

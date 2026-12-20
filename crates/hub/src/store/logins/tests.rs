@@ -1,14 +1,9 @@
-use parking_lot::Mutex;
-use protocol::model::Rev;
-
 use super::*;
-use crate::store::older::store_from_before;
-use crate::store::schema::BEFORE_LOGINS;
+use crate::store::OneValue;
 use crate::store::tests::open_in;
 
-/// A login of `agent`'s kind for `id`, connected at 100.
 fn connecting<'a>(id: &'a AccountId, agent: AgentKind, file: &'a LoginFile) -> Connecting<'a> {
-    Connecting { account: id, agent, name: "Work", file, connected_at_ms: 100, ends_at_ms: None }
+    Connecting { account: id, agent, name: "Work", file, connected_at_ms: 100, ends_at_ms: None, registration: None }
 }
 
 #[test]
@@ -62,28 +57,14 @@ fn a_row_naming_a_file_the_hub_doesnt_make_or_with_no_connect_time_holds_no_logi
 }
 
 #[test]
-fn an_account_from_before_logins_were_held_has_none_and_its_id_is_its_adapters() {
-    let dir = tempfile::tempdir().unwrap();
-    let rows = "INSERT INTO accounts (id, email) VALUES ('claude-0123456789abcdef', 'ada@example.com');";
-
-    let store = store_from_before(dir.path(), BEFORE_LOGINS, rows);
-
-    let account = store.account(&"claude-0123456789abcdef".into()).unwrap().unwrap();
-    assert_eq!((account.name, account.login_agent, account.held_login), (None, None, None));
-    assert!(account.rev > Rev::default());
-    let row = store.login_row(&account.id).unwrap();
-    assert_eq!(row, LoginRow { id_from: IdFrom::Adapter, file: None });
-}
-
-#[test]
 fn every_connection_keeps_its_checkpoints_in_order_on_the_disk() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
-    let checkpoint_fullfsync = |conn: &Mutex<rusqlite::Connection>| -> i64 {
-        lock(conn).pragma_query_value(None, "checkpoint_fullfsync", |row| row.get(0)).unwrap()
+    let checkpoint_fullfsync = |conn: &rusqlite::Connection| -> i64 {
+        conn.pragma_query_value(None, "checkpoint_fullfsync", OneValue::read).unwrap()
     };
 
-    let set = [&store.writer, &store.reader, &store.finder].map(checkpoint_fullfsync);
+    let set = [&*lock(&store.writer), &*lock(&store.reader), &lock(&store.finder).conn].map(checkpoint_fullfsync);
 
     assert_eq!(set, [1, 1, 1], "whichever connection closes last checkpoints");
 }
@@ -93,7 +74,7 @@ fn a_commit_that_has_to_last_is_made_with_full_syncs_and_the_writer_syncs_as_usu
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
     let syncs = |conn: &rusqlite::Connection| -> (i64, i64) {
-        let read = |pragma: &str| conn.pragma_query_value(None, pragma, |row| row.get(0)).unwrap();
+        let read = |pragma: &str| conn.pragma_query_value(None, pragma, OneValue::read).unwrap();
         (read("synchronous"), read("fullfsync"))
     };
 

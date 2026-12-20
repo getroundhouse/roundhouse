@@ -1,6 +1,6 @@
 [package]
 name = "transcript"
-description = "A session's history and live output, in a list of its own, on gpui-kit's Markdown blocks."
+description = "A session's history and live output, in its own list, on gpui-kit's Markdown blocks."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -14,10 +14,16 @@ testing = ["client-core/testing", "look/testing", "dictation-ui/testing"]
 [dependencies]
 protocol.workspace = true
 client-core.workspace = true
+# The chip an issue or a pull request is drawn as, and what's known of those a transcript draws.
+client-ui.workspace = true
 gpui-kit.workspace = true
 # Reads an attached image's size before it's drawn, so its row doesn't change height. GPUI already builds these.
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
+# The view an image opens in, and the copy of one too big to draw whole that its column draws.
+image-view.workspace = true
 look.workspace = true
+# Writes a count as every client writes it, such as how many a find found.
+written-counts.workspace = true
 dictation-ui.workspace = true
 # Finds the images written one after another in the agent's text or a prompt's, to draw each at its own width, as the
 # kit parses it.
@@ -25,13 +31,47 @@ markdown.workspace = true
 # Holds the images the agent's text points to, for the kit's drawing of a text, which takes only what can be shared
 # across threads.
 parking_lot.workspace = true
+# Draws a Mermaid diagram the agent writes, measuring its words with the font GPUI draws them in.
+merman = { workspace = true, features = [
+    "svg",
+    "diagram-class",
+    "diagram-er",
+    "diagram-flowchart",
+    "diagram-gantt",
+    "diagram-git-graph",
+    "diagram-journey",
+    "diagram-mindmap",
+    "diagram-pie",
+    "diagram-sequence",
+    "diagram-state",
+    "diagram-timeline",
+] }
+rustybuzz.workspace = true
+# Read a flowchart node's fill with the same CSS and colour parsers as usvg.
+simplecss.workspace = true
+svgtypes.workspace = true
 serde_json.workspace = true
 similar.workspace = true
+# Moves an end of what's selected by a character as a person sees one, such as a letter with its accent.
+unicode-segmentation.workspace = true
+# Looks up the fonts a diagram's words are measured in.
+usvg.workspace = true
+# Decodes a video the agent's text points to, or one opened from the worktree, on a separate thread.
+video.workspace = true
+# Tells a video's player that its thread has decoded something, from that thread.
+flume.workspace = true
 
 [dev-dependencies]
+# What the `testing` feature turns on in these, which the tests have without it.
+client-core = { workspace = true, features = ["testing"] }
+dictation-ui = { workspace = true, features = ["testing"] }
+look = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
-transcript = { workspace = true, features = ["testing"] }
+# For a test hub's socket.
+tempfile.workspace = true
+# For a test whose view sends to a hub stood in for on another thread, to wait for what the hub hears.
+waiting.workspace = true
 # For the tests that need an app, such as those of where a text is drawn and what's selected of it.
 gpui-kit = { workspace = true, features = ["test-support"] }
 

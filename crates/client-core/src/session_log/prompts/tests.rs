@@ -1,23 +1,21 @@
 use protocol::event::{AgentRunState, EventBody, ExitReason, NoticeLevel, SessionEvent, TurnOutcome};
 use protocol::fixtures::event;
-use protocol::model::SettledAt;
-use protocol::model::{Place, Seq};
-use protocol::prompt::Prompt;
+use protocol::model::{Place, Seq, SettledAt};
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::session_log::Position;
 
 fn prompt() -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("steer") }
+    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("steer"), from: PromptFrom::Person }
 }
 
 fn notice() -> EventBody {
     EventBody::Notice { level: NoticeLevel::Info, message: "meanwhile".into(), subagent: None }
 }
 
-/// A log of these bodies, from seq 1, all loaded.
 fn log(bodies: Vec<EventBody>) -> SessionLog {
-    let mut log = SessionLog::new(Seq::default());
+    let mut log = SessionLog::new(Place::default());
     for (at, body) in (1..).zip(bodies) {
         log.apply_event(event(Seq::new(at), body));
     }
@@ -54,6 +52,7 @@ fn only_what_the_log_says_about_the_prompt_settles_it() {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     };
@@ -69,7 +68,7 @@ fn only_what_the_log_says_about_the_prompt_settles_it() {
 
 #[test]
 fn a_prompt_far_behind_what_is_loaded_was_settled_long_ago() {
-    let mut log = SessionLog::new(Seq::default());
+    let mut log = SessionLog::new(Place::default());
     log.apply_event(event(Seq::new(1), prompt()));
     log.apply_event(event(Seq::new(3), notice()));
 
@@ -101,12 +100,12 @@ fn turn_ended() -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }
 }
 
-/// The event recorded at `seq`, which is loaded.
 fn at(log: &SessionLog, seq: Seq) -> &SessionEvent {
     log.event_of(seq).unwrap_or_else(|| panic!("{seq} isn't loaded"))
 }
@@ -115,14 +114,13 @@ fn seqs(prompts: &[&SessionEvent]) -> Vec<Seq> {
     prompts.iter().map(|prompt| prompt.seq).collect()
 }
 
-/// Sent while the agent thinks: the thought is recorded after the prompt, but the agent reads the prompt only after
-/// it, so the prompt is drawn under it, at the end until it's taken, and then where it was taken.
+/// The thought is recorded after the prompt, but the agent reads the prompt only after it.
 #[test]
 fn a_prompt_sent_mid_turn_is_drawn_at_the_end_and_then_where_the_agent_took_it() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt()]);
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End);
     assert_eq!(seqs(&log.waiting_prompts()), [Seq::new(3)]);
-    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(1), "the first was taken straight away");
+    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(1), "the first prompt was taken straight away");
 
     log.apply_event(event(Seq::new(4), thought()));
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End, "still under what the agent was writing");
@@ -145,9 +143,7 @@ fn a_prompt_dropped_and_then_taken_is_drawn_where_it_was_taken() {
     assert_eq!(log.prompt_settled_in(at(&log, Seq::new(3))), None, "the drop it was taken after doesn't draw it");
 }
 
-/// The hub recorded no prompt as taken before it could, so in an older log every prompt is unsettled. Each stays in
-/// its own row rather than gathering at the end, and so does one older than a prompt the agent took, in a chat that
-/// went on after the hub could.
+/// In a chat from before the hub recorded which prompts were taken, every prompt is unsettled.
 #[test]
 fn a_prompt_older_than_one_that_was_settled_stays_in_its_own_row() {
     let older = log(vec![prompt(), thought(), turn_ended(), prompt(), thought()]);
@@ -165,8 +161,6 @@ fn a_prompt_older_than_one_that_was_settled_stays_in_its_own_row() {
     assert_eq!(seqs(&went_on.waiting_prompts()), [Seq::new(9)], "only the one sent since");
 }
 
-/// Sent as the agent writes its last reply, which is recorded after it, and taken once that turn has ended, so it waits
-/// at the end through the turn's end rather than going above the reply until then.
 #[test]
 fn a_prompt_sent_during_the_last_reply_waits_at_the_end_until_its_taken() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt(), thought(), turn_ended()]);
@@ -177,35 +171,13 @@ fn a_prompt_sent_during_the_last_reply_waits_at_the_end_until_its_taken() {
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::Settled(5), "after the turn's end");
 }
 
-/// A newer hub reads by place where the one before it couldn't, so where a prompt was taken arrives again, at its
-/// place.
-#[test]
-fn a_prompt_is_drawn_where_it_was_taken_after_the_log_starts_again_by_place() {
-    let mut log = log(vec![prompt(), taken(Seq::new(1))]);
-    log.read_by_place();
-    log.reaches(Place::new(2));
-
-    for (seq, body) in [(1, prompt()), (2, taken(Seq::new(1)))] {
-        log.apply_event(SessionEvent { place: Place::new(seq), ..event(Seq::new(seq), body) });
-    }
-
-    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(1));
-    assert_eq!(
-        log.prompt_settled_in(at(&log, Seq::new(2))).map(|prompt| prompt.seq),
-        Some(Seq::new(1)),
-        "and the row that took it draws it"
-    );
-}
-
-/// The hub's list can say where a prompt was taken before the event that took it arrives, and until then it stays at
-/// the end, rather than in a row there isn't yet.
 #[test]
 fn a_prompt_the_hub_lists_as_taken_stays_at_the_end_until_the_event_that_took_it_arrives() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt()]);
     let line = protocol::model::PromptLine::new(Seq::new(3), "steer", 0).settled_at(SettledAt {
         seq: Seq::new(5),
         place: Place::new(5),
-        how: None,
+        how: Some(Settlement::Taken),
     });
     log.list_prompts(vec![line]);
 
@@ -217,13 +189,12 @@ fn a_prompt_the_hub_lists_as_taken_stays_at_the_end_until_the_event_that_took_it
     assert!(log.waiting_prompts().is_empty());
 }
 
-/// The hub's list says which way each prompt was settled, so one whose event isn't loaded isn't taken for taken.
 #[test]
 fn a_prompt_whose_settling_isnt_loaded_stands_as_the_hubs_list_says() {
-    let mut log = SessionLog::new(Seq::default());
+    let mut log = SessionLog::new(Place::default());
     log.apply_event(event(Seq::new(1), prompt()));
     log.apply_event(event(Seq::new(3), notice()));
-    assert_eq!(log.prompt_state(Seq::new(1)), PromptState::Taken, "guessed, as from a hub that doesn't say");
+    assert_eq!(log.prompt_state(Seq::new(1)), PromptState::Taken, "guessed, before the hub's list has arrived");
 
     let dropped = SettledAt { seq: Seq::new(2), place: Place::new(2), how: Some(Settlement::Dropped) };
     log.list_prompts(vec![protocol::model::PromptLine::new(Seq::new(1), "steer", 0).settled_at(dropped)]);
@@ -233,7 +204,7 @@ fn a_prompt_whose_settling_isnt_loaded_stands_as_the_hubs_list_says() {
 
 #[test]
 fn a_prompt_far_behind_what_is_loaded_is_drawn_in_its_own_row() {
-    let mut log = SessionLog::new(Seq::default());
+    let mut log = SessionLog::new(Place::default());
     log.apply_event(event(Seq::new(1), prompt()));
     log.apply_event(event(Seq::new(3), notice()));
 
@@ -241,8 +212,6 @@ fn a_prompt_far_behind_what_is_loaded_is_drawn_in_its_own_row() {
     assert!(log.waiting_prompts().is_empty());
 }
 
-/// A view measures again only the rows it's told changed, so a prompt that moves tells it of each row it leaves and
-/// goes to.
 #[test]
 fn a_prompt_that_moves_changes_the_rows_it_leaves_and_goes_to() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt(), thought()]);
@@ -251,7 +220,7 @@ fn a_prompt_that_moves_changes_the_rows_it_leaves_and_goes_to() {
     log.apply_event(event(Seq::new(5), taken(Seq::new(3))));
     assert_eq!(log.take_changes().rows, Some(2..6), "its own row, where it's drawn now, and the tail it left");
     // By place, with the prompt far enough back not to be loaded, so its own row says nothing.
-    let mut dropped = SessionLog::by_place(Place::default());
+    let mut dropped = SessionLog::new(Place::default());
     let placed = |place, seq, body| SessionEvent { place: Place::new(place), ..event(seq, body) };
     for (place, body) in [(1, notice()), (2, EventBody::PromptDropped { prompt: Seq::new(5) }), (3, notice())] {
         dropped.apply_event(placed(place, Seq::new(place + 9), body));
@@ -263,17 +232,17 @@ fn a_prompt_that_moves_changes_the_rows_it_leaves_and_goes_to() {
 
 #[test]
 fn a_page_that_brings_a_prompt_or_where_it_was_taken_changes_the_other_row_too() {
-    let mut log = SessionLog::new(Seq::new(600));
+    let mut log = SessionLog::new(Place::new(600));
     let page = |range: std::ops::Range<u64>| range.map(|seq| event(Seq::new(seq), notice())).collect::<Vec<_>>();
     let mut later = page(251..501);
     later[1] = event(Seq::new(252), taken(Seq::new(250)));
     log.focus_on(260..261, Some(260));
-    log.install_page(Position::of_seq(Seq::new(251)), later);
+    log.install_page(Position::of_place(Place::new(251)), later);
     let _ = log.take_changes();
     let mut earlier = page(1..251);
     earlier[249] = event(Seq::new(250), prompt());
 
-    log.install_page(Position::of_seq(Seq::new(1)), earlier);
+    log.install_page(Position::of_place(Place::new(1)), earlier);
 
     assert_eq!(log.take_changes().rows, Some(0..252), "the page, and the row that took the prompt in it");
     assert_eq!(log.prompt_at(Seq::new(250)), PromptAt::Settled(251));
@@ -284,11 +253,21 @@ fn a_prompt_waits_for_the_agent_from_when_its_sent_until_its_taken() {
     let mut log = log(vec![prompt(), taken(Seq::new(1))]);
     assert!(!log.has_prompts_waiting(), "taken");
 
-    log.add_pending(protocol::model::QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new("steer") });
+    log.add_pending(protocol::model::QueuedPrompt {
+        intent: None,
+        client_msg_id: "m".into(),
+        prompt: Prompt::new("steer"),
+        from: PromptFrom::Person,
+        compaction: None,
+    });
     assert!(log.has_prompts_waiting(), "on its way");
     log.apply_event(event(
         Seq::new(3),
-        EventBody::UserPrompt { client_msg_id: Some("m".into()), prompt: Prompt::new("steer") },
+        EventBody::UserPrompt {
+            client_msg_id: Some("m".into()),
+            prompt: Prompt::new("steer"),
+            from: PromptFrom::Person,
+        },
     ));
     assert!(log.has_prompts_waiting(), "recorded");
     log.apply_event(event(Seq::new(4), taken(Seq::new(3))));

@@ -1,5 +1,3 @@
-//! Replaying a capture of a scenario through the adapter's own process code, with a stand-in for the CLI.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,16 +9,16 @@ use tokio::sync::mpsc;
 use crate::conformance::capture::{self, Entry};
 use crate::conformance::driver::{Driver, Launcher};
 use crate::conformance::lines::Lines;
+use crate::conformance::quoted;
 use crate::conformance::scenario::{Failed, Scenario};
 use crate::conformance::stand_in::{QUIET, StandIn};
 use crate::conformance::trial::{Played, Report, Trial};
-use crate::conformance::{executable, quoted};
 use crate::{AgentOutput, AgentProcess};
 
-/// The agent-specific launch and wire dialect, with all replay orchestration shared.
 #[async_trait]
 pub trait Binding: Send + Sync {
     fn lines(&self) -> &'static dyn Lines;
+    fn scrub_launch(&self, _args: &mut [String]) {}
     async fn spawn(
         &self,
         launch: Launch<'_>,
@@ -37,8 +35,7 @@ pub struct Launch<'a> {
     pub bin: PathBuf,
 }
 
-/// How long [`replay`] waits for every replayer to finish once the driver has stopped what it ran, which each does
-/// as soon as the adapter closes the CLI's stdin, unless one has gone wrong.
+/// Each replayer finishes as soon as the adapter closes the CLI's stdin, unless one has gone wrong.
 const FINISHING: Duration = Duration::from_secs(10);
 
 const DISPATCHER: &str = r#"n=0
@@ -52,8 +49,6 @@ fi
 exec "$DIR/proc-$n/stand-in" "$@"
 "#;
 
-/// Replays `fixture`, a capture of `scenario` on the scripted model, through the adapter's own process code, and runs
-/// the scenario's checks on what the adapter made of it.
 pub async fn replay(binding: &'static dyn Binding, scenario: &'static Scenario, fixture: &str) -> Report {
     let started = Instant::now();
     let report = |trial, steps, problems: Vec<String>| {
@@ -70,7 +65,7 @@ pub async fn replay(binding: &'static dyn Binding, scenario: &'static Scenario, 
         Err(e) => return report(Trial::default(), Err(Failed(format!("reading the fixture: {e}"))), Vec::new()),
     };
     let (saw, seen) = mpsc::unbounded_channel();
-    let (bin, meta, stand_ins) = match prepare_stand_ins(dir.path(), processes, binding.lines(), &saw) {
+    let (bin, meta, stand_ins) = match prepare_stand_ins(dir.path(), processes, binding, &saw) {
         Ok(prepared) => prepared,
         Err(e) => return report(Trial::default(), Err(e), Vec::new()),
     };
@@ -97,11 +92,12 @@ type Prepared = (PathBuf, Vec<(bool, Option<AgentSessionId>)>, Vec<StandIn>);
 fn prepare_stand_ins(
     root: &Path,
     processes: Vec<Vec<Entry>>,
-    lines: &'static dyn Lines,
+    binding: &'static dyn Binding,
     saw: &mpsc::UnboundedSender<String>,
 ) -> Result<Prepared, Failed> {
     let script = format!("#!/bin/sh\nDIR={}\n{DISPATCHER}", quoted(root));
-    let bin = executable(root, "stand-in", &script).map_err(|e| Failed(format!("making dispatcher: {e}")))?;
+    let bin = root.join("stand-in");
+    process::testing::write_program(&bin, script).map_err(|e| Failed(format!("making dispatcher: {e}")))?;
     let mut meta = Vec::with_capacity(processes.len());
     let mut stand_ins = Vec::with_capacity(processes.len());
     for (idx, process) in processes.into_iter().enumerate() {
@@ -110,7 +106,7 @@ fn prepare_stand_ins(
         };
         let proc_dir = root.join(format!("proc-{idx}"));
         let stand_in = std::fs::create_dir(&proc_dir)
-            .and_then(|()| StandIn::start(&proc_dir, process, lines, saw.clone()))
+            .and_then(|()| StandIn::start(&proc_dir, process, binding, saw.clone()))
             .map_err(|e| Failed(format!("starting the stand-in: {e}")))?;
         meta.push((resume, session));
         stand_ins.push(stand_in);
@@ -118,7 +114,6 @@ fn prepare_stand_ins(
     Ok((bin, meta, stand_ins))
 }
 
-/// Launches a stand-in for the CLI for each process of a capture in turn, including internal adapter restarts.
 struct StandIns {
     binding: &'static dyn Binding,
     scenario: &'static Scenario,

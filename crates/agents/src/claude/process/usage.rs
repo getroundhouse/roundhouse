@@ -1,44 +1,38 @@
-//! Asking the CLI what's left of its account's limits, since it says so by itself only once a process, and reporting
-//! what it answers.
-
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use protocol::capability::Report;
+use protocol::capability::account::Limit;
 use protocol::event::EventBody;
 use protocol::model::UsageLimit;
 use serde_json::json;
 use tokio::sync::mpsc;
-use tracing::debug;
+use tracing::{Instrument as _, debug};
 
 use super::asking::{Over, Work, work};
 use super::{Shared, control};
 use crate::claude::usage::{lists_every_models_week, usage_limits};
 use crate::{AgentError, AgentOutput};
 
-/// The least time between two words of the account's limits, the CLI's own or an answer to an ask. The CLI writes a
-/// `rate_limit_event` line only in a process's first turn, and `get_usage` takes over a second and answers with much
-/// else, so it's asked at most this often, while the agent works.
+/// The CLI writes a `rate_limit_event` line only in a process's first turn, and `get_usage` takes over a second and
+/// answers with much else, so it's asked at most this often, while the agent works.
 const GAP: Duration = Duration::from_mins(5);
 
-/// Where asking has got to.
 #[derive(Default)]
 pub(super) struct UsageWatch {
-    /// The newest word of the limits, whether the CLI said it by itself or was asked.
     last: Option<Instant>,
-    /// An ask is on its way, so another isn't made.
     asking: bool,
-    /// Why nothing more is asked or reported, once that's so.
     over: Option<Over>,
 }
 
 impl UsageWatch {
-    /// The CLI said what's left by itself, at `now`, so nothing is asked until the gap has passed.
     fn heard(&mut self, now: Instant) {
         self.last = Some(now);
     }
 
-    /// Whether to ask now. With nothing said yet, a turn's end asks at once, since a CLI that hasn't said by itself
-    /// by the end of its first turn won't. After that, only once the gap has passed since the newest word.
+    /// With nothing said yet, a turn's end asks at once, since a CLI that hasn't said by itself by the end of its first
+    /// turn won't.
     fn begin(&mut self, turn_ended: bool, now: Instant) -> bool {
         if self.over.is_some() || self.asking {
             return false;
@@ -51,8 +45,8 @@ impl UsageWatch {
         due
     }
 
-    /// The ask is over, and this is what it brought. What to report: the limits it names, unless there are none, as
-    /// for an account the CLI says has none to tell of just now, or the process has exited, after which nothing is.
+    /// `None` when there are no limits, as for an account the CLI says has none to tell of just now, or once the
+    /// process has exited.
     fn answered(&mut self, answer: Result<Vec<UsageLimit>, AgentError>) -> Option<Vec<UsageLimit>> {
         self.asking = false;
         match answer {
@@ -66,53 +60,52 @@ impl UsageWatch {
         }
     }
 
-    /// The process was launched again, and the new one says by itself in its first turn, as the first did.
+    /// The new process says by itself in its first turn, as the first did.
     pub(super) fn relaunched(&mut self) {
         self.last = None;
     }
 
-    /// Nothing more is reported. The supervisor calls this before it says the process exited, which has to be the
-    /// last thing said.
     pub(super) fn close(&mut self) {
         self.over = Some(Over::Exited);
     }
 }
 
-/// Notes the CLI's own word of its limits, and asks after anything else that's a reason to, when it's due. The
-/// answer comes through the loop that calls this, so the ask runs on a task of its own.
+pub(super) fn said(shared: &Shared, limits: &[UsageLimit]) -> AgentOutput {
+    if shared.confirmed.load(Ordering::SeqCst) {
+        shared.usage.lock().heard(Instant::now());
+    }
+    let limits = limits.iter().map(Limit::of).collect();
+    AgentOutput::Report(Report::Limits { limits, every_models_week: false })
+}
+
 pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sender<AgentOutput>) {
     let now = Instant::now();
-    let work = work(body);
-    if work == Work::HeardLimits {
-        shared.usage.lock().heard(now);
-        return;
-    }
-    let Some(turn_ended) = asks_after(work) else { return };
+    let Some(turn_ended) = asks_after(work(body)) else { return };
     if !shared.usage.lock().begin(turn_ended, now) {
         return;
     }
     let (shared, output) = (shared.clone(), output.clone());
-    tokio::spawn(async move {
-        let answer = control(&shared, json!({"subtype": "get_usage"})).await;
-        let every_models_week = answer.as_ref().is_ok_and(lists_every_models_week);
-        report(&shared, &output, answer.map(|reply| usage_limits(&reply)), every_models_week);
-    });
+    let span = shared.run.span();
+    tokio::spawn(
+        async move {
+            let answer = control(&shared, json!({"subtype": "get_usage"})).await;
+            let every_models_week = answer.as_ref().is_ok_and(lists_every_models_week);
+            report(&shared, &output, answer.map(|reply| usage_limits(&reply)), every_models_week);
+        }
+        .instrument(span),
+    );
 }
 
-/// Whether `work` is a reason to ask, if it's due, and if so whether a turn ended. Anything the agent or one of its
-/// subagents wrote is one: a subagent's work is the account's use as much as the agent's, and the agent may write
-/// nothing for as long as one works.
+/// `Some` with whether a turn ended, if `work` is a reason to ask. A subagent's writing is one, since the agent may
+/// write nothing for as long as one works.
 fn asks_after(work: Work) -> Option<bool> {
     match work {
         Work::TurnEnded => Some(true),
         Work::Wrote { .. } => Some(false),
-        Work::Started | Work::HeardLimits | Work::Other => None,
+        Work::Started | Work::Other => None,
     }
 }
 
-/// Reports what the CLI answered, which is `every_models_week` the account has when it lists them all. It's sent under
-/// the lock, without waiting, so it can't come after the process's exit, and a report there's no room for is dropped,
-/// since the next ask brings another.
 fn report(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
@@ -120,11 +113,12 @@ fn report(
     every_models_week: bool,
 ) {
     if let Err(e) = &answer {
-        debug!("the agent didn't say what's left of its account's limits: {e}");
+        debug!(name: "claude.limits_unsaid", error = %e, "An agent didn't say what's left of its account's limits");
     }
     let mut watch = shared.usage.lock();
     if let Some(limits) = watch.answered(answer) {
-        let _ = output.try_send(AgentOutput::Limits { limits, every_models_week });
+        let limits = limits.iter().map(Limit::of).collect();
+        let _ = output.try_send(AgentOutput::Report(Report::Limits { limits, every_models_week }));
     }
 }
 

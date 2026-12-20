@@ -1,14 +1,9 @@
-//! Every shape of decision a run can be passed, so each adapter's tests hold it to taking what its claims let through.
-
 use crate::capability::Capabilities;
 use crate::capability::approvals::{AfterDenial, Asks, Covers, Decision, Lasts, Remember, Request, Rule, RuleEffect};
 use crate::capability::asking::{PlanContext, QuestionAnswer, ServerAnswer, TypedAnswer};
 
-/// Every shape of decision on `request` that the hub would pass on to a run that claims `claims`, since it answers what
-/// was asked, as [`Decision::answers`] says, and the run takes it, as [`Decision::allowed`] says: each way to allow,
-/// to refuse, in words or not, stopping the turn or not, keeping a rule in each place a rule can be kept, to answer, to
-/// approve a plan, in its conversation or a fresh one, or keep to it, to grant access and to answer a tool server. An adapter's converter has
-/// to take each one for a request the adapter made, or the hub records a decision the agent never hears.
+/// Every shape of decision on `request` the hub would pass to a run that claims `claims`. An adapter's converter has to
+/// take each one for a request it made, or the hub records a decision the agent never hears.
 pub fn passed_decisions(request: &Request, claims: &Capabilities) -> Vec<Decision> {
     let kept = claims.approvals.requests.as_ref().map_or_else(Vec::new, |requests| requests.kept.clone());
     let rule = |effect, kept| match request.suggested.first() {

@@ -1,26 +1,30 @@
-//! What tests read of finding: where the match being shown was drawn, and what each text has, drawn and counted.
-
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui_kit::{Context, Window};
 use protocol::find::Needle;
 
-use super::is_loaded;
+use super::{Finding, is_loaded};
 use crate::find::FindLook;
-use crate::find::reveal::Reveal;
+use crate::reveal::Reveal;
 use crate::rows::{Found, found_in_row};
 use crate::transcript::Transcript;
 
 impl Transcript {
-    /// Whether the match being shown was last drawn in view below the bar.
-    pub fn match_in_view(&self) -> Option<bool> {
-        self.finding.as_ref()?.reveal.shows_in_view()
+    pub fn found_row(&self) -> Option<usize> {
+        match self.finding.as_ref()? {
+            Finding::Chat { query, .. } => query.as_ref()?.at.map(|at| at.row),
+            Finding::Message { seq, pending: None, .. } => self.log.row_drawing(*seq),
+            Finding::Message { pending: Some(_), .. } => None,
+        }
     }
 
-    /// How many matches of `query` each text of the rows the log holds has, `(drawn, counted)`: as the rows draw them,
-    /// with everything open that has any, and as counting finds them, for a test that the two agree. A closed call's
-    /// summary isn't drawn, since everything's open.
+    pub fn match_in_view(&self) -> Option<bool> {
+        self.finding.as_ref()?;
+        self.selection.reveal().shows_in_view()
+    }
+
+    /// `(drawn, counted)`, for a test that the two agree. A closed call's summary isn't drawn, since everything's open.
     pub fn found_both_ways(
         &mut self,
         query: &str,
@@ -43,7 +47,7 @@ impl Transcript {
         }
         let row = self.frame_rows(look::LineText::new(window, cx), cx);
         for ix in rows {
-            row(ix, cx);
+            row(ix, window, cx);
         }
         let drawn = self.model.borrow().find.drawn();
         let drawn =

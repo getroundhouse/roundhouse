@@ -1,7 +1,8 @@
+mod history;
 mod replies;
 
+pub(in crate::store) mod plans;
 mod recording;
-mod typed_calls;
-mod typed_requests;
+mod task_kinds;
 pub(crate) use recording::prompt;
 use recording::{change, session};

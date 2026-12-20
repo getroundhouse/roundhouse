@@ -1,6 +1,3 @@
-//! What Claude's scripted model says in each scenario: what a real model does with Claude's tools, from what the CLI
-//! sends it.
-
 use serde_json::json;
 
 use super::messages::{Block, Reply, Script};
@@ -9,7 +6,6 @@ use crate::conformance::scenarios::{
     ASKED, CANCEL_COMMAND, ECHO, PLAIN_TURN, PLAN, PLAN_APPROVED, READY, RESUME, SLOW, THINKING, THOUGHT, WORD,
 };
 
-/// Each scenario's script.
 static SCRIPTS: &[(&Scenario, Script)] = &[
     (&PLAIN_TURN, |request| match request.tool_result() {
         Some(printed) => Reply::text(format!("It printed: {}", printed.trim())),
@@ -28,7 +24,19 @@ static SCRIPTS: &[(&Scenario, Script)] = &[
         }
     }),
     (&RESUME, |request| {
-        if !request.last_text().contains(ASKED) {
+        // Ask once in each process. The driver declines the question and the turn continues.
+        if request.tool_result().is_none() {
+            Reply::call(
+                "AskUserQuestion",
+                json!({"questions": [{
+                    "header": "Format", "question": "How should I format the word?", "multiSelect": false,
+                    "options": [
+                        {"label": "Plain", "description": "No decoration"},
+                        {"label": "Bold", "description": "Use bold text"}
+                    ]
+                }]}),
+            )
+        } else if !request.says(ASKED) {
             Reply::text("noted")
         } else if request.says(WORD) {
             Reply::text(WORD)
@@ -46,7 +54,7 @@ static SCRIPTS: &[(&Scenario, Script)] = &[
             Reply::call("ExitPlanMode", json!({}))
         } else if request.called("Write") {
             Reply::call("ToolSearch", json!({"query": "select:ExitPlanMode", "max_results": 1}))
-        } else if let Some(path) = request.word_after("create your plan at ") {
+        } else if let Some(path) = plan_path(&request.last_text()) {
             Reply::call("Write", json!({"file_path": path, "content": PLAN}))
         } else {
             Reply::text("Plan mode named no plan file.")
@@ -54,7 +62,12 @@ static SCRIPTS: &[(&Scenario, Script)] = &[
     }),
 ];
 
-/// `scenario`'s script, if it has one.
+fn plan_path(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once("create your plan at ")?;
+    let (path, _) = rest.split_once(" using the Write tool")?;
+    Some(path)
+}
+
 pub(super) fn script(scenario: &Scenario) -> Option<Script> {
     SCRIPTS.iter().find(|(scripted, _)| std::ptr::eq(*scripted, scenario)).map(|(_, script)| *script)
 }
@@ -63,6 +76,13 @@ pub(super) fn script(scenario: &Scenario) -> Option<Script> {
 mod tests {
     use crate::conformance::scenario::Against;
     use crate::conformance::scenarios::ALL;
+
+    #[test]
+    fn a_plan_path_can_contain_spaces_and_backslashes() {
+        let path = r"C:\Test User\.claude\plans\example.md";
+        let text = format!("You should create your plan at {path} using the Write tool.");
+        assert_eq!(super::plan_path(&text), Some(path));
+    }
 
     #[test]
     fn every_scenario_on_the_scripted_model_has_a_script() {

@@ -1,19 +1,16 @@
-//! Replacing a worker of another build, against a hub that never starts a worker, with a stand-in for the one it
-//! replaces, which `s` carries on with an agent on.
-
 use std::path::Path;
 use std::time::Instant;
 
-use tokio::time::sleep_until;
-
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{RunId, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::model::{ObservationKey, RunId, SessionStatus};
+use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{GitStatus, WorkerRequest, WorkerResponse, previous};
 use tokio::sync::broadcast::error::TryRecvError;
+use tokio::time::sleep_until;
 
 use super::*;
+use crate::hub::observations::{Keeper, SessionToolServers, WorkspaceWorkerBuild};
 use crate::hub::setup::SetupGate;
 use crate::hub::tests::{carried_on, flushed, hub_in, hub_with_worktree, serving, stand_in_worker, terminal_in_w};
 use crate::session::{Item, LiveSession, Origin};
@@ -27,33 +24,33 @@ fn w() -> WorkspaceId {
 }
 
 fn prompt() -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("next") }
+    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("next"), from: PromptFrom::Person }
 }
 
-/// The hub, with a stand-in as `w`'s worker.
 fn with_worker(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>) {
     let hub = hub_in(dir);
     let link = stand_in_worker(&hub);
     (hub, link)
 }
 
-/// The same, with `s` carrying on with an agent on it, which is idle. It asks which account the agent runs under,
-/// which the stand-in doesn't say, so it asks again now and then.
 fn carrying_on(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>, Arc<LiveSession>) {
     let (hub, link) = with_worker(dir);
     let live = carried_on(&hub, &link, RUN);
     (hub, link, live)
 }
 
-/// Stopping the worker brings its agent's exit, which is of an agent the session has let go of, so a prompt recorded
-/// first goes on to the next worker, rather than the chat being interrupted and its queue held.
 #[tokio::test]
 async fn a_prompt_recorded_as_the_worker_is_replaced_isnt_interrupted_by_its_agent_stopping() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, link, live) = carrying_on(dir.path());
+    let servers = live.observed_as();
+    let said =
+        hub.observation_said_by_while::<SessionToolServers>(servers.clone(), Keeper::Run(RUN), Vec::new(), 1, || true);
+    said.await.result().unwrap();
 
     assert!(hub.replace_if_idle(&w(), &link).await, "nothing was at work");
     assert!(hub.existing_worker(&w()).is_none(), "the worker is still the workspace's");
+    assert!(!hub.observations.keeps::<SessionToolServers>(&servers), "its run's tool servers outlived it");
     live.record(Origin::Hub, prompt(), None).await.unwrap();
     let body = Box::new(EventBody::AgentExited {
         reason: ExitReason::Requested,
@@ -80,7 +77,6 @@ async fn a_worker_whose_workspace_has_a_session_at_work_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
-/// Its shell would end with it, which only closing the terminal or archiving the workspace does.
 #[tokio::test]
 async fn a_worker_with_a_terminal_open_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -93,7 +89,6 @@ async fn a_worker_with_a_terminal_open_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
-/// Such as a read of the worktree, which would fail if the worker stopped while it waits for the reply.
 #[tokio::test]
 async fn a_worker_with_a_call_under_way_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -111,10 +106,8 @@ async fn a_worker_with_a_call_under_way_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
-/// Each look comes [`crate::Timers::look_every`] after the last, and this checks halfway between them: idle at the
-/// first, at work at the second, idle at the third, which follows one that wasn't, and replaced at the fourth. A setup
-/// script is what's at work, since recording anything would let paused time run on while the record is written, and
-/// there's no session, whose asking which account its agent runs under would be a call under way now and then.
+/// Checks halfway between looks: idle, at work, idle, then replaced at the fourth. A setup script is what's at work,
+/// since recording anything would let paused time run on.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
@@ -128,10 +121,9 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
     let halfway_after = |look: u32| start + every * look + every / 2;
     let current = |hub: &Hub| hub.workers.lock().get(&w()).is_some_and(|current| Arc::ptr_eq(current, &link));
 
-    // As carrying on with it records, before the looks start.
-    hub.store.set_workspace_worker_build(&w(), Some("0.9.0")).unwrap();
+    hub.replace_once_idle(w(), link.clone()).await;
+    assert!(hub.observations.keeps::<WorkspaceWorkerBuild>(&w()), "which build it is, kept before the looks start");
     let mut feed = hub.subscribe_feed();
-    hub.replace_once_idle(w(), link.clone());
     sleep_until(halfway_after(1)).await;
     assert!(current(&hub), "replaced after one look");
     hub.setup_gates.lock().insert(w(), SetupGate::running());
@@ -148,28 +140,33 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
         assert!(Instant::now() < deadline, "not replaced after two looks in a row that found nothing at work");
         tokio::task::yield_now().await;
     }
-    // The next worker is the hub's own build, so its workspace says so, and every client hears it.
+    let workspace = hub.workspace(&w()).await.unwrap();
+    let provider = hub.provider(&workspace.provider).unwrap();
+    hub.worker_gone(&w(), &link, provider.as_ref(), &workspace.instance_id).await;
+    let gone = ObservationKey::WorkspaceWorkerBuild { workspace_id: w() };
     loop {
-        match feed.try_recv() {
-            Ok(HubNotice::Workspace(workspace)) if workspace.id == w() && workspace.worker_build.is_none() => break,
+        match feed.try_recv().map(std::sync::Arc::unwrap_or_clone) {
+            Ok(HubNotice::ObservationRemoved { observation, .. }) if observation == gone => break,
             Ok(_) | Err(TryRecvError::Lagged(_)) => {}
             Err(e) => assert!(Instant::now() < deadline, "no client heard the workspace move to the hub's build: {e}"),
         }
         tokio::task::yield_now().await;
     }
-    assert_eq!(hub.store.get_workspace(&w()).unwrap().worker_build, None);
+    assert!(!hub.observations.keeps::<WorkspaceWorkerBuild>(&w()));
 }
 
-/// What the app needs to take an update that ends none of the workers: the oldest protocol among them, counting the
-/// hub's own, since it goes on starting its own.
 #[tokio::test]
-async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_own() {
+async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_protocol() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "with no worker");
 
     stand_in_worker(&hub);
-    assert_eq!(hub.status().oldest_running_worker_protocol, Some(versions::WORKERS.newest), "with one of its own");
+    assert_eq!(
+        hub.status().oldest_running_worker_protocol,
+        Some(versions::WORKERS.newest),
+        "with a worker of the hub's build"
+    );
 
     let refused = |_| Some(Err(ApiError::new(ErrorCode::Worker, "a stand-in does nothing")));
     let left = WorkerLink::answering_previous(refused);

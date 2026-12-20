@@ -1,26 +1,63 @@
-//! The migrations for running workspaces on providers, kept apart from the others to keep `MIGRATIONS` short. Each has
-//! its place in `MIGRATIONS`.
+use rusqlite::Transaction;
 
-/// Who this hub is, which it tells each provider's adapter, so an adapter works only with this hub's instances. Made
-/// once, here, and kept with the workspaces whose instances it names, so a copy restored from a backup is the same hub.
-pub(super) const HUB_IDENTITY: &str = r"
-    CREATE TABLE hub_identity (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
-        hub_id TEXT NOT NULL
-    );
-    INSERT INTO hub_identity (id, hub_id) VALUES (1, lower(hex(randomblob(16))));
-";
+use crate::store::{OneValue, StoreError};
 
-/// Each instance the hub asks a provider for, recorded before it asks, as `store::instances` says. Each workspace's is
-/// recorded as made, or as being made if the workspace is.
-pub(super) const INSTANCES: &str = r"
-    CREATE TABLE instances (
-        id TEXT PRIMARY KEY,
-        provider TEXT NOT NULL,
-        stage TEXT NOT NULL,
-        created_at_ms INTEGER NOT NULL
+/// Keep the IDs that workspaces already use, even for a provider missing from the old file.
+/// Build logs survive removal, so only workspaces and live instances keep the provider in use.
+pub(super) fn connections(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(
+        "CREATE TABLE machine_providers (
+             id TEXT PRIMARY KEY NOT NULL,
+             launch TEXT,
+             settings TEXT NOT NULL DEFAULT '{}'
+         );
+         INSERT INTO machine_providers(id)
+             SELECT 'local' UNION SELECT provider FROM workspaces UNION SELECT provider FROM instances
+             UNION SELECT provider FROM project_machines;
+         CREATE TABLE provider_configuration (
+             singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+             default_id TEXT NOT NULL REFERENCES machine_providers(id),
+             workers TEXT NOT NULL
+         );
+         CREATE INDEX workspaces_by_provider ON workspaces(provider, project_id);
+         CREATE INDEX instances_by_provider ON instances(provider);
+         CREATE INDEX machines_by_provider ON project_machines(provider);",
+    )?;
+    // Both tables have cascading dependents. Adding the constraints in place keeps those rows and
+    // their revisions intact with foreign keys enabled throughout the migration.
+    let version: i64 = tx.pragma_query_value(None, "schema_version", OneValue::read)?;
+    tx.pragma_update(None, "writable_schema", true)?;
+    let changed = tx.execute(
+        "UPDATE sqlite_schema SET sql=replace(sql, 'provider TEXT NOT NULL,',
+            'provider TEXT NOT NULL REFERENCES machine_providers(id),')
+         WHERE type='table' AND name IN ('workspaces','instances')
+            AND instr(sql,'provider TEXT NOT NULL,') > 0",
+        [],
     );
-    INSERT INTO instances (id, provider, stage, created_at_ms)
-        SELECT instance_id, provider, CASE status WHEN 'creating' THEN 'creating' ELSE 'ready' END, created_at_ms
-            FROM workspaces;
-";
+    tx.pragma_update(None, "writable_schema", false)?;
+    if changed? != 2 {
+        return Err(rusqlite::Error::InvalidQuery.into());
+    }
+    tx.pragma_update(None, "schema_version", version + 1)?;
+    for table in ["workspaces", "instances"] {
+        let linked: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list(?) WHERE \"from\"='provider'
+                 AND \"table\"='machine_providers')",
+            [table],
+            OneValue::read,
+        )?;
+        if !linked {
+            return Err(rusqlite::Error::InvalidQuery.into());
+        }
+    }
+    Ok(())
+}
+
+/// Store only the assignment. A removed account's ID must still mean blocked until the next
+/// start, even when the hub now has a different default.
+pub(super) const WORKER_LOGINS: &str = "
+    CREATE TABLE worker_logins (
+        workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        machine INTEGER NOT NULL CHECK(machine IN (0,1)),
+        account TEXT CHECK(machine=0 OR account IS NULL)
+    );";

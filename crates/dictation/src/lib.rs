@@ -1,31 +1,28 @@
-//! Hearing speech and turning it into text, on this device. No UI and no async runtime: an engine is loaded on a
-//! thread of its own, which hears one recording at a time, and each recording's text comes back through a channel
-//! that both threads and async tasks can read, as `client-core`'s subscriptions do.
+//! Hearing speech and turning it into text, on this device: recordings, cutting them at their pauses, and the model's
+//! files, downloaded and loaded as it's turned on. An engine in `model-asr-nemotron` turns what's said into text, and
+//! this knows only its [`Engine`] trait. It builds none of the workspace's other crates but `model-asr-nemotron`,
+//! `sound` and what they build, so any client on any device can hear with it.
 //!
-//! [`Dictation`] holds the thread. Each [`Recording`] is heard twice: as it's said, for live text, and a sentence at a
-//! time, cut at the pauses where the live text ends one, for each sentence's final text, which can change words the
-//! live text had. An [`Engine`] is the model that does both. The desktop app's composer dictates with it, as
-//! `apps/desktop ──> dictation` in `docs/architecture.md` has it.
+//! A recording's audio and its loudness are held in memory, and only while it's heard. Nothing here writes either to
+//! disk or sends it off the device, since `docs/spec/chats.md` says what's said never leaves the device.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
-mod audio;
+mod audio_in;
 mod dictation;
-mod engine;
+#[cfg(any(test, feature = "testing"))]
+pub mod empty_model;
 #[cfg(any(test, feature = "testing"))]
 pub mod fake;
-mod hints;
-mod language;
 mod level;
-pub mod model;
-pub mod nemotron;
+mod model;
 mod pauses;
-mod samples;
 
-pub use audio::{AudioIn, HEARS, MUTES_OUTPUT, Permission, ask_for_microphone, microphone_permission, output_restored};
-pub use dictation::{Dictation, DictationError, Ending, Recording, Update};
-pub use engine::{Engine, EngineError, Heard, Listening};
-pub use hints::Hints;
-pub use language::Language;
+pub use audio_in::AudioIn;
+pub use dictation::{Copied, Dictation, DictationError, Ending, Recording, Update};
 pub use level::Level;
-pub use samples::{SAMPLE_RATE, Samples};
+pub use model::{Failure, KEEP_FOR, Load, Model, NotDeleted, Readiness, RunsHere, Setup};
+pub use model_asr_nemotron::{
+    DoesntRunHere, Engine, EngineError, Finalizer, Heard, Hint, Hints, Language, Listening, SAMPLE_RATE, Samples,
+    Session,
+};

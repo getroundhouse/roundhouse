@@ -1,10 +1,7 @@
-//! Lines of a file in a block, each with its number in the file, highlighted for the file's language, and marked
-//! when a change added or removed it, with the words that changed picked out. A line is never cut short or wrapped,
-//! so the block scrolls sideways to the end of its longest, as the file tab does.
+//! A line is never cut short or wrapped, so the block scrolls sideways to the end of its longest, as the file tab does.
 //!
-//! The diff panel draws with the kit's diff view, but that's a view of its own, which keeps its state between frames
-//! and takes a whole diff's files. A call's few lines are drawn here instead, in the transcript's row, from what the
-//! call and its result say.
+//! The kit's diff view keeps its state between frames and takes a whole diff's files, so a call's few lines are drawn
+//! here instead.
 
 use std::ops::Range;
 
@@ -12,9 +9,9 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    SharedString, Styled, TestSupportExt as _, div, px,
+    SharedString, Styled, TestSupportExt as _, TextLayout, Window, div, px,
 };
-use look::Typeset as _;
+use look::{Strength, Typeset as _};
 
 use super::highlight::{Spans, spans};
 use super::{Toggle, block};
@@ -23,68 +20,82 @@ use crate::calls::lines::{Mark, NumberedLine, Section};
 use crate::find::{self, Marks, Part, behind};
 use crate::log_block::{TAB, tabbed};
 use crate::scroll_area::ScrollArea;
+use crate::selection::Pieces;
+use crate::texts::PlainText;
 
 /// More than a block is for. Past this, the rest of a file is left to the diff and the editor.
 const SHOWN_LINES: usize = 300;
-const LINE_HEIGHT: f32 = 20.0;
-/// The room above and below the lines.
-const AROUND_LINES: look::Space = look::Space::XSmall;
-const NUMBERS_WIDTH: f32 = 44.0;
-const BAR_WIDTH: f32 = 3.0;
-/// Colours for parts of a line, by where they are in it.
-type Styles = Vec<(Range<usize>, HighlightStyle)>;
-
-/// How tall a block gets before it scrolls: a dozen lines and half of the next, and the room above the lines, so a
-/// dozen fit whole and anything longer shows that it scrolls.
-fn max_height() -> Pixels {
-    px(LINE_HEIGHT * 12.5) + AROUND_LINES.size()
+fn line_height(window: &Window) -> Pixels {
+    look::CodeLines::File.height(window)
 }
 
-/// The lines of `sections`, the call's `part`, in a block that scrolls, with a gap between sections.
-pub(super) fn lines(toggle: &Toggle, part: Part, language: &str, sections: &[Section], cx: &App) -> AnyElement {
+const AROUND_LINES: look::Space = look::Space::XSmall;
+const NUMBERS_WIDTH: f32 = 44.0;
+/// The bar beside a line that changed, a quote's rule, as a changed block's in a rendered diff is, so the two mark a
+/// change alike.
+const BAR: Pixels = look::QUOTE_RULE;
+type Styles = Vec<(Range<usize>, HighlightStyle)>;
+
+/// A dozen lines and half of the next, and the room above the lines, so a dozen fit whole and anything longer shows
+/// that it scrolls.
+fn max_height(window: &Window) -> Pixels {
+    line_height(window) * 12.5 + AROUND_LINES.size()
+}
+
+pub(super) fn lines(
+    toggle: &Toggle,
+    part: Part,
+    language: &str,
+    sections: &[Section],
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let id = part.element(toggle.key);
     let area = block::scroll_id(&id);
-    let marks = toggle.find.marks_of(&(toggle.key.clone(), part), || shown_text(sections).into());
+    let text = shown_text(sections);
+    let marks = toggle.marks(part, &text);
     let (shown, more) = fitted(sections, SHOWN_LINES);
     let (mut drawn, mut at) = (Vec::new(), 0);
+    let mut layouts = Vec::new();
     for (i, (section, shown)) in sections.iter().zip(shown).filter(|(_, shown)| *shown > 0).enumerate() {
         if i > 0 {
-            drawn.push(gap(cx));
+            drawn.push(gap(window, cx));
         }
         let lines = &section[..shown];
         let len = joined_len(lines);
-        drawn.extend(rows(language, lines, &marks.within(at, at + len), Some(&area), cx));
+        for (row, layout) in laid_out(language, lines, &marks.within(at, at + len), Some(&area), window, cx) {
+            drawn.push(row);
+            layouts.push(layout);
+        }
         at += len + 1;
     }
     let more = (more > 0).then(|| format!("and {}", count(more, "more line", "more lines")));
-    let part = div()
+    let body = div()
         .id(id.clone())
         .py(AROUND_LINES)
-        .typeset(look::Type::Code)
+        .typeset_code(window, cx)
         .children(drawn)
-        .when_some(more, |d, more| d.child(block::label(more, cx).pb(look::Space::Small)))
+        .when_some(more, |d, more| d.child(block::label(more, window, cx).pb(look::Space::Small)))
         .test_support();
-    scrolling(toggle, &id, part).into_any_element()
+    let pieces = Pieces::stacked(layouts);
+    let said = PlainText::expanding_tabs(text);
+    let body = block::selectable(toggle, part, &id, body.into_any_element(), said, pieces);
+    scrolling(toggle, &id, body, window).into_any_element()
 }
 
-/// What [`lines`] draws of `sections`, for finding: each line it shows, one after another.
 pub(super) fn shown_text(sections: &[Section]) -> String {
-    let (shown, _) = fitted(sections, SHOWN_LINES);
-    let lines = sections.iter().zip(shown).flat_map(|(section, shown)| &section[..shown]);
+    let lines = sections.iter().flatten().take(SHOWN_LINES);
     lines.map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
 }
 
-/// What [`rows`] draws of `lines`, for finding.
 pub(super) fn rows_text(lines: &[NumberedLine]) -> String {
     lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
 }
 
-/// How long `lines` are, with a line break between each.
 fn joined_len(lines: &[NumberedLine]) -> usize {
     lines.iter().map(|line| line.text.len()).sum::<usize>() + lines.len().saturating_sub(1)
 }
 
-/// How many of each section's lines fit in `room` lines, in order, and how many are left out.
 fn fitted(sections: &[Section], room: usize) -> (Vec<usize>, usize) {
     let mut left = room;
     let shown = sections
@@ -99,21 +110,31 @@ fn fitted(sections: &[Section], room: usize) -> (Vec<usize>, usize) {
     (shown, total - (room - left))
 }
 
-/// A block's numbered lines, `part`, scrolling past a dozen, and sideways along a line too long for it.
-pub(super) fn scrolling(toggle: &Toggle, id: &ElementId, part: impl IntoElement) -> ScrollArea {
-    block::scrolling(toggle.find, &toggle.shared.selection, id, part).max_height(max_height()).both_ways()
+pub(super) fn scrolling(toggle: &Toggle, id: &ElementId, part: impl IntoElement, window: &Window) -> ScrollArea {
+    block::scrolling(&toggle.shared.selection, id, part).max_height(max_height(window)).both_ways()
 }
 
-/// A row for each of these lines, without a block around them, with `marks`, which are where the matches are in
-/// [`rows_text`], in `area` if it's an area that scrolls. A line's text is never cut short, so the rows go in an area
-/// that holds them as wide as the longest, as [`scrolling`] and the edit's preview do.
+/// `marks` are where the matches are in [`rows_text`]. A line's text is never cut short, so the rows go in an area that
+/// holds them as wide as the longest.
 pub(super) fn rows(
     language: &str,
     lines: &[NumberedLine],
     marks: &Marks,
     area: Option<&ElementId>,
+    window: &Window,
     cx: &App,
 ) -> Vec<AnyElement> {
+    laid_out(language, lines, marks, area, window, cx).into_iter().map(|(row, _)| row).collect()
+}
+
+fn laid_out(
+    language: &str,
+    lines: &[NumberedLine],
+    marks: &Marks,
+    area: Option<&ElementId>,
+    window: &Window,
+    cx: &App,
+) -> Vec<(AnyElement, (usize, TextLayout))> {
     let text: SharedString = rows_text(lines).into();
     let spans = spans(language, &text);
     let mut start = 0;
@@ -123,7 +144,7 @@ pub(super) fn rows(
             let range = start..start + line.text.len();
             start = range.end + 1;
             let marks = marks.within(range.start, range.end);
-            row(line, &styles_within(&spans, &range), &marks, area.cloned(), cx)
+            row(line, &styles_within(&spans, &range), &marks, area.cloned(), window, cx)
         })
         .collect()
 }
@@ -133,26 +154,28 @@ fn row(
     syntax: &[(Range<usize>, HighlightStyle)],
     marks: &Marks,
     area: Option<ElementId>,
+    window: &Window,
     cx: &App,
-) -> AnyElement {
+) -> (AnyElement, (usize, TextLayout)) {
     let colors = look::colors(cx);
     let (tint, numbers) = match line.mark {
         Mark::Same => (None, colors.text_faint),
-        Mark::Added => (Some(colors.added), colors.added.opacity(0.75)),
-        Mark::Removed => (Some(colors.removed), colors.removed.opacity(0.75)),
+        Mark::Added => (Some(colors.added), Strength::XXStrong.of(colors.added)),
+        Mark::Removed => (Some(colors.removed), Strength::XXStrong.of(colors.removed)),
     };
-    let styles = with_changed(syntax, &line.changed, tint.map(|t| t.opacity(0.3)), line.text.len());
+    let styles = with_changed(syntax, &line.changed, tint.map(|t| Strength::Strong.of(t)), line.text.len());
     let styles = marks.over(&styles, line.text.len());
     let here =
         marks.here().zip(marks.reveal()).map(|(range, reveal)| (tabbed(&line.text, range.start), reveal.clone()));
     let (text, styles) = expand_tabs(&line.text, &styles);
-    let text: SharedString = text.into();
-    h_flex()
-        .h(px(LINE_HEIGHT))
+    let len = text.len();
+    let (code, layout) = find::styled(text.into(), styles, here, area);
+    let row = h_flex()
+        .h(line_height(window))
         .flex_none()
-        .border_l(px(BAR_WIDTH))
+        .border_l(BAR)
         .border_color(tint.unwrap_or(gpui_kit::transparent_black()))
-        .when_some(tint, |d, tint| d.bg(tint.opacity(0.11)))
+        .when_some(tint, |d, tint| d.bg(Strength::Soft.of(tint)))
         .child(
             div()
                 .flex_none()
@@ -162,19 +185,13 @@ fn row(
                 .text_color(numbers)
                 .children(line.number.map(|n| n.to_string())),
         )
-        .child(
-            div()
-                .flex_none()
-                .pr(look::Space::Medium)
-                .whitespace_nowrap()
-                .text_color(colors.text)
-                .child(find::styled(text, styles, here, area)),
-        )
-        .into_any_element()
+        .child(div().flex_none().pr(look::Space::Medium).whitespace_nowrap().text_color(colors.text).child(code))
+        .into_any_element();
+    (row, (len, layout))
 }
 
-/// A line with each tab drawn as spaces, and its colours moved to match. They're worked out on the line as it is, so
-/// without moving they'd fall short of where they belong, and could cut a character in two.
+/// Colours are worked out on the line as it is, so without moving they'd fall short of where they belong, and could cut
+/// a character in two.
 fn expand_tabs(text: &str, styles: &[(Range<usize>, HighlightStyle)]) -> (String, Styles) {
     if !text.contains('\t') {
         return (text.to_string(), styles.to_vec());
@@ -184,11 +201,10 @@ fn expand_tabs(text: &str, styles: &[(Range<usize>, HighlightStyle)]) -> (String
     (text.replace('\t', TAB), styles)
 }
 
-/// The faint mark between two sections of a file that aren't next to each other, where their numbers go.
-fn gap(cx: &App) -> AnyElement {
+pub(super) fn gap(window: &Window, cx: &App) -> AnyElement {
     h_flex()
-        .h(px(LINE_HEIGHT))
-        .border_l(px(BAR_WIDTH))
+        .h(line_height(window))
+        .border_l(BAR)
         .border_color(gpui_kit::transparent_black())
         .child(
             div()
@@ -201,7 +217,6 @@ fn gap(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The syntax colours that fall within `range` of the joined text, moved to start at the line.
 fn styles_within(spans: &Spans, range: &Range<usize>) -> Vec<(Range<usize>, HighlightStyle)> {
     spans
         .iter()
@@ -211,7 +226,6 @@ fn styles_within(spans: &Spans, range: &Range<usize>) -> Vec<(Range<usize>, High
         .collect()
 }
 
-/// The syntax colours, with a background added over the words that changed.
 fn with_changed(
     syntax: &[(Range<usize>, HighlightStyle)],
     changed: &[Range<usize>],

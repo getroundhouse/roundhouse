@@ -4,12 +4,10 @@ use protocol::client::{ApiError, ErrorCode};
 
 use super::*;
 
-/// A secret of a kind no login has, of two parts with a byte between them that no text has, so a file of one is read
-/// back only by its own kind, and not as text. One that starts with [`NEWER`] is in a form only a newer build reads.
+/// A byte between its parts that no text has, so a file of one is read back only by its own kind.
 #[derive(Debug, PartialEq, Eq)]
 struct TwoParts(String, String);
 
-/// What a file of [`TwoParts`] in a form from a newer build starts with.
 const NEWER: &str = "newer:";
 
 impl LoginSecret for TwoParts {
@@ -19,15 +17,15 @@ impl LoginSecret for TwoParts {
         Ok([self.0.as_bytes(), &[0xff], self.1.as_bytes()].concat())
     }
 
-    fn from_bytes(bytes: Vec<u8>) -> Stored<Self> {
+    fn from_bytes(bytes: Vec<u8>) -> std::io::Result<Stored<Self>> {
         if bytes.starts_with(NEWER.as_bytes()) {
-            return Stored::Newer;
+            return Ok(Stored::Newer);
         }
         let parts = bytes.iter().position(|byte| *byte == 0xff).and_then(|at| {
             let (first, second) = (&bytes[..at], &bytes[at + 1..]);
             Some(Self(String::from_utf8(first.to_vec()).ok()?, String::from_utf8(second.to_vec()).ok()?))
         });
-        parts.map_or(Stored::Nothing, Stored::Secret)
+        Ok(parts.map_or(Stored::Nothing, Stored::Secret))
     }
 }
 
@@ -35,23 +33,19 @@ fn two_parts(first: &str) -> TwoParts {
     TwoParts(first.to_string(), "a-refresh-token".to_string())
 }
 
-/// Where the files of the kind [`TwoParts`] are kept, in the data directory `data`.
 fn dir_in(data: &Path) -> PathBuf {
     data.join(TwoParts::DIR)
 }
 
-/// Keeps `secret` as a login whose row is written without fail, and answers with its file.
 fn connected(files: &Locked<'_, TwoParts>, secret: &TwoParts) -> LoginFile {
     files.connect(secret, |file| Ok((file.clone(), None))).unwrap()
 }
 
-/// Writes `bytes` as `file` in the directory of [`TwoParts`] in `data`, as something other than the hub would.
 fn write_by_hand(data: &Path, file: &LoginFile, bytes: &str) {
     std::fs::create_dir_all(dir_in(data)).unwrap();
     std::fs::write(dir_in(data).join(file.as_str()), bytes).unwrap();
 }
 
-/// The name of everything in the directory of [`TwoParts`] in `data`, sorted.
 fn names_in(data: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir_in(data)).unwrap();
     let mut names: Vec<String> = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
@@ -76,7 +70,7 @@ fn a_secret_of_another_kind_is_read_back_whole_from_its_own_directory_and_a_file
 
     assert_eq!(files.read(&kept).unwrap(), Stored::Secret(two_parts("an-access-token")));
     assert_eq!(files.read(&not_one).unwrap(), Stored::Nothing);
-    assert!(names_in(dir.path()).contains(&kept.as_str().to_string()), "it's in its kind's directory");
+    assert!(names_in(dir.path()).iter().any(|name| name == kept.as_str()), "it's in its kind's directory");
 }
 
 #[test]
@@ -132,7 +126,7 @@ fn a_connect_whose_file_cant_be_written_never_writes_its_row() {
     assert!(!written);
 }
 
-/// Over what a hub that stopped part way through the last replace left beside it.
+/// The test replaces it over what a hub that stopped part way through the last replace left beside it.
 #[test]
 fn replacing_a_secret_keeps_its_files_name_and_has_it_hold_the_new_whole_and_only_the_hubs_user_can_open_it() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -277,4 +271,21 @@ fn tidying_a_kind_that_has_never_had_a_file_makes_no_directory() {
     files.lock().tidy(Vec::<(u32, Option<LoginFile>)>::new(), |_| Ok(())).unwrap();
 
     assert!(!dir_in(dir.path()).exists());
+}
+
+#[test]
+fn a_row_that_no_longer_names_a_file_is_written_before_the_file_goes() {
+    let data = tempfile::tempdir().unwrap();
+    let files = LoginFiles::new(data.path());
+    let files = files.lock();
+    let file = connected(&files, &two_parts("a-token"));
+    let held = || matches!(files.read(&file), Ok(Stored::Secret(_)));
+
+    let failed = files.unname::<(), Option<LoginFile>>(|| Err(ApiError::new(ErrorCode::Internal, "stopped")));
+    let kept = held();
+    let written = files.unname(|| Ok((held(), Some(file.clone())))).unwrap();
+    let again = files.unname(|| Ok(((), None)));
+
+    assert!(failed.is_err() && kept && written && again.is_ok());
+    assert!(names_in(data.path()).is_empty());
 }

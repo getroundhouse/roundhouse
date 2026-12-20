@@ -1,0 +1,29 @@
+[package]
+name = "print-shop"
+description = "Independent consumer of rrpc services."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rrpc.workspace = true
+rrpc-runtime.workspace = true
+rrpc-iroh.workspace = true
+tokio.workspace = true
+iroh.workspace = true
+
+[dev-dependencies]
+parking_lot.workspace = true
+rusqlite.workspace = true
+uuid.workspace = true
+rrpc-views.workspace = true
+rrpc-stdio.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "test-util"] }
+rrpc-jobs.workspace = true
+rrpc-transfers.workspace = true
+rrpc-transfer-store.workspace = true
+
+[lints]
+workspace = true

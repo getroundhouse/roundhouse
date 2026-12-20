@@ -1,0 +1,115 @@
+use hyper::header::HeaderValue;
+use hyper::{Response, StatusCode};
+use protocol::worker::ToolAccess;
+use serde_json::json;
+
+use super::message::Message;
+use super::under_way::MOST_UNDER_WAY;
+use crate::tools::http::{AnswerBody, whole};
+
+const INTERNAL_ERROR: i32 = -32603;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Failure {
+    Unusable,
+    NeedsSignIn,
+    Refused { sent: Sent, status: StatusCode },
+    WantsAccess(ToolAccess),
+    Redirected,
+    NotPrivate,
+    Unreachable,
+    Lost,
+    TooManyUnderWay,
+    NoCertificates,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Sent {
+    Nothing,
+    Key,
+    AccessToken,
+}
+
+impl Failure {
+    /// Made only of these words and `label`, so it holds no key and nothing of a URL.
+    fn said(self, label: &str) -> String {
+        match self {
+            Failure::Unusable => {
+                format!("Roundhouse can't use the URL or the header {label} has. Edit it in Settings › MCP servers.")
+            }
+            Failure::NeedsSignIn => {
+                format!("{label} needs you to sign in to it. Sign in from Settings › MCP servers.")
+            }
+            Failure::Refused { sent: Sent::AccessToken, status } => {
+                let status = status.as_u16();
+                format!(
+                    "{label} refused the sign-in Roundhouse has to it ({status}). Sign in to it again from Settings › MCP \
+                     servers."
+                )
+            }
+            Failure::Refused { sent: Sent::Key, status } => {
+                let status = status.as_u16();
+                format!(
+                    "{label} refused the key Roundhouse sent it ({status}). Give it another in Settings › MCP servers."
+                )
+            }
+            Failure::Refused { sent: Sent::Nothing, status } => {
+                let status = status.as_u16();
+                format!("{label} refused a request without a key ({status}). Give it one in Settings › MCP servers.")
+            }
+            Failure::WantsAccess(access) => {
+                let then = match access {
+                    ToolAccess::SignInAgain | ToolAccess::Unknown => "Sign in to it again from Settings › MCP servers.",
+                    ToolAccess::NotAskedFor => {
+                        "Signing in to it again would ask for no more, so the account signed in with may not have it."
+                    }
+                    ToolAccess::OtherToken => "Its sign-in has changed since, so this may work if it's tried again.",
+                };
+                format!("{label} wants more access for this than its sign-in has (403). {then}")
+            }
+            Failure::Redirected => format!(
+                "{label} redirected the request to another address, which Roundhouse doesn't follow. Edit \
+                 its URL in Settings › MCP servers."
+            ),
+            Failure::NotPrivate => format!(
+                "{label}'s address isn't private, so its sign-in isn't sent to it over http. Give it an https URL in \
+                 Settings › MCP servers."
+            ),
+            Failure::Unreachable => format!("{label} couldn't be reached from this machine."),
+            Failure::Lost => format!(
+                "{label} closed the connection before it answered, so what was asked of it may or may not have been \
+                 done."
+            ),
+            Failure::TooManyUnderWay => format!(
+                "{label} has {MOST_UNDER_WAY} calls under way that it hasn't answered, so Roundhouse sends it no more \
+                 until one of them ends."
+            ),
+            Failure::NoCertificates => {
+                format!("{label} couldn't be reached, since this machine's certificates couldn't be read.")
+            }
+        }
+    }
+
+    pub(super) fn answer(self, label: &str, asked: &[u8]) -> Response<AnswerBody> {
+        answer(self.said(label), asked)
+    }
+}
+
+pub(super) fn not_set(asked: &[u8]) -> Response<AnswerBody> {
+    let said =
+        "Roundhouse can't use this MCP server now. It may have been removed, or its key or sign-in can't be read.";
+    answer(said.to_string(), asked)
+}
+
+/// A JSON-RPC error for a request with an ID, and otherwise a status that says the server failed, which a CLI doesn't
+/// take for the session's token being rejected.
+fn answer(said: String, asked: &[u8]) -> Response<AnswerBody> {
+    match Message::of(asked).and_then(|message| message.id) {
+        Some(id) => {
+            let error = json!({ "code": INTERNAL_ERROR, "message": said });
+            let body = json!({ "jsonrpc": "2.0", "id": id, "error": error }).to_string();
+            whole(StatusCode::OK, HeaderValue::from_static("application/json"), body)
+        }
+        None => whole(StatusCode::BAD_GATEWAY, HeaderValue::from_static("text/plain; charset=utf-8"), said),
+    }
+}

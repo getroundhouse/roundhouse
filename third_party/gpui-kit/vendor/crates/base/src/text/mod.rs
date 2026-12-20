@@ -1,10 +1,12 @@
 // Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 #[cfg(test)]
 mod block_surface_tests;
+mod caret;
 mod document;
 pub mod editor_host;
 mod editor_seam;
 mod format;
+mod hit_test;
 mod inline;
 mod inline_element;
 mod inline_flow;
@@ -22,10 +24,12 @@ mod style;
 mod text_view;
 mod utils;
 
+pub use editor_host::CaretAffinity;
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
+pub use hit_test::SourceHit;
 pub use inline_element::*;
 pub use markdown_ext::*;
-pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableData};
+pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableCellAt, TableData};
 pub use range_highlight::{RangeHighlight, RangeHighlightError, RenderedText};
 pub use state::*;
 pub use stream_fade::TextViewMotion;

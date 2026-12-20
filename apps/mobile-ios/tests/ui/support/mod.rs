@@ -1,0 +1,14 @@
+//! The app opens on the real hub run in memory, or pairs and connects as it does on a phone, over TLS, to a daemon's
+//! hub listening on loopback.
+
+#![cfg(test)]
+
+mod hub;
+mod phone;
+mod test_daemon;
+
+pub(crate) use hub::{a_workspace, den, paired};
+pub(crate) use phone::{Phone, TIMEOUT, asleep, id, paired_vault};
+#[cfg(target_os = "macos")]
+pub(crate) use scenes::microphones;
+pub(crate) use test_daemon::TestDaemon;

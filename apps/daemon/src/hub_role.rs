@@ -1,49 +1,74 @@
-//! The daemon as a hub: what it's told from the environment and this build, and running it until it stops.
+use std::path::PathBuf;
+use std::process::ExitCode;
 
 use anyhow::Context;
-use std::path::PathBuf;
+use protocol::client::HubStart;
 
-use super::BUILD;
+use crate::Config;
 use crate::runtime::run_to_end;
 
-/// Runs a hub until it's asked to stop, saying whether a client started it because it needed one.
-pub(crate) fn run(on_demand: bool) -> anyhow::Result<()> {
+/// `EX_TEMPFAIL`, a failure the service manager starts a hub again after, as it doesn't after a success.
+const RESTARTING: u8 = 75;
+
+pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
+    if let (HubStart::AsService, Some(build)) = (start, given.build.stamped()) {
+        crate::service_builds::remove_unused(&paths, &build);
+    }
     // Follows symlinks, so moving an install's `current` link can't change what later workers run.
     let running =
         std::env::current_exe().and_then(std::fs::canonicalize).context("finding this binary to run workers")?;
-    let (worker_exe, _marked) = workers_from(&paths, BUILD.stamped(), running);
-    let shell = std::env::var("SHELL").ok().filter(|shell| !shell.is_empty());
+    let (worker_exe, _marked) = workers_from(&paths, given.build.stamped(), running);
+    // The user's own home and login shell when whatever started the hub didn't say, as a service manager or a
+    // container may not.
+    let users = process::home_and_shell();
+    let shell = std::env::var("SHELL").ok().filter(|shell| !shell.is_empty()).or(users.shell);
+    let home = std::env::var_os(protocol::paths::HOME_VAR).filter(|home| !home.is_empty()).map(PathBuf::from);
+    let home = home.or(users.home);
     let path = std::env::var("PATH").ok();
     // The hub doesn't depend on the adapters, so it's told what each kind of agent offers from here.
-    let agents = agents::descriptions();
-    // A build without `testing`, as the product's is, takes the defaults whatever the environment says.
-    let timers = hub::Timers::from_env(|name| std::env::var(name).ok());
-    // GitHub's own, whatever the environment says, in a build without `testing`, as the product's is.
-    let github = hub::GithubConfig::from_env(|name| std::env::var(name).ok());
-    let network_address =
-        protocol::paths::listen_address(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
+    let agents = agents::descriptions()
+        .into_iter()
+        .filter_map(|mut description| {
+            description.managed_version = agents_managed::AgentClis::managed_version(description.kind);
+            let models = match agents::model_source(description.kind)? {
+                agents::ModelSource::Static(catalog) => hub::ModelSource::Static(catalog),
+                agents::ModelSource::Discoverable { direct } => hub::ModelSource::Discoverable { direct },
+            };
+            Some(hub::AgentOffer { description, models })
+        })
+        .collect();
+    let relays = hub::Relays::from_env(|name| std::env::var(name).ok(), given.relays)?;
+    // Only a hub installed as a service updates as a client says, so only that one reads the feed.
+    let update_feed = if start == HubStart::AsService { hub::UpdateFeed::published() } else { None };
     let config = hub::HubConfig {
-        network_address,
-        build: BUILD,
+        relays,
+        endpoint_ports: given.endpoint_ports,
+        build: given.build,
         paths,
         worker_exe,
         shell,
+        home,
         path,
-        on_demand,
+        start,
         agents,
-        timers,
-        github,
+        timers: given.hub_timers,
+        watchers: given.hub_watchers,
+        github: given.github,
+        browser_builds: given.browser_builds,
+        update_feed,
+        released_hubs: hub::ReleasedHubs::published(),
     };
-    run_to_end(hub::run(config))??;
-    Ok(())
+    Ok(match run_to_end(hub::run(config, given.stops_with))?? {
+        hub::Ended::Stopped => ExitCode::SUCCESS,
+        hub::Ended::Restarting => ExitCode::from(RESTARTING),
+    })
 }
 
-/// What this hub's workers run from: `build`'s copy, if it runs from [`Paths::fixed_hub`], as a Windows hub a client
-/// started does, or else `running`, the file it runs from. The fixed path can have another build by the time a worker
-/// starts, and Windows goes on giving a program the path it was started from after it's been moved. The copy is marked
-/// as run from too, since what was marked as this process started can have been another build's by then. A copy
-/// that's gone is still what the workers run from, so they fail to start rather than run another build.
+/// `build`'s copy, if this runs from [`Paths::fixed_hub`], since the fixed path can have another build by the time a
+/// worker starts, and Windows goes on giving a program the path it was started from after it's moved. The copy is
+/// marked as run from too, since the program marked as this process started can have been another build's. A copy
+/// that's gone is still used, so workers fail to start rather than run another build.
 ///
 /// [`Paths::fixed_hub`]: protocol::paths::Paths::fixed_hub
 fn workers_from(
@@ -65,10 +90,12 @@ fn workers_from(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
+
     use protocol::StampedBuild;
     use protocol::paths::Paths;
-    use std::path::Path;
+
+    use super::*;
 
     fn paths_in(dir: &Path) -> Paths {
         let home = dir.join("home");
@@ -81,7 +108,6 @@ mod tests {
         protocol::paths::resolve(env).unwrap()
     }
 
-    /// The build's copy, and the fixed path linked to it, as a client that starts a hub on Windows leaves them.
     fn placed(paths: &Paths, build: &StampedBuild) -> PathBuf {
         let copy = paths.hub_copy(build);
         std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
@@ -110,7 +136,6 @@ mod tests {
         let paths = paths_in(dir.path());
         let build = StampedBuild::new("0.1.7", 7).unwrap();
         placed(&paths, &build);
-        // A daemon started where it is, such as beside an install.
         let elsewhere = dir.path().join("install").join("roundhoused");
         std::fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
         std::fs::write(&elsewhere, "hub").unwrap();

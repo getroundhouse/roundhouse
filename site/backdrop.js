@@ -1,5 +1,4 @@
-// The background: halftone glows that radiate from the page's fans, the hero's, the hub's in the diagram and the
-// closing mark's, so the sections of text between them stay clean. They're drawn once, and again on resize.
+// The background's glows radiate from the page's fans, so the sections of text between them stay clean.
 
 // Its own scope, since every script on the page shares one.
 (() => {
@@ -7,7 +6,7 @@
   const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`;
   const canvases = [];
 
-  // Where an element is on the page, leaving out transforms such as the ones things come into view with.
+  // Leaves out transforms, such as the ones things come into view with.
   function onPage(el) {
     let x = 0;
     let y = 0;
@@ -22,8 +21,7 @@
     return marks.find((m) => m.canvas === canvas);
   }
 
-  // Each place a texture radiates from: its fan's turntable, where it starts and how far it reaches, and whether it
-  // goes all the way round, as the hub's does, or stays a half circle over its baseline like the fan.
+  // A `full` one goes all the way round, as the hub's does, where the others stay a half circle over their baseline.
   function sources(width) {
     const hero = markOf(document.querySelector("canvas.fan[data-hero]"));
     const heroAt = onPage(hero.canvas);
@@ -66,7 +64,6 @@
     return list.map((s) => ({ ...grain, ...s }));
   }
 
-  // The glow as halftone: dots on a grid, biggest just outside the fan, shrinking to nothing.
   function halftone(ctx, s, region) {
     const step = 9;
     ctx.fillStyle = rgba(COPPER, 0.32 * s.strength);

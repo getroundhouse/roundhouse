@@ -1,13 +1,44 @@
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    AnyView, App, InteractiveElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
+    AnyView, App, InteractiveElement as _, ParentElement as _, SharedString, StatefulInteractiveElement,
     TestSupportExt as _, Window, div,
 };
 
-/// A tooltip that says `words`, for what isn't one of `look`'s components, which say theirs themselves, such as a
-/// button's: `.tooltip(look::tooltip("Stop"))`. A few words, as `docs/spec/components.md` says, since what says more is
-/// a hover card's. A test finds what it says as `tooltip-words`, since only one tooltip shows at a time.
-pub fn tooltip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+use crate::dimensions::Input;
+
+/// Tooltips for what isn't one of `look`'s components, which say theirs themselves.
+pub trait Tooltipped: StatefulInteractiveElement + Sized {
+    /// Under touch it says nothing, since nothing rests on it, and GPUI would show it on a long press, which opens a
+    /// menu there.
+    #[must_use]
+    fn says(self, words: impl Into<SharedString>, window: &Window) -> Self {
+        match Input::of(window) {
+            Input::Pointer => self.tooltip(tooltip(words)),
+            Input::Touch => self,
+        }
+    }
+
+    /// The key is resolved where the pointer rests, so the tooltip follows changes in focus.
+    #[must_use]
+    fn says_with_action(self, words: SharedString, action: Box<dyn gpui_kit::Action>, window: &Window) -> Self {
+        match Input::of(window) {
+            Input::Pointer => self
+                .tooltip(move |window, cx| Tooltip::new(words.clone()).action(action.as_ref(), None).build(window, cx)),
+            Input::Touch => self,
+        }
+    }
+}
+
+impl<T: StatefulInteractiveElement> Tooltipped for T {}
+
+/// The words to give one of the kit's components, which takes its words rather than a tooltip: `words` with a pointer,
+/// and nothing under touch.
+pub fn tooltip_words(words: impl Into<SharedString>, window: &Window) -> Option<SharedString> {
+    (Input::of(window) == Input::Pointer).then(|| words.into())
+}
+
+/// A test finds what it says as `tooltip-words`, since only one tooltip shows at a time.
+pub(crate) fn tooltip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let words = words.into();
     move |window, cx| {
         let words = words.clone();
@@ -18,8 +49,6 @@ pub fn tooltip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App)
     }
 }
 
-/// A tooltip that says `words`, with the key `binding` names, if there's one, drawn where it's put rather than under the
-/// pointer, for a sheet of how tooltips look.
 #[cfg(any(test, feature = "testing"))]
 pub fn shown_tooltip(words: &'static str, binding: Option<&'static str>, window: &mut Window, cx: &mut App) -> AnyView {
     Tooltip::new(words).key_binding(binding.and_then(crate::keys::kit_key)).build(window, cx)

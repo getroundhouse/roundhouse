@@ -1,256 +1,313 @@
-//! The worker's tools, which an agent calls over MCP, and the hub answers, here with a pull request the hub reads from
-//! a stand-in for GitHub.
-
 #![cfg(test)]
 
-use client_core::{Client, IdleStop, stop_hub_if_idle};
-use protocol::event::{ContentBlock, EventBody, ExitReason, SessionEvent, TaskKind};
-use protocol::model::{SessionId, SessionStatus};
-
-use hub::GithubPullRequestState::{Merged, Open};
+use client_core::{Connection, IdleStop, stop_hub_if_idle};
+use hub::GithubPullRequestState::{Failed, Open, Passed};
+use protocol::event::{EventBody, SessionEvent};
+use protocol::model::{DiffSide, Follow, SessionId, SessionStatus, ToldBy, WorkspaceId};
+use protocol::prompt::PromptFrom;
+use serde_json::{Value, json};
 
 use crate::support::github::{StandInGithub, workspace_on_github};
 use crate::support::{
-    Stack, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
+    TestDaemon, calls, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
     wait_for_turn_end, wait_until,
 };
 
 const READ: &str = r#"mcp:get_pull_requests {"pull_requests":[7]}"#;
-const WAIT: &str = r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#;
+const FOLLOW: &str = r#"mcp:follow_pull_requests {"pull_requests":[7],"until":"required_checks"}"#;
 
-/// What each of the turn's calls to a tool came back with, and whether it failed, in order.
-fn results(events: &[SessionEvent]) -> Vec<(String, bool)> {
-    let blocks = events.iter().filter_map(|event| match &event.body {
-        EventBody::AgentUser { blocks, .. } => Some(blocks),
-        _ => None,
-    });
-    blocks
-        .flatten()
-        .filter_map(|block| match block {
-            ContentBlock::CallResult { output, is_error, .. } => {
-                Some((client_core::calls::typed::output(output), *is_error))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-/// Where the agent's CLI was last told the worker's tools are, and the header that carries its token, from the copy
-/// the fake agent keeps. Read rather than compared as text, since a hub started again in a run of every package's tests
-/// can be a build with other features, which writes the same file with its keys in another order.
-fn last_told(stack: &Stack) -> (String, String) {
+/// Read rather than compared as text, since a hub started again in a run of every package's tests can be a build with
+/// other features, which writes the same file with its keys in another order.
+fn last_told(daemon: &TestDaemon) -> (String, String) {
     let told: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(stack.agent_state().join("last-mcp-config")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(daemon.agent_state().join("last-mcp-config")).unwrap()).unwrap();
     let server = &told["mcpServers"]["roundhouse"];
     (server["url"].as_str().unwrap().to_string(), server["headers"]["Authorization"].as_str().unwrap().to_string())
 }
 
-/// Sends the chat a prompt, and returns what its calls came back with, once it's the `turn`th to end.
-fn run(client: &Client, chat: &SessionId, script: &str, turn: usize) -> Vec<(String, bool)> {
-    client.session_prompt(chat, script, None).unwrap();
-    let events = wait_for_turn_end(client, chat, turn);
-    let since = events.iter().rposition(|event| matches!(event.body, EventBody::UserPrompt { .. })).unwrap();
-    results(&events[since..])
+/// Discover the server through the HTTP endpoint and token the running agent already has.
+pub(crate) fn roundhouse_version(daemon: &TestDaemon) -> String {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+
+    use crate::support::TIMEOUT;
+
+    let (url, authorization) = last_told(daemon);
+    let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
+    let mut stream = TcpStream::connect_timeout(&host.parse().unwrap(), TIMEOUT).unwrap();
+    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+    stream.set_write_timeout(Some(TIMEOUT)).unwrap();
+    let body = protocol::fixtures::mcp::request("server/discover", &json!({}));
+    write!(
+        stream,
+        "POST /{path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: {authorization}\r\n\
+        Content-Type: application/json\r\nMcp-Method: server/discover\r\nMcp-Protocol-Version: {}\r\n\
+        Content-Length: {}\r\nConnection: close\r\n\r\n",
+        protocol::mcp::VERSION,
+        body.len()
+    )
+    .unwrap();
+    stream.write_all(&body).unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    let (_, body) = reply.split_once("\r\n\r\n").unwrap();
+    let message: Value = serde_json::from_str(body).unwrap();
+    message["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"].as_str().unwrap().to_owned()
 }
 
 #[test]
 fn an_agent_asking_where_its_pull_request_stands_hears_what_the_hub_read_from_github() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
 
-    let answered = run(&client, &chat.id, READ, 1);
+    let answered = calls::run(&client, &chat.id, &format!("mcp:get_project {{}};{READ}"), 1);
+
+    let [(project, false), (text, false)] = answered.as_slice() else { panic!("project and PR reads: {answered:?}") };
+    let project = serde_json::from_str::<Value>(project).unwrap();
+    assert!(project["current_repository"].is_string());
+    assert_eq!(project["current_repository"], project["repositories"][0]["name"]);
+    let read = serde_json::from_str::<Value>(text).unwrap();
+    let pr = &read["pull_requests"][0];
+    assert_eq!(pr["url"], "https://github.com/example/project/pull/7");
+    assert_eq!(pr["number"], 7);
+    assert_eq!(pr["title"], "Change 7");
+    assert!(pr.get("summary").is_none());
+    assert!(read["observed_at"].as_str().unwrap().ends_with('Z'));
+}
+
+#[test]
+fn an_agent_reading_the_diffs_comments_hears_each_one_the_person_left() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, chat) = daemon.workspace(&client);
+    client.comment_add(&workspace.id, "a.txt", DiffSide::New, 2, "Why this word?", None).unwrap();
+
+    let answered = calls::run(&client, &chat.id, "mcp:get_diff_comments {}", 1);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("#7: Change 7"), "{text}");
-    assert!(text.contains("https://github.com/example/project/pull/7"), "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap(),
+        json!({"comments":[{"path":"a.txt","side":"new","line":2,"text":"Why this word?"}]})
+    );
 }
 
 #[test]
 fn an_agent_started_after_the_hub_restarts_reaches_the_tools_where_it_did_with_the_same_token() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
-    let answered = run(&client, &chat.id, READ, 1);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
+    let answered = calls::run(&client, &chat.id, READ, 1);
     assert!(!answered[0].1, "{answered:?}");
-    let before = last_told(&stack);
+    let before = last_told(&daemon);
     let worker = parent_of(started_pid(&wait_for_turn_end(&client, &chat.id, 1)).unwrap());
 
-    // As when the machine goes down, so a new worker starts, and its port is the one to have again, though its
-    // connections may still be closing. A hub that only crashed leaves its worker serving the tools.
-    stack.kill_hub_and_workers();
+    // As when the machine goes down, so a new worker starts, and its port is the one to have again.
+    daemon.kill_hub_and_workers();
     wait_until("the worker to exit", || !is_alive(worker));
-    stack.start_hub();
-    let client = stack.client();
-    let answered = run(&client, &chat.id, READ, 2);
+    daemon.start_hub();
+    let client = daemon.client();
+    let answered = calls::run(&client, &chat.id, READ, 2);
 
-    assert_eq!(last_told(&stack), before, "the same address and token");
+    assert_eq!(last_told(&daemon), before, "the same address and token");
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("#7: Change 7"), "{text}");
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap()["pull_requests"][0]["title"], "Change 7");
 }
 
-/// A hub that crashes leaves its worker serving the tools, so the agent the next hub carries on with reaches them as it
-/// did, and the next hub answers what the worker asks for it.
 #[test]
 fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
-    let answered = run(&client, &chat.id, READ, 1);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
+    let answered = calls::run(&client, &chat.id, READ, 1);
     assert!(!answered[0].1, "{answered:?}");
     let agent = started_pid(&wait_for_turn_end(&client, &chat.id, 1)).unwrap();
     drop(client);
 
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
-    let answered = run(&client, &chat.id, READ, 2);
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
+    let answered = calls::run(&client, &chat.id, READ, 2);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("#7: Change 7"), "{text}");
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap()["pull_requests"][0]["title"], "Change 7");
     assert_eq!(latest_started_pid(&read_all(&client, &chat.id)), Some(agent), "the agent the last hub started");
 }
 
-/// The call comes back at once, saying it's in the background, and the turn ends with the wait listed there. Once a
-/// read finds the pull request merged, the agent picks up again by itself, from what its CLI asked of the task, and
-/// hears how the wait ended.
-#[test]
-fn an_agent_waiting_on_its_pull_request_hears_once_it_has_merged() {
-    let github = StandInGithub::start();
-    github.say(7, Open);
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
-
-    client.session_prompt(&chat.id, WAIT, None).unwrap();
-    let mut answered = Vec::new();
-    wait_until("the call to come back", || {
-        answered = results(&read_all(&client, &chat.id));
-        !answered.is_empty()
-    });
-    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("moved to the background"), "it was answered with a task: {text}");
-    wait_for_status(&client, &chat.id, SessionStatus::Background);
-    let waiting = client.session_get(&chat.id).unwrap();
-    let listed: Vec<_> = waiting.background_tasks.into_iter().map(|t| (t.description, t.kind)).collect();
-    assert_eq!(listed, [(Some("roundhouse/wait_for_pull_requests".to_string()), TaskKind::Wait)]);
-    assert_eq!(waiting.wait.map(|wait| wait.number), Some(7), "the chat's record has the hub's wait");
-    // The next hub keeps the wait, so it doesn't keep the hub from stopping to update it.
-    assert_eq!(client.hub_status().unwrap().running_sessions, 0);
-    github.say(7, Merged);
-    client.session_prompt(&chat.id, READ, None).unwrap();
-
-    let events = wait_for_turn_end(&client, &chat.id, 3);
-    let said = assistant_text(&events);
-    assert!(said.contains("every watched PR has merged"), "{said}");
-    assert_eq!(client.session_get(&chat.id).unwrap().wait, None, "and none once it has ended");
+/// The hub reads the workspace's follows with its own pull request. Returns once it has asked GitHub.
+fn read_github(github: &StandInGithub, client: &Connection, workspace: &WorkspaceId) {
+    let asked = github.queries();
+    let _watching =
+        client.follow(protocol::client::subscriptions::Subject::Workspace { id: workspace.clone() }).unwrap();
+    wait_until("the hub to ask GitHub", || github.queries() > asked);
 }
 
-/// The person calls the wait off while the agent's CLI runs. It hears as it next asks after its task, takes the task
-/// off its list as one that failed, and picks up again by itself, saying what the hub last said of it.
+/// What the chat's follows told its agent, each with how many times the agent took it.
+fn told(events: &[SessionEvent]) -> Vec<(String, usize)> {
+    let taken = |seq| {
+        events.iter().filter(move |event| matches!(event.body, EventBody::PromptTaken { prompt } if prompt == seq))
+    };
+    let told = events.iter().filter_map(|event| match &event.body {
+        EventBody::UserPrompt { prompt, from: PromptFrom::Follow { .. }, .. } => {
+            Some((prompt.text.clone(), taken(event.seq).count()))
+        }
+        _ => None,
+    });
+    told.collect()
+}
+
+/// What the call said, and the follow it started.
+fn follow(client: &Connection, chat: &SessionId) -> (String, Follow) {
+    let answered = calls::run(client, chat, FOLLOW, 1);
+    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
+    let [follow] = test_hub::listed_session(client, chat).follows.try_into().unwrap();
+    (text.clone(), follow)
+}
+
+/// The hub keeps what it told, so the read after the restart, which finds what the last one did, tells nothing. A hub
+/// that dies leaves the agent running, so the next hub tells that one.
 #[test]
-fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
+fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_hears_each_once_across_a_restart() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
-    client.session_prompt(&chat.id, WAIT, None).unwrap();
-    wait_for_status(&client, &chat.id, SessionStatus::Background);
-    let wait = client.session_get(&chat.id).unwrap().wait.unwrap();
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, chat) = workspace_on_github(&daemon, &client);
 
-    let called_off = client.session_call_off_wait(&chat.id, &wait.id).unwrap();
+    let (said, follow) = follow(&client, &chat.id);
+    let following = test_hub::listed_session(&client, &chat.id);
+    let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
+    github.say(7, Failed);
+    read_github(&github, &client, &workspace.id);
+    wait_for_turn_end(&client, &chat.id, 2);
+    drop(client);
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
+    let carried_on = test_hub::listed_session(&client, &chat.id);
+    read_github(&github, &client, &workspace.id);
+    github.say(7, Passed);
+    read_github(&github, &client, &workspace.id);
+    let events = wait_for_turn_end(&client, &chat.id, 3);
+
+    let id = follow.id.as_str();
+    let receipt = serde_json::from_str::<Value>(&said).unwrap();
+    assert_eq!(receipt["follow_id"], id);
+    assert_eq!(receipt["until"], "required_checks");
+    assert_eq!(receipt["follow_ended"], false);
+    assert_eq!((follow.told_by, following.status), (ToldBy::Queue, SessionStatus::Idle), "answered with no task");
+    assert!(following.background_tasks.is_empty());
+    let each_once = [
+        (format!("#7's checks failed: checks (follow {id})."), 1),
+        (format!("The required checks passed on #7, which ended follow {id}."), 1),
+    ];
+    assert_eq!(told(&events), each_once);
+    let open: Vec<_> = carried_on.follows.iter().map(|open| &open.id).collect();
+    assert_eq!((open, carried_on.queue_held), (vec![&follow.id], false), "nothing was cut off");
+    assert_eq!(latest_started_pid(&events), Some(agent), "the agent that was running");
+    assert_eq!(test_hub::listed_session(&client, &chat.id).follows, [], "and none once it has ended");
+}
+
+#[test]
+fn an_agent_whose_follow_the_person_stops_is_told_so() {
+    let github = StandInGithub::start();
+    github.say(7, Open);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
+    let (_, follow) = follow(&client, &chat.id);
+
+    let stopped = client.session_call_off_wait(&chat.id, &follow.id).unwrap();
     let events = wait_for_turn_end(&client, &chat.id, 2);
 
-    assert_eq!(
-        called_off.wait, None,
-        "the hub's is over at once, and the CLI takes its copy off the list once it hears"
-    );
-    let said = assistant_text(&events);
-    assert!(said.contains("The person stopped this wait."), "{said}");
+    assert_eq!(stopped.follows, [], "the follow is over at once");
+    let id = follow.id.as_str();
+    assert_eq!(told(&events), [(format!("The person stopped following #7, which ended follow {id}."), 1)]);
     wait_for_status(&client, &chat.id, SessionStatus::Idle);
-    assert!(client.session_get(&chat.id).unwrap().background_tasks.is_empty());
 }
 
-/// The wait is the hub's, so a hub started again has it, however the last one went, with the chat at work in the
-/// background and the wait listed. Once the new hub's own read finds the pull request merged, the agent's CLI hears as
-/// it next asks after its task, and says how it ended. A hub that dies leaves the agent running, so the next hub
-/// carries on with it. One that stops, or goes with the machine, takes the agent with it, so the next hub starts it
-/// again, whose CLI asks after its task as it starts.
-fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool) {
+#[test]
+fn an_agent_stopping_its_follow_by_its_id_isnt_told_of_it() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
-    client.session_prompt(&chat.id, WAIT, None).unwrap();
-    wait_for_status(&client, &chat.id, SessionStatus::Background);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
+    let (_, follow) = follow(&client, &chat.id);
+    let id = follow.id.as_str();
+
+    let answered = calls::run(&client, &chat.id, &format!(r#"mcp:stop_following {{"follow_id":"{id}"}}"#), 2);
+    wait_for_status(&client, &chat.id, SessionStatus::Idle);
+
+    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
+    let stopped = serde_json::from_str::<Value>(text).unwrap();
+    assert_eq!(stopped["follow_id"], id);
+    assert_eq!(stopped["follow_ended"], true);
+    assert_eq!(stopped["end_reason"], "cancelled");
+    assert_eq!(stopped["pull_requests"], json!([7]));
+    assert_eq!(test_hub::listed_session(&client, &chat.id).follows, []);
+    assert_eq!(told(&read_all(&client, &chat.id)), []);
+}
+
+/// A hub that stops, or goes with the machine, takes the agent with it, so the next hub starts it again to tell it.
+fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) {
+    let github = StandInGithub::start();
+    github.say(7, Open);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, chat) = workspace_on_github(&daemon, &client);
+    let (_, follow) = follow(&client, &chat.id);
     let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
     drop(client);
 
-    // Merged only once the last hub has gone, since a read it began as the turn ended would find it merged and end the
-    // wait. Held from then, so the new hub can't read it until it's been looked at, and then reads it merged by itself,
-    // as the first it reads. Not before the last hub has gone, since that read, held, would keep its worker from
-    // stopping until the read timed out, or the hub gave up on the worker, 15 s on either way.
-    stop(&mut stack);
-    github.hold();
-    github.say(7, Merged);
-    stack.start_hub();
-    let client = stack.client();
-    let waiting = client.session_get(&chat.id).unwrap();
-    let still = (waiting.status, waiting.background_tasks.len(), waiting.queue_held);
-    assert_eq!(still, (SessionStatus::Background, 1, false), "nothing it was doing was cut off");
-    github.release();
-
+    stop(&mut daemon);
+    github.say(7, Passed);
+    daemon.start_hub();
+    let client = daemon.client();
+    let following = test_hub::listed_session(&client, &chat.id);
+    read_github(&github, &client, &workspace.id);
     let events = wait_for_turn_end(&client, &chat.id, 2);
-    let said = assistant_text(&events);
-    assert!(said.contains("every watched PR has merged"), "{said}");
-    let went =
-        events.iter().any(|event| matches!(event.body, EventBody::AgentExited { reason: ExitReason::HubRestart, .. }));
-    let same = latest_started_pid(&events) == Some(agent);
-    assert_eq!((went, same), (!carried_on, carried_on), "whether the agent went with the hub");
+
+    assert_eq!((following.follows, following.queue_held), (vec![follow.clone()], false), "nothing was cut off");
+    let id = follow.id.as_str();
+    assert_eq!(told(&events), [(format!("The required checks passed on #7, which ended follow {id}."), 1)]);
+    let told_by = latest_started_pid(&events);
+    assert!(told_by.is_some_and(|told_by| told_by != agent), "the agent went with the hub, so another tells");
 }
 
 #[test]
-fn a_wait_lasts_across_the_hub_dying_and_starting_again() {
-    a_wait_lasts_across_a_restart(Stack::kill_hub, true);
+fn a_follow_lasts_across_the_hub_going_with_its_workers() {
+    a_follow_lasts_across_a_restart(TestDaemon::kill_hub_and_workers);
 }
 
-/// As the machine going down takes the hub, and its workers with it, so the next hub finds the agent gone.
 #[test]
-fn a_wait_lasts_across_the_hub_going_with_its_workers() {
-    a_wait_lasts_across_a_restart(Stack::kill_hub_and_workers, false);
-}
-
-/// As `roundhouse hub stop` stops it, with its workers and their agents, which records what they say as they go.
-#[test]
-fn a_wait_lasts_across_the_hub_stopping_and_starting_again() {
-    let stop = |stack: &mut Stack| {
-        stack.client().hub_shutdown().unwrap();
-        let mut hub = stack.hub.take().unwrap();
+fn a_follow_lasts_across_the_hub_stopping_and_starting_again() {
+    let stop = |daemon: &mut TestDaemon| {
+        daemon.client().hub_shutdown().unwrap();
+        let mut hub = daemon.hub.take().unwrap();
         wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
     };
-    a_wait_lasts_across_a_restart(stop, false);
+    a_follow_lasts_across_a_restart(stop);
 }
 
-/// As the app stops an older hub to update it, only if that cuts nothing off, which a chat whose only work is a wait
+/// The app stops an older hub to update it only if that cuts nothing off, which a chat whose only work is a follow
 /// doesn't.
 #[test]
-fn a_wait_lasts_across_the_hub_stopping_for_an_update() {
-    let stop = |stack: &mut Stack| {
-        let client = stack.client();
-        // The previous client's socket has closed, but the hub may not have seen it go yet. Wait only for that,
-        // so the assertion below still catches a wait being counted as work that would keep the hub running.
+fn a_follow_lasts_across_the_hub_stopping_for_an_update() {
+    let stop = |daemon: &mut TestDaemon| {
+        let client = daemon.client();
+        // The previous client's connection has closed, but the hub may not have seen it go yet. Wait only for that,
+        // so the assertion below still catches a follow being counted as work that would keep the hub running.
         wait_until("the previous client to disconnect", || client.hub_status().unwrap().clients == 1);
-        let stopped = stop_hub_if_idle(&client, &stack.socket(), stack.hub_pid()).unwrap();
-        assert_eq!(stopped, IdleStop::Stopped, "a wait holds up no update");
-        stack.hub.take().unwrap().wait().unwrap();
+        let stopped = stop_hub_if_idle(&client).unwrap();
+        assert_eq!(stopped, IdleStop::Stopped, "a follow holds up no update");
+        daemon.hub.take().unwrap().wait().unwrap();
     };
-    a_wait_lasts_across_a_restart(stop, false);
+    a_follow_lasts_across_a_restart(stop);
 }

@@ -1,0 +1,120 @@
+//! Client 7 starts with an application call.
+
+use crate::client_to_hub::{INITIAL_READ, OPEN};
+
+pub struct ClientV7;
+
+impl rrpc::Profile for ClientV7 {
+    const WIRE: rrpc::Wire = rrpc::Wire::new("roundhouse/client/7", 8 << 20).zstd();
+}
+
+#[rrpc::protocol(
+    profile = ClientV7,
+    caller = rrpc::Side::Initiator,
+    subscription_open_timeout = OPEN,
+    subscription_read_timeout = INITIAL_READ,
+)]
+pub trait ClientToHub:
+    crate::client::projects::Projects
+    + crate::client::agent_catalog::AgentCatalog
+    + crate::client::attachments::Attachments
+    + crate::client::hub::Hub
+    + crate::client::updates::HubUpdates
+    + crate::client::switches::HubSwitches
+    + crate::client::connection::Connection
+    + crate::terminal::reads::Terminals
+    + crate::client::mcp_oauth::McpOAuth
+    + crate::client::pairing::Pairing
+    + crate::client::proposals::Proposals
+    + crate::client::providers::Providers
+    + crate::client::transcripts::Transcripts
+    + crate::client::titles::Chats
+    + crate::client::titles::Workspaces
+{
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::ClientToHub;
+
+    #[test]
+    fn hub_status_is_the_only_process_and_activity_read() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("Hub.status").unwrap().kind, rrpc::Kind::State);
+        assert_eq!(spec.method("Hub.inspect").unwrap_err(), rrpc::Error::Unsupported);
+    }
+
+    #[test]
+    fn the_catalog_streams_agents_and_models_while_refresh_and_attachments_stay_bounded() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("AgentCatalog.current").unwrap().kind, rrpc::Kind::State);
+        assert_eq!(spec.method("AgentCatalog.agent_list").unwrap_err(), rrpc::Error::Unsupported);
+        let refresh = spec.method("AgentCatalog.refresh").unwrap();
+        assert_eq!(refresh.kind, rrpc::Kind::Command);
+        assert_eq!(refresh.timeout, Some(Duration::from_secs(3)));
+        assert!(!refresh.ordered);
+        let attachments = spec.method("Attachments.location").unwrap();
+        assert_eq!(attachments.kind, rrpc::Kind::Query);
+        assert_eq!(attachments.timeout, Some(Duration::from_secs(3)));
+        assert!(!attachments.ordered);
+    }
+
+    #[test]
+    fn project_reads_and_renames_use_the_application_connection() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.direction, "ClientToHub");
+        assert_eq!(spec.method("Projects.summaries").unwrap().kind, rrpc::Kind::State);
+        let rename = spec.method("Projects.rename").unwrap();
+        assert_eq!(rename.kind, rrpc::Kind::Command);
+        assert_eq!(rename.timeout, Some(Duration::from_secs(3)));
+        assert_eq!(spec.open_timeout, Duration::from_secs(3));
+        assert_eq!(spec.read_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn hub_switches_share_one_read_and_have_a_bounded_write() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("HubSwitches.current").unwrap().kind, rrpc::Kind::State);
+        let set = spec.method("HubSwitches.set").unwrap();
+        assert_eq!(set.kind, rrpc::Kind::Command);
+        assert_eq!(set.timeout, Some(Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn activity_is_ordered_and_never_replayed() {
+        let method = ClientToHub::spec().method("Connection.set_activity").unwrap();
+        assert_eq!(method.kind, rrpc::Kind::Command);
+        assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+        assert!(method.ordered);
+    }
+
+    #[test]
+    fn terminal_reads_are_independent_and_bounded() {
+        for name in ["Terminals.rows", "Terminals.bounds", "Terminals.text"] {
+            let method = ClientToHub::spec().method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Query);
+            assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+            assert!(!method.ordered);
+        }
+    }
+
+    #[test]
+    fn a_provider_test_is_an_independent_read_with_one_external_deadline() {
+        let method = ClientToHub::spec().method("Providers.test").unwrap();
+        assert_eq!(method.kind, rrpc::Kind::Query);
+        assert_eq!(method.timeout, Some(Duration::from_secs(15)));
+        assert!(!method.ordered);
+    }
+
+    #[test]
+    fn history_searches_and_previews_are_independent_reads() {
+        for (name, seconds) in [("Proposals.revisions", 5), ("Transcripts.search", 5), ("Transcripts.preview", 3)] {
+            let method = ClientToHub::spec().method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Query);
+            assert_eq!(method.timeout, Some(Duration::from_secs(seconds)));
+            assert!(!method.ordered);
+        }
+    }
+}

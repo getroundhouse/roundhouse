@@ -1,6 +1,6 @@
 # Watch context and limits
 
-Three things run out in a long chat: the agent's context, your plan's limits, and the prompt cache. In a Claude chat, the composer shows the first two, and the chat says when the third is about to cost you. Antigravity shows context usage without plan limits, prompt cache estimates or `Compact now`, and Codex shows context usage and plan limits without prompt cache estimates or `Compact now`; indicators an agent doesn't report stay absent.
+Three things run out in a long chat: the agent's context, your plan's limits, and the prompt cache. In a Claude chat, the composer shows the first two, and the chat says when the third is about to cost you. Antigravity shows context usage without plan limits or prompt cache estimates, and Codex shows context usage and any limits its CLI reports. With a [ChatGPT plan connected to the hub](connect-codex.md), use **Manage usage** on the context ring’s card to see your limits in ChatGPT.
 
 ## How full the context is
 
@@ -16,8 +16,10 @@ A ring beside Send fills as the agent's context does. Rest the pointer on it for
 
 When a context fills, the agent compacts by itself: it swaps what it holds for a summary, and carries on. You can do that sooner, at a moment that suits the work:
 
-- **`Compact now`,** on the ring's card.
-- **`/compact`,** typed in the composer. What follows it says what to keep, such as `/compact keep the failing test's output`.
+- **`Compact`,** on the ring's card.
+- **`/compact`,** typed in the composer. What follows it says what to keep, such as `/compact keep the failing test's output`, for an agent that reads it, as Claude does.
+
+While the agent works, either one waits in the queue, and the agent compacts once its turn ends.
 
 A compaction shows in the chat as a rule, with how many tokens the context went from and to. Click it to read the summary the agent carries on from.
 
@@ -35,11 +37,17 @@ A limit is your account's, not the chat's, so every chat under the same login sh
 
 ## Move a chat to another account
 
-Once you've added a Claude login in [Settings](../reference/settings.md#agents) that the chat isn't on, `Move` beside whose account it is moves the chat to another, such as when its account is close to a limit. With no bars, it's on the ring's card.
+Once you've added a Claude or Codex login in [Settings](../reference/settings.md#agents) that the chat isn't on, `Move` beside whose account it is moves the chat to another, such as when its account is close to a limit. With no bars, it's on the ring's card.
 
 ![The menu of accounts to move the chat to](../../spec/screens/usage-move-menu.png)
 
-The chat carries on under the account you chose from its next prompt, and stays on it until you move it again, whatever the default becomes. A chat whose agent is working asks first, since moving stops it. Each chat moves on its own, and a new chat is put on the default.
+The chat carries on under the account you chose from its next prompt, and stays on it until you move it again, whatever the default becomes. A chat whose agent is working asks first, since moving stops it. Each chat moves on its own, and a new chat is put on the default. For Claude, the menu says how much of each account's week is left, so you can move the chat to one with room.
+
+## When an account uses its reserve
+
+If you've [reserved part of an account's week](../reference/settings.md#reserve-part-of-an-accounts-week), a chat on it says so once the week is down to what's reserved: a strip above the composer, washed in amber, with **Move**, and the week's bar beside Send turns amber too. Nothing stops the chat. Move it if you want to keep the reserve for yourself, or carry on.
+
+![The line above the composer saying the account is using its reserve](../../spec/screens/usage-in-reserve.png)
 
 ## When the prompt cache expires
 

@@ -1,58 +1,74 @@
-//! What a hub says to a worker, over whatever byte stream the provider returns.
-//!
-//! Workers are told what to do and report what happened. They don't own any lasting records: the
-//! hub assigns sequence numbers and stores events.
-//!
-//! Each request is a type of its own, which says what the worker answers it with, as [`Request`] does, so a hub reads
-//! each reply as that, and one of any other kind fails in one place. On the wire, a request's fields sit beside its
-//! `method`, and a reply's beside its `result`.
+//! Workers own no lasting records: the hub assigns sequence numbers and stores events.
 
 mod agents;
+mod archived;
 mod ask;
+mod base_images;
 mod children;
-mod connection;
-mod found_login;
+pub mod connection;
 mod frames;
 mod git_credential;
 mod one_off;
+pub mod preflight;
 pub mod previous;
+pub mod reads;
 mod repo_source;
 mod repo_url;
 mod terminals;
+pub mod tool_proxy;
+mod tool_servers;
 mod tools;
+pub mod v7;
 mod workspaces;
 mod worktree;
 
-pub use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, Delivery};
+pub use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, CLI_PREPARATION, Delivery};
+pub use archived::{ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, MAX_ARCHIVED_BUNDLE_BYTES};
 pub use ask::{
-    Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, CancelWait, CreateWorktree, ListWorktrees, ListedChild,
-    NewWorktreeOn, OwnWorktree, PullRequestAnswer, PullRequestWaitUntil, ReadPullRequest, ReadPullRequests, ReadWait,
-    RemoveWorktree, StartPullRequestWait, StartWait, ToWorker, WaitAnswer, WorkerAsk, WorktreeCreated, WorktreeRemoval,
-    WorktreeRemoved, Worktrees, WouldLose,
+    Answer, AnswerWith, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserElement,
+    BrowserTabId, BrowserTool, BrowserToolName, CancelWait, ComputerAllowed, CreateWorktree, DiffComments,
+    FollowAnswer, FormField, ImageSetup, IncomingAsk, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree,
+    PageImage, PageImageBytes, ProjectRead, ProposalRecord, Propose, PullRequestAnswer, PullRequestWaitUntil,
+    ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RecentHistory,
+    RecoverHistory, RemoveWorktree, RenewAgentLogin, RenewToolServer, RepositoryRead, Revise, ScrollDirection,
+    StartFollow, StartPullRequestWait, StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer,
+    WaitAnswer, Withdraw, WorkerAsk, WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees,
+    WouldLose, computer,
 };
+pub use base_images::{BaseImagePrepared, PrepareBaseImage, RunImageScript};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};
 pub use connection::{Hello, HelloReply, Received, RunningAgent, RunningAgents, RunningAgentsReply, Stop};
-pub use found_login::{FindGithubLogin, FoundToken, GH_RUNS_WITHIN, GithubLoginReply};
 pub use frames::WorkerFrame;
 pub use git_credential::{GitCredential, GitCredentialSet, GitIdentity, GithubCredential};
 pub use one_off::{AccountFor, TitleFor, TitleReply};
 pub use repo_source::RepoSource;
-pub use repo_url::{PushRoute, ReadRepoUrl, RepoUrlReply};
-pub use terminals::{
-    RunningTerminal, RunningTerminals, RunningTerminalsReply, TerminalInput, TerminalResize, TerminalShow,
-    TerminalShown, TerminalStart, TerminalStop,
+pub use repo_url::{
+    CloneRepository, InitRepository, InspectRepository, LinkRepository, ReadRepoUrl, RemoveProjectClones, RepoUrlReply,
+    RepositoryDetails,
 };
-pub use tools::{ServeTools, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL};
+pub use terminals::{
+    RunningTerminal, RunningTerminals, RunningTerminalsReply, TerminalBounds, TerminalFit, TerminalRows, TerminalStart,
+    TerminalStop, TerminalText, TerminalTyped, TerminalWatch,
+};
+pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
+pub use tools::{
+    ASK_PARENT, ASK_QUESTION, BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, PROJECT_REVIEW, ReadToolFiles, ServeTools,
+    TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles, ToolsServing, ToolsToken, UPDATE_PROJECT,
+    WAIT_TOOL, WAITS_TOOL, WITHDRAW_QUESTION, is_question_tool,
+};
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,
-    SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeThere, WorktreeThereReply,
+    SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeFolder, WorktreeThere,
+    WorktreeThereReply,
 };
 pub use worktree::{
-    AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FileRead, FileReadAt, FolderRead, GitDiff, GitStatus,
-    ListFiles, WatchBranches,
+    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
+    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ListChangedFilesAt, ListFiles, SummarizeChanges,
+    WatchBranches, WatchChanges,
 };
 
 mod messages;
 pub use messages::{
-    HUB_SPEAKS, Reply, Request, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerOutcome, WorkerRequest, WorkerResponse,
+    HUB_SPEAKS, Incoming, Reply, Request, Respond, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerOutcome, WorkerRequest,
+    WorkerResponse,
 };

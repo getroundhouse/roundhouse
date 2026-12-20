@@ -3,12 +3,11 @@ use protocol::prompt::Prompt;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::ToolServer;
+use crate::ToolServers;
 
 const PROTOCOL_VERSION: u32 = 1;
 
-/// Client capabilities telling an ACP server to execute its own filesystem and terminal tools while routing structured
-/// multiple-choice and free-text questions over `elicitation/create`.
+/// With `fs` and `terminal` off, the server runs its own file and terminal tools.
 pub(crate) fn initialize_params(client_name: &str, client_version: &str) -> Value {
     json!({
         "protocolVersion": PROTOCOL_VERSION,
@@ -21,15 +20,35 @@ pub(crate) fn initialize_params(client_name: &str, client_version: &str) -> Valu
     })
 }
 
-/// An HTTP MCP server entry for ACP `session/new` and `session/resume`, keeping the bearer token off the command line
-/// and off disk.
-pub(crate) fn mcp_http_server(name: &str, tools: &ToolServer) -> Value {
-    json!({
-        "type": "http",
-        "name": name,
-        "url": tools.url,
-        "headers": [{ "name": "Authorization", "value": format!("Bearer {}", tools.token.as_str()) }]
-    })
+/// The bearer token goes in a header, which keeps it off the command line and off disk.
+pub(crate) fn mcp_http_servers(tools: &ToolServers) -> Vec<Value> {
+    let server = |(name, url, authorization)| {
+        let headers = json!([{ "name": "Authorization", "value": authorization }]);
+        json!({ "type": "http", "name": name, "url": url, "headers": headers })
+    };
+    tools.with_authorization().map(server).collect()
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitializeResponse {
+    #[serde(default)]
+    agent_info: Option<AgentInfo>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentInfo {
+    #[serde(default)]
+    version: Option<String>,
+}
+
+pub(crate) fn parse_agent_version(value: &Value) -> Option<String> {
+    serde_json::from_value::<InitializeResponse>(value.clone())
+        .ok()
+        .and_then(|response| response.agent_info)
+        .and_then(|info| info.version)
+        .filter(|version| !version.is_empty())
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -39,6 +58,26 @@ pub(crate) struct SessionResponse {
     pub(crate) session_id: String,
     #[serde(default)]
     pub(crate) config_options: Vec<ConfigOption>,
+    #[serde(default)]
+    pub(crate) models: Option<SessionModels>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SessionModels {
+    #[serde(default)]
+    pub(crate) available_models: Vec<AvailableModel>,
+    #[serde(default)]
+    pub(crate) current_model_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AvailableModel {
+    #[serde(default)]
+    pub(crate) model_id: String,
+    #[serde(default)]
+    pub(crate) name: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -69,7 +108,6 @@ pub(crate) fn parse_session_response(value: &Value) -> Option<SessionResponse> {
     serde_json::from_value::<SessionResponse>(value.clone()).ok().filter(|r| !r.session_id.is_empty())
 }
 
-/// Whether `options` exposes a `ConfigOption` with `config_id` whose choices include `target`.
 pub(crate) fn config_offers_value(options: &[ConfigOption], config_id: &str, target: &str) -> bool {
     options
         .iter()
@@ -77,15 +115,17 @@ pub(crate) fn config_offers_value(options: &[ConfigOption], config_id: &str, tar
         .is_some_and(|option| option.options.iter().any(|choice| choice.value == target))
 }
 
-/// Builds ACP `session/prompt` content blocks, reading small text and image attachments off async threads when needed.
-pub(crate) fn prompt_blocks(prompt: &Prompt<AttachmentFile>) -> Vec<Value> {
-    let mut content = crate::attachments::file_content_blocks(prompt, |media_type, data| {
+/// Reads the files it gives in full.
+pub(crate) fn prompt_blocks(prompt: &Prompt<AttachmentFile>, hidden_context: Option<&str>) -> Vec<Value> {
+    let mut content: Vec<Value> =
+        crate::told::before(prompt, hidden_context).map(|told| json!({ "type": "text", "text": told })).collect();
+    content.extend(crate::attachments::file_content_blocks(prompt, |media_type, data| {
         json!({
             "type": "image",
             "mimeType": media_type.mime(),
             "data": data.to_base64(),
         })
-    });
+    }));
     if prompt.says_anything() || content.is_empty() {
         content.push(json!({ "type": "text", "text": prompt.text }));
     }

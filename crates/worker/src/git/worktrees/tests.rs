@@ -1,23 +1,19 @@
+use std::fmt::Debug;
+use std::fs::{OpenOptions, TryLockError};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use logging::testing::Logs;
+
 use super::locking::{Changing, Hold, WAITING, Worktrees};
 use crate::git::tests::{new_repo, prepare, run};
 use crate::testing::given;
-use std::cell::RefCell;
-use std::fmt::Debug;
-use std::fs::{OpenOptions, TryLockError};
-use std::io;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::Once;
-use std::time::Duration;
 
 /// Long enough for git on a busy machine.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A worktree of a repository part way through being made, as `git worktree add` leaves its entry for a moment: git's
-/// own lock and its `gitdir` written, and its `commondir` made but not yet written. Git 2.44 and later write `HEAD`
-/// only after `commondir`, and git before has a placeholder `HEAD` written by then, as this does. The commands that
-/// fail on one fail either way. With the repository's worktrees held alone, as a worker making one holds them.
+/// An entry as `git worktree add` leaves it for a moment, with `commondir` made but empty, and the worktrees held alone
+/// as a worker making one holds them.
 struct BeingMade {
     entry: PathBuf,
     _changing: Changing,
@@ -37,27 +33,25 @@ impl BeingMade {
         Self { entry, _changing: changing }
     }
 
-    /// Done with, as when git gives up on it, and the lock let go of.
     fn done(self) {
         std::fs::remove_dir_all(&self.entry).unwrap();
     }
 }
 
-/// Runs `work` while a worktree of `repo` is being made, and has it done once `work` waits for the lock, as a worker
-/// does. So `work` fails if it runs a git command that the half-made entry breaks without waiting for the lock first.
-/// Panics if `work` ends before it has waited.
+/// Runs `work` while a worktree of `repo` is being made, finished once `work` waits for the lock, so `work` fails if
+/// it runs git on the half-made entry without the lock. Panics if `work` ends before it has waited.
 ///
-/// Not an `async fn`, whose future would hold `work` whole: making a workspace is a future of about 16 KB, so one that
-/// held it would be past clippy's `large_futures` on Linux. This boxes `work`, and its future holds only the box.
+/// Not an `async fn`, whose future would hold `work` whole: making a workspace is a future of about 16 KB, past
+/// clippy's `large_futures` on Linux.
 pub(crate) fn while_one_is_made<T: Debug>(repo: &Path, work: impl Future<Output = T>) -> impl Future<Output = T> {
     let mut work = Box::pin(work);
     async move {
         let being_made = BeingMade::in_repo(repo).await;
-        // Only once it's being made, so a wait of its own for the lock isn't taken for the work's.
+        // Only once it's being made, so its wait for the lock isn't taken for the work's.
         let logs = Logs::capture();
         tokio::select! {
             biased;
-            () = logs.until(WAITING) => {}
+            () = until_logged(&logs, WAITING) => {}
             ended = &mut work => panic!("it never waited for the worktree being made, and ended with {ended:?}"),
         }
         being_made.done();
@@ -65,65 +59,22 @@ pub(crate) fn while_one_is_made<T: Debug>(repo: &Path, work: impl Future<Output 
     }
 }
 
-type Buffer = Rc<RefCell<Vec<u8>>>;
-
-thread_local! {
-    static CAPTURED: RefCell<Option<Buffer>> = const { RefCell::new(None) };
+pub(crate) async fn until_logged(logs: &Logs, message: &str) {
+    waiting::task::until(TIMEOUT, format!("nothing logged {message:?}"), || logs.text().contains(message)).await;
 }
 
-/// What's logged on this thread, as it's logged, for as long as this is held. A `#[tokio::test]` runs everything it
-/// awaits on its own thread.
-pub(crate) struct Logs {
-    written: Buffer,
+#[tokio::test]
+async fn previewing_a_folder_ignores_other_worktrees_still_being_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = new_repo(dir.path());
+    let making = BeingMade::in_repo(&repo).await;
+    let env = given();
+    let read = crate::git::inspect_repository(&env, repo.to_str().unwrap());
+    let preview = tokio::time::timeout(TIMEOUT, read).await.expect("preview waited for another worktree").unwrap();
+    making.done();
+    assert!(!preview.empty);
 }
 
-struct Writing(Option<Buffer>);
-
-impl Write for Writing {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if let Some(written) = &self.0 {
-            written.borrow_mut().extend_from_slice(buf);
-        }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Logs {
-    pub(crate) fn capture() -> Self {
-        // With a thread-local subscriber, another test can first reach a callsite without one and cache that
-        // nobody wants it. Keep one global subscriber, and route its writes to the capture on this thread only.
-        static SUBSCRIBER: Once = Once::new();
-        SUBSCRIBER.call_once(|| {
-            let subscriber = tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_writer(|| Writing(CAPTURED.with(|written| written.borrow().clone())))
-                .finish();
-            tracing::subscriber::set_global_default(subscriber).unwrap();
-        });
-        let written = Rc::new(RefCell::new(Vec::new()));
-        CAPTURED.with(|captured| assert!(captured.replace(Some(written.clone())).is_none(), "already capturing"));
-        Self { written }
-    }
-
-    pub(crate) async fn until(&self, line: &str) {
-        waiting::task::until(TIMEOUT, format!("nothing logged {line:?}"), || {
-            String::from_utf8_lossy(&self.written.borrow()).contains(line)
-        })
-        .await;
-    }
-}
-
-impl Drop for Logs {
-    fn drop(&mut self) {
-        CAPTURED.with(RefCell::take);
-    }
-}
-
-/// Whether the lock's file could be held now, as `how` says, by something other than this test.
 fn free(worktrees: &Worktrees, how: Hold) -> bool {
     let file = OpenOptions::new().read(true).open(&worktrees.lock).unwrap();
     let tried = match how {
@@ -137,9 +88,8 @@ fn free(worktrees: &Worktrees, how: Hold) -> bool {
     }
 }
 
-/// Waits for nothing to hold the lock's file. A process that another test in this process starts while this one holds
-/// it has a copy of the file until it starts its program, which holds the lock a millisecond or so longer. Under
-/// nextest, which runs each test in a process of its own, none does.
+/// Waits, since a process another test starts while this one holds the lock has a copy of its file until it runs its
+/// program.
 fn comes_free(worktrees: &Worktrees) {
     waiting::thread::until(TIMEOUT, "the lock was kept after it went", || free(worktrees, Hold::Alone));
 }
@@ -160,8 +110,8 @@ async fn changing_holds_the_lock_alone_and_reading_beside_others_reading() {
     comes_free(&worktrees);
 }
 
-/// As in a repository shared with someone whose worker made the lock's file. Run as root, which can write it anyway,
-/// this can't fail.
+/// The lock's file is read-only here, as in a repository shared with someone whose worker made it. Run as root, which
+/// can write it anyway, this can't fail.
 #[tokio::test]
 async fn a_lock_this_user_cant_write_is_still_held() {
     let dir = tempfile::tempdir().unwrap();
@@ -178,7 +128,7 @@ async fn a_lock_this_user_cant_write_is_still_held() {
 }
 
 #[tokio::test]
-async fn a_repository_and_its_worktrees_share_one_lock_and_another_repository_has_its_own() {
+async fn a_repository_and_its_worktrees_share_one_lock_and_another_repository_has_its_own_lock() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let workspace = prepare(&dir.path().join("ws"), &repo, "alder", None).await.unwrap();
@@ -187,19 +137,4 @@ async fn a_repository_and_its_worktrees_share_one_lock_and_another_repository_ha
     let ours = Worktrees::of(&given(), &repo).await.unwrap().lock;
     assert_eq!(Worktrees::of(&given(), Path::new(&workspace.path)).await.unwrap().lock, ours);
     assert_ne!(Worktrees::of(&given(), &new_repo(other.path())).await.unwrap().lock, ours);
-}
-
-/// A callsite can first be reached on another test's thread, which has no thread-local subscriber.
-#[tokio::test]
-async fn logs_are_captured_even_when_another_thread_logs_first() {
-    fn log() {
-        tracing::info!("a captured worktree log");
-    }
-    let logs = Logs::capture();
-
-    std::thread::spawn(log).join().unwrap();
-    assert!(logs.written.borrow().is_empty(), "captured another thread's log");
-    log();
-
-    logs.until("a captured worktree log").await;
 }

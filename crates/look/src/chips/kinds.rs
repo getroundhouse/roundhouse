@@ -1,23 +1,30 @@
 use crate::named::named;
 
 named! {
-    /// What a chip names, which its mark and what it shows of its name follow. [`crate::chip`] makes one of a kind.
+    /// What a chip names, which its mark and what it shows of its name follow.
     ChipKind {
-        /// A file, named by its path: the icon for its kind, then its name, such as a call's file.
+        /// A file, by its path, such as a call's file.
         File,
-        /// A folder, named by its path: the folder's icon, then its name, such as where a search looked.
+        /// A folder, by its path, such as where a search looked.
         Folder,
-        /// A subagent, by its kind or what it's for: the robot, then its words, such as `Explore`.
+        /// A subagent, by its kind or what it's for, such as `Explore`.
         Subagent,
-        /// An MCP server a tool is from: a plug, then its name, such as `github`.
+        /// An MCP server a tool is from, such as `github`.
         Server,
-        /// A site, by its address's host: a globe, then the host, such as what a fetch read.
+        /// A site, by its address's host, such as what a fetch read.
         Site,
+        /// A proposal, by its title, such as the one a call made.
+        Proposal,
+        /// An issue on GitHub, by its number, such as `#1021`.
+        Issue,
+        /// A pull request on GitHub, by its number.
+        PullRequest,
+        /// A workspace or a chat, by its title, with the mark the sidebar and a chat's tab show.
+        WorkspaceOrChat,
     }
 }
 
 impl ChipKind {
-    /// How the spec's table writes it: its name.
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 1] {
         [format!("{self:?}")]

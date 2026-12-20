@@ -4,7 +4,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A sign-in in any state but one from a newer hub, which this build can't write.
 fn any_sign_in() -> impl Strategy<Value = GithubSignIn> {
     let waiting =
         ("[A-Z0-9]{4}-[A-Z0-9]{4}", any::<i64>()).prop_map(|(code, code_ends_at_ms)| GithubSignInStatus::Waiting {
@@ -27,16 +26,11 @@ fn any_sign_in() -> impl Strategy<Value = GithubSignIn> {
     })
 }
 
-fn any_user() -> impl Strategy<Value = GithubUser> {
-    (any::<u64>(), "[a-z][a-z0-9-]{0,38}(\\[bot\\])?")
-        .prop_map(|(id, name)| GithubUser { id: GithubUserId::new(id), name: GithubUsername::from(name) })
-}
-
 fn any_installation() -> impl Strategy<Value = GithubInstallation> {
-    (any::<u64>(), any::<u64>(), any_user()).prop_map(|(app, id, on)| GithubInstallation {
+    (any::<u64>(), any::<u64>(), any::<u64>()).prop_map(|(app, id, on)| GithubInstallation {
         app: GithubAppId::new(app),
         id: GithubInstallationId::new(id),
-        on,
+        on: GithubUserNumber { id: GithubUserId::new(on) },
     })
 }
 
@@ -51,10 +45,10 @@ fn any_account() -> impl Strategy<Value = GithubAccount> {
         },
     );
     let installation = proptest::option::of(any_installation());
-    (any_user(), proptest::option::of(held_login), installation, any::<u64>()).prop_map(
+    (any::<u64>(), proptest::option::of(held_login), installation, any::<u64>()).prop_map(
         |(user, held_login, installation, rev)| GithubAccount {
             id: GithubAccountId::from("6f1c2a9e-made-up"),
-            user,
+            user: GithubUserNumber { id: GithubUserId::new(user) },
             held_login,
             installation,
             rev: Rev::new(rev),
@@ -63,23 +57,12 @@ fn any_account() -> impl Strategy<Value = GithubAccount> {
 }
 
 fn any_app() -> impl Strategy<Value = GithubApp> {
-    let slug = "[a-z][a-z0-9-]{0,33}".prop_map(GithubAppSlug::from);
-    (any::<u64>(), slug, ".{0,34}", any_user(), proptest::option::of(any_user()), any::<u64>()).prop_map(
-        |(id, slug, name, owner, bot, rev)| GithubApp {
-            id: GithubAppId::new(id),
-            slug,
-            name,
-            owner,
-            bot,
-            rev: Rev::new(rev),
-        },
-    )
+    (any::<u64>(), any::<u64>()).prop_map(|(id, rev)| GithubApp { id: GithubAppId::new(id), rev: Rev::new(rev) })
 }
 
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Whoever's bot it is, numbered or not.
     #[test]
     fn an_apps_record_reads_back_as_it_was(app in any_app()) {
         let written = serde_json::to_string(&app).unwrap();
@@ -87,7 +70,6 @@ proptest! {
         prop_assert_eq!(serde_json::from_str::<GithubApp>(&written).unwrap(), app);
     }
 
-    /// Held or disconnected, ending or not, an installation or not.
     #[test]
     fn an_accounts_record_reads_back_as_it_was(account in any_account()) {
         let written = serde_json::to_string(&account).unwrap();
@@ -95,7 +77,6 @@ proptest! {
         prop_assert_eq!(serde_json::from_str::<GithubAccount>(&written).unwrap(), account);
     }
 
-    /// Whichever state it's in.
     #[test]
     fn a_sign_ins_record_reads_back_as_it_was(sign_in in any_sign_in()) {
         let written = serde_json::to_string(&sign_in).unwrap();
@@ -106,8 +87,7 @@ proptest! {
 
 #[test]
 fn a_login_held_in_a_way_from_a_newer_hub_reads_as_unknown() {
-    let newer =
-        json!({"id": "g", "user": {"id": 7, "name": "ada"}, "held_login": {"how": "passkey", "connected_at_ms": 1}});
+    let newer = json!({"id": "g", "user": {"id": 7, "name": "ada"}, "held_login": {"how": "passkey", "connected_at_ms": 1}, "rev": 1});
 
     let account: GithubAccount = serde_json::from_value(newer).unwrap();
 
@@ -116,15 +96,15 @@ fn a_login_held_in_a_way_from_a_newer_hub_reads_as_unknown() {
 
 #[test]
 fn an_account_that_says_only_who_it_is_holds_no_login_and_one_that_says_no_end_never_ends() {
-    let disconnected = json!({"id": "g", "user": {"id": 7, "name": "ada"}});
-    let held =
-        json!({"id": "g", "user": {"id": 7, "name": "ada"}, "held_login": {"how": "token", "connected_at_ms": 1}});
+    let disconnected = json!({"id": "g", "user": {"id": 7, "name": "ada"}, "rev": 1});
+    let held = json!({"id": "g", "user": {"id": 7, "name": "ada"}, "held_login": {"how": "token", "connected_at_ms": 1},
+        "rev": 1});
 
     let disconnected: GithubAccount = serde_json::from_value(disconnected).unwrap();
     let held: GithubAccount = serde_json::from_value(held).unwrap();
 
-    assert_eq!((disconnected.user.id, disconnected.user.name.as_str()), (GithubUserId::new(7), "ada"));
-    assert_eq!((disconnected.held_login, disconnected.rev), (None, Rev::default()));
+    assert_eq!(disconnected.user.id, GithubUserId::new(7));
+    assert_eq!((disconnected.held_login, disconnected.rev), (None, Rev::new(1)));
     assert_eq!(held.held_login.and_then(|held| held.ends_at_ms), None);
     assert!(held.held_login.unwrap().works_at(i64::MAX));
 }
@@ -149,17 +129,16 @@ fn a_sign_in_in_a_state_from_a_newer_hub_reads_as_unknown_and_isnt_waiting() {
     assert!(!sign_in.status.is_waiting());
 }
 
-/// As a newer worker might say it, through a hub that passes it on, and with no revision, as from a hub that keeps none.
 #[test]
-fn a_found_login_in_a_state_from_a_newer_peer_reads_as_unknown() {
-    let newer = json!({"provider": "local", "login": {"state": "logged_in_twice", "usernames": ["ada", "grace"]}});
+fn a_machines_logins_in_states_from_a_newer_hub_read_as_unknown() {
+    let newer =
+        json!({"gh": {"state": "logged_in_twice", "usernames": ["ada", "grace"]}, "ssh": {"state": "two_keys"}});
 
-    let found: FoundGithubLogin = serde_json::from_value(newer).unwrap();
+    let logins: MachineLogins = serde_json::from_value(newer).unwrap();
 
-    assert_eq!((found.login, found.rev), (GhLogin::Unknown, Rev::default()));
+    assert_eq!(logins, MachineLogins { gh: Some(GhLogin::Unknown), ssh: SshLogin::Unknown });
 }
 
-/// As GitHub writes its addresses, and nothing an address could be moved by, or that has no owner or no name.
 #[test]
 fn a_repository_on_github_is_an_owner_and_a_name_of_githubs_letters() {
     let read = |written: &str| GithubRepositoryName::try_from(written.to_string()).map(String::from);
@@ -185,15 +164,27 @@ fn a_repository_on_github_is_an_owner_and_a_name_of_githubs_letters() {
     assert_eq!(GithubRepositoryName::named("get-round_house/app.rs").owner(), "get-round_house");
 }
 
-/// So a name that isn't one fails only its record. One in a state from a newer hub is in the compatibility tests.
 #[test]
-fn a_reach_naming_no_repository_on_github_isnt_read() {
-    let not_one = json!({"repo": "r", "reach": {"state": "pushes", "repository": "cli", "username": "ada"}});
+fn a_public_github_picture_can_have_a_hash_but_no_token() {
+    let picture = "https://avatars.githubusercontent.com/u/7?s=64&u=0123456789abcdef0123456789abcdef01234567&v=4";
 
-    assert!(serde_json::from_value::<GithubReach>(not_one).is_err());
+    assert!(public_github_picture(picture));
+    assert!(public_github_picture("https://avatars.githubusercontent.com/u/7?s=64&v=4"));
+    assert!(!public_github_picture(&format!("{picture}&token=synthetic")));
+    assert!(!public_github_picture("https://avatars.githubusercontent.com/u/7?u=abcd"));
+    assert!(!public_github_picture(
+        "https://avatars.githubusercontent.com/u/7?u=0123456789abcdef0123456789abcdef0123456z"
+    ));
 }
 
-/// So a client shows nothing of a newer hub's word as one this build knows, but the reason it gives, which says itself.
+#[test]
+fn a_reach_naming_no_repository_on_github_isnt_read() {
+    let not_one = json!({"state": "pushes", "repository": "cli", "username": "ada"});
+
+    assert!(serde_json::from_value::<Reach>(not_one).is_err());
+}
+
+/// A block for a reason this build doesn't know keeps its `reason`, which says itself.
 #[test]
 fn what_a_newer_hub_sends_workers_or_why_it_blocks_reads_as_unknown() {
     let newer = json!({"kind": "two_accounts", "accounts": ["g", "h"]});
@@ -207,20 +198,24 @@ fn what_a_newer_hub_sends_workers_or_why_it_blocks_reads_as_unknown() {
     assert_eq!(block, SentCredential::Blocked { account: "g".into(), why, reason: "Ada is away.".into() });
 }
 
-/// As a copy of the settings read between the default changing and what's sent for it being worked out has it.
 #[test]
-fn whats_sent_is_for_the_default_it_names_and_each_machines_own_for_none() {
+fn whats_sent_is_for_the_default_it_names_and_no_account_for_none() {
     let (ada, grace) = (GithubAccountId::from("g1"), GithubAccountId::from("g2"));
     let blocked = SentCredential::Blocked { account: ada.clone(), why: UnusableLogin::Ended, reason: "Ended.".into() };
-    let settings =
-        |account: Option<&GithubAccountId>| GithubSettings { account: account.cloned(), sent: Some(blocked.clone()) };
+    let settings = |account: Option<&GithubAccountId>| GithubSettings {
+        account: account.cloned(),
+        sent: Some(blocked.clone()),
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    };
 
-    assert!(SentCredential::MachineOwn.is_for(None) && !SentCredential::MachineOwn.is_for(Some(&ada)));
+    let none = SentCredential::NoAccount { reason: "Connect one.".into() };
+    assert!(none.is_for(None) && !none.is_for(Some(&ada)));
     assert!(SentCredential::Account { account: ada.clone() }.is_for(Some(&ada)));
     assert!(blocked.is_for(Some(&ada)) && !blocked.is_for(Some(&grace)) && !blocked.is_for(None));
     assert!(!SentCredential::Unknown.is_for(None), "a newer hub's can't be told");
     assert_eq!(settings(Some(&ada)).sent_for_default(), Some(&blocked));
     assert_eq!(settings(Some(&grace)).sent_for_default(), None, "the default changed, and it hasn't been worked out");
-    let older = GithubSettings { account: Some(ada), sent: None };
-    assert_eq!(older.sent_for_default(), None, "from a hub from before it said");
+    let unrecorded = GithubSettings { account: Some(ada), sent: None, left_to_machine: Vec::new(), set_up: Vec::new() };
+    assert_eq!(unrecorded.sent_for_default(), None, "the hub hasn't recorded what it sends");
 }

@@ -1,8 +1,4 @@
-//! Connecting to another machine's hub from a short-lived pairing link: previews the target machine before connecting,
-//! keeps the dialog open while reaching it, and reports failures inline.
-
-use std::path::PathBuf;
-
+use client_endpoint::Route;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -11,14 +7,14 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Role,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _, Window, div,
 };
-use look::{Corner, IconSize, IconSizing as _, Shaped as _, Space, TaskRing, Type, Typeset as _};
+use look::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
 use protocol::pairing::PairingLink;
 
-use super::words::{ParsedInput, connect_failure, parse_input};
+use super::words::{ParsedInput, connect_failure, parse_input, where_it_is};
 use crate::app::{device_name, hubs, saved_hubs};
+use crate::waiting_line::waiting_line;
 
 struct ConnectHub {
-    data_dir: PathBuf,
     input: Entity<InputState>,
     device_name: Option<String>,
     connecting_to: Option<String>,
@@ -28,16 +24,16 @@ struct ConnectHub {
     _subscriptions: Vec<Subscription>,
 }
 
-pub(crate) fn open(data_dir: PathBuf, window: &mut Window, cx: &mut App) {
+pub(crate) fn open(window: &mut Window, cx: &mut App) {
     let input = cx.new(|cx| InputState::new(window, cx).placeholder("roundhouse://pair?…"));
     let field = input.clone();
-    let dialog = cx.new(|cx| ConnectHub::new(data_dir, field, cx));
-    look::open_dialog(window, cx, move |_, cx| ConnectHub::dialog(&dialog, cx));
+    let dialog = cx.new(|cx| ConnectHub::new(field, cx));
+    look::open_dialog(window, cx, move |window, cx| ConnectHub::dialog(&dialog, window, cx));
     input.update(cx, |input, cx| input.focus(window, cx));
 }
 
 impl ConnectHub {
-    fn new(data_dir: PathBuf, input: Entity<InputState>, cx: &mut Context<Self>) -> Self {
+    fn new(input: Entity<InputState>, cx: &mut Context<Self>) -> Self {
         let reading = device_name::read_in_background(cx);
         let naming = cx.spawn(async move |this, cx| {
             let resolved = reading.await;
@@ -53,7 +49,6 @@ impl ConnectHub {
             }
         });
         Self {
-            data_dir,
             input,
             device_name: None,
             connecting_to: None,
@@ -75,7 +70,6 @@ impl ConnectHub {
         let ParsedInput::Valid(parsed) = parse_input(&self.input.read(cx).value()) else {
             return;
         };
-        let data = self.data_dir.clone();
         let intent = hubs::begin_selection(cx);
         let ready_name = self.device_name.clone();
         let lookup_name = ready_name.is_none().then(|| device_name::read_in_background(cx));
@@ -90,23 +84,20 @@ impl ConnectHub {
                 (None, Some(reading)) => reading.await,
                 (None, None) => unreachable!(),
             };
-            let paired = cx.background_spawn(async move { client_core::pair(&link, &device) }).await;
+            let paired = cx
+                .background_spawn(async move {
+                    let key = local_hub::paired_key()?;
+                    client_dial::pair(&link, &key, Route::Any, &device)
+                })
+                .await;
             match paired {
-                Ok(remote) => {
-                    let key = saved_hubs::credential_key(&data, &remote.device_id);
-                    if let Err(err) = saved_hubs::keep(&remote, key, cx).await {
-                        let _ = this.update(cx, |this, cx| {
-                            this.connecting_to = None;
-                            this.error = Some(format!("Couldn’t save this hub’s credential: {err}"));
-                            cx.notify();
-                        });
-                        return;
-                    }
+                Ok(hub) => {
+                    saved_hubs::keep(&hub, cx);
                     let still_shown = this.read_with(cx, |this, _| this.shown).unwrap_or(false);
                     if still_shown {
                         let _ = handle.update(cx, |_, window, cx| {
                             look::close_dialog(window, cx);
-                            hubs::finish_selection(intent, remote, window, cx);
+                            hubs::finish_selection(intent, hub, window, cx);
                         });
                     }
                 }
@@ -133,13 +124,13 @@ impl ConnectHub {
 }
 
 impl ConnectHub {
-    /// The dialog, as it stands now, built each time it's drawn, so it shows what's typed and how connecting goes.
-    fn dialog(this: &Entity<Self>, cx: &App) -> look::Dialog {
+    /// Built each time it's drawn, so it shows what's typed and how connecting goes.
+    fn dialog(this: &Entity<Self>, window: &Window, cx: &App) -> look::Dialog {
         let connect = this.read(cx);
         let parsed = parse_input(&connect.input.read(cx).value());
         let connecting = connect.connecting_to.is_some();
         let preview = match &parsed {
-            ParsedInput::Valid(link) => Some(preview_card(link, connect.device_name.as_deref(), cx)),
+            ParsedInput::Valid(link) => Some(preview_card(link, connect.device_name.as_deref(), window, cx)),
             ParsedInput::Empty | ParsedInput::Invalid(_) => None,
         };
         let can_submit = matches!(parsed, ParsedInput::Valid(_)) && !connecting;
@@ -163,8 +154,8 @@ impl ConnectHub {
                     .off(connecting),
             )
             .children(preview)
-            .when_some(connect.connecting_to.as_deref(), |d, hub| d.child(reaching_line(hub, cx)))
-            .when_some(feedback, |d, msg| d.child(feedback_alert(msg, cx)))
+            .when_some(connect.connecting_to.as_deref(), |d, hub| d.child(waiting_line(format!("Reaching {hub}…"), cx)))
+            .when_some(feedback, |d, msg| d.child(feedback_alert(msg, window, cx)))
             .test_support();
         let (submitting, closing) = (this.clone(), this.clone());
         look::dialog("Connect another hub")
@@ -185,39 +176,29 @@ impl ConnectHub {
     }
 }
 
-fn reaching_line(hub: &str, cx: &App) -> AnyElement {
-    h_flex()
-        .gap(Space::Small)
-        .items_center()
-        .text_color(look::colors(cx).text_muted)
-        .child(look::task_ring(TaskRing::Running, cx))
-        .child(format!("Reaching {hub}…"))
-        .into_any_element()
-}
-
-fn feedback_alert(msg: String, cx: &App) -> AnyElement {
+fn feedback_alert(msg: String, window: &Window, cx: &App) -> AnyElement {
     let text = SharedString::from(msg);
     div()
         .id("connect-hub-error")
         .role(Role::Alert)
         .aria_label(text.clone())
-        .typeset(Type::Body)
+        .typeset(Type::Body, window)
         .text_color(look::colors(cx).error)
         .child(text)
         .test_support()
         .into_any_element()
 }
 
-fn preview_card(link: &PairingLink, device_name: Option<&str>, cx: &App) -> AnyElement {
+fn preview_card(link: &PairingLink, device_name: Option<&str>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let pairs_as = match device_name {
         Some(name) => format!("Pairs this computer as {name}"),
         None => "Pairs this computer".to_string(),
     };
-    let a11y = format!("{}, {}, {pairs_as}", link.hub_name, link.hosts.join(" · "));
-    let detail_indent = IconSize::Large.size() + Space::Small.size();
+    let a11y = format!("{}, {}, {pairs_as}", link.hub_name, where_it_is(link));
+    let detail_indent = IconSize::Large.size(window) + Space::Small.size();
     let device_line =
-        div().pl(detail_indent).truncate().typeset(Type::Detail).text_color(colors.text_faint).child(pairs_as);
+        div().pl(detail_indent).truncate().typeset(Type::Detail, window).text_color(colors.text_faint).child(pairs_as);
     let device_line = match device_name {
         Some(_) => device_line.id("pair-link-device-name").test_support().into_any_element(),
         None => device_line.into_any_element(),
@@ -230,23 +211,31 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, cx: &App) -> AnyE
         .p(Space::Medium)
         .gap(Space::XSmall)
         .bg(colors.inset)
-        .border_1()
-        .border_color(colors.edge)
+        .border(EDGE)
+        .border_color(look::surfaces(cx).status_edge)
         .corners(Corner::Control)
         .child(
             h_flex()
                 .gap(Space::Small)
                 .items_center()
-                .child(Icon::new(Lucide::Server).sized(IconSize::Large).text_color(colors.text_muted))
-                .child(div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(link.hub_name.clone())),
+                .child(Icon::new(Lucide::Server).sized(IconSize::Large, window).text_color(colors.text_muted))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .typeset(Type::Body, window)
+                        .emphasis()
+                        .child(link.hub_name.clone()),
+                ),
         )
         .child(
             div()
                 .pl(detail_indent)
                 .truncate()
-                .typeset(Type::Code)
+                .typeset_code(window, cx)
                 .text_color(colors.text_muted)
-                .child(link.hosts.join(" · ")),
+                .child(where_it_is(link)),
         )
         .child(device_line)
         .test_support()

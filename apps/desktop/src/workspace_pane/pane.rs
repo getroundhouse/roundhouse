@@ -1,193 +1,174 @@
-use super::{attaching, closed, composer, dictating, file_tab, queue, reading, subagent_tab, terminals};
+use std::collections::{HashMap, VecDeque};
+
+use attaching::{Composed, Waiting};
+use client_core::records::InWorkspace;
+use client_core::tool_servers::ReloadRequest;
+use client_core::{Drafts, Hub, RecordsFeed, Round};
+use client_ui::references::References;
+use conversation::Conversations;
+use file_tab::FileTab;
+use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
+use protocol::attachment::Attachment;
+use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
+use reading::Reading;
+use transcript::Transcript;
+
+use super::{
+    OfHub, attaching, closed, composer, conversing, dictating, file_tab, proposal_tab, queue, reading, subagent_tab,
+    terminals,
+};
 use crate::all_files::AllFiles;
 use crate::attached::Attachments;
 use crate::busy::Busy;
 use crate::changes::Changes;
 use crate::file_diff::FileDiff;
 use crate::file_view::FileView;
-use crate::pull_request::Lookup;
 use crate::review::Review;
 use crate::sidebar_tabs::TabShown;
-use attaching::{Composed, Waiting};
-use client_core::records::InWorkspace;
-use client_core::{Client, Drafts, RecordsFeed};
-use file_tab::FileTab;
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{AnyWindowHandle, AppContext as _, Context, Entity, EventEmitter, Subscription, Task, Window};
-use protocol::attachment::Attachment;
-use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceId, WorkspaceStatus};
-use reading::Reading;
-use std::collections::{HashMap, VecDeque};
-use transcript::Transcript;
+use crate::tool_sign_in::ToolSigningIn;
 
-/// What shows under the tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Showing {
-    /// The active chat.
     #[default]
     Chat,
-    /// The file tab, in place of the active chat.
     File,
-    /// The subagent tab, in place of the active chat.
     Subagent,
-    /// One of the workspace's terminals, in place of the active chat.
     Terminal,
+    Proposal,
 }
 
-/// The workspace's diff and the views of its worktree, made together the first time the sidebar of changes opens, then
-/// kept.
+/// Made together the first time the sidebar of changes opens, then kept.
 pub struct Diff {
     pub review: Entity<Review>,
-    /// What the file tab shows of a file opened from Changes.
+    /// A file opened from Changes.
     pub file: Entity<FileDiff>,
-    /// What the file tab shows of a file opened from All files.
+    /// A file opened from All files.
     pub viewer: Entity<FileView>,
-    /// The sidebar of changes' list of them.
     pub changes: Entity<Changes>,
-    /// Every file in the worktree, which the sidebar of changes shows in place of the changes when it's chosen.
     pub all_files: Entity<AllFiles>,
-    /// Which of the two the sidebar of changes shows.
     pub(super) sidebar_tab: TabShown,
-    /// The file tab, while it's open. It's here so there's never a file tab without a view to show in it.
+    /// Here so there's never a file tab without a view to show in it.
     pub(super) tab: Option<FileTab>,
+    /// Where the tab goes once the file it shows can be left, as asked while what's typed in it is saved.
+    pub(super) leaving_for: Option<file_tab::TabTo>,
     /// A turn ended while the pane wasn't on screen, so the files are listed again once it is.
     pub(super) files_behind: bool,
+    pub(super) following: u64,
 }
 
-/// What the pane holds for one chat, from the first time it holds anything for it until the chat closes, when it all
-/// goes at once.
+impl Diff {
+    /// Ignore a late file or folder lookup once the person goes elsewhere or the worktree becomes unreadable,
+    /// even if they come back before the reply arrives.
+    pub(super) fn drop_pending_link(&mut self) {
+        self.following += 1;
+    }
+}
+
+/// What the pane holds for a chat, from the first time it holds anything until the chat closes, when it all goes at
+/// once.
 #[derive(Default)]
 pub(super) struct Chat {
     /// Made the first time the chat is shown, then kept so it stays current and keeps its place.
     pub(super) transcript: Option<(Entity<Transcript>, Subscription)>,
-    /// What's been typed and attached in it while it isn't showing.
+    /// The chat's draft while it isn't showing. The composer holds the showing chat's.
     pub(super) draft: Option<Composed>,
-    /// The files the hub kept with its draft that haven't been read back yet.
+    /// Those that haven't been read back yet.
     pub(super) restoring: Option<Vec<Attachment>>,
-    /// What Shift-Tab last asked, whether to plan, while the hub hasn't answered yet.
+    /// The plan mode last asked for, on or off, while the hub hasn't answered.
     pub(super) plan_asked: Option<bool>,
-    /// Its newest reply, while it's being marked read. It shows as read meanwhile, so a reply that comes while it's
-    /// showing doesn't flash as unread first.
+    pub(super) switching_agent: bool,
+    /// The reply the chat is being marked read up to, while it is. It shows as read meanwhile, so a reply that comes
+    /// while it's showing doesn't flash as unread first.
     pub(super) marking: Option<Seq>,
+    pub(super) goal: client_ui::goals::Bar,
+    pub(super) steps: client_ui::StepsTrayState,
 }
 
-/// A pane asks its owning hub view to present window effects, so replies from an unselected hub cannot show a
-/// modal over another hub. The callback keeps a weak pane handle, since its workspace may have gone meanwhile.
-type Presentation = std::rc::Rc<dyn Fn(&mut Window, &mut gpui_kit::App)>;
-
-#[derive(Clone)]
-pub enum PaneEvent {
-    Error(String),
-    Archive(WorkspaceId, bool),
-    /// Title the workspace again from what's been asked in it.
-    RegenerateTitle(WorkspaceId),
-    /// What's in front under the tabs changed, so the chat being read may have, and what has focus should follow it
-    /// in the pane on screen.
-    Showing,
-    Present(Presentation),
-    /// Show Git in Settings, where the default GitHub account is chosen and accounts are connected.
-    OpenGit,
-}
-
-/// A tab to show once client-core's copy of the records has it open.
+/// Shown once client-core's copy of the records has it open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Next {
-    Chat(SessionId),
+    Chat(SessionId, Option<client_ui::LinkedProposal>),
     Terminal(TerminalId),
 }
 
 pub struct WorkspacePane {
-    pub(super) model_lookup: crate::model_lookup::Lookup,
-    pub(super) client: Client,
-    /// Client-core's copy of the hub's records, which replies go into.
+    pub(super) model_lookup: client_ui::FollowedModels,
+    /// Followed over every connection.
+    pub(super) linked: Hub,
+    pub(crate) hub_machine: String,
+    /// When the pane last carried on on a connection, so it knows when the next has caught up.
+    pub(super) round: Round,
+    /// The connection on which the hub couldn't locate sent files. The next hub may have been updated.
+    pub(super) attachment_links_unsupported: Option<Round>,
     pub(super) records: RecordsFeed,
-    /// What's shown of the workspace's records, as of client-core's last change: its own, its sessions' and its
-    /// comments', and through them the accounts its sessions name and their subagents.
     pub(super) shown: InWorkspace,
-    /// A chat or a terminal to show once client-core's copy has it, such as one just made. Only the last whose reply
-    /// came, so one whose record comes after a newer one's doesn't take the front from it.
+    /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer
+    /// one's doesn't take the front from it.
     pub(super) showing_next: Option<Next>,
     pub active: Option<SessionId>,
-    /// What the pane holds for each chat.
     pub(super) chats: HashMap<SessionId, Chat>,
-    /// Keeps what's typed and attached in each chat on the hub, as `keeping.rs` says.
     pub(super) keeper: Drafts,
-    /// What's attached in the chat showing, to go with what's typed.
     pub(super) attached: Attachments,
     pub(super) waiting: Option<Waiting>,
-    /// A new chat is on its way, so a workspace with none joins it rather than making a second.
+    /// Whether a chat is being made, so a workspace with none joins the one on its way rather than making a second.
     pub(super) creating_chat: bool,
-    /// The agents of the chats asked for while one was on its way, oldest first. Each is made once the one before it
-    /// is, so they open in the order they were asked for.
+    /// Oldest first. Each is made once the one before it is, so they open in the order they were asked for.
     pub(super) chats_asked_for: VecDeque<AgentKind>,
-    /// A queued prompt being changed.
+    pub(super) queue_scroll: gpui_kit::ScrollHandle,
     pub(super) queue_edit: Option<queue::Editing>,
+    /// Links drawn in the composer and the queue above it.
+    pub(super) composer_references: References<()>,
     pub(super) closed_menu: closed::Menu,
     pub(super) busy: Busy,
-    /// The app is waiting on the hub for a new title for this workspace.
     pub(super) retitling: bool,
     pub(super) reading: Reading,
-    /// What's being dictated into the composer, which ends with the pane.
-    pub(super) dictation: Entity<dictation_ui::Field>,
     pub(super) dictation_chat: Option<SessionId>,
-    pub(super) after_dictation: Option<dictating::Then>,
-    pub composer: Entity<TextareaState>,
+    pub(super) talking: Option<conversing::Talking>,
+    pub(super) conversations: Entity<Conversations>,
+    /// The view draws the window again as it changes.
+    pub(super) tool_sign_in: Entity<ToolSigningIn>,
+    pub(super) reload_request: ReloadRequest,
+    /// Conversation mode being set up, while its card shows how dictation and speech stand. The mode starts once both
+    /// are ready, unless the card has closed.
+    pub(super) setting_up: Option<super::setting_up::SettingUp>,
+    pub(super) after_dictation: dictation_ui::Pending<dictating::Then>,
+    pub(super) composer: client_ui::MessageEditor,
     pub diff: Option<Diff>,
     pub(super) subagents: subagent_tab::Subagents,
     pub(super) terminals: terminals::Terminals,
-    pub pull_request: Lookup,
-    /// How many times the pull request has been asked for, so only the newest answer is shown.
-    pub(super) pull_request_asks: u64,
+    pub(super) proposals: proposal_tab::Proposals,
     pub setup_log: Option<String>,
-    /// Keeps the open log current while setup runs.
     pub(super) setup_log_refresh: Option<Task<()>>,
-    /// Draws the pane again when the line above the composer next says something else of the chat's cache.
     pub(super) cache_clock: Option<Task<()>>,
-    /// Set on a new connection, until [`Self::catch_up`] reads again what it may have changed.
+    /// Whether a new connection may have changed what the pane shows, until [`Self::catch_up`] reads it again.
     pub(super) behind: bool,
-    /// Away while the app connects to a hub again, with this still on screen. `composer.rs` has what that holds up.
     pub(super) hub: composer::Hub,
     pub(super) window: AnyWindowHandle,
     pub(super) subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<PaneEvent> for WorkspacePane {}
-
 impl WorkspacePane {
-    /// Where the workspace's work stands, as its mark and the pull request's bar show it.
-    pub(crate) fn work(&self) -> look::Work {
-        self.pull_request.work()
-    }
-
-    /// The pane for the workspace `shown` is part of, as `records` had it.
-    pub fn new(
-        client: Client,
-        records: RecordsFeed,
-        keeper: Drafts,
+    pub(crate) fn new(
+        of_hub: OfHub,
         shown: InWorkspace,
+        requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (composer, on_enter) = composer::new_input(window, cx);
-        let pane = cx.weak_entity();
-        let dictation = cx.new(|cx| {
-            dictation_ui::Field::new(composer.clone(), look::Corner::Card, window, cx).with_hints(move |cx| {
-                pane.upgrade().map_or_else(dictation_ui::Hints::default, |pane| pane.read(cx).composer_hints(cx))
-            })
-        });
-        let dictated =
-            cx.subscribe_in(&dictation, window, |this, _, event, window, cx| this.dictation_event(event, window, cx));
-        let live = cx.observe(&dictation, |_, _, cx| cx.notify());
-        let on_settings = crate::settings::observe(cx, |this, cx| {
-            for transcript in this.every_transcript() {
-                transcript.update(cx, |t, cx| t.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx));
-            }
-        });
-        // The microphone is as dictation stands.
+        let OfHub { linked, records, conversations, tool_sign_in, machine } = of_hub;
+        let (round, keeper) = (linked.round(), linked.drafts());
+        let composer = composer::new_input(window, cx);
+        let on_settings = Self::follow_settings(cx);
         let on_dictation = crate::dictating::observe(cx, |_, cx| cx.notify());
-        let pull_request = Lookup::recorded(shown.workspace()).unwrap_or(Lookup::Looking);
+        let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
+        let composer_references = queue::references(shown.workspace().id.clone(), &records, cx);
+        let mut model_lookup = client_ui::FollowedModels::default();
+        model_lookup.watch(&linked, cx);
         let mut this = Self {
-            client,
+            linked,
+            hub_machine: machine,
+            round,
+            attachment_links_unsupported: None,
             records,
             shown,
             showing_next: None,
@@ -198,45 +179,75 @@ impl WorkspacePane {
             waiting: None,
             creating_chat: false,
             chats_asked_for: VecDeque::new(),
+            queue_scroll: gpui_kit::ScrollHandle::new(),
             queue_edit: None,
+            composer_references,
             closed_menu: closed::Menu::Shut,
             busy: Busy::Free,
             retitling: false,
             reading: Reading::default(),
-            model_lookup: crate::model_lookup::Lookup::default(),
-            dictation,
+            model_lookup,
             dictation_chat: None,
-            after_dictation: None,
+            talking: None,
+            conversations,
+            tool_sign_in,
+            reload_request: ReloadRequest::Known,
+            setting_up: None,
+            after_dictation: dictation_ui::Pending::default(),
             composer,
             diff: None,
             subagents: subagent_tab::Subagents::default(),
             terminals: terminals::Terminals::default(),
-            pull_request,
-            pull_request_asks: 0,
+            proposals: proposal_tab::Proposals::default(),
             setup_log: None,
             setup_log_refresh: None,
             cache_clock: None,
             behind: false,
             hub: composer::Hub::Here,
             window: window.window_handle(),
-            subscriptions: vec![on_enter, on_settings, on_dictation, dictated, live],
+            subscriptions: vec![on_settings, on_dictation, needs_dictation, needs_speech],
         };
+        this.subscriptions.push(cx.on_release(Self::let_go_unsaid));
         this.take_kept_drafts(cx);
-        // The chat last worked in.
-        let latest =
-            this.open_sessions().max_by_key(|s| (s.last_active_at_ms(), s.created_at_ms)).map(|s| s.id.clone());
-        match latest {
-            Some(id) => this.activate(id, cx),
-            None => this.ensure_chat(cx),
-        }
+        this.show_initial_chat(requested, cx);
         this
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn composer(&self) -> &Entity<gpui_kit::component::input::TextareaState> {
+        &self.composer.input
+    }
+
+    /// Reopening the last closed tab mustn't also create an empty chat.
+    fn show_initial_chat(
+        &mut self,
+        requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((id, proposal)) = requested.filter(|(id, _)| self.shown.session(id).is_some()) {
+            self.go_to_chat(id, proposal, cx);
+            return;
+        }
+        let latest = Session::last_worked_in(self.open_sessions()).map(|s| s.id.clone());
+        match latest {
+            Some(id) => self.activate(id, cx),
+            None => self.ensure_chat(cx),
+        }
+    }
+
+    fn follow_settings(cx: &mut Context<Self>) -> Subscription {
+        crate::settings::observe(cx, |this, cx| {
+            cx.notify();
+            for transcript in this.every_transcript() {
+                transcript.update(cx, |t, cx| t.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx));
+            }
+        })
     }
 
     pub fn workspace(&self) -> &Workspace {
         self.shown.workspace()
     }
 
-    /// In the order they were made, including closed ones.
     pub fn sessions(&self) -> &[Session] {
         self.shown.sessions()
     }
@@ -253,58 +264,59 @@ impl WorkspacePane {
         self.active.as_ref().and_then(|id| self.chats.get(id)?.transcript.as_ref()).map(|(view, _)| view.clone())
     }
 
-    /// What the pane holds for a chat, made the first time it holds anything for it.
     pub(super) fn held(&mut self, id: &SessionId) -> &mut Chat {
         self.chats.entry(id.clone()).or_default()
     }
 
-    /// Carries on on a new connection to the hub, keeping everything shown and typed, and reads the chat showing if
-    /// it's being read. What the hub reads from the worktree waits for [`Self::catch_up`], so a reconnect doesn't
-    /// start a worker for every pane at once.
-    pub fn reconnect(&mut self, client: &Client, cx: &mut Context<Self>) {
-        self.model_lookup.reset();
-        self.client = client.clone();
+    /// What's typed is sent again, the chat showing read, and a draft's files read back. What the hub reads from the
+    /// worktree waits for [`Self::catch_up`], so a new connection doesn't start a worker for every pane at once.
+    fn came_back(&mut self, cx: &mut Context<Self>) {
         self.hub = composer::Hub::Here;
+        if self.attachment_links_unsupported.is_some_and(|last| last != self.round) {
+            self.attachment_links_unsupported = None;
+            self.refresh_chat_file_links(cx);
+        }
+        self.reload_request = ReloadRequest::Known;
         self.showing_changed(cx);
-        for transcript in self.every_transcript() {
-            transcript.update(cx, |t, _| t.reconnect(client));
-        }
-        self.reconnect_terminals(client, cx);
-        if let Some(diff) = &mut self.diff {
-            diff.sidebar_tab.reconnected();
-            diff.review.update(cx, |r, _| r.reconnect(client));
-            diff.all_files.update(cx, |a, _| a.reconnect(client));
-            diff.viewer.update(cx, |v, _| v.reconnect(client));
-        }
-        self.behind = true;
         self.bring_back_files(cx);
+        self.behind = true;
     }
 
-    /// For when the pane is shown after a reconnect, to read again what it may have changed.
     pub fn catch_up(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.behind) {
             self.shown(cx);
         }
     }
 
-    /// For each time the pane is shown. Reads the pull request again, since it changes on GitHub while nobody's
-    /// looking, and what the sidebar of changes and the file tab show of the worktree.
+    /// Reads again what the sidebar of changes and the file tab show of the worktree.
     pub fn shown(&mut self, cx: &mut Context<Self>) {
         self.behind = false;
-        self.refresh_pull_request(cx);
         self.load_changes(cx);
     }
 
-    /// What client-core holds for this workspace now. Only what changed since the pane last looked is passed on.
+    /// Only what changed since the pane last looked is passed on.
     pub fn set_records(&mut self, shown: InWorkspace, cx: &mut Context<Self>) {
+        let round = self.linked.round();
+        if std::mem::replace(&mut self.round, round) != round {
+            self.came_back(cx);
+        }
         let earlier = std::mem::replace(&mut self.shown, shown);
         let (id, now) = (self.workspace().id.clone(), self.shown.all().clone());
         let changes = now.changes_since(earlier.all());
+        // Before the pane decides which chats and tabs stay.
+        for transcript in self.every_transcript() {
+            transcript.update(cx, |t, cx| t.records_changed(&now, cx));
+        }
+        if let Some(view) = self.proposals.view() {
+            view.update(cx, |view, cx| view.records_changed(&now, cx));
+        }
+        self.composer_references.links.records_changed(&now, cx);
+        if let Some(diff) = &self.diff {
+            diff.file.read(cx).links.clone().records_changed(&now, cx);
+        }
         if changes.workspace(&id) {
-            if let Some(recorded) = Lookup::recorded(self.workspace()) {
-                self.pull_request = recorded;
-                self.pass_on_pull_request(cx);
-            }
+            self.tell_review_whether_readable(cx);
+            self.file_tab_follows(cx);
             // Picks up the last lines of the log once setup has finished, while there's a worktree to read it from.
             if self.setup_log.is_some() && self.workspace().status == WorkspaceStatus::Ready {
                 self.load_setup_log(cx);
@@ -316,14 +328,18 @@ impl WorkspacePane {
             // Such as the comment being written, changed elsewhere, which a change to the sessions takes too.
             self.take_drafts_from_elsewhere(cx);
         }
-        self.pass_on_subagents(&changes, cx);
+        self.name_the_tab_s_subagent();
+        self.pass_on_proposals(&changes, cx);
         if changes.terminals(&id) {
             self.set_terminals(cx);
         }
         // Once the sessions and the terminals are both taken in, whichever the next tab is.
         self.show_next(cx);
         self.pass_on_agents(cx);
-        self.follow_models(false, cx);
+        self.sync_composer_state(&now);
+        if changes.workspace_changes(&id) {
+            self.take_changed_files(cx);
+        }
         if changes.comments(&id)
             && let Some(diff) = &self.diff
         {
@@ -333,8 +349,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Runs `then` with the window, which a click handler is already inside an update of, just after whatever called
-    /// this.
+    /// A click handler is already inside an update of the window, so `then` runs just after whatever called this.
     pub(super) fn with_window(
         &self,
         cx: &mut Context<Self>,
@@ -346,20 +361,6 @@ impl WorkspacePane {
                 let _ = this.update(cx, |t, cx| then(t, window, cx));
             });
         });
-    }
-
-    /// Opens the bar for finding text in the chat showing, or puts focus back in it, as `Cmd-F` does.
-    pub fn find_in_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(transcript) = self.transcript() {
-            transcript.update(cx, |t, cx| t.open_find(window, cx));
-        }
-    }
-
-    /// Shows the next match in the chat showing, or the one before, as `Cmd-G` and `Cmd-Shift-G` do.
-    pub fn find_next(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(transcript) = self.transcript() {
-            transcript.update(cx, |t, cx| t.find_next(forward, window, cx));
-        }
     }
 
     pub fn stop_agent(&mut self, cx: &mut Context<Self>) {

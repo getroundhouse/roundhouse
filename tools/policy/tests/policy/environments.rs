@@ -1,22 +1,17 @@
-//! What the worker's tests give the processes the product's code starts. `Environment::NONE` adds nothing to what a
-//! process inherits, so the worker's git, run from a test with it, would read the environment of whoever runs the
-//! tests, such as their git config, their hooks or a `GIT_DIR` from a hook they're in. A test gives it the worker's
-//! `testing::given()` instead, as `docs/testing.md` says.
+//! `Environment::NONE` adds nothing to what a process inherits, so the worker's git, run from a test with it, would
+//! read the environment of whoever runs the tests, such as their git config. A test gives it `testing::given()`
+//! instead.
 
 use std::path::Path;
 
 use super::rust_standards::add_rust_files;
 use super::workspace::workspace;
 
-/// What a test mustn't give the product's processes.
 const NOTHING_ADDED: &str = "Environment::NONE";
 
-/// The parts of `text`, a Rust file, that are test code: the whole of a file of tests, such as a `tests.rs`, one under
-/// `tests/`, or the worker's `testing.rs`, which only its tests build, and otherwise each module declared
-/// `#[cfg(test)]` in the file itself, to the brace that closes it.
-/// The product's code around such a module, above or below it, isn't, nor is a `#[cfg(test)]` on anything but a
-/// module written out in the file. A brace in a string inside the module can end it in the wrong place, which none
-/// of the worker's does.
+/// The whole of a file of tests, such as a `tests.rs`, one under `tests/` or the worker's `testing.rs`, and otherwise
+/// each `#[cfg(test)]` module written out in the file. A brace in a string inside the module can end it in the wrong
+/// place.
 fn test_code<'a>(path: &Path, text: &'a str) -> Vec<&'a str> {
     let named_tests = path.file_name().is_some_and(|name| name == "tests.rs" || name == "testing.rs");
     if named_tests || path.components().any(|part| part.as_os_str() == "tests") {
@@ -64,7 +59,7 @@ fn the_worker_s_tests_give_the_product_s_processes_what_a_test_gives() {
     assert!(
         found.is_empty(),
         "a worker test gives what the product's code starts `crate::testing::given()`, or builds on it, rather than \
-         {NOTHING_ADDED}, which leaves it the environment of whoever runs the tests, as docs/testing.md says: \
+         {NOTHING_ADDED}, which leaves it the environment of whoever runs the tests, as docs/standards/testing.md says: \
          {found:#?}"
     );
 }

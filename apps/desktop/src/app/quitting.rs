@@ -1,87 +1,66 @@
-//! Quitting once the commands started on the hub have finished, and what's typed in each chat is kept, so a prompt
-//! sent or typed just before quitting still reaches it. Quitting holds the main thread, so the wait doesn't need that
-//! thread. It's the app's rather than the view's, since closing the window quits, and takes the view with it. That
-//! wait is short, so quitting from the menu, from Cmd-Q or by closing the window first waits a little longer for
-//! what's on its way to the hub, then asks about whatever quitting would still lose. A quit macOS starts, such as from
-//! the Dock, can't be held back.
+//! Quitting holds the main thread, so the wait doesn't need that thread. The app holds the wait rather than the view,
+//! since closing the window quits, and takes the view with it. A quit macOS starts, such as from the Dock, can't be
+//! held back, but saves what's typed as every other quit does.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use client_core::{Client, Commands, Drafts};
-use gpui_kit::{App, AppContext as _, Context, Global, WeakEntity, Window};
+use client_core::{Commands, Drafts, Hub};
+use gpui_kit::{App, AppContext as _, Context, FutureExt as _, Global, WeakEntity, Window};
+use protocol::client::HubStatus;
 
-use super::{AppView, restarts};
-use crate::asking::{self, Question};
+use super::AppView;
+use super::quit_question::{Answers, Asked};
+use crate::menu_bar::Closing;
+use crate::timers::Timers;
 use crate::window_place;
+use crate::workspace_pane::WorkspacePane;
 
-/// The longest quitting, or restarting to update, waits for what's on its way to the hub, such as a file attached just
-/// before, before asking about whatever it would still lose. GPUI gives the app's own wait as it quits a fifth of this.
-/// *Unconfirmed.*
-pub(super) const KEEPING_WAIT: Duration = Duration::from_secs(2);
-
-/// How long quitting, or restarting to update, waits for what's on its way to the hub: [`KEEPING_WAIT`], unless a test
-/// has said otherwise.
-#[cfg(feature = "testing")]
-fn keeping_wait(cx: &App) -> Duration {
-    cx.try_global::<StandIn>().map_or(KEEPING_WAIT, |StandIn(wait)| *wait)
-}
-
-#[cfg(not(feature = "testing"))]
-fn keeping_wait(_: &App) -> Duration {
-    KEEPING_WAIT
-}
-
-/// What a test has quitting wait in place of [`KEEPING_WAIT`].
-#[cfg(feature = "testing")]
-struct StandIn(Duration);
-
-#[cfg(feature = "testing")]
-impl Global for StandIn {}
-
-/// Has quitting, and restarting to update, wait at most `wait` from now on, for a test whose hub is held still until
-/// they've given up on it. The wait is by the system's clock rather than a GPUI timer, so a test can't move it, and would
-/// otherwise sit through all of [`KEEPING_WAIT`].
-#[cfg(feature = "testing")]
-pub fn the_keeping_wait_is(wait: Duration, cx: &mut App) {
-    cx.set_global(StandIn(wait));
-}
-
-/// How far quitting has got.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Quitting {
     #[default]
     No,
-    /// Waiting for what's on its way to the hub before quitting or restarting, or asking whether to quit.
     Waiting,
-    /// Gone ahead, so the system quits the app from here.
+    Updating,
     Quit,
 }
 
-/// The current connection's commands, and what keeps drafts on whichever connection there is. Commands on a
-/// connection that has gone failed when it went.
+/// Commands on a connection that has gone failed when it went.
 struct Started(std::collections::HashMap<gpui_kit::EntityId, (Commands, Drafts)>);
 
 impl Global for Started {}
 
-/// The view that quitting asks first, for Quit in the menu and Cmd-Q, which aren't the view's.
 struct Quits(WeakEntity<AppView>);
 
 impl Global for Quits {}
 
-/// Quits as [`AppView::quit`] says, or at once without the app's view.
 pub(crate) fn quit(cx: &mut App) {
+    match crate::menu_bar::closing(cx) {
+        Closing::KeepsRunning => crate::menu_bar::leave(cx),
+        Closing::Quits => quit_for_good(None, cx),
+    }
+}
+
+/// `hub` is this machine's hub when it's running and was started on demand, as the app starts one. At once without the
+/// app's view.
+pub(crate) fn quit_for_good(hub: Option<HubStatus>, cx: &mut App) {
     match cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
-        Some(view) => view.update(cx, AppView::quit),
+        Some(view) => view.update(cx, |view, cx| view.quit_leaving(hub, cx)),
         None => cx.quit(),
     }
 }
 
-/// Has Quit in the menu, Cmd-Q and closing the window go through [`AppView::quit`].
 pub(super) fn ask_first(window: &Window, cx: &mut Context<AppView>) {
     let view = cx.weak_entity();
     cx.set_global(Quits(view.clone()));
     window
         .on_window_should_close(cx, move |window, cx| view.update(cx, |t, cx| t.may_close(window, cx)).unwrap_or(true));
+}
+
+/// The drafts and the commands on their way to each hub.
+fn on_their_way(cx: &App) -> Vec<(flume::Receiver<()>, flume::Receiver<()>)> {
+    cx.try_global::<Started>().map_or_else(Vec::new, |started| {
+        started.0.values().map(|(commands, drafts)| (drafts.flushed(), commands.finished())).collect()
+    })
 }
 
 impl AppView {
@@ -92,20 +71,33 @@ impl AppView {
         })
     }
 
-    /// Quits, as Cmd-Q, Quit in the menu and closing the window do, once what's on its way to the hub has reached it,
-    /// as [`Self::once_kept`] waits for, or else once the person says to.
     /// Quitting again while it waits or asks changes nothing.
     pub fn quit(&mut self, cx: &mut Context<Self>) {
-        self.once_kept(cx, |t, unsent, cx| match unsent {
-            (0, 0) => t.quit_now(cx),
-            (chats, comments) => t.ask_to_quit(chats, comments, cx),
+        self.quit_leaving(None, cx);
+    }
+
+    /// Asks first, too, whether to leave `hub` running or stop it, since quitting from the menu bar quits for good.
+    pub fn quit_leaving(&mut self, hub: Option<HubStatus>, cx: &mut Context<Self>) {
+        self.once_kept(cx, move |t, unsent, cx| match (unsent, hub) {
+            ((0, 0), None) => t.quit_now(cx),
+            (unsent, hub) => t.ask_to_quit(Asked { unsent, hub }, cx),
         });
     }
 
-    /// Whether the window can close at once, which quits the app, because nothing would be lost. If something would,
-    /// it stays open, and quitting goes as [`Self::quit`] says.
+    /// If something would be lost, it stays open. While the app keeps running in the menu bar, the window goes there
+    /// instead, and stays open for when it's brought back.
     pub(super) fn may_close(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        if self.quitting == Quitting::Quit || self.all_unsent(cx) == (0, 0) {
+        if self.quitting != Quitting::Quit && crate::menu_bar::closing(cx) == Closing::KeepsRunning {
+            // Once the window is done asking, since it's lent out while it does.
+            cx.defer(crate::menu_bar::leave);
+            return false;
+        }
+        if self.quitting == Quitting::Quit
+            || (self.quitting == Quitting::No
+                && crate::updates::installs(cx).is_none()
+                && self.all_unsent(cx) == (0, 0)
+                && !self.has_unsaved(cx))
+        {
             window_place::last_look(window, cx);
             return true;
         }
@@ -113,10 +105,10 @@ impl AppView {
         false
     }
 
-    /// Waits, at most [`KEEPING_WAIT`], for what's been typed and attached to reach the hub, and for prompts and other
-    /// calls on their way there, then hands `then` how many chats and comments still have something that going ahead
-    /// would lose. With nothing on its way, there's no wait. One waits at a time, so pressing Quit or Restart to update
-    /// again meanwhile changes nothing.
+    /// Waits for what's typed in a file to be saved, then for the drafts and commands on their way to the hub, and for
+    /// what the app keeps on this device to be saved, then gives `then` what's unsent. It waits at most
+    /// [`Timers::keeping`] in all, and not at all with nothing on its way. One waits at a time, so pressing Quit or
+    /// Restart to update again meanwhile changes nothing.
     pub(super) fn once_kept(
         &mut self,
         cx: &mut Context<Self>,
@@ -126,19 +118,28 @@ impl AppView {
             return;
         }
         self.quitting = Quitting::Waiting;
-        let pending: Vec<_> = cx.try_global::<Started>().map_or_else(Vec::new, |started| {
-            started.0.values().map(|(commands, drafts)| (drafts.flushed(), commands.finished())).collect()
-        });
-        let wait = keeping_wait(cx);
+        let typed = self.finish_typing(cx);
+        let wait = Timers::of(cx).keeping;
+        let by = Instant::now() + wait;
         cx.spawn(async move |this, cx| {
+            // On the main thread, which each save's reply is taken on, and the save waiting behind it made.
+            let saved = async move {
+                for finished in typed {
+                    let _ = finished.recv_async().await;
+                }
+            };
+            let _ = saved.with_timeout(wait, cx.background_executor()).await;
+            let Ok((pending, saved)) = this.update(cx, |_, cx| (on_their_way(cx), crate::saving::all_saved(cx))) else {
+                return;
+            };
             // On one of the executor's threads rather than racing a timer, since a test's timers only move when the
             // test moves its clock.
             cx.background_spawn(async move {
-                let by = Instant::now() + wait;
                 for (flushed, finished) in pending {
                     let _ = flushed.recv_deadline(by);
                     let _ = finished.recv_deadline(by);
                 }
+                crate::saving::wait_until_saved(saved, by);
             })
             .await;
             let _ = this.update(cx, |t, cx| {
@@ -150,56 +151,77 @@ impl AppView {
         .detach();
     }
 
-    /// Asks in a dialog, as archiving anyway does, with Keep working as what Return answers, so it loses nothing.
-    /// Quitting is filled in the error's colour, since what's unsent can't be had back.
-    fn ask_to_quit(&mut self, chats: usize, comments: usize, cx: &mut Context<Self>) {
-        let asked = Question {
-            id: "quit",
-            title: "Quit Roundhouse?".into(),
-            says: restarts::unsent_note(chats, comments, "quitting").unwrap_or_default().into(),
-            keep: "Keep working",
-            act: "Quit",
-            removes: true,
-        };
-        let (quitting, kept) = (cx.weak_entity(), cx.weak_entity());
-        let asking = self.window.update(cx, |_, window, cx| {
-            let quit = move |_: &mut Window, cx: &mut App| {
-                let _ = quitting.update(cx, AppView::quit_now);
-            };
+    /// Whether a file tab here or in another window has something typed and not saved, which quitting saves first.
+    fn has_unsaved(&self, cx: &Context<Self>) -> bool {
+        let here = self.panes.values().any(|pane| pane.read(cx).has_unsaved(cx));
+        here || super::hubs::other_views(cx.entity_id(), cx)
+            .iter()
+            .any(|view| view.read(cx).panes.values().any(|pane| pane.read(cx).has_unsaved(cx)))
+    }
+
+    /// Saves what's typed in every file tab, here and in other windows, and gives what hears once each is saved, or
+    /// can't be.
+    fn finish_typing(&mut self, cx: &mut Context<Self>) -> Vec<flume::Receiver<()>> {
+        let mut panes: Vec<_> = self.panes.values().cloned().collect();
+        for view in super::hubs::other_views(cx.entity_id(), cx) {
+            panes.extend(view.read(cx).panes.values().cloned());
+        }
+        panes.into_iter().filter_map(|pane| pane.update(cx, WorkspacePane::finish_typing)).collect()
+    }
+
+    /// Quitting again while it asks doesn't ask twice, and once someone keeps working, quitting asks again.
+    fn ask_to_quit(&mut self, asked: Asked, cx: &mut Context<Self>) {
+        // From the menu bar's item, the window may be there, and it's asked over the window.
+        crate::menu_bar::come_back(cx);
+        let (quitting, stopping, kept) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let answers = Answers {
+            quit: Box::new(move |cx| drop(quitting.update(cx, AppView::quit_now))),
+            stop_hub: Box::new(move |pid, cx| drop(stopping.update(cx, |t, cx| t.stop_hub_and_quit(pid, cx)))),
             // However it's answered, after quitting if it was, so keeping working lets quitting ask again.
-            let closed = move |_: &mut Window, cx: &mut App| {
-                let _ = kept.update(cx, |t, _| {
+            closed: Box::new(move |cx| {
+                drop(kept.update(cx, |t, _| {
                     if t.quitting == Quitting::Waiting {
                         t.quitting = Quitting::No;
                     }
-                });
-            };
-            asking::ask_and_hear(asked, window, cx, quit, closed);
-        });
+                }));
+            }),
+        };
+        let asking = self.window.update(cx, |_, window, cx| super::quit_question::ask(asked, answers, window, cx));
         if asking.is_ok() {
-            // So quitting again while it asks doesn't ask twice.
             self.quitting = Quitting::Waiting;
         }
     }
 
     fn quit_now(&mut self, cx: &mut Context<Self>) {
+        if crate::updates::installs(cx).is_some() {
+            self.install_update(false, cx);
+        } else {
+            self.finish_quit(cx);
+        }
+    }
+
+    pub(super) fn finish_quit(&mut self, cx: &mut Context<Self>) {
         self.quitting = Quitting::Quit;
         let _ = self.window.update(cx, |_, window, cx| window_place::last_look(window, cx));
         cx.quit();
     }
 
-    /// What keeps drafts on the hub, for a test to wait until nothing is waiting to be kept.
-    #[cfg(feature = "testing")]
-    pub fn drafts(&self) -> Option<Drafts> {
-        self.drafts.clone()
+    #[cfg(any(test, feature = "testing"))]
+    pub fn drafts(&self) -> Drafts {
+        self.linked.drafts()
     }
 }
 
-/// Has quitting wait for the commands started on `client`, rather than on the connection before it, and for `drafts`.
-pub(super) fn wait_for(client: &Client, drafts: Drafts, cx: &mut Context<AppView>) {
+pub(super) fn wait_for(hub: &Hub, cx: &mut Context<AppView>) {
     if !cx.has_global::<Started>() {
         let app: &mut App = cx;
         app.on_app_quit(|cx| {
+            // A quit macOS starts, as at logout, comes only here, so what's typed is saved as for any quit. Its save is
+            // a call started on the connection, which the wait below covers. A save that would wait behind another
+            // can't go, since that needs the main thread, which this holds.
+            if let Some(view) = cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
+                drop(view.update(cx, AppView::finish_typing));
+            }
             let started: Vec<_> = cx.try_global::<Started>().map_or_else(Vec::new, |started| {
                 started.0.values().map(|(commands, drafts)| (commands.finished(), drafts.flushed())).collect()
             });
@@ -215,11 +237,10 @@ pub(super) fn wait_for(client: &Client, drafts: Drafts, cx: &mut Context<AppView
     let id = cx.entity_id();
     let mut pending =
         cx.try_global::<Started>().map_or_else(std::collections::HashMap::new, |started| started.0.clone());
-    pending.insert(id, (client.commands(), drafts));
+    pending.insert(id, (hub.commands(), hub.drafts()));
     cx.set_global(Started(pending));
 }
 
-/// A new window has no outstanding work from views in a window that has closed.
 pub(super) fn new_window(cx: &mut App) {
     if cx.has_global::<Started>() {
         cx.set_global(Started(std::collections::HashMap::new()));

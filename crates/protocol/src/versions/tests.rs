@@ -11,7 +11,6 @@ fn versions() -> impl Strategy<Value = Versions> {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// The one chosen is the newest that both speak, and there's none when they share none, whichever side asks.
     #[test]
     fn the_newest_version_both_sides_speak_is_chosen(ours in versions(), theirs in versions()) {
         let both = (0..8).filter(|&version| ours.speaks(version) && theirs.speaks(version)).max();

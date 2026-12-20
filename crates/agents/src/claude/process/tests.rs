@@ -1,7 +1,8 @@
 use std::os::unix::fs::PermissionsExt as _;
 
-use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, PermissionMode, RunId, SessionSettings};
+use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::settings::{Effort, Settings};
+use protocol::model::{AgentKind, ModelName, RunId};
 
 use super::recovery::{LaunchFailure, classify_launch_failure};
 use super::*;
@@ -49,23 +50,29 @@ fn a_file_that_cant_be_run_is_not_the_binary() {
     assert_ne!(resolve_binary(&lookup), Some(not_runnable));
 }
 
-fn spec(model: Option<&'static str>, mode: PermissionMode) -> AgentSpec {
+fn spec(model: Option<&'static str>, mode: ApprovalMode) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,
         cwd: "/tmp".into(),
         start: protocol::capability::conversation::Start::New { conversation: Some("abc".into()) },
-        settings: SessionSettings {
-            model: ModelName::named(model.unwrap_or("sonnet")),
-            permission_mode: mode,
-            effort: Effort::High,
-        }
-        .for_capabilities(&crate::claude::claims::claims())
-        .unwrap(),
+        settings: Settings {
+            model: Some(ModelName::named(model.unwrap_or("sonnet"))),
+            mode: Some(mode),
+            effort: Some(Effort::High),
+            ..Settings::default()
+        },
         env: vec![],
         tools_token: None,
+        chat_questions: false,
         login: None,
+        repository: None,
+        interaction: protocol::model::InteractionMode::Typing,
+        browser: false,
+        computer: false,
+        codex_apps: false,
     }
 }
 
@@ -79,24 +86,26 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
 
 #[test]
 fn first_launch_names_the_conversation_and_later_ones_resume_it() {
-    let first = args(&spec(None, PermissionMode::FullAccess), false);
+    let first = args(&spec(None, crate::claude::claims::full_access()), false);
     assert_eq!(flag_value(&first, "--session-id").as_deref(), Some("abc"));
-    assert!(!first.contains(&"--resume".to_string()));
-    let later = args(&spec(None, PermissionMode::FullAccess), true);
+    assert!(!first.iter().any(|arg| arg == "--resume"));
+    let later = args(&spec(None, crate::claude::claims::full_access()), true);
     assert_eq!(flag_value(&later, "--resume").as_deref(), Some("abc"));
-    assert!(!later.contains(&"--session-id".to_string()));
+    assert!(!later.iter().any(|arg| arg == "--session-id"));
 }
 
-/// A chat that's planning too, since a launch straight into plan mode would leave it for a mode that asks before every
-/// tool, and a chat in a mode of the CLI's own, since a chat can't be given that.
+/// Launches have full access even for a chat that's planning, and for one in a mode only the CLI has, which a chat
+/// can't be given.
 #[test]
 fn every_launch_has_full_access() {
-    let full_access = spec(None, PermissionMode::FullAccess);
+    let full_access = spec(None, crate::claude::claims::full_access());
     let left_out = AgentSpec {
         settings: protocol::capability::settings::Settings { mode: None, ..full_access.settings.clone() },
         ..full_access.clone()
     };
-    for (mode, spec) in [("full access", full_access), ("plan", spec(None, PermissionMode::Plan)), ("none", left_out)] {
+    for (mode, spec) in
+        [("full access", full_access), ("plan", spec(None, crate::claude::claims::plan())), ("none", left_out)]
+    {
         let args = args(&spec, false);
 
         assert_eq!(flag_value(&args, "--permission-mode").as_deref(), Some("bypassPermissions"), "{mode:?}");
@@ -107,8 +116,8 @@ fn every_launch_has_full_access() {
 
 #[test]
 fn every_launch_names_its_model_and_effort() {
-    for effort in crate::claude::description().efforts {
-        let mut chosen = spec(Some("opus"), PermissionMode::FullAccess);
+    for effort in crate::claude::static_models().efforts_for(&crate::claude::description::STARTS_ON.0) {
+        let mut chosen = spec(Some("opus"), crate::claude::claims::full_access());
         chosen.settings.effort = Some(effort.clone());
 
         let launched = args(&chosen, true);
@@ -133,7 +142,7 @@ fn the_agent_and_its_subagents_read_roundhouses_instructions_from_their_file() {
 
 #[test]
 fn a_level_this_build_cant_name_is_refused_rather_than_left_to_the_cli() {
-    let mut unknown = spec(None, PermissionMode::FullAccess);
+    let mut unknown = spec(None, crate::claude::claims::full_access());
     unknown.settings.effort = Some(protocol::capability::settings::Effort::Unknown);
 
     assert!(matches!(build_args(&unknown, false), Err(AgentError::UnknownEffort)));
@@ -141,7 +150,7 @@ fn a_level_this_build_cant_name_is_refused_rather_than_left_to_the_cli() {
 
 #[test]
 fn approvals_always_come_back_to_the_host() {
-    let args = args(&spec(None, PermissionMode::FullAccess), false);
+    let args = args(&spec(None, crate::claude::claims::full_access()), false);
     assert_eq!(flag_value(&args, "--permission-prompt-tool").as_deref(), Some("stdio"));
 }
 
@@ -166,4 +175,39 @@ fn only_a_refusal_of_a_request_the_cli_doesnt_know_says_asking_again_is_pointles
 
     assert!(matches!(unknown, AgentError::UnknownRequest(_)), "{unknown:?}");
     assert!(matches!(other, AgentError::Refused(_)), "any other refusal may not come twice: {other:?}");
+}
+
+#[tokio::test]
+async fn a_handoff_launches_with_a_readable_seed_then_resumes_only_by_id() {
+    use protocol::capability::conversation::{HistoryItem, Start};
+
+    use crate::conformance::capture::Entry;
+
+    let room = tempfile::tempdir().unwrap();
+    std::fs::write(room.path().join("native-script.json"), "[]").unwrap();
+    let bin = PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"));
+    let history = vec![HistoryItem::User { text: "plan".into() }];
+    let first = Start::Handoff { conversation: Some("abc".into()), history };
+    for start in [first, Start::Resume { conversation: "abc".into() }] {
+        let mut launch = spec(None, crate::claude::claims::full_access());
+        launch.cwd = room.path().to_string_lossy().into_owned();
+        let resuming = matches!(start, Start::Resume { .. });
+        launch.start = start;
+        let (tap, mut seen) = Tap::new();
+        let (output, _lines) = tokio::sync::mpsc::channel(64);
+        let agent = spawn_tapped(bin.clone(), launch, output, crate::AgentOptions::default(), tap).await.unwrap();
+        let Entry::Launch { args, resume, .. } = seen.try_recv().unwrap() else { panic!("missing launch") };
+        assert_eq!(resume, resuming);
+        assert_eq!(args.iter().any(|arg| arg == "--fork-session"), !resuming);
+        let source = flag_value(&args, "--resume").unwrap();
+        if resuming {
+            assert_eq!(source, "abc");
+            assert!(flag_value(&args, "--session-id").is_none());
+        } else {
+            assert_eq!(flag_value(&args, "--session-id").as_deref(), Some("abc"));
+            let row: serde_json::Value = serde_json::from_slice(&std::fs::read(source).unwrap()).unwrap();
+            assert_eq!(row["message"]["content"][0]["text"], "plan");
+        }
+        agent.stop().await;
+    }
 }

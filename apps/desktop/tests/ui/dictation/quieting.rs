@@ -1,0 +1,87 @@
+//! For held Space, quieting starts once it dictates rather than once it listens, so a press let go of before then
+//! doesn't cut what's playing.
+
+use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
+use gpui_kit::{ScrollDelta, TestAppContext, point, px};
+use sound::Quieting;
+
+use super::support::{dictating, hold_option_space, let_go, open_on_a_chat, open_voice_settings, press_space, ready};
+use crate::support::Ui;
+
+fn quiets(ui: &mut Ui, how: Quieting) -> bool {
+    ui.cx.read(|cx| dictation_ui::quiets_while_dictating(how, cx))
+}
+
+fn quieted(ui: &mut Ui) -> Vec<Quieting> {
+    Quieting::ALL.into_iter().filter(|how| quiets(ui, *how)).collect()
+}
+
+fn choose(ui: &mut Ui, how: Quieting) {
+    open_voice_settings(ui);
+    ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
+    ui.click_label(match how {
+        Quieting::MuteOutput => "Mute sound while dictating",
+        Quieting::PauseMedia => "Pause media while dictating",
+    });
+    ui.press("escape");
+}
+
+fn choose_all(ui: &mut Ui) {
+    for how in Quieting::ALL {
+        choose(ui, how);
+    }
+}
+
+#[gpui_kit::test]
+fn dictating_quiets_each_way_once_it_is_chosen(cx: &mut TestAppContext) {
+    let (_fake, mut ui) = open_on_a_chat(cx);
+    ready(&mut ui);
+    hold_option_space(&mut ui);
+    assert!(dictating(&mut ui));
+    assert_eq!(quieted(&mut ui), [], "nothing is quieted until it's chosen");
+    let_go(&mut ui);
+
+    let mut chosen = Vec::new();
+    for how in Quieting::ALL {
+        choose(&mut ui, how);
+        chosen.push(how);
+        hold_option_space(&mut ui);
+
+        assert!(dictating(&mut ui));
+        assert_eq!(quieted(&mut ui), chosen);
+        let_go(&mut ui);
+    }
+}
+
+#[gpui_kit::test]
+fn held_space_quiets_once_it_dictates_rather_than_once_it_listens(cx: &mut TestAppContext) {
+    let (_fake, mut ui) = open_on_a_chat(cx);
+    ready(&mut ui);
+    choose_all(&mut ui);
+
+    press_space(&mut ui);
+    ui.cx.executor().advance_clock(SPACE_LISTENS_AFTER);
+    ui.frame();
+    assert_eq!(quieted(&mut ui), [], "listening unseen quiets nothing");
+    ui.cx.executor().advance_clock(SPACE_DICTATES_AFTER.checked_sub(SPACE_LISTENS_AFTER).unwrap());
+    ui.frame();
+
+    assert!(dictating(&mut ui));
+    assert_eq!(quieted(&mut ui), Quieting::ALL);
+}
+
+#[gpui_kit::test]
+fn quitting_while_dictating_lets_go_of_the_recording_so_what_it_quieted_is_put_back(cx: &mut TestAppContext) {
+    let (_fake, mut ui) = open_on_a_chat(cx);
+    ready(&mut ui);
+    choose_all(&mut ui);
+    hold_option_space(&mut ui);
+    assert_eq!(quieted(&mut ui), Quieting::ALL);
+
+    ui.cx.update(gpui_kit::App::shutdown);
+
+    assert!(
+        !dictating(&mut ui),
+        "the recording, which puts back what it quieted as it's dropped, is kept past quitting"
+    );
+}

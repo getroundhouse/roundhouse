@@ -1,6 +1,6 @@
 # Using Roundhouse
 
-Roundhouse runs many coding agents at once, each in a workspace of its own, and takes each one's work from the first prompt to a merged pull request. This guide says how to use it.
+Roundhouse runs many coding agents at once, each in its own workspace, and takes each one's work from the first prompt to a merged pull request. This guide says how to use it.
 
 New here? Start with the [quickstart](get-started/quickstart.md).
 
@@ -17,22 +17,45 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 ## Concepts
 
 - [Workspaces, projects and chats](concepts/workspaces.md): what each one is, and what it owns
+- [Agents working together](concepts/orchestration.md) in workspaces and chats
+- [Projects](concepts/projects.md) with one or more repositories
 - [The hub](concepts/the-hub.md): why agents keep working with the app closed
 - [Full access and plan mode](concepts/full-access-and-plan-mode.md): what an agent does without asking
-- [Who agents are on GitHub](concepts/who-agents-are-on-github.md): an account you add, or each machine's own login
+- [Who agents are on GitHub](concepts/who-agents-are-on-github.md): an account you add, and your own machine's login
 - [The window](concepts/the-window.md): what each part of the app is called
+- [The browser](concepts/the-browser.md): a Chrome on the hub's computer, for pages a fetch can't read
 
 ## Guides
 
 - [Connect to another machine's hub](guides/connect-another-hub.md): control a Mac's workspaces from another desktop
+- [Reach a nearby hub without internet](guides/reach-a-nearby-hub.md) on a shared network
+- [Check the hub connection](guides/check-the-hub-connection.md) to see which path carried traffic during a delay
+- [Keep a server's hub up to date](guides/keep-a-servers-hub-up-to-date.md): it updates itself once nobody is using it
+- [Choose accounts, machines and workspace scripts](guides/choose-agents-and-machines.md) for new work
+- [Set up a project on a provider](guides/set-up-a-projects-providers.md): a base image with your tools and build, so new workspaces start warm
+  - [Review a tool request](guides/review-a-tool-request.md) when an agent proposes a change to the image script
+- [Use your ChatGPT plan with Codex](guides/connect-codex.md) on this machine or another one
+- [Add an MCP server to a project](guides/add-a-project-mcp-server.md) and choose which account its agents use
+  - [Find an MCP server](guides/find-an-mcp-server.md) by name or URL
+  - [Use your own OAuth client for an MCP server](guides/use-an-oauth-client.md)
 - [Hand a task to an agent](guides/hand-a-task-to-an-agent.md): make a workspace, and say what to work on
+- [Point an agent to another workspace](guides/link-to-a-workspace.md) to share its chats or changes on the same hub
 - [Know when an agent needs you](guides/know-when-an-agent-needs-you.md): the mark, a bright title, and notifications
+- [Set a goal](guides/set-a-goal.md) to let Codex work toward an outcome across turns
+- [Switch agents in a chat](guides/switch-agents.md) to pick up where another agent left off
+- [Restart with fresh context](guides/restart-with-fresh-context.md) when the model keeps refusing a request
 - [Steer or queue while it works](guides/steer-or-queue.md): send a prompt now, or for when the agent finishes
-- [Dictate a prompt](guides/dictate-a-prompt.md): say it rather than type it, heard on your Mac
+- [Dictate a prompt](guides/dictate-a-prompt.md): say it rather than type it, heard on your computer
+- [Talk with the agent](guides/talk-with-the-agent.md): out loud, hearing it answer, while it goes on working
 - [Answer its questions](guides/answer-its-questions.md): questions, and approvals in plan mode
-- [Review its changes](guides/review-its-changes.md): read the diff, and send comments to the agent
+- [Inspect repeated tool calls](guides/inspect-repeated-calls.md) to see what the agent sent and what came back each time
+- [Inspect an edit](guides/inspect-an-edit.md) in the chat and switch between a file and its workspace diff
+- [Review its changes](guides/review-its-changes.md): read the diff, and comment on it for the agent
 - [Take a pull request to merge](guides/take-a-pull-request-to-merge.md): the one thing in the way, and what to do about it
 - [Watch context and limits](guides/watch-context-and-limits.md): how full a chat is, and what's left of your plan
+- [Switch workspaces on iPhone](guides/switch-workspaces-on-iphone.md) and return to your place in a chat
+- [Switch workspaces, run commands and search transcripts](guides/search.md)
+- [Archive a project](guides/archive-a-project.md) and bring it back, remove a repository or delete archived work
 - [Archive and restore](guides/archive-and-restore.md): put a finished workspace away, and bring one back
 
 ## Reference
@@ -51,7 +74,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Keys](reference/keys.md): the app's keyboard shortcuts
 - [Settings](reference/settings.md): what each setting does
 - [Repository settings](reference/repository-settings.md): scripts, files to copy, and variables
-- [The command line](reference/command-line.md): the `roundhouse` command
+- [The command line](reference/command-line.md): the `roundhouse` command, for the hub and paired devices
 - [Updates](reference/updates.md): how the app updates without stopping agents
 - [Where data is kept](reference/where-data-is-kept.md): on your disk, and nowhere else
 

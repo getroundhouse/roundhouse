@@ -1,44 +1,34 @@
-//! What the page says in words: what an account is called, how its login stands, how long a token lasts, what the
-//! hub's refusals mean, and what Found says of itself.
-
-use client_core::{Agents, ClientError};
+use client_core::ClientError;
 use gpui_kit::TestAppContext;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::fixtures::account;
-use protocol::model::{Account, AgentDescription, AgentKind, HeldLogin};
+use protocol::fixtures::{account, observed};
+use protocol::model::{Account, AccountIdentity, HeldLogin, Observation};
 
-use super::super::older_hub;
-use super::super::words::{self, Refused, Standing};
-use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, claude, setup_token};
+use super::super::words::{self, Standing};
+use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, holding};
+
+fn called(account: &Account, observed: &[Observation]) -> String {
+    crate::names::called(&holding([account], observed.iter().cloned()), account)
+}
 
 #[test]
 fn an_added_account_is_called_by_its_name_and_a_found_one_by_its_email() {
-    let both = |account: Account| Account { email: Some("ada@example.com".to_string()), ..account };
+    let ada =
+        [observed::identity("a", AccountIdentity { email: Some("ada@example.com".to_string()), ..Default::default() })];
+    let api_key =
+        [observed::identity("a", AccountIdentity { login: Some("API key".to_string()), ..Default::default() })];
 
-    assert_eq!(crate::names::called(&both(added("a", "Work"))), "Work");
-    assert_eq!(
-        crate::names::called(&both(Account { name: Some("Work".to_string()), ..account("a") })),
-        "ada@example.com"
-    );
-    assert_eq!(crate::names::called(&Account { login: Some("API key".to_string()), ..account("a") }), "API key");
-    assert_eq!(crate::names::called(&account("claude-1")), "claude-1", "with nothing else to go by");
+    assert_eq!(called(&added("a", "Work"), &ada), "Work");
+    assert_eq!(called(&Account { name: Some("Work".to_string()), ..account("a") }, &ada), "ada@example.com");
+    assert_eq!(called(&account("a"), &api_key), "API key");
+    assert_eq!(called(&account("claude-1"), &[]), "claude-1", "with nothing else to go by");
 }
 
-#[test]
-fn a_hub_is_from_before_hubs_kept_logins_when_it_describes_no_kind_with_one_or_says_so() {
-    assert!(!older_hub(&Agents::default(), false), "nothing described, as before the hub has said");
-    assert!(older_hub(&Agents::new(vec![claude(None)]), false), "Claude, with nothing that makes a token");
-    assert!(!older_hub(&Agents::new(vec![claude(Some(setup_token()))]), false));
-    assert!(older_hub(&Agents::new(vec![claude(Some(setup_token()))]), true), "it refused to connect one");
-}
-
-/// How a login that lasts a year and ends at `ends_at_ms` stands at [`NOW_MS`], with times in UTC.
 fn standing(cx: &mut TestAppContext, ends_at_ms: Option<i64>) -> Standing {
     let connected_at_ms = ends_at_ms.unwrap_or(NOW_MS) - 365 * DAY_MS;
     standing_of(cx, HeldLogin { connected_at_ms, ends_at_ms })
 }
 
-/// How `held` stands at [`NOW_MS`], with times in UTC.
 fn standing_of(cx: &mut TestAppContext, held: HeldLogin) -> Standing {
     cx.update(|cx| {
         look::hold_still(NOW_MS, cx);
@@ -121,15 +111,11 @@ fn what_a_login_lasts_is_said_in_whole_years_or_days() {
 }
 
 #[test]
-fn a_hub_too_old_to_keep_logins_is_told_apart_from_what_it_says_for_a_person() {
+fn a_refusal_to_connect_a_login_says_what_the_hub_says_for_a_person() {
     let api = |code, message: &str| ClientError::Api(ApiError::new(code, message));
-    let said_renewing = |e: ClientError, renewing| match words::refused(&e, renewing) {
-        Refused::Said(said) => said,
-        Refused::OlderHub => panic!("{e} isn't from an older hub"),
-    };
+    let said_renewing = |e: ClientError, renewing| words::refused(&e, renewing);
     let said = |e| said_renewing(e, true);
 
-    assert_eq!(words::refused(&api(ErrorCode::Unsupported, "doesn't know that request"), false), Refused::OlderHub);
     assert_eq!(
         said(api(ErrorCode::InvalidRequest, "the token has a space or a line break inside, which no CLI's has")),
         "Couldn't connect it: the token has a space or a line break inside, which no CLI's has"
@@ -155,16 +141,4 @@ fn why_the_hub_couldnt_disconnect_a_login_is_said_for_a_person() {
         words::disconnect_failed(&ClientError::Disconnected),
         "Couldn't disconnect it: the connection to the hub was lost"
     );
-}
-
-#[test]
-fn found_names_the_agent_whose_login_it_means_when_the_hub_runs_one() {
-    let only_claude = Agents::new(vec![claude(None)]);
-
-    assert!(words::none_found(&only_claude).contains("Claude Code's own login shows here"));
-    assert!(words::found_says(&only_claude).starts_with("The logins Claude Code already had"));
-    let unknown = AgentDescription { kind: AgentKind::Unknown, ..claude(None) };
-    let with_unknown = Agents::new(vec![claude(None), unknown]);
-    assert!(words::none_found(&with_unknown).contains("Claude Code's"), "one this build can't name isn't one");
-    assert!(words::none_found(&Agents::default()).contains("An agent's own login shows here"));
 }

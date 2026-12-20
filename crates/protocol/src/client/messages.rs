@@ -1,37 +1,49 @@
-use super::{
-    admin, agent, attachments, comments, feed, github_apps, hello, log, new_workspace, records, request, sessions,
-    workspaces,
-};
-use crate::attachment::Attachment;
-use crate::event::SessionEvent;
-use crate::find::Found;
-use crate::model::{
-    Account, DiffComment, FileContents, FileOpened, FilePages, GitDiff, GitStatus, GithubAccount, GithubApp,
-    GithubSignIn, HubSettings, NewWorkspaceDraft, Records, Repo, Session, SessionAccount, Terminal, TitleError,
-    Workspace, WorktreeFiles,
-};
-use crate::tail::{StreamDelta, Tail};
-use crate::terminal::TerminalUpdate;
 use feed::HubNotice;
 use hello::HelloReply;
 use request::ClientRequest;
 use serde::{Deserialize, Serialize};
 
-/// The client protocol's version, apart from the worker protocol's, so a break in one doesn't break the other. It
-/// changes only for a real break, as "Changing the protocol" in `docs/architecture.md` says.
-pub const CLIENT_PROTOCOL_VERSION: u32 = 3;
+use super::{
+    ApiError, admin, agent, attachments, feed, github_apps, hello, log, new_workspace, proposals, records, request,
+    tool_server_checks, tool_server_saves, tool_sign_ins, workspaces,
+};
+use crate::attachment::Attachment;
+use crate::event::SessionEvent;
+use crate::find::Found;
+use crate::model::{
+    Account, DiffComment, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GithubAccount, GithubApp,
+    GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Record, Session,
+    Terminal, Workspace, WorktreeFile, WorktreeFiles,
+};
+use crate::tail::{StreamDelta, Tail};
+use crate::terminal::{
+    TerminalBoundsReply, TerminalFitReply, TerminalPicture, TerminalRowsReply, TerminalTextReply, TerminalUpdate,
+};
+use crate::versions::Versions;
 
-/// A request to a hub, which names what the hub answers it with.
+/// Apart from the worker protocol's, so a break in one doesn't break the other.
+pub const CLIENT_PROTOCOL_VERSION: u32 = 6;
+
+/// Written out, rather than taken from [`CLIENT_PROTOCOL_VERSION`], since at a break the hub speaks the new version a
+/// merge before clients do, so a client of the build that first speaks it can talk to the hub of the build before.
+pub const HUB_SPEAKS: Versions = Versions { oldest: 5, newest: 6 };
+
+const _: () = assert!(HUB_SPEAKS.speaks(CLIENT_PROTOCOL_VERSION), "a hub speaks its own build's clients' version");
+
 pub trait Request {
     type Reply: Reply;
 
-    /// It among every other request, as it goes on the wire.
     fn into_request(self) -> ClientRequest;
 }
 
-/// What a hub answers a request with, read from the response it came as. One type can answer many requests.
-pub trait Reply: Sized {
-    /// Gives the response back when it's of another kind, for whoever asked to say so.
+pub trait Reply: Sized + serde::Serialize + serde::de::DeserializeOwned + Send + 'static {
+    /// The records in an individual reply. A list has no revision, so applying one could replace a newer record.
+    fn records(&self) -> Vec<crate::model::Record> {
+        Vec::new()
+    }
+
+    fn tagged(self) -> ClientResponse;
+
     #[expect(
         clippy::result_large_err,
         reason = "a reply is moved once, as it's read, so boxing one of another kind would only add an allocation"
@@ -39,9 +51,13 @@ pub trait Reply: Sized {
     fn read(response: ClientResponse) -> Result<Self, ClientResponse>;
 }
 
-/// What a request that only does something is answered with: `Ok`, once the hub has done it, or, for one whose work goes
-/// on, such as stopping the hub or following a log, once it has begun.
+/// `Ok` once the hub has done it, or, for work that goes on, such as stopping the hub or following a log, once it has
+/// begun.
 impl Reply for () {
+    fn tagged(self) -> ClientResponse {
+        ClientResponse::Ok
+    }
+
     fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
         let ClientResponse::Ok = response else { return Err(response) };
         Ok(())
@@ -55,179 +71,172 @@ pub struct ClientFrame {
     pub request: ClientRequest,
 }
 
-/// Every reply, each read as the type of its own that a request names.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "result", rename_all = "snake_case")]
-pub enum ClientResponse {
-    Paired(super::devices::Paired),
+crate::rpc::shared_responses! {
+    ClientResponse, Reply;
     Devices(super::devices::Devices),
     Pairing(crate::pairing::Pairing),
     Device(crate::pairing::Device),
     Hello(HelloReply),
     Ok,
     HubStatus(HubStatus),
-    HubSettings(HubSettings),
-    NewWorkspaceDraft(NewWorkspaceDraft),
-    /// Boxed, since it holds a workspace and a session, so every other response isn't as large.
-    NewWorkspaceMade(Box<new_workspace::NewWorkspaceMade>),
-    Repo(Repo),
-    Repos(records::Repos),
-    Records(Records),
+    HubSettings(HubSettings) => |value| vec![Record::HubSettings(value.clone())],
+    NewWorkspaceDraft(NewWorkspaceDraft) => |value| vec![Record::NewWorkspaceDraft(value.clone())],
+    /// Boxed, so every other response isn't as large.
+    NewWorkspaceMade[Box<new_workspace::NewWorkspaceMade>],
+    Repo(Project) => |value| vec![Record::Project(value.clone())],
+    ProjectFolder(records::ProjectFolder),
+    ProjectAddition(records::ProjectAddition),
+    MachineInfo(super::machines::MachineInfo),
+    BuildLog(super::machines::BuildLog),
+    RepositoryOwners(super::github_repositories::RepositoryOwners),
+    GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),
-    ModelList(crate::model::ModelList),
-    Workspace(Workspace),
-    Workspaces(workspaces::Workspaces),
-    GitStatus(GitStatus),
-    GitDiff(GitDiff),
+    Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],
+    FileDiff(FileDiff),
     SetupLog(workspaces::SetupLog),
-    PullRequest(workspaces::PullRequestReply),
-    Comment(DiffComment),
-    Comments(comments::Comments),
-    Session(Session),
-    Sessions(sessions::Sessions),
+    Comment(DiffComment) => |value| vec![Record::Comment(value.clone())],
+    Session(Session) => |value| vec![Record::Session(value.clone())],
     Events(log::Events),
-    Subagents(records::Subagents),
+    References(super::references::References),
+    OpenQuestion(OpenQuestion) => |value| vec![Record::OpenQuestion(value.clone())],
+    Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
+    ProposalRevisions(proposals::ProposalRevisions),
     PlacedEvents(log::PlacedEvents),
     Prompts(log::Prompts),
     Compactions(log::Compactions),
     Found(Found),
+    TranscriptGroups(log::TranscriptGroups),
+    Preview(log::Preview),
     PromptRecorded(agent::PromptRecorded),
+    PromptSent(agent::PromptSent) => |value| match value {
+        agent::PromptSent::Queued { session } => vec![Record::Session((**session).clone())],
+        agent::PromptSent::Recorded { .. } | agent::PromptSent::Unknown => Vec::new(),
+    },
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
-    SessionAccount(SessionAccount),
-    Account(Account),
-    GithubAccount(GithubAccount),
-    GithubSignIn(GithubSignIn),
-    GithubApp(GithubApp),
+    AttachmentLocation(attachments::AttachmentLocation),
+    Account(Account) => |value| vec![Record::Account(value.clone())],
+    AccountSignInBegun(super::account_sign_ins::AccountSignInBegun),
+    AccountSignInEnded(super::account_sign_ins::AccountSignInEnded) => |value| match value {
+        super::account_sign_ins::AccountSignInEnded::Connected { account } => vec![Record::Account(account.clone())],
+        super::account_sign_ins::AccountSignInEnded::Declined | super::account_sign_ins::AccountSignInEnded::Unknown => Vec::new(),
+    },
+    GithubAccount(GithubAccount) => |value| vec![Record::GithubAccount(value.clone())],
+    GithubSignIn(GithubSignIn) => |value| vec![Record::GithubSignIn(value.clone())],
+    GhLogin(GhLogin),
+    MachineLogins(MachineLogins),
+    GithubLoginTargets(super::github_accounts::GithubLoginTargets),
+    GithubApp(GithubApp) => |value| vec![Record::GithubApp(value.clone())],
     GithubAppManifest(github_apps::GithubAppManifest),
+    ToolServer(crate::model::ToolServer) => |value| vec![Record::ToolServer(value.clone())],
+    ToolServerChecked(tool_server_checks::ToolServerChecked),
+    ToolServerSaved(tool_server_saves::ToolServerSaved) => |value| match value {
+        tool_server_saves::ToolServerSaved::Saved { server } => vec![Record::ToolServer(server.clone())],
+        tool_server_saves::ToolServerSaved::NotListed { .. }
+        | tool_server_saves::ToolServerSaved::Cancelled
+        | tool_server_saves::ToolServerSaved::Unknown => Vec::new(),
+    },
+    ToolSignInBegun(tool_sign_ins::ToolSignInBegun),
     WorktreeFiles(WorktreeFiles),
-    FileContents(FileContents),
+    FileContents(WorktreeFile),
     FileOpened(FileOpened),
     FilePages(FilePages),
-    Terminal(Terminal),
+    FileRange(FileRange),
+    FilePatched(FilePatched),
+    Terminal(Terminal) => |value| vec![Record::Terminal(value.clone())],
+    TerminalRows(TerminalRowsReply),
+    TerminalBounds(TerminalBoundsReply),
+    TerminalText(TerminalTextReply),
+    TerminalFit(TerminalFitReply),
+    Subscribed(super::subscriptions::Subscribed),
 }
 
+/// Process details and activity for hub management.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubStatus {
+    #[n(1)]
     pub pid: u32,
+    #[n(2)]
     pub hub_version: String,
+    #[n(3)]
     pub protocol_version: u32,
+    #[n(4)]
     pub started_at_ms: i64,
+    #[n(5)]
     pub workers: u32,
-    /// Sessions whose agent is at work on what stopping the hub would cut short, as
-    /// [`crate::model::SessionStatus::counts_as_running`] says: on a turn, or in the background on anything but waits
-    /// on the pull request, which the next hub keeps. A hub from before waits counts every session at work.
+    /// How many sessions [`crate::model::SessionStatus::counts_as_running`] is true of. A hub from before waits counts
+    /// every session at work.
+    #[n(6)]
     pub running_sessions: u32,
-    /// Connected clients, including the one asking.
+    /// Including the one asking.
+    #[n(7)]
     pub clients: u32,
-    /// A client started it because it needed one, rather than someone choosing to run it. Only a hub
-    /// like this can be restarted from a client.
     #[serde(default)]
+    #[n(8)]
     pub on_demand: bool,
-    /// Which build it is, if it's one that has an order. See [`crate::Build::number`].
+    /// `None` from a hub from before this, which says only `on_demand`. A new kind of start would leave a client from
+    /// before it unable to read the status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(9)]
+    pub started_by: Option<HubStart>,
     #[serde(default)]
+    #[n(10)]
     pub build_number: Option<u64>,
-    /// Workspaces whose setup script is running.
     #[serde(default)]
+    #[n(11)]
     pub running_setups: u32,
-    /// Requests it's still working on, including the one asking. These carry on after their client has gone,
-    /// such as creating or archiving a workspace.
+    /// The JSON query counts itself. Client 7 status reads and watches add no requests. Requests can carry on after
+    /// their client has gone.
     #[serde(default)]
+    #[n(12)]
     pub requests: u32,
-    /// Whether it's keeping its machine from going to sleep by itself right now, as it does while there's work unless
-    /// it's been told not to.
+    /// Whether the hub is actually keeping its machine awake.
     #[serde(default)]
+    #[n(13)]
     pub keeping_awake: bool,
-    /// Whether restarting it with `hub_restart` leaves its workers running, with their agents. A hub from before
-    /// that stops them, so a client replaces it only once nothing is running on it.
+    /// Whether `hub_restart` leaves its workers running. A hub from before stops them, so a client replaces it only
+    /// once nothing is running on it.
     #[serde(default)]
+    #[n(14)]
     pub keeps_workers: bool,
-    /// The oldest version of the client protocol it speaks, as well as `protocol_version`, the newest. `None` from a
-    /// hub from before this, which speaks only the one.
+    /// `protocol_version` is the newest it speaks. `None` from a hub from before this, which speaks only that version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(15)]
     pub oldest_protocol_version: Option<u32>,
-    /// The oldest version of the worker protocol among the workers it's running, counting its own, which every worker it
-    /// starts speaks. A hub that doesn't speak it would end those workers as it started, so the app takes no update whose
-    /// hub doesn't, as "Managing a hub" in `docs/architecture.md` says. `None` from a hub from before this.
+    /// Counting its own build's, since it starts one whenever something asks. The app takes no update whose hub
+    /// doesn't speak it. `None` from a hub from before this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(16)]
     pub oldest_running_worker_protocol: Option<u32>,
-    /// Terminals open in its workspaces, or being opened, whose shells stopping their workers would end. A hub from
-    /// before terminals has none.
+    /// Including those being opened. A hub from before terminals has none.
     #[serde(default)]
+    #[n(17)]
     pub open_terminals: u32,
 }
 
-impl HubStatus {
-    /// Whether stopping the hub would cut nothing off: nothing is running on it, no terminal is open, and the request
-    /// asking for this is the one thing it's doing. Other clients don't count. One that's only connected loses nothing,
-    /// since it connects again to the next hub, and what's typed in it is kept by the hub, while counting it would keep
-    /// an older hub, and the update waiting on it, for as long as an app on another device stays open.
-    pub fn is_idle(&self) -> bool {
-        self.running_sessions == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests <= 1
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ApiError {
-    pub code: ErrorCode,
-    pub message: String,
-}
-
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum ErrorCode {
-    Unauthorized,
-    LocalOnly,
-    /// The first request wasn't `Hello`, or the versions don't match.
-    VersionMismatch,
-    NotFound,
-    InvalidRequest,
-    /// The request is valid but the current state doesn't allow it.
-    Conflict,
-    /// Asking again with `force` would go ahead, at the cost the message describes.
-    NeedsForce,
-    /// A name is in use, or the branch, folder of branches or directory it would need is.
-    NameTaken,
-    /// A worker or provider failed.
-    Worker,
-    /// What it needs isn't there, such as GitHub's CLI, a login to it, a GitHub remote, or what's left of GitHub's
-    /// hourly limit, so asking again won't help until that changes.
-    Unavailable,
-    Internal,
-    /// The hub, worker or provider adapter doesn't know the request, or can't read it, because it's older than
-    /// whoever asked. The caller hides, disables or does without whatever needed it.
-    Unsupported,
-    #[serde(other)]
-    Unknown,
+pub enum HubStart {
+    #[n(1)]
+    ByHand,
+    /// A client started it because it needed one, so a client may restart it.
+    #[n(2)]
+    OnDemand,
+    #[n(3)]
+    AsService,
 }
 
-/// An error and everything that caused it, on one line. [`ApiError`] only holds text, so this is what
-/// keeps the cause when a lower error crosses a process.
-pub fn error_chain(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        text.push_str(": ");
-        text.push_str(&cause.to_string());
-        source = cause.source();
-    }
-    text
-}
-
-impl ApiError {
-    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+impl HubStatus {
+    pub fn start(&self) -> HubStart {
+        self.started_by.unwrap_or(if self.on_demand { HubStart::OnDemand } else { HubStart::ByHand })
     }
 
-    /// The refusal of a request from a newer peer, which `reader`, such as "this hub", of the build whose version is
-    /// `build`, doesn't know, or knows but can't read, such as one carrying a value it doesn't know. Its caller does
-    /// without either way.
-    pub fn unsupported_request(reader: &str, build: &str, unreadable: Option<&serde_json::Error>) -> Self {
-        let message = match unreadable {
-            None => format!("{reader}, version {build}, doesn't know that request"),
-            Some(error) => format!("{reader}, version {build}, can't read that request: {error}"),
-        };
-        Self::new(ErrorCode::Unsupported, message)
+    /// Other clients don't count, since one only connected loses nothing, and counting it would keep an older hub, and
+    /// the update waiting on it, for as long as an app on another device stays open.
+    pub fn is_idle(&self) -> bool {
+        self.running_sessions == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests == 0
     }
 }
 
@@ -239,12 +248,13 @@ pub enum HubFrame {
         #[serde(flatten)]
         outcome: ReplyOutcome,
     },
+    // Goes at client protocol 8. Only JSON subscriptions need the variants below Reply.
     Event {
         subscription_id: u64,
         event: SessionEvent,
     },
-    /// Replaces the client's streaming tail. Sent once the subscription has caught up with the
-    /// log, and again if the client falls too far behind the live stream.
+    /// Replaces the client's tail. Sent once the subscription has caught up with the log, and again if the client falls
+    /// too far behind.
     Tail {
         subscription_id: u64,
         tail: Tail,
@@ -257,15 +267,25 @@ pub enum HubFrame {
         subscription_id: u64,
         notice: HubNotice,
     },
-    /// What happens next in the terminal a `TerminalAttach` follows, in order, starting with what it shows.
+    /// Nothing more comes after it.
     Terminal {
         subscription_id: u64,
         update: TerminalUpdate,
     },
+    /// The newest the hub has whenever the last has been written.
+    TerminalPicture {
+        subscription_id: u64,
+        picture: TerminalPicture,
+    },
+    /// Sent first, and again whenever the subscription has fallen behind.
+    Listed {
+        subscription_id: u64,
+        listed: super::listed::Listed,
+    },
 }
 
-/// What a reply says: the answer, or why there's none. Every protocol's replies take this form, flattened into the
-/// frame beside the ID they answer.
+/// Every protocol's replies take this form. On shared streams it sits beside a call ID. A dedicated stream
+/// carries just the outcome, with the method's own success type.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome<T> {
@@ -293,46 +313,10 @@ impl<T> Outcome<T> {
 
 pub type ReplyOutcome = Outcome<ClientResponse>;
 
-impl std::fmt::Display for ApiError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for ApiError {}
-
-/// A title someone typed that the hub refuses, with a message they can read.
-impl From<TitleError> for ApiError {
-    fn from(e: TitleError) -> Self {
-        ApiError::new(ErrorCode::InvalidRequest, e.to_string())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_error_chain_names_every_cause_in_order() {
-        #[derive(Debug)]
-        struct Outer(std::io::Error);
-        impl std::fmt::Display for Outer {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("opening the log")
-            }
-        }
-        impl std::error::Error for Outer {
-            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                Some(&self.0)
-            }
-        }
-
-        let error = Outer(std::io::Error::other("disk full"));
-
-        assert_eq!(error_chain(&error), "opening the log: disk full");
-    }
-
-    /// The rest are each the variant that holds them, which the compiler checks.
     #[test]
     fn a_request_with_no_fields_is_sent_as_its_own_method() {
         let sent = |request: ClientRequest| serde_json::to_string(&request).unwrap();
@@ -342,18 +326,15 @@ mod tests {
         assert_eq!(sent(admin::HubShutdownIfIdle.into_request()), r#"{"method":"hub_shutdown_if_idle"}"#);
         assert_eq!(sent(admin::HubRestart.into_request()), r#"{"method":"hub_restart"}"#);
         assert_eq!(sent(admin::AgentList.into_request()), r#"{"method":"agent_list"}"#);
-        assert_eq!(sent(records::RepoList.into_request()), r#"{"method":"repo_list"}"#);
-        assert_eq!(sent(records::RecordsList.into_request()), r#"{"method":"records_list"}"#);
     }
 
-    /// The rest each read the variant that holds them, which the compiler checks.
     #[test]
     fn a_reply_with_no_fields_reads_as_what_it_says_and_any_other_is_given_back() {
         let log = ClientResponse::SetupLog(workspaces::SetupLog { text: "Running the setup script".into() });
 
         assert_eq!(<()>::read(ClientResponse::Ok), Ok(()));
         assert_eq!(<()>::read(log.clone()), Err(log.clone()));
-        assert_eq!(GitStatus::read(ClientResponse::Ok), Err(ClientResponse::Ok));
+        assert_eq!(FileDiff::read(ClientResponse::Ok), Err(ClientResponse::Ok));
         assert_eq!(Session::read(log.clone()), Err(log));
     }
 }

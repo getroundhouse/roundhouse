@@ -1,10 +1,7 @@
-//! What has to stay readable of a call and its result.
-
 use protocol::event::ContentBlock;
 
-/// The forms Claude's adapter recorded calls and results in before it typed them, which the hub's migration typed. A
-/// hub from before the migration still sends them, and a client reads each as a block it doesn't know, rather than
-/// failing the event it's in.
+/// The forms Claude's adapter recorded calls and results in before it typed them, which a migration before the floor
+/// typed in every log.
 #[test]
 fn a_call_or_its_result_in_an_older_form_reads_as_a_block_this_build_doesnt_know() {
     let older = [

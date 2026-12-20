@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{
     any::Any,
     collections::HashMap,
@@ -13,7 +14,7 @@ use gpui::{AnyElement, App, Div, IntoElement, SharedString, Window};
 use markdown::{ParseOptions, mdast};
 
 use super::{InlineElement, InlineRenderContext};
-use crate::text::node::Span;
+use crate::text::node::{LinkMark, NodeContext, Span};
 
 static MARKDOWN_EXTENSIONS_REVISION: AtomicU64 = AtomicU64::new(1);
 
@@ -81,11 +82,16 @@ pub trait MarkdownPlugin: Send + Sync + 'static {
 pub struct MarkdownParseContext<'a> {
     source: &'a str,
     offset: usize,
+    definitions: &'a HashMap<SharedString, LinkMark>,
 }
 
 impl<'a> MarkdownParseContext<'a> {
-    pub(crate) fn new(source: &'a str, offset: usize) -> Self {
-        Self { source, offset }
+    pub(crate) fn new(source: &'a str, cx: &'a NodeContext) -> Self {
+        Self {
+            source,
+            offset: cx.offset,
+            definitions: &cx.link_refs,
+        }
     }
 
     /// Source text for the Markdown fragment currently being parsed.
@@ -97,6 +103,18 @@ impl<'a> MarkdownParseContext<'a> {
     /// fragment.
     pub fn offset(&self) -> usize {
         self.offset
+    }
+
+    /// Where an inline link goes, including a reference link defined later in the document.
+    pub fn link_destination<'n>(&'n self, node: &'n mdast::Node) -> Option<&'n str> {
+        match node {
+            mdast::Node::Link(link) => Some(&link.url),
+            mdast::Node::LinkReference(link) => self
+                .definitions
+                .get(link.identifier.as_str())
+                .map(|link| link.url.as_ref()),
+            _ => None,
+        }
     }
 
     /// Source slice for a specific mdast node.
@@ -250,6 +268,7 @@ pub struct MarkdownExtensions {
     enable_mdx: bool,
     enable_frontmatter: bool,
     disable_raw_html: bool,
+    footnotes_in_place: bool,
     block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
     block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
     inline_parsers: Vec<Arc<MarkdownInlineParserFn>>,
@@ -299,6 +318,19 @@ impl MarkdownExtensions {
     /// `<https://example.com>` are not HTML and still render as links.
     pub fn raw_html(mut self, enabled: bool) -> Self {
         self.disable_raw_html = !enabled;
+        self.bump_revision();
+        self
+    }
+
+    /// Keep each footnote where it is written, rather than numbering the
+    /// footnotes and listing them at the end of the document.
+    ///
+    /// A reference shows as its label in brackets, `[label]`, and a
+    /// definition as a paragraph that starts with `[label]: `, each label in
+    /// italics. Nothing is linked, and each block reads alone, so a host can
+    /// draw a document's blocks apart from one another.
+    pub fn footnotes_in_place(mut self) -> Self {
+        self.footnotes_in_place = true;
         self.bump_revision();
         self
     }
@@ -427,6 +459,7 @@ impl MarkdownExtensions {
             && self.enable_mdx == other.enable_mdx
             && self.enable_frontmatter == other.enable_frontmatter
             && self.disable_raw_html == other.disable_raw_html
+            && self.footnotes_in_place == other.footnotes_in_place
             && self.block_parsers.len() == other.block_parsers.len()
             && self.block_renderers.len() == other.block_renderers.len()
             && self.inline_parsers.len() == other.inline_parsers.len()
@@ -490,6 +523,10 @@ impl MarkdownExtensions {
             options.constructs.mdx_jsx_text = true;
         }
         options
+    }
+
+    pub(crate) fn keeps_footnotes_in_place(&self) -> bool {
+        self.footnotes_in_place
     }
 
     pub(crate) fn has_block_surfaces(&self) -> bool {

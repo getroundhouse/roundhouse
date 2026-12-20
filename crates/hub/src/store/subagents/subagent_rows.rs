@@ -1,42 +1,32 @@
-use super::super::{Store, StoreError, current_rev, from_text, json_at, lock, rev_of, text_of};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{Lately, ModelName, Rev, SessionId, Subagent, SubagentId, SubagentStatus};
+use protocol::event::SessionEvent;
+use protocol::model::{ModelName, SessionId, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
 
-const SUBAGENT_COLUMNS: &str = "session_id, call, kind, description, prompt, in_background, status, started_at_ms, \
-     ended_at_ms, calls, report, rev, model, context_tokens, id, lately";
+use super::super::{
+    ByColumn, Column, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
+};
+
+columns! {
+    struct SubagentColumns {
+        session_id, call, kind, description, prompt, in_background, status, started_at_ms, ended_at_ms, calls, report,
+        rev, model, context_tokens, id, lately,
+    }
+}
 
 impl Store {
-    /// The session's subagents, oldest first, read in one transaction with the revision they're as of.
-    pub fn list_subagents(&self, session_id: &SessionId) -> Result<(Vec<Subagent>, Rev), StoreError> {
-        let mut conn = lock(&self.reader);
-        let tx = conn.transaction()?;
-        let subagents = tx
-            .prepare_cached(&format!(
-                "SELECT {SUBAGENT_COLUMNS} FROM subagents WHERE session_id = ? ORDER BY started_at_ms, rowid"
-            ))?
-            .query_map([session_id.as_str()], subagent_from_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let rev = current_rev(&tx)?;
-        tx.commit()?;
-        Ok((subagents, rev))
-    }
-
     pub fn get_subagent(&self, session_id: &SessionId, subagent: &SubagentId) -> Result<Option<Subagent>, StoreError> {
         let conn = lock(&self.reader);
-        let sql = format!("SELECT {SUBAGENT_COLUMNS} FROM subagents WHERE session_id = ? AND id = ?");
+        let sql = format!("SELECT {} FROM subagents WHERE session_id = ? AND id = ?", SubagentColumns::LIST);
         Ok(conn.query_row(&sql, params![session_id.as_str(), subagent.as_str()], subagent_from_row).optional()?)
     }
 
-    /// The subagent `named` names in `session_id`: the one with that ID, or else the one the call it names started,
-    /// since a client from before subagents had IDs of their own names each by its call. One that names neither is
-    /// taken as it is, which reads no events, as it did before.
+    /// The one with that ID, or else the one the call it names started, since a client names a subagent by its call
+    /// until it has the subagent's record. One that names neither is taken as it is, and reads no events.
     pub fn subagent_named(&self, session_id: &SessionId, named: &SubagentId) -> Result<SubagentId, StoreError> {
         Ok(self.recorded_subagent(session_id, named)?.unwrap_or_else(|| named.clone()))
     }
 
-    /// The subagent `named` names in `session_id`, as [`Store::subagent_named`] finds it, if there's a record of it.
     pub fn recorded_subagent(
         &self,
         session_id: &SessionId,
@@ -44,180 +34,173 @@ impl Store {
     ) -> Result<Option<SubagentId>, StoreError> {
         let conn = lock(&self.reader);
         let sql = "SELECT id FROM subagents WHERE session_id = ?1 AND (id = ?2 OR call = ?2) ORDER BY id = ?2 DESC";
-        let found = conn.query_row(sql, params![session_id.as_str(), named.as_str()], |row| row.get::<_, String>(0));
+        let found = conn.query_row(sql, params![session_id.as_str(), named.as_str()], OneValue::read::<String>);
         Ok(found.optional()?.map(SubagentId::from))
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, StoreError> {
+        {
+            let conn = lock(&self.writer);
+            match self.get_subagent(&subagent.session_id, &subagent.id)? {
+                Some(was) => update(&conn, &was, subagent)?,
+                None => insert(&conn, subagent)?,
+            }
+        }
+        self.get_subagent(&subagent.session_id, &subagent.id)?
+            .ok_or_else(|| StoreError::NotFound { kind: "subagent", id: subagent.id.to_string() })
+    }
 }
 
-// One that starts again after it ended, as Claude's does when it's messaged, works again, under the call that first
-// started it, with what it was first asked, from when it started again, so how long it's at it isn't the time it sat
-// finished, and its report is the one it gives next. Another call can't start one that's already a subagent's.
-const STARTED: &str = "INSERT INTO subagents
-     (session_id, id, call, kind, description, prompt, in_background, status, started_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (session_id, id) DO UPDATE SET status = excluded.status, in_background = excluded.in_background,
-         started_at_ms = excluded.started_at_ms, ended_at_ms = NULL, report = NULL
-         WHERE status <> excluded.status
-     ON CONFLICT DO NOTHING";
+/// Oldest first.
+pub(in crate::store) fn subagents_of(conn: &Connection, session_id: &SessionId) -> Result<Vec<Subagent>, StoreError> {
+    let sql =
+        format!("SELECT {} FROM subagents WHERE session_id = ? ORDER BY started_at_ms, rowid", SubagentColumns::LIST);
+    let mut statement = conn.prepare_cached(&sql)?;
+    let subagents = statement.query_map([session_id.as_str()], subagent_from_row)?;
+    Ok(subagents.collect::<rusqlite::Result<Vec<_>>>()?)
+}
 
-// What it's done lately is only shown while it works. An end that counts no tokens leaves the count it had.
-const ENDED: &str = "UPDATE subagents SET status = ?, ended_at_ms = ?, report = ?, lately = NULL,
-         context_tokens = coalesce(?, context_tokens)
-     WHERE session_id = ? AND id = ? AND status = ?";
-
-// Only while it works, since its end has the last word, and only a count that differs, so its record keeps its
-// revision and isn't sent again for one that says the same.
-const CONTEXT: &str = "UPDATE subagents SET context_tokens = ?1
-     WHERE session_id = ?2 AND id = ?3 AND status = ?4 AND context_tokens IS NOT ?1";
-
-/// Changes the records of the subagents `event` says something about, in the transaction that records it, and says
-/// which, as `protocol`'s `Subagent::recorded_from` makes the records of a log, which `tests::as_recorded` holds this
-/// to. A subagent's record starts with the agent's word that it started, ends with its word that it ended, or with the
-/// agent, which takes its subagents with it, works again if the agent says it started again, and counts the calls in
-/// between from the subagent's own events, which also say what it's done lately, and its replies the model it runs on.
-/// How many tokens its conversation holds is the agent's word too, as it works and as it ends.
+/// Notes how `event` changes the session's subagents, in the transaction that records it, as `protocol`'s
+/// `Subagent::note` says. Reads only the records `Subagent::touched_by` says the event can change, and writes back only
+/// what the rule changed, so one left as it was keeps its revision, and what a newer build stored that this one can't
+/// read is kept.
 pub(in super::super) fn note_subagents(tx: &Connection, event: &SessionEvent) -> Result<Vec<SubagentId>, StoreError> {
-    let (session, at) = (event.session_id.as_str(), event.ts_ms);
-    let working = text_of(&SubagentStatus::Working);
-    match &event.body {
-        EventBody::SubagentStarted { call, kind, description, prompt, in_background, .. } => {
-            let Some(subagent) = event.body.subagent_started() else { return Ok(Vec::new()) };
-            let (id, call) = (subagent.as_str(), call.as_str());
-            let row = params![session, id, call, kind, description, prompt, in_background, working, at];
-            Ok(changed(tx.execute(STARTED, row)?, &subagent))
+    let Some(touched) = Subagent::touched_by(event) else { return Ok(Vec::new()) };
+    let mut held = touched_records(tx, &event.session_id, &touched)?;
+    let read = held.clone();
+    let changed = Subagent::note(&mut held, event);
+    for now in &changed {
+        match read.iter().find(|was| was.id == now.id) {
+            Some(was) => update(tx, was, now)?,
+            None => insert(tx, now)?,
         }
-        EventBody::SubagentContext { subagent, tokens } => {
-            let row = params![tokens.cast_signed(), session, subagent.as_str(), working];
-            Ok(changed(tx.prepare_cached(CONTEXT)?.execute(row)?, subagent))
-        }
-        EventBody::SubagentEnded { subagent, outcome, report, context_tokens } => {
-            let status = text_of(&SubagentStatus::ended(*outcome));
-            let tokens = context_tokens.map(u64::cast_signed);
-            let row = params![status, at, report, tokens, session, subagent.as_str(), working];
-            Ok(changed(tx.execute(ENDED, row)?, subagent))
-        }
-        EventBody::AgentExited { .. } => {
-            let mut statement = tx.prepare_cached(
-                "UPDATE subagents SET status = ?, ended_at_ms = ?, lately = NULL
-                 WHERE session_id = ? AND status = ?
-                 RETURNING id",
-            )?;
-            let stopped = text_of(&SubagentStatus::Stopped);
-            let ids = statement.query_map(params![stopped, at, session, working], |row| row.get::<_, String>(0))?;
-            Ok(ids.map(|id| id.map(SubagentId::from)).collect::<rusqlite::Result<_>>()?)
-        }
-        // Its calls and what it wrote come from its side, and what came back for its calls from the user's.
-        EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => match &event.subagent {
-            Some(subagent) => note_work(tx, event, subagent, blocks),
-            None => Ok(Vec::new()),
-        },
-        EventBody::UserPrompt { .. }
-        | EventBody::CompactionAsked { .. }
-        | EventBody::PromptTaken { .. }
-        | EventBody::PromptDropped { .. }
-        | EventBody::AgentStarted { .. }
-        | EventBody::AgentInit { .. }
-        | EventBody::AgentState { .. }
-        | EventBody::AgentTasks { .. }
-        | EventBody::OwnTurn(_)
-        | EventBody::AgentLimits { .. }
-        | EventBody::ToolCallDropped { .. }
-        | EventBody::TurnEnded { .. }
-        | EventBody::ApprovalRequested { .. }
-        | EventBody::ApprovalResolved { .. }
-        | EventBody::Notice { .. }
-        | EventBody::RequestFailed { .. }
-        | EventBody::AgentMode { .. }
-        | EventBody::TaskChanged { .. }
-        | EventBody::AgentOther { .. }
-        | EventBody::AgentCompacting { .. }
-        | EventBody::AgentCompacted { .. }
-        | EventBody::CacheExpired { .. }
-        | EventBody::Unknown => Ok(Vec::new()),
     }
+    Ok(changed.iter().map(|subagent| subagent.id.clone()).collect())
 }
 
-/// `subagent`, if `rows` of the records were changed, which is at most its own.
-fn changed(rows: usize, subagent: &SubagentId) -> Vec<SubagentId> {
-    if rows == 0 { Vec::new() } else { vec![subagent.clone()] }
-}
-
-/// What `event`, one of `subagent`'s own, with `blocks`, adds to its record: the calls it made, what it's done lately,
-/// and from a reply, the model it runs on.
-fn note_work(
+fn touched_records(
     tx: &Connection,
-    event: &SessionEvent,
-    subagent: &SubagentId,
-    blocks: &[ContentBlock],
-) -> Result<Vec<SubagentId>, StoreError> {
-    let session = event.session_id.as_str();
-    let model = note_model(tx, session, subagent, &event.body)?;
-    let made = blocks.iter().filter(|block| matches!(block, ContentBlock::Call { .. })).count();
-    let wrote = matches!(event.body, EventBody::Assistant { .. });
-    let mut lately = working_on(tx, session, subagent)?;
-    let added = lately.as_mut().is_some_and(|work| work.add(blocks, wrote));
-    if made == 0 && !added {
-        return Ok(changed(model, subagent));
-    }
-    let lately = lately.filter(|_| added).map(|work| serde_json::to_string(&work)).transpose()?;
-    let rows = tx.execute(
-        "UPDATE subagents SET calls = calls + ?, lately = coalesce(?, lately) WHERE session_id = ? AND id = ?",
-        params![made, lately, session, subagent.as_str()],
-    )?;
-    Ok(changed(rows + model, subagent))
-}
-
-/// Notes the model a reply from `subagent` came from, if it names one, and says how many records that changed. Most of
-/// its replies name the model the last one did, which changes nothing, so its record keeps its revision and isn't sent
-/// again for it.
-fn note_model(tx: &Connection, session: &str, subagent: &SubagentId, body: &EventBody) -> Result<usize, StoreError> {
-    let EventBody::Assistant { model: Some(model), .. } = body else { return Ok(0) };
-    let Ok(model) = ModelName::try_from(model.clone()) else { return Ok(0) };
-    let sql = "UPDATE subagents SET model = ?1 WHERE session_id = ?2 AND id = ?3 AND model IS NOT ?1";
-    Ok(tx.prepare_cached(sql)?.execute(params![model.as_str(), session, subagent.as_str()])?)
-}
-
-/// What `subagent` has done lately, if it's still working, since that's only kept while it works.
-fn working_on(tx: &Connection, session: &str, subagent: &SubagentId) -> Result<Option<Lately>, StoreError> {
-    let working = text_of(&SubagentStatus::Working);
-    let sql = "SELECT lately FROM subagents WHERE session_id = ? AND id = ? AND status = ?";
-    let work = tx
-        .prepare_cached(sql)?
-        .query_row(params![session, subagent.as_str(), working], |row| json_at::<Lately>(row, 0))
-        .optional()?;
-    // Written only by this hub, as JSON. What it can't read is nothing it knows of.
-    Ok(work.map(Option::unwrap_or_default))
-}
-
-fn subagent_from_row(row: &Row<'_>) -> rusqlite::Result<Subagent> {
-    Ok(Subagent {
-        session_id: row.get::<_, String>(0)?.into(),
-        id: Some(row.get::<_, String>(14)?.into()),
-        call: row.get::<_, String>(1)?.into(),
-        kind: text_at(row, 2)?,
-        description: text_at(row, 3)?,
-        prompt: text_at(row, 4)?,
-        in_background: row.get(5)?,
-        // Written only by this hub, from a name that named a model. One that doesn't is none it knows of.
-        model: row.get::<_, Option<String>>(12)?.and_then(|model| ModelName::try_from(model).ok()),
-        status: from_text(row.get(6)?)?,
-        started_at_ms: row.get(7)?,
-        ended_at_ms: row.get(8)?,
-        context_tokens: row.get::<_, Option<i64>>(13)?.map(i64::cast_unsigned),
-        calls: row.get(9)?,
-        report: text_at(row, 10)?,
-        rev: rev_of(row, 11)?,
-        // Written only by this hub, as JSON, as in `working_on`.
-        lately: json_at(row, 15)?,
+    session: &SessionId,
+    touched: &TouchedSubagents,
+) -> Result<Vec<Subagent>, StoreError> {
+    let read = |which: &str, values: &[&dyn ToSql]| -> rusqlite::Result<Vec<Subagent>> {
+        tx.prepare_cached(&format!(
+            "SELECT {} FROM subagents WHERE session_id = ?1 AND {which}",
+            SubagentColumns::LIST
+        ))?
+        .query_map(values, subagent_from_row)?
+        .collect()
+    };
+    let session = session.as_str();
+    Ok(match touched {
+        TouchedSubagents::One(id) => read("id = ?2", params![session, id.as_str()])?,
+        TouchedSubagents::Starting { subagent, call } => {
+            read("(id = ?2 OR call = ?3)", params![session, subagent.as_str(), call.as_str()])?
+        }
+        TouchedSubagents::Working => read("status = ?2", params![session, text_of(&SubagentStatus::Working)])?,
     })
 }
 
-/// What the CLI said, as the adapter would have kept it. The records filled in from logs from before them were read
-/// from the CLI's own lines, where half of a surrogate pair, which JavaScript writes, comes out of SQLite as three
-/// bytes that aren't UTF-8. The adapter repairs a line before reading it, making each half U+FFFD, and so does this,
-/// so a record can't fail its session's list.
-fn text_at(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<String>> {
-    let ValueRef::Text(mut bytes) = row.get_ref(column)? else { return row.get(column) };
+fn insert(tx: &Connection, subagent: &Subagent) -> Result<(), StoreError> {
+    let sql = "INSERT INTO subagents
+         (session_id, id, call, kind, description, prompt, in_background, status, started_at_ms, ended_at_ms, calls,
+             report, model, context_tokens, lately)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    tx.prepare_cached(sql)?.execute(params![
+        subagent.session_id.as_str(),
+        subagent.id.as_str(),
+        subagent.call.as_str(),
+        subagent.kind,
+        subagent.description,
+        subagent.prompt,
+        subagent.in_background,
+        text_of(&subagent.status),
+        subagent.started_at_ms,
+        subagent.ended_at_ms,
+        subagent.calls,
+        subagent.report,
+        subagent.model.as_ref().map(ModelName::as_str),
+        subagent.context_tokens.map(u64::cast_signed),
+        lately_column(subagent)?,
+    ])?;
+    Ok(())
+}
+
+// Each column the rule can change, set only when its flag says the rule changed it, so one this build read as
+// something it doesn't know, or couldn't read, keeps what it holds. Which subagent it is, its call and what it was
+// asked never change. The triggers set its revision.
+const UPDATE: &str = "UPDATE subagents SET
+         in_background = iif(?3, ?4, in_background),
+         status = iif(?5, ?6, status),
+         started_at_ms = iif(?7, ?8, started_at_ms),
+         ended_at_ms = iif(?9, ?10, ended_at_ms),
+         calls = iif(?11, ?12, calls),
+         report = iif(?13, ?14, report),
+         model = iif(?15, ?16, model),
+         context_tokens = iif(?17, ?18, context_tokens),
+         lately = iif(?19, ?20, lately)
+     WHERE session_id = ?1 AND id = ?2";
+
+fn update(tx: &Connection, was: &Subagent, now: &Subagent) -> Result<(), StoreError> {
+    tx.prepare_cached(UPDATE)?.execute(params![
+        now.session_id.as_str(),
+        now.id.as_str(),
+        was.in_background != now.in_background,
+        now.in_background,
+        was.status != now.status,
+        text_of(&now.status),
+        was.started_at_ms != now.started_at_ms,
+        now.started_at_ms,
+        was.ended_at_ms != now.ended_at_ms,
+        now.ended_at_ms,
+        was.calls != now.calls,
+        now.calls,
+        was.report != now.report,
+        now.report,
+        was.model != now.model,
+        now.model.as_ref().map(ModelName::as_str),
+        was.context_tokens != now.context_tokens,
+        now.context_tokens.map(u64::cast_signed),
+        was.lately != now.lately,
+        lately_column(now)?,
+    ])?;
+    Ok(())
+}
+
+fn lately_column(subagent: &Subagent) -> Result<Option<String>, StoreError> {
+    Ok(subagent.lately.as_ref().map(serde_json::to_string).transpose()?)
+}
+
+fn subagent_from_row(row: &Row<'_>) -> rusqlite::Result<Subagent> {
+    let c = SubagentColumns::at(0);
+    Ok(Subagent {
+        session_id: row.at::<String>(c.session_id)?.into(),
+        id: row.at::<String>(c.id)?.into(),
+        call: row.at::<String>(c.call)?.into(),
+        kind: repaired_text_at(row, c.kind)?,
+        description: repaired_text_at(row, c.description)?,
+        prompt: repaired_text_at(row, c.prompt)?,
+        in_background: row.at(c.in_background)?,
+        // Written only by this hub, from a name that named a model. One that doesn't is none it knows of.
+        model: row.at::<Option<String>>(c.model)?.and_then(|model| ModelName::try_from(model).ok()),
+        status: text_at(row, c.status)?,
+        started_at_ms: row.at(c.started_at_ms)?,
+        ended_at_ms: row.at(c.ended_at_ms)?,
+        context_tokens: row.at::<Option<i64>>(c.context_tokens)?.map(i64::cast_unsigned),
+        calls: row.at(c.calls)?,
+        report: repaired_text_at(row, c.report)?,
+        rev: rev_of(row, c.rev)?,
+        // Written only by this hub, as JSON. What it can't read is nothing it knows of.
+        lately: json_at(row, c.lately)?,
+    })
+}
+
+/// Half of a surrogate pair, which JavaScript writes, comes out of SQLite as three bytes that aren't UTF-8 in records
+/// filled in from the CLI's own lines. The adapter makes each half U+FFFD, and so does this, so a record can't fail its
+/// session's list.
+fn repaired_text_at(row: &Row<'_>, column: Column) -> rusqlite::Result<Option<String>> {
+    let ValueRef::Text(mut bytes) = row.borrowed_at(column)? else { return row.at(column) };
     let mut text = String::with_capacity(bytes.len());
     loop {
         match std::str::from_utf8(bytes) {
@@ -229,7 +212,7 @@ fn text_at(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<String>> {
                 let (valid, rest) = bytes.split_at(e.valid_up_to());
                 text.push_str(&String::from_utf8_lossy(valid));
                 text.push(char::REPLACEMENT_CHARACTER);
-                let half = matches!(rest, [0xED, 0xA0..=0xBF, 0x80..=0xBF, ..]);
+                let half = matches!(rest, [0xed, 0xa0..=0xbf, 0x80..=0xbf, ..]);
                 let skipped = if half { 3 } else { e.error_len().unwrap_or(rest.len()) };
                 bytes = rest.get(skipped..).unwrap_or_default();
             }

@@ -2,15 +2,15 @@
 
 A project holds workspaces, and a workspace holds chats. The workspace is how you hand work over, and its branch and pull request are how the work comes back.
 
-## A project is a repository
+## A project holds one or more repositories
 
-A project is a git repository on your disk that you've added to Roundhouse. The sidebar lists your projects, each with its workspaces under it.
+The sidebar lists each [project](projects.md) once, with its workspaces under it. When a project has several repositories, choose one for each workspace. You can work on the same repository in several workspaces.
 
 ## A workspace is one task
 
 A workspace is everything one piece of work needs, kept apart from every other:
 
-- **A git worktree,** a checkout of its own, in `~/roundhouse/workspaces`.
+- **A git worktree,** another checkout of the repository, in `~/roundhouse/workspaces`.
 - **A branch,** made as the workspace is.
 - **Ten ports,** so its servers don't collide with another workspace's.
 - **Chats,** each with an agent at work in the worktree.
@@ -28,13 +28,13 @@ A workspace has both, and they're different things:
 
 ## A chat is a conversation with an agent
 
-A chat is one conversation with one agent. A workspace starts with one, and `Cmd-T` adds another, which shares the worktree. Use a second chat for a side question, or to have another agent review the first one's work.
+A workspace starts with one chat. On desktop you can [switch agents in the same chat](../guides/switch-agents.md) between turns. `Cmd-T` adds another chat, which shares the worktree. Use a second chat for a side question, or to have another agent review the first one's work.
 
 Closing a chat stops its agent and keeps its history, so it can be reopened.
 
 ## When to make a new workspace
 
-Make a new workspace when the work should end as its own pull request. Make a new chat when it's part of the same change.
+Make a new workspace when the work should end as its own pull request. Make a new chat when it's part of the same change. You can [ask an agent to start either one](orchestration.md).
 
 ## From a prompt to a merge
 

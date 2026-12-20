@@ -1,16 +1,17 @@
-use super::super::removal::remove_part_made;
-use super::super::{
-    branches, commit_of, exists, made_there, make_on_branch, make_on_new_branch, ref_exists, valid_branch_name,
-};
+use std::path::{Component, Path};
+
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CHILDREN, CommitId};
 use protocol::worker::ChildBranch;
-use std::path::{Component, Path};
 
-/// Makes the worktree at `path`, another of the workspace whose own is at `own`, and says which commit it has
-/// checked out. One there already on the branch asked for is what was asked for, made by this ask heard before, or by
-/// hand. Whoever calls has `path` to itself.
+use super::super::removal::remove_part_made;
+use super::super::{
+    branches, commit_of, exists, made_there, make_on_branch, make_on_new_branch, ref_exists, valid_branch_name,
+};
+
+/// Returns the commit it has checked out. One there already on the branch asked for counts as made, as by this ask
+/// heard before. The caller has `path` to itself.
 pub(crate) async fn add_child_worktree(
     given: &Environment,
     own: &Path,
@@ -22,14 +23,11 @@ pub(crate) async fn add_child_worktree(
     let branch = match on {
         ChildBranch::New { branch, .. } | ChildBranch::Existing { branch } => branch,
     };
-    // Run in the workspace's own worktree, as everything here is, so `HEAD` is the commit it has checked out.
+    // In the workspace's own worktree, so `HEAD` is the commit it has checked out.
     valid_branch_name(given, own, branch).await?;
-    // One a `git worktree add` was stopped part way through, as when the worker went, is nothing git will finish, so
-    // it's removed, and made again below.
     let had = branches::checked_out(given, path).await;
     let stopped_part_way = remove_part_made(given, own, path).await?;
-    // Its folder being a worktree itself, as one made there by hand would be, would have this one made inside it, and
-    // go with it when that one is removed.
+    // A folder that's a worktree itself, as one made by hand, would have this one made inside it, and removed with it.
     let inside_another = match path.parent() {
         Some(folder) => exists(&folder.join(".git")).await,
         None => false,
@@ -38,13 +36,12 @@ pub(crate) async fn add_child_worktree(
         return Err(ApiError::new(ErrorCode::NameTaken, format!("{} is taken", path.display())));
     }
     if !exists(path).await {
-        // On the branch git had checked out in it before it was stopped, if that's the one asked for and it's still
-        // there, rather than refusing that as a new branch that's taken.
-        let its_own = ChildBranch::Existing { branch: branch.clone() };
+        // On the branch git had checked out before it was stopped, rather than refusing that as a new branch taken.
+        let checked_out_before = ChildBranch::Existing { branch: branch.clone() };
         let reuse_branch = stopped_part_way
             && had.as_ref() == Some(branch)
             && ref_exists(given, own, &format!("refs/heads/{branch}")).await?;
-        match if reuse_branch { &its_own } else { on } {
+        match if reuse_branch { &checked_out_before } else { on } {
             ChildBranch::New { branch, base } => {
                 make_on_new_branch(given, own, branch, Some(base.as_str()), path, warnings).await?;
             }
@@ -56,9 +53,8 @@ pub(crate) async fn add_child_worktree(
         .ok_or_else(|| ApiError::new(ErrorCode::Worker, format!("{} has no commit checked out", path.display())))
 }
 
-/// Refuses a `path` that isn't a directory of its own in the workspace's folder of the `.children/` beside its own
-/// worktree at `own`, the folder named as that worktree's directory is. So a hub can't have a worktree made outside
-/// `.children/`, in another workspace's folder, inside another worktree, or where archiving moves worktrees aside.
+/// Refuses a `path` outside the workspace's folder of `.children/`, so a hub can't have a worktree made in another
+/// workspace's folder, inside another worktree, or where archiving moves worktrees aside.
 fn in_its_folder(own: &Path, path: &Path) -> Result<(), ApiError> {
     let folder = own.parent().unwrap_or(own).join(CHILDREN).join(own.file_name().unwrap_or_default());
     let named =

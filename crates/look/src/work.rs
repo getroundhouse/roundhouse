@@ -1,75 +1,88 @@
-//! Where a workspace's work stands, in GitHub's colours, which the people Roundhouse is for already know. The mark's
-//! fan and the pull request's bar draw from the same colours, so each means the same in both.
+//! Where a workspace's pull request stands, in GitHub's colours, which the people Roundhouse is for already know.
 
 use gpui_kit::Hsla;
+use gpui_kit::assets::IconName;
 
-use crate::colors::Colors;
+use crate::colors::{Colors, Strength};
 
-/// How strongly a pull request's colour shows through the bar behind it.
-const TINT: f32 = 0.12;
-/// How strongly it shows in the outline of a button that opens the pull request.
-const EDGE: f32 = 0.35;
+const TINT: Strength = Strength::Soft;
+const EDGE: Strength = Strength::Strong;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Work {
     NoPr,
     Draft,
-    /// Open, with something to do before it can merge.
+    /// Whatever's in the way of merging it, which a [`Sign`] says.
     Open,
-    /// Open, with nothing in the way of merging it.
-    Ready,
-    /// In the merge queue, which merges it when its turn comes.
     Queued,
     Merged,
     Closed,
 }
 
 impl Work {
-    /// The fan's colour, whatever else the mark says. An open pull request is green there whether or not something's
-    /// in the way of merging it, as GitHub shows it, since a mark is too small to say what. One in the merge queue is
-    /// yellow, as the bar is.
     pub(crate) fn fan(self, colors: &Colors) -> Hsla {
-        match self {
-            Work::NoPr => colors.text_faint,
-            Work::Draft => colors.pr_draft,
-            Work::Open | Work::Ready => colors.pr_open,
-            Work::Queued => colors.pr_queued,
-            Work::Merged => colors.pr_merged,
-            Work::Closed => colors.pr_closed,
-        }
+        self.hue(colors).unwrap_or(colors.text_faint)
     }
 
-    /// Its own colour in the bar, and the main action's fill, with the theme's dark text on it as every main action
-    /// has. `None` for one that's either not a pull request yet or has something to do. Those two take the theme's,
-    /// since neither is good or bad news.
+    /// `None` for a workspace with no pull request yet, which takes the theme's colour, since that's neither good nor
+    /// bad news.
     pub fn hue(self, colors: &Colors) -> Option<Hsla> {
         match self {
-            Work::NoPr | Work::Open => None,
+            Work::NoPr => None,
             Work::Draft => Some(colors.pr_draft),
-            Work::Ready => Some(colors.pr_open),
+            Work::Open => Some(colors.pr_open),
             Work::Queued => Some(colors.pr_queued),
             Work::Merged => Some(colors.pr_merged),
             Work::Closed => Some(colors.pr_closed),
         }
     }
 
-    /// What the bar says.
     pub fn text(self, colors: &Colors) -> Hsla {
         self.hue(colors).unwrap_or(colors.text)
     }
 
-    /// The bar behind it. Something to do shows on a raised surface, so the bar still stands out from the sidebar.
     pub fn tint(self, colors: &Colors) -> Hsla {
-        match (self, self.hue(colors)) {
-            (_, Some(hue)) => hue.opacity(TINT),
-            (Work::Open, None) => colors.raised,
-            (_, None) => colors.sidebar,
+        self.hue(colors).map_or(colors.sidebar, |hue| TINT.of(hue))
+    }
+
+    pub fn edge(self, colors: &Colors) -> Hsla {
+        self.hue(colors).map_or(colors.control_edge, |hue| EDGE.of(hue))
+    }
+}
+
+/// Work in the worktree has none, since its button says what to do.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sign {
+    /// It can't merge until someone fixes it, such as a conflict. Its words are in the error colour too, so it stands
+    /// out on a bar of any colour.
+    Problem,
+    /// It waits on GitHub or someone else, such as checks running or a review.
+    Waiting,
+    Ready,
+}
+
+impl Sign {
+    pub fn icon(self) -> IconName {
+        match self {
+            Sign::Problem => IconName::CircleX,
+            Sign::Waiting => IconName::LoaderCircle,
+            Sign::Ready => IconName::CircleCheck,
         }
     }
 
-    /// The outline of the button that opens the pull request.
-    pub fn edge(self, colors: &Colors) -> Hsla {
-        self.hue(colors).map_or(colors.control_edge, |hue| hue.opacity(EDGE))
+    pub fn color(self, work: Work, colors: &Colors) -> Hsla {
+        match self {
+            Sign::Problem => colors.error,
+            Sign::Waiting => colors.text_muted,
+            Sign::Ready => work.text(colors),
+        }
+    }
+
+    pub fn words(sign: Option<Self>, work: Work, colors: &Colors) -> Hsla {
+        match sign {
+            Some(Sign::Problem) => colors.error,
+            Some(Sign::Waiting | Sign::Ready) | None => work.text(colors),
+        }
     }
 }
 
@@ -82,7 +95,7 @@ mod tests {
     fn the_fan_is_the_bars_colour_wherever_the_bar_has_one() {
         let colors = Colors::dark();
 
-        for work in [Work::Draft, Work::Ready, Work::Queued, Work::Merged, Work::Closed] {
+        for work in [Work::Draft, Work::Open, Work::Queued, Work::Merged, Work::Closed] {
             assert_eq!(Some(work.fan(&colors)), work.hue(&colors), "{work:?}");
         }
     }
@@ -92,8 +105,7 @@ mod tests {
         let colors = Colors::dark();
         let fan = |work: Work| work.fan(&colors);
 
-        assert_eq!(fan(Work::Open), fan(Work::Ready), "open is green whether or not something's in the way");
-        assert_ne!(fan(Work::Queued), fan(Work::Ready));
+        assert_ne!(fan(Work::Queued), fan(Work::Open));
         assert_ne!(fan(Work::Open), fan(Work::NoPr));
     }
 }

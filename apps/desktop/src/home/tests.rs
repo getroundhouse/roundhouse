@@ -1,11 +1,17 @@
-use protocol::model::Workspace;
-use protocol::model::{RepoId, WorkspaceStatus};
+use protocol::model::{ProjectId, Workspace, WorkspaceStatus};
 
 use super::{ArchiveFilter, Sort, listed};
 
-fn workspace(name: &str, repo: &str, status: WorkspaceStatus, created_at_ms: i64) -> Workspace {
+fn workspace(name: &str, project: &str, status: WorkspaceStatus, created_at_ms: i64) -> Workspace {
     let branch = format!("branch-{name}").into();
-    Workspace { repo_id: repo.into(), branch, status, created_at_ms, ..protocol::fixtures::workspace(name) }
+    Workspace {
+        repository_id: None,
+        project_id: project.into(),
+        branch,
+        status,
+        created_at_ms,
+        ..protocol::fixtures::workspace(name)
+    }
 }
 
 fn names(workspaces: &[Workspace], listed: &[usize]) -> Vec<String> {
@@ -38,7 +44,7 @@ fn it_sorts_by_when_each_was_made_or_by_name_in_any_case() {
 }
 
 #[test]
-fn it_shows_archived_workspaces_only_when_asked_and_never_one_being_made() {
+fn the_archive_filter_keeps_workspaces_in_place_until_archiving_or_restoring_finishes() {
     use WorkspaceStatus::{Archived as Gone, Archiving, Creating, Ready, Restoring, Unknown};
     let workspaces = [
         workspace("ready", "r", Ready, 6),
@@ -62,13 +68,13 @@ fn it_narrows_to_a_repository_and_to_what_the_search_matches() {
     let mut titled = workspace("elm", "other", Ready, 1);
     titled.title = Some(protocol::model::Title::typed("Fix the Login bug").unwrap());
     let workspaces = [workspace("alder", "r", Ready, 3), workspace("logins", "r", Ready, 2), titled];
-    let repo = RepoId::from("r");
+    let project = ProjectId::from("r");
 
-    let in_repo = listed(&workspaces, Some(&repo), ArchiveFilter::Hide, Sort::Newest, "");
+    let in_project = listed(&workspaces, Some(&project), ArchiveFilter::Hide, Sort::Newest, "");
     let searched = listed(&workspaces, None, ArchiveFilter::Hide, Sort::Newest, " LOGIN ");
     let by_branch = listed(&workspaces, None, ArchiveFilter::Hide, Sort::Newest, "branch-ald");
 
-    assert_eq!(names(&workspaces, &in_repo), ["alder", "logins"]);
+    assert_eq!(names(&workspaces, &in_project), ["alder", "logins"]);
     assert_eq!(names(&workspaces, &searched), ["logins", "elm"]);
     assert_eq!(names(&workspaces, &by_branch), ["alder"]);
 }

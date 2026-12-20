@@ -1,0 +1,28 @@
+[package]
+name = "recording-provider"
+description = "Stands in for a provider other than the local one in tests."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "recording_provider"
+path = "src/main.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = ["dep:async-trait", "dep:clap", "dep:process", "dep:protocol", "dep:providers", "dep:tokio"]
+
+[dependencies]
+async-trait = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
+process = { workspace = true, optional = true }
+protocol = { workspace = true, optional = true }
+providers = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[lints]
+workspace = true

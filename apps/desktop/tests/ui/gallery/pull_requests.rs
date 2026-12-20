@@ -1,91 +1,107 @@
-//! Every state a pull request's bar can show, in one picture: the bar as the top of the sidebar of changes shows
-//! it, and beside it what the header shows while the sidebar is hidden. Each is drawn by the app's own bar, from a
-//! made-up pull request that stands that way, so the picture can't show a state the app doesn't reach.
+//! Each state is drawn by the app's own bar from a made-up pull request, so the picture can't show a state the app
+//! doesn't reach.
 
 #![cfg(test)]
 
 use std::sync::Arc;
 
-use desktop::busy::{self, Busy};
+use client_core::records::WorkspacePullRequest;
+use desktop::busy::Busy;
 use desktop::pull_request::{self, Lookup};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, PlatformTextSystem, Render,
     Styled as _, Window, div, px, size,
 };
-use protocol::model::{Checks, Local, MergeState, PrState, PullRequest, QueueState, Review, Standing, WorkspaceStatus};
+use protocol::model::{
+    Local, MergeState, Observed, OwnPullRequest, OwnSummary, PrState, PullRequestDetail, QueueState, RepositoryUnseen,
+    Review, Standing, Summary, WorkspaceStatus,
+};
+use scenes::fixtures::{checked, open};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "pull-request-states";
-/// The spec's file that shows it.
-pub(crate) const SPEC: &str = "workspaces.md";
-/// As wide as the sidebar of changes usually is, `Side::Right.usual_width()`.
-const SIDEBAR: f32 = 432.;
+/// `Side::Right.usual_width()`.
+const SIDEBAR: f32 = 432.0;
 /// Enough for the widest number and action the header shows.
-const HEADER: f32 = 300.;
-const ROW: f32 = 40.;
-const GAP: f32 = 8.;
-const MARGIN: f32 = 16.;
+const HEADER: f32 = 300.0;
+const ROW: f32 = 40.0;
+const GAP: f32 = 8.0;
+const MARGIN: f32 = 16.0;
 
-/// An open pull request with nothing in the way of merging it, which each state changes one thing about.
-pub(crate) fn open() -> PullRequest {
-    PullRequest {
-        number: 327,
-        url: "https://example.com/pull/327".to_string(),
-        title: "Queue prompts with Cmd-Enter".to_string(),
-        state: PrState::Open,
-        is_draft: false,
-        base: Some("main".into()),
-        merge_state: MergeState::Clean,
-        review: Review::NotRequired,
-        checks: Checks { passed: 9, failed: 0, pending: 0 },
-        queue: None,
-        left_queue: None,
-        changes_requested_at_ms: None,
-        local: Local::default(),
+fn with(change: impl FnOnce(&mut Summary)) -> Said {
+    let mut own = open();
+    change(&mut own.pull_request.summary.said);
+    Said::found(&own)
+}
+
+fn with_own(change: impl FnOnce(&mut OwnPullRequest)) -> Said {
+    let mut own = open();
+    change(&mut own);
+    Said::found(&own)
+}
+
+/// Boxed, as a pull request is many times the size of the rest.
+enum Said {
+    Looking,
+    NoPullRequest,
+    Unseen(Box<RepositoryUnseen>),
+    Found(Box<(OwnSummary, PullRequestDetail)>),
+}
+
+impl Said {
+    fn found(own: &OwnPullRequest) -> Self {
+        Said::Found(Box::new((OwnSummary::of(own), PullRequestDetail::of(&own.pull_request))))
+    }
+
+    fn lookup(&self) -> Lookup<'_> {
+        match self {
+            Said::Looking => Lookup::Looking,
+            Said::NoPullRequest => Lookup::Found(None),
+            Said::Unseen(unseen) => Lookup::Unseen(unseen),
+            Said::Found(found) => {
+                let (own, detail) = &**found;
+                Lookup::Found(Some(WorkspacePullRequest { own, detail: Observed::Current { value: detail } }))
+            }
+        }
     }
 }
 
-fn with(change: impl FnOnce(&mut PullRequest)) -> Lookup {
-    let mut pr = open();
-    change(&mut pr);
-    Lookup::Found(Some(pr))
-}
-
-/// In the order the app looks for them, after the two with no pull request to show, and then the one it can't tell.
-/// Merged shows twice more: while the app archives another workspace, which greys out its Archive, and while this one
-/// is being archived, when it says Archiving…, from its record. Every other state is drawn with nothing under way.
+/// The states to draw, in the order the app looks for them. Merged shows twice more: while the app archives another
+/// workspace, and while this one is being archived.
 fn states() -> Vec<State> {
     let merged = || with(|pr| pr.state = PrState::Merged);
     let free = [
-        Lookup::Looking,
-        Lookup::Found(None),
+        Said::Looking,
+        Said::NoPullRequest,
+        Said::Unseen(Box::new(scenes::fixtures::signed_in_unseen())),
         merged(),
         with(|pr| pr.state = PrState::Closed),
         with(|pr| pr.queue = Some(QueueState::AwaitingChecks)),
         with(|pr| pr.queue = Some(QueueState::Queued)),
         with(|pr| pr.queue = Some(QueueState::Unmergeable)),
-        with(|pr| pr.local.uncommitted = 3),
-        with(|pr| pr.local = Local { uncommitted: 0, ahead: 1, behind: 2 }),
-        with(|pr| pr.local.behind = 1),
-        with(|pr| pr.local.ahead = 2),
+        with_own(|own| own.local.uncommitted = 3),
+        with_own(|own| own.local = Local { uncommitted: 0, ahead: 1, behind: 2 }),
+        with_own(|own| own.local.behind = 1),
+        with_own(|own| own.local.ahead = 2),
         with(|pr| pr.merge_state = MergeState::Dirty),
         with(|pr| pr.review = Review::ChangesRequested),
         with(|pr| pr.is_draft = true),
-        with(|pr| pr.checks = Checks { passed: 6, failed: 2, pending: 1 }),
-        with(|pr| pr.checks = Checks { passed: 6, failed: 0, pending: 3 }),
+        with_own(|own| own.pull_request.checks = None),
+        with_own(|own| *own = checked(open(), 6, 2, 1)),
+        with_own(|own| *own = checked(open(), 6, 0, 3)),
         with(|pr| pr.review = Review::Required),
         with(|pr| pr.merge_state = MergeState::Blocked),
         with(|pr| pr.merge_state = MergeState::Computing),
         with(|_| {}),
         with(|pr| pr.merge_state = MergeState::Unknown),
     ];
-    let mut states: Vec<_> = free.into_iter().map(|lookup| (lookup, Busy::Free, WorkspaceStatus::Ready)).collect();
-    states.insert(3, (merged(), Busy::Moving, WorkspaceStatus::Ready));
-    states.insert(4, (merged(), Busy::Moving, WorkspaceStatus::Archiving));
+    let mut states: Vec<_> = free.into_iter().map(|said| (said, Busy::Free, WorkspaceStatus::Ready)).collect();
+    states.insert(4, (merged(), Busy::Moving, WorkspaceStatus::Ready));
+    states.insert(5, (merged(), Busy::Moving, WorkspaceStatus::Archiving));
     states
 }
 
@@ -117,6 +133,7 @@ kinds![
     Standing::Draft,
     Standing::ChecksFailed(_),
     Standing::ChecksRunning(_),
+    Standing::Reading,
     Standing::ReviewRequired,
     Standing::Blocked,
     Standing::Checking,
@@ -124,28 +141,26 @@ kinds![
     Standing::Unknown,
 ];
 
-/// The kinds of standing the picture doesn't draw.
 pub(crate) fn missing() -> Vec<&'static str> {
-    let drawn: Vec<&str> = states().iter().filter_map(|(lookup, ..)| lookup.standing()).map(kind).collect();
+    let drawn: Vec<&str> = states().iter().filter_map(|(said, ..)| said.lookup().standing()).map(kind).collect();
     KINDS.iter().copied().filter(|k| !drawn.contains(k)).collect()
 }
 
-/// A pull request as the bar finds it, what the app is waiting on the hub for, and the status of the workspace the bar
-/// is for.
-type State = (Lookup, Busy, WorkspaceStatus);
+type State = (Said, Busy, WorkspaceStatus);
 
 struct Sheet {
     states: Vec<State>,
 }
 
 impl Render for Sheet {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (pane, sidebar) = (colors.pane, colors.sidebar);
-        let rows = self.states.iter().enumerate().map(|(index, (lookup, busy, status))| {
-            let doing = busy::doing(*status);
-            let bar = pull_request::bar(lookup, busy, doing, |_, _, _| {}, cx);
-            let controls = pull_request::controls(lookup, busy, doing, |_, _, _| {});
+        let rows = self.states.iter().enumerate().map(|(index, (said, busy, status))| {
+            let doing = client_core::moving::doing(*status);
+            let lookup = &said.lookup();
+            let bar = pull_request::bar(lookup, busy, doing, |_, _, _| {}, window, cx);
+            let controls = pull_request::controls(lookup, busy, doing, |_, _, _| {}, window, cx);
             h_flex()
                 .id(ElementId::NamedInteger("state".into(), index as u64))
                 .gap(px(MARGIN))
@@ -161,7 +176,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a couple of dozen rows")]
     let rows = states().len() as f32;
-    let width = px(MARGIN * 3. + SIDEBAR + HEADER);
-    let height = px(MARGIN * 2. + rows * ROW + (rows - 1.) * GAP);
+    let width = px(MARGIN * 3.0 + SIDEBAR + HEADER);
+    let height = px(MARGIN * 2.0 + rows * ROW + (rows - 1.0) * GAP);
     headless::draw(&mut cx, size(width, height), |_| Sheet { states: states() })
 }

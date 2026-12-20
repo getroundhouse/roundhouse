@@ -1,14 +1,21 @@
-//! Drives the user's installed `agy` CLI over ACP 1.0 (`agy acp --disable-telemetry`). See `docs/antigravity-cli.md`.
+//! `docs/reference/antigravity-cli.md` says how `agy acp` behaves.
 
 mod approvals;
 mod calls;
+mod catalog;
 mod claims;
+mod compact;
 mod control;
 mod description;
+mod envelope;
 mod files;
+mod given;
 mod launch;
 mod notifications;
+mod offloaded;
 mod one_off;
+mod primary;
+mod prompting;
 mod running;
 mod state;
 mod supervise;
@@ -16,14 +23,14 @@ mod swap;
 mod turn;
 mod wakeup;
 
+pub use catalog::{models_for, models_for_until};
 pub use description::description;
 pub use one_off::{account, title_for};
+#[cfg(any(test, feature = "testing"))]
+pub use running::spawn_tapped;
 pub use running::{spawn, spawn_at};
 
-#[cfg(feature = "testing")]
-pub use running::spawn_tapped;
-
-#[cfg(all(feature = "testing", unix))]
+#[cfg(any(test, feature = "testing"))]
 pub mod conformance;
 
 #[cfg(test)]

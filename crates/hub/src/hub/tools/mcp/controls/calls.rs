@@ -1,0 +1,211 @@
+use protocol::capability::approvals::ModeChoice;
+use protocol::capability::settings::{Effort, Settings};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::link::Link;
+use protocol::model::{ModelName, Session, StoppedBy, Title, Workspace, WorkspaceId, WorkspaceStatus};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use super::super::{Called, Caller, call_of, messages};
+use super::Control;
+use crate::error::internal;
+use crate::hub::Hub;
+use crate::hub::ready::ReadyWorkspace;
+use crate::store::operations::{Operation, Saved};
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    ChangeWorkspace {
+        workspace: String,
+        title: String,
+    },
+    ChangeChat {
+        chat: String,
+        title: Option<String>,
+        model: Option<ModelName>,
+        effort: Option<Effort>,
+        mode: Option<ModeChoice>,
+    },
+    StopChat {
+        chat: String,
+    },
+    CloseChat {
+        chat: String,
+    },
+    ReopenChat {
+        chat: String,
+    },
+    ArchiveWorkspace {
+        workspace: String,
+        #[serde(default)]
+        force: bool,
+    },
+    RestoreWorkspace {
+        workspace: String,
+    },
+}
+
+impl Control {
+    pub(in crate::hub::tools::mcp) async fn call(&self, caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+        let Some(Value::Object(args)) = params.get("arguments") else {
+            return Called::error("invalid_input", "give the arguments as an object");
+        };
+        if let Some((name, _)) = args.iter().find(|(_, value)| value.is_null()) {
+            return Called::error("invalid_input", format!("{name} cannot be null"));
+        }
+        let change = match serde_json::from_value::<Request>(json!({(self.name):args})) {
+            Ok(change) => change,
+            Err(e) => return Called::error("invalid_input", e.to_string()),
+        };
+        let saved = caller
+            .write_chat(self.name, call_of(params).as_ref(), change, async |change, op| change.apply(caller, op).await)
+            .await;
+        match saved {
+            Ok(Saved::Session(id)) => Called::record(json!({"chat":Link::Session(id).to_string()})),
+            Ok(Saved::Workspace(id)) => Called::record(json!({"workspace":Link::Workspace(id).to_string()})),
+            Ok(Saved::ArchiveAfterTurn(id)) => {
+                let text = "This workspace will be archived automatically when you finish this turn.";
+                let record = json!({"workspace":Link::Workspace(id).to_string(), "after_turn":text});
+                Called { text: text.to_owned(), ..Called::record(record) }
+            }
+            Ok(Saved::NeedsForce(message)) => Called::error("needs_force", message),
+            Ok(Saved::Unconfirmed(pending)) => Called::error("unconfirmed", pending.message()),
+            Ok(_) => messages::answer(Err(internal("wrong receipt for a chat or workspace change"))),
+            Err(e) => messages::answer(Err(e)),
+        }
+    }
+}
+
+impl Request {
+    async fn apply(self, caller: &Caller<'_>, op: Operation) -> Result<Saved, ApiError> {
+        let hub = caller.hub;
+        match self {
+            Self::ChangeWorkspace { workspace: link, title } => {
+                let target = ReadyWorkspace::new(other_workspace(caller, &link).await?)?;
+                let renamed = op.run(hub.workspace_rename(target.id().clone(), &title)).await?;
+                Ok(Saved::Workspace(renamed.id))
+            }
+            Self::ArchiveWorkspace { workspace, force } => archive(caller, op, workspace_id(&workspace)?, force).await,
+            Self::RestoreWorkspace { workspace: link } => {
+                let target = other_workspace(caller, &link).await?;
+                if target.status != WorkspaceStatus::Archived {
+                    return Err(ApiError::new(ErrorCode::Conflict, "that workspace isn't archived"));
+                }
+                external(hub, op, Saved::Workspace(target.id.clone()), Box::pin(hub.workspace_restore(target.id))).await
+            }
+            Self::ReopenChat { chat } => {
+                let id = messages::chat_link(&chat)?;
+                if messages::other_chat(caller, &id).await?.is_open() {
+                    return Err(ApiError::new(ErrorCode::Conflict, "that chat is already open"));
+                }
+                op.run(hub.session_reopen(id.clone())).await?;
+                Ok(Saved::Session(id))
+            }
+            Self::CloseChat { chat } => {
+                let id = open_chat(caller, &chat).await?.id;
+                match op.run(hub.session_close(id.clone())).await {
+                    Ok(_) => Ok(Saved::Session(id)),
+                    // Stopping the agent can fail after the close has committed.
+                    Err(e) => hub.recorded(op).await?.ok_or(e),
+                }
+            }
+            Self::StopChat { chat } => {
+                let id = open_chat(caller, &chat).await?.id;
+                let live = hub.live_session(&id).await?;
+                let by = StoppedBy::Chat { session: caller.session.id.clone() };
+                external(hub, op, Saved::Session(id), live.cancel(by)).await
+            }
+            Self::ChangeChat { chat, title, model, effort, mode } => {
+                let target = open_chat(caller, &chat).await?;
+                if model.is_none() && effort.is_none() && mode.is_none() {
+                    let title = title.ok_or_else(|| {
+                        ApiError::new(ErrorCode::InvalidRequest, "give a title, model, effort or mode")
+                    })?;
+                    op.run(hub.session_rename(target.id.clone(), &title)).await?;
+                } else {
+                    let title = title.as_deref().map(Title::typed).transpose()?;
+                    let settings = settings(hub, &target, model, effort, mode)?;
+                    op.run(hub.live_session(&target.id).await?.configure(settings, title)).await?;
+                }
+                Ok(Saved::Session(target.id))
+            }
+        }
+    }
+}
+
+async fn archive(caller: &Caller<'_>, op: Operation, id: WorkspaceId, force: bool) -> Result<Saved, ApiError> {
+    let hub = caller.hub;
+    let own = &caller.session.workspace_id;
+    if &id == own {
+        if force {
+            return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace to use force"));
+        }
+        return hub.request_archive(caller.session, op).await;
+    }
+    ReadyWorkspace::new(hub.target_workspace(&id).await?)?;
+    external(hub, op, Saved::Workspace(id.clone()), Box::pin(hub.workspace_archive(id, force))).await
+}
+
+async fn open_chat(caller: &Caller<'_>, link: &str) -> Result<Session, ApiError> {
+    messages::target(caller, &messages::chat_link(link)?).await
+}
+
+fn workspace_id(link: &str) -> Result<WorkspaceId, ApiError> {
+    let Ok(Link::Workspace(id)) = link.parse() else {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "give a workspace link from list_workspaces"));
+    };
+    Ok(id)
+}
+
+async fn other_workspace(caller: &Caller<'_>, link: &str) -> Result<Workspace, ApiError> {
+    let id = workspace_id(link)?;
+    let own = &caller.session.workspace_id;
+    if &id == own {
+        return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace"));
+    }
+    caller.hub.target_workspace(&id).await
+}
+
+fn settings(
+    hub: &Hub,
+    chat: &Session,
+    model: Option<ModelName>,
+    effort: Option<Effort>,
+    mode: Option<ModeChoice>,
+) -> Result<Settings, ApiError> {
+    let offer = hub.agent_offer(chat.agent)?;
+    let agent = &offer.description;
+    // As for start_chat, choose from the static catalog when there is one. For a dynamic catalog
+    // configure checks the live list for this particular chat.
+    if let Some(catalog) = offer.static_catalog()
+        && model.as_ref().is_some_and(|name| catalog.label(name).is_none())
+    {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
+    }
+    let mode = mode
+        .map(|choice| {
+            choice
+                .among(agent)
+                .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "that agent doesn't offer that mode"))
+        })
+        .transpose()?;
+    Ok(Settings { model, effort, mode, ..Settings::default() })
+}
+
+/// These operations also change something outside the store. Once begun, a retry
+/// must never stop a later turn or undo a later archive or restore.
+async fn external<T>(
+    hub: &Hub,
+    op: Operation,
+    receipt: Saved,
+    work: impl Future<Output = Result<T, ApiError>>,
+) -> Result<Saved, ApiError> {
+    let op = op.begin_control(hub).await?;
+    let saved = match work.await {
+        Ok(_) => receipt,
+        Err(e) if e.code == ErrorCode::NeedsForce => Saved::NeedsForce(e.message),
+        Err(e) => return Err(e),
+    };
+    op.save_control(hub, saved).await
+}

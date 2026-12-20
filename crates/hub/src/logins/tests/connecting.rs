@@ -1,17 +1,14 @@
-use super::super::*;
-use crate::store::tests::store_with_session;
-use protocol::model::{LimitWindow, UsageLimit};
 use std::path::Path;
 use std::sync::Barrier;
 
-/// The logins of a hub whose data directory is `dir`, and its store.
+use super::super::*;
+use crate::store::tests::store_with_session;
+
 pub(super) fn logins_in(dir: &Path) -> (Arc<Logins>, Arc<Store>) {
     let store = Arc::new(store_with_session(dir));
     (Arc::new(Logins::new(store.clone(), dir)), store)
 }
 
-/// A login of Claude's, named `name`, with `token`, connected at 1000 and ending at 2000. A new account gets an ID
-/// made from `name`.
 pub(super) fn connect(name: &str, token: &str, account: Option<&AccountId>) -> Connect {
     Connect {
         agent: AgentKind::Claude,
@@ -24,7 +21,6 @@ pub(super) fn connect(name: &str, token: &str, account: Option<&AccountId>) -> C
     }
 }
 
-/// Every file in the logins directory, by what's in it.
 fn tokens_kept(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir.join("logins")) else { return Vec::new() };
     let mut tokens: Vec<String> =
@@ -33,7 +29,6 @@ fn tokens_kept(dir: &Path) -> Vec<String> {
     tokens
 }
 
-/// Has the database refuse every write of a row's login, as `trigger` says when, as a full disk or a failed sync would.
 fn refuse_writes_of_logins(dir: &Path, trigger: &str) {
     let conn = rusqlite::Connection::open(dir.join("hub.db")).unwrap();
     conn.execute_batch(&format!("CREATE TRIGGER refuse {trigger} BEGIN SELECT RAISE(ABORT, 'refused'); END;")).unwrap();
@@ -75,7 +70,7 @@ fn what_a_client_asks_is_trimmed_and_given_its_end_and_what_cant_be_connected_is
 }
 
 #[test]
-fn a_token_connected_is_kept_in_a_file_of_its_own_and_the_record_says_the_hub_holds_it() {
+fn a_token_connected_is_kept_in_a_separate_file_and_the_record_says_the_hub_holds_it() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, store) = logins_in(dir.path());
 
@@ -108,18 +103,10 @@ fn the_same_token_again_finds_its_account_and_under_another_name_is_refused() {
 }
 
 #[test]
-fn renewing_replaces_the_login_and_the_name_and_keeps_what_was_heard_of_the_accounts_limits() {
+fn renewing_replaces_the_login_and_the_name() {
     let dir = tempfile::tempdir().unwrap();
-    let (logins, store) = logins_in(dir.path());
+    let (logins, _) = logins_in(dir.path());
     let id = logins.connect(&connect("Work", "an-old-token", None)).unwrap().account.id;
-    let week = UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 40,
-        resets_at_ms: None,
-        heard_at_ms: None,
-    };
-    store.hear_limits(&id, &[week], false, 1200).unwrap();
 
     let renewed =
         Connect { connected_at_ms: 3000, ends_at_ms: Some(4000), ..connect("Day job", "a-new-token", Some(&id)) };
@@ -127,7 +114,6 @@ fn renewing_replaces_the_login_and_the_name_and_keeps_what_was_heard_of_the_acco
 
     assert_eq!((&account.id, account.name.as_deref()), (&id, Some("Day job")));
     assert_eq!(account.held_login.map(|held| (held.connected_at_ms, held.ends_at_ms)), Some((3000, Some(4000))));
-    assert_eq!(account.limits.iter().map(|limit| limit.used_percent).collect::<Vec<_>>(), [40]);
     assert_eq!(tokens_kept(dir.path()), ["a-new-token"], "the old token is gone");
 }
 
@@ -151,7 +137,7 @@ fn renewing_is_refused_for_no_account_an_adapters_account_and_a_token_another_ho
     let work = logins.connect(&connect("Work", "work-token", None)).unwrap().account;
     logins.connect(&connect("Home", "home-token", None)).unwrap();
     let adapters = AccountId::from("claude-0123456789abcdef");
-    store.hear_limits(&adapters, &[], false, 0).unwrap();
+    store.account_made(&adapters).unwrap();
     let records = || store.list_records().unwrap().accounts;
     let before = records();
 
@@ -172,8 +158,8 @@ fn disconnecting_forgets_the_token_and_keeps_the_record_and_again_changes_nothin
     let (logins, _) = logins_in(dir.path());
     let id = logins.connect(&connect("Work", "a-made-up-token", None)).unwrap().account.id;
 
-    let disconnected = logins.disconnect(&id).unwrap();
-    let again = logins.disconnect(&id).unwrap();
+    let (disconnected, _) = logins.disconnect(&id).unwrap();
+    let (again, _) = logins.disconnect(&id).unwrap();
 
     assert!(disconnected.changed);
     let account = &disconnected.account;
@@ -224,8 +210,7 @@ fn a_renewal_whose_row_cant_be_written_keeps_the_old_login_whole() {
     assert_eq!(store.account(&before.id).unwrap(), Some(before));
 }
 
-/// Connects `token` from eight threads at once, under the names `name` gives each, and answers with what each got.
-/// Each would make an account of its own ID, as each request's would be, so only the lock keeps them to one.
+/// Each would make an account with a different ID, as each request's would, so only the lock keeps them to one.
 fn eight_at_once(
     logins: &Arc<Logins>,
     token: &'static str,

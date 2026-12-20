@@ -1,6 +1,6 @@
 # Coming from Conductor
 
-A repository set up for Conductor works in Roundhouse unchanged. Roundhouse reads Conductor's settings and sets its variables under Conductor's own names, and has no names of its own for them.
+A repository set up for Conductor works in Roundhouse unchanged. Roundhouse reads Conductor's settings and sets its variables under Conductor's own names, and has no other names for them.
 
 ## What works unchanged
 
@@ -18,6 +18,6 @@ A repository set up for Conductor works in Roundhouse unchanged. Roundhouse read
 
 ## What's the same idea
 
-The model is the one you know: a workspace for each task, with a worktree and a branch of its own, agents side by side, and a diff and a pull request beside each chat. [What Roundhouse does](what-it-does.md) lists what's here today, and the [roadmap](../roadmap.md) says what isn't built.
+The model is the one you know: a workspace for each task, with its own worktree and branch, agents side by side, and a diff and a pull request beside each chat. [What Roundhouse does](what-it-does.md) lists what's here today, and the [roadmap](../roadmap.md) says what isn't built.
 
-Roundhouse is a product of its own, and reading these settings is for compatibility, nothing more. It doesn't read Conductor's workspaces or chats, so start with the [quickstart](quickstart.md).
+Roundhouse is a different product, and reading these settings is for compatibility, nothing more. It doesn't read Conductor's workspaces or chats, so start with the [quickstart](quickstart.md).

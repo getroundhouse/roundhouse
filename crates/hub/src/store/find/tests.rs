@@ -1,21 +1,20 @@
 use protocol::event::{ContentBlock, EventBody};
 use protocol::find::{Found, Needle};
 use protocol::model::{Place, Seq, SubagentId};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::store::tests::{notice, store_with_session};
 
 fn prompt(text: &str) -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text) }
+    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person }
 }
 
-/// What the subagent `call` started says.
 fn subagent_says(call: &str, text: &str) -> EventBody {
     EventBody::Assistant {
         message_id: None,
         subagent: Some(call.into()),
         model: None,
-        blocks: vec![ContentBlock::Text { text: text.into(), images: Vec::new() }],
+        blocks: vec![ContentBlock::text(text)],
         first_index: None,
     }
 }
@@ -38,15 +37,14 @@ fn the_events_that_hold_the_text_are_found_by_place_oldest_first_as_of_the_newes
     let needle = Needle::new("train").unwrap();
     let call: SubagentId = "call".into();
 
-    assert_eq!(store.find_events(&"s".into(), None, &needle).unwrap(), found(&[1, 3], 4), "the agent's own");
+    assert_eq!(store.find_events(&"s".into(), None, &needle).unwrap(), found(&[1, 3], 4), "the agent's events");
     assert_eq!(store.find_events(&"s".into(), Some(&call), &needle).unwrap(), found(&[1], 2), "the subagent's");
     let none = found(&[], 0);
     assert_eq!(store.find_events(&"other".into(), None, &needle).unwrap(), none, "a chat with no events has none");
 }
 
-/// The find doesn't share the connection reads use, so neither waits for the other.
 #[test]
-fn a_chat_is_looked_through_on_a_connection_of_its_own() {
+fn a_chat_is_looked_through_on_a_separate_connection() {
     let dir = tempfile::tempdir().unwrap();
     let store = std::sync::Arc::new(store_with_session(dir.path()));
     store.append(&"s".into(), None, &prompt("the train"), None, None, None).unwrap();

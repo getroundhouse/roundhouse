@@ -1,20 +1,19 @@
 #![cfg(test)]
-use protocol::capability::{
-    Control,
-    conversation::Start,
-    settings::{Effort, Settings},
-};
+use protocol::capability::Control;
+use protocol::capability::conversation::Start;
+use protocol::capability::settings::{Effort, Settings};
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
-use protocol::model::{AgentSessionId, PermissionMode, Seq};
+use protocol::model::{AgentSessionId, Seq};
 use protocol::prompt::Prompt;
 use serde_json::json;
 
 use super::harness::Harness;
 use crate::antigravity::state::Ending;
+use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 #[tokio::test]
-async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps_process_alive() {
+async fn async_error_on_last_prompt_keeps_it_taken_ends_turn_with_error_and_keeps_process_alive() {
     let mut h = Harness::new(
         &json!([
             {
@@ -26,23 +25,25 @@ async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps
                 "on": "session/prompt",
                 "at": 2,
                 "actions": [
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "retry"}}}},
                     {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "recovered"}}}},
                     {"result": {"stopReason": "end_turn"}}
                 ]
             }
         ]),
-        PermissionMode::FullAccess,
+        super::super::claims::full_access(),
         Start::New { conversation: None },
     );
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
 
+    let mut taken = Vec::new();
     let mut dropped = Vec::new();
     let mut errors = Vec::new();
     loop {
         if let AgentOutput::Event { body, .. } = h.next().await {
-            if let EventBody::PromptDropped { prompt } = body {
+            if let EventBody::PromptTaken { prompt } = body {
+                taken.push(prompt);
+            } else if let EventBody::PromptDropped { prompt } = body {
                 dropped.push(prompt);
             } else if let EventBody::TurnEnded { outcome: TurnOutcome::Error, errors: e, .. } = body {
                 errors = e;
@@ -51,10 +52,11 @@ async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps
             }
         }
     }
-    assert_eq!(dropped, [Seq::FIRST]);
+    assert_eq!(taken, [Seq::FIRST]);
+    assert!(dropped.is_empty(), "idle prompt written to agy must not also be dropped: {dropped:?}");
     assert!(errors.iter().any(|e| e.contains("upstream quota exceeded")), "{errors:?}");
 
-    agent.send_prompt(Seq::new(2), &Prompt::new("retry")).await.unwrap();
+    agent.prompt(Seq::new(2), &Prompt::new("retry")).await.unwrap();
     loop {
         if let AgentOutput::Event { body: EventBody::TurnEnded { outcome, result, .. }, .. } = h.next().await {
             assert_eq!(outcome, TurnOutcome::Success);
@@ -73,7 +75,7 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
                 "on": "session/prompt",
                 "at": 1,
                 "actions": [
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "first"}}}}
+                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}}}}
                 ]
             },
             {
@@ -81,17 +83,16 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
                 "at": 2,
                 "actions": [
                     {"id": 6, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}},
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "steer"}}}},
                     {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "steered reply"}}}},
                     {"id": 7, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}}
                 ]
             }
         ]),
-        PermissionMode::FullAccess,
+        super::super::claims::full_access(),
         Start::New { conversation: None },
     );
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
     let mut taken = Vec::new();
     loop {
         if let AgentOutput::Event { body: EventBody::PromptTaken { prompt }, .. } = h.next().await {
@@ -99,7 +100,7 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
             break;
         }
     }
-    agent.send_prompt(Seq::new(2), &Prompt::new("steer")).await.unwrap();
+    agent.prompt(Seq::new(2), &Prompt::new("steer")).await.unwrap();
 
     let mut endings = Vec::new();
     let mut dropped = Vec::new();
@@ -127,7 +128,7 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
 }
 
 #[tokio::test]
-async fn cancelling_two_untaken_prompts_drops_both_and_marks_neither_taken() {
+async fn cancelling_idle_prompt_and_untaken_steer_keeps_first_taken_and_drops_steer() {
     let mut h = Harness::new(
         &json!([
             {"on": "session/prompt", "at": 1, "actions": []},
@@ -140,17 +141,31 @@ async fn cancelling_two_untaken_prompts_drops_both_and_marks_neither_taken() {
                 ]
             }
         ]),
-        PermissionMode::FullAccess,
+        super::super::claims::full_access(),
         Start::New { conversation: None },
     );
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
-    agent.send_prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
-    let _ = h.request("session/prompt").await;
-    let _ = h.request("session/prompt").await;
-    agent.interrupt().await.unwrap();
-
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+    agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
     let mut taken = Vec::new();
+    let mut prompts_seen = 0;
+    while prompts_seen < 2 {
+        if let AgentOutput::Event { body, raw, .. } = h.next().await {
+            if let EventBody::PromptTaken { prompt } = body {
+                taken.push(prompt);
+            } else if let EventBody::AgentOther { kind, .. } = body
+                && kind == "test/request"
+                && let Some(raw) = raw
+            {
+                let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if value["params"]["method"] == "session/prompt" {
+                    prompts_seen += 1;
+                }
+            }
+        }
+    }
+    agent.cancel().await.unwrap();
+
     let mut dropped = Vec::new();
     loop {
         if let AgentOutput::Event { body, .. } = h.next().await {
@@ -164,8 +179,8 @@ async fn cancelling_two_untaken_prompts_drops_both_and_marks_neither_taken() {
         }
     }
     agent.stop().await;
-    assert!(taken.is_empty(), "untaken cancelled prompts must not be marked taken: {taken:?}");
-    assert_eq!(dropped, [Seq::FIRST, Seq::new(2)]);
+    assert_eq!(taken, [Seq::FIRST], "idle prompt is taken on write; cancelled steer is not: {taken:?}");
+    assert_eq!(dropped, [Seq::new(2)]);
 }
 
 #[tokio::test]
@@ -176,7 +191,7 @@ async fn mid_turn_steer_error_drops_only_the_steer_and_keeps_original_turn_alive
                 "on": "session/prompt",
                 "at": 1,
                 "actions": [
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "first"}}}}
+                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}}}}
                 ]
             },
             {
@@ -189,18 +204,18 @@ async fn mid_turn_steer_error_drops_only_the_steer_and_keeps_original_turn_alive
                 ]
             }
         ]),
-        PermissionMode::FullAccess,
+        super::super::claims::full_access(),
         Start::New { conversation: None },
     );
     let agent = h.started().await;
-    agent.send_prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
     loop {
         if matches!(h.next().await, AgentOutput::Event { body: EventBody::PromptTaken { prompt }, .. } if prompt == Seq::FIRST)
         {
             break;
         }
     }
-    agent.send_prompt(Seq::new(2), &Prompt::new("steer")).await.unwrap();
+    agent.prompt(Seq::new(2), &Prompt::new("steer")).await.unwrap();
 
     let mut dropped = Vec::new();
     let mut notices = Vec::new();
@@ -232,8 +247,8 @@ async fn stale_config_option_update_from_set_mode_preserves_model_and_effort_cho
                     {
                         "result": {
                             "configOptions": [
-                                {"id": "model", "currentValue": "gemini-4-carbon", "options": [{"value": "gemini-4-carbon", "name": "Gemini 4 Carbon"}]},
-                                {"id": "thought_level", "currentValue": "high", "options": [{"value": "low", "name": "Low"}, {"value": "medium", "name": "Medium"}, {"value": "high", "name": "High"}]}
+                                {"id": "model", "currentValue": "gemini-4-neon", "options": [{"value": "gemini-4-neon", "name": "Gemini 4 Neon"}]},
+                                {"id": "thought_level", "currentValue": "high", "options": [{"value": "low", "name": "Low"}, {"value": "medium", "name": "Medium"}, {"value": "high", "name": "High"}, {"value": "xhigh", "name": "XHigh"}]}
                             ]
                         }
                     },
@@ -254,7 +269,7 @@ async fn stale_config_option_update_from_set_mode_preserves_model_and_effort_cho
                 ]
             }
         ]),
-        PermissionMode::Plan,
+        super::super::claims::plan(),
         Start::New { conversation: None },
     );
     let agent = h.started().await;
@@ -263,28 +278,32 @@ async fn stale_config_option_update_from_set_mode_preserves_model_and_effort_cho
             break model;
         }
     };
-    assert_eq!(init_model.as_deref(), Some("gemini-4-carbon"));
+    assert_eq!(init_model.as_deref(), Some("gemini-4-neon"));
     agent
         .control(&Control::Change(Settings { effort: Some(Effort::Medium), ..Settings::default() }))
         .await
-        .expect("stale gemini-3.1-pro config_option_update must not hide medium effort on gemini-4-carbon");
+        .expect("stale gemini-3.1-pro config_option_update must not hide medium effort on gemini-4-neon");
     agent.stop().await;
 }
 
-/// What `agy` 1.5.9 answers a resume it can't read, whether the conversation's file is gone, unreadable or corrupt.
 fn failed_to_read(conversation: &str) -> serde_json::Value {
     json!({"code": -32603, "message": format!("Failed to read session {conversation}; retry, or load it with session/load")})
 }
 
 #[tokio::test]
 async fn resuming_a_conversation_whose_file_is_gone_falls_back_to_session_new() {
-    let mut h = Harness::new(
+    let history = crate::HistoryRequest::new(async {
+        let items = vec![protocol::capability::conversation::HistoryItem::User { text: "plan".into() }];
+        Ok(protocol::worker::RecentHistory { items })
+    });
+    let mut h = Harness::with_history(
         &json!([
             {"on": "session/resume", "actions": [{"error": failed_to_read("missing-id")}]},
+            {"on": "session/prompt", "actions": [{"result": {"stopReason": "end_turn"}}]},
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
-        PermissionMode::FullAccess,
         Start::Resume { conversation: AgentSessionId::from("missing-id") },
+        history,
     );
     let agent = h.started().await;
     let resume = h.request("session/resume").await;
@@ -292,11 +311,19 @@ async fn resuming_a_conversation_whose_file_is_gone_falls_back_to_session_new() 
     let fresh = h.request("session/new").await;
     assert_eq!(fresh["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], "Roundhouse instructions");
     loop {
-        if let AgentOutput::Event { body: EventBody::AgentInit { agent_session_id, .. }, .. } = h.next().await {
+        if let AgentOutput::Event { body: EventBody::AgentInit { agent_session_id, recovered, .. }, .. } =
+            h.next().await
+        {
+            assert!(recovered);
             assert_eq!(agent_session_id, Some(AgentSessionId::from("fresh-session")));
             break;
         }
     }
+    agent.prompt(Seq::FIRST, &Prompt::new("implement")).await.unwrap();
+    let first = h.request("session/prompt").await;
+    let blocks = &first["params"]["prompt"];
+    assert!(blocks[0]["text"].as_str().unwrap().contains("User: plan\nEnd of history."));
+    assert_eq!(blocks[1]["text"], "implement");
     agent.stop().await;
 }
 
@@ -307,7 +334,7 @@ async fn a_conversation_agy_cant_read_but_still_has_is_kept_rather_than_started_
             {"on": "session/resume", "actions": [{"error": failed_to_read("kept-id")}]},
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
-        PermissionMode::FullAccess,
+        super::super::claims::full_access(),
         Start::Resume { conversation: AgentSessionId::from("kept-id") },
         "kept-id",
     );
@@ -326,7 +353,7 @@ async fn a_resume_that_fails_for_another_reason_fails_the_launch_even_with_the_c
             {"on": "session/resume", "actions": [{"error": {"code": -32603, "message": "Model provider unavailable"}}]},
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
-        PermissionMode::FullAccess,
+        super::super::claims::full_access(),
         Start::Resume { conversation: AgentSessionId::from("gone-id") },
     );
 
@@ -339,7 +366,7 @@ async fn a_resume_that_fails_for_another_reason_fails_the_launch_even_with_the_c
 
 #[tokio::test]
 async fn an_interrupt_while_the_turn_is_recorded_as_ended_waits_for_it_rather_than_ending_it_again() {
-    let mut h = Harness::new(&json!([]), PermissionMode::FullAccess, Start::New { conversation: None });
+    let mut h = Harness::new(&json!([]), super::super::claims::full_access(), Start::New { conversation: None });
     let agent = h.started().await;
     // Where the reader leaves a turn whose last prompt has finished, while its end is recorded. Nothing in the adapter
     // can be held there, so the test puts it there.
@@ -348,7 +375,7 @@ async fn an_interrupt_while_the_turn_is_recorded_as_ended_waits_for_it_rather_th
 
     let interrupting = tokio::spawn({
         let agent = agent.clone();
-        async move { agent.interrupt().await }
+        async move { agent.cancel().await }
     });
     // Until the interrupt waits on the count of ends, or has finished without waiting.
     let failure = "the interrupt neither waited on the count of ends nor finished";

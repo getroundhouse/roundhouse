@@ -1,5 +1,5 @@
-//! A capture: each launch of an agent's CLI in a trial, each line its adapter wrote to it and read from it, in the
-//! order the adapter did, and how each exited. A fixture keeps a scripted trial's, and a replay plays one back.
+//! A capture: each launch of an agent's CLI in a trial, and each line its adapter wrote to it and read from it, in the
+//! order the adapter did.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -28,12 +28,10 @@ pub enum Entry {
     Exit { code: Option<i32>, signal: Option<i32>, requested: bool },
 }
 
-/// What the adapter tells each launch, exit and line, which it sends on as an [`Entry`], in order.
 #[derive(Clone, Debug)]
 pub struct Tap(mpsc::UnboundedSender<Entry>);
 
 impl Tap {
-    /// A tap, and where what it's told arrives.
     pub fn new() -> (Tap, mpsc::UnboundedReceiver<Entry>) {
         let (sender, receiver) = mpsc::unbounded_channel();
         (Tap(sender), receiver)
@@ -48,8 +46,11 @@ impl Tap {
         self.note(Entry::Launch { resume, session: session.cloned(), args: args.to_vec() });
     }
 
+    /// Without the value of any `Authorization` header, since the hub's servers are given the worker's token in one.
     pub(crate) fn wrote(&self, line: &Value) {
-        self.note(Entry::ToCli(line.clone()));
+        let mut line = line.clone();
+        hide_authorization(&mut line);
+        self.note(Entry::ToCli(line));
     }
 
     pub(crate) fn read(&self, line: &str) {
@@ -61,13 +62,9 @@ impl Tap {
     }
 }
 
-/// A fixture's text: one entry a line, with each of `named`'s strings replaced by the name it's given, such as a
-/// directory that differs every trial, and the machine's name by `host`, since a fixture is public and a CLI can say
-/// which machine it's on, as Codex's remote control does. Each UUID by one numbered in the order it first appears, since the CLI and
-/// the adapter make them afresh every trial. The IDs of each kind of request the adapter makes by itself, as `lines`
-/// say, are numbered in a range of their own, since where it makes them and how often varies, so how they fall
-/// renumbers nothing else. A range is the fourth group of a version 4 UUID, from `8000`. Both look in every string and
-/// key, at what the string holds rather than how JSON writes it.
+/// The machine's name becomes `host`, since a fixture is public and a CLI can say which machine it's on. Each UUID is
+/// renumbered in the order it first appears, since the CLI and the adapter make them afresh every trial. The IDs of
+/// the requests the adapter makes by itself get a range per kind, since how often it makes them varies.
 pub fn fixture(entries: &[Entry], named: &[(String, String)], lines: &dyn Lines) -> String {
     let mut kinds: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (kind, id) in asked_by_itself(lines, entries) {
@@ -118,8 +115,6 @@ pub fn fixture(entries: &[Entry], named: &[(String, String)], lines: &dyn Lines)
     text
 }
 
-/// The machine's name as `hostname` says it, such as `Someones-Mac.local`, and without its domain, each named `host`,
-/// the longer first. None where it can't be told.
 fn this_machine() -> Vec<(String, String)> {
     let Ok(out) = std::process::Command::new("hostname").output() else { return Vec::new() };
     let full = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -127,7 +122,28 @@ fn this_machine() -> Vec<(String, String)> {
     [full, short].into_iter().filter(|name| name.len() > 2).map(|name| (name, "host".to_string())).collect()
 }
 
-/// Changes each string in `value`, and each key.
+const HIDDEN: &str = "<hidden>";
+
+/// A header is a key of its name in Claude's `headers` and Codex's `http_headers`, and a `name` beside its `value` in
+/// ACP's list of `headers`.
+fn hide_authorization(value: &mut Value) {
+    let is_authorization = |name: &str| name.eq_ignore_ascii_case("authorization");
+    match value {
+        Value::Object(map) => {
+            let named = map.get("name").and_then(Value::as_str).is_some_and(is_authorization);
+            for (key, item) in map.iter_mut() {
+                if is_authorization(key) || (named && key == "value") {
+                    *item = Value::from(HIDDEN);
+                } else {
+                    hide_authorization(item);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(hide_authorization),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
 fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
     match value {
         Value::String(text) => change(text),
@@ -143,8 +159,8 @@ fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
     }
 }
 
-/// Where each UUID in `text` is, in order, and what it is, as the CLI and the adapter write them: lowercase, with
-/// hyphens, and apart from the letters and digits around it.
+/// The UUIDs in `text`, with where each starts, taking only ones as the CLI and the adapter write them: lowercase, with
+/// hyphens, and apart from the letters and digits around them.
 fn uuids(text: &str) -> impl Iterator<Item = (usize, &str)> {
     const LENGTH: usize = 36;
     let bytes = text.as_bytes();
@@ -172,7 +188,6 @@ fn uuids(text: &str) -> impl Iterator<Item = (usize, &str)> {
     })
 }
 
-/// A fixture's entries, split into each process's, each starting with its [`Entry::Launch`].
 pub fn processes(fixture: &str) -> Result<Vec<Vec<Entry>>, String> {
     let mut processes: Vec<Vec<Entry>> = Vec::new();
     for (number, line) in fixture.lines().enumerate().filter(|(_, line)| !line.trim().is_empty()) {
@@ -193,7 +208,6 @@ mod tests {
     use super::{Entry, fixture};
     use crate::conformance::lines::Lines;
 
-    /// Lines whose `type` is their kind, where an `ask` is a request the adapter makes by itself, with a `request_id`.
     struct Typed;
 
     impl Lines for Typed {
@@ -218,6 +232,29 @@ mod tests {
         }
     }
 
+    /// As each adapter gives the hub's servers: Claude's `mcp_set_servers`, Codex's `config` and ACP's `mcpServers`.
+    #[test]
+    fn a_capture_keeps_no_authorization_header_the_adapter_wrote() {
+        let (tap, mut captured) = super::Tap::new();
+        let claude = json!({"type":"control_request","request_id":"r","request":{"subtype":"mcp_set_servers",
+            "servers":{"Sentry":{"type":"http","url":"http://127.0.0.1:1/t-2","headers":{"Authorization":"Bearer sentinel"}}}}});
+        let codex = json!({"method":"thread/resume","params":{"threadId":"thread","config":{
+            "mcp_servers.Sentry":{"url":"http://127.0.0.1:1/t-2","http_headers":{"Authorization":"Bearer sentinel"}}}}});
+        let acp = json!({"method":"session/resume","params":{"sessionId":"s","mcpServers":[{"type":"http",
+            "name":"Sentry","url":"http://127.0.0.1:1/t-2","headers":[{"name":"Authorization","value":"Bearer sentinel"}]}]}});
+
+        for line in [&claude, &codex, &acp] {
+            tap.wrote(line);
+        }
+
+        for line in [claude, codex, acp] {
+            let Ok(Entry::ToCli(kept)) = captured.try_recv() else { panic!("a line written") };
+            let kept = kept.to_string();
+            assert!(!kept.contains("sentinel") && kept.contains("<hidden>"), "{kept}");
+            assert_eq!(kept.len() - "<hidden>".len(), line.to_string().len() - "Bearer sentinel".len(), "{kept}");
+        }
+    }
+
     #[test]
     fn a_fixture_never_says_which_machine_it_was_captured_on() {
         let Some((machine, _)) = super::this_machine().into_iter().next() else { return };
@@ -230,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fixture_numbers_each_id_where_it_first_appears_and_each_set_apart_in_a_range_of_its_own() {
+    fn a_fixture_numbers_each_id_where_it_first_appears_and_each_set_apart_in_another_range() {
         let (prompt, asked, reply) = (
             "dc55a3a8-9bd0-48f6-baa4-4bac05623980",
             "37d5a0a3-48f4-4b53-aeda-5f5d1434bcdb",

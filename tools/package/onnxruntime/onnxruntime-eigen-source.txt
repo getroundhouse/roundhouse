@@ -1,0 +1,16 @@
+ONNX Runtime's library, beside this file, has Eigen built into it. Eigen is
+under the Mozilla Public License 2.0, whose text is in
+onnxruntime-ThirdPartyNotices.txt.
+
+Its source is Eigen's commit 1d8b82b0740839c0de7f1242a3585e3390ff5f33:
+
+  https://gitlab.com/libeigen/eigen/-/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33
+
+ONNX Runtime 1.24.4 builds it with two patches, which are beside this file:
+
+  onnxruntime-eigen-s390x-build.patch
+  onnxruntime-eigen-s390x-build-werror.patch
+
+They change Eigen's code for IBM Z processors, and add a check of byte
+order to Eigen/src/Core/RandomImpl.h whose little-endian branch is Eigen's
+code unchanged.

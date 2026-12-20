@@ -1,43 +1,52 @@
-//! A session's record from a hub that keeps less of it, and what it says its agent is waiting on, and which way a prompt
-//! was settled. A hub keeps the approvals in its database in the form it sends.
+//! A hub keeps the approvals in its database in the form it sends.
 
 use protocol::client::HubNotice;
 use protocol::event::TurnOutcome;
 use protocol::frame;
-use protocol::model::{AccountSource, MaxSetBy, OpenApproval, PromptLine, Seq, Session, SessionStatus, Settlement};
+use protocol::model::{
+    AccountSource, AskingToCompact, OpenApproval, PromptLine, Seq, Session, SessionStatus, Settlement,
+};
 
 fn session(more: &str) -> Session {
-    let notice = format!(
-        r#"{{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","permission_mode":"bypassPermissions","effort":"high","status":"idle","last_seq":4,"created_at_ms":1,"updated_at_ms":2{more}}}"#
-    );
-    let notice: HubNotice = frame::decode(notice.as_bytes()).unwrap();
+    waiting_on("[]", more)
+}
+
+fn waiting_on(open: &str, more: &str) -> Session {
+    let notice: HubNotice = frame::decode(notice(&format!(r#","open_approvals":{open}{more}"#)).as_bytes()).unwrap();
     let HubNotice::Session(session) = notice else { panic!("{notice:?}") };
     session
 }
 
-/// An older hub says none of it, which a client has to tell from a hub that says nothing waits.
+fn notice(more: &str) -> String {
+    format!(
+        r#"{{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{{"unasked":"everything","beyond":"asks"}},"effort":"high","status":"idle","last_seq":4,"created_at_ms":1,"updated_at_ms":2,"rev":3{more}}}"#
+    )
+}
+
+/// Every chat says which approvals its agent waits on, so a record that doesn't isn't one. One that can't say which
+/// prompts the agent has yet to take, or whether it has opened its conversation, leaves each out.
 #[test]
 fn what_a_sessions_agent_is_waiting_on_keeps_its_form() {
-    let says = session(r#","open_approvals":[{"seq":3,"approval_id":"a"}],"untaken":[4],"agent_opened":true"#);
-    assert_eq!(says.open_approvals, Some(vec![OpenApproval { seq: Seq::new(3), approval_id: "a".into() }]));
+    let says = waiting_on(r#"[{"seq":3,"approval_id":"a"}]"#, r#","untaken":[4],"agent_opened":true"#);
+    assert_eq!(says.open_approvals, vec![OpenApproval { seq: Seq::new(3), approval_id: "a".into() }]);
     assert_eq!((says.untaken, says.agent_opened), (Some(vec![Seq::new(4)]), Some(true)));
-    let nothing_waits = session(r#","open_approvals":[],"untaken":[],"agent_opened":false"#);
-    assert_eq!((nothing_waits.open_approvals, nothing_waits.untaken), (Some(vec![]), Some(vec![])));
+    let nothing_waits = waiting_on("[]", r#","untaken":[],"agent_opened":false"#);
+    assert_eq!((nothing_waits.open_approvals, nothing_waits.untaken), (vec![], Some(vec![])));
     assert_eq!(nothing_waits.agent_opened, Some(false));
 
-    let older = session("");
-    assert!(!older.compaction_waits(), "an older hub is asked, and has the last word");
-    assert_eq!((older.open_approvals, older.untaken, older.agent_opened), (None, None, None));
+    let unsaid = session("");
+    assert_eq!(unsaid.asking_to_compact(), AskingToCompact::Now, "the hub is asked, and has the last word");
+    assert_eq!((unsaid.untaken, unsaid.agent_opened), (None, None));
+    assert!(frame::decode::<HubNotice>(notice("").as_bytes()).is_err(), "a chat that says nothing of its approvals");
     assert_eq!(
         serde_json::to_value(OpenApproval { seq: Seq::new(3), approval_id: "a".into() }).unwrap(),
         serde_json::json!({ "seq": 3, "approval_id": "a" })
     );
 }
 
-/// A hub from before sources says nothing of where a chat's login comes from, which reads as on none yet, and a source
-/// from a newer peer reads as one this build doesn't know. Only a chat on the hub's is on an account.
+/// A source from a newer peer reads as one this build doesn't know.
 #[test]
-fn a_chats_account_source_keeps_its_form_and_a_hub_from_before_says_none() {
+fn a_chats_account_source_keeps_its_form_and_one_not_yet_launched_says_none() {
     let on_the_hubs = session(r#","account":"claude-1","account_source":"hub""#);
     let ambient = session(r#","account":"claude-1","account_source":"ambient""#);
     let newer = session(r#","account":"claude-1","account_source":"elsewhere""#);
@@ -58,20 +67,22 @@ fn a_chats_account_source_keeps_its_form_and_a_hub_from_before_says_none() {
 #[test]
 fn which_way_a_prompt_was_settled_keeps_its_form() {
     let how = |settled: &str| {
-        let line = format!(r#"{{"seq":7,"text":"Fix it","files":0,"settled":{{"seq":9,"place":6{settled}}}}}"#);
+        let line =
+            format!(r#"{{"seq":7,"place":3,"text":"Fix it","files":0,"settled":{{"seq":9,"place":6{settled}}}}}"#);
         serde_json::from_str::<PromptLine>(&line).unwrap().settled().unwrap().how
     };
 
     assert_eq!(how(r#","how":"taken""#), Some(Settlement::Taken));
     assert_eq!(how(r#","how":"dropped""#), Some(Settlement::Dropped));
     assert_eq!(how(r#","how":"later""#), Some(Settlement::Unknown));
-    assert_eq!(how(""), None, "from an older hub");
+    assert_eq!(how(""), None, "where the line doesn't say");
     assert_eq!(serde_json::to_string(&Settlement::Dropped).unwrap(), r#""dropped""#);
 }
 
+/// 0 is what a hub says of a chat with no reply yet, and of one nobody has read.
 #[test]
-fn a_session_from_a_hub_that_doesnt_keep_replies_reads_as_read() {
-    let line = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","permission_mode":"bypassPermissions","effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2}"#;
+fn a_chat_that_says_nothing_of_its_replies_reads_as_read() {
+    let line = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[]}"#;
 
     let notice: HubNotice = frame::decode(line).unwrap();
 
@@ -80,9 +91,10 @@ fn a_session_from_a_hub_that_doesnt_keep_replies_reads_as_read() {
     assert!(!session.unread());
 }
 
+/// The record is as one stored before the hub kept when a turn started may be.
 #[test]
-fn a_running_session_from_a_hub_that_doesnt_keep_turn_starts_has_none() {
-    let line = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","permission_mode":"bypassPermissions","effort":"xhigh","status":"running","last_seq":9,"created_at_ms":1,"updated_at_ms":2}"#;
+fn a_running_session_that_doesnt_say_when_its_turn_started_has_none() {
+    let line = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"running","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[]}"#;
 
     let notice: HubNotice = frame::decode(line).unwrap();
 
@@ -90,25 +102,21 @@ fn a_running_session_from_a_hub_that_doesnt_keep_turn_starts_has_none() {
     assert_eq!(session.turn_started_at_ms, None);
 }
 
+/// The notice is as the hub of the build before sent it for a client of version 4, and as stored rows from before
+/// held it.
 #[test]
-fn a_session_from_a_hub_that_doesnt_keep_how_full_the_context_is_has_none_and_its_form_stays_readable() {
-    let older = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","permission_mode":"bypassPermissions","effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2}"#;
-    let HubNotice::Session(session) = frame::decode::<HubNotice>(older).unwrap() else { panic!() };
-    assert_eq!(session.context, None);
+fn a_session_that_says_how_full_the_context_is_still_reads() {
+    let said = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[],"context":{"used_tokens":5,"max_tokens":10,"model_tokens":20,"max_set_by":"settings","parts":[{"name":"Messages","tokens":5}]}}"#;
 
-    // Spelled out, since a hub's stored rows hold this form too.
-    let said = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","permission_mode":"bypassPermissions","effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"context":{"used_tokens":5,"max_tokens":10,"model_tokens":20,"max_set_by":"settings","parts":[{"name":"Messages","tokens":5}]}}"#;
     let HubNotice::Session(session) = frame::decode::<HubNotice>(said).unwrap() else { panic!() };
-    let context = session.context.unwrap();
-    assert_eq!((context.used_tokens, context.max_tokens, context.parts.len()), (5, 10, 1));
-    assert_eq!((context.model_tokens, context.max_set_by), (Some(20), Some(MaxSetBy::Settings)));
+
+    assert_eq!((session.id.as_str(), session.last_seq), ("s", Seq::new(9)));
 }
 
-/// A hub that doesn't keep how the newest turn ended says nothing of it, so no chat of its turns red for a turn that
-/// failed. One that says a turn failed is stopped short until a turn starts, and an outcome a later hub names isn't a
-/// failure.
+/// No outcome, as before a turn has ended or when one ended without saying, isn't a failure. One that says a turn
+/// failed is stopped short until a turn starts, and an outcome a later hub names isn't a failure.
 #[test]
-fn a_session_from_a_hub_that_doesnt_keep_how_its_turn_ended_didnt_fail() {
+fn a_session_that_doesnt_say_how_its_turn_ended_didnt_fail() {
     let older = session("");
     let failed = session(r#","reply_seq":4,"reply_outcome":"error""#);
     let later = session(r#","reply_seq":4,"reply_outcome":"something_newer""#);
@@ -122,4 +130,35 @@ fn a_session_from_a_hub_that_doesnt_keep_how_its_turn_ended_didnt_fail() {
     assert!(!later.turn_failed());
     assert!(serde_json::to_string(&failed).unwrap().contains(r#""reply_outcome":"error""#));
     assert!(!serde_json::to_string(&older).unwrap().contains("reply_outcome"));
+}
+
+#[test]
+fn a_session_always_names_its_model_mode_and_effort() {
+    let named = session("");
+    assert_eq!((named.model.as_str(), named.effort.clone()), ("opus", protocol::capability::settings::Effort::High));
+    assert_eq!(named.mode, protocol::fixtures::full_access());
+
+    let line = r#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"high","status":"idle","last_seq":4,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[]}"#;
+    for (named, left) in [
+        (r#""model":"opus","#, ""),
+        (r#""mode":{"unasked":"everything","beyond":"asks"},"#, ""),
+        (r#""effort":"high","#, ""),
+        (r#""model":"opus""#, r#""model":null"#),
+        (r#""model":"opus""#, r#""model":"default""#),
+        (r#""mode":{"unasked":"everything","beyond":"asks"}"#, r#""mode":null"#),
+        (r#""mode":{"unasked":"everything","beyond":"asks"}"#, r#""permission_mode":"bypassPermissions""#),
+    ] {
+        let line = line.replace(named, left);
+        assert!(frame::decode::<HubNotice>(line.as_bytes()).is_err(), "{named} to {left:?}");
+    }
+}
+
+#[test]
+fn a_session_in_a_mode_this_build_doesnt_know_still_reads() {
+    let newer = session("").mode;
+    let line = r#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"what_it_learned","beyond":"asks"},"effort":"high","status":"idle","last_seq":4,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[]}"#;
+    let HubNotice::Session(session) = frame::decode(line.as_bytes()).unwrap() else { panic!("not a session") };
+
+    assert!(!session.mode.is_known());
+    assert_eq!(session.mode.beyond, newer.beyond);
 }

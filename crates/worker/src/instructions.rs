@@ -1,41 +1,35 @@
-//! What every agent is told about working in Roundhouse, and each of its subagents, in their system prompts, as
-//! `docs/architecture.md` says under "What agents are told". It's written for any agent, and each adapter passes it to
-//! its own. It tells an agent when to use the worker's tools rather than `gh`, as well as the tool server's own
-//! instructions, in `crate::tools`, do, since those are a section about the server, which a subagent sees only after its
-//! first tool call. It isn't Markdown, since the checks pass over a change that touches only Markdown, and this is built
-//! into the worker.
+//! What every agent and its subagents are told in their system prompts. The file uses `.txt` since the checks skip
+//! changes to Markdown files alone.
 
-use protocol::model::AgentKind;
+use protocol::model::GithubRepositoryName;
 
-/// What every agent is told.
-const FOR_EVERY_AGENT: &str = include_str!("instructions.txt");
-
-/// What every agent is told of the worker's tools, worded to hold whether or not it has them, since a chat keeps the
-/// system prompt it was first given until it's compacted, and the tools are given at each launch. It holds for every
-/// version of the tool server, whose tools differ by the version the agent's CLI speaks.
-const OF_THE_TOOLS: &str = include_str!("instructions_tools.txt");
-
-/// What an agent that hears how a tool call it left in the background ended is told of waiting with the tools. One that
-/// doesn't, as Codex doesn't, is offered no wait by the tool server, so it isn't told to wait with them.
-const OF_WAITING: &str = include_str!("instructions_waits.txt");
-
-/// What an agent of `kind` is told, each part as a paragraph of its own.
-pub(crate) fn instructions(kind: AgentKind) -> String {
-    let mut told = format!("{FOR_EVERY_AGENT}\n{OF_THE_TOOLS}");
-    if can_wait(kind) {
-        told = format!("{told}\n{OF_WAITING}");
-    }
-    told
+/// A chat can keep its first prompt until compaction even as tools change. Keep the guidance conditional and
+/// leave which pull requests the tools cover to the server, since that varies by MCP version.
+pub(crate) fn instructions(repository: Option<&GithubRepositoryName>) -> String {
+    format!(include_str!("instructions.txt"), github_links = github_links(repository))
 }
 
-/// Whether `kind`'s adapter claims
-/// [`ToolTasks`](protocol::capability::background::Capability::ToolTasks), which a wait with the tools needs.
-fn can_wait(kind: AgentKind) -> bool {
-    agents::descriptions()
-        .into_iter()
-        .find(|description| description.kind == kind)
-        .and_then(|description| description.capabilities)
-        .is_some_and(|claims| claims.background.tool_tasks.is_some())
+/// Without a repository name, an agent may guess the owner from whoever commented on an issue.
+fn github_links(repository: Option<&GithubRepositoryName>) -> String {
+    let (name, source) = match repository {
+        Some(repository) => (
+            repository.as_str(),
+            format!(
+                "This workspace's repository is `{repository}` on GitHub. For another repository, take the owner and \
+                 name from its URL."
+            ),
+        ),
+        None => (
+            "owner/name",
+            "Get the owner and name from the repository URL (`git remote -v` for this worktree). Never infer them \
+             from a login."
+                .to_owned(),
+        ),
+    };
+    format!(
+        "Link to each GitHub issue or pull request, even when you mention only the number, as in \
+         `[#1021](https://github.com/{name}/pull/1021)`. {source}"
+    )
 }
 
 #[cfg(test)]
@@ -45,29 +39,87 @@ mod tests {
 
     #[test]
     fn the_instructions_name_each_folder_the_worker_makes() {
-        for folder in Folder::ALL {
+        for folder in [Folder::Context, Folder::Attachments] {
             let named = format!("`{}/`", folder.path());
-            assert!(instructions(AgentKind::Codex).contains(&named), "{folder:?} isn't named as the worker makes it");
+            let told = instructions(None);
+            assert!(told.contains(&named), "{folder:?} isn't named as the worker makes it");
         }
     }
 
     #[test]
-    fn every_agent_is_sent_to_the_tools_and_only_one_that_can_wait_with_them_is_told_to() {
-        let (claude, codex) = (instructions(AgentKind::Claude), instructions(AgentKind::Codex));
+    fn every_agent_is_sent_to_the_tools_and_told_to_follow_with_them() {
+        let told = instructions(None);
 
-        assert!(
-            codex.starts_with(FOR_EVERY_AGENT) && codex.contains(".\n\nWhen Roundhouse serves you tools"),
-            "{codex}"
-        );
-        assert!(!codex.contains("`gh run watch`") && !codex.contains("end your turn"), "never to wait: {codex}");
-        assert!(claude.starts_with(&codex) && claude.contains(".\n\nWhen what you do next waits"), "{claude}");
-        assert!(claude.ends_with("the agent that started it waits.\n"), "{claude}");
+        assert!(told.contains("Use the `roundhouse` tools when available"), "{told}");
+        assert!(told.contains("set `follow` to `true`"), "{told}");
+        assert!(told.contains("Stop following when you no longer need updates"), "{told}");
+        assert!(told.contains("Start the follow and end your turn"), "{told}");
+        assert!(told.contains("Leave the follow to the main agent"), "{told}");
     }
 
     #[test]
-    fn only_a_kind_that_hears_how_a_call_left_in_the_background_ended_can_wait() {
-        assert!(can_wait(AgentKind::Claude), "Claude's CLI runs a wait as an MCP task");
-        assert!(!can_wait(AgentKind::Codex), "Codex's speaks a version of MCP without tasks");
-        assert!(!can_wait(AgentKind::Antigravity), "Antigravity's CLI does not negotiate MCP tasks");
+    fn agents_are_told_which_decisions_to_leave_to_the_person() {
+        let told = instructions(None);
+
+        assert!(told.contains("Bring decisions outside the task to the person"), "{told}");
+        assert!(told.contains("only if the person explicitly agreed to lose that work"), "{told}");
+    }
+
+    #[test]
+    fn agents_are_told_when_to_use_a_question_tool_a_proposal_or_chat() {
+        let told = instructions(None);
+        let (_, section) = told.split_once("**Asking for input**\n\n").unwrap();
+        let (input, _) = section.split_once("\n\n**").unwrap();
+
+        assert!(input.contains("**Use your question tool** for clarifications"), "{input}");
+        assert!(input.contains("If you're a subagent, bring these decisions to your parent agent"), "{input}");
+        assert!(input.contains("**Use a Roundhouse proposal** if any option takes more than a sentence"), "{input}");
+        assert!(input.contains("If the appropriate tool isn't available, ask in chat."), "{input}");
+        assert!(input.contains("continue work that doesn't depend on the answer"), "{input}");
+        assert!(input.contains("Replies arrive as prompts. Question replies include the full answers."), "{input}");
+        assert!(
+            input.contains("`get_proposal` to read the full reply for the revision named in the prompt"),
+            "{input}"
+        );
+        assert!(input.contains("whether the person or another agent replied"), "{input}");
+        assert!(input.contains("Unanswered questions remain undecided."), "{input}");
+        assert!(input.contains("Withdraw pending proposals and question cards"), "{input}");
+    }
+
+    #[test]
+    fn the_rules_for_link_text_and_the_github_example_appear_together() {
+        let repository = GithubRepositoryName::named("cli/cli");
+        for told in [instructions(Some(&repository)), instructions(None)] {
+            let (_, section) = told.split_once("**Links in replies**\n\n").unwrap();
+            let (rule, rest) = section.split_once("\n\n").unwrap();
+            let (links, _) = rest.split_once("\n\n").unwrap();
+
+            assert!(rule.contains("projects, workspaces, chats, proposals, GitHub issues and pull requests"), "{rule}");
+            assert!(rule.contains("keep descriptive wording outside them"), "{rule}");
+            assert!(links.contains("use the links Roundhouse's tools return"), "{links}");
+            assert!(links.contains("even when you mention only the number"), "{links}");
+            assert!(links.contains("[the file guide](docs/guide/files.md:113)"), "{links}");
+            assert_eq!(told.matches("[#1021](").count(), 1, "{told}");
+        }
+    }
+
+    #[test]
+    fn an_agent_is_told_its_workspaces_repository_on_github_to_link_to() {
+        let told = instructions(Some(&GithubRepositoryName::named("cli/cli")));
+
+        assert!(told.contains("This workspace's repository is `cli/cli` on GitHub."), "{told}");
+        assert!(told.contains("`[#1021](https://github.com/cli/cli/pull/1021)`"), "{told}");
+        assert!(!told.contains("owner/name"), "nothing's left to guess: {told}");
+        assert!(told.contains("For another repository, take the owner and name from its URL."), "{told}");
+    }
+
+    #[test]
+    fn an_agent_whose_repository_isnt_on_github_is_told_where_an_owner_and_name_come_from() {
+        let told = instructions(None);
+
+        assert!(!told.contains("This workspace's repository is"), "{told}");
+        assert!(told.contains("`[#1021](https://github.com/owner/name/pull/1021)`"), "{told}");
+        assert!(told.contains("repository URL") && told.contains("`git remote -v`"), "{told}");
+        assert!(told.contains("Never infer them from a login."), "{told}");
     }
 }

@@ -1,0 +1,58 @@
+//! What every app draws of a hub's workspaces and chats. A chat's transcript is `transcript`'s, which uses this.
+
+#![warn(clippy::wildcard_enum_match_arm)]
+
+// GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
+extern crate gpui_kit as gpui;
+
+mod agent_picker;
+pub mod attached;
+pub mod build_history;
+pub mod chatgpt;
+mod composer_tray;
+pub mod dictation_model;
+pub mod dictation_status;
+pub mod diff;
+pub mod goals;
+mod live_chips;
+pub mod mcp_catalog;
+pub mod mcp_oauth;
+mod message_editor;
+mod model_lookup;
+mod model_picker;
+mod needs_updating;
+pub mod on_boards;
+pub mod patch;
+pub mod performance;
+pub mod plan_mode;
+pub mod project_archive;
+mod question_review;
+pub mod references;
+pub mod review;
+mod satin;
+pub mod script;
+mod signal;
+mod stations;
+mod status_box;
+mod tool_server_icon;
+mod transcript_card;
+mod workspace_menu;
+mod workspace_popover;
+
+pub use agent_picker::{AgentPicker, ChatChoice};
+pub use composer_tray::{
+    StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_prompt_row, queued_prompts, steps_tray,
+};
+pub use live_chips::{Destination, LinkedProposal, LiveChip};
+pub use message_editor::{MessageEditor, MessageOptions};
+pub use model_lookup::FollowedModels;
+pub use model_picker::{Picked, model_label, model_picker};
+pub use needs_updating::{NeedsUpdating, needs_updating};
+pub use question_review::{FrontReminder, QuestionReview};
+pub use signal::{chat_signal, mark_row, recorded_work, sign, work, work_not_known, workspace_signal};
+pub use stations::Station;
+pub use status_box::{Action, StatusBox, Tone};
+pub use tool_server_icon::ToolServerIcon;
+pub use transcript_card::{CardLocation, CardReview, CardVisibility, Response, TranscriptCard};
+pub use workspace_menu::{Choose, WorkspaceMenu, marking_and_renaming};
+pub use workspace_popover::WorkspaceDetails;

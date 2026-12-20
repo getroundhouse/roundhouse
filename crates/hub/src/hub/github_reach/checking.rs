@@ -2,75 +2,53 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::client::HubNotice;
-#[cfg(doc)]
-use protocol::model::RepoUrl;
-use protocol::model::{GithubReach, GithubUsername, Reach, RepoId};
+use protocol::model::{GithubUsername, Linking, Reach, RepositoryId};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
-use tracing::{error, warn};
+use tracing::warn;
 
 use super::super::Hub;
 use super::reaching::PushesTo;
-use crate::github_logins::DefaultCredential;
-use crate::store::{Store, StoreError, now_ms};
+use crate::github_logins::{DefaultCredential, ProjectCredentials};
+use crate::hub::{RepositoryReach, RepositoryUnlinked};
+use crate::store::Store;
 
-/// How often every repository is checked again, though nothing the hub knows of has changed, since what an account can
-/// do changes on GitHub, as when an organization approves Roundhouse, or someone is given write access, and GitHub says
-/// so to nobody. So a workspace says the new answer within half an hour of it, at the cost of one call to GitHub a
-/// repository each time. By tokio's clock, which doesn't count a Mac's sleep, so a check due while it sleeps comes as
-/// late again, which only holds back an answer. *Unconfirmed.*
+/// GitHub tells nobody when what an account can do changes, as when an organization approves Roundhouse. By tokio's
+/// clock, which doesn't count a Mac's sleep, so a check due while it sleeps comes as late again. *Unconfirmed.*
 pub(super) const CHECKED_AGAIN_EVERY: Duration = Duration::from_mins(30);
 
 impl Hub {
-    /// Checks whether the default GitHub account can push to each repository's repository on GitHub, and records each
-    /// answer as the repository's `GithubReach`, announced as records are, until the hub stops: as it starts, as a
-    /// worker reads a repository's address, as `Hub::read_repo_urls` says, for one whose address then names another
-    /// repository on GitHub, or whose pushes go another way, as what workers give their processes for github.com
-    /// changes, which it does as the default, its login or its commit identity changes, and every
-    /// [`CHECKED_AGAIN_EVERY`]. Once a repository and login, not a workspace, and each repository's checks side by
-    /// side, each within GitHub's time limit, never under the logins' lock.
-    ///
-    /// Which repository on GitHub a repository is, is the one its record's address names, as [`RepoUrl::on_github`]
-    /// says, so one with no address, or an address elsewhere, isn't on GitHub. That's where its checkout fetches from,
-    /// and a `pushurl` of the checkout's can send its pushes elsewhere, which this doesn't see. *Unconfirmed.* One whose
-    /// pushes go round the git credential, as the worker that read its address said, isn't checked, since its agents
-    /// push as the machine's own whoever the default is, as `Reach::PushesAsMachineOwn` says.
+    /// Keeps checking each repository's reach on GitHub, once a repository and login rather than once a workspace, with
+    /// each repository's checks side by side, never under the logins' lock. A `pushurl` of the checkout's can send its
+    /// pushes elsewhere, which this doesn't see. *Unconfirmed.*
     pub(crate) async fn watch_github_reach(self: Arc<Self>) {
-        let credential = self.git_credential();
+        let credential = self.project_credentials();
         Checks::new(self, credential).run().await;
     }
 }
 
-/// The checks of reach, as one task runs them, which alone records them, so no answer can be recorded after a newer
-/// one.
+/// Only one task runs and records the checks, so no answer can be recorded after a newer one.
 pub(super) struct Checks {
     hub: Arc<Hub>,
-    /// What workers give their processes for github.com, which a push meets, and who GitHub knows that as, as the
-    /// logins work it out.
-    credential: watch::Receiver<DefaultCredential>,
-    /// Where each repository's pushes went when it was last checked, by its record's address.
-    pushes_to: HashMap<RepoId, PushesTo>,
+    credential: watch::Receiver<ProjectCredentials>,
+    pushes_to: HashMap<RepositoryId, (protocol::model::ProjectId, PushesTo)>,
     under_way: JoinSet<Checked>,
-    /// The number of each repository's newest check, whose answer alone is recorded.
-    newest: HashMap<RepoId, u64>,
+    /// The number of each repository's newest check. Only its answer is recorded.
+    newest: HashMap<RepositoryId, u64>,
     started: u64,
 }
 
-/// What a check found.
 struct Checked {
-    repo: RepoId,
+    repo: RepositoryId,
     number: u64,
     reach: Reach,
-    /// When GitHub answered, if `reach` is its answer.
     answered_at_ms: Option<i64>,
-    /// Who GitHub knows the account it asked with as, if any.
     asked_as: Option<GithubUsername>,
 }
 
 impl Checks {
-    pub(super) fn new(hub: Arc<Hub>, credential: watch::Receiver<DefaultCredential>) -> Self {
+    pub(super) fn new(hub: Arc<Hub>, credential: watch::Receiver<ProjectCredentials>) -> Self {
         Self {
             hub,
             credential,
@@ -81,9 +59,15 @@ impl Checks {
         }
     }
 
-    /// Until what workers are given can't change, as once the logins are gone, with the hub.
     pub(super) async fn run(mut self) {
+        self.hub.observations_kept_current::<RepositoryReach>().await;
+        self.checking().await;
+        self.hub.observations_no_longer_kept::<RepositoryReach>().await;
+    }
+
+    async fn checking(&mut self) {
         self.pushes_to = self.recorded().await.unwrap_or_default();
+        self.read_addresses_left().await;
         let mut again = tokio::time::interval_at(Instant::now() + CHECKED_AGAIN_EVERY, CHECKED_AGAIN_EVERY);
         again.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
@@ -97,7 +81,7 @@ impl Checks {
                         Ok(()) => break,
                         Err(_) => return,
                     },
-                    () = self.hub.addresses_read.notified() => {
+                    () = self.hub.links.read.notified() => {
                         let read = self.newly_read().await;
                         self.check(&credential, read);
                     }
@@ -105,48 +89,79 @@ impl Checks {
                     Some(checked) = self.under_way.join_next() => match checked {
                         Ok(checked) => self.keep(checked).await,
                         Err(e) if e.is_cancelled() => {}
-                        Err(e) => error!("checking whether the default can push to a repository failed: {e}"),
+                        Err(e) => {
+                            warn!(
+                                name: "github.reach_unchecked",
+                                error = %e,
+                                "Couldn't check whether the project account can push to a repository"
+                            );
+                        }
                     },
                 }
             }
         }
     }
 
-    /// Which repository on GitHub each repository is, as its record's address names it, so the hub checks them as it
-    /// starts and as a worker reads an address. One with no address whose address a worker is still to read, as each
-    /// is once the hub that added it is upgraded to keep addresses, is checked for the one its last check was of, if
-    /// any, so it isn't left unchecked until a worker on the hub's machine links. `None` if the store can't say.
-    /// And whether a push from its checkout goes round the git credential, as the worker that read its address said.
-    async fn recorded(&self) -> Option<HashMap<RepoId, PushesTo>> {
-        let read = |store: &Store| {
-            let (repos, to_read) = (store.list_repos()?, store.repos_to_read()?);
-            Ok((repos, to_read, store.github_reaches()?, store.repos_pushing_around()?))
-        };
-        let (repos, to_read, reaches, around) = match self.hub.blocking(read).await {
+    /// One whose address a worker is still to read is checked for the one its last check was of, so it isn't left
+    /// unchecked until a worker on the hub's machine links. *Unconfirmed.* One whose last check the hub doesn't hold
+    /// isn't checked, since which repository it is can't be told. `None` if the store can't say.
+    async fn recorded(&self) -> Option<HashMap<RepositoryId, (protocol::model::ProjectId, PushesTo)>> {
+        let read = |store: &Store| Ok((store.list_repositories()?, store.repos_to_read()?));
+        let (repos, to_read) = match self.hub.blocking(read).await {
             Ok(recorded) => recorded,
             Err(e) => {
-                warn!("couldn't read which repositories to check the default can push to: {}", e.message);
+                warn!(
+                    name: "github.reach_repositories_unread",
+                    error = e.message,
+                    "Couldn't read which repositories to check the project account can push to"
+                );
                 return None;
             }
         };
         let to_read: HashSet<_> = to_read.into_iter().map(|repo| repo.id).collect();
-        let mut checked: HashMap<_, _> =
-            reaches.into_iter().filter_map(|record| Some((record.repo, record.reach.repository()?.clone()))).collect();
+        let observations = &self.hub.observations;
+        let held = observations.kept_of::<RepositoryReach>().into_iter();
+        let mut checked: HashMap<_, _> = held
+            .filter_map(|repo| {
+                let repository = observations.value_of::<RepositoryReach>(&repo)?.repository()?.clone();
+                Some((repo, repository))
+            })
+            .collect();
         let named = repos.into_iter().filter_map(|repo| {
-            let repository = match repo.origin.url() {
-                Some(url) => url.on_github(),
-                None if to_read.contains(&repo.id) => Some(checked.remove(&repo.id)?),
-                None => None,
+            let pushes_to = match (self.hub.github_name_of(&repo), repo.link) {
+                (Some(repository), _) => PushesTo::Linked(repository),
+                (None, Linking::NotLinked { repository }) => {
+                    let why = observations.value_of::<RepositoryUnlinked>(&repo.id);
+                    PushesTo::Unlinked { repository, why }
+                }
+                (None, _) if to_read.contains(&repo.id) => PushesTo::Linked(checked.remove(&repo.id)?),
+                (None, Linking::Linked { .. } | Linking::NoAddress | Linking::Unknown) => PushesTo::Nowhere,
             };
-            let around = around.contains(&repo.id);
-            Some((repo.id, PushesTo { repository, around }))
+            Some((repo.id, (repo.project_id, pushes_to)))
         });
         Some(named.collect())
     }
 
-    /// The repositories whose records say their pushes go somewhere other than they were last checked for, as once a
-    /// worker reads an address, which from then on they're checked for. One removed since isn't checked again.
-    async fn newly_read(&mut self) -> Vec<RepoId> {
+    /// Has a worker on the hub's machine, if one is running, read the addresses still to be read, if any isn't known
+    /// yet, so a repository [`Checks::recorded`] can't tell is checked once its address is read, rather than once a
+    /// worker next links.
+    async fn read_addresses_left(&self) {
+        let to_read = match self.hub.blocking(Store::repos_to_read).await {
+            Ok(to_read) => to_read,
+            Err(e) => {
+                return warn!(
+                    name: "github.reach_addresses_unread",
+                    error = e.message,
+                    "Couldn't read which repositories' addresses are to be read"
+                );
+            }
+        };
+        if to_read.iter().any(|repo| !self.pushes_to.contains_key(&repo.id)) {
+            self.hub.read_repo_urls_here().await;
+        }
+    }
+
+    async fn newly_read(&mut self) -> Vec<RepositoryId> {
         let Some(recorded) = self.recorded().await else { return Vec::new() };
         let read = recorded.iter().filter(|&(repo, pushes_to)| self.pushes_to.get(repo) != Some(pushes_to));
         let read = read.map(|(repo, _)| repo.clone()).collect();
@@ -154,54 +169,53 @@ impl Checks {
         read
     }
 
-    /// Starts checking each of `repos` with `credential`, each on a task of its own, so a GitHub that doesn't answer
-    /// for one holds up none of the others.
-    fn check(&mut self, credential: &DefaultCredential, repos: Vec<RepoId>) {
+    /// Each on its own task, so a GitHub that doesn't answer for one holds up none of the others. None while the
+    /// hub doesn't know the default's username, which each answer names.
+    fn check(&mut self, credentials: &ProjectCredentials, repos: Vec<RepositoryId>) {
         for repo in repos {
-            let Some(pushes_to) = self.pushes_to.get(&repo).cloned() else { continue };
+            let Some((project, pushes_to)) = self.pushes_to.get(&repo).cloned() else { continue };
+            let credential = credentials.for_project(&project);
+            if matches!(credential, DefaultCredential::Unnamed { .. }) {
+                continue;
+            }
             self.started += 1;
             let number = self.started;
             self.newest.insert(repo.clone(), number);
             let (hub, credential) = (Arc::clone(&self.hub), credential.clone());
             let asked_as = match &credential {
                 DefaultCredential::Account { username, .. } => Some(username.clone()),
-                DefaultCredential::MachineOwn | DefaultCredential::Blocked { .. } => None,
+                DefaultCredential::NoAccount { .. }
+                | DefaultCredential::Unnamed { .. }
+                | DefaultCredential::Blocked { .. } => None,
             };
             self.under_way.spawn(async move {
-                let reach = super::reaching::reach(&hub.github, pushes_to, &credential).await;
-                let answered_at_ms = reach.answered_for().is_some().then(now_ms);
+                let (reach, asked) = super::reaching::reach(&hub.github, pushes_to, &credential).await;
+                let answered_at_ms = (asked && reach.answered_for().is_some()).then(|| hub.now_ms());
                 Checked { repo, number, reach, answered_at_ms, asked_as }
             });
         }
     }
 
-    /// Records what `checked` found, and tells every client, unless a newer check of its repository has started since,
-    /// or what workers are given has changed, as when the default's login changes, since then it's of another login.
+    /// Keeps what `checked` found, unless a newer check of its repository has started, or what workers are given has
+    /// changed. Nor does it when GitHub didn't answer and the hub holds GitHub's answer for the same repository and
+    /// account, since a failed ask says nothing of it. With none held, it's that the hub couldn't tell, never that it
+    /// can't push. *Unconfirmed.*
     async fn keep(&self, checked: Checked) {
         let changed = self.credential.has_changed().unwrap_or(true);
         if changed || self.newest.get(&checked.repo) != Some(&checked.number) {
             return;
         }
-        match self.hub.blocking(move |store| recorded(store, &checked)).await {
-            Ok(recorded) => self.hub.notify(HubNotice::GithubReach(recorded)),
-            Err(e) => warn!("couldn't record whether the default can push to a repository: {}", e.message),
+        let Checked { repo, reach, answered_at_ms, asked_as, .. } = checked;
+        if let Reach::CouldntTell { repository, .. } = &reach
+            && let Some(asked_as) = &asked_as
+            && let Some(kept) = self.hub.observations.value_of::<RepositoryReach>(&repo)
+            && kept.answered_for() == Some((repository, asked_as))
+        {
+            return;
         }
+        match answered_at_ms {
+            Some(answered_at_ms) => self.hub.observation_read::<RepositoryReach>(repo, reach, answered_at_ms).await,
+            None => self.hub.observation_worked_out::<RepositoryReach>(repo, reach, self.hub.now_ms()).await,
+        };
     }
-}
-
-/// Records what `checked` found as its repository's reach, as of this run, and returns the record, whose revision
-/// moves only when it changes, so every client drops a copy it has. Not when GitHub didn't answer and the record is
-/// GitHub's answer for the same repository and account, which stays as it was, with when GitHub gave it, and stale
-/// while it's the last run's, since what GitHub says is a cache of GitHub's, and an ask that failed says nothing of it,
-/// as when GitHub can't be reached. *Unconfirmed.*
-fn recorded(store: &Store, checked: &Checked) -> Result<GithubReach, StoreError> {
-    let Checked { repo, reach, answered_at_ms, asked_as, .. } = checked;
-    if let Reach::CouldntTell { repository, .. } = reach
-        && let Some(asked_as) = asked_as
-        && let Some(kept) = store.github_reach_of(repo)?
-        && kept.reach.answered_for() == Some((repository, asked_as))
-    {
-        return Ok(kept);
-    }
-    store.record_github_reach(repo, reach, *answered_at_ms)
 }

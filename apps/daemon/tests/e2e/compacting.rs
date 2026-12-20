@@ -1,17 +1,15 @@
-//! Asking the agent to compact its conversation.
-
 #![cfg(test)]
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use protocol::model::SessionStatus;
 
-use crate::support::{Stack, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, wait_for_turn_end, wait_until};
 
 #[test]
 fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only_that() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
@@ -20,7 +18,7 @@ fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only
     let events = wait_for_turn_end(&client, &session.id, 2);
     let asked = events
         .iter()
-        .find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: Some(k) } if k == "Keep the greeting"))
+        .find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: Some(k), .. } if k == "Keep the greeting"))
         .map(|e| e.seq)
         .expect("the request, recorded");
     assert!(events.iter().any(|e| matches!(e.body, EventBody::PromptTaken { prompt } if prompt == asked)));
@@ -44,5 +42,5 @@ fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only
         .collect();
     let kinds: Vec<_> = events.iter().map(|e| e.body.kind()).collect();
     assert_eq!(ends, [false, true], "{kinds:?}");
-    wait_until("the agent to be idle", || client.session_get(&session.id).unwrap().status == SessionStatus::Idle);
+    wait_until("the agent to be idle", || test_hub::listed_session(&client, &session.id).status == SessionStatus::Idle);
 }

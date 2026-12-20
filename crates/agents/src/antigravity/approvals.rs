@@ -1,19 +1,14 @@
 use std::sync::Arc;
 
-use protocol::capability::{
-    approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request},
-    asking::PlanContext,
-};
+use protocol::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
+use protocol::capability::asking::PlanContext;
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
-use super::{
-    calls, control, notifications,
-    running::Shared,
-    state::{Ending, NativeRequest, Waiting},
-    turn,
-};
+use super::running::Shared;
+use super::state::{Ending, NativeRequest, Waiting};
+use super::{calls, control, notifications, turn};
 use crate::{AgentError, acp, jsonrpc};
 
 pub(super) async fn requested(
@@ -40,21 +35,18 @@ async fn permission_requested(
         return unsupported(shared, native_id, "session/request_permission").await;
     };
     let id = ToolUseId::from(perm.tool_call.tool_call_id.as_str());
-    let (mode, in_turn) = {
+    let (mode, can_handle) = {
         let mut state = shared.state.lock();
         if let Some(open) = state.calls.get_mut(&id) {
             open.outlives_turn = false;
         }
-        let in_turn = state.in_turn();
-        if in_turn {
-            state.note_wakeup_interaction();
-        }
-        (state.process_mode, in_turn)
+        (state.process_mode, state.can_handle_server_request())
     };
-    if !in_turn {
+    if !can_handle {
         let reject = perm.option_for(false, false).unwrap_or("reject");
         return shared.rpc().reply(native_id.clone(), acp::permission_selected(reject)).await;
     }
+    notifications::ensure_prompt_taken(shared).await;
     notifications::ensure_own_turn_started(shared).await;
     if mode == super::claims::full_access() {
         let allow = perm.option_for(false, true).unwrap_or("allow");
@@ -71,7 +63,6 @@ async fn permission_requested(
         }
     };
     let request = Request { asks: Asks::Call { call }, suggested: Vec::new(), always: false, why: None };
-    // A call's request names the call, as Claude's and Codex's do, so a client ties the call's result to it.
     ask(
         shared,
         ApprovalId::from(format!("agy-{}", uuid::Uuid::new_v4())),
@@ -90,17 +81,11 @@ async fn elicitation_requested(
     params: &Value,
     raw: String,
 ) -> Result<(), AgentError> {
-    let in_turn = {
-        let mut state = shared.state.lock();
-        let in_turn = state.in_turn();
-        if in_turn {
-            state.note_wakeup_interaction();
-        }
-        in_turn
-    };
-    if !in_turn {
+    let can_handle = shared.state.lock().can_handle_server_request();
+    if !can_handle {
         return shared.rpc().reply(native_id.clone(), acp::elicitation_cancel()).await;
     }
+    notifications::ensure_prompt_taken(shared).await;
     notifications::ensure_own_turn_started(shared).await;
     let Some(form) = acp::parse_elicitation(params) else {
         return unsupported(shared, native_id, "elicitation/create").await;
@@ -123,13 +108,13 @@ async fn elicitation_requested(
     Ok(())
 }
 
-pub(super) async fn ask_plan(shared: &Shared, plan: String) {
+pub(super) async fn ask_plan(shared: &Shared, plan: String, file: String) {
     let id = ApprovalId::from(format!("agy-plan-{}", uuid::Uuid::new_v4()));
-    let request = Request { asks: Asks::Plan { plan, file: None }, suggested: Vec::new(), always: false, why: None };
+    let request =
+        Request { asks: Asks::Plan { plan, file: Some(file) }, suggested: Vec::new(), always: false, why: None };
     ask(shared, id, request, NativeRequest::Plan, None, None).await;
 }
 
-/// Records `request` as waiting on the person, as `id`, naming the call it asks to make, if it asks to make one.
 async fn ask(
     shared: &Shared,
     id: ApprovalId,
@@ -140,6 +125,7 @@ async fn ask(
 ) {
     shared.state.lock().waiting.insert(id.clone(), Waiting { native });
     shared
+        .run
         .event(
             EventBody::ApprovalRequested {
                 approval_id: id,
@@ -150,7 +136,7 @@ async fn ask(
             raw,
         )
         .await;
-    shared.event(EventBody::AgentState { state: AgentRunState::RequiresAction }, None).await;
+    shared.run.event(EventBody::AgentState { state: AgentRunState::RequiresAction }, None).await;
 }
 
 pub(super) async fn cancel_native_waiters(shared: &Shared) {
@@ -190,10 +176,11 @@ pub(super) async fn decide(shared: &Arc<Shared>, id: &ApprovalId, decision: &Dec
             return Err(error);
         }
         shared
+            .run
             .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
             .await;
         if !refused {
-            shared.stop().await;
+            shared.run.stop().await;
         }
         turn::report_state(shared).await;
         return Err(error);
@@ -274,7 +261,7 @@ async fn switch_plan_mode(shared: &Arc<Shared>, mode: ApprovalMode, prompt_text:
         changed
     };
     if changed {
-        shared.event(EventBody::AgentMode { permission_mode: crate::registry::as_logged(mode) }, None).await;
+        shared.run.event(EventBody::AgentMode { mode }, None).await;
     }
     control::send_prompt_rpc(shared, None, vec![json!({ "type": "text", "text": prompt_text })]).await
 }
@@ -285,6 +272,7 @@ fn unsupported_decision() -> AgentError {
 
 async fn unsupported(shared: &Shared, id: &Value, method: &str) -> Result<(), AgentError> {
     shared
+        .run
         .event(
             EventBody::Notice {
                 level: NoticeLevel::Warning,

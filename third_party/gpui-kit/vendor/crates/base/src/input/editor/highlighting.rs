@@ -68,6 +68,10 @@ pub trait InputHighlighter {
 
     fn fold_ranges(&self, text: &Rope) -> Vec<FoldRange>;
 
+    /// Return the fold ranges that touch the lines of `range`, a byte range
+    /// of `text` just edited. The editor drops every candidate on those lines
+    /// before merging these in, so a range ending on them belongs here even
+    /// when its bytes lie outside `range`.
     fn fold_ranges_for_edit(&self, range: Range<usize>, text: &Rope) -> Vec<FoldRange> {
         let _ = range;
         self.fold_ranges(text)
@@ -124,6 +128,11 @@ pub struct InputEditorStyle {
     pub editor_active_line: Option<Hsla>,
     pub editor_gutter_background: Option<Hsla>,
     pub fold_icon_renderer: Option<FoldIconRenderer>,
+    /// A search match's fill, or `selection` washed out when unset.
+    pub search_match: Option<Hsla>,
+    /// The current search match's fill, painted alone. When unset, the
+    /// current match is painted as any match is, with `selection` over it.
+    pub search_match_current: Option<Hsla>,
 }
 
 impl InputEditorStyle {
@@ -159,6 +168,12 @@ impl InputEditorStyle {
             border: or(self.border, colors.border),
             selection,
             caret: or(self.caret, foreground),
+            // A theme without an error colour still marks errors and
+            // misspelled words, in its destructive colour.
+            diagnostics: DiagnosticColors {
+                error: or(self.diagnostics.error, colors.destructive),
+                ..self.diagnostics
+            },
             ..self.clone()
         }
     }
@@ -180,6 +195,8 @@ impl Default for InputEditorStyle {
             editor_active_line: None,
             editor_gutter_background: None,
             fold_icon_renderer: None,
+            search_match: None,
+            search_match_current: None,
         }
     }
 }

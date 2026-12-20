@@ -5,10 +5,12 @@ You don't have to wait for an agent to finish before saying more. A prompt sent 
 | Key | What it does |
 |---|---|
 | `Enter` | Steers: the agent reads the prompt at its next chance |
-| `Cmd-Enter` | Queues: the prompt is sent as a turn of its own once the agent finishes |
+| `Cmd-Enter` | Queues: the prompt is sent as a new turn once the agent finishes |
 | `Cmd-.` | Stops the agent's turn |
 
 With the agent idle, both keys just send.
+
+In a Codex chat, send [`/goal`](set-a-goal.md) directly. Queued prompts can run while a goal is open. Pausing a goal leaves the queue alone. Stopping the turn pauses the goal and holds the queue.
 
 ## Steer
 
@@ -22,11 +24,11 @@ Use it to correct course: "use the existing helper", or "skip the migration for 
 
 ## Queue
 
-Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prompt is a turn of its own, sent in order, so it can't fold into work it wasn't meant for.
+Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prompt is its own turn, sent in order, so it can't fold into work it wasn't meant for.
 
 The queue sits above the composer, a line for each prompt. Point at one for its buttons:
 
-- **Change it,** in place. `Enter` keeps the change, and Escape leaves it as it was.
+- **Change it,** in place. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. `Enter` keeps the change. Escape cancels dictation first, then the edit.
 - **Take it out.**
 - **Send it now,** with the arrow, which steers the agent with it.
 
@@ -40,7 +42,7 @@ The hub keeps the queue, so it's sent with the app closed. Queue the next three 
 
 Stopping means stopping:
 
-- **A steered prompt the agent hasn't read is dropped,** and says so.
+- **A steered prompt the agent hasn't read is dropped,** and says so, including one still waiting for setup or for the agent's machine.
 - **The queue holds,** rather than sending its next prompt. It says it's waiting.
 
 To go on, send any prompt, or press the arrow on a queued one. The rest of the queue follows once that turn ends.

@@ -1,0 +1,24 @@
+[package]
+name = "rrpc-runtime"
+description = "Bounded execution of typed protocols."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rrpc-core.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+parking_lot.workspace = true
+minicbor.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rrpc-views.workspace = true
+rrpc.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

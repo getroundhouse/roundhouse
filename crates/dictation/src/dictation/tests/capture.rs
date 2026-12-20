@@ -1,11 +1,11 @@
-//! A capture resource must be dropped while the model is still held at a gate, not once recognition resumes.
-
 use std::sync::Arc;
 
-use super::support::{KEEP, SCRIPT, TIMEOUT, final_text, the_rest};
+use sound::{InputDevice, MicrophoneError};
+
+use super::support::{KEEP, SCRIPT, TIMEOUT, finals, the_rest};
 use super::watched::{Gate, Watch, Watched};
 use crate::dictation::buffer::{Buffer, MAX_SAMPLES};
-use crate::dictation::capture::{Capture, Open};
+use crate::dictation::capture::{Capture, Open, Opened};
 use crate::dictation::recording::Input;
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Dictation, DictationError, Ending, Engine, EngineError, Hints, Update};
@@ -21,11 +21,58 @@ impl Drop for Microphone {
 fn capture() -> (Open, flume::Receiver<Buffer>, flume::Receiver<()>) {
     let (started, audio) = flume::bounded(1);
     let (closed, gone) = flume::bounded(1);
-    let open: Open = Arc::new(move |buffer| {
+    let open: Open = Arc::new(move |buffer, _| {
         started.send(buffer).unwrap();
-        Ok(Box::new(Microphone(closed.clone())))
+        Ok(Opened { resource: Box::new(Microphone(closed.clone())), device: device() })
     });
     (open, audio, gone)
+}
+
+fn default_microphone() -> AudioIn {
+    AudioIn::Microphone(sound::MicrophoneOptions::default())
+}
+
+fn device() -> InputDevice {
+    InputDevice { name: Some("Studio Display Microphone".to_string()), sample_rate: 48_000, channels: 1 }
+}
+
+#[test]
+fn a_recording_says_which_device_it_hears_first() {
+    let engine = FakeEngine::new(SCRIPT);
+    let words = engine.saying("fix the test");
+    let (capture, audio, _gone) = capture();
+    let dictation =
+        Dictation::with_capture(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP, capture).unwrap();
+    let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
+    audio.recv_timeout(TIMEOUT).unwrap().audio(words);
+
+    // The fake can feed audio before opening returns. Stopping then would cancel the device announcement.
+    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), Update::Opened(device()));
+    recording.stop();
+
+    let rest = the_rest(&updates);
+    assert!(!rest.iter().any(|u| matches!(u, Update::Opened(_))), "{rest:?}");
+    assert_eq!(finals(&rest), ["Fix the test."]);
+}
+
+#[test]
+fn a_microphone_that_stops_by_itself_has_what_was_said_into_it_heard_before_the_recording_fails() {
+    let engine = FakeEngine::new(SCRIPT);
+    let words = engine.saying("fix the test. / run it");
+    let (capture, audio, gone) = capture();
+    let dictation =
+        Dictation::with_capture(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP, capture).unwrap();
+    let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
+    let audio = audio.recv_timeout(TIMEOUT).unwrap();
+    audio.audio(words.clone());
+
+    audio.end(Input::Lost(MicrophoneError::Interrupted));
+    audio.audio(words);
+
+    let updates = the_rest(&updates);
+    assert_eq!(finals(&updates), ["Fix the test.", "Run it."]);
+    assert_eq!(updates.last(), Some(&Update::Failed(DictationError::Microphone(MicrophoneError::Interrupted))));
+    gone.recv_timeout(TIMEOUT).expect("a microphone that stopped is let go of");
 }
 
 #[test]
@@ -44,7 +91,7 @@ fn stop_and_drop_release_capture_while_the_model_is_loading() {
             capture,
         )
         .unwrap();
-        let (recording, updates) = dictation.record(AudioIn::Microphone, Hints::default(), crate::Language::Auto);
+        let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
         let audio = audio.recv_timeout(TIMEOUT).unwrap();
         reached.recv_timeout(TIMEOUT).unwrap();
         audio.audio(words.clone());
@@ -60,13 +107,10 @@ fn stop_and_drop_release_capture_while_the_model_is_loading() {
         drop(release);
         let updates = the_rest(&updates);
         if stop {
-            assert_eq!(
-                updates.iter().filter(|u| matches!(u, Update::Final(_))).collect::<Vec<_>>(),
-                [&final_text("Fix the test.")]
-            );
+            assert_eq!(finals(&updates), ["Fix the test."]);
             assert_eq!(updates.last(), Some(&Update::Ended(Ending::Heard)));
         } else {
-            assert!(updates.is_empty(), "cancelled audio is not recognized: {updates:?}");
+            assert_eq!(updates, [Update::Opened(device())], "cancelled audio is not recognized");
         }
     }
 }
@@ -88,7 +132,7 @@ fn stop_and_cancel_release_capture_while_inference_is_blocked() {
             capture,
         )
         .unwrap();
-        let (recording, updates) = dictation.record(AudioIn::Microphone, Hints::default(), crate::Language::Auto);
+        let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
         let audio = audio.recv_timeout(TIMEOUT).unwrap();
         audio.audio(words);
         reached.recv_timeout(TIMEOUT).unwrap();
@@ -104,12 +148,12 @@ fn stop_and_cancel_release_capture_while_inference_is_blocked() {
         let updates = the_rest(&updates);
         if stop {
             assert_eq!(updates.last(), Some(&Update::Ended(Ending::Heard)));
-            assert_eq!(
-                updates.iter().filter(|u| matches!(u, Update::Final(_))).collect::<Vec<_>>(),
-                [&final_text("Fix the test."), &final_text("Run it.")]
-            );
+            assert_eq!(finals(&updates), ["Fix the test.", "Run it."]);
         } else {
-            assert!(!updates.iter().any(|u| matches!(u, Update::Final(_) | Update::Ended(_))), "{updates:?}");
+            assert!(
+                !updates.iter().any(|u| matches!(u, Update::Transcript { final_text: Some(_), .. } | Update::Ended(_))),
+                "{updates:?}"
+            );
         }
     }
 }
@@ -128,22 +172,22 @@ fn overflow_and_device_failure_release_capture_while_the_model_is_blocked() {
             capture,
         )
         .unwrap();
-        let (_recording, updates) = dictation.record(AudioIn::Microphone, Hints::default(), crate::Language::Auto);
+        let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
         let audio = audio.recv_timeout(TIMEOUT).unwrap();
         reached.recv_timeout(TIMEOUT).unwrap();
 
         let expected = if overflow {
-            audio.audio(vec![0.; MAX_SAMPLES]);
+            audio.audio(vec![0.0; MAX_SAMPLES]);
             audio.audio(vec![0.1]);
             DictationError::AudioBacklog
         } else {
-            audio.end(Input::Failed(DictationError::NoMicrophone));
-            DictationError::NoMicrophone
+            audio.end(Input::Lost(MicrophoneError::Missing));
+            DictationError::Microphone(MicrophoneError::Missing)
         };
 
         gone.recv_timeout(TIMEOUT).expect("failed capture doesn't wait for the model");
         drop(release);
-        assert_eq!(the_rest(&updates), [Update::Failed(expected)]);
+        assert_eq!(the_rest(&updates), [Update::Opened(device()), Update::Failed(expected)]);
     }
 }
 
@@ -165,7 +209,7 @@ fn a_model_error_releases_capture_without_the_recording_handle_being_dropped() {
             capture,
         )
         .unwrap();
-        let (_recording, updates) = dictation.record(AudioIn::Microphone, Hints::default(), crate::Language::Auto);
+        let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
         let audio = audio.recv_timeout(TIMEOUT).unwrap();
 
         audio.audio(words);
@@ -179,10 +223,50 @@ fn a_model_error_releases_capture_without_the_recording_handle_being_dropped() {
 #[test]
 fn a_recording_ended_before_capture_starts_never_opens_the_microphone() {
     for ending in [Input::Stop, Input::Cancel] {
-        let buffer = Buffer::new();
+        let buffer = Buffer::new(None);
         buffer.end(ending);
 
-        let _capture =
-            Capture::start(buffer, Arc::new(|_| panic!("an ended recording must not open capture"))).unwrap();
+        let (_capture, device) = Capture::start(
+            buffer,
+            sound::MicrophoneOptions::default(),
+            Arc::new(|_, _| panic!("an ended recording must not open capture")),
+        )
+        .unwrap();
+        assert_eq!(device, None);
     }
+}
+
+#[test]
+fn ending_while_the_microphone_opens_neither_announces_it_nor_reports_an_interruption() {
+    for interrupted in [true, false] {
+        let open: Open = Arc::new(move |buffer, _| {
+            buffer.end(if interrupted { Input::Cancel } else { Input::Stop });
+            if interrupted {
+                return Err(MicrophoneError::Interrupted.into());
+            }
+            Ok(Opened { resource: Box::new(()), device: device() })
+        });
+        let (_capture, device) = Capture::start(Buffer::new(None), sound::MicrophoneOptions::default(), open).unwrap();
+        assert_eq!(device, None);
+    }
+}
+
+#[test]
+fn recording_and_keeping_a_copy_pass_the_current_choice_to_capture() {
+    let options = sound::MicrophoneOptions {
+        choice: Some(sound::MicrophoneChoice { id: "usb:1".into(), name: "Desk".into() }),
+        pause_media: true,
+    };
+    let (sent, requests) = flume::unbounded();
+    let capture: Open = Arc::new(move |_, input| {
+        sent.send(input).unwrap();
+        Ok(Opened { resource: Box::new(()), device: device() })
+    });
+    let dictation = Dictation::with_capture(|| Ok(Box::new(FakeEngine::new(SCRIPT))), KEEP, capture).unwrap();
+
+    let copy = dictation.record_copying(AudioIn::Microphone(options.clone()), Hints::default(), crate::Language::Auto);
+    assert_eq!(requests.recv_timeout(TIMEOUT).unwrap(), options);
+    copy.recording.stop();
+    let (_recording, _updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
+    assert_eq!(requests.recv_timeout(TIMEOUT).unwrap(), sound::MicrophoneOptions::default());
 }

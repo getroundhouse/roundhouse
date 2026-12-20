@@ -1,6 +1,4 @@
-//! Which blocks are open. A block the person opened or closed stays as they left it, and the rest start the way
-//! their kind does. The line for several background tasks at the chat's end opens and closes the same way, and so do
-//! the earlier tries of a failed request's card.
+//! A block the person opened or closed stays as they left it, and the rest start the way their kind does.
 
 use std::collections::HashMap;
 
@@ -8,21 +6,19 @@ use protocol::event::ContentBlock;
 
 use crate::item_key::ItemKey;
 
-/// A kind of block that opens and closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Fold {
     Thinking,
-    /// What a tool sent back.
     Output,
-    /// The background tasks one line at the chat's end stands for, as `crate::task_lines` says.
+    /// The structured data in an MCP result. Closing it leaves the original text in view.
+    Structured,
     Tasks,
-    /// The earlier tries a failed request's card says, past its newest few.
+    Calls,
     Earlier,
 }
 
 impl Fold {
-    /// The kind of fold a block is. Only thinking and a tool's output open, and anything else is drawn whole, so it
-    /// never asks.
+    /// Only thinking and a tool's output open.
     pub(crate) fn of(block: &ContentBlock) -> Self {
         if matches!(block, ContentBlock::Thinking { .. }) { Fold::Thinking } else { Fold::Output }
     }
@@ -30,9 +26,9 @@ impl Fold {
 
 #[derive(Default)]
 pub(crate) struct Folds {
-    /// What the person chose, for each fold they've opened or closed, by its kind, so finding one borrows its key.
+    /// By its kind, so finding one borrows its key.
     chosen: HashMap<Fold, HashMap<ItemKey, bool>>,
-    /// Whether thinking starts open. Output always starts closed, since it's mostly long and rarely read.
+    /// Output always starts closed, since it's mostly long and rarely read.
     thinking_open: bool,
 }
 
@@ -40,7 +36,8 @@ impl Folds {
     pub(crate) fn is_open(&self, key: &ItemKey, fold: Fold) -> bool {
         self.chosen.get(&fold).and_then(|chosen| chosen.get(key)).copied().unwrap_or(match fold {
             Fold::Thinking => self.thinking_open,
-            Fold::Output | Fold::Tasks | Fold::Earlier => false,
+            Fold::Structured => true,
+            Fold::Output | Fold::Tasks | Fold::Calls | Fold::Earlier => false,
         })
     }
 
@@ -48,8 +45,7 @@ impl Folds {
         self.chosen.entry(fold).or_default().insert(key, open);
     }
 
-    /// Forgets what the person chose for a fold that's gone, so one that comes back with its key starts as its kind
-    /// does.
+    /// Forgets what was chosen for `key` in `fold`, so one that comes back with its key starts as its kind does.
     pub(crate) fn forget(&mut self, key: &ItemKey, fold: Fold) {
         if let Some(chosen) = self.chosen.get_mut(&fold) {
             chosen.remove(key);

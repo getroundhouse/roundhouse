@@ -9,26 +9,21 @@ use protocol::capability::calls::{Call, CallKind};
 use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::typed_command;
-use protocol::frame;
 use serde_json::{Value, json};
 
-/// The event `body` is, as the log keeps it, which it's read from and written back as.
 fn kept(body: Value) -> EventBody {
-    let mut stored = json!({"session_id":"s","seq":1,"ts_ms":1,"place":0});
+    let mut stored = json!({"session_id":"s","seq":1,"ts_ms":1,"place":1});
     stored["body"] = body;
     let event: SessionEvent = serde_json::from_value(stored.clone()).unwrap();
     assert_eq!(serde_json::to_value(&event).unwrap(), stored, "and it's written the way it's read");
     event.body
 }
 
-/// What the request in `body` asks, with who asks and the call it's for.
 fn request(body: Value) -> (Request, Option<String>, Option<String>) {
     let EventBody::ApprovalRequested { request, tool_use_id, asked_by, .. } = kept(body) else { panic!("a request") };
     (*request, tool_use_id.map(|id| id.to_string()), asked_by.map(|id| id.to_string()))
 }
 
-/// Why the agent asks, which subagent does, the call it's for, the rule it suggests keeping, and that it comes
-/// whatever the mode.
 #[test]
 fn a_request_to_make_a_call_keeps_its_form() {
     let body = json!({"type":"approval_requested","approval_id":"a",
@@ -60,8 +55,13 @@ fn a_request_asking_questions_keeps_their_form() {
                 {"label":"Blue"}],"choose":"several","typed":"no"},
             {"text":"Your token?","choose":"one","typed":"secret"}]}}});
 
-    let red = QuestionOption { label: "Red".into(), description: Some("Warm".into()), preview: Some("#f00".into()) };
-    let blue = QuestionOption { label: "Blue".into(), description: None, preview: None };
+    let red = QuestionOption {
+        label: "Red".into(),
+        description: Some("Warm".into()),
+        recommended: false,
+        preview: Some("#f00".into()),
+    };
+    let blue = QuestionOption { label: "Blue".into(), description: None, recommended: false, preview: None };
     let colors = Question {
         text: "Red or blue?".into(),
         header: Some("Color".into()),
@@ -87,24 +87,19 @@ fn a_request_to_approve_a_plan_keeps_its_form() {
     assert_eq!(request(body).0.asks, Asks::Plan { plan: "1. Read".into(), file: Some("/plans/read.md".into()) });
 }
 
-/// A newer adapter's kind mustn't cost the event, and nor must one from a hub from before requests were typed, which
-/// says what it asks only in forms this build doesn't read. A client can only refuse either.
+/// A newer adapter's kind mustn't cost the event, which a client can only refuse.
 #[test]
-fn a_request_asking_what_this_build_doesnt_know_still_reads() {
+fn a_request_asking_what_this_build_doesnt_know_still_reads_and_one_that_asks_nothing_doesnt() {
     let newer = json!({"type":"approval_requested","approval_id":"a",
         "request":{"asks":{"asks":"a_choice_of_files","files":["a"]}}});
-    let before = json!({"type":"approval_requested","approval_id":"a","tool_name":"Bash","tool_use_id":"toolu_1",
-        "input":{"command":"ls"},"description":null,"suggestions":null,"asking":{"kind":"tool_use"}});
-    let asks = |body| match serde_json::from_value(body).unwrap() {
-        EventBody::ApprovalRequested { request, .. } => request.asks,
-        other => panic!("{other:?}"),
-    };
+    let asking_nothing = json!({"type":"approval_requested","approval_id":"a","tool_use_id":"toolu_1"});
 
-    assert_eq!(asks(newer), Asks::Unknown);
-    assert_eq!(asks(before), Asks::Unknown);
+    let EventBody::ApprovalRequested { request, .. } = serde_json::from_value(newer).unwrap() else { panic!() };
+
+    assert_eq!(request.asks, Asks::Unknown);
+    assert!(serde_json::from_value::<EventBody>(asking_nothing).is_err());
 }
 
-/// What a client sends, as a hub reads it, and passes on to a worker, which takes the same decision.
 #[test]
 fn every_decision_a_client_sends_keeps_its_form() {
     let decide = |decision: Value| {
@@ -140,7 +135,6 @@ fn every_decision_a_client_sends_keeps_its_form() {
     assert_eq!(serde_json::from_value::<Decision>(named).unwrap(), approved, "the mode it named is left unread");
 }
 
-/// What was decided, which the log keeps, and what the hub's settings decided, rather than the person.
 #[test]
 fn a_request_closed_with_a_decision_keeps_its_form() {
     let resolved = |body| match kept(body) {
@@ -159,20 +153,9 @@ fn a_request_closed_with_a_decision_keeps_its_form() {
     assert_eq!(resolved(by_setting), (Some(allowed), true));
 }
 
-/// One nobody decided, as a stop cancels it, has no decision.
 #[test]
 fn a_request_closed_with_no_decision_keeps_its_form() {
     let body = kept(json!({"type":"approval_resolved","approval_id":"a"}));
 
     assert!(matches!(body, EventBody::ApprovalResolved { decision: None, by_setting: false, .. }), "{body:?}");
-}
-
-/// A client from before answers with `session_approve`, which this build reads as a request it doesn't know, so the hub
-/// refuses it rather than misreading it.
-#[test]
-fn an_answer_in_the_form_from_before_typed_decisions_is_not_a_decision() {
-    let before = br#"{"id":3,"request":{"method":"session_approve","id":"s","approval_id":"a","decision":{"decision":"allow"}}}"#;
-
-    let frame: ClientFrame = frame::decode(before).unwrap();
-    assert_eq!(frame.request, ClientRequest::Unknown);
 }

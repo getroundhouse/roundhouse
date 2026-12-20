@@ -1,7 +1,5 @@
-//! What a model is asked a title from: which prompts, and which of the images they carried.
-
 use protocol::attachment::MediaType;
-use protocol::model::Seq;
+use protocol::model::{PromptFrom, RevisionNumber, Seq};
 
 use super::super::*;
 
@@ -15,6 +13,21 @@ fn a_model_is_asked_about_every_prompt_in_order_under_what_to_make_of_them() {
 
     let expected = format!("{WORK_SO_FAR}\n\n1. Fix the login\n2. Now add a test");
     assert_eq!(asked, expected, "a prompt that only carried files says nothing, so it's passed over");
+}
+
+#[test]
+fn a_model_is_asked_only_about_what_the_person_or_another_chat_wrote() {
+    let mut prompts = lines(&["Fix the login", "I chose B, in your proposal", "Now add a test"]);
+    prompts[0] = prompts[0].clone().written_by(PromptFrom::Session { session: "s-split".into() });
+    prompts[1] = prompts[1].clone().written_by(PromptFrom::ProposalResponse {
+        by: None,
+        proposal: "p".into(),
+        revision: RevisionNumber::FIRST,
+    });
+
+    let asked = work_so_far(&prompts).unwrap();
+
+    assert_eq!(asked, format!("{WORK_SO_FAR}\n\n1. Fix the login\n2. Now add a test"));
 }
 
 #[test]
@@ -38,7 +51,7 @@ fn too_many_prompts_keep_the_first_and_the_newest_that_fit() {
     assert_eq!(listed[..2], ["1. Fix the login", "…"], "the gap is said");
     let newest = format!("{}. Now add a test", texts.len());
     assert_eq!(listed.last(), Some(&newest.as_str()), "numbered as it was sent");
-    assert_eq!(listed.len(), 2 + most, "the first, the gap, and as many of the newest as fit");
+    assert_eq!(listed.len(), 2 + most, "the first prompt, the gap, and as many of the newest as fit");
     let sent: usize = listed.iter().map(|line| line.chars().count()).sum();
     assert!(sent <= MOST_PROMPT_CHARS + 2 * listed.len(), "{sent}");
 }

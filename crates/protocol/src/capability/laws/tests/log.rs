@@ -1,35 +1,32 @@
 use super::super::*;
 use crate::capability::calls::{Call, CallOutput};
-use crate::capability::{Capabilities, approvals};
-use crate::capability::{Claimed, approvals as approval_claims, background as background_claims};
-use crate::event::{ContentBlock, EventBody, SessionEvent};
-use crate::event::{ExitReason, TaskOutcome};
+use crate::capability::{
+    Capabilities, Claimed, approvals, approvals as approval_claims, background as background_claims,
+};
+use crate::event::{ContentBlock, EventBody, ExitReason, SessionEvent, TaskOutcome};
 use crate::fixtures::{allow_once, approval_request, decided, event, typed_call, typed_command, typed_result};
 use crate::model::{RunId, Seq};
-use crate::prompt::Prompt;
+use crate::prompt::{Prompt, PromptFrom};
 
-/// A call, `id`, to run a command.
 pub(super) fn call(id: &str) -> ContentBlock {
     typed_call(id, Call::Command(typed_command("ls")))
 }
 
-/// What came back for the call `id`.
 pub(super) fn result(id: &str) -> ContentBlock {
     typed_result(id, CallOutput::Words { text: "a.rs".into() }, false)
 }
 
-/// `body` at `seq`, from the agent's launch `run`, or about it, as its start and its exit are.
+/// An event from the agent's launch `run`, or about it, as its start and its exit are.
 pub(super) fn from_run(run: u64, seq: u64, body: EventBody) -> SessionEvent {
     SessionEvent { run: Some(RunId::new(run)), ..event(Seq::new(seq), body) }
 }
 
-/// `body` at `seq`, recorded by the hub, which gives it no run.
 pub(super) fn from_hub(seq: u64, body: EventBody) -> SessionEvent {
     event(Seq::new(seq), body)
 }
 
 pub(super) fn prompt() -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("fix the build") }
+    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("fix the build"), from: PromptFrom::Person }
 }
 
 pub(super) fn taken(prompt: u64) -> EventBody {
@@ -85,7 +82,6 @@ pub(super) fn claims() -> Capabilities {
     }
 }
 
-/// What `log` breaks, where every run claims `claims`.
 pub(super) fn breaches(log: &[SessionEvent], claims: &Capabilities) -> Vec<(Law, u64)> {
     by_run(log, |_| claims)
 }

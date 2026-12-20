@@ -1,7 +1,7 @@
-//! The window: the sidebar on the left and the selected workspace beside it. Shows the hub's records,
-//! which client-core keeps current, and is the only place that connects and reconnects.
-
+mod add_project;
+mod archived;
 mod build_line;
+pub(crate) mod client_key;
 mod corner;
 pub(crate) mod device_name;
 mod drafts;
@@ -11,37 +11,50 @@ mod home;
 mod hub_source;
 pub(crate) mod hubs;
 mod keeping_workers;
+mod linking;
 mod menu_button;
 mod notifying;
 pub(crate) mod pairing;
+mod palette;
+mod performance;
 mod presentation;
+mod project_archive;
 mod pull_requests;
+mod quit_question;
 mod quitting;
 mod reading;
 mod records;
+mod remote_failed;
 mod restarts;
 pub(crate) mod saved_hubs;
+mod selecting;
+mod selection;
 mod settings;
 pub(crate) mod share_hub;
 mod shortcuts;
+mod stopped_hub;
+mod this_hub;
 mod title_bar;
+mod update_handoff;
+mod updating_hub;
 mod view;
 mod window_buttons;
 mod workspaces;
 
-pub use build_line::{Agents, BuildLine, Updating};
-#[cfg(feature = "testing")]
+pub use build_line::{Agents, BuildLine, UpdateTarget, Updating};
+pub use client_dial::PairedHub;
+#[cfg(any(test, feature = "testing"))]
 pub use device_name::the_device_name_is;
-pub use failure::ConnectionFailure;
-pub use hub_source::HubSource;
+pub use failure::{ConnectionFailure, StoppedHub, Unconnected};
+pub use hub_source::{HubSource, Stopped};
+pub(crate) use notifying::clicked as notification_clicked;
+pub(crate) use palette::open_shortcuts;
 pub use quitting::Quitting;
-pub(crate) use quitting::quit;
-#[cfg(feature = "testing")]
-pub use quitting::the_keeping_wait_is;
+pub(crate) use quitting::{quit, quit_for_good};
 pub use restarts::UpdateQuestion;
-pub(crate) use title_bar::TOP_STRIP_HEIGHT;
+pub(crate) use title_bar::TOP_STRIP;
 pub use title_bar::TitleBar;
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 pub use title_bar::the_title_bar_is;
 
 #[cfg(test)]
@@ -49,6 +62,6 @@ mod tests;
 
 mod app_view;
 pub(crate) use app_view::wrapped_step;
-pub use app_view::{AppView, Connection};
-#[cfg(feature = "testing")]
+pub use app_view::{AppView, Linking};
+#[cfg(any(test, feature = "testing"))]
 pub use app_view::{LOOK_AGAIN, SOUNDS_APART};

@@ -1,3 +1,7 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
+use instant::{Duration, Instant};
+use std::ops::Range;
+
 use super::auto_close::AutoClosedPairs;
 use crate::input::change::Change;
 
@@ -71,6 +75,8 @@ pub(crate) struct UndoManager {
     pending: Option<PendingTransaction>,
     pending_intent: Option<EditIntent>,
     coalescing_boundary: bool,
+    last_changed_at: Option<Instant>,
+    group_interval: Option<Duration>,
 }
 
 impl UndoManager {
@@ -83,7 +89,13 @@ impl UndoManager {
             pending: None,
             pending_intent: None,
             coalescing_boundary: false,
+            last_changed_at: None,
+            group_interval: None,
         }
+    }
+
+    pub(super) fn set_group_interval(&mut self, interval: Duration) {
+        self.group_interval = Some(interval);
     }
 
     /// The intent requested for the next recorded change, taken by the edit
@@ -186,7 +198,12 @@ impl UndoManager {
         }
 
         self.redo_transactions.clear();
+        let group_interval_elapsed = self.group_interval.is_some_and(|interval| {
+            self.last_changed_at
+                .is_some_and(|last_changed_at| last_changed_at.elapsed() > interval)
+        });
         let can_coalesce = !self.coalescing_boundary
+            && !group_interval_elapsed
             && intent != EditIntent::Atomic
             && self.undo_transactions.last().is_some_and(|previous| {
                 previous.intent == intent
@@ -194,6 +211,7 @@ impl UndoManager {
                     && previous.recorded_changes + changes.len() <= MAX_CHANGES_PER_TRANSACTION
                     && is_adjacent_batch(intent, previous.trailing_batch(), &changes)
             });
+        self.last_changed_at = Some(Instant::now());
 
         if can_coalesce {
             let previous = self
@@ -329,6 +347,30 @@ impl UndoManager {
         }
     }
 
+    /// Moves the history onto edits made outside it, such as by another
+    /// program writing the file, so what was typed can still be undone where
+    /// those edits didn't touch it.
+    ///
+    /// `made` is the edits in ascending order, by their ranges in the text
+    /// before them, each with the length of its replacement. The newest
+    /// transaction whose text an edit touches is dropped, and every one older
+    /// than it, since undoing one would bring back the text the edit replaced,
+    /// or undo past it. Redo is dropped, as an edit typed drops it.
+    pub(super) fn rebase(&mut self, made: &[(Range<usize>, usize)]) {
+        self.commit_all_transactions();
+        self.redo_transactions.clear();
+        self.coalescing_boundary = true;
+        let mut edits = made.to_vec();
+        let mut kept_from = 0;
+        for (index, transaction) in self.undo_transactions.iter_mut().enumerate().rev() {
+            if !transaction.rebase(&mut edits) {
+                kept_from = index + 1;
+                break;
+            }
+        }
+        self.undo_transactions.drain(..kept_from);
+    }
+
     pub(super) fn clear(&mut self) {
         self.undo_transactions.clear();
         self.redo_transactions.clear();
@@ -336,6 +378,7 @@ impl UndoManager {
         self.pending = None;
         self.pending_intent = None;
         self.coalescing_boundary = false;
+        self.last_changed_at = None;
     }
 
     pub(super) fn undo(&mut self) -> Option<Replay> {
@@ -348,6 +391,7 @@ impl UndoManager {
         };
         self.redo_transactions.push(transaction);
         self.coalescing_boundary = true;
+        self.last_changed_at = None;
         Some(replay)
     }
 
@@ -361,6 +405,7 @@ impl UndoManager {
         };
         self.undo_transactions.push(transaction);
         self.coalescing_boundary = true;
+        self.last_changed_at = None;
         Some(replay)
     }
 
@@ -381,6 +426,55 @@ impl UndoTransaction {
     fn trailing_batch(&self) -> &[Change] {
         &self.changes[self.changes.len() - self.last_batch_len..]
     }
+
+    /// Moves this transaction onto `edits`, made outside the history after it,
+    /// and moves `edits` to before it, ready for the transaction before. False,
+    /// leaving it half moved, when an edit touches the text one of its changes
+    /// made, or a change has inline tokens, which can't be moved.
+    fn rebase(&mut self, edits: &mut [(Range<usize>, usize)]) -> bool {
+        for selection in self.selections_after.iter_mut().flatten() {
+            *selection = selection.kept_through(edits);
+        }
+        if let Some(pairs) = &mut self.auto_closed_pairs_after {
+            pairs.adjust_all(edits);
+        }
+        for change in self.changes.iter_mut().rev() {
+            if !rebase_change(change, edits) {
+                return false;
+            }
+        }
+        for selection in self.selections_before.iter_mut().flatten() {
+            *selection = selection.kept_through(edits);
+        }
+        if let Some(pairs) = &mut self.auto_closed_pairs_before {
+            pairs.adjust_all(edits);
+        }
+        true
+    }
+}
+
+/// Moves `change` onto `edits`, made after it, and moves `edits` to before it,
+/// as [`UndoTransaction::rebase`] does. An edit at either end of the text the
+/// change made touches it, as text put in there would be undone with it.
+fn rebase_change(change: &mut Change, edits: &mut [(Range<usize>, usize)]) -> bool {
+    let made = change.new_range;
+    let touches = |range: &Range<usize>| range.start <= made.end && made.start <= range.end;
+    if change.token_delta.is_some() || edits.iter().any(|(range, _)| touches(range)) {
+        return false;
+    }
+    let before: isize = edits
+        .iter()
+        .take_while(|(range, _)| range.end < made.start)
+        .map(|(range, new_len)| *new_len as isize - range.len() as isize)
+        .sum();
+    let shift = |offset: usize| offset.saturating_add_signed(before);
+    change.old_range = (shift(change.old_range.start)..shift(change.old_range.end)).into();
+    change.new_range = (shift(made.start)..shift(made.end)).into();
+    let grew = change.new_text.len() as isize - change.old_text.len() as isize;
+    for (range, _) in edits.iter_mut().filter(|(range, _)| range.start > made.end) {
+        *range = range.start.saturating_add_signed(-grew)..range.end.saturating_add_signed(-grew);
+    }
+    true
 }
 
 /// True when a chain of changes that each rewrite the region the previous one
@@ -479,6 +573,97 @@ mod tests {
 
         // The run is kept as one insertion, so undo replays a single change.
         assert_eq!(manager.undo().unwrap().changes, [typing_change(0, "ab")]);
+        assert!(manager.undo().is_none());
+    }
+
+    fn atomic_change(offset: usize, old: &str, new: &str) -> Change {
+        Change::new(
+            offset..offset + old.len(),
+            old,
+            offset..offset + new.len(),
+            new,
+        )
+    }
+
+    #[test]
+    fn rebase_moves_the_history_past_edits_elsewhere() {
+        let mut manager = UndoManager::new();
+        manager.record_transaction(typing_change(10, "ab"), EditIntent::Typing);
+
+        // Three bytes put in before it, and two after it.
+        manager.rebase(&[(0..0, 3), (20..20, 2)]);
+
+        assert_eq!(manager.undo().unwrap().changes, [typing_change(13, "ab")]);
+        assert!(manager.redo().is_some());
+        assert!(manager.undo().is_some());
+    }
+
+    #[test]
+    fn rebase_drops_the_newest_change_an_edit_touches_and_every_older_one() {
+        let mut manager = UndoManager::new();
+        manager.record_transaction(atomic_change(0, "a", "A"), EditIntent::Atomic);
+        manager.record_transaction(atomic_change(10, "b", "BB"), EditIntent::Atomic);
+        manager.record_transaction(atomic_change(20, "c", "C"), EditIntent::Atomic);
+
+        // Put in right after the "BB" typed, so undoing it would take with it
+        // what was put in.
+        manager.rebase(&[(12..12, 1)]);
+
+        assert_eq!(
+            manager.undo().unwrap().changes,
+            [atomic_change(21, "c", "C")]
+        );
+        assert!(manager.undo().is_none(), "nor anything before the BB");
+    }
+
+    #[test]
+    fn rebase_moves_each_change_of_a_batch_through_the_ones_after_it() {
+        let mut manager = UndoManager::new();
+        // Two cursors typing, applied from the highest offset down.
+        manager.begin_transaction_with(EditIntent::Typing);
+        manager.record_transaction(typing_change(5, "x"), EditIntent::Typing);
+        manager.record_transaction(typing_change(0, "x"), EditIntent::Typing);
+        manager.commit_transaction();
+
+        // "abcde" typed to "xabcdex", and two bytes put in after its "b".
+        manager.rebase(&[(3..3, 2)]);
+
+        let undone = manager.undo().unwrap().changes;
+        assert_eq!(undone, [typing_change(0, "x"), typing_change(7, "x")]);
+    }
+
+    #[test]
+    fn rebase_drops_what_could_be_redone() {
+        let mut manager = UndoManager::new();
+        manager.record_transaction(typing_change(0, "a"), EditIntent::Typing);
+        assert!(manager.undo().is_some());
+
+        manager.rebase(&[(5..5, 1)]);
+
+        assert!(manager.redo().is_none());
+    }
+
+    #[test]
+    fn group_interval_coalesces_typing_within_the_interval() {
+        let mut manager = UndoManager::new();
+        manager.set_group_interval(Duration::from_secs(60));
+        manager.record_transaction(typing_change(0, "a"), EditIntent::Typing);
+        manager.record_transaction(typing_change(1, "b"), EditIntent::Typing);
+
+        assert_eq!(manager.undo().unwrap().changes, [typing_change(0, "ab")]);
+        assert!(manager.undo().is_none());
+    }
+
+    #[test]
+    fn typing_after_the_group_interval_starts_a_new_transaction() {
+        let mut manager = UndoManager::new();
+        manager.set_group_interval(Duration::from_secs(1));
+        manager.record_transaction(typing_change(0, "a"), EditIntent::Typing);
+        manager.last_changed_at = Some(Instant::now() - Duration::from_secs(2));
+        manager.record_transaction(typing_change(1, "b"), EditIntent::Typing);
+
+        assert_eq!(manager.undo().unwrap().changes, [typing_change(1, "b")]);
+        assert_eq!(manager.undo().unwrap().changes, [typing_change(0, "a")]);
         assert!(manager.undo().is_none());
     }
 

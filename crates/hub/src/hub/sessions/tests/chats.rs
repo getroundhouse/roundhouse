@@ -1,13 +1,8 @@
-//! Letting go of a chat that's been deleted, and of what was typed in answer to a question that's been answered,
-//! waiting for an agent to pick up again after its work in the background, and taking what a worker kept of what an
-//! agent is writing, against a hub that never starts a worker, with what an agent would say recorded or sent as if it
-//! had.
-
 use std::time::Duration;
 
 use protocol::event::{AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
 use protocol::model::{AnswerSoFar, DecisionDraft, RunId, SessionId, SessionStatus, SoFar};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::broadcast::error::RecvError;
 
 use super::super::*;
@@ -51,8 +46,6 @@ fn a_session_read_before_it_was_deleted_isnt_kept_once_it_has_been() {
     assert!(sessions.live.is_empty());
 }
 
-/// The chat's status doesn't change, since the question wasn't one its agent is waiting on, but what was typed in
-/// answer to it goes, and the feed says so.
 #[tokio::test]
 async fn a_question_answered_takes_what_was_typed_in_answer_and_the_feed_tells_of_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -67,7 +60,7 @@ async fn a_question_answered_takes_what_was_typed_in_answer_and_the_feed_tells_o
 
     let told = tokio::time::timeout(TIMEOUT, async {
         loop {
-            if let Ok(HubNotice::Session(session)) = feed.recv().await {
+            if let Ok(HubNotice::Session(session)) = feed.recv().await.map(std::sync::Arc::unwrap_or_clone) {
                 return session;
             }
         }
@@ -76,34 +69,18 @@ async fn a_question_answered_takes_what_was_typed_in_answer_and_the_feed_tells_o
     assert_eq!(session.decision_draft, None);
 }
 
-/// The list of what the agent runs in the background, with `count` tasks in it.
 fn listed(count: usize) -> EventBody {
-    let task = |i: usize| AgentTask {
-        id: format!("t{i}").into(),
-        description: None,
-        kind: TaskKind::Command,
-        call: None,
-        subagent: None,
-    };
+    let task = |i: usize| AgentTask::new(format!("t{i}"), TaskKind::Command);
     EventBody::AgentTasks { tasks: Vec::from_fn(count, task), stopped: Vec::new() }
 }
 
-/// The last of its work in the background has gone, between turns.
 async fn background_over(live: &LiveSession) {
     live.record(FROM_AGENT, listed(1), None).await.unwrap();
     live.record(FROM_AGENT, listed(0), None).await.unwrap();
 }
 
-/// The agent picking up again, as it does by itself once the last of its work in the background has gone.
 fn picked_up() -> EventBody {
-    EventBody::AgentInit {
-        capabilities: None,
-        agent_session_id: None,
-        model: None,
-        cwd: None,
-        permission_mode: None,
-        agent_version: None,
-    }
+    protocol::fixtures::turn_init(None)
 }
 
 fn turn_ended() -> EventBody {
@@ -117,19 +94,18 @@ fn turn_ended() -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }
 }
 
-/// What the hub recorded of its own accord that the agent's state is.
 fn states_from_the_hub(hub: &Hub) -> usize {
     let events = hub.store.read_events(&"s".into(), Seq::default(), 1000, u64::MAX, false).unwrap();
     events.iter().filter(|event| event.run.is_none() && matches!(event.body, EventBody::AgentState { .. })).count()
 }
 
-/// One that never does, as a CLI that changed might not, isn't left at work for ever, keeping the machine awake. Being
-/// taken to be idle ends no turn, and if the agent picks up after all, that's a turn of its own, with a reply.
+/// Being taken to be idle ends no turn, and if the agent picks up after all, that's a new turn, with a reply.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
@@ -178,7 +154,7 @@ async fn an_agent_that_picks_up_again_isnt_taken_to_be_idle_later() {
 }
 
 /// The agent picks up again, and its next turn leaves it waiting again just before the first wait's timer is due,
-/// which leaves the second wait to its own.
+/// which leaves the second wait to its own timer.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
@@ -205,7 +181,6 @@ async fn the_timer_of_an_earlier_wait_leaves_a_later_one_alone() {
     assert_eq!(states_from_the_hub(&hub), 1);
 }
 
-/// The last hub's timer went with it, so the next, carrying on with the agent, waits again.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
@@ -231,8 +206,6 @@ async fn an_agent_carried_on_with_while_it_was_to_pick_up_again_is_taken_to_be_i
     assert_eq!(states_from_the_hub(&hub), 1);
 }
 
-/// A prompt the agent has yet to take holds the wait off, since taking it starts a turn, but the agent can drop it
-/// instead.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
@@ -244,7 +217,7 @@ async fn an_agent_that_drops_the_prompt_it_was_to_take_is_taken_to_be_idle_after
     let live = hub.live_session(&"s".into()).await.unwrap();
     live.record(FROM_AGENT, picked_up(), None).await.unwrap();
     live.record(FROM_AGENT, listed(1), None).await.unwrap();
-    let next = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("next") };
+    let next = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("next"), from: PromptFrom::Person };
     let (prompt, _) = live.record(Origin::Hub, next, None).await.unwrap();
     live.record(FROM_AGENT, turn_ended(), None).await.unwrap();
     live.record(FROM_AGENT, listed(0), None).await.unwrap();
@@ -260,9 +233,40 @@ async fn an_agent_that_drops_the_prompt_it_was_to_take_is_taken_to_be_idle_after
     assert_eq!(states_from_the_hub(&hub), 1);
 }
 
-/// What its worker kept of what the agent was writing, which this hub missed the deltas of, replaces the hub's tail of
-/// the run, and every subscriber is told to read the tail again. What it says of a run the session no longer has
-/// reaches nobody, as that run's deltas don't.
+/// A client told of an event that then asks for the chat reads the status the event left, since the status is stored
+/// with the event, before anyone is told of either. Each turn is a chance for a follower to read between the two.
+#[tokio::test]
+async fn a_chats_status_is_already_current_when_a_follower_is_told_of_the_event_that_changed_it() {
+    const TURNS: usize = 20;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let live = hub.live_session(&"s".into()).await.unwrap();
+    let (mut following, reader) = (live.subscribe(), hub.clone());
+    let (read, mut reads) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(told) = following.recv().await {
+            let LiveItem::Appended { seq, .. } = told.item else { continue };
+            let status = reader.session_get("s".into()).await.unwrap().status;
+            if read.send((seq, status)).is_err() {
+                return;
+            }
+        }
+    });
+
+    let mut heard = Vec::new();
+    for _ in 0..TURNS {
+        for body in [picked_up(), turn_ended()] {
+            let (recorded, _) = live.record(FROM_AGENT, body, None).await.unwrap();
+            let (seq, status) = tokio::time::timeout(TIMEOUT, reads.recv()).await.expect("never told").unwrap();
+            assert_eq!(seq, recorded.seq, "told of each as it's recorded");
+            heard.push(status);
+        }
+    }
+
+    assert_eq!(heard, [SessionStatus::Running, SessionStatus::Idle].repeat(TURNS), "as each event left it");
+}
+
+/// What the worker says of a run the session no longer has reaches nobody.
 #[tokio::test]
 async fn a_session_carried_on_with_takes_what_its_worker_kept_of_what_the_agent_is_writing() {
     let dir = tempfile::tempdir().unwrap();

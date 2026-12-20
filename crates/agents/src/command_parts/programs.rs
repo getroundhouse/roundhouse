@@ -1,22 +1,19 @@
-//! The programs a command can be drawn as: those that do nothing but print a file, list files or search what's in
-//! them, given only what's known to do nothing more. A program given anything else, such as a flag this doesn't know or
-//! more files than one part names, does more than that, or does it to more than a part can say. Each is named as the
-//! shell finds it on the path, since a path to a program, such as `./cat`, can be any program.
+//! The programs a command can be drawn as, given only what's known to do nothing more. Each is named as the shell finds
+//! it on the path, since a path to a program, such as `./cat`, can be any program.
 
 use protocol::capability::calls::call::CommandPart;
 
 use super::flags::{ANY, GIT_GREP, GIT_LS_FILES, GREP, HEAD, LS, NL, RG, TAIL, given};
 use super::words::Words;
 
-/// What `program` does, where it does nothing but print one file, list files in one place at most, or search what's in
-/// files for one pattern in one place at most.
+/// `None` unless it does nothing but print one file, list files in one place at most, or search files for one pattern
+/// in one place at most.
 pub(super) fn part(program: &Words) -> Option<CommandPart> {
     let words: Vec<&str> = program.iter().map(String::as_str).collect();
     read(&words).or_else(|| list(&words)).or_else(|| search(&words))
 }
 
-/// Whether `words` is `sed -n` printing a line, or a range of them, such as `1,40p`, of what's piped into it, which
-/// only cuts that short.
+/// `sed -n` printing a line or a range of what's piped into it, which only cuts that short.
 pub(super) fn prints_lines(words: &Words) -> bool {
     matches!(words.as_slice(), [sed, n, range] if sed == "sed" && n == "-n" && is_range(range))
 }
@@ -73,12 +70,11 @@ fn search(words: &[&str]) -> Option<CommandPart> {
     Some(CommandPart::Search { pattern: pattern.map(str::to_owned), path })
 }
 
-/// `word`, where it names a file or a place, rather than what's piped in, as `-` does.
+/// `-` names what's piped in.
 fn a_file(word: &str) -> Option<&str> {
     Some(word).filter(|word| !word.is_empty() && *word != "-")
 }
 
-/// `40p` or `1,40p`, a line or a range of them to print.
 fn is_range(script: &str) -> bool {
     let Some(lines) = script.strip_suffix('p') else { return false };
     let number = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit());

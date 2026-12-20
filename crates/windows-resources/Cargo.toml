@@ -1,0 +1,17 @@
+[package]
+name = "windows-resources"
+description = "Writes the compiled resource file, a .res, that each Windows program carries its name and icon in, as rc.exe would, so building for Windows needs no resource compiler. The programs' build scripts use it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

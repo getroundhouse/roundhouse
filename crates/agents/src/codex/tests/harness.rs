@@ -1,4 +1,5 @@
 #![cfg(test)]
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,9 +13,11 @@ use tokio::task::JoinHandle;
 
 use crate::codex::launch::Purpose;
 use crate::codex::running::{CodexProcess, start_conversation};
-use crate::{AgentOptions, AgentOutput};
+use crate::{AgentOptions, AgentOutput, ToolServers};
 
-pub(super) static PROGRAM: crate::testing::Example = crate::testing::Example::new("native_standin");
+pub(super) fn program() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"))
+}
 
 pub(super) struct Harness {
     pub(super) room: tempfile::TempDir,
@@ -24,23 +27,51 @@ pub(super) struct Harness {
 
 impl Harness {
     pub(super) fn new(rules: &Value) -> Self {
+        Self::with_tools(rules, None)
+    }
+
+    pub(super) fn with_tools(rules: &Value, tools: Option<ToolServers>) -> Self {
+        Self::with_options(rules, AgentOptions { tools, ..AgentOptions::default() })
+    }
+
+    /// Its pid file is the room's.
+    pub(super) fn with_options(rules: &Value, options: AgentOptions) -> Self {
+        Self::starting(rules, options, Start::New { conversation: None })
+    }
+
+    pub(super) fn starting(rules: &Value, options: AgentOptions, start: Start) -> Self {
+        Self::with_spec(rules, options, |spec| spec.start = start)
+    }
+
+    pub(super) fn with_spec(rules: &Value, options: AgentOptions, edit: impl FnOnce(&mut AgentSpec)) -> Self {
         let room = tempfile::tempdir().unwrap();
-        let bin = PROGRAM.path();
+        let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
-        let mut settings = crate::codex::description().defaults;
-        settings.model = protocol::model::ModelName::named("gpt-6-luna");
-        let spec = AgentSpec {
+        let settings = protocol::capability::settings::Settings {
+            model: Some(protocol::model::ModelName::named("gpt-6-luna")),
+            effort: Some(protocol::capability::settings::Effort::Low),
+            ..crate::codex::description().defaults(None)
+        };
+        let mut spec = AgentSpec {
+            cli_source: protocol::model::CliSource::Managed,
             session_id: "test".into(),
             run: RunId::new(1),
             agent: AgentKind::Codex,
             cwd: room.path().to_string_lossy().into_owned(),
             start: Start::New { conversation: None },
-            settings: settings.for_capabilities(&crate::codex::claims::claims()).unwrap(),
+            settings,
             env: Vec::new(),
             tools_token: None,
+            chat_questions: false,
             login: None,
+            repository: None,
+            interaction: protocol::model::InteractionMode::Typing,
+            browser: false,
+            computer: false,
+            codex_apps: false,
         };
-        let options = AgentOptions { pid_file: Some(room.path().join("pid")), ..Default::default() };
+        edit(&mut spec);
+        let options = AgentOptions { pid_file: Some(room.path().join("pid")), ..options };
         let (tx, rx) = mpsc::channel(1024);
         let launch =
             tokio::spawn(

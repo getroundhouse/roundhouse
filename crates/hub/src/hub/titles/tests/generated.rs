@@ -1,6 +1,3 @@
-//! A title the agent gives for a chat's first prompt, which replaces its first line wherever that's still the title,
-//! and gives one to a chat and a workspace whose prompt had no words.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,10 +7,8 @@ use protocol::client::HubNotice;
 use protocol::model::TitleSource;
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, answering, held, images, png, within};
+use super::titling::{Named, answering, held, images, png};
 
-/// A prompt such as "how do we fix this?" can be about a screenshot, so the agent is given its images, and only them,
-/// with the whole of what it says.
 #[tokio::test]
 async fn a_generated_title_replaces_the_first_line_of_the_workspace_and_its_chat_from_the_prompt_and_its_images() {
     let dir = tempfile::tempdir().unwrap();
@@ -37,14 +32,13 @@ async fn a_generated_title_replaces_the_first_line_of_the_workspace_and_its_chat
     assert_eq!(images(asked), [(shot, png())], "the image, and not the log");
 }
 
-/// The person renames the workspace, or the chat, while the agent is asked for a title, which the hub takes as it comes,
-/// and the title then goes only to the other.
+/// The generated title then goes only to the other.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_title_typed_while_one_is_generated_stays() {
     for renaming_the_workspace in [true, false] {
         let dir = tempfile::tempdir().unwrap();
         let named = Named::new(dir.path()).await;
-        let (made, chat) = (named.made.id.clone(), named.chat.id.clone());
+        let chat = named.chat.id.clone();
         let (let_go, answer) = held("Fix the login redirect");
         named.answers(answer);
         let mut feed = named.hub.subscribe_feed();
@@ -52,11 +46,13 @@ async fn a_title_typed_while_one_is_generated_stays() {
         named.asked_for(1).await;
 
         let (renamed, typed) = if renaming_the_workspace {
-            let renamed = within(named.hub.workspace_rename(made, "Login bug")).await.unwrap();
+            named.rename_workspace("Login bug").await;
+            let renamed = named.workspace();
             ((renamed.title, renamed.title_source), "Login bug")
         } else {
-            let renamed = within(named.hub.session_rename(chat.clone(), "First try")).await.unwrap();
-            ((renamed.title, renamed.title_source), "First try")
+            named.rename_chat("fix the login").await;
+            let renamed = named.session(&chat);
+            ((renamed.title, renamed.title_source), "fix the login")
         };
         let_go.now();
 
@@ -64,7 +60,7 @@ async fn a_title_typed_while_one_is_generated_stays() {
         // Told of the other's generated title once both are saved.
         let told = async {
             loop {
-                let notice = feed.recv().await.unwrap();
+                let notice = std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap());
                 let generated = if renaming_the_workspace {
                     matches!(&notice, HubNotice::Session(s) if s.title_source == TitleSource::Generated)
                 } else {
@@ -87,7 +83,6 @@ async fn a_title_typed_while_one_is_generated_stays() {
     }
 }
 
-/// With no words there's no first line, so nothing is shown in its place while the title is on its way.
 #[tokio::test]
 async fn a_prompt_of_only_an_image_is_titled_once_its_generated_title_comes() {
     let dir = tempfile::tempdir().unwrap();

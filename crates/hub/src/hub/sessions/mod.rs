@@ -1,17 +1,19 @@
-//! The session requests, most of which pass straight to the live session.
-
 #[cfg(test)]
-use super::Hub;
+use std::sync::Arc;
+
 #[cfg(test)]
 use protocol::client::{ErrorCode, HubNotice};
 #[cfg(test)]
 use protocol::model::Seq;
+
 #[cfg(test)]
-use std::sync::Arc;
+use super::Hub;
 
 #[cfg(test)]
 mod tests;
 
 mod creating;
+mod search;
 mod session_calls;
+mod telling;
 pub(super) use session_calls::Sessions;

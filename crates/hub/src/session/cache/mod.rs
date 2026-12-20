@@ -1,5 +1,3 @@
-//! Keeping what the API's cache holds of the conversation, from what the agent's adapter says of each of its requests.
-
 #[cfg(test)]
 use protocol::event::EventBody;
 #[cfg(test)]
@@ -9,6 +7,7 @@ use protocol::model::{CacheRequest, PromptCache};
 mod tests;
 
 mod expiration;
-
+mod telling;
 #[cfg(test)]
 use expiration::{after, found_expired};
+pub(crate) use telling::CacheHeld;

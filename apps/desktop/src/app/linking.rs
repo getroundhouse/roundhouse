@@ -1,0 +1,187 @@
+//! The link connects, and connects again whenever the connection goes, as `client_core::link` says, and everything open
+//! carries on on each connection it makes.
+
+use client_core::link::LinkState;
+use gpui_kit::Context;
+use protocol::client::HubStatus;
+
+use super::{AppView, ConnectionFailure, Linking, StoppedHub, Unconnected, hub_source, restarts};
+
+impl AppView {
+    pub(super) fn follow_link(&mut self, cx: &mut Context<Self>) {
+        let changed = self.link.changed().clone();
+        self.following = Some(cx.spawn(async move |this, cx| {
+            while changed.recv_async().await.is_ok() {
+                if this.update(cx, Self::link_changed).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    pub fn connect(&mut self, cx: &mut Context<Self>) {
+        self.show_connecting(cx);
+        self.link.connect_now();
+    }
+
+    /// Connects again, in the way [`AppView::hub`] says.
+    pub(crate) fn connect_anew(&mut self, cx: &mut Context<Self>) {
+        self.show_connecting(cx);
+        self.link.connect_with(self.hub.clone());
+    }
+
+    pub(super) fn link_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(status) = self.link.take_connected() {
+            self.connected(status.as_ref(), cx);
+        }
+        let state = self.link.state();
+        if !state.is_connected() {
+            self.forget_the_hub(cx);
+        }
+        if failed_to_start(&state) {
+            crate::updates::keep_without_the_hub(self.hub.build_version, cx);
+        }
+        match shown(state) {
+            Some(Linking::Ready) => {
+                self.linking = Linking::Ready;
+                self.tell_tool_sign_in(cx);
+            }
+            Some(linking) if !same(&self.linking, &linking) => {
+                self.set_linking(linking, cx);
+                cx.notify();
+            }
+            Some(_) | None => {}
+        }
+        if !self.linked.caught_up() {
+            // What's drawn from whether the hub has caught up, such as a dialog's Rename, reads it as it's drawn, so
+            // it's drawn again whenever the link has stopped being caught up, even where nothing shown of the link
+            // changes: Connecting was shown before the link knew, or its changes gathered into one, or a new
+            // connection is catching up. The panes aren't told again, and what's shown of the link stays.
+            cx.notify();
+        }
+        if !matches!(self.linking, Linking::Ready) {
+            return;
+        }
+        if let Some(error) = self.link.take_errors().first() {
+            self.show_error(error.to_string(), cx);
+        }
+        if let Some(feed) = self.feed() {
+            self.refresh(&feed, cx);
+        }
+    }
+
+    /// It's ready once client-core has caught up on it, so the sidebar never shows empty. `status` is the hub's, as it
+    /// connected, for this machine's hub.
+    fn connected(&mut self, status: Option<&HubStatus>, cx: &mut Context<Self>) {
+        self.forget_the_hub(cx);
+        // The link's changes gather into one, so the app may not have seen the last connection go. Until this one has
+        // caught up, nothing is sent on either, and each pane holds what it would send.
+        if matches!(self.linking, Linking::Ready) {
+            self.set_linking(Linking::Connecting, cx);
+        }
+        if self.following_drafts.is_none() {
+            self.following_drafts = Some(super::drafts::follow_drafts(&self.linked.drafts(), cx));
+        }
+        self.follow_projects(cx);
+        if self.shown.is_none()
+            && let Some(feed) = self.feed()
+        {
+            self.start_showing(&feed);
+        }
+        let Some(status) = status else { return };
+        self.keep_workers_of(status, cx);
+        let build = self.hub.build_number;
+        let restarting = hub_source::restarts_at_once(status, build);
+        let older = restarts::OlderHub { pid: status.pid, restarting };
+        self.restartable_hub = hub_source::may_restart(status, build).then_some(older);
+        self.finishing = self.restartable_hub.map(|_| Self::keep_finishing(cx));
+    }
+
+    fn forget_the_hub(&mut self, cx: &mut Context<Self>) {
+        (self.restartable_hub, self.finishing) = (None, None);
+        self.looking = restarts::Looking::default();
+        self.drop_restart_question(cx);
+    }
+}
+
+/// `None` to go on showing what it does while a new connection catches up. A hub the link tries again by itself goes
+/// on showing why it failed, so it doesn't flash between that and Connecting.
+fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
+    match state {
+        LinkState::Connecting(None) => Some(Linking::Connecting),
+        LinkState::CatchingUp => None,
+        LinkState::Ready => Some(Linking::Ready),
+        LinkState::Connecting(Some(unconnected))
+        | LinkState::Waiting(unconnected)
+        | LinkState::Stopped(unconnected) => Some(match unconnected {
+            Unconnected::Failed(failure) => Linking::Failed(failure),
+            Unconnected::Stopped(stopped) => Linking::Stopped(stopped),
+        }),
+    }
+}
+
+/// A paired hub's failure says nothing of this computer's hub, and a connection that went is tried again by itself.
+fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
+    matches!(
+        state,
+        LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_)) | Unconnected::Stopped(StoppedHub::Own))
+    )
+}
+
+fn same(shown: &Linking, next: &Linking) -> bool {
+    match (shown, next) {
+        (Linking::Connecting, Linking::Connecting) => true,
+        (Linking::Failed(was), Linking::Failed(is)) => was == is,
+        (Linking::Stopped(was), Linking::Stopped(is)) => was == is,
+        (Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::Stopped(_), _) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use local_hub::service::Manager;
+
+    use super::*;
+
+    #[test]
+    fn a_hub_tried_again_by_itself_keeps_showing_why_it_failed() {
+        let unreachable = || Unconnected::Failed(ConnectionFailure::Unreachable);
+        let failed = |shown: Option<Linking>| matches!(shown, Some(Linking::Failed(ConnectionFailure::Unreachable)));
+
+        assert!(failed(shown(LinkState::Connecting(Some(unreachable())))), "trying again");
+        assert!(failed(shown(LinkState::Waiting(unreachable()))), "waiting to");
+        assert!(failed(shown(LinkState::Stopped(unreachable()))), "stopped");
+        assert!(matches!(shown(LinkState::Connecting(None)), Some(Linking::Connecting)), "asked to try");
+        let stopped = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
+        let shown_stopped =
+            matches!(shown(LinkState::Waiting(stopped)), Some(Linking::Stopped(StoppedHub::Service(Manager::Launchd))));
+        assert!(shown_stopped, "a stopped service, waiting to try again");
+    }
+
+    /// Only this computer's hub, stopped for a person, has failed to start. Only then does the app's update go by
+    /// nothing but the app's own release.
+    #[test]
+    fn only_this_computer_s_hub_stopped_for_a_person_failed_to_start() {
+        let local = || Unconnected::Failed(ConnectionFailure::Local("couldn't start the hub".into()));
+        let paired = || Unconnected::Failed(ConnectionFailure::Unreachable);
+
+        assert!(failed_to_start(&LinkState::Stopped(local())));
+        assert!(!failed_to_start(&LinkState::Waiting(local())), "a connection that went, tried again by itself");
+        assert!(!failed_to_start(&LinkState::Connecting(Some(local()))), "trying again");
+        assert!(!failed_to_start(&LinkState::Stopped(paired())), "a paired hub");
+        assert!(!failed_to_start(&LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Revoked))), "a paired hub");
+        assert!(failed_to_start(&LinkState::Stopped(Unconnected::Stopped(StoppedHub::Own))), "stopped from the app");
+        let stopped = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
+        assert!(!failed_to_start(&LinkState::Waiting(stopped)), "a stopped service, which is someone's to start");
+    }
+
+    #[test]
+    fn a_hub_found_stopped_again_shows_as_it_did() {
+        let service = || Linking::Stopped(StoppedHub::Service(Manager::Launchd));
+
+        assert!(same(&service(), &service()));
+        assert!(same(&Linking::Stopped(StoppedHub::Own), &Linking::Stopped(StoppedHub::Own)));
+        assert!(!same(&service(), &Linking::Stopped(StoppedHub::Own)));
+        assert!(!same(&Linking::Ready, &service()));
+    }
+}

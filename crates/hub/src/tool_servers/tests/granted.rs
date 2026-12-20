@@ -1,0 +1,153 @@
+use protocol::model::{ToolScopes, ToolSignInStatus};
+use protocol::worker::{ServerSignIn, ToolAccess};
+use tool_sign_in::{Granted, OauthError, Renewal};
+
+use super::super::ToolServers;
+use super::sign_ins::{FILE, GIVEN_AT_MS, given, granted, new, signed_in, status_of};
+use super::support::{files_in, holding, path, servers_in};
+use super::wanted::{FIRST, ISSUER, asks, starts, wants};
+
+fn allowed(access: &str, said: Option<&str>) -> Granted {
+    let scopes = said.map(|said| ToolScopes::from(said.to_string()));
+    Granted { scopes, ..granted(access) }
+}
+
+fn first(servers: &ToolServers, asked: &str, granted: Granted) {
+    let to = servers.signing_in(new("t", "Linear")).unwrap();
+    servers.keep_sign_in("t".into(), &to, given(asked, ISSUER, granted), GIVEN_AT_MS).unwrap();
+}
+
+fn again(servers: &ToolServers, said: Option<&str>) {
+    let to = starts(servers);
+    let signed_in = given(&asks(&to, ISSUER), ISSUER, allowed("made-up-again", said));
+    servers.keep_sign_in("again".into(), &to, signed_in, GIVEN_AT_MS).unwrap();
+}
+
+fn renews(servers: &ToolServers, renewal: Renewal) {
+    let mut due = servers.check_sign_ins(i64::MAX).unwrap().due;
+    servers.renewed(&due.remove(0), renewal, GIVEN_AT_MS).unwrap().unwrap();
+}
+
+fn asked_again_for(servers: &ToolServers) -> String {
+    asks(&starts(servers), ISSUER)
+}
+
+/// The file is [`FILE`]'s, whose answer says nothing of what was granted, with what this one's answer says.
+#[test]
+fn what_was_granted_is_kept_beside_its_sign_in_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, store) = servers_in(dir.path());
+
+    first(&servers, "read", allowed("made-up-t", Some("made-up:default read")));
+
+    let kept = format!("{},{}", FILE.strip_suffix('}').unwrap(), r#""granted":"made-up:default read"}"#);
+    assert_eq!(files_in(dir.path()), [kept]);
+    assert_eq!(holding(dir.path(), "made-up:default"), ["tool-servers"], "nothing clients are told of has it");
+    assert_eq!(status_of(&store, "t"), ToolSignInStatus::Works);
+    let works = Some(ServerSignIn::Works { token: FIRST });
+    assert_eq!(servers.sent_server(&"t".into(), &"r".into()).unwrap().sign_in, works);
+}
+
+/// The file is one from a build that kept nothing of what was granted.
+#[test]
+fn a_file_that_says_nothing_of_what_was_granted_reads_with_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, store) = servers_in(dir.path());
+    signed_in(&servers, "t", "Linear");
+    std::fs::write(path(dir.path(), &store, &"t".into()), FILE).unwrap();
+
+    assert_eq!(asked_again_for(&servers), "read");
+    renews(&servers, Renewal::Renewed(allowed("made-up-renewed", Some("read admin"))));
+    assert_eq!(asked_again_for(&servers), "read admin");
+}
+
+/// Such as what its authorization server grants when it's asked for nothing.
+#[test]
+fn signing_in_again_asks_for_what_was_asked_for_what_was_granted_and_what_is_wanted_each_once_and_only_there() {
+    let cases = [
+        ("", Some("read write"), "read write admin"),
+        ("read", Some("write read admin"), "read write admin"),
+        ("read write", Some("read"), "read write admin"),
+        ("read", None, "read admin"),
+        ("", None, "admin"),
+    ];
+    for (asked, said, asks_for) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (servers, _store) = servers_in(dir.path());
+        first(&servers, asked, allowed("made-up-t", said));
+        wants(&servers, FIRST, "admin").change.unwrap();
+
+        assert_eq!(asked_again_for(&servers), asks_for, "{asked:?}, {said:?}");
+        assert_eq!(asks(&starts(&servers), "https://another.example.com"), "", "{asked:?}, {said:?}");
+    }
+}
+
+#[test]
+fn a_renewal_that_says_what_it_granted_takes_the_place_of_what_was_and_one_that_doesnt_granted_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, _store) = servers_in(dir.path());
+    first(&servers, "read", allowed("made-up-t", Some("read write admin")));
+    let after = |renewal| {
+        renews(&servers, renewal);
+        asked_again_for(&servers)
+    };
+
+    let silent = after(Renewal::Renewed(allowed("made-up-2", None)));
+    let narrowed = after(Renewal::Renewed(allowed("made-up-3", Some("write"))));
+    let silent_again = after(Renewal::Renewed(allowed("made-up-4", None)));
+    let gone = after(Renewal::SignInAgain(OauthError::new("invalid_grant")));
+
+    assert_eq!(silent, "read write admin");
+    assert_eq!(narrowed, "read write", "what was asked for at first is still");
+    assert_eq!((silent_again.as_str(), gone.as_str()), ("read write", "read write"));
+}
+
+/// One sign-in's answer says nothing of another's.
+#[test]
+fn signing_in_again_keeps_what_its_own_answer_says_and_has_asked_for_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, _store) = servers_in(dir.path());
+    first(&servers, "", allowed("made-up-t", Some("read write")));
+
+    again(&servers, None);
+
+    let kept = files_in(dir.path()).remove(0);
+    assert!(kept.contains(r#""scopes":"read write""#) && !kept.contains("granted"), "{kept}");
+}
+
+/// Asking by name for what was granted without being asked for may change something, as where a server doesn't take
+/// it as enough.
+#[test]
+fn a_scope_granted_without_being_asked_for_is_asked_for_by_name_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, store) = servers_in(dir.path());
+    first(&servers, "read", allowed("made-up-t", Some("read write")));
+
+    let granted_alone = wants(&servers, FIRST, "write").access;
+    again(&servers, Some("read other:1"));
+    let asked_and_left_out = wants(&servers, FIRST.next(), "write").access;
+
+    assert_eq!((granted_alone, asked_and_left_out), (ToolAccess::SignInAgain, ToolAccess::NotAskedFor));
+    assert_eq!(status_of(&store, "t"), ToolSignInStatus::Works);
+}
+
+/// It was wanted after this sign-in was asked for.
+#[test]
+fn what_is_wanted_as_its_signed_in_to_again_is_still_to_ask_for_unless_its_granted_all_the_same() {
+    for (said, status) in [
+        (None, ToolSignInStatus::NeedsMoreAccess),
+        (Some("read"), ToolSignInStatus::NeedsMoreAccess),
+        (Some("read late"), ToolSignInStatus::Works),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (servers, store) = servers_in(dir.path());
+        first(&servers, "read", allowed("made-up-t", None));
+        let to = starts(&servers);
+
+        wants(&servers, FIRST, "late").change.unwrap();
+        let signed_in = given(&asks(&to, ISSUER), ISSUER, allowed("made-up-again", said));
+        servers.keep_sign_in("again".into(), &to, signed_in, GIVEN_AT_MS).unwrap();
+
+        assert_eq!(status_of(&store, "t"), status, "{said:?}");
+    }
+}

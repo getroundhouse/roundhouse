@@ -1,5 +1,3 @@
-//! The icons the app draws: the kit's own, and the few more it uses that the kit doesn't bundle by default.
-
 use std::borrow::Cow;
 
 use gpui_kit::{AssetSource, Result, SharedString};
@@ -8,80 +6,46 @@ use gpui_kit::{AssetSource, Result, SharedString};
 gpui_kit::assets::icon_assets!(
     Extra,
     [
-        Activity,
-        Archive,
         ArchiveRestore,
         ArrowUpDown,
-        ArrowUpRight,
-        Bell,
-        Brain,
-        ChevronsUpDown,
-        CircleCheck,
-        CircleFadingArrowUp,
+        CircleDashed,
         CircleQuestionMark,
+        CodeXml,
         Columns2,
-        CornerDownRight,
-        Download,
-        FilePen,
-        FilePlus,
-        Files,
-        FoldVertical,
-        GitBranch,
-        GitPullRequest,
-        HardDrive,
         House,
-        ImagePlus,
-        KeyRound,
+        Image,
+        Keyboard,
         Laptop,
-        Lightbulb,
         ListTree,
-        LoaderCircle,
-        Mail,
-        MailOpen,
-        MessageCircleQuestionMark,
-        MessageSquare,
-        MessageSquarePlus,
-        Mic,
-        NotebookPen,
+        Lock,
         Paperclip,
-        Pencil,
-        PencilSparkles,
-        Plug,
         QrCode,
         RotateCcw,
         RotateCcwClock,
         ScrollText,
-        Server,
+        ShieldCheck,
         SquareArrowRight,
         SquareDot,
         SquareMinus,
         SquarePlus,
-        Terminal,
         TextAlignStart,
-        Trash,
-        TriangleAlert,
-        Wrench,
     ]
 );
 
-/// What every window loads its icons from.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if let Some(icon) = look::file_icon_asset(path) {
-            return Ok(Some(Cow::Borrowed(icon)));
-        }
         match Extra.load(path)? {
             Some(icon) => Ok(Some(icon)),
-            None => gpui_kit::assets::Assets.load(path),
+            None => look::Assets.load(path),
         }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut found = Extra.list(path)?;
-        found.extend(gpui_kit::assets::Assets.list(path)?);
+        found.extend(look::Assets.list(path)?);
         Ok(found)
     }
 }

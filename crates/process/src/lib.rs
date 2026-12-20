@@ -1,37 +1,56 @@
-//! What `agents`, `providers`, `worker`, the hub, `client-core` and the daemon share about the processes they start:
-//! what one is given beyond the environment it inherits, starting one as the leader of a process group, or apart from
-//! this process, signalling that group, telling whether a recorded PID is still the same process, keeping a process's
-//! own input and output from what it starts, keeping a console window from opening on Windows, telling whether any process runs from a program's file, and which run from
-//! programs in a folder. None of those crates is one all the others may depend on, and `protocol` has no IO, so this is
-//! its own small crate. It's also where the `unsafe` for all of that lives.
+//! What the crates that start processes share, and the `unsafe` that takes. It's a separate crate since none of them
+//! is one all the others may depend on, and `protocol` has no IO.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+mod busy;
+mod copying;
 mod environment;
 mod group;
+mod guard;
+mod os_user;
+mod piped;
+mod printed_environment;
+mod program;
 mod record;
 mod running_from;
 mod running_in;
+#[cfg(unix)]
+mod session;
+mod signal_mask;
 mod stdio;
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(unix)]
 mod unix;
+mod unused_builds;
 mod window;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(unix)]
-use unix as sys;
-#[cfg(windows)]
-use windows as sys;
-
-pub use environment::{Environment, TakesEnvironment};
+pub use busy::{check_version, run_once_not_busy};
+pub use copying::{copy_folder, copy_program};
+pub use environment::{Environment, TakesEnvironment, runs as is_executable};
 #[cfg(unix)]
 pub use group::group_running;
-pub use group::{Signal, detach, own_group, signal_group};
+pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_group, signal_group};
+pub use guard::GroupGuard;
+pub use os_user::{HomeAndShell, home_and_shell};
+#[cfg(unix)]
+pub use os_user::{OsUser, login_shell};
+pub use piped::{PipeNumbers, Piped, Pipes, start_piped};
+pub use printed_environment::{ENVIRONMENT_PRINTER, PRINTS_ENVIRONMENT, print_environment, printed_environment};
+pub use program::Program;
 pub use record::{ProcessRecord, start_time};
 pub use running_from::{Claimed, RunningFrom, claim_unused};
 pub use running_in::{RunningProgram, running_in};
+#[cfg(unix)]
+pub use session::OnPty;
+pub use signal_mask::unblock_signals;
 pub use stdio::keep_stdio_from_children;
+#[cfg(unix)]
+use unix as sys;
+pub use unused_builds::{ABANDONED_AFTER, Builds};
 pub use window::without_window;
+#[cfg(windows)]
+use windows as sys;

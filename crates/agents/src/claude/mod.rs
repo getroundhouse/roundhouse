@@ -1,5 +1,5 @@
-//! Drives the user's installed `claude` CLI over its stream-json stdio protocol. This is the same
-//! protocol the Agent SDK uses, so there is no sidecar. See `docs/claude-cli.md`.
+//! The CLI's stream-json protocol is the one the Agent SDK uses, so there's no sidecar. See
+//! `docs/reference/claude-cli.md`.
 
 mod account;
 mod approvals;
@@ -15,23 +15,21 @@ mod normalize;
 mod one_off;
 mod process;
 mod title;
+mod tool_servers;
 mod typed;
 mod usage;
 
 pub use account::account;
 pub use context::{ModelWindows, context_usage};
-pub use description::description;
+pub use description::{description, static_models};
 pub use effort::applied_effort;
 pub use normalize::{Normalized, Normalizer, Parsed};
-pub use process::{SCRUBBED_ENV, build_args, spawn, spawn_at};
+pub use process::{PARENT_SESSION_ENV, build_args, spawn, spawn_at};
 pub use title::title_for;
 pub use usage::{lists_every_models_week, usage_limits};
 
-mod server_name;
-use server_name::TOOLS_SERVER;
-
-#[cfg(all(feature = "testing", unix))]
+#[cfg(any(test, feature = "testing"))]
 pub mod conformance;
 
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 pub use process::spawn_tapped;

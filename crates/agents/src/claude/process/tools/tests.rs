@@ -5,16 +5,26 @@ use serde_json::{Value, json};
 
 use super::*;
 
-fn tools(config: &Path) -> ToolServer {
-    ToolServer {
-        url: "http://127.0.0.1:50123/mcp".into(),
+fn tools(config: &Path) -> ToolServers {
+    ToolServers {
+        tools_url: "http://127.0.0.1:50123/mcp".into(),
+        browser_url: Some("http://127.0.0.1:50123/browser".into()),
+        computer: Some(crate::ComputerServer {
+            url: "http://127.0.0.1:50123/computer".into(),
+            token: ToolsToken::new("launch"),
+        }),
+        hubs: vec![HubToolServer {
+            id: "t-1".into(),
+            name: "linear".into(),
+            url: "http://127.0.0.1:50123/tool-servers/t-1".into(),
+        }],
         token: ToolsToken::new("token-s"),
         config: config.to_path_buf(),
     }
 }
 
 #[test]
-fn the_cli_is_given_a_file_naming_the_server_and_its_token_which_only_its_user_can_read() {
+fn the_cli_is_given_a_file_naming_each_server_and_the_token_which_only_its_user_can_read() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("agents/s-1.mcp.json");
 
@@ -22,12 +32,20 @@ fn the_cli_is_given_a_file_naming_the_server_and_its_token_which_only_its_user_c
 
     assert_eq!(args, ["--mcp-config".into(), config.clone().into_os_string()]);
     let written: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
-    let server = json!({
-        "type": "http",
-        "url": "http://127.0.0.1:50123/mcp",
-        "headers": { "Authorization": "Bearer token-s" },
+    let server = |path: &str, token: &str| {
+        json!({
+            "type": "http",
+            "url": format!("http://127.0.0.1:50123/{path}"),
+            "headers": { "Authorization": format!("Bearer {token}") },
+        })
+    };
+    let servers = json!({
+        "roundhouse": server("mcp", "token-s"),
+        "browser": server("browser", "token-s"),
+        "computer": server("computer", "launch"),
+        "linear": server("tool-servers/t-1", "token-s"),
     });
-    assert_eq!(written, json!({ "mcpServers": { "roundhouse": server } }));
+    assert_eq!(written, json!({ "mcpServers": servers }));
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;

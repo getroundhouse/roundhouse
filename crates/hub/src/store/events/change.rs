@@ -1,27 +1,26 @@
-//! What an event changes about its session's record, which commits with it.
-
-use super::super::{StoreError, seq_column, text_of};
+use protocol::capability::settings::Settings;
 use protocol::event::{AgentTask, TurnOutcome};
-use protocol::model::{RunId, Seq, SessionId, SessionStatus};
+use protocol::model::{AgentKind, AgentSessionId, Interaction, RunId, Seq, SessionId, SessionStatus};
 use rusqlite::{Connection, params};
 
-/// What an event changes about where a session's agent has got to, which commits with the event that brings it.
+use super::super::{StoreError, seq_column, text_of};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusChange {
     pub status: SessionStatus,
     pub turn: TurnEdge,
-    /// What it's running in the background now, if the event changes that.
+    /// If the event changes that.
     pub background_tasks: Option<Vec<AgentTask>>,
 }
 
-/// What a change of status does to the session's turns.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TurnEdge {
-    /// The event starts a turn, so its time becomes when the newest turn started.
+    /// Its time becomes when the newest turn started.
     Starts,
-    /// The event ends a turn, so it becomes the session's newest reply, which ended as it says, if it says.
+    /// It becomes the session's newest reply, which ended as it says, if it says.
     Ends(Option<TurnOutcome>),
-    /// It does neither, such as the agent stopping to ask, or going away mid-turn.
+    /// Such as the agent stopping to ask, or going away mid-turn.
+    #[default]
     Neither,
 }
 
@@ -31,18 +30,33 @@ impl From<SessionStatus> for StatusChange {
     }
 }
 
-/// What an event changes about its session, which commits with it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionChange {
+    /// Facts about a turn that the end event alone cannot supply.
+    pub stopped_by: Option<protocol::model::StoppedBy>,
+    pub request_error: Option<String>,
     pub status: Option<StatusChange>,
-    /// Whether the queue is held from here on.
     pub queue_held: Option<bool>,
-    /// The run whose worker numbered what's recorded, and its number, which is the last recorded from that worker.
+    /// The number is the last recorded from that worker.
     pub recorded: Option<(RunId, u64)>,
-    /// A current run opened its conversation, whose identity commits with its initialization.
     pub initialized: Option<Initialized>,
-    /// What the current run said it claims, which the record holds until it exits.
+    pub fresh: Option<FreshConversation>,
+    /// What the current run claims, which the record holds until it exits.
     pub claims: Option<protocol::model::RunCapabilities>,
+    /// Conversation mode turned on, with the conversation on its device, or typing again, as a prompt they type says.
+    pub interaction: Option<Interaction>,
+    /// The settings the next launch starts with: what the person changed, or the approval mode the current run said
+    /// it's in where that's another than the record's. What it leaves `None` stays as it is.
+    pub settings: Option<Settings>,
+    /// A rename submitted with the settings. Both take effect together.
+    pub title: Option<protocol::model::Title>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreshConversation {
+    /// Only changing agents replaces the login and settings.
+    pub new_agent: Option<AgentKind>,
+    pub id: Option<AgentSessionId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,9 +65,16 @@ pub struct Initialized {
 }
 
 impl SessionChange {
-    /// Whether nothing on the session's record changes. Which number from its worker it has recorded isn't there.
+    /// Whether nothing on the record changes. Which number from its worker it has recorded isn't counted.
     pub fn is_none(&self) -> bool {
-        self.status.is_none() && self.queue_held.is_none() && self.initialized.is_none() && self.claims.is_none()
+        self.status.is_none()
+            && self.queue_held.is_none()
+            && self.initialized.is_none()
+            && self.fresh.is_none()
+            && self.claims.is_none()
+            && self.interaction.is_none()
+            && self.settings.is_none()
+            && self.title.is_none()
     }
 }
 
@@ -69,7 +90,7 @@ impl From<SessionStatus> for SessionChange {
     }
 }
 
-/// Makes `change` to the session, as part of the transaction that records the event at `seq`, at `ts_ms`.
+/// Applies `change` to the session's record, in the transaction that records the event.
 pub(super) fn change_session(
     tx: &Connection,
     session_id: &SessionId,
@@ -78,14 +99,29 @@ pub(super) fn change_session(
     change: SessionChange,
 ) -> Result<(), StoreError> {
     let id = session_id.as_str();
-    if let Some(init) = change.initialized {
-        tx.execute(
-            "UPDATE sessions SET agent_opened = 1, agent_session_id = coalesce(?, agent_session_id) WHERE id = ?",
-            params![init.conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
-        )?;
-    }
+    tx.execute(
+        "UPDATE sessions SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
+        params![seq_column(seq), ts_ms, id],
+    )?;
+    change_conversation(tx, id, change.fresh, change.initialized)?;
     if let Some(claims) = change.claims {
         super::super::claims::set_claims(tx, session_id, &claims)?;
+    }
+    match change.interaction {
+        Some(Interaction::Conversation { device }) => {
+            tx.execute(
+                "UPDATE sessions SET conversation = ? WHERE id = ?",
+                params![serde_json::to_string(&device)?, id],
+            )?;
+        }
+        // Only while it's on, so a prompt typed in a chat that's typing anyway doesn't move the record's revision.
+        Some(Interaction::Typing) => {
+            tx.execute("UPDATE sessions SET conversation = NULL WHERE id = ? AND conversation IS NOT NULL", [id])?;
+        }
+        Some(Interaction::Unknown) | None => {}
+    }
+    if let Some(settings) = change.settings {
+        super::super::sessions::set_settings(tx, session_id, &settings, change.title.as_ref())?;
     }
     if let Some(held) = change.queue_held {
         tx.execute("UPDATE sessions SET queue_held = ? WHERE id = ?", params![held, id])?;
@@ -115,5 +151,34 @@ pub(super) fn change_session(
         )?,
         TurnEdge::Neither => tx.execute("UPDATE sessions SET status = ? WHERE id = ?", params![status, id])?,
     };
+    Ok(())
+}
+
+fn change_conversation(
+    tx: &Connection,
+    id: &str,
+    fresh: Option<FreshConversation>,
+    initialized: Option<Initialized>,
+) -> Result<(), StoreError> {
+    if let Some(fresh) = fresh {
+        if let Some(agent) = fresh.new_agent {
+            tx.execute(
+                "UPDATE sessions SET agent = ?, account_id = NULL, account_source = NULL,
+                 placed_automatically = 0, needs_an_account = 0 WHERE id = ?",
+                params![text_of(&agent), id],
+            )?;
+        }
+        tx.execute(
+            "UPDATE sessions SET agent_session_id = ?, agent_opened = 0, agent_capabilities = NULL,
+             recorded_run = NULL, recorded_through = NULL WHERE id = ?",
+            params![fresh.id.as_ref().map(AgentSessionId::as_str), id],
+        )?;
+    }
+    if let Some(init) = initialized {
+        tx.execute(
+            "UPDATE sessions SET agent_opened = 1, agent_session_id = coalesce(?, agent_session_id) WHERE id = ?",
+            params![init.conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
+        )?;
+    }
     Ok(())
 }

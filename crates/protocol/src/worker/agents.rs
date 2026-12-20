@@ -1,46 +1,60 @@
-//! What a hub asks of a session's agent: starting it, and what it's given and told once it's running, which the worker
-//! answers by saying only whether the agent was there to take it.
-
 use serde::{Deserialize, Serialize};
 
-use super::{Reply, Request, ToolsToken, WorkerRequest, WorkerResponse};
+use super::{Reply, ToolsToken, WorkerResponse};
 use crate::capability::Capabilities;
 use crate::capability::conversation::Start;
 use crate::capability::settings::Settings;
-use crate::model::{AgentKind, AgentLogin, RunId, SessionId};
+use crate::model::{AgentKind, AgentLogin, GithubRepositoryName, InteractionMode, RunId, SessionId};
+
+/// One budget for another worker's install, fetching the package and preparing it. At 3 Mbps a 200 MB
+/// download alone takes about nine minutes.
+pub const CLI_PREPARATION: std::time::Duration = std::time::Duration::from_mins(10);
 
 /// Starts the session's agent, unless it's running already.
+#[expect(clippy::struct_excessive_bools, reason = "each is an independent wire toggle for one agent launch")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentSpec {
+    #[serde(default, skip_serializing_if = "crate::model::CliSource::is_managed")]
+    pub cli_source: crate::model::CliSource,
     pub session_id: SessionId,
-    /// Chosen by the hub and unique to this launch. The agent's output carries it, so a late event
-    /// or delta from an agent that has been replaced can't be taken for one from the new agent.
+    /// Unique to this launch, so a late event or delta from a replaced agent can't be taken for the new one's.
     pub run: RunId,
     pub agent: AgentKind,
     pub cwd: String,
-    /// What conversation it starts from.
     #[serde(flatten)]
     pub start: Start,
-    /// What it runs with: its model, and each other setting its kind claims, as the hub chose for it from the chat's.
     pub settings: Settings,
-    /// Set in the agent's environment, along with the worker's own.
+    /// Along with the worker's environment.
     pub env: Vec<(String, String)>,
-    /// What the agent's calls to the worker's tools carry, which tells the worker whose they are. The hub keeps one for
-    /// each session, so every launch of its agent has the same. `None` when the worker isn't serving its tools.
+    /// The hub keeps one per session, so every launch has the same. `None` from an older hub when the worker didn't
+    /// serve the tools.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools_token: Option<ToolsToken>,
-    /// The login the hub holds for the account the agent runs under, which the agent's adapter gives its CLI, and the
-    /// worker keeps only as long as the agent. `None` runs it under this machine's own login.
+    /// This hub can serve chat questions. An adapter switches off native questions only if it can
+    /// uphold the main-agent restriction too. Absent on launches from older hubs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chat_questions: bool,
+    /// The worker keeps it only as long as the agent. `None` runs it under this machine's own login.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<AgentLogin>,
-}
-
-impl Request for AgentSpec {
-    type Reply = AgentStarted;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AgentStart(self)
-    }
+    /// `None` for one that isn't on github.com.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<GithubRepositoryName>,
+    /// Changes are told with [`crate::capability::Control::Interaction`].
+    #[serde(default, skip_serializing_if = "InteractionMode::is_typing")]
+    pub interaction: InteractionMode,
+    /// Whether the agent is given [`BROWSER_SERVER`](super::BROWSER_SERVER), which the hub sets while its browser is
+    /// on. An older worker gives none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub browser: bool,
+    /// Whether the agent is given [`COMPUTER_SERVER`](super::COMPUTER_SERVER), which the hub sets while computer use is
+    /// on. An older worker gives none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub computer: bool,
+    /// Whether Codex may use its hosted apps, through its `codex_apps` server. Off unless the hub turns it on,
+    /// including on launches from older hubs, and always off under a hub-held login.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub codex_apps: bool,
 }
 
 /// `run` is the one already going if `already_running` is set.
@@ -49,33 +63,15 @@ pub struct AgentStarted {
     pub pid: u32,
     pub run: RunId,
     pub already_running: bool,
-    /// What the run claims, as its adapter says, which the hub holds it to. `None` from a worker of protocol 3, whose
-    /// runs say it as they initialize.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capabilities: Option<Box<Capabilities>>,
+    pub capabilities: Box<Capabilities>,
 }
 
-impl Reply for AgentStarted {
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::AgentStarted(started) = response else { return Err(response) };
-        Ok(started)
-    }
-}
-
-/// One capability-checked request. Older workers refuse this envelope as `Unsupported`, before acting on it.
+/// One capability-checked request. A worker refuses one its run doesn't offer as `Unsupported`, before acting on it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AgentControl {
     pub session_id: SessionId,
     #[serde(flatten)]
     pub control: crate::capability::Control,
-}
-
-impl Request for AgentControl {
-    type Reply = Delivery;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AgentControl(self)
-    }
 }
 
 /// Resolves once the process has exited.
@@ -84,28 +80,34 @@ pub struct AgentStop {
     pub session_id: SessionId,
 }
 
-impl Request for AgentStop {
-    type Reply = Delivery;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AgentStop(self)
-    }
-}
-
-/// Whether the session's agent was there to take what it was sent. What comes of it reaches the hub as what the agent
-/// says, rather than in the reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What comes of it reaches the hub as what the agent says, rather than in the reply.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Delivery {
     /// It took it, or for [`AgentStop`], it stopped.
     Delivered,
     /// The session has no running agent. The hub starts one and sends the request again.
     AgentNotRunning,
+    /// The turn can't be steered, so it took nothing. The hub sends the prompt again once the turn ends. An older
+    /// worker fails the request instead.
+    AfterTheTurn,
 }
 
 impl Reply for Delivery {
+    fn tagged(self) -> WorkerResponse {
+        match self {
+            Self::Delivered => WorkerResponse::Ok,
+            Self::AgentNotRunning => WorkerResponse::AgentNotRunning,
+            Self::AfterTheTurn => WorkerResponse::AfterTheTurn,
+        }
+    }
+
     fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
         if matches!(response, WorkerResponse::Ok) {
             return Ok(Self::Delivered);
+        }
+        if matches!(response, WorkerResponse::AfterTheTurn) {
+            return Ok(Self::AfterTheTurn);
         }
         let WorkerResponse::AgentNotRunning = response else { return Err(response) };
         Ok(Self::AgentNotRunning)

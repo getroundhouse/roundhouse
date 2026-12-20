@@ -1,32 +1,33 @@
-//! Watching a running process until it's gone, starting it again if the launch needs correcting.
-
 use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::claude::login_check::Output;
 use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
 use protocol::worker::AgentSpec;
 use tokio::process::{Child, ChildStdin};
 use tokio::sync::mpsc;
-use tokio::task::{JoinHandle, JoinSet};
-use tracing::warn;
+use tokio::task::JoinSet;
+use tracing::{Instrument as _, warn};
 
 use super::output::read_stdout;
 use super::run_files::RunFiles;
 use super::verified_launch::launch;
-use super::{Shared, drain_grace, plan, write_to};
-use crate::stdio::signal_of;
-use crate::{AgentOptions, AgentOutput};
+use super::{Shared, plan, write_to};
+use crate::claude::login_check::Output;
+use crate::claude::normalize::Normalizer;
+use crate::claude::tool_servers::ToolServers;
+use crate::stdio::{self, signal_of};
+use crate::{AgentOptions, AgentOutput, DrainGrace};
 
 #[expect(clippy::too_many_arguments, reason = "its one caller hands over the parts of the process it just started")]
 pub(super) async fn supervise(
     bin: PathBuf,
     spec: AgentSpec,
     mode: ApprovalMode,
-    options: AgentOptions,
+    mut options: AgentOptions,
     files: RunFiles,
     mut recovery: super::recovery::Recovery,
     mut child: Child,
@@ -36,31 +37,34 @@ pub(super) async fn supervise(
     output: mpsc::Sender<AgentOutput>,
 ) {
     let (status, stderr_tail) = loop {
-        let out_task = tokio::spawn(read_stdout(stdout, shared.clone(), output.clone()));
+        let normalizer = Normalizer::launched_with(options.tools.as_ref());
+        let recovered = matches!(spec.start, Start::Resume { .. }) && recovery.seed.is_some();
+        let reading = read_stdout(stdout, normalizer, shared.clone(), output.clone(), recovered);
+        let out_task = tokio::spawn(reading.in_current_span());
         let err_task = stderr;
         let status = child.wait().await;
         // No stop may signal a reaped PID while a replacement is being verified.
-        shared.pid.store(0, Ordering::SeqCst);
+        shared.run.reaped();
         // Before draining, which can take seconds. A launch that hasn't opened may yet be retried,
         // and until that's decided, starting another process would be wrong.
         if shared.confirmed.load(Ordering::SeqCst) {
-            shared.gone.store(true, Ordering::SeqCst);
+            shared.run.mark_gone();
         }
-        drain(out_task).await;
-        let stderr_tail = drain_errors(err_task).await;
+        stdio::drain(out_task, options.drain_grace).await;
+        let stderr_tail = drain_errors(err_task, options.drain_grace).await;
 
-        // The hub decides between --session-id and --resume from its own records, and those can
-        // disagree with the CLI's: a launch can crash right after the CLI saved the conversation,
-        // or the user can delete it. Either way the CLI exits at once saying so, and the other flag
-        // is right.
-        if shared.confirmed.load(Ordering::SeqCst) || shared.stop_requested.load(Ordering::SeqCst) {
+        // The hub picks --session-id or --resume from its own records, which can disagree with the CLI's, as when a
+        // launch crashed right after the CLI saved the conversation. The CLI then exits at once, and the other flag is
+        // right.
+        if shared.confirmed.load(Ordering::SeqCst) || shared.run.requested() {
             break (status, stderr_tail);
         }
-        let Some(resume) = recovery.correct(&stderr_tail, &output).await else { break (status, stderr_tail) };
-        shared.held_output.lock().clear();
-        shared.pending_controls.lock().clear();
-        shared.context.lock().relaunched();
-        shared.usage.lock().relaunched();
+        let resume = match recovery.correct(&spec, &options, &stderr_tail, &output).await {
+            Ok(Some(resume)) => resume,
+            Ok(None) => break (status, stderr_tail),
+            Err(error) => break (status, vec![error.to_string()]),
+        };
+        forget_the_launch(&shared, &mut options);
         if let Some(tap) = &shared.tap {
             let (code, signal) = status.as_ref().map_or((None, None), |s| (s.code(), signal_of(*s)));
             tap.exited(code, signal, false);
@@ -69,29 +73,30 @@ pub(super) async fn supervise(
         // startup guard kills the replacement group, even before it has become the current process.
         let replacement = tokio::select! {
             biased;
-            () = shared.stopping.notified() => break (status, stderr_tail),
+            () = shared.run.stop_asked() => break (status, stderr_tail),
             launched = launch(&bin, &spec, resume, &options, shared.tap.as_ref(), &output, &mut recovery) => launched,
         };
         let mut launched = match replacement {
             Ok(launched) => launched,
             Err(e) => {
-                warn!("relaunch failed: {e:#}");
+                warn!(name: "claude.relaunch_failed", error = format!("{e:#}"), "Couldn't relaunch a CLI");
                 break (status, vec![format!("{e:#}")]);
             }
         };
-        if shared.stop_requested.load(Ordering::SeqCst) {
-            process::signal_group(launched.pid, process::Signal::Kill);
+        if shared.run.requested() {
+            drop(launched.group);
             let _ = launched.child.wait().await;
             break (status, stderr_tail);
         }
-        shared.pid.store(launched.pid, Ordering::SeqCst);
+        shared.run.replaced(launched.pid);
+        launched.group.finished();
         child = launched.child;
         stdout = launched.stdout;
         stderr = launched.stderr;
         let mut stdin = shared.stdin.lock().await;
         *stdin = Some(launched.stdin);
-        if shared.stop_requested.load(Ordering::SeqCst) {
-            process::signal_group(launched.pid, process::Signal::Terminate);
+        if shared.run.requested() {
+            shared.run.terminate();
             continue;
         }
         replay(mode, &shared, &mut stdin, &output).await;
@@ -100,7 +105,18 @@ pub(super) async fn supervise(
     finish(&shared, files, &output, status, stderr_tail).await;
 }
 
-/// Reestablishes the permission mode before replaying prompts the previous process never took.
+/// What the launch it replaces said, and what it was given since, which the next launches with.
+fn forget_the_launch(shared: &Shared, options: &mut AgentOptions) {
+    shared.held_output.lock().clear();
+    shared.pending_controls.lock().clear();
+    *shared.tool_servers.lock() = ToolServers::default();
+    if let (Some(tools), Some(hubs)) = (&mut options.tools, shared.given.lock().relaunched()) {
+        tools.hubs = hubs;
+    }
+    shared.context.lock().relaunched();
+    shared.usage.lock().relaunched();
+}
+
 async fn replay(
     mode: ApprovalMode,
     shared: &Arc<Shared>,
@@ -110,16 +126,19 @@ async fn replay(
     plan::start_in(mode, shared, stdin, output).await;
     let prompts = shared.unconfirmed_prompts.lock().clone();
     for prompt in prompts {
-        if shared.stop_requested.load(Ordering::SeqCst) {
+        if shared.run.requested() {
             break;
         }
         if let Err(e) = write_to(shared.tap.as_ref(), stdin, &prompt).await {
-            warn!("could not replay a prompt after relaunching: {e:#}");
+            warn!(
+                name: "claude.prompt_unreplayed",
+                error = format!("{e:#}"),
+                "Couldn't replay a prompt after relaunching"
+            );
         }
     }
 }
 
-/// Closes up after the last process has exited, then reports what it held back and how it ended.
 async fn finish(
     shared: &Shared,
     files: RunFiles,
@@ -127,7 +146,8 @@ async fn finish(
     status: std::io::Result<ExitStatus>,
     stderr_tail: Vec<String>,
 ) {
-    shared.gone.store(true, Ordering::SeqCst);
+    shared.run.mark_gone();
+    shared.covering.stop();
     *shared.stdin.lock().await = None;
     shared.pending_controls.lock().clear();
     drop(files);
@@ -142,28 +162,18 @@ async fn finish(
         let _ = output.send(AgentOutput::event(EventBody::PromptDropped { prompt }, None)).await;
     }
     let (code, signal) = status.map_or((None, None), |s| (s.code(), signal_of(s)));
-    let requested = shared.stop_requested.load(Ordering::SeqCst);
+    let requested = shared.run.requested();
     if let Some(tap) = &shared.tap {
         tap.exited(code, signal, requested);
     }
     shared.context.lock().close();
     shared.usage.lock().close();
-    let _ = output.send(AgentOutput::Exited { code, signal, stderr_tail, requested }).await;
-    shared.exited.send_replace(true);
-}
-
-async fn drain<T>(mut task: JoinHandle<T>) -> Option<T> {
-    if let Ok(result) = tokio::time::timeout(drain_grace(), &mut task).await {
-        result.ok()
-    } else {
-        task.abort();
-        None
-    }
+    shared.run.exit(code, signal, stderr_tail, requested).await;
 }
 
 /// Dropping the set aborts its reader, including when startup verification is cancelled.
-pub(super) async fn drain_errors(mut tasks: JoinSet<Vec<String>>) -> Vec<String> {
-    match tokio::time::timeout(drain_grace(), tasks.join_next()).await {
+pub(super) async fn drain_errors(mut tasks: JoinSet<Vec<String>>, DrainGrace(grace): DrainGrace) -> Vec<String> {
+    match tokio::time::timeout(grace, tasks.join_next()).await {
         Ok(Some(Ok(tail))) => tail,
         _ => Vec::new(),
     }

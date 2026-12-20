@@ -1,14 +1,22 @@
-//! A file as it is in the worktree, as the workspace's file tab shows it when it's opened from All files: its lines,
-//! numbered and highlighted for its language, in a list that scrolls both ways, or its image, fitted to the tab, with
-//! what kind it is and how big. Which file is the pane's to say, since the file tab is the pane's.
+pub use editing::{FileViewEvent, Leaving};
+pub(crate) use preview::{FilePreview, is_drawing, is_markdown};
+pub(crate) use reading::{Read, Unshown, hash, what_it_gives};
+pub(crate) use video::SystemOpens;
+#[cfg(any(test, feature = "testing"))]
+pub use video::opened_with_system;
 
-pub(crate) use lines::{Line, Lines, TAB};
-pub(crate) use reading::{HIGHLIGHT_UP_TO, Read, Unshown, hash, what_it_gives};
-
-mod lines;
+mod blocked;
+mod contents;
+mod editing;
+mod following;
+mod header;
+mod linked_line;
+mod outside;
+mod preview;
 mod reading;
+mod video;
 
 mod viewer;
-use viewer::Contents;
+use contents::Contents;
 pub use viewer::FileView;
-pub(crate) use viewer::{LINE_HEIGHT, numbers_width, placeholder};
+pub(crate) use viewer::KEY_CONTEXT;

@@ -1,24 +1,27 @@
-//! The worker's main loop, driven directly over an in-memory stream.
-
 #![cfg(test)]
 
+mod computer;
+mod environment;
 mod git_credential;
 mod hellos;
+mod holding;
 mod logins;
 #[cfg(unix)]
 mod terminals;
+mod tool_servers;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use protocol::Build;
-use protocol::frame;
-use protocol::model::{AgentKind, RunId};
+use process::Program;
+use protocol::model::{AgentKind, RunId, SessionId};
 use protocol::worker::{
-    AgentSpec, AskAnswer, AskOutcome, AskReply, Hello, PullRequestAnswer, RepoSource, RunningAgentsReply, ServeTools,
-    SetupDone, SetupWorkspace, ToolsServing, ToolsToken, WORKER_PROTOCOL_VERSION, WorkerAsk, WorkerCall, WorkerFrame,
+    AgentSpec, AskAnswer, AskOutcome, AskReply, Hello, RepoSource, RunningAgentsReply, ServeTools, SetupDone,
+    SetupWorkspace, ToolsServing, ToolsToken, WORKER_PROTOCOL_VERSION, WorkerAsk, WorkerCall, WorkerFrame,
     WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+use protocol::{Build, frame};
+use serde_json::{Value, json};
 use tokio::io::{
     AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
 };
@@ -27,17 +30,22 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use worker::{Config, CredentialHelper, Deleter, serve};
 
-/// What a hub of this build says first.
+/// The daemon in the role that starts a terminal's shell, which these tests' own program, where the worker runs, lacks.
+const PTY_STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
+/// A chat's helper with pretend apps, as `computer-helper-standin` says.
+const COMPUTER_HELPER: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
+
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
+        durable_retries_v1: false,
+        streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: Some(WORKER_PROTOCOL_VERSION),
         keep_running_without_hub: false,
     })
 }
 
-/// Neither an agent's start nor serving its tools, under way as the hub goes, can leave anything behind that keeps the
-/// worker running.
+/// Serving its tools is under way too.
 #[tokio::test]
 async fn a_start_racing_the_hub_going_away_cannot_leave_the_worker_running() {
     let dir = tempfile::tempdir().unwrap();
@@ -68,7 +76,7 @@ async fn a_start_racing_the_hub_going_away_cannot_leave_the_worker_running() {
     }
 }
 
-/// Each request runs on a task of its own, so the stop could be handled before the setup it follows. On
+/// Each request runs on a spawned task, so the stop could be handled before the setup it follows. On
 /// the same runtime as the worker, which tends to run the task it spawned last first.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
@@ -80,6 +88,7 @@ async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
     let calls = [
         hello(),
         WorkerRequest::SetupWorkspace(SetupWorkspace {
+            script: None,
             source: RepoSource::Checkout { path: path.clone() },
             path,
             env: vec![],
@@ -108,8 +117,6 @@ async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
     assert_eq!(setup, WorkerOutcome::Response(WorkerResponse::SetupDone(SetupDone { code: None })));
 }
 
-/// A call to the worker's tools from an agent it started, with what its CLI was told of them, in a file of the run's own
-/// in the worker's state directory, is asked of the hub, for that agent's chat, and answered with what the hub says.
 #[tokio::test]
 async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_answer() {
     let dir = tempfile::tempdir().unwrap();
@@ -134,52 +141,55 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     let worktree = dir.path().file_name().unwrap().to_string_lossy();
     assert_eq!(Path::new(&path), state.join(format!("agents/{worktree}.s-1.mcp.json")), "named for its worktree");
     assert_eq!(Path::new(&file), state.join(format!("agents/{worktree}.s-1.instructions.txt")));
-    assert!(prompt.contains("`roundhouse`") && prompt.contains("`gh run watch`"), "told to wait with them: {prompt}");
-    let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+    assert!(prompt.contains("`roundhouse`") && prompt.contains("`gh run watch`"), "told to follow with them: {prompt}");
+    let told: Value = serde_json::from_str(&told).unwrap();
     let server = &told["mcpServers"]["roundhouse"];
     assert_eq!(server["url"], format!("http://127.0.0.1:{port}/mcp"));
     let token = server["headers"]["Authorization"].as_str().unwrap().strip_prefix("Bearer ").unwrap().to_string();
 
     let calling = tokio::spawn(async move { call_tool(port, &token).await });
-    let (id, session_id, ask) = timeout(Duration::from_secs(10), async {
-        loop {
-            if let WorkerFrame::Ask { id, session_id, ask } = next_frame(&mut frames).await {
-                return (id, session_id, ask);
-            }
-        }
-    })
-    .await
-    .expect("the hub was never asked");
-    let answer = AskAnswer {
-        answer: id,
-        outcome: AskOutcome::Response(AskReply::PullRequest(PullRequestAnswer { pull_request: None })),
-    };
-    hub_write.write_all(&frame::encode(&answer).unwrap()).await.unwrap();
+    let expected = json!({"future":true});
+    let response = json!({"jsonrpc":"2.0","id":1,"result":{"isError":false,"structuredContent":expected,
+        "content":[{"type":"text","text":expected.to_string()}]}});
+    let answer = AskReply::Mcp(protocol::mcp::Response { status: 200, body: Some(response) });
+    let (session_id, ask) = hub_answers(&mut frames, &mut hub_write, answer).await;
     let response = timeout(Duration::from_secs(10), calling).await.expect("the call was never answered").unwrap();
 
-    assert_eq!((session_id.as_str(), ask), ("s", WorkerAsk::PullRequest));
+    assert_eq!(session_id.as_str(), "s");
+    let WorkerAsk::ForwardMcp(asked) = ask else { panic!("expected one forwarded request") };
+    assert_eq!(asked.headers.name, protocol::mcp::Said::Value("future_tool".into()));
+    assert_eq!(serde_json::from_str::<Value>(&asked.body).unwrap()["params"]["name"], "future_tool");
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-    assert!(response.contains("no pull request on GitHub"), "{response}");
+    let (_, body) = response.split_once("\r\n\r\n").unwrap();
+    let reply: Value = serde_json::from_str(body).unwrap();
+    let result = &reply["result"];
+    assert_eq!(result["isError"], false);
+    assert_eq!(result["structuredContent"], expected);
+    assert_eq!(result["content"], json!([{"type":"text","text":expected.to_string()}]));
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-/// A worker serving over an in-memory stream, and the hub's ends of it.
 struct Worker {
     read: ReadHalf<DuplexStream>,
     write: WriteHalf<DuplexStream>,
     running: JoinHandle<()>,
 }
 
-fn start_worker(config: Config) -> Worker {
+fn start_worker(mut config: Config) -> Worker {
+    let scratch = tempfile::tempdir_in(&config.scratch_dir).unwrap();
+    config.scratch_dir = scratch.path().to_owned();
     let (hub_end, worker_end) = tokio::io::duplex(64 * 1024);
     let (worker_read, worker_write) = tokio::io::split(worker_end);
     let (read, write) = tokio::io::split(hub_end);
-    Worker { read, write, running: tokio::spawn(serve(worker_read, worker_write, config)) }
+    let running = tokio::spawn(async move {
+        serve(worker_read, worker_write, config).await;
+        drop(scratch);
+    });
+    Worker { read, write, running }
 }
 
-/// A worker's config for workspaces in `dir`, whose Claude CLI is `claude_bin`, with its state directory made, as
-/// claiming the instance makes it.
+/// A worker's config in `dir`, with its state directory made, as claiming the instance makes it.
 fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
     std::fs::create_dir_all(dir.join("state")).unwrap();
     Config {
@@ -188,21 +198,19 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
         state_dir: dir.join("state"),
         clones_dir: dir.join("clones"),
         home: None,
-        path: None,
-        claude_bin,
-        codex_bin: None,
-        antigravity_bin: None,
-        scratch_dir: dir.to_path_buf(),
-        deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
+        clis: agents_managed::AgentClis::new(None, claude_bin, None, None),
+        scratch_dir: std::env::temp_dir(),
+        deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
         // Never run here, since nothing these start asks git for a credential.
-        credential_helper: CredentialHelper::new("/bin/false", ["--"]),
+        credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
+        pty_starter: PathBuf::from(PTY_STARTER),
+        computer_helper: worker::ComputerHelper(Program::new(COMPUTER_HELPER, ["ready"])),
         machine: process::testing::git_environment().given(),
         refused: None,
         timers: worker::Timers::DEFAULT,
     }
 }
 
-/// Serves a worker running with `config`, sends it `calls` in one go, and collects its reply to each, by ID.
 async fn replies_to(config: Config, calls: &[Vec<u8>]) -> std::collections::BTreeMap<u64, WorkerOutcome> {
     let Worker { read: hub_read, write: mut hub_write, .. } = start_worker(config);
     for call in calls {
@@ -219,29 +227,23 @@ async fn replies_to(config: Config, calls: &[Vec<u8>]) -> std::collections::BTre
     answered
 }
 
-/// A stand-in for the Claude CLI, in `dir`, that runs `body`.
 fn cli(dir: &Path, body: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let cli = dir.join("fake-cli");
-    std::fs::write(&cli, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    process::testing::write_program(&cli, format!("#!/bin/sh\n{body}\n")).unwrap();
     cli
 }
 
-/// A stand-in for the Claude CLI, in `dir`, that only waits.
 fn waiting_cli(dir: &Path) -> PathBuf {
     cli(dir, "exec sleep 100")
 }
 
-/// Writes the path of the file it's told to add to its system prompt to `prompt`, with what the file says after it, then
-/// the path it's given as `--mcp-config` to `given`, in the directory it runs in, with what that file says after it, or
-/// an empty line if it's given none, then waits.
+/// Writes the path and contents of its system prompt file to `prompt`, and of its `--mcp-config` to `given`, or an
+/// empty line if it has none, then waits.
 const KEEPS_ITS_MCP_CONFIG: &str = r#": > prompt; prev=
 for arg in "$@"; do [ "$prev" = --append-system-prompt-file ] && { printf '%s\n' "$arg"; cat "$arg"; } > prompt; prev=$arg; done
 while [ $# -gt 0 ] && [ "$1" != --mcp-config ]; do shift; done
 { printf '%s\n' "$2"; [ $# -gt 0 ] && cat "$2"; } > given.tmp; mv given.tmp given; exec sleep 100"#;
 
-/// The path a CLI running [`KEEPS_ITS_MCP_CONFIG`] in `dir` was given, and what the file said, once it has written them.
 async fn given(dir: &Path) -> (String, String) {
     let given = dir.join("given");
     waiting::task::until(Duration::from_secs(10), "the CLI to start", || given.exists()).await;
@@ -250,8 +252,6 @@ async fn given(dir: &Path) -> (String, String) {
     (path.to_string(), told.to_string())
 }
 
-/// The file a CLI running [`KEEPS_ITS_MCP_CONFIG`] in `dir` was told to add to its system prompt, and what it said,
-/// once the CLI has said what it was given.
 async fn prompt(dir: &Path) -> (String, String) {
     given(dir).await;
     let prompt = std::fs::read_to_string(dir.join("prompt")).unwrap();
@@ -259,28 +259,31 @@ async fn prompt(dir: &Path) -> (String, String) {
     (file.to_string(), told.to_string())
 }
 
-/// What the agent's CLI is given as `--mcp-config`, and told in its system prompt, as a worker in `dir` starts it with a
-/// token, after being asked to serve its tools if `serving`.
-async fn told_at_start(dir: &Path, serving: bool) -> (String, String) {
+/// Starts an agent, and returns how that went and, once one has started, what its CLI was given as `--mcp-config` and
+/// told in its system prompt.
+async fn at_start(dir: &Path, serving: bool, token: bool) -> (WorkerOutcome, Option<(String, String)>) {
     let Worker { read: hub_read, write: mut hub_write, running } =
         start_worker(config(dir, Some(cli(dir, KEEPS_ITS_MCP_CONFIG))));
     let mut frames = BufReader::new(hub_read).lines();
     let mut calls = vec![hello()];
     calls.extend(serving.then_some(WorkerRequest::ServeTools(ServeTools { port: None })));
-    calls.push(WorkerRequest::AgentStart(agent_start("s", dir, Some(ToolsToken::new("token-s")))));
+    calls.push(WorkerRequest::AgentStart(agent_start("s", dir, token.then(|| ToolsToken::new("token-s")))));
     let last = calls.len() as u64 - 1;
     send(&mut hub_write, calls).await;
-    let started = reply(&mut frames, last).await;
-    assert!(matches!(started, WorkerOutcome::Response(WorkerResponse::AgentStarted(_))), "{started:?}");
-    let (path, _) = given(dir).await;
-    let (_, prompt) = prompt(dir).await;
+    let outcome = reply(&mut frames, last).await;
+    let told = if matches!(outcome, WorkerOutcome::Response(WorkerResponse::AgentStarted(_))) {
+        Some(((given(dir).await).0, (prompt(dir).await).1))
+    } else {
+        None
+    };
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
-    (path, prompt)
+    (outcome, told)
 }
 
 fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: session_id.into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,
@@ -289,14 +292,18 @@ fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) ->
         settings: claude_defaults(),
         env: vec![],
         tools_token,
+        chat_questions: false,
         login: None,
+        repository: None,
+        interaction: protocol::model::InteractionMode::Typing,
+        browser: false,
+        computer: false,
+        codex_apps: false,
     }
 }
 
-/// What a Claude chat starts with, as a launch says it.
 fn claude_defaults() -> protocol::capability::settings::Settings {
-    let description = agents::claude::description();
-    description.defaults.for_capabilities(description.capabilities.as_ref().unwrap()).unwrap()
+    agents::claude::description().defaults(Some(&agents::claude::static_models()))
 }
 
 /// Sends each request as a call, numbered from 0.
@@ -309,6 +316,26 @@ async fn send(hub_write: &mut WriteHalf<DuplexStream>, calls: impl IntoIterator<
 async fn next_frame<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> WorkerFrame {
     let line = frames.next_line().await.unwrap().expect("the worker went on");
     frame::decode(line.as_bytes()).unwrap()
+}
+
+/// Answers the worker's next ask with `answer`, saying which chat asked what.
+async fn hub_answers<R: AsyncRead + Unpin>(
+    frames: &mut Lines<BufReader<R>>,
+    hub_write: &mut WriteHalf<DuplexStream>,
+    answer: AskReply,
+) -> (SessionId, WorkerAsk) {
+    let (id, session_id, ask) = timeout(Duration::from_secs(10), async {
+        loop {
+            if let WorkerFrame::Ask { id, session_id, ask, .. } = next_frame(frames).await {
+                return (id, session_id, ask);
+            }
+        }
+    })
+    .await
+    .expect("the hub was never asked");
+    let answer = AskAnswer { answer: id, outcome: AskOutcome::Response(answer) };
+    hub_write.write_all(&frame::encode(&answer).unwrap()).await.unwrap();
+    (session_id, ask)
 }
 
 async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) -> WorkerOutcome {
@@ -325,18 +352,22 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
     .unwrap_or_else(|_| panic!("call {to} was never answered"))
 }
 
-/// Calls `get_pull_request` as the Claude CLI does, offering tasks, over one connection, and returns the response.
-/// The fake agent, in `tools/stand-ins/fake-claude/examples/fake_claude/mcp.rs`, writes the same, so a change to it
-/// goes in both.
+/// Calls a tool unknown to the worker as the Claude CLI does, offering tasks. The fake agent's
+/// `tools/stand-ins/fake-claude/src/mcp.rs` writes the same, so a change goes in both.
 async fn call_tool(port: u16, token: &str) -> String {
+    call_tool_at(port, token, "/mcp", "future_tool", "{}").await
+}
+
+/// Calls the tool `name` of the worker's server at `path` with `arguments`, as [`call_tool`] calls Roundhouse's.
+async fn call_tool_at(port: u16, token: &str, path: &str, name: &str, arguments: &str) -> String {
     let meta = r#"{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/tasks":{}}},"claudecode/toolUseId":"toolu_1"}"#;
     let body = format!(
-        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"get_pull_request","arguments":{{}},"_meta":{meta}}}}}"#
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{arguments},"_meta":{meta}}}}}"#
     );
     let request = format!(
-        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
          Content-Type: application/json\r\nMCP-Protocol-Version: 2026-07-28\r\nMcp-Method: tools/call\r\n\
-         Mcp-Name: get_pull_request\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+         Mcp-Name: {name}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -346,44 +377,21 @@ async fn call_tool(port: u16, token: &str) -> String {
     response
 }
 
+/// One handed none is told of them all the same, since a chat keeps what it was first told.
 #[tokio::test]
-async fn an_agent_goes_without_the_tools_when_they_arent_served() {
-    let (unserved, served) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+async fn an_agent_handed_a_token_starts_only_while_the_tools_are_served() {
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
 
-    let unserved = told_at_start(unserved.path(), false).await;
-    let served = told_at_start(served.path(), true).await;
+    let (refused, none) = at_start(dirs[0].path(), false, true).await;
+    let (_, served) = at_start(dirs[1].path(), true, true).await;
+    let (_, tokenless) = at_start(dirs[2].path(), false, false).await;
 
-    assert_eq!(unserved.0, "", "started without a --mcp-config");
-    assert_ne!(served.0, "", "started with a --mcp-config");
-    // Told of them all the same, as one with them is, since a chat keeps what it was first told.
-    assert_eq!(unserved.1, served.1);
-    assert!(unserved.1.contains("When Roundhouse serves you tools"), "{}", unserved.1);
-}
-
-/// So a hub that connects to it again carries on with their sessions rather than taking them for stopped.
-#[tokio::test]
-async fn a_worker_lists_the_agents_it_is_running() {
-    let dir = tempfile::tempdir().unwrap();
-    let Worker { read: hub_read, write: mut hub_write, running } =
-        start_worker(config(dir.path(), Some(waiting_cli(dir.path()))));
-    let mut frames = BufReader::new(hub_read).lines();
-    let start = WorkerRequest::AgentStart(AgentSpec { run: RunId::new(4), ..agent_start("s", dir.path(), None) });
-
-    let mut answered = Vec::new();
-    // One at a time, since each request runs on a task of its own.
-    for (id, request) in [hello(), start, WorkerRequest::RunningAgents].into_iter().enumerate() {
-        let id = id as u64;
-        hub_write.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).await.unwrap();
-        answered.push(reply(&mut frames, id).await);
-    }
-
-    assert!(matches!(answered[1], WorkerOutcome::Response(WorkerResponse::AgentStarted(_))), "{answered:?}");
-    let capabilities = Some(Box::new(agents::claude::description().capabilities.unwrap()));
-    let agent = protocol::worker::RunningAgent { session_id: "s".into(), run: RunId::new(4), capabilities };
-    assert_eq!(
-        answered[2],
-        WorkerOutcome::Response(WorkerResponse::RunningAgents(RunningAgentsReply { agents: vec![agent] }))
-    );
-    hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to stop its agent and exit").unwrap();
+    let WorkerOutcome::Error(refused) = refused else { panic!("started: {refused:?}") };
+    assert!(refused.message.contains("doesn't serve Roundhouse's tools"), "{refused:?}");
+    assert_eq!(none, None, "no agent was started");
+    let ((served, told), (tokenless, told_without)) = (served.unwrap(), tokenless.unwrap());
+    assert_ne!(served, "", "started with a --mcp-config");
+    assert_eq!(tokenless, "", "started without a --mcp-config");
+    assert_eq!(told, told_without);
+    assert!(told_without.contains("`roundhouse` tools"), "{told_without}");
 }

@@ -1,12 +1,13 @@
-//! The optional microphone in the composer bar, sharing its presentation with the new-workspace prompt.
+use gpui_kit::{Context, Window};
 
-use super::{WorkspacePane, composer::Slot};
-use gpui_kit::Context;
-
+use super::WorkspacePane;
+use super::composer::Slot;
 pub use crate::dictating::{HIDE, MICROPHONE, TURN_ON};
 
 impl WorkspacePane {
-    pub(super) fn microphone(&self, cx: &mut Context<Self>) -> Option<Slot> {
-        crate::dictating::microphone(&self.dictation, cx).map(Slot::holding)
+    pub(super) fn microphone(&self, window: &Window, cx: &mut Context<Self>) -> Option<Slot> {
+        let mic = crate::dictating::microphone(&self.composer.dictation, cx)?;
+        let picker = crate::dictating::INPUTS.on_button(mic, window);
+        Some(Slot::holding(picker, window))
     }
 }

@@ -1,34 +1,29 @@
-//! What the chat composer and new-workspace prompt share: their writing area, live dictation, plan mode and the `+`
-//! menu. `Shift-Tab` turns plan mode on and off, as its menu item does, and plan mode shows in copper over its texture.
-//! A chat's mode is the hub's, and the dialog's is its own until the workspace is made, so each place says whether it's
-//! on and handles [`TogglePlanMode`] itself.
+//! A chat's plan mode is the hub's, and the dialog's stays in the dialog until the workspace is made, so each place
+//! says whether it's on and handles [`TogglePlanMode`] itself.
 
 use std::path::PathBuf;
 
+use client_ui::references::Links;
+use client_ui::{MessageEditor, plan_mode};
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::base::GlobalState;
-use gpui_kit::component::input::{Textarea, TextareaState};
-use gpui_kit::component::{IconName, v_flex};
+use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, App, Context, Div, Entity, FocusHandle, Focusable as _, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, StatefulInteractiveElement as _, Styled, TestSupportExt as _, div,
+    Anchor, AnyElement, Context, Div, FocusHandle, Focusable as _, InteractiveElement, IntoElement, ParentElement,
+    Styled, TestSupportExt as _, Window, px,
 };
 use look::Shaped as _;
+use protocol::model::AttachmentId;
 
-use crate::TogglePlanMode;
-use crate::attached;
+use crate::{TogglePlanMode, attached};
 
-/// Where `Shift-Tab` turns plan mode on and off, in place of the text field's own outdent.
+/// The composer's key context, where Shift-Tab turns plan mode on or off in place of the text field's own outdent.
 pub(crate) const KEY_CONTEXT: &str = "Composer";
-const PLAN_LABEL: &str = "Plan mode";
-/// What the `+` is called, since it shows only its icon.
 const PLUS_LABEL: &str = "Attachments and plan mode";
 
-/// Plan mode where a prompt is written, as the `+` menu's item shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Plan {
-    /// There's no chat to change, as while a workspace's first is being made, so the item is greyed out.
+    /// There's no chat to change, as while a workspace's first is being made.
     Unavailable,
     Off,
     On,
@@ -40,74 +35,108 @@ impl Plan {
     }
 }
 
-/// `place`, a place where a prompt is written, made into one: `Shift-Tab` and the `+` menu's Plan mode reach `toggle`
-/// through it, its corners are rounded as `corner`, and while `planning`, plan mode's texture lies under everything
-/// put in it after this, inside those corners. The texture is named, so assistive apps can say what it shows.
-pub(crate) fn place<T: 'static, E: InteractiveElement + IntoElement + ParentElement + Styled>(
-    place: E,
-    planning: bool,
-    corner: look::Corner,
-    cx: &mut Context<T>,
-    toggle: fn(&mut T, &mut Context<T>),
-) -> E {
-    let texture = div()
-        .id("plan-texture")
-        .role(Role::Status)
-        .aria_label(PLAN_LABEL)
-        .absolute()
-        .inset_0()
-        .child(look::plan_texture(cx, corner))
-        .test_support();
-    place
-        .key_context(KEY_CONTEXT)
-        .relative()
-        .corners(corner)
-        .on_action(cx.listener(move |t, _: &TogglePlanMode, _, cx| toggle(t, cx)))
-        .when(planning, |place| place.child(texture))
+#[derive(Clone, Copy)]
+pub(crate) enum Layout {
+    Chat,
+    NewWorkspace,
 }
 
-/// The surface and edge of a place where a prompt is written, whose edge is `edge` otherwise: the composer's surface,
-/// or in plan mode, both in its copper.
-pub(crate) fn colors(planning: bool, edge: Hsla, cx: &App) -> (Hsla, Hsla) {
-    let surface = look::colors(cx).inset;
-    if planning { look::plan_colors(surface, cx) } else { (surface, edge) }
+/// A new prompt needs the editor, attachments and a bar of actions. For a note or a queued edit,
+/// use [`MessageEditor`] alone and let the surrounding view handle submission.
+pub(crate) struct Composer<'a, V> {
+    pub layout: Layout,
+    pub field: &'a MessageEditor,
+    pub links: &'a Links<()>,
+    pub files: &'a attached::Attachments,
+    pub plan: Plan,
+    pub toggle: fn(&mut V, &mut Context<V>),
+    pub attach: fn(&V, attached::Reading, &mut Context<V>),
+    pub remove: fn(&mut V, &AttachmentId, &mut Context<V>),
 }
 
-/// The prompt and its live words, with one inset and keyboard context. The caller chooses the minimum height;
-/// spare room below the current lines still focuses the input rather than selecting text elsewhere in the window.
-pub(crate) fn writing_area(
-    input: &Entity<TextareaState>,
-    textarea: Textarea,
-    dictation: &Entity<dictation_ui::Field>,
-    cx: &App,
-) -> Div {
-    let focus = input.focus_handle(cx);
-    dictation_ui::Field::keys(
-        v_flex()
-            .w_full()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                // The whole writing area belongs to the input; neither selection nor an ancestor takes focus.
-                GlobalState::suppress_text_selection(cx);
-                window.focus(&focus, cx);
-                window.prevent_default();
-            })
-            .child(div().w_full().px(look::Space::Small).pt(look::Space::Small).child(textarea.appearance(false)))
-            .children(dictation.read(cx).live_line(cx).map(|line| {
-                div()
-                    .w_full()
-                    .px(look::Space::Small)
-                    .pt(look::Space::XSmall)
-                    .child(line.px(gpui_kit::component::Size::default().input_px()))
-            })),
-        dictation,
-    )
+impl<V: 'static> Composer<'_, V> {
+    pub(crate) fn surface<E: InteractiveElement + ParentElement + Styled + IntoElement>(
+        &self,
+        surface: E,
+        planning: bool,
+        cx: &mut Context<V>,
+    ) -> E {
+        let (attach, toggle) = (self.attach, self.toggle);
+        attached::takes_drops(surface, cx, move |t, paths, cx| attach(t, attached::from_paths(paths), cx))
+            .key_context(KEY_CONTEXT)
+            .relative()
+            .corners(look::Corner::Card)
+            .on_action(cx.listener(move |t, _: &TogglePlanMode, _, cx| toggle(t, cx)))
+            .when(planning, |surface| surface.child(plan_mode::texture(look::Corner::Card, cx)))
+    }
+
+    pub(crate) fn body<E: ParentElement>(
+        &self,
+        root: E,
+        warning: Option<&'static str>,
+        actions: impl FnOnce(Div, &mut Context<V>) -> AnyElement,
+        window: &Window,
+        cx: &mut Context<V>,
+    ) -> E {
+        let dialog = matches!(self.layout, Layout::NewWorkspace);
+        let (group, pad) = if dialog {
+            ("new-workspace-attachments", look::Space::Small)
+        } else {
+            ("composer-attachments", look::Space::Medium)
+        };
+        let tiles = self.files.tiles(group, window, cx, self.remove).map(|tiles| tiles.px(pad).pt(pad));
+        let (this, attach) = (cx.weak_entity(), self.attach);
+        let area = self.field.writing_area(
+            self.links,
+            gpui_kit::component::Size::default(),
+            Some(look::Space::Small),
+            |field| {
+                field.on_paste(move |item, _, cx| {
+                    let Some(reading) = attached::pasted(item) else { return false };
+                    this.update(cx, |host, cx| attach(host, reading, cx)).is_ok()
+                })
+            },
+            window,
+            cx,
+        );
+        // Seven lines in the dialog and four under a chat, shared with tentative words.
+        let area = if dialog {
+            area.id("new-workspace-writing").test_support().min_h(px(164.0)).into_any_element()
+        } else {
+            area.min_h(px(104.0)).into_any_element()
+        };
+        root.children(tiles)
+            .child(area)
+            .children(warning)
+            .child(self.bar(actions, window, cx))
+            .child(self.field.dictation.read(cx).edge())
+    }
+
+    fn bar(
+        &self,
+        actions: impl FnOnce(Div, &mut Context<V>) -> AnyElement,
+        window: &Window,
+        cx: &mut Context<V>,
+    ) -> AnyElement {
+        let (id, size, top) = if matches!(self.layout, Layout::NewWorkspace) {
+            ("new-workspace-add", look::ControlSize::Regular, look::Space::XSmall)
+        } else {
+            ("add", look::ControlSize::Small, look::Space::Small)
+        };
+        let bar = h_flex().w_full().px(look::Space::Medium).pb(look::Space::Medium).pt(top).gap(look::Space::Small);
+        if let Some(controls) = dictation_ui::Field::controls(&self.field.dictation, size, window, cx) {
+            return bar.child(controls).into_any_element();
+        }
+        let attach = self.attach;
+        let focus = self.field.input.focus_handle(cx);
+        let plus = plus_menu(id, self.plan, focus, cx, move |t, paths, cx| attach(t, attached::from_paths(paths), cx));
+        actions(bar.child(plus), cx)
+    }
 }
 
-/// The `+` with ID `id`, and its menu of what goes with a prompt besides its text: files, handed to `attach`, and plan
-/// mode, as `plan` says, with its key. Plan mode is asked for from `field`, the text field, which is where `Shift-Tab`
-/// is bound, so the item does as the key does and the menu finds the key to show. However the menu closes, focus goes
-/// to the field.
-pub(crate) fn plus_menu<T, A>(
+/// Plan mode is asked for from `field`, where `Shift-Tab` is bound, so the item does as the key does and the menu finds
+/// the key to show. However the menu closes, focus goes to the field.
+fn plus_menu<T, A>(
     id: &'static str,
     plan: Plan,
     field: FocusHandle,
@@ -127,7 +156,7 @@ where
             let files = look::menu_row("Attach files…").icon(Lucide::Paperclip).on_choose(move |_, cx| {
                 let _ = this.update(cx, |_, cx| attached::pick(cx, attach.clone()));
             });
-            let planning = look::menu_row(PLAN_LABEL)
+            let planning = look::menu_row(plan_mode::LABEL)
                 .icon(Lucide::Map)
                 .chosen(plan == Plan::On)
                 .off(plan == Plan::Unavailable)

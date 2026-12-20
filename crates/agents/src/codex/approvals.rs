@@ -1,16 +1,14 @@
-use protocol::capability::{
-    approvals::{AfterDenial, Asks, Decision, Remember, Request},
-    asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer},
-};
+use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
+use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
-use protocol::model::{ApprovalId, PermissionMode, ToolUseId};
+use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
-use super::{
-    control, notifications,
-    running::Shared,
-    state::{NativeRequest, Waiting},
-};
+use super::notices::TurnError;
+use super::plans::Plan;
+use super::running::Shared;
+use super::state::{NativeRequest, Terminal, Waiting};
+use super::{control, notifications};
 use crate::AgentError;
 
 pub(super) async fn requested(
@@ -21,14 +19,14 @@ pub(super) async fn requested(
     scope: &super::subagents::Scope,
     raw: String,
 ) -> Result<(), AgentError> {
-    // A call's request names the call, as Claude's do, so a client ties the call's result to it.
+    // A call's request names the call, so a client ties the call's result to it.
     let (asks, native, call_id) = match method {
         "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
             let id: ToolUseId = params["itemId"].as_str().unwrap_or_default().into();
             let call = shared.state.lock().work(scope.parent.as_ref()).calls.get(&id).cloned();
             let Some(call) = call else { return unsupported(shared, native_id, method).await };
             let native = if method.contains("commandExecution") {
-                NativeRequest::Command(native_id.clone())
+                NativeRequest::Command { id: native_id.clone(), call: id.clone() }
             } else {
                 NativeRequest::File(native_id.clone())
             };
@@ -49,6 +47,7 @@ pub(super) async fn requested(
                         .map(|option| QuestionOption {
                             label: option["label"].as_str().unwrap_or_default().into(),
                             description: option["description"].as_str().map(str::to_owned),
+                            recommended: false,
                             preview: None,
                         })
                         .collect(),
@@ -67,18 +66,18 @@ pub(super) async fn requested(
     Ok(())
 }
 
-pub(super) async fn plan(shared: &Shared, plan: String) {
+pub(super) async fn plan(shared: &Shared, Plan { text, file }: Plan) {
     let id = ApprovalId::from(format!("codex-plan-{}", uuid::Uuid::new_v4()));
-    let request = Request { asks: Asks::Plan { plan, file: None }, suggested: Vec::new(), always: false, why: None };
+    let request =
+        Request { asks: Asks::Plan { plan: text, file: Some(file) }, suggested: Vec::new(), always: false, why: None };
     ask(shared, id, Waiting { request, native: NativeRequest::Plan, parent: None }, None, None).await;
 }
 
-/// Records the request `waiting`, as `id`, naming the call it asks to make, if it asks to make one, and waits on its
-/// answer.
 async fn ask(shared: &Shared, id: ApprovalId, waiting: Waiting, call: Option<ToolUseId>, raw: Option<String>) {
     let (request, parent) = (waiting.request.clone(), waiting.parent.clone());
     shared.state.lock().waiting.insert(id.clone(), waiting);
     shared
+        .run
         .event(
             EventBody::ApprovalRequested {
                 approval_id: id,
@@ -89,11 +88,10 @@ async fn ask(shared: &Shared, id: ApprovalId, waiting: Waiting, call: Option<Too
             raw,
         )
         .await;
-    shared.event(EventBody::AgentState { state: AgentRunState::RequiresAction }, None).await;
+    shared.run.event(EventBody::AgentState { state: AgentRunState::RequiresAction }, None).await;
 }
 
-/// Passes the person's decision on to Codex. The hub has recorded it already, with any secret answer taken out, so
-/// nothing of it is recorded here.
+/// The hub has recorded the decision already, with any secret answer taken out, so nothing of it is recorded here.
 pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision) -> Result<(), AgentError> {
     let waiting = shared
         .state
@@ -111,14 +109,16 @@ pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision
         let refused = super::rpc::refused(&error);
         if refused && matches!(waiting.native, NativeRequest::Plan) {
             // The plan's turn was held open for its decision, and nothing will carry it on, so it ends here.
-            notifications::record_end(shared, TurnOutcome::Error, Some(error.to_string()), None).await;
+            let failure = TurnError::Other(error.to_string());
+            notifications::record_end(shared, TurnOutcome::Error, Some(failure), None).await;
             return Err(error);
         }
         shared
+            .run
             .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
             .await;
         if !refused {
-            shared.stop().await;
+            shared.run.stop().await;
         }
         control::report_state(shared).await;
         return Err(error);
@@ -132,7 +132,7 @@ pub(super) fn can_answer(native: &NativeRequest, decision: &Decision) -> bool {
         (native, decision),
         (NativeRequest::Plan, Decision::ApprovePlan { context: PlanContext::Kept, .. } | Decision::KeepPlanning { .. })
             | (
-                NativeRequest::Command(_) | NativeRequest::File(_),
+                NativeRequest::Command { .. } | NativeRequest::File(_),
                 Decision::Allow { remember: Remember::Once | Remember::Conversation }
                     | Decision::Deny { words: None, keep: None, then: AfterDenial::Continue | AfterDenial::Stop }
             )
@@ -143,25 +143,39 @@ pub(super) fn can_answer(native: &NativeRequest, decision: &Decision) -> bool {
 async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Result<(), AgentError> {
     match (&waiting.native, decision) {
         (NativeRequest::Plan, Decision::ApprovePlan { context: PlanContext::Kept, .. }) => {
+            let Asks::Plan { file: Some(file), .. } = &waiting.request.asks else {
+                return Err(unsupported_decision());
+            };
+            let text = format!("Implement the approved plan in {file}.");
             shared.state.lock().settings.mode = super::claims::full_access();
-            shared.event(EventBody::AgentMode { permission_mode: PermissionMode::FullAccess }, None).await;
-            control::turn(shared, vec![json!({"type":"text","text":"Implement the approved plan.","text_elements":[]})])
-                .await
+            shared.run.event(EventBody::AgentMode { mode: super::claims::full_access() }, None).await;
+            control::turn(shared, vec![json!({"type":"text","text":text,"text_elements":[]})]).await
         }
         (NativeRequest::Plan, Decision::KeepPlanning { words }) => {
             shared.state.lock().settings.mode = super::claims::plan();
-            shared.event(EventBody::AgentMode { permission_mode: PermissionMode::Plan }, None).await;
+            shared.run.event(EventBody::AgentMode { mode: super::claims::plan() }, None).await;
             control::turn(shared, vec![json!({"type":"text","text":words.as_deref().unwrap_or("Keep planning; the plan is not approved."),"text_elements":[]})]).await
         }
-        (NativeRequest::Command(id) | NativeRequest::File(id), Decision::Allow { remember }) => {
+        (NativeRequest::Command { id, .. } | NativeRequest::File(id), Decision::Allow { remember }) => {
             let decision = match remember {
                 Remember::Once => "accept",
                 Remember::Conversation => "acceptForSession",
                 Remember::Rule(_) | Remember::Unknown => return Err(unsupported_decision()),
             };
+            if let NativeRequest::Command { call, .. } = &waiting.native {
+                // Register before replying, since Codex can finish the turn as soon as it reads the answer.
+                let mut state = shared.state.lock();
+                let work = state.work(waiting.parent.as_ref());
+                if work.calls.contains_key(call) {
+                    work.terminals.entry(call.clone()).or_insert(Terminal::Approved);
+                }
+            }
             shared.rpc.write(&json!({"id":id,"result":{"decision":decision}})).await
         }
-        (NativeRequest::Command(id) | NativeRequest::File(id), Decision::Deny { words: None, then, keep: None }) => {
+        (
+            NativeRequest::Command { id, .. } | NativeRequest::File(id),
+            Decision::Deny { words: None, then, keep: None },
+        ) => {
             shared
                 .rpc
                 .write(
@@ -182,8 +196,8 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
     }
 }
 
-/// What Codex is told was answered to `question`: the options picked, as many as it lets be picked, and what was typed
-/// where it lets an answer be typed, so nothing it ruled out reaches it.
+/// The labels picked and the text typed in `answer`, only as far as `question` allows, so nothing it ruled out reaches
+/// Codex.
 fn words<'a>(question: &'a Question, answer: &'a protocol::capability::asking::QuestionAnswer) -> Vec<&'a str> {
     let picked = answer.picked.iter().filter_map(|&index| question.options.get(usize::try_from(index).ok()?));
     let picked = picked.take(if question.choose == Choose::Several { usize::MAX } else { 1 });
@@ -202,7 +216,10 @@ pub(super) async fn resolved(shared: &Shared, native: &Value) {
         id
     };
     if let Some(id) = id {
-        shared.event(EventBody::ApprovalResolved { approval_id: id, decision: None, by_setting: false }, None).await;
+        shared
+            .run
+            .event(EventBody::ApprovalResolved { approval_id: id, decision: None, by_setting: false }, None)
+            .await;
         control::report_state(shared).await;
     }
 }
@@ -222,6 +239,7 @@ fn unsupported_decision() -> AgentError {
 
 pub(super) async fn unsupported(shared: &Shared, id: &Value, method: &str) -> Result<(), AgentError> {
     shared
+        .run
         .event(
             EventBody::Notice {
                 level: NoticeLevel::Warning,

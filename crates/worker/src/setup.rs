@@ -1,5 +1,3 @@
-//! Getting a new worktree ready: copying local files it needs, and running the repository's scripts.
-//!
 //! Reads Conductor's settings files, so a repository set up for Conductor works here unchanged.
 
 use std::collections::HashSet;
@@ -35,7 +33,6 @@ impl Settings {
         })
     }
 
-    /// Fills in whatever this doesn't set from a less specific file.
     fn or(self, fallback: Self) -> Self {
         Self {
             setup: self.setup.or(fallback.setup),
@@ -46,8 +43,7 @@ impl Settings {
 }
 
 /// Most specific first: your local overrides, in the repository's checkout, then what's committed on this branch, then
-/// your defaults. A worktree made from a clone has no checkout, and so no local overrides. A file that doesn't parse is
-/// skipped with a warning, because a typo shouldn't stop a workspace.
+/// your defaults. A file that doesn't parse is skipped with a warning, because a typo shouldn't stop a workspace.
 pub fn load_settings(
     checkout: Option<&Path>,
     worktree: &Path,
@@ -77,11 +73,8 @@ fn include_patterns(repo: &Path, settings: &Settings) -> Vec<String> {
     text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).map(str::to_string).collect()
 }
 
-/// Copies gitignored files matching the patterns from the main checkout into the worktree, so they
-/// don't have to be recreated by hand. Git does the matching, so patterns mean what they do in
-/// `.gitignore`. Only ignored files qualify: anything else is either tracked, and already there, or
-/// the user's work in progress. Returns what was copied, which is nothing for a worktree made from a clone, since a
-/// clone has no files of its own.
+/// Patterns mean what they do in `.gitignore`. Only ignored files qualify, since any other is tracked, and already
+/// there, or the user's work in progress.
 pub async fn copy_local_files(
     given: &Environment,
     checkout: Option<&Path>,
@@ -128,9 +121,7 @@ pub async fn copy_local_files(
     copied
 }
 
-/// Runs a script in the worktree, with its output going to `log`, and returns its exit code. In its own
-/// process group, so stopping it can stop what it started. With `env`, and then what the worker gives every process it
-/// starts.
+/// One that can't run says why in `log` too, where a person reads what went wrong.
 pub async fn run_script(
     given: &Environment,
     script: &str,
@@ -139,10 +130,26 @@ pub async fn run_script(
     log: &Path,
     on_start: impl FnOnce(u32),
 ) -> Result<std::process::ExitStatus, ApiError> {
+    let ran = run_in_bash(given, script, worktree, env, log, on_start).await;
+    if let Err(e) = &ran {
+        append_log(log, &e.message);
+    }
+    ran
+}
+
+async fn run_in_bash(
+    given: &Environment,
+    script: &str,
+    worktree: &Path,
+    env: &[(String, String)],
+    log: &Path,
+    on_start: impl FnOnce(u32),
+) -> Result<std::process::ExitStatus, ApiError> {
     let failed = |e: std::io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't run the script: {e}"));
+    let bash = crate::bash::find(given).await?;
     let out = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(failed)?;
     let err = out.try_clone().map_err(failed)?;
-    let mut command = Command::new("bash");
+    let mut command = Command::new(bash);
     command
         .args(["-c", script])
         .current_dir(worktree)
@@ -165,7 +172,7 @@ pub fn append_log(log: &Path, line: &str) {
     if let Err(e) =
         std::fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut f| writeln!(f, "{line}"))
     {
-        warn!("couldn't write to {}: {e}", log.display());
+        warn!(name: "setup.log_unwritten", path = %log.display(), error = %e, "Couldn't write to the setup log");
     }
 }
 
@@ -196,7 +203,6 @@ mod tests {
         process::testing::git(cwd, args);
     }
 
-    /// A repository with ignored local files, and a worktree that doesn't have them.
     fn repo_and_worktree(dir: &Path, gitignore: &str) -> (PathBuf, PathBuf) {
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).unwrap();
@@ -258,7 +264,7 @@ mod tests {
         let mut warnings = Vec::new();
         let mut copied = copy_local_files(&given(), Some(&repo), &worktree, &Settings::default(), &mut warnings).await;
         copied.sort();
-        assert!(copied.contains(&".env.local".to_string()), "{copied:?}");
+        assert!(copied.iter().any(|path| path == ".env.local"), "{copied:?}");
         assert_eq!(std::fs::read_to_string(worktree.join(".env.local")).unwrap(), "A=1\n");
         assert!(!worktree.join("secret.txt").exists());
         assert!(!worktree.join("work-in-progress.txt").exists());
@@ -320,6 +326,20 @@ mod tests {
         assert!(text.contains("out alder"), "{text}");
         assert!(text.contains("err"), "{text}");
         assert!(text.contains(dir.path().file_name().unwrap().to_str().unwrap()), "{text}");
+    }
+
+    /// Here because its worktree has gone, as a script on Windows can't run without Git for Windows' `bash` either.
+    #[tokio::test]
+    async fn a_script_that_cant_run_says_why_in_its_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("setup.log");
+
+        let ran = run_script(&given(), "true", &dir.path().join("gone"), &[], &log, |_| {}).await;
+
+        let error = ran.unwrap_err();
+        assert_eq!(error.code, ErrorCode::Worker);
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(text.contains(&error.message), "{text}");
     }
 
     #[test]

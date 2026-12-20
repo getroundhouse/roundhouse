@@ -1,10 +1,6 @@
-//! Creating a single-use pairing link on this computer's hub, showing its QR code and link, and confirming when a
-//! device connects.
-
-use std::path::PathBuf;
 use std::time::Duration;
 
-use client_core::{Client, PairingWait};
+use client_core::{Hub, Invitation};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,17 +9,18 @@ use gpui_kit::{
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _,
     Window, div,
 };
-use look::{Corner, IconSize, IconSizing as _, Shaped as _, Space, TaskRing, Type, Typeset as _};
-use protocol::pairing::{Device, Pairing};
+use look::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
+use protocol::client::pairing::PairedDevice;
 
 use super::qr::{self, QrMatrix};
 use crate::app::hubs;
 use crate::names::MACHINE;
+use crate::waiting_line::waiting_line;
 
 enum State {
     Creating,
-    Ready { pairing: Pairing, qr: Option<QrMatrix>, copied: bool },
-    Paired { device: Device },
+    Ready { pairing: Invitation, qr: Option<QrMatrix>, copied: bool },
+    Paired { device: PairedDevice },
     Expired,
     Failed(String),
 }
@@ -32,7 +29,6 @@ struct ShareHub {
     state: State,
     work: Option<Task<()>>,
     expiry: Option<Task<()>>,
-    waiting: Option<PairingWait>,
 }
 
 pub(crate) fn open(window: &mut Window, cx: &mut App) {
@@ -40,45 +36,44 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
         return;
     }
     let sharing = cx.new(|cx| {
-        let mut sharing = ShareHub { state: State::Creating, work: None, expiry: None, waiting: None };
+        let mut sharing = ShareHub { state: State::Creating, work: None, expiry: None };
         sharing.generate(cx);
         sharing
     });
-    look::open_dialog(window, cx, move |_, cx| ShareHub::dialog(&sharing, cx));
+    look::open_dialog(window, cx, move |window, cx| ShareHub::dialog(&sharing, window, cx));
 }
 
-fn local_hub(cx: &App) -> Option<(Client, PathBuf)> {
+fn local_hub(cx: &App) -> Option<Hub> {
     let view = hubs::local_view(cx)?;
     let app = view.read(cx);
-    // Pairing is local administration. Never send this request on a saved remote connection.
-    let client = app.client().filter(|_| app.hub.remote.is_none())?;
-    Some((client, app.hub.paths.socket.clone()))
+    // The menu always offers to share this machine, even while viewing a remote hub.
+    let hub = app.hub().clone();
+    (app.is_connected() && app.hub.remote.is_none()).then_some(hub)
 }
 
 impl ShareHub {
     fn closed(&mut self, _: &mut Context<Self>) {
         self.work = None;
         self.expiry = None;
-        self.waiting = None;
     }
 
     fn generate(&mut self, cx: &mut Context<Self>) {
         self.closed(cx);
-        let Some((client, socket)) = local_hub(cx) else {
+        let Some(hub) = local_hub(cx) else {
             self.state = State::Failed("This hub is disconnected. Try again once it reconnects.".into());
             cx.notify();
             return;
         };
         self.state = State::Creating;
-        let creating = client.start(Client::pairing_start);
+        let creating = hub.pairing_start();
         self.work = Some(cx.spawn(async move |this, cx| {
-            let result = creating.recv().await;
-            let _ = this.update(cx, |this, cx| this.started(result, socket, cx));
+            let result = creating.await;
+            let _ = this.update(cx, |this, cx| this.started(result, &hub, cx));
         }));
         cx.notify();
     }
 
-    fn started(&mut self, result: client_core::Result<Pairing>, socket: PathBuf, cx: &mut Context<Self>) {
+    fn started(&mut self, result: client_core::Result<Invitation>, hub: &Hub, cx: &mut Context<Self>) {
         let pairing = match result {
             Ok(pairing) => pairing,
             Err(error) => {
@@ -89,39 +84,25 @@ impl ShareHub {
         };
         let wait_ms = pairing.expires_at_ms.saturating_sub(look::now_ms(cx)).max(0).unsigned_abs();
         let qr = QrMatrix::of(&pairing.link.to_string());
-        let wait = PairingWait::start(socket, pairing.code.clone());
-        let paired_rx = wait.recv().clone();
-        self.waiting = Some(wait);
+        let wait = hub.pairing_wait(&pairing);
         self.state = State::Ready { pairing, qr, copied: false };
-        self.work = Some(cx.spawn(async move |this, cx| match paired_rx.recv_async().await {
-            Ok(Ok(device)) => {
-                let _ = this.update(cx, |this, cx| {
-                    this.expiry = None;
-                    this.waiting = None;
-                    this.state = State::Paired { device };
-                    cx.notify();
-                });
-            }
-            Ok(Err(error)) => {
-                let _ = this.update(cx, |this, cx| {
-                    this.expiry = None;
-                    this.waiting = None;
-                    this.state = if error.is_not_found() {
-                        State::Expired
-                    } else {
-                        State::Failed(format!("Lost connection while waiting for a device: {error}"))
-                    };
-                    cx.notify();
-                });
-            }
-            Err(_) => {}
+        self.work = Some(cx.spawn(async move |this, cx| {
+            let result = wait.await;
+            let _ = this.update(cx, |this, cx| {
+                this.expiry = None;
+                this.state = match result {
+                    Ok(device) => State::Paired { device },
+                    Err(error) if error.is_not_found() => State::Expired,
+                    Err(error) => State::Failed(format!("Lost connection while waiting for a device: {error}")),
+                };
+                cx.notify();
+            });
         }));
         self.expiry = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(wait_ms)).await;
             let _ = this.update(cx, |this, cx| {
                 if matches!(this.state, State::Ready { .. }) {
                     this.work = None;
-                    this.waiting = None;
                     this.state = State::Expired;
                     cx.notify();
                 }
@@ -135,7 +116,6 @@ impl ShareHub {
         // A sleeping machine can resume before the timer runs. Never copy a link already known to be expired.
         if pairing.expires_at_ms <= look::now_ms(cx) {
             self.work = None;
-            self.waiting = None;
             self.state = State::Expired;
         } else {
             cx.write_to_clipboard(ClipboardItem::new_string(pairing.link.to_string()));
@@ -146,8 +126,8 @@ impl ShareHub {
 }
 
 impl ShareHub {
-    /// The dialog, as it stands now, built each time it's drawn, so it shows each step as `sharing` comes to it.
-    fn dialog(sharing: &Entity<Self>, cx: &App) -> look::Dialog {
+    /// Built each time it's drawn, so it shows each step as `sharing` comes to it.
+    fn dialog(sharing: &Entity<Self>, window: &Window, cx: &App) -> look::Dialog {
         let default_title = format!("Pair a device with this {MACHINE}");
         let closing = sharing.clone();
         let dialog = match &sharing.read(cx).state {
@@ -164,8 +144,8 @@ impl ShareHub {
                 };
                 let shown = v_flex()
                     .gap(Space::Large)
-                    .child(ready_row(&pairing.link.to_string(), qr.as_ref(), cx))
-                    .child(waiting_line(&status, cx));
+                    .child(ready_row(&pairing.link.to_string(), qr.as_ref(), window, cx))
+                    .child(waiting_line(status, cx));
                 let copying = sharing.clone();
                 let copy =
                     answer("copy-pairing-link", look::ButtonKind::Main, if copied { "Copied" } else { "Copy link" })
@@ -173,7 +153,7 @@ impl ShareHub {
                 look::dialog(default_title)
                     .lead(
                         "Scan on a phone, or choose Connect another hub… on another computer and paste this link. \
-                         Both devices must share a network or VPN.",
+                         The device can be on any network, with no VPN.",
                     )
                     .child(body(shown))
                     .closes(answer("cancel-share-hub", look::ButtonKind::Edged, "Cancel"))
@@ -181,7 +161,7 @@ impl ShareHub {
             }
             State::Paired { device } => look::dialog(format!("Paired with {}", device.name))
                 .lead(format!("It can open and work in this {MACHINE}’s workspaces whenever this {MACHINE} is awake."))
-                .child(body(paired_body(&device.name, cx)))
+                .child(body(paired_body(&device.name, window, cx)))
                 .closes(answer("done-share-hub", look::ButtonKind::Main, "Done")),
             State::Expired => retrying(
                 look::dialog(default_title).lead("This pairing link expired before a device connected."),
@@ -195,12 +175,10 @@ impl ShareHub {
     }
 }
 
-/// What's in the dialog, by the name tests find it by.
 fn body(shown: impl IntoElement) -> AnyElement {
     v_flex().id("share-hub-dialog").w_full().child(shown).test_support().into_any_element()
 }
 
-/// What went wrong, in the error's colour, which an assistive app reads out as it comes.
 fn failure(error: String, cx: &App) -> AnyElement {
     let text = SharedString::from(error);
     div()
@@ -213,12 +191,10 @@ fn failure(error: String, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// One of the dialog's answers, as big as a dialog's.
 fn answer(id: &'static str, kind: look::ButtonKind, words: &'static str) -> look::Button {
     look::button(id, kind, look::ControlSize::Large, words)
 }
 
-/// `dialog`, with Close and Create new link, once a link has expired or couldn't be made.
 fn retrying(dialog: look::Dialog, sharing: &Entity<ShareHub>) -> look::Dialog {
     let generating = sharing.clone();
     dialog.closes(answer("close-share-hub", look::ButtonKind::Edged, "Close")).answer(
@@ -227,7 +203,7 @@ fn retrying(dialog: look::Dialog, sharing: &Entity<ShareHub>) -> look::Dialog {
     )
 }
 
-fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
+fn ready_row(link: &str, qr: Option<&QrMatrix>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let link_box = h_flex()
         .w_full()
@@ -235,7 +211,7 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
         .py(Space::Small)
         .items_center()
         .bg(colors.inset)
-        .border_1()
+        .border(EDGE)
         .border_color(colors.edge)
         .corners(Corner::Control)
         .child(
@@ -244,7 +220,7 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .typeset(Type::Code)
+                .typeset_code(window, cx)
                 .text_color(colors.text)
                 .child(link.to_string())
                 .test_support(),
@@ -258,11 +234,13 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .gap(Space::Small)
-                .child(div().typeset(Type::Detail).emphasis().text_color(colors.text_muted).child("Pairing link"))
+                .child(
+                    div().typeset(Type::Detail, window).emphasis().text_color(colors.text_muted).child("Pairing link"),
+                )
                 .child(link_box)
                 .child(
                     div()
-                        .typeset(Type::Detail)
+                        .typeset(Type::Detail, window)
                         .text_color(colors.text_faint)
                         .child(format!("Works once · Grants control of this {MACHINE}’s workspaces.")),
                 ),
@@ -270,7 +248,7 @@ fn ready_row(link: &str, qr: Option<&QrMatrix>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn paired_body(device_name: &str, cx: &App) -> AnyElement {
+fn paired_body(device_name: &str, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     v_flex()
         .gap(Space::Medium)
@@ -284,31 +262,27 @@ fn paired_body(device_name: &str, cx: &App) -> AnyElement {
                 .gap(Space::Small)
                 .items_center()
                 .bg(colors.inset)
-                .border_1()
-                .border_color(colors.edge)
+                .border(EDGE)
+                .border_color(look::surfaces(cx).status_edge)
                 .corners(Corner::Control)
-                .child(Icon::new(Lucide::CircleCheck).sized(IconSize::Large).text_color(colors.done))
+                .child(Icon::new(Lucide::CircleCheck).sized(IconSize::Large, window).text_color(colors.done))
                 .child(
-                    div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(device_name.to_string()),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .typeset(Type::Body, window)
+                        .emphasis()
+                        .child(device_name.to_string()),
                 )
-                .child(div().typeset(Type::Detail).text_color(colors.done).child("Connected"))
+                .child(div().typeset(Type::Detail, window).text_color(colors.done).child("Connected"))
                 .test_support(),
         )
         .child(
             div()
-                .typeset(Type::Detail)
+                .typeset(Type::Detail, window)
                 .text_color(colors.text_faint)
-                .child("To remove access later, run roundhouse phone revoke in a terminal."),
+                .child("To remove access later, run roundhouse device revoke in a terminal."),
         )
-        .into_any_element()
-}
-
-fn waiting_line(words: &str, cx: &App) -> AnyElement {
-    h_flex()
-        .gap(Space::Small)
-        .items_center()
-        .text_color(look::colors(cx).text_muted)
-        .child(look::task_ring(TaskRing::Running, cx))
-        .child(words.to_string())
         .into_any_element()
 }

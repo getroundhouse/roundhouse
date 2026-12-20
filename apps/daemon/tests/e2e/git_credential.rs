@@ -1,7 +1,3 @@
-//! What git uses for github.com in what a real worker starts, once its hub has set the git credential: real git,
-//! asking the worker's own binary as its helper, in a workspace's setup script. And who the worker finds its machine's
-//! own `gh` is logged in as, whatever credential it was set.
-
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -9,23 +5,19 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use process::testing::WholeEnvironment;
 use protocol::frame;
-use protocol::model::{GhLogin, GhLoginWorks, GithubToken};
+use protocol::model::GithubToken;
 use protocol::worker::{
-    FoundToken, GitCredential, GitCredentialSet, GithubCredential, GithubLoginReply, Hello, RepoSource, SetupDone,
-    SetupWorkspace, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
+    GitCredential, GitCredentialSet, GithubCredential, Hello, RepoSource, SetupDone, SetupWorkspace,
+    WORKER_PROTOCOL_VERSION, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 
-use crate::support::install_executable;
-
-/// Says it's started, then waits for `go` in the workspace, and asks git for a credential for a remote on github.com
-/// whose URL names another user, and where a remote over SSH goes.
+/// Asks for a remote on github.com whose URL names another user, and where a remote over SSH goes.
 const ASKS_GIT: &str = r": > started
 while [ ! -e go ]; do sleep 0.01; done
 printf 'protocol=https\nhost=github.com\nusername=someone-else\n\n' | git credential fill > filled 2> said
 git ls-remote --get-url git@github.com:ada/repo.git > url";
 
-/// A worker serving its hub on its pipes, in a directory of its own whose `home` has a git config that stands in for
-/// the machine's own login, and whose workspace's setup script runs [`ASKS_GIT`].
+/// Its `home` has a git config that stands in for the machine's own login.
 struct Worker {
     dir: tempfile::TempDir,
     child: Child,
@@ -38,13 +30,12 @@ impl Worker {
         Self::start_with(|_| {})
     }
 
-    /// The same, with what `change` changes of its environment.
     fn start_with(change: impl FnOnce(&mut WholeEnvironment)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
-        let machines_own = "!f() { echo username=machine; echo password=machine-token; }; f";
-        std::fs::write(home.join(".gitconfig"), format!("[credential]\n\thelper = \"{machines_own}\"\n")).unwrap();
+        let machines_helper = "!f() { echo username=machine; echo password=machine-token; }; f";
+        std::fs::write(home.join(".gitconfig"), format!("[credential]\n\thelper = \"{machines_helper}\"\n")).unwrap();
         let work = dir.path().join("work");
         std::fs::create_dir_all(work.join(".conductor")).unwrap();
         std::fs::write(work.join(".conductor/settings.toml"), "[scripts]\nsetup = \"sh asks-git.sh\"\n").unwrap();
@@ -54,7 +45,7 @@ impl Worker {
         environment.set("GIT_CONFIG_NOSYSTEM", "1").set("GIT_TERMINAL_PROMPT", "0");
         change(&mut environment);
         let mut child = environment
-            .command(env!("CARGO_BIN_EXE_roundhoused"))
+            .command(crate::support::daemon())
             .args(["worker", "--stdio", "--workspaces-root"])
             .arg(dir.path().join("workspaces"))
             .arg("--state-dir")
@@ -69,6 +60,8 @@ impl Worker {
         let (to, from) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
         let mut worker = Self { dir, child, to, from };
         let hello = Hello {
+            durable_retries_v1: false,
+            streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,
             keep_running_without_hub: false,
@@ -86,12 +79,10 @@ impl Worker {
         self.to.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).unwrap();
     }
 
-    /// The replies to `ids`, in whatever order they come.
     fn replies(&mut self, ids: &[u64]) -> BTreeMap<u64, WorkerOutcome> {
         self.replies_in_order(ids).into_iter().collect()
     }
 
-    /// The replies to `ids`, in the order they came.
     fn replies_in_order(&mut self, ids: &[u64]) -> Vec<(u64, WorkerOutcome)> {
         let mut replies = Vec::new();
         while replies.len() < ids.len() {
@@ -109,14 +100,14 @@ impl Worker {
     fn setup(&self) -> WorkerRequest {
         let path = self.work().to_string_lossy().into_owned();
         WorkerRequest::SetupWorkspace(SetupWorkspace {
+            script: None,
             source: RepoSource::Checkout { path: path.clone() },
             path,
             env: vec![],
         })
     }
 
-    /// What the script's git said, once the worker has set each of `credentials` in turn: what it filled in, what it
-    /// said, and where it sends a remote over SSH.
+    /// What the script's git filled in, what it said, and where it sends a remote over SSH.
     fn git_after(mut self, credentials: Vec<GithubCredential>) -> (String, String, String) {
         let ids: Vec<u64> = (1..).take(credentials.len()).collect();
         for (&id, credential) in ids.iter().zip(credentials) {
@@ -157,7 +148,7 @@ fn blocked(reason: &str) -> GithubCredential {
 
 /// Its username, whatever the remote names, and none of the machine's helpers, which git would otherwise ask.
 #[test]
-fn git_in_what_the_worker_starts_gets_the_account_rather_than_the_machines_own() {
+fn git_in_what_the_worker_starts_gets_the_account_rather_than_the_machines_login() {
     let (filled, _, url) = Worker::start().git_after(vec![account("ada", "made-up")]);
 
     assert!(filled.contains("username=ada\npassword=made-up\n"), "{filled}");
@@ -165,8 +156,8 @@ fn git_in_what_the_worker_starts_gets_the_account_rather_than_the_machines_own()
 }
 
 #[test]
-fn git_in_what_the_worker_starts_under_the_machines_own_gets_the_machines_own() {
-    let (filled, _, url) = Worker::start().git_after(vec![account("ada", "made-up"), GithubCredential::MachineOwn]);
+fn git_in_what_the_worker_starts_under_the_machines_login_gets_the_machines_login() {
+    let (filled, _, url) = Worker::start().git_after(vec![account("ada", "made-up"), GithubCredential::MachineLogin]);
 
     assert!(filled.contains("username=machine\npassword=machine-token\n"), "{filled}");
     assert_eq!(url, "git@github.com:ada/repo.git\n");
@@ -207,41 +198,6 @@ fn sets_reach_git_in_a_process_started_before_them_in_the_order_sent() {
     assert!(applied.iter().all(|(_, answer)| *answer == WorkerOutcome::Response(WorkerResponse::Ok)), "{applied:?}");
     let (filled, _, _) = worker.git_said();
     assert!(filled.contains("username=ada\npassword=token-13\n"), "{filled}");
-}
-
-/// A `gh` that says it's logged in to github.com by the token in its environment, as the one the worker's own
-/// environment has, which it names as `the-machines-token`, and as `the-workers-credential` once it's given the
-/// worker's files, which it reads over any token, and that GitHub names the same for that token.
-const SAYS_WHOSE_LOGIN: &str = r#"#!/bin/sh
-login=
-[ "$GH_TOKEN" = machines-own ] && login=the-machines-token
-[ -n "$GH_CONFIG_DIR$GIT_CONFIG_COUNT" ] && login=the-workers-credential
-case "$1 $2" in
-'auth status') printf '{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"%s","tokenSource":"GH_TOKEN"}]}}\n' "$login" ;;
-'auth token') printf '%s-token\n' "$login" ;;
-*) exit 1 ;;
-esac"#;
-
-/// What the worker starts under the machine's own finds, so not the files of the account it was set, nor without the
-/// `GH_TOKEN` its own environment has, which an account's credential takes out of what it starts.
-#[test]
-fn the_login_found_is_the_machines_own_while_an_accounts_credential_is_set() {
-    let bin = tempfile::tempdir().unwrap();
-    let source = bin.path().join("gh.source");
-    std::fs::write(&source, SAYS_WHOSE_LOGIN).unwrap();
-    install_executable(&source, &bin.path().join("gh"));
-    let mut worker = Worker::start_with(|environment| {
-        environment.put_first_on_path(bin.path()).set("GH_TOKEN", "machines-own");
-    });
-
-    worker.send(1, WorkerRequest::GitCredentialSet(GitCredentialSet { credential: account("ada", "made-up") }));
-    worker.send(2, WorkerRequest::FindGithubLogin);
-    let replies = worker.replies(&[1, 2]);
-
-    assert_eq!(replies[&1], WorkerOutcome::Response(WorkerResponse::Ok));
-    let login = GhLogin::LoggedIn { username: "the-machines-token".into(), works: GhLoginWorks::CouldntTell };
-    let token = Some(FoundToken { token: GithubToken::new("the-machines-token-token"), renews: false });
-    assert_eq!(replies[&2], WorkerOutcome::Response(WorkerResponse::GithubLogin(GithubLoginReply { login, token })));
 }
 
 fn wait_for(path: &Path) {

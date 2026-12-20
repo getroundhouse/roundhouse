@@ -1,0 +1,49 @@
+[package]
+name = "local-hub"
+description = "Starting a hub on this machine when there's none, for the desktop app and the CLI, and what a hub installed as a service here is."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Starting a hub in an environment a test gives it, and keeping each hub started for the test to stop.
+testing = ["dep:rrpc", "dep:rrpc-iroh", "dep:rrpc-runtime"]
+
+[dependencies]
+client-core.workspace = true
+client-dial.workspace = true
+client-endpoint.workspace = true
+connection-iroh.workspace = true
+hub-endpoint.workspace = true
+logging.workspace = true
+parking_lot.workspace = true
+plist.workspace = true
+private-files.workspace = true
+process.workspace = true
+protocol.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rrpc = { workspace = true, optional = true }
+rrpc-iroh = { workspace = true, optional = true }
+rrpc-runtime = { workspace = true, optional = true }
+
+[dev-dependencies]
+client-core = { workspace = true, features = ["testing"] }
+libc.workspace = true
+# For putting a stand-in for the daemon in a bundle, sealed as a Mac wants one.
+process = { workspace = true, features = ["testing"] }
+protocol = { workspace = true, features = ["testing"] }
+session-starter = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+waiting.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rrpc.workspace = true
+rrpc-iroh.workspace = true
+rrpc-runtime.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,147 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use protocol::client::ErrorCode;
+
+use super::following::{FollowError, Shared, Source};
+use crate::client::{ClientError, Connection, Ended, Subscription, SubscriptionItem};
+
+/// Fields drop in order, so the source, which lets go of what it took in through its subscription, goes before the
+/// subscription does.
+pub(super) struct Follower<S: Source> {
+    pub(super) source: S,
+    pub(super) connection: Option<Connection>,
+    pub(super) shared: Arc<Shared<S::Held>>,
+    pub(super) woken: flume::Receiver<()>,
+    pub(super) subscription: Option<Subscription>,
+    /// Whether it's not followed since it isn't wanted, on a connection that's still there as far as it knows.
+    pub(super) let_go: bool,
+}
+
+enum Next {
+    Item(std::result::Result<SubscriptionItem, flume::RecvError>),
+    Woken(std::result::Result<(), flume::RecvError>),
+    Due,
+}
+
+impl<S: Source> Follower<S> {
+    pub(super) fn run(mut self) {
+        self.resume_if_wanted();
+        loop {
+            match self.next() {
+                Next::Item(Ok(item)) => self.apply(item),
+                Next::Item(Err(_)) => match self.subscription.take().and_then(|ended| ended.ended()) {
+                    Some(Ended::FellBehind) => self.resume(),
+                    Some(Ended::Disconnected) | None => self.lost(None),
+                },
+                Next::Woken(Ok(())) => self.woken(),
+                // Every handle has gone.
+                Next::Woken(Err(_)) => return,
+                Next::Due => {}
+            }
+            self.let_go_or_resume();
+        }
+    }
+
+    /// Items come only while there's a subscription, so a connection.
+    fn apply(&mut self, item: SubscriptionItem) {
+        let Some(connection) = &self.connection else { return };
+        match self.source.apply(connection, &self.shared.held, item) {
+            Ok(changed) => {
+                if changed {
+                    self.shared.changed();
+                }
+            }
+            Err(e) => self.lost(Some(FollowError::Following(e))),
+        }
+    }
+
+    fn next(&mut self) -> Next {
+        let selector = flume::Selector::new();
+        let selector = match &self.subscription {
+            Some(subscription) => selector.recv(&subscription.items, Next::Item),
+            None => selector,
+        };
+        let selector = selector.recv(&self.woken, Next::Woken);
+        let due = self.subscription.as_ref().and(self.source.wanted_until(&self.shared.held));
+        match due {
+            Some(due) => selector.wait_deadline(due).unwrap_or(Next::Due),
+            None => selector.wait(),
+        }
+    }
+
+    fn wanted(&self) -> bool {
+        self.source.wanted_until(&self.shared.held).is_none_or(|until| Instant::now() < until)
+    }
+
+    fn let_go_or_resume(&mut self) {
+        if self.subscription.is_some() && !self.wanted() {
+            // Dropping it tells the hub to stop sending.
+            self.subscription = None;
+            self.let_go = true;
+        } else if self.let_go && self.wanted() {
+            self.resume();
+        }
+    }
+
+    fn resume_if_wanted(&mut self) {
+        if self.wanted() {
+            self.resume();
+        } else {
+            self.let_go = true;
+        }
+    }
+
+    fn woken(&mut self) {
+        let reconnect = self.shared.reconnect.lock().take();
+        if let Some(connection) = reconnect {
+            // What was asked before the next connection came is done without one, so what it would send the hub,
+            // such as typing, isn't sent on the next. A source that fetches leaves what was asked for the next
+            // connection.
+            self.ask(false);
+            self.connection = Some(connection);
+            self.subscription = None;
+            self.source.reconnected();
+            self.resume_if_wanted();
+        }
+        self.ask(self.subscription.is_some() || self.let_go);
+    }
+
+    fn ask(&mut self, connected: bool) {
+        let connection = self.connection.as_ref().filter(|_| connected);
+        match self.source.asked(connection, &self.shared.held, &|| self.shared.changed()) {
+            Ok(true) => self.shared.changed(),
+            Ok(false) => {}
+            Err(e) => self.shared.failed(FollowError::Asked(e)),
+        }
+    }
+
+    fn resume(&mut self) {
+        self.subscription = None;
+        self.let_go = false;
+        let Some(connection) = &self.connection else { return };
+        match self.source.resume(connection, &self.shared.held) {
+            // On a connection older than one handed over meanwhile, the subscription is dropped, and the thread
+            // carries on on the newer once it wakes.
+            Ok(subscription) => {
+                if self.shared.caught_up_unless_newer() {
+                    self.subscription = Some(subscription);
+                }
+            }
+            // Deleted, which the records say too, so whoever reads it lets go of it rather than hearing it failed.
+            Err(ClientError::Api(e)) if e.code == ErrorCode::NotFound => self.lost(None),
+            Err(e) => self.lost(Some(FollowError::Following(e))),
+        }
+    }
+
+    fn lost(&mut self, error: Option<FollowError>) {
+        self.subscription = None;
+        self.let_go = false;
+        self.shared.connected.store(false, Ordering::SeqCst);
+        match error {
+            Some(error) => self.shared.failed(error),
+            None => self.shared.changed(),
+        }
+    }
+}

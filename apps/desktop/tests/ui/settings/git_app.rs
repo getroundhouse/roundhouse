@@ -1,25 +1,18 @@
-//! Making an app of your own from Git in Settings, against a real hub that calls a stand-in for GitHub, with the test
-//! doing what the browser and GitHub would with the page the app serves: each step's words and buttons, the page
-//! posting the hub's manifest, GitHub sending the person back with a code, which the hub makes into the app, installing
-//! it, which the app asks the hub to look for as its window comes back, a code GitHub no longer takes, and starting
-//! again. The app and its key are plainly made up.
-
 #![cfg(test)]
 
-use desktop::github_app_browsing::{come_back, fetch, form};
+use desktop::browsing::fetch;
+use desktop::github_app_browsing::{come_back, form};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
-use hub::{GithubAnswer, GithubScript};
 use protocol::model::{GithubAccount, GithubLoginKind};
+use test_hub::{GithubAnswer, GithubInstalled, GithubScript, TestHub};
 
 use super::git::{default, in_git};
-use crate::support::{Stack, Ui};
+use crate::support::Ui;
 
-/// The code GitHub sends the person back with, once they've made the app, which it makes into `ada-roundhouse`.
+/// What GitHub sends the person back with once they've made the app.
 pub(super) const CODE: &str = "a-made-up-code";
 
-/// GitHub, which makes the app 9, `ada-roundhouse`, under adalabs from [`CODE`], names its bot, lists where it's
-/// installed in turn as `listed` says, and makes its installation there, 70, a token.
 pub(super) fn making(listed: Vec<GithubAnswer>) -> GithubScript {
     GithubScript {
         conversions: vec![(CODE, GithubAnswer::app_made(9, "ada-roundhouse", (2, "adalabs")))],
@@ -30,7 +23,14 @@ pub(super) fn making(listed: Vec<GithubAnswer>) -> GithubScript {
     }
 }
 
-pub(super) fn nowhere() -> GithubAnswer {
+/// Installed wherever the test has set as the hub looks, since the hub also looks by itself as it checks its logins,
+/// so answers in turn could go to a look they aren't for.
+pub(super) fn installed_as_set() -> (GithubInstalled, GithubScript) {
+    let installed = GithubInstalled::default();
+    (installed.clone(), GithubScript { installed: Some(installed), ..making(Vec::new()) })
+}
+
+fn nowhere() -> GithubAnswer {
     GithubAnswer::installations(&[])
 }
 
@@ -38,49 +38,43 @@ pub(super) fn on_adalabs() -> GithubAnswer {
     GithubAnswer::installations(&[(70, 2, "adalabs")])
 }
 
-/// What the element `id` is labelled, as it tells assistive apps.
-fn label_of(ui: &mut Ui<'_>, id: &'static str) -> String {
+pub(super) fn label_of(ui: &mut Ui<'_>, id: &'static str) -> String {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).label().unwrap().to_string()).unwrap()
 }
 
-/// What the panel says under its title.
 fn says(ui: &mut Ui<'_>) -> String {
     label_of(ui, "git-panel-says")
 }
 
-/// What the panel says the hub, or GitHub, refused.
 fn refused(ui: &mut Ui<'_>) -> String {
     label_of(ui, "git-refused")
 }
 
-/// What each step's line says, and whether it's done.
 fn steps(ui: &mut Ui<'_>) -> [String; 3] {
     ["git-app-step-1", "git-app-step-2", "git-app-step-3"].map(|id| label_of(ui, id))
 }
 
-/// Waits until nothing listens where the page at `page` was served.
 fn until_stopped(page: &str) {
     let address = page.strip_prefix("http://").unwrap().split_once('/').unwrap().0.to_string();
     crate::support::wait_until("the listener to stop", || std::net::TcpStream::connect(&address).is_err());
 }
 
-/// The account that's the app's installation, once the app has it.
 fn installation(ui: &Ui<'_>) -> Option<GithubAccount> {
-    let accounts = ui.view().records().github_accounts().to_vec();
-    accounts.into_iter().find(|account| account.installation.is_some() && account.held_login.is_some())
+    let view = ui.view();
+    let records = view.records();
+    let installed = records.github_accounts().into_iter().find(|a| a.installation.is_some() && a.held_login.is_some());
+    installed.cloned()
 }
 
-/// Opens the panel for making an app, from Connect account.
-fn making_an_app<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = in_git(cx, stack);
+fn making_an_app<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
+    let mut ui = in_git(cx, hub);
     ui.click("git-connect");
     ui.click("git-make-app");
     ui.wait("the panel", |ui| ui.has("git-make-on-github"));
     ui
 }
 
-/// Makes it on GitHub, as named, and waits for the browser to be opened on the app's page.
 fn on_github(ui: &mut Ui<'_>) -> String {
     let before = ui.cx.opened_url();
     ui.click("git-make-on-github");
@@ -90,15 +84,15 @@ fn on_github(ui: &mut Ui<'_>) -> String {
 
 #[gpui_kit::test]
 fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_installed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere(), on_adalabs()]));
-    let mut ui = making_an_app(cx, &stack);
+    let (installed, script) = installed_as_set();
+    let hub = TestHub::builder().github_script(script).build();
+    let mut ui = making_an_app(cx, &hub);
     assert_eq!(says(&mut ui), "Agents act as its bot, rather than as you. Only the hub holds its key.");
     let first = "Choose where to make it, and its name";
     assert_eq!(steps(&mut ui), [first, "Make it on GitHub", "Install it on the repositories agents should reach"]);
     assert!(ui.has("git-app-under-account") && ui.has("git-app-name") && !ui.has("git-app-organization"));
     assert!(ui.off("git-make-on-github"), "with no name, as no account or login says one");
-    ui.input("ada-roundhouse");
+    ui.paste_text("ada-roundhouse");
 
     let page = on_github(&mut ui);
 
@@ -120,12 +114,13 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
 
     ui.wait("the install step", |ui| ui.has("git-install"));
     assert_eq!(ui.view().records().github_apps().len(), 1);
-    assert_eq!(
-        says(&mut ui),
-        "Agents act as its bot, ada-roundhouse[bot], rather than as you. Only the hub holds its key."
-    );
+    // The hub tells of the app as it's made, then asks GitHub for its bot, so the bot's name comes in a later
+    // change, and can reach the app after the install step shows.
+    let named = "Agents act as its bot, ada-roundhouse[bot], rather than as you. Only the hub holds its key.";
+    ui.wait("the bot's name", |ui| says(ui) == named);
     assert_eq!(steps(&mut ui)[1], "Done: Made ada-roundhouse on GitHub");
     assert!(installation(&ui).is_none(), "GitHub listed it nowhere as it was made");
+    installed.set(on_adalabs());
     ui.click("git-install");
     assert_eq!(ui.cx.opened_url().as_deref(), Some("https://github.com/apps/ada-roundhouse/installations/new"));
 
@@ -134,15 +129,18 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
 
     ui.wait("Done", |ui| ui.has("git-close"));
     let account = installation(&ui).unwrap();
-    assert_eq!(account.user.name.as_str(), "ada-roundhouse[bot]");
+    // What GitHub calls its bot comes apart from its record, once the hub has asked.
+    ui.wait("its bot's username", |ui| {
+        ui.view().records().github_username(&account).to_string() == "ada-roundhouse[bot]"
+    });
     assert_eq!(account.held_login.map(|held| held.how), Some(GithubLoginKind::App));
-    // Which account is the default is on the hub's settings, a record of their own, which reaches the app apart from
-    // the account's, so it's waited for rather than read as soon as the account is there.
+    // Which account is the default is on the hub's settings record, which reaches the app apart from the
+    // account's, so it's waited for rather than read as soon as the account is there.
     ui.wait("the first account to be the default", |ui| default(ui) == Some(account.id.clone()));
-    assert_eq!(
-        says(&mut ui),
-        "ada-roundhouse[bot] is installed on adalabs. It's the default, so agents push as it on every machine."
-    );
+    // Where it's installed is GitHub's to say, which the hub keeps apart from the account's record, so its name comes
+    // in another change, after the account's, as the bot's name comes after the app's.
+    let installed = "ada-roundhouse[bot] is installed on adalabs. It's the default, so agents push as it wherever Roundhouse sets up GitHub.";
+    ui.wait("where it's installed", |ui| says(ui) == installed);
     assert_eq!(steps(&mut ui)[2], "Done: Installed on adalabs");
 
     ui.click("git-close");
@@ -153,21 +151,21 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
 
 #[gpui_kit::test]
 fn an_app_under_an_organization_is_made_at_its_form_and_check_again_asks_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere(), on_adalabs()]));
-    let mut ui = making_an_app(cx, &stack);
-    ui.input("ada-roundhouse");
+    let (installed, script) = installed_as_set();
+    let hub = TestHub::builder().github_script(script).build();
+    let mut ui = making_an_app(cx, &hub);
+    ui.paste_text("ada-roundhouse");
     ui.click("git-app-under-organization");
     assert!(ui.has("git-app-organization"));
     assert!(ui.off("git-make-on-github"), "until there's an organization's name");
-    ui.input("ada labs");
+    ui.paste_text("ada labs");
     ui.click("git-make-on-github");
     ui.wait("why", |ui| ui.has("git-refused"));
     assert!(refused(&mut ui).starts_with("ada labs isn't an organization's name."), "{}", refused(&mut ui));
     assert!(!ui.has("git-open-github"), "it goes no further");
     ui.click("git-app-organization");
     ui.press("secondary-a");
-    ui.input("adalabs");
+    ui.paste_text("adalabs");
 
     let page = on_github(&mut ui);
 
@@ -177,6 +175,7 @@ fn an_app_under_an_organization_is_made_at_its_form_and_check_again_asks_the_hub
     come_back(&page, CODE);
     ui.wait("the install step", |ui| ui.has("git-check-again"));
 
+    installed.set(on_adalabs());
     ui.click("git-check-again");
 
     ui.wait("Done", |ui| ui.has("git-close"));
@@ -185,10 +184,9 @@ fn an_app_under_an_organization_is_made_at_its_form_and_check_again_asks_the_hub
 
 #[gpui_kit::test]
 fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere()]));
-    let mut ui = making_an_app(cx, &stack);
-    ui.input("ada-roundhouse");
+    let hub = TestHub::builder().github_script(making(vec![nowhere()])).build();
+    let mut ui = making_an_app(cx, &hub);
+    ui.paste_text("ada-roundhouse");
     let first = on_github(&mut ui);
 
     come_back(&first, "a-code-github-never-made");
@@ -203,7 +201,7 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
 
     ui.wait("the first step", |ui| ui.on("git-make-on-github"));
     let again = on_github(&mut ui);
-    assert_ne!(again, first, "a new listener, with a state of its own");
+    assert_ne!(again, first, "a new listener, with a different state");
     come_back(&again, CODE);
     ui.wait("the install step", |ui| ui.has("git-install"));
     assert_eq!(ui.view().records().github_apps().len(), 1);
@@ -211,10 +209,9 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
 
 #[gpui_kit::test]
 fn cancelling_while_github_has_the_form_stops_the_listener(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere()]));
-    let mut ui = making_an_app(cx, &stack);
-    ui.input("ada-roundhouse");
+    let hub = TestHub::new();
+    let mut ui = making_an_app(cx, &hub);
+    ui.paste_text("ada-roundhouse");
     let page = on_github(&mut ui);
 
     ui.click("git-cancel");

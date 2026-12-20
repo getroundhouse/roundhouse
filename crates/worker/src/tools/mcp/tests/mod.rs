@@ -1,4 +1,6 @@
 use super::*;
 
-mod current;
-mod legacy;
+mod browser;
+mod computer;
+mod servers;
+mod support;

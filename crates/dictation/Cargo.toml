@@ -1,44 +1,33 @@
 [package]
 name = "dictation"
-description = "Hearing speech and turning it into text on this device: the microphone, cutting a recording at its pauses, and the engines that hear it. No UI and no async runtime."
+description = "Hearing speech and turning it into text on this device: recordings, cutting them at their pauses, and the model's files, downloaded and loaded as it's turned on. Nemotron's engine hears them, through a trait. No UI and no async runtime."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
 [features]
-# Downloading the model and deleting it, which brings in `fetching`, and through it HTTP and TLS. A feature, so a client
-# that downloads it another way, as an iPhone app might in the background, needn't build them.
-download = ["dep:fetching"]
-# What only tests use: an engine that stands in for the model, and audio a test feeds a recording itself.
+# What only tests and the speech eval use.
 testing = []
 
 [dependencies]
-fetching = { workspace = true, optional = true }
 flume.workspace = true
+models = { workspace = true, features = ["download"] }
+model-asr-nemotron.workspace = true
 parking_lot.workspace = true
-# The Fourier transform the model's features are made with.
-realfft.workspace = true
-serde_json.workspace = true
+sound.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 
-# The microphone, through Core Audio, and asking whether the app may use it, muting the sound output, and the model, on
-# Core ML.
 [target.'cfg(target_os = "macos")'.dependencies]
-block2.workspace = true
-cpal.workspace = true
-objc2.workspace = true
-objc2-av-foundation.workspace = true
-objc2-core-audio.workspace = true
-objc2-core-ml.workspace = true
-objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
+libc.workspace = true
 
 [dev-dependencies]
-dictation = { workspace = true, features = ["download", "testing"] }
 fetching = { workspace = true, features = ["testing"] }
+logging = { workspace = true, features = ["testing"] }
 proptest.workspace = true
-ring.workspace = true
 tempfile.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

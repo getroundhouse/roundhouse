@@ -1,6 +1,5 @@
-//! Waits in a tokio task, by tokio's clock. On a test's paused clock, a wait moves the clock on as it waits, as a sleep
-//! does, and its limit is a time on that clock. Since that clock runs ahead of the system's, a wait on it looks again
-//! less often the further ahead it runs, up to every 100 ms, so a wait of minutes on it doesn't take seconds.
+//! Waits by tokio's clock. On a paused clock, a wait moves the clock on as it waits, and its limit is a time on that
+//! clock.
 
 use std::fmt::Display;
 use std::future::{Future, ready};
@@ -10,21 +9,16 @@ use tokio::time::Instant;
 
 use crate::pace::Pace;
 
-/// Returns once `done` holds, looking again every few milliseconds, and panics with `failure` once `limit` has passed
-/// without it.
 pub async fn until(limit: Duration, failure: impl Display, mut done: impl FnMut() -> bool) {
     until_ok(limit, || if done() { Ok(()) } else { Err(&failure) }).await;
 }
 
-/// What `found` gives once it gives `Ok`, looking again every few milliseconds, and panics with the last `Err` it gave
-/// once `limit` has passed without it, so the failure can say what was found instead.
 pub async fn until_ok<T, E: Display>(limit: Duration, mut found: impl FnMut() -> Result<T, E>) -> T {
     until_ok_async(limit, || ready(found())).await
 }
 
-/// As [`until_ok`], for what has to be awaited to be found, such as whether something answers on a port. `found` is
-/// called again for each look, so the future it gives can't borrow what the closure holds, and moves in what it needs
-/// instead, such as a reference: `|| async move { connect(socket).await }`.
+/// `found` is called again for each look, so the future it gives can't borrow what the closure holds, and moves in
+/// what it needs: `|| async move { connect(socket).await }`.
 pub async fn until_ok_async<T, E: Display, F>(limit: Duration, found: impl FnMut() -> F) -> T
 where
     F: Future<Output = Result<T, E>>,
@@ -35,20 +29,14 @@ where
     }
 }
 
-/// Whether `done` holds within `limit`, looking again every few milliseconds, for a caller that goes on either way,
-/// such as one that says what didn't happen in an error of its own.
 pub async fn up_to(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     looking(limit, || ready(if done() { Ok(()) } else { Err(()) })).await.is_ok()
 }
 
-/// Gives what a test checks doesn't happen `bound` to happen in, before the test checks. A test uses it only when
-/// nothing can be observed instead, such as a reply saying the work it would come from is over: it passes whenever
-/// what it checks for comes later than `bound`, so it can miss a regression, and every run waits all of `bound`.
 pub async fn for_what_mustnt_happen(bound: Duration) {
     pause(bound).await;
 }
 
-/// What `found` gives once it's `Ok`, or the last `Err` it gave once `limit` has passed.
 async fn looking<T, E, F>(limit: Duration, mut found: impl FnMut() -> F) -> Result<T, E>
 where
     F: Future<Output = Result<T, E>>,
@@ -97,7 +85,6 @@ mod tests {
         assert!(looks > 2, "it looked again after it was set, {looks} times in all");
     }
 
-    /// A minute on the paused clock, which takes no time but its looks.
     #[tokio::test(start_paused = true)]
     #[should_panic(expected = "only 3")]
     async fn a_wait_fails_with_what_it_last_found_once_its_limit_on_tokio_s_clock_has_passed() {

@@ -2,6 +2,8 @@
 
 A finished workspace doesn't need its worktree any more. Archiving puts it away, and keeps what matters.
 
+You can also [archive a whole project](archive-a-project.md). To [delete a workspace permanently](archive-a-project.md#delete-permanently), archive it first.
+
 ## Archive a workspace
 
 Any of these archives a workspace:
@@ -13,7 +15,21 @@ Any of these archives a workspace:
 
 ![Pointing at a row shows the button that archives it](../../spec/screens/archive-button.png)
 
-The row says `Archiving…` until it has gone.
+If a chat is working, waiting for approval, running something in the background or following something, Roundhouse asks before stopping it. Choose **Keep working** to leave it running. **Archive anyway** cancels unfinished turns and stops background work. Completed turns keep their results.
+
+The row says `Archiving…` until it has gone. If it was the workspace showing, the window then shows the first one in the same project, or with none left there, the one at the top of the sidebar.
+
+## Ask the agent to archive its workspace
+
+```prompt
+Archive this workspace when the pull request merges.
+```
+
+The agent can [follow the pull request](take-a-pull-request-to-merge.md#let-the-agent-wait-for-you) until it merges, then ask Roundhouse to archive the workspace. Roundhouse saves the agent's final reply first.
+
+Sending or queuing another prompt before the turn ends cancels the request. Roundhouse also cancels it if you stop the turn or the turn fails.
+
+If another chat is working, a terminal is open, work is pending or archiving would lose changes, the workspace stays open. The chat tells you why. The agent can't force the archive.
 
 ## What it keeps, and what goes
 
@@ -22,9 +38,12 @@ The row says `Archiving…` until it has gone.
 | **The branch** | Kept, wherever the agent left it |
 | **The chats' history** | Kept, with the images in it |
 | **The worktree** | Removed, with ignored files such as `.env` and `node_modules` |
+| **Temporary files** | Roundhouse removes the workspace's `TMPDIR`. A restored workspace gets a fresh folder, so a program still using the old path writes elsewhere. |
 | **Files attached to prompts, other than images** | Removed with the worktree |
 
 The repository's `archive` script runs, if it has one, and then its agents stop.
+
+On a temporary machine, Roundhouse saves unpushed commits before giving up the machine. If the backup is too large and you choose to discard work, those commits can be lost. Push them first to keep them.
 
 ## When Roundhouse asks before archiving
 
@@ -34,26 +53,22 @@ Archiving either finishes or leaves the worktree as it was. If it can't move the
 
 ## If the project folder moved
 
-If the project folder moved, put it back at its original path before archiving. If that is impossible, copy any files you want to keep out of the workspace first.
+Put the original checkout back where it was. If you can't, copy the workspace files you want to keep somewhere safe before archiving. Choosing **Archive anyway** deletes the remaining files. Both committed and uncommitted work may be unrecoverable.
 
-While the checkout is missing, Roundhouse skips the archive script. It can archive a workspace whose folder is empty or gone. If files remain, **Archive anyway** deletes them. Both committed and uncommitted work may be unrecoverable. To restore an archived workspace, you need the original checkout and its branch.
+While the checkout is missing, Roundhouse skips the archive script. An empty or missing workspace folder needs no confirmation for files. An empty folder Git has already forgotten can also be archived. To restore the workspace later, you need the checkout and its branch.
 
 ## Find an archived workspace
 
-Home, at the top of the sidebar, is the only place archived workspaces are listed. Its bar can hide archived workspaces, show them too, or show only them.
+If you just archived the workspace you were in, press `Cmd-K` and then Enter to read its chats. It stays archived.
+
+To find another archived workspace, press `Cmd-K` and [search for it](search.md). Choose **Only archived** to narrow the results.
+
+Home includes archived workspaces by default. Click an archived workspace’s row to read its chats. The workspace stays archived. Choose **Only archived** to see just those workspaces, or **Showing all** at the top of the menu to see them alongside active ones.
 
 ![Every workspace, on Home](../../spec/screens/home.png)
 
 ## Bring one back
 
-Click an archived workspace's row on Home, or its button. Roundhouse makes the worktree again from its branch, and runs setup again. The row says `Restoring…` meanwhile.
+Choose **Restore workspace** under its chats, or click **Restore** at the end of its row on Home. Roundhouse makes the worktree again from its branch and runs setup again. The row says `Restoring…` meanwhile.
 
-Its chats are as you left them, and the next prompt in one resumes the agent's conversation.
-
-## From a terminal
-
-```sh
-roundhouse workspace archive euston
-roundhouse workspace list --all
-roundhouse workspace restore euston
-```
+Your chats keep their transcripts. Your next prompt resumes the agent's conversation. If the [saved conversation is missing](../reference/chats/finding-tabs-and-closing.md#if-the-saved-conversation-is-missing), the agent starts a new one with recent chat history.

@@ -1,20 +1,91 @@
-//! The call that asks what each kind of agent a hub runs is called and offers.
+use std::time::Instant;
 
 use protocol::client::admin;
-use protocol::model::AgentDescription;
+use protocol::client::agent_catalog::{AgentCatalogClient, RefreshOutcome};
+use protocol::client_to_hub::RPC_TIMEOUT;
+use protocol::model::{AgentDescription, ModelListKey};
 
-use super::{Client, Result};
+use super::{ClientError, Connection, Result};
+use crate::{Hub, Reply};
 
-impl Client {
-    /// Each kind of agent the hub runs, as its adapter describes it, in the order a client offers them. A hub older
-    /// than this refuses it as unsupported. [`Agents::read`](crate::Agents::read) is what a client holds of it.
+impl Connection {
+    /// In the order a client offers them.
     pub fn agent_list(&self) -> Result<Vec<AgentDescription>> {
-        Ok(self.call(admin::AgentList)?.agents)
+        if self.application_client().is_none() {
+            // Goes at client protocol 7. Only a connection negotiated on 6 needs the JSON request.
+            return Ok(self.call(admin::AgentList)?.agents);
+        }
+        if self.is_disconnected() {
+            return Err(ClientError::Disconnected);
+        }
+        let answer = self.snapshot(|client| AgentCatalogClient::new(client).current().snapshot());
+        // Neither a list nor a refusal from a retired connection belongs to its replacement.
+        if self.is_disconnected() {
+            return Err(ClientError::Disconnected);
+        }
+        answer.map(|catalog| catalog.agents).map_err(Into::into)
     }
 
-    /// See [`admin::ModelsFor`]. The record, and each change of it after, comes on the feed, so a client follows it
-    /// there by the key this gives.
-    pub fn models_for(&self, asked: admin::ModelsFor) -> Result<protocol::model::ModelList> {
-        self.call(asked)
+    /// Ask the hub to refresh one dynamic model catalog entry (e.g. Retry after failure).
+    pub fn refresh_models(&self, key: ModelListKey) -> Result<RefreshOutcome> {
+        self.refresh_models_until(key, Instant::now() + RPC_TIMEOUT)
+    }
+
+    pub(crate) fn refresh_models_until(&self, key: ModelListKey, deadline: Instant) -> Result<RefreshOutcome> {
+        if self.is_disconnected() {
+            return Err(ClientError::Disconnected);
+        }
+        let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
+        let call = AgentCatalogClient::new(client.clone()).refresh(key).until(deadline);
+        call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from)
+    }
+}
+
+impl Hub {
+    /// On a background thread, outside the commands that must finish before exit.
+    /// Triggers a refresh of one dynamic model catalog entry; updates arrive through [`Hub::watch_catalog`].
+    pub fn refresh_models(&self, key: ModelListKey) -> Reply<RefreshOutcome> {
+        let Ok(connection) = self.ready() else { return Reply::now(Err(ClientError::Disconnected)) };
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        Reply::without_exit_wait(move || connection.refresh_models_until(key, deadline))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use protocol::client::v7::ClientToHub;
+    use protocol::model::AgentKind;
+
+    use super::*;
+    use crate::client::queries::{Peer, control_pipe};
+
+    fn key() -> ModelListKey {
+        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None }
+    }
+
+    #[test]
+    fn refresh_models_on_client_six_returns_unsupported() {
+        let (connection, _) = control_pipe("phone");
+        assert!(connection.refresh_models(key()).unwrap_err().is_unsupported());
+    }
+
+    #[test]
+    fn a_dropped_refresh_doesnt_hold_up_exit() {
+        let (connection, _) = control_pipe("phone");
+        let (send, requests) = flume::unbounded();
+        connection.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected subscription")).unwrap();
+        let kept = std::sync::Arc::new(crate::hub::Kept::new());
+        kept.set_ready(Some(connection.clone()));
+        let hub = Hub::of(kept);
+        let wait = Duration::from_secs(5);
+        let pending = hub.refresh_models(key());
+        let query = requests.recv_timeout(wait).unwrap();
+        assert_eq!(query.request.method.name, "AgentCatalog.refresh");
+        drop(pending);
+        assert!(connection.commands().finished().try_recv().is_ok());
+        query.respond.send(rrpc::encode(RefreshOutcome::Started)).unwrap();
+        connection.disconnect();
     }
 }

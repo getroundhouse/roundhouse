@@ -1,38 +1,39 @@
-use super::{draft, draw, layout, list, opened, selection, shown, sides, view};
-use crate::file_header::file_header;
-use crate::file_view::LINE_HEIGHT;
-use crate::image_diff::ImageDiff;
-use crate::patch::FilePatch;
-use crate::review::{Review, ReviewEvent};
-use crate::{FlipImage, image_diff};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use client_ui::diff::{Comparison, Host, Opened, Versions};
+use code_view::CodeView;
 use draft::Draft;
-use draw::{Drawing, FOLD_HEIGHT, SIGN, gutter};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, DispatchPhase, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, canvas, div, font, px,
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, div,
 };
-use layout::{Note, Old, Row, Shape};
-use list::{Code, DiffList, Height, Place};
-use opened::Opened;
+use layout::{Band, Row};
 use protocol::model::CommentDraft;
-use selection::{DrawnLines, KEY_CONTEXT, Selection};
-use shown::{Making, Shown};
-use sides::Extent;
-use std::collections::HashMap;
-use std::ops::Range;
-use std::rc::Rc;
-#[cfg(any(test, feature = "testing"))]
-use view::DiffView;
+use transcript::Document;
+use view::{DiffView, WholeFile};
+
+use super::viewer::Shared;
+use super::{draft, layout, view};
+use crate::file_header::{self, Unchanged};
+use crate::file_view::FilePreview;
+use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
+use crate::patch::FilePatch;
+use crate::review::{Diffed, Review, ReviewEvent};
+use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen};
+use crate::{FlipImage, image_diff};
 
 #[derive(Clone, Debug)]
 pub enum FileDiffEvent {
+    /// Open the current file near the line being reviewed.
+    File,
     /// Put this in the chat's composer.
     AddToChat(String),
-    /// The comment being written changed, so the hub can keep it: within a moment while it's typed, or at once as it's
-    /// started or cancelled. [`FileDiff::writing`] says what it is now.
+    /// A comment is being written, so the hub can keep it: within a moment while it's typed, or at once as it's
+    /// started or cancelled.
     Writing {
         at_once: bool,
     },
@@ -43,319 +44,280 @@ pub enum FileDiffEvent {
 
 pub struct FileDiff {
     pub(super) review: Entity<Review>,
-    /// The file the file tab shows, while it's open.
+    pub(crate) links: client_ui::references::Links<()>,
     pub path: Option<SharedString>,
-    pub(super) shown: Option<Shown>,
-    /// The comment being written. It's kept while another file shows, and shows again with its own.
+    pub(super) comparison: Comparison,
+    /// Kept while another file shows, and shows again with its file.
     pub draft: Option<Draft>,
-    pub(super) dictation_enabled: bool,
-    /// What shows in place of the lines for a file that isn't text, which has none.
+    pub(super) in_sight: bool,
     pub image: Entity<ImageDiff>,
-    /// What's been opened of each file that's shown, by path, which stays open while other files show, until the file
-    /// tab closes.
+    pub(super) document: Entity<Document>,
+    pub(super) rendered: Option<Arc<Versions>>,
+    /// The lines opened in each file, by path, kept while other files show, until the file tab closes.
     pub(super) opened: HashMap<SharedString, Opened>,
-    pub(super) list: DiffList,
-    /// The rows as they were last laid out, and whether what they're made from has changed since.
-    pub(super) rows: Rc<[Row]>,
-    pub(super) stale: bool,
-    pub(super) making: Making,
-    pub(super) selection: Option<Selection>,
-    /// The button that started the selection is still down.
-    pub(super) selecting: bool,
-    pub(super) drawn: DrawnLines,
-    /// Where keys go while the file tab shows, when no comment is being written, so the window's keys reach the app.
+    pub(super) rows: Arc<[Row]>,
+    /// The lines, once they've been fed to it.
+    pub(super) viewer: Option<Entity<CodeView>>,
+    pub(super) between: Shared,
+    /// Making the lines for the rows laid out last, off the main thread. Laying them out again drops it.
+    pub(super) feeding: Option<Task<()>>,
+    /// Whether the next lines are another file's, which starts at its top.
+    pub(super) fresh: bool,
+    /// Target in the current file, kept until its line appears or the base finishes loading.
+    pub(super) near: Option<std::num::NonZeroU32>,
+    /// Where keys go while the file tab shows neither lines nor a comment being written, so the window's keys reach
+    /// the app.
     pub(super) focus: FocusHandle,
-    pub(super) _subscriptions: [Subscription; 3],
+    pub(super) _subscriptions: [Subscription; 6],
 }
 
 impl EventEmitter<FileDiffEvent> for FileDiff {}
 
 impl Focusable for FileDiff {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+    /// The lines' while they show.
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match &self.viewer {
+            Some(viewer) if self.shows_lines(cx) => viewer.focus_handle(cx),
+            Some(_) | None => self.focus.clone(),
+        }
+    }
+}
+
+impl Host for FileDiff {
+    fn comparison(&mut self) -> &mut Comparison {
+        &mut self.comparison
     }
 }
 
 impl FileDiff {
-    pub fn new(review: Entity<Review>, cx: &mut Context<Self>) -> Self {
+    fn show_file(&mut self, cx: &mut Context<Self>) {
+        self.set_in_sight(self.in_sight, cx);
+        self.comparison.show_file(&self.review, self.path.is_some(), cx);
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.comparison.is_ready() && self.feeding.is_none()
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn has_read_the_base(&self) -> bool {
+        self.comparison.has_read_the_base()
+    }
+
+    pub fn new(review: Entity<Review>, links: transcript::FileLinks, cx: &mut Context<Self>) -> Self {
         // Comments show as they come and go, and the file again once the diff has loaded again.
-        let observing = cx.observe(&review, |t, _, cx| t.lay_out_again(cx));
+        let observing = cx.observe(&review, |t, _, cx| {
+            t.measure_comments_again(cx);
+            t.lay_out_again(cx);
+        });
         let loading = cx.subscribe(&review, |t, _, event: &ReviewEvent, cx| {
             if matches!(event, ReviewEvent::Loaded) {
                 t.show_file(cx);
             }
         });
         // Every workspace's diff shows as the one chosen last.
-        let choosing = cx.observe_global::<view::Chosen>(Self::lay_out_again);
+        let choosing = cx.observe_global::<Chosen<DiffView>>(Self::lay_out_again);
+        let unfolding = cx.observe_global::<Chosen<WholeFile>>(Self::lay_out_again);
+        let previewing = cx.observe_global::<Chosen<FilePreview>>(Self::lay_out_again);
+        // What a comment's box shows is the diff's: its words, the words being dictated into it and the controls in
+        // place of its buttons. Each change to them says the diff changed, so the box is measured again then, however
+        // it changed.
+        let drafting = cx.observe_self(|t, cx| {
+            if t.draft.is_some() {
+                t.measure_again(&Band::Draft, cx);
+            }
+        });
         let image = cx.new(|cx| ImageDiff::new(review.clone(), cx));
         Self {
             review,
+            links: client_ui::references::Links::for_editor(cx),
             path: None,
-            shown: None,
+            comparison: Comparison::default(),
             draft: None,
-            dictation_enabled: false,
+            in_sight: false,
             image,
+            document: cx.new(|cx| Document::new(cx).with_file_links(links)),
+            rendered: None,
             opened: HashMap::new(),
-            list: DiffList::new(cx),
-            rows: Rc::from([]),
-            stale: true,
-            making: Making::default(),
-            selection: None,
-            selecting: false,
-            drawn: DrawnLines::default(),
+            rows: Arc::from([]),
+            viewer: None,
+            between: Shared::default(),
+            feeding: None,
+            fresh: false,
+            near: None,
             focus: cx.focus_handle(),
-            _subscriptions: [observing, loading, choosing],
+            _subscriptions: [observing, loading, choosing, unfolding, previewing, drafting],
         }
     }
 
-    /// Shows a file, from its top, in place of the one it showed, or none, as the file tab says.
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path != path {
             self.path = path;
-            self.rows = Rc::from([]);
-            self.selection = None;
-            self.list.go_to_start();
-            self.stale = true;
+            self.near = None;
+            self.rows = Arc::from([]);
+            self.fresh = true;
+            self.comparison.invalidate();
             self.image.update(cx, |image, cx| image.show(self.path.clone(), cx));
             self.show_file(cx);
         }
         cx.notify();
     }
 
-    /// Folds every file's lines again, as the file tab closes, so a file shown afresh shows only its changes.
+    /// Closes every unchanged stretch that was opened, as the file tab closes, so a file shown afresh shows only its
+    /// changes.
     pub(crate) fn fold_all(&mut self, cx: &mut Context<Self>) {
         self.opened.clear();
         self.lay_out_again(cx);
     }
 
-    /// The file it shows, as the diff last loaded has it. `None` once it no longer changes anything.
+    /// `None` once it no longer changes anything.
     pub fn file<'a>(&self, cx: &'a App) -> Option<&'a FilePatch> {
-        let path = self.path.as_ref()?;
-        self.review.read(cx).file(path)
+        self.path.as_ref().and(self.review.read(cx).file())
     }
 
-    /// How far its code is scrolled sideways.
-    #[cfg(feature = "testing")]
-    pub fn scrolled_across(&self) -> gpui_kit::Pixels {
-        self.list.across()
-    }
-
-    /// The text of line `new` of the new side, if a row shows it.
-    #[cfg(feature = "testing")]
+    #[cfg(any(test, feature = "testing"))]
     pub fn shows_line(&self, new: u32) -> Option<SharedString> {
         let shows = self
             .rows
             .iter()
             .any(|row| matches!(row, Row::Line { new: Some(n), .. } | Row::Pair { new: Some(n), .. } if *n == new));
-        let line = self.shown.as_ref()?.sides.new.line(new).filter(|_| shows)?;
-        Some(line.text.clone())
+        self.comparison.shown.as_ref()?.new_line(new).filter(|_| shows)
     }
 
-    /// How it shows a diff, as chosen last in any workspace.
-    #[cfg(feature = "testing")]
+    #[cfg(any(test, feature = "testing"))]
+    pub fn says_instead(&self, cx: &App) -> Option<&'static str> {
+        self.drawn(cx).err()
+    }
+
+    fn drawn(&self, cx: &App) -> Result<FilePatch, &'static str> {
+        let diffed = self.path.as_ref().map_or(Diffed::Loading, |_| self.review.read(cx).diffed());
+        let file = diffed.patch()?;
+        if shows_pictures(file, cx) || self.comparison.shown.is_some() {
+            Ok(file.clone())
+        } else {
+            Err(Diffed::LOADING)
+        }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
     pub fn shown_as(&self, cx: &App) -> DiffView {
-        view::chosen(cx)
+        chosen::<DiffView>(cx)
     }
 
-    /// Opens `lines` of the file that shows, by their numbers on the old side.
+    /// Whether its lines show, rather than pictures, its file rendered, or that there's nothing to show.
+    pub fn shows_lines(&self, cx: &App) -> bool {
+        let lines = self.drawn(cx).is_ok_and(|file| !shows_pictures(&file, cx));
+        let ready = self.viewer.is_some() && !self.fresh;
+        lines && ready && self.view(cx) != DiffView::Rendered && !self.rows.is_empty()
+    }
+
+    pub(super) fn view(&self, cx: &App) -> DiffView {
+        chosen::<DiffView>(cx).of(self.path.as_deref().unwrap_or_default())
+    }
+
+    fn layout_controls(&self, file: &FilePatch, window: &Window, cx: &App) -> gpui_kit::Div {
+        let view = self.view(cx);
+        let mut choices = look::switch(look::SwitchKind::Trackless);
+        for &choice in DiffView::for_file(file.path()) {
+            choices = choices
+                .icon(choice.id(), choice.icon(), choice.name(), choice == view, move |_, cx| choose(choice, cx));
+        }
+        if has_lines_too(file) {
+            let preview = FilePreview::Preview;
+            choices =
+                choices.icon(preview.id(), preview.icon(), preview.name(), false, move |_, cx| choose(preview, cx));
+        }
+        if file.new_path().is_none() {
+            return file_header::tools().child(choices);
+        }
+        let whole = chosen::<WholeFile>(cx).0;
+        let state = if view == DiffView::Rendered {
+            Unchanged::Rendered
+        } else if whole {
+            Unchanged::All
+        } else {
+            Unchanged::Folded
+        };
+        state.beside(choices, move |cx| choose(WholeFile(!whole), cx), window, cx)
+    }
+
     pub(super) fn open(&mut self, lines: Range<u32>, cx: &mut Context<Self>) {
         let Some(path) = self.path.clone() else { return };
-        let commit = self.review.read(cx).base_commit.clone();
+        let commit = self.review.read(cx).base_commit().cloned();
         self.opened.entry(path).or_default().open(commit.as_ref(), lines);
         self.lay_out_again(cx);
     }
 
-    /// Lays the rows out again before they're next drawn, after something they're made from has changed.
     pub(super) fn lay_out_again(&mut self, cx: &mut Context<Self>) {
-        self.stale = true;
+        self.comparison.invalidate();
         cx.notify();
     }
-
-    /// The rows, laid out again if anything they're made from has changed, keeping the row at the top where it is.
-    /// Lines of the file as it was that they'd show, and haven't been read, are read, and show once they have been.
-    pub(super) fn rows(&mut self, cx: &mut Context<Self>) -> Rc<[Row]> {
-        if !std::mem::take(&mut self.stale) {
-            return self.rows.clone();
-        }
-        let Some(shown) = &self.shown else { return Rc::from([]) };
-        let (view, notes, commit) = (view::chosen(cx), self.notes(cx), self.review.read(cx).base_commit.clone());
-        let none = Opened::default();
-        let opened = self.path.as_ref().and_then(|path| self.opened.get(path)).unwrap_or(&none);
-        let known = shown.sides.known().unwrap_or_default();
-        let old = match shown.sides.extent {
-            Extent::Hunks => Old::Hunks,
-            Extent::Whole(lines) => Old::Whole(lines),
-            Extent::InPart(lines) => Old::InPart { lines, known: &known },
-        };
-        let shape = Shape {
-            file: &shown.file,
-            old,
-            opened,
-            commit: commit.as_ref(),
-            split: view.split(),
-            everything: view.everything(),
-            notes: &notes,
-        };
-        let laid = layout::rows(&shape);
-        let rows: Rc<[Row]> = laid.rows.into();
-        let top = self.list.top();
-        let place = layout::same_row(&self.rows, &rows, top.row)
-            .map_or_else(Place::default, |row| Place { row, offset: top.offset });
-        self.list.set_rows(rows.iter().map(height).collect(), place);
-        let was = std::mem::replace(&mut self.rows, rows.clone());
-        self.keep_selection(&was, &rows);
-        self.read_lines(&laid.missing);
-        rows
-    }
-
-    /// The comments on the file, and the one being written if it's on this file. One being edited shows only as
-    /// it's being written.
-    pub(super) fn notes(&self, cx: &App) -> Vec<Note> {
-        let Some(path) = self.path.as_ref() else { return Vec::new() };
-        let editing = self.draft.as_ref().and_then(|draft| draft.editing.as_ref());
-        let comments =
-            self.review.read(cx).comments.iter().filter(|c| c.path == path.as_ref() && editing != Some(&c.id));
-        let mut notes: Vec<Note> =
-            comments.map(|c| Note { side: c.side, line: c.line, row: Row::Comment(c.id.clone()) }).collect();
-        if let Some(draft) = self.draft.as_ref().filter(|draft| &draft.position.path == path) {
-            notes.push(Note { side: draft.position.side, line: draft.position.line, row: Row::Draft });
-        }
-        notes
-    }
-
-    /// The file's lines, in the list, in the code's font.
-    pub(super) fn lines(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let rows = self.rows(cx);
-        self.drawn.borrow_mut().clear();
-        let Some(shown) = &self.shown else { return div().into_any_element() };
-        if rows.is_empty() {
-            return placeholder("Nothing in this file's lines changed", look::colors(cx).text_muted);
-        }
-        let (mono, size) = (look::Type::Code.family(cx), look::Type::Code.size(window.rem_size()));
-        let split = view::chosen(cx).split();
-        let highest = usize::try_from(highest(&shown.file, shown.sides.extent.lines())).unwrap_or(usize::MAX);
-        let (numbers, gutter) = gutter(highest, split);
-        let advance = window.text_system().advance(window.text_system().resolve_font(&font(mono)), size, 'm');
-        let widest = advance.map_or(px(0.), |advance| advance.width) * count(shown.sides.widest) + SIGN;
-        self.list.set_code(Code { widest, columns: if split { 2 } else { 1 }, gutter: gutter + SIGN });
-        let review = self.review.read(cx);
-        let drawing = Drawing {
-            sides: shown.sides.clone(),
-            path: self.path.clone().unwrap_or_default(),
-            numbers,
-            gutter,
-            marked: self.draft.as_ref().map(|draft| (draft.position.side, draft.position.line)),
-            comments: review.comments.clone(),
-            draft: self
-                .draft
-                .as_ref()
-                .map(|draft| (draft.input.clone(), draft.dictation.clone(), draft.editing.is_some())),
-            across: self.list.across(),
-            selection: self.selection,
-            drawn: self.drawn.clone(),
-            view: cx.weak_entity(),
-        };
-        let list = self.list.render("diff-lines", move |ix, _, cx| match rows.get(ix) {
-            Some(row) => draw::row(ix, row, &drawing, cx),
-            None => div().into_any_element(),
-        });
-        div()
-            .relative()
-            .size_full()
-            .line_height(LINE_HEIGHT)
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::select_from))
-            .child(list)
-            .child(Self::follow_the_pointer(cx))
-            .into_any_element()
-    }
-
-    /// Takes the selection on with the pointer while its button is down, wherever the pointer goes, and stops once
-    /// it comes up.
-    pub(super) fn follow_the_pointer(cx: &Context<Self>) -> AnyElement {
-        let view = cx.weak_entity();
-        let painted = move |_, (), window: &mut Window, _: &mut App| {
-            let (moving, lifting) = (view.clone(), view.clone());
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble && event.pressed_button == Some(MouseButton::Left) {
-                    let _ = moving.update(cx, |t, cx| t.select_to(event.position, cx));
-                }
-            });
-            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble {
-                    let _ = lifting.update(cx, |t, _| t.stop_selecting());
-                }
-            });
-        };
-        div().absolute().size_0().child(canvas(|_, _, _| (), painted)).into_any_element()
-    }
-}
-
-/// How tall a row is drawn.
-fn height(row: &Row) -> Height {
-    match row {
-        Row::Line { .. } | Row::Pair { .. } => Height::Fixed(LINE_HEIGHT),
-        Row::Fold(_) => Height::Fixed(FOLD_HEIGHT),
-        Row::Comment(id) => Height::Measured(format!("comment-{id}").into()),
-        Row::Draft => Height::Measured("draft".into()),
-    }
-}
-
-/// The highest line number the file's diff can show, which the columns of numbers are as wide as.
-fn highest(file: &FilePatch, whole: Option<u32>) -> u32 {
-    let last = file.hunks().last().map_or((1, 1), |hunk| (hunk.old_end(), hunk.new_end()));
-    let after = whole.map_or(0, |length| length.saturating_add(1).saturating_sub(last.0));
-    last.0.max(last.1) + after
-}
-
-fn placeholder(text: &'static str, color: Hsla) -> AnyElement {
-    div().size_full().flex().items_center().justify_center().text_color(color).child(text).into_any_element()
-}
-
-#[expect(clippy::cast_precision_loss, reason = "a line has far fewer characters than a float counts exactly")]
-fn count(characters: usize) -> f32 {
-    characters as f32
 }
 
 impl Render for FileDiff {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // A retained draft can disappear on refresh. Keeping focus on its undrawn input would lose every shortcut,
+        self.links.drawing(cx);
+        let shows = self.drawn(cx);
+        let pictured = shows.as_ref().is_ok_and(|file| shows_pictures(file, cx));
+        // A retained draft can disappear on refresh, or as an SVG shows as pictures, and the lines as the file shows
+        // pictures, renders or says why it can't show. Keeping focus on what isn't drawn would lose every shortcut,
         // including the Space release that ends a held dictation key, so the visible file takes focus instead.
-        if let Some(draft) = &self.draft
-            && draft.input.focus_handle(cx).is_focused(window)
-            && self.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path)
-        {
-            window.focus(&self.focus, cx);
+        let draft_gone = self.draft.as_ref().is_some_and(|draft| {
+            draft.editor.input.focus_handle(cx).is_focused(window)
+                && (pictured
+                    || self.comparison.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path))
+        });
+        let lines_gone = !self.shows_lines(cx)
+            && self.viewer.as_ref().is_some_and(|viewer| viewer.read(cx).has_the_keyboard(window, cx));
+        if draft_gone || lines_gone {
+            window.focus(&self.focus_handle(cx), cx);
         }
-        let muted = look::colors(cx).text_muted;
-        let loaded = self.review.read(cx).files.is_some();
-        let file = self.file(cx).cloned();
-        let binary = file.as_ref().is_some_and(FilePatch::is_binary);
-        let content = match file {
-            // The image's comparison has a bar of its own, with its choices on it.
-            Some(_) if binary => self.image.clone().into_any_element(),
-            Some(file) if self.shown.is_some() => {
+        let content = match shows {
+            Ok(file) => {
                 let renamed = file.old_path().filter(|old| *old != file.path()).map(|old| format!("from {old}"));
+                let deleted = file.new_path().is_none();
+                let tools = if deleted {
+                    file_header::tools().child(div().text_color(look::colors(cx).text_muted).child("Deleted"))
+                } else {
+                    let diff = cx.weak_entity();
+                    file_header::tools().child(file_header::mode(false, move |cx| {
+                        let _ = diff.update(cx, |_, cx| cx.emit(FileDiffEvent::File));
+                    }))
+                };
+                let (layout, tools, body) = if pictured {
+                    let choices = ImageDiff::choices(&self.image, cx);
+                    (None, file_header::tools().children(choices).child(tools), self.image.clone().into_any_element())
+                } else {
+                    let layout = self.layout_controls(&file, window, cx);
+                    if self.view(cx) == DiffView::Rendered {
+                        let room = div().w(look::ControlSize::Regular.height(window));
+                        (Some(layout), tools.child(room), self.rendered_file(cx))
+                    } else {
+                        (Some(layout), tools.child(crate::long_lines::menu()), self.lines(window, cx))
+                    }
+                };
                 v_flex()
                     .size_full()
-                    .child(file_header(file.path(), renamed, Some(view::switch(cx)), cx))
-                    .child(div().flex_1().min_h_0().child(self.lines(window, cx)))
+                    .child(file_header::header(
+                        file_header::Named { path: file.path(), ignored: false, renamed, machine: None },
+                        layout,
+                        None,
+                        Some(tools),
+                        window,
+                        cx,
+                    ))
+                    .child(div().flex_1().min_h_0().child(body))
                     .into_any_element()
             }
-            None if loaded => placeholder("This file has no changes now", muted),
-            Some(_) | None => placeholder("Loading…", muted),
+            Err(said) => look::nothing_to_show(said).into_any_element(),
         };
-        // Space flips a changed image, while it's flipped between its two sides. Only for a file that isn't text,
-        // which has no lines to comment on, since the binding would take Space from what a comment is typed in.
+        // Space flips a changed image, while it's flipped between its two sides. Only while it shows images, with no
+        // lines to comment on, since the binding would take Space from what a comment is typed in.
         div()
             .track_focus(&self.focus)
-            .when(binary, |root| {
+            .when(pictured, |root| {
                 root.key_context(image_diff::KEY_CONTEXT)
                     .on_action(cx.listener(|t, _: &FlipImage, _, cx| t.image.update(cx, ImageDiff::flip)))
-            })
-            .when(!binary, |root| {
-                root.key_context(KEY_CONTEXT)
-                    .on_action(cx.listener(Self::copy))
-                    .on_action(cx.listener(Self::select_all))
             })
             .size_full()
             .child(content)

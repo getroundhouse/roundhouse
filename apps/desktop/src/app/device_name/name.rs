@@ -1,39 +1,33 @@
-//! What this computer calls itself when pairing with another machine's hub.
-
 use gpui_kit::{App, AppContext as _, Task};
 use protocol::pairing::clean_device_name;
 
+use crate::machine::Machine;
+
 const FALLBACK: &str = "Roundhouse desktop";
 
-#[cfg(feature = "testing")]
-struct StandIn(String);
+/// The link reads the system name on each connection, so it picks up a rename while the app is open.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DeviceName {
+    given: Option<String>,
+}
 
-#[cfg(feature = "testing")]
-impl gpui_kit::Global for StandIn {}
+impl DeviceName {
+    /// Read off the main thread, since on a Mac this can run `scutil`.
+    pub(crate) fn read(&self) -> String {
+        let name = self.given.clone().unwrap_or_else(super::system::computer_name);
+        clean_device_name(&name, FALLBACK)
+    }
+}
 
-/// Gives pictures and tests a fixed computer name, so no machine's own name enters a screenshot or fixture.
-#[cfg(feature = "testing")]
+/// Sets the name the app gives this device, so no machine's own name enters a screenshot or fixture.
+#[cfg(any(test, feature = "testing"))]
 pub fn the_device_name_is(name: impl Into<String>, cx: &mut App) {
-    cx.set_global(StandIn(name.into()));
+    crate::machine::given(cx).name = DeviceName { given: Some(name.into()) };
 }
 
-#[cfg(feature = "testing")]
-fn override_name(cx: &App) -> Option<String> {
-    cx.try_global::<StandIn>().map(|StandIn(name)| name.clone())
-}
-
-#[cfg(not(feature = "testing"))]
-fn override_name(_: &App) -> Option<String> {
-    None
-}
-
-/// Reads this computer's name off the main thread, since on a Mac `scutil` runs a child process.
 pub(crate) fn read_in_background(cx: &App) -> Task<String> {
-    let fixed = override_name(cx);
-    cx.background_spawn(async move {
-        let raw = fixed.unwrap_or_else(super::system::computer_name);
-        clean_device_name(&raw, FALLBACK)
-    })
+    let name = Machine::of(cx).name;
+    cx.background_spawn(async move { name.read() })
 }
 
 #[cfg(test)]
@@ -53,7 +47,7 @@ mod tests {
 
     #[test]
     fn this_machines_own_name_cleans_to_one_a_hub_accepts() {
-        let cleaned = clean_device_name(&super::super::system::computer_name(), FALLBACK);
+        let cleaned = DeviceName::default().read();
         assert!(device_name_from(&cleaned).is_ok(), "{cleaned:?}");
     }
 

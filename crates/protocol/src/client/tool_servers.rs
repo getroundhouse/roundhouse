@@ -1,0 +1,57 @@
+use serde::{Deserialize, Serialize};
+
+use crate::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId};
+
+/// The fields of a new server. Send them in a
+/// [project add](super::project_tool_servers::ProjectToolServerAdd) with
+/// [a save](super::tool_server_saves::ToolServerSave). The old standalone request to add a global server now
+/// returns `Unsupported`. The hub never sends the key to a client. Sending the same `id` again
+/// answers with that server's record, however the rest of the request differs.
+///
+/// Refused with `InvalidRequest` when the name, the URL or the header can't be one, as
+/// [`ToolServerName::typed`](crate::model::ToolServerName::typed),
+/// [`ToolServerUrl::typed`](crate::model::ToolServerUrl::typed) and
+/// [`ToolServerHeader::typed`](crate::model::ToolServerHeader::typed) say, when the key can't be sent in a header, and
+/// when this hub doesn't know the way the server is to know the person.
+/// Refused with `Conflict` when one project's agents would call it what they call another server, as
+/// [`ToolServerName::for_agents`](crate::model::ToolServerName::for_agents) says. A URL another server has isn't
+/// refused, since two can be for two accounts at it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolServerAdd {
+    pub id: ToolServerId,
+    pub name: String,
+    pub url: String,
+    pub auth: ToolServerAuthGiven,
+}
+
+/// What's left out stays as it is, so clients that edit different things don't undo each other. A running agent is
+/// asked to connect to the server again where it has to be. Every project that has the server has it as edited, and
+/// which projects those are stays as it is.
+///
+/// What the server knows the person by is never sent to another server, as
+/// [`ToolServerUrl::is_same_server`](crate::model::ToolServerUrl::is_same_server) tells them apart. So one with a key
+/// is moved only with the other server's key, and one signed in to is moved by signing in there.
+///
+/// Refused as [`ToolServerAdd`] says of each, and with `InvalidRequest` when it would be moved without what it's to
+/// know the person by there. Refused with `Conflict` when the key given is for another server than the one this would
+/// leave.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolServerEdit {
+    pub id: ToolServerId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<ToolServerAuthEdit>,
+    /// The person saved it though the hub couldn't use the server. Only a client from before `ToolServerSave` sends
+    /// it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub saved_anyway: bool,
+}
+
+/// Forgets its key or sign-in too, and revokes neither at the server. Sending it again is refused with `NotFound`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolServerRemove {
+    pub id: ToolServerId,
+}

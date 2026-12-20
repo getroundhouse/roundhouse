@@ -1,196 +1,116 @@
-use super::super::logins::{IdFrom, LOGIN_COLUMNS, login_at};
-use super::super::sessions::on_the_hubs;
-use super::super::{Store, StoreError, from_text, lock, rev_of, text_of};
-use protocol::model::{Account, AccountId, AgentAccount, LimitWindow, ModelLabel, Rev, SessionId, UsageLimit};
+use protocol::model::{Account, AccountId, AgentAccount, Reserve, SessionId};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
-/// What filing a launch's account changed, so the hub announces only what did.
+use super::super::logins::{IdFrom, LoginColumns, login_at};
+use super::super::sessions::on_the_hubs;
+use super::super::{ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, lock, rev_of};
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Launched {
-    /// The account's record, when it's new or says someone else now, or when the session's record came to name it and
-    /// that brought when it was last used up to the session's.
+    /// When it's new, or when naming it brought when it was last used up to the session's last send.
     pub account: Option<Account>,
-    /// The session's record changed: it names another account than it did, or it's on the ambient login now.
+    /// It names another account than it did, or it's on the ambient login now.
     pub session: bool,
-    /// The session was on none, and is on the ambient login now, since the worker said whose login its agent runs
-    /// under.
+    /// The session was on none, and its worker said whose login its agent runs under.
     pub ambient: bool,
 }
 
-/// Every account, oldest first, for a list of every record.
-pub(in super::super) fn accounts(conn: &Connection) -> rusqlite::Result<Vec<Account>> {
-    let ids: Vec<AccountId> = conn
-        .prepare_cached("SELECT id FROM accounts ORDER BY rowid")?
-        .query_map([], |row| Ok(AccountId::from(row.get::<_, String>(0)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    ids.iter().filter_map(|id| account(conn, id).transpose()).collect()
-}
-
-/// The record of `id`, with what's left of its limits. `None` for an account with none.
-pub(in super::super) fn account(conn: &Connection, id: &AccountId) -> rusqlite::Result<Option<Account>> {
-    let Some(mut account) = conn
-        .query_row(
-            &format!(
-                "SELECT id, model_provider, plan, login, email, rev, name, used_at_ms, {LOGIN_COLUMNS} FROM accounts
-                     WHERE id = ?"
-            ),
-            [id.as_str()],
-            |row| {
-                let (id_from, held) = login_at(row, 8)?;
-                Ok(Account {
-                    id: row.get::<_, String>(0)?.into(),
-                    model_provider: row.get(1)?,
-                    plan: row.get(2)?,
-                    login: row.get(3)?,
-                    email: row.get(4)?,
-                    name: row.get(6)?,
-                    login_agent: match id_from {
-                        IdFrom::Hub(agent) => Some(agent),
-                        IdFrom::Adapter => None,
-                    },
-                    limits: Vec::new(),
-                    held_login: held.map(|(_, held)| held),
-                    used_at_ms: row.get(7)?,
-                    rev: rev_of(row, 5)?,
-                })
-            },
-        )
-        .optional()?
-    else {
-        return Ok(None);
-    };
-    // When each was heard isn't on the record, since hearing the same again isn't a change to it.
-    account.limits = limits_of(conn, id)?.into_iter().map(|limit| UsageLimit { heard_at_ms: None, ..limit }).collect();
-    Ok(Some(account))
-}
-
-/// What's been heard of `account`'s limits, shortest window first, and models' weeks by their models, each with when
-/// it was heard.
-fn limits_of(conn: &Connection, account: &AccountId) -> rusqlite::Result<Vec<UsageLimit>> {
-    let mut statement = conn.prepare_cached(
-        "SELECT window, model, used_percent, resets_at_ms, heard_at_ms FROM account_limits WHERE account_id = ?",
-    )?;
-    let rows = statement.query_map([account.as_str()], |row| {
-        let model: String = row.get(1)?;
-        Ok(UsageLimit {
-            window: from_text(row.get(0)?)?,
-            // Empty for a window of no model's, as the table says.
-            model: (!model.is_empty()).then(|| ModelLabel::new(model)),
-            used_percent: row.get(2)?,
-            resets_at_ms: row.get(3)?,
-            heard_at_ms: Some(row.get(4)?),
-        })
-    })?;
-    let mut limits = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    limits.sort_by(|a, b| (a.window, &a.model).cmp(&(b.window, &b.model)));
-    Ok(limits)
-}
-
-/// What `limit` is kept by besides its window: its model, without spaces around it, for a model's own week, and an
-/// empty one for any other window, whatever it says. `None` for a limit that isn't kept, since it couldn't be told from another: one over a
-/// window this build has no name for, or a model's week that doesn't say whose.
-fn kept_by(limit: &UsageLimit) -> Option<&str> {
-    match limit.window {
-        LimitWindow::ModelSevenDays => {
-            limit.model.as_ref().map(|model| model.as_str().trim()).filter(|model| !model.is_empty())
+/// Oldest first.
+pub(in super::super) fn accounts(conn: &Connection, scan: Option<&Scan>) -> Result<Vec<Account>, StoreError> {
+    let mut statement = conn.prepare_cached("SELECT id FROM accounts ORDER BY rowid")?;
+    let mut found = Vec::new();
+    // Each account costs another query on the shared reader, even after the caller leaves.
+    for id in statement.query_map([], OneValue::read::<String>)? {
+        if scan.is_some_and(|scan| !scan.active()) {
+            return Err(StoreError::ListExpired);
         }
-        LimitWindow::FiveHours | LimitWindow::SevenDays => Some(""),
-        LimitWindow::Unknown => None,
+        if let Some(row) = account(conn, &AccountId::from(id?))? {
+            found.push(row);
+        }
     }
+    Ok(found)
+}
+
+columns! {
+    struct AccountColumns { id, rev, name, used_at_ms, reserve_percent }
+}
+
+/// The account `id`, with none of who it is or what's left of its limits, which are observations.
+pub(in super::super) fn account(conn: &Connection, id: &AccountId) -> rusqlite::Result<Option<Account>> {
+    conn.query_row(
+        &format!(
+            "SELECT {}, {}
+                     FROM accounts
+                     WHERE id = ?",
+            AccountColumns::LIST,
+            LoginColumns::LIST
+        ),
+        [id.as_str()],
+        |row| {
+            let c = AccountColumns::at(0);
+            let (id_from, held) = login_at(row, LoginColumns::at(AccountColumns::COUNT))?;
+            Ok(Account {
+                id: row.at::<String>(c.id)?.into(),
+                name: row.at(c.name)?,
+                login_agent: match id_from {
+                    IdFrom::Hub(agent) => Some(agent),
+                    IdFrom::Adapter => None,
+                },
+                held_login: held.map(|(_, held)| held),
+                used_at_ms: row.at(c.used_at_ms)?,
+                // Only a reserve the hub took is kept, so one it can't read is as good as none.
+                reserve: row
+                    .at::<Option<i64>>(c.reserve_percent)?
+                    .and_then(|percent| u8::try_from(percent).ok())
+                    .and_then(Reserve::new),
+                rev: rev_of(row, c.rev)?,
+            })
+        },
+    )
+    .optional()
 }
 
 impl Store {
-    /// Keeps what an agent under `account` heard at `heard_at_ms`, and returns the account's record when that changed
-    /// it, with a newer revision, in the same transaction. Each window is kept by itself, and each model's week by its
-    /// model, so hearing of one leaves what's known of another, and something heard earlier never replaces something
-    /// heard later. When the limits are `every_models_week` the account has, as an answer that lists them all is, a
-    /// model's week heard earlier that isn't among them has gone, such as one whose label changed, and is forgotten. Hearing the same again changes only when it was heard, which isn't on the record. A window this
-    /// build has no name for isn't kept, nor a model's week that doesn't say whose, since there'd be nothing to tell
-    /// either from another by. An account nobody has launched an agent under since this build gets a record of its
-    /// limits alone.
-    pub fn hear_limits(
-        &self,
-        account: &AccountId,
-        limits: &[UsageLimit],
-        every_models_week: bool,
-        heard_at_ms: i64,
-    ) -> Result<Option<Account>, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        let before: Option<Rev> = tx
-            .query_row("SELECT rev FROM accounts WHERE id = ?", [account.as_str()], |row| rev_of(row, 0))
-            .optional()?;
-        tx.execute("INSERT INTO accounts (id) VALUES (?) ON CONFLICT DO NOTHING", [account.as_str()])?;
-        for (limit, model) in limits.iter().filter_map(|limit| Some((limit, kept_by(limit)?))) {
-            tx.execute(
-                "INSERT INTO account_limits (account_id, window, model, used_percent, resets_at_ms, heard_at_ms)
-                     VALUES (?, ?, ?, ?, ?, ?)
-                     ON CONFLICT (account_id, window, model) DO UPDATE
-                     SET used_percent = excluded.used_percent, resets_at_ms = excluded.resets_at_ms,
-                         heard_at_ms = excluded.heard_at_ms
-                     WHERE excluded.heard_at_ms >= heard_at_ms",
-                params![
-                    account.as_str(),
-                    text_of(&limit.window),
-                    model,
-                    limit.used_percent,
-                    limit.resets_at_ms,
-                    heard_at_ms
-                ],
-            )?;
-        }
-        // Those it names were kept as heard just now, and one another agent heard later stays.
-        if every_models_week {
-            tx.execute(
-                "DELETE FROM account_limits WHERE account_id = ? AND window = ? AND heard_at_ms < ?",
-                params![account.as_str(), text_of(&LimitWindow::ModelSevenDays), heard_at_ms],
-            )?;
-        }
-        let record = account_or_missing(&tx, account)?;
-        tx.commit()?;
-        Ok((before != Some(record.rev)).then_some(record))
+    /// Makes the account's record, unless it has one already, as for one nobody has launched under since the database
+    /// was made. Returns the record it made.
+    pub fn account_made(&self, id: &AccountId) -> Result<Option<Account>, StoreError> {
+        let conn = lock(&self.writer);
+        let made = conn.execute("INSERT INTO accounts (id) VALUES (?) ON CONFLICT DO NOTHING", [id.as_str()])? > 0;
+        Ok(if made { account(&conn, id)? } else { None })
     }
 
-    /// Files that `session`'s agent launched under `under`, as its worker read it: who the account is, and that the
-    /// session's agent runs under it. A login that can't be told from another, or nobody logged in, leaves the session
-    /// naming none, since there's no record to name. A session on the hub's login goes on naming the account it's on,
-    /// as `on_the_hubs` says, whatever an agent under another login says.
+    /// A login that can't be told from another, or nobody logged in, leaves the session naming none. A session on the
+    /// hub's login goes on naming its account whatever an agent under another login says, as `on_the_hubs` says.
     ///
-    /// A session on none is put on the ambient login once the worker says whose it is, since the hub gave its agent
-    /// none, as a session's first launch while its kind has no default does. One whose login nobody can say, as with
-    /// nobody logged in or a login by API key, stays on none, so a launch once a login is added puts it on the default,
-    /// rather than leave it on a login with no account to show, and so nothing to move it off from. On disk before this
-    /// returns, as a held login's launch is, since a power cut that took it back would leave the session on none.
+    /// A session on none is put on the ambient login once the worker says whose it is. One whose login nobody can say
+    /// stays on none, so a launch once a login is added puts it on the default. On disk before this returns, since a
+    /// power cut that took it back would leave the session on none.
+    pub(crate) fn reported_login(
+        &self,
+        session: &SessionId,
+        under: &AgentAccount,
+        at: i64,
+    ) -> Result<Launched, StoreError> {
+        self.lasting(|tx| {
+            super::super::machine_info::remember_login(tx, session, under, at)?;
+            launched_under(tx, session, under)
+        })
+    }
+
+    #[cfg(test)]
     pub fn launched_under(&self, session: &SessionId, under: &AgentAccount) -> Result<Launched, StoreError> {
         self.lasting(|tx| launched_under(tx, session, under))
     }
 
-    /// What's been heard of `account`'s limits, shortest window first, each with when it was heard.
-    pub fn account_limits(&self, account: &AccountId) -> Result<Vec<UsageLimit>, StoreError> {
-        Ok(limits_of(&lock(&self.reader), account)?)
-    }
-
-    /// The record of `id`. `None` for an account with none.
     pub fn account(&self, id: &AccountId) -> Result<Option<Account>, StoreError> {
         Ok(account(&lock(&self.reader), id)?)
     }
 }
 
-/// What [`Store::launched_under`] does, in its transaction.
 fn launched_under(tx: &Connection, session: &SessionId, under: &AgentAccount) -> rusqlite::Result<Launched> {
     let id = under.logged_in_as();
-    let who_changed = match id {
-        Some(id) => {
-            tx.execute(
-                "INSERT INTO accounts (id, model_provider, plan, login, email) VALUES (?1, ?2, ?3, ?4, ?5)
-                     ON CONFLICT (id) DO UPDATE
-                     SET model_provider = excluded.model_provider, plan = excluded.plan, login = excluded.login,
-                         email = excluded.email
-                     WHERE model_provider IS NOT excluded.model_provider OR plan IS NOT excluded.plan
-                         OR login IS NOT excluded.login OR email IS NOT excluded.email",
-                params![id.as_str(), under.model_provider, under.plan, under.login, under.email],
-            )? > 0
-        }
+    let made = match id {
+        Some(id) => tx.execute("INSERT INTO accounts (id) VALUES (?) ON CONFLICT (id) DO NOTHING", [id.as_str()])? > 0,
         None => false,
     };
     let on_the_hubs = on_the_hubs(tx, session)?;
@@ -204,16 +124,14 @@ fn launched_under(tx: &Connection, session: &SessionId, under: &AgentAccount) ->
         )? > 0;
     let account = match (named, id) {
         (Some(record), _) => Some(record),
-        (None, Some(id)) if who_changed => Some(account_or_missing(tx, id)?),
+        (None, Some(id)) if made => Some(account_or_missing(tx, id)?),
         (None, _) => None,
     };
     Ok(Launched { account, session: named_another || ambient, ambient })
 }
 
-/// What naming a session's account found and changed.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Named {
-    /// The account the session's record named before, if any.
     pub(crate) before: Option<AccountId>,
     /// The session's record names another account than it did, or none.
     pub(crate) session: bool,
@@ -222,13 +140,8 @@ pub(crate) struct Named {
     pub(crate) account: Option<Account>,
 }
 
-/// Has `session`'s record name `account` as the one its agent runs under, or none, and says what that changed.
-///
-/// A session that named no account comes to name one once its first launch is filed, and what the person sent before
-/// then is that account's use, since it was recorded before anything said whose account the launch was under. A
-/// session that named one already had what it was sent counted for that one, so the account it moves to isn't given
-/// it too, however the move came: a send whose launch ran under another login, or a launch the hub started by itself.
-/// Each send counts for one account.
+/// A session that named no account comes to name one at its first launch, and what was sent before then counts for
+/// that account. One that named one already keeps its sends counted there, so each send counts for one account.
 pub(in super::super) fn name_account(
     conn: &Connection,
     session: &SessionId,
@@ -243,19 +156,14 @@ pub(in super::super) fn name_account(
     Ok(Named { before, session: changed, account })
 }
 
-/// The account `session`'s record names as the one its agent runs under.
 fn named(conn: &Connection, session: &SessionId) -> rusqlite::Result<Option<AccountId>> {
-    conn.query_row("SELECT account_id FROM sessions WHERE id = ?", [session.as_str()], |row| {
-        row.get::<_, Option<String>>(0)
-    })
-    .optional()
-    .map(|account| account.flatten().map(AccountId::from))
+    conn.query_row("SELECT account_id FROM sessions WHERE id = ?", [session.as_str()], OneValue::read::<Option<String>>)
+        .optional()
+        .map(|account| account.flatten().map(AccountId::from))
 }
 
-/// Brings when the account `session`'s record names was last used up to when the person last sent the session's agent
-/// something, and gives back the account's record if that changed it. An account used later, in another session, keeps
-/// that. So what the person sends counts for the account the session names as they send it, which is the one its
-/// newest launch ran under, even when no agent is running and the next launch turns out to run under another.
+/// Brings when the session's account was last used up to the session's last send, and returns its record if that
+/// changed it. An account used later, in another session, keeps that.
 pub(in super::super) fn used_by_session(conn: &Connection, session: &SessionId) -> rusqlite::Result<Option<Account>> {
     let changed = conn.execute(
         "UPDATE accounts SET used_at_ms = sessions.user_active_at_ms FROM sessions
@@ -267,7 +175,7 @@ pub(in super::super) fn used_by_session(conn: &Connection, session: &SessionId) 
         return Ok(None);
     }
     let id: String =
-        conn.query_row("SELECT account_id FROM sessions WHERE id = ?", [session.as_str()], |row| row.get(0))?;
+        conn.query_row("SELECT account_id FROM sessions WHERE id = ?", [session.as_str()], OneValue::read)?;
     account(conn, &id.into())
 }
 

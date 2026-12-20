@@ -1,21 +1,18 @@
-//! Whose account a chat's agent runs under, which is a record of its own, and what agents under it hear of its limits,
-//! through a real hub, worker and agent's adapter. What the hub does with what a worker reads of the machine's login,
-//! and with what an agent hears, is the hub's, and its own tests in `hub/accounts/tests/` prove it on stand-ins for its
-//! workers. These are the whole path from the CLI's own words, a restart of the hub, and what the adapter asks the CLI.
+//! What the hub does with what it hears is proved on stand-ins for its workers in `hub/accounts/tests/`. These are the
+//! whole path from the CLI's own words, a restart of the hub, and what the adapter asks the CLI.
 
 #![cfg(test)]
 
-use client_core::{Client, SubscriptionItem};
+use client_core::{Connection, SubscriptionItem};
 use protocol::client::HubNotice;
 use protocol::event::EventBody;
 use protocol::model::{
-    Account, AccountId, AgentAccount, LimitWindow, ModelLabel, Seq, SessionId, SessionStatus, UsageLimit,
+    Account, AccountId, AgentAccount, LimitWindow, ModelLabel, Observation, Seq, SessionId, SessionStatus, UsageLimit,
 };
 use serde_json::json;
 
-use crate::support::{Stack, TIMEOUT, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{self, TIMEOUT, TestDaemon, wait_for_status, wait_for_turn_end, wait_until};
 
-/// The week's limit the fake agent hears of in its process's first turn, and says when asked.
 pub(crate) fn the_week() -> UsageLimit {
     UsageLimit {
         window: LimitWindow::SevenDays,
@@ -26,7 +23,7 @@ pub(crate) fn the_week() -> UsageLimit {
     }
 }
 
-/// Fable's own week, which the fake agent says only when asked, since its line of what's left names no model.
+/// Said only when asked, since the fake agent's line of what's left names no model.
 fn fables_week() -> UsageLimit {
     UsageLimit {
         window: LimitWindow::ModelSevenDays,
@@ -36,7 +33,6 @@ fn fables_week() -> UsageLimit {
     }
 }
 
-/// The account the fake agent's CLI says it's logged in to, until a test says otherwise.
 pub(crate) fn ada() -> AgentAccount {
     AgentAccount {
         // What the adapter makes of the fake's organization and email, the same in every build.
@@ -49,48 +45,53 @@ pub(crate) fn ada() -> AgentAccount {
     }
 }
 
-/// Has the fake agent's CLI say this of who's logged in, from here on.
-pub(crate) fn log_in_as(stack: &Stack, status: &serde_json::Value) {
-    std::fs::create_dir_all(stack.agent_state()).unwrap();
-    std::fs::write(stack.agent_state().join("auth-status"), status.to_string()).unwrap();
+pub(crate) fn log_in_as(daemon: &TestDaemon, status: &serde_json::Value) {
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    std::fs::write(daemon.agent_state().join("auth-status"), status.to_string()).unwrap();
 }
 
-/// Has the fake agent's CLI say nobody is logged in on its machine, from here on. How the real CLI says so hasn't been
-/// seen, as `docs/claude-cli.md` says, so this is the adapter's reading of it: `loggedIn` false.
-pub(crate) fn log_out(stack: &Stack) {
-    log_in_as(stack, &json!({"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty"}));
+/// How the real CLI says nobody is logged in hasn't been seen, as `docs/reference/claude-cli.md` says, so this is the
+/// adapter's reading of it.
+pub(crate) fn log_out(daemon: &TestDaemon) {
+    log_in_as(daemon, &json!({"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty"}));
 }
 
-/// The record of the account `id`.
-fn account(client: &Client, id: &AccountId) -> Option<Account> {
-    client.records_list().unwrap().accounts.into_iter().find(|account| &account.id == id)
+fn account(client: &Connection, id: &AccountId) -> Option<Account> {
+    client.records().unwrap().accounts.into_iter().find(|account| &account.id == id)
 }
 
-/// The record of the account the session names.
-pub(crate) fn named_account(client: &Client, session: &SessionId) -> Option<Account> {
-    account(client, &client.session_get(session).unwrap().account?)
+pub(crate) fn named_account(client: &Connection, session: &SessionId) -> Option<Account> {
+    account(client, &test_hub::listed_session(client, session).account?)
 }
 
-/// Waits until the session names Ada's account, and its record has the week's limit.
-pub(crate) fn wait_for_adas_week(client: &Client, session: &SessionId) {
+pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {
     wait_for_adas_limits(client, session, &[the_week()]);
 }
 
-/// Waits until the session names Ada's account, and its record has `limits`.
-fn wait_for_adas_limits(client: &Client, session: &SessionId, limits: &[UsageLimit]) {
-    wait_until("the account's record to have its limits", || {
+/// The usage limits the hub holds for account `id`, without when each was heard, or none while it hasn't heard of any.
+pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<UsageLimit> {
+    let limits = support::at_the_hub(client, |observation| match observation {
+        Observation::AccountLimits { account, limits, .. } if account == id => support::known(limits).cloned(),
+        _ => None,
+    });
+    let unheard = |limit: UsageLimit| UsageLimit { heard_at_ms: None, ..limit };
+    limits.unwrap_or_default().into_iter().map(unheard).collect()
+}
+
+fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[UsageLimit]) {
+    wait_until("the account to have its limits", || {
         named_account(client, session)
-            .is_some_and(|account| Some(&account.id) == ada().id.as_ref() && account.limits == limits)
+            .is_some_and(|account| Some(&account.id) == ada().id.as_ref() && limits_of(client, &account.id) == limits)
     });
 }
 
 #[test]
 fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what_its_agents_hear() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     assert_eq!(session.account, None, "no agent has launched yet");
-    let feed = client.feed_subscribe().unwrap();
+    let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -98,26 +99,33 @@ fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what
 
     let account = named_account(&client, &session.id).unwrap();
     assert_eq!(Some(account.id.clone()), ada().id);
-    assert_eq!((account.email, account.plan), (ada().email, ada().plan), "who it is, as the worker read it");
+    let identity = support::at_the_hub(&client, |observation| match observation {
+        Observation::AccountIdentity { account: of, identity, .. } if *of == account.id => {
+            support::known(identity).cloned()
+        }
+        _ => None,
+    });
+    let identity = identity.expect("who it is");
+    assert_eq!((identity.email, identity.plan), (ada().email, ada().plan), "who it is, as the worker read it");
     // The feed says so, so a client that isn't asking sees the limits as soon as they're heard.
     let told = std::iter::from_fn(|| feed.items.recv_timeout(TIMEOUT).ok()).find_map(|item| match item {
         SubscriptionItem::Notice(notice) => match *notice {
-            HubNotice::Account(told) if !told.limits.is_empty() => Some(told),
+            HubNotice::Observation(Observation::AccountLimits { account, .. }) => Some(account),
             _ => None,
         },
         _ => None,
     });
-    assert_eq!(told.map(|told| told.id), ada().id);
+    assert_eq!(told, ada().id);
 }
 
 #[test]
 fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_kept() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     // As the real CLI after its first turn, which says what's left only once a process, so each launch is asked.
-    std::fs::create_dir_all(stack.agent_state()).unwrap();
-    std::fs::write(stack.agent_state().join("limits-unsaid"), "").unwrap();
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     wait_for_adas_limits(&client, &session.id, &[the_week(), fables_week()]);
@@ -125,7 +133,7 @@ fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_k
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
 
     // The provider labels the model anew, as for a newer version of it.
-    std::fs::write(stack.agent_state().join("model-label"), "Fable 5.1").unwrap();
+    std::fs::write(daemon.agent_state().join("model-label"), "Fable 5.1").unwrap();
     client.session_prompt(&session.id, "say:again", None).unwrap();
     wait_for_turn_end(&client, &session.id, 2);
 
@@ -135,20 +143,18 @@ fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_k
 
 #[test]
 fn an_agent_that_doesnt_say_its_limits_by_itself_is_asked_and_the_answer_stays_out_of_the_log() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    // As the real CLI after its first turn, which says what's left only once a process.
-    std::fs::create_dir_all(stack.agent_state()).unwrap();
-    std::fs::write(stack.agent_state().join("limits-unsaid"), "").unwrap();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
     // The answer has Fable's own week too, by the model's label, which the line of what's left doesn't say.
     wait_for_adas_limits(&client, &session.id, &[the_week(), fables_week()]);
-    // It answers the adapter's own question, like how full the context is, and the answer says how the account was
-    // used, so none of it is in the log.
+    // It answers the adapter's own question, so none of it is in the log.
     let (events, _) = client.session_read(&session.id, Seq::new(1), 500, true).unwrap();
     assert!(events.iter().all(|e| !matches!(e.body, EventBody::AgentLimits { .. })), "{events:?}");
     assert!(events.iter().all(|e| !e.raw.as_deref().unwrap_or_default().contains("get_usage")));

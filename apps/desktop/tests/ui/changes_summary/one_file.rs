@@ -1,0 +1,279 @@
+#![cfg(test)]
+
+use std::sync::Arc;
+
+use desktop::patch::FilePatch;
+use desktop::review::Diffed;
+use gpui_kit::{AppContext as _, TestAppContext};
+use parking_lot::Mutex;
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileDiff, FileDiffBody, FileVersion,
+    Observation, Observed, Rev, WorkspaceStatus,
+};
+use test_hub::WorkerReads;
+
+use super::world::{
+    BASE, VERSION, as_of, current, drawn_line, every_file, file, listing, page_with, pages_of, patch_of, reading_a_txt,
+    summarized, tracked, versioned,
+};
+use crate::support::{Diff, Ui};
+
+/// It's read again when the summary gives it another version, and not when it gives another file one. Once the
+/// summary is as of an earlier read, the whole diff is never read.
+#[gpui_kit::test]
+fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx: &mut TestAppContext) {
+    let reads = reading_a_txt();
+    let read = reads.diffs_read.clone();
+    let (hub, mut ui, diff, asked) = summarized(cx, (versioned(every_file(), VERSION), 2), reads, current);
+    let workspace = ui.view().selected().cloned().unwrap();
+    let summary = |files| {
+        let changes = current(ChangeSummary::listing_at_most(CommitId::from(BASE), files, 2));
+        Observation::WorkspaceChanges { workspace_id: workspace.clone(), changes, rev: Rev::default() }
+    };
+    let pages_read = |read: &Arc<Mutex<Vec<(ChangedFileAt, u32)>>>| -> Vec<u32> {
+        read.lock().iter().map(|(_, line)| *line).collect()
+    };
+
+    ui.open_diff_of(&diff, "a.txt");
+
+    assert_eq!(pages_read(&read), [0, 4], "both its pages");
+    assert_eq!(drawn_line(&ui, &diff, 2).as_deref(), Some("read on its own"), "its own diff, not the whole diff's");
+    ui.click("sidebar-tab-changes");
+    assert_eq!(pages_read(&read), [0, 4], "choosing Changes reads nothing");
+    let mut another_file_moved = versioned(every_file(), VERSION);
+    another_file_moved[1].version = Some(FileVersion::from("ed1f00d".to_string()));
+    hub.observe(summary(another_file_moved));
+    ui.wait("the summary that moved src/new.rs", |ui| listed(ui, "src/new.rs"));
+    assert_eq!(read.lock().len(), 2, "not read again for another file's version");
+    let moved = ChangeSummary::listing_at_most(CommitId::from(BASE), versioned(every_file(), "814f4a4"), 2);
+    ui.cx.update_entity(&diff.review, |r, cx| r.take_summary(Some(&current(moved.clone())), cx));
+    let (says, drawn) =
+        ui.cx.read_entity(&diff.file, |view, cx| (view.says_instead(cx), view.file(cx).map(FilePatch::added)));
+    assert_eq!((says, drawn), (None, Some(1)), "what was read, while it's read again");
+    ui.wait("a.txt read again", |ui| drawn_line(ui, &diff, 3).as_deref() == Some("and read again"));
+    assert_eq!(pages_read(&read), [0, 4, 0, 4]);
+
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: workspace.clone(),
+        changes: as_of(moved),
+        rev: Rev::default(),
+    });
+    ui.wait("the summary as of a read", |ui| {
+        matches!(ui.view().records().workspace_changes(&workspace), Some(Observed::AsOf { .. }))
+    });
+    assert!(ui.has("changed-files-left-out"), "the summary stays listed once it's no longer current");
+    ui.click("file-src/new.rs");
+    let last = |read: &Arc<Mutex<Vec<(ChangedFileAt, u32)>>>| read.lock().last().map(|(at, _)| at.clone());
+    ui.wait("src/new.rs read on its own", |_| last(&read).is_some_and(|at| at.path == "src/new.rs"));
+    assert_eq!(last(&read).map(|at| at.untracked), Some(true), "as the summary names it");
+    assert_eq!(asked.count("workspace_diff"), 0, "the whole diff, never");
+}
+
+/// The hub refuses every read of its worktree.
+#[gpui_kit::test]
+fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
+    let reads = reading_a_txt();
+    let read = reads.diffs_read.clone();
+    let (hub, mut ui, diff, asked) = summarized(cx, (versioned(every_file(), VERSION), 2), reads, current);
+    let workspace = ui.view().selected().cloned().unwrap();
+    ui.open_diff_of(&diff, "a.txt");
+    let before = read.lock().len();
+    let summary = ChangeSummary::listing_at_most(CommitId::from(BASE), versioned(every_file(), VERSION), 2);
+
+    hub.update_workspace(&workspace, |w| w.status = WorkspaceStatus::Archiving);
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: workspace.clone(),
+        changes: as_of(summary),
+        rev: Rev::default(),
+    });
+    ui.wait("the workspace archiving and its summary as of a read", |ui| {
+        ui.view().records().workspace(&workspace).is_some_and(|w| w.status == WorkspaceStatus::Archiving)
+            && matches!(ui.view().records().workspace_changes(&workspace), Some(Observed::AsOf { .. }))
+    });
+    ui.click("file-src/new.rs");
+    ui.wait("src/new.rs to say it couldn't be read", |ui| {
+        ui.cx.read_entity(&diff.file, desktop::file_diff::FileDiff::says_instead) == Some(COULDNT)
+    });
+
+    assert_eq!((asked.count("workspace_diff"), read.lock().len()), (0, before), "nothing read");
+    assert_eq!(ui.view().error.as_deref(), None);
+    assert!(ui.has("changed-files-left-out"), "the summary stays listed");
+    ui.click("file-a.txt");
+    ui.wait("a.txt as it was read", |ui| drawn_line(ui, &diff, 2).as_deref() == Some("read on its own"));
+}
+
+/// [`VERSION`] gives only `a.txt`.
+fn listed(ui: &Ui<'_>, path: &str) -> bool {
+    let id = ui.view().selected().cloned().unwrap();
+    let records = ui.view().records().clone();
+    let Some(Observed::Current { value }) = records.workspace_changes(&id) else { return false };
+    let version = value.files.iter().find(|file| file.path == path).and_then(|file| file.version.as_ref());
+    version.is_some_and(|version| version.as_str() != VERSION)
+}
+
+/// The worker is older than reading one file's diff, so it refuses.
+#[gpui_kit::test]
+fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connection(cx: &mut TestAppContext) {
+    let reads = WorkerReads::default();
+    let read = reads.diffs_read.clone();
+    let (_hub, mut ui, diff, asked) = summarized(cx, (every_file(), 2), reads, as_of);
+    ui.wait("its row", |ui| ui.has("file-a.txt"));
+
+    ui.click("file-a.txt");
+
+    ui.wait("a.txt to say it couldn't be read", |ui| {
+        ui.cx.read_entity(&diff.file, desktop::file_diff::FileDiff::says_instead) == Some(COULDNT)
+    });
+    assert_eq!((read.lock().len(), asked.count("workspace_diff")), (1, 0), "refused, and nothing else read");
+    let before = ui.view().hub().round();
+
+    crate::catching_up::connect_again(&mut ui);
+
+    ui.wait_saying(
+        "the worker to refuse the file's diff on the new connection",
+        |ui| {
+            ui.view().hub().round() != before
+                && read.lock().len() >= 2
+                && ui.cx.read_entity(&diff.review, |r, _| r.diffed() == Diffed::Failed)
+        },
+        |ui| {
+            let view = ui.view();
+            let state = ui.cx.read_entity(&diff.review, |r, _| format!("{:?}", r.diffed()));
+            format!(
+                "round {:?}, caught up {}, diff {state}, requests {}, worker reads {:?}, error {:?}",
+                view.hub().round(),
+                view.hub().caught_up(),
+                asked.count("workspace_file_diff"),
+                *read.lock(),
+                view.error
+            )
+        },
+    );
+    assert_eq!((read.lock().len(), asked.count("workspace_diff")), (2, 0), "only the file, retried once");
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Shows {
+    /// Line 2 of the new side, which is the line it adds.
+    Adds(&'static str),
+    Image,
+    Says(&'static str),
+}
+
+struct Row {
+    path: &'static str,
+    /// What's read of the file, by the line the page starts at, each time it's asked for it.
+    reads: Vec<(u32, Vec<FileDiff>)>,
+    shows: Shows,
+    pages: usize,
+}
+
+fn read_and_shown() -> Vec<Row> {
+    let row = |path, reads, shows, pages| Row { path, reads, shows, pages };
+    let pages = |path, added, version: Option<&str>| {
+        let [head, hunk] = pages_of(path, &[added], version.unwrap_or_default());
+        [head, hunk].map(|page| FileDiff { version: version.map(|version| version.to_string().into()), ..page })
+    };
+    let [first_head, _] = pages("another-version.txt", "of the first version", Some("v1"));
+    let [second_head, second_hunk] = pages("another-version.txt", "of the second version", Some("v2"));
+    let [cut_head, cut_hunk] = pages("cut-off.txt", "whole", Some("v2"));
+    let [neither_head, neither_hunk] = pages("unversioned.txt", "of neither version", None);
+    let [listed_head, listed_hunk] = pages("unversioned.txt", "of the listed version", Some("v2"));
+    let [changing_head, _] = pages("kept-changing.txt", "of one version", Some("v1"));
+    let [_, changing_hunk] = pages("kept-changing.txt", "of another", Some("v2"));
+    let unchanged = page_with(FileDiffBody::Unchanged, Some("v2"));
+    let unreadable = FileDiffBody::Patch { patch: "@@ -1 +1,2 @@\n one\n+two\n".into(), next_line: None };
+    let unreadable = page_with(unreadable, Some("v2"));
+    let read_at_last = patch_of("unreadable.txt", &["read at last"]).concat();
+    let read_at_last = page_with(FileDiffBody::Patch { patch: read_at_last, next_line: None }, Some("v2"));
+    let second = Shows::Adds("of the second version");
+    vec![
+        row("another-version.txt", vec![(0, vec![first_head, second_head]), (4, vec![second_hunk])], second, 4),
+        row("cut-off.txt", vec![(0, vec![cut_head]), (4, vec![unchanged.clone(), cut_hunk])], Shows::Adds("whole"), 4),
+        row("put-back.txt", vec![(0, vec![unchanged])], Shows::Says("This file has no changes now"), 1),
+        // Two pages that name no version, of a file the summary names one of.
+        row(
+            "unversioned.txt",
+            vec![(0, vec![neither_head, listed_head]), (4, vec![neither_hunk, listed_hunk])],
+            Shows::Adds("of the listed version"),
+            4,
+        ),
+        row("shot.png", vec![(0, vec![page_with(FileDiffBody::Binary, Some("v2"))])], Shows::Image, 1),
+        // Pages that are never of one version, which are read again from the first, and then no more.
+        row("kept-changing.txt", vec![(0, vec![changing_head]), (4, vec![changing_hunk])], Shows::Says(COULDNT), 8),
+        // Marked, as its name has a byte replaced, so it's never asked for.
+        row(NOT_UTF8, Vec::new(), Shows::Says("This file's name isn't valid UTF-8, so its changes can't be shown"), 0),
+        // Read again at the next summary, and at the next connection, after which it can be read.
+        row("unreadable.txt", vec![(0, vec![unreadable.clone(), unreadable, read_at_last])], Shows::Says(COULDNT), 1),
+    ]
+}
+
+const COULDNT: &str = "Couldn't read this file's changes";
+
+/// The worker replaces the byte, and marks the file.
+const NOT_UTF8: &str = "caf\u{fffd}.txt";
+
+fn open_and_see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
+    let row = gpui_kit::SharedString::from(format!("file-{path}"));
+    ui.wait("its row", |ui| ui.has(row.clone()));
+    ui.click(row);
+    see(ui, diff, path, shows);
+}
+
+fn see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
+    let drawn = |ui: &Ui<'_>| {
+        ui.cx.read_entity(&diff.file, |view, cx| {
+            let file = view.file(cx).filter(|file| file.path() == path).map(FilePatch::is_binary);
+            (file, view.says_instead(cx))
+        })
+    };
+    let read_now = |ui: &Ui<'_>| {
+        let tab = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.file_tab());
+        tab.as_deref() == Some(path) && ui.cx.read_entity(&diff.review, |r, _| r.diffed() != Diffed::Loading)
+    };
+    ui.wait(path, |ui| match shows {
+        Shows::Adds(line) => drawn(ui) == (Some(false), None) && drawn_line(ui, diff, 2).as_deref() == Some(line),
+        Shows::Image => drawn(ui) == (Some(true), None),
+        Shows::Says(said) => read_now(ui) && drawn(ui).1 == Some(said),
+    });
+}
+
+/// Its pages are joined only where each is a patch of the version the first is of, and otherwise read again from the
+/// first, but for a file that keeps changing as it's read.
+#[gpui_kit::test]
+fn the_file_tab_draws_what_one_file_s_diff_says_of_the_file(cx: &mut TestAppContext) {
+    let rows = read_and_shown();
+    let mut reads = WorkerReads::default();
+    for Row { path, reads: pages, .. } in &rows {
+        for (line, read) in pages {
+            reads.file_diffs.insert((tracked(path), *line), read.clone());
+        }
+    }
+    let read = reads.diffs_read.clone();
+    let reads_of = |path: &str| read.lock().iter().filter(|(read, _)| read.path == path).count();
+    let listed = |path: &&str| ChangedFile {
+        version: Some("v2".to_string().into()),
+        name_not_utf8: *path == NOT_UTF8,
+        ..file(path, ChangeStatus::Modified, 1)
+    };
+    let files: Vec<_> = rows.iter().map(|row| listed(&row.path)).collect();
+    let (hub, mut ui, diff, asked) = summarized(cx, (files.clone(), rows.len()), reads, current);
+
+    for Row { path, shows, pages, .. } in rows {
+        open_and_see(&mut ui, &diff, path, shows);
+
+        assert_eq!(reads_of(path), pages, "{path}'s pages read");
+    }
+    assert_eq!(asked.count("workspace_diff"), 0, "nor the whole diff");
+    let not_utf8 = listing(&ui).and_then(|listing| listing.rows.iter().find(|row| row.path == NOT_UTF8).cloned());
+    assert_eq!(not_utf8.map(|row| (row.added, row.removed)), Some((1, 0)), "{NOT_UTF8}'s row keeps its lines");
+
+    let workspace_id = ui.view().selected().cloned().unwrap();
+    let changes = as_of(ChangeSummary::new(CommitId::from(BASE), files));
+    hub.observe(Observation::WorkspaceChanges { workspace_id, changes, rev: Rev::default() });
+    ui.wait("unreadable.txt read again with the next summary", |_| reads_of("unreadable.txt") == 2);
+    see(&mut ui, &diff, "unreadable.txt", Shows::Says(COULDNT));
+    crate::catching_up::connect_again(&mut ui);
+    see(&mut ui, &diff, "unreadable.txt", Shows::Adds("read at last"));
+    assert_eq!(reads_of("unreadable.txt"), 3);
+}

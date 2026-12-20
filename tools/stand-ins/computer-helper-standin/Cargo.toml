@@ -1,0 +1,24 @@
+[package]
+name = "computer-helper-standin"
+description = "Stands in for the daemon as a chat's helper: the helper as it ships, with pretend apps in place of Cua's driver, for tests on any system."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "computer_helper_standin"
+path = "src/main.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = ["dep:computer-helper", "computer-helper/testing", "dep:tokio"]
+
+[dependencies]
+computer-helper = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[lints]
+workspace = true

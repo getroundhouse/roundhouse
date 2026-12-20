@@ -1,12 +1,12 @@
-use crate::sidebar::signal::waiting_on_you;
-use protocol::model::{Seq, Session, SessionId, Title, WorkspaceId};
 use std::collections::{HashMap, HashSet};
 
-/// What the app is known by to the system's notifications: the identifier its Mac bundle has, which Windows takes as
-/// the app's own for its notifications too. A Mac reads it from the bundle, so it's for the other systems.
+use client_core::marking::waiting_on_you;
+use protocol::model::{Seq, Session, SessionId, Title, WorkspaceId};
+
+/// The Mac bundle's identifier, which Windows takes as the app's ID too. A Mac reads it from the bundle.
 pub(crate) const APP_ID: &str = "dev.getroundhouse.desktop";
 
-/// Why a chat needs the person, the most pressing first, which is the one said when a chat comes to several at once.
+/// The most pressing first, which is the one said when a chat comes to several at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Why {
     WaitingOnYou,
@@ -15,7 +15,6 @@ pub(crate) enum Why {
 }
 
 impl Why {
-    /// What a notification says of it.
     pub(crate) fn said(self) -> &'static str {
         match self {
             Why::WaitingOnYou => "Waiting on you",
@@ -25,7 +24,6 @@ impl Why {
     }
 }
 
-/// A chat that has come to need the person, as a notification tells of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Came {
     pub(crate) chat: SessionId,
@@ -34,17 +32,13 @@ pub(crate) struct Came {
     pub(crate) why: Why,
 }
 
-/// What a look found changed since the last.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Changes {
-    /// Each chat that has come to need the person.
     pub(crate) came: Vec<Came>,
-    /// Chats told of before that no longer need the person: read, answered, going again after stopping short, closed,
-    /// gone, or being read.
+    /// Told of before, and no longer needing the person: read, answered, going again, closed, gone, or being read.
     pub(crate) went: Vec<SessionId>,
 }
 
-/// What's known of a chat from the last look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Seen {
     pub(super) reply: Seq,
@@ -58,20 +52,18 @@ impl Seen {
     }
 }
 
-/// Follows every chat from one look to the next, for as long as the app is open, across connections, so what
+/// What the app has seen of each chat and told of, kept for as long as the app is open, across connections, so what
 /// happened while the hub restarted is told of once the records are back.
 #[derive(Debug, Default)]
 pub(crate) struct Watch {
-    /// Each open chat as last seen.
     pub(super) seen: HashMap<SessionId, Seen>,
-    /// The chats told of, whose notification may still show.
     pub(super) told: HashSet<SessionId>,
+    workspaces_needing: usize,
 }
 
 impl Watch {
-    /// Looks at every chat there is, with `reading` the one being read, if any. A chat not seen before only takes
-    /// note, since nothing says what it was before, so the first look, as the app opens, tells of nothing that was
-    /// already waiting.
+    /// `reading` is the chat being read. A chat not seen before only takes note, so the first look, as the app opens,
+    /// tells of nothing already waiting.
     pub(crate) fn look<'a>(
         &mut self,
         sessions: impl IntoIterator<Item = &'a Session>,
@@ -84,8 +76,13 @@ impl Watch {
             .filter_map(|s| Some((s, came_to_need(*self.seen.get(&s.id)?, s)?)))
             .map(|(s, why)| Came { chat: s.id.clone(), workspace: s.workspace_id.clone(), title: s.title.clone(), why })
             .collect();
-        let still: HashSet<&SessionId> =
-            open.iter().filter(|s| Some(&s.id) != reading && needs_the_person(s)).map(|s| &s.id).collect();
+        let needing = open.iter().filter(|s| needs_the_person(s));
+        self.workspaces_needing = needing.clone().map(|s| &s.workspace_id).collect::<HashSet<_>>().len();
+        // The system keeps a notification after the run of the app that posted it has gone, so one first seen needing
+        // the person may have been told of.
+        let fresh = needing.clone().filter(|s| !self.seen.contains_key(&s.id)).map(|s| s.id.clone());
+        self.told.extend(fresh);
+        let still: HashSet<&SessionId> = needing.filter(|s| Some(&s.id) != reading).map(|s| &s.id).collect();
         let went: Vec<SessionId> = self.told.iter().filter(|id| !still.contains(id)).cloned().collect();
         for id in &went {
             self.told.remove(id);
@@ -94,9 +91,14 @@ impl Watch {
         self.seen = open.iter().map(|s| (s.id.clone(), Seen::of(s))).collect();
         Changes { came, went }
     }
+
+    /// Counts the chat being read while it still needs them, such as one waiting on an answer, since showing a chat
+    /// reads its reply but answers nothing.
+    pub(crate) fn workspaces_needing(&self) -> usize {
+        self.workspaces_needing
+    }
 }
 
-/// Why a chat needs the person now when it didn't at the last look, if it does.
 fn came_to_need(before: Seen, session: &Session) -> Option<Why> {
     let now = Seen::of(session);
     if now.waiting && !before.waiting {
@@ -111,8 +113,8 @@ fn came_to_need(before: Seen, session: &Session) -> Option<Why> {
     }
 }
 
-/// Whether a chat still needs the person, so what told of it stands: while it needs a look, as the sidebar shows, with
-/// a reply nobody has read, even while its agent works again, or waiting on them, and while it's stopped short.
+/// Whether a chat needs the person: with a reply nobody has read, even while its agent works again, waiting on them, or
+/// stopped short.
 fn needs_the_person(session: &Session) -> bool {
     let now = Seen::of(session);
     now.waiting || now.stopped || session.unread()

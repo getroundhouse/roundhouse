@@ -1,11 +1,6 @@
-//! Codex's `webSearch` item: a search of the web, a page opened, or a look for words in one. Its start says none of
-//! that, with an empty query and no action, so the call is recorded once the item completes, saying what it did.
-
-use protocol::capability::calls::{
-    Call, CallOutput,
-    call::{Fetch, FindInPage, WebSearch},
-    output::WebResult,
-};
+use protocol::capability::calls::call::{Fetch, FindInPage, WebSearch};
+use protocol::capability::calls::output::WebResult;
+use protocol::capability::calls::{Call, CallOutput};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -20,7 +15,6 @@ pub(super) struct Searched {
     results: Option<Vec<Found>>,
 }
 
-/// What the search did, as its completed item says.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum Action {
@@ -32,7 +26,7 @@ enum Action {
         #[serde(default)]
         url: Option<String>,
     },
-    /// A look for `pattern` in a page, which names none when it's the page opened last.
+    /// `url` is `None` for the page opened last.
     FindInPage {
         #[serde(default)]
         url: Option<String>,
@@ -43,7 +37,6 @@ enum Action {
     Other,
 }
 
-/// One of what it found, which Codex sends as `text_result`s.
 #[derive(Deserialize)]
 struct Found {
     #[serde(default)]
@@ -55,8 +48,6 @@ struct Found {
 }
 
 impl Searched {
-    /// The call, as the completed item says it. A look in the page opened last names no page, so its URL is empty,
-    /// and an action this build doesn't know is any other tool's, with the query it gave.
     pub(super) fn call(&self) -> Call {
         match &self.action {
             Some(Action::Search { query }) => Call::WebSearch(WebSearch {
@@ -75,11 +66,12 @@ impl Searched {
         }
     }
 
-    /// What came back: the pages it found, or opened, with what each said.
+    /// Empty words where Codex omitted `results`, so they aren't taken for zero matches.
     pub(super) fn output(self) -> CallOutput {
-        let results = self
-            .results
-            .unwrap_or_default()
+        let Some(found) = self.results else {
+            return CallOutput::Words { text: String::new() };
+        };
+        let results = found
             .into_iter()
             .map(|found| WebResult { title: found.title, url: found.url, snippet: found.snippet })
             .collect();

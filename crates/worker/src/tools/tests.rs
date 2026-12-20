@@ -8,19 +8,17 @@ use super::*;
 
 fn tools() -> Arc<Tools> {
     let (frames, _) = mpsc::channel(8);
-    Arc::new(Tools::new(Arc::new(Asks::new(frames)), Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll))
+    Arc::new(Tools::for_a_test(Arc::new(Asks::new(frames))))
 }
 
-/// A port nothing is on, as of just now, which the system chooses.
 async fn free_port() -> u16 {
     let port = listen(0, false).unwrap().local_addr().unwrap().port();
     until_nothing_answers(port).await;
     port
 }
 
-/// Waits until nothing answers on `port`. A process another test starts just as a socket is made can inherit it, since
-/// on a Mac a socket is marked not to be inherited only a moment after it's made, and then the port answers until that
-/// process exits.
+/// On a Mac a socket is marked not to be inherited a moment after it's made, so a process another test starts then can
+/// hold the port until it exits.
 async fn until_nothing_answers(port: u16) {
     waiting::task::until_ok_async(Duration::from_secs(10), || async move {
         if answered(port).await { Err(format!("something went on answering on {port}")) } else { Ok(()) }
@@ -48,8 +46,8 @@ async fn once_stopped_it_wont_serve_again() {
     tools.stop().await;
     let refused = tools.serve(None).await;
 
-    assert!(refused.is_err());
-    assert!(matches!(*tools.serving.lock().await, Serving::Stopped));
+    assert!(matches!(refused, Err(ServeError::Stopping)));
+    assert!(matches!(*tools.serving.lock(), Serving::Stopped));
 }
 
 #[tokio::test]
@@ -74,10 +72,9 @@ async fn a_port_another_program_listens_on_is_left_to_it() {
     assert_eq!(heard, b"theirs", "what's sent to their port still reaches them");
 }
 
-/// The worker's own listener, on a port below the range the system gives whoever asks for any port, as other tests
-/// and their connections do, so none of them can be given it while it's closing. That's from 49152 on a Mac, and from
-/// 32768 on Linux.
-fn listener_of_its_own() -> TcpListener {
+/// A listener on a port below the range the system gives out, from 49152 on a Mac and 32768 on Linux, so no other
+/// test's connection can be given it while it's closing.
+fn listener_below_the_ports_given_out() -> TcpListener {
     let start = u16::try_from(uuid::Uuid::new_v4().as_u128() % 10_000).unwrap();
     (0..10_000)
         .map(|i| 20_000 + (start + i) % 10_000)
@@ -93,7 +90,7 @@ fn binds_without_reuse(port: u16) -> bool {
 
 #[tokio::test]
 async fn a_port_whose_connections_are_still_closing_is_had_again() {
-    let listener = listener_of_its_own();
+    let listener = listener_below_the_ports_given_out();
     let port = listener.local_addr().unwrap().port();
     let client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
     let (server, _) = listener.accept().await.unwrap();
@@ -118,4 +115,43 @@ async fn a_port_is_chosen_when_there_was_none_before_and_freed_once_it_stops() {
 
     assert_ne!(port, 0);
     until_nothing_answers(port).await;
+}
+
+#[tokio::test]
+async fn stopping_during_a_bind_discards_the_socket_and_refuses_waiters() {
+    let tools = tools();
+    let socket = listen(0, false).unwrap();
+    let port = socket.local_addr().unwrap().port();
+    let starting = tools.start(async {
+        tokio::task::yield_now().await;
+        tools.stop().await;
+        Ok(socket)
+    });
+    let (started, waiting) = tokio::join!(biased; starting, tools.serve(None));
+    assert!(matches!(started, Err(ServeError::Stopping)));
+    assert!(matches!(waiting, Err(ServeError::Stopping)));
+    until_nothing_answers(port).await;
+}
+
+#[tokio::test]
+async fn a_failed_or_cancelled_bind_leaves_the_next_start_free_to_choose_one_port() {
+    let tools = tools();
+    let failure = tools.start(async { Err(std::io::ErrorKind::AddrInUse.into()) }).await;
+    assert!(matches!(failure, Err(ServeError::Bind(e)) if e.kind() == std::io::ErrorKind::AddrInUse));
+    tokio::select! {
+        biased;
+        answer = tools.start(std::future::pending()) => panic!("unexpected bind: {answer:?}"),
+        () = std::future::ready(()) => {}
+    }
+
+    let first = listen(0, false).unwrap();
+    let port = first.local_addr().unwrap().port();
+    let other = free_port().await;
+    let (bound, waiter) = tokio::join!(biased; tools.start(async {
+        tokio::task::yield_now().await;
+        Ok(first)
+    }), tools.serve(Some(other)));
+    assert_eq!((bound.unwrap(), waiter.unwrap()), (port, port));
+    assert!(!answered(other).await);
+    tools.stop().await;
 }

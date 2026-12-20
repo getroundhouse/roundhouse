@@ -1,5 +1,3 @@
-//! Holding a list's order still while someone is using it.
-
 #[cfg(test)]
 mod tests;
 

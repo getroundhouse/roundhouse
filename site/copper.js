@@ -5,9 +5,7 @@
   const root = document.documentElement;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-  // The sheen sits where the fan's light is: across the headline as the light crosses the fan. It moves a whole
-  // repeat of the copper's pattern each sweep, so a sweep ends looking as the next begins. Held still, it rests in the
-  // middle, where the stylesheet puts it.
+  // Held still, the sheen rests in the middle, where the stylesheet puts it.
   const hero = marks.find((m) => m.hero);
   function sheen(now) {
     if (still.matches) {

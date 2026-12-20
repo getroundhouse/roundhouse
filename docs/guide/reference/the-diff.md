@@ -2,9 +2,11 @@
 
 The sidebar of changes, the file tab, and comments for the agent.
 
+On an iPhone or iPad, [open Changes from a chat](../guides/review-its-changes.md#on-an-iphone-or-ipad) to read a diff. The rest of this page describes the desktop app.
+
 ## The sidebar of changes
 
-The sidebar on the right, under the pull request's bar. It's open from the start, and `Cmd-Shift-D`, or the button at the right end of the header, hides it and shows it again.
+The sidebar on the right, under the pull request's bar, starts open when there's room. Press `Cmd-Shift-B` or click the button at the right end of the header to hide it or show it again. In a narrow window it opens over the workspace. Choose a file or click outside the sidebar to put it away.
 
 Two tabs switch what it lists:
 
@@ -16,14 +18,17 @@ Two tabs switch what it lists:
 - **A workspace that changes nothing shows All files,** and switches to Changes when it first changes something. A tab you click stays.
 - **Changes shows as a list of paths, or in folders,** switched by the button at the sidebar's top right.
 - **Each changed file has an icon for how it changed:** added, modified, removed or renamed.
+- **While the workspace shows, Changes follows its files as they change,** whoever changes them: the agent, your editor or git, once something has started the workspace's worker, such as a turn or a terminal. Until then it lists them as they last were, and nothing is read as you show it. Clicking a file reads it, which starts the worker.
+- **A workspace that changes over 5,000 files lists 5,000,** the ones git tracks first, with a row at the end that says how many more there are, such as `1,204 more files not shown`. The Changes tab's count, and the lines added and removed at the right end of the tabs, cover every file.
 - **Dragging the sidebar's inner edge changes its width,** from 300px to 800px.
 
 ![The same changes in folders](../../spec/screens/changes-tree.png)
 
 ## All files
 
-- **Files show in folders, which start closed.**
+- **Files show in folders, which start closed.** A link in a chat to a folder, or to a file in one, opens the folders on the way to it, as [Links to files](chats/what-a-chat-shows.md#links-to-files) says.
 - **A folder git ignores whole,** such as `target` or `node_modules`, is read only when it's opened.
+- **Open `.context/tmp/` to browse temporary files** shared by the workspace's agents, scripts and terminals. [Repository settings](repository-settings.md#folders-roundhouse-uses-in-a-worktree) says when Roundhouse can add the link.
 - **Each file has a coloured icon for its kind,** as editors show them.
 - **The list is read again when a turn ends,** so what the agent makes shows up without asking.
 
@@ -34,26 +39,73 @@ Two tabs switch what it lists:
 Clicking a file shows it in the workspace's file tab: its diff from Changes, or the file as it is from All files.
 
 - **A workspace has one file tab, always the leftmost.** Clicking another file shows that one in the same tab.
+- **File and Diff** switch between the current file and its workspace diff when both exist. Clicking the filename on a [successful edit](../guides/inspect-an-edit.md) opens the workspace diff. Switching to Diff saves any edits you made in File.
 - **It covers the chat until a chat's tab is clicked,** and stays open behind the chats until it's closed.
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
+- **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar. A path too long for the bar loses its first folders, and shows whole while the pointer rests on it. A file git ignores has a mark after its name, which says **Ignored by Git** while the pointer rests on it, however the file was opened.
+- **A file's lines select and copy as an editor's do,** and the arrow keys move through them. [Keys](keys.md) lists the keys.
+- **A [link to a line](chats/what-a-chat-shows.md#links-to-files) opens the source with that line highlighted.** Press Escape to clear the highlight and keep your place.
+- **A line too long for the tab wraps onto the rows under it,** in a file and in every view of a diff that shows lines. Its number stays on its first row.
+- **Side by side, a line that takes fewer rows than the line beside it has blank rows under it,** so the lines after them stay level.
+- **The `…` button at the right end of the bar opens a menu with Wrap lines,** ticked while they wrap. Untick it and a long line runs past the edge, and the lines scroll sideways. It covers every file and diff in every workspace, and stays as it is after the app quits.
+- **`Cmd-F` finds in a file's lines,** in the bar the chat has, as it's typed. What's selected stays selected when the file is read again.
+
+![Finding text in a file](../../spec/screens/file-finding.png)
+
+## Editing a file
+
+A file outside the worktree opens from chat with its path, machine and a warning. You can search and copy text without enabling edits. In a Markdown or SVG preview, click the code icon to inspect the source. Choose **Edit file** to start typing. From a preview, **Edit file** takes you straight to the source. Switching to chat and back keeps editing enabled until you close the file or open another.
+
+Outside the worktree, a Markdown preview shows Mermaid diagrams and images embedded as data. Web links open in your browser. The preview doesn't open local file links or load images or videos from disk.
+
+![A skill on Studio outside the worktree, with Edit file above the preview](../../spec/screens/outside-skill.png)
+
+The usual save rules apply. If your edits conflict with another change, **Use the version on disk** drops your edits. You're changing the file on that machine, so your edits won't appear in this workspace's diff. **All files** still lists only the worktree.
+
+A file opened from All files can be typed in, as in an editor, with a caret. A diff's lines can't, and nor can a Markdown file while it shows rendered, a picture or a file over 4 MB.
+
+- **What you type is saved when you press `Cmd-S`, or choose Save in the File menu,** and when you leave the lines: a click elsewhere, another file, tab or workspace, or another app in front. Until then the file's bar says `Not saved`, and `Saving…` while it's on its way.
+- **Only the lines you typed in are saved,** so what the agent changed in other lines meanwhile stays.
+- **What you type isn't on the hub until it's saved,** so another device doesn't show it. Quitting saves it first, and waits for the save, but what can't be saved, such as what clashes with the agent's change, is lost unless you choose first. Quitting from the Dock, or as the Mac logs out, saves it too, but waits only a moment, so a slow save can be lost.
+- **When the agent changes the file you're typing in, its change comes in under what you typed,** with your caret where it was, where it changed other lines, even the very next one.
+- **When it changed the same lines, what you typed stays,** and a bar over the lines offers `Use the worktree's version`, which drops what you typed, and `Save mine over it`. That saves what you typed where the two touch, with the agent's change everywhere else. Where you both replaced lines with as many, only the lines you both replaced touch. A line you put in next to a line the agent changed doesn't touch it. One you put in among lines it took away, or replaced with more or fewer, does, and so does one you both put in at the same place. Where either of you took lines away, or put in more or fewer than were there, what you typed wins across the whole run of lines you both changed. If a very large file changed too much to compare in time, the bar shows however far apart the changes are, and `Save mine over it` saves what you typed whole, without the agent's change. Nothing is saved until you choose.
+- **A save that fails says why on the same bar,** and what you typed stays. It may be that the file is read-only, that it kept changing through five saves in a row, or that the worker didn't answer within 30 seconds. `Try again` saves it again, as `Cmd-S` does then, and `Discard` puts back the lines as they were read, though a save that wasn't answered may still have been written. Nothing is saved until you choose.
+- **While what you typed can't be saved, the file stays in the tab.** Opening another file, a change in Changes or closing the tab leaves it where it is, so you choose first. Another file you open while a save is on its way shows once it's saved, unless you type again or bring another tab or workspace in front first.
+- **`Cmd-Z` takes back what you typed,** after the agent's change too, but never the agent's change. `Cmd-[` and `Cmd-]` still go back and forward, rather than moving the line in or out.
+- **Lines keep their endings,** such as Windows's CRLF, and a line break you type is written as the file's first line ends. A file over 1 MB isn't highlighted as you type, as it isn't as it shows.
+
+![A file being typed in](../../spec/screens/file-editing.png)
+
+![The bar after the agent changed a line you typed in](../../spec/screens/file-conflict.png)
+
+![The bar after a save failed](../../spec/screens/file-not-saved.png)
 
 ## A file's diff
 
 - **Changes show with three lines either side,** and the lines between fold into a row that says how many there are.
 - **Arrows on that row show 20 more lines at a time,** or all of them when there are no more than 20.
 - **Lines added and removed are tinted green and red,** and the words that changed more strongly.
-- **A switch at the right end of the bar** shows the diff in one column, side by side, or as the whole file.
-- **What you've opened stays open** when the diff is read again, such as at the end of a turn.
+- **The icons in the middle of the bar** show the diff in one column or side by side. Switching layouts keeps your place and leaves the find bar open.
+- **The arrows beside the layout icons** show all unchanged lines or collapse them again. They work in either layout.
+- **A diff's lines select and copy as a file's do,** tabs and all. Side by side, what you select keeps to its side, and the two sides scroll as one.
+- **`Cmd-F` finds in the lines shown,** in both sides at once side by side. Folded lines aren't found until you open them.
+- **Click the eye to see a Markdown diff rendered.** The text the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is. A table shows once, with only the rows and columns that changed marked, and a row that changed shows once too, with the words it lost struck through before the words that took their place.
+- **The file shown is read again when it changes,** whoever changes it.
+- **What you've opened stays open** when the diff is read again.
+- **A file whose name isn't valid UTF-8, which Linux allows, shows no diff,** and says why in its place. Its row in Changes still shows its lines added and removed.
 
 ![A file's diff side by side](../../spec/screens/diff-split.png)
+
+![A Markdown file's diff rendered](../../spec/screens/diff-rendered.png)
 
 ## Comments
 
 - **Hover a line and click its add button** to comment on it. `Enter` saves the comment.
 - **To dictate, focus the comment and hold Space or `Option-Space`.** Finish dictation keeps the words in the box; `Enter` finishes them and saves. See [Dictate a prompt](../guides/dictate-a-prompt.md).
 - **A saved comment shows where it was written,** with `Edit`, `Delete` and `Add to chat`.
-- **`Send to agent`,** at the top of the sidebar, sends every comment at once, and shows the chat they went to.
+- **A file with comments is marked in the sidebar,** with a comment's icon and how many, and so is a closed folder holding one.
 - **`Add to chat` puts one comment in the composer,** after what's typed there.
+- **The agent reads every comment with Roundhouse's tools** when you ask it to, each with its file and line.
 - **A comment stays on the diff until it's deleted.**
 - **A line with a comment always shows,** rather than folding away.
 - **A comment being written is kept by the hub,** so it's there when the app opens again.
@@ -68,11 +120,20 @@ A changed image shows what it was and what it is. One bar above it chooses Side 
 
 ![A changed image, side by side](../../spec/screens/image-side-by-side.png)
 
+A changed SVG is compared the same way, as pictures. Choose Source to see the lines and comment on them. Click the eye to see the pictures again. It's the same switch an SVG or a Markdown file has in All files, so a choice in one place holds in the other.
+
 Any other file that isn't text says so, and takes no comments.
 
 ## A file opened from All files
 
 - **Its lines are numbered and highlighted for its language.** A file over 1 MB stays plain.
+- **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The code icon shows its source instead, and the choice holds for every Markdown file until the app quits.
+- **Click a file link in a worktree Markdown file to open it in the same tab.** A relative path starts in the Markdown file's folder, and a leading `/` starts at the top of the worktree. A web link opens in the browser.
+- **A Markdown file in the worktree shows the images and videos it points to there,** as they are now, and draws its Mermaid diagrams as a reply does. An address is from the file's folder, or from the top of the worktree when it starts with `/`. One on the web, or outside the worktree, doesn't show. A picture is read again as each turn ends, so one the agent changed shows as it is.
+- **An SVG shows as its picture,** with the same switch to its source. Markdown files and changed SVGs in the diff share the choice.
+- **An image opens whole, fitted to the tab,** and no bigger than a point to each of its pixels. Pinch to zoom it, or turn the wheel with `Cmd` held, and drag it or turn the wheel to move it. The bar says the zoom, and its switch goes back to Fit, or to 100%, where each of the image's pixels is on one of the screen's. [Keys](keys.md#an-image) has its keys.
 - **Text is shown up to 4 MB, and an image up to 64 MB.**
-- **A file shown is read again when a turn ends,** keeping where it's scrolled to.
-- **A file that can't be shown says why:** it isn't text or an image, it's too big, it's empty, or it's gone.
+- **A WebM video plays in the tab,** as one in a reply does, with what kind it is, its size and how long it is above it.
+- **Any other video, such as an MP4 or a QuickTime movie, says what it is, with Open in system player,** which opens it in the app your system plays it with. When the workspace is on another machine, the file is copied to this one first.
+- **A file shown is read again within a moment of changing,** keeping where it's scrolled to, so what the agent writes shows as it writes it. A file git ignores, one reached through a link, or one past the 5,000 files Changes lists, is read again when a turn ends. An image keeps its zoom as it's read again.
+- **A file that can't be shown says why:** it isn't text, an image or a video, it's too big, it's empty, or it's gone.

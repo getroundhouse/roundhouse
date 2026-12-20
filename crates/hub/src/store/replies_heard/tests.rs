@@ -1,0 +1,100 @@
+use protocol::client::listed::SessionRecords;
+use protocol::event::{ContentBlock, EventBody};
+use protocol::model::{ClientDevice, Ending, Interaction, MessageId, ReplyPlace, SettledBy};
+
+use crate::store::SessionChange;
+use crate::store::tests::store_with_session;
+
+/// The list's revision is the newest of its replies'.
+#[test]
+fn the_first_thing_said_of_a_reply_is_kept_and_listed_by_its_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let cut = Ending::TalkedOver { through: ReplyPlace { block: 1, through: 40 } };
+
+    let first = store.keep_reply_heard(&"s".into(), &"m1".into(), cut, SettledBy::Device).unwrap().expect("kept");
+    let again = store.keep_reply_heard(&"s".into(), &"m1".into(), Ending::ToTheEnd, SettledBy::Device).unwrap();
+    let second = store
+        .keep_reply_heard(&"s".into(), &"m2".into(), Ending::NotReadOut, SettledBy::Device)
+        .unwrap()
+        .expect("kept");
+    let SessionRecords { replies_heard: listed, rev, .. } = store.list_session_records(&"s".into()).unwrap();
+
+    assert_eq!(again, None);
+    assert_eq!(first.ending, cut);
+    assert!(second.rev > first.rev);
+    assert_eq!(listed, [first, second.clone()]);
+    assert_eq!(rev, second.rev);
+}
+
+fn reply(message: &str, says: bool, subagent: Option<&str>) -> EventBody {
+    let block = if says { ContentBlock::text("said") } else { ContentBlock::Thinking { text: "thought".into() } };
+    EventBody::Assistant {
+        message_id: Some(message.into()),
+        subagent: subagent.map(Into::into),
+        model: None,
+        blocks: vec![block],
+        first_index: None,
+    }
+}
+
+/// A reply recorded in parts says something if any part does, and a subagent's, or one from before the mode, is never
+/// read out.
+#[test]
+fn only_the_agents_replies_in_the_mode_that_say_something_are_left_unheard() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let append = |body: EventBody, change| store.append(&"s".into(), None, &body, None, None, change).unwrap();
+    let conversation =
+        Interaction::Conversation { device: Box::new(ClientDevice { id: "d1".into(), name: "Mac".into() }) };
+
+    append(reply("m0", true, None), None);
+    append(EventBody::Unknown, Some(SessionChange { interaction: Some(conversation), ..SessionChange::default() }));
+    for body in [
+        reply("m3", true, None),
+        reply("m1", false, None),
+        reply("m1", true, None),
+        reply("m2", false, None),
+        reply("m4", true, Some("toolu_1")),
+        reply("m5", true, None),
+    ] {
+        append(body, None);
+    }
+    store.keep_reply_heard(&"s".into(), &"m5".into(), Ending::ToTheEnd, SettledBy::Device).unwrap();
+
+    assert_eq!(store.replies_unheard(&"s".into()).unwrap(), [MessageId::from("m3"), MessageId::from("m1")]);
+}
+
+#[test]
+fn what_the_device_says_takes_the_place_of_what_the_hub_settled() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let keep = |ending, by| store.keep_reply_heard(&"s".into(), &"m1".into(), ending, by).unwrap();
+    let stopped = Ending::Stopped { through: ReplyPlace { block: 0, through: 7 } };
+
+    let settled = keep(stopped, SettledBy::Hub).expect("kept");
+    assert_eq!(keep(Ending::NotReadOut, SettledBy::Hub), None, "the hub settles a reply once");
+    let put_right = keep(Ending::ToTheEnd, SettledBy::Device).expect("put right");
+    assert_eq!(keep(stopped, SettledBy::Device), None);
+
+    assert_eq!((settled.ending, settled.settled_by), (stopped, SettledBy::Hub));
+    assert_eq!((put_right.ending, put_right.settled_by), (Ending::ToTheEnd, SettledBy::Device));
+    assert!(put_right.rev > settled.rev);
+}
+
+/// A device saying it read none still puts right a reply the hub settled as not read out.
+#[test]
+fn a_device_that_read_none_of_a_reply_does_not_undo_how_far_it_was_heard() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let keep = |message: &str, ending, by| store.keep_reply_heard(&"s".into(), &message.into(), ending, by).unwrap();
+    let stopped = Ending::Stopped { through: ReplyPlace { block: 0, through: 7 } };
+
+    keep("m1", stopped, SettledBy::Hub).expect("kept");
+    assert_eq!(keep("m1", Ending::NotReadOut, SettledBy::Device), None);
+    keep("m2", Ending::NotReadOut, SettledBy::Hub).expect("kept");
+    assert!(keep("m2", Ending::NotReadOut, SettledBy::Device).is_some(), "said by the device");
+
+    let m1 = store.reply_heard(&"s".into(), &"m1".into()).unwrap().unwrap();
+    assert_eq!((m1.ending, m1.settled_by), (stopped, SettledBy::Hub));
+}

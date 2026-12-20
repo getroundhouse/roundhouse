@@ -1,11 +1,8 @@
-//! What a client holds of one session: a window of its event log, or of the events from one agent or subagent in
-//! it, never all of it.
-//!
-//! No IO and no UI. A view asks for rows by index, this says what to fetch, and whoever owns the
-//! connection does the fetching. Rows are indexed by each event's [`Position`], as [`Position::row`] says, so an index
-//! means the same thing however much is loaded. An event's position is its `seq` in the whole log, and its place in the
-//! events from one agent or subagent. The tail comes after the rows, with the prompts the agent hasn't read yet,
-//! recorded or still on their way, as [`PromptAt`] says.
+//! A window of one session's events, never all of them. Rows are indexed by each event's [`Position`], so an index
+//! means the same thing however much is loaded.
+
+#[cfg(test)]
+use std::ops::Range;
 
 #[cfg(test)]
 use protocol::event::{EventBody, SessionEvent};
@@ -13,14 +10,13 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{QueuedPrompt, Seq};
 #[cfg(test)]
 use protocol::tail::StreamDelta;
-#[cfg(test)]
-use std::ops::Range;
 
 mod approvals;
 mod outline;
 mod pages;
 mod position;
 mod prompts;
+// Goes at client protocol 7 once each reconnect replaces the recent transcript and discards old pages.
 mod restart;
 
 pub use approvals::RecordedApprovals;
@@ -35,7 +31,10 @@ mod laws;
 mod tests;
 
 #[cfg(test)]
+mod switching;
+
+#[cfg(test)]
 mod retention;
 
 mod log;
-pub use log::{By, Changes, MAX_LOADED_EVENTS, Row, SessionLog};
+pub use log::{Changes, MAX_LOADED_EVENTS, Row, SessionLog};

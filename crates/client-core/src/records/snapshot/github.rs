@@ -1,34 +1,23 @@
-//! What a hub says of GitHub, as views read it: the GitHub accounts it holds, the sign-ins with GitHub it has started,
-//! the apps of your own it holds the key of, the login found on each provider's machines, and what a push from each
-//! repository would meet, each as the hub's records have it.
-
 use std::collections::HashMap;
 
 use protocol::model::{
-    FoundGithubLogin, GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubReach, GithubSignIn,
-    GithubSignInId, Reach, RepoId,
+    GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubAppSaid, GithubRepositoryName, GithubSignIn,
+    GithubSignInId, GithubUser, Linking, Observation, ObservationKey, Reach, Repository, RepositoryId, Unlinked,
 };
 
-use super::Snapshot;
+use super::observed::said;
+use super::{GithubName, Snapshot};
 
 #[derive(Debug, Default)]
 pub(super) struct GithubListed {
-    /// By username, in any case, then by ID, since one GitHub user can be connected more than once.
-    accounts: Vec<GithubAccount>,
-    account_at: HashMap<GithubAccountId, usize>,
+    accounts: HashMap<GithubAccountId, GithubAccount>,
     sign_ins: HashMap<GithubSignInId, GithubSignIn>,
-    /// By name, in any case, then by number.
-    apps: Vec<GithubApp>,
-    app_at: HashMap<GithubAppId, usize>,
-    /// By provider.
-    found: Vec<FoundGithubLogin>,
-    /// By the repository it's of.
-    reach: HashMap<RepoId, Reach>,
+    apps: HashMap<GithubAppId, GithubApp>,
 }
 
 impl GithubListed {
     pub(super) fn account(&mut self, account: &GithubAccount) {
-        self.accounts.push(account.clone());
+        self.accounts.insert(account.id.clone(), account.clone());
     }
 
     pub(super) fn sign_in(&mut self, sign_in: &GithubSignIn) {
@@ -36,69 +25,119 @@ impl GithubListed {
     }
 
     pub(super) fn app(&mut self, app: &GithubApp) {
-        self.apps.push(app.clone());
-    }
-
-    pub(super) fn found(&mut self, found: &FoundGithubLogin) {
-        self.found.push(found.clone());
-    }
-
-    pub(super) fn reach(&mut self, reach: &GithubReach) {
-        self.reach.insert(reach.repo.clone(), reach.reach.clone());
-    }
-
-    /// Puts each list in the order views show it, once every record is in.
-    pub(super) fn order(&mut self) {
-        self.accounts.sort_by_cached_key(|account| (account.user.name.as_str().to_lowercase(), account.id.clone()));
-        self.account_at = self.accounts.iter().enumerate().map(|(at, account)| (account.id.clone(), at)).collect();
-        self.apps.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.get()));
-        self.app_at = self.apps.iter().enumerate().map(|(at, app)| (app.id, at)).collect();
-        self.found.sort_by(|a, b| (!a.provider.is_local(), &a.provider).cmp(&(!b.provider.is_local(), &b.provider)));
+        self.apps.insert(app.id, app.clone());
     }
 }
 
 impl Snapshot {
-    /// Every GitHub account the hub holds, or held, a login for, by username, in any case. Empty until they've arrived,
-    /// and from a hub that keeps none, which its settings tell apart, as
-    /// [`HubSettings::github`](protocol::model::HubSettings::github) says.
-    pub fn github_accounts(&self) -> &[GithubAccount] {
-        &self.records.github.accounts
+    /// By username in any case, then by ID, since one GitHub user can be connected more than once. One whose username
+    /// isn't known comes after those named, by its user's number. Empty until they've arrived, and from a hub that
+    /// keeps none, which its settings tell apart.
+    pub fn github_accounts(&self) -> Vec<&GithubAccount> {
+        let mut accounts: Vec<&GithubAccount> = self.records.github.accounts.values().collect();
+        accounts.sort_by_cached_key(|account| {
+            let name = match self.github_username(account) {
+                GithubName::Named(name) => Ok(name.as_str().to_lowercase()),
+                GithubName::NotKnown(number) => Err(number.get()),
+            };
+            (name, account.id.clone())
+        });
+        accounts
     }
 
     pub fn github_account(&self, id: &GithubAccountId) -> Option<&GithubAccount> {
-        self.records.github.account_at.get(id).map(|&at| &self.records.github.accounts[at])
+        self.records.github.accounts.get(id)
     }
 
-    /// The record of the sign-in with GitHub `id`, as long as the hub keeps it: while it waits, and once it has ended,
-    /// until another starts.
+    /// Kept while it waits, and once it has ended, until another starts.
     pub fn github_sign_in(&self, id: &GithubSignInId) -> Option<&GithubSignIn> {
         self.records.github.sign_ins.get(id)
     }
 
-    /// Every sign-in with GitHub the hub keeps a record of, in no order.
+    /// In no order.
     pub fn github_sign_ins(&self) -> impl Iterator<Item = &GithubSignIn> {
         self.records.github.sign_ins.values()
     }
 
-    /// Every app of your own the hub holds the key of, by name, in any case.
-    pub fn github_apps(&self) -> &[GithubApp] {
-        &self.records.github.apps
+    /// By name in any case, then by number. One whose name isn't known comes after those named, by its number.
+    pub fn github_apps(&self) -> Vec<&GithubApp> {
+        let mut apps: Vec<&GithubApp> = self.records.github.apps.values().collect();
+        apps.sort_by_cached_key(|app| {
+            (self.github_app_said(app).map(|said| said.name.to_lowercase()).ok_or(()), app.id.get())
+        });
+        apps
     }
 
-    /// The record of the app of your own `id`, until it's removed.
     pub fn github_app(&self, id: GithubAppId) -> Option<&GithubApp> {
-        self.records.github.app_at.get(&id).map(|&at| &self.records.github.apps[at])
+        self.records.github.apps.get(&id)
     }
 
-    /// The login found on each provider's machines that the hub has asked since it started: this machine's first, then
-    /// the others' by provider.
-    pub fn found_github_logins(&self) -> &[FoundGithubLogin] {
-        &self.records.github.found
+    /// What GitHub says of `app`, as the hub last asked it as the app. `None` while that isn't known, as for an app
+    /// whose key is gone.
+    pub fn github_app_said<'a>(&'a self, app: &'a GithubApp) -> Option<&'a GithubAppSaid> {
+        let held = self.observation(&ObservationKey::GithubAppSaid { app: app.id });
+        let Some(Observation::GithubAppSaid { said: app_said, .. }) = held else { return None };
+        said(app_said)
     }
 
-    /// What a push from the repository `id`'s workspaces would meet, as the hub last checked, or `None` while it hasn't,
-    /// and from a hub that doesn't check.
-    pub fn github_reach(&self, id: &RepoId) -> Option<&Reach> {
-        self.records.github.reach.get(id)
+    /// Its number, as `#7`, while its name isn't known.
+    pub fn github_app_name(&self, app: &GithubApp) -> String {
+        self.github_app_said(app).map_or_else(|| format!("#{}", app.id), |said| said.name.clone())
+    }
+
+    /// `None` until the hub has asked GitHub.
+    pub fn github_app_bot<'a>(&'a self, app: &'a GithubApp) -> Option<&'a GithubUser> {
+        let Some(Observation::GithubAppBot { bot, .. }) =
+            self.observation(&ObservationKey::GithubAppBot { app: app.id })
+        else {
+            return None;
+        };
+        said(bot)
+    }
+
+    /// `None` while the hub hasn't checked.
+    pub fn github_reach(&self, id: &RepositoryId) -> Option<&Reach> {
+        let Some(Observation::RepositoryReach { reach, .. }) =
+            self.observation(&ObservationKey::RepositoryReach { repo: id.clone() })
+        else {
+            return None;
+        };
+        said(reach)
+    }
+
+    pub fn github_owner_picture(&self, owner: &str) -> Option<&str> {
+        let key = ObservationKey::GithubOwnerPicture { owner: owner.into() };
+        let Some(Observation::GithubOwnerPicture { url, .. }) = self.observation(&key) else { return None };
+        said(url).map(String::as_str).filter(|url| protocol::model::public_github_picture(url))
+    }
+
+    /// `None` unless it's linked to one and the hub has sent what GitHub says of it.
+    pub fn github_name(&self, link: &Linking) -> Option<&GithubRepositoryName> {
+        let key = ObservationKey::GithubRepository { id: link.github()?.clone() };
+        let Some(Observation::GithubRepository { said: github, .. }) = self.observation(&key) else {
+            return None;
+        };
+        said(github).map(|said| &said.repository)
+    }
+
+    /// For repositories that share a name, show GitHub's owner and name where available.
+    pub fn repository_label<'a>(&'a self, repo: &'a Repository) -> &'a str {
+        if repo.short_name.is_some()
+            && let Some(name) = self.github_name(&repo.link)
+        {
+            return name.as_str();
+        }
+        &repo.name
+    }
+
+    /// Why the repository `id`, whose address names one on github.com, isn't linked to it. `None` while the hub hasn't
+    /// asked GitHub, or once it's linked.
+    pub fn unlinked(&self, id: &RepositoryId) -> Option<&Unlinked> {
+        let Some(Observation::RepositoryUnlinked { why, .. }) =
+            self.observation(&ObservationKey::RepositoryUnlinked { repo: id.clone() })
+        else {
+            return None;
+        };
+        said(why)
     }
 }

@@ -1,5 +1,3 @@
-//! Reads the guide from a repository and writes it out as the site's pages.
-
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -12,7 +10,6 @@ use crate::picture::Pictures;
 use crate::shell::{FIRST_LABEL, Placed, around};
 use crate::source::{GUIDE_DIR, RepoPath, Source};
 
-/// How much was published.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Built {
     pub pages: usize,
@@ -38,6 +35,10 @@ pub fn build(source: &Source, out: &Path) -> Result<Built, Error> {
         let html = around(placed.page, &contents, before, order.get(at + 1).copied(), &content);
         drawn.push((out.join(placed.page.path.dir()), html));
     }
+    // Drawn only to check them, so none of their pictures is published either.
+    for page in pages.values().filter(|page| !page.published) {
+        draw(source, page, &pages, &mut Pictures::default())?;
+    }
 
     for (dir, html) in &drawn {
         fs::create_dir_all(dir).map_err(io_error(dir))?;
@@ -48,7 +49,6 @@ pub fn build(source: &Source, out: &Path) -> Result<Built, Error> {
     Ok(Built { pages: drawn.len(), pictures })
 }
 
-/// Every page in the guide's directory, however deep.
 fn read_pages(source: &Source) -> Result<BTreeMap<PagePath, Page>, Error> {
     let mut files = Vec::new();
     find_files(source, &RepoPath::of(&[GUIDE_DIR]), &mut files)?;
@@ -61,7 +61,6 @@ fn read_pages(source: &Source) -> Result<BTreeMap<PagePath, Page>, Error> {
     Ok(pages)
 }
 
-/// Every file in `dir` and the directories in it.
 fn find_files(source: &Source, dir: &RepoPath, found: &mut Vec<RepoPath>) -> Result<(), Error> {
     let on_disk = source.on_disk(dir);
     for entry in fs::read_dir(&on_disk).map_err(io_error(&on_disk))? {
@@ -80,7 +79,7 @@ fn find_files(source: &Source, dir: &RepoPath, found: &mut Vec<RepoPath>) -> Res
 }
 
 /// The pages in the order the guide is read in: the page it opens on, then each page its contents list. The contents
-/// list every other page, once, and nothing that isn't one.
+/// list every other page that's published, once, and nothing else.
 fn in_order<'a>(
     first: &'a Page,
     contents: &'a Contents,
@@ -92,13 +91,16 @@ fn in_order<'a>(
         let Some(page) = pages.get(&entry.page) else {
             return Err(Error::Missing { page: first.path.clone(), target: entry.page.to_string() });
         };
+        if !page.published {
+            return Err(Error::NotPublished { page: first.path.clone(), target: entry.page.clone() });
+        }
         if !listed.insert(&entry.page) {
             return Err(Error::ListedTwice(entry.page.clone()));
         }
         order.push(Placed { page, label: &entry.label });
     }
-    match pages.keys().find(|page| **page != first.path && !listed.contains(page)) {
-        Some(left_out) => Err(Error::NotInContents(left_out.clone())),
+    match pages.values().find(|page| page.published && page.path != first.path && !listed.contains(&page.path)) {
+        Some(left_out) => Err(Error::NotInContents(left_out.path.clone())),
         None => Ok(order),
     }
 }

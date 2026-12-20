@@ -10,53 +10,46 @@ pub(crate) const INLINE_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
 const INLINE_TEXT_BYTES: u64 = 32 * 1024;
 const CLOSING_TAG: &str = "</attachment>";
 
-/// Builds content blocks for `prompt`'s attached files, formatting inline images with `image_block`. Reads small text
-/// and image files from disk, so callers invoke this off async runtime threads.
+/// Reads files from disk, so callers call it off the async runtime's threads.
 pub(crate) fn file_content_blocks(
     prompt: &Prompt<AttachmentFile>,
     image_block: impl Fn(MediaType, &AttachmentBytes) -> Value,
 ) -> Vec<Value> {
     let mut images_left = INLINE_IMAGE_BYTES;
-    prompt.files.iter().flat_map(|file| blocks(file, &mut images_left, &image_block)).collect()
+    let mut blocks = Vec::new();
+    for file in &prompt.files {
+        let attachment = &file.attachment;
+        if attachment.media_type.is_bitmap()
+            && attachment.size_bytes <= images_left
+            && let Ok(bytes) = std::fs::read(&file.path)
+        {
+            images_left -= attachment.size_bytes;
+            blocks.push(image_block(attachment.media_type, &AttachmentBytes::new(bytes)));
+        }
+        blocks.push(json!({ "type": "text", "text": tag(file) }));
+    }
+    blocks
 }
 
-/// A file that can't be read back from the worktree, or a kind this build doesn't know, goes by its path alone, and
-/// so does a text file that would end its own tag.
-fn blocks(
-    file: &AttachmentFile,
-    images_left: &mut u64,
-    image_block: &impl Fn(MediaType, &AttachmentBytes) -> Value,
-) -> Vec<Value> {
-    let attachment = &file.attachment;
-    let tag = |inside: Option<&str>| {
-        let (name, path) = (escape(&attachment.name), escape(&file.path));
-        let text = match inside {
-            Some(text) => format!("<attachment name=\"{name}\" path=\"{path}\">\n{text}\n{CLOSING_TAG}"),
-            None => format!("<attachment name=\"{name}\" path=\"{path}\" />"),
-        };
-        json!({ "type": "text", "text": text })
-    };
-    let size = attachment.size_bytes;
-    if attachment.media_type.is_image()
-        && size <= *images_left
-        && let Ok(bytes) = std::fs::read(&file.path)
-    {
-        *images_left -= size;
-        return vec![image_block(attachment.media_type, &AttachmentBytes::new(bytes)), tag(None)];
-    }
-    if attachment.media_type == MediaType::Text
-        && size <= INLINE_TEXT_BYTES
+pub(crate) fn may_inline_text(file: &AttachmentFile) -> bool {
+    file.attachment.media_type.is_text() && file.attachment.size_bytes <= INLINE_TEXT_BYTES
+}
+
+/// Reads a short text file from disk. A file that can't be read or would end its tag goes only by its path.
+pub(crate) fn tag(file: &AttachmentFile) -> String {
+    let (name, path) = (escape(&file.attachment.name), escape(&file.path));
+    if may_inline_text(file)
         && let Ok(bytes) = std::fs::read(&file.path)
     {
         let text = String::from_utf8_lossy(&bytes);
         if !text.contains(CLOSING_TAG) {
-            return vec![tag(Some(&text))];
+            return format!("<attachment name=\"{name}\" path=\"{path}\">\n{text}\n{CLOSING_TAG}");
         }
     }
-    vec![tag(None)]
+    format!("<attachment name=\"{name}\" path=\"{path}\" />")
 }
 
-/// So a path can't end the quotes it's in. A name has no quotes in it, as `file_name` keeps it.
+/// Escapes quotes, so a path can't end the quotes it's in. A name has no quotes in it, as `file_name` keeps it.
 fn escape(text: &str) -> String {
     text.replace('"', "&quot;")
 }

@@ -1,5 +1,3 @@
-//! The thread that holds the engine and hears one recording at a time.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,15 +9,19 @@ use super::hearing;
 use super::recording::{Cancelled, Recording, Update};
 use crate::{AudioIn, DictationError, Engine, EngineError, Hints, Language};
 
-/// What loads the engine, each time it's needed after it was let go.
 type Load = Box<dyn FnMut() -> Result<Box<dyn Engine>, EngineError> + Send>;
 
-/// Dictation on this device: a thread that loads the engine when a recording needs it, hears recordings one at a
-/// time, and lets go of the engine once it has been unused for a while. The engine never leaves the thread, since
-/// Core ML's models can't be shared between threads. Dropping this ends the thread once any recording it's hearing
-/// has ended.
+/// The engine stays loaded between recordings until `keep_for` passes unused. Dropping this ends the thread
+/// after the current recording.
 pub struct Dictation {
     requests: flume::Sender<Request>,
+}
+
+pub struct Copied {
+    pub recording: Recording,
+    pub updates: flume::Receiver<Update>,
+    /// At [`crate::SAMPLE_RATE`].
+    pub audio: flume::Receiver<Vec<f32>>,
 }
 
 enum Request {
@@ -27,8 +29,6 @@ enum Request {
     Prepare(flume::Sender<Result<(), EngineError>>),
 }
 
-/// A recording asked for: where its audio comes from, the channel that brings it and whatever else reaches it, and
-/// where what's heard of it goes.
 struct Asked {
     audio: AudioIn,
     hints: Hints,
@@ -39,8 +39,8 @@ struct Asked {
 }
 
 impl Dictation {
-    /// Starts the thread, which calls `load` the first time a recording needs the engine, and again after letting go
-    /// of it, once it has gone `keep_for` without a recording.
+    /// Calls `load` the first time a recording needs the engine, and again after letting go of it, once it has gone
+    /// `keep_for` without a recording.
     pub fn start(
         load: impl FnMut() -> Result<Box<dyn Engine>, EngineError> + Send + 'static,
         keep_for: Duration,
@@ -61,14 +61,32 @@ impl Dictation {
         Ok(Self { requests })
     }
 
-    /// Starts a recording, which hears `audio` in `language`, biased toward `hints`, until it's stopped or cancelled,
-    /// and what's heard of it. Once an earlier recording has finished, the microphone is opened first, and then the
-    /// engine loaded if it isn't. Audio awaiting recognition is bounded; exceeding the buffer ends capture with [`DictationError::AudioBacklog`].
+    /// Once an earlier recording has finished, the microphone is opened first, and then the engine loaded if it isn't.
+    /// Audio waiting to be heard is bounded, and a recording that outruns it ends with
+    /// [`DictationError::AudioBacklog`].
     pub fn record(&self, audio: AudioIn, hints: Hints, language: Language) -> (Recording, flume::Receiver<Update>) {
-        let input = Buffer::new();
+        self.record_to(Buffer::new(None), audio, hints, language)
+    }
+
+    /// Starts a recording, with a copy of all its audio as it comes: what the microphone gave before the recording was
+    /// stopped, cancelled or failed, whether or not the engine got to it. The channel closes once the last of it has
+    /// come.
+    pub fn record_copying(&self, audio: AudioIn, hints: Hints, language: Language) -> Copied {
+        let (copy, copied) = flume::unbounded();
+        let (recording, updates) = self.record_to(Buffer::new(Some(copy)), audio, hints, language);
+        Copied { recording, updates, audio: copied }
+    }
+
+    fn record_to(
+        &self,
+        input: Buffer,
+        audio: AudioIn,
+        hints: Hints,
+        language: Language,
+    ) -> (Recording, flume::Receiver<Update>) {
         let (updates, read) = flume::unbounded();
         let cancelled = Cancelled::default();
-        let recording = Recording::new(input.clone(), audio, cancelled.clone());
+        let recording = Recording::new(input.clone(), audio.clone(), cancelled.clone());
         let asked = Asked { audio, hints, language, input, updates, cancelled };
         if let Err(flume::SendError(Request::Record(asked))) = self.requests.send(Request::Record(asked)) {
             let _ = asked.updates.send(Update::Failed(DictationError::Engine(stopped())));
@@ -76,8 +94,7 @@ impl Dictation {
         (recording, read)
     }
 
-    /// Loads the engine now, if it isn't loaded, and says how that went, such as once its files are downloaded, so the
-    /// first recording doesn't wait. A recording being heard is heard first.
+    /// Loads the engine ahead of time, so the first recording doesn't wait. A recording being heard is heard first.
     pub fn prepare(&self) -> flume::Receiver<Result<(), EngineError>> {
         let (answer, read) = flume::bounded(1);
         if let Err(flume::SendError(Request::Prepare(answer))) = self.requests.send(Request::Prepare(answer)) {
@@ -87,12 +104,12 @@ impl Dictation {
     }
 }
 
-/// What a recording or preparing is told once the thread has gone, as when it couldn't be started.
 fn stopped() -> EngineError {
     EngineError("dictation stopped".to_string())
 }
 
 fn run(mut load: Load, asked: &flume::Receiver<Request>, keep_for: Duration, capture: &Open) {
+    super::priority::prioritize_speech();
     let mut engine = None;
     loop {
         match asked.recv_timeout(keep_for) {
@@ -115,8 +132,7 @@ fn run(mut load: Load, asked: &flume::Receiver<Request>, keep_for: Duration, cap
     }
 }
 
-/// Hears one recording, until it's stopped, cancelled, or fails. `None` when it was cancelled, which can be while it
-/// waited behind another, or for the engine to load.
+/// `None` when it was cancelled, which can be while it waited behind another, or for the engine to load.
 fn record(
     engine: &mut Option<Box<dyn Engine>>,
     load: &mut Load,
@@ -130,10 +146,26 @@ fn record(
     // This guard releases capture on an engine error as well. Stop and cancellation wake capture directly even
     // while this thread is blocked in the model.
     let _microphone = match audio {
-        AudioIn::Microphone => Some(Capture::start(input.clone(), capture.clone())?),
+        AudioIn::Microphone(options) => {
+            let (capture, device) = Capture::start(input.clone(), options, capture.clone())?;
+            if let Some(device) = device {
+                cancelled.send_unless_set(&updates, Update::Opened(device));
+            }
+            Some(capture)
+        }
         #[cfg(any(test, feature = "testing"))]
         AudioIn::Fed => None,
+        #[cfg(any(test, feature = "testing"))]
+        AudioIn::FedFrom(opening) => {
+            // A test that lets go of its opening without sending one ends the recording as cancelling does.
+            let Ok(opened) = opening.recv() else { return Ok(None) };
+            cancelled.send_unless_set(&updates, Update::Opened(opened?));
+            None
+        }
     };
+    if cancelled.is_set() {
+        return Ok(None);
+    }
     let engine = loaded(engine, load)?;
     if cancelled.is_set() {
         return Ok(None);
@@ -141,7 +173,7 @@ fn record(
     hearing::hear(engine, &hints, language, &input, &updates, &cancelled)
 }
 
-/// The engine, loaded if it isn't. One that fails to load is tried again next time.
+/// One that fails to load is tried again next time.
 fn loaded<'e>(engine: &'e mut Option<Box<dyn Engine>>, load: &mut Load) -> Result<&'e dyn Engine, EngineError> {
     let ready = match engine.take() {
         Some(ready) => ready,

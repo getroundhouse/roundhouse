@@ -1,21 +1,21 @@
-use super::{controls, update_card};
-use crate::app::{AppView, BuildLine};
-use crate::checkout::Checkout;
-use crate::updates::{Answer, Kind, Said};
+use std::path::Path;
+
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, TestSupportExt as _, div,
+    Anchor, AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StyleRefinement, Styled, TestSupportExt as _, Window, div,
 };
-use look::{IconSizing as _, Region, Shaped as _, TaskRing, Typeset as _};
-use std::path::Path;
+use look::{IconSizing as _, Lined as _, Region, TaskRing, Tooltipped as _, Typeset as _};
 
-/// How tall the build line is, whatever it says, so a check for updates never moves the sidebar above it: a small
-/// row's.
-const HEIGHT: Pixels = look::RowSize::Small.height();
+use super::{controls, download, update_card};
+use crate::app::{AppView, BuildLine};
+use crate::checkout::Checkout;
+use crate::updates::{Answer, Download, Kind, Said};
 
-/// What pointing at the version's place shows: all of what it says, which it may cut short, or what goes with it.
+/// Whatever it says, so a check for updates never moves the sidebar above it.
+const SIZE: look::RowSize = look::RowSize::Small;
+
 enum Pointed {
     /// The words again, in a tooltip, since they're a few.
     Words,
@@ -23,14 +23,14 @@ enum Pointed {
     Card { heading: String, says: Vec<String> },
 }
 
-/// Something said about updating, in the version's place: an icon in a slot as wide as the ring, so the words start
-/// in one place whichever it is, then the words, cut short before the buttons, and what pointing at it shows.
+/// The icon's slot is as wide as the ring, so the words start in one place whichever it is.
 fn in_the_versions_place(
     id: &'static str,
     icon: impl IntoElement,
     words: impl Into<SharedString>,
     pointed: Pointed,
     color: Hsla,
+    window: &Window,
 ) -> AnyElement {
     let words = words.into();
     let line = h_flex()
@@ -38,34 +38,48 @@ fn in_the_versions_place(
         .min_w_0()
         .gap(look::Space::Small)
         .text_color(color)
-        .child(h_flex().flex_none().w(look::Size::Inline.width()).justify_center().child(icon))
+        .child(h_flex().flex_none().w(look::Size::Inline.width(window)).justify_center().child(icon))
         .child(div().min_w_0().truncate().child(words.clone()));
     match pointed {
-        Pointed::Words => line.tooltip(look::tooltip(words)).test_support().into_any_element(),
+        Pointed::Words => line.says(words, window).test_support().into_any_element(),
         Pointed::Card { heading, says } => over_the_line(line.test_support(), Some(heading), says),
     }
 }
 
-/// `line`, with the card that says `heading` and `says` above it once the pointer rests on it, from its left edge, so
-/// it stays over the sidebar's foot rather than the build line's buttons.
+/// The card is from the line's left edge, so it stays over the sidebar's foot rather than the build line's buttons.
 fn over_the_line(line: impl IntoElement, heading: Option<String>, says: Vec<String>) -> AnyElement {
     let style = StyleRefinement::default().min_w_0().overflow_hidden();
-    let card = move |cx: &mut App| crate::says_more::card(Region::BuildLineCard, heading, says, cx);
+    let card =
+        move |window: &Window, cx: &mut App| crate::says_more::card(Region::BuildLineCard, heading, says, window, cx);
     crate::says_more::on_hover(look::hover_card("build-line-hover"), line, Anchor::BottomLeft, style, card)
         .into_any_element()
 }
 
-/// What a check is doing or found, or a problem updating. A check under way has a ring whose light goes round until
-/// it's done, as a task's does while it runs. A download that isn't what the release workflow signed is the one
-/// problem that's red, since it may be someone tampering with the update, and a problem's hover says the detail in
-/// its own words too.
-fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
+/// A download that isn't what the release workflow signed is red, since it may be someone tampering with the update.
+fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     match said {
         Said::Checking => {
             let words = "Checking for updates…";
             let ring = look::task_ring(TaskRing::Running, cx);
-            in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint)
+            in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, window)
+        }
+        Said::Download(Download::Percent(percent)) => download::FanDots(percent).into_any_element(),
+        Said::Download(Download::UnknownSize) => {
+            let words = if download::compact(cx) { "Downloading…" } else { "Downloading update…" };
+            let ring = look::task_ring(TaskRing::Running, cx);
+            in_the_versions_place("update-downloading", ring, words, Pointed::Words, colors.text_muted, window)
+        }
+        Said::Download(Download::Verifying) => {
+            let ring = look::task_ring(TaskRing::Running, cx);
+            in_the_versions_place(
+                "update-verifying",
+                ring,
+                "Verifying update…",
+                Pointed::Words,
+                colors.text_muted,
+                window,
+            )
         }
         Said::Answer(answer) => {
             let icon = match answer {
@@ -75,22 +89,23 @@ fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
             let words = answer.text();
             in_the_versions_place(
                 "update-answer",
-                Icon::new(icon).sized(look::IconSize::Small),
+                Icon::new(icon).sized(look::IconSize::Small, window),
                 words,
                 Pointed::Words,
                 colors.text_muted,
+                window,
             )
         }
         Said::Problem(problem) => {
             let color = if matches!(problem.kind, Kind::Refused(_)) { colors.error } else { colors.text_muted };
-            let (words, icon) = (problem.summary(), Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small));
+            let (words, icon) =
+                (problem.summary(), Icon::new(IconName::TriangleAlert).sized(look::IconSize::Small, window));
             let pointed = Pointed::Card { heading: words.clone(), says: vec![problem.detail.clone()] };
-            in_the_versions_place("update-problem", icon, words, pointed, color)
+            in_the_versions_place("update-problem", icon, words, pointed, color, window)
         }
     }
 }
 
-/// The version, faint, and the hub's too when it's another build the app leaves alone.
 fn version(line: &BuildLine, cx: &App) -> AnyElement {
     let text = div().id("version").truncate().text_color(look::colors(cx).text_faint);
     let BuildLine { app, other_hub, .. } = line;
@@ -103,66 +118,54 @@ fn version(line: &BuildLine, cx: &App) -> AnyElement {
     over_the_line(text.child(format!("{app} · hub {hub}")).test_support(), Some(heading), says)
 }
 
-/// Which checkout this build is from, and why it's open, so that several open at once can be told apart. Where it was
-/// built, and where its hub keeps its data, are on hover.
-fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
+fn checkout_card(checkout: &Checkout, data_dir: &Path, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let mut says = checkout.note().map(str::to_string).into_iter().collect::<Vec<_>>();
     says.push(format!("Built from {}", checkout.root().display()));
     says.push(format!("Its hub keeps its data in {}", data_dir.display()));
     let heading = checkout.name();
     let note = checkout.note().map(|note| {
-        let text = div().id("checkout-note").typeset(look::Type::Detail).text_color(colors.text_muted).line_clamp(4);
+        let text =
+            div().id("checkout-note").typeset(look::Type::Detail, window).text_color(colors.text_muted).line_clamp(4);
         text.child(note.to_string()).test_support()
     });
-    let card = v_flex()
+    let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
         .id("checkout-card")
-        .w_full()
-        .p(look::Space::Medium)
-        .gap(look::Space::XSmall)
-        .corners(look::Corner::Card)
-        .bg(colors.raised)
-        .border_1()
-        .border_color(colors.edge)
-        .child(div().typeset(look::Type::Body).emphasis().truncate().child(checkout.name()))
-        .when_some(note, ParentElement::child)
-        .test_support();
-    // Above the card, from its left edge, as wide as the sidebar's other cards' details.
-    let details = move |cx: &mut App| crate::says_more::card(Region::CheckoutDetails, Some(heading), says, cx);
+        .heading(look::card_heading(checkout.name()))
+        .when_some(note, look::Card::under_heading);
+    let details = move |window: &Window, cx: &mut App| {
+        crate::says_more::card(Region::CheckoutDetails, Some(heading), says, window, cx)
+    };
     let style = StyleRefinement::default().w_full();
     crate::says_more::on_hover(look::hover_card("checkout-hover"), card, Anchor::BottomLeft, style, details)
         .into_any_element()
 }
 
-/// The build line, with what's said about updating in the version's place while there's something to say, and its
-/// two buttons side by side at the end, kept apart by their own room, so they read as a pair, and a message as long as
-/// the update server's being out of reach fits whole before them.
-fn build_line(line: &BuildLine, cx: &mut Context<AppView>) -> impl IntoElement {
-    let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, cx));
+/// The two buttons are kept apart by their own room, so they read as a pair.
+fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+    let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, window, cx));
     h_flex()
         .id("build-line")
         .w_full()
-        .h(HEIGHT)
+        .h(SIZE.height(window))
         .pl(look::Space::Small)
         .gap(look::Space::XSmall)
-        .typeset(look::Type::Detail)
+        .typeset(look::Type::Detail, window)
         .child(div().flex_1().min_w_0().child(said))
         .child(h_flex().flex_none().child(controls::help()).child(controls::settings(cx)))
         .test_support()
 }
 
-pub(in super::super) fn footer(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+pub(in super::super) fn footer(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let build = app.build_line(cx);
-    let border = look::colors(cx).edge;
-    let checkout = app.checkout.as_ref().map(|checkout| checkout_card(checkout, &app.hub.paths.data_dir, cx));
-    let card = update_card(&build, app.update_question.as_ref(), cx);
+    let checkout = app.checkout.as_ref().map(|checkout| checkout_card(checkout, &app.hub.paths.data_dir, window, cx));
+    let card = update_card(&build, app.update_question.as_ref(), window, cx);
     v_flex()
         .flex_none()
         .p(look::Space::Small)
         .gap(look::Space::Small)
-        .border_t_1()
-        .border_color(border)
+        .line_over(cx)
         .when_some(checkout, ParentElement::child)
         .when_some(card, ParentElement::child)
-        .child(build_line(&build, cx))
+        .child(build_line(&build, window, cx))
 }

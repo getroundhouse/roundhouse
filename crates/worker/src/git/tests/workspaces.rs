@@ -1,18 +1,16 @@
-//! Making a workspace's own worktree and putting it back, and what git says of a workspace. What making any worktree
-//! decides is tested in `making`, so these have one example of it, and what making a workspace adds: its path, its
-//! branch and its base.
+//! What a workspace's worktree adds to what `making` tests: its path, its branch and its base.
 
-use super::super::{command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
-use super::support::{cloned, new_repo, prepare, run};
-use crate::git::worktrees::tests::while_one_is_made;
-use crate::testing::given;
-use protocol::client::ErrorCode;
-use protocol::model::CommitId;
 use std::path::Path;
 
-/// From the branch checked out in a repository with no remote, as the branches it reads back say. With no base asked
-/// for, from `origin`'s default branch, else `origin/main`, else `origin/master`, else the branch checked out, else the
-/// commit that is.
+use protocol::client::ErrorCode;
+use protocol::model::CommitId;
+use protocol::worker::WorktreeFolder;
+
+use super::super::{Place, command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
+use super::support::{cloned, named, new_repo, prepare, run};
+use crate::git::worktrees::tests::while_one_is_made;
+use crate::testing::given;
+
 #[tokio::test]
 async fn creates_a_worktree_on_a_new_branch_from_the_current_branch_unless_origin_has_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -41,7 +39,6 @@ async fn creates_a_worktree_on_a_new_branch_from_the_current_branch_unless_origi
     assert_eq!(bases, ["HEAD", "origin/master", "origin/main", "origin/trunk"]);
 }
 
-/// From `origin`'s default branch, where there's a remote, as fetched.
 #[tokio::test]
 async fn a_clone_s_workspace_starts_from_the_latest_of_origin_s_default_branch() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,7 +54,6 @@ async fn a_clone_s_workspace_starts_from_the_latest_of_origin_s_default_branch()
     assert_eq!(run(Path::new(&prepared.path), &["rev-parse", "HEAD"]), latest);
 }
 
-/// Before anything is made. What git can't make is refused in `making`.
 #[tokio::test]
 async fn a_workspace_s_path_that_s_taken_or_a_branch_git_can_t_name_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,15 +62,32 @@ async fn a_workspace_s_path_that_s_taken_or_a_branch_git_can_t_name_is_refused()
     prepare(&root, &repo, "alder", None).await.unwrap();
 
     let again = prepare(&root, &repo, "alder", None).await;
-    let bad = prepare_workspace(&given(), &root, "repo", &repo, "x", &"--bad".into(), None).await;
+    let bad = prepare_workspace(&given(), named(&root, "repo", "x"), &repo, &"--bad".into(), None).await;
 
     assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::NameTaken), "the same path and branch");
     assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::InvalidRequest), "a branch git can't name");
 }
 
-/// A workspace's folder of branches is its own, so the hub skips a name git has a branch by or in, here or among
-/// `origin`'s as last fetched, a remote by, or a directory by. As they're spelled, for the hub to compare whatever
-/// their case.
+#[tokio::test]
+async fn a_worktree_in_its_repository_s_folder_is_there_whatever_its_workspace_is_named_and_takes_no_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = new_repo(dir.path());
+    let root = dir.path().join("ws");
+    let folder = WorktreeFolder::Repository;
+    let place = |workspace_name| Place { root: &root, repo_name: "repo", workspace_name, folder };
+
+    let made = prepare_workspace(&given(), place("alder"), &repo, &"alder/start".into(), None).await.unwrap();
+    let names = names_git_has(&given(), &root, "repo", folder, &repo).await.unwrap();
+    let second = prepare_workspace(&given(), place("birch"), &repo, &"birch/start".into(), None).await;
+
+    assert_eq!(Path::new(&made.path), root.join("repo"));
+    assert_eq!(run(Path::new(&made.path), &["branch", "--show-current"]), "alder/start");
+    assert_eq!(names, ["alder", "main"], "the worktree's own files are no workspace's name");
+    assert_eq!(second.err().map(|e| e.code), Some(ErrorCode::Conflict), "no other name finds the folder free");
+    assert_eq!(run(&repo, &["branch", "--list", "birch/*"]), "", "the second request left no branch");
+}
+
+/// Each is as git spells it, for the hub to compare whatever its case.
 #[tokio::test]
 async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_each_remote_and_each_directory() {
     let dir = tempfile::tempdir().unwrap();
@@ -88,19 +101,18 @@ async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_
     let root = dir.path().join("ws");
     std::fs::create_dir_all(root.join("repo").join("Dogwood")).unwrap();
 
-    let names = names_git_has(&given(), &root, "repo", &clone).await.unwrap();
+    let names = names_git_has(&given(), &root, "repo", WorktreeFolder::Workspace, &clone).await.unwrap();
 
     assert_eq!(names, ["Alder", "Dogwood", "HEAD", "birch", "cedar", "main", "origin"], "each once, as it's spelled");
 }
 
-/// A remote has a `HEAD` no branch can sit beside, where case isn't told apart, even before a fetch has recorded it,
-/// as for a remote added by hand. A repository with no remote has none.
+/// `HEAD` is a name git has even before a fetch has recorded it, as for a remote added by hand.
 #[tokio::test]
 async fn head_is_a_name_git_has_once_there_s_a_remote() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let given = given();
-    let names = || names_git_has(&given, dir.path(), "none", &repo);
+    let names = || names_git_has(&given, dir.path(), "none", WorktreeFolder::Workspace, &repo);
 
     let with_no_remote = names().await.unwrap();
     run(&repo, &["remote", "add", "upstream", "https://example.invalid/repo.git"]);
@@ -148,7 +160,7 @@ async fn diff_covers_commits_uncommitted_and_untracked_work() {
     run(&repo, &["commit", "-qm", "main moved"]);
 
     let diff = diff(&given(), &prepared.path, Some("main")).await.unwrap();
-    assert_eq!(diff.base_commit, Some(merge_base));
+    assert_eq!(diff.base_commit, merge_base);
     assert!(diff.patch.contains("+from a commit"), "{}", diff.patch);
     assert!(diff.patch.contains("+uncommitted"), "{}", diff.patch);
     assert!(diff.patch.contains("+brand new"), "{}", diff.patch);
@@ -156,14 +168,13 @@ async fn diff_covers_commits_uncommitted_and_untracked_work() {
     assert!(!diff.truncated);
 }
 
-/// HEAD's commit is what such a diff is taken from, so it's named, and a client can read what the diff replaced.
 #[tokio::test]
 async fn a_diff_with_no_base_names_head_s_commit() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let worktree = repo.to_str().unwrap();
     std::fs::write(repo.join("a.txt"), "uncommitted\n").unwrap();
-    let head = Some(CommitId::from(run(&repo, &["rev-parse", "HEAD"])));
+    let head = CommitId::from(run(&repo, &["rev-parse", "HEAD"]));
     let empty = dir.path().join("empty");
     std::fs::create_dir_all(&empty).unwrap();
     run(&empty, &["init", "-q"]);
@@ -177,8 +188,6 @@ async fn a_diff_with_no_base_names_head_s_commit() {
     assert!(diff(&given(), empty.to_str().unwrap(), None).await.is_err(), "no commit at HEAD, so nothing to diff from");
 }
 
-/// Commits on a detached HEAD that no branch holds would go with the worktree, which the status says, and a detached
-/// HEAD on a commit a branch holds has none.
 #[tokio::test]
 async fn a_detached_head_has_commits_to_lose_only_where_no_branch_holds_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -191,7 +200,7 @@ async fn a_detached_head_has_commits_to_lose_only_where_no_branch_holds_them() {
     let unheld = status(&given(), &prepared.path).await.unwrap();
 
     assert_eq!((held.branch, held.unreferenced_commits), (None, false), "on a commit a branch holds");
-    assert_eq!((unheld.branch, unheld.unreferenced_commits), (None, true), "on a commit of its own");
+    assert_eq!((unheld.branch, unheld.unreferenced_commits), (None, true), "on a commit no branch holds");
 }
 
 #[tokio::test]
@@ -199,7 +208,8 @@ async fn restoring_a_workspace_waits_for_a_worktree_being_made() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let root = dir.path().join("ws");
-    let path = prepare_workspace(&given(), &root, "repo", &repo, "alder", &"alder".into(), None).await.unwrap().path;
+    let path =
+        prepare_workspace(&given(), named(&root, "repo", "alder"), &repo, &"alder".into(), None).await.unwrap().path;
     run(&repo, &["worktree", "remove", &path]);
 
     while_one_is_made(&repo, restore_workspace(&given(), &repo, &path, &"alder".into())).await.unwrap();
@@ -207,11 +217,8 @@ async fn restoring_a_workspace_waits_for_a_worktree_being_made() {
     assert!(Path::new(&path).join("a.txt").exists());
 }
 
-/// What a test gives the worker's git takes the place of the test's own environment, so the git the worker runs has
-/// only what it's told to set, and what the test gives it, which keeps where to find programs and temporary files: not
-/// what Cargo sets for a test, which stands here for a `GIT_DIR` from a hook or the person's `GIT_CONFIG_GLOBAL`,
-/// since a test can't set either in its own environment. And that git reads no config but the repository's. Git runs
-/// `env` itself, with no shell, which would add its own.
+/// Cargo's variables stand here for a `GIT_DIR` from a hook or the person's `GIT_CONFIG_GLOBAL`, which a test can't set
+/// in its own environment. Git runs `env` itself, with no shell, which would add its own variables.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {
@@ -219,7 +226,7 @@ async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
-    let git = command(&given(), &repo, &[]);
+    let git = command(&given(), &repo, &[]).await;
     let told: Vec<&OsStr> =
         git.as_std().get_envs().filter(|(_, value)| value.is_some()).map(|(name, _)| name).collect();
 
@@ -231,5 +238,5 @@ async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {
     // What macOS gives every process.
     let inherited: Vec<&OsStr> = names.filter(inherited).filter(|name| *name != "__CF_USER_TEXT_ENCODING").collect();
     assert!(inherited.is_empty(), "{inherited:?}");
-    assert!(scopes.lines().all(|line| line.starts_with("local\t")), "{scopes}");
+    assert!(scopes.lines().all(|line| line.starts_with("local\t") || line.starts_with("command\t")), "{scopes}");
 }

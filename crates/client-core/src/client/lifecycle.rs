@@ -1,0 +1,209 @@
+use std::time::{Duration, Instant};
+
+use protocol::client::hub::HubClient;
+use protocol::client::{ErrorCode, HubStatus, admin};
+use protocol::client_to_hub::INITIAL_READ;
+
+use super::{ClientError, Connection, Result, hub_is_missing};
+
+/// Longer than a hub waits for a stuck worker, which is 15 seconds.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+
+impl Connection {
+    /// A one-time reading of the hub's process and activity, excluding the read itself from the request count.
+    pub fn hub_status(&self) -> Result<HubStatus> {
+        if self.application_client().is_none() {
+            let mut reading = self.call(admin::HubStatus)?;
+            reading.requests = reading.requests.saturating_sub(1);
+            return Ok(reading);
+        }
+        let deadline = Instant::now() + INITIAL_READ;
+        // Read from the application link so revocation keeps its own error after the connection closes.
+        let snapshot = self.status()?.until(deadline).snapshot();
+        Ok(rrpc::Pending::new(deadline, Box::pin(snapshot)).wait()?.reading)
+    }
+
+    pub fn hub_shutdown(&self) -> Result<()> {
+        let result = if let Some(client) = self.application_client() {
+            HubClient::new(client.clone()).shutdown().enqueue().and_then(rrpc::Pending::wait).map_err(Into::into)
+        } else {
+            self.call(admin::HubShutdown)
+        };
+        self.stopping(result)
+    }
+
+    /// A hub that stopping would cut something off refuses with Conflict.
+    pub fn hub_shutdown_if_idle(&self) -> Result<()> {
+        self.stopping(self.call(admin::HubShutdownIfIdle))
+    }
+
+    fn request_restart(&self) -> Result<()> {
+        let result = if let Some(client) = self.application_client() {
+            HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::Pending::wait).map_err(Into::into)
+        } else {
+            self.call(admin::HubRestart)
+        };
+        self.stopping(result)
+    }
+
+    /// A local caller can check the lock if the hub exits before replying. A lost relay proves nothing.
+    fn stopping(&self, result: Result<()>) -> Result<()> {
+        match result {
+            Err(e) if self.hub_on_this_machine() && hub_is_missing(&e) => Ok(()),
+            other => other,
+        }
+    }
+
+    pub fn stop_hub(&self) -> Result<()> {
+        self.hub_shutdown()?;
+        wait_for_exit(self)
+    }
+
+    /// An update can hand over to another build only after the current process releases its lock.
+    pub fn restart_and_wait(&self) -> Result<()> {
+        self.request_restart()?;
+        wait_for_exit(self)
+    }
+}
+
+fn wait_for_exit(connection: &Connection) -> Result<()> {
+    if exited_within(connection, STOP_TIMEOUT) {
+        Ok(())
+    } else {
+        Err(ClientError::Unexpected(format!("the hub didn't stop within {STOP_TIMEOUT:?}")))
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pace a client looks again whether the hub it asked to stop has closed the connection"
+)]
+fn exited_within(connection: &Connection, wait: Duration) -> bool {
+    let deadline = Instant::now() + wait;
+    while !connection.is_disconnected() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    connection.hub_has_gone(deadline)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restart {
+    Exited,
+    /// It goes by itself once what it waits for is done, such as a setup script, which closes this connection.
+    Finishing,
+}
+
+/// Stops nothing: the workers carry on with their agents, for the next hub. Only a hub whose status says
+/// [`HubStatus::keeps_workers`] knows how. It waits first for a setup script that's running, so with one, this returns
+/// at once.
+pub fn restart_hub(connection: &Connection) -> Result<Restart> {
+    let setups = connection.hub_status()?.running_setups;
+    connection.request_restart()?;
+    let exited = setups == 0 && exited_within(connection, STOP_TIMEOUT);
+    Ok(if exited { Restart::Exited } else { Restart::Finishing })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdleStop {
+    Stopped,
+    /// It carries on, and so does this connection.
+    Busy,
+}
+
+/// The hub decides as it stops, so a prompt sent after the client last saw it idle isn't cut off. Asked on the client's
+/// own connection, since the hub counts a request on any other as one it would cut off.
+pub fn stop_hub_if_idle(connection: &Connection) -> Result<IdleStop> {
+    match connection.hub_shutdown_if_idle() {
+        Ok(()) => wait_for_exit(connection).map(|()| IdleStop::Stopped),
+        Err(ClientError::Api(e)) if e.code == ErrorCode::Conflict => Ok(IdleStop::Busy),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::v7::ClientToHub;
+    use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
+    use rrpc::{Error, Kind, Link, Opening, Pending, Request, Task};
+
+    use super::*;
+    use crate::Hub;
+    use crate::client::queries::control_pipe;
+    use crate::stand_in_hub::Does;
+
+    struct StatusRead {
+        request: Request,
+        refuse: flume::Sender<Error>,
+    }
+
+    struct StatusPeer(flume::Sender<StatusRead>);
+
+    impl Link for StatusPeer {
+        fn enqueue(&self, _: Request) -> rrpc::Result<Pending<Vec<u8>>> {
+            panic!("status must open a snapshot")
+        }
+
+        fn exchange(&self, request: Request) -> Task<'_, Opening> {
+            let (refuse, error) = flume::bounded(1);
+            self.0.send(StatusRead { request, refuse }).unwrap();
+            Box::pin(async move { Err(error.recv_async().await.unwrap()) })
+        }
+    }
+
+    #[test]
+    fn a_management_status_snapshot_has_a_shorter_deadline_and_does_not_retry() {
+        let (client, heard) = control_pipe("phone");
+        let (asked, requests) = flume::unbounded();
+        client
+            .use_client_seven(ClientToHub::client(StatusPeer(asked)), |_| panic!("status needs no scheduled watch"))
+            .unwrap();
+        let hub = Hub::caught_up_on(&client);
+        let budget = Duration::from_secs(5);
+
+        let started = Instant::now();
+        let read = hub.read_status();
+        let StatusRead { request, refuse } = requests.recv_timeout(budget).unwrap();
+        assert_eq!(request.method.name, "Hub.status");
+        assert_eq!(request.method.kind, Kind::State);
+        assert!(!request.watching);
+        assert!((started + budget..=Instant::now() + budget).contains(&request.deadline.unwrap()));
+        assert!(hub.commands().finished().try_recv().is_ok(), "status shouldn't hold up exit");
+        refuse.send(Error::Timeout).unwrap();
+        assert!(matches!(read.wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+
+        let revoked = hub.read_status();
+        let StatusRead { refuse, .. } = requests.recv_timeout(budget).unwrap();
+        client.disconnect();
+        refuse.send(Error::Unauthorized).unwrap();
+        assert!(revoked.wait().unwrap_err().is_unauthorized());
+
+        assert!(requests.is_empty());
+        assert!(!heard.try_iter().any(|request| matches!(request, ClientRequest::HubStatus)));
+    }
+
+    #[test]
+    fn a_json_status_read_discounts_its_own_request() {
+        let reading = |requests| {
+            let status = serde_json::from_str::<HubStatus>(&format!(
+                r#"{{"pid":7,"hub_version":"older","protocol_version":6,"started_at_ms":0,"workers":0,
+                    "running_sessions":0,"clients":1,"requests":{requests}}}"#
+            ))
+            .unwrap();
+            let (client, _) = crate::stand_in_hub::pipe(move |request| {
+                assert!(matches!(request, ClientRequest::HubStatus));
+                Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::HubStatus(status.clone()))))
+            });
+            client.hub_status().unwrap()
+        };
+
+        let busy = reading(2);
+        assert_eq!(busy.requests, 1);
+        assert!(!busy.is_idle());
+        let idle = reading(1);
+        assert_eq!(idle.requests, 0);
+        assert!(idle.is_idle());
+    }
+}

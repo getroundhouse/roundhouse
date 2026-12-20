@@ -1,5 +1,3 @@
-//! What has to hold for any run of lines, however it changed.
-
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
@@ -11,7 +9,6 @@ fn lines() -> impl Strategy<Value = Vec<String>> {
     vec("[ab_ .(:\t#é]{0,8}", 0..4)
 }
 
-/// What isn't marked of `lines`, after the start every line shares, without space.
 fn unmarked(lines: &[&str], marks: &[Vec<Range<usize>>], start: usize) -> String {
     let mut kept = String::new();
     for (line, ranges) in lines.iter().zip(marks) {

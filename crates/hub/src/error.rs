@@ -6,10 +6,10 @@ use tracing::error;
 
 use crate::store::StoreError;
 
-/// Why a hub couldn't start or keep running. Failures of a single request are [`ApiError`]s.
+/// Failures of a single request are [`ApiError`]s.
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
-    #[error("another hub is already running on {0}")]
+    #[error("another hub already holds {0}")]
     AlreadyRunning(String),
     #[error("opening the database")]
     OpenDatabase(#[source] StoreError),
@@ -26,18 +26,39 @@ impl HubError {
     }
 }
 
-/// Something that shouldn't happen. The client only gets text, so it's logged here.
+/// A JSON error without `serde_json`'s own words, which quote what the JSON holds, such as a prompt, so no log holds
+/// what a person or an agent wrote.
+#[derive(Debug, thiserror::Error)]
+#[error("{:?} error at line {line}, column {column}", .category)]
+pub struct JsonProblem {
+    category: serde_json::error::Category,
+    line: usize,
+    column: usize,
+}
+
+impl From<serde_json::Error> for JsonProblem {
+    fn from(error: serde_json::Error) -> Self {
+        Self::from(&error)
+    }
+}
+
+impl From<&serde_json::Error> for JsonProblem {
+    fn from(error: &serde_json::Error) -> Self {
+        Self { category: error.classify(), line: error.line(), column: error.column() }
+    }
+}
+
+/// The client only gets text, so it's logged here.
 pub(crate) fn internal(message: impl Into<String>) -> ApiError {
     let message = message.into();
-    error!("{message}");
+    error!(name: "hub.internal_error", error = message, "Something happened that shouldn't");
     ApiError::new(ErrorCode::Internal, message)
 }
 
-/// What a client gets for a provider's failure, whatever code the provider gave: `Unavailable` for what it can't do
-/// or has no room for, and `Worker` for the rest. A client would read the provider protocol's `NotFound` as a file that
-/// has gone, and its `Unsupported` as a hub older than the client.
+/// A client would read the provider protocol's `NotFound` as a file that has gone, and its `Unsupported` as a hub
+/// older than the client.
 pub(crate) fn provider_failed(error: &ProviderError) -> ApiError {
-    let ApiError { code, message } = error.to_api_error();
+    let ApiError { code, message, .. } = error.to_api_error();
     let unavailable = matches!(code, ErrorCode::Unsupported | ErrorCode::Unavailable);
     ApiError::new(if unavailable { ErrorCode::Unavailable } else { ErrorCode::Worker }, message)
 }

@@ -20,6 +20,7 @@ The bar says one thing: the first that's true, in this order.
 | `Conflicts with main` | It conflicts with its base | `Resolve` |
 | `Changes requested` | A reviewer asked for changes | `Address` |
 | `Draft` | It's still a draft | `Ready for review` |
+| `Reading its checks` | It's been found, as a chip in a chat finds one, and its checks haven't been read yet | |
 | `2 checks failed` | Checks failed | `Fix checks` |
 | `2 checks running` | Checks are still running | |
 | `Review required` | It's waiting on a review | |
@@ -29,9 +30,9 @@ The bar says one thing: the first that's true, in this order.
 
 What's in the worktree comes before what GitHub says, because GitHub's answers are about an older commit until it's pushed.
 
-A workspace with no pull request says `No pull request`, and offers `Create PR`.
+A workspace with no pull request says `No pull request`, and offers `Create PR`. One whose repository GitHub doesn't show the project’s account says `Can't see its pull request`, and offers `Open Settings`, as [Troubleshooting](../help/troubleshooting.md#the-pull-requests-bar-says-it-cant-see-the-pull-request) says.
 
-Wherever GitHub says something this version doesn't know, the bar says `See it on GitHub`, in the window's own colours, and offers nothing, rather than guess.
+Wherever GitHub says something this version doesn't know, the bar says `See it on GitHub` and offers nothing, rather than guess.
 
 ## What a button does
 
@@ -45,31 +46,41 @@ Where the bar offers nothing, it's waiting on GitHub or on someone else.
 
 | Colour | Where it stands |
 |---|---|
-| The window's own | Open, with something to do first |
-| Green | Open, and ready to merge |
+| Green | Open, whatever's in the way |
 | Yellow | In the merge queue |
 | Purple | Merged |
 | Muted red | Closed |
-| Grey | A draft |
+| Grey | A draft, whatever's in the way, such as conflicts |
 
-The workspace's mark in the sidebar takes the same colours, with every open pull request green, since the mark is too small to say what's in the way.
+The colour says what the pull request is, and the words say what's in the way, so a draft that conflicts is grey and says `Conflicts with main`. The workspace's mark in the sidebar takes the same colours, and so does a pull request's chip in a chat.
+
+Before the words, a sign says what kind of thing is in the way:
+
+| Sign | What it means |
+|---|---|
+| A red ✕, with the words in red | Something has to be fixed before it can merge: conflicts, changes requested or failed checks |
+| A spinner | It's waiting on GitHub or someone else, such as checks running or a review |
+| A check | Nothing is in the way |
+
+Work in the worktree, such as uncommitted files, has no sign, since its button says what to do.
 
 ## While the sidebar is hidden
 
-With the sidebar of changes hidden, the workspace's header shows the pull request's number and the button.
+When there's room, the workspace's header shows the pull request's number, sign and button. If the window is too narrow, press `Cmd-Shift-B` to see them in the sidebar of changes.
 
 ## When it's read
 
-Roundhouse reads the pull request from GitHub itself, as the default GitHub account in [Settings](settings.md#git), or with none, as the machine's own `gh` login:
+The hub uses the project’s [GitHub account](settings.md#git) to read the pull request, then sends the result to every app showing it.
 
 - Each time its workspace is shown, and every 30 seconds while it shows.
 - When a turn ends.
 - When the worktree checks out another branch, or pushes.
 - On its own, for every workspace, so each row in the sidebar is up to date.
 
-- **Each check counts once, as its latest run,** so a rerun that passed reads as passed.
-- **Reads nobody is waiting on stay within what GitHub can spare,** and leave the last fifth of its hourly limit to your agents. Every workspace's is read together, so many cost little.
-- **What was found is kept across restarts,** and GitHub failing, such as while offline, never takes away a pull request already found.
+- **An open pull request read in the last 10 seconds isn't read again,** such as when you show a workspace whose turn has just ended, so it shows what that read found.
+- **Each check counts once, as its latest run,** so a rerun that passed reads as passed. When a push starts a workflow again on a commit it's already running on, as pushing a stack's branches does, the run GitHub cancels doesn't count, so the checks read as running until the other run reports them.
+- **Reads nobody is waiting on stay within what GitHub can spare,** and leave the last fifth of its hourly limit to your agents. Every workspace's pull request is read together, so many cost little.
+- **What was found is kept across restarts,** and GitHub failing, such as while offline, never takes away a pull request already found. If the hub's copy of what GitHub said is emptied, as an update can, the workspace keeps its pull request, and the bar says it's looking until it's read again.
 - **A workspace's pull request is the one from the branch its branch is pushed to on GitHub.** Two workspaces on the same branch show the same one. A merged or closed one from an earlier branch that had the same name doesn't show, unless the workspace had it.
 
 Until the branch is pushed, with its upstream set to a branch of the same name, as `git push -u origin HEAD` does, or without a GitHub login to read it as, or a repository on github.com, there's no pull request to read, and the bar offers to create one.

@@ -1,8 +1,20 @@
-//! Repositories, each added by its checkout on the hub's machine, with the address a worker there read from it.
-
 #[cfg(test)]
 mod tests;
 
+mod links;
+pub use links::RepoToLink;
 mod rows;
+mod summaries;
 pub use rows::RepoToRead;
-pub(super) use rows::{REPO_COLUMNS, repo_from_row};
+pub(super) use rows::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
+
+mod add;
+pub(crate) use add::AddedProject;
+
+mod rename;
+pub(crate) use rename::{Renaming, checked_name};
+
+mod archive;
+pub(super) use archive::check_membership;
+mod deletion;
+pub(crate) use deletion::Deleted;

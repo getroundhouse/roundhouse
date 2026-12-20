@@ -1,6 +1,11 @@
-//! The hub's side of the provider protocol. Runs a provider's adapter as a child of the hub, and asks it what
-//! [`Provider`](providers::Provider) asks, so the rest of the hub treats it as it does any provider. Every request is safe to repeat,
-//! so one whose adapter exits before answering is asked again once, of a new one.
+//! A provider program gets one connection per child. Only Provider 1 repeats unanswered JSON requests.
+
+#[cfg(test)]
+use std::io;
+#[cfg(test)]
+use std::sync::Arc;
+#[cfg(test)]
+use std::time::Duration;
 
 #[cfg(test)]
 use parking_lot::Mutex;
@@ -12,20 +17,28 @@ use protocol::provider::{HelloReply, ProviderFrame, ProviderOutcome, ProviderRes
 use protocol::{Build, frame};
 #[cfg(test)]
 use providers::{Capabilities, Provider, ProviderError};
-#[cfg(test)]
-use std::io;
-#[cfg(test)]
-use std::sync::Arc;
-#[cfg(test)]
-use std::time::Duration;
 
 #[cfg(test)]
-mod tests;
+mod feed_tests;
+#[cfg(test)]
+mod published_tests;
+#[cfg(test)]
+pub(crate) mod tests;
 
 mod connection;
+mod inventory;
+#[cfg(test)]
+mod inventory_tests;
+mod opening;
+mod provider;
+mod state;
+mod v2;
+#[cfg(test)]
+mod v2_tests;
 
+pub(crate) use connection::{PROGRAM_GRACE, ProgramProvider};
+pub(crate) use inventory::ProbeError;
 #[cfg(test)]
-use connection::REQUEST_TIMEOUT;
-pub(crate) use connection::{ADAPTER_GRACE, AdapterCommand, AdapterProvider, process};
-#[cfg(test)]
-pub(crate) use connection::{Open, Opened};
+pub(crate) use opening::Open;
+pub(crate) use opening::{Program, Protocol, ProviderCommand, process};
+pub(crate) use state::ProgramState;

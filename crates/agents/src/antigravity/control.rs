@@ -1,23 +1,17 @@
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use protocol::attachment::AttachmentFile;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::{Control, settings};
 use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{AgentSessionId, ModelName, Seq};
-use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
-use super::{
-    approvals, launch, notifications,
-    running::{AntigravityProcess, Shared, effort_str, ensure_model_offers_effort, ensure_sign_in_offers_model},
-    state::{Conversation, Ending, InFlightPrompt, PromptOrigin},
-    swap::ensure_mode_process,
-    turn,
-};
+use super::running::{AntigravityProcess, Shared, effort_str, ensure_sign_in_offers_model};
+use super::state::{Conversation, Ending, InFlightPrompt, PromptOrigin};
+use super::swap::ensure_mode_process;
+use super::{approvals, launch, notifications, turn};
 use crate::{AgentError, AgentProcess, acp};
 
 const END_WAIT: Duration = Duration::from_secs(10);
@@ -25,13 +19,15 @@ const END_WAIT: Duration = Duration::from_secs(10);
 #[async_trait]
 impl AgentProcess for AntigravityProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
-        super::claims::claims()
+        self.shared.context.options.questions.claims(super::claims::claims())
     }
+
     fn pid(&self) -> u32 {
-        self.shared.pid.load(Ordering::SeqCst)
+        self.shared.run.pid()
     }
+
     fn is_gone(&self) -> bool {
-        self.shared.gone.load(Ordering::SeqCst)
+        self.shared.run.is_gone()
     }
 
     async fn control(&self, control: &Control) -> Result<(), AgentError> {
@@ -40,14 +36,17 @@ impl AgentProcess for AntigravityProcess {
         }
         let _ordered = self.shared.controls.lock().await;
         match control {
-            Control::Prompt { seq, prompt, .. } => prompt_to(&self.shared, *seq, prompt).await,
+            Control::Prompt { seq, prompt, extras } => {
+                super::prompting::prompt_to(&self.shared, *seq, prompt, extras).await
+            }
             Control::Cancel => cancel(&self.shared).await,
             Control::Decide { approval, decision } => approvals::decide(&self.shared, approval, decision).await,
             Control::Change(settings) => change(&self.shared, settings).await,
+            // Antigravity reads nothing to keep, which its claims say, so none is sent.
+            Control::Compact { asked, .. } => super::compact::request(&self.shared, *asked).await,
             Control::Note { .. }
             | Control::Aside { .. }
             | Control::Overrule { .. }
-            | Control::Compact { .. }
             | Control::Rewind { .. }
             | Control::UndoRewind
             | Control::RestoreFiles { .. }
@@ -56,46 +55,43 @@ impl AgentProcess for AntigravityProcess {
             | Control::StopTask { .. }
             | Control::ReadTaskOutput { .. }
             | Control::Reconnect { .. }
+            | Control::Reload { .. }
             | Control::SignInToServer { .. }
+            | Control::SetToolServers { .. }
             | Control::SetGoal { .. }
-            | Control::PauseGoal
-            | Control::ClearGoal
+            | Control::PauseGoal { .. }
+            | Control::ResumeGoal { .. }
+            | Control::SetGoalBudget { .. }
+            | Control::ClearGoal { .. }
             | Control::Review { .. }
             | Control::ReadRules
             | Control::ListModels
-            | Control::ListOutside => {
+            | Control::ListOutside
+            | Control::Interaction { .. } => {
                 Err(AgentError::UnknownRequest("Antigravity does not support that control".into()))
             }
         }
     }
 
-    async fn send_prompt(&self, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
-        self.control(&Control::Prompt {
-            seq,
-            prompt: prompt.clone(),
-            extras: protocol::capability::prompts::Extras::default(),
-        })
-        .await
+    async fn set_tool_servers(&self, hubs: Vec<crate::HubToolServer>) -> Result<(), AgentError> {
+        super::given::set(&self.shared, hubs).await
     }
-    async fn interrupt(&self) -> Result<(), AgentError> {
-        self.control(&Control::Cancel).await
-    }
-    async fn compact(&self, _asked: Seq, _keeping: Option<&str>) -> Result<(), AgentError> {
-        Err(AgentError::UnknownRequest("Antigravity compaction is not offered by this adapter".into()))
-    }
+
     async fn stop(&self) {
-        self.shared.stop().await;
+        self.shared.run.stop().await;
     }
 }
 
-async fn prompt_to(shared: &Arc<Shared>, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
-    let blocks = if prompt.files.is_empty() {
-        vec![json!({ "type": "text", "text": prompt.text })]
-    } else {
-        let owned = prompt.clone();
-        tokio::task::spawn_blocking(move || acp::prompt_blocks(&owned)).await.map_err(|_| AgentError::Exited)?
-    };
-    send_prompt_rpc(shared, Some(seq), blocks).await
+fn ensure_prompt_ready(state: &Conversation, seq: Option<Seq>) -> Result<(), AgentError> {
+    if state.is_compacting() {
+        return Err(AgentError::Refused(
+            "Wait for Antigravity to finish compacting before sending another prompt".into(),
+        ));
+    }
+    if seq.is_some() && !state.waiting.is_empty() {
+        return Err(AgentError::Refused("Answer Antigravity's open request before sending another prompt".into()));
+    }
+    Ok(())
 }
 
 pub(super) async fn send_prompt_rpc(
@@ -103,91 +99,76 @@ pub(super) async fn send_prompt_rpc(
     seq: Option<Seq>,
     blocks: Vec<Value>,
 ) -> Result<(), AgentError> {
-    if seq.is_some() && !shared.state.lock().waiting.is_empty() {
-        return Err(AgentError::Refused("Answer Antigravity's open request before sending another prompt".into()));
-    }
+    between_endings(shared, |state| ensure_prompt_ready(state, seq)).await?;
     ensure_mode_process(shared).await?;
-    let user_chunks = non_empty_text_chunks(&blocks);
     let rpc = shared.rpc();
-    let ((session_id, rpc_id), _) = between_endings(shared, |state| {
-        if seq.is_some() && !state.waiting.is_empty() {
-            return Err(AgentError::Refused("Answer Antigravity's open request before sending another prompt".into()));
-        }
+    let ((session_id, rpc_id, take_on_write), _) = between_endings(shared, |state| {
+        ensure_prompt_ready(state, seq)?;
         let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
+        let idle = state.prompts.is_empty()
+            && state.idle_own_turn == super::wakeup::IdleOwnTurn::None
+            && state.ending == Ending::Not;
         if state.prompts.is_empty() && state.ending != Ending::HeldForPlan {
             state.reply = None;
             state.cancelling = false;
         }
         let rpc_id = rpc.next_id();
-        state.prompts.push_back(InFlightPrompt {
-            rpc_id,
-            origin: PromptOrigin::Prompt(seq),
-            taken: false,
-            user_chunks_left: user_chunks,
-        });
-        Ok((session_id, rpc_id))
+        state.prompts.push_back(InFlightPrompt { rpc_id, origin: PromptOrigin::Prompt(seq), taken: false });
+        Ok((session_id, rpc_id, idle && seq.is_some()))
     })
     .await?;
-    write_prompt_request(shared, &rpc, rpc_id, &session_id, blocks).await;
+    // `agy` says nothing as it takes a prompt, and takes one at once when idle, so an idle prompt is taken once it's
+    // written. `intake` is released before a failed write stops `agy`, so supervision can drain `notifications::read`.
+    let wrote = if take_on_write {
+        let _intake = shared.intake.lock().await;
+        let wrote = write_prompt_line(&rpc, rpc_id, &session_id, blocks).await;
+        if wrote.is_ok() {
+            notifications::take_front_prompt_locked(shared).await;
+        }
+        wrote
+    } else {
+        write_prompt_line(&rpc, rpc_id, &session_id, blocks).await
+    };
+    if let Err(error) = wrote {
+        stop_on_write_error(shared, error).await;
+    }
     Ok(())
 }
 
-pub(super) async fn send_drain_prompt(
-    shared: &Shared,
-    origin: PromptOrigin,
-    blocks: Vec<Value>,
-) -> Result<bool, AgentError> {
-    let user_chunks = non_empty_text_chunks(&blocks);
-    let rpc = shared.rpc();
-    let (queued, _) = between_endings(shared, |state| {
-        if state.in_turn() || !state.waiting.is_empty() || state.needs_mode_swap() {
-            return Ok(None);
-        }
-        let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
-        state.reply = None;
-        state.cancelling = false;
-        let rpc_id = rpc.next_id();
-        state.prompts.push_back(InFlightPrompt { rpc_id, origin, taken: false, user_chunks_left: user_chunks });
-        Ok(Some((session_id, rpc_id)))
-    })
-    .await?;
-    let Some((session_id, rpc_id)) = queued else { return Ok(false) };
-    write_prompt_request(shared, &rpc, rpc_id, &session_id, blocks).await;
-    Ok(true)
-}
-
-fn non_empty_text_chunks(blocks: &[Value]) -> usize {
-    blocks
-        .iter()
-        .filter(|block| {
-            block.get("type").and_then(Value::as_str) == Some("text")
-                && block.get("text").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
-        })
-        .count()
-}
-
-async fn write_prompt_request(
+pub(super) async fn write_prompt_request(
     shared: &Shared,
     rpc: &crate::jsonrpc::Rpc,
     rpc_id: u64,
     session_id: &AgentSessionId,
     blocks: Vec<Value>,
 ) {
-    let params = json!({ "sessionId": session_id, "prompt": blocks });
-    if let Err(error) = rpc.write_request(rpc_id, "session/prompt", params).await {
-        // Some of it may have reached `agy`, so it's stopped rather than left in a state nobody knows, and its exit
-        // drops the prompt, as it does any prompt `agy` hadn't taken.
-        shared
-            .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
-            .await;
-        shared.stop().await;
+    if let Err(error) = write_prompt_line(rpc, rpc_id, session_id, blocks).await {
+        stop_on_write_error(shared, error).await;
     }
 }
 
-/// Runs `act` on the conversation once no turn is part way through being recorded as ended, under the lock that saw
-/// none was, so a turn's last prompt can't finish between the check and `act`. Returns what `act` returned, and
-/// `Shared::turn_done` as it was then, for a wait on the next end. A turn still ending after `END_WAIT` stops `agy`.
-async fn between_endings<T>(
+async fn write_prompt_line(
+    rpc: &crate::jsonrpc::Rpc,
+    rpc_id: u64,
+    session_id: &AgentSessionId,
+    blocks: Vec<Value>,
+) -> Result<(), AgentError> {
+    let params = json!({ "sessionId": session_id, "prompt": blocks });
+    rpc.write_request(rpc_id, "session/prompt", params).await
+}
+
+async fn stop_on_write_error(shared: &Shared, error: AgentError) {
+    // A partial write can reach `agy`. Stopping it drops every prompt it hadn't taken.
+    shared
+        .run
+        .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
+        .await;
+    shared.run.stop().await;
+}
+
+/// Runs `act` under the lock that saw no turn being recorded as ended, so a turn's last prompt can't finish between
+/// the check and `act`. Also returns `Shared::turn_done` as it was then, for a wait on the next end.
+pub(super) async fn between_endings<T>(
     shared: &Shared,
     mut act: impl FnMut(&mut Conversation) -> Result<T, AgentError>,
 ) -> Result<(T, u64), AgentError> {
@@ -203,7 +184,7 @@ async fn between_endings<T>(
             ended
         };
         if tokio::time::timeout(END_WAIT, done.wait_for(|count| *count > ended)).await.is_err() {
-            shared.stop().await;
+            shared.run.stop().await;
             return Err(AgentError::NoAnswer);
         }
     }
@@ -218,8 +199,7 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
     };
     let next_model = requested.model.as_ref().unwrap_or(&current_model);
     let next_effort = requested.effort.clone().unwrap_or(current_effort);
-    let level = effort_str(&next_effort)?;
-    ensure_model_offers_effort(next_model, &next_effort)?;
+    let level = effort_str(&next_effort)?.map(str::to_owned);
     if let Some(model) = &requested.model {
         ensure_sign_in_offers_model(&shared.state.lock().config_options, model)?;
     }
@@ -248,7 +228,8 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
         switched_model = true;
     }
     if (requested.effort.is_some() || requested.model.is_some())
-        && let Err(error) = apply_effort(shared, &session_id, next_effort, level, requested.effort.is_some()).await
+        && let Err(error) =
+            apply_effort(shared, &session_id, next_effort, level.as_deref(), requested.effort.is_some()).await
     {
         rollback_config(shared, &session_id, switched_model.then_some(&current_model), None).await;
         return Err(error);
@@ -261,7 +242,7 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
             changed
         };
         if changed {
-            shared.event(EventBody::AgentMode { permission_mode: crate::registry::as_logged(perm) }, None).await;
+            shared.run.event(EventBody::AgentMode { mode: perm }, None).await;
         }
     }
     Ok(())
@@ -283,7 +264,7 @@ async fn swap_idle_settings(
     };
     ensure_mode_process(shared).await?;
     if changed {
-        shared.event(EventBody::AgentMode { permission_mode: crate::registry::as_logged(perm) }, None).await;
+        shared.run.event(EventBody::AgentMode { mode: perm }, None).await;
     }
     Ok(())
 }
@@ -308,8 +289,8 @@ async fn rollback_config(
         shared.state.lock().model.clone_from(model);
     }
     if let Some(effort) = effort {
-        if let Ok(level) = effort_str(&effort) {
-            let _ = apply_effort(shared, session_id, effort.clone(), level, false).await;
+        if let Ok(level) = effort_str(&effort).map(|level| level.map(str::to_owned)) {
+            let _ = apply_effort(shared, session_id, effort.clone(), level.as_deref(), false).await;
         }
         shared.state.lock().effort = effort;
     }
@@ -319,9 +300,13 @@ async fn apply_effort(
     shared: &Shared,
     session_id: &AgentSessionId,
     effort: settings::Effort,
-    level: &str,
+    level: Option<&str>,
     explicit: bool,
 ) -> Result<(), AgentError> {
+    let Some(level) = level else {
+        shared.state.lock().effort = effort;
+        return Ok(());
+    };
     let (has_thought, offers) = {
         let state = shared.state.lock();
         (
@@ -350,18 +335,29 @@ async fn apply_effort(
 
 async fn cancel(shared: &Arc<Shared>) -> Result<(), AgentError> {
     let (open, before) = between_endings(shared, |state| {
-        if state.prompts.is_empty() && state.ending == Ending::Not && state.waiting.is_empty() {
+        let active_idle = state.idle_own_turn == super::wakeup::IdleOwnTurn::Active;
+        if state.prompts.is_empty() && state.ending == Ending::Not && state.waiting.is_empty() && !active_idle {
             return Ok(None);
         }
-        state.cancelling = !state.prompts.is_empty();
-        Ok(Some((state.session_id.clone(), !state.prompts.is_empty())))
+        let has_prompts = !state.prompts.is_empty();
+        state.cancelling = has_prompts || active_idle;
+        Ok(Some((state.session_id.clone(), has_prompts, active_idle)))
     })
     .await?;
-    let Some((session_id, has_prompts)) = open else { return Ok(()) };
+    let Some((session_id, has_prompts, active_idle)) = open else { return Ok(()) };
     // Waits on a count, and the turn may have ended already, which `wait_for` sees in the count before it waits.
     let mut done = shared.turn_done.subscribe();
     approvals::cancel_native_waiters(shared).await;
     if !has_prompts {
+        if active_idle {
+            if let Some(session_id) = session_id {
+                let _ = shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await;
+            }
+            advance_transcript_floor(shared).await;
+            let mut state = shared.state.lock();
+            state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
+            state.cancelling = false;
+        }
         notifications::flush_streams(shared).await;
         turn::settle_turn(shared).await;
         turn::record_end(shared, TurnOutcome::Cancelled, None, None, None).await;
@@ -370,12 +366,22 @@ async fn cancel(shared: &Arc<Shared>) -> Result<(), AgentError> {
     if let Some(session_id) = session_id
         && let Err(error) = shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await
     {
-        shared.stop().await;
+        shared.run.stop().await;
         return Err(error);
     }
     if tokio::time::timeout(END_WAIT, done.wait_for(|count| *count > before)).await.is_err() {
-        shared.stop().await;
+        shared.run.stop().await;
         return Err(AgentError::NoAnswer);
     }
     Ok(())
+}
+
+async fn advance_transcript_floor(shared: &Shared) {
+    let path = shared.state.lock().transcript.as_ref().map(|cursor| cursor.path.clone());
+    if let Some(path) = path
+        && let Ok(meta) = tokio::fs::metadata(path).await
+        && let Some(cursor) = shared.state.lock().transcript.as_mut()
+    {
+        cursor.wakeup_floor = cursor.wakeup_floor.max(meta.len());
+    }
 }

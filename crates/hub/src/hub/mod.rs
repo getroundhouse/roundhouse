@@ -1,34 +1,59 @@
-//! The hub's state, and what the rest of it shares: its workers, live sessions and feed.
-
-pub(crate) use carrying_on::LeftAtWork;
+pub(crate) use carrying_on::{Asked, Disconnected, LeftAtWork, NextAsk};
+pub(crate) use counted::Counted;
+pub(crate) use feed::Notices;
+pub(crate) use followers::{Followed, Following};
+pub(crate) use terminals::Watcher;
 #[cfg(test)]
-pub(crate) use terminals::QUEUED_UPDATES;
-pub(crate) use terminals::{Numbered, Queued};
-pub(crate) use workspaces::workspace_env;
+pub(crate) use updates::ClientsInUse;
+pub use updates::UpdateFeed;
+pub(crate) use updates::{ActivityReports, InUse};
 
 mod accounts;
+mod activity;
 mod agents;
 mod attachments;
 mod awake;
+mod base_images;
 mod branches;
 mod builds;
+mod bundles;
 mod carrying_on;
+mod changes_watch;
 mod children;
 mod comments;
+mod counted;
 mod feed;
-mod found_github_logins;
+mod followers;
+mod follows;
 mod github_accounts;
 mod github_apps;
+mod github_observed;
 mod github_reach;
+pub(crate) mod github_reads;
 mod github_sign_ins;
 mod hub_settings;
 mod instances;
 mod logins;
 mod new_workspace;
 mod new_workspace_draft;
+mod observations;
+mod proposals;
 mod pull_requests;
+mod questions;
 mod queues;
 mod ready;
+mod repo_links;
+#[cfg(test)]
+pub(crate) use repo_links::{linked_on_github, read_and_linked};
+mod machine_info;
+mod project_add;
+mod project_archive;
+#[cfg(test)]
+mod project_archive_tests;
+mod project_git;
+pub(crate) mod projects;
+mod provider_feed;
+mod provider_settings;
 mod repo_source;
 mod repo_urls;
 mod repos;
@@ -37,20 +62,53 @@ mod setup;
 #[cfg(test)]
 mod stand_in_workers;
 mod stopping;
+mod tellings;
 mod terminals;
 #[cfg(test)]
 pub(crate) mod tests;
 mod titles;
+mod tool_servers;
 mod tools;
-mod waits;
+mod updates;
+mod wall_clock;
+mod worker_v7;
 mod workers;
+mod workspace_lines;
+mod workspace_scripts;
 mod workspaces;
 mod worktree;
 
-use crate::store::now_ms;
-
 mod coordinator;
-pub(crate) use coordinator::{Hub, HubDirs};
-use coordinator::{KEEPS_WORKERS, Wanted, new_id, off_thread};
+#[cfg(test)]
+pub(crate) mod doubles;
+mod in_memory;
+#[cfg(test)]
+mod in_memory_tests;
+mod parts;
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
+pub(crate) use agents::ModelContext;
+#[cfg(any(test, feature = "testing"))]
+pub use agents::PreflightStandIn;
+pub use agents::{AgentOffer, ModelSource};
+pub use coordinator::Hub;
+use coordinator::new_id;
+pub(crate) use coordinator::off_thread;
+pub(crate) use devices::PairingStartError;
+pub(crate) use dirs::HubDirs;
+pub use in_memory::{FilesInMemory, InMemoryHub};
+#[cfg(test)]
+pub(crate) use observations::{
+    AccountIdentity, ProviderDeclared, Referenced, ReleaseOffered, WaitKey, WaitRead, WorkspaceBranches,
+    WorkspaceChanges, WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
+    WorkspaceWorkerBuild,
+};
+pub(crate) use observations::{
+    GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
+    Keeper, Kind, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal,
+    SessionKey, SessionTodos, SessionToolServers,
+};
+pub use worker_v7::WorkerLinkV7;
 
 mod devices;
+mod dirs;

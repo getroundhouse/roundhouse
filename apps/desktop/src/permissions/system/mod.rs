@@ -1,0 +1,15 @@
+//! An app given no system, such as one a picture is made of, asks the system nothing.
+
+#[cfg(any(test, feature = "testing"))]
+mod fake;
+mod given;
+#[cfg(target_os = "macos")]
+mod mac;
+mod none;
+#[cfg(target_os = "macos")]
+mod notifications;
+
+#[cfg(any(test, feature = "testing"))]
+pub use fake::{asked_for, opened_for, read_again, set_standing};
+pub(crate) use given::System;
+pub(super) use given::{ask, ask_for_badges, open_settings, read};

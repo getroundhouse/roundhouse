@@ -1,7 +1,5 @@
-/// Declares token types: text that's all it takes to act as whoever it's for, so it's kept out of logs. Its `Debug`
-/// says only that it's there, it has no `Display`, and a request or a reply that carries one can be logged whole. It's
-/// a plain string on the wire, and in a file of the hub's. A crate that owns one declares it with `protocol::tokens!`, as
-/// the hub does its own, which never cross to another process but GitHub.
+/// Declares token types: text that's all it takes to act as whoever it's for. Its `Debug` says only that it's there and
+/// it has no `Display`, so a request or a reply that carries one can be logged whole.
 #[macro_export]
 macro_rules! tokens {
     ($($(#[$doc:meta])* $name:ident),+ $(,)?) => {$(
@@ -15,7 +13,7 @@ macro_rules! tokens {
                 Self(token.into())
             }
 
-            /// The token itself, for handing on or keeping, and nothing else.
+            /// The token's text, for handing on or keeping, and nothing else.
             pub fn as_str(&self) -> &str {
                 &self.0
             }
@@ -36,15 +34,17 @@ mod tests {
     use serde::Serialize;
 
     use crate::capability::conversation::Start;
-    use crate::capability::settings::Effort;
     use crate::capability::settings::Settings;
-    use crate::client::{ClientRequest, ClientResponse, accounts, devices, github_accounts, github_apps};
-    use crate::model::{
-        AgentKind, AgentLogin, GhLogin, GhLoginWorks, GithubToken, LoginToken, ModelName, PermissionMode, RunId,
-        SessionSettings,
+    use crate::client::{
+        ClientRequest, ClientResponse, accounts, devices, github_accounts, github_apps, tool_server_checks,
+        tool_server_saves, tool_servers, tool_sign_ins,
     };
-    use crate::pairing::{DeviceToken, Fingerprint, Pairing, PairingCode, PairingLink};
-    use crate::worker::{self, GithubCredential, ToolsToken, WorkerRequest, WorkerResponse};
+    use crate::model::{
+        AgentKind, AgentLogin, GithubToken, LoginToken, RunId, ToolServerAuthGiven, ToolServerHeader, ToolServerKey,
+        ToolServerName, ToolServerUrl,
+    };
+    use crate::pairing::{Pairing, PairingCode, PairingLink};
+    use crate::worker::{self, GithubCredential, ToolsToken, WorkerRequest};
 
     #[expect(
         unreachable_pub,
@@ -70,7 +70,6 @@ mod tests {
 
     const SECRET: &str = "made-up-secret";
 
-    /// What carries the secret, by name, as it's written on the wire and as it's logged.
     struct Carrier {
         name: &'static str,
         wire: String,
@@ -87,6 +86,7 @@ mod tests {
 
     fn launch() -> worker::AgentSpec {
         worker::AgentSpec {
+            cli_source: crate::model::CliSource::Managed,
             session_id: "s".into(),
             run: RunId::new(1),
             agent: AgentKind::Claude,
@@ -95,21 +95,26 @@ mod tests {
             settings: Settings::default(),
             env: vec![],
             tools_token: Some(ToolsToken::new(SECRET)),
+            chat_questions: false,
             login: Some(login()),
+            repository: None,
+            interaction: crate::model::InteractionMode::Typing,
+            browser: false,
+            computer: false,
+            codex_apps: false,
         }
     }
 
     fn link() -> PairingLink {
         PairingLink {
             hub_name: "hub".to_string(),
-            hosts: vec!["hub.local:7867".to_string()],
-            fingerprint: Fingerprint::of_sha256([0; 32]),
+            hub_key: "ab".repeat(32),
+            relay: None,
+            direct: Vec::new(),
             code: PairingCode::from(SECRET),
         }
     }
 
-    /// What a client and a hub send each other that carries a token or a secret, each whole, as a request or a reply
-    /// is logged.
     fn between_a_client_and_a_hub() -> Vec<Carrier> {
         let connect = accounts::AccountConnect {
             agent: AgentKind::Claude,
@@ -119,64 +124,77 @@ mod tests {
         };
         let github = github_accounts::GithubAccountConnect { token: GithubToken::new(SECRET), id: None };
         let make = github_apps::GithubAppMake { code: github_apps::GithubManifestCode::new(SECRET) };
-        let pair = devices::Pair { code: PairingCode::from(SECRET), device_name: "phone".into() };
-        let paired = devices::Paired { device_id: "d".into(), token: DeviceToken::from(SECRET) };
+        let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(SECRET) };
+        let add = tool_servers::ToolServerAdd { id: "t".into(), name: "Docs".into(), url: "u".into(), auth };
+        let of = tool_server_checks::ToolServerToCheck::Add(add.clone());
+        let check = tool_server_checks::ToolServerCheck { of: of.clone() };
+        let save = tool_server_saves::ToolServerSave { id: "s".into(), of, when: tool_server_saves::SaveWhen::Listed };
+        let begun = tool_sign_ins::ToolSignInBegun::Page { page: tool_sign_ins::ToolSignInPage::new(SECRET) };
+        let returned = tool_sign_ins::ToolSignInReturned::new(SECRET);
+        let finish = tool_sign_ins::ToolSignInFinish { id: "i".into(), returned };
         let pairing = Pairing { link: link(), code: PairingCode::from(SECRET), expires_at_ms: 1 };
         vec![
             carrier("AccountConnect", &ClientRequest::AccountConnect(connect)),
             carrier("GithubAccountConnect", &ClientRequest::GithubAccountConnect(github)),
             carrier("GithubAppMake", &ClientRequest::GithubAppMake(make)),
-            carrier("Pair", &ClientRequest::Pair(pair)),
-            carrier(
-                "Authenticate",
-                &ClientRequest::Authenticate(devices::Authenticate { token: DeviceToken::from(SECRET) }),
-            ),
+            carrier("ToolServerCheck", &ClientRequest::ToolServerCheck(check)),
+            carrier("ToolServerSave", &ClientRequest::ToolServerSave(save)),
+            carrier("ToolServerAdd", &ClientRequest::ToolServerAdd(add)),
+            carrier("ToolSignInBegun", &ClientResponse::ToolSignInBegun(begun)),
+            carrier("ToolSignInFinish", &ClientRequest::ToolSignInFinish(finish)),
             carrier(
                 "PairingWait",
                 &ClientRequest::PairingWait(devices::PairingWait { code: PairingCode::from(SECRET) }),
             ),
-            carrier("Paired", &ClientResponse::Paired(paired)),
             carrier("Pairing", &ClientResponse::Pairing(pairing)),
             Carrier { name: "PairingLink", wire: link().to_string(), logged: format!("{:?}", link()) },
         ]
     }
 
-    /// What a hub and its worker send each other that carries one.
     fn between_a_hub_and_a_worker() -> Vec<Carrier> {
-        let title =
-            worker::TitleFor { agent: AgentKind::Claude, prompt: "fix".into(), images: vec![], login: Some(login()) };
+        let title = worker::TitleFor {
+            cli_source: crate::model::CliSource::Managed,
+            agent: AgentKind::Claude,
+            prompt: "fix".into(),
+            images: vec![],
+            login: Some(login()),
+        };
         let credential = GithubCredential::Account(worker::GitCredential {
             username: "ada".into(),
             token: GithubToken::new(SECRET),
             identity: None,
         });
-        let found = worker::GithubLoginReply {
-            login: GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes },
-            token: Some(worker::FoundToken { token: GithubToken::new(SECRET), renews: true }),
+        let server = worker::ProxiedServer {
+            id: "t".into(),
+            name: "linear".into(),
+            label: ToolServerName::typed("Linear").unwrap(),
+            url: ToolServerUrl::typed("https://mcp.example.com/mcp").unwrap(),
+            header: Some(worker::ServerHeader {
+                name: ToolServerHeader::typed("Authorization").unwrap(),
+                value: worker::ServerHeaderValue::new(SECRET),
+            }),
+            sign_in: None,
         };
-        let settings = SessionSettings {
-            model: ModelName::named("opus"),
-            permission_mode: PermissionMode::Plan,
-            effort: Effort::Low,
-        };
-        let previous = worker::previous::AgentStart::of(launch(), settings);
+        let renewed = worker::AskReply::ToolServer(server.clone());
         vec![
             carrier("AgentLogin", &login()),
             carrier("AgentSpec", &WorkerRequest::AgentStart(launch())),
-            carrier("protocol 3's AgentStart", &previous.into_request()),
             carrier("TitleFor", &WorkerRequest::TitleFor(title)),
             carrier(
                 "AccountFor",
-                &WorkerRequest::AccountFor(worker::AccountFor { agent: AgentKind::Claude, login: Some(login()) }),
+                &WorkerRequest::AccountFor(worker::AccountFor {
+                    cli_source: crate::model::CliSource::Managed,
+                    agent: AgentKind::Claude,
+                    login: Some(login()),
+                }),
             ),
             carrier("GitCredential", &credential),
             carrier("GitCredentialSet", &WorkerRequest::GitCredentialSet(worker::GitCredentialSet { credential })),
-            carrier("GithubLoginReply", &WorkerResponse::GithubLogin(found)),
+            carrier("ProxiedServer", &renewed),
+            carrier("ToolServersSet", &WorkerRequest::ToolServersSet(worker::ToolServersSet { servers: vec![server] })),
         ]
     }
 
-    /// Each holds it as a token's type, so it can't give it away, as one that held it as a `String`, or wrote its own
-    /// `Debug`, would.
     #[test]
     fn whatever_carries_a_token_or_a_secret_leaves_it_out_of_debug_output() {
         for Carrier { name, wire, logged } in
@@ -186,6 +204,6 @@ mod tests {
 
             assert!(!logged.contains(SECRET), "{name} gives its secret away, as {logged}");
         }
-        assert!(format!("{:?}", link()).contains("hub.local:7867"), "the rest of a pairing link is still shown");
+        assert!(format!("{:?}", link()).contains(&"ab".repeat(32)), "the rest of a pairing link is still shown");
     }
 }

@@ -1,11 +1,18 @@
-//! What a release says in the update feed beyond what Velopack reads, which `tools/package/publish.py` writes: which
-//! versions of the worker protocol its hub speaks. The app reads it to take the newest update whose hub speaks every
-//! worker at work, as "Managing a hub" in `docs/architecture.md` says, and `tools/update-steps` to hold back a change
-//! that would leave it none, as "Updating the app" says. It does no IO, so the app and the tools share it without the
-//! rest of either.
+//! The update feed, its signature, the floors a release says in it beyond what Velopack reads, the record of a hub's
+//! archive, and the list of providers. It does no IO, so the app, a hub and the tools share it.
 
 mod feed;
+#[cfg(any(test, feature = "testing"))]
+pub mod fixture;
+mod floor;
+mod hub_record;
+mod providers;
+mod signature;
 #[cfg(test)]
 mod tests;
 
-pub use feed::{BadVersion, Feed, Release};
+pub use feed::{Archive, BadChecksum, BadVersion, Feed, HubRelease, Release, Running, Stranded, is_release};
+pub use floor::{FLOOR, FLOORS, Floor, Floors};
+pub use hub_record::{BadRecord, HubRecord, hub_channel_for};
+pub use providers::{BadProviders, Providers, PublishedProvider, names_a_file};
+pub use signature::{HUB_CHANNEL, KEY, URL, Unsigned, UpdateFeedKey};

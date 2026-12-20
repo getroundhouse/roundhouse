@@ -1,7 +1,10 @@
-use super::super::{AgentKind, ModelName, PermissionMode, SessionSettings, SessionSettingsChange};
-use crate::capability::settings::Effort;
-use crate::capability::settings::EffortOffer;
 use serde::{Deserialize, Serialize};
+
+use super::super::{AgentKind, ModelName};
+use super::Refusal;
+use crate::capability::Capabilities;
+use crate::capability::approvals::{ApprovalMode, ModeChoice};
+use crate::capability::settings::{Effort, ModelCatalog, Settings};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RunCapabilities {
@@ -15,74 +18,90 @@ impl RunCapabilities {
     }
 }
 
-/// A kind of agent, as its adapter describes it: what the interface calls it, the models, efforts and approval modes a
-/// chat can be given, what a chat runs with until another is chosen, what it does that not every agent does, and what
-/// login a hub can hold for it. The hub serves one for each kind it runs, so a client offers what the agent takes rather
-/// than holding a list of its own.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct AgentDescription {
-    pub kind: AgentKind,
-    /// What a run of this kind claims unless it says otherwise as it launches. `None` from a hub from before claims.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capabilities: Option<crate::capability::Capabilities>,
-    /// What answered a turn, as its card says, such as "Opus 5.5 via Claude Code".
-    pub name: String,
-    /// What the heading over the limits of the account it runs under says, such as "Claude usage".
-    pub usage_heading: String,
-    /// The models a chat is offered, in the order they're listed. A chat can run another, such as one named by its
-    /// full ID, since what a name means is the agent's CLI's to say.
-    pub models: Vec<ModelChoice>,
-    /// Kind-wide effort choices for clients reading an older catalog. A resolved catalog gives each model its own levels.
-    pub efforts: Vec<Effort>,
-    /// The approval modes a chat can be given.
-    pub modes: Vec<PermissionMode>,
-    /// What a chat runs with until another is chosen, which the hub gives one that names none of them. Each is one of
-    /// those offered.
-    pub defaults: SessionSettings,
-    /// What it does that not every agent does. Whatever a hub leaves out, the agent doesn't do.
-    #[serde(default)]
-    pub features: Vec<AgentFeature>,
-    /// The login a hub can hold for an account of this kind and hand to the workers it launches agents on. `None` for a
-    /// kind a hub can hold none for, whose agents run under the login on their worker's machine, and from a hub older
-    /// than this. It describes the kind's login, and doesn't say this hub keeps logins: one that doesn't refuses
-    /// `account_connect` as `Unsupported`, which a client still has to expect.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub login: Option<LoginDescription>,
-}
-
-/// What the login a hub can hold for a kind of agent is: a token the agent's own CLI makes to last, which the person
-/// makes themselves and gives the hub.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct LoginDescription {
-    /// The command the person runs to make the token, as they'd type it, such as `claude setup-token`.
-    pub made_with: String,
-    /// How long a token the command makes works for, if the CLI says, which is what [`HeldLogin::ends_at_ms`] is worked out
-    /// from, since the CLI doesn't say when a given token ends.
-    ///
-    /// [`HeldLogin::ends_at_ms`]: super::super::HeldLogin::ends_at_ms
-    #[serde(default)]
-    pub lasts_ms: Option<i64>,
-}
-
-/// A model a chat is offered, by the name the agent's CLI takes, such as an alias, and what the interface calls it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ModelChoice {
-    pub model: ModelName,
-    pub label: String,
-}
-
-/// Something an agent does that not every agent does.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+/// A local worker resolves System on its own PATH each time. A hub cannot supply a program path.
+#[rrpc::message(open)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum AgentFeature {
-    /// It compacts its conversation when asked, as `session_compact` asks, as well as by itself as its context fills.
-    Compacts,
-    /// One from a newer hub, which this build can't act on.
+pub enum CliSource {
+    #[default]
+    #[n(1)]
+    Managed,
+    #[n(2)]
+    System,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
-/// Why a chat can't be given a change to its settings.
+impl CliSource {
+    pub fn is_managed(&self) -> bool {
+        *self == Self::Managed
+    }
+}
+
+/// The hub serves one for each kind it runs, so a client offers what the agent takes rather than holding its own
+/// list.
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AgentDescription {
+    #[n(1)]
+    pub kind: AgentKind,
+    /// What the kind's runs can do, unless a run says otherwise as it launches.
+    #[n(2)]
+    pub capabilities: Capabilities,
+    /// The name at the head of a turn’s card, such as "Claude Code".
+    #[n(3)]
+    pub name: String,
+    /// What the heading over the limits of the account it runs under says, such as "Claude usage".
+    #[n(4)]
+    pub usage_heading: String,
+    /// The release supplied by this hub for new managed installations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
+    pub managed_version: Option<String>,
+    /// A browser sign-in is separate so an older client never asks the person to paste a token for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
+    pub sign_in: Option<AgentSignIn>,
+    /// Instructions for making a token to paste into Agents. The hub refuses `account_connect` for other logins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(7)]
+    pub login: Option<LoginDescription>,
+}
+
+#[rrpc::message(open)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentSignIn {
+    #[n(1)]
+    ChatGpt,
+    #[serde(other)]
+    #[n(2)]
+    Unknown,
+}
+
+impl AgentDescription {
+    pub fn accepts_login(&self) -> bool {
+        self.login.is_some() || self.sign_in == Some(AgentSignIn::ChatGpt)
+    }
+}
+
+/// How to make a long-lived token with the agent’s CLI.
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct LoginDescription {
+    /// The command the person runs to make the token, as they'd type it, such as `claude setup-token`.
+    #[n(1)]
+    pub made_with: String,
+    /// If the CLI says. [`HeldLogin::ends_at_ms`] is worked out from it, since the CLI doesn't say when a given token
+    /// ends.
+    ///
+    /// [`HeldLogin::ends_at_ms`]: super::super::HeldLogin::ends_at_ms
+    #[serde(default)]
+    #[n(2)]
+    pub lasts_ms: Option<i64>,
+}
+
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotOffered {
     #[error("the agent isn't offered that effort")]
@@ -94,125 +113,106 @@ pub enum NotOffered {
 }
 
 impl AgentDescription {
-    pub fn discovers_models(&self) -> bool {
-        matches!(
-            self.capabilities.as_ref().and_then(|c| c.settings.models.as_ref()),
-            Some(crate::capability::settings::Models::Discoverable)
-        )
+    /// What the hub gives a chat that names none. Only the mode when `models` is `None`.
+    pub fn defaults(&self, models: Option<&ModelCatalog>) -> Settings {
+        let model = models.and_then(ModelCatalog::initial).map(|offer| offer.model.clone());
+        let effort = model.as_ref().zip(models).map(|(model, catalog)| catalog.effort_for_choice(model, None));
+        Settings { model, mode: self.default_mode(), effort, ..Settings::default() }
     }
 
-    /// The description where `catalog` applies, with its models and their efforts in place of the kind's, and its
-    /// default model and that model's default effort as what a chat there starts with.
-    #[must_use]
-    pub fn with_catalog(mut self, catalog: crate::capability::settings::ModelCatalog) -> Self {
-        let initial = catalog
-            .default_model
-            .as_ref()
-            .and_then(|id| catalog.offered.iter().find(|m| &m.model == id))
-            .or_else(|| catalog.offered.first());
-        if let Some(initial) = initial {
-            self.defaults.model.clone_from(&initial.model);
-            if let Some(effort) =
-                initial.default_effort.as_ref().or_else(|| initial.efforts.first().map(EffortOffer::id))
-            {
-                self.defaults.effort.clone_from(effort);
-            } else {
-                self.defaults.effort = Effort::Unset;
+    pub fn compacts(&self) -> bool {
+        self.capabilities.context.compaction.is_some()
+    }
+
+    /// The one a chat starts in first.
+    pub fn modes(&self) -> Vec<ApprovalMode> {
+        let modes = self.capabilities.approvals.modes.as_ref();
+        modes.map_or_else(Vec::new, |modes| [modes.default].into_iter().chain(modes.others.iter().copied()).collect())
+    }
+
+    pub fn default_mode(&self) -> Option<ApprovalMode> {
+        self.modes().first().copied()
+    }
+
+    pub fn plan_mode(&self) -> Option<ApprovalMode> {
+        self.modes().into_iter().find(|mode| mode.plan)
+    }
+
+    pub fn mode_for(&self, planning: bool) -> Option<ApprovalMode> {
+        if planning { self.plan_mode() } else { self.default_mode() }
+    }
+
+    /// What a chat runs on, given the model, effort and mode an agent asked for, as `start_workspace`, `start_chat` and
+    /// `change_chat` will take them (#3672). Each left out is what [`AgentDescription::defaults`] gives, and an effort
+    /// left out is the default of the model asked for. Only a model offered is taken, as in the new-workspace dialog.
+    pub fn settings_for(
+        &self,
+        models: Option<&ModelCatalog>,
+        model: Option<ModelName>,
+        effort: Option<Effort>,
+        mode: Option<ModeChoice>,
+    ) -> Result<Settings, Refusal> {
+        let Some(catalog) = models else {
+            return Err(Refusal::ModelsUnread { agent: self.kind, why: None });
+        };
+        let defaults = self.defaults(Some(catalog));
+        let model = match model {
+            Some(asked) if catalog.offer(&asked).is_none() => {
+                let offered = catalog.offered.iter().map(|offer| offer.model.clone()).collect();
+                return Err(Refusal::Model { agent: self.kind, asked, offered, default: defaults.model });
             }
-        }
-        self.models =
-            catalog.offered.iter().map(|m| ModelChoice { model: m.model.clone(), label: m.label.clone() }).collect();
-        self.efforts.clear();
-        for level in catalog.offered.iter().flat_map(|m| &m.efforts).map(EffortOffer::id) {
-            if !self.efforts.contains(level) {
-                self.efforts.push(level.clone());
+            asked => asked.or(defaults.model),
+        };
+        let effort = match (&model, effort) {
+            (Some(model), Some(asked)) if !catalog.offers_effort(model, &asked) => {
+                return Err(effort_refused(catalog, model.clone(), asked));
             }
+            (Some(model), None) => Some(catalog.effort_for_choice(model, None)),
+            (_, asked) => asked,
+        };
+        let mode = match mode {
+            Some(asked) => Some(asked.among(self).ok_or_else(|| self.mode_refused(asked))?),
+            None => defaults.mode,
+        };
+        Ok(Settings { model, mode, effort, ..Settings::default() })
+    }
+
+    /// It says to leave mode out for the choice that gives the mode a chat starts in, where one does.
+    fn mode_refused(&self, asked: ModeChoice) -> Refusal {
+        let default = self.default_mode().and_then(|starts_in| ModeChoice::of(starts_in, self));
+        Refusal::Mode { agent: self.kind, asked, default }
+    }
+
+    /// Never a mode or an effort this build has no name for, since neither could be passed on to the agent. Any model
+    /// is taken, since the agent's CLI takes full IDs as well as the names offered, and says itself which it doesn't
+    /// know.
+    pub fn takes(&self, models: Option<&ModelCatalog>, settings: &Settings) -> Result<(), NotOffered> {
+        if settings.mode.is_some_and(|mode| !mode.is_known() || !self.modes().contains(&mode)) {
+            return Err(NotOffered::Mode);
         }
-        if let Some(claims) = &mut self.capabilities {
-            claims.settings.models = Some(crate::capability::settings::Models::Static { offered: catalog.offered });
-        }
-        self
-    }
-
-    /// The selected model's levels when its catalog says, otherwise the kind's legacy levels.
-    pub fn efforts_for(&self, model: &ModelName) -> Vec<Effort> {
-        self.effort_offers(model).into_iter().map(|e| e.id().clone()).collect()
-    }
-
-    pub fn effort_offers(&self, model: &ModelName) -> Vec<crate::capability::settings::EffortOffer> {
-        if let Some(offer) = self
-            .capabilities
-            .as_ref()
-            .and_then(|c| c.settings.models.as_ref())
-            .and_then(|m| m.offered().iter().find(|offer| &offer.model == model))
-        {
-            return offer.efforts.clone();
-        }
-        self.efforts.iter().filter_map(Effort::known).map(EffortOffer::Id).collect()
-    }
-
-    pub fn offers_effort(&self, model: &ModelName, effort: &Effort) -> bool {
-        let levels = self.efforts_for(model);
-        if levels.is_empty() { effort == &Effort::Unset } else { effort.as_str().is_some() && levels.contains(effort) }
-    }
-
-    /// Keep a previously chosen effort if available, otherwise use the selected model's default.
-    pub fn effort_for_choice(&self, model: &ModelName, previous: Option<&Effort>) -> Effort {
-        let levels = self.efforts_for(model);
-        let offer = self
-            .capabilities
-            .as_ref()
-            .and_then(|claims| claims.settings.models.as_ref())
-            .and_then(|models| models.offered().iter().find(|offer| offer.model == *model));
-        let default = offer.map_or(Some(&self.defaults.effort), |offer| offer.default_effort.as_ref());
-        previous
-            .filter(|e| levels.contains(e))
-            .or_else(|| default.filter(|e| levels.contains(e)))
-            .or_else(|| levels.first())
-            .cloned()
-            .unwrap_or(Effort::Unset)
-    }
-
-    pub fn has(&self, feature: AgentFeature) -> bool {
-        if let Some(claims) = &self.capabilities {
-            return match feature {
-                AgentFeature::Compacts => claims.context.compaction.is_some(),
-                AgentFeature::Unknown => false,
-            };
-        }
-        self.features.contains(&feature)
-    }
-
-    /// What the interface calls `model`, if it's one offered.
-    pub fn label(&self, model: &ModelName) -> Option<&str> {
-        self.models.iter().find(|choice| choice.model == *model).map(|choice| choice.label.as_str())
-    }
-
-    /// Whether a chat can be given what `change` sets: only an effort and a mode it's offered, and never one this build
-    /// has no name for, since neither could be passed on to the agent. Any model is taken, since the agent's CLI takes
-    /// full IDs as well as the names offered, and says itself which it doesn't know.
-    pub fn takes(&self, change: &SessionSettingsChange) -> Result<(), NotOffered> {
-        if let Some(claims) = &self.capabilities {
-            let settings = change.for_capabilities(claims)?;
-            if !settings.allowed(claims) {
-                return Err(NotOffered::Settings);
-            }
-        }
-        if let Some(effort) = &change.effort
-            && !self.discovers_models()
-        {
-            let allowed = match &change.model {
-                Some(model) => self.offers_effort(model, effort),
-                None => effort.as_str().is_some() && self.efforts.contains(effort),
+        if let (Some(effort), Some(catalog)) = (&settings.effort, models) {
+            let allowed = match &settings.model {
+                Some(model) => catalog.offers_effort(model, effort),
+                None => {
+                    effort.as_str().is_some()
+                        && catalog.offered.iter().any(|offer| offer.efforts.iter().any(|e| e.id() == effort))
+                }
             };
             if !allowed {
                 return Err(NotOffered::Effort);
             }
         }
-        let offered = |mode: PermissionMode| mode != PermissionMode::Unknown && self.modes.contains(&mode);
-        if change.permission_mode.is_some_and(|mode| !offered(mode)) {
-            return Err(NotOffered::Mode);
+        if !settings.allowed(&self.capabilities) {
+            return Err(NotOffered::Settings);
         }
         Ok(())
     }
+}
+
+fn effort_refused(catalog: &ModelCatalog, model: ModelName, asked: Effort) -> Refusal {
+    let takes = catalog.efforts_for(&model);
+    if takes.is_empty() {
+        return Refusal::NoEffort { model };
+    }
+    Refusal::Effort { default: catalog.effort_for_choice(&model, None), model, asked, takes }
 }

@@ -1,25 +1,21 @@
 use std::path::{Path, PathBuf};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicU32, Ordering},
-};
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use parking_lot::Mutex;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings;
-use protocol::event::EventBody;
 use protocol::model::ModelName;
 use protocol::paths::ENV_ANTIGRAVITY_BIN;
 use protocol::worker::AgentSpec;
 use tokio::sync::{mpsc, watch};
+use tracing::Instrument as _;
 
 use super::state::{Conversation, Ending};
 use super::{launch, supervise};
 use crate::jsonrpc::{Dialect, Rpc};
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, acp};
-
-pub(super) const STOP_GRACE: Duration = Duration::from_secs(3);
+use crate::run::Run;
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, ToolServers, acp};
 
 pub(super) struct LaunchContext {
     pub(super) bin: PathBuf,
@@ -27,10 +23,20 @@ pub(super) struct LaunchContext {
     pub(super) env: Vec<(String, String)>,
     pub(super) options: AgentOptions,
     pub(super) purpose: launch::Purpose,
+    pub(super) primary: Option<super::primary::Primary>,
+}
+
+impl LaunchContext {
+    pub(super) fn args(&self, mode: ApprovalMode) -> Result<Vec<&str>, AgentError> {
+        let mut args = self.purpose.args(mode).to_vec();
+        if let Some(primary) = &self.primary {
+            args.extend(primary.args()?);
+        }
+        Ok(args)
+    }
 }
 
 pub(super) struct ChildSlot {
-    pub(super) pid: u32,
     pub(super) replacing: Arc<AtomicBool>,
     pub(super) exited: watch::Receiver<bool>,
 }
@@ -40,16 +46,16 @@ pub(super) struct Shared {
     pub(super) child: Mutex<ChildSlot>,
     pub(super) context: LaunchContext,
     pub(super) state: Mutex<Conversation>,
+    /// Those the session was last given, by its launch or by a set, which a resume in a new process gives it again.
+    pub(super) tools: Mutex<Option<ToolServers>>,
     pub(super) controls: tokio::sync::Mutex<()>,
-    pub(super) pid: AtomicU32,
-    pub(super) gone: AtomicBool,
-    pub(super) requested: AtomicBool,
-    pub(super) exited: watch::Sender<bool>,
-    /// How many times a turn's end, or its plan, has been recorded, for whatever waits on one. It changes only under
-    /// the lock on `state`, with `Conversation.ending`, by `count_end`.
+    /// Held while an idle prompt is written and taken, so nothing `notifications::read` handles can come before its
+    /// `PromptTaken`.
+    pub(super) intake: tokio::sync::Mutex<()>,
+    pub(super) run: Run,
+    /// How many turn ends, or plans, have been recorded. It changes only in `count_end`, under the lock on `state`.
     pub(super) turn_done: watch::Sender<u64>,
     pub(super) tap: Option<crate::tap::Tap>,
-    emission: tokio::sync::Mutex<Option<mpsc::Sender<AgentOutput>>>,
 }
 
 impl Shared {
@@ -57,41 +63,9 @@ impl Shared {
         self.rpc_slot.lock().clone()
     }
 
-    pub(super) async fn emit(&self, output: AgentOutput) {
-        let mut sender = self.emission.lock().await;
-        let closes = matches!(output, AgentOutput::Exited { .. });
-        if let Some(sender) = sender.as_ref() {
-            let _ = sender.send(output).await;
-        }
-        if closes {
-            *sender = None;
-        }
-    }
-
-    pub(super) async fn event(&self, body: EventBody, raw: Option<String>) {
-        self.emit(AgentOutput::event(body, raw)).await;
-    }
-
-    /// Sets how far the turn has got to ending, once its end or its plan is recorded, and counts that for whatever
-    /// waits on it, under the lock `state` is held by, so whoever reads both under it finds them agree.
     pub(super) fn count_end(&self, state: &mut Conversation, ending: Ending) {
         state.ending = ending;
         self.turn_done.send_modify(|n| *n = n.saturating_add(1));
-    }
-
-    pub(super) async fn stop(&self) {
-        self.requested.store(true, Ordering::SeqCst);
-        let mut exited = self.exited.subscribe();
-        if *exited.borrow() {
-            return;
-        }
-        let pid = self.child.lock().pid;
-        process::signal_group(pid, process::Signal::Terminate);
-        if tokio::time::timeout(STOP_GRACE, exited.wait_for(|done| *done)).await.is_err() {
-            let pid = self.child.lock().pid;
-            process::signal_group(pid, process::Signal::Kill);
-            let _ = exited.wait_for(|done| *done).await;
-        }
     }
 }
 
@@ -101,10 +75,7 @@ pub(super) struct AntigravityProcess {
 
 impl Drop for AntigravityProcess {
     fn drop(&mut self) {
-        if !self.shared.gone.load(Ordering::SeqCst) {
-            self.shared.requested.store(true, Ordering::SeqCst);
-            process::signal_group(self.shared.child.lock().pid, process::Signal::Kill);
-        }
+        self.shared.run.kill_unless_gone();
     }
 }
 
@@ -137,7 +108,7 @@ pub async fn spawn_at(
     Ok(start_conversation(&bin, &spec, output, &options, launch::Purpose::Agent, None).await?)
 }
 
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 pub async fn spawn_tapped(
     bin: PathBuf,
     spec: AgentSpec,
@@ -162,96 +133,109 @@ pub(super) async fn start_conversation(
     }
     let crate::registry::Launch { model, mode, effort } = crate::registry::launch(spec)?;
     effort_str(&effort)?;
-    ensure_model_offers_effort(&model, &effort)?;
-    let args = purpose.args(mode);
-    if let Some(tap) = &tap {
-        let conversation = match &spec.start {
-            protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
-            protocol::capability::conversation::Start::New { .. }
-            | protocol::capability::conversation::Start::Fork { .. }
-            | protocol::capability::conversation::Start::Import { .. } => None,
-        };
-        let owned: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
-        tap.launched(conversation.is_some(), conversation, &owned);
-    }
     let context = LaunchContext {
         bin: bin.to_path_buf(),
         cwd: PathBuf::from(&spec.cwd),
         env: spec.env.clone(),
         options: options.clone(),
         purpose,
+        primary: match purpose {
+            launch::Purpose::Agent => Some(super::primary::Primary::create(options.questions.enabled())?),
+            launch::Purpose::Title(_) | launch::Purpose::Preflight => None,
+        },
     };
+    if let Some(tap) = &tap {
+        let conversation = match &spec.start {
+            protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
+            protocol::capability::conversation::Start::New { .. }
+            | protocol::capability::conversation::Start::Handoff { .. }
+            | protocol::capability::conversation::Start::Fork { .. }
+            | protocol::capability::conversation::Start::Import { .. } => None,
+        };
+        let owned: Vec<String> = context.args(mode)?.into_iter().map(str::to_owned).collect();
+        tap.launched(conversation.is_some(), conversation, &owned);
+    }
     let hold_plans = matches!(purpose, launch::Purpose::Agent);
-    let skip_permissions = purpose.skips_permissions(mode);
-    let process = transport(context, args, (model, mode, effort, hold_plans, skip_permissions), output, tap).await?;
-    if let Err(error) = launch::conversation(&process.shared, spec, options, purpose).await {
-        process.shared.stop().await;
+    let (process, agent_version) = transport(context, (model, mode, effort, hold_plans), output, tap).await?;
+    if let Err(error) = launch::conversation(&process.shared, spec, options, purpose, agent_version).await {
+        process.shared.run.stop().await;
         return Err(error);
     }
     Ok(process)
 }
 
-async fn transport(
+pub(super) fn open_process(
     context: LaunchContext,
-    args: &[&str],
-    initial: (ModelName, ApprovalMode, settings::Effort, bool, bool),
+    initial: (ModelName, ApprovalMode, settings::Effort, bool),
     output: mpsc::Sender<AgentOutput>,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<AntigravityProcess>, AgentError> {
-    let launched = launch::launch(&context.bin, args, &context.cwd, &context.env, &context.options)?;
+    let launched = crate::starting::start_piped(
+        "Antigravity",
+        &context.bin,
+        &context.args(initial.1)?,
+        &context.cwd,
+        &context.env,
+        &context.options,
+    )?;
+    let run = Run::new(launched.pid, context.options.pid_file.clone(), output);
     let rpc = Arc::new(Rpc::new(launched.stdin, Dialect::JsonRpc2, "Antigravity", tap.clone()));
     let replacing = Arc::new(AtomicBool::new(false));
     let child_gone = Arc::new(AtomicBool::new(false));
     let (exited_tx, exited_rx) = watch::channel(false);
+    let tools = match context.purpose {
+        launch::Purpose::Agent => context.options.tools.clone(),
+        launch::Purpose::Title(_) | launch::Purpose::Preflight => None,
+    };
     let shared = Arc::new(Shared {
         rpc_slot: Mutex::new(rpc.clone()),
-        child: Mutex::new(ChildSlot { pid: launched.pid, replacing: replacing.clone(), exited: exited_rx }),
+        child: Mutex::new(ChildSlot { replacing: replacing.clone(), exited: exited_rx }),
         context,
-        state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3, initial.4)),
+        state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3)),
+        tools: Mutex::new(tools),
         controls: tokio::sync::Mutex::new(()),
-        pid: AtomicU32::new(launched.pid),
-        gone: AtomicBool::new(false),
-        requested: AtomicBool::new(false),
-        exited: watch::channel(false).0,
+        intake: tokio::sync::Mutex::new(()),
+        run,
         turn_done: watch::channel(0).0,
         tap,
-        emission: tokio::sync::Mutex::new(Some(output)),
     });
-    tokio::spawn(supervise::supervise(
-        supervise::ChildPipes {
-            child: launched.child,
-            stdout: launched.stdout,
-            stderr: launched.stderr,
-            rpc,
-            replacing,
-            child_gone,
-            exited_tx,
-        },
-        shared.clone(),
-    ));
-    let process = Arc::new(AntigravityProcess { shared });
-    if let Err(error) = launch::initialize(&process.shared).await {
-        process.shared.stop().await;
-        return Err(error);
-    }
-    Ok(process)
+    tokio::spawn(
+        supervise::supervise(
+            supervise::ChildPipes {
+                child: launched.child,
+                stdout: launched.stdout,
+                stderr: launched.stderr,
+                rpc,
+                replacing,
+                child_gone,
+                exited_tx,
+            },
+            shared.clone(),
+        )
+        .in_current_span(),
+    );
+    Ok(Arc::new(AntigravityProcess { shared }))
 }
 
-pub(super) fn ensure_model_offers_effort(model: &ModelName, effort: &settings::Effort) -> Result<(), AgentError> {
-    if super::description::models()
-        .offered()
-        .iter()
-        .find(|offer| offer.model == *model)
-        .is_some_and(|offer| !offer.efforts.iter().any(|e| e.id() == effort))
-    {
-        return Err(AgentError::Refused("This Antigravity model does not offer that effort".into()));
-    }
-    Ok(())
+async fn transport(
+    context: LaunchContext,
+    initial: (ModelName, ApprovalMode, settings::Effort, bool),
+    output: mpsc::Sender<AgentOutput>,
+    tap: Option<crate::tap::Tap>,
+) -> Result<(Arc<AntigravityProcess>, Option<String>), AgentError> {
+    let process = open_process(context, initial, output, tap)?;
+    let agent_version = match launch::initialize(&process.shared).await {
+        Ok(version) => version,
+        Err(error) => {
+            process.shared.run.stop().await;
+            return Err(error);
+        }
+    };
+    Ok((process, agent_version))
 }
 
-/// Refuses a model the conversation's `model` option doesn't list, which is what this machine's sign-in offers, rather
-/// than leave `agy` to answer `Unknown model ID`. The catalog's Claude models come only with a Google account's
-/// sign-in, so a Gemini API key's conversation doesn't list them. A conversation that lists no models is left to `agy`.
+/// The `model` option lists what this machine's sign-in offers, and is checked rather than leave `agy` to answer
+/// `Unknown model ID`. A conversation that lists no models is left to `agy`.
 pub(super) fn ensure_sign_in_offers_model(options: &[acp::ConfigOption], model: &ModelName) -> Result<(), AgentError> {
     let listed = options.iter().any(|option| option.id == "model");
     if !listed || acp::config_offers_value(options, "model", model.as_str()) {
@@ -264,19 +248,18 @@ pub(super) fn ensure_sign_in_offers_model(options: &[acp::ConfigOption], model: 
     }))
 }
 
-pub(super) fn effort_str(effort: &settings::Effort) -> Result<&'static str, AgentError> {
+pub(super) fn effort_str(effort: &settings::Effort) -> Result<Option<&str>, AgentError> {
     match effort {
-        settings::Effort::Low => Ok("low"),
-        settings::Effort::Medium => Ok("medium"),
-        settings::Effort::High => Ok("high"),
-        settings::Effort::Xhigh => Ok("xhigh"),
-        settings::Effort::None
-        | settings::Effort::Minimal
+        settings::Effort::Unset => Ok(None),
+        settings::Effort::Low
+        | settings::Effort::Medium
+        | settings::Effort::High
+        | settings::Effort::Xhigh
         | settings::Effort::Max
         | settings::Effort::Ultra
-        | settings::Effort::Persistent
-        | settings::Effort::Unset
-        | settings::Effort::Named(_)
-        | settings::Effort::Unknown => Err(AgentError::UnknownEffort),
+        | settings::Effort::None
+        | settings::Effort::Minimal
+        | settings::Effort::Named(_) => effort.as_str().map(Some).ok_or(AgentError::UnknownEffort),
+        settings::Effort::Persistent | settings::Effort::Unknown => Err(AgentError::UnknownEffort),
     }
 }

@@ -1,9 +1,12 @@
+use std::time::Duration;
+
+use process::Program;
+use protocol::worker::{RemoveWorkspace, RepoSource};
+
 use super::super::*;
-use crate::git::tests::{new_repo, run};
+use crate::git::tests::{named, new_repo, run};
 use crate::git::{prepare_workspace, restore_workspace, worktree_there};
 use crate::testing::given;
-use protocol::worker::{RemoveWorkspace, RepoSource};
-use std::time::Duration;
 
 /// Long enough to delete a few files on a busy machine.
 const DELETE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -19,7 +22,7 @@ impl Drop for Release {
 
 /// Deletes as the product's own command does, without needing its binary.
 pub(super) fn deleter() -> Deleter {
-    Deleter::new("/bin/rm", ["-rf", "--"])
+    Deleter(Program::new("/bin/rm", ["-rf", "--"]))
 }
 
 pub(super) struct Archived {
@@ -29,12 +32,12 @@ pub(super) struct Archived {
 }
 
 impl Archived {
-    /// A repository with a workspace called alder, whose worktree has ignored files, as a build's output is.
     pub(super) async fn ready() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let repo = new_repo(dir.path());
         let root = dir.path().join("ws");
-        let prepared = prepare_workspace(&given(), &root, "repo", &repo, "alder", &"alder".into(), None).await.unwrap();
+        let prepared =
+            prepare_workspace(&given(), named(&root, "repo", "alder"), &repo, &"alder".into(), None).await.unwrap();
         let path = PathBuf::from(prepared.path);
         std::fs::create_dir_all(path.join("ignored/deep")).unwrap();
         std::fs::write(path.join("ignored/deep/output"), "built\n").unwrap();
@@ -49,7 +52,6 @@ impl Archived {
         remove_workspace(&given(), &self.repo, &self.removing(&self.path, force, None), deleter).await
     }
 
-    /// The request to remove the worktree at `path`, the workspace's own or, with `own`, another made for it.
     pub(super) fn removing(&self, path: &Path, force: bool, own: Option<&Path>) -> RemoveWorkspace {
         let text = |path: &Path| path.to_str().unwrap().to_string();
         RemoveWorkspace {
@@ -76,12 +78,10 @@ impl Archived {
         moved
     }
 
-    /// Where git keeps its record of the worktree.
     pub(super) fn record(&self) -> PathBuf {
         PathBuf::from(run(&self.path, &["rev-parse", "--absolute-git-dir"]))
     }
 
-    /// What's in [`DELETING`] waiting to be deleted.
     pub(super) fn waiting(&self) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(self.deleting()) else { return Vec::new() };
         entries.map(|e| e.unwrap()).filter(|e| e.file_name() != LOCK).map(|e| e.path()).collect()
@@ -96,7 +96,6 @@ impl Archived {
         !run(&self.repo, &["branch", "--list", "alder"]).is_empty()
     }
 
-    /// Waits for what was moved aside to be deleted, so nothing is still deleting it once the test ends.
     pub(super) async fn wait_until_deleted(&self) {
         assert!(self.deleting().is_dir(), "it was moved aside");
         waiting::task::until_ok(DELETE_TIMEOUT, || {
@@ -130,7 +129,7 @@ fn archiving_returns_before_the_files_are_deleted_and_they_go_after_the_worker_h
     let released = archived.dir.path().join("released");
     // It gives up once the test's directory has gone too, which a failed test deletes as it lets the deleter go.
     let script = "until [ -f \"$0\" ] || [ ! -d \"${0%/*}\" ]; do sleep 0.01; done; exec /bin/rm -rf -- \"$@\"";
-    let held = Deleter::new("/bin/sh", ["-c", script, released.to_str().unwrap()]);
+    let held = Deleter(Program::new("/bin/sh", ["-c", script, released.to_str().unwrap()]));
     let release = Release(released);
 
     let returned =
@@ -215,7 +214,7 @@ async fn nothing_is_moved_aside_while_another_archive_holds_the_lock() {
 
     let mut archiving = tokio::spawn(async move { remove_workspace(&given(), &repo, &removing, &deleter()).await });
 
-    // Something that mustn't happen has no condition to wait on, so this is a bound. Right code never gets past it.
+    // A bound, since what mustn't happen has no condition to wait on.
     let early = tokio::time::timeout(Duration::from_millis(500), &mut archiving).await;
     assert!(early.is_err(), "it went ahead while another archive held the lock");
     assert!(archived.path.join("a.txt").exists());
@@ -307,7 +306,6 @@ async fn restoring_brings_back_committed_work_once() {
     archived.wait_until_deleted().await;
 }
 
-/// What a hub asks of a workspace an earlier one left part way through being archived or restored.
 #[tokio::test]
 async fn a_worktree_is_there_only_while_git_reads_one_at_its_path() {
     let archived = Archived::ready().await;
@@ -340,8 +338,7 @@ async fn a_worktree_deleted_by_hand_can_still_be_archived_and_restored() {
     assert!(archived.path.join("a.txt").exists());
 }
 
-/// A `git worktree add` stopped part way leaves git's own lock on what it made, which nothing takes off, and a forced
-/// removal goes past, as it doesn't a lock a person put there.
+/// `initializing` is the lock a `git worktree add` stopped part way leaves.
 #[tokio::test]
 async fn one_git_was_stopped_part_way_through_making_is_removed_when_forced() {
     let archived = Archived::ready().await;

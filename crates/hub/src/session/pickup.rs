@@ -1,8 +1,6 @@
-//! Waiting for the agent to pick up again by itself once the last of its work in the background has gone between
-//! turns, which the session stays at work for, as [`super::status::after_background`] says. In case it never does, as
-//! a CLI that changed might not, the hub takes the agent to be idle after a while, so the session isn't left at work
-//! until the next prompt, keeping the machine awake all the while. A hub that carries on with an agent the last hub was
-//! waiting on waits too, since the last hub's timer went with it.
+//! In case the agent never picks up again by itself, as a CLI that changed might not, the hub takes it to be idle after
+//! a while, so the session isn't left at work, keeping the machine awake. A hub that carries on with an agent the last
+//! hub was waiting on waits too.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{AgentRunState, EventBody};
@@ -11,8 +9,7 @@ use tracing::{error, warn};
 use super::{Item, LiveSession, LiveState, Origin};
 
 impl LiveSession {
-    /// Takes the agent to be idle if the session is still in this wait, [`crate::Timers::picks_up_within`] after it
-    /// began. A wait begun since has a timer of its own.
+    /// A wait begun since has its own timer.
     #[expect(
         clippy::disallowed_methods,
         reason = "how long an agent has to pick up again after its work in the background before it's taken to be idle"
@@ -30,9 +27,9 @@ impl LiveSession {
         });
     }
 
-    /// Records, from the hub, that the agent is idle, unless the session has stopped waiting, as anything the agent
-    /// says next ends the wait. A prompt the agent has yet to take holds it off, since taking that starts a turn, but
-    /// only for as long again, since the agent may drop the prompt instead.
+    /// Records the agent as idle once it hasn't picked up again in time, unless the session has stopped waiting. A
+    /// prompt the agent has yet to take holds it off, but only for as long again, since the agent may drop the prompt
+    /// instead.
     pub(super) async fn no_pickup(&self, wait: u64) {
         let idle = EventBody::AgentState { state: AgentRunState::Idle };
         let mut held_off = false;
@@ -44,14 +41,25 @@ impl LiveSession {
         };
         match self.record_unless(Origin::Hub, idle, None, ended).await {
             Ok(_) => {
-                warn!(session = %self.id, "the agent didn't pick up again by itself after its work in the background");
+                warn!(
+                    name: "session.not_picked_up",
+                    session_id = %self.id,
+                    "The agent didn't pick up again by itself after its work in the background"
+                );
             }
             Err(e) if e.code == ErrorCode::Conflict => {
                 if held_off {
                     self.wait_for_pickup();
                 }
             }
-            Err(e) => error!(session = %self.id, "could not record the agent as idle: {e}"),
+            Err(e) => {
+                error!(
+                    name: "session.idle_unrecorded",
+                    session_id = %self.id,
+                    error = %e,
+                    "Couldn't record the agent as idle"
+                );
+            }
         }
     }
 }

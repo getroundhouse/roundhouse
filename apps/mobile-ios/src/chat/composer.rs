@@ -1,0 +1,127 @@
+use client_ui::plan_mode;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled as _,
+    TestSupportExt as _, Window, div,
+};
+use look::{ButtonKind, ControlSize, Corner, EDGE, Lined as _, Shaped as _, Space, Strength, Type, Typeset as _};
+use protocol::prompt::{Prompt, says_or_carries};
+use transcript::Transcript;
+
+use super::view::{ChatView, Shown};
+use crate::chrome::TAPPED;
+
+impl ChatView {
+    pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.kept.restoring() || self.submit_goal(window, cx) {
+            return;
+        }
+        let Some(Shown { transcript, .. }) = &self.shown else { return };
+        let text = self.composer.text(cx).trim().to_string();
+        let prompt = Prompt::carrying(text.clone(), self.kept.files.take());
+        if transcript.update(cx, |transcript, cx| transcript.send_prompt_with(prompt, cx)) {
+            self.error = None;
+            self.composer.clear(window, cx);
+            self.keep_typed(true, cx);
+            self.sent_from_composer(text, cx);
+            cx.notify();
+        }
+    }
+
+    fn send_tapped(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.send_once_dictated(cx) {
+            self.send(window, cx);
+        }
+    }
+
+    pub(super) fn composer_row(&self, bottom: Pixels, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.links.drawing(cx);
+        let row = div().w_full().flex_none().px(Space::Medium).pt(Space::Small).pb(bottom + Space::Small.size());
+        if let Some(question) = self.shown.as_ref().and_then(|shown| shown.transcript.read(cx).question().cloned()) {
+            let has_steps = self.shown.as_ref().is_some_and(|shown| shown.todos.is_some());
+            return row.when(has_steps, |r| r.line_over(cx)).child(question);
+        }
+        let actions = self.actions(cx);
+        let colors = look::colors(cx);
+        let dictating = self.is_dictating(cx);
+        let focused = !dictating && self.composer.input.focus_handle(cx).contains_focused(window, cx);
+        let planning = self.shown.as_ref().is_some_and(|shown| shown.session.mode.plan);
+        let (surface, resting) = plan_mode::colors(planning, colors.control_edge, cx);
+        let edge = match (dictating, focused) {
+            (true, _) => Strength::Strong.of(colors.brand),
+            (false, true) => colors.brand,
+            (false, false) => resting,
+        };
+        let (live, fine_line) = self.dictation_in_the_field(window, cx);
+        let this = cx.weak_entity();
+        let tiles = self.kept.files.tiles("attached", window, cx, Self::remove_attached).map(|tiles| {
+            div().id("composer-attachments").px(Space::Small).pt(Space::Small).child(tiles).test_support()
+        });
+        let field = div()
+            .id("composer")
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .corners(Corner::Control)
+            .border(EDGE)
+            .border_color(edge)
+            .bg(surface)
+            .when(planning, |field| field.child(plan_mode::texture(Corner::Control, cx)))
+            .children(tiles)
+            .child(
+                // In the body's lines, and with one line as tall as the button beside it, so they line up.
+                self.composer
+                    .textarea(&self.links, window, cx)
+                    .on_paste(move |item, _, cx| this.update(cx, |chat, cx| chat.paste(item, cx)).unwrap_or(false))
+                    .typeset(Type::Body, window)
+                    .min_h(ControlSize::Large.height(window) - EDGE * 2.0)
+                    .aria_label("Message"),
+            )
+            .children(live)
+            .child(fine_line)
+            .test_support();
+        let typed = h_flex().items_end().gap(Space::Small).child(field).children(actions);
+        let under = self.dictation_controls(window, cx).or_else(|| {
+            let settings = self.settings_row(window, cx);
+            let microphone = self.microphone(window, cx);
+            (!settings.is_empty() || microphone.is_some()).then(|| {
+                h_flex()
+                    .items_center()
+                    .gap(Space::XSmall)
+                    .child(h_flex().flex_1().min_w_0().items_center().gap(Space::XSmall).children(settings))
+                    .children(microphone)
+                    .into_any_element()
+            })
+        });
+        row.line_over(cx).child(v_flex().gap(Space::XSmall).child(typed).children(under))
+    }
+
+    pub(super) fn can_send(&self, cx: &gpui_kit::App) -> bool {
+        says_or_carries(&self.composer.text(cx), self.kept.files.len())
+    }
+
+    /// Stop stays at the end so a second tap on Send can't land on it.
+    fn actions(&self, cx: &mut Context<Self>) -> Vec<look::Button> {
+        let working = self.shown.as_ref().is_some_and(|shown| shown.session.status.in_turn());
+        let send = || {
+            look::icon_button("send", ButtonKind::Main, TAPPED, IconName::ArrowUp)
+                .accessibility_label("Send")
+                .off(self.shown.is_none() || self.kept.restoring())
+                .on_click(cx.listener(|chat, _, window, cx| chat.send_tapped(window, cx)))
+        };
+        if !working {
+            return vec![send()];
+        }
+        let ready = self.can_send(cx) || self.heard_unsent(cx);
+        let stop = look::stop_button("stop", TAPPED, cx).on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)));
+        if ready { vec![send(), stop] } else { vec![stop] }
+    }
+
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        if let Some(shown) = &self.shown {
+            shown.transcript.update(cx, Transcript::cancel);
+        }
+    }
+}

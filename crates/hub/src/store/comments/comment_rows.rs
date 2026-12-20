@@ -1,26 +1,37 @@
-use super::super::made::{Made, inserted, made_by};
-use super::super::workspaces::workspace_on;
-use super::super::{Store, StoreError, current_rev, from_text, lock, rev_of, text_of};
 use protocol::model::{ClientRequestId, CommentDraft, CommentId, DiffComment, Rev, Workspace, WorkspaceId};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
-pub(in super::super) const COMMENT_COLUMNS: &str = "id, workspace_id, path, side, line, text, created_at_ms";
+use super::super::made::{Made, inserted, made_by};
+use super::super::workspaces::workspace_on;
+use super::super::{
+    ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, current_rev, lock, rev_of, text_at, text_of,
+};
+
+columns! {
+    pub(in super::super) struct CommentColumns {
+        id, workspace_id, path, side, line, text, created_at_ms,
+    } then {
+        rev,
+    }
+    written as CommentValues with { client_request_id }
+}
 
 pub(in super::super) fn comment_from_row(row: &Row) -> rusqlite::Result<DiffComment> {
+    let c = CommentColumns::at(0);
     Ok(DiffComment {
-        id: row.get::<_, String>(0)?.into(),
-        workspace_id: row.get::<_, String>(1)?.into(),
-        path: row.get(2)?,
-        side: from_text(row.get(3)?)?,
-        line: row.get(4)?,
-        text: row.get(5)?,
-        created_at_ms: row.get(6)?,
-        rev: rev_of(row, 7)?,
+        id: row.at::<String>(c.id)?.into(),
+        workspace_id: row.at::<String>(c.workspace_id)?.into(),
+        path: row.at(c.path)?,
+        side: text_at(row, c.side)?,
+        line: row.at(c.line)?,
+        text: row.at(c.text)?,
+        created_at_ms: row.at(c.created_at_ms)?,
+        rev: rev_of(row, c.rev)?,
     })
 }
 
-/// What a change to a comment made, and its workspace if the comment being written on the diff changed with it, in
-/// the same commit, so the feed tells of both and no client sees one without the other.
+/// What was made, with the workspace if the comment being written changed in the same commit, so no client sees one
+/// without the other.
 #[derive(Debug, PartialEq)]
 pub struct Commented<T> {
     pub made: T,
@@ -28,9 +39,8 @@ pub struct Commented<T> {
 }
 
 impl Store {
-    /// Returns the comment as stored, with its revision. The comment being written on its line goes with it, if it says
-    /// what's saved and adds a comment rather than changing one, since this is it saved. One that says anything else
-    /// has been typed in since, so it stays.
+    /// The comment being written on its line goes with it if it says what's saved, since this is it saved. One that
+    /// says anything else has been typed in since, so it stays.
     pub fn add_comment(
         &self,
         comment: &DiffComment,
@@ -38,24 +48,21 @@ impl Store {
     ) -> Result<Commented<Made<DiffComment>>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        if let Some(made) = made_by(&tx, client_request_id)? {
+        if let Some(made) = made_by::<DiffComment>(&tx, client_request_id)? {
+            self.commit_rpc(tx, || Saved::Comment(made.id.clone()))?;
             return Ok(Commented { made: Made::Earlier(made), workspace: None });
         }
-        tx.execute(
-            &format!(
-                "INSERT INTO diff_comments ({COMMENT_COLUMNS}, client_request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-            ),
-            params![
-                comment.id.as_str(),
-                comment.workspace_id.as_str(),
-                comment.path,
-                text_of(&comment.side),
-                comment.line,
-                comment.text,
-                comment.created_at_ms,
-                client_request_id.map(ClientRequestId::as_str),
-            ],
-        )?;
+        let values = CommentValues {
+            id: &comment.id.as_str(),
+            workspace_id: &comment.workspace_id.as_str(),
+            path: &comment.path,
+            side: &text_of(&comment.side),
+            line: &comment.line,
+            text: &comment.text,
+            created_at_ms: &comment.created_at_ms,
+            client_request_id: &client_request_id.map(ClientRequestId::as_str),
+        };
+        tx.execute(&format!("INSERT INTO diff_comments {}", CommentValues::INSERT), values.params())?;
         let made = inserted(&tx, comment.id.as_str())?;
         let saves = |writing: &CommentDraft| {
             writing.editing.is_none()
@@ -63,62 +70,69 @@ impl Store {
                     == (&comment.path, comment.side, comment.line, &comment.text)
         };
         let workspace = change_writing(&tx, &comment.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Comment(comment.id.clone()))?;
         Ok(Commented { made, workspace })
+    }
+
+    pub(crate) fn get_comment(&self, id: &CommentId) -> Result<DiffComment, StoreError> {
+        let sql = format!("SELECT {} FROM diff_comments WHERE id = ?", CommentColumns::LIST);
+        lock(&self.reader)
+            .query_row(&sql, [id.as_str()], comment_from_row)
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "comment", id: id.to_string() })
     }
 
     pub fn list_comments(&self, workspace_id: &WorkspaceId) -> Result<Vec<DiffComment>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT {COMMENT_COLUMNS}, rev FROM diff_comments WHERE workspace_id = ? ORDER BY created_at_ms, id"
+            "SELECT {} FROM diff_comments WHERE workspace_id = ? ORDER BY created_at_ms, id",
+            CommentColumns::LIST
         ))?;
         let rows = statement.query_map([workspace_id.as_str()], comment_from_row)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// Replaces a comment's text, and returns it as stored: with a newer revision, or as it was if it held that text
-    /// already. The comment being written goes with it, if it changes this comment and says what's saved, as adding one
-    /// does.
+    /// Sets the comment's text and returns it, which is as it was if it held that text already. The comment being
+    /// written goes with it, as adding one does.
     pub fn edit_comment(&self, id: &CommentId, text: &str) -> Result<Commented<DiffComment>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let update = "UPDATE diff_comments SET text = ?1 WHERE id = ?2 AND text IS NOT ?1";
         tx.execute(update, params![text, id.as_str()])?;
-        let query = format!("SELECT {COMMENT_COLUMNS}, rev FROM diff_comments WHERE id = ?");
+        let query = format!("SELECT {} FROM diff_comments WHERE id = ?", CommentColumns::LIST);
         let edited = tx.query_row(&query, [id.as_str()], comment_from_row).optional()?;
         let Some(edited) = edited else { return Err(StoreError::NotFound { kind: "comment", id: id.to_string() }) };
         let saves = |writing: &CommentDraft| writing.editing.as_ref() == Some(id) && writing.text == text;
         let workspace = change_writing(&tx, &edited.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Comment(id.clone()))?;
         Ok(Commented { made: edited, workspace })
     }
 
-    /// Returns the revision of the removal, or `None` if there was nothing to remove. A comment being changed as it's
-    /// deleted, such as from another client, becomes a new one, so what's typed in it isn't lost.
+    /// `None` if there was nothing to remove. A comment being changed as it's deleted, such as from another client,
+    /// becomes a new one, so what's typed in it isn't lost.
     pub fn delete_comment(&self, id: &CommentId) -> Result<Commented<Option<Rev>>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let on: Option<WorkspaceId> = tx
-            .query_row("SELECT workspace_id FROM diff_comments WHERE id = ?", [id.as_str()], |row| {
-                row.get::<_, String>(0)
-            })
+            .query_row("SELECT workspace_id FROM diff_comments WHERE id = ?", [id.as_str()], OneValue::read::<String>)
             .optional()?
             .map(Into::into);
-        let Some(on) = on else { return Ok(Commented { made: None, workspace: None }) };
+        let Some(on) = on else {
+            self.commit_rpc(tx, || Saved::Deleted)?;
+            return Ok(Commented { made: None, workspace: None });
+        };
         let workspace = change_writing(&tx, &on, |writing| {
             let editing_this = writing.editing.as_ref() == Some(id);
             Some(if editing_this { CommentDraft { editing: None, ..writing } } else { writing })
         })?;
         tx.execute("DELETE FROM diff_comments WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Deleted)?;
         Ok(Commented { made: Some(rev), workspace })
     }
 }
 
-/// Replaces the comment being written on the workspace's diff with what `change` makes of it, inside a change to its
-/// comments. Returns the workspace if that changed it, and `None` if nothing was being written or `change` left it as
-/// it was.
+/// Inside a change to its comments. `None` if nothing was being written or `change` left it as it was.
 fn change_writing(
     conn: &Connection,
     id: &WorkspaceId,

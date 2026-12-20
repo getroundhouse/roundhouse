@@ -1,17 +1,14 @@
-//! Holding `Option-Space` to dictate: what's heard while it's held, letting go of it wherever focus is, Esc with Option
-//! still held, Space's repeats, and `Option-Space` typing as it did where there's nothing to dictate to.
-
 use gpui_kit::TestAppContext;
+use protocol::model::SessionStatus;
 
-use super::support::{ended, hearing, hold_option_space, kept, let_go, live, ready, say, sent, type_keys};
-use crate::support::{Stack, Ui};
+use super::support::{ended, hearing, hold_option_space, let_go, live, open_on_a_chat, ready, say, type_keys};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 #[gpui_kit::test]
 fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_without_sending(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     ui.input("Please");
 
@@ -23,15 +20,16 @@ fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_witho
 
     ui.wait("the final text", |ui| ui.composer_text() == "Please Fix the flaky test.");
     ended(&mut ui);
-    ui.wait("the hub to keep it as the draft", |_| kept(&stack, &chat) == "Please Fix the flaky test.");
-    assert!(!sent(&ui), "dictation never sends");
+    ui.wait("the hub to keep it as the draft", |_| {
+        asked.last("session_draft").and_then(|v| v.get("draft")?.get("text")?.as_str().map(str::to_owned)).as_deref()
+            == Some("Please Fix the flaky test.")
+    });
+    assert_eq!(asked.count("session_send"), 0, "dictation never sends");
 }
 
 #[gpui_kit::test]
 fn each_sentence_goes_in_once_its_final_while_the_key_is_still_held(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
 
     hold_option_space(&mut ui);
@@ -45,9 +43,7 @@ fn each_sentence_goes_in_once_its_final_while_the_key_is_still_held(cx: &mut Tes
 
 #[gpui_kit::test]
 fn escape_cancels_and_puts_the_prompt_back_as_it_was_with_option_still_held_or_not(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Keep this");
 
@@ -66,7 +62,6 @@ fn escape_cancels_and_puts_the_prompt_back_as_it_was_with_option_still_held_or_n
     ui.press("escape");
     assert_eq!(ui.composer_text(), "Keep this");
 
-    // Dictating works again after.
     ui.click("dictate");
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);
@@ -75,9 +70,7 @@ fn escape_cancels_and_puts_the_prompt_back_as_it_was_with_option_still_held_or_n
 
 #[gpui_kit::test]
 fn space_repeating_after_option_is_let_go_types_nothing_until_its_let_go(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
@@ -95,9 +88,7 @@ fn space_repeating_after_option_is_let_go_types_nothing_until_its_let_go(cx: &mu
 
 #[gpui_kit::test]
 fn letting_go_of_the_key_in_a_dialog_stops_it_and_space_types_there_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
@@ -115,9 +106,7 @@ fn letting_go_of_the_key_in_a_dialog_stops_it_and_space_types_there_again(cx: &m
 
 #[gpui_kit::test]
 fn the_key_types_as_it_did_where_there_is_nothing_to_dictate_to(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
 
     type_keys(&mut ui, "alt-space", "\u{a0}");
 

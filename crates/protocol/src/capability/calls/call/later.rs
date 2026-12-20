@@ -1,5 +1,3 @@
-//! Waiting, and setting a prompt to send later.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

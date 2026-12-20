@@ -1,0 +1,107 @@
+//! Opened, an image is over the window, as big as it is up to what fits, so the chat doesn't move under it however far
+//! from the bottom its row is. It's in the view an image zooms and moves in wherever it's opened.
+
+use gpui_kit::component::v_flex;
+use gpui_kit::{
+    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _,
+    Window, div, px,
+};
+use image_view::{ImageView, Picture as ViewPicture, Tiled};
+use look::{Hand as _, Shaped as _};
+
+use super::drawable::{Opening, Picture};
+use super::room::room;
+
+/// How far the pointer moves between pressing and letting go before it has dragged the image rather than clicked it.
+const A_DRAG: Pixels = px(4.0);
+
+pub(super) fn open(picture: Picture, window: &mut Window, cx: &mut App) {
+    let opened = cx.new(|cx| Opened::new(picture, window, cx));
+    let focus = opened.read(cx).focus.clone();
+    look::open_plain_dialog(window, cx, move |window, _| {
+        // Sized again as the window is resized, so it always fits.
+        look::plain_dialog(opened.clone(), room(window).width).centered()
+    });
+    // After opening, which focuses the dialog itself, so the image's keys reach the view.
+    focus.focus(window, cx);
+}
+
+struct Opened {
+    view: Entity<ImageView>,
+    focus: FocusHandle,
+    /// The tiles the image was cut into as it opened, which the GPU lets go of as it closes.
+    cut: Option<Tiled>,
+    _cutting: Option<Task<()>>,
+}
+
+impl Opened {
+    fn new(picture: Picture, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let size = picture.size;
+        let Opening { now, cutting } = picture.image.open(window, cx);
+        let view = cx.new(|cx| {
+            let mut view = ImageView::new();
+            if let Some(now) = now {
+                view.show(now, size, cx);
+            }
+            view
+        });
+        let cutting = cutting.map(|tiles| {
+            cx.spawn(async move |this, cx| {
+                let Some(cut) = tiles.await else { return };
+                let _ = this.update(cx, |this, cx| {
+                    this.view.update(cx, |view, cx| view.show(ViewPicture::Tiles(cut.clone()), size, cx));
+                    this.cut = Some(cut);
+                });
+            })
+        });
+        cx.on_release(|this, cx| {
+            if let Some(cut) = &this.cut {
+                cut.release(cx);
+            }
+        })
+        .detach();
+        cx.observe(&view, |_, _, cx| cx.notify()).detach();
+        Self { view, focus: cx.focus_handle(), cut: None, _cutting: cutting }
+    }
+}
+
+impl Render for Opened {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (colors, room) = (look::colors(cx), room(window));
+        let zoom = ImageView::zoom_control(&self.view, cx);
+        let bar = look::bar(look::BarKind::Words, look::BarSize::Regular).end(zoom);
+        // A click closes it, as Escape does, unless the pointer dragged the image on the way.
+        let picture = div().id("opened-image").flex_1().min_h_0().w_full().hand().child(self.view.clone()).on_click(
+            |click: &ClickEvent, window, cx| {
+                if !dragged(click) {
+                    look::close_dialog(window, cx);
+                }
+            },
+        );
+        ImageView::hearing_keys(&self.view, v_flex().id("opened-picture").track_focus(&self.focus))
+            .w(room.width)
+            .h(room.height)
+            .bg(colors.inset)
+            .border(look::EDGE)
+            .border_color(colors.edge)
+            .corners(look::Corner::Card)
+            .overflow_hidden()
+            .child(bar)
+            .child(picture)
+            // Nothing a person sees says the tiles have come, which they do from another thread, so a test that
+            // looks at what they draw waits for this.
+            .children(self.cut.is_some().then(|| div().id("opened-in-tiles").absolute().size_0().test_support()))
+            .test_support()
+    }
+}
+
+fn dragged(click: &ClickEvent) -> bool {
+    match click {
+        ClickEvent::Mouse(click) => {
+            let moved = click.up.position - click.down.position;
+            moved.x.abs() > A_DRAG || moved.y.abs() > A_DRAG
+        }
+        ClickEvent::Keyboard(_) | ClickEvent::Touch(_) => false,
+    }
+}

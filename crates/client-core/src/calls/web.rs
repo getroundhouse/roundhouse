@@ -1,19 +1,13 @@
-//! Reading the web: fetching a page to ask something of it, and searching. Claude answers a fetch with what a model
-//! made of the page, and a search with the pages it found, as JSON on a `Links:` line, and then what it made of them.
-//! A typed search says the pages it found apart from what it made of them, or, as Antigravity's does, says only words.
-
 use protocol::capability::calls::CallOutput;
 
 use super::count;
 
 pub struct Fetch<'a> {
     pub url: &'a str,
-    /// What the agent asked of the page.
     pub prompt: Option<&'a str>,
 }
 
 impl Fetch<'_> {
-    /// What its line says it did.
     pub const TITLE: &'static str = "Fetch";
 }
 
@@ -22,15 +16,7 @@ pub struct WebSearch<'a> {
 }
 
 impl WebSearch<'_> {
-    /// What its line says it did.
     pub const TITLE: &'static str = "Search the web";
-}
-
-/// The site a page is on, without its scheme or a leading `www.`, which is enough to tell pages apart on a line.
-pub fn site(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    host.trim_prefix("www.")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,24 +25,20 @@ pub struct Link {
     pub url: String,
 }
 
-/// What a web search sent back.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Results<'a> {
-    /// The pages it found, as Claude's search says them, and what was made of them.
     Pages { links: Vec<Link>, findings: &'a str },
-    /// What it found, in words alone, as Antigravity's search says it, which can name pages among them.
     Words(&'a str),
+    Unavailable,
 }
 
 impl<'a> Results<'a> {
-    /// What a web search sent back, as `output` says it, or the words it came as, which `text` is.
     pub fn of(text: &'a str, output: &'a CallOutput) -> Self {
         match output {
             CallOutput::WebResults { results, summary } => Results::Pages {
                 links: results.iter().map(|page| Link { title: page.title.clone(), url: page.url.clone() }).collect(),
                 findings: summary.as_deref().map_or("", str::trim),
             },
-            // Words, as Antigravity's search says, or what this build doesn't know.
             CallOutput::Command(_)
             | CallOutput::Lines(_)
             | CallOutput::Image { .. }
@@ -70,33 +52,42 @@ impl<'a> Results<'a> {
             | CallOutput::Words { .. }
             | CallOutput::Encrypted
             | CallOutput::Backgrounded { .. }
-            | CallOutput::Unknown => Results::Words(text.trim()),
+            | CallOutput::Unknown => {
+                let words = text.trim();
+                if words.is_empty() { Results::Unavailable } else { Results::Words(words) }
+            }
         }
     }
 
-    /// The pages it found, where it says which.
     pub fn links(&self) -> &[Link] {
         match self {
             Results::Pages { links, .. } => links,
-            Results::Words(_) => &[],
+            Results::Words(_) | Results::Unavailable => &[],
         }
     }
 
-    /// What was made of the pages, or, for a search that says only words, all it said.
     pub fn findings(&self) -> &'a str {
         match self {
             Results::Pages { findings, .. } => findings,
             Results::Words(words) => words,
+            Results::Unavailable => "",
         }
     }
 
-    /// How many pages it found, in a few words, where it says which.
+    pub fn is_empty(&self) -> bool {
+        self.links().is_empty() && self.findings().is_empty()
+    }
+
+    /// `None` for results given only as words, which can name pages, so they aren't counted.
     pub fn summary(&self) -> Option<String> {
-        let Results::Pages { links, .. } = self else { return None };
-        Some(match links.len() {
-            0 => "Nothing found".to_string(),
-            n => count(n, "result", "results"),
-        })
+        match self {
+            Results::Pages { links, .. } => Some(match links.len() {
+                0 => "Nothing found".to_string(),
+                n => count(n, "result", "results"),
+            }),
+            Results::Words(_) => None,
+            Results::Unavailable => Some("Results not available".to_string()),
+        }
     }
 }
 
@@ -106,10 +97,8 @@ mod tests {
     use protocol::capability::calls::output::WebResult;
 
     use super::super::typed;
-    use super::{Link, Results, site};
+    use super::{Link, Results};
 
-    /// Whether what a typed web search found, read from what came back for it as a client is given it, is `expected`,
-    /// and says `summary` on its line.
     fn found(output: &CallOutput, expected: &Results, summary: Option<&str>) {
         let text = typed::output(output);
         let results = Results::of(&text, output);
@@ -129,7 +118,6 @@ mod tests {
         found(&nothing, &Results::Pages { links: Vec::new(), findings: "" }, Some("Nothing found"));
     }
 
-    /// Antigravity's search says what it found in words alone, which may name pages, so it says nothing of how many.
     #[test]
     fn a_web_search_said_in_words_says_no_count() {
         let words = CallOutput::Words { text: "Signals show stop, caution or clear.\n".into() };
@@ -138,8 +126,12 @@ mod tests {
     }
 
     #[test]
-    fn a_page_is_known_by_its_site() {
-        assert_eq!(site("https://www.example.org/docs/a?b=1"), "example.org");
-        assert_eq!(site("docs.rs/signals"), "docs.rs");
+    fn a_web_search_without_result_details_says_results_not_available() {
+        let empty = CallOutput::Words { text: "  \n".into() };
+        found(&empty, &Results::Unavailable, Some("Results not available"));
+        assert!(Results::of("", &empty).is_empty());
+
+        let encrypted = CallOutput::Encrypted;
+        found(&encrypted, &Results::Unavailable, Some("Results not available"));
     }
 }

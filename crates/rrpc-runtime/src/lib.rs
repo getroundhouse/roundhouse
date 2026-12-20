@@ -1,0 +1,52 @@
+#![warn(clippy::wildcard_enum_match_arm)]
+
+mod client;
+mod compression;
+mod connection;
+mod frame;
+mod limits;
+mod order;
+mod pipeline;
+mod processing;
+mod server;
+mod session;
+
+pub use compression::Compression;
+pub use connection::{Connection, ConnectionBuilder, Duplex};
+pub use frame::{Pipe, Transport};
+pub use limits::Limits;
+pub use server::Server;
+pub use session::Session;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod deferred_tests;
+
+#[cfg(test)]
+mod sequencing;
+
+#[cfg(test)]
+mod relay_tests;
+
+#[cfg(test)]
+mod wake_tests;
+
+#[cfg(test)]
+mod refusal_tests;
+
+mod outbox;
+pub use outbox::Publishers;
+
+#[cfg(test)]
+mod replay_tests;
+
+#[cfg(test)]
+mod window_tests;
+
+mod setup;
+pub use setup::{Optional, register};
+
+#[cfg(test)]
+mod view_tests;

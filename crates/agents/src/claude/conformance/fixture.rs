@@ -1,6 +1,5 @@
-//! A scripted trial's capture as a fixture, with what the CLI and the adapter make afresh every trial made the same
-//! each time, so a fixture captured again differs only where one of them did something else, which includes where and
-//! how often the adapter asks by itself, and what the CLI answers it.
+//! What the CLI and the adapter make afresh every trial is made the same each time, so a fixture captured again differs
+//! only where one of them did something else.
 
 use std::path::PathBuf;
 
@@ -9,7 +8,6 @@ use serde_json::Value;
 use super::stream_json::StreamJson;
 use crate::conformance::capture::{self, Entry};
 
-/// What the CLI says of time: how long each part of a turn took, and when it happened.
 const TIMES: &[&str] = &[
     "duration_ms",
     "duration_api_ms",
@@ -24,12 +22,9 @@ const TIMES: &[&str] = &[
     "timestamp",
 ];
 
-/// When a fixture says everything happened.
 const WHEN: &str = "2000-01-01T00:00:00.000Z";
 
-/// `captured` as a fixture, with each of `named`'s strings replaced by the name it's given, as for
-/// [`capture::fixture`], its times zeroed, the CLI's and any the adapter echoes back to it alike, and each plan file in
-/// one of `plans`, where the CLI keeps them, named by the order the CLI first names them, since it makes up their names.
+/// Each plan file is named by the order the CLI first names them, since it makes up their names.
 pub(super) fn fixture(captured: &[Entry], mut named: Vec<(String, String)>, plans: &[PathBuf]) -> String {
     let text = serde_json::to_string(captured).unwrap_or_default();
     let mut made_up: Vec<String> = Vec::new();
@@ -52,8 +47,7 @@ pub(super) fn fixture(captured: &[Entry], mut named: Vec<(String, String)>, plan
     capture::fixture(&untimed, &named, &StreamJson)
 }
 
-/// The name of each plan file `text` names in `plans`, a directory, with the `/` it ends with, in the order it first
-/// names them.
+/// `plans` is a directory, with the `/` it ends with.
 pub(super) fn plan_files(text: &str, plans: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for (at, _) in text.match_indices(plans) {
@@ -92,8 +86,7 @@ mod tests {
     use super::fixture;
     use crate::conformance::capture::Entry;
 
-    /// A turn whose adapter asks for usage and the context's as it ends, in `order`, and asks for the context's again
-    /// `again` times.
+    /// The adapter asks for `order` as the turn ends, then for the context's usage `again` more times.
     fn turn(order: [&str; 2], again: usize) -> Vec<Entry> {
         let (prompt, said) = ("dc55a3a8-9bd0-48f6-baa4-4bac05623980", "048bb47c-5317-495c-988d-a0a8819ba0d1");
         let ask = |kind: &str, id: usize| {

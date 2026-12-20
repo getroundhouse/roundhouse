@@ -8,7 +8,7 @@ use proptest::test_runner::{Config, RngSeed};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::Seq;
 
-use super::super::{AT_ONCE, ImagesAre, Of, Text, TextAt, TextKey, Texts, Written};
+use super::super::{AT_ONCE, Draws, Of, Taken, Text, TextAt, TextKey, Texts, Written};
 use crate::fixtures::{event, log};
 use crate::selection::Selection;
 
@@ -16,7 +16,6 @@ fn at(seq: Seq) -> TextAt {
     TextAt::only(seq, 0)
 }
 
-/// What's parsed of the text known as `id`, if it's parsed.
 fn parse_of(texts: &Texts, id: &TextKey) -> Option<Rc<super::super::Parsed>> {
     match texts.0.borrow().texts.get(id)? {
         Text::Parsed { parsed } => Some(parsed.clone()),
@@ -24,23 +23,21 @@ fn parse_of(texts: &Texts, id: &TextKey) -> Option<Rc<super::super::Parsed>> {
     }
 }
 
-/// Draws the text known as `id`, saying `text`, at `at`, in a frame of its own, as what draws that place would.
 fn drawn(texts: &Texts, selection: &Selection, id: &TextKey, at: TextAt, text: &str) {
     texts.new_frame();
-    texts.drawing(at.of, || texts.draw(selection, &Written::unfound(at, id.0.clone(), text), None));
+    texts.drawing(at.of, || texts.draw(selection, &Written::unfound(at, id.0.clone(), text), Draws::default()));
 }
 
-/// A log with a reply at each of `seqs`, so their rows are loaded.
 fn replies_at(seqs: impl IntoIterator<Item = Seq>) -> client_core::session_log::SessionLog {
     log(seqs.into_iter().map(|seq| {
-        let blocks = vec![ContentBlock::Text { text: "words".into(), images: Vec::new() }];
+        let blocks = vec![ContentBlock::text("words")];
         event(seq, EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None })
     }))
 }
 
 #[test]
 fn a_text_drawn_somewhere_new_is_there_with_what_it_was_parsed_as() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let reply = TextKey::named("reply");
     texts.drawn_as(&reply, at(Seq::new(1)), "What it said");
     let parsed = parse_of(&texts, &reply);
@@ -58,10 +55,10 @@ fn a_text_drawn_somewhere_new_is_there_with_what_it_was_parsed_as() {
 }
 
 /// The list draws the end of the chat before the rows above it, so a prompt waiting there can take the place of one
-/// that's moved to the row where the agent took it, before that row is drawn.
+/// that's moved, before that row is drawn.
 #[test]
 fn a_text_drawn_where_another_was_takes_its_place_and_the_other_keeps_its_parse() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (first, second) = (TextKey::named("first"), TextKey::named("second"));
     texts.drawn_as(&first, at(Seq::new(9)), "First");
     let parsed = parse_of(&texts, &first);
@@ -79,7 +76,7 @@ fn a_text_drawn_where_another_was_takes_its_place_and_the_other_keeps_its_parse(
 /// The texts are let go of each time the log changes, which can be before the row a text has moved to is drawn.
 #[test]
 fn a_text_whose_place_another_has_taken_is_kept_as_long_as_it_would_have_been_there() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (first, second) = (TextKey::named("first"), TextKey::named("second"));
     texts.drawn_as(&first, at(Seq::new(9)), "First");
     texts.new_frame();
@@ -93,8 +90,6 @@ fn a_text_whose_place_another_has_taken_is_kept_as_long_as_it_would_have_been_th
     assert!(!texts.keeps(&first) && !texts.keeps(&second), "and no longer");
 }
 
-/// A long text's parse on another thread lands where it is once it's in, as a reply's does when it's recorded
-/// meanwhile, and the row that draws it there is measured again.
 #[gpui_kit::test]
 fn a_text_parsed_apart_is_parsed_wherever_it_s_moved_to_meanwhile(cx: &mut TestAppContext) {
     let redrawn = Rc::new(RefCell::new(Vec::new()));
@@ -105,7 +100,7 @@ fn a_text_parsed_apart_is_parsed_wherever_it_s_moved_to_meanwhile(cx: &mut TestA
     let reply = TextKey::named("reply");
     let long = "The signal box keeps a ledger.\n\n".repeat(2 * AT_ONCE / 32);
     texts.0.borrow_mut().placed(&reply, at(Seq::new(1)));
-    let (_, apart) = texts.parsed(&reply, &long, at(Seq::new(1)).of, ImagesAre::TheKits);
+    let (_, apart) = texts.parsed(&reply, &long, at(Seq::new(1)).of, Taken::Standard, None);
     cx.update(|cx| texts.parse_apart(reply.clone(), apart.expect("parsed apart"), cx));
     texts.new_frame();
 
@@ -120,7 +115,7 @@ fn a_text_parsed_apart_is_parsed_wherever_it_s_moved_to_meanwhile(cx: &mut TestA
 #[cfg(debug_assertions)]
 #[should_panic(expected = "drawn at TextAt")]
 fn a_text_drawn_in_two_places_in_one_frame_is_caught() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let reply = TextKey::named("reply");
     texts.drawn_as(&reply, at(Seq::new(1)), "What it said");
 
@@ -131,7 +126,7 @@ fn a_text_drawn_in_two_places_in_one_frame_is_caught() {
 #[cfg(debug_assertions)]
 #[should_panic(expected = "both drawn at")]
 fn two_texts_drawn_in_one_place_in_one_frame_are_caught() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     texts.drawn_as(&TextKey::named("first"), at(Seq::new(1)), "First");
 
     texts.drawn_as(&TextKey::named("second"), at(Seq::new(1)), "Second");
@@ -139,7 +134,7 @@ fn two_texts_drawn_in_one_place_in_one_frame_are_caught() {
 
 #[test]
 fn a_text_that_s_let_go_of_has_no_place_and_is_not_kept() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let reply = TextKey::of(at(Seq::new(1)));
     texts.drawn_at(at(Seq::new(1)), "What it said");
 
@@ -149,11 +144,9 @@ fn a_text_that_s_let_go_of_has_no_place_and_is_not_kept() {
     assert!(!texts.keeps(&reply));
 }
 
-/// Replies the agent was stopped from writing before they were recorded, each taking the place at the end of the chat
-/// of the one before, as the next it writes does.
 #[test]
 fn the_end_of_the_chat_keeps_only_the_few_texts_it_drew_last_and_doesn_t_draw_now() {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let (selected, held) = (TextKey::named("selected"), TextAt::at_the_end(5));
     texts.drawn_as(&selected, held, "Selected");
     texts.new_frame();
@@ -177,11 +170,9 @@ fn the_end_of_the_chat_keeps_only_the_few_texts_it_drew_last_and_doesn_t_draw_no
     assert!(!texts.keeps(&selected), "until it isn't");
 }
 
-/// A reply the agent was stopped from writing, with nothing written after it, is hidden once the end of the chat no
-/// longer draws it, and is one of those left there, which the end keeps only a few of.
 #[gpui_kit::test]
 fn a_reply_the_end_of_the_chat_no_longer_draws_is_left_there(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let selection = Selection::new(texts.clone(), cx.update(|cx| cx.focus_handle()));
     let stopped = Vec::from_fn(9, |n| TextKey::named(format!("stopped {n}")));
     for reply in &stopped {
@@ -199,11 +190,9 @@ fn a_reply_the_end_of_the_chat_no_longer_draws_is_left_there(cx: &mut TestAppCon
     );
 }
 
-/// A reply is parsed from near its end as it's written, at the end of the chat, and whole once it's drawn in the row
-/// of its record, since `draw` goes by where a text is drawn. `parsing` has the rest.
 #[gpui_kit::test]
 fn a_reply_joined_as_it_was_written_is_parsed_whole_in_the_row_of_its_record(cx: &mut TestAppContext) {
-    let texts = Texts::alone();
+    let texts = Texts::without_redraws();
     let selection = Selection::new(texts.clone(), cx.update(|cx| cx.focus_handle()));
     let reply = TextKey::named("reply");
     let was = "The first paragraph of a reply.\n\nIts second";
@@ -219,8 +208,6 @@ fn a_reply_joined_as_it_was_written_is_parsed_whole_in_the_row_of_its_record(cx:
     assert_eq!(recorded, Some(true), "and parsed whole in the row of its record");
 }
 
-/// Something done to the texts: one drawn somewhere, maybe in a new frame, or all let go of but those whose rows are
-/// loaded.
 #[derive(Clone, Debug)]
 enum Done {
     Drawn { text: u8, seq: Seq, next_frame: bool },
@@ -241,11 +228,9 @@ fn done() -> impl Strategy<Value = Done> {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// However texts are drawn and let go of, each with a place is the one at that place, each place has the text
-    /// last drawn there, and what's kept of each is kept while it has somewhere it was last drawn.
     #[test]
     fn where_each_text_is_and_which_is_at_each_place_agree(steps in vec(done(), 1..40)) {
-        let texts = Texts::alone();
+        let texts = Texts::without_redraws();
         // Which text was drawn at each place last, and where each text was drawn last, as nothing's been let go of.
         let mut last_at = std::collections::HashMap::new();
         for step in steps {
@@ -271,7 +256,9 @@ proptest! {
                 }
                 Done::LetGo { loaded } => {
                     texts.let_go(&replies_at(loaded.iter().copied()), None);
-                    last_at.retain(|_, place: &mut TextAt| loaded.contains(&place.seq().unwrap_or(Seq::new(0))));
+                    last_at.retain(|_, place: &mut TextAt| {
+                        matches!(place.of, Of::Event(seq) if loaded.contains(&seq))
+                    });
                 }
             }
         }

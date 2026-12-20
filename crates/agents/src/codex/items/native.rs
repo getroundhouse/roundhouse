@@ -35,20 +35,17 @@ pub(super) enum Item {
         result: Option<Value>,
         error: Option<Value>,
     },
-    /// A look at an image, which Codex says it started and completed at once, once it has read the image.
     ImageView {
         id: String,
         path: String,
     },
     ImageGeneration(super::images::Made),
-    /// A wait the agent chose, which Codex says it started, then completed once it has waited.
     Sleep {
         id: String,
         #[serde(rename = "durationMs")]
         duration_ms: u64,
     },
     WebSearch(super::web::Searched),
-    /// Codex compacting the thread's context by itself, as it fills, since the adapter can't ask it to.
     ContextCompaction {
         #[serde(rename = "startedAtMs")]
         started_at_ms: Option<u64>,
@@ -57,6 +54,25 @@ pub(super) enum Item {
     },
     #[serde(other)]
     Unknown,
+}
+
+impl Item {
+    pub(super) fn starts_work(&self) -> bool {
+        match self {
+            Self::AgentMessage { .. }
+            | Self::Reasoning { .. }
+            | Self::Plan { .. }
+            | Self::CommandExecution(_)
+            | Self::CollabAgentToolCall(_)
+            | Self::FileChange { .. }
+            | Self::McpToolCall { .. }
+            | Self::ImageView { .. }
+            | Self::ImageGeneration(_)
+            | Self::Sleep { .. }
+            | Self::WebSearch(_) => true,
+            Self::UserMessage {} | Self::SubAgentActivity(_) | Self::ContextCompaction { .. } | Self::Unknown => false,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -95,7 +111,7 @@ pub(super) struct CommandExecution {
     pub(super) command: String,
     pub(super) cwd: String,
     #[serde(rename = "processId")]
-    pub(super) process_id: Option<String>,
+    pub(super) process_id: Option<crate::codex::state::ProcessId>,
     #[serde(rename = "aggregatedOutput")]
     pub(super) output: Option<String>,
     #[serde(rename = "exitCode")]

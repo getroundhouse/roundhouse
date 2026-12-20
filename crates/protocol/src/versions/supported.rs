@@ -2,8 +2,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// The versions of one protocol that a side speaks, from its oldest to its newest. Its JSON, `{"oldest":3,"newest":4}`,
-/// is how the update feed says which worker versions a release's hub speaks, as `tools/package/publish.py` says.
+/// Its JSON, `{"oldest":3,"newest":4}`, is how the update feed says which worker versions a release's hub speaks, as
+/// `tools/publish` writes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Versions {
     pub oldest: u32,
@@ -15,24 +15,22 @@ impl Versions {
         Self { oldest: version, newest: version }
     }
 
-    /// What a hello names: its newest, and its oldest unless it's from before hellos named a range, when it speaks
-    /// only the one.
+    /// `oldest` is `None` in a hello from before hellos named a range, which speaks only `newest`.
     pub fn from_hello(newest: u32, oldest: Option<u32>) -> Self {
         Self { oldest: oldest.unwrap_or(newest), newest }
     }
 
-    pub fn speaks(self, version: u32) -> bool {
+    pub const fn speaks(self, version: u32) -> bool {
         self.oldest <= version && version <= self.newest
     }
 
-    /// The newest version both sides speak, which a hello's reply names as the one chosen.
+    /// The newest version both speak, which a hello's reply names as the one chosen. `None` when they share none.
     pub fn newest_shared(self, other: Self) -> Option<u32> {
         let shared = self.newest.min(other.newest);
         (shared >= self.oldest.max(other.oldest)).then_some(shared)
     }
 }
 
-/// As a refusal says it, such as "protocol 3" or "protocols 3 to 4".
 impl fmt::Display for Versions {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.oldest == self.newest {

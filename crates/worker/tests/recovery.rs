@@ -2,10 +2,11 @@
 
 #![cfg(test)]
 
+use std::path::PathBuf;
+
 use process::testing::{git as run, git_environment};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{RemoveWorkspace, RepoSource};
-use std::path::PathBuf;
 use worker::{Deleter, git};
 
 struct Checkout {
@@ -36,7 +37,7 @@ impl Checkout {
             own: None,
         };
         // Leave anything moved aside for the temporary directory to clean up.
-        let deleter = Deleter::new("git", ["--version"]);
+        let deleter = Deleter(process::Program::new("git", ["--version"]));
         git::remove_workspace(&git_environment().given(), &self.repo, &asked, &deleter).await
     }
 }

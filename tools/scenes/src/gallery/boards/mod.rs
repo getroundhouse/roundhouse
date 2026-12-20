@@ -1,0 +1,16 @@
+//! Extra views of app scenes used in design comparisons. The app galleries choose their own frames.
+
+mod accounts;
+mod catalog;
+mod common;
+mod edits;
+mod file_bar;
+mod machines;
+mod projects;
+mod providers;
+
+pub(crate) use catalog::screens;
+
+use super::frame::Frame;
+use super::steps::{Screen, Step};
+use super::worlds;

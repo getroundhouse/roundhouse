@@ -1,84 +1,124 @@
 //! SQLite storage. Synchronous, and only called through `spawn_blocking`.
-//!
-//! All SQL lives in this module, so it's the one thing a Postgres-backed hub would replace.
 
-#[cfg(test)]
-use protocol::model::{Seq, Session};
 #[cfg(test)]
 use std::path::Path;
 
+#[cfg(test)]
+use protocol::model::{Seq, Session};
+
 mod accounts;
 mod approvals;
+mod archive_after_turn;
+mod machine_info;
+pub(crate) use archive_after_turn::ArchiveAfterTurn;
 mod attachments;
 mod backup;
 mod builds;
 mod children;
 mod claims;
+pub(crate) mod columns;
 mod comments;
 mod drafts;
 mod error;
 mod events;
 mod find;
-mod found_github_logins;
+mod follows;
 mod github_accounts;
 mod github_apps;
-mod github_reach;
 mod github_sign_ins;
 mod hub_settings;
+pub(crate) use hub_settings::SwitchEdit;
 mod instances;
 mod lines;
 mod logins;
 mod made;
+mod memory;
 #[cfg(any(test, feature = "testing"))]
 mod migrated;
 mod new_workspace_draft;
+pub(crate) mod operations;
+use operations::Saved;
 #[cfg(test)]
 pub(crate) mod older;
-mod previous;
 mod prompts;
+mod proposals;
+mod providers;
+mod questions;
 mod queue;
 mod reading;
 mod records;
+mod replies_heard;
 mod repos;
+pub(crate) use repos::Deleted;
 mod run_logins;
 #[cfg(test)]
 mod same_again;
 mod schema;
+mod search;
+#[cfg(test)]
+pub(crate) use schema::{
+    BEFORE_ACCOUNT_IDENTITY_OBSERVED, BEFORE_ACCOUNT_LIMITS_OBSERVED, BEFORE_APPS_OBSERVED, BEFORE_BRANCHES_OBSERVED,
+    BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED, BEFORE_SESSION_CACHE_OBSERVED,
+    BEFORE_SESSION_CONTEXT_OBSERVED, BEFORE_WAIT_READ_OBSERVED, BEFORE_WORKER_BUILD_OBSERVED,
+};
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
 mod sent;
 mod sessions;
+mod started_by;
+mod starts;
+mod still_there;
 mod subagents;
 #[cfg(test)]
 pub(crate) mod tests;
 mod titles;
+mod tool_servers;
 mod tools;
-mod waits;
+mod worker_logins;
+pub(crate) use worker_logins::WorkerLogin;
 mod workspaces;
 
 pub use accounts::Launched;
 pub use attachments::AddedBy;
+pub use backup::copy;
 pub use comments::Commented;
 pub use error::{BackupError, StoreError};
-pub use events::{Initialized, Places, SessionChange, StatusChange, TurnEdge, cancelled_approval};
-pub(crate) use github_accounts::{GithubConnected, GithubConnecting, GithubProfile};
+pub(crate) use events::AgentLog;
+pub use events::{FreshConversation, Initialized, Places, SessionChange, StatusChange, TurnEdge, cancelled_approval};
+#[cfg(test)]
+pub(crate) use follows::news_prompt;
+pub use follows::{FollowAsked, Judged, StackPlace, Told, ToldOf, ToldProblem};
+pub(crate) use github_accounts::{GithubConnected, GithubConnecting, GithubRemoved};
 pub(crate) use github_apps::GithubAppMaking;
 pub(crate) use github_sign_ins::{GithubApproved, GithubApproving, StartedSignIn};
-pub use instances::{InstanceStage, RecordedInstance};
+pub use instances::{BaseImage, InstanceStage, RecordedInstance};
+pub(crate) use instances::{WorkerAdmission, WorkerScope};
 pub(crate) use logins::{Connected, Connecting, Held, IdFrom};
 pub use made::{Made, MadeByRequest};
-pub use queue::{Changed, Queued, Queuing};
+pub use proposals::{AnswerToKeep, Answering, NewRevision, Revising, Withdrawing};
+pub use queue::{Changed, Queued, Queuing, Unqueued};
 pub use reading::Reading;
-pub use repos::RepoToRead;
+pub(crate) use repos::{AddedProject, Renaming, checked_name};
+pub use repos::{RepoToLink, RepoToRead};
+pub(crate) use run_logins::Placed;
 pub(crate) use sessions::SessionLogin;
+pub use starts::{FilesLetGo, PendingStart, StartRecorded};
+pub(crate) use still_there::Record;
+pub(crate) use titles::TitleTarget;
 pub use titles::{Retitle, Retitled};
-pub use waits::Seen;
-pub use workspaces::{BranchesSet, Ended, Move};
+pub(crate) use tool_servers::{AddingToolServer, Binding, EditingToolServer, InProjects, KnownBy, OAuthClient};
+pub use workspaces::{Ended, Move, WorkspacePlacement};
 
 mod database;
-pub(crate) use database::later_ms;
+use columns::{At, ByColumn, Column, Columns, OneValue, columns};
 pub use database::{Appended, Store, StoredSession, now_ms};
-use database::{current_rev, from_text, json_at, lock, place_column, place_of, rev_of, seq_column, seq_of, text_of};
-#[cfg(feature = "testing")]
-pub use migrated::give_a_migrated_database;
+pub(crate) use database::{Scan, later_ms};
+use database::{
+    current_rev, json_at, json_from, lock, maybe_text_at, place_column, place_of, required_json_at, rev_of, seq_column,
+    seq_of, text_at, text_from, text_of,
+};
+#[cfg(any(test, feature = "testing"))]
+pub use migrated::{give_a_migrated_database, migrated_for_memory};
+pub(crate) use questions::QuestionChange;
 
 mod devices;
-pub(crate) use devices::TokenHash;

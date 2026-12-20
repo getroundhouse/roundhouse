@@ -1,27 +1,26 @@
-//! Fetches and follows the hub's history for the view an open session requests.
-
-use super::super::follow::Source;
-use super::super::{Client, Result, Subscription, SubscriptionItem};
-use super::View;
-use crate::session_log::{By, Position, SessionLog};
-use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
-use protocol::event::SessionEvent;
-use protocol::model::{Place, Seq, SessionId, SubagentId};
 use std::sync::Arc;
+
+use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
+use protocol::client::listed::Listed;
+use protocol::client::log;
+use protocol::client::subscriptions::{LogFrom, Subject};
+use protocol::event::SessionEvent;
+use protocol::model::{Place, SessionId, SubagentId};
+
+use super::super::follow::{Reach, Source};
+use super::super::{Connection, Result, Subscription, SubscriptionItem};
+use super::View;
+use crate::records::HubRecords;
+use crate::session_log::{Position, SessionLog};
 
 pub(super) struct SessionSource {
     pub(super) session_id: SessionId,
-    /// The view asked for.
-    pub(super) wanted: View,
-    /// The view followed, which is every event when the hub can't read the agent's own apart.
     pub(super) view: View,
-    /// How far the whole log went when the session was opened, for following it from a hub that can't read by
-    /// place.
-    pub(super) last_seq: Seq,
-    /// The hub has said how far the events by place go.
+    /// Whether the hub has said how far the events go, on this connection.
     pub(super) placed: bool,
-    /// The build of the hub its events were read from, as the hub's hello said.
-    pub(super) read_from: String,
+    /// Goes at client protocol 7. Resuming by place needs a build check until `Transcripts.follow` replaces the rows.
+    pub(super) read_from: Option<String>,
+    pub(super) records: Reach<HubRecords>,
 }
 
 impl SessionSource {
@@ -29,43 +28,26 @@ impl SessionSource {
         self.view.subagent()
     }
 
-    /// Reads the log again on a hub of another build than the one its events were read from, since a migration can
-    /// have rewritten them, and catching up from one past the last would leave them as they were. It's read again as
-    /// far as the hub's events go, which [`SessionSource::place`] has learned by then for a log by place, since the agent
-    /// can have gone on while the hub restarted. Builds that no install or package stamped all say the same, so the log
-    /// isn't read again between two of them.
-    fn read_again_on_another_build(&mut self, client: &Client, held: &Mutex<Arc<SessionLog>>) {
-        let build = client.hub_version();
-        if self.read_from != build {
-            build.clone_into(&mut self.read_from);
-            change(held).read_again();
+    /// A hub of another build may have migrated the events, which catching up from one past the last would miss. Builds
+    /// no install or package stamped all say the same, so the log isn't read again between two of them.
+    fn read_again_on_another_build(&mut self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) {
+        let build = connection.hub_version();
+        match &self.read_from {
+            Some(read_from) if read_from == build => {}
+            Some(_) => {
+                self.read_from = Some(build.to_string());
+                change(held).read_again();
+            }
+            None => self.read_from = Some(build.to_string()),
         }
     }
 
-    /// Asks how far the events by place go, the first time on each connection. A hub that can't read the agent's own
-    /// events apart is followed for every event instead, and one that can, after one that couldn't, by place again.
-    pub(super) fn place(&mut self, client: &Client, held: &Mutex<Arc<SessionLog>>) -> Result<()> {
-        if self.view == View::Whole || self.placed {
+    pub(super) fn place(&mut self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<()> {
+        if self.placed {
             return Ok(());
         }
-        match client.session_read_places(&self.session_id, self.subagent(), Place::new(1), 1) {
-            Ok((_, last)) => {
-                let mut log = change(held);
-                if log.by() == By::Seq {
-                    log.read_by_place();
-                }
-                log.reaches(last);
-            }
-            Err(e) if e.is_unsupported() && self.view == View::Own => {
-                self.view = View::Whole;
-                // One already by `seq`, from such a hub before, carries on from where it got to.
-                let mut log = change(held);
-                if log.by() == By::Place {
-                    log.read_whole(self.last_seq);
-                }
-            }
-            Err(e) => return Err(e),
-        }
+        let (_, last) = connection.session_read_places(&self.session_id, self.subagent(), Place::new(1), 1)?;
+        change(held).reaches(last);
         self.placed = true;
         Ok(())
     }
@@ -75,29 +57,37 @@ impl Source for SessionSource {
     type Held = Arc<SessionLog>;
 
     fn reconnected(&mut self) {
-        self.view = self.wanted.clone();
         self.placed = false;
     }
 
-    fn resume(&mut self, client: &Client, held: &Mutex<Arc<SessionLog>>) -> Result<Subscription> {
-        self.place(client, held)?;
-        self.read_again_on_another_build(client, held);
+    fn resume(&mut self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<Subscription> {
+        self.place(connection, held)?;
+        self.read_again_on_another_build(connection, held);
         // Events arrive in order with no gaps, so carrying on from one past the last misses nothing, whatever
         // was fetched meanwhile.
-        let from = held.lock().received().next();
-        let subscription = match &self.view {
-            View::Whole => client.session_subscribe(&self.session_id, from.seq())?,
-            View::Own | View::Subagent(_) => {
-                client.session_subscribe_places(&self.session_id, self.subagent(), from.place())?
-            }
-        };
+        let place = held.lock().received().next().place();
+        let from = LogFrom::Place { subagent: self.subagent().cloned(), place };
+        let subscription = connection.follow(Subject::Session { id: self.session_id.clone(), from: Some(from) })?;
         change(held).retry_failed();
         Ok(subscription)
     }
 
-    fn apply(&mut self, _: &Client, held: &Mutex<Arc<SessionLog>>, item: SubscriptionItem) -> Result<bool> {
+    fn apply(&mut self, _: &Connection, held: &Mutex<Arc<SessionLog>>, item: SubscriptionItem) -> Result<bool> {
+        let records = |change: &dyn Fn(&mut HubRecords) -> bool| {
+            self.records.change(change);
+        };
         let mut log = change(held);
         Ok(match item {
+            SubscriptionItem::Listed(listed) => {
+                if let Listed::Session(listed) = *listed {
+                    records(&|records| records.apply_session_list(listed.clone()));
+                }
+                false
+            }
+            SubscriptionItem::Notice(notice) => {
+                records(&|records| records.apply_notice((*notice).clone()));
+                false
+            }
             SubscriptionItem::Event(event) => {
                 log.apply_event(*event);
                 true
@@ -110,21 +100,23 @@ impl Source for SessionSource {
                 log.apply_delta(&delta);
                 true
             }
-            SubscriptionItem::Notice(_) | SubscriptionItem::Terminal(_) => false,
+            SubscriptionItem::Terminal(_) | SubscriptionItem::TerminalPicture(_) => false,
         })
     }
 
-    /// Fetches the pages around where the view is looking that aren't loaded, nearest first, telling readers of each as
-    /// it's put in place, then each request waiting on an answer that none of them holds, then the session's prompts
-    /// if they haven't been listed, once there's a connection to fetch them on.
-    fn asked(&mut self, connection: Option<&Client>, held: &Mutex<Arc<SessionLog>>, tell: &dyn Fn()) -> Result<bool> {
-        let Some(client) = connection else { return Ok(false) };
+    fn asked(
+        &mut self,
+        connection: Option<&Connection>,
+        held: &Mutex<Arc<SessionLog>>,
+        tell: &dyn Fn(),
+    ) -> Result<bool> {
+        let Some(connection) = connection else { return Ok(false) };
         let pages = change(held).pages_to_fetch();
         let requests = change(held).requests_to_fetch();
         let fetched = !pages.is_empty() || !requests.is_empty();
         for range in pages {
             let start = range.start;
-            match read_range(client, &self.session_id, &self.view, range) {
+            match read_range(connection, &self.session_id, &self.view, range) {
                 Ok(events) => {
                     change(held).install_page(start, events);
                     tell();
@@ -137,7 +129,7 @@ impl Source for SessionSource {
         }
         // By its `seq`, from the whole log, whichever events this view holds.
         for seq in requests {
-            match client.session_read(&self.session_id, seq, 1, false) {
+            match connection.session_read(&self.session_id, seq, 1, false) {
                 Ok((events, _)) => change(held).install_request(seq, events.into_iter().next()),
                 Err(e) => {
                     change(held).fetch_failed();
@@ -145,58 +137,48 @@ impl Source for SessionSource {
                 }
             }
         }
-        let prompts = self.list_prompts(client, held)?;
-        Ok(self.list_compactions(client, held)? || prompts || fetched)
+        let listed = self.subagent().is_none() && self.list_outline(connection, held)?;
+        Ok(listed || fetched)
     }
 }
 
 impl SessionSource {
-    /// Asks for the session's prompts, once. It's only asked for here, with the subscription started, so it misses
-    /// nothing: every prompt the subscription won't send was recorded before this. A hub too old to list them leaves
-    /// only the prompts the log is given, and one that fails to is asked again on a new connection, while the chat goes
-    /// on either way. A subagent's events hold no prompts, so a view of them asks for none.
-    pub(super) fn list_prompts(&self, client: &Client, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
-        if matches!(self.view, View::Subagent(_)) || !held.lock().wants_prompt_list() {
+    /// Once subscribed, one log prefix covers both kinds of line. Live events that overlap
+    /// the snapshot join by sequence, including settlements of prompts outside the loaded pages.
+    fn list_outline(&self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
+        let (prompts, compactions) = {
+            let log = held.lock();
+            (log.wants_prompt_list(), log.wants_compaction_list())
+        };
+        if !prompts && !compactions {
             return Ok(false);
         }
-        match client.session_prompt_list(&self.session_id) {
-            Ok(lines) => {
-                change(held).list_prompts(lines);
-                Ok(true)
+        let id = &self.session_id;
+        if connection.application_client().is_some() {
+            let outline = connection.outline(id).inspect_err(|_| {
+                let mut log = change(held);
+                log.prompt_list_failed();
+                log.compaction_list_failed();
+            })?;
+            let mut log = change(held);
+            log.list_prompts(outline.prompts);
+            log.list_compactions(outline.compactions);
+        } else {
+            // Goes at client protocol 7. Six can finish one list and retry only the other.
+            if prompts {
+                let lines = connection
+                    .call(log::SessionPromptList { id: id.clone() })
+                    .inspect_err(|_| change(held).prompt_list_failed())?;
+                change(held).list_prompts(lines.prompts);
             }
-            Err(e) if e.is_unsupported() => {
-                change(held).prompts_unlisted();
-                Ok(false)
-            }
-            Err(e) => {
-                change(held).prompt_list_failed();
-                Err(e)
-            }
-        }
-    }
-}
-
-impl SessionSource {
-    /// Asks for the session's compactions, once, as [`SessionSource::list_prompts`] asks for its prompts, and for the
-    /// same reasons. A subagent's compactions aren't in the chat, so a view of them asks for none.
-    pub(super) fn list_compactions(&self, client: &Client, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
-        if matches!(self.view, View::Subagent(_)) || !held.lock().wants_compaction_list() {
-            return Ok(false);
-        }
-        match client.session_compaction_list(&self.session_id) {
-            Ok(lines) => {
-                change(held).list_compactions(lines);
-                Ok(true)
-            }
-            Err(e) if e.is_unsupported() => {
-                change(held).compactions_unlisted();
-                Ok(false)
-            }
-            Err(e) => {
-                change(held).compaction_list_failed();
-                Err(e)
+            if compactions {
+                let lines = connection
+                    .call(log::SessionCompactionList { id: id.clone() })
+                    .inspect_err(|_| change(held).compaction_list_failed())?;
+                change(held).list_compactions(lines.compactions);
             }
         }
+        Ok(true)
     }
 }
 
@@ -205,10 +187,10 @@ fn change(held: &Mutex<Arc<SessionLog>>) -> MappedMutexGuard<'_, SessionLog> {
     MutexGuard::map(held.lock(), Arc::make_mut)
 }
 
-/// The events of `view` at these positions, which are its `seq`s in the whole log and its places in the rest. A size
-/// limit can cut a read short, so this keeps going until the range is complete.
+/// The events of `view` at these positions. A size limit can cut a read short, so this keeps going until the range is
+/// complete.
 pub(super) fn read_range(
-    client: &Client,
+    connection: &Connection,
     session_id: &SessionId,
     view: &View,
     range: std::ops::Range<Position>,
@@ -219,21 +201,17 @@ pub(super) fn read_range(
         // As many as there are rows from here to the end. 0, where no event is, has no row, so it adds none.
         let rows = from.row().unwrap_or(0)..range.end.row().unwrap_or(0);
         let limit = u32::try_from(rows.len()).unwrap_or(u32::MAX);
-        let (page, last) = match view {
-            View::Whole => {
-                let page = client.session_read(session_id, from.seq(), limit, false)?.0;
-                let last = page.last().map(|e| Position::of_seq(e.seq));
-                (page, last)
-            }
-            View::Own | View::Subagent(_) => {
-                let page = client.session_read_places(session_id, view.subagent(), from.place(), limit)?.0;
-                let last = page.last().map(|e| Position::of_place(e.place));
-                (page, last)
-            }
-        };
-        let Some(last) = last else { break };
+        let page = connection.session_read_places(session_id, view.subagent(), from.place(), limit)?.0;
+        let Some(last) = page.last().map(Position::of) else { break };
         events.extend(page);
         from = last.next();
     }
     Ok(events)
+}
+
+/// The session's own records reach a client only while it follows the session, so they go once nothing follows it.
+impl Drop for SessionSource {
+    fn drop(&mut self) {
+        self.records.change(|records| records.forget_session(&self.session_id));
+    }
 }

@@ -1,5 +1,3 @@
-//! Reviewing a workspace's diff.
-
 #![cfg(test)]
 
 use std::cell::Cell;
@@ -8,12 +6,29 @@ use std::rc::Rc;
 use desktop::file_diff::{FileDiff, LineAt};
 use desktop::review::{Review, ReviewEvent};
 use desktop::workspace_pane::WorkspacePane;
-use gpui_kit::{AppContext as _, Entity, SharedString};
-use protocol::model::DiffSide;
+use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
+use gpui_kit::{AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, TestAppContext, Window};
+use protocol::model::{DiffSide, SessionStatus, WorkspaceId};
+use test_hub::TestHub;
 
-use super::Ui;
+use super::{Ui, one_chat};
 
-/// The selected workspace's diff, and what its file tab shows.
+pub(crate) const BASE_COMMIT: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
+
+/// Opens Changes on a live hub holding one workspace and one idle chat, after `setup` puts its diff on `hub`.
+pub(crate) fn open_on_changes(
+    cx: &mut TestAppContext,
+    setup: impl FnOnce(&TestHub, &WorkspaceId),
+) -> (TestHub, Ui<'_>, Diff, WorkspaceId) {
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let workspace = hub.workspaces()[0].id.clone();
+    setup(&hub, &workspace);
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
+    let diff = ui.open_changes();
+    (hub, ui, diff, workspace)
+}
+
 #[derive(Clone)]
 pub(crate) struct Diff {
     pub(crate) review: Entity<Review>,
@@ -21,14 +36,12 @@ pub(crate) struct Diff {
 }
 
 impl Ui<'_> {
-    /// Whether the sidebar of changes shows, which it does in every workspace or none.
+    /// It does in every workspace or none.
     pub(crate) fn changes_open(&self) -> bool {
         self.cx.read_entity(&self.pane().unwrap(), WorkspacePane::changes_open)
     }
 
-    /// Shows the selected workspace's sidebar of changes, hiding it first if it shows, and waits for it to load the
-    /// diff as it is now. It's open from the start, so what's changed since needs loading again to show, as hiding
-    /// and showing it does.
+    /// It's open from the start, so what's changed since needs loading again to show, as hiding and showing it does.
     pub(crate) fn open_changes(&mut self) -> Diff {
         let pane = self.pane().unwrap();
         if self.changes_open() {
@@ -54,18 +67,23 @@ impl Ui<'_> {
             p.diff.as_ref().map(|diff| Diff { review: diff.review.clone(), file: diff.file.clone() })
         });
         let diff = diff.unwrap();
-        // A diff made just now loads what's there now. One made before loads again, and only that load is new.
+        // While the hub keeps the changed files current, Changes lists its summary of them, and nothing reads the whole
+        // diff.
+        let summarized = |ui: &Ui| ui.cx.read_entity(&diff.review, |r, _| r.listing().is_some());
         match before {
-            Some(_) => self.wait("the diff to load again", |_| loaded.get()),
-            None => self.wait("the diff to load", |ui| ui.cx.read_entity(&diff.review, |r, _| r.files.is_some())),
+            Some(_) => self.wait("the diff to load again", |ui| loaded.get() || summarized(ui)),
+            None => self.wait("the diff to load", |ui| ui.cx.read_entity(&diff.review, |r, _| r.listing().is_some())),
         }
         diff
     }
 
-    /// Clicks a file in Changes, and waits for the file tab to show its diff, made with the file as it was, or for a
-    /// file that isn't text, to start comparing its sides.
+    /// Opens the diff of `path` from Changes, and waits for it to be ready, or for a file that isn't text, to start
+    /// comparing its sides.
     pub(crate) fn open_diff_of(&mut self, diff: &Diff, path: &str) {
-        self.click(SharedString::from(format!("file-{path}")));
+        // Listed once the summary of the changes has it.
+        let row = SharedString::from(format!("file-{path}"));
+        self.wait("its row in Changes", |ui| ui.has(row.clone()));
+        self.click(row);
         self.wait("the file tab to show it", |ui| {
             ui.cx.read_entity(&diff.file, |view, cx| {
                 view.file(cx).is_some_and(|file| file.path() == path && (file.is_binary() || view.is_ready()))
@@ -73,7 +91,13 @@ impl Ui<'_> {
         });
     }
 
-    /// Starts a comment on a line on the diff's new side, as that line's add button would.
+    /// Unticks Wrap lines in the menu of the bar over a file's lines or a diff's, or ticks it again.
+    pub(crate) fn switch_wrap_lines(&mut self) {
+        self.click("view-options");
+        self.click_menu_item("Wrap lines");
+    }
+
+    /// Starts a comment on `line` of `path`'s new side, as that line's add button would.
     pub(crate) fn start_comment(&mut self, diff: &Diff, path: &str, line: u32) {
         let position = LineAt { path: path.into(), side: DiffSide::New, line };
         self.cx
@@ -84,7 +108,18 @@ impl Ui<'_> {
         self.frame();
     }
 
-    /// The comments the diff shows.
+    /// Where the button that adds a comment to `line` is in `column`, the old side or the new, side by side, or
+    /// where the only one is. Both sides' buttons on a line both sides have add one to the new side's, so they have
+    /// its id.
+    pub(crate) fn add_button(&mut self, column: usize, side: &str, line: u32) -> Bounds<Pixels> {
+        self.frame();
+        let id = ElementId::Name(format!("add-comment-{side}-{line}").into());
+        let all = |window: &mut Window| window.find_all(id).iter().map(ElementSnapshot::bounds).collect();
+        let mut found: Vec<Bounds<Pixels>> = self.cx.update_window(self.handle, |_, window, _| all(window)).unwrap();
+        found.sort_by_key(Bounds::left);
+        found[column.min(found.len() - 1)]
+    }
+
     pub(crate) fn comments(&self, diff: &Diff) -> Vec<protocol::model::DiffComment> {
         self.cx.read_entity(&diff.review, |r, _| r.comments.clone())
     }

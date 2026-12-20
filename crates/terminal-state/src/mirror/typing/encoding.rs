@@ -1,14 +1,10 @@
-//! What a key, a paste or a turn of the wheel becomes for the program, by the modes it set.
-
 use libghostty_vt::key::{self, Action, Encoder, Event};
 use libghostty_vt::mode::Mode;
 use libghostty_vt::screen::Screen;
-use libghostty_vt::terminal::ScrollViewport;
+use protocol::terminal::{Key, KeyPress, Mods, Typed};
 
-use crate::keys::{Key, KeyPress, Mods};
 use crate::{Mirror, MirrorError};
 
-/// What a mirror keeps to encode keys, made the first time it encodes one, since the worker's never does.
 pub(in crate::mirror) struct Typing {
     encoder: Encoder<'static>,
     event: Event<'static>,
@@ -21,8 +17,7 @@ impl std::fmt::Debug for Typing {
 }
 
 impl Mirror {
-    /// What the program reads for the key, which is nothing for one it has no sequence for, such as a function key past
-    /// those it knows.
+    /// Empty for a key the program has no sequence for, such as a function key past those it knows.
     pub fn key(&mut self, press: &KeyPress) -> Result<Vec<u8>, MirrorError> {
         let typing = match &mut self.typing {
             Some(typing) => typing,
@@ -42,11 +37,10 @@ impl Mirror {
         Ok(out)
     }
 
-    /// What the program reads for pasted text: the text with Escape, Backspace, Delete and the control characters a
-    /// terminal acts on, such as Control-C, swapped for spaces, as xterm does, so it can't end its own marks early or
-    /// stop the program, between the marks that say it's pasted if the program asked for them. Otherwise each line
-    /// ends as Return does, so a shell runs each line of it.
-    pub fn paste(&self, text: &str) -> Result<Vec<u8>, MirrorError> {
+    /// Escape, Backspace, Delete and the control characters a terminal acts on are swapped for spaces, as xterm does,
+    /// so the text can't end its own marks early or stop the program. Without the marks, each line ends as Return does,
+    /// so a shell runs each line.
+    pub(in crate::mirror) fn paste(&self, text: &str) -> Result<Vec<u8>, MirrorError> {
         let bracketed = self.terminal.mode(Mode::BRACKETED_PASTE)?;
         let mut text = text.as_bytes().to_vec();
         // The marks and the text, each byte of which is kept or swapped for one other.
@@ -56,14 +50,29 @@ impl Mirror {
         Ok(out)
     }
 
-    /// Turns the wheel by `lines`, up for fewer than none. On the shell's screen it scrolls through the history. A
-    /// full-screen program's screen has none, so as terminal apps do, it's sent as the arrow keys instead, which is
-    /// what's returned, for the program to scroll itself. A program that asked for the mouse is sent nothing, until the
-    /// mouse is sent to programs, since it would take arrow keys for keys typed, as tmux does, which brings back old
-    /// commands for a Return to run.
-    pub fn wheel(&mut self, lines: isize) -> Result<Vec<u8>, MirrorError> {
+    /// The wheel never scrolls the worker's copy, since each client scrolls its own copy.
+    pub fn typed(&mut self, typed: &Typed) -> Result<Vec<u8>, MirrorError> {
+        match typed {
+            Typed::Key(press) => self.key(press),
+            Typed::Paste { text } => self.paste(text),
+            // At most a screen's worth, since each line is a key, and a client can ask for any number.
+            Typed::Wheel { lines } => {
+                let most = i32::from(self.terminal.rows()?);
+                let lines = isize::try_from((*lines).clamp(-most, most)).unwrap_or_default();
+                Ok(self.wheel_keys(lines)?.unwrap_or_default())
+            }
+            Typed::Text { text } => Ok(text.clone().into_bytes()),
+            Typed::Unknown => Ok(Vec::new()),
+        }
+    }
+
+    /// `None` on the shell's screen, where the wheel scrolls the history. A full-screen program's screen has none, so
+    /// as terminal apps do, the program is sent arrow keys to scroll itself. One that asked for the mouse is sent
+    /// nothing, until the mouse is sent to programs, since it would take arrow keys for typed ones, as tmux does, which
+    /// brings back old commands for a Return to run.
+    fn wheel_keys(&mut self, lines: isize) -> Result<Option<Vec<u8>>, MirrorError> {
         if self.terminal.is_mouse_tracking()? {
-            return Ok(Vec::new());
+            return Ok(Some(Vec::new()));
         }
         if self.terminal.active_screen()? == Screen::Alternate && self.terminal.mode(Mode::ALT_SCROLL)? {
             let arrow = KeyPress {
@@ -72,15 +81,9 @@ impl Mirror {
                 text: None,
                 consumed: Mods::default(),
             };
-            return Ok(self.key(&arrow)?.repeat(lines.unsigned_abs()));
+            return Ok(Some(self.key(&arrow)?.repeat(lines.unsigned_abs())));
         }
-        self.terminal.scroll_viewport(ScrollViewport::Delta(lines));
-        Ok(Vec::new())
-    }
-
-    /// Goes back to the screen from wherever the history is scrolled to, as typing does.
-    pub fn scroll_to_screen(&mut self) {
-        self.terminal.scroll_viewport(ScrollViewport::Bottom);
+        Ok(None)
     }
 }
 
@@ -93,7 +96,7 @@ fn ghostty_mods(mods: Mods) -> key::Mods {
     out
 }
 
-/// Ghostty's key for `key`, and the character it types unshifted, which is none for a key that types none.
+/// Ghostty's key for `key`, with the character it types unshifted, `'\0'` for a key that types none.
 fn ghostty_key(key: Key) -> (key::Key, char) {
     let named = match key {
         Key::Char(typed) => return char_key(typed),
@@ -113,6 +116,7 @@ fn ghostty_key(key: Key) -> (key::Key, char) {
         Key::Insert => key::Key::Insert,
         Key::Delete => key::Key::Delete,
         Key::F(number) => function_key(number),
+        Key::Unknown => key::Key::Unidentified,
     };
     (named, '\0')
 }
@@ -174,8 +178,7 @@ const FUNCTION_KEYS: [key::Key; 12] = [
     key::Key::F12,
 ];
 
-/// The key that types `typed` on a US keyboard, or none for a character it has no key for, which is then sent as
-/// text alone.
+/// The key on a US keyboard that types `typed`. A character it has no key for is sent only as text.
 fn char_key(typed: char) -> (key::Key, char) {
     let lower = typed.to_ascii_lowercase();
     let found = match lower {

@@ -48,16 +48,14 @@ DEFAULTS = ("file", "folder", "folderExpanded")
 ICON_NAME = re.compile(r"[a-z0-9_][a-z0-9_.-]*")
 COLOUR = re.compile(r"var\(--vscode-ctp-(\w+)\)")
 HEX = re.compile(r"#[0-9a-f]{6}")
-# The elements a drawing of an icon is made of: those Catppuccin's are, and the few more a drawing like them would use.
-# Anything else, such as a script, text, a style sheet, a picture from elsewhere, or a `<use>`, which can repeat a part
-# of the drawing until it takes minutes to draw, is more than an icon needs, so an icon with one is turned away rather
-# than trusted. `crates/look/build/file_icons.rs` checks the same, with the same limits, so a change to one belongs in
-# both.
+# An icon with an element not listed here, such as a script, or a `<use>`, which can repeat a part of the drawing
+# until it takes minutes to draw, is turned away. `crates/look/build/file_icons.rs` checks the same, with the same
+# limits, so a change to one belongs in both.
 DRAWING = {
     "svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "clipPath", "mask",
     "linearGradient", "radialGradient", "stop", "title", "desc",
 }
-# Far more than any of Catppuccin's needs, whose biggest is about 3 KB, with 18 elements.
+# Far more than any of Catppuccin's needs.
 MAX_ICON_BYTES = 16 * 1024
 MAX_ELEMENTS = 64
 # A reference within the drawing, such as `url(#a)` for a gradient, which is the only kind an icon needs.

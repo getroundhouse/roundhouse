@@ -1,103 +1,350 @@
-//! Which list of models applies where a chat would launch, and the description of its agent there.
-
-use protocol::capability::settings::ModelCatalog;
-use protocol::client::{ApiError, ErrorCode, admin};
-use protocol::model::{
-    AgentDescription, AgentKind, ModelList, ModelListKey, SessionSettings, SessionSettingsChange, WorkspaceId,
-};
 use std::sync::Arc;
 
+use protocol::capability::approvals::ModeChoice;
+use protocol::capability::settings::{Effort, ModelCatalog, Settings};
+use protocol::client::agent_catalog::RefreshOutcome;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{
+    AccountId, AgentDescription, AgentKind, AgentSignIn, CliSource, CliVersion, ModelListKey, ModelName, ModelService,
+    ProjectId, ProviderName, Refusal, SessionId, WorkspaceId,
+};
+use protocol::provider::WorkerMachines;
+use protocol::worker::preflight::ModelDiscoveryRequest;
+
 use super::super::Hub;
-use super::model_lists::Lookup;
+use super::super::observations::ProviderDeclared;
+use super::catalog::ModelSource;
+use super::ephemeral::EphemeralSlot;
+use super::lookup;
+use crate::incoming::Endpoint;
+use crate::session::ChatSettings;
 use crate::store::SessionLogin;
 
+/// Test-only stand-in for ephemeral Worker 7 preflight on an [`InMemoryHub`](crate::InMemoryHub),
+/// which has no Iroh worker endpoints.
+#[cfg(any(test, feature = "testing"))]
+pub type PreflightStandIn = Arc<
+    dyn Fn(AgentKind, &ProviderName, Option<&protocol::model::AccountId>) -> Result<ModelCatalog, ApiError>
+        + Send
+        + Sync,
+>;
+
+/// How long a dynamic model catalog stays valid before the hub asks again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Freshness {
+    /// Re-check on restart and periodically (`ASK_AGAIN_AFTER`), because server-side plans,
+    /// machine-local credentials or config, or a system CLI can change out-of-band.
+    Periodic,
+    /// Valid for the lifetime of its key: serve from SQLite across restarts with no periodic
+    /// timer until the key changes (such as a managed CLI upgrade) or the user refreshes manually.
+    UntilKeyChanges,
+}
+
+/// Where the hub is resolving a discoverable agent's model catalog.
+#[derive(Clone, Debug)]
+pub(crate) enum ModelContext {
+    Project { project: ProjectId, provider: Option<ProviderName> },
+    Workspace(WorkspaceId),
+    Session(SessionId),
+}
+
 impl Hub {
-    /// The list `asked` names, as `ModelsFor` says.
-    pub(crate) async fn models_for(self: &Arc<Self>, asked: admin::ModelsFor) -> Result<ModelList, ApiError> {
-        if !self.agent(asked.agent)?.discovers_models() {
-            let message = "this agent's description says what it offers";
-            return Err(ApiError::new(ErrorCode::InvalidRequest, message));
+    /// Explicitly starts a refresh of one dynamic catalog entry (e.g. a user clicking Retry).
+    pub(crate) async fn refresh_model_catalog(self: &Arc<Self>, key: ModelListKey) -> Result<RefreshOutcome, ApiError> {
+        // A login or local CLI change retires the old list under this lock.
+        let _observations = self.holding_observations().await;
+        if let Err(reason) = self.validate_refresh_key(&key).await? {
+            return Ok(RefreshOutcome::Unavailable { reason });
         }
-        let lookup = self.model_lookup(asked.agent, asked.target).await?;
-        self.ensure_model_list(lookup, asked.again).await
+        self.request_model_refresh(key).await
     }
 
-    /// What a new chat in `workspace` runs with: its agent's defaults there, changed by `options`, once its agent is
-    /// offered them.
+    async fn validate_refresh_key(&self, key: &ModelListKey) -> Result<Result<(), String>, ApiError> {
+        let Ok(offer) = self.agent_offer(key.agent()) else {
+            return Ok(Err("this hub does not run that agent".into()));
+        };
+        match key {
+            ModelListKey::Static { .. } => Ok(Err("static model lists do not refresh".into())),
+            ModelListKey::Direct { agent, service, account } => {
+                if !offer.supports_direct(*service) {
+                    return Ok(Err("the hub doesn't know this model service".into()));
+                }
+                let Some(sign_in) = self.account_sign_in_for(account, *agent).await? else {
+                    return Ok(Err("that account is no longer connected".into()));
+                };
+                if offer.direct_service_for(sign_in) != Some(*service) {
+                    return Ok(Err("that account does not use this model service".into()));
+                }
+                Ok(Ok(()))
+            }
+            ModelListKey::Preflight { agent, provider, account, .. } => {
+                if !offer.discovers_models() {
+                    return Ok(Err("that agent uses a static model list".into()));
+                }
+                let Some(configured) = self.providers().get(provider) else {
+                    return Ok(Err(format!("provider {provider} isn't set up")));
+                };
+                if Endpoint::dialed_by(configured.workers_reach()).is_none() {
+                    return Ok(Err(format!("provider {provider} cannot run preflight workers")));
+                }
+                if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
+                    return Ok(Err(reason.into()));
+                }
+                if let Some(id) = account {
+                    let Some(sign_in) = self.account_sign_in_for(id, *agent).await? else {
+                        return Ok(Err("that account is no longer connected".into()));
+                    };
+                    if offer.direct_service_for(sign_in).is_some() {
+                        return Ok(Err("that account uses direct model discovery".into()));
+                    }
+                }
+                if self.preflight_key(*agent, provider.clone(), account.clone()).await? != *key {
+                    return Ok(Err("that CLI version is no longer current".into()));
+                }
+                Ok(Ok(()))
+            }
+        }
+    }
+
+    async fn account_sign_in_for(
+        &self,
+        id: &AccountId,
+        agent: AgentKind,
+    ) -> Result<Option<Option<AgentSignIn>>, ApiError> {
+        let now = self.now_ms();
+        let id = id.clone();
+        self.blocking(move |store| {
+            Ok(store
+                .held_logins(agent)?
+                .into_iter()
+                .find(|held| held.account == id && held.login.works_at(now))
+                .map(|held| held.sign_in))
+        })
+        .await
+    }
+
+    /// Both ways an agent can start a chat accept the same choices and explain refusals in the same words.
+    pub(in crate::hub) async fn settings_for_start(
+        self: &Arc<Self>,
+        agent: AgentKind,
+        context: ModelContext,
+        model: Option<ModelName>,
+        effort: Option<Effort>,
+        mode: Option<ModeChoice>,
+    ) -> Result<Settings, ApiError> {
+        self.agent_offer(agent)?;
+        let (description, catalog) = self.agent_for(agent, context).await.map_err(|why| {
+            let refusal = Refusal::ModelsUnread { agent, why: Some(why.message) };
+            ApiError::new(ErrorCode::Unavailable, refusal.to_string())
+        })?;
+        description
+            .settings_for(Some(&catalog), model, effort, mode)
+            .map_err(|why| ApiError::new(ErrorCode::InvalidRequest, why.to_string()))
+    }
+
     pub(crate) async fn initial_settings(
         self: &Arc<Self>,
         agent: AgentKind,
         workspace: WorkspaceId,
-        options: SessionSettingsChange,
-    ) -> Result<SessionSettings, ApiError> {
-        let description = self.agent_for(agent, admin::ModelTarget::Workspace(workspace)).await?;
-        let mut defaults = description.defaults.clone();
-        if let Some(model) = &options.model {
-            defaults.effort = description.effort_for_choice(model, None);
+        chosen: Settings,
+    ) -> Result<ChatSettings, ApiError> {
+        ChatSettings::keeps(&chosen)?;
+        let (description, catalog) = self.agent_for(agent, ModelContext::Workspace(workspace)).await?;
+        let mut defaults = description.defaults(Some(&catalog));
+        if let Some(model) = &chosen.model {
+            defaults.effort = Some(catalog.effort_for_choice(model, None));
         }
-        let settings = defaults.changed(options);
+        let settings = ChatSettings::named(defaults)?.changed(&chosen);
         description
-            .takes(&settings.clone().into())
+            .takes(Some(&catalog), &settings.settings())
             .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
         Ok(settings)
     }
 
-    /// What `agent` is called and offers where `target` would launch: its kind's description, with the models the hub
-    /// holds for there in place of its kind's, for an agent that discovers its own, once the agent has said them.
+    /// The description and model catalog of `agent` for `context`. Static agents answer at once; discoverable agents
+    /// wait on or start the catalog for the resolved login and provider.
     pub(crate) async fn agent_for(
         self: &Arc<Self>,
         agent: AgentKind,
-        target: admin::ModelTarget,
-    ) -> Result<AgentDescription, ApiError> {
-        let description = self.agent(agent)?.clone();
-        if !description.discovers_models() {
-            return Ok(description);
+        context: ModelContext,
+    ) -> Result<(AgentDescription, ModelCatalog), ApiError> {
+        let offer = self.agent_offer(agent)?.clone();
+        if let ModelSource::Static(catalog) = offer.models {
+            return Ok((offer.description, catalog));
         }
-        let catalog = self.model_catalog(self.model_lookup(agent, target).await?).await?;
+        let observations = self.holding_observations().await;
+        let catalog = self.model_catalog(self.model_lookup(agent, context).await?, observations).await?;
         if catalog.offered.is_empty() {
             return Err(ApiError::new(ErrorCode::Unavailable, "the agent offered no models for this login"));
         }
-        Ok(description.with_catalog(catalog))
+        Ok((offer.description, catalog))
     }
 
-    /// Which list applies where `target` would launch: the project, the provider its workspace is on, or new ones go
-    /// to, and the account whose login the launch would be handed.
-    async fn model_lookup(self: &Arc<Self>, agent: AgentKind, target: admin::ModelTarget) -> Result<Lookup, ApiError> {
-        let (repo, provider, on) = match target {
-            admin::ModelTarget::Project(repo) => {
-                let (provider, _) = self.providers.for_new_workspace()?;
-                (repo, provider.clone(), SessionLogin::NoneYet)
-            }
-            admin::ModelTarget::Workspace(id) => {
+    pub(super) async fn model_lookup(&self, agent: AgentKind, context: ModelContext) -> Result<ModelListKey, ApiError> {
+        let (project, provider, on) = match context {
+            ModelContext::Project { project, provider } => (Some(project), provider, SessionLogin::NoneYet),
+            ModelContext::Workspace(id) => {
                 let workspace = self.workspace(&id).await?;
-                (workspace.repo_id, workspace.provider, SessionLogin::NoneYet)
+                (Some(workspace.project_id), Some(workspace.provider), SessionLogin::NoneYet)
             }
-            admin::ModelTarget::Session(id) => {
+            ModelContext::Session(id) => {
                 let session = self.session_get(id).await?;
                 if session.agent != agent {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "the chat runs a different agent"));
                 }
                 let workspace = self.workspace(&session.workspace_id).await?;
-                (workspace.repo_id, workspace.provider, SessionLogin::of_record(&session))
+                (Some(workspace.project_id), Some(workspace.provider), SessionLogin::of_record(&session))
             }
         };
-        let origin = self.blocking({
-            let repo = repo.clone();
-            move |store| store.get_repo(&repo)
-        });
-        let origin = origin.await?.origin;
-        let account = self.login_for(agent, on).await?.map(|handed| handed.account);
-        let key = ModelListKey { agent, repo, provider, account, cli_version: None };
-        Ok(Lookup { key, origin })
+        let selected = self.selected_login(agent, on).await?;
+        let offer = self.agent_offer(agent)?;
+        if let Some(login) = &selected
+            && let Some(service) = offer.direct_service_for(login.sign_in)
+        {
+            return Ok(ModelListKey::Direct { agent, service, account: login.account.clone() });
+        }
+
+        let provider = if let Some(provider) = provider {
+            provider
+        } else {
+            let id = project.ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "no provider named"))?;
+            let record = self.blocking(move |store| store.get_project(&id)).await?;
+            self.providers().for_project(&record, None)?.0.clone()
+        };
+        let account = selected.map(|login| login.account);
+        if let Some(reason) = self.preflight_unavailable_reason(agent, &provider, account.as_ref()).await {
+            return Err(ApiError::new(ErrorCode::Unavailable, reason));
+        }
+        self.preflight_key(agent, provider, account).await
     }
 
-    /// Asks the agent which models it offers, in the project's checkout on the list's provider, under its login.
-    pub(super) async fn look_up_models(&self, lookup: &Lookup) -> Result<ModelCatalog, ApiError> {
-        let Lookup { key, origin } = lookup;
-        let unavailable = || ApiError::new(ErrorCode::Unavailable, format!("provider {} isn't set up", key.provider));
-        let provider = self.providers.get(&key.provider).ok_or_else(unavailable)?;
-        let on = key.account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
-        let login = self.login_for(key.agent, on).await?.map(|handed| handed.login);
-        self.preflight_models(&provider, origin.clone(), key.agent, login).await
+    /// Key for a worker preflight lookup, including the managed CLI version whenever `CliSource::Managed` is active.
+    pub(super) async fn preflight_key(
+        &self,
+        agent: AgentKind,
+        provider: ProviderName,
+        account: Option<AccountId>,
+    ) -> Result<ModelListKey, ApiError> {
+        let cli_source = self.cli_source_for(agent, &provider).await?;
+        let cli_version = (cli_source == CliSource::Managed)
+            .then(|| {
+                self.agent_offer(agent)
+                    .ok()
+                    .and_then(|offer| offer.description.managed_version.as_deref())
+                    .map(CliVersion::new)
+            })
+            .flatten();
+        Ok(ModelListKey::Preflight { agent, provider, account, cli_version })
+    }
+
+    /// Antigravity requires credentials to list models and has no hub-held login yet, so blank non-local
+    /// per-workspace sandboxes always fail authentication. Revisit once per-provider agent availability or held
+    /// Antigravity logins land.
+    pub(super) async fn preflight_unavailable_reason(
+        &self,
+        agent: AgentKind,
+        provider: &ProviderName,
+        account: Option<&AccountId>,
+    ) -> Option<&'static str> {
+        if agent == AgentKind::Antigravity
+            && account.is_none()
+            && !provider.is_local()
+            && self.uses_per_workspace_machines(provider).await
+        {
+            Some("Antigravity needs a login on the machine running it")
+        } else {
+            None
+        }
+    }
+
+    /// Freshness policy for `key`. Only blank non-local per-workspace sandboxes with a pinned managed CLI version
+    /// stay valid across restarts without periodic re-checks.
+    pub(super) async fn model_freshness(&self, key: &ModelListKey) -> Freshness {
+        match key {
+            ModelListKey::Preflight { provider, account: None, cli_version: Some(_), .. }
+                if !provider.is_local() && self.uses_per_workspace_machines(provider).await =>
+            {
+                Freshness::UntilKeyChanges
+            }
+            ModelListKey::Direct { .. } | ModelListKey::Preflight { .. } | ModelListKey::Static { .. } => {
+                Freshness::Periodic
+            }
+        }
+    }
+
+    async fn cli_source_for(&self, agent: AgentKind, provider: &ProviderName) -> Result<CliSource, ApiError> {
+        if provider.is_local() {
+            self.blocking(move |store| store.cli_source(agent)).await
+        } else {
+            Ok(CliSource::Managed)
+        }
+    }
+
+    async fn uses_per_workspace_machines(&self, provider: &ProviderName) -> bool {
+        if let Some(declared) = self.observation_value::<ProviderDeclared>(provider) {
+            return declared.environment.machines == WorkerMachines::PerWorkspace;
+        }
+        let providers = self.providers();
+        if let Some(program) = providers.program(provider) {
+            return program
+                .state()
+                .borrow()
+                .declared
+                .as_ref()
+                .is_some_and(|declared| declared.environment.machines == WorkerMachines::PerWorkspace);
+        }
+        let Some(configured) = providers.get(provider) else { return false };
+        configured.environment().await.is_ok_and(|env| env.machines == WorkerMachines::PerWorkspace)
+    }
+
+    pub(super) async fn look_up_models(
+        self: &Arc<Self>,
+        key: &ModelListKey,
+        slot: &EphemeralSlot,
+    ) -> Result<ModelCatalog, ApiError> {
+        match key {
+            ModelListKey::Static { agent } => self
+                .agent_offer(*agent)?
+                .static_catalog()
+                .cloned()
+                .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "that agent has no static model list")),
+            ModelListKey::Direct { service, account, .. } => self.direct_models(*service, account.clone()).await,
+            ModelListKey::Preflight { agent, provider, account, cli_version } => {
+                if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
+                    return Err(ApiError::new(ErrorCode::Unavailable, reason));
+                }
+                #[cfg(any(test, feature = "testing"))]
+                {
+                    let stand_in = self.preflight_stand_in.lock().clone();
+                    if let Some(hook) = stand_in {
+                        let (agent, provider, account) = (*agent, provider.clone(), account.clone());
+                        return tokio::task::spawn_blocking(move || hook(agent, &provider, account.as_ref()))
+                            .await
+                            .map_err(|e| {
+                                ApiError::new(ErrorCode::Worker, format!("preflight stand-in failed: {e}"))
+                            })?;
+                    }
+                }
+                let cli_source = self.cli_source_for(*agent, provider).await?;
+                let on = account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
+                let login = self.login_for(*agent, on).await?.map(|handed| handed.login);
+                let timeout_ms = u64::try_from(lookup::PREFLIGHT_TIMEOUT.as_millis()).unwrap_or(u64::MAX);
+                let request = ModelDiscoveryRequest { agent: *agent, cli_source, login, timeout_ms };
+                self.preflight_models_v7(provider, request, cli_version.as_ref(), slot).await
+            }
+        }
+    }
+
+    async fn direct_models(
+        self: &Arc<Self>,
+        service: ModelService,
+        account: AccountId,
+    ) -> Result<ModelCatalog, ApiError> {
+        match service {
+            ModelService::OpenAi => self.chatgpt_models(account).await,
+            ModelService::Unknown => {
+                Err(ApiError::new(ErrorCode::Unavailable, "the hub doesn't know this model service"))
+            }
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! What a call does, typed by its kind. Paths are as the agent gave them, relative to the worktree or not.
+//! Paths are as the agent gave them, relative to the worktree or not.
 
 mod commands;
 mod files;

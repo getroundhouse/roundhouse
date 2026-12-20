@@ -1,53 +1,60 @@
-use crate::colors::Colors;
-use crate::shape::Corner;
-use crate::typography::{MONO, MONO_SIZE, REM};
+use std::rc::Rc;
+
+use gpui_kit::base::TextViewDefaults;
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode};
 use gpui_kit::{App, Hsla, Pixels, Rgba};
 use serde_json::{Map, Value, json};
-use std::rc::Rc;
 
-/// How much of the text's colour washes what's under the pointer and can be pressed, such as a borderless button or a
-/// menu's row, so it shows on whatever ground it's on.
-pub(crate) const UNDER_POINTER: f32 = 0.06;
+use crate::colors::{Colors, Strength};
+use crate::dimensions::{Combination, Reach, TheApps};
+use crate::shape::Corner;
+use crate::typography::{mono_size, rem};
 
-/// Installs the app's colours, and its theme as the kit's dark theme, and switches to it. Going through the kit,
-/// rather than setting colours on the theme directly, is what lets its other layers, such as rich text, pick the
-/// colours up too.
-pub fn apply(cx: &mut App) {
+/// How strongly what's under the pointer is washed, so it shows on whatever ground it's on.
+pub(crate) const UNDER_POINTER: Strength = Strength::XXSoft;
+pub(crate) const PRESSED: Strength = Strength::Soft;
+pub(crate) const CHOSEN: Strength = Strength::XSoft;
+// What's chosen is washed more than what's under the pointer, and less than what's pressed, so a row that's chosen
+// reads as chosen with the pointer on another, as a borderless button that's on does.
+const _: () = assert!(UNDER_POINTER.share() < CHOSEN.share() && CHOSEN.share() < PRESSED.share());
+
+/// Sets up the app's theme, with the rem, code's size and the menu's and tooltip's sizes of `combination`'s reach,
+/// which the kit holds once for the whole app. Going through the kit, rather than setting colours on the theme
+/// directly, lets its other layers, such as rich text, pick the colours up too. Each window the app opens is given
+/// `combination` with [`Combination::give_the_apps_to`].
+pub fn apply(combination: Combination, cx: &mut App) {
+    let reach = combination.reach;
+    cx.set_global(TheApps(combination));
+    crate::clock::start(cx);
     let colors = Colors::dark();
-    let config = Rc::new(config(&colors));
+    let config = Rc::new(config(&colors, reach));
+    cx.set_global(crate::Surfaces::from(&colors));
     cx.set_global(colors);
     if !cx.has_global::<Theme>() {
         Theme::change(ThemeMode::Dark, None, cx);
     }
-    Theme::global_mut(cx).dark_theme = config.clone();
+    Theme::global_mut(cx).dark_theme = config;
     Theme::change(ThemeMode::Dark, None, cx);
-    let menus = crate::menus::style(crate::colors::colors(cx));
+    // The kit gives every text view a highlighter for code blocks as it changes the theme, in its theme's colours, so
+    // look's goes in after, and a reply's code is in a diff's colours.
+    TextViewDefaults::global(cx).with_code_block_highlighter(crate::highlight::code_block).install(cx);
+    let menus = crate::menus::style(crate::colors::colors(cx), reach);
     cx.set_global(menus);
-    let tooltips = crate::tooltips::style(crate::colors::colors(cx));
+    let tooltips = crate::tooltips::style(crate::colors::colors(cx), reach);
     cx.set_global(tooltips);
-    // The kit can't tell a code font chosen to be the same as its own default from no choice, and swaps either for
-    // one it finds installed. It finds that once for the whole process, from whichever app asks first, and in a test
-    // that can be one that lists no fonts, which would leave every later picture with code in the system font. The
-    // theme's is on every Mac, so it goes back as chosen.
-    if let Some(mono) = config.mono_font_family.clone() {
-        Theme::global_mut(cx).mono_font_family = mono;
-        Theme::sync_base(cx);
-    }
 }
 
-/// The theme, in the form the kit reads a theme's file in, since that's the only way to give it some of its colours,
-/// such as `base.red`.
+/// In the form the kit reads a theme's file in, since that's the only way to give it some of its colours, such as
+/// `base.red`.
 #[expect(clippy::expect_used, reason = "the theme is made here, and a test checks that the kit reads all of it")]
-pub(super) fn config(colors: &Colors) -> ThemeConfig {
+pub(super) fn config(colors: &Colors, reach: Reach) -> ThemeConfig {
     let kit: Map<String, Value> =
         kit_colors(colors).into_iter().map(|(key, value)| (key.to_string(), Value::String(value))).collect();
     serde_json::from_value(json!({
         "name": "Roundhouse Dark",
         "mode": "dark",
-        "font.size": f32::from(REM),
-        "mono_font.family": MONO,
-        "mono_font.size": f32::from(MONO_SIZE),
+        "font.size": f32::from(rem(reach)),
+        "mono_font.size": f32::from(mono_size(reach)),
         "radius": whole(Corner::Control.radius()),
         "radius.lg": whole(Corner::Card.radius()),
         "shadow": false,
@@ -56,9 +63,8 @@ pub(super) fn config(colors: &Colors) -> ThemeConfig {
     .expect("the kit reads the theme")
 }
 
-/// The kit's name for each of its colours, and the app's colour it takes: the role whose value it had, and of those,
-/// the one nearest what the kit uses it for. A few are drawn only by the kit's own parts, such as the text on its
-/// danger button, and have no role, so they're given here.
+/// The role whose value each had, and of those, the one nearest what the kit uses it for. A few are drawn only by the
+/// kit's own parts, such as the text on its danger button, and have no role, so they're given here.
 pub(crate) fn kit_colors(c: &Colors) -> Vec<(&'static str, String)> {
     [surfaces(c), controls(c), meanings(c)].concat()
 }
@@ -75,10 +81,10 @@ fn surfaces(c: &Colors) -> Vec<(&'static str, String)> {
         ("secondary.foreground", hex(c.text)),
         ("secondary.hover.background", hex(c.raised_hover)),
         ("secondary.active.background", hex(c.raised_pressed)),
-        ("accent.background", hex(c.menu_hover)),
+        ("accent.background", hex(c.inline_code)),
         ("accent.foreground", hex(c.text)),
-        ("overlay", hex(c.dim)),
-        ("popover.background", hex(c.raised)),
+        ("overlay", hex(c.dim())),
+        ("popover.background", hex(c.over)),
         ("popover.foreground", hex(c.text)),
         ("sidebar.background", hex(c.sidebar)),
         ("sidebar.foreground", hex(c.text)),
@@ -95,12 +101,12 @@ fn surfaces(c: &Colors) -> Vec<(&'static str, String)> {
         ("title_bar.background", hex(c.sidebar)),
         ("title_bar.border", hex(c.edge)),
         ("list.background", hex(c.pane)),
-        ("list.hover.background", hex(c.row_hover)),
+        ("list.hover.background", hex(UNDER_POINTER.of(c.text))),
         ("list.active.background", hex(c.edge)),
         ("list.active.border", "#00000000".into()),
         ("scrollbar.background", "#00000000".into()),
-        ("scrollbar.thumb.background", hex(c.scroll_thumb)),
-        ("scrollbar.thumb.hover.background", hex(c.scroll_thumb_hover)),
+        ("scrollbar.thumb.background", hex(c.scroll_thumb())),
+        ("scrollbar.thumb.hover.background", hex(c.scroll_thumb_hover())),
         ("skeleton.background", hex(c.raised)),
     ]
 }
@@ -119,34 +125,30 @@ fn controls(c: &Colors) -> Vec<(&'static str, String)> {
         ("button.primary.foreground", hex(c.on_main)),
         ("button.primary.hover.background", hex(c.main_hover)),
         ("button.primary.active.background", hex(c.main_pressed)),
-        // A borderless button: a wash of the text's colour, under the pointer, pressed and on, so it shows on whatever
-        // ground the button is on, as `components.md` says.
-        ("button.ghost.hover.background", hex(c.text.opacity(UNDER_POINTER))),
-        ("button.ghost.active.background", hex(c.text.opacity(0.12))),
-        ("button.ghost.selected.background", hex(c.text.opacity(0.09))),
-        // An outlined button: clear at rest, so only its edge shows, then washed as a borderless one is.
+        ("button.ghost.hover.background", hex(UNDER_POINTER.of(c.text))),
+        ("button.ghost.active.background", hex(PRESSED.of(c.text))),
+        ("button.ghost.selected.background", hex(CHOSEN.of(c.text))),
+        // An outlined button is clear at rest, so only its edge shows.
         ("button.outline.background", "#00000000".into()),
-        ("button.outline.hover.background", hex(c.text.opacity(UNDER_POINTER))),
-        ("button.outline.active.background", hex(c.text.opacity(0.12))),
+        ("button.outline.hover.background", hex(UNDER_POINTER.of(c.text))),
+        ("button.outline.active.background", hex(PRESSED.of(c.text))),
         ("input.border", hex(c.control_edge)),
-        // A toggle's knob is the pane's while it's on, on the main action's light fill, and muted while it's off, so an
-        // off toggle still reads as one, as `components.md` says.
+        // A toggle's knob is muted while it's off, so an off toggle still reads as one.
         ("switch.thumb.background", hex(c.pane)),
         ("switch.thumb.unchecked.background", hex(c.text_muted)),
-        // A field's placeholder is a hint, so it takes the hints' colour, as `look.md`'s table of colours says.
+        // A placeholder is a hint, so it takes the hints' colour.
         ("input.placeholder", hex(c.text_faint)),
         ("ring", hex(c.brand)),
         ("caret", hex(c.brand)),
-        // The kit holds a selection to at most 30%, so it takes the brand's copper at that, as `selection` is.
-        ("selection.background", hex(c.brand)),
+        // The kit draws a theme's selection as it's given, so it's given the app's.
+        ("selection.background", hex(c.selection())),
         ("link", hex(c.link)),
         ("link.hover", hex(c.link_hover)),
         ("link.active", hex(c.link_hover)),
     ]
 }
 
-/// The kit's colours for what happened. It has fewer meanings than the app, so its green and yellow take the roles
-/// they had the value of, `added` and `modified`.
+/// The kit has fewer meanings than the app, so its green and yellow take the roles they had the value of.
 fn meanings(c: &Colors) -> Vec<(&'static str, String)> {
     vec![
         ("danger.background", hex(c.error)),
@@ -168,9 +170,8 @@ fn meanings(c: &Colors) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// `#rrggbb`, or `#rrggbbaa` for a colour that isn't opaque, as the kit reads a colour, and back to the same bytes
-/// the colour was made from, as a test checks.
-pub(crate) fn hex(color: Hsla) -> String {
+/// `#rrggbbaa` for a colour that isn't opaque, as the kit reads a colour.
+pub fn hex(color: Hsla) -> String {
     let Rgba { r, g, b, a } = color.into();
     let [r, g, b, a] = [r, g, b, a].map(byte);
     if a == u8::MAX { format!("#{r:02x}{g:02x}{b:02x}") } else { format!("#{r:02x}{g:02x}{b:02x}{a:02x}") }
@@ -182,10 +183,9 @@ pub(crate) fn hex(color: Hsla) -> String {
     reason = "a channel is between 0 and 1, so it rounds to a byte"
 )]
 fn byte(channel: f32) -> u8 {
-    (channel.clamp(0., 1.) * 255.).round() as u8
+    (channel.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// A corner as the kit's theme takes it, in whole pixels, as every corner it's given is.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a corner is a few whole pixels")]
 fn whole(radius: Pixels) -> usize {
     f32::from(radius) as usize

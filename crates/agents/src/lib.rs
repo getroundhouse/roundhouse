@@ -6,32 +6,45 @@ mod acp;
 pub mod antigravity;
 mod attachments;
 mod binary;
+mod browser_summary;
+mod chat_questions;
+pub use chat_questions::ChatQuestions;
 pub mod claude;
 pub mod codex;
 mod command_parts;
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 pub mod conformance;
+mod context_dir;
 mod error;
+mod file_change;
 mod interface;
 mod jsonrpc;
 mod model_offers;
 mod options;
 mod output;
+mod recovery;
 mod registry;
+mod run;
+mod sent_images;
+mod spoken;
 mod starting;
 mod stdio;
 mod tap;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod title;
+mod told;
+mod tool_servers;
 
+pub use context_dir::ContextFolder;
 pub use error::{AgentError, CallFailed, NoAccount, NoTitle};
 pub use interface::AgentProcess;
-pub use options::{AgentOptions, BinaryLookup, Instructions, ToolServer};
+pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions, RenewLogin};
 pub use output::AgentOutput;
 pub use protocol::paths::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
-pub use registry::{account, descriptions, spawn, title_for};
-
-/// Overrides the output-drain deadline in test builds.
-#[cfg(feature = "testing")]
-pub const ENV_DRAIN_GRACE_MS: &str = "ROUNDHOUSE_DRAIN_GRACE_MS";
+pub use recovery::HistoryRequest;
+pub use registry::{
+    ModelSource, account, descriptions, model_source, models_for, models_for_until, package_manifest, spawn,
+    static_models, supports_model_discovery, title_for,
+};
+pub use tool_servers::{ComputerServer, HubToolServer, ToolServers};

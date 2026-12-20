@@ -1,0 +1,270 @@
+{
+  "chat-terms/binding-fixtures": {
+    "hinted": [
+      "BindingJob",
+      "conftest",
+      "signature_factory"
+    ],
+    "missed": [
+      "paper_stock"
+    ],
+    "hints": 15,
+    "unused": 11
+  },
+  "chat-terms/clock-hooks": {
+    "hinted": [
+      "ClockFace",
+      "onFlag",
+      "useIncrement"
+    ],
+    "missed": [
+      "onTimeout"
+    ],
+    "hints": 20,
+    "unused": 15
+  },
+  "chat-terms/exif-orientation": {
+    "hinted": [
+      "ExifReader",
+      "parse_orientation"
+    ],
+    "missed": [],
+    "hints": 14,
+    "unused": 11
+  },
+  "chat-terms/stale-reports": {
+    "hinted": [],
+    "missed": [
+      "ErrStaleReport",
+      "slog"
+    ],
+    "hints": 16,
+    "unused": 16
+  },
+  "chat-terms/station-names": {
+    "hinted": [
+      "Marrowdale",
+      "SignalAspect",
+      "Thornwick"
+    ],
+    "missed": [],
+    "hints": 16,
+    "unused": 12
+  },
+  "chat-terms/tunnel-pool": {
+    "hinted": [
+      "IDLE_TIMEOUT",
+      "TunnelPool"
+    ],
+    "missed": [],
+    "hints": 16,
+    "unused": 13
+  },
+  "diff-code/dwell-clamp": {
+    "hinted": [],
+    "missed": [
+      "MIN_DWELL_SECS",
+      "clamp_dwell"
+    ],
+    "hints": 2,
+    "unused": 2
+  },
+  "diff-code/hold-countdown": {
+    "hinted": [
+      "useHoldCountdown"
+    ],
+    "missed": [
+      "HOLD_GRACE_MS"
+    ],
+    "hints": 5,
+    "unused": 3
+  },
+  "diff-code/ledger-rounding": {
+    "hinted": [],
+    "missed": [
+      "LedgerMismatch",
+      "ROUND_HALF_EVEN",
+      "reconcile_ledger"
+    ],
+    "hints": 3,
+    "unused": 3
+  },
+  "diff-code/sighting-distance": {
+    "hinted": [],
+    "missed": [
+      "PostGIS",
+      "SightingStore",
+      "haversineKm"
+    ],
+    "hints": 4,
+    "unused": 4
+  },
+  "hyphenated/bindery-workspace": {
+    "hinted": [
+      "quire-api",
+      "quire-web"
+    ],
+    "missed": [],
+    "hints": 9,
+    "unused": 5
+  },
+  "hyphenated/date-packages": {
+    "hinted": [
+      "date-fns"
+    ],
+    "missed": [
+      "dayjs",
+      "react-query"
+    ],
+    "hints": 25,
+    "unused": 23
+  },
+  "hyphenated/migration-flags-answer": {
+    "hinted": [],
+    "missed": [
+      "allow-destructive",
+      "dry-run",
+      "fail-fast"
+    ],
+    "hints": 16,
+    "unused": 16
+  },
+  "hyphenated/signal-box-workspace": {
+    "hinted": [
+      "interlock-core"
+    ],
+    "missed": [
+      "route-setter"
+    ],
+    "hints": 7,
+    "unused": 5
+  },
+  "hyphenated/test-runner-crates": {
+    "hinted": [
+      "cargo-nextest",
+      "tracing-subscriber"
+    ],
+    "missed": [
+      "env-filter"
+    ],
+    "hints": 15,
+    "unused": 11
+  },
+  "long-chat/calibration-answer": {
+    "hinted": [],
+    "missed": [
+      "gravity_offset",
+      "hydrometer-sim"
+    ],
+    "hints": 43,
+    "unused": 43
+  },
+  "long-chat/newtype-review": {
+    "hinted": [],
+    "missed": [
+      "AccessionId",
+      "Halvard"
+    ],
+    "hints": 41,
+    "unused": 41
+  },
+  "long-chat/reminder-proposal-note": {
+    "hinted": [],
+    "missed": [
+      "HoldQueue",
+      "RENEWAL_LIMIT"
+    ],
+    "hints": 58,
+    "unused": 58
+  },
+  "lowercase/catalog-database-note": {
+    "hinted": [
+      "litestream",
+      "pgbouncer",
+      "postgres",
+      "sqlite"
+    ],
+    "missed": [],
+    "hints": 20,
+    "unused": 16
+  },
+  "lowercase/cluster-ingress": {
+    "hinted": [
+      "cert-manager",
+      "kustomize",
+      "traefik"
+    ],
+    "missed": [],
+    "hints": 23,
+    "unused": 19
+  },
+  "lowercase/config-crates": {
+    "hinted": [
+      "serde",
+      "toml",
+      "toml_edit"
+    ],
+    "missed": [],
+    "hints": 18,
+    "unused": 15
+  },
+  "lowercase/log-search-tools": {
+    "hinted": [
+      "awk",
+      "fzf",
+      "grep",
+      "ripgrep"
+    ],
+    "missed": [],
+    "hints": 11,
+    "unused": 7
+  },
+  "lowercase/nightly-timers": {
+    "hinted": [
+      "journalctl",
+      "restic"
+    ],
+    "missed": [],
+    "hints": 18,
+    "unused": 16
+  },
+  "lowercase/python-checks-answer": {
+    "hinted": [
+      "flake8",
+      "mypy",
+      "pytest",
+      "ruff"
+    ],
+    "missed": [],
+    "hints": 16,
+    "unused": 12
+  },
+  "lowercase/tokio-runtime-answer": {
+    "hinted": [
+      "reqwest",
+      "smol",
+      "tokio"
+    ],
+    "missed": [],
+    "hints": 17,
+    "unused": 14
+  },
+  "plain/bigger-buttons-workspace": {
+    "hinted": [],
+    "missed": [],
+    "hints": 10,
+    "unused": 10
+  },
+  "plain/leave-a-note": {
+    "hinted": [],
+    "missed": [],
+    "hints": 18,
+    "unused": 18
+  },
+  "plain/thumbnail-cache-note": {
+    "hinted": [],
+    "missed": [],
+    "hints": 26,
+    "unused": 26
+  }
+}

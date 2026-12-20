@@ -1,0 +1,229 @@
+//! Each opens on a fake hub that holds back its list of records on a new connection until the test lets it go.
+
+#![cfg(test)]
+
+use std::time::Duration;
+
+use desktop::app::AppView;
+use desktop::file_view::FileView;
+use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::attachment::{Attachment, MediaType};
+use protocol::capability::settings::ModelCatalog;
+use protocol::event::EventBody;
+use protocol::model::{AgentKind, AttachmentId, FileContents, NewWorkspaceDraft, SessionStatus, WorktreeFiles};
+use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
+
+use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
+
+/// The app takes up a new connection at once.
+const LONG_ENOUGH: Duration = Duration::from_millis(300);
+/// Longer than the find bar waits for typing to pause.
+const PAUSE: Duration = Duration::from_secs(1);
+
+/// Has the app connect again, so a test can hold the new connection catching up.
+pub(crate) fn connect_again(ui: &mut Ui<'_>) {
+    let view = ui.view.clone();
+    ui.cx.update(|cx| view.update(cx, AppView::connect));
+}
+
+pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut Ui<'_>) -> bool) {
+    let broke = waiting::thread::up_to(LONG_ENOUGH, || {
+        ui.frame();
+        !holds(ui)
+    });
+    assert!(!broke, "{what}");
+}
+
+/// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
+#[gpui_kit::test]
+fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let held = hub.wire().held_list.clone();
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.paste_text("say:after");
+    assert!(!ui.off("send"), "Send is on while the hub is here");
+    held.hold();
+
+    connect_again(&mut ui);
+    crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
+    throughout(&mut ui, "Send stays off while the connection catches up", |ui| ui.off("send"));
+    ui.press("enter");
+
+    assert_eq!(ui.composer_text(), "say:after", "Enter left what's typed");
+    held.let_go();
+    ui.wait("Send to be on once it has caught up", |ui| !ui.off("send"));
+    assert_eq!(asked.count("session_send"), 0, "nothing was sent");
+}
+
+#[gpui_kit::test]
+fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_has(cx: &mut TestAppContext) {
+    let shot = Attachment {
+        id: AttachmentId::from("shot-1"),
+        name: "shot.png".into(),
+        media_type: MediaType::Png,
+        size_bytes: 3,
+    };
+    let hub = TestHub::new();
+    hub.attachments().add(shot.id.clone(), crate::attachments::png());
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    // Far more events than a chat loads to start with, so the whole chat is searched at the hub. What's found is beside
+    // the picture, so the chat stays where the picture is drawn.
+    let mut events = Vec::new();
+    let said = Vec::from_fn(1000, |i| text(&format!("count-{i}"), &format!("message {i}")));
+    turn(&mut events, user_prompt("Count."), said);
+    let looked_at = EventBody::UserPrompt {
+        client_msg_id: None,
+        prompt: Prompt::carrying("Look.".to_string(), vec![shot.clone()]),
+        from: PromptFrom::Person,
+    };
+    turn(&mut events, looked_at, [text("seen", "Seen."), finished_turn(3, 0.01)]);
+    let second = hub.chat(&workspace, SessionStatus::Idle, events);
+    // Made last, so it's the chat the window opens on, and the other's picture isn't read before.
+    let first = hub.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let mut ui = open_on_the_chat(cx, &hub, &first);
+    held.hold();
+    connect_again(&mut ui);
+    crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
+
+    ui.show_chat(&second);
+    let transcript = ui.transcript().unwrap();
+    let unreadable = |ui: &mut Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.picture_unreadable(&shot.id));
+    ui.wait("the picture, unreadable", unreadable);
+    ui.cx.update_window(ui.handle, |_, window, cx| transcript.update(cx, |t, cx| t.open_find(window, cx))).unwrap();
+    ui.input("Seen");
+    ui.cx.executor().advance_clock(PAUSE);
+    ui.wait("the search to fail", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Couldn't find")));
+    let (read_then, found_then) = (asked.count("attachment_read"), asked.count("session_find"));
+    held.let_go();
+
+    ui.wait("the picture, read once it has caught up", |_| asked.count("attachment_read") > read_then);
+    ui.wait("the search, asked again", |_| asked.count("session_find") > found_then);
+    ui.wait("the picture, shown", |ui| !unreadable(ui));
+}
+
+fn shown_text(ui: &Ui<'_>) -> Option<String> {
+    let viewer = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.viewer.clone())).unwrap();
+    ui.cx.read_entity(&viewer, FileView::shown_text)
+}
+
+#[gpui_kit::test]
+fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.set_worktree(WorktreeFiles { paths: vec!["notes.txt".into()], folders: Vec::new(), truncated: false });
+    hub.set_worktree_file("notes.txt", FileContents::Text { text: "read at last\n".into(), version: None });
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.pane().is_some());
+    ui.click("sidebar-tab-all-files");
+    ui.wait("All files to list it", |ui| ui.has("all-file-notes.txt"));
+    held.hold();
+    connect_again(&mut ui);
+    crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
+
+    ui.click("all-file-notes.txt");
+    throughout(&mut ui, "nothing is read while the connection catches up", |ui| shown_text(ui).is_none());
+
+    assert_eq!(asked.count("workspace_file_read"), 0, "nothing was asked");
+    held.let_go();
+    ui.wait("the file, once it has caught up", |ui| shown_text(ui).as_deref() == Some("read at last\n"));
+}
+
+fn kept_shot(hub: &TestHub) -> Attachment {
+    let shot = Attachment {
+        id: AttachmentId::from("shot-1"),
+        name: "shot.png".into(),
+        media_type: MediaType::Png,
+        size_bytes: 3,
+    };
+    hub.attachments().add(shot.id.clone(), crate::attachments::png());
+    shot
+}
+
+#[gpui_kit::test]
+fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    let shot = kept_shot(&hub);
+    hub.update_session(&chat, |session| {
+        session.draft.text = "look at this".into();
+        session.draft.files = vec![shot];
+    });
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    // The connection goes as the file's read is on its way, and the app connects again by itself, to a hub that holds
+    // back its list.
+    hub.wire().hangs_up_reading.arm();
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_window(cx, source, None);
+    ui.wait("the next connection's list to be held", |_| held.held() > 0);
+
+    throughout(&mut ui, "nothing is read back while the connection catches up", |ui| ui.attached().is_empty());
+    held.let_go();
+
+    ui.wait("the file, back in the composer", |ui| ui.attached() == ["shot.png"]);
+    assert_eq!(asked.count("attachment_read"), 2, "read again once the next connection had caught up");
+    assert_eq!(ui.composer_text(), "look at this");
+}
+
+#[gpui_kit::test]
+fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let shot = kept_shot(&hub);
+    let draft =
+        NewWorkspaceDraft { project_id: Some(hub.projects()[0].id.clone()), files: vec![shot], ..Default::default() };
+    hub.set_new_workspace_draft(&draft);
+    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    hub.wire().hangs_up_reading.arm();
+    let mut ui = Ui::open_on(cx, &hub);
+
+    ui.open_new_workspace();
+    ui.wait("the next connection's list to be held", |_| held.held() > 0);
+    throughout(&mut ui, "nothing is read back while the connection catches up", |ui| ui.dialog_attached().is_empty());
+    held.let_go();
+
+    ui.wait("the file, back in the dialog", |ui| ui.dialog_attached() == ["shot.png"]);
+    assert_eq!(asked.count("new_workspace_draft_file_read"), 2, "read again once the next connection had caught up");
+}
+
+/// After reconnecting, the shared catalog subscription automatically picks up updated models without manual retry.
+#[gpui_kit::test]
+fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let first = protocol::fixtures::offer(
+        "orchard",
+        "Orchard",
+        &[protocol::capability::settings::Effort::Low],
+        protocol::capability::settings::Effort::Low,
+    );
+    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![first], default_model: None });
+    hub.update_session(&chat, |s| {
+        s.agent = AgentKind::Codex;
+        s.model = protocol::model::ModelName::named("orchard");
+    });
+    let held = hub.wire().held_list.clone();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("initial model label", |ui| ui.texts_shown().contains("Orchard"));
+    held.hold();
+
+    connect_again(&mut ui);
+    crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
+    let second = protocol::fixtures::offer(
+        "orchard",
+        "Meadow",
+        &[protocol::capability::settings::Effort::Low],
+        protocol::capability::settings::Effort::Low,
+    );
+    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![second], default_model: None });
+    held.let_go();
+
+    ui.wait("updated model label after reconnect", |ui| ui.texts_shown().contains("Meadow"));
+}

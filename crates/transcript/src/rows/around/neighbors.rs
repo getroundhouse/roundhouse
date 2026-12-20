@@ -1,69 +1,81 @@
+use std::sync::Arc;
+
+use client_core::calls::Recorded;
+use client_core::follows::{NewsWords, Subject, words};
+use client_core::session_log::{PromptState, SessionLog};
+use client_core::tool_servers::ToolServerNames;
+use client_core::{Approval, ToolUseAsked};
+use client_ui::LiveChip;
+use gpui_kit::SharedString;
+use protocol::capability::approvals::{ApprovalMode, Decision};
+use protocol::capability::asking::Question;
+use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::model::{ApprovalId, Proposal, ProposalId, RevisionNumber, Seq, ToolUseId};
+use protocol::prompt::PromptFrom;
+use reply::{Answer, Reply};
+use settled::Settled;
+use subagent::{Names, Subagent};
+
 use super::failures::Failures;
+use super::heard::{self, Heard};
 use super::{nearby, reply, settled, subagent};
 use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
-use crate::transcript::{AtWork, IdleCache, Model};
-use client_core::calls::Recorded;
-use client_core::session_log::{PromptAt, PromptState, SessionLog};
-use client_core::{Approval, ToolUseAsked};
-use gpui_kit::SharedString;
-use protocol::capability::approvals::Decision;
-use protocol::capability::asking::Question;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, PermissionMode, Seq, ToolUseId};
-use reply::{Answer, Reply};
-use settled::Settled;
-use subagent::{Names, Subagent};
+use crate::rows::answered::{ChatAnswers, Outcome};
+use crate::rows::{RetryControls, retry_controls};
+use crate::transcript::{AtWork, Directed, DirectedKind, IdleCache, Model, ProposalCall};
 
-/// How many events apart a call and its result can be and still be drawn together. A result follows its call
-/// within a few events. One further away is drawn where it is.
+/// A result follows its call within a few events. One further away is drawn where it is.
 pub(crate) const NEAR: usize = 64;
 
 pub(in super::super) struct Around {
-    /// What each of the event's blocks needs, by position.
     pub(in super::super) blocks: Vec<BlockAround>,
-    /// For an approval: whether it's still waiting.
     pub(in super::super) approval_open: bool,
-    /// For a question that's no longer waiting, which is drawn as a call's line.
     pub(in super::super) asked: Option<Asked>,
-    /// For the record that closes an approval: what else says what became of it.
+    pub(in super::super) card: Option<gpui_kit::Entity<crate::QuestionCard>>,
     pub(in super::super) closes: Closes,
-    /// For a prompt: the files it carries.
     pub(in super::super) carried: Vec<Carried>,
-    /// For a prompt: whether the agent has it.
     pub(in super::super) prompt: PromptState,
-    /// For a turn's end: what the agent the chat runs is called, which its card names, if the hub has said.
+    /// The prompt is drawn as the proposal's line, rather than as something the person said.
+    pub(in super::super) answers: Option<Answers>,
+    /// The sender of a prompt or the subject of a follow's news.
+    pub(in super::super) prompt_chip: Option<LiveChip>,
+    pub(in super::super) stopped_by: Option<LiveChip>,
+    pub(in super::super) news: Option<(NewsWords, String)>,
+    /// For a turn's end, which its card names, if the hub has said.
     pub(in super::super) agent: Option<SharedString>,
-    /// For the newest turn's end: what the cache holds of the conversation while it can expire, which its line and
-    /// card say. An older turn's say nothing of it, since only the newest can still be warm.
+    /// For the newest turn's end. An older turn's say nothing of it, since only the newest can still be warm.
     pub(in super::super) cache: Option<IdleCache>,
-    /// For a change of mode: the mode before it, when the log says.
-    pub(in super::super) mode_before: Option<PermissionMode>,
-    /// For a compaction: whether it's open to its summary.
+    pub(in super::super) mode_before: Option<ApprovalMode>,
     pub(in super::super) open: bool,
-    /// For a failed request: whether its card offers Retry, as [`retry_at`] says.
-    pub(in super::super) retry: bool,
-    /// Whether it's the card of the agent's failures in a row, or said in a later one's.
+    /// The controls on the one failed request that's still actionable.
+    pub(in super::super) retry: Option<RetryControls>,
     pub(in super::super) failures: Failures,
+    /// For a turn's end, the reply it ended on, which its line says. `None` for one drawn as written.
+    pub(in super::super) heard: Option<Heard>,
+    pub(in super::super) tool_servers: ToolServerNames,
 }
 
-/// What says what became of an approval, besides the record that closes it.
+pub(in super::super) struct Answers {
+    pub(in super::super) by: Option<LiveChip>,
+    pub(in super::super) id: ProposalId,
+    pub(in super::super) revision: RevisionNumber,
+    pub(in super::super) proposal: Option<Arc<Proposal>>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) enum Closes {
     /// Nothing else does, or the request isn't loaded.
     Unsaid,
-    /// Something drawn already does: a question's line, or, for a denial, the call it asked to make, whose result says
-    /// it was denied.
+    /// A question's line, or for a denial, the call it asked to make, whose result says it was denied.
     SaidElsewhere,
-    /// Nothing in the chat does, since it asked to use a tool for a subagent, whose call is in the subagent's work: the
-    /// tool, and what the subagent is called.
+    /// Its call is in the subagent's work, so nothing in the chat says it.
     ForASubagent { tool: String, subagent: String },
 }
 
 impl Closes {
-    /// For the record at `seq` that closes the approval `id`, which says whether it was `denied`.
     pub(super) fn read(log: &SessionLog, m: &Model, seq: Seq, id: &ApprovalId, denied: bool) -> Self {
         let asked = |event: &&SessionEvent| {
             let EventBody::ApprovalRequested { approval_id, .. } = &event.body else { return false };
@@ -98,46 +110,42 @@ impl Closes {
     }
 }
 
-/// What drawing a question that's no longer waiting needs.
-pub(in super::super) struct Asked {
-    /// The questions it asked, in order.
-    pub(in super::super) questions: Vec<Question>,
-    /// What it is, as its event's only item.
-    pub(in super::super) key: ItemKey,
-    pub(in super::super) open: bool,
-    pub(in super::super) settled: Settled,
+pub(in super::super) enum Asked {
+    Native { questions: Vec<Question>, settled: Settled },
+    Chat { answers: ChatAnswers, by: Option<LiveChip> },
 }
 
-/// What drawing one block of an event needs.
 pub(in super::super) struct BlockAround {
-    /// What the block is, wherever it's drawn.
     pub(in super::super) key: ItemKey,
-    /// The kind of fold it is, and whether that's open.
     pub(in super::super) fold: Fold,
+    pub(in super::super) group: Option<(crate::rows::repeated::Member, bool)>,
     pub(in super::super) open: bool,
-    /// For a call: what's come back for it. For a result drawn on its own: itself.
+    /// For a result drawn on its own: itself.
     pub(in super::super) reply: Reply,
-    /// For a call that handed work to a subagent: what the subagent has done.
     pub(in super::super) subagent: Option<Subagent>,
-    /// For a call to subagents at work: the subagents it names.
     pub(in super::super) names: Option<Names>,
-    /// For a result: whether it's drawn with its call instead.
+    /// By the person's own name for it where it's one of the hub's.
+    pub(in super::super) server: Option<SharedString>,
+    /// `None` until the proposal's record has come.
+    pub(in super::super) proposal: Option<ProposalCall>,
+    pub(in super::super) directed: Option<crate::transcript::Directed>,
     pub(in super::super) with_call: bool,
+    pub(in super::super) unheard_from: Option<usize>,
 }
 
-/// Which blocks are read as open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Opening {
-    /// As they're drawn: as the person left them, or as their kind starts.
+    /// Folds open as the person left them, or as their kind starts.
     AsChosen,
-    /// Every one, as finding reads them, since it opens what a match is in.
+    /// Every fold open, as finding reads them, since it opens what a match is in.
     All,
 }
 
-/// The failed request whose card offers Retry, if one does: the one the newest turn ended on, while the record says
-/// that turn failed and no turn has started since, and while nothing has been sent, which Retry would only repeat.
+/// The one the newest turn ended on, while the record says that turn failed, no turn has started since, and nothing has
+/// been sent, which Retry would only repeat. The record comes apart from the chat's events, so a prompt recorded past
+/// the turn's end takes Retry away too, and a second press can't send it again.
 pub(crate) fn retry_at(log: &SessionLog, at_work: &AtWork) -> Option<Seq> {
-    if !at_work.failed || log.has_prompts_waiting() {
+    if !at_work.failed || log.has_prompts_waiting() || nearby::moved_on_after(log, at_work.reply_seq) {
         return None;
     }
     nearby::failed_request_ending(log, at_work.reply_seq)
@@ -149,62 +157,132 @@ impl Around {
     }
 
     pub(in super::super) fn read_as(log: &SessionLog, m: &Model, seq: Seq, body: &EventBody, opening: Opening) -> Self {
-        let blocks = blocks_of(body)
-            .iter()
-            .enumerate()
-            .map(|(position, block)| BlockAround::read(log, m, seq, block, block_key(seq, body, position), opening))
+        let heard = heard::read(log, m, seq, body);
+        let blocks = (blocks_of(body).iter().enumerate())
+            .map(|(position, block)| {
+                let around = BlockAround::read(log, m, seq, block, block_key(seq, body, position), opening);
+                let unheard_from = heard.and_then(|heard| heard::unheard_in(heard, body, position, block));
+                BlockAround { unheard_from, ..around }
+            })
             .collect();
         let mut around = Around {
             blocks,
             approval_open: false,
             asked: None,
+            card: None,
             closes: Closes::Unsaid,
             carried: Vec::new(),
             prompt: PromptState::Taken,
-            agent: m.agent.clone(),
+            answers: None,
+            prompt_chip: None,
+            stopped_by: None,
+            news: None,
+            agent: log.answered_by(seq).map_or_else(
+                || m.agent.clone(),
+                |kind| m.records.agents().of(kind).map(|agent| SharedString::from(agent.name.clone())),
+            ),
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
             mode_before: None,
             open: false,
-            retry: m.retry_at == Some(seq),
+            retry: (m.retry_at == Some(seq)).then(|| retry_controls(seq.get()).allow_fresh(!m.fresh_unavailable)),
             failures: Failures::read(log, &m.folds, seq, body),
+            heard,
+            tool_servers: m.tool_servers.clone(),
         };
         if let EventBody::AgentMode { .. } = body {
             around.mode_before = nearby::mode_before(log, seq);
         }
-        if matches!(body, EventBody::AgentCompacted { .. }) {
+        if matches!(body, EventBody::AgentCompacted { .. } | EventBody::GoalBlocked { .. }) {
             around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
         }
-        if let EventBody::UserPrompt { prompt, .. } = body {
+        if let EventBody::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);
             around.prompt = log.prompt_state(seq);
+            around.read_author(m, seq, from);
         }
         if let EventBody::ApprovalRequested { approval_id, .. } = body {
             around.approval_open = log
-                .open_approvals(m.approvals.as_ref())
+                .open_approvals(&m.approvals)
                 .iter()
                 .any(|e| matches!(&e.body, EventBody::ApprovalRequested { approval_id: id, .. } if id == approval_id));
             let questions = Approval::of(body).and_then(|approval| approval.questions().map(<[Question]>::to_vec));
             if let Some(questions) = questions.filter(|_| !around.approval_open) {
-                let key = ItemKey::Event(seq, 0);
-                let open = m.folds.is_open(&key, Fold::Output);
-                around.asked = Some(Asked { questions, key, open, settled: Settled::read(log, seq, approval_id) });
+                around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+                around.asked = Some(Asked::Native { questions, settled: Settled::read(log, seq, approval_id) });
             }
         }
+        around.read_question(log, m, seq, body);
         if let EventBody::ApprovalResolved { approval_id, .. } = body {
             around.closes = Closes::read(log, m, seq, approval_id, denied(body));
         }
         around
     }
 
-    /// Every image the event draws now, for its row to ask the hub for: a prompt's, and those of each call or result
-    /// that's open, including what a call gathered from its subagent, or the calls it shows from its subagent's record.
+    fn read_question(&mut self, log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) {
+        if let EventBody::QuestionAsked { questions, reply, withdrawn, .. } = body {
+            self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+            if let Some(why) = withdrawn {
+                let answers = ChatAnswers { questions: questions.clone(), outcome: Outcome::Withdrawn(why.clone()) };
+                self.asked = Some(Asked::Chat { answers, by: None });
+                return;
+            }
+            let delivery = reply.as_ref().map(|sent| log.prompt_state(sent.prompt));
+            let reply = if let Some(group) = m.questions.group(seq) {
+                // A queued replacement or a reopened editor takes precedence over the earlier attempt.
+                let Some(queued) = &group.queued else {
+                    self.card.clone_from(&group.card);
+                    if delivery == Some(PromptState::Dropped) {
+                        self.prompt = PromptState::Dropped;
+                    }
+                    return;
+                };
+                self.prompt = PromptState::Waiting;
+                Some(queued)
+            } else {
+                self.prompt = delivery.unwrap_or(PromptState::Taken);
+                reply.as_ref().filter(|_| self.prompt != PromptState::Dropped).map(|sent| &sent.reply)
+            };
+            let by = reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, &Subject::Chat(id.clone())));
+            let outcome = reply.cloned().map_or(Outcome::Unanswered, Outcome::Reply);
+            let answers = ChatAnswers { questions: questions.clone(), outcome };
+            self.asked = Some(Asked::Chat { answers, by });
+        }
+    }
+
+    fn read_author(&mut self, m: &Model, seq: Seq, from: &PromptFrom) {
+        match from {
+            PromptFrom::ProposalResponse { proposal: id, revision, by } => {
+                let proposal = m.proposals_by_id.get(id).cloned();
+                let by = by.as_ref().and_then(|chat| m.live_chip(seq, &Subject::Chat(chat.clone())));
+                self.answers = Some(Answers { id: id.clone(), revision: *revision, proposal, by });
+            }
+            PromptFrom::Session { session } => {
+                // A missing sender keeps the ordinary prompt bubble.
+                self.prompt_chip =
+                    m.live_chip(seq, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
+            }
+            PromptFrom::Follow { news, .. } => {
+                use protocol::model::{ChatNews, FollowNews, StoppedBy};
+                if let FollowNews::Chat { event, .. } = news
+                    && let ChatNews::TurnStopped { stopped_by: StoppedBy::Chat { session }, .. } = event.as_ref()
+                {
+                    self.stopped_by = m.live_chip(seq, &Subject::Chat(session.clone()));
+                }
+                self.news = words(news).map(|words| {
+                    self.prompt_chip = m.live_chip(seq, &words.subject);
+                    let label = words.in_a_line(&m.records);
+                    (words, label)
+                });
+            }
+            PromptFrom::QuestionReply { .. } | PromptFrom::Person | PromptFrom::FreshContext | PromptFrom::Unknown => {}
+        }
+    }
+
     /// A closed call's images wait until it's opened.
     pub(in super::super) fn images(&self) -> Vec<&Carried> {
         let mut images: Vec<&Carried> = self.carried.iter().collect();
         for block in self.blocks.iter().filter(|block| block.open) {
             images.extend(block.reply.result().into_iter().flat_map(Answer::images));
-            let gathered = block.subagent.iter().flat_map(|subagent| subagent.events.iter().flatten());
-            images.extend(gathered.flat_map(|(_, around)| around.images()));
             let lately = block.subagent.iter().flat_map(|subagent| &subagent.lately).filter(|(_, around)| around.open);
             images.extend(lately.flat_map(|(_, around)| around.reply.result().into_iter().flat_map(Answer::images)));
         }
@@ -223,64 +301,81 @@ impl BlockAround {
     ) -> Self {
         let fold = Fold::of(block);
         let all = opening == Opening::All;
+        let group = m.groups.member(&key).map(|member| {
+            let open = all || m.folds.is_open(member.key(), Fold::Calls);
+            (member, open)
+        });
         let open = all || m.folds.is_open(&key, fold);
         // Drawn with its call when the call is close enough before it to have found it.
         let with_call = matches!(block, ContentBlock::CallResult { tool_use_id, .. }
-            if nearby::call_before(log, seq, tool_use_id, NEAR).is_some());
-        let (reply, subagent, names) = match block {
+            if drawn_with_its_call(log, seq, tool_use_id).is_some());
+        let server = Recorded::of(block).and_then(|call| call.server());
+        let server = server.map(|server| SharedString::from(m.tool_servers.shown(server).to_string()));
+        let mut directed = None;
+        let (reply, subagent, names, proposal) = match block {
+            // Finding reads every result. Drawing a closed group only needs its name and server.
+            ContentBlock::Call { .. } if matches!(group, Some((_, false))) => (Reply::Nothing, None, None, None),
             ContentBlock::Call { id, .. } => {
                 let recorded = Recorded::of(block);
+                let reply = Reply::to(log, m, seq, id, &key);
+                let target = recorded.and_then(|call| call.directed(reply.result().and_then(Answer::success)));
+                directed = match target {
+                    Some((subject, action)) => {
+                        m.live_chip(seq, &subject).map(|chip| Directed { chip, kind: DirectedKind::Action(action) })
+                    }
+                    None => m.starts.get(id).cloned(),
+                };
                 let hands_off = recorded.is_some_and(|call| call.hands_off());
                 let subagent = hands_off.then(|| Subagent::read(log, m, seq, id, open, opening));
-                (Reply::to(log, m, seq, id), subagent, recorded.and_then(|call| Names::read(log, m, call)))
+                let names = recorded.and_then(|call| Names::read(m, call));
+                (reply, subagent, names, m.proposals.get(id).cloned())
             }
-            ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m), None, None),
+            ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m, seq, &key), None, None, None),
             ContentBlock::CallResult { .. }
             | ContentBlock::Text { .. }
             | ContentBlock::Thinking { .. }
             | ContentBlock::Image { .. }
-            | ContentBlock::Unknown => (Reply::Nothing, None, None),
+            | ContentBlock::Unknown => (Reply::Nothing, None, None, None),
         };
-        Self { key, fold, open, reply, subagent, names, with_call }
+        Self {
+            key,
+            group,
+            fold,
+            open,
+            reply,
+            subagent,
+            names,
+            server,
+            proposal,
+            directed,
+            with_call,
+            unheard_from: None,
+        }
     }
 }
 
-/// What the row of `event` draws of the log: the event, or the prompt it settled, which is drawn where the agent took
-/// it, or nothing for a prompt drawn in another row or at the end, as [`PromptAt`] says.
-pub(crate) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> Option<&'a SessionEvent> {
-    if let Some(prompt) = log.prompt_settled_in(event) {
-        return Some(prompt);
-    }
-    let elsewhere = matches!(event.body, EventBody::UserPrompt { .. }) && log.prompt_at(event.seq) != PromptAt::Own;
-    (!elsewhere).then_some(event)
-}
-
-/// Whether the result `tool_use_id`, in the event at `seq`, is drawn with its call, which is close enough before it to
-/// have found it, as [`BlockAround`] says.
+/// The call's seq, if it's close enough before the result to have found it, as [`BlockAround`] says.
 pub(crate) fn drawn_with_its_call(log: &SessionLog, seq: Seq, tool_use_id: &ToolUseId) -> Option<Seq> {
-    nearby::call_before(log, seq, tool_use_id, NEAR).map(|(call, _)| call)
+    nearby::call_before(log, seq, tool_use_id, NEAR)
 }
 
-/// Whether `body` is a request for approval that asks the person questions, which is drawn as a call's line once it's
-/// no longer waiting, rather than as a card.
+/// Drawn as a call's line once it's no longer waiting, rather than as a card.
 pub(in super::super) fn asks_questions(body: &EventBody) -> bool {
     Approval::of(body).is_some_and(|approval| approval.questions().is_some())
 }
 
-/// Whether `body` is the record of a request denied, or of a plan the agent is to keep planning, which says so as a
+/// Whether `body` resolves an approval with a denial, or with a plan the agent is to keep planning, which says so as a
 /// denial does.
 pub(in super::super) fn denied(body: &EventBody) -> bool {
     let EventBody::ApprovalResolved { decision: Some(decision), .. } = body else { return false };
     matches!(**decision, Decision::Deny { .. } | Decision::KeepPlanning { .. })
 }
 
-/// The blocks an event holds, if it's one that holds any.
-pub(in super::super) fn blocks_of(body: &EventBody) -> &[ContentBlock] {
+pub(crate) fn blocks_of(body: &EventBody) -> &[ContentBlock] {
     if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = body { blocks } else { &[] }
 }
 
-/// What the block at `position` in an event is, wherever it's drawn. One the agent wrote keeps the key it had
-/// while it streamed.
+/// One the agent wrote keeps the key it had while it streamed.
 pub(in super::super) fn block_key(seq: Seq, body: &EventBody, position: usize) -> ItemKey {
     if let EventBody::Assistant { message_id, first_index, .. } = body {
         return ItemKey::recorded_block(seq, position, message_id.as_ref(), *first_index);

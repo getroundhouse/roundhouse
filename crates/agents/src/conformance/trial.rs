@@ -1,5 +1,4 @@
-//! A trial: one playing of a scenario, live or replayed, which can span several runs. Its checks read what the
-//! adapter said, and its report says how it went.
+//! A trial: one playing of a scenario, live or replayed, which can span several runs.
 
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -8,11 +7,11 @@ use protocol::capability::calls::{Call, CallKind, CallOutput};
 use protocol::capability::{Capabilities, laws};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::model::{AgentSessionId, ModelName, Place, RunId, Seq};
+use serde_json::Value;
 
 use super::scenario::{Against, Failed, Scenario};
 use crate::AgentOutput;
 
-/// Something the adapter said, and when, in which of the trial's runs.
 #[derive(Debug)]
 pub struct Seen {
     pub run: RunId,
@@ -20,28 +19,34 @@ pub struct Seen {
     pub output: AgentOutput,
 }
 
-/// Everything the adapter said in a trial, what a hub would have recorded of it, and when its steps marked what they
-/// did.
 #[derive(Debug, Default)]
 pub struct Trial {
     pub seen: Vec<Seen>,
-    /// What a hub would have recorded, numbered as it numbers its log.
+    /// What a hub would have recorded of `seen`.
     pub log: Vec<SessionEvent>,
-    /// What each run claims.
     pub claims: Vec<(RunId, Capabilities)>,
     pub marks: Vec<(&'static str, Instant)>,
 }
 
-/// Records `body` at the end of `log`, under `run`, numbered as a hub numbers its log, and returns where.
 pub(super) fn record(log: &mut Vec<SessionEvent>, run: Option<RunId>, body: EventBody) -> Seq {
     let (seq, place) = (Seq::new(log.len() as u64 + 1), Place::default());
-    log.push(SessionEvent { session_id: "trial".into(), seq, ts_ms: 0, run, subagent: None, place, body, raw: None });
+    let interaction = protocol::model::InteractionMode::Typing;
+    log.push(SessionEvent {
+        answered_by: None,
+        session_id: "trial".into(),
+        seq,
+        ts_ms: 0,
+        run,
+        subagent: None,
+        place,
+        interaction,
+        body,
+        raw: None,
+    });
     seq
 }
 
 impl Trial {
-    /// Whether the trial's log keeps the capability laws: that it settles each prompt, request, call and subagent
-    /// once, records nothing of a run after it exited, and records nothing its run doesn't claim.
     pub fn laws(&self) -> Result<(), String> {
         let none = Capabilities::default();
         let claims = |run: RunId| self.claims.iter().find(|(of, _)| *of == run).map_or(&none, |(_, claims)| claims);
@@ -56,14 +61,12 @@ impl Trial {
         Err(breaches.iter().map(said).collect::<Vec<_>>().join("; "))
     }
 
-    /// Every event, of every run, in order.
     pub fn events(&self) -> impl Iterator<Item = &EventBody> {
         self.seen
             .iter()
             .filter_map(|seen| if let AgentOutput::Event { body, .. } = &seen.output { Some(body) } else { None })
     }
 
-    /// Every block of the agent's own messages, and of what it added on the user's side, such as tool results.
     pub fn blocks(&self) -> impl Iterator<Item = &ContentBlock> {
         self.events().flat_map(|event| {
             if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = event {
@@ -74,7 +77,6 @@ impl Trial {
         })
     }
 
-    /// Each call the adapter said is of `kind`.
     pub fn calls(&self, kind: &CallKind) -> Vec<&Call> {
         self.blocks()
             .filter_map(|block| match block {
@@ -88,7 +90,6 @@ impl Trial {
             .collect()
     }
 
-    /// What each tool call gave back.
     pub fn results(&self) -> Vec<&str> {
         self.blocks()
             .filter_map(|block| match block {
@@ -104,7 +105,6 @@ impl Trial {
             .collect()
     }
 
-    /// The conversation each run's agent said it had, as it started each turn, in order.
     pub fn conversations(&self) -> Vec<Option<&AgentSessionId>> {
         let inits = self.events().filter_map(|event| {
             if let EventBody::AgentInit { agent_session_id, .. } = event {
@@ -116,7 +116,6 @@ impl Trial {
         inits.collect()
     }
 
-    /// What each turn said as it ended, in order.
     pub fn results_of_turns(&self) -> Vec<Option<&str>> {
         let ends = self.events().filter_map(|event| {
             if let EventBody::TurnEnded { result, .. } = event { Some(result.as_deref()) } else { None }
@@ -124,13 +123,11 @@ impl Trial {
         ends.collect()
     }
 
-    /// How long after the step marked `from` the step marked `to` came, if both did.
     pub fn between(&self, from: &str, to: &str) -> Option<Duration> {
         let at = |name: &str| self.marks.iter().find(|(marked, _)| *marked == name).map(|(_, at)| *at);
         Some(at(to)?.saturating_duration_since(at(from)?))
     }
 
-    /// The models the agent's own replies came from, in every turn, in the order they first did.
     pub fn models(&self) -> Vec<&ModelName> {
         let mut models = Vec::new();
         for event in self.events() {
@@ -145,14 +142,12 @@ impl Trial {
         models
     }
 
-    /// How each turn ended, in order.
     pub fn outcomes(&self) -> Vec<TurnOutcome> {
         self.events()
             .filter_map(|event| if let EventBody::TurnEnded { outcome, .. } = event { Some(*outcome) } else { None })
             .collect()
     }
 
-    /// What the conversation cost, as the last turn said.
     pub fn cost_usd(&self) -> Option<f64> {
         self.events()
             .filter_map(|event| if let EventBody::TurnEnded { cost_usd, .. } = event { *cost_usd } else { None })
@@ -160,12 +155,9 @@ impl Trial {
     }
 }
 
-/// How a trial played its scenario.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Played {
-    /// On the real CLI, against a model.
     Live(Against),
-    /// From a capture of a trial on the scripted model, through a stand-in for the CLI.
     Replayed,
 }
 
@@ -178,21 +170,25 @@ impl fmt::Display for Played {
     }
 }
 
-/// How a trial went.
+pub struct Live {
+    pub report: Report,
+    /// `None` on the real model, whose capture says what the account is and has used.
+    pub fixture: Option<String>,
+    pub requests: Vec<Value>,
+}
+
 pub struct Report {
     pub scenario: &'static str,
     pub played: Played,
-    /// The step that couldn't go on, if one couldn't. The scenario's checks don't run then.
+    /// The scenario's checks don't run once a step has failed.
     pub failed_step: Option<String>,
     pub checks: Vec<(&'static str, Result<(), String>)>,
     pub seconds: f64,
-    /// What the real model cost.
     pub cost_usd: Option<f64>,
 }
 
 impl Report {
-    /// Runs the scenario's checks over `trial`, once its steps have ended in `steps`, then `also`, the checks its
-    /// binding makes of every trial played as `played`.
+    /// `also` holds the checks the agent's binding makes of every trial played as `played`.
     pub fn of(
         scenario: &Scenario,
         played: Played,
@@ -223,12 +219,10 @@ impl Report {
         self.failed_step.is_none() && self.checks.iter().all(|(_, result)| result.is_ok())
     }
 
-    /// For a test: panics, saying what failed, unless it passed.
     pub fn assert_passed(&self) {
         assert!(self.passed(), "{self}");
     }
 
-    /// For a test of the checks themselves: panics unless the check `name` failed, saying something with `saying`.
     pub fn assert_failed(&self, name: &str, saying: &str) {
         let failed = self
             .checks
@@ -261,13 +255,11 @@ impl fmt::Display for Report {
 mod tests {
     use protocol::capability::Capabilities;
     use protocol::event::EventBody;
-    use protocol::model::{PermissionMode, RunId, Seq};
-    use protocol::prompt::Prompt;
+    use protocol::model::{RunId, Seq};
+    use protocol::prompt::{Prompt, PromptFrom};
 
     use super::Trial;
 
-    /// A trial whose one run took its prompt `taken` times, then said it went into plan mode, which it claims to be
-    /// able to do or not.
     fn trial(taken: usize, claims_modes: bool) -> Trial {
         let run = Some(RunId::new(1));
         let mut log = Vec::new();
@@ -276,16 +268,15 @@ mod tests {
             run,
             EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None },
         );
-        record(None, EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Go") });
+        record(
+            None,
+            EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Go"), from: PromptFrom::Person },
+        );
         for _ in 0..taken {
             record(run, EventBody::PromptTaken { prompt: Seq::new(2) });
         }
-        record(run, EventBody::AgentMode { permission_mode: PermissionMode::Plan });
-        let claims = if claims_modes {
-            crate::codex::description().capabilities.unwrap_or_default()
-        } else {
-            Capabilities::default()
-        };
+        record(run, EventBody::AgentMode { mode: protocol::fixtures::plan_mode() });
+        let claims = if claims_modes { crate::codex::description().capabilities } else { Capabilities::default() };
         Trial { log, claims: vec![(RunId::new(1), claims)], ..Trial::default() }
     }
 

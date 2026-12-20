@@ -1,17 +1,18 @@
-//! The session event log, which is the record every client reads.
-//!
-//! Events are normalized so that clients don't parse agent formats. The worker also captures each
-//! agent's raw output line, and the hub stores it beside the event, so that this view can be
-//! rebuilt if the normalization turns out to be wrong.
+//! Events are normalized so clients don't parse agent formats. The hub stores each agent's raw line beside its event,
+//! so the events can be rebuilt if the normalization turns out wrong.
 
+pub use approving::ApprovalChange;
 pub use compaction::{CompactedBy, CompactionOutcome};
-pub use content::{ContentBlock, Denied, LinkedImage};
+pub use content::{ContentBlock, Denied, LinkedImage, SkippedImage};
 pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
 pub use failure::{Again, FailureKind, RequestFailure};
 pub use file_change::{FileChange, Hunk, HunkLine, LineMark};
-pub use task::{AgentTask, EndedTask, TaskChange, TaskKind};
+pub use task::{AgentTask, EndedTask, TaskChange, TaskKind, TaskTool};
 pub use tokens::TokenUsage;
 
+#[cfg(feature = "markdown")]
+mod addresses;
+mod approving;
 mod claims;
 mod compaction;
 mod content;
@@ -25,4 +26,4 @@ mod tokens;
 mod recorded;
 #[cfg(test)]
 mod tests;
-pub use recorded::{AgentRunState, EventBody, NoticeLevel, SessionEvent};
+pub use recorded::{AgentRunState, EventBody, ModelReroute, NoticeLevel, SessionEvent};

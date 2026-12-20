@@ -1,0 +1,35 @@
+[project]
+name = "nemotron-export"
+version = "0.1.0"
+description = "Exports NVIDIA's nemotron-labs-unified-asr-0.6b for the app's dictation, and checks the export."
+requires-python = "==3.12.*"
+# What checking an export needs, beside NeMo.
+dependencies = [
+    "numpy>=2",
+    "onnxruntime==1.24.4",
+    "safetensors>=0.6",
+    "soundfile>=0.13",
+]
+
+[dependency-groups]
+# What making an export needs: NVIDIA's NeMo, from 3.0.0 on, the first release that loads the unified checkpoint.
+nemo = [
+    "nemo-toolkit[asr]==3.0.0",
+    "onnx==1.23.2",
+    "onnxscript==0.7.2",
+    "torch==2.15.0",
+]
+# What publishing an export to Hugging Face needs.
+publish = [
+    "huggingface-hub>=2.6",
+]
+# What making and checking the Core ML encoder needs, beside NeMo. Only a Mac runs what it makes.
+coreml = [
+    "coremltools==9.0",
+    # Core ML Tools 9.0 calls `int()` on one-element arrays as it converts, which NumPy refuses from 2.4 on.
+    "numpy<2.4",
+]
+
+[tool.uv]
+# Run as `python -m nemotron_export`, from this folder, so nothing is built.
+package = false

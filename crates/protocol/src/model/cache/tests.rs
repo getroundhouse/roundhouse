@@ -54,8 +54,8 @@ fn a_request_from_a_peer_that_says_less_still_reads() {
 fn the_share_of_its_time_left_goes_from_whole_to_none() {
     let cache = cache(CacheTtl::OneHour);
 
-    assert_eq!(cache.share_left(cache.used_at_ms), Some(1.));
+    assert_eq!(cache.share_left(cache.used_at_ms), Some(1.0));
     assert_eq!(cache.share_left(cache.used_at_ms + 45 * MINUTE), Some(0.25));
-    assert_eq!(cache.share_left(cache.used_at_ms + 90 * MINUTE), Some(0.));
-    assert_eq!(cache.share_left(cache.used_at_ms - MINUTE), Some(1.), "a hub whose clock runs ahead");
+    assert_eq!(cache.share_left(cache.used_at_ms + 90 * MINUTE), Some(0.0));
+    assert_eq!(cache.share_left(cache.used_at_ms - MINUTE), Some(1.0), "a hub whose clock runs ahead");
 }

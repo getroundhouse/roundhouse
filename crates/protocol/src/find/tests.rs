@@ -7,7 +7,8 @@ use crate::capability::calls::output::FileOutcome;
 use crate::capability::calls::{Call, CallOutput};
 use crate::event::{FileChange, Hunk, HunkLine, LineMark};
 use crate::fixtures;
-use crate::model::Seq;
+use crate::model::{RevisionNumber, Seq};
+use crate::prompt::{Prompt, PromptFrom};
 
 fn needle(query: &str) -> Needle {
     Needle::new(query).unwrap()
@@ -40,13 +41,11 @@ fn a_needle_is_something_to_look_for_and_not_too_much() {
     assert_eq!(Needle::new(&"é".repeat(Needle::MOST_CHARS + 1)), Err(NeedleError::TooLong), "counted in characters");
 }
 
-/// A call to a tool that has no kind of its own, which keeps its input as the agent gave it.
 fn call(input: Value) -> EventBody {
     let block = fixtures::typed_call("t", Call::Other { tool: "shell".into(), input });
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks: vec![block], first_index: None }
 }
 
-/// What came back for a change to the file at `path`, which added `line`.
 fn changed(path: &str, line: &str) -> EventBody {
     let hunk = Hunk { old_start: 1, new_start: 1, lines: vec![HunkLine { mark: LineMark::Added, text: line.into() }] };
     let file = FileOutcome {
@@ -69,6 +68,18 @@ fn an_event_holds_what_it_records_of_a_call_and_its_result() {
     assert!(needle("\"timeout\": 600").is_in_event(&call), "and the JSON itself");
     assert!(needle("slow_down").is_in_event(&result), "a change's lines");
     assert!(!needle("granted").is_in_event(&EventBody::PromptTaken { prompt: Seq::new(1) }));
+}
+
+#[test]
+fn the_person_s_prompt_holds_its_words_and_the_one_telling_an_answer_doesnt() {
+    let said = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
+
+    assert!(needle("chose").is_in_event(&said(PromptFrom::Person)));
+    assert!(!needle("chose").is_in_event(&said(PromptFrom::ProposalResponse {
+        by: None,
+        proposal: "p".into(),
+        revision: RevisionNumber::FIRST
+    })));
 }
 
 #[test]
@@ -98,7 +109,7 @@ fn markdown_is_found_past_what_marks_it() {
         message_id: None,
         subagent: None,
         model: None,
-        blocks: vec![ContentBlock::Text { text: text.into(), images: Vec::new() }],
+        blocks: vec![ContentBlock::text(text)],
         first_index: None,
     };
 
@@ -141,8 +152,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// Every match is the needle in lower case, between characters, in order and apart, and none is missed between
-    /// them.
     #[test]
     fn matches_are_the_needle_ignoring_case_and_none_is_missed(text in text(), query in text()) {
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
@@ -161,7 +170,26 @@ proptest! {
         prop_assert!(text[from..].char_indices().all(|(at, _)| needle.matches_at(&text[from + at..]).is_none()));
     }
 
-    /// Looking past marks finds anything that's there as it is, so the hub never passes over what a client finds.
+    #[test]
+    fn plain_text_is_scanned_by_its_rarest_byte_to_the_same_matches(
+        text in "[aAeEzZ0 .]{0,40}",
+        query in "[aAeEzZ0 .]{1,4}",
+    ) {
+        let needle = needle(&query);
+        let (text, query) = (text.as_bytes(), query.as_bytes());
+        let mut expected = Vec::new();
+        let mut from = 0;
+        while let Some(at) = (from..text.len()).find(|&at| {
+            text.get(at..at + query.len()).is_some_and(|part| part.eq_ignore_ascii_case(query))
+        }) {
+            expected.push(at..at + query.len());
+            from = at + query.len();
+        }
+
+        let text = std::str::from_utf8(text).unwrap();
+        prop_assert_eq!(needle.ranges(text).collect::<Vec<_>>(), expected);
+    }
+
     #[test]
     fn looking_past_marks_misses_nothing_that_s_there(text in text(), query in text()) {
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
@@ -169,8 +197,6 @@ proptest! {
         prop_assert!(!needle.is_in(&text) || needle.may_be_in_markdown(&text));
     }
 
-    /// What the hub passes over in what it keeps never holds what it would find in the event, so it names every event
-    /// a client could find a match in.
     #[test]
     fn the_hub_passes_over_only_what_can_t_hold_the_needle(
         texts in proptest::collection::vec(text(), 4),
@@ -185,12 +211,16 @@ proptest! {
         let part: String = chars[from..from + len.index(chars.len() - from + 1)].iter().collect();
         let query = if typed { part.replace(['\n', '\t'], " ") } else { query };
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
-        let said = ContentBlock::Text { text: texts[0].clone(), images: Vec::new() };
+        let said = ContentBlock::text(texts[0].clone());
         let input = json!({ "command": texts[1], "timeout": 600, "list": [texts[2]] });
         let used = fixtures::typed_call("t", Call::Other { tool: "shell".into(), input });
         let blocks = vec![said, used];
         let bodies = [
-            EventBody::UserPrompt { client_msg_id: None, prompt: crate::prompt::Prompt::new(texts[3].clone()) },
+            EventBody::UserPrompt {
+                client_msg_id: None,
+                prompt: crate::prompt::Prompt::new(texts[3].clone()),
+                from: PromptFrom::Person,
+            },
             EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None },
             changed(&texts[0], &texts[1]),
         ];
@@ -201,7 +231,6 @@ proptest! {
         }
     }
 
-    /// The quick way for ASCII finds what the slow way does.
     #[test]
     fn ascii_is_found_as_any_text_is(text in "[aAbB -]{0,24}", query in "[aAbB -]{1,4}") {
         let needle = Needle::new(&query).unwrap();

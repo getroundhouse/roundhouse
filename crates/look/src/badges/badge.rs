@@ -5,19 +5,24 @@ use gpui_kit::{
 
 use super::BadgeKind;
 use crate::colors::colors;
+use crate::dimensions::Reach;
 use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// How tall a badge or a label is: smaller than a pill or a chip, so it reads as said of what it's beside.
-pub(crate) const HEIGHT: Pixels = px(18.);
+/// Smaller than a pill or a chip, so it reads as said of what it's beside, and a quarter taller on a handheld, as its
+/// detail text is.
+pub(super) fn height(window: &Window) -> Pixels {
+    match Reach::of(window) {
+        Reach::Desk => px(18.0),
+        Reach::Handheld => px(22.0),
+    }
+}
 
-/// A badge of `kind` that says `words`.
 pub fn badge(kind: BadgeKind, words: impl Into<SharedString>) -> Badge {
     Badge { kind, words: words.into(), id: None }
 }
 
-/// What's true of the thing beside it, which [`badge`] makes.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Badge {
@@ -35,17 +40,18 @@ impl Badge {
 }
 
 impl RenderOnce for Badge {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let height = height(window);
         let (words, fill) = self.kind.colors(colors(cx));
         let drawn = div()
             .flex()
             .flex_none()
             .items_center()
-            .h(HEIGHT)
+            .h(height)
             .px(Space::Small)
             .corners(Corner::Control)
             .bg(fill)
-            .typeset(Type::Detail)
+            .typeset(Type::Detail, window)
             .emphasis()
             .text_color(words)
             .child(self.words.clone());

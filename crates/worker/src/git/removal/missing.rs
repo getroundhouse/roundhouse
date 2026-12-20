@@ -1,9 +1,8 @@
 //! Recovering a missing checkout or an empty folder git has already forgotten.
 //! Permission errors and an unreadable repository still fail the archive.
 
-use std::fs;
-use std::io;
 use std::path::Path;
+use std::{fs, io};
 
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
@@ -102,10 +101,8 @@ async fn inspect(given: &Environment, checkout: &Path, worktree: &Path) -> Resul
     .map_err(|e| git_error(format!("couldn't check {} for archiving: {e}", worktree.display())))?;
     // Only claim an empty folder if Git has no worktree left there.
     if let Some(Folder::Empty { checkout_present: true }) = found {
-        let held = Worktrees::of(given, checkout).await?.changing().await?;
-        let folder =
-            off_thread(worktree.to_owned(), |p| p.canonicalize()).await.map_err(|e| git_error(e.to_string()))?;
-        if held.linked_paths().await?.contains(&folder) {
+        let held = Worktrees::of(given, checkout).await?.reading().await?;
+        if held.lists(worktree).await? {
             return Ok(None);
         }
     }

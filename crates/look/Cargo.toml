@@ -1,6 +1,6 @@
 [package]
 name = "look"
-description = "How the app looks: every colour it draws with, every kind of text it sets and every corner it rounds, by what each is for, every size a button, a bar, a row and an icon come in, the width of an edge, the theme made from them, code's colours, the words that changed in a diff's lines, the status mark, the app icon, the file icons, and the parts of the window tests find."
+description = "How the app looks: every colour it draws with, every kind of text it sets and every corner it rounds, by what each is for, every size a button, a bar, a row and an icon come in, the width of an edge, the theme made from them, code's colours, the words that changed in a diff's lines, the bar that finds text in what it's over, the status mark, the app icon, the file icons, and the parts of the window tests find."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -8,21 +8,46 @@ license.workspace = true
 build = "build/main.rs"
 
 [features]
-# What only tests use: holding the marks and the time still for pictures, setting off a scroll by a test's clock, and
-# the lists of the colours, the kinds of text, the corners and the sizes of a button, a bar, a row and an icon, for the
-# sheets that show them.
+# What only tests use: setting off a scroll by a test's clock, and the lists of the colours, the kinds of text, the
+# corners and the sizes of a button, a bar, a row and an icon, for the sheets that show them.
 testing = []
 
 [dependencies]
 jiff.workspace = true
 gpui-kit.workspace = true
+# Recognize a saved MCP server's address before choosing a fallback logo.
+http.workspace = true
 serde_json.workspace = true
 # Compares the words of a diff's lines, to mark those that changed.
 similar.workspace = true
-# The kit's highlighter is private, so code is highlighted with the same two crates directly. Oniguruma took
-# highlighting a large diff from 12.2 s of CPU to 2.6 s.
-syntect = { workspace = true, features = ["default-fancy", "regex-onig"] }
-two-face = { workspace = true, features = ["syntect-onig"] }
+# Builds full-buffer InputEdits when reusing gpui-kit's Tree-sitter SyntaxHighlighter.
+tree-sitter.workspace = true
+# The grammars `look` adds for languages the kit has none for, and the type that hands each to the kit.
+tree-sitter-bicep.workspace = true
+tree-sitter-containerfile.workspace = true
+tree-sitter-dart.workspace = true
+tree-sitter-elm.workspace = true
+tree-sitter-erlang.workspace = true
+tree-sitter-gleam.workspace = true
+tree-sitter-graphql.workspace = true
+tree-sitter-haskell.workspace = true
+tree-sitter-hcl.workspace = true
+tree-sitter-ini.workspace = true
+tree-sitter-jsonnet.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter-nix.workspace = true
+tree-sitter-powershell.workspace = true
+tree-sitter-prisma.workspace = true
+tree-sitter-r.workspace = true
+tree-sitter-starlark.workspace = true
+tree-sitter-xml.workspace = true
+# Writes a count as every client writes it, whole or shortened.
+written-counts.workspace = true
+
+# The time zone the device is set to, as Foundation has it rather than as jiff reads it from files.
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2-foundation.workspace = true
+parking_lot.workspace = true
 
 # Reads the file icons' manifest into tables, so the app never parses it.
 [build-dependencies]

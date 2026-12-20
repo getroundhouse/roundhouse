@@ -1,17 +1,32 @@
+use std::time::Duration;
+
+use gpui_kit::TestAppContext;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
 use super::*;
 
-/// A time, `text`, in RFC 9557's form, with the zone it's in after it: `[UTC]`, or an offset such as `[-08:00]` that
-/// holds all year.
+/// A time from `text` in RFC 9557's form, with the zone after it: `[UTC]`, or an offset such as `[-08:00]` that holds
+/// all year.
 fn at(text: &str) -> ZonedDateTime {
     text.parse().unwrap()
 }
 
 fn day(text: &str) -> Date {
     text.parse().unwrap()
+}
+
+#[gpui_kit::test]
+fn marks_move_by_the_app_s_clock_from_when_it_started_theirs(cx: &mut TestAppContext) {
+    let before = cx.update(|cx| elapsed(cx));
+    cx.update(start);
+    let started = cx.update(|cx| elapsed(cx));
+    cx.executor().advance_clock(Duration::from_millis(1_500));
+    cx.update(start);
+
+    assert_eq!((before, started), (0.0, 0.0), "no time has passed before the clock starts, or as it does");
+    assert!((cx.update(|cx| elapsed(cx)) - 1.5).abs() < 1e-9, "as far as the app's clock went, from the first start");
 }
 
 #[test]
@@ -71,7 +86,6 @@ fn a_month_goes_by_the_calendar_from_a_day_to_the_same_day_of_another() {
     assert_eq!(months_between(day("2026-11-15"), day("2026-10-15")), -1, "a day before");
 }
 
-/// When `day_text` starts in `zone`.
 fn starts(day_text: &str, zone: &TimeZone) -> Timestamp {
     Timestamp::from_millisecond(start_of(day(day_text), zone).unwrap()).unwrap()
 }
@@ -97,4 +111,39 @@ fn a_day_whose_midnight_is_skipped_starts_as_the_clock_comes_back_and_one_gone_o
 
     assert_eq!(starts("2026-10-04", &zone), instant("2026-10-04T01:00:00-02:00"));
     assert_eq!(starts("2027-02-21", &zone), instant("2027-02-21T00:00:00-02:00"));
+}
+
+/// Every six hours from 1970 to 2040, through each change to daylight saving and each change to a zone's rules.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn assert_same_offsets(read: &TimeZone, expected: &TimeZone, what: &str) {
+    let mut at = instant("1970-01-01T00:00:00Z");
+    while at < instant("2040-01-01T00:00:00Z") {
+        assert_eq!(read.to_offset(at), expected.to_offset(at), "{what} at {at}");
+        at = at.checked_add(jiff::SignedDuration::from_hours(6)).unwrap();
+    }
+}
+
+/// Each zone's offsets from Foundation's rules, against jiff's from the zone files.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[test]
+fn foundation_s_rules_for_a_zone_give_the_offsets_the_zone_files_do() {
+    use objc2_foundation::{NSString, NSTimeZone};
+
+    // Daylight saving in each hemisphere, by half an hour on Lord Howe, none in Kolkata, and Samoa's skipped day.
+    for name in ["America/Los_Angeles", "Europe/London", "Australia/Lord_Howe", "Asia/Kolkata", "Pacific/Apia"] {
+        let foundation = NSTimeZone::timeZoneWithName(&NSString::from_str(name)).unwrap();
+        let read = super::system_zone::rules(&foundation).unwrap();
+        let files = TimeZone::get(name).unwrap();
+
+        assert_eq!(read.iana_name(), Some(name));
+        assert_same_offsets(&read, &files, name);
+    }
+}
+
+/// By its offsets rather than its name, which nothing shows: Foundation calls Greenwich time `GMT` where jiff calls it
+/// `UTC`.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[test]
+fn the_device_s_zone_is_the_one_the_system_is_set_to() {
+    assert_same_offsets(&super::system_zone::system_zone(), &TimeZone::system(), "the device's zone");
 }

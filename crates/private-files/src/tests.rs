@@ -45,14 +45,13 @@ fn a_file_restricted_keeps_what_is_in_it() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
 }
 
-/// The modes, which only Unix has.
 #[cfg(unix)]
 mod modes {
     use std::fs::{self, Permissions};
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
-    use super::super::{create_dir_all, file_options, restrict};
+    use super::super::{create_dir_all, file_options, program_options, restrict};
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -87,6 +86,16 @@ mod modes {
         file_options().write(true).create_new(true).open(&path).unwrap();
 
         assert_eq!(mode(&path), 0o600);
+    }
+
+    #[test]
+    fn a_program_the_options_make_is_only_this_users_to_open_and_to_run() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("program");
+
+        program_options().write(true).create_new(true).open(&path).unwrap();
+
+        assert_eq!(mode(&path), 0o700);
     }
 
     #[test]

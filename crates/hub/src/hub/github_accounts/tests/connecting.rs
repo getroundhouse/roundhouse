@@ -1,20 +1,24 @@
-//! Connecting, disconnecting and choosing the default as a client asks, against a hub that never starts a worker, and a
-//! stand-in for GitHub. What's kept, and in what order, and what's refused, is tested in `crate::github_logins`, and
-//! what GitHub's answers come to in `crate::github`.
-
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::model::GithubToken;
+use github::{Answer, StandIn};
+use protocol::model::{GithubToken, RecordKey};
 use protocol::worker::{GitIdentity, GithubCredential};
 use tokio::sync::broadcast::error::TryRecvError;
 
 use super::*;
-use crate::github::{Answer, StandIn};
 use crate::hub::tests::hub_calling_github;
 
 fn asking(token: &str) -> GithubAccountConnect {
     GithubAccountConnect { token: GithubToken::new(token), id: None }
+}
+
+fn records_told(feed: &mut crate::hub::Notices) -> Vec<HubNotice> {
+    let mut told: Vec<HubNotice> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone))
+        .filter(|notice| !matches!(notice, HubNotice::Observation(_) | HubNotice::ObservationRemoved { .. }))
+        .collect();
+    told.dedup();
+    told
 }
 
 #[tokio::test]
@@ -25,15 +29,17 @@ async fn every_client_is_told_of_what_changed_a_github_accounts_record_and_the_d
     let mut feed = hub.subscribe_feed();
 
     let connected = hub.github_account_connect(asking("a-token")).await.unwrap();
-    let (told, made_default) = (feed.try_recv(), feed.try_recv());
+    let username = hub.observations.value_of::<crate::hub::GithubUsername>(&connected.id);
+    let [told, made_default] = records_told(&mut feed).try_into().map(|told: [HubNotice; 2]| told.map(Ok)).unwrap();
     let again = hub.github_account_connect(asking(" a-token\n")).await.unwrap();
-    let told_again = feed.try_recv();
-    let machines_own = hub.github_account_set_default(GithubAccountSetDefault { account: None }).await.unwrap();
-    let told_of_settings = feed.try_recv();
+    let told_again = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
+    let machines_login =
+        hub.github_account_set_default(GithubAccountSetDefault { apply_to: Vec::new(), account: None }).await.unwrap();
+    let told_of_settings = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
     let disconnected = hub.github_account_disconnect(connected.id.clone()).await.unwrap();
-    let told_last = feed.try_recv();
+    let told_last = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
 
-    assert_eq!(connected.user.name.as_str(), "ada");
+    assert_eq!(username.as_ref().map(protocol::model::GithubUsername::as_str), Some("ada"));
     assert!(matches!(told, Ok(HubNotice::GithubAccount(record)) if record == connected));
     let default = |notice: Result<HubNotice, TryRecvError>| match notice {
         Ok(HubNotice::HubSettings(settings)) => settings.github.map(|github| github.account),
@@ -43,12 +49,35 @@ async fn every_client_is_told_of_what_changed_a_github_accounts_record_and_the_d
     assert_eq!(again, connected);
     assert!(matches!(told_again, Err(TryRecvError::Empty)), "{told_again:?}");
     assert_eq!(github.asked().len(), 1, "the same token again didn't ask GitHub");
-    assert!(matches!(told_of_settings, Ok(HubNotice::HubSettings(settings)) if settings == machines_own));
-    assert_eq!(disconnected.held_login, None);
-    assert!(matches!(told_last, Ok(HubNotice::GithubAccount(record)) if record == disconnected));
+    assert!(matches!(told_of_settings, Ok(HubNotice::HubSettings(settings)) if settings == machines_login));
+    assert_eq!(disconnected, connected, "the reply is the record as it last was");
+    let removed = RecordKey::GithubAccount { id: connected.id.clone() };
+    assert!(matches!(&told_last, Ok(HubNotice::Removed { record, .. }) if *record == removed), "{told_last:?}");
+    assert_eq!(records_told(&mut feed), [], "no default, so the settings didn't change");
 }
 
-/// As `GET /user` says, when the hub asks whose the token is.
+#[tokio::test]
+async fn disconnecting_the_default_tells_every_client_its_gone_and_then_that_theres_no_default() {
+    let github = StandIn::start(vec![("a-token", Answer::user(7, "ada", None))]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_calling_github(dir.path(), github.api());
+    let connected = hub.github_account_connect(asking("a-token")).await.unwrap();
+    let mut feed = hub.subscribe_feed();
+
+    hub.github_account_disconnect(connected.id.clone()).await.unwrap();
+    let (gone, settings) =
+        (feed.try_recv().map(std::sync::Arc::unwrap_or_clone), feed.try_recv().map(std::sync::Arc::unwrap_or_clone));
+    let again = hub.github_account_disconnect(connected.id.clone()).await;
+
+    let Ok(HubNotice::Removed { record, rev }) = gone else { panic!("{gone:?}") };
+    assert_eq!(record, RecordKey::GithubAccount { id: connected.id.clone() });
+    assert!(rev > connected.rev);
+    let Ok(HubNotice::HubSettings(settings)) = settings else { panic!("{settings:?}") };
+    assert_eq!(settings.github.map(|github| github.account), Some(None));
+    assert_eq!(again.unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(hub.records_list().await.unwrap().github_accounts, []);
+}
+
 #[tokio::test]
 async fn a_connected_default_commits_as_its_users_name_and_public_email_on_github() {
     let ada = Answer::user_with_profile(7, "ada", Some("Ada Lovelace"), Some("ada@example.com"));
@@ -74,7 +103,7 @@ async fn a_token_github_refuses_keeps_nothing_and_tells_no_one() {
     let refused = hub.github_account_connect(asking("a-revoked-token")).await;
 
     assert_eq!(refused.unwrap_err().code, ErrorCode::InvalidRequest);
-    assert!(matches!(feed.try_recv(), Err(TryRecvError::Empty)));
+    assert!(matches!(feed.try_recv().map(std::sync::Arc::unwrap_or_clone), Err(TryRecvError::Empty)));
     assert_eq!(hub.records_list().await.unwrap().github_accounts, []);
     assert!(!dir.path().join("github-logins").exists(), "nothing was kept");
 }
@@ -96,7 +125,7 @@ async fn a_github_that_doesnt_answer_holds_up_only_the_connect_waiting_on_it() {
     let disconnecting = hub.github_account_disconnect(ada.id.clone());
     let disconnected = tokio::time::timeout(Duration::from_secs(5), disconnecting).await;
 
-    assert_eq!(disconnected.expect("the disconnect waited on the other connect").unwrap().held_login, None);
+    assert_eq!(disconnected.expect("the disconnect waited on the other connect").unwrap().id, ada.id);
     assert!(!waiting.is_finished(), "the other connect is still waiting on GitHub");
 }
 

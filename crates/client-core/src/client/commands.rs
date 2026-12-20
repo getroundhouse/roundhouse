@@ -1,15 +1,11 @@
-//! Calls that change something, each started at once on a thread of its own, so it runs to the end whatever its
-//! caller does next, even quitting. A client about to exit waits for them with [`Commands::finished`].
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-
 use protocol::model::SessionId;
 
-use super::{Client, ClientError, Place, Result};
+use super::{ClientError, Connection, Lasting, Place, Result};
+use crate::{Hub, Round};
 
-/// How many started calls are under way, and who's waiting for there to be none.
 #[derive(Default)]
 pub(super) struct Running {
     state: Mutex<State>,
@@ -52,105 +48,194 @@ impl Running {
     }
 }
 
-/// The calls started on one connection, for waiting until none is under way, without keeping the connection open.
+/// Can be waited on after the connection has gone.
 #[derive(Clone)]
 pub struct Commands(Arc<Running>);
 
 impl Commands {
-    /// Hears once no call started with [`Client::start`] is under way, at once if none is.
+    pub(crate) fn start<T: Send + 'static>(&self, call: impl FnOnce() -> Result<T> + Send + 'static) -> Reply<T> {
+        // Counted before this returns, so a `finished` asked for after it always waits for it.
+        self.0.begin();
+        Reply::spawn(Some(Ending(self.0.clone())), call)
+    }
+
+    /// Hears once no command is under way, at once if none is.
     pub fn finished(&self) -> flume::Receiver<()> {
         self.0.finished()
     }
 }
 
-/// Ends a started call however its thread ends, even by panicking, or by never starting.
-struct Ending(Client);
+/// Ends a started call however its thread ends, even by panicking, or by never starting, in the count it began in.
+struct Ending(Arc<Running>);
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        self.0.inner.running.end();
+        self.0.end();
     }
 }
 
-/// The reply to a call started with [`Client::start`].
-pub struct Reply<T>(flume::Receiver<Result<T>>);
+pub struct Reply<T> {
+    answer: flume::Receiver<Result<T>>,
+    source: Option<(Hub, Round)>,
+}
+
+impl Hub {
+    /// A read can be left behind on exit. Its answer is useful only on the connection that asked for it.
+    pub(crate) fn start_read<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+    ) -> Reply<T> {
+        let (round, Some(connection)) = self.connection_round() else {
+            return Reply::now(Err(ClientError::Disconnected));
+        };
+        let mut reply = Reply::without_exit_wait(move || read(&connection));
+        reply.source = Some((self.clone(), round));
+        reply
+    }
+}
 
 impl<T> Reply<T> {
-    /// Waits for the reply without holding a thread. A call that ended without one, which only a panic does, counts as
-    /// the connection lost.
-    pub async fn recv(self) -> Result<T> {
-        self.0.recv_async().await.unwrap_or(Err(ClientError::Disconnected))
+    /// Runs on a client thread. Quit can finish while the call is pending.
+    pub(crate) fn without_exit_wait(call: impl FnOnce() -> Result<T> + Send + 'static) -> Self
+    where
+        T: Send + 'static,
+    {
+        Self::spawn(None, call)
     }
 
-    /// The same, blocking, for a test, which has no executor to wait on.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn wait(self) -> Result<T> {
-        self.0.recv().unwrap_or(Err(ClientError::Disconnected))
-    }
-}
-
-impl Client {
-    /// Starts a call that changes something, on a thread of its own, and returns at once, so the caller never waits
-    /// on the hub. The call runs to the end whatever the caller does next, and [`Commands::finished`] waits for it.
-    pub fn start<T: Send + 'static>(&self, call: impl FnOnce(&Client) -> Result<T> + Send + 'static) -> Reply<T> {
-        let (reply, replied) = flume::bounded(1);
+    fn spawn(ending: Option<Ending>, call: impl FnOnce() -> Result<T> + Send + 'static) -> Self
+    where
+        T: Send + 'static,
+    {
+        let (reply, replied) = Reply::channel();
         let failed = reply.clone();
-        // Counted before this returns, so a `finished` asked for after it always waits for it.
-        self.inner.running.begin();
-        let ending = Ending(self.clone());
         let spawned = std::thread::Builder::new().name("hub-client-call".to_string()).spawn(move || {
-            let _ = reply.send(call(&ending.0));
-            drop(ending);
+            let _ending = ending;
+            let _ = reply.send(call());
         });
         if let Err(e) = spawned {
             let _ = failed.send(Err(ClientError::Io(e)));
         }
-        Reply(replied)
+        replied
     }
 
-    /// A place in the chat's line of prompts, taken now, on the caller's thread, so it's in the order the prompts were
-    /// written rather than the order their threads start.
+    pub(crate) fn channel() -> (flume::Sender<Result<T>>, Self) {
+        let (reply, replied) = flume::bounded(1);
+        (reply, Self { answer: replied, source: None })
+    }
+
+    pub(crate) fn now(result: Result<T>) -> Self {
+        let (reply, replied) = Self::channel();
+        let _ = reply.send(result);
+        replied
+    }
+
+    // Check on delivery, including when the answer waited in the channel across a reconnect.
+    fn received(&self, result: std::result::Result<Result<T>, flume::RecvError>) -> Result<T> {
+        let result = result.unwrap_or(Err(ClientError::Disconnected));
+        if let Some((hub, source)) = &self.source {
+            let (round, current) = hub.connection_round();
+            // A revocation can close the connection before its error is delivered.
+            let revoked = result.as_ref().is_err_and(ClientError::is_unauthorized);
+            if round != *source || (!revoked && current.is_none_or(|connection| connection.is_disconnected())) {
+                return Err(ClientError::Disconnected);
+            }
+        }
+        result
+    }
+
+    /// A call that ended without a reply, which only a panic does, counts as the connection lost.
+    pub async fn recv(self) -> Result<T> {
+        self.received(self.answer.recv_async().await)
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn wait(self) -> Result<T> {
+        self.received(self.answer.recv())
+    }
+}
+
+impl Connection {
+    /// Returns at once, so the caller never waits on the hub. The call runs to the end whatever the caller does next,
+    /// even quitting, and [`Commands::finished`] waits for it.
+    pub fn start<T: Send + 'static>(&self, call: impl FnOnce(&Connection) -> Result<T> + Send + 'static) -> Reply<T> {
+        let connection = self.clone();
+        self.commands().start(move || call(&connection))
+    }
+
+    /// Taken now, on the caller's thread, so it's in the order the prompts were written rather than the order their
+    /// threads start.
     pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
-        self.inner.lines.join(session_id)
+        self.lasting().line_up(session_id)
     }
 
-    /// Whether a prompt written in the chat, to send or to queue, is still on its way, so the hub hasn't answered it.
+    /// Whether a prompt written in the chat, to send or to queue, or the end of conversation mode, is still on its way.
     pub fn is_sending(&self, session_id: &SessionId) -> bool {
-        self.inner.lines.holds(session_id)
+        self.lasting().is_sending(session_id)
     }
 
-    /// The calls started on this connection, which can be waited for after it's gone.
     pub fn commands(&self) -> Commands {
-        Commands(self.inner.running.clone())
+        self.lasting().commands()
+    }
+}
+
+impl Lasting {
+    pub(crate) fn is_sending(&self, session_id: &SessionId) -> bool {
+        self.lines.holds(session_id)
+    }
+
+    pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
+        self.lines.join(session_id)
+    }
+
+    pub(crate) fn commands(&self) -> Commands {
+        Commands(self.running.clone())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead as _, BufReader, Write as _};
     use std::path::Path;
     use std::time::Duration;
 
-    use protocol::client::{HubFrame, ReplyOutcome};
-    use protocol::frame;
-
     use super::*;
+    use crate::client::queries::control_pipe;
+    use crate::hub::Kept;
+    use crate::stand_in_hub::{self, Does};
 
     const TIMEOUT: Duration = Duration::from_secs(10);
 
-    /// A client of a hub that only says hello, which is all these calls need.
-    fn connected(socket: &Path) -> Client {
-        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut requests = BufReader::new(stream.try_clone().unwrap()).lines();
-            requests.next();
-            let outcome = ReplyOutcome::Response(crate::stand_in_hub::hello_reply("a"));
-            stream.write_all(&frame::encode(&HubFrame::Reply { id: 1, outcome }).unwrap()).unwrap();
-            // Stays connected for as long as the client is.
-            requests.next();
-        });
-        Client::connect(socket, "test").unwrap()
+    #[test]
+    fn a_buffered_read_answer_is_rejected_after_reconnecting_even_if_the_replacement_is_gone() {
+        let (first, _) = control_pipe("phone");
+        let kept = Arc::new(Kept::new());
+        kept.connected(&first);
+        kept.set_ready(Some(first.clone()));
+        let hub = Hub::of(kept.clone());
+        let buffered = |reply: Reply<i32>| {
+            waiting::thread::until(TIMEOUT, "the answer to reach the reply channel", || !reply.answer.is_empty());
+            reply
+        };
+        let success = buffered(hub.start_read(|_| Ok(5)));
+        let refused = || buffered(hub.start_read(|_| Err(rrpc::Error::Unauthorized.into())));
+        let same_round = refused();
+        let old_round = refused();
+
+        first.disconnect();
+        kept.set_ready(None);
+        assert!(same_round.wait().unwrap_err().is_unauthorized());
+
+        let (next, _) = control_pipe("phone");
+        hub.carry_on_to(&next);
+        assert!(matches!(success.wait(), Err(ClientError::Disconnected)));
+
+        next.disconnect();
+        kept.set_ready(None);
+        assert!(matches!(old_round.wait(), Err(ClientError::Disconnected)));
+    }
+
+    fn connected(socket: &Path) -> Connection {
+        stand_in_hub::connect(socket, |_| Does::Nothing)
     }
 
     #[test]
@@ -176,7 +261,7 @@ mod tests {
         assert!(finished.try_recv().is_err(), "the call is still under way");
         go.send(()).unwrap();
         finished.recv_timeout(TIMEOUT).unwrap();
-        assert_eq!(reply.0.recv_timeout(TIMEOUT).unwrap().unwrap(), 5);
+        assert_eq!(reply.answer.recv_timeout(TIMEOUT).unwrap().unwrap(), 5);
     }
 
     #[test]
@@ -187,6 +272,6 @@ mod tests {
         let reply = client.start(|_| -> Result<()> { panic!("a bug in the call") });
 
         client.commands().finished().recv_timeout(TIMEOUT).unwrap();
-        assert!(reply.0.recv_timeout(TIMEOUT).is_err(), "no reply, which `recv` reports as the connection lost");
+        assert!(reply.answer.recv_timeout(TIMEOUT).is_err(), "no reply, which `recv` reports as the connection lost");
     }
 }

@@ -1,42 +1,28 @@
 # shellcheck shell=bash
-# What the packaging scripts share: the app's name to Velopack, running the `vpk` that dotnet-tools.json pins, and
-# reading what it made. Sourced by `package.sh`, `package-windows.sh` and `package-linux.sh`, with HERE set to this
-# directory.
+# Sourced by the packaging scripts, with HERE set to this directory.
 
-# Velopack's name for the app, which names its packages, and the directory it installs in on Windows.
+# Names the packages, and the directory the app installs in on Windows.
 # shellcheck disable=SC2034  # The scripts that source this use it.
 PACK_ID=Roundhouse
 
 die() { echo "error: $1" >&2; exit 1; }
 
-# Runs .NET from the directory that holds dotnet-tools.json, which is how it finds the vpk that file pins. .NET
-# outside Windows skips checking NuGet packages' signatures unless it's asked to, and vpk comes from NuGet.
+# .NET finds the vpk dotnet-tools.json pins from this directory. Outside Windows it checks NuGet packages' signatures
+# only when asked, and vpk comes from NuGet.
 dotnet_here() {
   (cd "$HERE" && DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_NUGET_SIGNATURE_VERIFICATION=true dotnet "$@")
 }
 
-# Checks for an SDK that runs the vpk dotnet-tools.json pins, and installs that vpk.
-dotnet_tools() {
-  local sdk
-  command -v dotnet > /dev/null || die "vpk needs the .NET SDK 8, 9 or 10, such as from \`brew install dotnet\`"
-  sdk="$(dotnet_here --version)"
-  case "${sdk%%.*}" in
-    8 | 9 | 10) ;;
-    *) die "vpk needs the .NET SDK 8, 9 or 10, and dotnet runs $sdk" ;;
-  esac
-  dotnet_here tool restore > /dev/null
-}
-
-# vpk also reads each option from a VPK_ variable, which would override the script that runs it.
-refuse_vpk_variables() {
+prepare_vpk() {
+  # vpk also reads each option from a VPK_ variable, which would override the script that runs it.
   local vpk_vars
   vpk_vars="$(compgen -e | grep '^VPK_' || true)"
   [ -z "$vpk_vars" ] || die "unset $(echo "$vpk_vars" | tr '\n' ' ')first, since vpk would take them over this script"
+  command -v dotnet > /dev/null || die "vpk needs the .NET SDK"
+  dotnet_here tool restore >&2
 }
 
-# Stops before the build if RELEASES has VERSION or a newer one in FEED, since vpk refuses a version that isn't newer
-# than every one there, but only after a build. This is the check for packaging into an --out that holds earlier
-# releases.
+# vpk refuses a version that isn't newer than every one in the feed, but only after a build, so this stops before it.
 check_newer() {
   local releases=$1 feed=$2 newer
   [ -f "$releases/$feed" ] || return 0
@@ -47,11 +33,88 @@ check_newer() {
 Package into another --out"
 }
 
-# Prints the full package FEED in RELEASES lists for VERSION, once it's there.
 full_package() {
   local releases=$1 feed=$2 full
   full="$(jq -r --arg version "$VERSION" \
     '[.Assets[] | select(.Version == $version and .Type == "Full") | .FileName] | first // empty' "$releases/$feed")"
   [ -n "$full" ] && [ -f "$releases/$full" ] || die "$feed doesn't list a full package for $VERSION that's there"
   echo "$full"
+}
+
+# Standalone hub archives carry the notices in the daemon's long help.
+NOTICES=(minicbor.txt zstd.txt)
+stage_notice() {
+  local file
+  for file in "${NOTICES[@]}"; do
+    cp "$HERE/$file" "$1/$file"
+  done
+}
+
+# Puts ONNX Runtime's files for NuGet's runtime ID `rid` in `bins`, beside `roundhouse-desktop`, where dictation's
+# encoder loads `library` from. Its licence and notices are named for it, so they aren't read as the app's. The files in
+# `onnxruntime/` go with them, to say where the source of the Eigen inside it is, as
+# `docs/decisions/onnxruntime-with-eigen.md` says. Lists what it put there in ONNXRUNTIME_FILES, for
+# `check_onnxruntime`.
+stage_onnxruntime() {
+  local bins=$1 rid=$2 library=$3 fetched file name
+  fetched="$("$ROOT/tools/onnxruntime-fetch.sh" "$rid")" || die "couldn't fetch ONNX Runtime for $rid"
+  [ -f "$fetched/$library" ] || die "ONNX Runtime for $rid has no $library"
+  ONNXRUNTIME_FILES=()
+  for file in "$fetched"/* "$HERE"/onnxruntime/*; do
+    case "${file##*/}" in
+      LICENSE) name=onnxruntime-LICENSE.txt ;;
+      ThirdPartyNotices.txt) name=onnxruntime-ThirdPartyNotices.txt ;;
+      *) name="${file##*/}" ;;
+    esac
+    cp "$file" "$bins/$name"
+    ONNXRUNTIME_FILES+=("$name")
+  done
+}
+
+# Dies unless `held`, the paths of a package's files, has each of ONNX Runtime's files in `dir`, the app's folder.
+check_onnxruntime() {
+  local package=$1 dir=$2 held=$3 file
+  : "${ONNXRUNTIME_FILES[0]:?stage_onnxruntime comes first}"
+  for file in "${ONNXRUNTIME_FILES[@]}"; do
+    grep -qxF "$dir/$file" <<< "$held" || die "$package doesn't hold ONNX Runtime's $file in $dir, beside the app"
+  done
+}
+
+# `roundhouse-publish` lists the hub's archive in the feed by this name.
+hub_archive_name() {
+  echo "$PACK_ID-$VERSION-$1-hub.tar.gz"
+}
+
+# As `Work::archive_name` in `tools/publish` names the archive of the provider `name` on `channel`.
+provider_archive_name() {
+  echo "$PACK_ID-$VERSION-$1-provider-$2.tar.gz"
+}
+
+# The names of the providers `tools/build.sh --providers` built into a directory.
+built_providers() {
+  [ -f "$1/providers.json" ] || die "$1 has no providers.json, which \`tools/build.sh --providers\` writes"
+  jq -r '.[].name' "$1/providers.json"
+}
+
+# A provider's archive, which holds its program and nothing else.
+provider_archive() {
+  local program=$1 archive=$2 held name
+  name="$(basename "$program")"
+  # Without this, macOS's tar adds a `._` file for a program that has extended attributes.
+  COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$program")" "$name"
+  held="$(tar -tvzf "$archive")"
+  [ "$(wc -l <<< "$held")" -eq 1 ] || die "$(basename "$archive") holds more than the provider: $held"
+  grep -qE "^-rwxr-xr-x .* $name\$" <<< "$held" || die "$(basename "$archive") doesn't hold $name, executable"
+}
+
+# Linux's. A Mac's holds the daemon in a bundle, and package.sh makes it.
+hub_archive() {
+  local bins=$1 archive=$2 held bin
+  tar -czf "$archive" -C "$bins" roundhoused roundhouse
+  held="$(tar -tzf "$archive" | sort)"
+  [ "$held" = "$(printf '%s\n' roundhouse roundhoused)" ] || die "$(basename "$archive") holds more than the hub: $held"
+  held="$(tar -tvzf "$archive")"
+  for bin in roundhoused roundhouse; do
+    grep -qE "^-rwxr-xr-x .* $bin\$" <<< "$held" || die "$(basename "$archive") doesn't hold $bin, executable"
+  done
 }

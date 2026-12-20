@@ -1,24 +1,21 @@
-//! Opening a terminal: noting it, starting its shell on the workspace's worker, and giving it its record, which only
-//! the request that noted it does, so another for the same terminal waits for how that ends.
-
 use std::sync::Arc;
 
 use protocol::client::terminals::TerminalOpen;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Terminal, TerminalId, WorkspaceId};
-use protocol::paths;
 use protocol::terminal::TerminalSize;
-use protocol::worker;
+use protocol::{paths, worker};
 use tokio::sync::watch;
+use tracing::warn;
 
+use super::terminal_calls::end_shell;
 use super::{Open, Outcome, Stage};
-use crate::hub::{Hub, workspace_env};
-use crate::store::{Store, now_ms};
+use crate::hub::Hub;
+use crate::store::Store;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
-    /// Starts the terminal's shell in the workspace's worktree, with the environment its agents get, and announces its
-    /// record. One open already is answered with its record, and one being opened with how that ends.
+    /// One open already is answered with its record, and one being opened with how that ends.
     pub(crate) async fn terminal_open(self: &Arc<Self>, open: TerminalOpen) -> Result<Terminal, ApiError> {
         let TerminalOpen { workspace_id, id, size } = open;
         // Its ID names the files the worker keeps its process records in, so one the worker would refuse is refused
@@ -51,7 +48,7 @@ impl Hub {
                 return outcome.ok().flatten().unwrap_or_else(|| Err(stopped_as_it_opened()));
             }
         };
-        let opened_at_ms = now_ms();
+        let opened_at_ms = self.now_ms();
         let opened = match self.terminal_start(&id, &workspace_id, size, opened_at_ms, &noted).await {
             Ok((link, started)) => self.terminal_started(&id, &link, opened_at_ms, started, &noted).await,
             Err(e) => Err(e),
@@ -67,7 +64,6 @@ impl Hub {
         opened
     }
 
-    /// Asks the workspace's worker to start the terminal's shell, once the open has said which worker that is.
     async fn terminal_start(
         self: &Arc<Self>,
         id: &TerminalId,
@@ -79,27 +75,16 @@ impl Hub {
         let ready = self.ready_worktree(workspace_id).await?;
         let (link, cwd) = (ready.link().clone(), ready.path().to_owned());
         let workspace = ready.into_ready().into_workspace();
-        let repo = self.repo_of(&workspace).await?;
-        let env = workspace_env(&workspace, &repo);
+        let env = self.workspace_env(&workspace).await?;
         if let Some(open) = self.terminals.open.lock().get_mut(id).filter(|open| open.opening_by(noted).is_some()) {
             open.link = Some(link.id);
         }
         let start = worker::TerminalStart { terminal: id.clone(), size, cwd, env, opened_at_ms };
-        let started = link.call(start).await.map_err(|e| {
-            if e.code != ErrorCode::Unsupported {
-                return e;
-            }
-            // It's replaced by one of the hub's own build once nothing is at work in the workspace.
-            ApiError::new(
-                ErrorCode::Unavailable,
-                "the workspace's worker is from before terminals, until nothing is at work in it",
-            )
-        });
+        let started = link.call(start).await;
         Ok((link, started))
     }
 
-    /// Gives a terminal that has started its record, unless its shell has ended already. The open that noted it with
-    /// `noted` takes away what it noted if this fails.
+    /// The open that noted it with `noted` takes away what it noted if this fails.
     async fn terminal_started(
         &self,
         id: &TerminalId,
@@ -118,7 +103,7 @@ impl Hub {
             (Ok(()), None) => {
                 drop(changing);
                 // If its worker has gone, so has the shell, and this fails with nothing to stop.
-                let _ = link.call(worker::TerminalStop { terminal: id.clone() }).await;
+                let _ = end_shell(link, id).await;
                 return Err(stopped_as_it_opened());
             }
         }
@@ -126,7 +111,14 @@ impl Hub {
             Ok(rev) => rev,
             Err(e) => {
                 drop(changing);
-                let _ = link.call(worker::TerminalStop { terminal: id.clone() }).await;
+                if let Err(stop) = end_shell(link, id).await {
+                    warn!(
+                        name: "terminal.unended",
+                        terminal = %id,
+                        error = stop.message,
+                        "Couldn't end a shell given no record"
+                    );
+                }
                 return Err(e);
             }
         };
@@ -136,6 +128,18 @@ impl Hub {
         let open = open.get_mut(id).filter(|open| open.opening_by(noted).is_some()).ok_or_else(stopped_as_it_opened)?;
         let record = Terminal { id: id.clone(), workspace_id: open.workspace_id.clone(), opened_at_ms, rev };
         open.stage = Stage::Open(record.clone());
+        self.notify(HubNotice::Terminal(record.clone()));
+        Ok(record)
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn seed_terminal(self: &Arc<Self>, terminal: Terminal) -> Result<Terminal, ApiError> {
+        let link = self.ensure_worker(&terminal.workspace_id).await?;
+        let _changing = self.terminals.changing.lock().await;
+        let rev = self.blocking(Store::next_rev).await?;
+        let record = Terminal { rev, ..terminal };
+        let open = Open::new(record.workspace_id.clone(), Some(link.id), Stage::Open(record.clone()));
+        self.terminals.open.lock().insert(record.id.clone(), open);
         self.notify(HubNotice::Terminal(record.clone()));
         Ok(record)
     }

@@ -1,16 +1,13 @@
-//! A stand-in for an agent's CLI that replays one process of a capture through the adapter's own process code: a
-//! script the adapter runs as the CLI, which hands its arguments, stdin and stdout to a replayer here. The replayer
-//! writes what the CLI wrote, and at each line the adapter wrote in the capture, waits until it writes the same line
-//! again, but for the IDs it makes afresh each time, so the adapter hears each line at the point it did.
+//! A stand-in for an agent's CLI that replays one process of a capture, waiting at each line the adapter wrote in it
+//! until the adapter writes that line again.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -19,13 +16,11 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::capture::Entry;
 use super::lines::{Lines, asked_by_itself, ids_in};
-use super::{executable, quoted};
+use super::quoted;
+use super::replay::Binding;
 
-/// Hands its arguments over as a file, and its stdin and stdout over FIFOs. The copy of stdin ignores SIGTERM, which
-/// stopping the agent sends its whole group, so what the adapter wrote just before is still heard. It ends once the
-/// adapter closes the CLI's stdin, and leaves stderr alone, so the adapter isn't kept waiting for it. A background
-/// list's stdin is `/dev/null` unless it's redirected, so it reads the script's own from a copy. The script leaves
-/// once the replayer has written all it has, with the code the replayer leaves it.
+/// The copy of stdin ignores SIGTERM, which stopping the agent sends its whole group, so what the adapter wrote just
+/// before is still heard. It reads from a copy of stdin since a background list's stdin is otherwise `/dev/null`.
 const SCRIPT: &str = r#"printf '%s\0' "$@" >"$DIR/args"
 exec 3<&0
 trap '' TERM
@@ -36,27 +31,23 @@ cat "$DIR/from-cli"
 exit "$(cat "$DIR/code" 2>/dev/null || echo 0)"
 "#;
 
-/// How long the replayer waits for the adapter to write the line it's waiting for, as long as a replay's step waits
-/// for the adapter, so a replay that's gone wrong ends rather than hanging.
+/// How long a replay's step waits for the adapter, so a replay that's gone wrong ends rather than hanging.
 pub const QUIET: Duration = Duration::from_secs(10);
 
-/// One process's stand-in, replaying until the adapter has gone.
 pub struct StandIn {
     pub program: PathBuf,
     to_cli: PathBuf,
     from_cli: PathBuf,
-    /// Set once the replayer has opened both FIFOs, which it waits for the stand-in to open first.
     opened: Arc<AtomicBool>,
     replayer: JoinHandle<Vec<String>>,
 }
 
 impl StandIn {
-    /// A stand-in in `dir`, which must be empty, replaying `process` by `lines`'s rules, which sends the name of each
-    /// [`Entry::Saw`] to `saw` once it has written what came before it.
+    /// `dir` must be empty. Sends the name of each [`Entry::Saw`] to `saw` once it has written what came before it.
     pub fn start(
         dir: &Path,
         process: Vec<Entry>,
-        lines: &'static dyn Lines,
+        binding: &'static dyn Binding,
         saw: UnboundedSender<String>,
     ) -> io::Result<StandIn> {
         let to_cli = dir.join("to-cli");
@@ -66,19 +57,18 @@ impl StandIn {
                 return Err(io::Error::other(format!("mkfifo {} failed", fifo.display())));
             }
         }
-        let program = executable(dir, "stand-in", &format!("#!/bin/sh\nDIR={}\n{SCRIPT}", quoted(dir)))?;
+        let program = dir.join("stand-in");
+        process::testing::write_program(&program, format!("#!/bin/sh\nDIR={}\n{SCRIPT}", quoted(dir)))?;
         let opened = Arc::new(AtomicBool::new(false));
-        let replay = Replay { dir: dir.to_path_buf(), lines, saw, opened: opened.clone() };
+        let replay = Replay { dir: dir.to_path_buf(), binding, saw, opened: opened.clone() };
         let replayer = std::thread::spawn(move || replay.run(process));
         Ok(StandIn { program, to_cli, from_cli, opened, replayer })
     }
 
-    /// What the adapter did that the capture didn't have where it was, once the stand-in has gone. Empty when it did
-    /// just what the capture has.
+    /// What the adapter did that the capture didn't have where it was. Empty when it did just what the capture has.
     pub fn finish(self) -> Vec<String> {
-        // A stand-in that never ran, or was stopped before it opened the FIFOs, leaves the replayer waiting to open
-        // them, so this opens the other ends. Each open waits for the replayer's, so it's done on a thread of its
-        // own, which ends as soon as the replayer has opened both.
+        // A stand-in that never opened the FIFOs leaves the replayer waiting to open them, so this opens the other
+        // ends. Each open waits for the replayer's, so they're on another thread.
         if !self.opened.load(Ordering::SeqCst) {
             let (to_cli, from_cli) = (self.to_cli.clone(), self.from_cli.clone());
             std::thread::spawn(move || {
@@ -92,7 +82,7 @@ impl StandIn {
 
 struct Replay {
     dir: PathBuf,
-    lines: &'static dyn Lines,
+    binding: &'static dyn Binding,
     saw: UnboundedSender<String>,
     opened: Arc<AtomicBool>,
 }
@@ -118,14 +108,15 @@ impl Replay {
                 }
             }
         });
-        let mut replayer = Replayer::new(&process, self.lines, cli, heard);
+        let lines = self.binding.lines();
+        let mut replayer = Replayer::new(&process, lines, cli, heard);
         for entry in process {
             match entry {
-                Entry::Launch { args, .. } => replayer.launched_with(&args, &self.dir.join("args")),
+                Entry::Launch { args, .. } => replayer.launched_with(&args, &self.dir.join("args"), self.binding),
                 Entry::FromCli(line) if replayer.answered_by_itself(&line) => {}
                 Entry::FromCli(line) => replayer.write(&line.to_string()),
                 Entry::FromCliText(text) => replayer.write(&text),
-                Entry::ToCli(line) if self.lines.by_itself(&line) => {}
+                Entry::ToCli(line) if lines.by_itself(&line) => {}
                 Entry::ToCli(line) => replayer.expect(&line),
                 Entry::Saw(name) => {
                     // The driver may have stopped waiting, as when a step failed, and then nobody's listening.
@@ -151,10 +142,10 @@ struct Replayer {
     early: Vec<Value>,
     /// Each ID the adapter made in the capture, with the one it made for the same line now.
     ids: Vec<(String, String)>,
-    /// The CLI's answers in the capture to the requests the adapter makes by itself, by the request's kind, in order,
-    /// and the last one given, for a request the capture had fewer of.
+    /// The capture's answers to the requests the adapter makes by itself, by kind, and the last one given, for a
+    /// request the capture had fewer of.
     answers: HashMap<String, (Vec<Value>, Option<Value>)>,
-    /// The IDs of those requests in the capture, whose answers are given when asked rather than in their place.
+    /// Requests whose answers are given when asked rather than in their place in the capture.
     asked_by_itself: Vec<String>,
     problems: Vec<String>,
 }
@@ -186,10 +177,11 @@ impl Replayer {
         replayer
     }
 
-    fn launched_with(&mut self, captured: &[String], file: &Path) {
+    fn launched_with(&mut self, captured: &[String], file: &Path, binding: &dyn Binding) {
         let now = std::fs::read(file).unwrap_or_default();
-        let now: Vec<_> =
+        let mut now: Vec<_> =
             String::from_utf8_lossy(&now).split('\0').filter(|arg| !arg.is_empty()).map(String::from).collect();
+        binding.scrub_launch(&mut now);
         if now != captured {
             self.problems
                 .push(format!("the adapter launched the CLI with {now:?}, and in the capture with {captured:?}"));
@@ -200,8 +192,6 @@ impl Replayer {
         self.lines.answers(line).is_some_and(|id| self.asked_by_itself.iter().any(|asked| asked == id))
     }
 
-    /// Writes `line` as the CLI, with each ID the adapter made in the capture changed to the one it made now. A write
-    /// fails once the stand-in has gone, as when the driver stopped it, and then nothing more is written.
     fn write(&mut self, line: &str) {
         let Some(cli) = &mut self.cli else { return };
         let mut line = line.to_string();
@@ -214,8 +204,7 @@ impl Replayer {
         }
     }
 
-    /// Waits until the adapter writes `captured` again, answering what it asks by itself meanwhile. A line of the same
-    /// kind that says something else stands in for it, and is a problem.
+    /// A line of the same kind that says something else stands in for `captured`, and is a problem.
     fn expect(&mut self, captured: &Value) {
         let kind = self.lines.kind(captured);
         loop {
@@ -238,7 +227,6 @@ impl Replayer {
         }
     }
 
-    /// Whether `line` is `captured` again, but for the IDs the adapter makes afresh.
     fn same(&self, captured: &Value, line: &Value) -> bool {
         let paths = self.lines.fresh_ids(captured);
         self.lines.kind(captured) == self.lines.kind(line) && without(captured, paths) == without(line, paths)
@@ -265,8 +253,6 @@ impl Replayer {
         }
     }
 
-    /// Answers what the adapter asks by itself until the stand-in has gone, then says what it wrote that the capture
-    /// didn't have.
     fn drain(mut self) -> Vec<String> {
         while let Ok(line) = self.heard.recv_timeout(QUIET) {
             self.heard(line);
@@ -278,7 +264,6 @@ impl Replayer {
     }
 }
 
-/// `line`, with what's at each of `paths` taken out.
 fn without(line: &Value, paths: &[&[&str]]) -> Value {
     let mut line = line.clone();
     for path in paths {
@@ -290,7 +275,6 @@ fn without(line: &Value, paths: &[&[&str]]) -> Value {
     line
 }
 
-/// A line, cut short enough to read in a report.
 fn cut(line: &Value) -> String {
     let text = line.to_string();
     match text.char_indices().nth(300) {

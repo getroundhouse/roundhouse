@@ -1,11 +1,14 @@
 //! How what names a subagent is written, which stays as it was stored, whatever the field is called in Rust.
 
 use protocol::event::EventBody;
-use protocol::model::{RecordKey, SessionId, Subagent, SubagentId};
+use protocol::model::{RecordKey, Rev, SessionId, Subagent, SubagentId};
 use protocol::tail::{StreamDelta, Tail};
+use protocol::{fixtures, frame};
 
-/// Each of the agent's events that can be a subagent's names it under the name it was stored with, from when a
-/// subagent was named by the call that started it, so the logs hubs have kept still say whose each event is.
+use crate::keeps_its_form;
+
+/// An event reads and writes its subagent under the name it was stored with, from when a subagent was named by the
+/// call that started it.
 #[test]
 fn an_event_names_its_subagent_as_it_was_stored() {
     for stored in [
@@ -21,7 +24,6 @@ fn an_event_names_its_subagent_as_it_was_stored() {
     }
 }
 
-/// A subagent's background task names its subagent, and one from before tasks named theirs says only its call.
 #[test]
 fn a_subagents_task_names_it_or_only_its_call() {
     let named = r#"{"id":"t1","description":null,"kind":"subagent","call":"toolu_2","subagent":"task_1"}"#;
@@ -34,8 +36,6 @@ fn a_subagents_task_names_it_or_only_its_call() {
     }
 }
 
-/// What a subagent is writing, and which subagents work in the background, name it as the tail was first sent, so a
-/// peer from before reads whose each message is.
 #[test]
 fn what_a_subagent_is_writing_names_it_as_it_was_sent() {
     let sent = r#"{"messages":[{"message_id":"m","parent_tool_use_id":"toolu_1","blocks":[]}],"in_background":[{"call":"toolu_1"}]}"#;
@@ -51,8 +51,7 @@ fn what_a_subagent_is_writing_names_it_as_it_was_sent() {
     assert_eq!(serde_json::to_string(&streamed).unwrap(), delta);
 }
 
-/// A subagent's start names it by the ID its agent gives it, and one stored before subagents had IDs of their own names
-/// only its call, which is then its ID, so the logs hubs have kept still say which subagent each started.
+/// One stored before subagents had IDs is named only by its call, which is then its ID.
 #[test]
 fn a_subagent_starts_by_its_own_id_or_by_its_call_as_it_was_stored() {
     let start = |subagent: &str| {
@@ -68,25 +67,28 @@ fn a_subagent_starts_by_its_own_id_or_by_its_call_as_it_was_stored() {
     }
 }
 
-/// A subagent's record says its ID beside its call, and one from a hub from before subagents had IDs of their own says
-/// only its call, which is then its ID.
 #[test]
-fn a_subagents_record_names_it_by_its_id_or_by_its_call() {
-    let sent = |id: &str| format!(r#"{{"session_id":"s",{id}"call":"toolu_1","status":"working","started_at_ms":1}}"#);
-    for (record, id) in [(sent(r#""id":"task_1","#), "task_1"), (sent(""), "toolu_1")] {
-        let subagent: Subagent = serde_json::from_str(&record).unwrap();
+fn a_subagents_record_keeps_its_form_and_one_without_its_id_or_revision_doesnt_read() {
+    let record = Subagent { id: "task_1".into(), rev: Rev::new(2), ..fixtures::subagent("toolu_1") };
+    let line = concat!(
+        r#"{"session_id":"s","id":"task_1","call":"toolu_1","kind":null,"description":null,"prompt":null,"#,
+        r#""in_background":false,"model":null,"status":"working","started_at_ms":0,"ended_at_ms":null,"#,
+        r#""context_tokens":null,"calls":0,"report":null,"rev":2}"#,
+    );
 
-        assert_eq!(subagent.id(), SubagentId::from(id), "{record}");
-        let written = serde_json::to_value(&subagent).unwrap();
-        assert_eq!(written.get("id").and_then(|id| id.as_str()), subagent.id.as_ref().map(SubagentId::as_str));
+    keeps_its_form(&record, line);
+    for left_out in [r#""id":"task_1","#, r#","rev":2"#] {
+        assert!(frame::decode::<Subagent>(line.replace(left_out, "").as_bytes()).is_err(), "without {left_out}");
     }
 }
 
-/// A request for approval says which subagent asks, and one recorded before adapters said reads as the agent's own.
+/// A request recorded before adapters said who asks reads as asked by the agent itself.
 #[test]
 fn a_request_names_the_subagent_that_asks() {
     let asked = |by: &str| {
-        format!(r#"{{"type":"approval_requested","approval_id":"a",{by}"tool_use_id":null,"description":null}}"#)
+        format!(
+            r#"{{"type":"approval_requested","approval_id":"a","request":{{"asks":{{"asks":"call","call":{{"kind":"command","command":"ls"}}}}}},{by}"tool_use_id":null,"description":null}}"#
+        )
     };
     for (stored, by) in [(asked(r#""asked_by":"task_1","#), Some("task_1")), (asked(""), None)] {
         let event: EventBody = serde_json::from_str(&stored).unwrap();
@@ -98,8 +100,6 @@ fn a_request_names_the_subagent_that_asks() {
     }
 }
 
-/// Which record a subagent's is names it as `call`, as it did when a subagent was named by the call that started it,
-/// so a peer from then reads it.
 #[test]
 fn a_subagents_record_key_names_it_as_it_was_first_sent() {
     let key = RecordKey::Subagent { session_id: SessionId::from("s"), subagent: SubagentId::from("task_1") };

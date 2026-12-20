@@ -1,6 +1,4 @@
-//! Where each reply's `result` is spelled out, as `pinned` has it for each request's `method`. The table is a `match`
-//! with no arm for any reply but those it lists, so a reply added to `ClientResponse` doesn't build until it's given a
-//! row, and its row fails until the file it names spells out the reply's `result`.
+//! Pins each reply's `result`, as `pinned` does each request's `method`.
 
 use std::path::Path;
 
@@ -8,8 +6,6 @@ use protocol::client::ClientResponse;
 
 use super::pinned::method;
 
-/// Makes `listed`, the match, and `PINNED`, each reply's variant and the file under `tests/compatibility/` that spells
-/// out its `result`, from the same rows, so neither can leave out a reply the other has.
 macro_rules! pinned {
     ($($file:literal => [$($variant:ident $(($fields:tt))?),* $(,)?]),* $(,)?) => {
         #[expect(dead_code, reason = "only built, so that a reply with no row in it doesn't build")]
@@ -24,17 +20,33 @@ macro_rules! pinned {
 }
 
 pinned! {
-    "client_calls/devices.rs" => [Paired(_), Devices(_), Pairing(_), Device(_)],
+    "client_calls/session_requests.rs" => [TranscriptGroups(_), Preview(_)],
+    "client_calls/devices.rs" => [Devices(_), Pairing(_), Device(_)],
+    "client_calls/projects.rs" => [ProjectFolder(_), RepositoryOwners(_), ProjectAddition(_), MachineInfo(_), BuildLog(_)],
+    "client_calls/hub_settings.rs" => [HubSettings(_)],
     "client_calls/replies.rs" => [
-        Hello(_), Ok, HubStatus(_), HubSettings(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Repos(_),
-        Records(_), Agents(_), Workspace(_), Workspaces(_), GitStatus(_), GitDiff(_), SetupLog(_), PullRequest(_),
-        Comment(_), Comments(_), Session(_), Sessions(_), Events(_), Subagents(_), PlacedEvents(_), Prompts(_),
-        Compactions(_), Found(_), PromptRecorded(_), Attachment(_), AttachmentData(_), SessionAccount(_), Account(_),
-        GithubAccount(_), GithubSignIn(_), WorktreeFiles(_), FileContents(_), FileOpened(_), FilePages(_),
+        Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), PlacedEvents(_),
+        Prompts(_), Compactions(_), Found(_), PromptRecorded(_), Attachment(_), AttachmentData(_), AttachmentLocation(_),
+        Account(_), GithubAccount(_), GithubSignIn(_), GhLogin(_), MachineLogins(_), GithubLoginTargets(_), WorktreeFiles(_), FileContents(_),
+        FileOpened(_), FilePages(_), FileRange(_),
     ],
+    "client_calls/sending.rs" => [PromptSent(_)],
+    "client_calls/file_diffs.rs" => [FileDiff(_)],
+    "client_calls/file_patches.rs" => [FilePatched(_)],
+    "client_calls/linked_repos.rs" => [GithubRepositories(_)],
     "client_calls/github_apps.rs" => [GithubApp(_), GithubAppManifest(_)],
-    "terminals.rs" => [Terminal(_)],
-    "model_lists.rs" => [ModelList(_)],
+    "client_calls/tool_server_checks.rs" => [ToolServerChecked(_)],
+    "client_calls/tool_server_saves.rs" => [ToolServerSaved(_)],
+    "client_calls/tool_servers.rs" => [ToolServer(_)],
+    "client_calls/account_sign_ins.rs" => [AccountSignInBegun(_), AccountSignInEnded(_)],
+    "client_calls/tool_sign_ins.rs" => [ToolSignInBegun(_)],
+    "proposals.rs" => [Proposal(_), ProposalRevisions(_)],
+    "questions.rs" => [OpenQuestion(_)],
+    "references.rs" => [References(_)],
+    "terminals.rs" => [Terminal(_), TerminalRows(_)],
+    "terminal_text.rs" => [TerminalBounds(_), TerminalText(_)],
+    "terminal_fit.rs" => [TerminalFit(_)],
+    "subscribe.rs" => [Subscribed(_)],
 }
 
 #[test]

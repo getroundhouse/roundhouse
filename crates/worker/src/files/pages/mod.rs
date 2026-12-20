@@ -1,7 +1,5 @@
-//! A file as a commit held it, read a page of lines at a time, so one too big to send whole can still be shown. Each
-//! read streams the file from git, keeping only the pages asked for, and stops once it has them. Nothing is kept
-//! between reads, and each says in the worker's log how much it streamed and how long it took, so whether streaming
-//! keeps up with the files people have can be read from there.
+//! A file as a commit held it, read a page of lines at a time so one too big to send whole can still be shown. Each
+//! read streams the file from git, and nothing is kept between reads.
 
 #[cfg(test)]
 use super::MAX_TEXT_BYTES;

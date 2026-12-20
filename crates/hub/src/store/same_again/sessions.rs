@@ -1,12 +1,11 @@
-//! The rule's rows for a session, and for its subagents.
-
 use protocol::capability::Capabilities;
+use protocol::capability::asking::QuestionAnswer;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
-use protocol::model::{DraftToKeep, QueuedPrompt, Rev, RunCapabilities, RunId, Seq, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::model::{DraftToKeep, Ending, QueuedPrompt, Rev, RunCapabilities, RunId, Seq, SessionStatus, SettledBy};
+use protocol::prompt::{Prompt, PromptFrom};
 
-use super::super::tests::notice;
+use super::super::tests::{ask_question, notice};
 use super::super::{Queued, StatusChange, Store, TurnEdge};
 use super::rule::Said;
 
@@ -14,7 +13,6 @@ pub(super) fn session(store: &Store) -> Rev {
     store.get_session(&"s".into()).unwrap().session.rev
 }
 
-/// A prompt, and the end of its turn.
 pub(super) fn replied(store: &Store) {
     let ends = StatusChange {
         status: SessionStatus::Idle,
@@ -39,7 +37,7 @@ pub(super) fn unread(store: &Store) -> Said {
 }
 
 pub(super) fn draft(store: &Store) -> Said {
-    Said::Changed(store.set_draft(&"s".into(), &DraftToKeep::new("same")).unwrap().changed)
+    Said::Changed(store.set_draft(&"s".into(), &DraftToKeep::new("same"), None).unwrap().changed)
 }
 
 pub(super) fn drafted(store: &Store) {
@@ -47,11 +45,39 @@ pub(super) fn drafted(store: &Store) {
 }
 
 pub(super) fn no_draft(store: &Store) -> Said {
-    Said::Changed(store.set_draft(&"s".into(), &DraftToKeep::default()).unwrap().changed)
+    Said::Changed(store.set_draft(&"s".into(), &DraftToKeep::default(), None).unwrap().changed)
+}
+
+pub(super) fn asked(store: &Store) {
+    ask_question(store, "q");
+}
+
+pub(super) fn question(store: &Store) -> Rev {
+    store.open_question(&"s".into(), &"q".into()).unwrap().rev
+}
+
+pub(super) fn answer_draft(store: &Store) -> Said {
+    let answer = QuestionAnswer { typed: Some("On main".into()), picked: Vec::new() };
+    Said::record(&store.draft_question(&"s".into(), &"q".into(), &[answer], 1).unwrap())
+}
+
+pub(super) fn answer_drafted(store: &Store) {
+    asked(store);
+    answer_draft(store);
+}
+
+pub(super) fn no_answer_draft(store: &Store) -> Said {
+    Said::record(&store.draft_question(&"s".into(), &"q".into(), &[], 2).unwrap())
 }
 
 pub(super) fn queue(store: &Store) -> Said {
-    let prompt = QueuedPrompt { client_msg_id: "a".into(), prompt: Prompt::new("first") };
+    let prompt = QueuedPrompt {
+        intent: None,
+        client_msg_id: "a".into(),
+        prompt: Prompt::new("first"),
+        from: PromptFrom::Person,
+        compaction: None,
+    };
     let Queued::Done(queuing) = store.queue_prompt(&"s".into(), &prompt).unwrap() else { panic!("refused") };
     Said::Changed(queuing.reading.changed)
 }
@@ -61,10 +87,11 @@ pub(super) fn queued(store: &Store) {
 }
 
 pub(super) fn unqueue(store: &Store) -> Said {
-    Said::Changed(store.unqueue_prompt(&"s".into(), &"a".into()).unwrap().changed)
+    Said::Changed(store.unqueue_prompt(&"s".into(), &"a".into()).unwrap().reading.changed)
 }
 
-/// As a hub carrying on with a run puts them back, and again as the run's next launch finds it running.
+/// Sets the claims of `s`, as a hub carrying on with a run puts them back, and again as the run's next launch finds
+/// it running.
 pub(super) fn claims(store: &Store) -> Said {
     let claims = RunCapabilities::new(RunId::new(1), Capabilities::default());
     Said::Changed(store.set_claims(&"s".into(), &claims).unwrap())
@@ -74,7 +101,6 @@ pub(super) fn subagent(store: &Store) -> Rev {
     store.get_subagent(&"s".into(), &"agent".into()).unwrap().unwrap().rev
 }
 
-/// Whether recording `body` changed a subagent's record.
 fn recorded(store: &Store, body: &EventBody) -> Said {
     Said::Changed(!store.append(&"s".into(), None, body, None, None, None).unwrap().subagents.is_empty())
 }
@@ -96,4 +122,16 @@ pub(super) fn model(store: &Store) -> Said {
 
 pub(super) fn holds(store: &Store) -> Said {
     recorded(store, &EventBody::SubagentContext { subagent: "agent".into(), tokens: 1_200 })
+}
+
+/// Keeps how a reply ended, as a device says it again after a lost reply.
+pub(super) fn reply_heard(store: &Store) -> Said {
+    Said::Changed(
+        store.keep_reply_heard(&"s".into(), &"m".into(), Ending::ToTheEnd, SettledBy::Device).unwrap().is_some(),
+    )
+}
+
+pub(super) fn reply_heard_rev(store: &Store) -> Rev {
+    let heard = store.list_session_records(&"s".into()).unwrap().replies_heard;
+    heard.first().expect("one reply heard").rev
 }

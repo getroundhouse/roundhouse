@@ -1,15 +1,20 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
-use protocol::model::{QueuedPrompt, Session, SessionId};
-use protocol::prompt::Prompt;
-
-use crate::store::SessionChange;
+use protocol::model::{QueueIntent, QueuedPrompt, RevisionNumber, Session, SessionId};
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::store::tests::store_with_session;
+use crate::store::{AddedBy, SessionChange, StoreError};
 
 fn queued(id: &str, text: &str) -> QueuedPrompt {
-    QueuedPrompt { client_msg_id: id.into(), prompt: Prompt::new(text) }
+    QueuedPrompt {
+        intent: Some(QueueIntent::PERSON),
+        client_msg_id: id.into(),
+        prompt: Prompt::new(text),
+        from: PromptFrom::Person,
+        compaction: None,
+    }
 }
 
 fn log(id: &str) -> Attachment {
@@ -26,7 +31,7 @@ fn queue(store: &Store, prompt: &QueuedPrompt) -> Reading {
 }
 
 fn change(store: &Store, id: &str, text: &str) -> Changed {
-    store.change_queued(&"s".into(), &id.into(), text).unwrap()
+    store.change_queued(&"s".into(), &id.into(), text, PromptFrom::Person, |_| None).unwrap()
 }
 
 fn changed(store: &Store, id: &str, text: &str) -> Reading {
@@ -66,8 +71,11 @@ fn a_change_keeps_the_files_it_was_queued_with_and_can_leave_only_them() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let carrying = QueuedPrompt {
+        intent: Some(QueueIntent::PERSON),
         client_msg_id: "a".into(),
         prompt: Prompt::carrying("look at these", vec![log("a1"), log("a2")]),
+        from: PromptFrom::Person,
+        compaction: None,
     };
     queue(&store, &carrying);
     queue(&store, &queued("b", "no files"));
@@ -102,7 +110,70 @@ fn a_queue_kept_before_prompts_carried_files_reads_as_carrying_none() {
     let older = r#"[{"client_msg_id":"a","text":"first"}]"#;
     lock(&store.writer).execute("UPDATE sessions SET queued = ? WHERE id = 's'", [older]).unwrap();
 
-    assert_eq!(session(&store).queued, [queued("a", "first")]);
+    let prompt = store.first_queued(&"s".into()).unwrap().unwrap();
+    assert_eq!(prompt.intent(), QueueIntent::PERSON);
+    assert_eq!(prompt, QueuedPrompt { intent: None, ..queued("a", "first") });
+}
+
+#[test]
+fn editing_an_older_start_keeps_its_delivery_and_its_own_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let from = PromptFrom::Session { session: "other".into() };
+    let file = store.add_attachment(&"s".into(), &log("copy"), AddedBy::Client).unwrap();
+    let prompt = Prompt::carrying("Open the logs", vec![file.clone()]);
+    queue(&store, &QueuedPrompt { from, prompt, intent: None, ..queued("brief", "") });
+
+    changed(&store, "brief", "Open the parser log");
+
+    let prompt = store.first_queued(&"s".into()).unwrap().unwrap();
+    assert!(prompt.from.is_person());
+    assert!(prompt.steers());
+    assert_eq!(prompt.prompt.files, std::slice::from_ref(&file));
+    store.unqueue_prompt(&"s".into(), &prompt.client_msg_id).unwrap();
+    assert!(store.attachment(&"s".into(), &file.id).unwrap().is_none());
+}
+
+#[test]
+fn an_agents_edit_doesnt_give_it_ownership_of_the_persons_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let id = SessionId::from("s");
+    let file = store.add_attachment(&id, &log("mine"), AddedBy::Client).unwrap();
+    let prompt = Prompt::carrying("Open the logs", vec![file.clone()]);
+    let waiting = QueuedPrompt { prompt, ..queued("message-1", "") };
+    queue(&store, &waiting);
+    let editor = PromptFrom::Session { session: "other".into() };
+    let changed = store.change_queued(&id, &waiting.client_msg_id, "edited", editor, |_| None).unwrap();
+    assert!(matches!(changed, Changed::Done(_)));
+
+    store.remove_queued(&id, &waiting.client_msg_id, true).unwrap();
+
+    assert_eq!(store.attachment(&id, &file.id).unwrap(), Some(file));
+}
+
+#[test]
+fn an_agent_cant_change_the_queue_after_the_chat_closes_or_the_workspace_starts_archiving() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let id = SessionId::from("s");
+    queue(&store, &queued("a", "original"));
+    let refused = || {
+        let editor = PromptFrom::Session { session: "other".into() };
+        let edit = store.change_queued(&id, &"a".into(), "new", editor, |_| None);
+        assert!(matches!(edit, Err(StoreError::NotFound { .. })));
+        let remove = store.remove_queued(&id, &"a".into(), true);
+        assert!(matches!(remove, Err(StoreError::NotFound { .. })));
+        assert_eq!(session(&store).queued, [queued("a", "original")]);
+    };
+
+    store.set_session_closed(&id, Some(1)).unwrap();
+    refused();
+    store.set_session_closed(&id, None).unwrap();
+    let mut workspace = store.get_workspace(&"w".into()).unwrap();
+    workspace.status = protocol::model::WorkspaceStatus::Archiving;
+    store.seed_update_workspace(&workspace).unwrap();
+    refused();
 }
 
 #[test]
@@ -114,7 +185,8 @@ fn a_prompt_taken_out_of_the_queue_is_gone() {
 
     let removed = store.unqueue_prompt(&"s".into(), &"a".into()).unwrap();
 
-    assert!(removed.changed);
+    assert!(removed.reading.changed);
+    assert!(removed.taken_back.is_none(), "the person's takes nothing back");
     assert_eq!(session(&store).queued, [queued("b", "second")]);
 }
 
@@ -123,7 +195,11 @@ fn a_prompt_that_has_been_sent_cant_be_queued_or_changed() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     queue(&store, &queued("a", "first"));
-    let prompt = EventBody::UserPrompt { client_msg_id: Some("a".into()), prompt: Prompt::new("first") };
+    let prompt = EventBody::UserPrompt {
+        client_msg_id: Some("a".into()),
+        prompt: Prompt::new("first"),
+        from: PromptFrom::Person,
+    };
     store.append(&"s".into(), None, &prompt, None, Some(&"a".into()), None).unwrap();
 
     let refused = store.queue_prompt(&"s".into(), &queued("a", "queued again too late")).unwrap();
@@ -132,6 +208,19 @@ fn a_prompt_that_has_been_sent_cant_be_queued_or_changed() {
     assert!(matches!(refused, Queued::AlreadySent));
     assert!(matches!(late, Changed::AlreadySent));
     assert!(session(&store).queued.is_empty(), "not put back");
+}
+
+#[test]
+fn a_prompt_the_hub_wrote_cant_be_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
+    queue(&store, &QueuedPrompt { from, intent: None, ..queued("a", "I chose B") });
+
+    let refused = change(&store, "a", "Also rename the table");
+
+    assert!(matches!(refused, Changed::NotWritten));
+    assert_eq!(session(&store).queued[0].prompt.text, "I chose B");
 }
 
 #[test]
@@ -168,7 +257,11 @@ fn recording_a_queued_prompt_takes_it_out_of_the_queue_in_the_same_commit() {
     queue(&store, &queued("a", "sent"));
     queue(&store, &queued("b", "still waiting"));
     let before = session(&store).rev;
-    let prompt = |id: &str| EventBody::UserPrompt { client_msg_id: Some(id.into()), prompt: Prompt::new("sent") };
+    let prompt = |id: &str| EventBody::UserPrompt {
+        client_msg_id: Some(id.into()),
+        prompt: Prompt::new("sent"),
+        from: PromptFrom::Person,
+    };
 
     let sent = store.append(&"s".into(), None, &prompt("a"), None, Some(&"a".into()), None).unwrap();
     let typed = store.append(&"s".into(), None, &prompt("c"), None, Some(&"c".into()), None).unwrap();
@@ -181,7 +274,6 @@ fn recording_a_queued_prompt_takes_it_out_of_the_queue_in_the_same_commit() {
     assert!(store.sessions_with_queues().unwrap().is_empty());
 }
 
-/// Queuing a prompt is when the person sent it, so the hub sending it later isn't.
 #[test]
 fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -196,7 +288,11 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
     let queued_at = session(&store).user_active_at_ms;
     let workspace_at = workspace();
     forget();
-    let sent = EventBody::UserPrompt { client_msg_id: Some("a".into()), prompt: Prompt::new("first") };
+    let sent = EventBody::UserPrompt {
+        client_msg_id: Some("a".into()),
+        prompt: Prompt::new("first"),
+        from: PromptFrom::Person,
+    };
     let appended = store.append(&"s".into(), None, &sent, None, Some(&"a".into()), None).unwrap();
 
     assert!(queued_at.is_some_and(|at| at > 1), "{queued_at:?}");
@@ -205,7 +301,26 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
     assert_eq!((session(&store).user_active_at_ms, workspace()), (Some(1), Some(1)));
 }
 
-/// What's queued is what the person sent, so it's when the chat's account was last used, and queuing it again isn't.
+/// It's another chat's agent's act, not theirs.
+#[test]
+fn a_prompt_another_chat_wrote_moves_nothing_of_when_the_person_was_last_active() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let forget = "UPDATE sessions SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
+    lock(&store.writer).execute_batch(forget).unwrap();
+    let from = PromptFrom::Session { session: "s-split".into() };
+
+    queue(&store, &QueuedPrompt { from: from.clone(), intent: None, ..queued("brief", "Move the JSON parser") });
+    let direct = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Also check the fixtures"), from };
+    let sent = store.append(&"s".into(), None, &direct, None, None, None).unwrap();
+    assert!(!sent.by_the_person);
+
+    let workspace = store.get_workspace(&"w".into()).unwrap().user_active_at_ms;
+    assert_eq!((session(&store).user_active_at_ms, workspace), (Some(1), Some(1)));
+    assert_eq!(session(&store).queued.len(), 1);
+}
+
+/// Queuing the same prompt again changes nothing.
 #[test]
 fn queuing_a_prompt_is_when_the_chats_account_was_last_used() {
     let dir = tempfile::tempdir().unwrap();

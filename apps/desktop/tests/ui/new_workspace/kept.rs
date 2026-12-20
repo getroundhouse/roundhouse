@@ -1,23 +1,22 @@
-//! What's in the dialog, which the hub keeps until the workspace is made, files and all, so it's there when the app
-//! opens again, and in any other client.
-
-use client_core::{FileToSend, FilesFor};
+use client_core::{Connection, FileToSend, FilesFor};
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, TestAppContext};
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Effort;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, PermissionMode};
+use protocol::fixtures::plan_mode;
+use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep};
 use protocol::prompt::Prompt;
+use protocol::worker::WorkerRequest;
+use test_hub::{TestHub, WorkerAnswer};
 
 use super::open_with_a_repo;
-use crate::support::{CLAUDE_STARTS_WITH, Frozen, Held, Stack, Ui, wait_until};
+use crate::support::{CLAUDE_STARTS_WITH, Ui, wait_until};
 
-/// What the hub keeps of the dialog.
-fn kept(stack: &Stack) -> NewWorkspaceDraft {
-    stack.client().records_list().unwrap().new_workspace_draft.unwrap()
+fn kept(client: &Connection) -> NewWorkspaceDraft {
+    client.records().unwrap().new_workspace_draft.unwrap()
 }
 
-/// What another client would keep for the dialog with `text` typed in it.
 fn typed_elsewhere(text: &str) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep { text: text.to_string(), ..NewWorkspaceDraftToKeep::default() }
 }
@@ -26,48 +25,28 @@ fn chosen(ui: &Ui<'_>) -> (ModelName, Effort) {
     ui.cx.read_entity(&ui.dialog(), |d, _| d.chosen()).expect("the hub describes the agent the first chat runs")
 }
 
-/// The model and effort picked, plan mode and a file pasted are the first chat's, whose agent runs with them from its
-/// first prompt, and the next workspace starts with the model and effort, and without plan mode or the file. What the
-/// hub gives the first chat from what it keeps, and how it empties what it keeps, is the hub's rule, which its tests in
-/// `new_workspace` pin, so this is the example of what the dialog has the hub keep, and of the agent running with it.
-#[gpui_kit::test]
-fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_with_a_repo(cx, &stack);
-    let notes = stack.dir.path().join("notes.txt");
-    std::fs::write(&notes, "the first line\n").unwrap();
-    ui.open_new_workspace();
-    assert_eq!(chosen(&ui), CLAUDE_STARTS_WITH, "what the agent's description gives a chat that names neither");
-    ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
-    ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["notes.txt"]);
-    ui.input("effort; attached");
-    ui.pick_item("new-workspace-model", "Sonnet");
-    ui.pick_item("new-workspace-model", "High");
-    ui.press("shift-tab");
-    ui.press("escape");
-    ui.wait("the hub to keep it", |_| {
-        let kept = kept(&stack);
-        kept.text == "effort; attached" && kept.files.len() == 1 && kept.plan
+fn fail_workspace_creation(hub: &TestHub) {
+    hub.on_worker_request(|req| {
+        matches!(req, WorkerRequest::PrepareWorkspace(_))
+            .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Worker, "repository is gone"))))
     });
+}
 
-    ui.open_again(&stack);
+fn report_effort_and_files(hub: &TestHub) {
+    hub.on_prompt(|mut turn| async move {
+        let effort = turn.settings().effort.and_then(|e| e.as_str().map(str::to_string)).unwrap_or_default();
+        let files: Vec<_> = turn
+            .prompt
+            .files
+            .iter()
+            .filter(|f| turn.attachment_bytes(&f.path).is_some())
+            .map(|f| f.attachment.name.as_str())
+            .collect();
+        turn.say(format!("effort={effort}; files={}", files.join(",")));
+    });
+}
 
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.open_new_workspace();
-    ui.wait("the file it kept", |ui| ui.dialog_attached() == ["notes.txt"]);
-    assert_eq!(ui.dialog_text(), "effort; attached");
-    assert!(ui.dialog_planning());
-    let picked = (ModelName::named("sonnet"), Effort::High);
-    assert_eq!(chosen(&ui), picked, "the model and effort it kept");
-    let before = ui.view().records().workspaces().len();
-    let making = Held::checkout(&stack);
-    ui.press("enter");
-    ui.wait("it to start making it", |_| making.runs() == 1);
-    // The hub goes on keeping plan mode until the first chat has it, and one from before it kept the dialog never
-    // empties it, so it's the dialog that turns it off for the next workspace.
-    assert!(!ui.dialog_planning(), "Create turns plan mode off in the dialog itself");
-    making.release();
-    ui.wait_for_a_new_workspace(before);
+fn assert_first_chat_kept_choices(ui: &mut Ui<'_>, client: &Connection, picked: &(ModelName, Effort)) {
     ui.wait("the first prompt, with the file read back", |ui| {
         let carried = ui.events().into_iter().find_map(|e| match e.body {
             EventBody::UserPrompt { prompt: Prompt { files: attachments, .. }, .. } => Some(attachments),
@@ -78,17 +57,62 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     ui.wait_idle_with("the agent to say its effort and the file", |text| {
         text.contains("effort=high") && text.contains("notes.txt")
     });
-    let chat = stack.client().session_get(&ui.active_chat()).unwrap();
-    assert_eq!((chat.model, chat.effort), picked, "the first chat's model and effort");
-    assert_eq!(ui.chat_mode(), Some(PermissionMode::Plan), "the first chat plans");
+    let chat = test_hub::listed_session(client, &ui.active_chat());
+    assert_eq!((chat.model, chat.effort), *picked, "the first chat's model and effort");
+    assert_eq!(ui.chat_mode(), Some(plan_mode()), "the first chat plans");
     let launched = ui.events().into_iter().find_map(|e| match e.body {
-        EventBody::AgentInit { model, permission_mode, .. } => Some((model, permission_mode)),
+        EventBody::AgentInit { model, mode, .. } => Some((model, mode)),
         _ => None,
     });
-    assert_eq!(launched, Some((Some("sonnet".to_string()), Some(PermissionMode::Plan))), "the agent ran with them");
+    assert_eq!(launched, Some((Some("sonnet".to_string()), Some(plan_mode()))), "the agent ran with them");
+}
+
+/// How the hub empties what it keeps is the hub's rule, which its tests in `new_workspace` pin.
+#[gpui_kit::test]
+fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_with_a_repo(cx);
+    report_effort_and_files(&hub);
+    let client = hub.connect("test").unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let notes = files.path().join("notes.txt");
+    std::fs::write(&notes, "the first line\n").unwrap();
+    ui.open_new_workspace();
+    assert_eq!(chosen(&ui), CLAUDE_STARTS_WITH, "what the agent's description gives a chat that names neither");
+    ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
+    ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["notes.txt"]);
+    ui.paste_text("effort; attached");
+    ui.pick_item("new-workspace-model", "Sonnet");
+    ui.pick_item("new-workspace-model", "High");
+    ui.press("shift-tab");
+    ui.press("escape");
+    ui.wait("the hub to keep it", |_| {
+        let kept = kept(&client);
+        kept.text == "effort; attached" && kept.files.len() == 1 && kept.mode == Some(plan_mode())
+    });
+
+    ui.open_again_on();
+
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
+    ui.open_new_workspace();
+    ui.wait("the file it kept", |ui| ui.dialog_attached() == ["notes.txt"]);
+    assert_eq!(ui.dialog_text(), "effort; attached");
+    assert!(ui.dialog_planning());
+    let picked = (ModelName::named("sonnet"), Effort::High);
+    assert_eq!(chosen(&ui), picked, "the model and effort it kept");
+    let before = ui.view().records().workspaces().len();
+    let making =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
+    ui.press("enter");
+    ui.wait("it to start making it", |_| making.runs() == 1);
+    // The hub goes on keeping plan mode until the first chat has it, so it's the dialog that turns it off for the next
+    // workspace.
+    assert!(!ui.dialog_planning(), "Create turns plan mode off in the dialog itself");
+    making.release();
+    ui.wait_for_a_new_workspace(before);
+    assert_first_chat_kept_choices(&mut ui, &client, &picked);
     ui.wait("making it to empty what the hub keeps", |_| {
-        let kept = kept(&stack);
-        kept.text.is_empty() && kept.files.is_empty() && !kept.plan
+        let kept = kept(&client);
+        kept.text.is_empty() && kept.files.is_empty() && kept.mode.is_none()
     });
     assert!(ui.dialog_attached().is_empty(), "creating takes what was attached");
     ui.open_new_workspace();
@@ -99,21 +123,24 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
 
 #[gpui_kit::test]
 fn a_change_made_to_the_dialog_elsewhere_shows_in_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_with_a_repo(cx, &stack);
+    let hub = TestHub::new();
+    hub.project("signals");
+    let elsewhere = hub.connect("elsewhere").unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.input("typed here");
-    ui.view().drafts().unwrap().flushed().recv().unwrap();
-    let elsewhere = stack.client();
+    ui.view().drafts().flushed().recv().unwrap();
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"a line\n".to_vec()).unwrap();
     let file = notes.attachment.id.clone();
     elsewhere.new_workspace_draft_file_add(&file, "notes.txt", MediaType::Text, notes.data).unwrap();
     let changed = NewWorkspaceDraftToKeep {
+        text: "typed elsewhere".to_string(),
         files: vec![file],
         model: Some(ModelName::named("sonnet")),
         effort: Some(Effort::High),
-        plan: true,
-        ..typed_elsewhere("typed elsewhere")
+        mode: Some(plan_mode()),
+        ..NewWorkspaceDraftToKeep::default()
     };
 
     elsewhere.new_workspace_draft_keep(&changed).unwrap();
@@ -122,48 +149,43 @@ fn a_change_made_to_the_dialog_elsewhere_shows_in_it(cx: &mut TestAppContext) {
     ui.wait("the file attached elsewhere", |ui| ui.dialog_attached() == ["notes.txt"]);
     assert!(ui.dialog_planning());
     assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::High));
-    elsewhere.new_workspace_draft_keep(&typed_elsewhere("")).unwrap();
+    elsewhere.new_workspace_draft_keep(&NewWorkspaceDraftToKeep::default()).unwrap();
     ui.wait("the dialog to empty", |ui| ui.dialog_text().is_empty() && ui.dialog_attached().is_empty());
-    assert_eq!(ui.cx.read_entity(&ui.dialog(), |d, _| d.mode()), PermissionMode::FullAccess);
+    assert_eq!(ui.cx.read_entity(&ui.dialog(), |d, _| d.mode()), None);
 }
 
-/// A change made elsewhere while something from here is on its way to the hub waits for it, and then shows, though
-/// nothing on the record changes again to say so.
+/// The change shows even though nothing on the record changes again to say so.
 #[gpui_kit::test]
 fn a_change_made_to_the_dialog_elsewhere_while_something_from_here_is_on_its_way_shows_once_its_arrived(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let mut ui = open_with_a_repo(cx, &stack);
+    let (hub, mut ui) = open_with_a_repo(cx);
+    let elsewhere = hub.connect("elsewhere").unwrap();
     ui.open_new_workspace();
     ui.input("typed here");
-    let drafts = ui.view().drafts().unwrap();
+    let drafts = ui.view().drafts();
     drafts.flushed().recv().unwrap();
-    let pid = stack.client().hub_status().unwrap().pid;
-    stack.client().new_workspace_draft_keep(&typed_elsewhere("typed elsewhere")).unwrap();
+    elsewhere.new_workspace_draft_keep(&typed_elsewhere("typed elsewhere")).unwrap();
     // Arrived in client-core, but nothing has run on the main thread since, so the dialog hasn't seen it.
     let records = ui.view().feed().unwrap();
     let in_records = || records.snapshot().new_workspace_draft().map_or_default(|draft| draft.text.clone());
     wait_until("client-core to hear of the change", || in_records() == "typed elsewhere");
 
-    let frozen = Frozen::stop(pid);
+    hub.wire().held_replies.hold();
     let file = FileToSend::checked("notes.txt", MediaType::Text, b"a line".to_vec()).unwrap();
     drafts.attach(FilesFor::NewWorkspace, file);
     let heard = |ui: &Ui<'_>| ui.cx.read_entity(&ui.dialog(), |d, _| d.kept().text.clone());
     ui.wait("the dialog to hear of it", |ui| heard(ui) == "typed elsewhere");
     assert_eq!(ui.dialog_text(), "typed here", "held back while the file is on its way");
-    drop(frozen);
+    hub.wire().held_replies.let_go();
 
     ui.wait("what was typed elsewhere", |ui| ui.dialog_text() == "typed elsewhere");
 }
 
-/// Has the dialog take a record kept elsewhere, of `typed` and a file, which it hasn't read back yet. A read is a
-/// task, and a test's tasks run only once it lets them, so the dialog takes the record here, and what the test does
-/// next comes before the read can run.
-fn kept_elsewhere_with_a_file(ui: &mut Ui<'_>, stack: &Stack, typed: &str) {
+/// A read is a task, and a test's tasks run only once it lets them, so what the test does next comes before the read.
+fn kept_elsewhere_with_a_file(ui: &mut Ui<'_>, elsewhere: &Connection, typed: &str) {
     ui.open_new_workspace();
-    ui.view().drafts().unwrap().flushed().recv().unwrap();
-    let elsewhere = stack.client();
+    ui.view().drafts().flushed().recv().unwrap();
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"a line\n".to_vec()).unwrap();
     let file = notes.attachment.id.clone();
     elsewhere.new_workspace_draft_file_add(&file, "notes.txt", MediaType::Text, notes.data).unwrap();
@@ -179,14 +201,12 @@ fn kept_elsewhere_with_a_file(ui: &mut Ui<'_>, stack: &Stack, typed: &str) {
         .unwrap();
 }
 
-/// Create doesn't wait while the files the hub kept are read back, as the hub makes the workspace from what it keeps,
-/// and sends them itself. One that wasn't read back before Create was pressed, for a workspace that then can't be
-/// made, is read back with the prompt, which the dialog shows again.
+/// The hub makes the workspace from what it keeps, and sends the files itself.
 #[gpui_kit::test]
 fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_cant_be_made(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_with_a_repo(cx, &stack);
-    kept_elsewhere_with_a_file(&mut ui, &stack, "say:with notes");
+    let (hub, mut ui) = open_with_a_repo(cx);
+    let client = hub.connect("test").unwrap();
+    kept_elsewhere_with_a_file(&mut ui, &client, "say:with notes");
     let before = ui.view().records().workspaces().len();
 
     ui.press("enter");
@@ -202,43 +222,44 @@ fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_ca
     };
     ui.wait("the prompt", |ui| carried(ui).is_some());
     assert_eq!(carried(&ui), Some(vec!["notes.txt".to_string()]));
-    ui.wait("the dialog emptied on the hub", |_| kept(&stack).text.is_empty() && kept(&stack).files.is_empty());
+    ui.wait("the dialog emptied on the hub", |_| kept(&client).text.is_empty() && kept(&client).files.is_empty());
     assert!(ui.dialog_attached().is_empty(), "the file wasn't brought back once it had gone");
 
     // Typed differently, so what the app heard before of the first can't stand in for it.
-    kept_elsewhere_with_a_file(&mut ui, &stack, "say:with more notes");
-    std::fs::remove_dir_all(stack.repo()).unwrap();
+    kept_elsewhere_with_a_file(&mut ui, &client, "say:with more notes");
+    fail_workspace_creation(&hub);
 
     ui.press("enter");
 
-    let failed = |ui: &Ui<'_>| ui.view().error.clone().is_some_and(|e| e.contains("couldn't create the workspace"));
+    let failed = |ui: &Ui<'_>| ui.view().error.clone().is_some_and(|e| e.contains("Couldn't create the workspace"));
     ui.wait("the workspace that can't be made to fail", |ui| failed(ui) && ui.view().busy.is_free());
-    assert_eq!(ui.view().records().workspaces().len(), before + 1, "nothing more was made");
+    // The hub's record of the workspace it began goes once making it fails, which the feed tells the app of apart from
+    // the failure's reply.
+    ui.wait("nothing more made", |ui| ui.view().records().workspaces().len() == before + 1);
     assert_eq!(ui.dialog_text(), "say:with more notes");
     ui.wait("the file read back", |ui| ui.dialog_attached() == ["notes.txt"]);
-    assert_eq!(kept(&stack).files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), ["notes.txt"]);
+    assert_eq!(kept(&client).files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), ["notes.txt"]);
 }
 
-/// Plan mode comes back with the prompt, and the hub keeps all of it again as what's in the dialog.
 #[gpui_kit::test]
 fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub_keeps_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_with_a_repo(cx, &stack);
-    std::fs::remove_dir_all(stack.repo()).unwrap();
+    let (hub, mut ui) = open_with_a_repo(cx);
+    let client = hub.connect("test").unwrap();
+    fail_workspace_creation(&hub);
 
     ui.open_new_workspace();
     ui.press("shift-tab");
-    ui.input("say:never sent");
+    ui.paste_text("say:never sent");
     ui.press("enter");
 
     ui.wait("the failure", |ui| ui.view().error.is_some() && ui.view().busy.is_free());
-    assert!(ui.view().error.clone().unwrap().contains("couldn't create the workspace"));
-    assert!(ui.view().records().workspaces().is_empty());
+    assert!(ui.view().error.clone().unwrap().contains("Couldn't create the workspace"));
+    ui.wait("no workspace", |ui| ui.view().records().workspaces().is_empty());
     assert!(ui.has_dialog(), "the dialog opens again to show where the prompt went");
     assert_eq!(ui.dialog_text(), "say:never sent");
     assert!(ui.dialog_planning(), "plan mode comes back with the prompt");
     ui.wait("the hub to keep it again", |_| {
-        let kept = kept(&stack);
-        kept.text == "say:never sent" && kept.plan
+        let kept = kept(&client);
+        kept.text == "say:never sent" && kept.mode == Some(plan_mode())
     });
 }

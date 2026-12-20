@@ -1,6 +1,5 @@
-//! Making an app of your own against a stand-in hub: from GitHub's code, which it refuses the first time as if GitHub
-//! couldn't be reached, so a test can see what Try again gives it, and opening GitHub's form again once the listener
-//! has stopped waiting for GitHub to send the person back.
+//! The stand-in refuses GitHub's code the first time, as if GitHub couldn't be reached, so a test can see what Try
+//! again gives it.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -13,12 +12,12 @@ use protocol::fixtures::github_app;
 use protocol::model::GithubAppId;
 
 use super::super::super::stand_in_hub::until;
-use super::super::app_panel::{AppStep, Chosen, LISTENS_FOR, ListensFor, OnGithub};
+use super::super::app_panel::{AppStep, Chosen, OnGithub};
 use super::super::kept::Kept;
 use super::stand_in::WithStandIn;
 use crate::manifest_flow::Under;
+use crate::timers::Timers;
 
-/// Why the hub couldn't make the app, and whether the panel offers the same code again, once it says.
 fn not_made(kept: &Kept) -> Option<(String, bool)> {
     let Some(AppStep::OnGithub { stands: OnGithub::Making { failed: Some(failed), .. }, .. }) =
         kept.app_panel().map(|app| &app.step)
@@ -60,7 +59,6 @@ fn trying_again_gives_the_hub_the_same_code_and_goes_on_to_installing_once_its_m
     assert_eq!(codes.try_iter().collect::<Vec<_>>(), ["a-made-up-code", "a-made-up-code"], "the same code, twice");
 }
 
-/// How making it on GitHub stands, once it's that far.
 fn on_github(kept: &Kept) -> Option<&OnGithub> {
     let Some(AppStep::OnGithub { stands, .. }) = kept.app_panel().map(|app| &app.step) else { return None };
     Some(stands)
@@ -77,14 +75,14 @@ fn a_panel_that_stopped_waiting_for_github_opens_its_form_again_through_a_new_li
         let written = GithubAppManifest { manifest: serde_json::json!({ "name": write.name }) };
         Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::GithubAppManifest(written))))
     });
-    cx.update(|cx| cx.set_global(ListensFor(Duration::from_millis(50))));
+    cx.update(|cx| cx.set_global(Timers { github_sends_back: Duration::from_millis(50), ..Timers::DEFAULT }));
     page.act(cx, |kept, window, cx| {
         kept.open_app("ada-roundhouse", window, cx);
         kept.make_on_github(window, cx);
     });
     let stopped = |kept: &Kept| matches!(on_github(kept), Some(OnGithub::StoppedWaiting));
     until(cx, "it to stop waiting", |cx| page.kept.read_with(cx, |kept, _| stopped(kept)));
-    cx.update(|cx| cx.set_global(ListensFor(LISTENS_FOR)));
+    cx.update(|cx| cx.set_global(Timers::DEFAULT));
 
     page.act(cx, Kept::open_github_from_the_start);
 
@@ -92,5 +90,5 @@ fn a_panel_that_stopped_waiting_for_github_opens_its_form_again_through_a_new_li
     until(cx, "it to wait again", |cx| page.kept.read_with(cx, |kept, _| waiting(kept)));
     let redirects: Vec<String> = redirects.try_iter().collect();
     let [first, again] = &redirects[..] else { panic!("{redirects:?}") };
-    assert_ne!(first, again, "each listener is on a port of its own");
+    assert_ne!(first, again, "each listener is on a different port");
 }

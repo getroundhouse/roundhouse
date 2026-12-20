@@ -1,12 +1,12 @@
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
 use crate::store::tests::store_with_session;
 
 fn prompt() -> EventBody {
-    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x") }
+    EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person }
 }
 
 fn append(store: &Store, body: &EventBody) -> Option<Vec<Seq>> {
@@ -29,13 +29,16 @@ fn a_prompt_waits_on_the_record_until_its_taken_or_dropped() {
     assert!(store.untaken_prompts().unwrap().is_empty());
 }
 
-/// So a hub that went away before the agent took it says it was dropped, as for a prompt.
+/// A hub that went away before the agent took the compaction says it was dropped, as it does for a prompt.
 #[test]
 fn a_compaction_asked_for_waits_on_the_record_too() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
 
-    assert_eq!(append(&store, &EventBody::CompactionAsked { keeping: None }), Some(vec![Seq::new(1)]));
+    assert_eq!(
+        append(&store, &EventBody::CompactionAsked { client_msg_id: None, keeping: None }),
+        Some(vec![Seq::new(1)])
+    );
     assert_eq!(store.untaken_prompts().unwrap(), [(SessionId::from("s"), vec![Seq::new(1)])]);
     assert_eq!(append(&store, &EventBody::PromptTaken { prompt: Seq::new(1) }), Some(Vec::new()));
 }

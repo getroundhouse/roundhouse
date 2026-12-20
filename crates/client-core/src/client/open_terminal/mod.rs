@@ -1,11 +1,12 @@
-//! A terminal someone has open: the client's copy of what it shows, kept from what the hub sends of it on the thread
-//! it's followed on, which starts again from what the terminal shows once the subscription falls behind, or there's a
-//! new connection. A view takes a plain copy of what it shows, and gives the copy what it's given, such as keys, which
-//! the copy turns into what the program reads, by the modes it set, and sends on.
+//! The window holds only the rows near its view, and asks the hub for the rest, and for a word's ends and text, which
+//! only the worker's copy of the terminal has.
 
-mod copy;
+mod asking;
 mod following;
+mod given;
 #[cfg(test)]
 mod tests;
+mod window;
 
 pub use following::OpenTerminal;
+pub use window::{Pointer, SelectBy};

@@ -1,0 +1,45 @@
+use protocol::capability::settings::ModelCatalog;
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{AgentKind, CliVersion, ModelList, ModelListKey, ModelLookup, Rev};
+
+use super::super::lookup;
+use crate::hub::Hub;
+use crate::store::Store;
+
+pub(in super::super) fn preflight_key(cli_version: Option<&str>) -> ModelListKey {
+    let cli_version = cli_version.map(CliVersion::new);
+    ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version }
+}
+
+impl Hub {
+    pub(crate) async fn model_list_answered(&self, key: &ModelListKey, catalog: ModelCatalog) {
+        let asked = self.model_list_asking(key).await;
+        self.model_list_settled(key, asked, Ok(catalog)).await;
+    }
+
+    pub(crate) async fn model_list_asking(&self, key: &ModelListKey) -> Rev {
+        let freshness = self.model_freshness(key).await;
+        let _changing = self.model_lists.changing.lock().await;
+        let rev = self.blocking(Store::next_rev).await.unwrap();
+        self.model_lists.set(ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev }, freshness);
+        rev
+    }
+
+    pub(crate) async fn model_list_settled(&self, key: &ModelListKey, asked: Rev, catalog: Result<ModelCatalog, &str>) {
+        let answer = catalog.map_err(|message| ApiError::new(ErrorCode::Unavailable, message));
+        self.settle_model_list(key, asked, answer).await;
+    }
+
+    pub(crate) fn model_lookup_ending(&self, key: &ModelListKey) -> tokio::sync::oneshot::Sender<()> {
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        let work = async move { drop(ended.await) };
+        let (kind, limits) = lookup::job(key);
+        let started = self.model_lists.lookups.start(kind, key.clone(), limits, work, |_| async {});
+        assert_eq!(started, Ok(()), "a lookup's job about {key}");
+        end
+    }
+
+    pub(crate) fn model_list_held(&self, key: &ModelListKey) -> Option<ModelList> {
+        self.model_lists.held.lock().get(key).map(|held| held.list.borrow().clone())
+    }
+}

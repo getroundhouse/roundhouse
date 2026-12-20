@@ -1,11 +1,9 @@
-//! What the hub keeps of a file added to a chat, what it refuses, and what a prompt that carries one gives the agent,
-//! on a hub whose workspaces have stand-ins for their workers, which put each file a prompt carries in the worktree.
-
-use protocol::attachment::{Attachment, AttachmentBytes, AttachmentFile, MediaType};
+use protocol::attachment::{Attachment, AttachmentBytes, AttachmentFile, MediaType, NewAttachment};
 use protocol::capability::Control;
+use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, AttachmentId, Seq, SessionId, SessionSettingsChange};
+use protocol::model::{AgentKind, AttachmentId, ByteRange, Seq, SessionId};
 use protocol::prompt::Prompt;
 use protocol::worker::WorkerRequest;
 
@@ -15,14 +13,13 @@ use crate::hub::stand_in_workers::{Asked, a_chat, a_turn, hub_with_stand_in_work
 use crate::hub::tests::hub_in;
 use crate::store::AddedBy;
 
-/// Enough of a PNG for anything that only looks at how it starts, which is all the hub does.
+/// `len` bytes of which only the PNG signature is real, which is all the hub looks at.
 fn png(len: usize) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
     bytes.resize(len, 7);
     bytes
 }
 
-/// Adds `data` to the chat for a prompt to carry, as a client does.
 async fn add(
     hub: &Hub,
     chat: &SessionId,
@@ -35,13 +32,11 @@ async fn add(
     hub.file_add(kept_for, id.into(), name.into(), media_type, data, AddedBy::Client).await
 }
 
-/// The bytes of the file the chat has under `id`, as a client reads them, or the code it's refused with.
 async fn read(hub: &Hub, chat: &SessionId, id: &AttachmentId) -> Result<Vec<u8>, ErrorCode> {
     let read = hub.file_read(FileFor::Session(chat.clone()), id.clone()).await;
     read.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-/// What the agent was last given of a prompt.
 fn given_last(asked: &Asked, chat: &SessionId) -> Prompt<AttachmentFile> {
     let given = asked.requests(|request| {
         let WorkerRequest::AgentControl(given) = request else { return None };
@@ -92,7 +87,6 @@ async fn adding_the_same_attachment_again_keeps_the_first() {
     assert_eq!(read(&hub, &s(), &first.id).await.unwrap(), b"one");
 }
 
-/// Files are added just before the prompt that carries them, so these are from a prompt that never arrived.
 #[tokio::test]
 async fn closing_a_chat_whose_files_no_prompt_carried_deletes_them_with_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,8 +101,6 @@ async fn closing_a_chat_whose_files_no_prompt_carried_deletes_them_with_it() {
     assert_eq!(read(&hub, &s(), &log.id).await, Err(ErrorCode::NotFound));
 }
 
-/// Once a prompt has had the worker put its files in the worktree, the hub keeps the bytes only of an image, since
-/// that's all the transcript draws, and a later prompt that carries another of them carries it from where it went.
 #[tokio::test]
 async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -140,17 +132,16 @@ async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
     assert_eq!(asked.requests(written).len(), 2, "each was put in the worktree once");
 }
 
-/// A prompt can be only files, but with none it needs text. It carries only files added to its own chat, and no more
-/// than ten, and nothing is recorded of one that's refused.
+/// A prompt carries no more than ten files, and nothing is recorded of one that's refused.
 #[tokio::test]
 async fn a_prompt_can_be_only_files_and_can_only_carry_what_was_added_to_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    let unchanged = SessionSettingsChange::default();
+    let unchanged = Settings::default();
     let other = hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap().id;
     let shot = add(&hub, &other, "a1", "shot.png", MediaType::Png, &png(64)).await.unwrap();
-    let prompt = |chat: &SessionId, prompt: Prompt<AttachmentId>| hub.session_prompt(chat.clone(), None, prompt);
+    let prompt = |chat: &SessionId, prompt: Prompt<AttachmentId>| hub.session_prompt(chat.clone(), None, prompt, None);
 
     let elsewhere = prompt(&chat.id, Prompt::carrying("attached", vec![shot.id.clone()])).await;
     let too_many = prompt(&other, Prompt::carrying("attached", vec![shot.id.clone(); 11])).await;
@@ -171,4 +162,32 @@ async fn a_prompt_can_be_only_files_and_can_only_carry_what_was_added_to_its_own
         Some(prompt.files)
     });
     assert_eq!(recorded.collect::<Vec<_>>(), [vec![shot]], "only the prompt of only files");
+}
+
+#[tokio::test]
+async fn the_hub_keeps_what_the_transcript_shows_of_the_agent_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let (webm, mp4) = (protocol::fixtures::webm(1000), b"\0\0\0\x18ftypisom\0\0\x02\0".to_vec());
+    let sent = |id: &str, media_type, data: &[u8]| NewAttachment {
+        attachment: Attachment {
+            id: id.into(),
+            name: id.into(),
+            media_type,
+            size_bytes: data.len().try_into().unwrap(),
+        },
+        data: AttachmentBytes::new(data.to_vec()),
+    };
+
+    let kept =
+        [sent("a1", MediaType::Png, &png(64)), sent("a2", MediaType::Webm, &webm), sent("a3", MediaType::Mp4, &mp4)];
+    hub.keep_from_agent(&s(), kept.to_vec()).await;
+    add(&hub, &s(), "a4", "mine.webm", MediaType::Webm, &webm).await.unwrap();
+
+    let part = hub.file_read_range(FileFor::Session(s()), "a2".into(), ByteRange::new(4, 8).unwrap()).await.unwrap();
+    assert_eq!(read(&hub, &s(), &"a1".into()).await.unwrap(), png(64));
+    assert_eq!((part.data.as_slice(), part.file_bytes), (&webm[4..12], 1000));
+    assert_eq!(read(&hub, &s(), &"a2".into()).await, Err(ErrorCode::InvalidRequest), "not whole");
+    assert_eq!(read(&hub, &s(), &"a4".into()).await.unwrap(), webm, "a person's");
+    assert_eq!(read(&hub, &s(), &"a3".into()).await, Err(ErrorCode::NotFound), "a video the app doesn't play");
 }

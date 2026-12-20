@@ -1,10 +1,12 @@
-//! Question answers opt into shared shortcuts and live text, with no microphone button. Each input keeps its own
-//! attachment; navigation and hiding explicitly end it because the panel retains its answers while out of sight.
+//! Each input keeps its own attachment. Moving between questions and hiding the panel end it, since the panel keeps its
+//! answers while out of sight.
 
-use gpui_kit::{Context, Entity, Window};
+use client_core::hints::{Around, Field};
+use gpui_kit::{App, Context, Entity, Window};
+use protocol::capability::asking::QuestionAnswer;
 
 use super::QuestionPanel;
-use crate::TranscriptEvent;
+use crate::{Transcript, TranscriptEvent};
 
 #[derive(Clone, Copy)]
 pub(super) enum Then {
@@ -15,24 +17,20 @@ pub(super) enum Then {
 
 impl QuestionPanel {
     pub(super) fn dictation(&self) -> Option<&Entity<dictation_ui::Field>> {
-        self.asked.get(self.showing)?.other.as_ref()?.dictation.as_ref()
+        self.asked.get(self.showing)?.other.as_ref()?.dictation()
     }
 
     /// The host says whether this panel is drawn, even while its transcript and inputs remain alive elsewhere.
     pub fn set_dictation_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.dictation_enabled = enabled;
         for (q, asked) in self.asked.iter().enumerate() {
-            if let Some(field) = asked.other.as_ref().and_then(|other| other.dictation.as_ref()) {
+            if let Some(field) = asked.other.as_ref().and_then(|other| other.dictation()) {
                 field.update(cx, |field, cx| field.set_enabled(enabled && q == self.showing && !self.answered, cx));
             }
-        }
-        if !enabled {
-            self.after_dictation = None;
         }
     }
 
     pub(super) fn end_dictation(&mut self, cx: &mut Context<Self>) {
-        self.after_dictation = None;
         if let Some(field) = self.dictation().cloned() {
             field.update(cx, dictation_ui::Field::end);
         }
@@ -40,12 +38,36 @@ impl QuestionPanel {
 
     pub(super) fn once_dictated(&mut self, then: Then, cx: &mut Context<Self>) -> bool {
         let content = self.answers_so_far(cx).iter().any(Option::is_some);
-        let wait =
-            self.dictation().is_some_and(|field| field.update(cx, |field, cx| field.finish_before_submit(content, cx)));
-        if wait {
-            self.after_dictation = Some(then);
-        }
-        wait
+        let Some(field) = self.dictation().cloned() else { return false };
+        self.after_dictation.wait(&field, content, then, cx)
+    }
+
+    /// What dictating an answer to question `q` is about, with the words to favour: what's typed there, the question,
+    /// then the workspace's and the chat's.
+    pub(super) fn answer_about(&self, q: usize, typed: &str, cx: &App) -> dictation_ui::About {
+        let Some(asked) = self.asked.get(q) else { return dictation_ui::About::default() };
+        let transcript = self.transcript.upgrade();
+        let around = transcript.as_ref().map_or_else(Around::default, |t| t.read(cx).dictation_around(cx));
+        let within = within(transcript.as_ref(), &around, cx);
+        let picked = Field::Answer { typed, question: &asked.question, around }.picked();
+        dictation_ui::About::new(within, picked)
+    }
+
+    /// The questions are answered at once, so it's one thing sent.
+    pub(super) fn typed_sent(&self, answers: &[QuestionAnswer], cx: &mut Context<Self>) {
+        let Some(field) = self.asked.iter().find_map(|asked| asked.other.as_ref()?.dictation().cloned()) else {
+            return;
+        };
+        let typed: Vec<&str> = answers
+            .iter()
+            .enumerate()
+            .filter(|(q, _)| !self.asks.secret(*q))
+            .filter_map(|(_, answer)| answer.typed.as_deref())
+            .collect();
+        let transcript = self.transcript.upgrade();
+        let around = transcript.as_ref().map_or_else(Around::default, |t| t.read(cx).dictation_around(cx));
+        let within = within(transcript.as_ref(), &around, cx);
+        field.update(cx, |field, cx| field.sent(within, typed.join("\n\n"), cx));
     }
 
     pub(super) fn dictation_event(
@@ -59,11 +81,12 @@ impl QuestionPanel {
             return;
         }
         match event {
+            dictation_ui::Event::Started => {}
             dictation_ui::Event::Error(message) => {
                 let _ = self.transcript.update(cx, |_, cx| cx.emit(TranscriptEvent::Error(message.clone())));
             }
             dictation_ui::Event::Ended { submit } => {
-                let then = self.after_dictation.take().filter(|_| *submit && self.dictation_enabled && !self.answered);
+                let then = self.after_dictation.ended(*submit).filter(|_| self.dictation_enabled && !self.answered);
                 match then {
                     Some(Then::Send) => self.send(cx),
                     Some(Then::GoOn) => self.go_on(window, cx),
@@ -74,11 +97,12 @@ impl QuestionPanel {
         }
         cx.notify();
     }
+}
 
-    #[cfg(feature = "testing")]
-    pub fn hear(&self, audio: &[f32], cx: &gpui_kit::App) {
-        if let Some(field) = self.dictation() {
-            field.read(cx).hear(audio);
-        }
+fn within(transcript: Option<&Entity<Transcript>>, around: &Around<'_>, cx: &App) -> dictation_ui::Within {
+    dictation_ui::Within {
+        workspace: around.workspace.as_ref().map(|workspace| workspace.shown.workspace().id.to_string()),
+        chat: transcript.map(|t| t.read(cx).session_id().to_string()),
+        said_out_loud: false,
     }
 }

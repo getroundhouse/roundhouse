@@ -1,0 +1,31 @@
+#![cfg(test)]
+
+use gpui_kit::px;
+use scenes::clips::{Clip, FOCUS, Frames, Shot, Step, Target};
+
+use super::folder::record_into_its_folder;
+
+const BACK_TO_THE_END_TO_WRITE: Clip = Clip {
+    name: "back-to-the-end-to-write",
+    hub: super::finding::a_reply_with_a_match_at_each_end,
+    steps: &[Step::Select(FOCUS)],
+    shots: &[
+        Shot::Hold(Frames(20)),
+        Shot::Scroll { over: Target::Id("transcript"), down: px(-1200.0), frames: Frames(30) },
+        Shot::Hold(Frames(30)),
+        Shot::Point(Target::Id("latest-button")),
+        Shot::Hold(Frames(20)),
+        Shot::Click(Target::Id("latest-button")),
+        Shot::Hold(Frames(40)),
+        Shot::Click(Target::Id("composer")),
+        Shot::Hold(Frames(10)),
+        Shot::Type("Thanks, that's it."),
+        Shot::Hold(Frames(30)),
+    ],
+};
+
+#[test]
+#[ignore = "records a clip, to watch"]
+fn back_to_the_end_to_write() {
+    record_into_its_folder(&BACK_TO_THE_END_TO_WRITE);
+}

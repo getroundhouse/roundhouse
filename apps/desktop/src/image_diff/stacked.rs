@@ -1,31 +1,28 @@
-//! The comparisons that draw a changed image in one place: one side at a time, flipped between, so what changed jumps
-//! out as it flips, or as what changed, with an outline around each place. Both sides take the place of the bigger,
-//! from its top left, so a pixel stays where it is as they flip.
+//! Both sides take the place of the bigger, from its top left, so a pixel stays where it is as they flip.
 
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, TestSupportExt as _, WeakEntity, div, pattern_slash, px,
 };
+use image_view::{Picture, PixelSize, Placed, edged, fitted};
 use look::{Hand as _, Shaped as _, pixels};
 
 use super::{ImageDiff, Outcome, Shown};
-use crate::file_image::{FileImage, Placed, edged, fitted, on_checkerboard};
-use crate::file_view::placeholder;
+use crate::file_image::FileImage;
 
 /// How far the outline around a place that changed stands off it on the screen, so it doesn't hide the change.
-const STAND_OFF: f32 = 4.;
+const STAND_OFF: f32 = 4.0;
 /// How near two outlines can come on the screen before their places are drawn as one.
-const NEARLY: f32 = 2.;
+const NEARLY: f32 = 2.0;
 /// How strong the outline is, and the wash inside it, of the colour of what changed.
-const OUTLINE: f32 = 0.55;
-const WASH: f32 = 0.08;
+const OUTLINE: look::Strength = look::Strength::XStrong;
+const WASH: look::Strength = look::Strength::XSoft;
 /// How strong the stripes across what only one image covers are, of the muted colour.
-const STRIPES: f32 = 0.35;
+const STRIPES: look::Strength = look::Strength::Strong;
 
-/// The side shown, which a click flips, as Space does. Before and After in the bar choose one.
 pub(super) fn flip(before: &FileImage, after: &FileImage, shown: Shown, view: WeakEntity<ImageDiff>) -> AnyElement {
-    let covers = (before.width.max(after.width), before.height.max(after.height));
+    let covers = PixelSize::new(before.size.width.max(after.size.width), before.size.height.max(after.size.height));
     let image = match shown {
         Shown::Before => before.clone(),
         Shown::After => after.clone(),
@@ -43,16 +40,15 @@ pub(super) fn flip(before: &FileImage, after: &FileImage, shown: Shown, view: We
         .into_any_element()
 }
 
-/// What changed, once the two have been compared.
 pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
     let difference = match outcome {
-        Outcome::Comparing => return placeholder("Comparing…".into(), cx),
-        Outcome::Failed => return placeholder("These images couldn't be compared".into(), cx),
+        Outcome::Comparing => return look::nothing_to_show("Comparing…").into_any_element(),
+        Outcome::Failed => return look::nothing_to_show("These images couldn't be compared").into_any_element(),
         Outcome::Made(difference) => difference.clone(),
     };
     let colors = look::colors(cx);
-    let (colour, apart) = (colors.modified, colors.text_muted.opacity(STRIPES));
-    let covers = (difference.width, difference.height);
+    let (colour, apart) = (colors.modified, STRIPES.of(colors.text_muted));
+    let covers = difference.size;
     let drawn = fitted(covers, Placed::Top, move |scale, cx| {
         let at = |side: u32| px(pixels(side) * scale);
         // Across what only one covers, so it reads as set apart rather than as what changed.
@@ -63,12 +59,12 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
                 .top(at(place.y))
                 .w(at(place.width))
                 .h(at(place.height))
-                .bg(pattern_slash(apart, 1., 6.))
+                .bg(pattern_slash(apart, 1.0, 6.0))
         });
         let places = difference.places_drawn(outlines_meet_within(scale));
         let outlines = places.iter().map(|place| {
             let off = |side: u32| px(pixels(side) * scale - STAND_OFF);
-            let across = |side: u32| px(pixels(side) * scale + 2. * STAND_OFF);
+            let across = |side: u32| px(pixels(side) * scale + 2.0 * STAND_OFF);
             div()
                 .absolute()
                 .left(off(place.x))
@@ -76,11 +72,12 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
                 .w(across(place.width))
                 .h(across(place.height))
                 .corners(look::Corner::Glyph)
-                .border_1()
-                .border_color(colour.opacity(OUTLINE))
-                .bg(colour.opacity(WASH))
+                .border(look::EDGE)
+                .border_color(OUTLINE.of(colour))
+                .bg(WASH.of(colour))
         });
-        let stack = on_checkerboard(difference.picture.clone(), covers, scale, cx).children(striped).children(outlines);
+        let stack =
+            Picture::Tiles(difference.picture.clone()).framed(covers, scale, cx).children(striped).children(outlines);
         edged(stack, cx)
     });
     v_flex()
@@ -102,5 +99,5 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
     reason = "it's positive, and anything past what a u32 holds is as far as it can be, which joins every place"
 )]
 fn outlines_meet_within(scale: f32) -> u32 {
-    ((2. * STAND_OFF + NEARLY) / scale).ceil() as u32
+    ((2.0 * STAND_OFF + NEARLY) / scale).ceil() as u32
 }

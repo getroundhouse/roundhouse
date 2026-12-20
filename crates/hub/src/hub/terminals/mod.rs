@@ -1,15 +1,15 @@
-//! A workspace's terminals as the hub keeps them: each one's record, in memory, since its shell lasts only as long as
-//! its worker, and what the worker sends of it, for every client attached. The shells and what they show are the
-//! workers', as "Terminals" in `docs/architecture.md` says.
+//! Each terminal's record is kept in memory, since its shell lasts only as long as its worker.
 
 #[cfg(test)]
 mod tests;
 
+mod copy;
 mod open_terminals;
 mod opening;
+mod reading;
 mod terminal_calls;
+mod watching;
 
-#[cfg(test)]
-pub(crate) use open_terminals::QUEUED_UPDATES;
-pub(crate) use open_terminals::{Numbered, Queued, Terminals};
+pub(crate) use open_terminals::Terminals;
 use open_terminals::{Open, Outcome, Stage};
+pub(crate) use watching::Watcher;

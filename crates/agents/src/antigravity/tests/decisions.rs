@@ -8,8 +8,6 @@ use crate::antigravity::approvals::can_answer;
 use crate::antigravity::claims::claims;
 use crate::antigravity::state::NativeRequest;
 
-/// Every decision the hub passes on, on each kind of request Antigravity makes, is one this adapter tells it, so the
-/// hub never records a decision Antigravity never hears.
 #[test]
 fn every_decision_the_hub_passes_on_reaches_antigravity() {
     let request = |asks| approval_request("asked", asks).request;

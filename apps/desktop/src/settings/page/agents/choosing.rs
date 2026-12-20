@@ -1,7 +1,8 @@
 //! A pending request is local UI state; the selected account comes only from the hub record.
 
 use gpui_kit::{Context, Task};
-use protocol::model::{AccountId, AgentKind, Record};
+use protocol::client::accounts::{AccountSetAutomatic, AccountSetDefault};
+use protocol::model::{AccountId, AgentKind};
 
 use super::kept::Kept;
 
@@ -11,21 +12,29 @@ pub(super) struct Choosing {
     pub(super) error: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Choice {
+    Account(AccountId),
+    Automatic,
+}
+
 impl Kept {
-    pub(super) fn choose_default(&mut self, agent: AgentKind, account: AccountId, cx: &mut Context<Self>) {
+    pub(super) fn choose_default(&mut self, agent: AgentKind, choice: Choice, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else { return };
         if self.choosing.pending.is_some() {
             return;
         }
         self.choosing.error = None;
-        let choosing = asking.client.start(move |client| client.account_set_default(agent, &account));
+        let choosing = match choice {
+            Choice::Account(account) => asking.hub.ask(AccountSetDefault { agent, account }),
+            Choice::Automatic => asking.hub.ask(AccountSetAutomatic { agent }),
+        };
         self.choosing.pending = Some(cx.spawn(async move |this, cx| {
             let answer = choosing.recv().await;
             let _ = this.update(cx, |this, cx| {
                 this.choosing.pending = None;
-                match answer {
-                    Ok(settings) => asking.feed.take_reply(Record::HubSettings(settings)),
-                    Err(e) => this.choosing.error = Some(format!("Couldn't change the default: {e}")),
+                if let Err(e) = answer {
+                    this.choosing.error = Some(format!("Couldn't change the default: {e}"));
                 }
                 cx.notify();
             });

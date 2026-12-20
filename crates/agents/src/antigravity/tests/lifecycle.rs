@@ -3,13 +3,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use protocol::capability::conversation::Start;
-use protocol::model::PermissionMode;
+use protocol::event::EventBody;
 use protocol::prompt::Prompt;
 use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
 
-use super::harness::{Harness, PROGRAM};
-use crate::{AgentOptions, AgentProcess, BinaryLookup, ToolServer};
+use super::harness::{Harness, program};
+use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup, HubToolServer, ToolServers};
 
 #[tokio::test]
 async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_session_files() {
@@ -29,9 +29,16 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
     std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(&script).unwrap()).unwrap();
 
     let options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(PROGRAM.path()), home: Some(home), ..Default::default() },
-        tools: Some(ToolServer {
-            url: "http://127.0.0.1:9/mcp".into(),
+        binary: BinaryLookup { explicit: Some(program()), home: Some(home), ..Default::default() },
+        tools: Some(ToolServers {
+            tools_url: "http://127.0.0.1:9/mcp".into(),
+            browser_url: None,
+            computer: None,
+            hubs: vec![HubToolServer {
+                id: "t-1".into(),
+                name: "linear".into(),
+                url: "http://127.0.0.1:9/tool-servers/t-1".into(),
+            }],
             token: ToolsToken::new("secret-token"),
             config: room.path().join("mcp.json"),
         }),
@@ -77,27 +84,61 @@ fn seed_title_session_files(home: &Path, id: &str) -> PathBuf {
     cli_root
 }
 
+/// A server given at `session/new` would be saved with the conversation for good, so each is given by a resume.
 #[tokio::test]
-async fn agent_launch_passes_roundhouse_mcp_server_in_session_new_with_bearer_header() {
+async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_bearer_header() {
     let room = tempfile::tempdir().unwrap();
-    let tools = ToolServer {
-        url: "http://127.0.0.1:50123/mcp".into(),
+    let tools = ToolServers {
+        tools_url: "http://127.0.0.1:50123/mcp".into(),
+        browser_url: Some("http://127.0.0.1:50123/browser".into()),
+        computer: Some(crate::ComputerServer {
+            url: "http://127.0.0.1:50123/computer".into(),
+            token: ToolsToken::new("launch"),
+        }),
+        hubs: vec![HubToolServer {
+            id: "t-1".into(),
+            name: "linear".into(),
+            url: "http://127.0.0.1:50123/tool-servers/t-1".into(),
+        }],
         token: ToolsToken::new("tok-123"),
         config: room.path().join("mcp.json"),
     };
-    let mut h =
-        Harness::with_tools(&json!([]), PermissionMode::FullAccess, Start::New { conversation: None }, Some(tools));
+    let mut h = Harness::with_tools(
+        &json!([
+            {"on": "initialize", "actions": [{"result": {"agentInfo": {"name": "Antigravity ACP Server", "version": "1.0.0"}}}]}
+        ]),
+        super::super::claims::full_access(),
+        Start::New { conversation: None },
+        Some(tools),
+    );
     let agent = h.started().await;
     let session_new = h.request("session/new").await;
+    let resume = h.request("session/resume").await;
+
+    assert_eq!(session_new["params"]["mcpServers"], json!([]));
+    assert_eq!(resume["params"]["sessionId"], "session-1");
+    assert_eq!(resume["params"]["_meta"], session_new["params"]["_meta"], "it's told the same");
+    let server = |name: &str, path: &str, token: &str| {
+        let headers = json!([{"name": "Authorization", "value": format!("Bearer {token}")}]);
+        json!({"type": "http", "name": name, "url": format!("http://127.0.0.1:50123/{path}"), "headers": headers})
+    };
     assert_eq!(
-        session_new["params"]["mcpServers"],
-        json!([{
-            "type": "http",
-            "name": "roundhouse",
-            "url": "http://127.0.0.1:50123/mcp",
-            "headers": [{"name": "Authorization", "value": "Bearer tok-123"}]
-        }])
+        resume["params"]["mcpServers"],
+        json!([
+            server("roundhouse", "mcp", "tok-123"),
+            server("browser", "browser", "tok-123"),
+            server("computer", "computer", "launch"),
+            server("linear", "tool-servers/t-1", "tok-123"),
+        ])
     );
+    let init_version = loop {
+        if let AgentOutput::Event { body: EventBody::AgentInit { agent_version, launch_only, .. }, .. } = h.next().await
+        {
+            assert!(launch_only);
+            break agent_version;
+        }
+    };
+    assert_eq!(init_version.as_deref(), Some("1.0.0"));
     agent.stop().await;
 }
 
@@ -109,13 +150,19 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
         serde_json::to_vec(&json!({"stdout": "gemini-4-carbon\nclaude-sonnet-4-6\n", "exit": 0})).unwrap(),
     )
     .unwrap();
-    let options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(PROGRAM.path()), ..Default::default() },
-        ..Default::default()
-    };
+    let options =
+        AgentOptions { binary: BinaryLookup { explicit: Some(program()), ..Default::default() }, ..Default::default() };
     let account = crate::antigravity::account(&options, room.path()).await.unwrap();
     assert!(account.logged_in);
     assert_eq!(account.login.as_deref(), Some("oauth"));
+    let status = room.path().join("native-login.txt");
+    std::fs::write(&status, "Usage: agy login [--status]").unwrap();
+    let fallback = crate::antigravity::account(&options, room.path()).await.unwrap();
+    assert_eq!(fallback, account);
+    std::fs::write(&status, "Signed in as dev@example.com (Google OAuth).").unwrap();
+    let account = crate::antigravity::account(&options, room.path()).await.unwrap();
+    assert_eq!(account.email.as_deref(), Some("dev@example.com"));
+    std::fs::remove_file(status).unwrap();
 
     std::fs::write(
         room.path().join("native-models.json"),
@@ -124,7 +171,7 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
     .unwrap();
     let pid_path = room.path().join("account-pid");
     let hold_options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(PROGRAM.path()), ..Default::default() },
+        binary: BinaryLookup { explicit: Some(program()), ..Default::default() },
         pid_file: Some(pid_path.clone()),
         ..Default::default()
     };

@@ -1,9 +1,7 @@
-//! The daemon as a worker: on its hub's pipes, or as one that can outlive its hub, which listens on a socket in its
-//! state directory, and as the command a hub runs to reach that one.
-
-mod outliving;
+mod attaching;
+mod dialing;
 
 mod transport;
-#[cfg(unix)]
+pub(crate) use dialing::Dial;
 use transport::config;
 pub(crate) use transport::{Given, Transport, run};

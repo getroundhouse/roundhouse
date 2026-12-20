@@ -5,29 +5,37 @@ use std::time::Duration;
 
 use process::Environment;
 use protocol::client::ApiError;
-use protocol::worker::RepoSource;
+use protocol::model::RepoUrl;
+use protocol::worker::{RemoveProjectClones, RepoSource, RepoUrlReply};
+use tokio::sync::watch;
 use tracing::{info, warn};
 
 use super::super::{Hold, exists, git, git_error, git_ok, held, off_thread, reject_option_like};
 use super::Clones;
 use crate::deleting::delete_trees;
 
-/// Long enough to clone a repository of a few gigabytes over a connection of a few megabytes a second, and short
-/// enough that a remote that never answers doesn't keep its repository's first workspace, and every worker waiting its
-/// turn behind it, from being made or refused for good. *Unconfirmed*
+/// Long enough to clone a few gigabytes at a few megabytes a second, and short enough that a remote that never answers
+/// doesn't hold up every worker waiting its turn for good. *Unconfirmed*
 const CLONE_TIMEOUT: Duration = Duration::from_mins(30);
 
-/// What a worker logs when it waits for another to finish cloning a repository, since that's why making a workspace
-/// can take a while.
 pub(super) const WAITING: &str = "waiting for another worker to finish cloning the repository";
 
 impl Clones {
-    /// Where git runs for `source`'s repository, as [`Clones::repository`] says, once there's a clone of an address,
-    /// made first if there's none: by this worker, or by another that's making it already, whose turn this waits for.
+    pub(crate) async fn remove_project(&self, asked: &RemoveProjectClones) -> Result<(), ApiError> {
+        cleared(&self.project(&asked.project_id).dir).await?;
+        for url in &asked.legacy {
+            cleared(&self.of(url.as_str())).await?;
+        }
+        Ok(())
+    }
+
+    /// The repository, as [`Clones::repository`] gives it, once a clone of an address is made, waiting for another
+    /// worker already making it.
     pub(crate) async fn made_for(&self, given: &Environment, source: &RepoSource) -> Result<PathBuf, ApiError> {
         match source {
             RepoSource::Checkout { path } => Ok(PathBuf::from(path)),
             RepoSource::Clone { url } => self.made(given, url).await,
+            RepoSource::ProjectClone { project_id, url } => self.project(project_id).made(given, url).await,
         }
     }
 
@@ -45,7 +53,7 @@ impl Clones {
         }
         // What a worker that was stopped as it made it left there.
         cleared(&making).await?;
-        info!(url, "cloning the repository");
+        info!(name: "clone.started", url, "Cloning a repository");
         let placed = match tokio::time::timeout(CLONE_TIMEOUT, clone(given, url, &making)).await {
             Ok(Ok(())) => rename(&making, &whole).await,
             Ok(Err(e)) => Err(e),
@@ -57,13 +65,48 @@ impl Clones {
             && let Err(e) = cleared(&making).await
         {
             // The next worker to make it clears it first, as it does what a stop left.
-            warn!(url, "couldn't clear the clone that failed: {}", e.message);
+            warn!(name: "clone.uncleared", url, error = e.message, "Couldn't clear a clone that failed");
         }
         placed.map(|()| whole)
     }
 }
 
-/// The turn at making a clone, held alone, by its lock's file at `lock`, once no other worker on the machine holds it.
+/// Git sets origin before it fetches anything. Keep the checkout out of the chosen path until Git succeeds,
+/// since a retry takes a checkout with the right origin for a completed clone.
+pub(crate) async fn clone_repository(
+    given: &Environment,
+    url: &RepoUrl,
+    path: &Path,
+    mut stopping: watch::Receiver<bool>,
+) -> Result<RepoUrlReply, ApiError> {
+    let parent = path.parent().filter(|_| path.is_absolute()).ok_or_else(|| git_error("Choose a parent folder."))?;
+    let name = path.file_name().and_then(|s| s.to_str()).ok_or_else(|| git_error("Choose a repository folder."))?;
+    let staging =
+        off_thread(parent.to_owned(), |parent| tempfile::Builder::new().prefix(".roundhouse-").tempdir_in(parent))
+            .await
+            .map_err(|e| git_error(format!("Couldn't prepare to clone in {}: {e}", parent.display())))?;
+    let args = ["clone", "--", url.as_str(), name];
+    // Stop Git before clearing the temporary folder. Otherwise the worker waits for Git as it shuts down.
+    let cloned = tokio::select! {
+        biased;
+        _ = stopping.wait_for(|&stop| stop) => Err(git_error("The worker stopped while cloning.")),
+        result = git(given, staging.path(), &args) => result,
+    };
+    let placed = match cloned {
+        Ok(output) if output.status.success() => rename(&staging.path().join(name), path).await,
+        Ok(_) => Err(git_error(format!(
+            "Couldn't clone into {}. Check access to the repository and folder.",
+            path.display()
+        ))),
+        Err(error) => Err(error),
+    };
+    let temporary = staging.keep();
+    if let Err(e) = cleared(&temporary).await {
+        warn!(name: "clone.uncleared", error = e.message, "Couldn't clear a temporary clone");
+    }
+    placed.map(|()| RepoUrlReply { url: Some(url.clone()) })
+}
+
 async fn turn(lock: &Path) -> Result<File, ApiError> {
     let failed = |e: io::Error| git_error(format!("couldn't take a turn at cloning, {}: {e}", lock.display()));
     let folder = lock.parent().map_or_else(PathBuf::new, Path::to_path_buf);
@@ -71,32 +114,37 @@ async fn turn(lock: &Path) -> Result<File, ApiError> {
     held(lock, Hold::Alone, WAITING).await.map_err(failed)
 }
 
-/// Makes a bare clone of `url` at `making`, as `git clone` sets one up but for a branch and files of its own: with
-/// `origin`'s branches and tags, and `origin`'s `HEAD`, which a workspace is made from unless it's asked for another
-/// base. Every git it runs is given `given`, which holds the git credential the worker's hub set.
 async fn clone(given: &Environment, url: &str, making: &Path) -> Result<(), ApiError> {
     let folder = making.parent().unwrap_or(making);
     git_ok(given, folder, &["init", "--quiet", "--bare", &making.to_string_lossy()]).await?;
     git_ok(given, making, &["remote", "add", "origin", url]).await?;
     git_ok(given, making, &["fetch", "--quiet", "origin"]).await?;
     let head = git(given, making, &["remote", "set-head", "origin", "--auto"]).await?;
-    if !head.success {
-        // A workspace's base is `origin`'s `HEAD` only by default, and then `origin/main` or `origin/master`, so a clone
-        // of a remote with none, as an empty one is, is whole without it.
-        warn!(url, "cloned the repository without origin's HEAD: {}", head.stderr);
+    if !head.status.success() {
+        // A workspace falls back to `origin/main` or `origin/master`, so a clone of a remote with no `HEAD`, as an
+        // empty one is, is whole without it.
+        info!(name: "clone.without_head", url, stderr = head.stderr, "Cloned a repository without origin's HEAD");
     }
     Ok(())
 }
 
-/// Deletes what's at `making`, if anything is.
 async fn cleared(making: &Path) -> Result<(), ApiError> {
     let deleted =
         off_thread(making.to_path_buf(), |making| delete_trees(&[making]).pop().map_or(Ok(()), |(_, e)| Err(e)));
     deleted.await.map_err(|e| git_error(format!("couldn't clear {}: {e}", making.display())))
 }
 
-async fn rename(from: &Path, to: &Path) -> Result<(), ApiError> {
-    let failed = |e: io::Error| git_error(format!("couldn't move the clone into {}: {e}", to.display()));
+pub(in crate::git) async fn rename(from: &Path, to: &Path) -> Result<(), ApiError> {
+    let failed = |e: io::Error| git_error(format!("couldn't move the repository into {}: {e}", to.display()));
     let to = to.to_path_buf();
-    off_thread(from.to_path_buf(), move |from| std::fs::rename(from, to)).await.map_err(failed)
+    off_thread(from.to_path_buf(), move |from| move_into_place(&from, &to)).await.map_err(failed)
+}
+
+fn move_into_place(from: &Path, to: &Path) -> io::Result<()> {
+    // Another add or the person may have filled this path while Git was fetching.
+    match to.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::rename(from, to),
+        Err(e) => Err(e),
+        Ok(_) => Err(io::Error::from(io::ErrorKind::AlreadyExists)),
+    }
 }

@@ -1,27 +1,26 @@
-//! Attaching files in the composer, sending them with a prompt, and opening an image a prompt carried.
-
 #![cfg(test)]
 
 use std::io::Cursor;
 
 use client_core::FileToSend;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, taken, text};
 use gpui_kit::component::TITLE_BAR_HEIGHT;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, SharedString,
-    TestAppContext, point, px, size,
+    AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, TestAppContext, point, px, size,
 };
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
-use protocol::model::{AttachmentId, Seq, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::model::{AttachmentId, SessionStatus};
+use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::events::{finished_turn, first_turn, text};
+use test_hub::{AgentTurn, TestHub};
 use transcript::TranscriptEvent;
 
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::{Ui, scripted_workspace, scripted_workspace_six};
 
-/// A real PNG, so the app can read its size, as it does for any image it shows.
-fn png() -> Vec<u8> {
+/// Real, so the app can read its size, as it does for any image it shows.
+pub(crate) fn png() -> Vec<u8> {
     encoded(image::ImageFormat::Png)
 }
 
@@ -35,24 +34,58 @@ fn sized(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
     bytes.into_inner()
 }
 
-fn open_a_chat<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui
+fn describe_attached(turn: &AgentTurn) -> String {
+    if turn.prompt.files.is_empty() {
+        return "nothing attached".to_string();
+    }
+    let parts: Vec<String> = turn
+        .prompt
+        .files
+        .iter()
+        .map(|file| {
+            let bytes = turn.attachment_bytes(&file.path).expect("hub wrote attachment to worker");
+            let (name, media) = (&file.attachment.name, file.attachment.media_type);
+            if media.is_bitmap() {
+                format!("{} {} bytes | {name}: on disk, {} bytes", media.mime(), bytes.len(), bytes.len())
+            } else if media == MediaType::Text {
+                let line = std::str::from_utf8(&bytes).unwrap().lines().next().unwrap_or_default();
+                format!("{name}: {line}")
+            } else {
+                format!("{name}: on disk, {} bytes", bytes.len())
+            }
+        })
+        .collect();
+    format!("attached: {}", parts.join(" | "))
 }
 
-/// A TIFF, as some apps copy a screenshot, goes as a PNG, since the agent can't be given a TIFF.
+pub(crate) fn open_scripted_attached_chat(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        let reply = describe_attached(&turn);
+        turn.say(reply);
+    });
+    (hub, ui)
+}
+
+// Goes at client protocol 7.
+pub(crate) fn open_scripted_attached_chat_six(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, ui) = scripted_workspace_six(cx);
+    hub.on_prompt(|mut turn| async move {
+        let reply = describe_attached(&turn);
+        turn.say(reply);
+    });
+    (hub, ui)
+}
+
+/// Some apps copy a screenshot as a TIFF, which the agent can't be given.
 #[gpui_kit::test]
 fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_a_png(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
+    let (hub, mut ui) = open_scripted_attached_chat(cx);
 
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png())));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
     assert_eq!(ui.composer_text(), "", "a pasted image isn't text");
-    ui.input("attached");
+    ui.paste_text("attached");
     ui.press("enter");
 
     let len = png().len();
@@ -64,22 +97,36 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
         _ => None,
     });
     let carried = carried.expect("the prompt carries the image");
-    assert_eq!(stack.client().attachment_read(&ui.active_chat(), &carried.id).unwrap(), png());
+    assert_eq!(hub.connect("test").unwrap().attachment_read(&ui.active_chat(), &carried.id).unwrap(), png());
 
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Tiff, encoded(image::ImageFormat::Tiff))));
     ui.wait("the TIFF to be attached", |ui| ui.attached() == ["Pasted image.png"]);
-    ui.input("attached");
+    ui.paste_text("attached");
     ui.press("enter");
-    // The first turn's words start the same, so it's the second turn's that are waited for, after them.
+    // The first turn's words start the same, so it's the second turn's that are waited for.
     ui.wait_idle_with("the agent to see the TIFF as a PNG", |text| {
         text.strip_prefix(said.as_str()).is_some_and(|second| second.starts_with("attached: image/png "))
     });
 }
 
+fn open_two_chats_on_a_hub(
+    cx: &mut TestAppContext,
+) -> (TestHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let first = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let second = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the chats", |ui| ui.transcript().is_some() && ui.open_chats().len() == 2);
+    ui.show_chat(&first);
+    (hub, ui, first, second)
+}
+
 #[gpui_kit::test]
 fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
+    let (hub, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    let mut ui = crate::support::open_on_the_chat(cx, &hub, &chat);
     let dir = tempfile::tempdir().unwrap();
     let (notes, shot) = (dir.path().join("notes.txt"), dir.path().join("shot.png"));
     std::fs::write(&notes, "the plan\n").unwrap();
@@ -97,8 +144,7 @@ fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
+    let (_hub, mut ui) = open_scripted_attached_chat(cx);
     let dir = tempfile::tempdir().unwrap();
     let (log, blob, folder) = (dir.path().join("build.log"), dir.path().join("blob.bin"), dir.path().join("notes"));
     std::fs::write(&log, "error at line 42\n").unwrap();
@@ -109,34 +155,36 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(copied)));
 
     ui.wait("the refusal", |ui| ui.view().error.is_some());
-    assert!(ui.view().error.clone().unwrap().contains("couldn't attach notes: a folder can't be attached"));
+    assert!(ui.view().error.clone().unwrap().contains("Couldn't attach notes: a folder can't be attached"));
     assert_eq!(ui.attached(), ["build.log", "blob.bin"]);
-    ui.input("attached");
+    ui.paste_text("attached");
     ui.press("enter");
     let said = "attached: build.log: error at line 42 | blob.bin: on disk, 3 bytes";
     ui.wait_idle_with("the agent to see the files", |text| text == said);
 }
 
-/// Even when the file comes once someone has switched chats, since a file can take a while to read.
+/// A file can take a while to read.
 #[gpui_kit::test]
 fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
-    let first = ui.active_chat();
+    let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png())));
     ui.wait("the image to be attached", |ui| ui.attached().len() == 1);
 
-    let second = ui.new_chat();
+    ui.show_chat(&second);
     assert!(ui.attached().is_empty(), "a new chat starts with nothing attached");
     ui.show_chat(&first);
     ui.wait("the first chat's image to come back", |ui| ui.attached() == ["Pasted image.png"]);
 
     let pane = ui.pane().unwrap();
     let pasted = ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png()));
-    pane.update(ui.cx, |p, cx| {
-        assert!(p.paste(&pasted, cx));
-        p.activate(second.clone(), cx);
-    });
+    ui.cx.write_to_clipboard(pasted);
+    ui.cx
+        .update_window(ui.handle, |_, window, cx| {
+            let key = window.between_frames().key_down("secondary-v", cx);
+            window.between_frames().key_up(key, cx);
+            pane.update(cx, |p, cx| p.activate(second.clone(), cx));
+        })
+        .unwrap();
     ui.frame();
     assert!(ui.attached().is_empty(), "the image read after switching isn't put in the chat showing now");
     ui.show_chat(&first);
@@ -146,29 +194,25 @@ fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut
 
 #[gpui_kit::test]
 fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
-    let first = ui.active_chat();
+    let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
     let first_transcript = ui.transcript().unwrap();
-    let second = ui.new_chat();
+    ui.show_chat(&second);
     let not_sent = |text: &str| TranscriptEvent::NotSent {
-        message: "couldn't send that: the connection to the hub was lost".to_string(),
+        message: "Couldn't send that: the connection to the hub was lost".to_string(),
         prompt: Prompt::carrying(
             text,
             vec![FileToSend::checked("build.log", MediaType::Text, b"error at line 42\n".to_vec()).unwrap()],
         ),
     };
 
-    // The chat that didn't send isn't showing.
     first_transcript.update(ui.cx, |_, cx| cx.emit(not_sent("why does this fail?")));
     ui.frame();
     assert!(ui.attached().is_empty(), "the chat showing gets nothing");
-    assert_eq!(ui.view().error.as_deref(), Some("couldn't send that: the connection to the hub was lost"));
+    assert_eq!(ui.view().error.as_deref(), Some("Couldn't send that: the connection to the hub was lost"));
     ui.show_chat(&first);
     ui.wait("the prompt back in its chat", |ui| ui.attached() == ["build.log"]);
     assert_eq!(ui.composer_text(), "why does this fail?");
 
-    // The chat that didn't send is showing, and something's been typed since.
     ui.show_chat(&second);
     ui.input("and this");
     let second_transcript = ui.transcript().unwrap();
@@ -177,12 +221,11 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     assert_eq!(ui.attached(), ["build.log"]);
 }
 
-/// Over the window rather than in the chat, so nothing in the chat moves, and it shows even when its prompt is at the
-/// bottom of the window, as one jumped to from the outline is. What a prompt carried is the hub's, so this opens on a
-/// fake hub holding a chat whose prompt carried an image, with no worker or agent to wait for.
+/// A prompt's image opens over the window rather than in the chat, so nothing in the chat moves, and it shows even when
+/// its prompt is at the bottom of the window.
 #[gpui_kit::test]
-fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_closes_it(cx: &mut TestAppContext) {
-    // Wider than any window, so it has to shrink to fit.
+fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_escape_closes_it(cx: &mut TestAppContext) {
+    // Wider than any window.
     let shot = sized(4000, 100, image::ImageFormat::Png);
     let size_bytes = u64::try_from(shot.len()).unwrap();
     let carried = Attachment {
@@ -191,28 +234,23 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
         media_type: MediaType::Png,
         size_bytes,
     };
-    let mut world = World::default();
-    world.attachments.insert(carried.id.clone(), shot);
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    let hub = TestHub::new();
+    hub.attachments().add(carried.id.clone(), shot);
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let prompt = EventBody::UserPrompt {
         client_msg_id: None,
         prompt: Prompt::carrying("Look.".to_string(), vec![carried.clone()]),
+        from: PromptFrom::Person,
     };
-    world.chat(
-        &workspace,
-        SessionStatus::Idle,
-        vec![prompt, taken(Seq::new(1)), text("seen", "Seen."), finished_turn(3, 0.01)],
-    );
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
+    let mut ui = Ui::open_on(cx, &hub);
     let thumbnail = ElementId::Name(format!("picture/attachment/{}", carried.id).into());
-    // Drawn from the hub's copy, as wide as a thumbnail goes, since the image is forty times as wide as it's tall, and
-    // until then as wide as a thumbnail's guessed to be, which is under twice its height.
+    // The image is forty times as wide as it's tall, and a thumbnail is guessed to be under twice its height.
     ui.wait("the image's thumbnail", |ui| {
         ui.transcript().is_some() && ui.has(thumbnail.clone()) && {
             let drawn = ui.bounds(thumbnail.clone());
-            drawn.size.width > drawn.size.height * 2.
+            drawn.size.width > drawn.size.height * 2.0
         }
     });
     let before = ui.bounds(thumbnail.clone());
@@ -220,18 +258,31 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
     ui.click(thumbnail.clone());
 
     assert!(ui.has_dialog(), "it opens over the window");
-    let (opened, dialog) = (ui.bounds("opened-picture"), ui.bounds("surface"));
+    let (dialog, opened) = (ui.bounds("opened-picture"), image(&mut ui));
     let window = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
-    let clear = TITLE_BAR_HEIGHT * 2.;
+    let clear = TITLE_BAR_HEIGHT * 2.0;
     let room =
         Bounds::new(point(TITLE_BAR_HEIGHT, TITLE_BAR_HEIGHT), size(window.width - clear, window.height - clear));
-    assert!(room.contains(&opened.origin) && room.contains(&opened.bottom_right()), "{opened:?} fits in {room:?}");
-    // To the pixel, which layout rounds to.
-    assert!((opened.size.height - opened.size.width / 40.).abs() < px(1.), "{opened:?} keeps its shape");
-    assert_eq!(dialog, opened.dilate(px(1.)), "the dialog is the image and its edge");
-    let off_middle = opened.center() - point(window.width / 2., window.height / 2.);
-    assert!(off_middle.x.abs() < px(1.) && off_middle.y.abs() < px(1.), "{opened:?} is in the middle of {window:?}");
+    assert_eq!(dialog, room, "the dialog is all of the window but the strips around it");
+    assert_eq!(ui.bounds("surface"), dialog, "and it's all the dialog is");
+    assert!(dialog.contains(&opened.origin) && dialog.contains(&opened.bottom_right()), "{opened:?} fits in it");
+    assert!((opened.size.height - opened.size.width / 40.0).abs() < px(1.0), "{opened:?} keeps its shape");
     assert_eq!(ui.bounds(thumbnail.clone()), before, "nothing in the chat moves");
+
+    // One example of the view's keys and of moving it reaching an image opened here. The file tab's tests have the
+    // rest.
+    ui.press("secondary-0");
+    let zoomed = image(&mut ui);
+    assert!(zoomed.size.width > dialog.size.width, "{zoomed:?} is at its own pixels, wider than the window");
+    let from = dialog.center();
+    let to = from + point(px(-40.0), px(0.0));
+    ui.send(MouseDownEvent { button: MouseButton::Left, position: from, click_count: 1, ..Default::default() });
+    ui.send(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), ..Default::default() });
+    ui.send(MouseUpEvent { button: MouseButton::Left, position: to, click_count: 1, ..Default::default() });
+    assert_eq!(image(&mut ui).origin, zoomed.origin + point(px(-40.0), px(0.0)), "it follows the pointer held on it");
+    assert!(ui.has_dialog(), "and a drag isn't a click, so it stays open");
+    ui.click("image-fit");
+    assert_eq!(image(&mut ui), opened, "and the bar's switch fits it again");
     ui.press("escape");
     assert!(!ui.has_dialog(), "Escape closes it");
 
@@ -240,6 +291,15 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
     assert!(!ui.has_dialog(), "and so does a click on it");
 
     ui.click(thumbnail);
-    ui.click_at(point(opened.center().x, opened.bottom() + px(20.)));
+    ui.click_at(point(dialog.center().x, dialog.bottom() + px(10.0)));
     assert!(!ui.has_dialog(), "or around it");
+}
+
+/// The opened image inside its edge, in the window.
+fn image(ui: &mut Ui<'_>) -> Bounds<Pixels> {
+    let edged = ui.bounds(image_view::IMAGE_ID);
+    Bounds::from_corners(
+        edged.origin + point(look::EDGE, look::EDGE),
+        edged.bottom_right() - point(look::EDGE, look::EDGE),
+    )
 }

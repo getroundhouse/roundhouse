@@ -1,59 +1,84 @@
-use super::super::follow::{Follow, FollowError, Source};
-use super::super::{Client, ClientError, Result, Subscription, SubscriptionItem};
-use crate::Agents;
-use crate::records::{HubRecords, Snapshot};
 use parking_lot::Mutex;
 use protocol::client::HubNotice;
-use protocol::model::{Record, Records, SessionId};
+use protocol::client::listed::Listed;
+use protocol::client::subscriptions::Subject;
+use protocol::model::{Observation, ObservationKey, RecordKey, WorkspaceId};
 
-/// One hub's records, kept current until every clone of this has gone. It carries on from a new connection
-/// given to [`RecordsFeed::reconnect`].
+use super::super::follow::{FollowError, Following, Reach, Source};
+use super::super::workspace_level::{FollowedWorkspace, Workspaces};
+use super::super::{ChipFeed, ClientError, Connection, Result, Subscription, SubscriptionItem};
+use crate::Agents;
+use crate::records::{HubRecords, Snapshot};
+
+/// Follows the hub until every clone of this has gone.
 #[derive(Clone)]
 pub struct RecordsFeed {
-    pub(super) follow: Follow<HubRecords>,
+    pub(super) follow: Following<HubRecords>,
+    chips: ChipFeed,
+    workspaces: Workspaces,
 }
 
 impl RecordsFeed {
-    /// Starts following, on a thread of its own: subscribes, then lists, so nothing can change in between
-    /// unseen.
-    pub fn start(client: &Client) -> RecordsFeed {
-        RecordsFeed { follow: Follow::start(client, HubRecords::default(), || RecordsSource) }
+    /// Caught up once the hub has said where its records stand. Every record a reply on `connection` carries is taken
+    /// in too, so whoever made the call needn't hand it on.
+    pub fn start(connection: &Connection) -> RecordsFeed {
+        RecordsFeed::started(Some(connection))
     }
 
-    /// Says that something changed: the records, the connection, or an error to hear about. It holds one
-    /// signal at a time, so changes nobody has looked at yet gather into one, and a slow reader never
-    /// falls behind. Each signal goes to one receiver, so one reader listens, however many clones read.
+    /// With no `connection`, it waits for one given to [`RecordsFeed::reconnect`].
+    pub(crate) fn started(connection: Option<&Connection>) -> RecordsFeed {
+        let mut initial = HubRecords::default();
+        if let Some(connection) = connection {
+            connection.inner.folding.attach(&mut initial);
+        }
+        let records = Following::unstarted(initial);
+        let chips = ChipFeed::start(connection, records.reach());
+        let workspaces = Workspaces::start(connection, records.reach());
+        let follow = records.start(connection, || RecordsSource);
+        let feed = RecordsFeed { follow, chips, workspaces };
+        if let Some(connection) = connection {
+            connection.inner.folding.reach(&feed.follow);
+        }
+        feed
+    }
+
+    /// It holds one signal at a time, so a slow reader never falls behind. Each signal goes to one receiver, so one
+    /// reader listens, however many clones read.
     pub fn changed(&self) -> &flume::Receiver<()> {
         &self.follow.changed
     }
 
-    /// The records as they are now, for a view to read and keep until they next change. It's made once for each
-    /// change, however many views ask, so asking again with nothing changed costs a pointer.
+    /// Made once for each change, however many views ask, so asking again with nothing changed costs a pointer.
     pub fn snapshot(&self) -> Snapshot {
         self.follow.read(HubRecords::snapshot)
     }
 
-    /// Keeps the subagents of `session` from now on, listing them first. Asking again does nothing. Readers hear of
-    /// them once they're listed, not when they're asked for, so a reader can ask each time it reads.
-    pub fn follow_subagents(&self, session: &SessionId) {
-        if self.follow.quietly(|records| records.subagents_mut().want(session.clone())) {
-            self.follow.wake();
-        }
+    /// The first list of each level on it replaces what's held of that level, since it may be to another hub. Call it
+    /// before anything that follows a session carries on on `connection`, since what that takes in goes into the same
+    /// copy.
+    pub(crate) fn reconnect(&self, connection: &Connection) {
+        self.follow.quietly(|records| {
+            records.connected_again();
+            connection.inner.folding.attach(records);
+        });
+        connection.inner.folding.reach(&self.follow);
+        self.follow.reconnect(connection);
+        self.chips.reconnect(connection);
+        self.workspaces.reconnect(connection);
     }
 
-    /// Lets go of the subagents of `session`, once no view shows it, such as when its chat closes.
-    pub fn unfollow_subagents(&self, session: &SessionId) {
-        self.follow.update(|records| records.subagents_mut().forget(session));
+    /// Follows the workspace until the handle this returns, and every other kept on it, is dropped.
+    pub fn follow_workspace(&self, id: &WorkspaceId) -> FollowedWorkspace {
+        self.workspaces.follow(id)
     }
 
-    /// Takes in a record a reply carried, so what's shown needn't wait for the feed to say the same.
-    pub fn take_reply(&self, record: Record) {
-        self.follow.update(|records| records.apply_record(record));
+    /// A handle that doesn't keep the copy followed, for records that come another way, as a session's records do.
+    pub(in crate::client) fn reach(&self) -> Reach<HubRecords> {
+        self.follow.reach()
     }
 
-    /// Carries on on a new connection, listing again to catch up.
-    pub fn reconnect(&self, client: &Client) {
-        self.follow.reconnect(client);
+    pub fn chips(&self) -> ChipFeed {
+        self.chips.clone()
     }
 
     /// True once it has caught up on a connection, and false from when that connection goes, or following
@@ -72,84 +97,89 @@ struct RecordsSource;
 impl Source for RecordsSource {
     type Held = HubRecords;
 
-    fn resume(&mut self, client: &Client, held: &Mutex<HubRecords>) -> Result<Subscription> {
-        let subscription = client.feed_subscribe()?;
+    /// Takes in the list the hub sends first before it returns, so it's caught up once it has.
+    fn resume(&mut self, connection: &Connection, held: &Mutex<HubRecords>) -> Result<Subscription> {
+        // Once queued as a FollowError, a denial no longer identifies the connection it came from.
+        let refused = |error: &ClientError| {
+            if error.is_unauthorized()
+                && let Some(application) = connection.inner.application.get()
+            {
+                application.ended(true);
+            }
+        };
+        let subscription = connection.follow(Subject::Hub).inspect_err(refused)?;
         // Asked for on each connection, since it may be to another hub, and taken in with the records, so a view that
         // has a chat's record has what its agent offers.
-        let agents = Agents::read(client)?;
-        // Listed before the lock is taken, so nobody reading the records waits on the hub.
-        let list = list_records(client)?;
+        let agents = Agents::read(connection).inspect_err(refused)?;
         {
-            let mut held = held.lock();
-            held.set_agents(agents);
-            held.apply_list(list);
-        }
-        held.lock().subagents_mut().relist();
-        list_subagents(client, held)?;
-        Ok(subscription)
-    }
-
-    fn apply(&mut self, client: &Client, held: &Mutex<HubRecords>, item: SubscriptionItem) -> Result<bool> {
-        Ok(match item {
-            // The hub found that some notices went missing. A new list makes up for them.
-            SubscriptionItem::Notice(notice) if matches!(*notice, HubNotice::Resync) => {
-                let list = list_records(client)?;
-                let changed = held.lock().apply_list(list);
-                held.lock().subagents_mut().relist();
-                list_subagents(client, held)? || changed
+            let mut records = held.lock();
+            if !connection.inner.folding.owns(&records) {
+                return Err(ClientError::Disconnected);
             }
-            SubscriptionItem::Notice(notice) => held.lock().apply_notice(*notice),
-            SubscriptionItem::Event(_)
-            | SubscriptionItem::Tail(_)
-            | SubscriptionItem::Delta(_)
-            | SubscriptionItem::Terminal(_) => false,
-        })
+            records.set_agents(agents);
+        }
+        for item in &subscription.items {
+            if let SubscriptionItem::Listed(listed) = &item
+                && let Listed::Hub(_) = **listed
+            {
+                self.apply(connection, held, item)?;
+                return Ok(subscription);
+            }
+            self.apply(connection, held, item)?;
+        }
+        // Its channel closed before the list came, as when the connection goes.
+        Err(ClientError::Disconnected)
     }
 
-    /// Lists the subagents of a session a view has just asked for, once there's a connection to list them on.
-    fn asked(&mut self, connection: Option<&Client>, held: &Mutex<HubRecords>, _: &dyn Fn()) -> Result<bool> {
-        let Some(client) = connection else { return Ok(false) };
-        list_subagents(client, held)
+    fn apply(&mut self, connection: &Connection, held: &Mutex<HubRecords>, item: SubscriptionItem) -> Result<bool> {
+        receive(connection, &mut held.lock(), item)
+    }
+
+    /// Everything it holds comes from the hub's level, which needs nothing asked.
+    fn asked(&mut self, _: Option<&Connection>, _: &Mutex<HubRecords>, _: &dyn Fn()) -> Result<bool> {
+        Ok(false)
     }
 }
 
-/// Every record at once. A hub from before that request is asked for each kind instead, which gives no
-/// revisions, and then the order of one connection keeps the records right.
-fn list_records(client: &Client) -> Result<Records> {
-    match client.records_list() {
-        Err(e) if e.is_unsupported() => {
-            let workspaces = client.workspace_list(true)?;
-            let (mut sessions, mut comments) = (Vec::new(), Vec::new());
-            for workspace in &workspaces {
-                sessions.extend(client.session_list(&workspace.id)?);
-                comments.extend(client.comment_list(&workspace.id)?);
-            }
-            let repos = client.repo_list()?;
-            // It kept nothing else.
-            Ok(Records { repos, workspaces, sessions, comments, ..Records::default() })
-        }
-        listed => listed,
+pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: SubscriptionItem) -> Result<bool> {
+    if !connection.inner.folding.owns(held) {
+        return Err(ClientError::Disconnected);
     }
-}
-
-/// Lists the subagents of each session a view asked for that hasn't been listed on this connection. Returns whether
-/// that changed anything. The hub refusing one session, such as one it doesn't have, leaves only that one unlisted
-/// until the next connection, so it can't stop the feed. Only losing the connection fails.
-fn list_subagents(client: &Client, held: &Mutex<HubRecords>) -> Result<bool> {
-    let mut changed = false;
-    // Bound first, so the lock is let go before the loop takes it again.
-    let to_list = held.lock().subagents().to_list();
-    for session in to_list {
-        // Listed before the lock is taken, as every list is.
-        match client.session_subagents(&session) {
-            Ok((list, _)) => changed |= held.lock().subagents_mut().apply_list(&session, list),
-            Err(e) if e.is_unsupported() => {
-                held.lock().subagents_mut().unkept();
-                return Ok(true);
+    Ok(match item {
+        SubscriptionItem::Listed(listed) => match *listed {
+            Listed::Hub(mut records) => {
+                // Goes at client protocol 7. AgentCatalog.current is the only
+                // source for these entries, even when the optional read failed.
+                if connection.application_client().is_some() {
+                    records.model_lists.clear();
+                    records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
+                }
+                held.apply_list(*records)
             }
-            Err(ClientError::Api(_)) => held.lock().subagents_mut().skip(session),
-            Err(e) => return Err(e),
+            Listed::Session(_)
+            | Listed::Workspace(_)
+            | Listed::Reference(_)
+            | Listed::Proposal(_)
+            | Listed::Unknown => false,
+        },
+        SubscriptionItem::Notice(notice) => {
+            if connection.application_client().is_some()
+                && matches!(
+                    &*notice,
+                    HubNotice::ModelList(_)
+                        | HubNotice::Removed { record: RecordKey::ModelList(_), .. }
+                        | HubNotice::Observation(Observation::ModelCatalog { .. })
+                        | HubNotice::ObservationRemoved { observation: ObservationKey::ModelCatalog { .. }, .. }
+                )
+            {
+                return Ok(false);
+            }
+            held.apply_notice(*notice)
         }
-    }
-    Ok(changed)
+        SubscriptionItem::Event(_)
+        | SubscriptionItem::Tail(_)
+        | SubscriptionItem::Delta(_)
+        | SubscriptionItem::Terminal(_)
+        | SubscriptionItem::TerminalPicture(_) => false,
+    })
 }

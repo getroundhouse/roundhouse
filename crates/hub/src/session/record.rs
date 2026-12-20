@@ -1,21 +1,23 @@
-//! Writing an event to the log and telling everyone who's watching.
-
 use std::sync::Arc;
 
-use protocol::client::{ApiError, HubNotice};
+use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::settings::Settings;
+use protocol::client::ApiError;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ClientMessageId, RunCapabilities, RunId, Session, SubagentId};
+use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, Title};
 use protocol::tail::Tail;
-use tracing::error;
+use tracing::{error, info};
 
+use super::conversation::{left_conversation, set_interaction};
 use super::progress::{Next, Step};
 use super::{LiveItem, LiveSession, LiveState, Origin, publish};
-use crate::hub::Hub;
-use crate::store::{Appended, SessionChange, TurnEdge};
+use crate::hub::{Hub, Keeper};
+use crate::store::{Appended, FreshConversation, SessionChange, TurnEdge};
 
-/// The ID a prompt was sent under, which the store records it once under.
 fn sent_as(body: &EventBody) -> Option<&ClientMessageId> {
-    let EventBody::UserPrompt { client_msg_id, .. } = body else { return None };
+    let (EventBody::UserPrompt { client_msg_id, .. } | EventBody::CompactionAsked { client_msg_id, .. }) = body else {
+        return None;
+    };
     client_msg_id.as_ref()
 }
 
@@ -31,9 +33,8 @@ impl LiveSession {
         self.record_unless(origin, body, raw, |_| None).await
     }
 
-    /// Records `body` unless `refused` says why not, of the session as everything recorded before it left it. It's
-    /// asked in the same order as everything is recorded, so nothing recorded meanwhile can make its answer wrong. A
-    /// prompt is recorded once under its `client_msg_id`, and recording it again returns the first, as a duplicate.
+    /// Asked in the same order as everything is recorded, so nothing recorded meanwhile can make its answer wrong. A
+    /// prompt recorded again under its `client_msg_id` returns the first, as a duplicate.
     pub(super) async fn record_unless(
         &self,
         origin: Origin,
@@ -42,46 +43,84 @@ impl LiveSession {
         refused: impl FnOnce(&LiveState) -> Option<ApiError>,
     ) -> Result<(SessionEvent, bool), ApiError> {
         let _in_order = self.recording.lock().await;
+        self.record_in_order(origin, body, raw, |state| refused(state).map_or(Ok(Admitted::default()), Err)).await
+    }
+
+    /// `settings` are saved in the same commit, so no hub that stops between two writes can leave the record in a mode
+    /// the log never says it changed to.
+    pub(super) async fn record_settings(
+        &self,
+        body: EventBody,
+        settings: Settings,
+        title: Option<Title>,
+    ) -> Result<(), ApiError> {
+        let _in_order = self.recording.lock().await;
+        let admitted = Admitted { settings: Some(settings), title, ..Admitted::default() };
+        self.record_in_order(Origin::Hub, body, None, |_| Ok(admitted)).await?;
+        Ok(())
+    }
+
+    /// Records `body`, for a caller that holds `recording` already, so it can decide what to record from what
+    /// everything recorded before it left.
+    pub(super) async fn record_in_order(
+        &self,
+        origin: Origin,
+        body: EventBody,
+        raw: Option<String>,
+        admit: impl FnOnce(&LiveState) -> Result<Admitted, ApiError>,
+    ) -> Result<(SessionEvent, bool), ApiError> {
         let hub = self.hub()?;
         let run = origin.run();
-        let (Step { body, mut change, next, waits }, still_current) = {
+        let (Step { mut body, mut change, next, waits }, still_current, admitted, mode_held) = {
             let state = self.state.lock();
-            if let Some(refusal) = refused(&state) {
-                return Err(refusal);
-            }
+            let admitted = admit(&state)?;
             // The current agent saying it, which only a running one can, or the hub with one running.
             let agent = state.agent.is_some() || run.is_some();
             let still_current = run.is_some() && state.agent.map(|agent| agent.run) == run;
-            (state.progress.step(origin, body, agent), still_current)
+            (state.progress.step(origin, body, agent), still_current, admitted, state.settings.mode)
         };
-        note_recorded(origin, &mut change);
-        if origin.speaks_for_session() {
-            if let EventBody::AgentInit { agent_session_id, .. } = &body {
-                change.initialized = Some(crate::store::Initialized { conversation: agent_session_id.clone() });
-            }
-            // Only while its run is still the session's, as of now, in order with what's recorded: a run whose exit
-            // was taken in since its caller looked has no claims on the record for its exit to take off.
-            if still_current {
-                change.claims = claims_of(run, &body);
-            }
+        admitted.apply(&mut change, origin, &body, still_current, mode_held);
+        // A replaced run's late opening cannot make the next launch start over.
+        if change.initialized.is_none()
+            && let EventBody::AgentInit { recovered, .. } = &mut body
+        {
+            *recovered = false;
         }
         let made = Made::of(&change, waits);
         let id = self.id.clone();
         let client_msg_id = sent_as(&body).cloned();
-        let appended = hub
-            .blocking(move |store| store.append(&id, run, &body, raw.as_deref(), client_msg_id.as_ref(), Some(change)))
+        let mut appended = hub
+            .committing(move |store| {
+                store.append(&id, run, &body, raw.as_deref(), client_msg_id.as_ref(), Some(change))
+            })
             .await?;
         if appended.duplicate {
             return Ok((appended.event, true));
         }
+        if let (Some(run), EventBody::RequestFailed { failure, subagent, .. }) = (run, &appended.event.body) {
+            info!(
+                name: "session.request_failed",
+                session_id = %self.id,
+                agent = self.agent().as_str(),
+                run = run.get(),
+                seq = appended.event.seq.get(),
+                recorded_at_ms = appended.event.ts_ms,
+                kind = ?failure.kind,
+                subagent = subagent.is_some(),
+                "Recorded a failed model request"
+            );
+        }
+        let told = std::mem::take(&mut appended.told);
         self.after_commit(&hub, vec![(origin, &appended, next)], made).await;
+        hub.after_judging(told).await;
+        if let Some(archive) = appended.archive {
+            hub.archive_after_turn(self.id.clone(), archive);
+        }
         Ok((appended.event, false))
     }
 
-    /// Records a request from the current agent, from `origin`, with the hub's `answer` to it, in one commit, so
-    /// nobody is told it's waiting, since nobody is: together they leave the agent where it was, as
-    /// [`super::progress::Progress::step_answered`] says, and change nothing on the session's record but how far its
-    /// log goes and when the approvals open were last noted.
+    /// Records a request and its answer in one commit, so nobody is told it's waiting, since nobody is, as
+    /// [`super::progress::Progress::step_answered`] says.
     pub(crate) async fn record_answered(
         &self,
         origin: Origin,
@@ -96,117 +135,117 @@ impl LiveSession {
         let made = Made::of(&change, asked.waits || answered.waits);
         let (id, run) = (self.id.clone(), origin.run());
         let (request, answer) = (asked.body, answered.body);
-        let both = hub
+        let mut both = hub
             .blocking(move |store| store.append_answered(&id, run, (&request, raw.as_deref()), &answer, change))
             .await?;
+        let told = both.each_mut().map(|appended| std::mem::take(&mut appended.told));
         let [request, answer] = &both;
         self.after_commit(&hub, vec![(origin, request, asked.next), (Origin::Hub, answer, answered.next)], made).await;
+        for told in told {
+            hub.after_judging(told).await;
+        }
         Ok(())
     }
 
-    /// Takes in what one commit recorded, `recorded`, oldest first, and tells everyone what it changed. Those following
-    /// the log are told once for each run of events from the agent or the same subagent, at the newest, so they read
-    /// them together.
+    /// Those following the log are told once for each run of events from the agent or the same subagent, at the newest,
+    /// so they read them together.
     async fn after_commit(&self, hub: &Arc<Hub>, recorded: Vec<(Origin, &Appended, Next)>, made: Made) {
         let appended: Vec<&Appended> = recorded.iter().map(|(_, appended, _)| *appended).collect();
-        let ready = {
+        let (ready, turn_ended, between_turns, left, mode_changed, answered) = {
             let mut state = self.state.lock();
             let was_ready = state.ready_for_queue();
-            let mut ended_others = false;
-            let mut recorded = recorded.into_iter().peekable();
-            while let Some((origin, appended, next)) = recorded.next() {
-                ended_others |= take(&mut state, origin, appended, next);
-                let subagent = &appended.event.subagent;
-                if recorded.peek().is_none_or(|(_, after, _)| after.event.subagent != *subagent) {
-                    let seq = appended.event.seq;
-                    publish(&mut state, LiveItem::Appended { seq, subagent: subagent.clone(), ended_others });
-                    ended_others = false;
+            let (was_in_turn, stood) = (state.progress.status.in_turn(), state.stands());
+            let asked = !state.progress.approvals.is_empty();
+            let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
+            take_all(&mut state, recorded);
+            if let Some(fresh) = made.fresh {
+                state.start_fresh(fresh);
+            }
+            for item in &appended {
+                if let EventBody::ApprovalResolved { approval_id, decision: None, .. } = &item.event.body {
+                    state.project_changes.remove(approval_id);
                 }
             }
-            !was_ready && state.ready_for_queue()
+            if let Some(settings) = &made.settings {
+                state.settings = state.settings.clone().changed(settings);
+            }
+            let turn_ended = was_in_turn && !state.progress.status.in_turn();
+            let left = left_conversation(had.as_ref(), &state.interaction);
+            let mode_changed = state.interaction.mode() != was;
+            let ready = !was_ready && state.ready_for_queue();
+            let after_the_turn = turn_ended && !state.after_the_turn.is_empty();
+            let answered = asked && state.progress.approvals.is_empty() && state.progress.status.in_turn();
+            (ready, after_the_turn, state.stands().between_turns_since(stood), left, mode_changed, answered)
         };
-        if ready {
-            self.wake_queue();
+        if mode_changed {
+            self.wake_the_mode();
+        }
+        // A prompt typed while the mode was on ended it, so what the device was reading out is settled.
+        if left {
+            self.settle_hearing(hub).await;
+        }
+        self.after_an_exit(hub, &appended).await;
+        if appended.iter().any(|appended| matches!(appended.event.body, EventBody::UserPrompt { .. })) {
+            self.clear_finished_todos(hub).await;
+        }
+        self.wake_between_turns(between_turns, turn_ended, ready);
+        // What the hub queued while the agent waited on the person goes once they've answered.
+        if answered {
+            self.send_the_hubs_soon();
         }
         if made.waits {
             self.wait_for_pickup();
         }
         if made.changed {
             hub.work_changed();
+            self.tell_cache_unless_working().await;
         }
-        let by_the_person = appended.iter().any(|appended| appended.by_the_person);
-        // A prompt sent while the agent works changes no status, but it does change when the person was last active, and
-        // a question answered while another is open changes none either, but it takes any answer being typed to it. The
-        // feed leaves out a copy whose revision didn't move, so one that took none costs only the read.
-        let answered =
-            appended.iter().any(|appended| matches!(appended.event.body, EventBody::ApprovalResolved { .. }));
-        // What the agent waits on and has yet to take are on the record too, and an event can change them with no
-        // change of status, as a prompt taken mid-turn does.
-        let waiting_changed =
-            appended.iter().any(|appended| appended.untaken.is_some() || appended.approvals.is_some());
-        let dequeued = appended.iter().any(|appended| appended.dequeued);
-        // A run's exit takes its claims off the record whatever else it changes, as when its session had moved on.
-        let claims_cleared = appended.iter().any(|appended| appended.claims_taken_off.is_some());
-        if (made.changed || dequeued || by_the_person || answered || waiting_changed || claims_cleared)
-            && let Err(e) = self.announce(hub).await
-        {
-            error!(session = %self.id, "could not announce a change of status: {e}");
-        }
-        if by_the_person {
-            hub.announce_workspace(&self.workspace_id).await;
-        }
-        for account in appended.iter().filter_map(|appended| appended.account.clone()) {
-            hub.notify(HubNotice::Account(account));
-        }
-        let subagents: Vec<SubagentId> = appended.iter().flat_map(|appended| appended.subagents.clone()).collect();
-        if !subagents.is_empty()
-            && let Err(e) = self.announce_subagents(hub, subagents).await
-        {
-            error!(session = %self.id, "could not announce a change to a subagent: {e}");
-        }
+        self.announce_recorded(hub, &appended, made.changed).await;
+        self.tell_subagents(hub, &appended).await;
         if made.turn_ended {
             hub.read_pull_request_after_turn(&self.workspace_id);
+            hub.read_lines_after_turn(&self.workspace_id);
         }
     }
 
-    /// Tells everyone following the feed what this session is now. It's read back from the store
-    /// rather than put together here, so what's sent and its revision always belong together.
+    /// Wakes what waits for the agent to be between turns, in the order it comes in: the tool servers to connect to
+    /// again, if the agent is on no turn any more or has become idle, then what was kept for the turn's end, then
+    /// what's queued.
+    fn wake_between_turns(&self, on_none: bool, turn_ended: bool, ready: bool) {
+        if on_none {
+            self.wake_reconnects();
+        }
+        if turn_ended {
+            self.wake_after_the_turn();
+        }
+        if ready {
+            self.wake_queue();
+        }
+    }
+
+    async fn after_an_exit(&self, hub: &Hub, appended: &[&Appended]) {
+        let exited = appended.iter().filter(|appended| matches!(appended.event.body, EventBody::AgentExited { .. }));
+        for run in exited.filter_map(|appended| appended.event.run) {
+            hub.keeper_went(Keeper::Run(run)).await;
+        }
+    }
+
     pub(crate) async fn announce(&self, hub: &Hub) -> Result<Session, ApiError> {
-        let id = self.id.clone();
-        let session = hub.blocking(move |store| store.get_session(&id)).await?.session;
-        hub.notify(HubNotice::Session(session.clone()));
-        Ok(session)
+        hub.announce_session(self.id.clone()).await
     }
 
-    /// Tells everyone following the feed what the records of `changed` are now, read back from the store as the
-    /// session is.
-    async fn announce_subagents(&self, hub: &Hub, changed: Vec<SubagentId>) -> Result<(), ApiError> {
-        let id = self.id.clone();
-        let subagents = hub
-            .blocking(move |store| {
-                let records = changed.iter().map(|subagent| store.get_subagent(&id, subagent));
-                records.filter_map(Result::transpose).collect::<Result<Vec<_>, _>>()
-            })
-            .await?;
-        for subagent in subagents {
-            hub.notify(HubNotice::Subagent(subagent));
-        }
-        Ok(())
-    }
-
-    /// For where nobody is waiting to hear that recording failed.
     pub(crate) async fn record_or_log(&self, origin: Origin, body: EventBody) {
         if let Err(e) = self.record(origin, body, None).await {
-            error!(session = %self.id, "could not record an event: {e}");
+            error!(name: "session.event_unrecorded", session_id = %self.id, error = %e, "Couldn't record an event");
         }
     }
 }
 
-/// What a commit's steps made of the session, besides its log, for [`LiveSession::after_commit`] to tell of.
 struct Made {
-    /// Its record says something new of its status, or of its queue being held.
+    fresh: Option<FreshConversation>,
     changed: bool,
-    /// It waits for the agent to pick up again, as [`super::status::after_background`] says.
+    /// The settings the next launch starts with.
+    settings: Option<Settings>,
     waits: bool,
     turn_ended: bool,
 }
@@ -214,30 +253,116 @@ struct Made {
 impl Made {
     fn of(change: &SessionChange, waits: bool) -> Self {
         let turn_ended = change.status.as_ref().is_some_and(|status| matches!(status.turn, TurnEdge::Ends(_)));
-        Self { changed: !change.is_none(), waits, turn_ended }
+        Self {
+            fresh: change.fresh.clone(),
+            changed: !change.is_none(),
+            settings: change.settings.clone(),
+            waits,
+            turn_ended,
+        }
     }
 }
 
-/// What `body` says its run, `run`, claims, if it says, which the session holds that run to until it exits.
+/// The session holds that run to them until it exits.
 fn claims_of(run: Option<RunId>, body: &EventBody) -> Option<RunCapabilities> {
     run.zip(body.claims()).map(|(run, claims)| RunCapabilities::new(run, claims.clone()))
 }
 
-/// Has `change` say which of its worker's numbers the agent of `origin` has had recorded, in the same commit as the
-/// event, so a hub that connects to the worker again knows what it has.
+/// Commits with the event.
+#[derive(Default)]
+pub(super) struct Admitted {
+    pub(super) fresh: Option<FreshConversation>,
+    /// When the event changes it, as a prompt they type does.
+    pub(super) interaction: Option<Interaction>,
+    pub(super) settings: Option<Settings>,
+    pub(super) title: Option<Title>,
+}
+
+impl Admitted {
+    fn apply(
+        self,
+        change: &mut SessionChange,
+        origin: Origin,
+        body: &EventBody,
+        still_current: bool,
+        mode_held: ApprovalMode,
+    ) {
+        let run = origin.run();
+        change.fresh = self.fresh;
+        if self.interaction.is_some() {
+            change.interaction = self.interaction;
+        }
+        note_recorded(origin, change);
+        if origin.speaks_for_session() {
+            if (run.is_none() || still_current)
+                && let EventBody::AgentInit { agent_session_id, .. } = body
+            {
+                change.initialized = Some(crate::store::Initialized { conversation: agent_session_id.clone() });
+            }
+            // Only while its run is still the session's, as of now, so a run whose exit was taken in since has no
+            // claims on the record for its exit to take off. From then the record holds the mode it says.
+            if still_current {
+                change.claims = claims_of(run, body);
+                let said = mode_said(body).filter(|said| *said != mode_held);
+                change.settings = said.map(|mode| Settings { mode: Some(mode), ..Settings::default() });
+            }
+        }
+        if self.settings.is_some() {
+            change.settings = self.settings;
+            change.title = self.title;
+        }
+    }
+}
+
+/// If it's the agent saying it changed mode, or confirming a change.
+fn mode_said(body: &EventBody) -> Option<ApprovalMode> {
+    let EventBody::AgentMode { mode } = body else { return None };
+    Some(*mode)
+}
+
+/// Notes the worker's number for the event, if it has one, in the change it's recorded with, so a hub that connects to
+/// the worker again knows what it has.
 fn note_recorded(origin: Origin, change: &mut SessionChange) {
     if let Origin::Run { run, numbered: Some(through), .. } = origin {
         change.recorded = Some((run, through));
     }
 }
 
-/// Updates live state for an event just recorded, and says whether that ended streamed messages of the agent or of
-/// subagents other than the one it came from.
+/// Tells subscribers once for each run of events from the agent or the same subagent, at the newest, as
+/// [`LiveSession::after_commit`] says.
+fn take_all(state: &mut LiveState, recorded: Vec<(Origin, &Appended, Next)>) {
+    let mut ended_others = false;
+    let mut recorded = recorded.into_iter().peekable();
+    while let Some((origin, appended, next)) = recorded.next() {
+        ended_others |= take(state, origin, appended, next);
+        let subagent = &appended.event.subagent;
+        if recorded.peek().is_none_or(|(_, after, _)| after.event.subagent != *subagent) {
+            let seq = appended.event.seq;
+            publish(state, LiveItem::Appended { seq, subagent: subagent.clone(), ended_others });
+            ended_others = false;
+        }
+    }
+}
+
+/// Says whether the event ended streamed messages of the agent or of subagents other than the one it came from.
 fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) -> bool {
     let (seq, body, subagent) = (appended.event.seq, &appended.event.body, &appended.event.subagent);
     state.last_seq = seq;
+    // Once the event changed it, the record holds the mode the event was recorded under: on, from the rule that turns
+    // it on, with the device that rule names, and off, from a prompt typed while it was on.
+    match (body, appended.event.interaction) {
+        (EventBody::ConversationStarted { device }, _) => {
+            set_interaction(state, Interaction::Conversation { device: Box::new(device.clone()) });
+        }
+        (_, InteractionMode::Typing) => {
+            set_interaction(state, Interaction::Typing);
+        }
+        (_, InteractionMode::Conversation | InteractionMode::Unknown) => {}
+    }
     if origin.speaks_for_session() {
-        if let EventBody::AgentInit { agent_session_id, .. } = body {
+        if origin.run().is_none_or(|run| state.agent.is_some_and(|a| a.run == run))
+            && let EventBody::AgentInit { agent_session_id, .. } = body
+        {
             state.agent_opened = true;
             if let Some(id) = agent_session_id {
                 state.agent_session_id = Some(id.clone());

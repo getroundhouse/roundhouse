@@ -11,12 +11,10 @@ fn working(id: &str) -> Session {
     chat(id, SessionStatus::Running, 0, 0)
 }
 
-/// What came, as each chat's ID and why.
 fn came(changes: &Changes) -> Vec<(&str, Why)> {
     changes.came.iter().map(|came| (came.chat.as_str(), came.why)).collect()
 }
 
-/// A watch that has seen these, as the app has once it's open.
 fn having_seen(sessions: &[Session]) -> Watch {
     let mut watch = Watch::default();
     watch.look(sessions, None);
@@ -37,6 +35,39 @@ fn the_first_look_tells_of_nothing_already_waiting() {
     );
 
     assert_eq!(changes, Changes::default());
+}
+
+/// An earlier run of the app may have told of them, and the system keeps its notifications.
+#[test]
+fn chats_already_waiting_at_the_first_look_are_taken_back_once_read() {
+    let mut watch =
+        having_seen(&[chat("a", SessionStatus::Idle, 5, 0), chat("b", SessionStatus::WaitingApproval, 0, 0)]);
+
+    let changes =
+        watch.look(&[chat("a", SessionStatus::Idle, 5, 5), chat("b", SessionStatus::WaitingApproval, 0, 0)], None);
+
+    assert_eq!(changes.went, [SessionId::from("a")]);
+}
+
+#[test]
+fn the_workspaces_with_a_chat_that_needs_the_person_are_counted_from_the_first_look() {
+    let mut watch = Watch::default();
+    let at = |workspace: &str, session: Session| Session { workspace_id: workspace.into(), ..session };
+    let closed = Session { closed_at_ms: Some(1), ..chat("closed", SessionStatus::Idle, 2, 0) };
+
+    watch.look(
+        &[
+            at("both", chat("unread", SessionStatus::Idle, 5, 0)),
+            at("both", chat("asking", SessionStatus::WaitingApproval, 0, 0)),
+            at("stopped", chat("stopped", SessionStatus::Interrupted, 0, 0)),
+            at("reading", chat("reading", SessionStatus::WaitingApproval, 0, 0)),
+            at("closed", closed),
+            at("working", working("working")),
+        ],
+        Some(&SessionId::from("reading")),
+    );
+
+    assert_eq!(watch.workspaces_needing(), 3);
 }
 
 #[test]
@@ -147,8 +178,6 @@ fn a_reply_nobody_has_read_stays_told_of_while_its_agent_works_again() {
     assert_eq!(read.went, [SessionId::from("a")]);
 }
 
-/// A turn that failed is a reply, but one the agent stopped short on, so that's what's told of. Failing again, with
-/// the turn between unseen, as across a reconnect, is told of again.
 #[test]
 fn a_turn_that_failed_is_told_of_as_stopping_short_each_time() {
     let failed =

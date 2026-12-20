@@ -1,91 +1,34 @@
-//! What a worker asks its hub about the workspace's pull request, and about an agent's waits on it.
-
 use serde::{Deserialize, Serialize};
 
-use super::{Answer, Ask, AskReply, WorkerAsk};
-use crate::model::{PullRequest, ToolUseId, Wait, WaitId, WaitUntil};
+use crate::model::{Follow, FollowId, OwnPullRequest};
 
-/// The workspace's pull request, as the hub reads it for an agent.
 #[derive(Clone, Copy, Debug)]
 pub struct ReadPullRequest;
 
-impl Ask for ReadPullRequest {
-    type Answer = PullRequestAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::PullRequest
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PullRequestAnswer {
-    /// What the hub knows of it. `None` when the branch has none.
-    pub pull_request: Option<PullRequest>,
+    /// `None` when the branch has none.
+    pub pull_request: Option<OwnPullRequest>,
 }
 
-impl Answer for PullRequestAnswer {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::PullRequest(answer) = reply else { return Err(reply) };
-        Ok(answer)
-    }
-}
-
-/// Starts a wait on the workspace's pull request, for the agent's call `call`, from where it stands now. A branch
-/// without one is refused.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct StartWait {
-    #[serde(default)]
-    pub until: WaitUntil,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub call: Option<ToolUseId>,
-}
-
-impl Ask for StartWait {
-    type Answer = WaitAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::StartWait(self)
-    }
-}
-
-/// How one of the session's waits stands.
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ReadWait {
-    pub wait: WaitId,
-}
-
-impl Ask for ReadWait {
-    type Answer = WaitAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::Wait(self)
-    }
+    pub wait: FollowId,
 }
 
 /// Ends one of the session's waits, as cancelled, unless it has ended already.
+///
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CancelWait {
-    pub wait: WaitId,
+    pub wait: FollowId,
 }
 
-impl Ask for CancelWait {
-    type Answer = WaitAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::CancelWait(self)
-    }
-}
-
-/// A wait as it stands, and the pull request as the hub last read it.
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows asks for it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WaitAnswer {
-    pub wait: Wait,
-    pub pull_request: Option<PullRequest>,
-}
-
-impl Answer for WaitAnswer {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::Wait(answer) = reply else { return Err(reply) };
-        Ok(answer)
-    }
+    pub wait: Follow,
+    /// A wait on pull requests it watches has none, since its watch carries what it read of them.
+    pub pull_request: Option<OwnPullRequest>,
 }

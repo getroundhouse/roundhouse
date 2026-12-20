@@ -1,68 +1,111 @@
-//! The settings a hub carries out itself, whichever client chose them, so it keeps them and every client shows the
-//! same.
-
 use serde::{Deserialize, Serialize};
 
-use super::{AccountId, AgentKind, GithubAccountId, Rev, SentCredential};
+use super::{AccountId, AgentKind, GithubAccountId, ProviderName, Rev, SentCredential};
 
-/// A hub's settings. There's one record of them per hub.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubSettings {
-    /// Whether it keeps its machine from going to sleep by itself while there's work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clones: Option<CloneSettings>,
     pub keep_awake: bool,
-    /// Whether it allows a tool's use itself when an agent with full access asks anyway, as Claude's CLI does before
-    /// a command it can't check, so nobody waits on it. `None` from a hub from before it could.
+    /// Older hubs can list a mix of global and project servers without saying which is which.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub project_tool_servers: bool,
+    /// Whether the hub approves tool calls that Claude Code still asks about in full access.
+    /// Goes at client protocol 7. Earlier hubs on 6 apply this permission to every agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
-    /// Defaults chosen on this hub, by agent kind. None means the hub predates account defaults.
+    /// Whether agents can use the hub's browser, which reaches whatever the hub's machine does. `None` from a hub that
+    /// can't run one, as on a machine Chrome for Testing has no build for, or that's from before it could, which a
+    /// client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_on: Option<bool>,
+    /// Whether agents may use the apps of the machine their workspace's worker runs on, through the `computer` server.
+    /// `None` from a hub from before they could, which a client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_on: Option<bool>,
+    /// Whether Codex chats using the machine's login may use Codex's hosted apps, through its `codex_apps` server.
+    /// `None` from a hub from before it could change this, which a client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_apps_on: Option<bool>,
+    /// Whether a hub installed as a service updates itself once no client of it is in use, as
+    /// [`ClientInUse`](crate::client::admin::ClientInUse) says. `None` from a hub that doesn't read the update feed, such
+    /// as one a client started, or from before it could, which a client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
+    /// Local workers take their project's GitHub login at startup. Older hubs omit this choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_project_github: Option<bool>,
+    /// `None` where they're not known, which shows no row to choose them in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_defaults: Option<Vec<AccountDefault>>,
-    /// What it says of the GitHub accounts it holds. `None` from a hub that keeps none, which is how a client tells it
-    /// from one that holds none.
+    /// `None` from a hub that keeps no GitHub accounts, which is how a client tells it from one that holds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<GithubSettings>,
     pub rev: Rev,
 }
 
-/// What the settings of a hub that keeps GitHub accounts say of them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GithubSettings {
-    /// The default: the [`GithubAccount`](super::GithubAccount) agents push and open pull requests as, on every
-    /// machine, for every repository on GitHub. `None` is each machine's own login. Connecting the first GitHub account
-    /// the hub has a record of makes it the default. Otherwise only
-    /// [`GithubAccountSetDefault`](crate::client::github_accounts::GithubAccountSetDefault) changes it, so a default
-    /// whose login is disconnected or has ended stays the default, holding no login that can be used, until it's
-    /// renewed, connected again or another is chosen.
+    /// Projects without their own choice follow this account.
     #[serde(default)]
     pub account: Option<GithubAccountId>,
-    /// What the hub sends every worker for the default, as [`SentCredential`] says, so a client shows whether agents
-    /// can push as the hub has it. It moves the settings' revision only when what's sent changes. `None` from a hub
-    /// from before it said, whose client works nothing out in its place.
+    /// It moves the settings' revision only when what's sent changes. `None` until the hub first records what it
+    /// sends, and a client works nothing out in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<SentCredential>,
+    /// Legacy provider lists from older hubs. Current clients use the provider declaration.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_to_machine: Vec<ProviderName>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub set_up: Vec<ProviderName>,
 }
 
 impl GithubSettings {
-    /// What the hub sends every worker for [`GithubSettings::account`], if it says, and it was worked out for that
-    /// default, as [`SentCredential::is_for`] says. `None` otherwise, which says nothing of whether agents can push.
+    /// `None` unless it was worked out for the current default, which says nothing of whether agents can push.
     pub fn sent_for_default(&self) -> Option<&SentCredential> {
         self.sent.as_ref().filter(|sent| sent.is_for(self.account.as_ref()))
     }
 }
 
-/// Settings to change. One left out is left as it is.
+/// One left out is left as it is.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HubSettingsChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_awake: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_apps_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_project_github: Option<bool>,
 }
 
-/// The account a chat of one agent kind on none is put on as its agent first launches. A chat already on an account, or
-/// on the ambient login, stays there.
+/// The account a chat of one agent kind on none is put on as its agent first launches.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AccountDefault {
     pub agent: AgentKind,
+    /// While `automatic`, it's the one chosen before.
     pub account: AccountId,
+    /// Whether the kind's chats are put on whichever login added for it has the most of its week to spare.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automatic: bool,
+}
+
+/// The last parent folder remains available after switching back to managed clones.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CloneSettings {
+    pub managed: bool,
+    pub folder: Option<String>,
+}
+
+impl Default for CloneSettings {
+    fn default() -> Self {
+        Self { managed: true, folder: None }
+    }
 }

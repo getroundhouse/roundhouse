@@ -1,0 +1,50 @@
+# Where what's hinted is the word said with a capital, a product's name, its clips are the `capitals` set, and the
+# rest are `sound-alikes`. Each is in at least eight of the split's sentences somewhere other than a sentence's start.
+
+[[pair]]
+said = "create"
+hinted = "crate"
+
+[[pair]]
+said = "view"
+hinted = "Vue"
+
+[[pair]]
+said = "cloud"
+hinted = "Claude"
+
+[[pair]]
+said = "traffic"
+hinted = "Traefik"
+
+[[pair]]
+said = "rough"
+hinted = "Ruff"
+
+[[pair]]
+said = "signal"
+hinted = "Signal"
+
+[[pair]]
+said = "go"
+hinted = "Go"
+
+[[pair]]
+said = "node"
+hinted = "Node"
+
+[[pair]]
+said = "vault"
+hinted = "Vault"
+
+[[pair]]
+said = "render"
+hinted = "Render"
+
+[[pair]]
+said = "photos"
+hinted = "Photos"
+
+[[pair]]
+said = "home"
+hinted = "Home"

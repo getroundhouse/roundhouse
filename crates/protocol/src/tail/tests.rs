@@ -73,12 +73,12 @@ pub(super) fn turn_ended() -> EventBody {
         started_at_ms: None,
         models: vec![],
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }
 }
 
-/// Text that `call`'s subagent writes, in its message `message`.
 fn writes(tail: &mut Tail, call: &str, message: &str, text: &str) {
     let change = DeltaChange::Text { index: 0, text: text.into() };
     let run = Some(RunId::new(1));

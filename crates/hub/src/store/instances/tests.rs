@@ -1,9 +1,14 @@
-use protocol::model::{Workspace, WorkspaceStatus};
+use protocol::model::{InstanceId, Workspace, WorkspaceStatus};
 
 use super::*;
-use crate::store::tests::store_with_session;
+use crate::store::WorkspacePlacement;
 
-/// A workspace being made, named and given an instance of its own, made `later` ms after `w`.
+fn with_providers(dir: &std::path::Path) -> Store {
+    let store = crate::store::tests::store_with_session(dir);
+    store.register_providers(&["local", "incus", "ec2"]).unwrap();
+    store
+}
+
 fn being_made(store: &Store, name: &str, later: i64) -> Workspace {
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
     workspace.created_at_ms += later;
@@ -12,7 +17,7 @@ fn being_made(store: &Store, name: &str, later: i64) -> Workspace {
     workspace.instance_id = format!("{name}-instance").as_str().into();
     workspace.provider = "incus".into();
     workspace.status = WorkspaceStatus::Creating;
-    store.insert_workspace(&workspace, None).unwrap();
+    store.insert_workspace(&workspace, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     workspace
 }
 
@@ -23,7 +28,7 @@ fn stages(store: &Store) -> Vec<(String, InstanceStage)> {
 #[test]
 fn a_workspaces_instance_is_recorded_with_it_before_its_made_and_until_its_destroyed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
 
     let workspace = being_made(&store, "birch", 1);
     let recorded = store.recorded_instances().unwrap();
@@ -46,11 +51,11 @@ fn a_workspaces_instance_is_recorded_with_it_before_its_made_and_until_its_destr
     assert_eq!(stages(&store), [("w".into(), InstanceStage::Ready)]);
 }
 
-/// As for a workspace being made whose instance is made again under another name.
+/// Restoring an ephemeral workspace makes its destroyed instance again.
 #[test]
 fn an_instance_destroyed_is_recorded_again_before_its_made_again() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let workspace = being_made(&store, "birch", 1);
     store.instance_made(&workspace.instance_id).unwrap();
 
@@ -70,12 +75,12 @@ fn an_instance_destroyed_is_recorded_again_before_its_made_again() {
 #[test]
 fn a_workspace_given_another_workspaces_instance_isnt_made() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
     workspace.id = "birch".into();
     workspace.name = "birch".into();
 
-    let made = store.insert_workspace(&workspace, None);
+    let made = store.insert_workspace(&workspace, &WorkspacePlacement::local_checkout("/repo"), None);
 
     assert!(made.is_err(), "{made:?}");
     assert!(store.get_workspace(&"birch".into()).is_err(), "nor is the workspace recorded");
@@ -84,7 +89,7 @@ fn a_workspace_given_another_workspaces_instance_isnt_made() {
 #[test]
 fn a_destroy_doesnt_become_a_make_when_a_create_answers_late() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let workspace = being_made(&store, "birch", 1);
 
     store.instance_destroying(&workspace.instance_id).unwrap();
@@ -93,12 +98,10 @@ fn a_destroy_doesnt_become_a_make_when_a_create_answers_late() {
     assert_eq!(stages(&store)[1], ("birch-instance".into(), InstanceStage::Destroying));
 }
 
-/// So a crash between asking a provider for an instance and recording that it's made leaves one the next start
-/// destroys, and so does a crash part way through destroying one.
 #[test]
 fn what_the_last_run_left_part_way_is_taken_to_be_destroyed_until_it_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     being_made(&store, "birch", 1);
     let destroying = being_made(&store, "cedar", 2);
     store.instance_made(&destroying.instance_id).unwrap();
@@ -112,4 +115,85 @@ fn what_the_last_run_left_part_way_is_taken_to_be_destroyed_until_it_is() {
     assert_eq!(ids, expected.map(|(id, stage)| (id.to_string(), stage)));
     assert_eq!(again, unfinished, "still there until they're destroyed");
     assert_eq!(stages(&store)[0], ("w".into(), InstanceStage::Ready), "one that's made is left alone");
+}
+
+#[test]
+fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroyed_by_the_next_hub() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = with_providers(dir.path());
+    let (project, provider) = ("r".into(), "incus".into());
+
+    store.base_image_building(&"old".into(), &project, &provider).unwrap();
+    let current = |provider: &str| store.current_base_image(&project, &provider.into()).unwrap().map(|image| image.id);
+    let while_building = current("incus");
+    store.base_image_built(&"old".into(), &[("repo-r".into(), "abc123".into())].into(), None).unwrap();
+    store.base_image_building(&"new".into(), &project, &provider).unwrap();
+    let with_another_building = current("incus");
+    let elsewhere = current("ec2");
+    let unfinished: Vec<_> = store.take_unfinished_instances().unwrap().into_iter().map(|i| i.id.to_string()).collect();
+    store.instance_destroyed(&"old".into()).unwrap();
+    let once_destroyed = current("incus");
+
+    assert_eq!(while_building, None, "one being built is no workspace's to copy");
+    assert_eq!(with_another_building, Some("old".into()), "the newest that was built");
+    assert_eq!(elsewhere, None, "an image is one provider's");
+    assert_eq!(unfinished, ["new"], "the build an earlier hub left, and not the image it built");
+    assert_eq!(once_destroyed, None);
+}
+
+#[test]
+fn a_projects_built_images_on_one_provider_are_listed_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = with_providers(dir.path());
+    let (project, provider) = ("r".into(), "incus".into());
+    let built = |id: &str, provider: &str, commit: &str| {
+        store.base_image_building(&id.into(), &project, &provider.into()).unwrap();
+        store.base_image_built(&id.into(), &[("repo-r".into(), commit.into())].into(), None).unwrap();
+    };
+
+    built("first", "incus", "aaa");
+    built("second", "incus", "bbb");
+    built("elsewhere", "ec2", "bbb");
+    built("third", "incus", "ccc");
+    built("fourth", "incus", "ccc");
+    store.base_image_building(&"fifth".into(), &project, &provider).unwrap();
+
+    let current = store.current_base_image(&project, &provider).unwrap().unwrap();
+    assert_eq!(
+        (current.id.as_str(), current.commits[&protocol::model::RepositoryId::from("repo-r")].as_str()),
+        ("fourth", "ccc"),
+        "the newest that was built"
+    );
+    let images = store.base_images_newest_first(&project, &provider).unwrap();
+    let ids: Vec<_> = images.iter().map(InstanceId::as_str).collect();
+    assert_eq!(ids, ["fourth", "third", "second", "first"], "only finished builds on this provider");
+}
+
+#[test]
+fn an_admission_that_expires_before_it_can_write_leaves_the_ticket_unused() {
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = crate::store::tests::store_with_session(dir.path());
+    let secret = protocol::dialing::TicketSecret::from("one-use".to_owned());
+    assert!(store.instance_ticket(&"w".into(), &secret).unwrap());
+    let within = Duration::from_secs(5);
+    let (sent, result) = std::sync::mpsc::channel();
+    let deadline = std::thread::scope(|scope| {
+        let writer = store.holding_writes();
+        scope.spawn(|| {
+            let deadline = Instant::now() + Duration::from_millis(50);
+            sent.send((deadline, store.admit_worker(&secret, "waiting", deadline).unwrap())).unwrap();
+        });
+        let expired = result.recv_timeout(within);
+        drop(writer);
+        let (deadline, admission) = expired.expect("admission must end while the writer is held");
+        assert!(matches!(admission, WorkerAdmission::Cancelled));
+        deadline
+    });
+
+    // A task that starts late finds a free writer, even though it has no time left.
+    assert!(matches!(store.admit_worker(&secret, "late", deadline).unwrap(), WorkerAdmission::Cancelled));
+    let fresh = store.admit_worker(&secret, "fresh", Instant::now() + within).unwrap();
+    assert!(matches!(fresh, WorkerAdmission::Admitted(id) if id == InstanceId::from("w")));
 }

@@ -3,8 +3,8 @@ use protocol::capability::settings::Effort;
 use protocol::client::ErrorCode;
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentDescription, AgentKind, AttachmentId, ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, PermissionMode,
-    RepoId, Seq, SessionId,
+    AgentDescription, AgentKind, AttachmentId, ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, ProjectId, Seq,
+    SessionId,
 };
 use protocol::prompt::Prompt;
 use protocol::worker::WorkerRequest;
@@ -17,51 +17,65 @@ use crate::store::AddedBy;
 
 fn in_the_repo(files: &[&str]) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep {
-        repo_id: Some(RepoId::from("r")),
+        project_id: Some(ProjectId::from("r")),
+        repository_id: Some("repo-r".into()),
         text: "fix the login".to_string(),
         files: files.iter().map(|&id| id.into()).collect(),
         ..NewWorkspaceDraftToKeep::default()
     }
 }
 
-/// Keeps `name` for the dialog as the file `id`, which says `said`.
 async fn added_to_the_dialog(hub: &Hub, id: &str, name: &str, said: &[u8]) {
     let data = AttachmentBytes::new(said.to_vec());
     hub.file_add(FileFor::NewWorkspace, id.into(), name.into(), MediaType::Text, data, AddedBy::Client).await.unwrap();
 }
 
-/// Keeps a task in the dialog, with the file `notes`, for the repository `r`, planning on Sonnet at low effort, which
-/// isn't how a chat nobody has chosen for runs.
+/// Planning on Sonnet at low effort, which isn't how a chat nobody has chosen for runs.
 async fn kept_in_the_dialog(hub: &Hub) -> NewWorkspaceDraftToKeep {
     added_to_the_dialog(hub, "notes", "notes.txt", b"one\n").await;
     let draft = NewWorkspaceDraftToKeep {
         model: Some(ModelName::named("sonnet")),
         effort: Some(Effort::Low),
-        plan: true,
+        mode: Some(protocol::fixtures::plan_mode()),
         ..in_the_repo(&["notes"])
     };
     hub.new_workspace_draft_keep(draft.clone()).await.unwrap();
     draft
 }
 
-/// Each prompt the chat has been sent: what it said, and the files it carried.
 fn prompts(hub: &Hub, session: &SessionId) -> Vec<Prompt<Attachment>> {
     let events = hub.store.read_events(session, Seq::FIRST, 100, u64::MAX, false).unwrap();
     let prompt = |body| if let EventBody::UserPrompt { prompt, .. } = body { Some(prompt) } else { None };
     events.into_iter().filter_map(|event| prompt(event.body)).collect()
 }
 
-/// What's in the dialog, as the hub keeps it.
 async fn in_the_dialog(hub: &Hub) -> NewWorkspaceDraft {
     hub.records_list().await.unwrap().new_workspace_draft.unwrap()
 }
 
-/// The dialog's file `id`, or why the hub can't read it.
 async fn dialogs_file(hub: &Hub, id: &str) -> Result<Vec<u8>, ErrorCode> {
     hub.file_read(FileFor::NewWorkspace, id.into()).await.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-/// Its agent starts in the worktree its worker made, once the worker has put the prompt's file there.
+/// The dialog goes on naming the provider for the next workspace, as it does the model.
+#[tokio::test]
+async fn a_workspace_made_from_the_dialog_runs_on_the_provider_it_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.offer_second(&hub);
+    let address = protocol::model::RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&address)).unwrap();
+    let made_of = NewWorkspaceDraftToKeep { provider: Some("second".into()), ..in_the_repo(&[]) };
+    hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
+
+    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+
+    assert_eq!(made.workspace.provider.as_str(), "second");
+    let kept = in_the_dialog(&hub).await;
+    assert_eq!((kept.text.as_str(), kept.provider), ("", Some("second".into())));
+}
+
+/// The workspace's agent starts only once the worker has put the prompt's file in the worktree.
 #[tokio::test]
 async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied() {
     let dir = tempfile::tempdir().unwrap();
@@ -72,22 +86,22 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
 
     let (workspace, session) = (&made.workspace, &made.session);
     assert_eq!((made.unchosen, made.unsent), (None, None));
-    assert_eq!((&session.workspace_id, &workspace.repo_id), (&workspace.id, made_of.repo_id.as_ref().unwrap()));
+    assert_eq!((&session.workspace_id, &workspace.project_id), (&workspace.id, made_of.project_id.as_ref().unwrap()));
     assert_eq!(
-        (&session.model, session.effort.clone(), session.permission_mode),
-        (&ModelName::named("sonnet"), Effort::Low, PermissionMode::Plan)
+        (&session.model, session.effort.clone(), session.mode),
+        (&ModelName::named("sonnet"), Effort::Low, protocol::fixtures::plan_mode())
     );
-    let [Prompt { text, files }] = prompts(&hub, &session.id).try_into().unwrap();
+    let [Prompt { text, files, .. }] = prompts(&hub, &session.id).try_into().unwrap();
     assert_eq!(text, "fix the login");
     assert_eq!(
         files.iter().map(|file| (file.id.as_str(), file.name.as_str())).collect::<Vec<_>>(),
         [("notes", "notes.txt")]
     );
     let kept = in_the_dialog(&hub).await;
-    assert_eq!((kept.text.as_str(), kept.files.as_slice(), kept.plan), ("", [].as_slice(), false));
+    assert_eq!((kept.text.as_str(), kept.files.as_slice(), kept.mode), ("", [].as_slice(), None));
     assert_eq!(
-        (kept.repo_id, kept.model, kept.effort),
-        (made_of.repo_id, made_of.model, made_of.effort),
+        (kept.project_id, kept.repository_id, kept.model, kept.effort),
+        (made_of.project_id, made_of.repository_id, made_of.model, made_of.effort),
         "the next one's made the same way"
     );
     assert_eq!(dialogs_file(&hub, "notes").await, Err(ErrorCode::NotFound), "the dialog's copy is let go of");
@@ -97,19 +111,16 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
     assert_eq!(asked.requests(written_to), [(worktree, "notes.txt".to_string(), b"one\n".to_vec())]);
 }
 
-/// Where a worker was asked to start an agent.
 fn started_in(request: &WorkerRequest) -> Option<String> {
     let WorkerRequest::AgentStart(spec) = request else { return None };
     Some(spec.cwd.clone())
 }
 
-/// Where a worker was asked to write a file a prompt carries, the file's name, and what it says.
 fn written_to(request: &WorkerRequest) -> Option<(String, String, Vec<u8>)> {
     let WorkerRequest::AttachmentWrite(write) = request else { return None };
     Some((write.path.clone(), write.name.clone(), write.data.as_slice().to_vec()))
 }
 
-/// Such as in another client, as the workspace was being made.
 #[tokio::test]
 async fn whats_typed_in_the_dialog_since_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -152,14 +163,13 @@ async fn with_nothing_typed_the_workspace_and_its_chat_are_made_and_nothing_is_s
 
     let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
 
-    assert_eq!(made.session.permission_mode, PermissionMode::Plan);
+    assert_eq!(made.session.mode, protocol::fixtures::plan_mode());
     assert_eq!(made.unsent, None);
     assert_eq!(prompts(&hub, &made.session.id), []);
-    assert!(!in_the_dialog(&hub).await.plan, "the dialog is emptied, plan mode too");
+    assert_eq!(in_the_dialog(&hub).await.mode, None, "the dialog is emptied, plan mode too");
 }
 
-/// So a chat that's to plan doesn't start on it with full access. Here the effort is one Claude doesn't offer, as this
-/// hub describes it.
+/// The effort picked is one Claude doesn't offer, as this hub describes it.
 #[tokio::test]
 async fn a_prompt_for_a_chat_that_couldnt_be_given_what_was_picked_goes_to_its_composer_with_its_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,8 +190,7 @@ async fn a_prompt_for_a_chat_that_couldnt_be_given_what_was_picked_goes_to_its_c
     assert_eq!(in_the_dialog(&hub).await.text, "", "the chat has it now");
 }
 
-/// The prompt goes to the chat only whole. Here the hub has lost a file's bytes, so it can't be copied, and the prompt
-/// stays in the dialog, which keeps every file, rather than going to the composer without the one that couldn't.
+/// The hub has lost the file's bytes, so it can't be copied.
 #[tokio::test]
 async fn a_prompt_whose_file_cant_be_copied_stays_in_the_dialog_with_every_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -204,14 +213,12 @@ async fn a_prompt_whose_file_cant_be_copied_stays_in_the_dialog_with_every_file(
     assert_eq!(dialogs_file(&hub, "notes").await.as_deref(), Ok(b"one\n".as_slice()));
 }
 
-/// Each is refused before a workspace is made, so a client can give it back to the dialog, which loses nothing, and
-/// leaves no workspace behind without its prompt.
 #[tokio::test]
 async fn what_cant_be_made_is_refused_before_anything_is() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let before = hub.workspace_list(true).await.unwrap();
-    let nowhere = NewWorkspaceDraftToKeep { repo_id: None, ..in_the_repo(&[]) };
+    let nowhere = NewWorkspaceDraftToKeep { project_id: None, ..in_the_repo(&[]) };
     let too_many: Vec<String> = (0..=protocol::attachment::MAX_PER_PROMPT).map(|n| format!("f{n}")).collect();
     let too_many = in_the_repo(&too_many.iter().map(String::as_str).collect::<Vec<_>>());
     let refusals = [
@@ -228,9 +235,7 @@ async fn what_cant_be_made_is_refused_before_anything_is() {
     assert_eq!(hub.workspace_list(true).await.unwrap(), before, "no workspace was made");
 }
 
-/// A file the dialog has had for long isn't let go of while a workspace is made from it, should the dialog stop naming
-/// it meanwhile. It waits as long again once the hub has found it, even if making the workspace then fails, as it does
-/// here, since this hub never starts a worker.
+/// Making the workspace fails here, since this hub never starts a worker, and the file waits all the same.
 #[tokio::test]
 async fn the_dialogs_files_wait_as_long_again_once_a_workspace_is_made_from_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -245,22 +250,20 @@ async fn the_dialogs_files_wait_as_long_again_once_a_workspace_is_made_from_them
     assert_eq!(let_go_of.unwrap(), Vec::<AttachmentId>::new(), "added before it was asked for, and renewed since");
 }
 
-/// Such as by a client showing the workspace once it's ready, before the hub has made the chat itself, which it then
-/// finds, as it would one of the agent asked for.
 #[tokio::test]
 async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     let dir = tempfile::tempdir().unwrap();
     let other = AgentDescription { kind: AgentKind::Codex, name: "Codex".to_string(), ..described() };
     let (hub, _asked) = hub_whose_stand_ins_answer_first(dir.path(), vec![described(), other], |_| None);
-    let workspace = hub.make_workspace("r".into(), None, None, None, Some(AgentKind::Codex)).await.unwrap();
+    let workspace = hub.make_workspace("r".into(), None, None, None, None, Some(AgentKind::Codex)).await.unwrap();
 
     let asked_for = hub.session_ensure(workspace.id.clone(), AgentKind::Claude).await.unwrap();
 
     assert_eq!(asked_for.agent, AgentKind::Codex);
     let made_of = NewWorkspaceDraftToKeep { agent: Some(AgentKind::Codex), ..in_the_repo(&[]) };
     let (first, unchosen) = hub.first_chat(&workspace.id, &made_of).await.unwrap();
-    assert_eq!((first.id, unchosen), (asked_for.id, None), "the hub's is the one asked for");
-    let next = hub.make_workspace("r".into(), None, None, None, None).await.unwrap();
+    assert_eq!((first.id, unchosen), (asked_for.id, None), "the hub's first chat is the one asked for");
+    let next = hub.make_workspace("r".into(), None, None, None, None, None).await.unwrap();
     let anyones = hub.session_ensure(next.id, AgentKind::Claude).await.unwrap();
     assert_eq!(anyones.agent, AgentKind::Claude, "a workspace made otherwise runs what's asked for");
 }

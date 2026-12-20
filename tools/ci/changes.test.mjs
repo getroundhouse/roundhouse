@@ -1,0 +1,131 @@
+// Run the same script as the changes job, which has no checkout to import a module from.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const script = workflow.match(/^      - id: diff\n[\s\S]*?^          script: \|\n((?: {12}.*\n|\n)+)/m)[1];
+const AsyncFunction = (async () => {}).constructor;
+const changes = new AsyncFunction('context', 'github', 'core', 'Date', 'process', script);
+const now = Date.UTC(2026, 0, 1, 12);
+const shared = 'crates/protocol/src/lib.rs';
+const leaf = 'apps/desktop/src/main.rs';
+
+async function decide({
+  eventName = 'push', attempt = '1', files = [leaf], accumulated = [shared, leaf],
+  minutes = [4, 12, 30], macos = 'skipped', fail = '', passed = false,
+} = {}) {
+  const context = {
+    eventName, repo: { owner: 'owner', repo: 'repo' }, sha: 'head',
+    payload: { before: 'base', merge_group: eventName === 'merge_group' ? { base_sha: 'base' } : undefined },
+  };
+  const out = {};
+  const warnings = [];
+  const core = {
+    setOutput(key, value) { out[key] = value; },
+    notice() {},
+    warning(message) { warnings.push(message); },
+  };
+  const calls = [];
+  const response = (name, data) => {
+    calls.push(name);
+    if (name === fail) throw Error(name);
+    return { data };
+  };
+  const github = { rest: {
+    git: { getCommit: () => ({ data: { tree: { sha: 'tree' }, parents: [{ sha: 'base' }] } }) },
+    repos: {
+      compareCommitsWithBasehead({ basehead }) {
+        const current = basehead === 'base...head';
+        if (!current) assert.equal(basehead, 'push30...head');
+        return response(current ? 'diff' : 'range', {
+          files: (current ? files : accumulated).map(f => typeof f === 'string' ? { filename: f } : f),
+        });
+      },
+    },
+    actions: {
+      listArtifactsForRepo: () => ({ data: { artifacts: passed ? [
+        { workflow_run: { id: 1, head_repository_id: 2 } },
+      ] : [] } }),
+      listWorkflowRuns({ workflow_id, event, branch, status }) {
+        assert.deepEqual([workflow_id, event, branch, status], ['ci.yml', 'push', 'main', 'completed']);
+        return response('runs', { workflow_runs: minutes.map(id => ({
+          id, head_sha: id === minutes[0] ? 'base' : 'push' + id,
+          updated_at: new Date(now - id * 60_000).toISOString(),
+        })) });
+      },
+      listJobsForWorkflowRun({ run_id }) {
+        return response('jobs', { jobs: [
+          { name: 'macos', conclusion: run_id === 12 ? macos : 'skipped' },
+        ] });
+      },
+    },
+  } };
+  const env = { GITHUB_RUN_ATTEMPT: attempt, REPO_ID: '2' };
+  await changes(context, github, core, { now: () => now, parse: Date.parse }, { env });
+  assert.equal(warnings.length, fail ? 1 : 0, warnings.join('\n'));
+  return { out, calls };
+}
+
+test('the first shared change after a quiet spell can warm the Mac on its own', async () => {
+  for (const minutes of [[30], [180]]) {
+    const { out, calls } = await decide({ files: [shared], minutes });
+    assert.equal(out.macos, 'true');
+    assert.deepEqual(calls, ['diff', 'runs']);
+    assert.equal((await decide({ files: [leaf], minutes })).out.macos, 'false');
+  }
+});
+
+test('a Rust push can refresh earlier shared changes once the last Mac build is 30 minutes old', async () => {
+  for (const path of [shared, 'crates/fetching/src/download.rs', 'crates/process/src/lib.rs']) {
+    const renamed = { filename: leaf, previous_filename: path };
+    assert.equal((await decide({ minutes: [4, 30], accumulated: [renamed] })).out.macos, 'true');
+  }
+  for (const options of [
+    { accumulated: [leaf, 'crates/protocol/tests/integration.rs'] },
+    { minutes: [4, 12] },
+    { macos: 'success' }, { macos: 'failure' }, { macos: 'cancelled' },
+  ]) {
+    assert.equal((await decide(options)).out.macos, 'false', JSON.stringify(options));
+  }
+});
+
+test('only the extra main builds depend on cache history', async () => {
+  for (const [options, expected] of [
+    [{ files: ['Cargo.lock'] }, 'true'], [{ files: ['crates/hub/Cargo.toml'] }, 'true'],
+    [{ files: ['rust-toolchain.toml'] }, 'true'], [{ files: ['.github/workflows/ci.yml'] }, 'true'],
+    [{ files: ['.github/mac-tools/rust.sh'] }, 'true'], [{ files: ['.github/mac-tools/zig.sh'] }, 'true'],
+    [{ files: ['.github/mac-tools/nextest.sh'] }, 'true'], [{ files: ['tools/ci/pinned-zig.sh'] }, 'true'],
+    [{ files: ['README.md'] }, 'false'], [{ files: ['site/page.rs'] }, 'false'],
+    [{ attempt: '2' }, 'false'], [{ attempt: '2', files: ['Cargo.toml'] }, 'true'],
+    [{ eventName: 'pull_request' }, 'true'], [{ eventName: 'merge_group' }, 'true'],
+    [{ eventName: 'pull_request', files: ['README.md'] }, 'false'],
+    [{ files: Array(300).fill(leaf) }, 'true'], [{ fail: 'diff' }, 'true'],
+  ]) {
+    const { out, calls } = await decide(options);
+    assert.equal(out.macos, expected);
+    assert.deepEqual(calls, ['diff']);
+  }
+});
+
+test('a change to the linker or toolchain hash exercises both Linux architectures and the kit', async () => {
+  for (const file of ['tools/ci/pinned-mold.sh', 'tools/ci/linux-toolchain.sh']) {
+    const { out } = await decide({ eventName: 'pull_request', files: [file] });
+    assert.equal(out.run, 'true', file);
+    assert.equal(out.x86, 'true', file);
+    assert.equal(out.kit, 'true', file);
+  }
+});
+
+test('a merge group with a passing tree needs neither a diff nor the cache history', async () => {
+  const { out, calls } = await decide({ eventName: 'merge_group', passed: true });
+  assert.equal(out.macos, 'false');
+  assert.deepEqual(calls, []);
+});
+
+test('missing history skips only the extra build', async () => {
+  const { out } = await decide();
+  for (const fail of ['runs', 'range', 'jobs']) {
+    assert.deepEqual((await decide({ fail })).out, { ...out, macos: 'false' });
+  }
+});

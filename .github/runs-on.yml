@@ -1,31 +1,20 @@
-# RunsOn's runners, which a job names in its label. RunsOn reads this file only from main, so a change here reaches
-# every job at once; infra/README.md says how to change a runner.
+# RunsOn reads this file only from main, so a change here reaches every job at once.
+
+# What `.github/workflows/linux-image.yml` builds. Of the images the name matches, RunsOn takes the last by name, which
+# is the newest, since each name ends in the time of its build.
+images:
+  ci-ubuntu26-arm64:
+    platform: linux
+    arch: arm64
+    owner: "752393545121"
+    name: roundhouse-ci-ubuntu26-arm64-*
+
 runners:
   arm64-16:
     cpu: 16
     ram: [32, 128]
-    # Every Graviton c, m and r family from the 7th generation on, for Spot capacity. `.*` leaves out the pricier
-    # variants with local disks or faster networks.
-    family:
-      - c7g.*
-      - c8g.*
-      - c9g.*
-      - m7g.*
-      - m8g.*
-      - m9g.*
-      - r7g.*
-      - r8g.*
-      - r9g.*
-    image: ubuntu26-full-arm64
-    # gp3 needs 4,000 IOPS for 1,000 MiB/s.
-    volume: 80gb:gp3:1000mbs:4000iops
-    spot: price-capacity-optimized
-    extras: [s3-cache]
-  arm64-16-gen8:
-    cpu: 16
-    ram: [32, 128]
-    # Every Graviton c, m and r family from the 8th generation on, for Spot capacity. `.*` leaves out the pricier
-    # variants with local disks or faster networks.
+    # Graviton's 8th generation on. Many families, for Spot capacity. `.*` leaves out the pricier variants with local
+    # disks or faster networks.
     family:
       - c8g.*
       - c9g.*
@@ -33,8 +22,9 @@ runners:
       - m9g.*
       - r8g.*
       - r9g.*
-    image: ubuntu26-full-arm64
+    image: ci-ubuntu26-arm64
     # gp3 needs 4,000 IOPS for 1,000 MiB/s.
     volume: 80gb:gp3:1000mbs:4000iops
-    spot: price-capacity-optimized
+    # Wait for Spot capacity rather than falling back to on-demand. Uses price-capacity-optimized.
+    spot: only
     extras: [s3-cache]

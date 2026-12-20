@@ -1,12 +1,16 @@
-//! What each kind of agent the hub runs is called and offers, as its adapter describes it, which the hub tells clients
-//! and gives each new chat what it leaves out from.
-
 #[cfg(test)]
 mod tests;
 
 mod catalog;
+mod choices;
 mod discovery;
+mod ephemeral;
+mod lookup;
 mod model_lists;
-mod preflight;
+mod proactive;
 
+pub use catalog::{AgentOffer, ModelSource};
+pub(crate) use discovery::ModelContext;
+#[cfg(any(test, feature = "testing"))]
+pub use discovery::PreflightStandIn;
 pub(crate) use model_lists::ModelLists;

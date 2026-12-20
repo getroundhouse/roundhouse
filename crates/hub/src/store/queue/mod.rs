@@ -1,5 +1,3 @@
-//! Prompts waiting their turn, kept on their session's record.
-
 #[cfg(test)]
 use super::{Reading, Store, lock};
 
@@ -7,5 +5,5 @@ use super::{Reading, Store, lock};
 mod tests;
 
 mod queued_rows;
-pub(super) use queued_rows::take_out_recorded;
-pub use queued_rows::{Changed, Queued, Queuing};
+pub use queued_rows::{Changed, Queued, Queuing, Unqueued};
+pub(super) use queued_rows::{check_prompt_target, push_on, queue_on, read_queue, take_out_on};

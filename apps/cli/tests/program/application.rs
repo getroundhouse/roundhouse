@@ -1,0 +1,291 @@
+#![cfg(test)]
+
+use std::fs::File;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, address_file, client_list};
+use process::testing::WholeEnvironment;
+use protocol::dialing::ClientProtocol::{self, V6, V7};
+use protocol::fixtures::observed;
+use protocol::model::{HubUpdate, Rev};
+use protocol::paths::{self, ENV_CLIENT_KEYS, ENV_HOME, LOOPBACK_WORKER_ADDRESS_FILE, Paths};
+use test_hub::{HubBuild, PAIRING_CODE, TestHub};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+use tokio::task::JoinSet;
+use tokio::time::timeout;
+
+// Includes starting the command and releasing the last connection on a busy runner.
+pub(super) const WITHIN: Duration = Duration::from_secs(5);
+
+pub(super) struct Local {
+    pub(super) hub: TestHub,
+    paths: Paths,
+    env: WholeEnvironment,
+    cli: PathBuf,
+    lock: File,
+    _dir: tempfile::TempDir,
+}
+
+impl Local {
+    pub(super) fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = WholeEnvironment::for_a_test(dir.path());
+        env.set(ENV_HOME, dir.path().join("data")).set(ENV_CLIENT_KEYS, dir.path().join("keys"));
+        let paths = paths::resolve(|key| env.get(key).map(|v| v.to_string_lossy().into_owned())).unwrap();
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        let lock = File::create(&paths.lock).unwrap();
+        lock.try_lock().unwrap();
+        let hub = TestHub::builder().build_info(HubBuild::as_service()).runs_no_browser().build();
+        Self { hub, paths, env, cli: env!("CARGO_BIN_EXE_roundhouse").into(), lock, _dir: dir }
+    }
+
+    // The CLI can launch this program, which exits immediately. The test supplies the listener.
+    fn with_daemon() -> Self {
+        let mut local = Self::new();
+        let cli = local.paths.data_dir.join(paths::cli_file());
+        std::fs::copy(&local.cli, &cli).unwrap();
+        let daemon = cli.with_file_name(paths::daemon_file());
+        std::fs::copy(env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer"), daemon).unwrap();
+        local.cli = cli;
+        local
+    }
+
+    pub(super) async fn bind(&self, protocols: &'static [ClientProtocol]) -> HubEndpoint {
+        let clients = Clients { protocols, list: self.paths.authorized_clients.clone(), pairing: false };
+        let key = self.paths.data_dir.join("hub.key");
+        let endpoint = HubEndpoint::bind(&key, Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
+        address_file::write(
+            &self.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE),
+            &endpoint.address().await.unwrap(),
+        )
+        .unwrap();
+        endpoint
+    }
+
+    pub(super) fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::from(self.env.command(&self.cli));
+        command.args(args).kill_on_drop(true);
+        command
+    }
+
+    pub(super) fn list_client(&self) {
+        let clients = client_list::read(&self.paths.authorized_clients).unwrap();
+        let [cli] = clients.as_slice() else { panic!("expected one local key") };
+        assert_eq!(cli.name, "cli");
+        self.hub.list_client(&cli.key, &cli.name);
+    }
+
+    /// Pairs a phone once `device pair` is waiting for one.
+    async fn pair_once_waited_for(&self) {
+        waiting::task::until(WITHIN, "no pairing watch", || self.hub.hub().pairing_watchers() == 1).await;
+        self.hub.hub().pair_device(&PAIRING_CODE.into(), "Phone", "test-phone").await.unwrap();
+    }
+
+    pub(super) async fn run(&self, endpoint: &HubEndpoint, args: &[&str], expected: &[ClientProtocol]) -> String {
+        let output = timeout(WITHIN, self.command(args).output());
+        tokio::pin!(output);
+        let mut serving = JoinSet::new();
+        let mut protocols = Vec::new();
+        let result = loop {
+            tokio::select! {
+                incoming = endpoint.accept() => {
+                    let wire = incoming.unwrap().await.unwrap();
+                    let selected = ClientProtocol::selected(wire.alpn()).unwrap();
+                    protocols.push(selected);
+                    assert!(expected.starts_with(&protocols), "{args:?} dialed {protocols:?}");
+                    self.list_client();
+                    serving.spawn(self.hub.hub().clone().serve_loopback(wire));
+                }
+                result = &mut output => break result.unwrap().unwrap(),
+            }
+        };
+        assert!(result.status.success(), "{args:?} failed: {}", String::from_utf8_lossy(&result.stderr));
+        assert_eq!(protocols, expected);
+        timeout(WITHIN, serving.join_all()).await.unwrap();
+        String::from_utf8(result.stdout).unwrap()
+    }
+}
+
+#[test]
+fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
+    let local = Local::with_daemon();
+    local.hub.pairing().allow();
+    local.lock.unlock().unwrap();
+
+    test_hub::block_on(async {
+        let endpoint = local.bind(&[V7]).await;
+        let starting = async {
+            waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
+            local.lock.try_lock().unwrap();
+            local.pair_once_waited_for().await;
+        };
+        let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), starting);
+        assert!(pair.ends_with("Paired with Phone\n"), "{pair}");
+        endpoint.close().await;
+    });
+}
+
+#[test]
+fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears() {
+    let local = Local::with_daemon();
+    test_hub::block_on(async {
+        let endpoint = local.bind(&[V7]).await;
+        let inspect = async {
+            let wire = endpoint.accept().await.unwrap().await.unwrap();
+            assert_eq!(wire.alpn(), V7.alpn());
+            local.list_client();
+            // The inspection can finish, but another dial can no longer find this service.
+            std::fs::remove_file(local.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE)).unwrap();
+            local.hub.hub().clone().serve_loopback(wire).await;
+        };
+        let status = async {
+            let mut command = local.command(&["hub", "status"]);
+            let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            let mut first = String::new();
+            let mut stdout = BufReader::new(child.stdout.take().unwrap());
+            stdout.read_line(&mut first).await.unwrap();
+            assert!(first.contains("installed as a service"), "{first}");
+            local.lock.unlock().unwrap();
+            tokio::select! {
+                output = child.wait_with_output() => output.unwrap(),
+                () = waiting::task::until(WITHIN, "status hung", || local.paths.log.exists()) => {
+                    panic!("status started a replacement")
+                }
+            }
+        };
+        let ((), output) = timeout(WITHIN, async { tokio::join!(inspect, status) }).await.unwrap();
+        assert!(!local.paths.log.exists());
+        assert!(output.status.success(), "{output:?}");
+        endpoint.close().await;
+    });
+}
+
+#[test]
+fn pairing_and_service_status_need_no_control_connection_on_seven() {
+    let local = Local::new();
+    local.hub.observe(observed::release_offered(Some("1.2.3")));
+    local.hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt: None, rev: Rev::default() });
+    local.hub.pairing().allow();
+
+    test_hub::block_on(async {
+        let endpoint = local.bind(&[V7]).await;
+        let status = local.run(&endpoint, &["hub", "status"], &[V7]).await;
+        assert!(
+            status.contains("installed as a service") && status.ends_with("it would update to 1.2.3\n"),
+            "{status}"
+        );
+
+        let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), local.pair_once_waited_for());
+        assert!(pair.contains("Pairing link:") && pair.ends_with("Paired with Phone\n"));
+        endpoint.close().await;
+    });
+}
+
+#[test]
+fn a_device_list_uses_the_json_companion() {
+    let local = Local::new();
+    test_hub::block_on(async {
+        let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
+        let devices = local.run(&endpoint, &["device", "list"], &[V7, V6]).await;
+        assert!(devices.starts_with("no device has paired."), "{devices}");
+        endpoint.close().await;
+    });
+}
+
+#[test]
+fn application_commands_report_a_client_six_hub_as_incompatible() {
+    let local = Local::with_daemon();
+    test_hub::block_on(async {
+        let endpoint = local.bind(&[V6]).await;
+        for args in [["hub", "status"], ["hub", "stop"], ["hub", "update"], ["hub", "running"], ["device", "list"]] {
+            let reject = async {
+                assert!(endpoint.accept().await.unwrap().await.is_err(), "{args:?} dialed Client 6");
+            };
+            let (output, ()) =
+                timeout(WITHIN, async { tokio::join!(local.command(&args).output(), reject) }).await.unwrap();
+            let output = output.unwrap();
+            assert!(!output.status.success(), "{args:?} succeeded");
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert!(stderr.contains("no application protocol in common"), "{args:?}: {stderr}");
+            assert!(output.stdout.is_empty(), "{args:?} printed a successful result");
+        }
+        assert!(!local.paths.log.exists(), "a replacement was attempted");
+        endpoint.close().await;
+    });
+}
+
+#[test]
+fn losing_the_first_status_read_during_startup_negotiates_again_without_forcing_six() {
+    let local = Local::with_daemon();
+    local.hub.pairing().allow();
+    local.lock.unlock().unwrap();
+    test_hub::block_on(async {
+        let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
+        let serve = async {
+            waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
+            local.lock.try_lock().unwrap();
+            let first = endpoint.accept().await.unwrap().await.unwrap();
+            assert_eq!(first.alpn(), V7.alpn());
+            let _opening = first.accept_bi().await.unwrap();
+            first.close(0u32.into(), b"lost admission");
+
+            let next = endpoint.accept().await.unwrap().await.unwrap();
+            assert_eq!(next.alpn(), V7.alpn());
+            assert_eq!(next.remote_id(), first.remote_id());
+            local.list_client();
+            tokio::join!(local.hub.hub().clone().serve_loopback(next), local.pair_once_waited_for());
+        };
+        let output = local.command(&["device", "pair"]).output();
+        let ((), result) = timeout(WITHIN, async { tokio::join!(serve, output) }).await.unwrap();
+        let output = result.unwrap();
+        assert!(output.status.success());
+        assert!(String::from_utf8(output.stdout).unwrap().ends_with("Paired with Phone\n"));
+        endpoint.close().await;
+    });
+}
+
+#[test]
+fn pairing_never_redials_on_refusal_or_on_losing_the_wait_after_issuing_a_link() {
+    let local = Local::new();
+    local.hub.pairing().allow();
+    test_hub::block_on(async {
+        let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
+        for admitted in [false, true] {
+            let mut command = local.command(&["device", "pair"]);
+            let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            let wire = timeout(WITHIN, async { endpoint.accept().await.unwrap().await.unwrap() }).await.unwrap();
+            assert_eq!(wire.alpn(), V7.alpn());
+            // The endpoint checked the file. On the first attempt the hub no longer lists the same key.
+            if admitted {
+                local.list_client();
+            }
+            let serving = tokio::spawn(local.hub.hub().clone().serve_loopback(wire.clone()));
+            let disconnect = async {
+                if admitted {
+                    waiting::task::until(WITHIN, "no pairing watch", || local.hub.hub().pairing_watchers() == 1).await;
+                    wire.close(0u32.into(), b"lost wait");
+                }
+            };
+            let finish = async {
+                tokio::select! {
+                    result = child.wait_with_output() => result.unwrap(),
+                    _ = endpoint.accept() => panic!("pairing dialed again"),
+                }
+            };
+            let ((), output) = timeout(WITHIN, async { tokio::join!(disconnect, finish) }).await.unwrap();
+            assert!(!output.status.success());
+            let error = String::from_utf8(output.stderr).unwrap();
+            let expected = if admitted { "waiting for a device to pair" } else { "was revoked" };
+            assert!(error.contains(expected), "{error}");
+            assert_eq!(
+                String::from_utf8(output.stdout).unwrap().matches("Pairing link:").count(),
+                usize::from(admitted)
+            );
+            timeout(WITHIN, serving).await.unwrap().unwrap();
+        }
+        endpoint.close().await;
+    });
+}

@@ -1,5 +1,4 @@
-//! Every call and every output a call sends back reads back as it was written, as a block of a message and in a
-//! subagent's record, whatever each holds. A new kind of call doesn't compile here until it has a strategy.
+//! A new kind of call doesn't compile here until it has a strategy.
 
 use proptest::collection::vec;
 use proptest::option::of;
@@ -130,7 +129,6 @@ fn todo() -> impl Strategy<Value = Todo> {
     )
 }
 
-/// A call of `kind`, whatever it holds.
 #[expect(clippy::too_many_lines, reason = "one arm for each kind of call, so a new kind has to have one")]
 fn call_of(kind: CallKind) -> BoxedStrategy<Call> {
     match kind {
@@ -322,7 +320,11 @@ fn output() -> impl Strategy<Value = CallOutput> {
         (text(), of(any::<u16>()), text()).prop_map(|(url, status, text)| CallOutput::Page { url, status, text }),
         (vec(result, 0..3), of(text())).prop_map(|(results, summary)| CallOutput::WebResults { results, summary }),
         text().prop_map(|report| CallOutput::Report { report }),
-        (vec(content, 0..3), structured).prop_map(|(content, structured)| CallOutput::Mcp { content, structured }),
+        (vec(content, 0..3), of(text()), structured).prop_map(|(content, summary, structured)| CallOutput::Mcp {
+            content,
+            summary,
+            structured
+        }),
         text().prop_map(|text| CallOutput::Words { text }),
         Just(CallOutput::Encrypted),
         of(name()).prop_map(|task| CallOutput::Backgrounded { task: task.map(Into::into) }),

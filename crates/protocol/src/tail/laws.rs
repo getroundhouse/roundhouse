@@ -1,5 +1,3 @@
-//! What has to hold for any stream of deltas, whatever order they arrive in.
-
 use std::collections::BTreeMap;
 
 use proptest::collection::vec;
@@ -40,15 +38,12 @@ fn run() -> impl Strategy<Value = RunId> {
     (1u64..4).prop_map(RunId::new)
 }
 
-/// What one run's agent says that changes the tail.
 #[derive(Clone, Debug)]
 enum Heard {
     Delta(StreamDelta),
     Event(EventBody),
 }
 
-/// A delta, or a message finishing, the turn ending, or a subagent starting in the background, on the same few
-/// messages and calls as [`delta`].
 fn heard() -> impl Strategy<Value = Heard> {
     prop_oneof![
         4 => delta().prop_map(Heard::Delta),
@@ -58,7 +53,6 @@ fn heard() -> impl Strategy<Value = Heard> {
     ]
 }
 
-/// What a hub has of `run` once it has heard `heard`, each event recorded as it came.
 fn heard_by_hub(run: RunId, heard: &[Heard]) -> Tail {
     let mut tail = Tail::default();
     hear(&mut tail, run, heard);
@@ -99,8 +93,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// The reason the type exists: a client attaching mid-message gets a snapshot over the wire, then
-    /// the deltas after it, and ends up with exactly what the hub has.
     #[test]
     fn attaching_at_any_point_ends_with_what_the_hub_has(deltas in vec(delta(), 0..40), at in any::<Index>()) {
         let at = at.index(deltas.len() + 1);
@@ -114,9 +106,6 @@ proptest! {
         prop_assert_eq!(client, applied(&deltas));
     }
 
-    /// Why a worker keeps what its agent is writing: a hub that connects to it partway through a run, whatever it held
-    /// of the run already, takes the worker's tail of it, over the wire, then hears the rest, and ends up with what a
-    /// hub that heard it all has.
     #[test]
     fn taking_a_run_s_tail_at_any_point_ends_with_what_a_hub_that_heard_it_all_has(
         run in run(),
@@ -142,7 +131,6 @@ proptest! {
         prop_assert_eq!(hub, heard_by_hub(run, &heard));
     }
 
-    /// A block's text is everything sent to it, in order, since its message last stopped.
     #[test]
     fn a_block_holds_everything_sent_to_it_in_order(deltas in vec(delta(), 0..40)) {
         let mut expected: BTreeMap<(MessageId, u32), String> = BTreeMap::new();
@@ -171,7 +159,6 @@ proptest! {
         prop_assert_eq!(held, expected);
     }
 
-    /// A message and its blocks appear once, however many deltas arrive for them.
     #[test]
     fn messages_and_blocks_are_never_duplicated(deltas in vec(delta(), 0..40)) {
         let tail = applied(&deltas);
@@ -190,7 +177,6 @@ proptest! {
         }
     }
 
-    /// A finished message leaves the tail, and takes nothing else with it.
     #[test]
     fn a_finished_message_only_removes_itself(deltas in vec(delta(), 0..40), which in "m[0-2]") {
         let before = applied(&deltas);
@@ -202,8 +188,6 @@ proptest! {
         prop_assert_eq!(after.messages, others);
     }
 
-    /// The end of a run's turn clears what that run or an earlier one left open, and leaves a later
-    /// run's writing alone, however late it arrives.
     #[test]
     fn the_end_of_a_turn_never_clears_a_later_run(deltas in vec(delta(), 0..40), ended in run()) {
         let before = applied(&deltas);

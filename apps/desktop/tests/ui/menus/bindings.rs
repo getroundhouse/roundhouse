@@ -1,19 +1,20 @@
 #![cfg(test)]
 
-#[cfg(not(target_os = "macos"))]
-use crate::support::Stack;
-use crate::support::{FakeHub, Ui};
-use client_core::fake_hub::World;
 use gpui_kit::component::input::{
     Copy, Cut, DeleteToPreviousWordStart, MoveToPreviousWord, Paste, Redo, SelectAll, Undo,
 };
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext,
+    Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext, point,
+    px, size,
 };
 use protocol::model::{SessionStatus, WorkspaceId};
+use test_hub::TestHub;
 
-/// Where the items a Mac has in its app menu are on the system the tests run on, as the menu and the item: in the
-/// app menu on a Mac, and elsewhere in File, or in Help.
+use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
+use crate::support::Ui;
+
+/// The menu and the item for About Roundhouse, which is in the app menu on a Mac and in Help elsewhere.
 pub(crate) const ABOUT: (&str, &str) =
     if ON_A_MAC { ("Roundhouse", "About Roundhouse") } else { ("Help", "About Roundhouse") };
 pub(crate) const SETTINGS: (&str, &str) =
@@ -27,15 +28,14 @@ pub(crate) const QUIT: (&str, &str) = if ON_A_MAC {
 } else {
     ("File", "Quit")
 };
-const ON_A_MAC: bool = cfg!(target_os = "macos");
+pub(super) const ON_A_MAC: bool = cfg!(target_os = "macos");
 
-/// A menu from the menu bar, by the name it's given.
 fn menu(ui: &Ui<'_>, name: &str) -> OwnedMenu {
     let menus = ui.cx.update(|cx| cx.get_menus()).unwrap();
     menus.into_iter().find(|menu| menu.name == name).unwrap_or_else(|| panic!("no {name} menu"))
 }
 
-/// A menu's items as macOS lists them, with `-` for each separator.
+/// The items of the menu `name`, with `-` for each separator.
 pub(crate) fn items(ui: &Ui<'_>, name: &str) -> Vec<String> {
     let items = menu(ui, name).items.into_iter();
     items
@@ -48,7 +48,6 @@ pub(crate) fn items(ui: &Ui<'_>, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// What choosing an item does.
 pub(super) fn action(ui: &Ui<'_>, menu_name: &str, name: &str) -> Box<dyn Action> {
     let action = menu(ui, menu_name).items.into_iter().find_map(|item| match item {
         OwnedMenuItem::Action { name: shown, action, .. } if shown == name => Some(action),
@@ -57,13 +56,12 @@ pub(super) fn action(ui: &Ui<'_>, menu_name: &str, name: &str) -> Box<dyn Action
     action.unwrap_or_else(|| panic!("no {name} in the {menu_name} menu"))
 }
 
-/// The key shown beside an item, as [`keyed`] writes it.
 pub(super) fn key(ui: &Ui<'_>, menu_name: &str, name: &str) -> Option<String> {
     key_for(ui, action(ui, menu_name, name).as_ref())
 }
 
-/// The key shown beside an item that does `action`: on a Mac the first bound to it, which macOS shows, and elsewhere
-/// the one the kit shows, which is the last bound that works where focus is, or else the last that works anywhere.
+/// The key shown for `action`: on a Mac the first bound to it, which macOS shows, and elsewhere the one the kit shows,
+/// which is the last bound that works where focus is, or else the last that works anywhere.
 fn key_for(ui: &Ui<'_>, action: &dyn Action) -> Option<String> {
     let os = ui.cx.update(|cx| cx.platform_info().os);
     let binding = if os == OperatingSystem::Mac {
@@ -81,14 +79,12 @@ fn key_for(ui: &Ui<'_>, action: &dyn Action) -> Option<String> {
     Some(keystrokes.collect::<Vec<_>>().join(" "))
 }
 
-/// `keys`, written as they're bound, as [`key`] gives them on the system the tests run on, so `secondary-n` is `cmd-n`
-/// on a Mac and `ctrl-n` elsewhere.
+/// Writes `keys` as the platform this runs on shows them, so `secondary-n` is `cmd-n` on a Mac and `ctrl-n` elsewhere.
 pub(super) fn keyed(ui: &Ui<'_>, keys: &str) -> String {
     let os = ui.cx.update(|cx| cx.platform_info().os);
     Keystroke::parse_with_os(keys, os).unwrap().unparse(os)
 }
 
-/// What pressing a key would do where focus is, without doing it, or `None` for nothing.
 pub(crate) fn bound_where_focus_is(ui: &mut Ui<'_>, key: &str) -> Option<Box<dyn Action>> {
     ui.frame();
     let os = ui.cx.update(|cx| cx.platform_info().os);
@@ -99,8 +95,7 @@ pub(crate) fn bound_where_focus_is(ui: &mut Ui<'_>, key: &str) -> Option<Box<dyn
     bindings.first().map(|binding| binding.action().boxed_clone())
 }
 
-/// Every key bound to something where focus is, by itself rather than after another, with what pressing it would do
-/// there.
+/// Every key bound where focus is, with what it does, of those bound by themselves rather than after another.
 pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke, Box<dyn Action>)> {
     ui.frame();
     let keymap = ui.cx.update(|cx| cx.key_bindings());
@@ -121,125 +116,36 @@ pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke,
     keys.into_iter().filter_map(bound).collect()
 }
 
-/// Whether macOS shows the item as one that can be chosen, which is whether anything where focus is takes its action.
-pub(super) fn enabled(ui: &mut Ui<'_>, menu_name: &str, name: &str) -> bool {
+/// Whether the item is enabled, which is whether anything where focus is takes its action.
+pub(crate) fn enabled(ui: &mut Ui<'_>, menu_name: &str, name: &str) -> bool {
     let action = action(ui, menu_name, name);
     ui.frame();
     ui.cx.update(|cx| cx.is_action_available(action.as_ref()))
 }
 
-/// Chooses an item, as the menu bar does.
 pub(crate) fn choose(ui: &mut Ui<'_>, menu_name: &str, name: &str) {
     let action = action(ui, menu_name, name);
     ui.cx.update(|cx| cx.dispatch_action(action.as_ref()));
     ui.frame();
 }
 
-/// Opens the app on a repository with no workspace, so there's no composer, for the menus the app draws off the Mac,
-/// whose items reach a real hub.
-#[cfg(not(target_os = "macos"))]
-pub(super) fn with_a_repository<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui
+pub(super) fn on(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
+    let ui = Ui::open_on(cx, &hub);
+    (hub, ui)
 }
 
-/// A window on a fake hub holding `world`. What the menus hold, which of their items can act, and what the Edit and
-/// View items do, are the app's alone, so they ask nothing of a hub. The hub goes with the test, so it's returned to
-/// be kept.
-pub(super) fn on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
-    let fake = FakeHub::holding(world);
-    let ui = Ui::open_on(cx, &fake);
-    (fake, ui)
+pub(super) fn in_a_workspace(cx: &mut TestAppContext, setup: impl FnOnce(&TestHub, &WorkspaceId)) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    setup(&hub, &workspace);
+    let (hub, mut ui) = on(cx, hub);
+    ui.wait("the workspace's chat", |ui| ui.view().selected() == Some(&workspace) && ui.transcript().is_some());
+    (hub, ui)
 }
 
-/// A window on a repository with one workspace, showing, and its chat, with nothing in it. `world` has what else the
-/// test needs, such as the workspace's diff.
-pub(super) fn in_a_workspace(
-    cx: &mut TestAppContext,
-    world: impl FnOnce(&mut World, &WorkspaceId),
-) -> (FakeHub, Ui<'_>) {
-    let mut made = World::default();
-    let repo = made.repo("signals");
-    let workspace = made.workspace(&repo, "ledger");
-    made.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world(&mut made, &workspace);
-    let (fake, mut ui) = on(cx, made);
-    ui.wait("the workspace's chat", |ui| ui.view().selected.as_ref() == Some(&workspace) && ui.transcript().is_some());
-    (fake, ui)
-}
-
-/// Each menu this system has, in order, with its items, `-` for each separator. Off the Mac, what a Mac has in its app
-/// menu ends File, as `menus::tests` checks for each system, so File's are only those it starts with.
-/// macOS adds Enter Full Screen below View's last separator, which only a Mac has, and puts its own items above
-/// Window's.
-fn menus_and_their_items() -> Vec<(&'static str, Vec<&'static str>)> {
-    let file =
-        vec!["New Workspace", "New Chat", "New Terminal", "Add Project…", "-", "Close Chat", "Archive Workspace"];
-    let edit = vec!["Undo", "Redo", "-", "Cut", "Copy", "Paste", "Select All", "-", "Find"];
-    let mut view = vec!["Show Diff", "-", "Previous Workspace", "Next Workspace"];
-    if !ON_A_MAC {
-        return vec![
-            ("File", file),
-            ("Edit", edit),
-            ("View", view),
-            ("Help", vec!["Check for Updates…", "-", "About Roundhouse"]),
-        ];
-    }
-    view.push("-");
-    let app_menu = vec![
-        "About Roundhouse",
-        "Check for Updates…",
-        "-",
-        "Settings…",
-        "Services",
-        "-",
-        "Hide Roundhouse",
-        "Hide Others",
-        "Show All",
-        "-",
-        "Quit Roundhouse",
-    ];
-    vec![
-        ("Roundhouse", app_menu),
-        ("File", file),
-        ("Edit", edit),
-        ("View", view),
-        ("Window", vec!["-", "Minimize", "Zoom"]),
-    ]
-}
-
-/// Each item of the window's own, by its menu and its name, with what it does and the key it shows, as [`keyed`]
-/// writes it, or `None` for one with no key.
-fn items_with_their_actions_and_keys() -> Vec<(&'static str, &'static str, &'static dyn Action, Option<&'static str>)> {
-    let mut rows: Vec<(&str, &str, &dyn Action, Option<&str>)> = vec![
-        ("File", "New Workspace", &desktop::NewWorkspace, Some("secondary-n")),
-        ("File", "New Chat", &desktop::NewChat, Some("secondary-t")),
-        ("File", "New Terminal", &desktop::NewTerminal, Some("secondary-shift-t")),
-        ("File", "Add Project…", &desktop::AddRepository, None),
-        ("File", "Close Chat", &desktop::CloseChat, Some("secondary-w")),
-        ("File", "Archive Workspace", &desktop::ArchiveWorkspace, Some("secondary-shift-a")),
-        ("View", "Show Diff", &desktop::ToggleDiff, Some("secondary-shift-d")),
-        ("View", "Previous Workspace", &desktop::PreviousWorkspace, Some("secondary-[")),
-        ("View", "Next Workspace", &desktop::NextWorkspace, Some("secondary-]")),
-    ];
-    if ON_A_MAC {
-        rows.extend([
-            ("Roundhouse", "Hide Roundhouse", &desktop::Hide as &dyn Action, Some("secondary-h")),
-            ("Roundhouse", "Hide Others", &desktop::HideOthers, Some("alt-secondary-h")),
-            ("Roundhouse", "Show All", &desktop::ShowAll, None),
-            ("Roundhouse", "Quit Roundhouse", &desktop::Quit, Some("secondary-q")),
-            ("Roundhouse", "Settings…", &desktop::OpenSettings, Some("secondary-,")),
-            ("Window", "Minimize", &desktop::Minimize, Some("secondary-m")),
-            ("Window", "Zoom", &desktop::Zoom, None),
-        ]);
-    }
-    rows
-}
-
-/// The Edit menu's items are the kit's own actions, so each does what its key does in a text box. A Mac shows the
-/// kit's keys beside them. Elsewhere the kit binds other keys, and there's no menu bar to show them.
+/// A Mac shows the kit's keys beside them. Elsewhere the kit binds other keys, and there's no menu bar to show them.
 fn the_edit_menu_has_the_text_boxs_actions(ui: &Ui<'_>) {
     let kit: [(&str, &dyn Action, &str); 6] = [
         ("Undo", &Undo, "cmd-z"),
@@ -257,20 +163,19 @@ fn the_edit_menu_has_the_text_boxs_actions(ui: &Ui<'_>) {
     }
 }
 
-/// Chooses About, and reads the alert it opens.
 fn about_says_which_build_this_is(ui: &mut Ui<'_>) {
     choose(ui, ABOUT.0, ABOUT.1);
 
     ui.wait("About's alert", |ui| ui.asked().is_some());
     let (message, detail) = ui.asked().unwrap();
     assert_eq!(message, "Roundhouse", "About's alert");
-    assert_eq!(detail, format!("Version {}", client_core::fake_hub::BUILD), "About says which build this is");
+    assert_eq!(detail, format!("Version {}", test_hub::BUILD), "About says which build this is");
 }
 
 /// Off the Mac, the Edit menu's keys are the kit's, which the next test checks where focus is.
 #[gpui_kit::test]
 fn every_menu_has_its_items_each_with_its_action_and_key_and_about_says_which_build_this_is(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = on(cx, World::default());
+    let (_hub, mut ui) = on(cx, TestHub::new());
 
     let menus = menus_and_their_items();
     let names: Vec<String> = ui.cx.update(|cx| cx.get_menus()).unwrap().iter().map(|m| m.name.to_string()).collect();
@@ -285,13 +190,12 @@ fn every_menu_has_its_items_each_with_its_action_and_key_and_about_says_which_bu
         assert_eq!(key(&ui, menu, item), keys.map(|keys| keyed(&ui, keys)), "{menu}, {item}: its key");
     }
     the_edit_menu_has_the_text_boxs_actions(&ui);
-    has_find_for_the_chat_showing(&ui);
+    has_find_for_what_shows(&ui);
     about_says_which_build_this_is(&mut ui);
 }
 
-/// Find has a menu of its own under the text box's items, as a Mac app has it, and finds in the chat showing. What it
-/// does is tested by pressing its keys, in `finding.rs`.
-fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
+/// What it does is tested by pressing its keys, in `finding.rs` for a chat and `all_files.rs` for a file's lines.
+fn has_find_for_what_shows(ui: &Ui<'_>) {
     let Some(OwnedMenuItem::Submenu(find)) = menu(ui, "Edit").items.into_iter().last() else {
         panic!("Find isn't a menu at the end of Edit")
     };
@@ -304,7 +208,7 @@ fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
         })
         .collect();
     let wanted: [(&str, &dyn Action, &str); 3] = [
-        ("Find…", &desktop::FindInChat, "secondary-f"),
+        ("Find…", &desktop::Find, "secondary-f"),
         ("Find Next", &desktop::FindNext, "secondary-g"),
         ("Find Previous", &desktop::FindPrevious, "secondary-shift-g"),
     ];
@@ -316,19 +220,15 @@ fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
     }
 }
 
-/// Whether Find can be chosen, which is whether there's a chat showing to find in.
-pub(super) fn can_find(ui: &mut Ui<'_>) -> bool {
+pub(crate) fn can_find(ui: &mut Ui<'_>) -> bool {
     ui.frame();
-    ui.cx.update(|cx| cx.is_action_available(&desktop::FindInChat))
+    ui.cx.update(|cx| cx.is_action_available(&desktop::Find))
 }
 
-/// A text box binds keys of its own, and none of the app's may take them, nor may they take the app's and the
-/// window's. Off the Mac, Cmd is the Windows or Super key, which the system keeps, so what only a Mac does has no key
-/// there, and the others are on Ctrl, as the text box's editing keys are. Choosing the Edit menu's items, rather than
-/// pressing their keys, which the kit's own tests cover, edits the composer. Find works in the chat showing, unless
-/// the subagent tab is in front, which isn't searched.
+/// Off the Mac, Cmd is the Windows or Super key, which the system keeps, so what only a Mac does has no key there. Find
+/// works in the chat showing, unless the subagent tab is in front, which isn't searched.
 #[gpui_kit::test]
-fn in_the_composer_its_keys_are_its_own_and_the_edit_menu_edits_it(cx: &mut TestAppContext) {
+fn in_the_composer_the_app_s_keys_still_work_and_the_edit_menu_edits_it(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
     ui.input("say:hello");
     assert!(enabled(&mut ui, "Edit", "Paste") && enabled(&mut ui, "Edit", "Select All"), "with a text box");
@@ -381,4 +281,80 @@ fn in_the_composer_its_keys_are_its_own_and_the_edit_menu_edits_it(cx: &mut Test
     let chat = ui.cx.read_entity(&transcript, |t, _| t.session_id().clone());
     ui.cx.update(|cx| pane.update(cx, |p, cx| p.open_subagent_tab(chat, "call-1".into(), "Look around".into(), cx)));
     assert!(!can_find(&mut ui), "with the subagent tab in front, which isn't searched");
+}
+
+#[gpui_kit::test]
+fn performance_stats_request_no_animation_frames_and_stop_when_hidden_from_the_menu_or_card(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = on(cx, TestHub::new());
+    let measuring =
+        |ui: &mut Ui<'_>| ui.cx.update_window(ui.handle, |_, window, _| window.frame_history().is_some()).unwrap();
+    assert!(!measuring(&mut ui));
+    assert!(!ui.has("performance-stats"));
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    assert!(ui.has("performance-stats"));
+    assert!(measuring(&mut ui));
+    ui.cx
+        .update_window(ui.handle, |_, window, cx| {
+            assert_eq!(window.simulate_next_frame(cx), 0);
+        })
+        .unwrap();
+    choose(&mut ui, "Developer", "Hide Performance Stats");
+    assert!(!ui.has("performance-stats"));
+    assert!(!measuring(&mut ui));
+    assert_eq!(items(&ui, "Developer"), ["Show Performance Stats"]);
+
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    ui.click("playback");
+    ui.click("hide-performance-stats");
+    assert!(!ui.has("performance-stats"));
+    assert!(!measuring(&mut ui));
+    assert_eq!(items(&ui, "Developer"), ["Show Performance Stats"]);
+}
+
+#[gpui_kit::test]
+fn performance_stats_stay_in_the_bottom_right_until_dragged_and_snap_back_near_home_or_on_double_click(
+    cx: &mut TestAppContext,
+) {
+    let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
+    ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(860.0)));
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    let margin = look::Space::Medium.size();
+    let home = |ui: &mut Ui<'_>| {
+        let viewport = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
+        let card = ui.bounds("performance-stats");
+        assert_eq!(card.size.width, px(408.0));
+        assert_eq!(card.bottom_right(), point(viewport.width - margin, viewport.height - margin));
+        card
+    };
+    let opened = home(&mut ui);
+    assert_eq!(opened.left(), ui.bounds(look::Region::RightSidebar.id()).left() + margin);
+    ui.cx.simulate_window_resize(ui.handle, size(px(970.0), px(680.0)));
+    let resized = home(&mut ui);
+    assert_ne!(resized.origin, opened.origin);
+
+    let grip = ui.bounds("performance-header").center();
+    let moved = point(px(-110.0), px(-45.0));
+    ui.drag(grip, grip + moved);
+    let floating = ui.bounds("performance-stats");
+    assert!((floating.origin - (resized.origin + moved)).magnitude() < 1.0, "follows the pointer");
+
+    let smaller = size(px(810.0), px(580.0));
+    ui.cx.simulate_window_resize(ui.handle, smaller);
+    let fitted = ui.bounds("performance-stats");
+    assert!(fitted.right() < smaller.width && fitted.bottom() < smaller.height);
+    ui.cx.simulate_window_resize(ui.handle, size(px(970.0), px(680.0)));
+    assert_eq!(ui.bounds("performance-stats"), floating);
+
+    ui.drag(grip + moved, grip - point(px(6.0), px(5.0)));
+    assert_eq!(home(&mut ui), resized);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1190.0), px(820.0)));
+    let larger = home(&mut ui);
+
+    let grip = ui.bounds("performance-header").center();
+    ui.drag(grip, point(px(40.0), grip.y));
+    let left = ui.bounds("performance-stats");
+    assert_eq!(left.bottom_left(), point(margin, larger.bottom()));
+
+    ui.cx.update_window(ui.handle, |_, window, cx| window.double_click("performance-header", cx)).unwrap();
+    assert_eq!(home(&mut ui), larger);
 }
