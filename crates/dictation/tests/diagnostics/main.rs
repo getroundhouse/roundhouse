@@ -1,6 +1,8 @@
 #![cfg(test)]
 //! This test owns the process's log, global providers and cached instruments.
 
+mod model;
+
 use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
@@ -14,7 +16,7 @@ use serde_json::Value;
 use telemetry::Telemetry;
 
 #[test]
-fn a_recording_has_one_trace_and_keeps_its_metrics_and_logs_when_sampled_out() {
+fn dictation_traces_model_loads_and_recordings_and_keeps_metrics_and_logs_when_sampled_out() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     Telemetry::new("test-phone", None)
@@ -24,23 +26,32 @@ fn a_recording_has_one_trace_and_keeps_its_metrics_and_logs_when_sampled_out() {
         .unwrap();
 
     record();
+    let trace = progress_trace(&lines(dir, "app.log"));
+    let recording = lines(dir, "traces.jsonl");
+    assert_tree(&recording, &trace);
+    model::prepare(dir);
     let logs = lines(dir, "app.log");
-    let trace = progress_trace(&logs);
     let spans = lines(dir, "traces.jsonl");
-    assert_tree(&spans, &trace);
+    model::assert_loads(spans.strip_prefix(&recording).unwrap(), &logs);
     let metrics = lines(dir, "metrics.jsonl");
     assert!(metrics.contains("dictation.audio.received"));
+    model::assert_one_wait(&metrics);
     telemetry::flush();
     assert_eq!(metrics, lines(dir, "metrics.jsonl"), "idle metrics stop writing");
 
     global::set_tracer_provider(SdkTracerProvider::builder().with_sampler(Sampler::AlwaysOff).build());
+    model::prepare(dir);
     record();
     let both = lines(dir, "app.log");
-    let unsampled = progress_trace(both.strip_prefix(&logs).unwrap());
+    let unsampled_logs = both.strip_prefix(&logs).unwrap();
+    assert!(unsampled_logs.contains("dictation.model_load_retried"));
+    let unsampled = progress_trace(unsampled_logs);
     assert_ne!(trace, unsampled);
     assert_eq!(lines(dir, "traces.jsonl"), spans);
     let all_metrics = lines(dir, "metrics.jsonl");
-    assert!(all_metrics.strip_prefix(&metrics).unwrap().contains("dictation.audio.received"));
+    let unsampled_metrics = all_metrics.strip_prefix(&metrics).unwrap();
+    assert!(unsampled_metrics.contains("dictation.audio.received"));
+    model::assert_one_wait(unsampled_metrics);
     for id in [&trace, &unsampled] {
         assert!(!all_metrics.contains(id.as_str().unwrap()));
     }
@@ -86,14 +97,19 @@ fn lines(dir: &Path, file: &str) -> String {
     std::fs::read_to_string(dir.join(file)).unwrap()
 }
 
-fn assert_tree(lines: &str, trace: &Value) {
-    let mut spans = Vec::new();
+fn exported(lines: &str, resources: &str, scopes: &str, items: &str) -> Vec<Value> {
+    let mut exported = Vec::new();
     for line in lines.lines() {
         let request: Value = serde_json::from_str(line).unwrap();
-        for scope in request["resourceSpans"][0]["scopeSpans"].as_array().unwrap() {
-            spans.extend(scope["spans"].as_array().unwrap().iter().cloned());
+        for scope in request[resources][0][scopes].as_array().unwrap() {
+            exported.extend(scope[items].as_array().unwrap().iter().cloned());
         }
     }
+    exported
+}
+
+fn assert_tree(lines: &str, trace: &Value) {
+    let spans = exported(lines, "resourceSpans", "scopeSpans", "spans");
     assert!(spans.iter().all(|span| span["traceId"] == *trace), "{lines}");
     let named = |name| spans.iter().find(|span| span["name"] == name).unwrap();
     let root = named("dictation.recording");

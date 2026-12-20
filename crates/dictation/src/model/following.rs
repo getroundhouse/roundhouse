@@ -3,10 +3,12 @@
 
 use std::path::Path;
 use std::sync::{Arc, Weak};
+use std::time::Instant;
 
 use models::{ModelFiles, Progress};
 use parking_lot::{Mutex, MutexGuard};
 
+use super::diagnostics::Diagnostics;
 use super::readiness::{Failure, Readiness};
 use super::{RunsHere, Setup, downloading, finding, loading};
 use crate::{AudioIn, Copied, Dictation, DoesntRunHere, EngineError, Hints, Language, Recording, Update};
@@ -30,6 +32,7 @@ pub(super) struct Shared {
 pub(super) struct State {
     on: bool,
     readiness: Readiness,
+    pub(super) diagnostics: Diagnostics,
     dictation: Option<Dictation>,
     /// The number of the load giving [`Self::dictation`], while it's still loading.
     loading: Option<u64>,
@@ -63,6 +66,7 @@ impl Model {
         let state = Mutex::new(State {
             on: false,
             readiness: Readiness::Off,
+            diagnostics: Diagnostics::default(),
             dictation: None,
             loading: None,
             letting_go: None,
@@ -181,6 +185,7 @@ impl Model {
     }
 
     fn prepare(&self, state: &mut State) {
+        state.diagnostics.preparing(Instant::now());
         state.attempt += 1;
         match state.runs_here.clone() {
             Some(Ok(())) => {}
@@ -233,6 +238,7 @@ impl Model {
     }
 
     pub(super) fn stop(&self, state: &mut State) {
+        state.diagnostics.cancel_wait();
         state.attempt += 1;
         let dictation = state.dictation.take();
         if let (Some(dictation), Some(load)) = (dictation, state.loading.take()) {
@@ -276,6 +282,7 @@ impl Model {
     }
 
     pub(super) fn set(&self, state: &mut State, readiness: Readiness) {
+        state.diagnostics.changed(&readiness, Instant::now());
         if !matches!(readiness, Readiness::Downloading) {
             state.progress = None;
         }

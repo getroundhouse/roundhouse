@@ -281,16 +281,16 @@ fn deleting_the_model_lets_go_of_it_and_has_it_ready_again_once_its_gone_if_its_
 }
 
 #[test]
-fn a_model_that_loads_is_logged_with_how_long_it_took_and_one_that_fails_twice_is_left_to_what_asked() {
+fn only_retries_are_logged_by_the_loader_and_the_caller_reports_a_final_failure() {
     let logs = Logs::capture();
+    let load = |failures| retrying_once(&counted(failures).0, Path::new(""), &std::sync::Weak::new());
 
-    assert!(retrying_once(&counted(1).0, Path::new("")).is_ok());
-    assert!(retrying_once(&counted(2).0, Path::new("")).is_err());
+    assert!(load(0).is_ok());
+    assert!(load(1).is_ok());
+    assert!(load(2).is_err());
 
     let events = logs.events();
-    let [retried, loaded, retried_again] = events.as_slice() else { panic!("{events:#?}") };
-    assert_eq!(loaded["event"], "dictation.model_loaded");
-    assert!(loaded["fields"]["took_ms"].is_u64(), "{loaded}");
+    let [retried, retried_again] = events.as_slice() else { panic!("{events:#?}") };
     for retried in [retried, retried_again] {
         assert_eq!(retried["event"], "dictation.model_load_retried");
         assert_eq!(retried["fields"]["error"], "its files are damaged", "{retried}");

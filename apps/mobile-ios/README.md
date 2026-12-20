@@ -44,6 +44,16 @@ Find `dictation.started` by time in `app.log`. Follow its `trace_id` through the
 
 The metrics describe the process by time. The log and traces identify individual recordings. Each file can also have a previous copy ending in `.1`. Keep the files private and remove local copies after investigating.
 
+#### When dictation takes a while to become available
+
+`dictation.model.time_to_ready` in `metrics.jsonl` measures the wait in milliseconds until dictation is ready. The clock starts when the app sets up dictation at launch or returns to the foreground. Leaving the app discards the wait. Only a successful preparation while the app is visible contributes a sample.
+
+If someone turns dictation on later, retries manually or waits for Wi-Fi, the clock starts when preparation begins. It includes any download and automatic retry.
+
+Each `dictation.model.load` span in `traces.jsonl` covers the load and its automatic retry, if any. The span can include time iOS suspended the app. To compare uninterrupted loads, look for `dictation.started_in_front` set to true and no `app.visibility_changed` events. Each event's `in_front` says which way the app moved.
+
+Check `dictation.model_load_retried` in `app.log` for the first failure and `dictation.unready` for a failure the app showed. The retry log carries the load's trace and span IDs.
+
 #### Checking iOS audio
 
 Check whether the microphone stopped when the words did. In the phone's system log, look under `roundhouse-ios` for `Starting AURemoteIO`, the first `Stopping AURemoteIO` that follows it and any `AVAudioSessionInterruptionNotification` in between. A single stop can log several times.

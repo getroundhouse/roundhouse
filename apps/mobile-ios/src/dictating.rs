@@ -59,6 +59,7 @@ fn finishing<Running>(load: Load, keep_running: impl Fn() -> Running + Send + Sy
 fn begin(model: Model, audio: AudioSource, network: Arc<dyn Network>, cx: &mut App) {
     // A recording of the model held before can't go on with this one.
     dictation_ui::unavailable(cx);
+    model.visibility_changed(true);
     dictation_model::hold(model, audio, HERE, cx);
     dictation_ui::install(source(), cx);
     let changed = network.changed();
@@ -140,6 +141,7 @@ pub(crate) fn in_front(in_front: bool, cx: &mut App) {
         return;
     }
     cx.global_mut::<Following>().in_front = in_front;
+    dictating(cx).model.visibility_changed(in_front);
     tracing::info!(name: "app.visibility_changed", in_front, "The app changed visibility");
     if in_front {
         return follow(cx);
