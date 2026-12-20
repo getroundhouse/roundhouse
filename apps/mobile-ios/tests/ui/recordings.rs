@@ -7,7 +7,7 @@ use dictation::empty_model::MODEL;
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
 use kept_recordings::{AUDIO, FILE, Field, HEADER_BYTES, How, Kept, SENT, Sent, Text};
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 use test_hub::TestHub;
 
 use crate::support::Phone;

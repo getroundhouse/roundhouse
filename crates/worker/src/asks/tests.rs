@@ -4,7 +4,7 @@ use protocol::worker::{
     BrowserAnswer, BrowserTool, CreateWorktree, NewWorktreeOn, PullRequestAnswer, ReadPullRequest, ReadWait,
     RemoveWorktree, UseBrowser, UseComputer, WorktreeCreated, WorktreeRemoved,
 };
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 
 use super::*;
 

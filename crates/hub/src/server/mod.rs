@@ -15,6 +15,7 @@ mod streams;
 mod subscribe;
 mod subscribing;
 mod switches;
+mod telemetry;
 mod terminals;
 mod titles;
 mod transcripts;

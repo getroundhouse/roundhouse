@@ -12,7 +12,7 @@ pub(crate) fn begin_anew_if_long(log: &Path) {
     if to_the_log == [false, false] {
         return;
     }
-    telemetry::move_aside_if_long(log);
+    telemetry_sdk::move_aside_if_long(log);
     if std::fs::exists(log).unwrap_or(true) {
         return;
     }

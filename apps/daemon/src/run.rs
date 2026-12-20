@@ -86,7 +86,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     match args.role {
         Role::Hub { on_demand, service } => {
             let directives = std::env::var(protocol::paths::ENV_LOG).ok();
-            let log = telemetry::Telemetry::new("roundhouse-hub", directives.as_deref());
+            let log = telemetry_sdk::Telemetry::new("roundhouse-hub", directives.as_deref());
             if std::io::stderr().is_terminal() { log.text_to(std::io::stderr) } else { log.json_to(std::io::stderr) }
                 .start()?;
             return hub_role::run(hub_start(on_demand, service), config);

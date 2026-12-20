@@ -110,6 +110,7 @@ fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> 
     } else {
         (None, None)
     };
+    let _owner = crate::diagnostics::recording(cx);
     let (recording, updates) = dictating.model.record_with_diagnostics(audio, hints, language, copy)?;
     Some(dictation_ui::Listening { recording, updates, taken })
 }

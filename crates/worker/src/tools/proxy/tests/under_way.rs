@@ -6,7 +6,7 @@ use hyper::{Method, StatusCode};
 use protocol::model::ToolServerName;
 use protocol::worker::{AskReply, ProxiedServer, WorkerAsk};
 use serde_json::{Value, json};
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::time::timeout;

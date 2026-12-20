@@ -128,7 +128,7 @@ fn start_log(role: &Role) -> anyhow::Result<Option<std::sync::Arc<worker::Metric
         | Role::StartInSession { .. }
         | Role::EndWorker { .. } => ("roundhouse-daemon", false),
     };
-    let log = telemetry::Telemetry::new(service, directives.as_deref());
+    let log = telemetry_sdk::Telemetry::new(service, directives.as_deref());
     let metrics =
         matches!(role, Role::Worker { detach: false, .. }).then(|| std::sync::Arc::new(worker::Metrics::default()));
     let log =

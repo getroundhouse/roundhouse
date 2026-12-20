@@ -32,7 +32,7 @@ pub(super) struct Chat<'a> {
     pub(super) session: &'a Session,
     pub(super) history: &'a History,
     pub(super) run: Option<RunId>,
-    pub(super) process: Option<crate::store::metrics::Latest>,
+    pub(super) process: Option<hub_telemetry::Latest>,
     pub(super) selected_login: Option<LoginSource>,
     pub(super) servers: Option<&'a [ToolServerState]>,
 }

@@ -53,7 +53,7 @@ use crate::worker_link::WorkerLink;
 pub struct Hub {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
-    pub(crate) metrics: crate::store::metrics::Metrics,
+    pub(crate) telemetry: hub_telemetry::Store,
     pub(crate) local_files: crate::local_storage::LocalFiles,
     pub(super) attachment_files: AttachmentFiles,
     pub(super) bundles: ArchiveBundles,
@@ -172,7 +172,7 @@ impl Hub {
         let incoming = Incoming::Network(Arc::clone(endpoints));
         let authorized_clients = AuthorizedClients::on_disk(dirs.client_list);
         Self::from_parts(HubParts {
-            metrics: crate::store::metrics::Metrics::in_dir(&dirs.data),
+            telemetry: hub_telemetry::Store::in_dir(&dirs.data),
             build,
             logins: Arc::new(Logins::new(Arc::clone(&store), &dirs.data)),
             github_logins,
@@ -379,7 +379,7 @@ mod tests {
 
     #[tokio::test]
     async fn what_runs_off_the_async_threads_is_in_the_spans_its_asked_for_in() {
-        let _logs = telemetry::testing::Logs::capture();
+        let _logs = telemetry_sdk::testing::Logs::capture();
         let named = || Ok::<_, ApiError>(tracing::Span::current().metadata().map(tracing::Metadata::name));
 
         let within = super::off_thread(named).instrument(crate::spans::request(1, 2)).await.unwrap();

@@ -79,6 +79,15 @@ impl Connect for Dialing {
     fn connect(&mut self) -> Result<(Connection, ()), Refused<Failure>> {
         (self.connect)(&self.hub, &self.pairing)
             .map(|client| (client, ()))
+            .inspect_err(|error| {
+                tracing::warn!(
+                    name: "app.connection_failed",
+                    incompatible = error.is_version_mismatch(),
+                    unauthorized = error.is_unauthorized(),
+                    retrying = !error.needs_a_person(),
+                    "Couldn't connect to the hub"
+                );
+            })
             .map_err(|e| Refused::by(&e, Failure::of(&self.hub, &e)))
     }
 
@@ -111,6 +120,7 @@ impl HubLink {
             }
         });
         let hub = link.hub();
+        crate::diagnostics::attach(&paired.hub_key, &hub, cx);
         HubLink { paired, link, hub, state: LinkState::Connecting, drafts_from_elsewhere: None, _following: following }
     }
 
@@ -155,6 +165,7 @@ impl HubLink {
         if self.link.take_connected().is_some() && self.drafts_from_elsewhere.is_none() {
             self.drafts_from_elsewhere = Some(show_drafts_from_elsewhere(&self.hub.drafts(), cx));
         }
+        let was_ready = self.is_ready();
         self.state = match self.link.state() {
             client_core::link::LinkState::Connecting(_) | client_core::link::LinkState::CatchingUp => {
                 LinkState::Connecting
@@ -166,6 +177,9 @@ impl HubLink {
                 LinkState::Refused(why)
             }
         };
+        if self.is_ready() != was_ready {
+            crate::diagnostics::connected(&self.paired.hub_key, self.is_ready(), cx);
+        }
         // Following goes on whatever went wrong while it did, which nothing here shows.
         drop(self.link.take_errors());
         cx.notify();
@@ -199,4 +213,18 @@ impl Default for RetryWaits {
 #[cfg(any(test, feature = "testing"))]
 pub fn the_retry_waits_are(waits: Waits, cx: &mut gpui_kit::App) {
     cx.set_global(RetryWaits(waits));
+}
+
+#[test]
+fn a_failed_first_connection_logs_the_category_without_the_error_text() {
+    let logs = telemetry_sdk::testing::Logs::capture();
+    let paired = PairedHub { hub_key: "hub".into(), hub_name: String::new(), relay: None, direct: Vec::new() };
+    let pairing = client_endpoint::Pairings::default().current(&paired.hub_key);
+    let connect: ConnectTo = Arc::new(|_, _| Err(ClientError::NoKey("private details".into())));
+    let mut dial = Dialing { hub: paired, pairing, connect };
+    assert!(dial.connect().is_err());
+    let events = logs.events();
+    let failure = events.iter().find(|e| e["event"] == "app.connection_failed").unwrap();
+    assert_eq!(failure["fields"]["retrying"], false);
+    assert!(!logs.text().contains("private details"));
 }

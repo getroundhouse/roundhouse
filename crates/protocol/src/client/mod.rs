@@ -38,6 +38,7 @@ mod request;
 pub mod sessions;
 pub mod subscriptions;
 pub mod switches;
+pub mod telemetry;
 pub mod terminals;
 pub mod titles;
 pub mod tool_server_checks;

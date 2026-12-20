@@ -1,6 +1,7 @@
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use diagnostics::History;
+use hub_telemetry::{Latest, Target};
 use protocol::event::diagnostic::LoginSource;
 use protocol::model::{AccountSource, AgentSignIn, RunId, Session, Workspace, WorkspaceId};
 use serde_json::{Value, json};
@@ -12,7 +13,6 @@ use super::super::values::time;
 use super::{Chat, Connection, Detail, Section, Selection, Snapshot, Worker};
 use crate::hub::tools::mcp::Caller;
 use crate::session::LiveSession;
-use crate::store::metrics::{Latest, Target};
 use crate::worker_link::WorkerLink;
 
 pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, input: &Input<'_>) -> Result<Value, Value> {
@@ -71,7 +71,7 @@ async fn latest(
         workspace: workspace.id.clone(),
         run,
     };
-    let point = hub.metrics.latest(target).await?;
+    let point = hub.telemetry.latest(target).await?;
     // A replacement can start while the database is reading.
     (hub.running_worker(&workspace.id)?.id == link.id && session.runs_on(link.id, run)).then_some(point)
 }

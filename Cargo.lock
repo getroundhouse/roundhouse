@@ -229,7 +229,7 @@ dependencies = [
  "serde",
  "serde_json",
  "similar",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1626,7 +1626,7 @@ dependencies = [
  "process",
  "serde",
  "serde_json",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2196,6 +2196,26 @@ dependencies = [
  "protocol",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "client-telemetry"
+version = "0.1.0"
+dependencies = [
+ "client-core",
+ "flume",
+ "opentelemetry",
+ "opentelemetry-proto",
+ "parking_lot 0.12.5",
+ "prost",
+ "protocol",
+ "rrpc",
+ "rusqlite",
+ "telemetry-sdk",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -3278,7 +3298,7 @@ dependencies = [
  "rrpc-jobs",
  "rrpc-runtime",
  "serde_json",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "test-hub",
  "tokio",
@@ -3580,7 +3600,7 @@ dependencies = [
  "sound",
  "spec-screens",
  "stand-in-hub",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "terminal-view",
  "test-hub",
@@ -3641,12 +3661,13 @@ dependencies = [
  "model-asr-nemotron",
  "models",
  "opentelemetry",
+ "opentelemetry-proto",
  "opentelemetry_sdk",
  "parking_lot 0.12.5",
  "proptest",
- "serde_json",
+ "prost",
  "sound",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -3684,7 +3705,7 @@ dependencies = [
  "objc2-io-kit",
  "raw-window-handle",
  "sound",
- "telemetry",
+ "telemetry-sdk",
  "tracing",
  "uuid",
  "windows 0.62.2",
@@ -6685,7 +6706,6 @@ dependencies = [
  "connection-iroh",
  "connection-rpc",
  "diagnostics",
- "duckdb",
  "environment-printer",
  "fastrand",
  "fetching",
@@ -6693,17 +6713,15 @@ dependencies = [
  "github",
  "hub",
  "hub-endpoint",
+ "hub-telemetry",
  "iroh-relay",
  "jiff 1.1.1",
  "libc",
  "local-hub",
- "opentelemetry-proto",
- "otlp2records",
  "parking_lot 0.12.5",
  "private-files",
  "process",
  "proptest",
- "prost",
  "protocol",
  "providers",
  "recording-provider",
@@ -6717,7 +6735,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "test-worker",
  "thiserror 2.0.21",
@@ -6748,6 +6766,24 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "hub-telemetry"
+version = "0.1.0"
+dependencies = [
+ "duckdb",
+ "opentelemetry-proto",
+ "otlp2records",
+ "parking_lot 0.12.5",
+ "private-files",
+ "prost",
+ "protocol",
+ "telemetry-sdk",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -8245,7 +8281,7 @@ dependencies = [
  "rrpc-iroh",
  "rrpc-runtime",
  "session-starter",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -9069,7 +9105,7 @@ dependencies = [
  "release-guard",
  "ring",
  "tar",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "tokio",
  "tracing",
@@ -9254,6 +9290,7 @@ dependencies = [
  "client-core",
  "client-dial",
  "client-endpoint",
+ "client-telemetry",
  "client-transcript",
  "client-ui",
  "code-view",
@@ -9261,6 +9298,7 @@ dependencies = [
  "device-key",
  "dictation",
  "dictation-ui",
+ "duckdb",
  "fake-claude",
  "fetching",
  "flume",
@@ -9281,12 +9319,13 @@ dependencies = [
  "process",
  "protocol",
  "release-guard",
+ "rusqlite",
  "scenes",
  "serde",
  "serde_json",
  "sound",
  "spec-screens",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "test-hub",
  "thiserror 2.0.21",
@@ -15307,7 +15346,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "telemetry"
+name = "telemetry-sdk"
 version = "0.1.0"
 dependencies = [
  "log",
@@ -15317,12 +15356,12 @@ dependencies = [
  "parking_lot 0.12.5",
  "prost",
  "serde_json",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "thiserror 2.0.21",
- "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -18777,7 +18816,7 @@ dependencies = [
  "serde",
  "serde_json",
  "session-starter",
- "telemetry",
+ "telemetry-sdk",
  "tempfile",
  "terminal-state",
  "thiserror 2.0.21",
@@ -18808,7 +18847,7 @@ dependencies = [
  "protocol",
  "providers",
  "release-guard",
- "telemetry",
+ "telemetry-sdk",
  "tokio",
  "tracing",
  "windows-resources",

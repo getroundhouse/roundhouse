@@ -96,7 +96,7 @@ impl From<StoreError> for ApiError {
 
 #[cfg(test)]
 mod tests {
-    use telemetry::testing::Logs;
+    use telemetry_sdk::testing::Logs;
 
     use super::*;
     use crate::store::columns::OneValue;

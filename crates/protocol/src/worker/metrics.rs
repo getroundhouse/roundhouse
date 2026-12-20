@@ -3,8 +3,10 @@
 
 use rrpc::minicbor::bytes::ByteVec;
 
+pub use crate::telemetry::Receipt;
+
 /// Allow a small rRPC envelope around the 64 KiB OTLP payload.
-pub const MAX_FRAME: usize = 64 * 1024 + 128;
+pub const MAX_FRAME: usize = crate::telemetry::MAX_BATCH_BYTES + 128;
 
 #[rrpc::message]
 #[derive(Clone)]
@@ -38,18 +40,4 @@ pub struct Dropped {
     pub oldest_age_ms: u64,
     #[n(6)]
     pub newest_age_ms: u64,
-}
-
-#[rrpc::message]
-#[derive(Debug, PartialEq, Eq)]
-pub enum Receipt {
-    /// The batch is durable, including when an earlier reply was lost.
-    #[n(1)]
-    Committed,
-    /// Keep the batch while the link or store is unavailable.
-    #[n(2)]
-    Retry,
-    /// Invalid data cannot become usable on a retry.
-    #[n(3)]
-    Rejected,
 }

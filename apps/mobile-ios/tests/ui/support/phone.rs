@@ -69,14 +69,15 @@ impl<'a> Phone<'a> {
 
     pub(crate) fn open(cx: &'a mut TestAppContext, vault: Arc<MemoryVault>, preferences: Preferences) -> Phone<'a> {
         Phone::opening(cx, vault, |vault, opened, options, cx| {
-            mobile::open_window(vault, preferences, mobile::Settings::in_memory(), opened, options, cx)
+            let hubs = vault.load();
+            mobile::open_window(vault, hubs, preferences, mobile::Settings::in_memory(), opened, options, cx)
         })
     }
 
     pub(super) fn opening(
         cx: &'a mut TestAppContext,
         vault: Arc<MemoryVault>,
-        open: impl FnOnce(Arc<dyn Vault>, flume::Receiver<String>, WindowOptions, &mut App) -> Opened,
+        open: impl FnOnce(Arc<MemoryVault>, flume::Receiver<String>, WindowOptions, &mut App) -> Opened,
     ) -> Phone<'a> {
         // A hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
         cx.executor().allow_parking();
@@ -87,8 +88,7 @@ impl<'a> Phone<'a> {
         // An iPhone's screen, in points.
         let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(402.0), px(874.0)));
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(screen)), ..Default::default() };
-        let shared: Arc<dyn Vault> = vault.clone();
-        let opening = cx.update(|cx| open(shared, opened, options, cx));
+        let opening = cx.update(|cx| open(vault.clone(), opened, options, cx));
         let (handle, app) = cx.foreground_executor().block_test(opening).unwrap();
         // In front, as an app the person just opened is.
         cx.update_window(handle, |_, window, _| window.activate_window()).unwrap();

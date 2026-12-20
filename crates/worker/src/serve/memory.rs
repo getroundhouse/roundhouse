@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use telemetry::AgentMemory;
+use telemetry_sdk::AgentMemory;
 
 use super::State;
 

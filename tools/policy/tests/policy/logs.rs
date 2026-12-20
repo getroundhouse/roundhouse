@@ -121,14 +121,14 @@ fn is_a_test(path: &Path) -> bool {
     path.components().any(|part| part.as_os_str() == "tests" || part.as_os_str() == "tests.rs")
 }
 
-/// A crate's events are from its library's name, or its program's, which `telemetry::levels::OURS` has to list at
+/// A crate's events are from its library's name, or its program's, which `telemetry_sdk::levels::OURS` has to list at
 /// `info`.
 #[test]
 fn every_crate_that_logs_is_one_of_ours() {
     let metadata = workspace();
     let ours: BTreeSet<String> = ours(
         &std::fs::read_to_string(
-            Path::new(metadata["workspace_root"].as_str().unwrap()).join("crates/telemetry/src/levels.rs"),
+            Path::new(metadata["workspace_root"].as_str().unwrap()).join("crates/telemetry-sdk/src/levels.rs"),
         )
         .unwrap(),
     );
@@ -153,7 +153,7 @@ fn every_crate_that_logs_is_one_of_ours() {
             from.into_iter().map(|target| target["name"].as_str().unwrap().replace('-', "_"))
         })
         .collect();
-    assert_eq!(ours, from, "`telemetry::levels::OURS` has each crate that logs, and no other");
+    assert_eq!(ours, from, "`telemetry_sdk::levels::OURS` has each crate that logs, and no other");
 }
 
 /// `levels` is the text of the file that has `OURS`.

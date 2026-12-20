@@ -204,4 +204,23 @@ impl Connection {
         let client = self.application_client().ok_or(Error::Unsupported)?;
         Ok(HubClient::new(client.clone()).status())
     }
+
+    /// Enqueue a call only if the transport authenticated the intended hub.
+    /// Keep the returned handle while waiting for the answer on the connection's executor.
+    pub fn schedule_call<T: rrpc::Message>(
+        &self,
+        key: &HubKey,
+        call: impl FnOnce(Client) -> rrpc::Call<T>,
+    ) -> Result<(Scheduled, flume::Receiver<Result<T>>)> {
+        let app = self.ready_application()?;
+        if &app.scope.hub != key {
+            return Err(Error::Unauthorized);
+        }
+        let pending = call(app.client.clone()).enqueue()?;
+        let (send, answer) = flume::bounded(1);
+        let task = app.schedule(Box::pin(async move {
+            let _ = send.try_send(pending.await);
+        }))?;
+        Ok((task, answer))
+    }
 }

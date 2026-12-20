@@ -80,7 +80,7 @@ fn run(chat: &Chat<'_>, now: i64, time: &impl Fn(i64) -> String) -> Value {
     })
 }
 
-fn process(point: Option<&crate::store::metrics::Latest>, now: i64, time: &impl Fn(i64) -> String) -> Value {
+fn process(point: Option<&hub_telemetry::Latest>, now: i64, time: &impl Fn(i64) -> String) -> Value {
     // Allow three one-second collections. Queue time is monotonic even if
     // the clocks disagree, so old buffered data can never look current.
     const FRESH_MS: i64 = 3_000;
@@ -193,8 +193,9 @@ fn failure(chat: &Chat<'_>, time: &impl Fn(i64) -> String) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use hub_telemetry::Latest;
+
     use super::*;
-    use crate::store::metrics::Latest;
 
     #[test]
     fn a_recent_receipt_alone_cannot_make_a_reading_current() {

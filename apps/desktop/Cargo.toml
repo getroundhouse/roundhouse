@@ -35,7 +35,7 @@ client-endpoint.workspace = true
 # The app's key in the system's credential store.
 device-key.workspace = true
 local-hub.workspace = true
-telemetry.workspace = true
+telemetry-sdk.workspace = true
 private-files.workspace = true
 client-transcript.workspace = true
 client-ui.workspace = true
@@ -128,7 +128,7 @@ desktop = { workspace = true, features = ["testing"] }
 dictation = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
-telemetry = { workspace = true, features = ["testing"] }
+telemetry-sdk = { workspace = true, features = ["testing"] }
 look = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }

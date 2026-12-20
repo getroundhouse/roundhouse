@@ -19,12 +19,10 @@ pub enum VaultError {
         source: std::io::Error,
     },
     #[error(transparent)]
-    Encode(#[from] serde_json::Error),
+    Json(#[from] serde_json::Error),
 }
 
 pub trait Vault: Send + Sync {
-    /// The hubs this phone paired with by key, which are none if it hasn't, or what was kept can't be read.
-    fn load(&self) -> PairedHubs;
     fn save(&self, hubs: &PairedHubs) -> Result<(), VaultError>;
     /// This phone's key, which every hub knows it by. Made and kept in the Keychain the first time it's asked for.
     fn key(&self) -> Result<ClientKey, VaultError>;
@@ -58,14 +56,14 @@ impl MemoryVault {
     pub fn keep(&self, hub: client_dial::PairedHub) {
         self.hubs.lock().keep(hub);
     }
+
+    pub fn load(&self) -> PairedHubs {
+        self.hubs.lock().clone()
+    }
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl Vault for MemoryVault {
-    fn load(&self) -> PairedHubs {
-        self.hubs.lock().clone()
-    }
-
     fn save(&self, hubs: &PairedHubs) -> Result<(), VaultError> {
         if self.refuses_to_save.load(std::sync::atomic::Ordering::Relaxed) {
             let source = std::io::Error::other("the test refused");
@@ -80,10 +78,10 @@ impl Vault for MemoryVault {
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", test))]
 pub use device::DeviceVault;
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", test))]
 mod device {
     use std::path::{Path, PathBuf};
 
@@ -111,14 +109,17 @@ mod device {
                 DeviceKey::in_the_system_store(KEY_SERVICE.to_string(), ACCOUNT, data_dir.join("client-key.lock"));
             DeviceVault { file: data_dir.join("hubs.json"), key }
         }
+
+        pub fn load(&self) -> Result<PairedHubs, VaultError> {
+            match std::fs::read(&self.file) {
+                Ok(kept) => Ok(serde_json::from_slice(&kept)?),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(PairedHubs::default()),
+                Err(source) => Err(VaultError::File { doing: "read", path: self.file.display().to_string(), source }),
+            }
+        }
     }
 
     impl Vault for DeviceVault {
-        fn load(&self) -> PairedHubs {
-            let kept = std::fs::read(&self.file).ok();
-            kept.and_then(|kept| serde_json::from_slice(&kept).ok()).unwrap_or_default()
-        }
-
         fn save(&self, hubs: &PairedHubs) -> Result<(), VaultError> {
             let failed = |source| VaultError::File { doing: "write", path: self.file.display().to_string(), source };
             if let Some(dir) = self.file.parent() {

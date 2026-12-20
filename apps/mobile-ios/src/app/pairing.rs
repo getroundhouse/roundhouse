@@ -61,6 +61,7 @@ impl MobileApp {
                 match paired {
                     Ok(hub) => {
                         app.hubs.keep(hub.clone());
+                        crate::diagnostics::paired(&app.hubs, cx);
                         // Still followed for now if it can't be kept, and paired again next launch.
                         app.error = app.vault.save(&app.hubs).err().map(|e| e.to_string().into());
                         app.pairing = Pairing::Idle;

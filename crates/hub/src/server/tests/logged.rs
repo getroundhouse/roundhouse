@@ -1,6 +1,6 @@
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientRequest, ReplyOutcome};
 use serde_json::json;
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 
 use super::connection::Connection;
 use crate::hub::tests::hub_in;

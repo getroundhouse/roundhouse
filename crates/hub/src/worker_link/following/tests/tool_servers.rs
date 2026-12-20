@@ -7,7 +7,7 @@ use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ToolServerAuthGiven, ToolServerKey};
 use protocol::worker::{ToolServersSet, WorkerRequest, WorkerResponse};
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 use tokio::sync::watch;
 
 use super::super::{Following, SET_WITHIN, Servers};

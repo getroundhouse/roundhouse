@@ -23,11 +23,18 @@ Each direction explicitly composes the services it offers. Handlers live in the 
 
 Only desktop and the CLI build `local-hub` to start a local hub. Neither `client-core` nor the iPhone app starts processes or depends on `local-hub`, `process` or `private-files`.
 
-Storage shared by apps belongs in `client-core`, even when the CLI doesn't use it. See [device state](state.md). *Unconfirmed.*
+Keep shared [device state](state.md) in `client-core`. When an optional subsystem owns its data and its lifetime, keep its storage in that subsystem so other clients can leave out its dependencies.
 
 `client-ui` draws shared workspace and chat controls. `client-transcript` draws chat history and its texts, including proposals and questions.
 
 **One viewer per content kind, shared by every host.** A file tab, reply or proposal supplies the source and chooses a fitted or expanded view. The viewer owns rendering and interactions so zoom, scrolling and keys agree everywhere. Put it in a crate every host can use.
+
+## Telemetry
+
+- `telemetry-sdk` sets up logging and OpenTelemetry, defines approved signals and exports them. It has no runtime dependencies on other workspace crates.
+- `client-telemetry` selects paired hubs and owns the SQLite queue, retries and eviction. It uses `client-core` to observe reconnects and schedule calls on authenticated connections. Clients that only need `client-core` can omit the queue and SQLite.
+- `hub` authenticates peers and handles RPCs. `hub-telemetry` admits batches, converts observations to Arrow and owns the DuckDB database, summaries and retention. It can check whether a registration still holds without depending on `hub`.
+- `protocol` defines messages, receipts and shared delivery limits. See [observability](observability.md) for routing and privacy.
 
 ## Audio and video
 
@@ -48,7 +55,7 @@ Keep these crates independent of UI and async runtimes so any client can use the
 
 ## Hub and worker operations
 
-Handlers in `hub::server` and `worker::serve` parse a request, call one operation and map its result. Operations hold the logic, one module per area. Keep all hub SQL in `hub::store` and calls to outside systems in [integrations](outside-systems.md). Reuse types across layers when the meaning is unchanged.
+Handlers in `hub::server` and `worker::serve` parse a request, call one operation and map its result. Operations hold the logic, one module per area. Keep SQL with the crate that owns the database. Use `hub::store` for the hub's SQLite database and `hub-telemetry` for telemetry. Keep calls to outside systems in [integrations](outside-systems.md). Reuse types across layers when the meaning is unchanged.
 
 Operations return `protocol::client::ApiError` on both protocols. Callers and tests match `code`. Reserve `message` for people. Add an `ErrorCode` when callers must distinguish a condition. Codes describe meaning independently of transport.
 

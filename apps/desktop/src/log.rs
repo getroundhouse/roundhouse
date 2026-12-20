@@ -3,7 +3,7 @@ use std::io;
 use std::sync::Arc;
 
 use protocol::paths::{ENV_LOG, Paths};
-use telemetry::Telemetry;
+use telemetry_sdk::Telemetry;
 
 /// Starts the log, on stderr and in the app's log file. With no file to write, it's on stderr alone, which it says.
 pub(crate) fn start(paths: Option<&Paths>) {
@@ -24,6 +24,6 @@ pub(crate) fn start(paths: Option<&Paths>) {
 
 fn open(paths: &Paths) -> io::Result<File> {
     private_files::create_dir_all(&paths.data_dir)?;
-    telemetry::move_aside_if_long(&paths.app_log);
+    telemetry_sdk::move_aside_if_long(&paths.app_log);
     private_files::file_options().create(true).append(true).open(&paths.app_log)
 }

@@ -176,7 +176,7 @@ mod tests {
 
     use dictation::fake::FakeEngine;
     use dictation::{AudioIn, Dictation, Ending, Hints, Language, Update};
-    use telemetry::testing::Logs;
+    use telemetry_sdk::testing::Logs;
 
     use super::{Logged, Place, latest};
     use crate::Said;

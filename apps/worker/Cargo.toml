@@ -18,7 +18,7 @@ clap.workspace = true
 connection-iroh.workspace = true
 computer.workspace = true
 computer-helper.workspace = true
-telemetry = { workspace = true, features = ["hub-export"] }
+telemetry-sdk = { workspace = true, features = ["hub-export"] }
 private-files.workspace = true
 process = { workspace = true, features = ["runtime"] }
 providers.workspace = true

@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use connection_iroh::Connection;
 use parking_lot::Mutex;
+use protocol::telemetry::{BatchRate, MAX_BATCH_BYTES};
 use protocol::worker::metrics::{Batch, Dropped, Receipt};
-use telemetry::{MAX_METRIC_BYTES, MetricRate};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
@@ -29,7 +29,7 @@ struct Pending {
     bytes: usize,
     unsent: VecDeque<Queued>,
     loss: Option<Loss>,
-    rate: MetricRate,
+    rate: BatchRate,
 }
 
 struct Queued {
@@ -58,7 +58,7 @@ impl Metrics {
 
     /// Called on the SDK thread, including during disconnections.
     pub fn enqueue(&self, bytes: Vec<u8>) {
-        if bytes.is_empty() || bytes.len() > MAX_METRIC_BYTES {
+        if bytes.is_empty() || bytes.len() > MAX_BATCH_BYTES {
             return;
         }
         let mut pending = self.pending.lock();
@@ -187,7 +187,7 @@ mod tests {
     async fn a_full_queue_keeps_sending_when_arrivals_evict_the_front_during_every_wait() {
         let queue = Metrics::default();
         let size = 32 * 1024;
-        queue.enqueue(vec![0; MAX_METRIC_BYTES]);
+        queue.enqueue(vec![0; MAX_BATCH_BYTES]);
         let burst = queue.pending.lock().next(Instant::now()).unwrap().unwrap();
         queue.pending.lock().remove(burst.sequence, None);
         for _ in 0..CAPACITY / size {
@@ -209,8 +209,8 @@ mod tests {
     #[test]
     fn the_oldest_batches_make_room_and_leave_a_sequence_gap() {
         let queue = Metrics::default();
-        for _ in 0..=CAPACITY / MAX_METRIC_BYTES {
-            queue.enqueue(vec![0; MAX_METRIC_BYTES]);
+        for _ in 0..=CAPACITY / MAX_BATCH_BYTES {
+            queue.enqueue(vec![0; MAX_BATCH_BYTES]);
         }
         let mut pending = queue.pending.lock();
         assert_eq!(pending.bytes, CAPACITY);

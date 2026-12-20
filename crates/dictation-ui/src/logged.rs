@@ -151,7 +151,7 @@ pub(crate) fn microphone_denied(place: Place) {
 #[cfg(test)]
 mod tests {
     use sound::InputDevice;
-    use telemetry::testing::Logs;
+    use telemetry_sdk::testing::Logs;
 
     use super::Logged;
     use crate::Place;

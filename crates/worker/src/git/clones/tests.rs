@@ -6,7 +6,7 @@ use std::time::Duration;
 use process::Environment;
 use protocol::client::ErrorCode;
 use protocol::worker::RepoSource;
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 
 use super::making::WAITING;
 use super::place::MAKING;

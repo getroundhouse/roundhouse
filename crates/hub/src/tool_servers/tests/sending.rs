@@ -1,6 +1,6 @@
 use protocol::model::{ToolServerAuth, ToolServerName, ToolServerUrl};
 use protocol::worker::{ServerSignIn, TokenNumber};
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 use tool_sign_in::{OauthError, Renewal};
 
 use super::sign_ins::{GIVEN_AT_MS, again, granted, signed_in};

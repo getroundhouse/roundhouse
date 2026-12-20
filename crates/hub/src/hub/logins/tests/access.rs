@@ -6,7 +6,7 @@ use protocol::event::{EventBody, FailureKind};
 use protocol::model::{AgentKind, AgentSignIn, LoginToken};
 use protocol::prompt::Prompt;
 use protocol::worker::RenewAgentLogin;
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 
 use super::super::Plans;
 use super::plans::Service;

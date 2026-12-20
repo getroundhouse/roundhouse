@@ -325,7 +325,7 @@ async fn diagnostics_are_logged_only_once_on_numbered_replay_and_cannot_imperson
     use protocol::event::diagnostic::{Report, Route};
 
     use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, store_of};
-    let logs = telemetry::testing::Logs::capture();
+    let logs = telemetry_sdk::testing::Logs::capture();
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let run = RunId::new(7);

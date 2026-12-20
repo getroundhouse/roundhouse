@@ -61,9 +61,12 @@ mod tests {
     #[test]
     fn diagnostics_are_private_and_excluded_from_backups_even_after_rotation() {
         let dir = tempfile::tempdir().unwrap();
+        let queue = crate::diagnostics::queue_directory(dir.path()).unwrap();
+        assert_eq!(queue.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+        assert_excluded(&queue);
         let path = dir.path().join("app.log");
         crate::diagnostics::open(&path).unwrap().set_len(11 * 1024 * 1024).unwrap();
-        telemetry::move_aside_if_long(&path);
+        telemetry_sdk::move_aside_if_long(&path);
         crate::diagnostics::open(&path).unwrap();
         for file in [path, dir.path().join("app.log.1")] {
             assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);

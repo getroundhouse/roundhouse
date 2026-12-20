@@ -41,6 +41,7 @@ mod service_builds;
 pub mod short_text;
 mod skipped;
 pub mod tail;
+pub mod telemetry;
 pub mod terminal;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
