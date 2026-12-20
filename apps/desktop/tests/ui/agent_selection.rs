@@ -309,7 +309,8 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     ui.click_label("Codex");
     ui.wait_saying(
         "Codex's choices",
-        |ui| ui.shows_label("agent-picker-panel", "Meadow"),
+        // Meadow can appear before the switch reply enables Send and the picker accepts clicks.
+        |ui| ui.shows_label("agent-picker-panel", "Meadow") && ui.on("send"),
         |ui| format!("{:?} {}", ui.view().error.clone(), ui.texts_shown()),
     );
     assert_eq!(ui.active_chat(), chat);
