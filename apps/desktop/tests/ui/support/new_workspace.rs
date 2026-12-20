@@ -24,6 +24,7 @@ impl Ui<'_> {
     pub(crate) fn create_workspace(&mut self) -> WorkspaceId {
         let before = self.view().records().workspaces().len();
         after_every_workspace(self);
+        self.wait("the new-workspace create button to come on", |ui| ui.on("new-workspace-create"));
         self.click("new-workspace-create");
         self.wait_for_a_new_workspace(before)
     }
