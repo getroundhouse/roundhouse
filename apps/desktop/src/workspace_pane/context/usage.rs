@@ -30,8 +30,8 @@ pub(in super::super) struct Usage {
     pub(in super::super) records: Snapshot,
     /// Every account's, as the hub last said them.
     pub(in super::super) heard: std::sync::Arc<Heard>,
-    /// The account's that are drawn.
-    pub(super) limits: Vec<crate::limits::Shown>,
+    /// The account's, as a chat on this one's model shows them.
+    pub(super) limits: crate::limits::InAChat,
     /// `None` with no account to move the chat to.
     pub(in super::super) moves: Option<Moves>,
     pub(super) chosen: Chosen,
@@ -53,7 +53,7 @@ impl WorkspacePane {
         let records = self.shown.all().clone();
         let account = records.account(session.account.as_ref()?)?.clone();
         let heard = self.limits.0.heard();
-        let limits = crate::limits::shown(heard.of(&account.id).0, look::now_ms(cx));
+        let limits = crate::limits::in_a_chat(heard.of(&account.id).0, Some(&session.model), look::now_ms(cx));
         let chosen = if session.placed_automatically { Chosen::Automatically } else { Chosen::Otherwise };
         Some(Usage { account, records, heard, limits, moves: self.moves(session, cx), chosen })
     }
@@ -68,7 +68,7 @@ impl WorkspacePane {
     ) -> Option<Slot> {
         let session = self.session()?;
         let context = self.shown.all().context(session)?.clone();
-        let usage = usage.filter(|usage| usage.limits.is_empty()).cloned();
+        let usage = usage.filter(|usage| usage.limits.watched.is_empty()).cloned();
         let used = context.used_fraction();
         // The whole slot is the ring's to point at, and what the card lines up with, so the ring's own square is as
         // big as the slot.
@@ -87,7 +87,7 @@ impl WorkspacePane {
     }
 
     /// They're bars and not a second ring, so the two can't be taken for each other, and in the ring's colour for the
-    /// same reason.
+    /// same reason. One for each of the chat's two limits, the primary over the secondary.
     pub(in super::super) fn usage_bars(
         &self,
         usage: Option<&Usage>,
@@ -97,9 +97,10 @@ impl WorkspacePane {
         // Only beside a chat, as its agent's limits.
         self.session()?;
         let called = SharedString::from(words::usage_heading(self.agent().as_ref()).to_string());
-        let usage = usage.filter(|usage| !usage.limits.is_empty())?.clone();
+        let usage = usage.filter(|usage| !usage.limits.watched.is_empty())?.clone();
         let each: Vec<Bar> = usage
             .limits
+            .watched
             .iter()
             .map(|shown| Bar {
                 left: f32::from(shown.left_percent) / 100.0,
@@ -107,7 +108,7 @@ impl WorkspacePane {
             })
             .collect();
         let least = each.iter().map(|bar| bar.left).reduce(f32::min)?;
-        let bars = middle().size(Slot::SIZE.height(window)).child(bars(&drawn(&each), cx));
+        let bars = middle().size(Slot::SIZE.height(window)).child(bars(&each, cx));
         // Said in words too, as the ring is. The least of them is the one that runs out first.
         let said = format!("{called} {} left", words::whole_percent(least));
         // It holds a button when the chat can be moved to another account, so it waits for the pointer to cross to it.
@@ -157,7 +158,7 @@ fn bars(each: &[Bar], cx: &App) -> impl IntoElement {
         let filled = div().h_full().w(relative(bar.left.clamp(0.0, 1.0))).rounded_full().bg(fill);
         div().w(RING).h(LIMIT).rounded_full().bg(look::Strength::Medium.of(color)).child(filled)
     };
-    div().flex().flex_col().gap(between_limits(each.len())).children(each.iter().map(bar))
+    div().flex().flex_col().gap(LIMIT).children(each.iter().map(bar))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -167,56 +168,20 @@ struct Bar {
     in_reserve: bool,
 }
 
-const MOST_BARS: usize = 5;
-
-/// The bars to draw: every one when there are few enough, and otherwise those with the least left, which run out first,
-/// in the order they came. An account can have a weekly limit for each of several models.
-fn drawn(each: &[Bar]) -> Vec<Bar> {
-    let mut least: Vec<usize> = (0..each.len()).collect();
-    least.sort_by(|&a, &b| each[a].left.total_cmp(&each[b].left));
-    least.truncate(MOST_BARS);
-    least.sort_unstable();
-    least.into_iter().map(|at| each[at]).collect()
-}
-
-/// Closer for four or five, so they fit a whole number of pixels either side of the slot's middle.
-fn between_limits(bars: usize) -> Pixels {
-    match bars {
-        0..=3 => LIMIT,
-        4 => px(2.0),
-        _ => px(1.0),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[gpui_kit::test]
-    fn however_many_limits_there_are_the_bars_fit_in_the_slot_on_whole_pixels_and_show_those_with_least_left(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
+    fn one_bar_or_two_fit_in_the_slot_on_whole_pixels(cx: &mut gpui_kit::TestAppContext) {
         let slot = cx.add_empty_window().update(|window, _| {
             look::Combination::COMPUTER.give_to(window);
             Slot::SIZE.height(window).as_f32()
         });
-        for bars in 1..=u8::try_from(MOST_BARS).unwrap() {
-            let between = between_limits(usize::from(bars)).as_f32();
-            let tall = f32::from(bars) * LIMIT.as_f32() + f32::from(bars - 1) * between;
+        for bars in [1.0, 2.0] {
+            let tall = bars * LIMIT.as_f32() + (bars - 1.0) * LIMIT.as_f32();
             let either_side = (slot - tall) / 2.0;
             assert!(either_side >= 0.0 && either_side.fract() == 0.0, "{bars} bars are {tall} px tall");
         }
-
-        let drawn_of = |left: &[f32]| {
-            let each: Vec<Bar> = left.iter().map(|&left| Bar { left, in_reserve: left < 0.25 }).collect();
-            drawn(&each).into_iter().map(|bar| (bar.left, bar.in_reserve)).collect::<Vec<_>>()
-        };
-        assert_eq!(drawn_of(&[0.5, 0.9]), [(0.5, false), (0.9, false)]);
-        let shown = drawn_of(&[0.3, 0.9, 0.1, 0.8, 0.5, 0.2, 0.7]);
-        assert_eq!(
-            shown,
-            [(0.3, false), (0.1, true), (0.5, false), (0.2, true), (0.7, false)],
-            "each keeping whether it's in reserve"
-        );
     }
 }

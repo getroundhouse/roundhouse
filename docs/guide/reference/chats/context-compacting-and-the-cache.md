@@ -2,7 +2,7 @@
 
 What fills up or runs out as a chat goes on, where each shows, and what each costs.
 
-Antigravity supplies context window usage without account limits or cache estimates, and Codex supplies context window usage and any account limits its CLI reports. With a [ChatGPT plan connected to the hub](../../guides/connect-codex.md), choose **Manage usage** on the context card. `Compact` is offered only for an agent that supports it.
+Antigravity supplies context window usage and, under a Google sign-in, account limits, without cache estimates. Codex supplies context window usage and any account limits its CLI reports. With a [ChatGPT plan connected to the hub](../../guides/connect-codex.md), choose **Manage usage** on the context card. `Compact` is offered only for an agent that supports it.
 
 ## The context's ring
 
@@ -37,14 +37,15 @@ Asked for while the agent is on a turn, it waits in the queue until the turn end
 
 ## The account's limits
 
-A bar for each of your account's limits sits left of the ring, shortest window first. Each empties as the limit is used. With more than five limits, the bars show the five with the least left, and the card lists them all.
+Two bars sit left of the ring: your account's weekly limit over its five-hour limit. Each empties as the limit is used. An account that reports one of them has one bar. Where an account has limits for groups of models, as Antigravity's does, the bars are those of the group the chat's model is in.
 
-Their card says how much of each is left, such as `96% left` of the `7d limit`, when it starts again, and your plan. Under the limits, it says whose account it is: the email, how it's logged in, and the model provider, or for a login you've added in [Settings](../settings.md#agents), the name you gave it.
+Their card says how much of each of the two is left, such as `96% left` of the `Weekly limit`, when it resets, and your plan. Below them, it lists the account's other limits on a line each, under the heading their provider gives them. Under the limits, it says whose account it is: the email, how it's logged in, and the model provider, or for a login you've added in [Settings](../settings.md#agents), the name you gave it.
 
 ![The limits' card, open above their bars](../../../spec/screens/usage.png)
 
-- **A model's own weekly limit has a line on the card,** and a bar while there's room, such as the `7d Fable limit`. Using it up stops that model, unless your account has usage credits to spend on it, while the others go on, so choose another model to carry on meanwhile.
-- **A limit is the account's, not the chat's,** so every chat under the same login shows the same.
+- **A weekly limit for one model has a line on the card,** under `Weekly by model`. Using it up stops that model, unless your account has usage credits to spend on it, while the others go on, so choose another model to carry on meanwhile.
+- **Credits have a line on the card with no bar,** when a Codex account has them: how many are left, or `Unlimited`.
+- **A limit is the account's, not the chat's,** so chats under the same login show the same, unless their models are in different groups.
 - **The bars follow what working agents report,** and are never more than about five minutes behind.
 - **Nothing shows for an account with no limits,** or until an agent under the account has heard of one. Then the ring's card says whose account it is instead.
 - **`Move`, beside whose account it is, moves the chat to another login you've added,** when there's one that works other than the one it's on. The chat runs under it from its next prompt, and stays on it until you move it again, whatever the default becomes. A chat whose agent is working asks first, since moving stops it. A chat on a login that has since ended or been disconnected can't start until you move it or renew the login.
