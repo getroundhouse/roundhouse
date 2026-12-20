@@ -2,6 +2,7 @@
 //! or hangs up on, the stand-in worker's files and terminals, scripted agents, and the stand-ins the hub is given.
 #![cfg(test)]
 
+mod account_choices;
 mod client_feeds;
 mod files_read_back;
 mod following;

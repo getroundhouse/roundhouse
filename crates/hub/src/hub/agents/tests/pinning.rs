@@ -7,7 +7,7 @@ use github::{Github, GithubConfig};
 use protocol::Build;
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::HubStart;
-use protocol::client::accounts::{AccountConnect, AccountSetAutomatic, AccountSetDefault};
+use protocol::client::accounts::{AccountConnect, Choice};
 use protocol::client::agent_catalog::{AgentCatalogClient, Choices, DefaultLogin, RefreshOutcome, Resolved};
 use protocol::client::machines::ChooseLocalCli;
 use protocol::model::{
@@ -313,7 +313,7 @@ async fn changing_default_or_connecting_an_account_keeps_other_and_ambient_catal
     wait_answered(&hub, &second_key).await;
 
     // Switching default and toggling automatic keep ambient and both account catalogs intact while updating defaults.
-    hub.account_set_default(AccountSetDefault { agent: AgentKind::Codex, account: second.id.clone() }).await.unwrap();
+    hub.select_for_test(AgentKind::Codex, Choice::Account(second.id.clone())).await;
     let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let snapshot = client.current().snapshot().await.unwrap();
     assert_eq!(snapshot.default_login(AgentKind::Codex), Some(&DefaultLogin::Account(second.id.clone())));
@@ -321,7 +321,7 @@ async fn changing_default_or_connecting_an_account_keeps_other_and_ambient_catal
         assert!(hub.model_list_held(kept).is_some(), "kept across set_default: {kept}");
     }
 
-    hub.account_set_automatic(AccountSetAutomatic { agent: AgentKind::Codex }).await.unwrap();
+    hub.select_for_test(AgentKind::Codex, Choice::Automatic).await;
     for kept in [&ambient, &first_key, &second_key] {
         assert!(hub.model_list_held(kept).is_some(), "kept across set_automatic: {kept}");
     }

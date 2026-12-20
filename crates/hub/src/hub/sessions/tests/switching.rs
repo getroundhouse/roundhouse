@@ -353,8 +353,8 @@ async fn each_turn_keeps_its_agent_before_and_after_switches_on_the_same_or_a_la
 
 #[tokio::test]
 async fn a_login_with_no_usage_to_spare_refuses_the_switch_before_stopping_the_agent() {
-    use protocol::client::accounts::{AccountConnect, AccountSetAutomatic, AccountSetReserve};
-    use protocol::model::{LoginToken, Reserve};
+    use protocol::client::accounts::{AccountConnect, Choice};
+    use protocol::model::LoginToken;
 
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = agents(dir.path());
@@ -367,8 +367,8 @@ async fn a_login_with_no_usage_to_spare_refuses_the_switch_before_stopping_the_a
     let token = LoginToken::new("work-token".to_owned());
     let account =
         hub.account_connect(AccountConnect { agent, name: "Work".into(), token, account: None }).await.unwrap().id;
-    hub.account_set_reserve(AccountSetReserve { account, reserve: Some(Reserve::ALL) }).await.unwrap();
-    hub.account_set_automatic(AccountSetAutomatic { agent }).await.unwrap();
+    hub.reserve_all_for_test(account).await;
+    hub.select_for_test(agent, Choice::Automatic).await;
     let error = live.switch_agent(choose(&current, agent)).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::Conflict);
     assert_eq!(error.message, crate::logins::NO_ACCOUNT_TO_SPARE);

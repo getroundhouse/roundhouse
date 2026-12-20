@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::HubNotice;
-use protocol::client::accounts::AccountSetDefault;
+use protocol::client::accounts::Choice;
 use protocol::model::{AccountId, AgentKind, TitleSource};
 
 use super::two_accounts::{Chats, TwoAccounts, announced_on};
@@ -45,8 +45,7 @@ async fn a_chat_is_put_on_the_default_as_it_first_launches_and_stays_on_it_when_
     answer_the_launch.send(()).unwrap();
     let given = || !chats.asked.prompts_given(&fresh).is_empty();
     waiting::task::until(TIMEOUT, "the prompt to be given once the launch was answered", given).await;
-    let personal = AccountSetDefault { agent: AgentKind::Claude, account: accounts.personal.id.clone() };
-    chats.hub.account_set_default(personal).await.unwrap();
+    chats.hub.select_for_test(AgentKind::Claude, Choice::Account(accounts.personal.id.clone())).await;
     chats.crash(&accounts.chat).await;
     let relaunched = chats.token_in_turn(&accounts.chat, None).await;
     let newer = accounts.another_chat().await;
@@ -92,8 +91,7 @@ async fn a_new_chat_isnt_put_on_a_default_it_cant_launch_under_and_choosing_anot
 
     let fresh_failed = chats.refused_launch(&fresh).await;
     let fresh_on = chats.on(&fresh);
-    let personal = AccountSetDefault { agent: AgentKind::Claude, account: accounts.personal.id.clone() };
-    chats.hub.account_set_default(personal).await.unwrap();
+    chats.hub.select_for_test(AgentKind::Claude, Choice::Account(accounts.personal.id.clone())).await;
     let fresh_under = chats.token_in_turn(&fresh, None).await;
     // Its agent has gone on under the login it was given, as an agent does once its login is disconnected.
     chats.crash(chat).await;

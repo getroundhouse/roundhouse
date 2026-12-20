@@ -16,6 +16,7 @@ impl rrpc::Profile for ClientV7 {
 )]
 pub trait ClientToHub:
     crate::client::projects::Projects
+    + crate::client::accounts::AgentAccounts
     + crate::client::agent_catalog::AgentCatalog
     + crate::client::attachments::Attachments
     + crate::client::hub::Hub

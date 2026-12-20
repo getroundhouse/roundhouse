@@ -23,6 +23,7 @@ use connection::{Closer, Connection, Outgoing};
 pub(crate) use connection::{PUMP_PAGE_EVENTS, serve_dialed, serve_local};
 
 mod activity;
+mod agent_accounts;
 mod agent_catalog;
 mod attachments;
 mod oauth;

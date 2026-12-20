@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use protocol::capability::settings::{Effort, ModelCatalog};
-use protocol::client::accounts::{AccountSetAutomatic, AccountSetDefault};
+use protocol::client::accounts::Choice;
 use protocol::client::{ClientFrame, ClientRequest, ErrorCode};
 use protocol::model::{
     Account, AccountId, AgentKind, AttachmentId, ByteRange, DeviceId, GhLogin, GhLoginWorks, GithubAccount,
@@ -127,8 +127,8 @@ async fn in_memory_accounts_github_and_tool_servers_survive_tidying_without_disk
     let account = seeded_account(50_000);
     hub.seed_account(&account, None).unwrap();
     let agent = AgentKind::Claude;
-    hub.account_set_default(AccountSetDefault { agent, account: account.id.clone() }).await.unwrap();
-    hub.account_set_automatic(AccountSetAutomatic { agent }).await.unwrap();
+    hub.select_for_test(agent, Choice::Account(account.id.clone())).await;
+    hub.select_for_test(agent, Choice::Automatic).await;
 
     let gh_account = seeded_github_account(50_000);
     hub.seed_github_account(&gh_account, None).unwrap();

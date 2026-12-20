@@ -11,6 +11,6 @@ mod tests;
 
 mod account_rows;
 mod at_work;
-mod reserves;
+mod choices;
 pub use account_rows::Launched;
 pub(super) use account_rows::{account_or_missing, accounts, name_account, used_by_session};

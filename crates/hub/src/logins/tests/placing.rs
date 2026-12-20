@@ -1,9 +1,10 @@
 use protocol::client::ApiError;
+use protocol::client::accounts::Choice;
 use protocol::model::{HubSettings, Reserve};
 
 use super::super::automatic::Heard;
 use super::super::*;
-use super::{connect, logins_in};
+use super::{choose, connect, logins_in, reserve};
 use crate::store::{Placed, SessionLogin};
 
 fn placed(logins: &Logins, now: i64) -> Result<(AccountId, Placed), ApiError> {
@@ -18,18 +19,18 @@ fn automatic(settings: &HubSettings) -> bool {
 #[test]
 fn automatic_puts_a_chat_on_the_account_with_usage_to_spare_until_an_account_is_chosen() {
     let dir = tempfile::tempdir().unwrap();
-    let (logins, _) = logins_in(dir.path());
-    let no_login = logins.set_automatic(AgentKind::Claude).unwrap_err();
+    let (logins, store) = logins_in(dir.path());
+    let no_login = choose(&store, &Choice::Automatic).unwrap_err();
     let work = logins.connect(&connect("Work", "work-token", None)).unwrap().account.id;
     let personal = logins.connect(&connect("Personal", "personal-token", None)).unwrap().account.id;
-    logins.set_reserve(&work, Some(Reserve::ALL)).unwrap();
+    reserve(&store, &work, Some(Reserve::ALL)).unwrap();
 
-    let set = logins.set_automatic(AgentKind::Claude).unwrap();
-    let again = logins.set_automatic(AgentKind::Claude).unwrap();
+    let set = choose(&store, &Choice::Automatic).unwrap();
+    let again = choose(&store, &Choice::Automatic).unwrap();
     let on_personal = placed(&logins, 1700).unwrap();
-    logins.set_reserve(&personal, Some(Reserve::ALL)).unwrap();
+    reserve(&store, &personal, Some(Reserve::ALL)).unwrap();
     let none_to_spare = placed(&logins, 1700).unwrap_err();
-    let chosen = logins.set_default(AgentKind::Claude, &work, 1700).unwrap();
+    let chosen = choose(&store, &Choice::Account(work.clone())).unwrap();
 
     assert_eq!(no_login.code, ErrorCode::Conflict);
     assert!(automatic(&set));
@@ -45,9 +46,9 @@ fn automatic_puts_a_chat_on_the_account_with_usage_to_spare_until_an_account_is_
 #[test]
 fn automatic_with_no_login_that_works_says_to_renew_one() {
     let dir = tempfile::tempdir().unwrap();
-    let (logins, _) = logins_in(dir.path());
+    let (logins, store) = logins_in(dir.path());
     let work = logins.connect(&connect("Work", "work-token", None)).unwrap().account.id;
-    logins.set_automatic(AgentKind::Claude).unwrap();
+    choose(&store, &Choice::Automatic).unwrap();
     logins.disconnect(&work).unwrap();
 
     let refused = placed(&logins, 1700).unwrap_err();

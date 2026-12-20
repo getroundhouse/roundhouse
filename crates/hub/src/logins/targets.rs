@@ -1,7 +1,7 @@
 //! All of it durable hub state, never inferred from the worker's machine or renewal order.
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AgentKind, AgentSignIn, HubSettings};
+use protocol::model::{AccountId, AgentKind, AgentSignIn};
 
 use super::automatic::{self, Candidate, Heard};
 use super::secret::Secret;
@@ -69,39 +69,17 @@ enum Aim {
 pub(crate) const NO_ACCOUNT_TO_SPARE: &str =
     "no account has usage to spare: each is down to what it reserves of its week, or has used all of a limit";
 
-/// The message names only the account, since it isn't the default or the chat's account yet.
+/// The message names only the account, since it isn't the chat's account yet.
 fn needs_a_login_first(called: &str) -> String {
     format!("{called} needs a login; renew or reconnect it in Agents first")
 }
 
 impl Logins {
-    pub(crate) fn set_default(
-        &self,
-        agent: AgentKind,
-        account: &AccountId,
-        now_ms: i64,
-    ) -> Result<HubSettings, ApiError> {
-        let files = self.files.lock();
-        self.choosable(&files, agent, account, now_ms)?;
-        Ok(self.store.set_account_default(agent, account)?)
-    }
-
-    /// Refused with `Conflict` before a login has been added for the kind, since there's no account to put them on.
-    pub(crate) fn set_automatic(&self, agent: AgentKind) -> Result<HubSettings, ApiError> {
-        let _files = self.files.lock();
-        self.store.set_automatic(agent)?.ok_or_else(|| {
-            ApiError::new(
-                ErrorCode::Conflict,
-                "add a login for this kind of agent before putting chats on one automatically",
-            )
-        })
-    }
-
-    /// Refuses moving a chat to `account` where choosing it as a default would be refused, since a move to it would
-    /// leave the chat unable to launch.
+    /// A move needs a working login now. A saved default can wait for renewal.
     pub(crate) fn can_move_to(&self, agent: AgentKind, account: &AccountId, now_ms: i64) -> Result<(), ApiError> {
         let files = self.files.lock();
-        self.choosable(&files, agent, account, now_ms).map(drop)
+        self.renewable(account, agent)?;
+        self.available(&files, agent, account, now_ms, needs_a_login_first).map(drop)
     }
 
     pub(crate) fn selected(
@@ -208,17 +186,6 @@ impl Logins {
             })
             .collect();
         Ok(automatic::choose(agent, &candidates, now_ms).cloned())
-    }
-
-    fn choosable(
-        &self,
-        files: &Locked<'_, Secret>,
-        agent: AgentKind,
-        account: &AccountId,
-        now_ms: i64,
-    ) -> Result<Handed, ApiError> {
-        self.renewable(account, agent)?;
-        self.available(files, agent, account, now_ms, needs_a_login_first)
     }
 
     /// Refused with `Conflict`, saying what `needs_a_login` says, when it can't be used.

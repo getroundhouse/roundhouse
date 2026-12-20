@@ -21,6 +21,18 @@ pub fn reason(e: &ClientError) -> String {
     }
 }
 
+pub fn account_choice(what: &str, e: &ClientError) -> String {
+    if let ClientError::Api(api) = e
+        && matches!(
+            api.code,
+            ErrorCode::InvalidRequest | ErrorCode::Conflict | ErrorCode::NotFound | ErrorCode::Unsupported
+        )
+    {
+        return couldnt(what, e);
+    }
+    "Couldn't confirm the change. Check the current setting before trying again.".into()
+}
+
 pub fn couldnt(what: &str, e: &ClientError) -> String {
     couldnt_because(what, &reason(e))
 }

@@ -1,11 +1,7 @@
-use protocol::model::{
-    AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, SentCredential,
-};
-use rusqlite::{Connection, params};
+use protocol::model::{AccountDefault, GithubAccountId, GithubSettings, HubId, HubSettings, SentCredential};
+use rusqlite::Connection;
 
-use super::super::{
-    ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
-};
+use super::super::{ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, json_at, lock, rev_of, text_at};
 
 columns! {
     struct SettingsColumns {
@@ -59,36 +55,6 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
 }
 
 impl Store {
-    /// Called with the logins lock held, after checking the account and its token. It ends Automatic for the kind.
-    pub(crate) fn set_account_default(&self, agent: AgentKind, account: &AccountId) -> Result<HubSettings, StoreError> {
-        self.lasting(|tx| {
-            tx.execute(
-                "INSERT INTO account_defaults (agent, account_id) VALUES (?1, ?2)
-                ON CONFLICT (agent) DO UPDATE SET account_id = excluded.account_id, automatic = 0
-                WHERE account_id != excluded.account_id OR automatic",
-                params![text_of(&agent), account.as_str()],
-            )?;
-            hub_settings(tx)
-        })
-    }
-
-    /// Keeping the account chosen for it. `None` when none has been chosen, as before any login for it was added.
-    /// Called with the logins lock held.
-    pub(crate) fn set_automatic(&self, agent: AgentKind) -> Result<Option<HubSettings>, StoreError> {
-        self.lasting(|tx| {
-            let chosen = tx.execute(
-                "UPDATE account_defaults SET automatic = 1 WHERE agent = ? AND NOT automatic",
-                [text_of(&agent)],
-            )? > 0
-                || tx.query_row(
-                    "SELECT EXISTS (SELECT 1 FROM account_defaults WHERE agent = ?)",
-                    [text_of(&agent)],
-                    OneValue::read,
-                )?;
-            chosen.then(|| hub_settings(tx)).transpose()
-        })
-    }
-
     /// Called with the GitHub logins' lock held, after checking the account and its login. Only a default that ends up
     /// different moves the revision.
     #[cfg(test)]

@@ -15,6 +15,7 @@ use crate::incoming::ClientAccess;
 /// What an in-memory Client 7 test link does with a unary call (`Link::enqueue`).
 pub enum SevenAction {
     Forward,
+    LoseReply,
     HoldForever,
     Reply(Vec<u8>),
 }
@@ -91,6 +92,16 @@ where
         let deadline = request.deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(60));
         match (self.intercept)(request.method.name) {
             SevenAction::Forward => self.session.enqueue(request),
+            SevenAction::LoseReply => {
+                let sent = self.session.enqueue(request)?;
+                Ok(rrpc::Pending::new(
+                    deadline,
+                    Box::pin(async move {
+                        sent.await?;
+                        Err(rrpc::Error::Disconnected)
+                    }),
+                ))
+            }
             SevenAction::HoldForever => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::pending()))),
             SevenAction::Reply(bytes) => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::ready(Ok(bytes))))),
         }

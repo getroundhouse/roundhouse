@@ -158,13 +158,7 @@ pub trait Client {
     #[call(stream = independent, retry = never)]
     fn account_connect(request: accounts::AccountConnect) -> Account;
     #[call(stream = independent, retry = never)]
-    fn account_set_default(request: accounts::AccountSetDefault) -> HubSettings;
-    #[call(stream = independent, retry = never)]
-    fn account_set_automatic(request: accounts::AccountSetAutomatic) -> HubSettings;
-    #[call(stream = independent, retry = never)]
     fn account_disconnect(request: accounts::AccountDisconnect) -> Account;
-    #[call(stream = independent, retry = never)]
-    fn account_set_reserve(request: accounts::AccountSetReserve) -> Account;
 
     #[call(stream = independent, retry = never)]
     fn github_account_connect(request: github_accounts::GithubAccountConnect) -> GithubAccount;

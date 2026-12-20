@@ -1,26 +1,21 @@
-use protocol::client::accounts::{AccountSetAutomatic, AccountSetReserve};
-use protocol::model::{AccountId, AgentKind, LimitWindow, Reserve, UsageLimit};
+use protocol::client::accounts::Choice;
+use protocol::model::{AgentKind, LimitWindow, UsageLimit};
 
-use super::two_accounts::{Chats, TwoAccounts};
+use super::two_accounts::TwoAccounts;
 use crate::logins::NO_ACCOUNT_TO_SPARE;
 use crate::store::now_ms;
-
-async fn reserve_all(chats: &Chats, account: &AccountId) {
-    let asked = AccountSetReserve { account: account.clone(), reserve: Some(Reserve::ALL) };
-    chats.hub.account_set_reserve(asked).await.unwrap();
-}
 
 #[tokio::test]
 async fn a_new_chat_goes_on_the_account_with_usage_to_spare_and_with_none_stops_until_its_put_on_one() {
     let dir = tempfile::tempdir().unwrap();
     let accounts = TwoAccounts::start(dir.path()).await;
     let (chats, work, personal) = (&accounts.chats, &accounts.work.id, &accounts.personal.id);
-    reserve_all(chats, work).await;
-    chats.hub.account_set_automatic(AccountSetAutomatic { agent: AgentKind::Claude }).await.unwrap();
+    chats.hub.reserve_all_for_test(work.clone()).await;
+    chats.hub.select_for_test(AgentKind::Claude, Choice::Automatic).await;
     let (placed, stopped) = (accounts.another_chat().await, accounts.another_chat().await);
 
     let placed_under = chats.token_in_turn(&placed, None).await;
-    reserve_all(chats, personal).await;
+    chats.hub.reserve_all_for_test(personal.clone()).await;
     let failed = chats.refused_launch(&stopped).await;
     let needing = chats.record(&stopped);
     let moved = chats.assign(&stopped, work, false).await.unwrap();
@@ -51,7 +46,7 @@ async fn a_new_chat_goes_on_an_account_by_what_was_heard_of_its_limits() {
             heard_at_ms: None,
         }]
     };
-    chats.hub.account_set_automatic(AccountSetAutomatic { agent: AgentKind::Claude }).await.unwrap();
+    chats.hub.select_for_test(AgentKind::Claude, Choice::Automatic).await;
     chats.hub.hear_limits(personal.clone(), used_up(), false, now_ms()).await;
     let (placed, stopped) = (accounts.another_chat().await, accounts.another_chat().await);
 

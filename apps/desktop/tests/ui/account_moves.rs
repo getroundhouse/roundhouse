@@ -166,12 +166,12 @@ fn failed_to_start(body: &EventBody) -> bool {
 fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     script_account_turns(&hub);
-    let client = hub.connect("test").unwrap();
+    let client = hub.connector_with_seven()(&"test".into()).unwrap();
     let work = connected(&client, "Work", "work-token");
     for account in [&work, &connected(&client, "Personal", "personal-token")] {
-        client.account_set_reserve(account, Some(Reserve::ALL)).unwrap();
+        client.set_reserve(account.clone(), Some(Reserve::ALL)).unwrap();
     }
-    client.account_set_automatic(AgentKind::Claude).unwrap();
+    client.set_account_default(AgentKind::Claude, protocol::client::accounts::Choice::Automatic).unwrap();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
