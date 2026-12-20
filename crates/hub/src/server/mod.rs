@@ -1,4 +1,5 @@
 // Goes at client protocol 8. Clients on 6 rely on the order of requests on the control stream.
+mod github_logins;
 mod in_order;
 mod lists;
 mod projects;

@@ -206,9 +206,6 @@ async fn perform<T: protocol::client::Respond>(
         R::AccountConnect(asked, reply) => reply(hub.account_connect(asked).await?),
         R::AccountDisconnect(accounts::AccountDisconnect { id }, reply) => reply(hub.account_disconnect(id).await?),
         R::GithubAccountConnect(asked, reply) => reply(hub.github_account_connect(asked).await?),
-        R::GithubAccountConnectGh(reply) => reply(hub.github_account_connect_gh().await?),
-        R::HubGhLogin(reply) => reply(hub.hub_gh_login().await?),
-        R::HubMachineLogins(reply) => reply(hub.hub_machine_logins().await),
         R::GithubAccountDisconnect(github_accounts::GithubAccountDisconnect { id }, reply) => {
             reply(hub.github_account_disconnect(id).await?)
         }

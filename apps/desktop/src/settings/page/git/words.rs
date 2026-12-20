@@ -131,16 +131,10 @@ pub(super) fn gh_on_this_machine() -> String {
     format!("gh on this {}", crate::names::MACHINE)
 }
 
-/// The button that has the hub use `gh`'s login, which is `username`'s, as an account's login. *Unconfirmed.*
-pub(super) fn use_gh(username: &GithubUsername) -> String {
-    format!("Use {username}'s login")
-}
-
-/// What Connect account's panel says of using `gh`'s login, which is `username`'s. *Unconfirmed.*
 pub(super) fn gh_choice_says(username: &GithubUsername) -> SharedString {
     format!(
-        "gh on this {} is logged in as {username}. Roundhouse reads its token from gh when it needs it and keeps no \
-         copy, so logging gh out stops Roundhouse too.",
+        "When you opened this panel, gh on this {} was signed in as {username}. Signing out or switching accounts \
+         after you connect can interrupt GitHub access.",
         crate::names::MACHINE,
     )
     .into()

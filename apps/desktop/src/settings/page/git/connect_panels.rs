@@ -29,10 +29,9 @@ pub(super) fn choosing(
     let off = !drawing.can_ask(cx);
     let gh = choosing.offered(drawing.records).map(|username| {
         let using = drawing.kept.clone();
-        let act =
-            button("git-use-gh", words::use_gh(username), false, off || choosing.connecting(), move |window, cx| {
-                using.update(cx, |kept, cx| kept.use_gh(window, cx));
-            });
+        let act = button("git-use-gh", "Use current login", false, off || choosing.connecting(), move |window, cx| {
+            using.update(cx, |kept, cx| kept.use_gh(window, cx));
+        });
         choice(Lucide::SquareTerminal, "Use gh's login", Some(AS_YOU), words::gh_choice_says(username), act, window, cx)
     });
     let ways = ways(drawing, off, window, cx);

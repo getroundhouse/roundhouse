@@ -14,9 +14,9 @@ use super::{
 use crate::attachment::Attachment;
 use crate::find::Found;
 use crate::model::{
-    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin,
-    GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project,
-    Proposal, Session, Terminal, Workspace, WorktreeFile, WorktreeFiles,
+    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GithubAccount,
+    GithubApp, GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Session, Terminal,
+    Workspace, WorktreeFile, WorktreeFiles,
 };
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
@@ -162,12 +162,6 @@ pub trait Client {
     fn github_sign_in_start(request: github_accounts::GithubSignInStart) -> GithubSignIn;
     #[call(stream = independent, retry = never)]
     fn github_sign_in_cancel(request: github_accounts::GithubSignInCancel) -> GithubSignIn;
-    #[call(stream = independent, retry = safe, unit)]
-    fn hub_gh_login(request: github_accounts::HubGhLogin) -> GhLogin;
-    #[call(stream = independent, retry = safe, unit)]
-    fn hub_machine_logins(request: github_accounts::HubMachineLogins) -> MachineLogins;
-    #[call(stream = independent, retry = never, unit)]
-    fn github_account_connect_gh(request: github_accounts::GithubAccountConnectGh) -> GithubAccount;
 
     #[call(stream = independent, retry = never)]
     fn github_app_manifest_write(request: github_apps::GithubAppManifestWrite) -> github_apps::GithubAppManifest;

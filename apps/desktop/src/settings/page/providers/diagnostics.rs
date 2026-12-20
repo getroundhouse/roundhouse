@@ -6,7 +6,6 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
-use protocol::client::github_accounts::HubMachineLogins;
 use protocol::model::{GhLogin, GhLoginWorks, GithubAccountId, MachineLogins, SshLogin};
 
 use super::super::PageId;
@@ -31,7 +30,7 @@ enum Said {
 impl MachineRead {
     fn start(asking: Option<Asking>, cx: &mut Context<Self>) -> Self {
         let Some(asking) = asking else { return Self { said: Said::Unsaid, _reading: None } };
-        let reading = asking.hub.ask(HubMachineLogins);
+        let reading = asking.hub.machine_logins();
         let task = cx.spawn(async move |this, cx| {
             let answer = reading.recv().await;
             let _ = this.update(cx, |this, cx| {
@@ -58,7 +57,7 @@ impl Said {
         let key = match ssh {
             SshLogin::Key { username } => username.as_str(),
             SshLogin::NoKey => "No key",
-            SshLogin::CouldntTell | SshLogin::Unknown => "Unknown",
+            SshLogin::CouldntTell => "Unknown",
         };
         let cli = match gh {
             Some(GhLogin::LoggedIn { username, .. }) => {
@@ -69,7 +68,7 @@ impl Said {
             }
             Some(GhLogin::NotInstalled) => return Login { account: key.into(), detail: "SSH key".into() },
             Some(GhLogin::LoggedOut) => "Not signed in",
-            Some(GhLogin::Unknown) | None => "Unknown",
+            None => "Unknown",
         };
         Login { account: format!("gh · {cli}"), detail: format!("SSH key · {key}") }
     }

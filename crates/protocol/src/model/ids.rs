@@ -103,6 +103,7 @@ ids!(
     GithubAccountId,
     /// What GitHub's API calls a user's `login`. The user can change it, and GitHub compares it without case, so a
     /// user is told apart by its [`GithubUserId`](super::GithubUserId).
+    #[rrpc::message(transparent)]
     GithubUsername,
     /// Chosen by the client that starts it, so starting it again is the same sign-in. Unique within a hub.
     GithubSignInId,

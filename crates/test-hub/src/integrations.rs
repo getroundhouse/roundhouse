@@ -31,7 +31,7 @@ impl GhHandle<'_> {
         self.0.stand_ins.gh.set(edit);
     }
 
-    /// Configures `gh` as logged in to `username` with `token` for both `HubGhLogin` and agent machine checks.
+    /// Configures `gh` as logged in to `username` with `token` for both the account chooser and local agents.
     pub fn logged_in(&self, username: &str, token: &str) {
         let read = GhRead::LoggedIn { username: username.into(), token: Some(GithubToken::new(token)), renews: false };
         self.set(|gh| {

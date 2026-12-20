@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
-use crate::model::{GithubAccountId, GithubSignInId, GithubToken, ProjectId, Rev, WorkspaceId};
+use crate::model::{GhLogin, GithubAccountId, GithubSignInId, GithubToken, MachineLogins, ProjectId, Rev, WorkspaceId};
 
 /// The hub never sends the token back. Without `id`, it makes a new account, which becomes the default if it's the
 /// first. With `id`, it renews that account's login in place, keeping it the default if it was. A token the hub holds
@@ -15,20 +17,36 @@ pub struct GithubAccountConnect {
     pub id: Option<GithubAccountId>,
 }
 
-/// Asks for `gh`'s login on the hub's machine, without its token. The hub asks each time, and keeps nothing of it.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HubGhLogin;
+// gh and GitHub each have 15 seconds, and a renewed token can need both again.
+pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(65);
 
-/// Who `gh` and the SSH key on the hub's machine are on GitHub, which is who agents on the local provider are there.
-/// The hub reads them each time it's asked, and never refuses for what it read, which says what it couldn't tell.
-/// *Unconfirmed:* reading them only when asked.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HubMachineLogins;
+#[rrpc::service]
+pub trait GithubLogins {
+    /// Includes environment tokens, as agents on the local provider see them.
+    #[rpc(timeout = LOGIN_TIMEOUT)]
+    fn machine_logins() -> Query<MachineLogins>;
 
-/// The hub keeps only which user `gh`'s login is for, and reads its token from `gh` each time it checks its logins.
-/// Refused with `Conflict` when there's no `gh` or it isn't logged in to github.com.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GithubAccountConnectGh;
+    /// The login gh can supply as a hub account, ignoring environment tokens.
+    #[rpc(timeout = LOGIN_TIMEOUT)]
+    fn gh_login() -> Query<GhLogin>;
+
+    /// The hub verifies the token with GitHub. The records feed carries the account and any new default.
+    #[rpc(timeout = LOGIN_TIMEOUT)]
+    fn connect_gh() -> Command<ConnectGh>;
+}
+
+#[rrpc::message]
+#[derive(Debug, PartialEq, Eq)]
+pub enum ConnectGh {
+    #[n(1)]
+    Connected,
+    #[n(2)]
+    Conflict(#[n(1)] String),
+    #[n(3)]
+    Invalid(#[n(1)] String),
+    #[n(4)]
+    Unavailable(#[n(1)] String),
+}
 
 /// Forgets the account and its login, and answers with its record as it last was. Disconnecting the default leaves no
 /// default. The token isn't revoked on GitHub.

@@ -25,7 +25,7 @@ pinned! {
     "client_calls/replies.rs" => [
         Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), PlacedEvents(_),
         Found(_), PromptRecorded(_), Attachment(_), AttachmentData(_),
-        Account(_), GithubAccount(_), GithubSignIn(_), GhLogin(_), MachineLogins(_), GithubLoginTargets(_), WorktreeFiles(_), FileContents(_),
+        Account(_), GithubAccount(_), GithubSignIn(_), GithubLoginTargets(_), WorktreeFiles(_), FileContents(_),
         FileOpened(_), FilePages(_), FileRange(_),
     ],
     "client_calls/sending.rs" => [PromptSent(_)],

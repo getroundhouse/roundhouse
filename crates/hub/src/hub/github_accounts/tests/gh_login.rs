@@ -56,6 +56,11 @@ fn log_out(dir: &Path) {
     let _ = std::fs::remove_file(dir.join("gh-token"));
 }
 
+async fn connect(hub: &Hub) -> Result<protocol::model::GithubAccount, protocol::client::ApiError> {
+    let (owner, token) = hub.verified_gh_login().await?;
+    hub.github_account_connect_gh(owner, token).await
+}
+
 fn blocked_for(hub: &Hub) -> Option<UnusableLogin> {
     match hub.git_credential().borrow().recorded() {
         Some(SentCredential::Blocked { why, .. }) => Some(why),
@@ -96,7 +101,7 @@ async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_take
     log_in(dir.path(), "ada", "ada-token");
     let both = hub.hub_machine_logins().await.gh;
     let offered = hub.hub_gh_login().await.unwrap();
-    let connected = hub.github_account_connect_gh().await.unwrap();
+    let connected = connect(&hub).await.unwrap();
     let once_connected = hub.hub_machine_logins().await.gh;
     hub.check_github_logins(now_ms()).await;
 
@@ -122,11 +127,11 @@ async fn connecting_gh_with_no_login_that_works_says_what_to_run_on_the_hubs_mac
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
 
-    let none = hub.github_account_connect_gh().await.unwrap_err();
+    let none = connect(&hub).await.unwrap_err();
     gh(dir.path());
-    let logged_out = hub.github_account_connect_gh().await.unwrap_err();
+    let logged_out = connect(&hub).await.unwrap_err();
     log_in(dir.path(), "ada", "a-revoked-token");
-    let refused = hub.github_account_connect_gh().await.unwrap_err();
+    let refused = connect(&hub).await.unwrap_err();
 
     let machine =
         if cfg!(target_os = "macos") { "the Mac Roundhouse runs on" } else { "the computer Roundhouse runs on" };
@@ -154,8 +159,8 @@ async fn gh_s_login_is_an_account_only_once_connected_and_its_token_is_kept_nowh
 
     hub.check_github_logins(now_ms()).await;
     let before = hub.records_list().await.unwrap().github_accounts;
-    let connected = hub.github_account_connect_gh().await.unwrap();
-    let again = hub.github_account_connect_gh().await.unwrap();
+    let connected = connect(&hub).await.unwrap();
+    let again = connect(&hub).await.unwrap();
 
     assert_eq!(before, [], "checking adopts nothing");
     assert_eq!(connected.held_login.map(|held| held.how), Some(GithubLoginKind::Gh));
@@ -176,7 +181,7 @@ async fn the_default_follows_gh_logging_out_and_switching_and_coming_back() {
     let hub = hub_calling_github(dir.path(), github.api());
     gh(dir.path());
     log_in(dir.path(), "ada", "ada-token");
-    hub.github_account_connect_gh().await.unwrap();
+    connect(&hub).await.unwrap();
 
     log_out(dir.path());
     hub.read_gh().await;
@@ -199,7 +204,7 @@ async fn a_hub_started_again_reads_gh_before_any_worker_is_sent_the_default() {
     let dir = tempfile::tempdir().unwrap();
     gh(dir.path());
     log_in(dir.path(), "ada", "ada-token");
-    hub_calling_github(dir.path(), github.api()).github_account_connect_gh().await.unwrap();
+    connect(&hub_calling_github(dir.path(), github.api())).await.unwrap();
 
     let again = hub_calling_github_again(dir.path(), github.api());
     let unread = blocked_for(&again);
@@ -217,7 +222,7 @@ async fn a_token_read_from_gh_works_only_for_a_few_minutes_without_another_read(
     let hub = hub_calling_github(dir.path(), github.api());
     gh(dir.path());
     log_in(dir.path(), "ada", "ada-token");
-    hub.github_account_connect_gh().await.unwrap();
+    connect(&hub).await.unwrap();
     let now = now_ms();
     let (minute, unread) = (60_000, || GhSaid::Unread { why: "gh took more than 15s".into() });
 
@@ -240,12 +245,12 @@ async fn disconnecting_gh_s_login_removes_its_account_and_leaves_the_default_and
     log_in(dir.path(), "ada", "ada-token");
     let asking = |token: &str| GithubAccountConnect { token: GithubToken::new(token), id: None };
     let default = hub.github_account_connect(asking("signed-in-token")).await.unwrap();
-    let from_gh = hub.github_account_connect_gh().await.unwrap();
+    let from_gh = connect(&hub).await.unwrap();
 
     hub.github_account_disconnect(from_gh.id.clone()).await.unwrap();
     let after = hub.records_list().await.unwrap();
     let token_kept = hub.github_logins.gh_known(now_ms()).is_some();
-    let again = hub.github_account_connect_gh().await.unwrap();
+    let again = connect(&hub).await.unwrap();
 
     assert_eq!(after.github_accounts, std::slice::from_ref(&default), "only gh's account went");
     assert_eq!(after.hub_settings.unwrap().github.unwrap().account, Some(default.id));
