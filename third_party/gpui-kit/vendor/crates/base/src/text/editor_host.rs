@@ -310,10 +310,13 @@ impl BlockNode {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        div()
-            .id(id)
-            .child(self.render(0, flow, render_context, window, cx))
-            .into_any_element()
+        // A scrolling table looks up its handle while building the block,
+        // before the wrapper's id takes effect during layout.
+        let id = id.into();
+        let child = window.with_id(id.clone(), |window| {
+            self.render(0, flow, render_context, window, cx)
+        });
+        div().id(id).child(child).into_any_element()
     }
 
     /// Renders the block as TextView does. `ix` identifies the block among
@@ -985,6 +988,52 @@ mod tests {
         paragraph
     }
 
+    #[gpui::test]
+    fn tables_without_source_spans_scroll_under_their_block_ids(cx: &mut TestAppContext) {
+        struct Tables(Geometries);
+
+        impl Render for Tables {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let mut style = gpui::StyleRefinement::default();
+                style.overflow.x = Some(gpui::Overflow::Scroll);
+                let rcx = RenderContext::from_app(cx)
+                    .with_style(TextViewStyle::default().with_table(style));
+                let tables = [("first", 1), ("second", 2)].map(|(id, key)| {
+                    let table = BlockNode::Table(Table::new(
+                        vec![vec![plain("Name").with_leaf_key(key), plain("Description")]],
+                        vec![],
+                    ));
+                    let flow = FlowPosition::at(&[&table], 0, true);
+                    table.render_with_id(id, flow, &rcx, window, cx)
+                });
+                Probe {
+                    child: Some(div().w(px(90.)).children(tables).into_any_element()),
+                    decorations: HashMap::new(),
+                    out: self.0.clone(),
+                    sink: None,
+                }
+            }
+        }
+
+        cx.update(crate::init);
+        let out = Geometries::default();
+        let (_, vcx) = cx.add_window_view({
+            let out = out.clone();
+            move |_, _| Tables(out)
+        });
+        settle(vcx);
+        let bounds = |key| out.borrow()[&key].bounds();
+        let (first, second) = (bounds(1), bounds(2));
+        vcx.simulate_event(gpui::ScrollEvent {
+            position: first.center(),
+            delta: gpui::ScrollDelta::Pixels(point(px(-20.), px(0.))),
+            ..Default::default()
+        });
+        settle(vcx);
+        assert!(bounds(1).left() < first.left());
+        assert_eq!(bounds(2), second);
+    }
+
     fn atom_plugin() -> Arc<MarkdownExtensions> {
         Arc::new(
             MarkdownExtensions::default().plugin(TestInlinePlugin::new("atom").render_with(
@@ -1066,6 +1115,64 @@ mod tests {
     }
 
     #[gpui::test]
+    fn scrolling_table_wraps_text_but_keeps_the_inline_element_inside_its_column(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(crate::init);
+        let out = Geometries::default();
+        let (host, vcx) = cx.add_window_view({
+            let out = out.clone();
+            move |_, cx| {
+                let mut cell = Paragraph::default().with_leaf_key(1);
+                cell.push(atom());
+                cell.push(InlineNode::new(" more words"));
+                let mut table = gpui::StyleRefinement::default();
+                table.overflow.x = Some(gpui::Overflow::Scroll);
+                let style = TextViewStyle::default()
+                    .with_table(table)
+                    .with_table_cell(gpui::StyleRefinement::default().px(px(8.)));
+                let plugin = TestInlinePlugin::new("atom").render_with(|_, _, _, _| {
+                    Some(InlineElement::new(div().w(px(240.)).h(px(16.))))
+                });
+                Host {
+                    blocks: vec![BlockNode::Table(Table::new(
+                        vec![
+                            vec![
+                                plain("Name").with_leaf_key(2),
+                                plain("Time").with_leaf_key(3),
+                            ],
+                            vec![cell, plain("1 min")],
+                        ],
+                        vec![],
+                    ))],
+                    extensions: Arc::new(MarkdownExtensions::default().plugin(plugin)),
+                    decorations: HashMap::new(),
+                    out,
+                    width: px(220.),
+                    sink: None,
+                    render_context: Some(RenderContext::from_app(cx).with_style(style)),
+                }
+            }
+        });
+        settle(vcx);
+        let column_width = || {
+            let leaves = out.borrow();
+            leaves[&3].bounds().left() - leaves[&2].bounds().left()
+        };
+        let narrow = column_width();
+        // The element, padding on both sides, and the column divider.
+        assert!(narrow >= px(240. + 16. + 1.), "column shrank to {narrow:?}");
+        let wrapped = out.borrow()[&1].bounds().size.height;
+        host.update(vcx, |host, cx| {
+            host.width = px(1000.);
+            cx.notify();
+        });
+        settle(vcx);
+        assert!(column_width() > narrow);
+        assert!(out.borrow()[&1].bounds().size.height < wrapped);
+    }
+
+    #[gpui::test]
     fn keyed_leaves_report_geometry_and_unkeyed_leaves_do_not(cx: &mut TestAppContext) {
         let blocks = vec![
             BlockNode::Heading {
@@ -1114,6 +1221,47 @@ mod tests {
         // Cells of one row share a line; the second column sits to the right.
         assert_eq!(top(4), top(5));
         assert!(geometries[&5].bounds().left() > geometries[&4].bounds().right() - px(1.));
+    }
+
+    #[gpui::test]
+    fn scrolling_table_wraps_phrases_between_words_before_it_scrolls(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let out = Geometries::default();
+        let (_, vcx) = cx.add_window_view({
+            let out = out.clone();
+            move |_, cx| {
+                let mut table = gpui::StyleRefinement::default();
+                table.overflow.x = Some(gpui::Overflow::Scroll);
+                let cell = |key| plain("a long timetable").with_leaf_key(key);
+                Host {
+                    blocks: vec![BlockNode::Table(Table::new(
+                        vec![vec![cell(1), cell(2)]],
+                        vec![],
+                    ))],
+                    extensions: Default::default(),
+                    decorations: HashMap::new(),
+                    out,
+                    width: px(250.),
+                    sink: None,
+                    render_context: Some(
+                        RenderContext::from_app(cx)
+                            .with_style(TextViewStyle::default().with_table(table)),
+                    ),
+                }
+            }
+        });
+        settle(vcx);
+        let leaves = out.borrow();
+        for leaf in [&leaves[&1], &leaves[&2]] {
+            let word = leaf.position_for_caret(Caret::new("a long ".len()));
+            assert!(
+                word.y > leaf.bounds().top(),
+                "phrase did not wrap: {word:?} {:?}",
+                leaf.bounds()
+            );
+            assert_eq!(word.y, leaf.position_for_caret(Caret::new(leaf.len())).y);
+            assert!(leaf.bounds().right() <= px(250.));
+        }
     }
 
     #[gpui::test]

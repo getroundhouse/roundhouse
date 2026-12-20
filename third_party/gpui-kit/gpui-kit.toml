@@ -71,4 +71,7 @@ patches = [
     "editor-scroll-to-line",
     "application-notification-responses",
     "inline-flow-wrapped-width",
+    "table-inline-widths",
+    "block-scroll-state",
+    "table-word-wrapping",
 ]

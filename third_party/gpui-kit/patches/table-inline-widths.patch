@@ -1,0 +1,366 @@
+diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
+index c8afded..70feab3 100644
+--- a/crates/base/src/text/editor_host.rs
++++ b/crates/base/src/text/editor_host.rs
+@@ -1064,6 +1064,64 @@ mod tests {
+         InlineNode::custom(MarkdownNode::new("atom", ()).text("\u{FFFC}"))
+     }
+ 
++    #[gpui::test]
++    fn scrolling_table_wraps_text_but_keeps_the_inline_element_inside_its_column(
++        cx: &mut TestAppContext,
++    ) {
++        cx.update(crate::init);
++        let out = Geometries::default();
++        let (host, vcx) = cx.add_window_view({
++            let out = out.clone();
++            move |_, cx| {
++                let mut cell = Paragraph::default().with_leaf_key(1);
++                cell.push(atom());
++                cell.push(InlineNode::new(" more words"));
++                let mut table = gpui::StyleRefinement::default();
++                table.overflow.x = Some(gpui::Overflow::Scroll);
++                let style = TextViewStyle::default()
++                    .with_table(table)
++                    .with_table_cell(gpui::StyleRefinement::default().px(px(8.)));
++                let plugin = TestInlinePlugin::new("atom").render_with(|_, _, _, _| {
++                    Some(InlineElement::new(div().w(px(240.)).h(px(16.))))
++                });
++                Host {
++                    blocks: vec![BlockNode::Table(Table::new(
++                        vec![
++                            vec![
++                                plain("Name").with_leaf_key(2),
++                                plain("Time").with_leaf_key(3),
++                            ],
++                            vec![cell, plain("1 min")],
++                        ],
++                        vec![],
++                    ))],
++                    extensions: Arc::new(MarkdownExtensions::default().plugin(plugin)),
++                    decorations: HashMap::new(),
++                    out,
++                    width: px(220.),
++                    sink: None,
++                    render_context: Some(RenderContext::from_app(cx).with_style(style)),
++                }
++            }
++        });
++        settle(vcx);
++        let column_width = || {
++            let leaves = out.borrow();
++            leaves[&3].bounds().left() - leaves[&2].bounds().left()
++        };
++        let narrow = column_width();
++        // The element, padding on both sides, and the column divider.
++        assert!(narrow >= px(240. + 16. + 1.), "column shrank to {narrow:?}");
++        let wrapped = out.borrow()[&1].bounds().size.height;
++        host.update(vcx, |host, cx| {
++            host.width = px(1000.);
++            cx.notify();
++        });
++        settle(vcx);
++        assert!(column_width() > narrow);
++        assert!(out.borrow()[&1].bounds().size.height < wrapped);
++    }
++
+     #[gpui::test]
+     fn keyed_leaves_report_geometry_and_unkeyed_leaves_do_not(cx: &mut TestAppContext) {
+         let blocks = vec![
+diff --git a/crates/base/src/text/inline_flow.rs b/crates/base/src/text/inline_flow.rs
+index 84629df..f2fd661 100644
+--- a/crates/base/src/text/inline_flow.rs
++++ b/crates/base/src/text/inline_flow.rs
+@@ -992,12 +992,13 @@ impl MeasureItem {
+     }
+ }
+ 
+-/// Intrinsic width for table sizing, using the same objects and wrapping inputs as painting.
+-pub(super) fn intrinsic_width(
++/// The unwrapped width and the widest fixed element in the same layout.
++/// Images and text fallbacks can shrink to the space left by the column.
++pub(super) fn intrinsic_widths(
+     items: &[InlineFlowItem],
+     window: &mut Window,
+     cx: &mut App,
+-) -> Pixels {
++) -> (Pixels, Pixels) {
+     let items = items.iter().map(MeasureItem::from).collect::<Vec<_>>();
+     let line_height = window.line_height();
+     let rem_size = window.rem_size();
+@@ -1026,9 +1027,17 @@ pub(super) fn intrinsic_width(
+             _ => None,
+         })
+         .collect::<Vec<_>>();
+-    layout_flow(&items, &images, &text_style, None, window, cx)
+-        .size
+-        .width
++    let layout = layout_flow(&items, &images, &text_style, None, window, cx);
++    let fixed = layout
++        .fragments
++        .iter()
++        .filter_map(|fragment| match fragment {
++            PositionedFragment::Object { object, .. } => object.fixed_width(),
++            _ => None,
++        })
++        .max()
++        .unwrap_or_default();
++    (layout.size.width, fixed)
+ }
+ 
+ fn prepare_objects(
+@@ -2988,7 +2997,8 @@ mod tests {
+                                     window.rem_size(),
+                                     window,
+                                 );
+-                                let width = intrinsic_width(&items(), window, cx);
++                                let (width, fixed) = intrinsic_widths(&items(), window, cx);
++                                assert_eq!(fixed, Pixels::ZERO);
+                                 let font_size = text_style.font_size.to_pixels(window.rem_size());
+                                 measured.set(Some((width, broken, font_size)));
+                             },
+diff --git a/crates/base/src/text/inline_object.rs b/crates/base/src/text/inline_object.rs
+index 12125f1..63e6560 100644
+--- a/crates/base/src/text/inline_object.rs
++++ b/crates/base/src/text/inline_object.rs
+@@ -112,6 +112,11 @@ impl MeasuredInlineObject {
+         result
+     }
+ 
++    /// Only the text fallback can shrink in `fit_text`.
++    pub fn fixed_width(&self) -> Option<Pixels> {
++        self.content.as_ref().map(|_| self.metrics.size.width)
++    }
++
+     pub fn fit_text(mut self, width: Option<Pixels>) -> Self {
+         // GPUI has no general subtree scale. Only our own plain-text fallback
+         // can be proportionally fitted; custom elements retain their real size.
+diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
+index c226797..e4c5aa5 100644
+--- a/crates/base/src/text/node.rs
++++ b/crates/base/src/text/node.rs
+@@ -3848,26 +3848,37 @@ fn table_cell_padding_x(style: &TextViewStyle, rem_size: Pixels) -> f32 {
+     let padding = &style.table_cell().padding;
+     let side = |length: Option<DefiniteLength>| match length {
+         Some(DefiniteLength::Absolute(length)) => f32::from(length.to_pixels(rem_size)),
+-        _ => CELL_PAD_PX / 2.,
++        _ => f32::from(rems(0.75).to_pixels(rem_size)),
+     };
+     side(padding.left) + side(padding.right)
+ }
+ 
+-const CELL_PAD_PX: f32 = 24.0; // px_3 horizontal padding
++const CELL_PAD_PX: f32 = 24.0; // reference padding, adjusted for the rendered style and rem size
+ const CELL_MIN_PX: f32 = 48.0;
+ const CELL_BORDER_PX: f32 = 1.0; // border_r_1 drawn by every column but the last
+ 
+-/// The max-content width of every table column: the widest cell line,
+-/// shaped with the runs the cell renders with, plus the cell's padding and
+-/// border. Never capped: a cap would clip overflowing text *and* leave it
+-/// outside the scrollable width, making it unreachable.
++/// Both widths include the reference padding and the column divider.
++/// Only the maximum counts content which can wrap or shrink.
++#[derive(Clone, Copy)]
++struct MeasuredColumn {
++    max_content: f32,
++    min_content: f32,
++}
++
++impl MeasuredColumn {
++    fn include(&mut self, max_content: f32, min_content: f32, divider: f32) {
++        self.max_content = self.max_content.max(max_content + CELL_PAD_PX + divider);
++        self.min_content = self.min_content.max(min_content + CELL_PAD_PX + divider);
++    }
++}
++
+ fn measure_table_columns(
+     table: &Table,
+     col_count: usize,
+     node_cx: &NodeContext,
+     window: &mut Window,
+     cx: &mut App,
+-) -> Vec<f32> {
++) -> Vec<MeasuredColumn> {
+     let text_styles = TableTextStyles::new(&node_cx.style, window);
+     let rem_size = window.rem_size();
+     let mono_family = cx.theme().tokens.typography.mono;
+@@ -3906,22 +3917,29 @@ fn measure_table_columns(
+     // Resource-backed cells must be measured again, even when their text is
+     // unchanged. Keep callbacks outside the cache lock and do not retain their
+     // widths: a loaded image or a plugin can get narrower as well as wider.
+-    let mut col_w = measured.widths.clone();
++    let mut columns: Vec<_> = measured
++        .widths
++        .iter()
++        .map(|&max| MeasuredColumn {
++            max_content: max,
++            min_content: 0.,
++        })
++        .collect();
+     for &(row_ix, ix) in &measured.custom_cells {
+         let cell = &table.children[row_ix].children[ix];
+         let items = cell.children.inline_flow_items(None, &[], &[], node_cx, cx);
+         let style = text_styles.row_refinement(row_ix).clone();
+-        let width = window.with_text_style(Some(style), |window| {
+-            super::inline_flow::intrinsic_width(&items, window, cx)
++        let (width, fixed) = window.with_text_style(Some(style), |window| {
++            super::inline_flow::intrinsic_widths(&items, window, cx)
+         });
+         let border = if ix + 1 < col_count {
+             CELL_BORDER_PX
+         } else {
+             0.
+         };
+-        col_w[ix] = col_w[ix].max(f32::from(width) + CELL_PAD_PX + border);
++        columns[ix].include(f32::from(width), f32::from(fixed), border);
+     }
+-    col_w
++    columns
+ }
+ 
+ // The first measurement still visits all ordinary cells. This cache avoids
+@@ -4543,13 +4561,15 @@ impl BlockNode {
+         let columns: Vec<TableColumn> = col_w
+             .iter()
+             .enumerate()
+-            .map(|(ix, &w)| {
+-                let w = w + padding_delta;
++            .map(|(ix, column)| {
++                let w = column.max_content + padding_delta;
+                 let floor = if scroll && nowrap {
+                     w
+                 } else if scroll {
++                    // Scrolling cannot reveal an element clipped inside its cell.
+                     (w / CELL_WRAP_MAX_LINES)
+                         .clamp(CELL_WRAP_MIN_PX, CELL_WRAP_MAX_PX)
++                        .max(column.min_content + padding_delta)
+                         .min(w)
+                 } else {
+                     w.min(wrap_min_px)
+@@ -6196,9 +6216,10 @@ mod tests {
+                 let measured = measure_table_columns(&table, 1, &node_cx, window, cx)[0];
+                 let current = cached_column_widths(&table);
+                 assert_eq!(
+-                    measured,
++                    measured.max_content,
+                     current.widths[0].max(expected as f32 + CELL_PAD_PX)
+                 );
++                assert_eq!(measured.min_content, expected as f32 + CELL_PAD_PX);
+                 assert_eq!(current.custom_cells, vec![(1, 0)]);
+                 if let Some(cached) = cached.replace(current.clone()) {
+                     assert!(Arc::ptr_eq(&cached, &current));
+@@ -6207,6 +6228,19 @@ mod tests {
+         });
+     }
+ 
++    fn max_content_widths(
++        table: &Table,
++        col_count: usize,
++        node_cx: &NodeContext,
++        window: &mut Window,
++        cx: &mut App,
++    ) -> Vec<f32> {
++        measure_table_columns(table, col_count, node_cx, window, cx)
++            .into_iter()
++            .map(|column| column.max_content)
++            .collect()
++    }
++
+     fn cached_column_widths(table: &Table) -> Arc<TableColumnWidths> {
+         table.column_widths_cache.0.lock().unwrap().clone().unwrap()
+     }
+@@ -6348,9 +6382,8 @@ mod tests {
+             };
+             let cached =
+                 window.with_text_style(Some(style.subtract(&Default::default())), |window| {
+-                    let (widths, shaped) = record_shaped_lines(|| {
+-                        measure_table_columns(&table, 2, &node_cx, window, cx)
+-                    });
++                    let (widths, shaped) =
++                        record_shaped_lines(|| max_content_widths(&table, 2, &node_cx, window, cx));
+                     assert_eq!(widths, vec![40960. + CELL_PAD_PX + CELL_BORDER_PX, 184.]);
+                     assert!(shaped.iter().any(|line| line == &long));
+                     assert_eq!(
+@@ -6363,7 +6396,7 @@ mod tests {
+                     let cloned = table.clone();
+                     for same in [&table, &cloned] {
+                         let (again, shaped) = record_shaped_lines(|| {
+-                            measure_table_columns(same, 2, &node_cx, window, cx)
++                            max_content_widths(same, 2, &node_cx, window, cx)
+                         });
+                         assert_eq!(again, widths);
+                         assert!(shaped.is_empty());
+@@ -6372,14 +6405,13 @@ mod tests {
+ 
+                     // A different column count changes which cells draw borders.
+                     assert_eq!(
+-                        measure_table_columns(&cloned, 3, &node_cx, window, cx),
++                        max_content_widths(&cloned, 3, &node_cx, window, cx),
+                         vec![widths[0], widths[1] + CELL_BORDER_PX, CELL_MIN_PX]
+                     );
+                     assert!(!Arc::ptr_eq(&cached, &cached_column_widths(&cloned)));
+                     assert!(Arc::ptr_eq(&cached, &cached_column_widths(&table)));
+                     assert!(
+-                        measure_table_columns(&Table::default(), 0, &node_cx, window, cx)
+-                            .is_empty()
++                        max_content_widths(&Table::default(), 0, &node_cx, window, cx).is_empty()
+                     );
+                     cached
+                 });
+@@ -6392,7 +6424,7 @@ mod tests {
+             window.with_text_style(
+                 Some(cached.text_styles.body.subtract(&Default::default())),
+                 |window| {
+-                    measure_table_columns(&table, 2, &node_cx, window, cx);
++                    max_content_widths(&table, 2, &node_cx, window, cx);
+                     assert!(!Arc::ptr_eq(&cached, &cached_column_widths(&table)));
+                 },
+             );
+@@ -6458,7 +6490,7 @@ mod tests {
+                     ..Default::default()
+                 };
+                 window.with_text_style(Some(style.subtract(&Default::default())), |window| {
+-                    let widths = measure_table_columns(&table, 2, &node_cx, window, cx);
++                    let widths = max_content_widths(&table, 2, &node_cx, window, cx);
+                     for (width, expected) in widths.iter().zip(expected) {
+                         assert!((width - expected).abs() < 0.01, "{width} != {expected}");
+                     }
+@@ -6466,10 +6498,7 @@ mod tests {
+                     if let Some(previous) = previous.replace(cached.clone()) {
+                         assert!(!Arc::ptr_eq(&previous, &cached));
+                     }
+-                    assert_eq!(
+-                        measure_table_columns(&table, 2, &node_cx, window, cx),
+-                        widths
+-                    );
++                    assert_eq!(max_content_widths(&table, 2, &node_cx, window, cx), widths);
+                     assert!(Arc::ptr_eq(&cached, &cached_column_widths(&table)));
+                 });
+             }
+@@ -6501,7 +6530,7 @@ mod tests {
+                     };
+                     assert!(table.column_widths_cache.0.lock().unwrap().is_none());
+                     assert_eq!(
+-                        measure_table_columns(table, 1, &node_cx, window, cx),
++                        max_content_widths(table, 1, &node_cx, window, cx),
+                         vec![expected]
+                     );
+                     let cached = cached_column_widths(table);
+@@ -6548,7 +6577,7 @@ mod tests {
+             cx.set_global(theme);
+             let font_size = window.text_style().font_size.to_pixels(window.rem_size());
+             (
+-                measure_table_columns(&table, 1, &node_cx, window, cx),
++                max_content_widths(&table, 1, &node_cx, window, cx),
+                 font_size,
+             )
+         });
+@@ -6606,7 +6635,7 @@ mod tests {
+             };
+             window.with_text_style(Some(style.subtract(&Default::default())), |window| {
+                 assert_eq!(
+-                    measure_table_columns(&table, 1, &node_cx, window, cx),
++                    max_content_widths(&table, 1, &node_cx, window, cx),
+                     vec![100. + CELL_PAD_PX]
+                 );
+             });

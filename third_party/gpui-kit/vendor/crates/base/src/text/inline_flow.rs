@@ -993,12 +993,13 @@ impl MeasureItem {
     }
 }
 
-/// Intrinsic width for table sizing, using the same objects and wrapping inputs as painting.
-pub(super) fn intrinsic_width(
+/// The unwrapped width and the widest fixed element in the same layout.
+/// Images and text fallbacks can shrink to the space left by the column.
+pub(super) fn intrinsic_widths(
     items: &[InlineFlowItem],
     window: &mut Window,
     cx: &mut App,
-) -> Pixels {
+) -> (Pixels, Pixels) {
     let items = items.iter().map(MeasureItem::from).collect::<Vec<_>>();
     let line_height = window.line_height();
     let rem_size = window.rem_size();
@@ -1027,9 +1028,17 @@ pub(super) fn intrinsic_width(
             _ => None,
         })
         .collect::<Vec<_>>();
-    layout_flow(&items, &images, &text_style, None, window, cx)
-        .size
-        .width
+    let layout = layout_flow(&items, &images, &text_style, None, window, cx);
+    let fixed = layout
+        .fragments
+        .iter()
+        .filter_map(|fragment| match fragment {
+            PositionedFragment::Object { object, .. } => object.fixed_width(),
+            _ => None,
+        })
+        .max()
+        .unwrap_or_default();
+    (layout.size.width, fixed)
 }
 
 fn prepare_objects(
@@ -2989,7 +2998,8 @@ mod tests {
                                     window.rem_size(),
                                     window,
                                 );
-                                let width = intrinsic_width(&items(), window, cx);
+                                let (width, fixed) = intrinsic_widths(&items(), window, cx);
+                                assert_eq!(fixed, Pixels::ZERO);
                                 let font_size = text_style.font_size.to_pixels(window.rem_size());
                                 measured.set(Some((width, broken, font_size)));
                             },

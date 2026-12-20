@@ -1,0 +1,75 @@
+diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
+index 70feab3..011b650 100644
+--- a/crates/base/src/text/editor_host.rs
++++ b/crates/base/src/text/editor_host.rs
+@@ -309,10 +309,13 @@ impl BlockNode {
+         window: &mut Window,
+         cx: &mut App,
+     ) -> AnyElement {
+-        div()
+-            .id(id)
+-            .child(self.render(0, flow, render_context, window, cx))
+-            .into_any_element()
++        // A scrolling table looks up its handle while building the block,
++        // before the wrapper's id takes effect during layout.
++        let id = id.into();
++        let child = window.with_id(id.clone(), |window| {
++            self.render(0, flow, render_context, window, cx)
++        });
++        div().id(id).child(child).into_any_element()
+     }
+ 
+     /// Renders the block as TextView does. `ix` identifies the block among
+@@ -984,6 +987,52 @@ mod tests {
+         paragraph
+     }
+ 
++    #[gpui::test]
++    fn tables_without_source_spans_scroll_under_their_block_ids(cx: &mut TestAppContext) {
++        struct Tables(Geometries);
++
++        impl Render for Tables {
++            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++                let mut style = gpui::StyleRefinement::default();
++                style.overflow.x = Some(gpui::Overflow::Scroll);
++                let rcx = RenderContext::from_app(cx)
++                    .with_style(TextViewStyle::default().with_table(style));
++                let tables = [("first", 1), ("second", 2)].map(|(id, key)| {
++                    let table = BlockNode::Table(Table::new(
++                        vec![vec![plain("Name").with_leaf_key(key), plain("Description")]],
++                        vec![],
++                    ));
++                    let flow = FlowPosition::at(&[&table], 0, true);
++                    table.render_with_id(id, flow, &rcx, window, cx)
++                });
++                Probe {
++                    child: Some(div().w(px(90.)).children(tables).into_any_element()),
++                    decorations: HashMap::new(),
++                    out: self.0.clone(),
++                    sink: None,
++                }
++            }
++        }
++
++        cx.update(crate::init);
++        let out = Geometries::default();
++        let (_, vcx) = cx.add_window_view({
++            let out = out.clone();
++            move |_, _| Tables(out)
++        });
++        settle(vcx);
++        let bounds = |key| out.borrow()[&key].bounds();
++        let (first, second) = (bounds(1), bounds(2));
++        vcx.simulate_event(gpui::ScrollEvent {
++            position: first.center(),
++            delta: gpui::ScrollDelta::Pixels(point(px(-20.), px(0.))),
++            ..Default::default()
++        });
++        settle(vcx);
++        assert!(bounds(1).left() < first.left());
++        assert_eq!(bounds(2), second);
++    }
++
+     fn atom_plugin() -> Arc<MarkdownExtensions> {
+         Arc::new(
+             MarkdownExtensions::default().plugin(TestInlinePlugin::new("atom").render_with(
