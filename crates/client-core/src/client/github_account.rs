@@ -87,7 +87,11 @@ fn github_logins_never_use_the_control_connection() {
     use protocol::client::ClientRequest;
 
     let (connection, heard) = super::queries::control_pipe("desktop");
-    let hub = Hub::caught_up_on(&connection);
+    // Make the connection ready without starting the hub's background records subscription.
+    let kept = std::sync::Arc::new(crate::hub::Kept::new());
+    kept.set_ready(Some(connection));
+    let hub = Hub::of(kept);
+
     assert!(hub.machine_logins().wait().unwrap_err().is_unsupported());
     assert!(hub.gh_login().wait().unwrap_err().is_unsupported());
     assert!(hub.connect_gh().wait().unwrap_err().is_unsupported());
