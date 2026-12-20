@@ -36,6 +36,7 @@ gpui_kit::assets::icon_assets!(
         GitPullRequestClosed,
         GitPullRequestDraft,
         Goal,
+        GripVertical,
         ImagePlus,
         KeyRound,
         LayoutGrid,

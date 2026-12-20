@@ -8,6 +8,7 @@ mod goal_questions;
 mod goals;
 mod mcp_catalog;
 mod mcp_oauth;
+mod model_selection;
 mod performance;
 mod project_archive;
 mod project_providers;
@@ -29,6 +30,9 @@ pub use mcp_catalog::{CatalogView, mcp_catalog};
 pub use mcp_oauth::{
     ClientExample, ClientScene, ClientTask, Example as OAuthExample, OAuthView, Permissions as OAuthPermissions,
     Refusal as OAuthRefusal, mcp_oauth, oauth_clients,
+};
+pub use model_selection::{
+    CatalogStudy, ModelLayout, ModelScene, ModelSettings, ModelWindow, QueueStudy, model_selection,
 };
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};

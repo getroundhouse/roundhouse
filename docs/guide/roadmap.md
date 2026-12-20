@@ -23,6 +23,7 @@ What's built, and what's designed and not built. The order things are built in, 
 
 These are part of the design, and the app is built to take them. None is built.
 
+- **Intelligence levels** to choose an agent, model and effort together. Each queued prompt keeps its model and speed.
 - **Peer-to-peer Wi-Fi** between an iPhone and a Mac without a shared network.
 - **More agents,** beyond Claude, Codex and Antigravity.
 - **Antigravity logins managed by the hub.** The hub already supports Claude Code and [Codex](guides/connect-codex.md).

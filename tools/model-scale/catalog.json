@@ -1,0 +1,23 @@
+[
+  {"agent": "Codex", "model": "GPT-6.3 Astra", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra", "Persistent"]},
+  {"agent": "Codex", "model": "GPT-6.2 Astra", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]},
+  {"agent": "Codex", "model": "GPT-6.2 Sol", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]},
+  {"agent": "Codex", "model": "GPT-6.1 Terra", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]},
+  {"agent": "Codex", "model": "GPT-6.1 Sol", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]},
+  {"agent": "Codex", "model": "GPT-6 Astra", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]},
+  {"agent": "Codex", "model": "GPT-6 Sol", "efforts": ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]},
+  {"agent": "Codex", "model": "GPT-6 Luna", "efforts": ["Low", "Medium", "High", "Extra high", "Max"]},
+  {"agent": "Codex", "model": "GPT-5.6 Luna", "efforts": ["Low", "Medium", "High", "Extra high", "Max"]},
+  {"agent": "Claude Code", "model": "Claude Haiku 5.5", "efforts": ["Low", "Medium", "High", "Extra high", "Max"]},
+  {"agent": "Claude Code", "model": "Claude Sonnet 5.5", "efforts": ["Low", "Medium", "High", "Extra high", "Max"]},
+  {"agent": "Claude Code", "model": "Claude Opus 5.5", "efforts": ["Low", "Medium", "High", "Extra high", "Max"]},
+  {"agent": "Claude Code", "model": "Claude Fable 5.2", "efforts": ["Low", "Medium", "High", "Extra high", "Max"]},
+  {"agent": "Antigravity", "model": "Gemini 3.8 Flash", "efforts": ["Low", "Medium", "High"]},
+  {"agent": "Antigravity", "model": "Gemini Helium", "efforts": ["Low", "Medium", "High", "Extra high"]},
+  {"agent": "Antigravity", "model": "Gemini 4 Hydrogen", "efforts": ["Low", "Medium", "High", "Extra high"]},
+  {"agent": "Antigravity", "model": "Gemini 4 Neon", "efforts": ["Low", "Medium", "High", "Extra high"]},
+  {"agent": "Antigravity", "model": "Gemini 4 Argon", "efforts": ["Low", "Medium", "High"]},
+  {"agent": "Antigravity", "model": "Gemini 4 Carbon", "efforts": ["Low", "Medium", "High"]},
+  {"agent": "Antigravity", "model": "Claude Opus 5.5", "efforts": ["Low", "Medium", "High"]},
+  {"agent": "Antigravity", "model": "Claude Sonnet 5.5", "efforts": ["Low", "Medium", "High"]}
+]

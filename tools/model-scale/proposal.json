@@ -1,0 +1,62 @@
+{
+  "start": 4,
+  "notes": "",
+  "levels": [
+    {
+      "title": "Investigate",
+      "description": "Trace behavior and explain it with evidence.",
+      "why": "Start with agents that can investigate a question across files and check their answers with tools.",
+      "notes": "",
+      "choices": [
+        {"agent": "Codex", "model": "GPT-6.2 Sol", "effort": "Medium"},
+        {"agent": "Antigravity", "model": "Gemini Helium", "effort": "Medium"},
+        {"agent": "Claude Code", "model": "Claude Sonnet 5.5", "effort": "High"}
+      ]
+    },
+    {
+      "title": "Implement",
+      "description": "Make a change with clear acceptance criteria.",
+      "why": "Use extra effort on Sol for bounded changes. Opus and Neon at Medium offer the next step in their respective agents.",
+      "notes": "",
+      "choices": [
+        {"agent": "Codex", "model": "GPT-6.2 Sol", "effort": "Extra high"},
+        {"agent": "Claude Code", "model": "Claude Opus 5.5", "effort": "Medium"},
+        {"agent": "Antigravity", "model": "Gemini 4 Neon", "effort": "Medium"}
+      ]
+    },
+    {
+      "title": "Take ownership",
+      "description": "Complete a typical task with some judgment.",
+      "why": "Move to Astra for independent work. Opus High and Helium Extra high sit between their neighboring choices in the scale.",
+      "notes": "",
+      "choices": [
+        {"agent": "Codex", "model": "GPT-6.3 Astra", "effort": "Medium"},
+        {"agent": "Claude Code", "model": "Claude Opus 5.5", "effort": "High"},
+        {"agent": "Antigravity", "model": "Gemini Helium", "effort": "Extra high"}
+      ]
+    },
+    {
+      "title": "Resolve ambiguity",
+      "description": "Diagnose a difficult problem or choose a design.",
+      "why": "Leave room for unexpected complexity in a new workspace. Prefer Astra High, then Fable Medium. Keep Opus available when Fable is unavailable.",
+      "notes": "",
+      "choices": [
+        {"agent": "Codex", "model": "GPT-6.3 Astra", "effort": "High"},
+        {"agent": "Claude Code", "model": "Claude Fable 5.2", "effort": "Medium"},
+        {"agent": "Antigravity", "model": "Gemini 4 Neon", "effort": "High"},
+        {"agent": "Claude Code", "model": "Claude Opus 5.5", "effort": "Extra high"}
+      ]
+    },
+    {
+      "title": "Lead complex work",
+      "description": "Own consequential, open-ended decisions.",
+      "why": "Reserve the strongest recommended efforts for open-ended work. Beyond these settings, the extra cost can outweigh the gains.",
+      "notes": "",
+      "choices": [
+        {"agent": "Codex", "model": "GPT-6.3 Astra", "effort": "Extra high"},
+        {"agent": "Antigravity", "model": "Gemini 4 Neon", "effort": "Extra high"},
+        {"agent": "Claude Code", "model": "Claude Fable 5.2", "effort": "High"}
+      ]
+    }
+  ]
+}
