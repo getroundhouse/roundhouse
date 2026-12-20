@@ -100,7 +100,7 @@ fn a_feed_or_a_hub_that_isnt_what_the_release_signed_is_refused_and_nothing_of_i
     let published = bench.held();
     let signature = bench.in_bucket(&bench.signature());
     let another_hub = || {
-        fs::write(bench.in_bucket(&bench.hub_name("0.1.2")), hub(bench.target, "0.1.2", "someone else's hub")).unwrap()
+        fs::write(bench.in_bucket(&bench.hub_name("0.1.2")), hub(bench.target, "0.1.2", "someone else's hub")).unwrap();
     };
     let a_feed_listing_it = || {
         another_hub();
@@ -110,7 +110,7 @@ fn a_feed_or_a_hub_that_isnt_what_the_release_signed_is_refused_and_nothing_of_i
     };
     let one_signed_with_another_key = || {
         another_hub();
-        list_what_the_bucket_holds(bench, &Bench::new(&bench.target));
+        list_what_the_bucket_holds(bench, &Bench::new(bench.target));
     };
     let one_with_no_signature = || {
         a_feed_listing_it();
