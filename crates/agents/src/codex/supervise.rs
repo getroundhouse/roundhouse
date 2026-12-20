@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tokio::process::{Child, ChildStderr, ChildStdout};
+use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::mpsc;
 use tracing::Instrument as _;
 
@@ -8,7 +8,12 @@ use super::notifications;
 use super::running::Shared;
 use crate::stdio;
 
-pub(super) async fn supervise(mut child: Child, stdout: ChildStdout, stderr: ChildStderr, shared: Arc<Shared>) {
+pub(super) async fn supervise(
+    mut child: process::GroupChild,
+    stdout: ChildStdout,
+    stderr: ChildStderr,
+    shared: Arc<Shared>,
+) {
     let (tx, rx) = mpsc::channel(256);
     let out = tokio::spawn(stdio::read_json_lines(stdout, shared.tap.clone(), tx).in_current_span());
     let events = tokio::spawn(notifications::read(shared.clone(), rx).in_current_span());

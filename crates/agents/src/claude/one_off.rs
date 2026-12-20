@@ -38,7 +38,7 @@ pub(super) async fn run(call: OneOff<'_>) -> Result<Output, AgentError> {
 }
 
 /// Drain both pipes while writing, so an early burst cannot block a prompt or its login check.
-async fn collect(child: &mut tokio::process::Child, call: &OneOff<'_>) -> Result<Output, AgentError> {
+async fn collect(child: &mut process::GroupChild, call: &OneOff<'_>) -> Result<Output, AgentError> {
     let mut stdin = child.stdin.take().ok_or_else(|| AgentError::NoPipes { bin: call.bin.display().to_string() })?;
     let stdout = child.stdout.take().ok_or_else(|| AgentError::NoPipes { bin: call.bin.display().to_string() })?;
     let mut stdout = super::login_check::Output::new(stdout);

@@ -15,7 +15,7 @@ rrpc-iroh.workspace = true
 rrpc-jobs.workspace = true
 rrpc-runtime.workspace = true
 worker-endpoint.workspace = true
-process.workspace = true
+process = { workspace = true, features = ["async-child"] }
 parking_lot.workspace = true
 private-files.workspace = true
 connection-iroh.workspace = true

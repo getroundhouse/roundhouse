@@ -17,6 +17,8 @@ Any of these archives a workspace:
 
 If a chat is working, waiting for approval, running something in the background or following something, Roundhouse asks before stopping it. Choose **Keep working** to leave it running. **Archive anyway** cancels unfinished turns and stops background work. Completed turns keep their results.
 
+On Windows, Roundhouse closes the workspace's terminals before it moves the folder. If another program blocks the move, the workspace stays open and you can start a new terminal.
+
 The row says `Archiving…` until it has gone. If it was the workspace showing, the window then shows the first one in the same project, or with none left there, the one at the top of the sidebar.
 
 ## Ask the agent to archive its workspace

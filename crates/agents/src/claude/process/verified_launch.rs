@@ -4,7 +4,7 @@ use std::path::Path;
 
 use process::GroupGuard;
 use protocol::worker::AgentSpec;
-use tokio::process::{Child, ChildStdin};
+use tokio::process::ChildStdin;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tracing::Instrument as _;
@@ -15,7 +15,7 @@ use crate::claude::login_check::{self, Output};
 use crate::{AgentError, AgentOptions, AgentOutput};
 
 pub(super) struct Launched {
-    pub(super) child: Child,
+    pub(super) child: process::GroupChild,
     pub(super) pid: u32,
     /// Kills the CLI's group if dropped before the run holds its pid, so a start that's cancelled or stopped leaves
     /// nothing running.

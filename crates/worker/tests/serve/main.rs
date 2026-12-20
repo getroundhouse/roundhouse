@@ -9,6 +9,8 @@ mod logins;
 #[cfg(unix)]
 mod terminals;
 mod tool_servers;
+#[cfg(windows)]
+mod windows;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

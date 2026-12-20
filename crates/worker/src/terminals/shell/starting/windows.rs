@@ -1,9 +1,10 @@
 use std::ffi::OsStr;
 use std::io;
+use std::os::windows::io::BorrowedHandle;
 use std::path::Path;
 
 use portable_pty::{Child, CommandBuilder, PtyPair};
-use process::{Environment, TakesEnvironment};
+use process::{Environment, Job, TakesEnvironment};
 use protocol::terminal::TerminalExit;
 
 use super::super::command::environment;
@@ -20,19 +21,34 @@ pub(in crate::terminals::shell) fn start(
     let mut command = CommandBuilder::new_default_prog();
     command.cwd(cwd);
     environment(&mut Shell(&mut command), env, given);
-    pty.slave.spawn_command(command).map(Started).map_err(io::Error::other)
+    let job = Job::new()?;
+    let mut child = pty.slave.spawn_command(command).map_err(io::Error::other)?;
+    // Portable-pty starts the shell itself. Assign it before the terminal accepts any input.
+    let handle = child.as_raw_handle().ok_or_else(|| io::Error::other("missing shell handle"));
+    if let Err(error) = handle.and_then(|raw| {
+        // SAFETY: The shell retains its process handle through this call.
+        job.assign(unsafe { BorrowedHandle::borrow_raw(raw) })
+    }) {
+        child.kill()?;
+        return Err(error);
+    }
+    Ok(Started { child, job })
 }
 
-pub(in crate::terminals::shell) struct Started(Box<dyn Child + Send + Sync>);
+pub(in crate::terminals::shell) struct Started {
+    child: Box<dyn Child + Send + Sync>,
+    job: Job,
+}
 
 impl Started {
     pub(in crate::terminals::shell) fn pid(&self) -> Option<u32> {
-        self.0.process_id()
+        self.child.process_id()
     }
 
     /// Blocks until it exits.
     pub(in crate::terminals::shell) fn wait(mut self) -> TerminalExit {
-        let status = self.0.wait();
+        let status = self.child.wait();
+        self.job.finish();
         let code =
             status.ok().filter(|status| status.signal().is_none()).map(|status| status.exit_code().cast_signed());
         TerminalExit { code }
