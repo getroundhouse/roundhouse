@@ -116,8 +116,9 @@ impl Choices {
     }
 
     pub(super) fn label(&self, selection: &ModelSelection) -> SelectionLabel {
-        let models = self.models(selection.agent);
-        SelectionLabel::new(selection, models, self.preferences())
+        let offer = self.models(selection.agent).and_then(|m| m.offer(&selection.model));
+        let name = short_name(&selection.model, offer);
+        SelectionLabel::from_offer(selection, offer, self.preferences(), name)
     }
 }
 
@@ -131,11 +132,20 @@ pub struct SelectionLabel {
 impl SelectionLabel {
     pub fn new(selection: &ModelSelection, models: Option<&ModelCatalog>, prefs: Option<&ModelPreferences>) -> Self {
         let offer = models.and_then(|m| m.offer(&selection.model));
+        Self::from_offer(selection, offer, prefs, model_name(&selection.model, offer))
+    }
+
+    fn from_offer(
+        selection: &ModelSelection,
+        offer: Option<&ModelOffer>,
+        prefs: Option<&ModelPreferences>,
+        model: String,
+    ) -> Self {
         Self {
             number: prefs
                 .and_then(|p| p.levels.iter().position(|l| l.choices.iter().any(|c| c.matches(selection))))
                 .map(|i| i + 1),
-            model: model_name(&selection.model, offer),
+            model,
             effort: effort_name(&selection.effort, offer),
             speed: (!selection.speed.is_standard()).then(|| speed_name(&selection.speed, offer)),
         }
@@ -143,10 +153,19 @@ impl SelectionLabel {
 }
 
 pub(super) fn model_name(id: &ModelName, offer: Option<&ModelOffer>) -> String {
-    let Some(o) = offer else { return id.as_str().to_owned() };
-    if o.model == *id && o.resolved_model.is_some() {
-        return format!("{} · Default version", o.label);
+    let mut name = short_name(id, offer);
+    if follows_agent(id, offer) {
+        name.push_str(" · Default version");
     }
+    name
+}
+
+pub(super) fn follows_agent(id: &ModelName, offer: Option<&ModelOffer>) -> bool {
+    offer.is_some_and(|o| o.model == *id && o.resolved_model.is_some())
+}
+
+pub(super) fn short_name(id: &ModelName, offer: Option<&ModelOffer>) -> String {
+    let Some(o) = offer else { return id.as_str().to_owned() };
     if o.model != *id && o.label.eq_ignore_ascii_case(o.model.as_str()) {
         return id.as_str().to_owned();
     }

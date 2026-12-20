@@ -10,7 +10,13 @@ impl Layout {
     pub(super) fn five_levels(self) -> bool {
         matches!(
             self,
-            Self::Starter | Self::Five | Self::FiveApplied | Self::SteeringOnce | Self::Queued(_) | Self::QueuePreview
+            Self::Starter
+                | Self::Levels(_)
+                | Self::Five
+                | Self::FiveApplied
+                | Self::SteeringOnce
+                | Self::Queued(_)
+                | Self::QueuePreview
         )
     }
 }

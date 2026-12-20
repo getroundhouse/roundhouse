@@ -169,8 +169,7 @@ impl View<'_> {
     }
 
     pub(super) fn catalog(&self, study: CatalogStudy) -> Div {
-        let size = RowSize::Small.height(self.window);
-        let body = v_flex().relative().h(size * 8.0 + Space::XSmall.size() * 7.0);
+        let body = v_flex().relative();
         if study.empty() {
             return body.child(self.no_matches(study));
         }

@@ -19,8 +19,9 @@ use spec_screens::{DESKTOP, report};
 
 use super::headless;
 
-pub(super) const NAMES: [&str; 6] = [
+pub(super) const NAMES: [&str; 7] = [
     "composer-levels",
+    "composer-levels-unavailable",
     "composer-models",
     "composer-levels-compact",
     "composer-models-empty",
@@ -76,8 +77,8 @@ fn catalog() -> Catalog {
         vec![at(Claude, "haiku", Low)],
         vec![at(Claude, "sonnet", Medium)],
         vec![at(Codex, "sol", Medium)],
-        vec![at(Codex, "sol", High), at(Claude, "sonnet", Xhigh), at(Claude, "opus", High)],
-        vec![at(Codex, "sol", Xhigh)],
+        vec![at(Codex, "sol", High), at(Claude, "sonnet", Xhigh), at(Claude, "opus", High), at(Claude, "fable", High)],
+        vec![at(Codex, "gpt-6.3-astra", Xhigh), at(Codex, "sol", Xhigh), at(Claude, "fable", Xhigh)],
         vec![at(Claude, "opus", Xhigh)],
         vec![at(Claude, "opus", Max)],
     ];
@@ -88,7 +89,7 @@ fn catalog() -> Catalog {
         speeds: vec![],
         levels: (1..).zip(levels).map(|(id, choices)| Level { id: LevelId(id), choices }).collect(),
     };
-    let mut sol = offer("sol", "Sol", &[Low, Medium, High, Xhigh], Medium);
+    let mut sol = offer("sol", "GPT-6.2-Sol", &[Low, Medium, High, Xhigh], Medium);
     sol.speeds = vec![Speed::Fast, Speed::from("ultrafast".to_owned())];
     sol.speed_info = Some(protocol::capability::settings::SpeedInfo {
         labels: vec![protocol::capability::settings::ServiceTier {
@@ -97,6 +98,10 @@ fn catalog() -> Catalog {
         }],
         order: sol.speeds.clone(),
     });
+    let mut claude = protocol::fixtures::claude_models();
+    let fable = claude.offered.iter_mut().find(|o| o.model.as_str() == "fable").unwrap();
+    fable.label = "Fable 5.2".into();
+    fable.resolved_model = Some(ModelName::named("claude-fable-5-2"));
     let mut offered = vec![sol];
     for n in 1..=96 {
         let mut model = offer("other", &format!("Model {n}"), &[], Effort::Unset);
@@ -108,10 +113,7 @@ fn catalog() -> Catalog {
         through: protocol::model::Rev::default(),
         preferences: Some(preferences),
         agents: agents::descriptions(),
-        entries: vec![
-            entry(Codex, ModelCatalog { offered, default_model: None }),
-            entry(Claude, protocol::fixtures::claude_models()),
-        ],
+        entries: vec![entry(Codex, ModelCatalog { offered, default_model: None }), entry(Claude, claude)],
         defaults: vec![],
     }
 }
@@ -127,8 +129,10 @@ fn the_composers_show_the_scale_and_the_search_at_both_widths() {
     };
     let fast = ModelSelection { speed: Speed::Fast, ..usual.clone() };
     let manual = ModelSelection { model: ModelName::named("model-75"), effort: Effort::Unset, ..usual.clone() };
+    let fable = ModelSelection { agent: AgentKind::Claude, model: ModelName::named("fable"), ..usual.clone() };
     let cases = [
-        (584.0, "", usual.clone()),
+        (648.0, "", fable.clone()),
+        (584.0, "", ModelSelection { effort: Effort::Xhigh, ..fable }),
         (584.0, "opus", usual.clone()),
         (448.0, "", fast.clone()),
         (584.0, "opus ultra", usual),
@@ -139,7 +143,7 @@ fn the_composers_show_the_scale_and_the_search_at_both_widths() {
     for (name, (width, query, current)) in NAMES.into_iter().zip(cases) {
         let mut cx = headless::app(&text);
         let target = if name == "composer-workspace-speed" { Target::Workspace } else { Target::Chat };
-        let picture = headless::draw(&mut cx, size(px(width + 24.0), px(428.0)), move |_| Sheet {
+        let picture = headless::draw(&mut cx, size(px(width + 24.0), px(484.0)), move |_| Sheet {
             target,
             width,
             query,

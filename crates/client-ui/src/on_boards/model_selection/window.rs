@@ -19,6 +19,7 @@ pub enum ModelLayout {
     OpenOpus,
     Starter,
     Picker,
+    Levels(super::names::LevelStudy),
     BrowseSix,
     Compact,
     Alternative,
@@ -148,6 +149,9 @@ impl RenderOnce for ModelWindow {
                 .p(Space::Large)
                 .child(ui.panel().overflow_hidden().border_color(c.control_edge).child(ui.footer(layout, true))),
             ModelScene::Composer(layout) => ui.composer_frame(canvas, layout, layout.composer_width()),
+            ModelScene::Popover(layout @ ModelLayout::Levels(_)) if !ui.narrow_picker => {
+                ui.composer_frame(canvas, layout, 720.0)
+            }
             ModelScene::Popover(layout) => ui.composer_frame(canvas, layout, ui.picker_width()),
             ModelScene::Chat(layout) => {
                 // The narrow workspace has a 290-point sidebar. The composer has 16 points on either side.

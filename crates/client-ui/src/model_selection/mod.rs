@@ -11,6 +11,6 @@ mod tests;
 
 pub use choices::{Choices, Pick, SelectionLabel};
 pub use control::{Control, Target};
-pub(crate) use levels::{LevelEntry, LevelList};
+pub(crate) use levels::{Availability, LevelEntry, LevelList};
 pub use navigation::{ChooseModel, bind_picker_keys};
 pub use picker::{Decision, Picker};

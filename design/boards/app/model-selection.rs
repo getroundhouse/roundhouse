@@ -1,6 +1,6 @@
 // One model picker for new workspaces and chats, with a separate way to change one turn.
 use board::prelude::*;
-use client_ui::on_boards::{CatalogStudy as Catalog, ModelLayout as Choice, ModelScene, ModelSettings, QueueStudy as Queue};
+use client_ui::on_boards::{CatalogStudy as Catalog, LevelStudy, ModelLayout as Choice, ModelScene, ModelSettings, QueueStudy as Queue};
 
 fn workspace(id: &'static str, layout: Choice) -> Part {
     holder(id, client_ui::on_boards::model_selection(ModelScene::Dialog(layout))).of([scene("new-workspace-written").cut(300, 86, 720, 184)])
@@ -111,12 +111,28 @@ fn catalog() -> Part {
 
 fn picker() -> Part {
     section("Browse one level at a time").id("picker-exploration").of([
-        says("Open at the current level. The left side browses levels. On the right, Default marks the first choice and a check marks the current model. Pressing a number in the composer selects the first available choice. Models opens at the chat’s current choice even after browsing another level."),
+        says("Open at the current level. Browse level defaults on the left to see the models in order of preference on the right. Models opens at the chat’s current choice even after browsing another level."),
         grid(2).id("picker-steps").fill(Color::pane()).pad(Space::Large).gap(Space::Large).align(Align::Start).of([
-            part("Open at 4 and see all six choices").of([popup("split", Choice::Picker)]),
+            part("Open at 4 with six choices to scroll through").of([popup("split", Choice::Picker)]),
             part("Browse 6 while the chat stays at 4").of([popup("browse-six", Choice::BrowseSix)]),
             part("Reopen after choosing Opus High at 4").of([popup("split-opus", Choice::Alternative)]),
             part("Keep the numbers at 448 points").of([popup("compact", Choice::Compact)]),
+        ]),
+    ])
+}
+
+fn level_examples() -> Part {
+    section("Browsing and choosing a model").id("level-order-examples").of([
+        says("Click a number in the composer to select the first available model at that level. Click a level in the picker to browse its models. Click a model to use it directly."),
+        says("The check stays on the model in the composer. Return applies the highlighted row. Keep Default version in the picker so people can tell an agent’s default from a specific version. Leave it out of both composers."),
+        grid(2).id("priority-cases").gap(Space::Large).align(Align::Start).of([
+            part("Astra is the default and Fable is checked").of([popup("levels-preference", Choice::Levels(LevelStudy::Preference))]),
+            part("Gemini checked, Return selects Fable").of([popup("levels-keyboard", Choice::Levels(LevelStudy::Keyboard))]),
+            part("Browse 4 while Gemini stays at 5").of([popup("levels-browse", Choice::Levels(LevelStudy::Browse))]),
+            part("Astra unavailable, Gemini first available, Fable selected").of([popup("levels-unavailable", Choice::Levels(LevelStudy::Unavailable))]),
+            part("A custom scale with longer model names").of([popup("levels-custom", Choice::Levels(LevelStudy::Custom))]),
+            part("Fable selected in a narrow chat").of([popup("levels-small", Choice::Levels(LevelStudy::Compact))]),
+            part("Fable selected for a new workspace").of([workspace("levels-workspace", Choice::Levels(LevelStudy::Preference))]),
         ]),
     ])
 }
@@ -300,6 +316,7 @@ pub fn model_selection() -> Board {
         toolbar(),
         daily(),
         picker(),
+        level_examples(),
         catalog(),
         sending(),
         once(),
@@ -309,6 +326,11 @@ pub fn model_selection() -> Board {
         defaults(),
         scale_settings(),
         speeds(),
+        decided(
+            "2026-12-20, in chat",
+            "A · Use Level defaults and In order of preference. Keep the count on the open level, align efforts and put agent and version details under the model. Show First available when a higher preference is unavailable.",
+        )
+        .name("Q15 · Defaults and choices in the model picker"),
         decided(
             "2026-12-20, in chat",
             "B · Keep the model on the same line so a narrow queue still shows as many prompts. Long text gives way first.",

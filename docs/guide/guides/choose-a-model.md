@@ -14,7 +14,9 @@ Choose a lower level for a straightforward edit. For a change where a mistake wo
 
 ## Use another model at the same level
 
-Click the model button and choose **Levels**. Pick a level on the left to see its models. Click a model on the right to use it immediately. A checkmark shows which model you’re using. **Default** marks your first choice. If it’s unavailable, choosing the level uses the next available model in order.
+Click the model button and choose **Levels**. **Level defaults** shows your first choice for each level. Click a level on the left to see its models in order of preference. If your first choice is unavailable, **First available** marks the model you’ll get by clicking that number in the composer.
+
+Click a model on the right to use it without changing the order. The checkmark shows which model is in the composer.
 
 Suppose Astra High is your first choice at level 4. Choose Fable Medium from the same level in the picker to use it in this chat. You stay at 4. Click **4** in the composer to switch back to Astra High when it’s available.
 
@@ -30,7 +32,7 @@ The composer shows your current choice until you apply the new one. Press Return
 
 Select **Models** to start from your current choice. Pick a model and agent on the left. Choose the effort and speed on the right. Speeds depend on the model and account. Use **All agents** to narrow the list to one agent. Select **Use in chat** or **Use in workspace** to keep your changes.
 
-If you see **Default version**, the agent chooses the version. For example, Opus might resolve to Opus 5.5 today and change later. Choose the specific version to keep using it.
+In the picker, **Default version** means the agent chooses the version. For example, Opus might resolve to Opus 5.5 today and change later. Choose the specific version to keep using it. The composer leaves out the **Default version** label.
 
 A choice outside the scale leaves the numbers unselected. Changing only speed keeps the level. If your choice has no level, the picker opens in **Models**.
 

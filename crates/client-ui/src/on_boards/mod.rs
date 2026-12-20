@@ -35,7 +35,7 @@ pub use mcp_oauth::{
     Permissions as OAuthPermissions, Refusal as OAuthRefusal, directory, mcp_oauth, oauth_clients,
 };
 pub use model_selection::{
-    CatalogStudy, ModelLayout, ModelScene, ModelSettings, ModelWindow, QueueStudy, model_selection,
+    CatalogStudy, LevelStudy, ModelLayout, ModelScene, ModelSettings, ModelWindow, QueueStudy, model_selection,
 };
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};
