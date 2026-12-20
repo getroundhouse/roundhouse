@@ -24,7 +24,7 @@ async fn scripts_share_a_private_folder_across_a_restart_and_a_restored_workspac
     let served = served().await;
     let worktree = Path::new(&served.own);
     let first = setup(&served, &served.worker).await;
-    assert_eq!(first.parent().unwrap(), served.dir.path().canonicalize().unwrap());
+    assert_eq!(first.parent().unwrap().canonicalize().unwrap(), served.dir.path().canonicalize().unwrap());
     assert!(first.is_dir());
     fs::write(first.join("kept"), "earlier").unwrap();
 

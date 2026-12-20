@@ -18519,6 +18519,7 @@ dependencies = [
  "computer-helper-standin",
  "connection-iroh",
  "connection-rpc",
+ "dunce",
  "http-body-util",
  "hyper",
  "hyper-util",
