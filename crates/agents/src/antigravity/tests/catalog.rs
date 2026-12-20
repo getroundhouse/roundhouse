@@ -20,6 +20,7 @@ fn write_script(dir: &Path, body: &str) -> std::path::PathBuf {
 fn options_for(bin: std::path::PathBuf, home: &Path) -> AgentOptions {
     AgentOptions {
         binary: BinaryLookup { explicit: Some(bin), home: Some(home.to_path_buf()), ..BinaryLookup::default() },
+        environment: process::testing::WholeEnvironment::for_a_test(home).given(),
         ..AgentOptions::default()
     }
 }
@@ -132,10 +133,21 @@ async fn discovers_models_efforts_no_effort_orchestrators_and_cleans_up_scratch_
 #[cfg(unix)]
 #[tokio::test]
 async fn cancelling_discovery_stops_the_cli_process_group_before_returning() {
+    cancel_during("acp").await;
+    if cfg!(target_os = "macos") {
+        cancel_during("login").await;
+    }
+}
+
+#[cfg(unix)]
+async fn cancel_during(command: &str) {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let pid_file = dir.path().join("agy.pid");
-    let script = write_script(dir.path(), &format!("printf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display()));
+    let script = write_script(
+        dir.path(),
+        &format!("[ \"$1\" = {command} ] || exit 1\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display()),
+    );
 
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let opts = options_for(script, &home);

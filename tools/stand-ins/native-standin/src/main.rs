@@ -12,8 +12,13 @@ fn main() {
     if args.iter().any(|arg| arg == "--descendant") {
         hold();
     }
+    let file_login = std::env::var("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").as_deref() == Ok("1");
     if args == ["login", "--status"] {
-        if let Some(status) = given("native-login.txt") {
+        if let Some(status) = given(if file_login { "native-file-login.txt" } else { "native-login.txt" }) {
+            if status.starts_with("Error:") {
+                eprintln!("{status}");
+                std::process::exit(1);
+            }
             println!("{status}");
             return;
         }
@@ -22,7 +27,7 @@ fn main() {
     }
     if args == ["usage", "--json"] {
         let mut asks = std::fs::OpenOptions::new().create(true).append(true).open("native-usage-asks").unwrap();
-        writeln!(asks, "asked").unwrap();
+        writeln!(asks, "{}", if file_login { "file" } else { "default" }).unwrap();
         hold_while_there("native-usage-held");
         if let Some(usage) = given("native-usage.json") {
             println!("{usage}");
@@ -45,7 +50,7 @@ fn main() {
     };
     let root = root.as_path();
     let mut calls = prior_calls(root);
-    record_line(root, &json!({ "launch_args": args }));
+    record_line(root, &json!({ "launch_args": args, "file_login": file_login }));
     let rules: Vec<Value> = serde_json::from_slice(&script_bytes).unwrap();
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();

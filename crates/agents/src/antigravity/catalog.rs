@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 
 use super::description::TITLE_MODEL;
 use super::files::{ConversationFiles, effective_home};
+use super::probe::Probe;
 use super::{claims, launch, running};
 use crate::{AgentError, AgentOptions, acp};
 
@@ -33,10 +34,14 @@ pub async fn models_for_until<T>(
         return Ok(Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into())));
     }
     let mut stop = std::pin::pin!(stop);
+    let mut probe = Probe::default();
     let process = tokio::select! {
         biased;
-        stopped = &mut stop => return Err(stopped),
-        opened = async { open_uninitialized(options, cwd) } => match opened {
+        stopped = &mut stop => {
+            probe.reap().await;
+            return Err(stopped);
+        },
+        opened = open_uninitialized(&mut probe, options, cwd) => match opened {
             Ok(process) => process,
             Err(error) => return Ok(Err(error)),
         },
@@ -68,7 +73,11 @@ pub async fn models_for_until<T>(
     outcome
 }
 
-fn open_uninitialized(options: &AgentOptions, cwd: &Path) -> Result<Arc<running::AntigravityProcess>, AgentError> {
+async fn open_uninitialized(
+    probe: &mut Probe,
+    options: &AgentOptions,
+    cwd: &Path,
+) -> Result<Arc<running::AntigravityProcess>, AgentError> {
     let local_options = AgentOptions { tools: None, ..options.clone() };
     let bin = running::binary(&local_options)?;
     let (tx, rx) = mpsc::channel(1);
@@ -81,7 +90,8 @@ fn open_uninitialized(options: &AgentOptions, cwd: &Path) -> Result<Arc<running:
         purpose: launch::Purpose::Preflight,
         primary: None,
     };
-    running::open_process(context, (ModelName::named(TITLE_MODEL), claims::plan(), Effort::Unset, false), tx, None)
+    let initial = (ModelName::named(TITLE_MODEL), claims::plan(), Effort::Unset, false);
+    running::open_process(probe, context, initial, tx, None).await
 }
 
 async fn read(

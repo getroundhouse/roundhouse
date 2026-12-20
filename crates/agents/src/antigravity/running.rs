@@ -11,6 +11,7 @@ use protocol::worker::AgentSpec;
 use tokio::sync::{mpsc, watch};
 use tracing::Instrument as _;
 
+use super::probe::Probe;
 use super::state::{Conversation, Ending};
 use super::{launch, supervise};
 use crate::jsonrpc::{Dialect, Rpc};
@@ -166,12 +167,14 @@ pub(super) async fn start_conversation(
     Ok(process)
 }
 
-pub(super) fn open_process(
-    context: LaunchContext,
+pub(super) async fn open_process(
+    probe: &mut Probe,
+    mut context: LaunchContext,
     initial: (ModelName, ApprovalMode, settings::Effort, bool),
     output: mpsc::Sender<AgentOutput>,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<AntigravityProcess>, AgentError> {
+    super::one_off::prepare_login(probe, &mut context).await?;
     let launched = crate::starting::start_piped(
         "Antigravity",
         &context.bin,
@@ -226,7 +229,7 @@ async fn transport(
     output: mpsc::Sender<AgentOutput>,
     tap: Option<crate::tap::Tap>,
 ) -> Result<(Arc<AntigravityProcess>, Option<String>), AgentError> {
-    let process = open_process(context, initial, output, tap)?;
+    let process = open_process(&mut Probe::default(), context, initial, output, tap).await?;
     let agent_version = match launch::initialize(&process.shared).await {
         Ok(version) => version,
         Err(error) => {

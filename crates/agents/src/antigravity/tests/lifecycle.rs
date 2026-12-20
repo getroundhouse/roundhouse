@@ -143,6 +143,54 @@ async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_
 }
 
 #[tokio::test]
+async fn account_and_model_discovery_use_the_ssh_login_only_when_the_mac_reports_signed_out() {
+    let room = tempfile::tempdir().unwrap();
+    let cwd = room.path();
+    let options = AgentOptions {
+        binary: BinaryLookup { explicit: Some(program()), home: Some(cwd.into()), ..Default::default() },
+        environment: process::testing::WholeEnvironment::for_a_test(cwd).given(),
+        ..Default::default()
+    };
+    let model = json!({"value": "gemini-4-neon", "name": "Gemini Neon"});
+    let session = json!({
+        "sessionId": "test",
+        "configOptions": [{"id": "model", "currentValue": "gemini-4-neon", "options": [model]}]
+    });
+    let script = json!([{"on": "session/new", "actions": [{"result": session}]}]);
+    std::fs::write(cwd.join("native-script.json"), script.to_string()).unwrap();
+    let normal = cwd.join("native-login.txt");
+    let file = cwd.join("native-file-login.txt");
+    let signed_out = "Error: not signed in; run 'agy login' to sign in";
+    std::fs::write(&file, "Signed in as ssh@example.com (Google OAuth).").unwrap();
+
+    let mac = cfg!(target_os = "macos");
+    for (status, logged_in, expected, via_file) in [
+        (signed_out, mac, mac.then_some("ssh@example.com"), mac),
+        ("Signed in as local@example.com (Google OAuth).", true, Some("local@example.com"), false),
+        ("Signed in via Gemini API key (GEMINI_API_KEY).", true, None, false),
+    ] {
+        std::fs::write(&normal, status).unwrap();
+        let account = crate::antigravity::account(&options, cwd).await.unwrap();
+        assert_eq!(account.logged_in, logged_in);
+        assert_eq!(account.email.as_deref(), expected);
+
+        crate::antigravity::models_for(&options, cwd).await.unwrap();
+        let recorded = std::fs::read_to_string(cwd.join("native-requests.jsonl")).unwrap();
+        let launch = recorded.lines().rev().find(|line| line.contains("launch_args")).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(launch).unwrap()["file_login"], via_file);
+    }
+
+    std::fs::write(&normal, signed_out).unwrap();
+    let explicit = AgentOptions {
+        environment: options.environment.clone().with("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "0"),
+        ..options.clone()
+    };
+    assert!(!crate::antigravity::account(&explicit, cwd).await.unwrap().logged_in);
+    std::fs::write(&file, signed_out).unwrap();
+    assert!(!crate::antigravity::account(&options, cwd).await.unwrap().logged_in);
+}
+
+#[tokio::test]
 async fn account_reads_models_and_cancelling_kills_its_process_group() {
     let room = tempfile::tempdir().unwrap();
     std::fs::write(
@@ -150,8 +198,11 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
         serde_json::to_vec(&json!({"stdout": "gemini-4-carbon\nclaude-sonnet-4-6\n", "exit": 0})).unwrap(),
     )
     .unwrap();
-    let options =
-        AgentOptions { binary: BinaryLookup { explicit: Some(program()), ..Default::default() }, ..Default::default() };
+    let options = AgentOptions {
+        binary: BinaryLookup { explicit: Some(program()), ..Default::default() },
+        environment: process::testing::WholeEnvironment::for_a_test(room.path()).given(),
+        ..Default::default()
+    };
     let account = crate::antigravity::account(&options, room.path()).await.unwrap();
     assert!(account.logged_in);
     assert_eq!(account.login.as_deref(), Some("Google OAuth"));
@@ -170,11 +221,7 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
     )
     .unwrap();
     let pid_path = room.path().join("account-pid");
-    let hold_options = AgentOptions {
-        binary: BinaryLookup { explicit: Some(program()), ..Default::default() },
-        pid_file: Some(pid_path.clone()),
-        ..Default::default()
-    };
+    let hold_options = AgentOptions { pid_file: Some(pid_path.clone()), ..options };
     let call_room = room.path().to_owned();
     let call = tokio::spawn(async move { crate::antigravity::account(&hold_options, &call_room).await });
     waiting::task::until(Duration::from_secs(10), "the models to be ready", || {

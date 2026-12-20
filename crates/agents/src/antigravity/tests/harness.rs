@@ -105,6 +105,7 @@ impl Harness {
         let options = AgentOptions {
             // `agy` keeps its conversations under the home, which the room stands in for.
             binary: BinaryLookup { home: Some(room.path().to_owned()), ..BinaryLookup::default() },
+            environment: process::testing::WholeEnvironment::for_a_test(room.path()).given(),
             pid_file: Some(room.path().join("pid")),
             instructions: Some(crate::Instructions {
                 text: "Roundhouse instructions".into(),
