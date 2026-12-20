@@ -1,12 +1,13 @@
 use protocol::attachment::{Attachment, MediaType};
+use protocol::capability::settings::{Effort, Speed};
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, user_prompt};
 use protocol::fixtures::{observed, pull_requests_of_mut};
 use protocol::model::{
-    CheckState, Follow, FollowUntil, OwnPullRequest, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
-    QueuedCompaction, QueuedPrompt, SessionId, SessionStatus, WaitRead, WorkspaceId,
+    AgentKind, CheckState, Follow, FollowUntil, ModelName, OwnPullRequest, PullRequest, PullRequestNumber,
+    PullRequestSelection, QueueState, QueuedCompaction, QueuedPrompt, SessionId, SessionStatus, WaitRead, WorkspaceId,
 };
-use protocol::prompt::{Prompt, PromptFrom};
+use protocol::prompt::{ModelSelection, Prompt, PromptFrom};
 use spec_screens::{chats, directed_chats, follow_chats};
 use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub};
 
@@ -243,6 +244,12 @@ pub(in crate::gallery) fn steered_thinking() -> TestHub {
 }
 
 fn three_queued() -> Vec<QueuedPrompt> {
+    let claude = |name, effort| ModelSelection {
+        agent: AgentKind::Claude,
+        model: ModelName::named(name),
+        effort,
+        speed: Speed::Standard,
+    };
     vec![
         QueuedPrompt {
             intent: None,
@@ -255,14 +262,15 @@ fn three_queued() -> Vec<QueuedPrompt> {
                     media_type: MediaType::Png,
                     size_bytes: 48_213,
                 }],
-            ),
+            )
+            .with_selection(claude("fable", Effort::High)),
             from: PromptFrom::Person,
             compaction: None,
         },
         QueuedPrompt {
             intent: None,
             client_msg_id: "queued-2".into(),
-            prompt: Prompt::new("Then open a draft PR for all of it."),
+            prompt: Prompt::new("Then open a draft PR for all of it.").with_selection(claude("sonnet", Effort::Low)),
             from: PromptFrom::Person,
             compaction: None,
         },
@@ -273,7 +281,8 @@ fn three_queued() -> Vec<QueuedPrompt> {
                 "After that, look at whether the CLI should show it too. It lists workspaces with their \
                    branches, so the state could go beside each one, but only if it fits on one line at 80 columns."
                     .to_string(),
-            ),
+            )
+            .with_selection(claude("opus", Effort::Xhigh)),
             from: PromptFrom::Person,
             compaction: None,
         },

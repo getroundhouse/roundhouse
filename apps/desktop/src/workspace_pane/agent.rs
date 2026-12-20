@@ -1,9 +1,12 @@
-use gpui_kit::{AnyElement, Context};
-use protocol::capability::settings::ModelCatalog;
+use client_ui::model_selection::{Choices, Pick, Picker, SelectionLabel, Target};
+use gpui_kit::{AnyElement, App, Context, Entity, Pixels, Window};
 use protocol::client::agent_catalog::Resolved;
+use protocol::client::sessions::SessionSelect;
 use protocol::model::{AgentDescription, AgentKind};
+use protocol::prompt::ModelSelection;
 
 use super::WorkspacePane;
+use crate::composing::ModelHost;
 
 impl WorkspacePane {
     /// `None` with no chat, for a kind this build can't name, and when the hub refused to describe its agents.
@@ -12,18 +15,20 @@ impl WorkspacePane {
         self.records.snapshot().agents().of(kind).cloned()
     }
 
-    /// The active model catalog for the shown chat, or `None` while loading, failed, or unavailable.
-    pub(super) fn picker_models(&self) -> Option<ModelCatalog> {
-        let session = self.session()?;
-        let catalog = self.model_lookup.catalog().ok()??;
-        match catalog.for_composer(session, &self.workspace().provider) {
-            Resolved::Ready { models, .. } => Some(models.clone()),
-            Resolved::Loading { .. }
-            | Resolved::Failed { .. }
-            | Resolved::Empty { .. }
-            | Resolved::Unavailable { .. }
-            | Resolved::Missing => None,
-        }
+    pub(super) fn queued_model(&self, selection: &ModelSelection) -> SelectionLabel {
+        let catalog = self.model_lookup.catalog().ok().flatten();
+        let models = catalog.as_ref().and_then(|catalog| {
+            let provider = &self.workspace().provider;
+            let resolved = match self.session() {
+                Some(chat) if chat.agent == selection.agent => catalog.for_session(chat, provider),
+                _ => catalog.for_new_chat(selection.agent, provider),
+            };
+            match resolved {
+                Resolved::Ready { models, .. } => Some(models),
+                _ => None,
+            }
+        });
+        SelectionLabel::new(selection, models, catalog.as_ref().and_then(|c| c.preferences.as_ref()))
     }
 
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -52,5 +57,76 @@ impl WorkspacePane {
                 transcript.update(cx, |t, cx| t.set_agent(agent, cx));
             }
         }
+    }
+}
+
+impl ModelHost for WorkspacePane {
+    const TARGET: Target = Target::Chat;
+
+    fn picker(&self) -> Option<&Entity<Picker>> {
+        self.model_picker.as_ref()
+    }
+
+    fn set_picker(&mut self, picker: Option<Entity<Picker>>) {
+        self.model_picker = picker;
+    }
+
+    fn field(&self) -> &client_ui::MessageEditor {
+        &self.composer
+    }
+
+    fn models_hub(&self) -> &client_core::Hub {
+        &self.linked
+    }
+
+    fn manage(&self, cx: &mut Context<Self>) {
+        cx.emit(super::PaneEvent::ManageModels);
+    }
+
+    fn picker_width(&self, window: &Window, cx: &App) -> Pixels {
+        use crate::sides::Side;
+        let mut width = window.viewport_size().width - look::Space::Large.size() * 2.0;
+        for side in [Side::Left, Side::Right] {
+            if !side.over(cx) && (side == Side::Left || self.diff.is_some()) {
+                width -= side.shown(cx).unwrap_or_default();
+            }
+        }
+        width
+    }
+
+    fn switching_note(&self, cx: &App) -> Option<String> {
+        crate::prompt_cache::switching_note(self.shown.all(), self.session()?, look::now_ms(cx))
+    }
+
+    fn choices(&self, cx: &App) -> Choices {
+        let Some(s) = self.session() else { return Choices::waiting(None) };
+        let current = Some(s.composer_selection());
+        let Ok(Some(catalog)) = self.model_lookup.catalog() else { return Choices::waiting(current) };
+        let records = self.records.snapshot();
+        let signed_out = records.agents_needing_login(look::now_ms(cx));
+        Choices::new(catalog, &self.workspace().provider, Some(s), current, |kind| {
+            records.agents().of(kind).is_some_and(|a| {
+                kind == s.agent || (a.capabilities.conversation.handoff.is_some() && !signed_out.contains(&kind))
+            })
+        })
+    }
+
+    fn apply(&mut self, pick: Pick, cx: &mut Context<Self>) {
+        let Some(s) = self.session() else { return };
+        if self.hub == super::composer::Hub::Away || self.selecting_model() {
+            return;
+        }
+        let choice = pick.selection;
+        self.choose(
+            SessionSelect {
+                id: s.id.clone(),
+                agent: choice.agent,
+                model: Some(choice.model),
+                effort: Some(choice.effort),
+                speed: Some(choice.speed),
+                level: pick.level,
+            },
+            cx,
+        );
     }
 }

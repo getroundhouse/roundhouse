@@ -11,7 +11,7 @@ use crate::support::{Ui, open_on_the_chat};
 
 #[gpui_kit::test]
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
-    // Several agents, so the new-workspace dialog draws its agent picker before the model picker.
+    // Even with several agents, choosing the agent and model takes a single tab stop.
     let hub = TestHub::builder().agents(agents::descriptions()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
@@ -45,13 +45,13 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
 
     ui.open_new_workspace();
     ui.input("Keep the prompt");
-    ui.press_at_once(&["tab", "tab", "tab", "tab"]);
+    ui.press_at_once(&["tab", "tab", "tab"]);
     assert_eq!(
         ui.cx
             .update_window(ui.handle, |_, window, _| window.within("new-workspace").find("dictate").focused())
             .unwrap(),
         Some(true),
-        "the dialog adds an agent picker before the model"
+        "Tab reaches the microphone after Attach and Model"
     );
     press_control(&mut ui, "space");
     assert!(ui.has(dictation_ui::STOP));

@@ -112,6 +112,7 @@ impl WorkspacePane {
         {
             self.make_transcript(&session, cx);
         }
+        self.model_picker = None;
         self.active = Some(id);
         self.wind_cache_clock(cx);
         self.show_draft(cx);

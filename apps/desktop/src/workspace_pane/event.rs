@@ -17,6 +17,7 @@ pub enum PaneEvent {
     Showing,
     Present(Presentation),
     OpenGit,
+    ManageModels,
     GoTo(client_ui::Destination),
 }
 

@@ -115,9 +115,14 @@ fn asking_models() -> TestHub {
     hub
 }
 
-fn offered() -> TestHub {
+pub(super) fn offered() -> TestHub {
     let hub = titled_with_agents();
-    hub.offer_models(AgentKind::Codex, &models());
+    let mut codex = models();
+    let mut astra = protocol::fixtures::offer("gpt-6.3-astra", "Astra", &Effort::ALL, Effort::Medium);
+    astra.speeds = vec![protocol::capability::settings::Speed::Fast];
+    let sol = protocol::fixtures::offer("gpt-6.2-sol", "Sol", &Effort::ALL, Effort::Medium);
+    codex.offered.splice(0..0, [astra, sol]);
+    hub.offer_models(AgentKind::Codex, &codex);
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     hub
 }
@@ -131,7 +136,9 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::Click("new-in-repo-1"),
             Step::WaitFor("new-workspace-provider"),
-            Step::Click("new-workspace-agent"),
+            Step::Click("new-workspace-model"),
+            Step::Click("picker-models"),
+            Step::Click("filter-agents"),
         ],
     },
     Screen {
@@ -141,10 +148,10 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[
             Step::Select(FOCUS),
             Step::Click("new-in-repo-1"),
-            Step::Click("new-workspace-agent"),
-            Step::ClickItem("Codex"),
-            Step::WaitFor("new-workspace-model"),
             Step::Click("new-workspace-model"),
+            Step::Click("picker-models"),
+            Step::Click("filter-agents"),
+            Step::ClickItem("Codex"),
         ],
     },
     Screen {
@@ -154,9 +161,11 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[
             Step::Select(FOCUS),
             Step::Click("new-in-repo-1"),
-            Step::Click("new-workspace-agent"),
+            Step::Click("new-workspace-model"),
+            Step::Click("picker-models"),
+            Step::Click("filter-agents"),
             Step::ClickItem("Codex"),
-            Step::WaitFor("load-models"),
+            Step::MoveAway,
         ],
     },
     Screen {
@@ -166,10 +175,10 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[
             Step::Select(FOCUS),
             Step::Click("new-in-repo-1"),
-            Step::Click("new-workspace-agent"),
-            Step::ClickItem("Antigravity"),
-            Step::WaitFor("new-workspace-model"),
             Step::Click("new-workspace-model"),
+            Step::Click("picker-models"),
+            Step::Click("filter-agents"),
+            Step::ClickItem("Antigravity"),
         ],
     },
     Screen {

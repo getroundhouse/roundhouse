@@ -1,4 +1,4 @@
-use client_ui::{AgentPicker, ChatChoice, MessageEditor, MessageOptions, plan_mode};
+use client_ui::{MessageEditor, MessageOptions, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{AnyElement, App, Context, Div, IntoElement, ParentElement, Styled, Window, div};
@@ -11,8 +11,8 @@ use protocol::prompt::Prompt;
 
 use super::dictating::Then;
 use super::{PaneEvent, WorkspacePane};
-use crate::composing::{Composer, Layout, Plan};
-use crate::{StopAgent, prompt_cache};
+use crate::StopAgent;
+use crate::composing::{Composer, Layout, ModelHost as _, Plan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Hub {
@@ -51,6 +51,7 @@ impl WorkspacePane {
     /// Until a new connection has caught up, nothing typed is sent: the hub may be one that's being stopped, which
     /// would take a prompt and then cut its agent off.
     pub fn hub_went_away(&mut self, cx: &mut Context<Self>) {
+        self.model_picker = None;
         self.hub = Hub::Away;
         cx.notify();
     }
@@ -84,12 +85,6 @@ impl WorkspacePane {
         self.sent_from_composer(self.composer.text(cx), false, cx);
         self.composer.clear(window, cx);
         self.keep_typed(true, cx);
-    }
-
-    /// The picker follows the chat record shared with other devices.
-    pub fn configure(&mut self, change: Settings, cx: &mut Context<Self>) {
-        let Some(chat) = self.session() else { return };
-        self.choose(SessionSelect::picking(chat, change), cx);
     }
 
     fn configure_chat(
@@ -177,7 +172,7 @@ impl WorkspacePane {
         self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.selecting_model)
     }
 
-    fn choose(&mut self, asked: SessionSelect, cx: &mut Context<Self>) {
+    pub(super) fn choose(&mut self, asked: SessionSelect, cx: &mut Context<Self>) {
         let id = asked.id.clone();
         self.held(&id).selecting_model = true;
         cx.notify();
@@ -195,69 +190,6 @@ impl WorkspacePane {
             });
         })
         .detach();
-    }
-
-    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let row = h_flex().flex_1().min_w_0().children(self.models_status(cx));
-        let Some(s) = self.session() else { return row };
-        let note = prompt_cache::switching_note(self.shown.all(), s, look::now_ms(cx));
-        let selected = s.composer_selection();
-        let records = self.records.snapshot();
-        let Some(agent) = records.agents().of(selected.agent) else {
-            return row.child(AgentPicker::unavailable("model-picker", &selected.model, &selected.effort, cx));
-        };
-        let models = self.picker_models();
-        let (id, shown) = (s.id.clone(), selected.clone());
-        let this = cx.weak_entity();
-        let on_choice = move |choice: ChatChoice, _: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |t, cx| {
-                let Some(current) = t.session() else { return };
-                if t.selecting_model()
-                    || current.id != id
-                    || current.composer_selection() != shown
-                    || t.hub == Hub::Away
-                {
-                    return;
-                }
-                match choice {
-                    ChatChoice::Agent(to) if to != shown.agent => {
-                        t.choose(
-                            SessionSelect {
-                                level: None,
-                                speed: None,
-                                id: id.clone(),
-                                agent: to,
-                                model: None,
-                                effort: None,
-                            },
-                            cx,
-                        );
-                    }
-                    ChatChoice::Agent(_) => {}
-                    ChatChoice::Setting(setting) => {
-                        t.configure(setting.change(t.picker_models().as_ref(), &shown.effort), cx);
-                    }
-                }
-            });
-        };
-        let agents: Vec<_> = records
-            .agents()
-            .named()
-            .filter(|a| a.kind == s.agent || a.capabilities.conversation.handoff.is_some())
-            .cloned()
-            .collect();
-        let picker = AgentPicker::new(
-            "model-picker",
-            &agents,
-            agent.kind,
-            models.as_ref(),
-            &selected.model,
-            &selected.effort,
-            on_choice,
-        )
-        .availability(None, &records.agents_needing_login(look::now_ms(cx)))
-        .switching_note(note);
-        row.child(picker)
     }
 
     /// It's centred under the transcript's column and a little wider, so the transcript's text sits inside its edges.
@@ -292,14 +224,25 @@ impl WorkspacePane {
             remove: Self::remove_attached,
         };
         let root = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
-        let root = composer.surface(root, planning, cx);
-        let body = composer.body(root, None, |bar, cx| self.bar(bar, window, cx), window, cx);
+        let root = composer.surface(root, planning, self, cx);
+        let queue = self.session().is_some_and(|s| {
+            s.status.in_turn() && s.composer_selection() != protocol::prompt::ModelSelection::execution(s)
+        });
+        let hint = queue.then_some(if cx.platform_info().is_mac() {
+            "Press Cmd-Enter to queue this choice for a new turn."
+        } else {
+            "Press Ctrl-Enter to queue this choice for a new turn."
+        });
+        let body = composer.body(root, hint, |bar, cx| self.bar(bar, window, cx), window, cx);
         around(body.into_any_element()).flex_none().pb(look::Space::Large).pt(client_transcript::ABOVE_THE_COMPOSER)
     }
 
     /// The main action is twice as far from the rest as they are from each other, so it stands apart.
     fn bar(&self, bar: Div, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let picker = self.picker(cx).into_any_element();
+        let mut picker = h_flex().flex_1().min_w_0().children(self.models_status(cx));
+        if self.session().is_some() {
+            picker = picker.child(self.model_control(window, cx));
+        }
         let beside = self.beside_the_main_action(window, cx);
         // Left out when there's nothing in it, so it doesn't push the main action in by a gap.
         let beside = (!beside.is_empty()).then(|| h_flex().flex_none().gap(look::Space::Small).children(beside));

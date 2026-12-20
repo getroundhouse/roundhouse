@@ -1,12 +1,13 @@
-use client_ui::Picked;
-use gpui_kit::{AnyElement, Context};
+use client_ui::model_selection::{Choices, Pick, Picker, Target};
+use gpui_kit::{AnyElement, App, Context, Entity};
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::agent_catalog::Resolved;
 use protocol::levels::LevelId;
-use protocol::model::{AgentDescription, AgentKind, ModelName, ProviderName};
+use protocol::model::{AgentDescription, ModelName, ProviderName};
 use protocol::prompt::ModelSelection;
 
 use super::NewWorkspaceDialog;
+use crate::composing::ModelHost;
 
 impl NewWorkspaceDialog {
     pub(super) fn effective_provider(&self) -> ProviderName {
@@ -118,20 +119,6 @@ impl NewWorkspaceDialog {
         }
     }
 
-    pub(super) fn pick_agent(&mut self, agent: AgentKind, cx: &mut Context<Self>) {
-        if self.offer.agents.of(agent).is_none() {
-            return;
-        }
-        self.level = None;
-        self.speed = None;
-        self.chosen_agent = Some(agent);
-        self.model = None;
-        self.effort = None;
-        self.plan(self.planning());
-        self.keep(true, cx);
-        cx.notify();
-    }
-
     /// Either is `None` until it's picked or kept, while the catalog names no model to start with, which leaves it to
     /// the hub.
     pub(super) fn to_run(&self) -> (Option<ModelName>, Option<Effort>) {
@@ -164,24 +151,57 @@ impl NewWorkspaceDialog {
         Some((model?, effort?))
     }
 
-    /// Closing the menu gives focus back to the prompt, so typing carries on there.
-    pub(super) fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
-        let agent = self.base_agent().map(|agent| agent.kind);
-        match picked {
-            Picked::Model(model) => {
-                let (_, previous) = self.to_run();
-                self.effort = self.models().map(|(models, _)| models.effort_for_choice(&model, previous.as_ref()));
-                self.model = Some(model);
-            }
-            Picked::Effort(effort) => {
-                self.model = self.to_run().0;
-                self.effort = Some(effort);
-            }
+    fn displayed(&self) -> Option<ModelSelection> {
+        if self.untouched() && self.has_scale() {
+            return self.starting_choice().map(|(_, s)| s);
         }
-        self.chosen_agent = agent;
-        self.level = None;
-        self.speed = None;
+        let (model, effort) = self.shown()?;
+        Some(ModelSelection {
+            agent: self.base_agent()?.kind,
+            model,
+            effort,
+            speed: self.speed.clone().unwrap_or_default(),
+        })
+    }
+}
+
+impl ModelHost for NewWorkspaceDialog {
+    const TARGET: Target = Target::Workspace;
+
+    fn picker(&self) -> Option<&Entity<Picker>> {
+        self.model_picker.as_ref()
+    }
+
+    fn set_picker(&mut self, picker: Option<Entity<Picker>>) {
+        self.model_picker = picker;
+    }
+
+    fn field(&self) -> &client_ui::MessageEditor {
+        &self.prompt
+    }
+
+    fn models_hub(&self) -> &client_core::Hub {
+        self.keeping.hub()
+    }
+
+    fn manage(&self, cx: &mut Context<Self>) {
+        cx.emit(super::DialogEvent::ManageModels);
+    }
+
+    fn choices(&self, _: &App) -> Choices {
+        let current = self.displayed();
+        let Ok(Some(catalog)) = self.model_lookup.catalog() else { return Choices::waiting(current) };
+        Choices::new(catalog, &self.effective_provider(), None, current, |a| self.offer.agents.of(a).is_some())
+    }
+
+    fn apply(&mut self, pick: Pick, cx: &mut Context<Self>) {
+        let selected = pick.selection;
+        self.level = pick.level;
+        self.speed = Some(selected.speed);
+        self.chosen_agent = Some(selected.agent);
+        self.model = Some(selected.model);
+        self.effort = Some(selected.effort);
+        self.plan(self.planning());
         self.keep(true, cx);
-        cx.notify();
     }
 }

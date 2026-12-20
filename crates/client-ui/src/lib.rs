@@ -21,6 +21,7 @@ pub mod mcp_oauth;
 mod message_editor;
 mod model_lookup;
 mod model_picker;
+pub mod model_selection;
 mod needs_updating;
 pub mod on_boards;
 pub mod patch;

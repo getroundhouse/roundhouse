@@ -43,6 +43,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Point an agent to another workspace](guides/link-to-a-workspace.md) to share its chats or changes on the same hub
 - [Know when an agent needs you](guides/know-when-an-agent-needs-you.md): the mark, a bright title, and notifications
 - [Set a goal](guides/set-a-goal.md) to let Codex work toward an outcome across turns
+- [Choose a model for your work](guides/choose-a-model.md) by level or by name
 - [Switch agents in a chat](guides/switch-agents.md) to pick up where another agent left off
 - [Find out why a chat stopped](guides/chat-diagnostics.md) by checking what happened to your prompt
 - [Restart with fresh context](guides/restart-with-fresh-context.md) when the model keeps refusing a request

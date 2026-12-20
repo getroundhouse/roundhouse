@@ -10,7 +10,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Agents can work together.** Ask one to start a workspace or chat, follow the work and answer questions along the way. See [Agents working together](../concepts/orchestration.md).
 - **Agents work with full access, or plan first.** An agent doesn't stop to ask before each step. In plan mode it works out a plan, and asks before it changes anything. See [Full access and plan mode](../concepts/full-access-and-plan-mode.md).
 - **A prompt can carry files.** Paste a screenshot, or drop up to ten files on the composer.
-- **Each chat names its model and how hard it thinks.** See [Models and plan mode](../reference/chats/models-and-plan-mode.md).
+- **Choose the model for each task.** On desktop, [choose a level or a specific model](../guides/choose-a-model.md) for a new workspace or your next prompt.
 - **Titles are written for you.** A small model titles each workspace and chat from its first prompt, so it costs your agent no context.
 
 ## Stay in the loop without watching

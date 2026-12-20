@@ -34,6 +34,10 @@ impl AppView {
             dialog.update(cx, |dialog, cx| dialog.take_kept(kept, window, cx));
         }
         cx.subscribe_in(&dialog, window, |t, dialog, event: &DialogEvent, window, cx| match event {
+            DialogEvent::ManageModels => {
+                look::close_dialog(window, cx);
+                t.open_settings_at(Some(crate::settings::PageId::Agents), window, cx);
+            }
             DialogEvent::Create => t.create_from(dialog, window, cx),
             DialogEvent::Error(message) => t.show_error(message.clone(), cx),
         })

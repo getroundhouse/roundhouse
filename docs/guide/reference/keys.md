@@ -99,6 +99,20 @@ On Windows and Linux, `Ctrl` with a letter goes to the program, as `Ctrl-W` dele
 
 Stopping the agent is for a chat, so it does nothing unless the chat shows, such as while a terminal, the file tab or a subagent tab does. Find works in the chat, and in a file's lines or a diff's in the file tab.
 
+## The model picker
+
+In a chat or new workspace, use these keys while writing a prompt to [choose a model](../guides/choose-a-model.md).
+
+| Key | Action |
+|---|---|
+| `Cmd-J` | Open the picker and focus search |
+| `Cmd` and a level number | Choose the first available model at that level |
+| Left, Right | In **Levels**, browse the previous or next level |
+| Up, Down | Highlight a choice |
+| `Tab`, `Shift-Tab` | In **Models**, move between results, effort and speed |
+| `Enter` | Apply the highlighted choice and return to the draft |
+| Escape | Clear a search, or close the picker when search is empty |
+
 ## The composer
 
 | Key | Action |

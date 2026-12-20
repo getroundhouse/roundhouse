@@ -47,9 +47,11 @@ fn the_model_picker_waits_while_discovery_is_running(cx: &mut TestAppContext) {
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.open_new_workspace();
-    ui.pick_item("new-workspace-agent", "Codex");
+    ui.click("new-workspace-model");
+    ui.click("picker-models");
+    ui.pick_item("filter-agents", "Codex");
 
-    ui.wait("Loading models…", |ui| ui.has("load-models"));
+    ui.wait("Loading models…", |ui| ui.texts_shown().contains("Loading models…"));
     assert!(ui.texts_shown().contains("Loading models…"));
-    assert!(!ui.has("new-workspace-model"), "nothing to pick from");
+    assert!(!ui.has(("model-match", 0usize)), "no Codex models yet");
 }
