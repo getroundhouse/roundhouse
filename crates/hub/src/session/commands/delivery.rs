@@ -41,6 +41,8 @@ pub(in super::super) enum Outgoing {
     Answer { approval: ApprovalId, decision: Decision, run: RunId },
     /// Carries out the stop or cancel kept for when the worker can be reached.
     PendingStop,
+    /// Carries out the close that withdrew every prompt through `through`, as [`LiveSession::carry_out_close`] says.
+    CarryOutClose { through: Seq, stopped: oneshot::Sender<Result<(), ApiError>> },
     /// Resolves once everything handed on before it has been carried out, for a test to look at what that did.
     #[cfg(test)]
     Flush(oneshot::Sender<()>),
@@ -82,6 +84,7 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
                     session.wait_for_the_worker().await;
                     session.carry_out_pending_stop().await;
                 }
+                Outgoing::CarryOutClose { through, stopped } => session.carry_out_close(through, stopped).await,
                 #[cfg(test)]
                 Outgoing::Flush(done) => drop(done.send(())),
             }
@@ -182,7 +185,7 @@ impl LiveSession {
         self.state.lock().waiting_to_deliver().next().filter(|seq| *seq <= through)
     }
 
-    async fn wait_for_the_worker(&self) {
+    pub(in super::super) async fn wait_for_the_worker(&self) {
         if let Ok(hub) = self.hub() {
             hub.wait_until_connected(&self.workspace_id).await;
         }
@@ -191,11 +194,33 @@ impl LiveSession {
     /// Records each prompt not yet handed over as dropped, as a stop does, so it's never sent. One being handed over
     /// now is waited for, and is the agent's to drop.
     pub(in super::super) async fn take_back_what_wasnt_handed_over(&self) {
+        self.take_back(None).await;
+    }
+
+    /// Those recorded through `through`, or all of them.
+    async fn take_back(&self, through: Option<Seq>) {
         let _handing = self.handing.lock().await;
-        let waiting: Vec<Seq> = self.state.lock().waiting_to_deliver().collect();
+        let asked_before = |seq: &Seq| through.is_none_or(|through| *seq <= through);
+        let waiting: Vec<Seq> = self.state.lock().waiting_to_deliver().filter(asked_before).collect();
         for prompt in waiting {
             self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
         }
+    }
+
+    /// Withdraws what was asked of the agent before the chat closed and hasn't been handed over, and stops the agent,
+    /// as [`LiveSession::stop_the_agent_it_had`] says. Everything this task carried out before was asked before the
+    /// close, what it keeps for the turn's end among it, and it started no agent since the chat closed, so the agent
+    /// stopped here is the one the chat had then. What was asked since the chat was opened again comes after.
+    async fn carry_out_close(&self, through: Seq, stopped: oneshot::Sender<Result<(), ApiError>>) {
+        self.take_back(Some(through)).await;
+        self.take_back_what_waited_for_the_turns_end().await;
+        {
+            let mut state = self.state.lock();
+            if state.closing == Some(through) {
+                state.closing = None;
+            }
+        }
+        self.stop_the_agent_it_had(stopped).await;
     }
 
     pub(super) fn stop_when_reached(&self, stopping: Stopping) {
@@ -210,7 +235,7 @@ impl LiveSession {
     }
 
     /// Hold it before interrupting. Even a turn which finishes normally while a stop is on the way must leave it held.
-    pub(super) async fn hold_the_queue(&self) {
+    pub(in super::super) async fn hold_the_queue(&self) {
         let Ok(hub) = self.hub() else { return };
         let _in_order = self.recording.lock().await;
         let id = self.id.clone();

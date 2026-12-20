@@ -4,13 +4,7 @@ use protocol::worker::{AgentControl, Delivery};
 
 use super::{LiveSession, LiveState};
 use crate::hub::Hub;
-use crate::store::operations::{Operation, Pending, Saved};
 use crate::worker_link::WorkerLink;
-
-pub(super) enum StopDelivery {
-    Done,
-    Deferred,
-}
 
 impl LiveState {
     /// Nothing when none is running.
@@ -38,17 +32,6 @@ impl LiveSession {
             self.state.lock().progress.archive_stop = None;
             return Err(error);
         }
-        Ok(())
-    }
-
-    /// Closing the chat already claimed the key. Only confirm once the worker has answered or there's no agent.
-    pub(super) async fn stop_after_close(&self, hub: &Hub) -> Result<(), ApiError> {
-        let delivery = self.handle_stop().await?;
-        let Some(op) = Operation::current() else { return Ok(()) };
-        if matches!(delivery, StopDelivery::Deferred) && self.agent_running() {
-            return Err(ApiError::new(ErrorCode::Worker, Pending::StopAfterClose.message()));
-        }
-        op.confirming(Pending::StopAfterClose).save_control(hub, Saved::Session(self.id.clone())).await?;
         Ok(())
     }
 

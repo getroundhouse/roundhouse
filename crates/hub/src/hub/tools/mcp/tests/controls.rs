@@ -1,6 +1,6 @@
 use protocol::capability::Control;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::event::{EventBody, TurnOutcome};
+use protocol::event::{EventBody, ExitReason, TurnOutcome};
 use protocol::fixtures::{plan_mode, turn_ended};
 use protocol::link::Link;
 use protocol::model::{AgentKind, DraftToKeep, GitFile, GitStatus, Seq, TitleSource, WorkspaceStatus};
@@ -124,6 +124,10 @@ async fn closing_clears_drafts_and_returns_only_the_chat_even_when_it_was_delete
             Some(stop.session_id.clone())
         });
         assert_eq!(stopped, std::slice::from_ref(id));
+        // As a worker says of an agent it stopped, which the stand-in leaves to the test.
+        let gone =
+            EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] };
+        the_agent_says(hub, &w.asked, id, [gone]).await;
         assert_eq!(problem(&w.call("closed", "stop_chat", &args).await)["code"], "refused");
         assert_eq!(w.success("open", "reopen_chat", &args).await, args);
         assert_eq!(close().await, args);

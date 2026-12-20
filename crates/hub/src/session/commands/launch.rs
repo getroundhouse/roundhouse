@@ -34,6 +34,8 @@ impl LiveSession {
         let link = hub.ensure_worker(&self.workspace_id).await?;
         let known = self.state.lock().agent;
         if known.is_some_and(|agent| agent.link == link.id) {
+            // Unless its worker said it stopped, which is asked nothing more and isn't replaced until it has gone.
+            self.stopped_agent_has_gone()?;
             return Ok(link);
         }
         if let Some(previous) = known {
@@ -45,7 +47,7 @@ impl LiveSession {
         let repository = hub.github_repository_of(&workspace).await?;
         env.push(("CONDUCTOR_SESSION_ID".to_string(), self.id.to_string()));
         let _nothing_changes_meanwhile = self.configuring.lock().await;
-        if self.is_closed() {
+        if self.closed_since_asked() {
             return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
         }
         let on = self.state.lock().login.clone();
@@ -96,7 +98,7 @@ impl LiveSession {
         if self.agent_running() {
             return;
         }
-        if !waiting_on_nothing || self.can_be_asked(&hub).await.is_err() {
+        if !waiting_on_nothing || self.closed_since_asked() || self.can_be_asked(&hub).await.is_err() {
             if let Err(e) = self.unlist_waits().await {
                 warn!(
                     name: "session.wait_not_cleared",

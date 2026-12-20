@@ -45,6 +45,8 @@ mod switching;
 mod tests;
 
 pub(crate) use chat_settings::ChatSettings;
+#[cfg(test)]
+pub(crate) use closing::{STOP_ANSWERED_WITHIN, STOPPED_WITHIN};
 pub(crate) use messages::{Command, Item, Unready};
 pub(crate) use progress::Progress;
 pub(crate) use reading_out::ReadingOn;

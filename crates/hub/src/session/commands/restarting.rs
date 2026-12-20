@@ -51,7 +51,7 @@ impl LiveSession {
         if self.agent_running() {
             return Ok(());
         }
-        if self.is_closed() {
+        if self.closed_since_asked() {
             return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
         }
         let Err(e) = self.ensure_agent().await else { return Ok(()) };

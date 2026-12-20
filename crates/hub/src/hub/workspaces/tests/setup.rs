@@ -130,6 +130,31 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// Closing the chat withdrew the prompt, which is still waiting on setup as the chat is opened again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prompt_waiting_on_setup_as_its_chat_closes_stays_withdrawn_once_the_chat_is_opened_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    let end = setup_held(&hub, &asked, &workspace).await;
+    let (first, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("go"), None).await.unwrap();
+
+    tokio::time::timeout(TIMEOUT, hub.session_close(chat.id.clone())).await.expect("closing waited").unwrap();
+    hub.session_reopen(chat.id.clone()).await.unwrap();
+    let (later, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("and this"), None).await.unwrap();
+    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
+    let given = || asked.prompts_given(&chat.id).contains(&later);
+    waiting::task::until(TIMEOUT, "the prompt sent since to be given", given).await;
+
+    assert_eq!(asked.prompts_given(&chat.id), [later]);
+    let dropped = |body: &&EventBody| matches!(body, EventBody::PromptDropped { .. });
+    assert_eq!(
+        log(&hub, &chat.id).iter().filter(dropped).collect::<Vec<_>>(),
+        [&EventBody::PromptDropped { prompt: first }]
+    );
+    assert_eq!(asked.launches(&chat.id).len(), 1);
+}
+
 #[tokio::test]
 async fn a_failed_setup_is_recorded_with_its_code_and_a_chat_is_warned_once() {
     let dir = tempfile::tempdir().unwrap();
