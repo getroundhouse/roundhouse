@@ -62,7 +62,7 @@ session-starter = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }
 # A stand-in for a tool server, and a lookup of names made up.
 tool-server-http = { workspace = true, features = ["testing"] }
-logging = { workspace = true, features = ["testing"] }
+telemetry = { workspace = true, features = ["testing"] }
 waiting.workspace = true
 
 [lints]

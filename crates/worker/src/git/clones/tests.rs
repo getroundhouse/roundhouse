@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use logging::testing::Logs;
 use process::Environment;
 use protocol::client::ErrorCode;
 use protocol::worker::RepoSource;
+use telemetry::testing::Logs;
 
 use super::making::WAITING;
 use super::place::MAKING;

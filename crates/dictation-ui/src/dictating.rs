@@ -70,7 +70,7 @@ pub(crate) fn may_start(place: Place, reach: Reach, cx: &App) -> Result<(), Refu
 impl Dictating {
     pub(crate) fn begin(recorded: Recorded, place: Place, cx: &mut App) -> (Self, flume::Receiver<Update>) {
         let Recorded { listening: source::Listening { recording, updates, taken }, about } = recorded;
-        let mut logged = Logged::start(place, about.hints.words().len());
+        let mut logged = Logged::start(place, about.hints.words().len(), recording.diagnostics());
         let keep = taken.map(|taken| {
             let (id, said) = logged.keep();
             Box::new(Keeping { id, place, about, taken, said })
@@ -92,6 +92,7 @@ impl Dictating {
             }
             Update::Transcript { final_text, live } => {
                 self.live = live;
+                self.logged.diagnostics.applied();
                 final_text.map(Heard::Final)
             }
             Update::Ended(ending) => {
@@ -116,8 +117,17 @@ impl Dictating {
         true
     }
 
+    pub(crate) fn backgrounded(&self) {
+        let _active = self.logged.diagnostics.enter();
+        tracing::info!(name: "dictation.backgrounded", "The app went into the background while dictating");
+    }
+
     pub(crate) fn cancelled(&mut self) {
         self.logged.cancelled();
+    }
+
+    pub(crate) fn inserted_in_field(&self) {
+        self.logged.diagnostics.inserted();
     }
 
     pub(crate) fn inserted(&self, text: &str, by: InsertedBy) {
@@ -162,7 +172,11 @@ fn latest(mut update: Update, more: &flume::Receiver<Update>, logged: &Logged) -
 
 #[cfg(test)]
 mod tests {
-    use dictation::{Ending, Update};
+    use std::time::Duration;
+
+    use dictation::fake::FakeEngine;
+    use dictation::{AudioIn, Dictation, Ending, Hints, Language, Update};
+    use telemetry::testing::Logs;
 
     use super::{Logged, Place, latest};
     use crate::Said;
@@ -174,7 +188,7 @@ mod tests {
     #[test]
     fn a_slow_field_skips_old_previews_and_keeps_each_insertion_with_its_remaining_words() {
         let (send, updates) = flume::unbounded();
-        let mut logged = Logged::start(Place::Composer, 0);
+        let mut logged = Logged::start(Place::Composer, 0, dictation::Diagnostics::default());
         let (_, kept) = logged.keep();
         let first = transcript(Some("Fix it."), "run");
         let second = transcript(Some("Run it."), "");
@@ -211,10 +225,48 @@ mod tests {
     #[test]
     fn the_newest_preview_is_shown_without_waiting_for_an_insertion() {
         let (send, updates) = flume::unbounded();
-        let logged = Logged::start(Place::Composer, 0);
+        let logged = Logged::start(Place::Composer, 0, dictation::Diagnostics::default());
         send.send(transcript(None, "fix the")).unwrap();
         send.send(transcript(None, "fix the test")).unwrap();
 
         assert_eq!(latest(transcript(None, "fix"), &updates, &logged), transcript(None, "fix the test"));
+    }
+
+    #[test]
+    fn the_field_counts_progress_without_logging_the_words_even_without_a_trace_provider() {
+        let logs = Logs::capture();
+        let engine = FakeEngine::new(&["secret", "quokka"]).hearing_nothing_whole();
+        let audio = engine.saying("secret quokka");
+        let worker = Dictation::start(move || Ok(Box::new(engine.clone())), Duration::from_secs(60)).unwrap();
+        let hints = Hints::new(["WombatService"]);
+        let (recording, updates) = worker.record_with_diagnostics(AudioIn::Fed, hints, Language::Auto);
+        let logged = Logged::start(Place::Composer, 1, recording.diagnostics());
+        let mut field = super::Dictating { recording, logged, live: String::new(), stopping: false };
+        field.recording.feed(audio);
+        field.stop();
+        while let Ok(update) = updates.recv_timeout(Duration::from_secs(10)) {
+            if let Some(super::Heard::Final(_)) = field.heard(update, &updates) {
+                field.inserted_in_field();
+            }
+        }
+        drop(field);
+
+        let events = logs.events();
+        assert!(events.iter().all(|event| event.get("trace_id").is_none()));
+        let last = events.iter().find(|e| e["event"] == "dictation.progress" && e["fields"]["last"] == true).unwrap();
+        let counts = &last["fields"];
+        assert_eq!(counts["audio_ms"], counts["processed_ms"]);
+        assert_eq!(counts["backlog_ms"], 0);
+        assert!(counts["peak_percent"].as_u64().unwrap() > 0);
+        assert_eq!(counts["updates"], counts["received"]);
+        assert!(counts["applied"].as_u64().unwrap() > 0);
+        assert_eq!(counts["inserted"], 1);
+        assert_eq!(counts["empty_results"], 1);
+        assert_eq!(events.last().unwrap()["fields"]["how"], "heard");
+
+        let text = logs.text().to_lowercase();
+        for private in ["quokka", "secret", "wombat"] {
+            assert!(!text.contains(private), "{text}");
+        }
     }
 }

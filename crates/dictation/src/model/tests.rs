@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use fetching::FolderLock;
 use fetching::serving::{Reply, serve};
-use logging::testing::Logs;
 use models::{ModelFile, ModelFiles};
+use telemetry::testing::Logs;
 
 use super::finding::THREAD;
 use super::loading::retrying_once;

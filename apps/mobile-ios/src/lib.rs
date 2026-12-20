@@ -8,6 +8,7 @@ mod assets;
 mod background;
 mod chat;
 mod chrome;
+mod diagnostics;
 mod dictating;
 mod hub_link;
 mod network;
@@ -21,6 +22,8 @@ pub use app::open_window_connecting;
 pub use app::{DICTATION, LANGUAGE, MobileApp, PAUSE_MEDIA, open_window};
 pub use assets::Assets;
 pub use chat::{HIDE, MICROPHONE, OPEN_SETTINGS, TURN_ON};
+#[cfg(target_os = "ios")]
+pub use diagnostics::start as start_telemetry;
 pub use dictating::{DOWNLOAD_ON_MOBILE_DATA, start as start_dictation};
 #[cfg(feature = "testing")]
 pub use dictating::{is_waiting, readiness, use_model};

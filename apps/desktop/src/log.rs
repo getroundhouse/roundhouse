@@ -2,13 +2,13 @@ use std::fs::File;
 use std::io;
 use std::sync::Arc;
 
-use logging::{Levels, Log};
 use protocol::paths::{ENV_LOG, Paths};
+use telemetry::Telemetry;
 
 /// Starts the log, on stderr and in the app's log file. With no file to write, it's on stderr alone, which it says.
 pub(crate) fn start(paths: Option<&Paths>) {
     let directives = std::env::var(ENV_LOG).ok();
-    let log = Log::new(Levels::new(directives.as_deref())).text_to(io::stderr);
+    let log = Telemetry::new("roundhouse-desktop", directives.as_deref()).text_to(io::stderr);
     let (log, unopened) = match paths.map(open) {
         Some(Ok(file)) => (log.json_to(Arc::new(file)), None),
         Some(Err(e)) => (log, Some(e)),
@@ -24,6 +24,6 @@ pub(crate) fn start(paths: Option<&Paths>) {
 
 fn open(paths: &Paths) -> io::Result<File> {
     private_files::create_dir_all(&paths.data_dir)?;
-    logging::move_aside_if_long(&paths.app_log);
+    telemetry::move_aside_if_long(&paths.app_log);
     private_files::file_options().create(true).append(true).open(&paths.app_log)
 }

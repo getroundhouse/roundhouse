@@ -137,23 +137,25 @@ fn say_worker_versions() -> anyhow::Result<()> {
 /// Logs to stderr, whatever this runs as, because a worker's stdout is its protocol stream.
 fn start_log(role: &Role) -> anyhow::Result<()> {
     let directives = std::env::var(protocol::paths::ENV_LOG).ok();
-    let log = logging::Log::new(logging::Levels::new(directives.as_deref()));
-    // As one that dials its hub from another machine is, whose stderr no hub keeps.
-    if let Role::Worker { log: Some(file), .. } = role {
-        return Ok(log.json_to(std::sync::Arc::new(open_log(file)?)).start()?);
-    }
-    let has_a_file = match role {
-        Role::Hub { .. } | Role::Worker { .. } | Role::Delete { .. } | Role::ComputerHelper => {
-            !std::io::stderr().is_terminal()
-        }
+    let piped = !std::io::stderr().is_terminal();
+    let (service, json) = match role {
+        Role::Hub { .. } => ("roundhouse-hub", piped),
+        Role::Worker { .. } => ("roundhouse-worker", piped),
+        Role::ComputerHelper => ("roundhouse-computer-helper", piped),
+        Role::Delete { .. } => ("roundhouse-daemon", piped),
         Role::CodexCredential
         | Role::GitCredential { .. }
         | Role::WorkerVersions
         | Role::PrintEnvironment
         | Role::StartInSession { .. }
-        | Role::EndWorker { .. } => false,
+        | Role::EndWorker { .. } => ("roundhouse-daemon", false),
     };
-    Ok(if has_a_file { log.json_to(std::io::stderr) } else { log.text_to(std::io::stderr) }.start()?)
+    let log = telemetry::Telemetry::new(service, directives.as_deref());
+    // As one that dials its hub from another machine is, whose stderr no hub keeps.
+    if let Role::Worker { log: Some(file), .. } = role {
+        return Ok(log.json_to(std::sync::Arc::new(open_log(file)?)).start()?);
+    }
+    Ok(if json { log.json_to(std::io::stderr) } else { log.text_to(std::io::stderr) }.start()?)
 }
 
 pub(crate) fn open_log(path: &std::path::Path) -> anyhow::Result<std::fs::File> {

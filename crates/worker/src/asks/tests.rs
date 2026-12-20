@@ -1,10 +1,10 @@
-use logging::testing::Logs;
 use protocol::fixtures;
 use protocol::model::WorkName;
 use protocol::worker::{
     BrowserAnswer, BrowserTool, CreateWorktree, NewWorktreeOn, PullRequestAnswer, ReadPullRequest, ReadWait,
     RemoveWorktree, UseBrowser, UseComputer, WorktreeCreated, WorktreeRemoved,
 };
+use telemetry::testing::Logs;
 
 use super::*;
 

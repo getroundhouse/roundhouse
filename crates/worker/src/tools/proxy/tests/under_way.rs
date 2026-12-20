@@ -3,10 +3,10 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use hyper::{Method, StatusCode};
-use logging::testing::Logs;
 use protocol::model::ToolServerName;
 use protocol::worker::{AskReply, ProxiedServer, WorkerAsk};
 use serde_json::{Value, json};
+use telemetry::testing::Logs;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::time::timeout;

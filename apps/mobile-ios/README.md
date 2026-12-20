@@ -19,6 +19,41 @@ The gallery draws scenes from `tools/scenes/src/phone/` with the device's size a
 
 On an iPhone Duo the status bar can run down one side. With the phone closed and upright, the iOS 27.2 Simulator gives the app 466 by 678 points and reserves 84 on the right, 34 at the bottom and none at the top. Use the window's current safe area for layout. A swipe back still starts at the edge of the display.
 
+### When dictation misses words
+
+On a connected development device, copy the files from the app's container. Use the device and bundle identifiers from [Running it on a phone](#running-it-on-a-phone). Access depends on the app's signing and the Mac's pairing with the device.
+
+```sh
+mkdir -p .context/research/dictation
+for file in app.log traces.jsonl metrics.jsonl; do
+    xcrun devicectl device copy from --device "$DEVICE" --domain-type appDataContainer \
+        --domain-identifier "$BUNDLE_ID" --source "Library/Application Support/$file" \
+        --destination .context/research/dictation/
+done
+```
+
+Find `dictation.started` by time in `app.log`. Follow its `trace_id` through the log and the matching `traceId` in `traces.jsonl`. Each line there is an OTLP JSON request. Compare the span times with `dictation.progress` every two seconds and at the end. Even when a span never ends, the progress events can show where work stopped.
+
+| What changes between snapshots | What to check |
+|---|---|
+| `audio_ms` stops increasing | Check microphone events, `audio_age_ms`, route changes and whether the app went into the background |
+| Audio keeps coming but `peak_percent` stays near zero | The microphone is delivering quiet buffers. The peak is the highest meter level since the last snapshot |
+| `backlog_ms` grows | Compare `processed_ms` and `decoded_through_ms` with the audio received. Check inference times in `metrics.jsonl` for that interval |
+| Decoding advances but `previews` stays flat | Check for final sentences and empty results. Silence can also leave the preview unchanged |
+| `updates` rises faster than `received` | The field is behind. It can skip older previews, so `applied` can trail `received` even after it catches up. `inserted` counts final insertions |
+
+The metrics describe the process by time. The log and traces identify individual recordings. Each file can also have a previous copy ending in `.1`. Keep the files private and remove local copies after investigating.
+
+#### Checking iOS audio
+
+Check whether the microphone stopped when the words did. In the phone's system log, look under `roundhouse-ios` for `Starting AURemoteIO`, the first `Stopping AURemoteIO` that follows it and any `AVAudioSessionInterruptionNotification` in between. A single stop can log several times.
+
+If the unit never started, check for `AVAudioSessionMediaServicesWereLostNotification`. When the system audio service (`audiomxd`) restarts, setting the session category can fail with `!ses` until the app receives `AVAudioSessionMediaServicesWereResetNotification`. Each app can receive the reset at a different time.
+
+Under `audiomxd`, `[System AudioInput]` names the input iOS chose. On an iPhone Duo running iOS 27.3, `RTAID` entries for `Built-In Microphone` reported levels every ten seconds and at the end of dictation. `PreDSP` gave the root mean square (`rms`) and peak levels for four channels before processing. `PostDSP` gave them for the single channel after processing. These entries can be absent after a service restart.
+
+Compare recordings with the phone resting still. A brief noise from picking it up can dominate a whole interval. Even if one channel reaches full scale while the others stay over 40 dB below it, the levels alone can't tell you whether speech came through. [Apple's Voice Memos check](https://support.apple.com/en-us/101600) lets you listen for distortion outside the app. Voice Memos can use spatial capture, so its microphone processing can differ from dictation's.
+
 ## Running it on a phone
 
 It needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), the iOS target (`rustup target add aarch64-apple-ios`), and a phone with Developer Mode on, connected to this Mac by cable or on its network. `tools/iphone` builds, signs, installs and uploads the app, and `--help` lists what each of its commands takes.

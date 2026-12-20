@@ -12,6 +12,7 @@ testing = ["dep:ort"]
 
 [dependencies]
 models.workspace = true
+opentelemetry.workspace = true
 parking_lot.workspace = true
 realfft.workspace = true
 safetensors.workspace = true

@@ -3,9 +3,14 @@
 
 use std::collections::VecDeque;
 use std::thread::{Builder, Scope};
+use std::time::Instant;
+
+use opentelemetry::trace::{Span as _, Status, Tracer as _};
+use opentelemetry::{Context, KeyValue, global};
 
 use super::buffer::{Buffer, MAX_SAMPLES};
 use super::joins::Ends;
+use super::progress::Progress;
 use super::recording::{Cancelled, Input};
 use super::sentences::Sentence;
 use crate::{EngineError, Finalizer, Heard};
@@ -50,19 +55,25 @@ impl Finishing {
         scope: &'s Scope<'s, '_>,
         mut finalizer: Finalizer<'s>,
         cancelled: &'s Cancelled,
+        progress: Option<&'s Progress>,
     ) -> Result<Self, EngineError> {
         // Bounded by the duration of the audio in flight, since sentences can vary greatly in length.
         let (requests, work) = flume::unbounded::<Vec<f32>>();
         let (answers, replies) = flume::unbounded();
+        let parent = Context::current();
         Builder::new()
             .name("dictation-sentences".into())
             .spawn_scoped(scope, move || {
+                let _active = parent.attach();
                 super::priority::prioritize_speech();
                 while let Ok(audio) = work.recv() {
                     if cancelled.is_set() || answers.is_disconnected() {
                         break;
                     }
-                    let result = finalizer(&audio);
+                    let result = match progress {
+                        Some(p) => finalize(p, &audio, &mut finalizer),
+                        None => finalizer(&audio),
+                    };
                     let failed = result.is_err();
                     if answers.send(result).is_err() || failed {
                         break;
@@ -127,6 +138,22 @@ impl Finishing {
     }
 }
 
+fn finalize(progress: &Progress, audio: &[f32], finalizer: &mut Finalizer<'_>) -> ResultText {
+    let mut span = global::tracer("dictation").start("recognition.finalize");
+    progress.finalizing();
+    let started = Instant::now();
+    let result = finalizer(audio);
+    match &result {
+        Ok(text) => {
+            let empty = !super::joins::has_words(text);
+            progress.finalized(started.elapsed(), empty);
+            span.set_attribute(KeyValue::new("dictation.empty", empty));
+        }
+        Err(_) => span.set_status(Status::error("engine")),
+    }
+    result
+}
+
 fn stopped() -> EngineError {
     EngineError("dictation stopped hearing sentences".into())
 }
@@ -145,7 +172,7 @@ mod tests {
         let cancelled = Cancelled::default();
         std::thread::scope(|scope| {
             let finalizer = Box::new(|audio: &[f32]| Ok(audio.len().to_string()));
-            let mut worker = Finishing::start(scope, finalizer, &cancelled).unwrap();
+            let mut worker = Finishing::start(scope, finalizer, &cancelled, None).unwrap();
             let third = MAX_SAMPLES / 3;
             for samples in [third, third - 1, third + 1] {
                 assert!(matches!(worker.submit(sentence(samples)).unwrap(), Submission::Queued));
@@ -189,7 +216,7 @@ mod tests {
                 2 => Err(error.clone()),
                 _ => panic!("nothing should run after failure"),
             });
-            let mut worker = Finishing::start(scope, finalizer, &cancelled).unwrap();
+            let mut worker = Finishing::start(scope, finalizer, &cancelled, None).unwrap();
             for samples in 1..=3 {
                 assert!(matches!(worker.submit(sentence(samples)).unwrap(), Submission::Queued));
             }

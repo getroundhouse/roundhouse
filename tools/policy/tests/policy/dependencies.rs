@@ -128,7 +128,7 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
             ],
         ),
         ("phonon", &["models", "fetching"]),
-        ("logging", &[]),
+        ("telemetry", &[]),
         ("models", &["fetching"]),
         ("fetching", &[]),
         ("now-playing", &[]),

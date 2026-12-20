@@ -149,7 +149,7 @@ mod tests {
 
     #[test]
     fn a_runs_span_is_the_one_it_was_launched_in_wherever_its_asked_for() {
-        let logs = logging::testing::Logs::capture();
+        let logs = telemetry::testing::Logs::capture();
         let launched = error_span!("agent", session_id = "s");
         let run = launched.in_scope(|| Run::new(1, None, mpsc::channel(1).0));
 

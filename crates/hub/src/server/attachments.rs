@@ -21,11 +21,11 @@ impl Attachments for Service {
 mod tests {
     use std::time::Instant;
 
-    use logging::testing::Logs;
     use protocol::attachment::{Attachment, MediaType};
     use protocol::capability::settings::Settings;
     use protocol::client::v7::ClientToHub;
     use protocol::model::AgentKind;
+    use telemetry::testing::Logs;
 
     use super::*;
     use crate::hub::tests::hub_with_worktree;

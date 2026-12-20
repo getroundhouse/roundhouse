@@ -59,9 +59,11 @@ The app keeps its own files in its Application Support folder, which only it can
 | `hubs.json` | Each paired hub's name, public key and relay, and which hub the app shows |
 | `preferences.json` | The workspace it was left on in each hub, so it opens there again |
 | `settings.json` | What's chosen in its Settings, such as Dictation and its language |
+| `app.log` | The app's log. If it exceeds 10 MiB, the next launch keeps it as `app.log.1` and starts a new one |
+| `traces.jsonl` and `metrics.jsonl` | Timings and measurements to diagnose dictation problems. Each file starts over after 10 MiB and keeps one previous copy with `.1` added to its name |
 | `dictation/` | Dictation's model, 0.6 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
 
-The Keychain holds the phone's identity key and a separate discovery key for each enrolled hub. Forgetting a hub removes its discovery key. Nothing you dictate on it is kept.
+The Keychain holds the phone's identity key and a separate discovery key for each enrolled hub. Forgetting a hub removes its discovery key. The log and measurements stay on the device, outside iCloud backups. Dictation diagnostics include microphone levels and counts of text updates. They leave out audio, dictated words and the words used as hints.
 
 ## Worktrees
 

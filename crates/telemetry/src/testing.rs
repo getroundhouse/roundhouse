@@ -32,7 +32,7 @@ impl Logs {
         SUBSCRIBED.call_once(|| {
             // Asked at each event, rather than once at each place, which is what makes it dynamic.
             let capturing = filter::dynamic_filter_fn(|_, _| CAPTURING.with(|to| to.borrow().is_some()));
-            let lines = JsonLines::to(|| ThisThread).with_filter(capturing);
+            let lines = JsonLines::to("test", || ThisThread).with_filter(capturing);
             let set = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(lines));
             assert!(set.is_ok(), "the process has a log already");
         });

@@ -3,7 +3,7 @@ use std::fs::{OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use logging::testing::Logs;
+use telemetry::testing::Logs;
 
 use super::locking::{Changing, Hold, WAITING, Worktrees};
 use crate::git::tests::{new_repo, prepare, run};

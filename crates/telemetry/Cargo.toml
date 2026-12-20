@@ -1,15 +1,19 @@
 [package]
-name = "logging"
-description = "How every process logs: a line of JSON for each event, at the levels each part logs at. No UI, no async runtime and none of the workspace's other crates."
+name = "telemetry"
+description = "Process setup for structured logs, OpenTelemetry traces and metrics, with optional local export."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
 [features]
+local-export = ["dep:opentelemetry_sdk", "dep:opentelemetry-proto"]
 testing = ["dep:parking_lot"]
 
 [dependencies]
+opentelemetry.workspace = true
+opentelemetry_sdk = { workspace = true, optional = true }
+opentelemetry-proto = { workspace = true, optional = true }
 parking_lot = { workspace = true, optional = true }
 serde_json.workspace = true
 thiserror.workspace = true
@@ -20,6 +24,7 @@ tracing-subscriber.workspace = true
 log.workspace = true
 parking_lot.workspace = true
 tempfile.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

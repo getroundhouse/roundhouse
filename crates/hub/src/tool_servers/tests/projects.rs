@@ -1,9 +1,9 @@
-use logging::testing::Logs;
 use protocol::client::ErrorCode;
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerToCheck};
 use protocol::client::tool_sign_ins::ToolSignInTo;
 use protocol::model::Project;
+use telemetry::testing::Logs;
 
 use super::sign_ins::{GIVEN_AT_MS, as_first, granted};
 use super::support::{add_to_project, named, refused, servers_in, with_key, with_neither};

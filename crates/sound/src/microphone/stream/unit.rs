@@ -40,6 +40,8 @@ struct Hearing {
     channels: u16,
     samples: Vec<f32>,
     heard: Heard,
+    errors: u64,
+    last_error: i32,
 }
 
 type Heard = Box<dyn FnMut(&[f32]) + Send>;
@@ -66,7 +68,7 @@ impl Unit {
         let mut unit: AudioUnit = ptr::null_mut();
         // SAFETY: the component was just found, and the call writes the new unit to this local.
         check(unsafe { AudioComponentInstanceNew(component, NonNull::from(&mut unit)) })?;
-        let hearing = Hearing { unit, channels, samples: Vec::new(), heard: Box::new(heard) };
+        let hearing = Hearing { unit, channels, samples: Vec::new(), heard: Box::new(heard), errors: 0, last_error: 0 };
         // From here, dropping this disposes of the unit.
         let this = Self { unit, hearing: Box::into_raw(Box::new(hearing)) };
         // SAFETY: each value is the type its property takes.
@@ -102,11 +104,19 @@ impl Drop for Unit {
         // SAFETY: the unit is live until disposed of here, and each call is harmless on one that never got as far
         // as the call it undoes. A stopped unit doesn't call `render`, so nothing else has the context when it's
         // freed.
-        unsafe {
+        let hearing = unsafe {
             AudioOutputUnitStop(self.unit);
             AudioUnitUninitialize(self.unit);
             AudioComponentInstanceDispose(self.unit);
-            drop(Box::from_raw(self.hearing));
+            Box::from_raw(self.hearing)
+        };
+        if hearing.errors != 0 {
+            tracing::warn!(
+                name: "microphone.render_failed",
+                count = hearing.errors,
+                code = hearing.last_error,
+                "iOS failed to deliver microphone buffers"
+            );
         }
     }
 }
@@ -138,6 +148,9 @@ unsafe extern "C-unwind" fn render(
         unsafe { AudioUnitRender(hearing.unit, flags.as_ptr(), time, bus, frames, NonNull::from(&mut buffers)) };
     if status == 0 {
         (hearing.heard)(&hearing.samples);
+    } else {
+        hearing.errors += 1;
+        hearing.last_error = status;
     }
     status
 }
@@ -158,5 +171,9 @@ fn format(rate: u32, channels: u16) -> AudioStreamBasicDescription {
 }
 
 fn check(status: i32) -> Result<(), MicrophoneError> {
-    if status == 0 { Ok(()) } else { Err(MicrophoneError::Failed(format!("the system's audio gave error {status}"))) }
+    if status == 0 {
+        return Ok(());
+    }
+    tracing::warn!(name: "microphone.unit_failed", code = status, "iOS couldn't start the audio unit");
+    Err(MicrophoneError::Failed(format!("the system's audio gave error {status}")))
 }

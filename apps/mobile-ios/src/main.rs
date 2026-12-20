@@ -10,9 +10,14 @@ fn main() {
 
     // The app's container. iOS gives every app one, and backs this directory up.
     let data_dir = std::env::var_os("HOME").map_or_default(PathBuf::from).join("Library/Application Support");
+    mobile::start_telemetry(&data_dir, std::env::var(protocol::paths::ENV_LOG).ok().as_deref());
     let vault = Arc::new(DeviceVault::new(&data_dir));
-    let preferences = Preferences::in_dir(&data_dir, |e| eprintln!("couldn't keep the app's preferences: {e}"));
-    let settings = Settings::in_dir(&data_dir, |e| eprintln!("couldn't keep the app's settings: {e}"));
+    let preferences = Preferences::in_dir(&data_dir, |_| {
+        tracing::warn!(name: "app.preferences_failed", "Couldn't keep the app's preferences");
+    });
+    let settings = Settings::in_dir(&data_dir, |_| {
+        tracing::warn!(name: "app.settings_failed", "Couldn't keep the app's settings");
+    });
     let network = Arc::new(mobile::this_phones());
     let (links, opened) = flume::unbounded();
     let application =
@@ -28,8 +33,8 @@ fn main() {
         let options = gpui_kit::WindowOptions::default();
         let opening = mobile::open_window(vault, preferences, settings, opened, options, cx);
         cx.spawn(async move |_| {
-            if let Err(e) = opening.await {
-                eprintln!("couldn't open the window: {e:#}");
+            if opening.await.is_err() {
+                tracing::error!(name: "app.window_failed", "Couldn't open the window");
             }
         })
         .detach();
