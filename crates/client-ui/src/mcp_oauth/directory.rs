@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use client_core::mcp_oauth::provider;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{Div, ParentElement as _, SharedString, Styled as _, div};
-use look::{ButtonKind, CardKind, CardWidth, Dialog, IconSize, IconSizing as _, RowSize, Space, Typeset as _};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{Div, ParentElement as _, Styled as _, div};
+use look::{ButtonKind, Dialog, Space};
 use protocol::client::mcp_oauth::Saved;
 use protocol::model::ToolServerId;
 
@@ -30,48 +30,34 @@ impl View<'_> {
         for app in self.clients {
             *counts.entry(&app.registration.issuer).or_insert(0usize) += 1;
         }
-        let mut list = look::card(CardKind::Inset, CardWidth::Fills);
-        for (i, (issuer, n)) in counts.into_iter().enumerate() {
-            let name = provider(issuer).to_owned();
-            let domain = issuer.strip_prefix("https://").unwrap_or(issuer);
-            let count = if n == 1 { "1 client".into() } else { format!("{n} clients") };
-            let label = v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(Space::XSmall)
-                .child(div().emphasis().child(name.clone()))
-                .child(hint(domain.to_owned(), window, cx));
-            let next = Icon::new(Lucide::ChevronRight)
-                .sized(IconSize::Regular, window)
-                .text_color(look::colors(cx).text_muted);
-            let row = h_flex().flex_1().gap(Space::Medium).child(label).child(hint(count, window, cx)).child(next);
-            if i > 0 {
-                list = list.rule();
-            }
-            list = list.child(
-                look::list_row(SharedString::from(format!("oauth-provider-{i}")), RowSize::Large)
-                    .link(name)
-                    .wraps()
-                    .child(row)
-                    .on_click(self.press(Action::Clients(issuer.clone()))),
-            );
-        }
-        dialog.child(list)
+        let groups = counts.into_iter().map(|(issuer, count)| (issuer.as_str(), count));
+        dialog.child(super::providers(
+            groups,
+            None,
+            |issuer| self.press(Action::Clients(issuer.to_owned())),
+            window,
+            cx,
+        ))
     }
 
     pub(super) fn clients(&self, issuer: &str) -> Dialog {
-        let mut card = look::card(CardKind::Inset, CardWidth::Fills);
+        let mut card = crate::collections::frame(self.cx).p(look::ROWS_INSET).gap(look::ROWS_INSET);
         for (index, client) in self.clients.iter().filter(|c| c.registration.issuer == issuer).enumerate() {
             if index > 0 {
-                card = card.rule();
+                card = card.child(div().px(Space::Medium).child(look::line()));
             }
             let label =
                 client_label(&client.name, client.servers.len(), &client.registration.client_id, self.window, self.cx);
             let edit =
                 self.button(format!("oauth-edit-{index}"), ButtonKind::Outlined, "Edit…", Action::Edit(client.clone()));
-            card = card.child(h_flex().gap(Space::Medium).child(label).child(edit));
+            card = card.child(h_flex().py(Space::Small).px(Space::Medium).gap(Space::Medium).child(label).child(edit));
         }
-        look::dialog(format!("{} OAuth clients", provider(issuer)))
+        let title = if super::providers::known(issuer) {
+            format!("{} OAuth clients", provider(issuer))
+        } else {
+            "OAuth clients".into()
+        };
+        look::dialog(title)
             .lead(issuer.to_owned())
             .child(card)
             .start(self.button("oauth-back", ButtonKind::Borderless, "Back", Action::Back).icon(Lucide::ArrowLeft))

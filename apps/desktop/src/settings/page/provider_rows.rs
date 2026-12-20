@@ -12,22 +12,22 @@ fn detail(text: impl Into<String>, window: &Window, cx: &App) -> Div {
     div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(text.into())
 }
 
-pub(super) fn details(list: &Configurations, p: &ConfiguredProvider, labels: bool) -> Option<String> {
-    let info = list.info(&p.name)?;
-    let parts = std::iter::once(&info.first)
-        .chain(info.second.as_ref())
-        .filter_map(|field| {
+fn fields<'a>(list: &'a Configurations, p: &ConfiguredProvider) -> impl Iterator<Item = (&'a str, &'a str)> {
+    list.info(&p.name).into_iter().flat_map(|info| std::iter::once(&info.first).chain(info.second.as_ref())).filter_map(
+        |field| {
             let value = field.value.trim();
             let label = field.label.trim();
             if value.is_empty() || value.chars().any(char::is_control) {
                 return None;
             }
-            Some(if labels && !label.is_empty() && !label.chars().any(char::is_control) {
-                format!("{label}  {value}")
-            } else {
-                value.to_string()
-            })
-        })
+            Some((if label.chars().any(char::is_control) { "" } else { label }, value))
+        },
+    )
+}
+
+pub(super) fn details(list: &Configurations, p: &ConfiguredProvider, labels: bool) -> Option<String> {
+    let parts = fields(list, p)
+        .map(|(label, value)| if labels && !label.is_empty() { format!("{label}  {value}") } else { value.to_owned() })
         .collect::<Vec<_>>();
     (!parts.is_empty()).then(|| parts.join("  ·  "))
 }
@@ -37,13 +37,37 @@ pub(super) fn choice(list: &Configurations, p: &ConfiguredProvider) -> String {
     details(list, p, false).map_or_else(|| label.to_string(), |info| format!("{label}  ·  {info}"))
 }
 
-pub(super) fn identity(list: &Configurations, provider: &ConfiguredProvider, labels: bool) -> (String, Option<String>) {
-    let kind = provider.kind.as_deref().map(|s| match s {
+fn kind(provider: &ConfiguredProvider) -> Option<&str> {
+    provider.kind.as_deref().map(|s| match s {
         "aws" => "AWS",
         "microsandbox" => "Microsandbox",
         "local" => "Local",
         other => other,
-    });
+    })
+}
+
+pub(super) fn summary(list: &Configurations, p: &ConfiguredProvider) -> client_ui::collections::Connection {
+    let (name, _) = identity(list, p, false);
+    let kind = (!p.name.is_local()).then(|| kind(p).unwrap_or("Unknown type").to_owned());
+    let mut details = Vec::new();
+    for (label, value) in fields(list, p) {
+        let mut key = if label.is_empty() { "Detail" } else { label }.to_owned();
+        if details.iter().any(|(k, _)| k == &key) {
+            key.push_str(" 2");
+        }
+        details.push((key, value.to_owned()));
+    }
+    client_ui::collections::Connection {
+        id: p.name.to_string(),
+        name,
+        kind,
+        fields: details,
+        status: connection(p.status),
+    }
+}
+
+pub(super) fn identity(list: &Configurations, provider: &ConfiguredProvider, labels: bool) -> (String, Option<String>) {
+    let kind = kind(provider);
     let mut title = provider.label().to_owned();
     let mut subtitle = kind.map(str::to_owned);
     if provider.name.is_local() {
@@ -113,39 +137,18 @@ pub(super) struct Columns {
 }
 
 impl Columns {
-    fn new(wide: bool) -> Self {
-        Self { wide, end: px(if wide { 136.0 } else { 107.0 }) }
-    }
-
     pub(super) fn connections(width: Pixels) -> Self {
         // Leave room for the warning and “Disconnected” at both widths.
         Self { wide: width >= px(570.0), end: px(136.0) }
     }
 
-    pub(super) fn headings(self, project: bool, window: &Window, cx: &App) -> Div {
-        let (middle, end) = if project { ("Workspace size", "Base image") } else { ("Available to", "Status") };
+    pub(super) fn headings(self, window: &Window, cx: &App) -> Div {
         let head =
             h_flex().px(Space::Medium).pb(Space::Medium).line_under(cx).child(detail("Provider", window, cx).flex_1());
         let arrow = px(16.0) + Space::Medium.size();
-        head.children(self.wide.then(|| detail(middle, window, cx).w(px(204.0))))
-            .child(detail(end, window, cx).w(self.end + arrow))
+        head.children(self.wide.then(|| detail("Available to", window, cx).w(px(204.0))))
+            .child(detail("Status", window, cx).w(self.end + arrow))
     }
-}
-
-pub(super) fn headings(project: bool, wide: bool, window: &Window, cx: &App) -> Div {
-    Columns::new(wide).headings(project, window, cx)
-}
-
-pub(super) fn row(
-    list: &Configurations,
-    provider: &ConfiguredProvider,
-    (middle, state): (String, &str),
-    wide: bool,
-    window: &Window,
-    cx: &App,
-    open: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    row_with_status(list, provider, (middle, status(state, window, cx)), Columns::new(wide), window, cx, open)
 }
 
 pub(super) fn row_with_status(

@@ -7,9 +7,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Action, AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 
+use crate::EDGE;
 use crate::colors::colors;
 use crate::dimensions::Width;
 use crate::hand::Hand as _;
@@ -22,7 +23,7 @@ use crate::theme::{CHOSEN, PRESSED, UNDER_POINTER};
 use crate::tooltips::Tooltipped as _;
 use crate::typography::{Type, Typeset as _};
 
-/// On every side of the list, so its rounded corners don't meet the edge.
+/// Space around a list of individually rounded targets.
 pub const ROWS_INSET: Space = Space::XSmall;
 
 pub fn list_row(id: impl Into<ElementId>, size: RowSize) -> ListRow {
@@ -31,7 +32,8 @@ pub fn list_row(id: impl Into<ElementId>, size: RowSize) -> ListRow {
         size,
         chosen: false,
         off: false,
-        wraps: false,
+        layout: Layout::Single,
+        highlighted: false,
         indent: px(0.0),
         end: End::Nothing,
         role: None,
@@ -59,6 +61,14 @@ enum End {
     Chevron,
 }
 
+#[derive(Clone, Copy)]
+enum Layout {
+    Single,
+    Wrap,
+    Table,
+    Framed { first: bool, last: bool },
+}
+
 #[derive(IntoElement)]
 #[must_use]
 pub struct ListRow {
@@ -66,7 +76,8 @@ pub struct ListRow {
     size: RowSize,
     chosen: bool,
     off: bool,
-    wraps: bool,
+    layout: Layout,
+    highlighted: bool,
     indent: Pixels,
     end: End,
     role: Option<(Role, SharedString)>,
@@ -82,6 +93,24 @@ pub struct ListRow {
 }
 
 impl ListRow {
+    /// The cells supply the height and padding. The bottom divider counts towards the row height.
+    pub fn table_row(mut self) -> Self {
+        self.layout = Layout::Table;
+        self
+    }
+
+    /// A single column of actions shares the frame's outer corners.
+    pub fn framed_row(mut self, first: bool, last: bool) -> Self {
+        self.layout = Layout::Framed { first, last };
+        self
+    }
+
+    /// Show the pointer state on several examples in the same window.
+    pub fn highlighted(mut self, highlighted: bool) -> Self {
+        self.highlighted = highlighted;
+        self
+    }
+
     pub fn chosen(mut self, chosen: bool) -> Self {
         self.chosen = chosen;
         self
@@ -95,7 +124,7 @@ impl ListRow {
     /// Lets the row grow taller as what it holds wraps: it's at least its size's height, with its room above and below
     /// what it holds, and what it holds at its top.
     pub fn wraps(mut self) -> Self {
-        self.wraps = true;
+        self.layout = Layout::Wrap;
         self
     }
 
@@ -194,30 +223,80 @@ fn room(size: RowSize) -> Space {
     }
 }
 
-impl RenderOnce for ListRow {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let colors = colors(cx);
+impl ListRow {
+    fn container(&self, window: &Window, cx: &App) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let row = h_flex().id(self.id.clone()).relative().flex_none().w_full();
         let room = room(self.size);
-        let (on, clickable) = (!self.off, self.on_click.is_some() && !self.off);
-        let drawn = h_flex()
-            .id(self.id)
-            .test_support()
-            .relative()
-            .flex_none()
-            .w_full()
-            .map(|row| {
-                if self.wraps {
+        let colors = colors(cx);
+        let (top, bottom, inset) = match self.layout {
+            Layout::Single | Layout::Wrap => {
+                let row = row.pl(room.size() + self.indent).pr(room).gap(room).corners(Corner::Control);
+                return if matches!(self.layout, Layout::Wrap) {
                     row.min_h(self.size.height(window)).py(room).items_start()
                 } else {
                     row.h(self.size.height(window))
-                }
-            })
-            .pl(room.size() + self.indent)
-            .pr(room)
-            .gap(room)
-            .corners(Corner::Control)
+                };
+            }
+            Layout::Table => (true, true, px(0.0)),
+            Layout::Framed { first, last } => (!first, !last, room.size() + ROWS_INSET.size()),
+        };
+        let radius = Corner::Card.radius() - EDGE;
+        let mut row = row.group("divided-row");
+        if matches!(self.layout, Layout::Framed { .. }) {
+            row = row
+                .h(self.size.height(window) + ROWS_INSET.size() * 2.0 + if bottom { EDGE } else { px(0.0) })
+                .px(inset)
+                .when(!top, |r| r.rounded_t(radius))
+                .when(!bottom, |r| r.rounded_b(radius));
+        }
+        // Each row draws the line below it. Cover the preceding row’s line as well on hover.
+        if top && !self.off {
+            let base = if inset == px(0.0) { colors.pane } else { colors.inset };
+            let cover = div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(-EDGE)
+                .h(EDGE)
+                .bg(base)
+                .child(
+                    div()
+                        .id("divider-fill")
+                        .size_full()
+                        .bg(UNDER_POINTER.of(colors.text))
+                        .when(self.on_click.is_some(), |d| {
+                            d.group_active("divided-row", |d| d.bg(PRESSED.of(colors.text)))
+                        }),
+                )
+                .when(!self.highlighted, |d| d.invisible().group_hover("divided-row", Styled::visible));
+            row = row.child(cover);
+        }
+        if bottom {
+            let line = div()
+                .absolute()
+                .left(inset)
+                .right(inset)
+                .bottom_0()
+                .h(EDGE)
+                .bg(colors.edge)
+                .when(!self.off, |line| line.group_hover("divided-row", Styled::invisible));
+            row = row.pb(EDGE).when(!self.highlighted || self.off, |r| r.child(line));
+        }
+
+        row
+    }
+}
+
+impl RenderOnce for ListRow {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let colors = colors(cx);
+        let (on, clickable) = (!self.off, self.on_click.is_some() && !self.off);
+        let drawn = self
+            .container(window, cx)
+            .test_support()
             .typeset(Type::Body, window)
             .hand_while(clickable)
+            .when(self.highlighted && on, |row| row.bg(UNDER_POINTER.of(colors.text)))
             .when(self.chosen, |row| row.bg(CHOSEN.of(colors.text)))
             .when(!self.chosen && on, |row| row.hover(|row| row.bg(UNDER_POINTER.of(colors.text))))
             .when(clickable, |row| row.active(|row| row.bg(PRESSED.of(colors.text))))

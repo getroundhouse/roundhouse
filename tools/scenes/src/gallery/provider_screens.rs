@@ -9,6 +9,10 @@ use super::worlds::{
     running_with_accounts, shared, testing, with_history,
 };
 
+const FOCUSED: Step = Step::Select(FOCUS);
+const OPEN: Step = Step::OpenSettings;
+const PROJECT: Step = Step::Click("settings-page-project-repo-1");
+const MACHINES: Step = Step::Click("project-providers");
 const PROVIDERS: Step = Step::Click("settings-page-providers");
 const MACHINE_READ: Step = Step::WaitFor("local-github-machine");
 const PROJECT_READ: Step = Step::WaitFor("local-github-project");
@@ -17,6 +21,10 @@ const LOCAL: Step = Step::Click("provider-local");
 const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
     let steps = &[Step::ClientSeven, Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, GIT, MACHINE_READ];
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
+}
+
+const fn machines(name: &'static str, steps: &'static [Step]) -> Screen {
+    Screen { name, hub: Some(shared), frame: Frame::Layout, steps }
 }
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -240,43 +248,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Type("12"),
         ],
     },
-    Screen {
-        name: "settings-machine-providers",
-        hub: Some(shared),
-        frame: Frame::Layout,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            Step::Click("settings-page-project-repo-1"),
-            Step::Click("project-providers"),
-            Step::Point("configure-local"),
-        ],
-    },
-    Screen {
-        name: "settings-project-default",
-        hub: Some(shared),
-        frame: Frame::Layout,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            Step::Click("settings-page-project-repo-1"),
-            Step::Click("project-providers"),
-            Step::Click("project-default"),
-        ],
-    },
-    Screen {
-        name: "settings-workspace-size",
-        hub: Some(shared),
-        frame: Frame::Layout,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            Step::Click("settings-page-project-repo-1"),
-            Step::Click("project-providers"),
-            Step::Click("provider-remote"),
-            Step::Click("size"),
-        ],
-    },
+    machines("settings-machine-providers", &[FOCUSED, OPEN, PROJECT, MACHINES, Step::Point("configure-local")]),
+    machines("settings-machine-providers-hover", &[FOCUSED, OPEN, PROJECT, MACHINES, Step::Point("provider-remote")]),
+    machines("settings-project-default", &[FOCUSED, OPEN, PROJECT, MACHINES, Step::Click("project-default")]),
+    machines(
+        "settings-workspace-size",
+        &[FOCUSED, OPEN, PROJECT, MACHINES, Step::Click("provider-remote"), Step::Click("size")],
+    ),
     Screen {
         name: "settings-workspace-scripts",
         hub: Some(for_images),

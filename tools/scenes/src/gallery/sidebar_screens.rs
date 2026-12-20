@@ -9,7 +9,7 @@ use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{conversation, with_lines};
 
-const DRAFT: &str = "Keep the badge at its own width";
+pub(super) const DRAFT: &str = "Keep the badge at its own width";
 const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=5f2d8c41a7e93b06d4c1f8a2e7b35c90d6a14e8f2b7c03d95e61a4f8c2d7b930&relay=https:%2F%2Fusw1.relay.getroundhouse.dev%2F&code=9f3k-7m2p";
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -135,7 +135,7 @@ fn pair_device(hub: &TestHub) {
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
-fn expiring() -> TestHub {
+pub(super) fn expiring() -> TestHub {
     let hub = with_lines(conversation());
     let chat = hub.last_session_id().unwrap();
     hub.cached(&chat, 51);

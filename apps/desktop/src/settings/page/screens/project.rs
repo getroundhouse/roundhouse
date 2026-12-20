@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{Anchor, App, Div, ParentElement as _, Pixels, Styled as _, Window, px};
-use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Space};
+use gpui_kit::{Anchor, App, Div, ParentElement as _, Pixels, Styled as _, Window};
+use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space};
 use protocol::client::providers::Configurations;
 use protocol::model::{ConfiguredProvider, Project};
 
@@ -61,18 +61,21 @@ impl Machines<'_> {
                 .child(edit);
             page = page.child(row);
         }
-        let wide = width >= px(570.0);
-        let mut rows = available
+        let rows = available
             .into_iter()
             .filter(|p| !p.name.is_local())
             .filter_map(|p| {
-                let values = summary(p)?;
+                let (size, image) = summary(p)?;
+                let (name, details) = provider_rows::identity(self.providers, p, false);
+                let machine =
+                    client_ui::collections::Machine { name, details: details.unwrap_or_default(), size, image };
                 let open = click(&self.handle, ProviderAction::Configure(p.name.clone()));
-                Some(provider_rows::row(self.providers, p, values, wide, window, cx, open))
+                let row = look::list_row(format!("provider-{}", p.name), RowSize::Large).on_click(open);
+                Some((machine, row))
             })
-            .peekable();
-        if rows.peek().is_some() {
-            page = page.child(v_flex().child(provider_rows::headings(true, wide, window, cx)).children(rows));
+            .collect::<Vec<_>>();
+        if !rows.is_empty() {
+            page = page.child(client_ui::collections::machine_table(rows, width.min(layout::FORM), window, cx));
         }
         page
     }

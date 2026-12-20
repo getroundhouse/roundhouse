@@ -9,6 +9,7 @@ mod agent_picker;
 pub mod attached;
 pub mod build_history;
 pub mod chatgpt;
+pub mod collections;
 mod composer_tray;
 pub mod dictation_model;
 pub mod dictation_status;

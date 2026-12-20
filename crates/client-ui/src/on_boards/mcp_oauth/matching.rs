@@ -43,7 +43,7 @@ pub enum ClientExample {
 }
 
 impl ClientExample {
-    fn registration(self) -> Saved {
+    pub(super) fn registration(self) -> Saved {
         match self {
             Self::Archive => client(
                 GOOGLE,
@@ -59,11 +59,11 @@ impl ClientExample {
     }
 }
 
-fn google() -> Vec<Saved> {
+pub(super) fn google() -> Vec<Saved> {
     vec![ClientExample::Archive.registration(), ClientExample::Office.registration()]
 }
 
-fn slack() -> Vec<Saved> {
+pub(super) fn slack() -> Vec<Saved> {
     vec![
         ClientExample::External.registration(),
         ClientExample::Internal.registration(),

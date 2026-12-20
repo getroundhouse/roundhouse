@@ -46,6 +46,9 @@ pub(super) fn settings(
     window: &Window,
     cx: &App,
 ) -> look::ListRow {
+    if beside {
+        return client_ui::collections::preferences(label, summary, window, cx).chosen(chosen).on_click(open);
+    }
     let icon = Icon::new(IconName::Settings2).sized(IconSize::Large, window).text_color(look::colors(cx).text_muted);
     let content = h_flex()
         .flex_1()
@@ -53,10 +56,9 @@ pub(super) fn settings(
         .gap(Space::Medium)
         .child(icon)
         .child(caption(label, summary, window, cx))
-        .children((!beside).then(|| arrow(window, cx)));
+        .child(arrow(window, cx));
     look::list_row("preferences", RowSize::Large)
         .listed(format!("{label}, {summary}"))
-        .chosen(beside && chosen)
         .wraps()
         .on_click(open)
         .child(content)
@@ -67,7 +69,7 @@ pub(super) fn split(
     list: Div,
     detail: Div,
     reveal: Option<usize>,
-    top: Pixels,
+    (width, top): (Pixels, Pixels),
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
@@ -84,6 +86,6 @@ pub(super) fn split(
     let max = (window.viewport_size().height - top).max(px(180.0));
     let rows = list.id("connection-list").max_h(max).overflow_y_scroll().track_scroll(&scroll).test_support();
     let scroll = gpui_kit::base::ScrollBounce::new("connection-bounce", &scroll, rows);
-    let rail = layout::rail(cx).gap(Space::Large).children(settings).child(scroll);
+    let rail = layout::rail(cx).w(width).gap(Space::Large).children(settings).child(scroll);
     h_flex().items_stretch().gap(Space::XXLarge).child(rail).child(detail.flex_1().min_w_0())
 }

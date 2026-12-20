@@ -25,6 +25,21 @@ pub(crate) const SCREENS: &[Screen] = &[
         &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, LOADED, CLIENTS, Step::WaitFor("oauth-provider-0"), AWAY],
     ),
     dialog(
+        "oauth-directory-hover",
+        oauth_clients,
+        &[
+            SEVEN,
+            FOCUSED,
+            OPEN,
+            PROJECT,
+            SERVERS,
+            LOADED,
+            CLIENTS,
+            Step::WaitFor("oauth-provider-1"),
+            Step::Point("oauth-provider-1"),
+        ],
+    ),
+    dialog(
         "oauth-replace",
         oauth_clients,
         &[

@@ -30,8 +30,8 @@ pub use goals::{
 pub use local_storage::{FolderChange, storage_dialog, unavailable_storage};
 pub use mcp_catalog::{CatalogView, mcp_catalog};
 pub use mcp_oauth::{
-    ClientExample, ClientScene, ClientTask, Example as OAuthExample, OAuthView, Permissions as OAuthPermissions,
-    Refusal as OAuthRefusal, mcp_oauth, oauth_clients,
+    ClientExample, ClientScene, ClientTask, DirectoryCase, DirectoryView, Example as OAuthExample, OAuthView,
+    Permissions as OAuthPermissions, Refusal as OAuthRefusal, directory, mcp_oauth, oauth_clients,
 };
 pub use model_selection::{
     CatalogStudy, ModelLayout, ModelScene, ModelSettings, ModelWindow, QueueStudy, model_selection,
@@ -44,7 +44,7 @@ pub use project_providers::{
 };
 pub use protocol::model::ImageState as HistoryImage;
 pub use request_icons::request_icons;
-pub use settings_rows::{build_rows, image_actions};
+pub use settings_rows::{LoginSet, ProviderSet, build_rows, image_actions, login_rows, machine_table, provider_rows};
 pub use stations::{StationView, station_view};
 pub use switching_agents::{AgentMenu, agent_picker};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
