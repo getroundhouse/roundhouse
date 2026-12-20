@@ -143,4 +143,5 @@ fn reopening_a_chat_during_upload_waits_for_the_image_before_sending(cx: &mut Te
     phone.wait("the screenshot to appear", |phone| phone.has("composer-attachments"));
     phone.tap("send");
     phone.wait("the text and the screenshot together", |_| sent_with_image(&hub, "Check this"));
+    phone.wait("the agent's answer", |phone| phone.assistant_text().contains("echo: Check this"));
 }
