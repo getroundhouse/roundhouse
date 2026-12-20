@@ -109,7 +109,8 @@ async fn six_keeps_its_registration_while_draining_but_loses_it_on_revocation() 
         let key = "a-test-key".into();
         assert_eq!(hub.remote.connection_count(&key), 1);
         if revoke {
-            let (revoked, ()) = tokio::join!(hub.device_revoke(key), async {
+            let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+            let (revoked, ()) = tokio::join!(hub.revoke_device(&manager, key), async {
                 connection.until_closed().await;
                 release.send(()).unwrap();
             });
@@ -139,9 +140,10 @@ async fn revoking_six_after_admission_keeps_the_edit_and_publication_counted() {
     let (start, release) = pause_edit(&hub, "title ON workspaces");
     connection.write(1, &ClientRequest::WorkspaceRename(workspace("Admitted"))).await;
     tokio::time::timeout(WAIT, start.notified()).await.unwrap();
-    let (revoked, ()) = tokio::join!(hub.device_revoke("a-test-key".into()), async {
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    let (revoked, ()) = tokio::join!(hub.revoke_device(&manager, "a-test-key".into()), async {
         connection.until_closed().await;
-        assert_eq!(hub.status().requests, 1);
+        assert_eq!(hub.status().requests, 2, "the edit and the revocation");
         release.send(()).unwrap();
     });
     revoked.unwrap();

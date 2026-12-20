@@ -53,7 +53,8 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
     assert_ne!(view.round(), round);
     assert!(view.ask_on(round, HubUpdateTo { version: "0.1.9".into() }).is_none());
     assert_eq!(listener.hub.updates.readers(), 1);
-    listener.hub.device_revoke(listener.key.public().as_str().into()).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    listener.hub.revoke_device(&manager, listener.key.public().as_str().into()).await.unwrap();
     waiting::task::until(WITHIN, "forgot the offer", || {
         card.current().err() == Some(rrpc::Error::Unauthorized)
             && menu.current().err() == Some(rrpc::Error::Unauthorized)

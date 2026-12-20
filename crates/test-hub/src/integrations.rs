@@ -4,8 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use hub::GhRead;
 use parking_lot::Mutex;
 use protocol::capability::settings::ModelCatalog;
-use protocol::client::devices::PairingWait;
-use protocol::client::{ApiError, ClientRequest};
+use protocol::client::ApiError;
 use protocol::model::{
     AccountId, AgentKind, GithubToken, HubUpdate, ModelList, ModelListKey, ModelLookup, ProviderName, Rev, SshLogin,
 };
@@ -52,25 +51,9 @@ impl SshHandle<'_> {
 }
 
 impl PairingHandle<'_> {
-    /// Enables pairing with the default test hub name, code, and relay (waiting on `PairingWait` until paired).
+    /// Enables pairing with the default test hub name, code, and relay.
     pub fn allow(&self) {
         self.0.stand_ins.pairing.set(|pairing| *pairing = Ok(pairing_link()));
-    }
-
-    /// Enables pairing, and pairs a device named `device_name` with the code a client waits on as its `PairingWait`
-    /// reaches the hub, as one that dials the hub would. The device's key is `dev-1`.
-    pub fn pair_when_waited(&self, device_name: impl Into<String>) {
-        self.allow();
-        let (hub, name) = (Arc::clone(&self.0.hub), device_name.into());
-        self.0.stand_ins.pair_on_status.set(|slot| *slot = Some(name.clone()));
-        self.0.wire.add_rule(move |request| {
-            if let ClientRequest::PairingWait(PairingWait { code }) = request {
-                let (hub, code, name) = (Arc::clone(&hub), code.clone(), name.clone());
-                // A second wait on the same code finds it used, and waits on the device the first one paired.
-                tokio::spawn(async move { hub.pair_device(&code, &name, "dev-1").await });
-            }
-            None
-        });
     }
 }
 

@@ -109,11 +109,6 @@ impl Codes {
         self.codes.values().map(|code| code.state.receiver_count()).sum()
     }
 
-    // Goes at client protocol 8. Clients on 6 wait with the code.
-    pub(crate) fn waiting(&self, code: &PairingCode) -> Option<Waiting> {
-        self.codes.get(code).map(Code::subscribe)
-    }
-
     pub(crate) fn status(&self, id: &PairingId) -> Option<Waiting> {
         self.codes.values().find(|c| c.id == *id).map(Code::subscribe)
     }
@@ -163,22 +158,22 @@ mod tests {
         codes.add(code.clone(), "id".into(), 123, now, LIFE);
 
         assert!(!codes.claim(&code, expires_at));
-        assert_eq!(codes.waiting(&code).unwrap().current(expires_at), Status::Expired);
+        assert_eq!(codes.status(&"id".into()).unwrap().current(expires_at), Status::Expired);
     }
 
     #[test]
-    fn whoever_waits_on_a_code_hears_which_device_paired_until_it_would_have_expired() {
+    fn an_invitation_reports_which_device_paired_until_it_expires() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
         let expires_at = now + LIFE;
         codes.add(code.clone(), "id".into(), 123, now, LIFE);
-        assert_eq!(codes.waiting(&code).unwrap().current(now), Status::Waiting { expires_at_ms: 123 });
+        assert_eq!(codes.status(&"id".into()).unwrap().current(now), Status::Waiting { expires_at_ms: 123 });
         assert!(codes.claim(&code, now));
-        assert_eq!(codes.waiting(&code).unwrap().current(now), Status::Waiting { expires_at_ms: 123 });
+        assert_eq!(codes.status(&"id".into()).unwrap().current(now), Status::Waiting { expires_at_ms: 123 });
 
         codes.paired(&code, phone());
 
-        assert_eq!(codes.waiting(&code).unwrap().current(now), Status::Paired(phone()));
-        assert_eq!(codes.waiting(&code).unwrap().current(expires_at), Status::Expired);
+        assert_eq!(codes.status(&"id".into()).unwrap().current(now), Status::Paired(phone()));
+        assert_eq!(codes.status(&"id".into()).unwrap().current(expires_at), Status::Expired);
         assert_eq!(codes.codes.len(), 1);
         codes.add(PairingCode::from("next"), "new".into(), 456, expires_at, LIFE);
         assert_eq!(codes.codes.len(), 1, "the expired code was let go of as the next was made");

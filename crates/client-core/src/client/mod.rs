@@ -93,6 +93,5 @@ pub use subscribing::Subscription;
 
 mod transport;
 
-mod devices;
 mod pairing;
 pub use pairing::Invitation;

@@ -172,15 +172,8 @@ fn closing_share_hub_on_client_seven_drops_only_its_watch(cx: &mut TestAppContex
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use protocol::client::devices::{PairingStart, PairingWait};
-    use protocol::client::{ApiError, ClientRequest, ErrorCode};
-
     let hub = test_hub::TestHub::new();
     hub.pairing().allow();
-    hub.wire().refuse(
-        |request| matches!(request, ClientRequest::PairingStart | ClientRequest::PairingWait(_)),
-        ApiError::new(ErrorCode::Unsupported, "legacy pairing disabled"),
-    );
     let (_dir, source) = crate::support::direct_source(&hub);
     let connect = hub.connector_with_seven();
     let dials = Arc::new(AtomicUsize::new(0));
@@ -208,10 +201,4 @@ fn closing_share_hub_on_client_seven_drops_only_its_watch(cx: &mut TestAppContex
     client_dial::block_on(hub.hub().pair_device(&link.code, "Phone", "phone")).unwrap().unwrap();
     assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
     assert_eq!((app.round(), dials.load(Ordering::SeqCst)), before);
-    assert_eq!(hub.asked().count("pairing_start"), 0);
-    assert_eq!(hub.asked().count("pairing_wait"), 0);
-
-    // Exercise the guard on the very same ready connection, with no invitation secret.
-    assert!(app.ask(PairingStart).wait().unwrap_err().is_unsupported());
-    assert!(app.ask(PairingWait { code: PairingCode::from("") }).wait().unwrap_err().is_unsupported());
 }

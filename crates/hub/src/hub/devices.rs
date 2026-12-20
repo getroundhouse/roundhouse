@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use protocol::client::pairing::{Invitation, PairedDevice, PairingId, Status};
+use protocol::client::pairing::{Invitation, PairedDevice, PairingId, StartOutcome, Status};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::DeviceId;
 use protocol::pairing::{Device, PairingCode, device_name_from};
@@ -16,23 +16,6 @@ use crate::incoming::{ClientAccess, Endpoint};
 use crate::remote::DeviceLink;
 use crate::remote::codes::Waiting;
 use crate::store::Store;
-
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum PairingStartError {
-    #[error(transparent)]
-    Unauthorized(ApiError),
-    #[error(transparent)]
-    Prepare(ApiError),
-}
-
-// Goes at client protocol 8. The JSON caller gets the original error.
-impl From<PairingStartError> for ApiError {
-    fn from(error: PairingStartError) -> Self {
-        match error {
-            PairingStartError::Unauthorized(error) | PairingStartError::Prepare(error) => error,
-        }
-    }
-}
 
 fn unauthorized(message: &str) -> ApiError {
     ApiError::new(ErrorCode::Unauthorized, message)
@@ -65,42 +48,28 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn pairing_start(&self, access: &ClientAccess) -> Result<Invitation, PairingStartError> {
-        access.authorize().map_err(PairingStartError::Unauthorized)?;
+    pub(crate) async fn pairing_start(&self, access: &ClientAccess) -> Result<StartOutcome, ApiError> {
+        access.authorize()?;
         // Bound now if it isn't, so a device that pairs finds it, and before `changing` is taken, since reaching the
         // relay can take seconds, and every client that's admitted waits for that lock.
         let prepared = self.pairing_host.prepare().await;
         let _changing = self.remote.changing.lock().await;
         // Revocation can win while the endpoint is being prepared.
-        access.authorize().map_err(PairingStartError::Unauthorized)?;
-        let link = prepared.map_err(PairingStartError::Prepare)?;
+        access.authorize()?;
+        let link = match prepared {
+            Ok(link) => link,
+            Err(error) => return Ok(StartOutcome::Unavailable { reason: error.message }),
+        };
         let id = PairingId::from(super::new_id());
         let life = self.remote.pairing_life;
         let expires_at_ms = self.now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
         self.remote.codes.lock().add(link.code.clone(), id.clone(), expires_at_ms, Instant::now(), life);
-        Ok(Invitation { id, link, expires_at_ms })
+        Ok(StartOutcome::Created(Invitation { id, link, expires_at_ms }))
     }
 
     pub(crate) fn pairing_status(&self, id: &PairingId) -> Option<(Status, Waiting)> {
         let mut waiting = self.remote.codes.lock().status(id)?;
         Some((waiting.current(Instant::now()), waiting))
-    }
-
-    // Goes at client protocol 8. Clients on 6 send the code and wait for one reply.
-    pub(crate) async fn pairing_wait(&self, code: PairingCode) -> Result<Device, ApiError> {
-        let waiting = self.remote.codes.lock().waiting(&code);
-        if let Some(waiting) = waiting
-            && let Status::Paired(device) = waiting.finish().await
-        {
-            return Ok(Device {
-                id: device.id,
-                name: device.name,
-                paired_at_ms: device.paired_at_ms,
-                last_seen_ms: device.paired_at_ms,
-                connections: 0,
-            });
-        }
-        Err(ApiError::new(ErrorCode::NotFound, "that pairing code has expired"))
     }
 
     /// The clients that paired and are still listed, which is what the owner chooses to keep or revoke. A client on the
@@ -154,9 +123,21 @@ impl Hub {
         .unwrap_or(false)
     }
 
-    /// Takes the device off the list, and closes every connection it has open at once.
-    pub(crate) async fn device_revoke(&self, id: DeviceId) -> Result<(), ApiError> {
-        let _changing = self.remote.changing.lock().await;
+    pub(crate) async fn revoke_device(self: &Arc<Self>, access: &ClientAccess, id: DeviceId) -> Result<(), ApiError> {
+        let count = Counted::request(self);
+        let changing = self.remote.changing.clone().lock_owned().await;
+        access.authorize_registered()?;
+        // A timeout or self-revocation can end the call while the file write is still running.
+        let hub = self.clone();
+        tokio::spawn(async move {
+            let (_changing, _count) = (changing, count);
+            hub.remove_device(id).await
+        })
+        .await
+        .map_err(|e| crate::error::internal(e.to_string()))?
+    }
+
+    async fn remove_device(&self, id: DeviceId) -> Result<(), ApiError> {
         let key = id.as_str().to_string();
         let unlisted = self.authorized_clients.remove(key).await?;
         // Don't keep sessions alive during cleanup. A device revoking itself can lose the reply.
@@ -272,7 +253,7 @@ mod tests {
 
         let result = opening.await;
         assert!(hub.remote.codes.lock().is_empty());
-        assert!(matches!(result, Err(PairingStartError::Unauthorized(_))));
+        assert_eq!(result.unwrap_err().code, ErrorCode::Unauthorized);
     }
 
     #[test]

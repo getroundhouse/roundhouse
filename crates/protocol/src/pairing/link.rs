@@ -9,12 +9,10 @@
 use std::fmt;
 
 use rrpc::minicbor::{Decode, Decoder, Encode, Encoder, decode as cbor_decode, encode};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::PairingCode;
 
-/// The version of the link's format this build writes, and the newest it reads. Raising it means raising
-/// [`crate::client::CLIENT_PROTOCOL_VERSION`] too, since a hub's reply to `pairing_start` carries a link.
+/// The newest link format this build reads and the one it writes in `Pairing.start`.
 pub const LINK_VERSION: u32 = 1;
 
 const PREFIX: &str = "roundhouse://pair?";
@@ -107,18 +105,6 @@ impl<C> Encode<C> for PairingLink {
 impl<'a, C> Decode<'a, C> for PairingLink {
     fn decode(d: &mut Decoder<'a>, _: &mut C) -> Result<Self, cbor_decode::Error> {
         Self::parse(d.str()?).map_err(|_| cbor_decode::Error::message("invalid pairing link"))
-    }
-}
-
-impl Serialize for PairingLink {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
-    }
-}
-
-impl<'de> Deserialize<'de> for PairingLink {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        PairingLink::parse(&String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
     }
 }
 

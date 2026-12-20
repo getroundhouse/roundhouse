@@ -192,8 +192,8 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | GitHub Apps, by their ID, with their keys and what each was made from | Roundhouse made each, through GitHub | `github_apps`, and the key files | The hub's level |
 | Sign-ins with GitHub | Roundhouse's, so every client shows the same code | `github_sign_ins` | The hub's level |
 | Tool servers: name, URL and how each knows the person, and which servers each project has | A person added each | `tool_servers` and `project_tool_servers`, and the files of their keys and sign-ins | The hub's level |
-| Clients the hub admits by their keys: each key and the name it's listed under | A person or the client listed each, a device by pairing | `authorized-clients`, in the hub's data directory, with `authorized-clients.lock`, which is held while it changes | `DeviceList` |
-| Paired devices: when each paired and was last seen | Roundhouse's, and what it holds | `paired_devices` | `DeviceList` |
+| Clients the hub admits by their keys: each key and the name it's listed under | A person or the client listed each, a device by pairing | `authorized-clients`, in the hub's data directory, with `authorized-clients.lock`, which is held while it changes | `Pairing.paired` |
+| Paired devices: when each paired and was last seen | Roundhouse's, and what it holds | `paired_devices` | `Pairing.paired` |
 | A workspace's open terminals | A person opened each. Kept while its shell runs | The hub's memory | The hub's level |
 | Whether the hub is asking an agent which models it offers, and how that went | The hub's own work, which lasts only as long as the hub | The hub's memory, on the list of models' `ModelList` record | `AgentCatalog.current`, and `AgentCatalog.refresh` |
 | How an update a person asked for is going, on a hub installed as a service, and when the hub last read the update feed and why that failed | The hub's own work, which lasts only as long as the hub | The hub's memory, on its `HubUpdate` record | The hub's level |

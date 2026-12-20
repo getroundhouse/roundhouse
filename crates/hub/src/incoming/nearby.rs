@@ -75,7 +75,8 @@ async fn a_paired_device_can_ask_for_methods_then_enroll_and_repair_missing_or_m
     assert!(matched.as_bytes().eq(check(false).await.as_bytes()));
     std::fs::write(&file, b"partial").unwrap();
     assert!(!matched.as_bytes().eq(check(true).await.as_bytes()));
-    hub.device_revoke(device.public().into()).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    hub.revoke_device(&manager, device.public().into()).await.unwrap();
     assert!(!file.exists());
     listener.close().await;
 }

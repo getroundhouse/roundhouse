@@ -2,7 +2,8 @@ use std::sync::{Arc, Weak};
 
 use protocol::client::pairing::{PairedDevice, PairingClient, PairingId, StartOutcome, Status, StatusRefusal};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::pairing::PairingLink;
+use protocol::model::DeviceId;
+use protocol::pairing::{Device, PairingLink};
 use rrpc::{Admission, Update};
 
 use super::connection::Inner;
@@ -20,6 +21,14 @@ impl Connection {
     /// A single attempt, even if a companion connection could also issue a link.
     pub fn pairing_start(&self) -> Result<Invitation> {
         self.created(self.pairing_client()?.start().enqueue()?.wait()?)
+    }
+
+    pub fn device_list(&self) -> Result<Vec<Device>> {
+        Ok(self.pairing_client()?.paired().enqueue()?.wait()?)
+    }
+
+    pub fn device_revoke(&self, id: &DeviceId) -> Result<()> {
+        Ok(self.pairing_client()?.revoke(id.clone()).enqueue()?.wait()?)
     }
 
     fn pairing_client(&self) -> Result<PairingClient> {
@@ -125,7 +134,7 @@ mod tests {
     use crate::stand_in_hub::{Does, StandIn};
 
     enum Peer {
-        Lost(flume::Sender<()>),
+        Lost(flume::Sender<&'static str>),
         Expires,
         Refuses,
     }
@@ -144,11 +153,10 @@ mod tests {
 
     impl rrpc::Link for Peer {
         fn enqueue(&self, request: rrpc::Request) -> rrpc::Result<Pending<Vec<u8>>> {
-            assert_eq!(request.method.name, "Pairing.start");
             assert_eq!(request.method.kind, Kind::Command);
 
             let Peer::Lost(calls) = self else { panic!("unexpected command") };
-            calls.send(()).unwrap();
+            calls.send(request.method.name).unwrap();
             let deadline = std::time::Instant::now() + request.method.timeout.unwrap();
             Ok(Pending::new(deadline, Box::pin(async { Err(Error::Timeout) })))
         }
@@ -183,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn neither_caller_repeats_a_lost_start_on_either_connection() {
+    fn neither_start_nor_revoke_repeats_a_lost_command_on_either_connection() {
         let (calls, sent) = flume::unbounded();
         let (client, control) =
             StandIn::default().dialed_as("desktop").connect_pipe("test", |_| Does::HangsUp).unwrap();
@@ -193,11 +201,15 @@ mod tests {
         let hub = Hub::caught_up_on(&client);
 
         assert!(matches!(client.pairing_start(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
-        assert_eq!(sent.len(), 1);
+        assert_eq!(sent.try_recv().unwrap(), "Pairing.start");
         let mut start = std::pin::pin!(hub.pairing_start());
         let result = start.as_mut().poll(&mut Context::from_waker(Waker::noop()));
         assert!(matches!(result, Poll::Ready(Err(ClientError::Io(e))) if e.kind() == std::io::ErrorKind::TimedOut));
-        assert_eq!(sent.len(), 2);
+        assert_eq!(sent.try_recv().unwrap(), "Pairing.start");
+        let result = client.device_revoke(&"phone".into());
+        assert!(matches!(result, Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert_eq!(sent.try_recv().unwrap(), "Pairing.revoke");
+        assert!(sent.is_empty());
         assert!(control.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
     }
 }

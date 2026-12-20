@@ -73,9 +73,6 @@ pub struct ClientFrame {
 
 crate::rpc::shared_responses! {
     ClientResponse, Reply;
-    Devices(super::devices::Devices),
-    Pairing(crate::pairing::Pairing),
-    Device(crate::pairing::Device),
     Hello(HelloReply),
     Ok,
     HubStatus(HubStatus),

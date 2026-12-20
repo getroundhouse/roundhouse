@@ -135,9 +135,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
             | protocol::client::account_sign_ins::AccountSignInEnded::Unknown,
         )
         | C::ToolSignInBegun(_)
-        | C::Devices(_)
-        | C::Pairing(_)
-        | C::Device(_)
         | C::Hello(_)
         | C::Ok
         | C::HubStatus(_)

@@ -55,7 +55,8 @@ async fn an_offline_save_reaches_both_readers_and_revocation_forgets_both() {
     })
     .await;
     assert!(Arc::ptr_eq(&editor.current().unwrap().unwrap().value, &picker.current().unwrap().unwrap().value));
-    listener.hub.device_revoke(listener.key.public().as_str().into()).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    listener.hub.revoke_device(&manager, listener.key.public().as_str().into()).await.unwrap();
     waiting::task::until(WITHIN, "provider data survived revocation", || {
         picker.current().err() == Some(rrpc::Error::Unauthorized)
             && editor.current().err() == Some(rrpc::Error::Unauthorized)

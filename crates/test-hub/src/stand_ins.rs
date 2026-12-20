@@ -52,10 +52,8 @@ pub(crate) fn pairing_link() -> PairingLink {
 pub(crate) struct StandIns {
     pub(crate) gh: Arc<Scripted<GhStandIn>>,
     pub(crate) ssh: Arc<Scripted<SshLogin>>,
-    /// The link `pairing_start` gives, or the error it refuses with.
+    /// The link `Pairing.start` gives, or the error it refuses with.
     pub(crate) pairing: Arc<Scripted<Result<PairingLink, ApiError>>>,
-    /// When set, `Pairing.status` on Client 7 pairs a device with this name using [`PAIRING_CODE`].
-    pub(crate) pair_on_status: Arc<Scripted<Option<String>>>,
 }
 
 impl StandIns {
@@ -69,7 +67,6 @@ impl StandIns {
                 ErrorCode::Unsupported,
                 "pairing isn't configured in this test hub",
             ))),
-            pair_on_status: Scripted::new(None),
         }
     }
 }

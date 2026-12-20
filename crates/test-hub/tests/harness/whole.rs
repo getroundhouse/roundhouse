@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use client_core::link::{Connect, Link, Lost, Refused};
 use client_core::{Connection, Introduction, Pointer, RecordsFeed, SelectBy, SubscriptionItem};
-use protocol::client::devices::{PairingStart, PairingWait};
 use protocol::client::files::WorkspaceFileRead;
 use protocol::client::github_accounts::{HubGhLogin, HubMachineLogins};
 use protocol::model::{
@@ -202,14 +201,15 @@ fn pairing_and_live_host_seams_run_natively_through_real_hub() {
             ..GithubScript::default()
         })
         .build();
-    hub.pairing().pair_when_waited("Ada’s MacBook Air");
+    hub.pairing().allow();
     hub.gh().logged_in("ada", "gh-ada");
     hub.ssh().set(SshLogin::Key { username: "ada".into() });
-    let client = hub.connect("test").unwrap();
+    let client = hub.connector_with_seven()(&"test".into()).unwrap();
 
-    let pairing = client.call(PairingStart).unwrap();
+    let pairing = client.pairing_start().unwrap();
     assert_eq!(pairing.link.hub_name, "Ada’s MacBook Pro");
-    let device = client.call(PairingWait { code: pairing.code }).unwrap();
+    test_hub::block_on(hub.hub().pair_device(&pairing.link.code, "Ada’s MacBook Air", "dev-1")).unwrap();
+    let device = test_hub::block_on(client.pairing_wait(&pairing)).unwrap();
     assert_eq!(device.name, "Ada’s MacBook Air");
 
     let gh = client.call(HubGhLogin).unwrap();

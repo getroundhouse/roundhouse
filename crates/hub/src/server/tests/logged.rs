@@ -11,10 +11,11 @@ async fn what_a_request_logs_says_which_it_is() {
     let hub = hub_in(dir.path());
     let mut connection = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
     let database = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
-    database.execute_batch("ALTER TABLE paired_devices RENAME TO no_paired_devices").unwrap();
+    database.execute_batch("ALTER TABLE sessions RENAME TO no_sessions").unwrap();
     let logs = Logs::capture();
 
-    let outcome = connection.reply(7, &ClientRequest::DeviceList).await;
+    let request = protocol::client::log::SessionPromptList { id: "s".into() };
+    let outcome = connection.reply(7, &ClientRequest::SessionPromptList(request)).await;
 
     assert!(matches!(outcome, ReplyOutcome::Error(_)), "{outcome:?}");
     let failed: Vec<_> = logs.events().into_iter().filter(|event| event["event"] == "database.failed").collect();

@@ -1,17 +1,26 @@
 use protocol::client::pairing::{Pairing, PairingId, StartOutcome, Status, StatusRefusal};
+use protocol::model::DeviceId;
+use protocol::pairing::Device;
 use rrpc::{Admission, Change, Context, Error, Feed, HandlerResult, Result};
 
+use super::lists::failure;
 use super::rpc::Service;
-use crate::hub::{Counted, PairingStartError};
+use crate::hub::Counted;
 
 impl Pairing for Service {
     async fn start(&self, cx: Context) -> HandlerResult<StartOutcome> {
         let _count = Counted::request(&self.hub);
-        cx.reply(match self.hub.pairing_start(&self.access).await {
-            Ok(invitation) => StartOutcome::Created(invitation),
-            Err(PairingStartError::Unauthorized(_)) => return Err(Error::Unauthorized),
-            Err(PairingStartError::Prepare(error)) => StartOutcome::Unavailable { reason: error.message },
-        })
+        cx.reply(self.hub.pairing_start(&self.access).await.map_err(|e| failure(e.code))?)
+    }
+
+    async fn paired(&self, cx: Context) -> HandlerResult<Vec<Device>> {
+        let devices = self.read_until(cx.deadline(), self.hub.device_list()).await?;
+        cx.reply(devices.map_err(|e| failure(e.code))?)
+    }
+
+    async fn revoke(&self, cx: Context, id: DeviceId) -> HandlerResult<()> {
+        self.hub.revoke_device(&self.access, id).await.map_err(|e| failure(e.code))?;
+        cx.reply(())
     }
 
     fn status(&self, cx: Context, id: PairingId) -> impl Future<Output = Result<StatusFeed>> {
@@ -38,7 +47,7 @@ impl Service {
         if !cx.watching() {
             return Ok(Admission::Accepted(feed));
         }
-        // As on 6, a pending wait keeps an idle restart from erasing the invitation.
+        // A pending wait keeps an idle restart from erasing the invitation.
         let mut next = Some((waiting, self.access.clone(), count));
         Ok(Admission::Accepted(feed.follow(move || {
             let next = next.take();
@@ -145,6 +154,42 @@ mod tests {
         service.hub.pair_by_key(&invitation.link.code, "Phone", "phone", None).await.unwrap();
         let _stopping = Counted::request(&service.hub);
         service.hub.shutdown_if_idle().unwrap();
+    }
+
+    #[tokio::test]
+    async fn losing_the_reply_after_admission_does_not_interrupt_removal() {
+        let (service, _access) = service().await;
+        let invitation = start(&service).await;
+        let (device, _) = service.hub.pair_by_key(&invitation.link.code, "Other", "other", None).await.unwrap();
+        let (_link, mut revoked) = service.hub.admit_listed("other").await.unwrap();
+        {
+            let mut removal = std::pin::pin!(service.revoke(context("Pairing.revoke", false), device.id));
+            assert!(removal.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+            assert_eq!(service.hub.status().requests, 1);
+        }
+
+        tokio::time::timeout(WAIT, revoked.wait_for(|value| *value)).await.unwrap().unwrap();
+        let _finished = tokio::time::timeout(WAIT, service.hub.remote.changing.lock()).await.unwrap();
+        assert!(service.hub.device_list().await.unwrap().is_empty());
+        assert_eq!(service.hub.status().requests, 0);
+    }
+
+    #[tokio::test]
+    async fn a_caller_revoked_while_waiting_to_remove_a_device_cannot_manage_it() {
+        let (service, revoke) = service().await;
+        let invitation = start(&service).await;
+        let (device, _) = service.hub.pair_by_key(&invitation.link.code, "Other", "other", None).await.unwrap();
+        let changing = service.hub.remote.changing.lock().await;
+        let mut removal = std::pin::pin!(service.revoke(context("Pairing.revoke", false), device.id.clone()));
+        assert!(removal.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+
+        revoke.send_replace(true);
+        drop(changing);
+
+        assert_eq!(removal.await.err(), Some(Error::Unauthorized));
+        assert_eq!(service.paired(context("Pairing.paired", false)).await.err(), Some(Error::Unauthorized));
+        assert_eq!(service.hub.device_list().await.unwrap()[0].id, device.id);
+        assert_eq!(service.hub.status().requests, 0);
     }
 
     #[tokio::test]

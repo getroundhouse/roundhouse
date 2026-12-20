@@ -103,11 +103,6 @@ async fn refused(dialed: Result<Dialed, DialError>) -> bool {
     }
 }
 
-fn devices(reply: ReplyOutcome) -> Vec<protocol::pairing::Device> {
-    let ReplyOutcome::Response(ClientResponse::Devices(devices)) = reply else { panic!("not the devices: {reply:?}") };
-    devices.devices
-}
-
 /// The hub records the key the handshake proved, under the name it paired with, whatever the hello says.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_key_it_proved() {
@@ -128,21 +123,17 @@ async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_ke
     );
     // Through the relay, where it pairs, and then on the loopback endpoint, which the same list admits.
     let claim = protocol::model::ClientDevice { id: "someone-else".into(), name: "Someone else".into() };
-    let mut through_the_relay = Asking::hello(device.dial().await.unwrap(), Some(claim)).await;
+    let _through_the_relay = Asking::hello(device.dial().await.unwrap(), Some(claim)).await;
     let on_loopback = ClientEndpoint::bind(&device.key).await.unwrap();
     let address_file = running.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
-    let mut on_the_hubs_machine = Asking::hello(on_loopback.dial(&address_file).await.unwrap(), None).await;
-    let listed = devices(through_the_relay.ask(ClientRequest::DeviceList).await);
-    let seen_from_loopback = devices(on_the_hubs_machine.ask(ClientRequest::DeviceList).await);
+    let _on_the_hubs_machine = Asking::hello(on_loopback.dial(&address_file).await.unwrap(), None).await;
+    let listed = running.local.device_list().unwrap();
 
     let ours: Vec<_> = listed.iter().filter(|listed| listed.id == paired).collect();
     assert_eq!(ours.len(), 1, "{listed:?}");
     assert_eq!(ours[0].name, "Ada’s iPhone");
     assert_eq!(ours[0].connections, 2, "both connections are the one key's");
     assert!(listed.iter().all(|listed| listed.id.as_str() != "someone-else"), "{listed:?}");
-    let ids =
-        |devices: &[protocol::pairing::Device]| devices.iter().map(|device| device.id.clone()).collect::<Vec<_>>();
-    assert_eq!(ids(&seen_from_loopback), ids(&listed));
 }
 
 #[tokio::test(flavor = "multi_thread")]

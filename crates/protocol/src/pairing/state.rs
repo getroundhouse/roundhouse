@@ -3,7 +3,6 @@
 use serde::{Deserialize, Serialize};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 
-use super::PairingLink;
 use crate::client::{ApiError, ErrorCode};
 use crate::model::DeviceId;
 
@@ -75,24 +74,21 @@ secrets!(
     PairingCode,
 );
 
-/// A client the hub lists, such as a phone that paired with it, or the app on the hub's own machine. Its ID is its key,
-/// as iroh writes it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+/// A paired device the hub still admits. Its ID is its authenticated key.
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
+    #[n(1)]
     pub id: DeviceId,
+    #[n(2)]
     pub name: String,
+    #[n(3)]
     pub paired_at_ms: i64,
     /// When it last authenticated or disconnected.
+    #[n(4)]
     pub last_seen_ms: i64,
-    #[serde(default)]
+    #[n(5)]
     pub connections: u32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Pairing {
-    pub link: PairingLink,
-    pub code: PairingCode,
-    pub expires_at_ms: i64,
 }
 
 #[cfg(test)]
@@ -118,16 +114,5 @@ mod tests {
         assert_eq!(serde_json::to_string(&secret).unwrap(), "\"s3cret\"");
         assert_eq!(serde_json::from_str::<MadeUpSecret>("\"s3cret\"").unwrap(), secret);
         assert_eq!(secret.as_str(), "s3cret");
-    }
-
-    #[test]
-    fn a_pairing_carries_its_link_as_the_text_a_qr_code_holds() {
-        let link = PairingLink::parse(&format!("roundhouse://pair?v=1&name=hub&key={}&code=c", "ab".repeat(32)));
-        let pairing = Pairing { link: link.unwrap(), code: PairingCode::from("c"), expires_at_ms: 1 };
-
-        let json = serde_json::to_value(&pairing).unwrap();
-
-        assert_eq!(json["link"], pairing.link.to_string());
-        assert_eq!(serde_json::from_value::<Pairing>(json).unwrap(), pairing);
     }
 }
