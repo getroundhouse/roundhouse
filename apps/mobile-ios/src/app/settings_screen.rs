@@ -9,14 +9,19 @@ use gpui_kit::{
 use look::{ButtonKind, Lined as _, RowSize, Shaped as _, Space, Type, Typeset as _};
 
 use super::MobileApp;
+use crate::recordings::{self, Deletion};
 use crate::{chrome, dictating, settings};
 
 pub const DICTATION: &str = "settings-dictation";
 pub const PAUSE_MEDIA: &str = "settings-pause-media";
+pub const KEEP_RECORDINGS: &str = "settings-keep-recordings";
 pub const LANGUAGE: &str = "settings-dictation-language";
 
 const HEARS_YOU_HERE: &str =
     "Dictation hears you on this iPhone, with a model that runs on it, so nothing you say leaves it.";
+
+const KEEPING: &str = "Save audio, transcripts, typed text, file names, chat context and sent messages on this iPhone, \
+                       outside iCloud backups, until you delete them.";
 
 impl MobileApp {
     pub(super) fn settings_screen(window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -44,20 +49,24 @@ impl MobileApp {
         back.by_swiping(crate::safe_area::screen(window, cx)).child(header).child(body).into_any_element()
     }
 
-    /// The sheet asking to download dictation's model, over whatever screen is in front, since the composer's sheet
-    /// asks it as Settings does.
-    pub(super) fn download_sheet(window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !dictating::asking(cx) {
+    pub(super) fn voice_sheet(window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let bottom = crate::safe_area::insets(window, cx).safe_area.bottom;
+        let sheet = if matches!(cx.try_global::<Deletion>(), Some(Deletion::Asking)) {
+            look::action_sheet("Delete all recordings?")
+                .says("This permanently deletes the recordings and the text saved with them on this iPhone.")
+                .removes("delete-recordings", "Delete recordings", |_, _, cx| recordings::answer(true, cx))
+                .on_cancel(|_, _, cx| recordings::answer(false, cx))
+        } else if dictating::asking(cx) {
+            let size = client_ui::dictation_status::model_size();
+            let asks = format!("This iPhone is on mobile data. Download dictation's model, {size}, now?");
+            look::action_sheet(asks)
+                .choice("download-now", "Download now", |_, _, cx| dictating::answer(true, cx))
+                .cancel_says("Wait for Wi-Fi")
+                .on_cancel(|_, _, cx| dictating::answer(false, cx))
+        } else {
             return None;
-        }
-        let size = client_ui::dictation_status::model_size();
-        let asks = format!("This iPhone is on mobile data. Download dictation's model, {size}, now?");
-        let sheet = look::action_sheet(asks)
-            .choice("download-now", "Download now", |_, _, cx| dictating::answer(true, cx))
-            .cancel_says("Wait for Wi-Fi")
-            .on_cancel(|_, _, cx| dictating::answer(false, cx))
-            .clear(crate::safe_area::insets(window, cx).safe_area.bottom);
-        Some(sheet.into_any_element())
+        };
+        Some(sheet.clear(bottom).into_any_element())
     }
 }
 
@@ -74,8 +83,8 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
             menu.row(item.on_choose(move |_, cx| dictating::choose(choice, cx)))
         })
     })];
-    let runs_here = dictating::runs_here(cx);
-    if runs_here && chosen.dictation != Choice::Off {
+    let available = dictating::runs_here(cx) && chosen.dictation != Choice::Off;
+    if available {
         let mic = chosen.dictation_microphone.map_or_else(|| inputs::DEFAULT.into(), |mic| mic.name.into());
         rows.push(row("Microphone", inputs::INPUT, mic, window, cx, |menu, window, cx| {
             settings::INPUTS.menu(menu, window, cx)
@@ -94,16 +103,40 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
             .on_flip(|on, _, cx| settings::change(cx, |chosen| chosen.pause_media_while_dictating = *on));
         rows.push(line(label, div().pr(Space::Small).child(pause), window, cx));
     }
+    let keeping = available || chosen.keep_recordings;
+    if keeping {
+        let label = "Keep recordings";
+        let keep = look::toggle(KEEP_RECORDINGS, chosen.keep_recordings)
+            .accessibility_label(label)
+            .on_flip(|on, _, cx| settings::change(cx, |chosen| chosen.keep_recordings = *on));
+        rows.push(line(label, div().pr(Space::Small).child(keep), window, cx));
+    }
     let rows = rows.into_iter().enumerate().map(|(at, row)| div().when(at > 0, |d| d.line_over(cx)).child(row));
     let rows = v_flex().w_full().corners(look::Corner::Card).bg(colors.inset).children(rows);
-    let status = dictating::status_box(cx).map(|status| status.draw(window, cx));
-    let not_deleted = dictating::not_deleted(cx).map(|said| chrome::error(said).into_any_element());
-    let footnote = div().typeset(Type::Detail, window).text_color(colors.text_faint).child(HEARS_YOU_HERE);
-    [Some(heading.into_any_element()), Some(rows.into_any_element()), status, not_deleted]
-        .into_iter()
-        .flatten()
-        .chain([footnote.into_any_element()])
-        .collect()
+    let mut voice = vec![heading.into_any_element(), rows.into_any_element()];
+    voice.extend(voice_details(keeping, window, cx));
+    voice
+}
+
+fn voice_details(keeping: bool, window: &Window, cx: &App) -> Vec<AnyElement> {
+    let colors = look::colors(cx);
+    let mut voice = Vec::new();
+    let note = |text: &'static str| {
+        div().typeset(Type::Detail, window).text_color(colors.text_faint).child(text).into_any_element()
+    };
+    if keeping {
+        voice.push(note(KEEPING));
+    }
+    if let Some(storage) = client_ui::recordings::status_box(dictating::HERE, recordings::ask, cx) {
+        voice.push(storage.draw(window, cx));
+    }
+    if let Some(Deletion::Failed(said)) = cx.try_global::<Deletion>() {
+        voice.push(chrome::error(said.clone()).into_any_element());
+    }
+    voice.extend(dictating::status_box(cx).map(|status| status.draw(window, cx)));
+    voice.extend(dictating::not_deleted(cx).map(|said| chrome::error(said).into_any_element()));
+    voice.push(note(HEARS_YOU_HERE));
+    voice
 }
 
 fn row(

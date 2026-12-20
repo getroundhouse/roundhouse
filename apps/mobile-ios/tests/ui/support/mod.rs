@@ -3,6 +3,8 @@
 
 #![cfg(test)]
 
+#[cfg(target_os = "macos")]
+pub(crate) mod dictating;
 mod hub;
 mod phone;
 mod test_daemon;

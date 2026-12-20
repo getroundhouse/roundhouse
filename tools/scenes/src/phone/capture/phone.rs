@@ -187,20 +187,14 @@ impl Phone {
             Step::TapStarting(part) => self.tap_starting(part),
             Step::Choose(label) => self.choose(label),
             Step::Model(model) => self.give_dictation(model),
+            Step::Recordings(bytes) => self.cx.update(|cx| client_ui::recordings::recordings_take(*bytes, cx)),
             Step::Microphones(headset) => self.cx.update(|cx| crate::microphones(*headset, cx)),
             Step::OnMobileData => self.network.set_on_mobile_data(true),
             Step::UntilReady => self.until("dictation to be ready", |phone| {
                 phone.cx.update(|cx| matches!(mobile::readiness(cx), dictation::Readiness::Ready))
             }),
             Step::Dictate { said, shows } => self.dictate(said, shows),
-            Step::LoseTheHub => {
-                self.reachable.store(false, Ordering::Relaxed);
-                let app = self.app.clone();
-                self.cx.update(|cx| app.update(cx, MobileApp::connect_again));
-                self.until("the app to find the hub gone", |phone| {
-                    phone.cx.update(|cx| !phone.app.read(cx).is_connected(cx))
-                });
-            }
+            Step::LoseTheHub => self.lose_the_hub(),
         }
         if matches!(step, Step::OpenChat(_) | Step::Tap("back")) {
             // A tap leaves no pointer hovering over a control in the chat or the list it came from.
@@ -208,6 +202,13 @@ impl Phone {
                 .update_window(self.handle, |_, window, cx| window.simulate_mouse_move(point(px(0.0), px(0.0)), cx))
                 .unwrap();
         }
+    }
+
+    fn lose_the_hub(&mut self) {
+        self.reachable.store(false, Ordering::Relaxed);
+        let app = self.app.clone();
+        self.cx.update(|cx| app.update(cx, MobileApp::connect_again));
+        self.until("the app to find the hub gone", |phone| phone.cx.update(|cx| !phone.app.read(cx).is_connected(cx)));
     }
 
     /// What isn't here can't be downloaded, since there's nowhere to download it from, but for a stalled download.
@@ -234,7 +235,7 @@ impl Phone {
         let runs_here = dictation::RunsHere::Known(runs_here);
         let setup = dictation::Setup { files: empty_model::MODEL, dir: models, from, load, runs_here };
         let network = Arc::new(self.network.clone());
-        self.cx.update(|cx| mobile::use_model(setup, network, cx));
+        self.cx.update(|cx| mobile::use_model(self.dir.path(), setup, network, cx));
     }
 
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]

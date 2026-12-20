@@ -109,7 +109,7 @@ pub struct MobileApp {
     _performance: Subscription,
     _activation: Subscription,
     _visibility: Subscription,
-    _redraw: [Subscription; 4],
+    _redraw: [Subscription; 6],
     _links: Task<()>,
 }
 
@@ -137,7 +137,10 @@ impl MobileApp {
             app.say_in_use(visibility.is_visible(), cx);
         });
         let [model, progress, waiting] = crate::dictating::redraw(cx);
-        let redraw = [settings::redraw(cx), model, progress, waiting];
+        let recordings =
+            client_ui::recordings::observe(cx, |app: &Self| matches!(app.open.panel, Some(Panel::Settings)));
+        let deleting = cx.observe_global::<crate::recordings::Deletion>(|_, cx| cx.notify());
+        let redraw = [settings::redraw(cx), model, progress, waiting, recordings, deleting];
         let hubs = vault.load();
         let mut app = MobileApp {
             vault,
@@ -344,7 +347,7 @@ impl Render for MobileApp {
             },
             Some(_) | None => self.pairing_screen(window, cx),
         };
-        let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx), Self::download_sheet(window, cx)];
+        let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx), Self::voice_sheet(window, cx)];
         let location = client_ui::performance::Location::Phone {
             insets: crate::safe_area::insets(window, cx),
             chat: self.open.chat.is_some(),

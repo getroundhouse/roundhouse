@@ -15,7 +15,7 @@ name = "mobile"
 path = "src/lib.rs"
 
 [features]
-testing = ["client-core/testing", "client-transcript/testing", "dictation/testing", "dictation-ui/testing"]
+testing = ["client-core/testing", "client-ui/testing", "client-transcript/testing", "dictation/testing", "dictation-ui/testing"]
 
 [dependencies]
 telemetry = { workspace = true, features = ["local-export"] }
@@ -51,6 +51,8 @@ objc2-ui-kit.workspace = true
 block2.workspace = true
 
 [dev-dependencies]
+telemetry = { workspace = true, features = ["testing"] }
+kept-recordings.workspace = true
 agents.workspace = true
 daemon-for-tests = { workspace = true, features = ["testing"] }
 dictation = { workspace = true, features = ["testing"] }

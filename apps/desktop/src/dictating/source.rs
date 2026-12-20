@@ -1,9 +1,9 @@
 use client_ui::dictation_model::{dictating, uses_microphone};
+use client_ui::recordings;
 use dictation::Copied;
-use dictation_ui::{Keeping, Listening, Taken};
+use dictation_ui::{Listening, Taken};
 use gpui_kit::App;
 
-use super::keeping;
 use super::readiness::ready;
 
 fn quiets(how: sound::Quieting, cx: &App) -> bool {
@@ -11,7 +11,7 @@ fn quiets(how: sound::Quieting, cx: &App) -> bool {
 }
 
 pub(crate) fn source() -> dictation_ui::Source {
-    dictation_ui::Source { ready, record, uses_microphone, quiets, keep, sent: keeping::sent }
+    dictation_ui::Source { ready, record, uses_microphone, quiets, keep: recordings::keep, sent: recordings::sent }
 }
 
 /// Starts recording, or `None` until dictation is ready, with what's kept of it if the person chose to keep what they
@@ -24,15 +24,10 @@ fn record(hints: dictation::Hints, cx: &App) -> Option<Listening> {
         sound::MicrophoneOptions { choice: settings.dictation_microphone, ..sound::MicrophoneOptions::default() };
     let audio = dictating.audio.for_recording(options, cx);
     let model = &dictating.model;
-    if !keeping::keeps(cx) {
+    if !recordings::keeps(cx) {
         let (recording, updates) = model.record(audio, hints, language)?;
         return Some(Listening { recording, updates, taken: None });
     }
     let Copied { recording, updates, audio } = model.record_copying(audio, hints, language)?;
     Some(Listening { recording, updates, taken: Some(Taken { audio, language }) })
-}
-
-fn keep(kept: Keeping, cx: &mut App) {
-    let revision = dictating(cx).model.files().revision;
-    keeping::keep(kept, revision, cx);
 }

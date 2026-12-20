@@ -170,9 +170,10 @@ impl Model {
         audio: AudioIn,
         hints: Hints,
         language: Language,
+        copy: Option<flume::Sender<Vec<f32>>>,
     ) -> Option<(Recording, flume::Receiver<Update>)> {
         let state = self.shared.state.lock();
-        Self::ready(&state).map(|dictation| dictation.record_with_diagnostics(audio, hints, language))
+        Self::ready(&state).map(|dictation| dictation.record_with_diagnostics(audio, hints, language, copy))
     }
 
     pub fn record_copying(&self, audio: AudioIn, hints: Hints, language: Language) -> Option<Copied> {

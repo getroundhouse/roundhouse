@@ -44,6 +44,14 @@ Find `dictation.started` by time in `app.log`. Follow its `trace_id` through the
 
 The metrics describe the process by time. The log and traces identify individual recordings. Each file can also have a previous copy ending in `.1`. Keep the files private and remove local copies after investigating.
 
+#### Replay what the model heard
+
+The log can show that audio arrived even when dictation returned no words. To check the sound itself, turn on **Settings › Voice › Keep recordings** before trying again. It starts off. Stop, Cancel and a recognition failure all leave the audio the microphone supplied to dictation.
+
+On the phone, `Library/Application Support/recordings/<recording_id>/` matches `dictation.started` in `app.log`. The folder holds `audio.wav` (16 kHz mono floats) and `recording.json`. The JSON gives the build, model revision, language, hints, live and final words and how dictation ended. The parent folder also holds what was sent.
+
+These files can contain private speech, typed text and chat history. With the person's permission, copy the relevant recording folder into a private directory on the Mac. Pass that parent directory to the replay tool. [Replay the recordings](../../docs/reference/commands.md) with `speech-eval kept hear` and compare the results with `kept compare`. Remove the copies when done. The app excludes recordings from iCloud backups. Turning the setting off leaves earlier recordings on the phone until you choose **Delete recordings**.
+
 #### When dictation takes a while to become available
 
 `dictation.model.time_to_ready` in `metrics.jsonl` measures the wait in milliseconds until dictation is ready. The clock starts when the app sets up dictation at launch or returns to the foreground. Leaving the app discards the wait. Only a successful preparation while the app is visible contributes a sample.
