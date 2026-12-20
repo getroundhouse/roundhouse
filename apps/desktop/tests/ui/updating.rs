@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use std::time::Duration;
+
 use desktop::app::UpdateQuestion;
 use desktop::updates::{Download, Kind, Problem, show_download};
 use gpui_kit::{App, AppContext as _, Bounds, Pixels, TestAppContext};
@@ -295,13 +297,26 @@ fn restarting_anyway_asks_again_when_more_would_be_lost_since_it_asked(cx: &mut 
 
 #[gpui_kit::test]
 fn restarting_to_update_with_nothing_typed_asks_nothing(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+
     let (_hub, mut ui, _) = typing_with_an_update_ready_on_a_hub(cx, "  ");
     assert!(!ui.has("update-problem"));
 
-    ui.click("restart-to-update");
+    ui.click_and_leave("restart-to-update");
+    // Draw the first frame before the stand-in updater can fail.
+    ui.redraw();
+    ui.cx
+        .update_window(ui.handle, |_, window, _| {
+            assert_eq!(window.find("restart-to-update").label(), Some("Restart to update"));
+            assert!(window.try_find("preparing-restart").is_none());
+        })
+        .unwrap();
 
     ui.wait("it to go ahead", |ui| ui.has("update-problem"));
     assert_eq!(restart_question(&ui), None);
+    ui.cx.executor().advance_clock(Duration::from_millis(500));
+    assert!(!ui.has("preparing-restart"));
+    assert!(ui.on("restart-to-update"));
 }
 
 #[gpui_kit::test]
@@ -329,27 +344,6 @@ fn checking_for_updates_where_the_app_cant_update_adds_nothing_to_why(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn preparing_a_restart_keeps_the_card_in_place_and_failure_brings_the_button_back(cx: &mut TestAppContext) {
-    use gpui_kit::test::TestWindowExt as _;
-
-    let (_hub, mut ui, _) = typing_with_an_update_ready_on_a_hub(cx, "");
-    let card = ui.bounds("update-card");
-    ui.click_and_leave("restart-to-update");
-    // Draw the first frame before the task waiting for saves gets a chance to finish.
-    ui.redraw();
-    ui.cx
-        .update_window(ui.handle, |_, window, _| {
-            let button = window.find("restart-to-update");
-            assert_eq!(button.label(), Some("Preparing to restart"));
-            assert_eq!(window.find("update-card").bounds(), card);
-            assert!(window.try_find("update-details").is_some());
-        })
-        .unwrap();
-    ui.wait("the stand-in updater to fail", |ui| ui.has("update-problem"));
-    assert_eq!(ui.label("restart-to-update").as_deref(), Some("Restart to update"));
-}
-
-#[gpui_kit::test]
 fn restart_progress_and_a_draft_warning_share_the_version_recovery_screen(cx: &mut TestAppContext) {
     use desktop::app::{ConnectionFailure, PairedHub};
     use gpui_kit::test::TestWindowExt as _;
@@ -370,7 +364,7 @@ fn restart_progress_and_a_draft_warning_share_the_version_recovery_screen(cx: &m
     ui.redraw();
     ui.cx
         .update_window(ui.handle, |_, window, _| {
-            assert_eq!(window.find("failed-restart-to-update").label(), Some("Preparing to restart"));
+            assert_eq!(window.find("failed-restart-to-update").label(), Some("Restart to update"));
         })
         .unwrap();
     ui.wait("confirmation before losing the draft", |ui| ui.has("update-not-now"));
