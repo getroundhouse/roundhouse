@@ -12,7 +12,7 @@ use serde::Deserialize;
 use tracing::{Instrument as _, debug};
 
 use super::launch::Purpose;
-use super::one_off::probe;
+use super::probe::Probe;
 use super::running::{LaunchContext, Shared};
 use crate::acp::{ConfigChoice, ConfigOption, SessionUpdate};
 use crate::limits::Unsaid;
@@ -89,7 +89,10 @@ pub(super) async fn ask(context: &LaunchContext) -> Result<String, Unsaid> {
     let pid_file = context.options.pid_file.as_ref().map(|file| file.with_extension("usage.pid"));
     let options = AgentOptions { pid_file, ..context.options.clone() };
     let args = ["usage", "--json"];
-    let (status, stdout, stderr) = match probe(&context.bin, &context.cwd, &context.env, &options, &args).await {
+    let (status, stdout, stderr) = match Probe::default()
+        .run(&context.bin, &context.cwd, &context.env, &options, &args)
+        .await
+    {
         Ok(ran) => ran,
         Err(e) => {
             debug!(name: "antigravity.limits_unasked", error = %e, "Couldn't ask an agent's CLI for its account's limits");

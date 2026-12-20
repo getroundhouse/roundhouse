@@ -1,8 +1,6 @@
 use std::path::Path;
-use std::process::Stdio;
 use std::time::Duration;
 
-use process::GroupGuard;
 use protocol::attachment::NewAttachment;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
@@ -10,13 +8,12 @@ use protocol::model::{AgentAccount, AgentKind, ModelName, RunId, Title};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use serde_json::json;
-use tokio::io::AsyncReadExt;
-use tokio::process::Command;
 use tokio::sync::mpsc;
 
 use super::description::TITLE_MODEL;
 use super::files::ConversationFiles;
 use super::launch::Purpose;
+use super::probe::Probe;
 use super::{claims, control, running};
 use crate::title::{NAMING, read_title};
 use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTitle, acp};
@@ -25,7 +22,6 @@ use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTit
 const GOOGLE_SIGN_IN: &str = "Google OAuth";
 const KEY: &str = "API key";
 
-const ACCOUNT_WAIT: Duration = Duration::from_secs(15);
 const TITLE_WAIT: Duration = Duration::from_secs(90);
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
@@ -35,12 +31,53 @@ pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<Agent
         return Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into()));
     }
     let bin = running::binary(options)?;
-    let (status, stdout, stderr) = probe(&bin, scratch_dir, &[], options, &["login", "--status"]).await?;
-    if let Some(report) = login_status(status.success(), &stdout, &stderr) {
+    let mut probe = Probe::default();
+    let mut env = Vec::new();
+    if let Some(report) = select_login(&mut probe, &bin, scratch_dir, &mut env, options).await? {
         return Ok(report);
     }
-    let (status, stdout, stderr) = probe(&bin, scratch_dir, &[], options, &["models"]).await?;
+    let (status, stdout, stderr) = probe.run(&bin, scratch_dir, &env, options, &["models"]).await?;
     Ok(parse_models_account(status.success(), &stdout, &stderr)?)
+}
+
+const FILE_STORAGE: &str = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
+
+fn can_try_file(env: &[(String, String)], options: &AgentOptions) -> bool {
+    cfg!(target_os = "macos")
+        && !env.iter().any(|(name, _)| name == FILE_STORAGE)
+        && options.environment.var(FILE_STORAGE).is_none()
+}
+
+pub(super) async fn prepare_login(probe: &mut Probe, context: &mut running::LaunchContext) -> Result<(), AgentError> {
+    if context.options.login.is_none() && can_try_file(&context.env, &context.options) {
+        select_login(probe, &context.bin, &context.cwd, &mut context.env, &context.options).await?;
+    }
+    Ok(())
+}
+
+/// On a Mac, an SSH sign-in can live only in a file that the CLI skips under launchd. Let `agy` check
+/// both stores so a working default login wins and only the CLI ever reads the credentials.
+async fn select_login(
+    probe: &mut Probe,
+    bin: &Path,
+    cwd: &Path,
+    env: &mut Vec<(String, String)>,
+    options: &AgentOptions,
+) -> Result<Option<AgentAccount>, AgentError> {
+    let args = ["login", "--status"];
+    let (status, stdout, stderr) = probe.run(bin, cwd, env, options, &args).await?;
+    let report = login_status(status.success(), &stdout, &stderr);
+    if report.as_ref().is_some_and(|account| !account.logged_in) && can_try_file(env, options) {
+        env.push((FILE_STORAGE.into(), "1".into()));
+        let (status, stdout, stderr) = probe.run(bin, cwd, env, options, &args).await?;
+        if let Some(account) = login_status(status.success(), &stdout, &stderr)
+            && account.logged_in
+        {
+            return Ok(Some(account));
+        }
+        env.pop();
+    }
+    Ok(report)
 }
 
 pub(super) fn parse_models_account(ok: bool, stdout: &str, stderr: &str) -> Result<AgentAccount, NoAccount> {
@@ -106,49 +143,6 @@ fn login_status(ok: bool, stdout: &str, stderr: &str) -> Option<AgentAccount> {
         model_provider: Some("Google".into()),
         ..Default::default()
     })
-}
-
-/// `env` goes on before the environment in `options`, as it does for a conversation.
-pub(super) async fn probe(
-    bin: &Path,
-    cwd: &Path,
-    env: &[(String, String)],
-    options: &AgentOptions,
-    args: &[&str],
-) -> Result<(std::process::ExitStatus, String, String), AgentError> {
-    let mut command = Command::new(bin);
-    command
-        .args(args)
-        .envs(env.iter().map(|(key, value)| (key, value)))
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = crate::starting::start(&mut command, bin, cwd, &options.environment)?;
-    let pid = child.id().unwrap_or_default();
-    let guard = GroupGuard::new(pid, options.pid_file.clone());
-    let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        return Err(AgentError::NoPipes { bin: bin.display().to_string() });
-    };
-    let collect = async {
-        let mut out_buf = Vec::new();
-        let mut err_buf = Vec::new();
-        let (out_res, err_res, wait_res) =
-            tokio::join!(stdout.read_to_end(&mut out_buf), stderr.read_to_end(&mut err_buf), child.wait());
-        out_res.map_err(CallFailed::Io)?;
-        err_res.map_err(CallFailed::Io)?;
-        let status = wait_res.map_err(CallFailed::Io)?;
-        Ok::<_, CallFailed>((
-            status,
-            String::from_utf8_lossy(&out_buf).into_owned(),
-            String::from_utf8_lossy(&err_buf).into_owned(),
-        ))
-    };
-    let result =
-        tokio::time::timeout(ACCOUNT_WAIT, collect).await.map_err(|_| CallFailed::TimedOut(ACCOUNT_WAIT))??;
-    guard.finished();
-    Ok(result)
 }
 
 pub async fn title_for(

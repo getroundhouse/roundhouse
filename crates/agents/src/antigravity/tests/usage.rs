@@ -42,6 +42,31 @@ fn one_week() -> Value {
 }
 
 #[tokio::test]
+async fn a_chat_and_its_limits_use_the_same_ssh_login_even_if_the_default_login_changes() {
+    let seed = |room: &Path| {
+        std::fs::write(room.join("native-login.txt"), "Error: not signed in; run 'agy login' to sign in").unwrap();
+        std::fs::write(room.join("native-file-login.txt"), "Signed in as ssh@example.com (Google OAuth).").unwrap();
+        std::fs::write(room.join("native-usage.json"), one_week().to_string()).unwrap();
+    };
+    let start = Start::New { conversation: None };
+    let mut h = Harness::seeded(&answers(Some("1.6.1"), &[ends()]), super::super::claims::full_access(), start, seed);
+    let agent = h.started().await;
+    let room = h.room.path();
+    let recorded = std::fs::read_to_string(room.join("native-requests.jsonl")).unwrap();
+    let launch: Value = serde_json::from_str(recorded.lines().next().unwrap()).unwrap();
+    let mac = cfg!(target_os = "macos");
+    assert_eq!(launch["file_login"], mac);
+
+    std::fs::write(room.join("native-login.txt"), "Signed in as local@example.com (Google OAuth).").unwrap();
+    agent.prompt(Seq::FIRST, &Prompt::new("Go on")).await.unwrap();
+    limits_said(&mut h).await;
+    agent.stop().await;
+
+    let used = std::fs::read_to_string(h.room.path().join("native-usage-asks")).unwrap();
+    assert_eq!(used.trim(), if mac { "file" } else { "default" });
+}
+
+#[tokio::test]
 async fn the_first_thing_the_agent_writes_asks_its_cli_for_every_limit_the_account_has() {
     let seed = |room: &Path| std::fs::write(room.join("native-usage.json"), one_week().to_string()).unwrap();
     let start = Start::New { conversation: None };

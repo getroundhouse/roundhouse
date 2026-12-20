@@ -15,6 +15,7 @@ mod notifications;
 mod offloaded;
 mod one_off;
 mod primary;
+mod probe;
 mod prompting;
 mod running;
 mod state;
