@@ -14,12 +14,13 @@ use crate::{AgentError, AgentOptions, acp};
 
 pub(super) const FULL_ACCESS_ARGS: [&str; 3] = ["acp", "--disable-telemetry", "--dangerously-skip-permissions"];
 pub(super) const PLAN_ARGS: [&str; 2] = ["acp", "--disable-telemetry"];
-const TITLE_ARGS: [&str; 3] = ["acp", "--disable-telemetry", "--include-default-customizations=false"];
+const ONE_OFF_ARGS: [&str; 3] = ["acp", "--disable-telemetry", "--include-default-customizations=false"];
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Purpose {
     Agent,
     Title(&'static str),
+    Preflight,
 }
 
 impl Purpose {
@@ -27,7 +28,7 @@ impl Purpose {
         match self {
             Purpose::Agent if mode == super::claims::full_access() => &FULL_ACCESS_ARGS,
             Purpose::Agent => &PLAN_ARGS,
-            Purpose::Title(_) => &TITLE_ARGS,
+            Purpose::Title(_) | Purpose::Preflight => &ONE_OFF_ARGS,
         }
     }
 }
@@ -138,6 +139,7 @@ fn session_instructions(purpose: Purpose, options: &AgentOptions) -> Option<&str
     match purpose {
         Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
         Purpose::Title(instructions) => Some(instructions),
+        Purpose::Preflight => None,
     }
 }
 
@@ -222,20 +224,25 @@ async fn apply_initial_settings(shared: &Shared, id: &AgentSessionId, strict_eff
         .await?;
     update_options(shared, &model_reply);
     let level = effort_str(&effort)?;
-    let (has_thought, offers_level) = {
-        let state = shared.state.lock();
-        (
-            state.config_options.iter().any(|opt| opt.id == "thought_level"),
-            acp::config_offers_value(&state.config_options, "thought_level", level),
-        )
-    };
-    if offers_level {
-        let reply = rpc
-            .ask("session/set_config_option", json!({ "sessionId": id, "configId": "thought_level", "value": level }))
-            .await?;
-        update_options(shared, &reply);
-    } else if strict_effort && has_thought {
-        return Err(AgentError::Refused("This Antigravity model does not offer that effort".into()));
+    if let Some(level) = level {
+        let (has_thought, offers_level) = {
+            let state = shared.state.lock();
+            (
+                state.config_options.iter().any(|opt| opt.id == "thought_level"),
+                acp::config_offers_value(&state.config_options, "thought_level", level),
+            )
+        };
+        if offers_level {
+            let reply = rpc
+                .ask(
+                    "session/set_config_option",
+                    json!({ "sessionId": id, "configId": "thought_level", "value": level }),
+                )
+                .await?;
+            update_options(shared, &reply);
+        } else if strict_effort && has_thought {
+            return Err(AgentError::Refused("This Antigravity model does not offer that effort".into()));
+        }
     }
     Ok(())
 }

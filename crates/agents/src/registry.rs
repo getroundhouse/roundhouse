@@ -28,7 +28,7 @@ pub fn model_source(kind: AgentKind) -> Option<ModelSource> {
     match kind {
         AgentKind::Claude => Some(ModelSource::Static(claude::static_models())),
         AgentKind::Codex => Some(ModelSource::Discoverable { direct: Some(ModelService::OpenAi) }),
-        AgentKind::Antigravity => Some(ModelSource::Static(antigravity::static_models())),
+        AgentKind::Antigravity => Some(ModelSource::Discoverable { direct: None }),
         AgentKind::Unknown => None,
     }
 }
@@ -122,9 +122,8 @@ pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path
 pub async fn models_for(kind: AgentKind, options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
     match kind {
         AgentKind::Codex => codex::models_for(options, cwd).await,
-        AgentKind::Claude | AgentKind::Antigravity => {
-            Err(AgentError::Refused("this agent uses a static model list".into()))
-        }
+        AgentKind::Antigravity => antigravity::models_for(options, cwd).await,
+        AgentKind::Claude => Err(AgentError::Refused("this agent uses a static model list".into())),
         AgentKind::Unknown => Err(AgentError::UnknownKind),
     }
 }
@@ -138,9 +137,8 @@ pub async fn models_for_until<T>(
 ) -> Result<Result<ModelCatalog, AgentError>, T> {
     match kind {
         AgentKind::Codex => codex::models_for_until(options, cwd, stop).await,
-        AgentKind::Claude | AgentKind::Antigravity => {
-            Ok(Err(AgentError::Refused("this agent uses a static model list".into())))
-        }
+        AgentKind::Antigravity => antigravity::models_for_until(options, cwd, stop).await,
+        AgentKind::Claude => Ok(Err(AgentError::Refused("this agent uses a static model list".into()))),
         AgentKind::Unknown => Ok(Err(AgentError::UnknownKind)),
     }
 }
@@ -235,6 +233,9 @@ mod tests {
             if agent.kind == AgentKind::Codex {
                 assert_eq!(agent.sign_in, Some(AgentSignIn::ChatGpt));
                 assert_eq!(source, ModelSource::Discoverable { direct: Some(ModelService::OpenAi) });
+            } else if agent.kind == AgentKind::Antigravity {
+                assert_eq!(agent.sign_in, None);
+                assert_eq!(source, ModelSource::Discoverable { direct: None });
             }
             match source {
                 ModelSource::Discoverable { .. } => {

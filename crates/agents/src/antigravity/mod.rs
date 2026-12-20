@@ -2,6 +2,7 @@
 
 mod approvals;
 mod calls;
+mod catalog;
 mod claims;
 mod compact;
 mod control;
@@ -22,7 +23,8 @@ mod swap;
 mod turn;
 mod wakeup;
 
-pub use description::{description, static_models};
+pub use catalog::{models_for, models_for_until};
+pub use description::description;
 pub use one_off::{account, title_for};
 #[cfg(any(test, feature = "testing"))]
 pub use running::spawn_tapped;

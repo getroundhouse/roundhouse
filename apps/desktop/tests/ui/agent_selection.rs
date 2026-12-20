@@ -62,6 +62,7 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
     let hub = codex_hub();
     let project = hub.project("signals");
     hub.offer_models(AgentKind::Codex, &codex_models());
+    hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
@@ -173,11 +174,46 @@ fn codex_models() -> ModelCatalog {
     }
 }
 
+fn antigravity_models() -> ModelCatalog {
+    let offer = |model, label: &str, efforts: Vec<Effort>, default| ModelOffer {
+        model: ModelName::named(model),
+        label: label.into(),
+        description: None,
+        model_provider: None,
+        efforts: efforts.into_iter().map(EffortOffer::Id).collect(),
+        default_effort: Some(default),
+        speeds: Vec::new(),
+        inputs: Vec::new(),
+        context_tokens: None,
+        price: None,
+        stage: Stage::Current,
+    };
+    ModelCatalog {
+        default_model: Some(ModelName::named("gemini-4-neon")),
+        offered: vec![
+            offer(
+                "gemini-4-neon",
+                "Gemini 4 Neon",
+                vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
+                Effort::High,
+            ),
+            offer(
+                "gemini-4-hydrogen",
+                "Gemini 4 Hydrogen",
+                vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
+                Effort::High,
+            ),
+            offer("gemini-4-argon", "Gemini 4 Argon", vec![Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
+        ],
+    }
+}
+
 #[gpui_kit::test]
 fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppContext) {
     let hub = codex_hub();
     let project = hub.project("signals");
     hub.offer_models(AgentKind::Codex, &codex_models());
+    hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.update_session(&chat, |s| {
@@ -295,6 +331,7 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     let hub = codex_hub();
     let project = hub.project("signals");
     hub.offer_models(AgentKind::Codex, &codex_models());
+    hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.wire().omit_model_records();

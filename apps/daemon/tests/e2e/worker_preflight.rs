@@ -166,3 +166,69 @@ fn retiring_an_ephemeral_worker_drops_its_generation_and_rejects_late_arrival() 
         listener.close().await;
     });
 }
+
+#[cfg(unix)]
+#[test]
+fn worker_seven_discovers_antigravity_models_over_iroh() {
+    let dir = tempfile::tempdir().unwrap();
+    let test = TestHub::new();
+    let instance = InstanceId::from("preflight-v7-agy");
+    let hub = test.hub();
+    hub.store().instance_creating(&instance, &ProviderName::from(ProviderName::LOCAL)).unwrap();
+    hub.store().instance_made(&instance).unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    process::testing::write_program(
+        &bin.join("agy"),
+        r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.1"}}}\n' ;;
+    *'"method":"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-agy","models":{"availableModels":[{"modelId":"gemini-4-neon-high","name":"Gemini Neon (High)"},{"modelId":"gemini-pro-orchestrator","name":"Orchestrator"}]},"configOptions":[{"id":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon","name":"Gemini Neon"},{"value":"gemini-pro-orchestrator","name":"Orchestrator"}]},{"id":"thought_level","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}\n' ;;
+    *'"value":"gemini-pro-orchestrator"'*)
+      printf '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"model","currentValue":"gemini-pro-orchestrator","options":[]}]}}\n' ;;
+    *'"method":"session/close"'*)
+      printf '{"jsonrpc":"2.0","id":4,"result":{}}\n' ;;
+  esac
+done
+"#,
+    )
+    .unwrap();
+    let mut env = process::testing::WholeEnvironment::for_a_test(&dir.path().join("home"));
+    env.put_first_on_path(&bin);
+    let machine = env.given();
+
+    within(async {
+        let listener = listen(dir.path()).await;
+        let worker = start_with_env(ticket(hub, &listener, &instance).await, dir.path(), BUILD, machine).await;
+        let link = accept(hub, &listener).await.unwrap();
+
+        let job = Job::from_id([11; 16]);
+        let req = ModelDiscoveryRequest {
+            agent: AgentKind::Antigravity,
+            cli_source: CliSource::System,
+            login: None,
+            timeout_ms: 10_000,
+        };
+        let ModelDiscoverySubmission::Started(accepted) = link.start_models(job, req).await.unwrap() else {
+            panic!("expected Started");
+        };
+        let Admission::Accepted(watch) = link.watch_models_job(accepted).await.unwrap() else {
+            panic!("expected accepted status watch");
+        };
+        let phase = wait_phase(watch).await;
+        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+            panic!("expected Found outcome, got {phase:?}");
+        };
+        assert_eq!(cli_version, None);
+        assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
+        assert_eq!(catalog.offered.len(), 2);
+        assert!(catalog.offered[1].efforts.is_empty(), "orchestrator exposes no effort levels");
+
+        assert_eq!(link.shutdown().await, Ok(StopOutcome::Stopping));
+        worker.task.await.unwrap().unwrap();
+        listener.close().await;
+    });
+}

@@ -39,6 +39,7 @@ impl Hub {
             tokio::select! {
                 changed = providers.changed() => {
                     if changed.is_err() { return; }
+                    self.model_lists.changes.send_replace(());
                 }
                 signal = wake.changed() => {
                     if signal.is_err() { return; }
@@ -166,7 +167,9 @@ impl Hub {
                 for account in &non_direct_accounts {
                     keys.push(self.preflight_key(agent, provider.clone(), Some(account.clone())).await?);
                 }
-                if default == DefaultLogin::Ambient || ambient_pairs.contains(&(agent, provider.clone())) {
+                if (default == DefaultLogin::Ambient || ambient_pairs.contains(&(agent, provider.clone())))
+                    && self.preflight_unavailable_reason(agent, provider, None).await.is_none()
+                {
                     keys.push(self.preflight_key(agent, provider.clone(), None).await?);
                 }
             }
@@ -174,7 +177,7 @@ impl Hub {
         Ok(keys)
     }
 
-    async fn connected_preflight_providers(&self) -> Vec<ProviderName> {
+    pub(super) async fn connected_preflight_providers(&self) -> Vec<ProviderName> {
         let configured = self.providers();
         let records = self.provider_records.lock().await;
         records

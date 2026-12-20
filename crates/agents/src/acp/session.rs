@@ -58,6 +58,26 @@ pub(crate) struct SessionResponse {
     pub(crate) session_id: String,
     #[serde(default)]
     pub(crate) config_options: Vec<ConfigOption>,
+    #[serde(default)]
+    pub(crate) models: Option<SessionModels>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SessionModels {
+    #[serde(default)]
+    pub(crate) available_models: Vec<AvailableModel>,
+    #[serde(default)]
+    pub(crate) current_model_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AvailableModel {
+    #[serde(default)]
+    pub(crate) model_id: String,
+    #[serde(default)]
+    pub(crate) name: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

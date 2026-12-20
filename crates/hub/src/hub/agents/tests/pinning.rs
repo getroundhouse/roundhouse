@@ -332,3 +332,62 @@ async fn changing_default_or_connecting_an_account_keeps_other_and_ambient_catal
     assert!(hub.model_list_held(&second_key).is_some(), "other account's list kept");
     assert!(hub.model_list_held(&ambient).is_some(), "ambient pinned list kept");
 }
+
+#[tokio::test]
+async fn antigravity_skips_blank_per_workspace_sandboxes_and_warms_local_and_shared() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut agy = described();
+    agy.kind = AgentKind::Antigravity;
+    agy.name = "Antigravity".into();
+    agy.managed_version = Some("1.6.1".into());
+    let extra = vec![
+        memory_provider("sandbox", per_workspace_env()),
+        memory_provider("shared", WorkerEnvironment::HUB_MACHINE),
+    ];
+    let hub = hub_with_offers(dir.path(), false, vec![AgentOffer::discoverable(agy, None)], extra);
+    let sandbox_calls = Arc::new(AtomicUsize::new(0));
+    let seen_sandbox = Arc::clone(&sandbox_calls);
+    hub.set_preflight_stand_in(Some(Arc::new(move |agent, provider, _| {
+        assert_eq!(agent, AgentKind::Antigravity);
+        if provider.as_str() == "sandbox" {
+            seen_sandbox.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(catalog("gemini-4-neon", "Gemini Neon"))
+    })));
+    hub.publish_providers().await;
+    hub.reconcile_model_catalogs().await;
+
+    let key = |provider: &str| ModelListKey::Preflight {
+        agent: AgentKind::Antigravity,
+        provider: provider.into(),
+        account: None,
+        cli_version: Some(CliVersion::new("1.6.1")),
+    };
+    wait_answered(&hub, &key(ProviderName::LOCAL)).await;
+    wait_answered(&hub, &key("shared")).await;
+
+    assert_eq!(sandbox_calls.load(Ordering::SeqCst), 0, "blank per-workspace sandbox never ran Antigravity preflight");
+    assert!(matches!(hub.refresh_model_catalog(key("sandbox")).await.unwrap(), RefreshOutcome::Unavailable { .. }));
+    assert!(
+        hub.agent_for(
+            AgentKind::Antigravity,
+            crate::hub::ModelContext::Project { project: "alder".into(), provider: Some("sandbox".into()) }
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(sandbox_calls.load(Ordering::SeqCst), 0, "refresh and direct lookup did not boot sandbox");
+    assert!(hub.model_list_held(&key("sandbox")).is_none());
+
+    let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let snapshot = client.current().snapshot().await.unwrap();
+    assert!(matches!(
+        snapshot.for_new_chat(AgentKind::Antigravity, &ProviderName::LOCAL.into()),
+        Resolved::Ready { .. }
+    ));
+    assert!(matches!(snapshot.for_new_chat(AgentKind::Antigravity, &"shared".into()), Resolved::Ready { .. }));
+    assert!(matches!(
+        snapshot.for_new_chat(AgentKind::Antigravity, &"sandbox".into()),
+        Resolved::Unavailable { reason, .. } if reason.contains("login on the machine")
+    ));
+}

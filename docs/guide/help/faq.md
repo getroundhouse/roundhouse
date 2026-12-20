@@ -4,7 +4,7 @@ Short answers.
 
 ## Which agents does it run?
 
-Claude, Codex and Antigravity, through [CLIs Roundhouse downloads](../concepts/the-hub.md#agent-downloads). Choose the agent in the new-workspace dialog or from the chat tabs’ `+`. On desktop, [switch agents between turns](../guides/switch-agents.md) from the model picker. Codex gets its [models and efforts](../reference/chats/models-and-plan-mode.md) from your connected ChatGPT plan or, with the machine’s login, from the Codex CLI Roundhouse runs. Antigravity starts with Gemini 4 Neon at High effort.
+Claude, Codex and Antigravity, through [CLIs Roundhouse downloads](../concepts/the-hub.md#agent-downloads). Choose the agent in the new-workspace dialog or from the chat tabs’ `+`. On desktop, [switch agents between turns](../guides/switch-agents.md) from the model picker. Codex gets its [models and efforts](../reference/chats/models-and-plan-mode.md) from your connected ChatGPT plan or the Codex CLI, and Antigravity gets its list from the machine’s CLI.
 
 ## Do I need an account?
 

@@ -87,6 +87,9 @@ impl Hub {
                 if Endpoint::dialed_by(configured.workers_reach()).is_none() {
                     return Ok(Err(format!("provider {provider} cannot run preflight workers")));
                 }
+                if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
+                    return Ok(Err(reason.into()));
+                }
                 if let Some(id) = account {
                     let Some(sign_in) = self.account_sign_in_for(id, *agent).await? else {
                         return Ok(Err("that account is no longer connected".into()));
@@ -209,6 +212,9 @@ impl Hub {
             self.providers().for_project(&record, None)?.0.clone()
         };
         let account = selected.map(|login| login.account);
+        if let Some(reason) = self.preflight_unavailable_reason(agent, &provider, account.as_ref()).await {
+            return Err(ApiError::new(ErrorCode::Unavailable, reason));
+        }
         self.preflight_key(agent, provider, account).await
     }
 
@@ -229,6 +235,26 @@ impl Hub {
             })
             .flatten();
         Ok(ModelListKey::Preflight { agent, provider, account, cli_version })
+    }
+
+    /// Antigravity requires credentials to list models and has no hub-held login yet, so blank non-local
+    /// per-workspace sandboxes always fail authentication. Revisit once per-provider agent availability or held
+    /// Antigravity logins land.
+    pub(super) async fn preflight_unavailable_reason(
+        &self,
+        agent: AgentKind,
+        provider: &ProviderName,
+        account: Option<&AccountId>,
+    ) -> Option<&'static str> {
+        if agent == AgentKind::Antigravity
+            && account.is_none()
+            && !provider.is_local()
+            && self.uses_per_workspace_machines(provider).await
+        {
+            Some("Antigravity needs a login on the machine running it")
+        } else {
+            None
+        }
     }
 
     /// Freshness policy for `key`. Only blank non-local per-workspace sandboxes with a pinned managed CLI version
@@ -284,6 +310,9 @@ impl Hub {
                 .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "that agent has no static model list")),
             ModelListKey::Direct { service, account, .. } => self.direct_models(*service, account.clone()).await,
             ModelListKey::Preflight { agent, provider, account, cli_version } => {
+                if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
+                    return Err(ApiError::new(ErrorCode::Unavailable, reason));
+                }
                 #[cfg(any(test, feature = "testing"))]
                 {
                     let stand_in = self.preflight_stand_in.lock().clone();

@@ -11,7 +11,7 @@ pub(crate) use elicitation::{
     permission_cancelled, permission_selected,
 };
 pub(crate) use session::{
-    ConfigOption, config_offers_value, initialize_params, mcp_http_servers, parse_agent_version,
+    AvailableModel, ConfigOption, config_offers_value, initialize_params, mcp_http_servers, parse_agent_version,
     parse_session_response, prompt_blocks,
 };
 pub(crate) use updates::{
