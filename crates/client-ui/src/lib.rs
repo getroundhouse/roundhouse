@@ -14,6 +14,7 @@ pub mod dictation_model;
 pub mod dictation_status;
 pub mod diff;
 pub mod goals;
+pub mod limit_bar;
 mod live_chips;
 pub mod local_storage;
 pub mod mcp_catalog;
@@ -38,6 +39,7 @@ mod stations;
 mod status_box;
 mod tool_server_icon;
 mod transcript_card;
+pub mod usage_card;
 mod workspace_menu;
 mod workspace_popover;
 
