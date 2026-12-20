@@ -1,10 +1,10 @@
 //! The panel keeps what's chosen until Save hands it to the hub, so the row draws the reserve only once the hub has it.
 
-use client_core::records::Snapshot;
 use client_core::refusals;
 use gpui_kit::component::v_flex;
 use gpui_kit::{App, Context, Div, ParentElement as _, Pixels, Styled as _, Task, Window, div, px};
 use look::Typeset as _;
+use protocol::client::account_limits::Heard;
 use protocol::model::{Account, AccountId, Reserve};
 
 use super::kept::Kept;
@@ -85,7 +85,7 @@ pub(in super::super) fn says(chosen: Option<Reserve>) -> &'static str {
 
 /// `None` while no agent under it has heard of its week.
 pub(in super::super) fn week(
-    records: &Snapshot,
+    limits: &Heard,
     account: &Account,
     chosen: Option<Reserve>,
     now_ms: i64,
@@ -93,8 +93,8 @@ pub(in super::super) fn week(
     cx: &App,
 ) -> Option<Div> {
     let colors = look::colors(cx);
-    let week = records.account_limits(account).week(now_ms)?;
-    let left = week.left_percent();
+    let week = limits.of(&account.id).week(now_ms)?;
+    let left = week.left_percent()?;
     let resets = week.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx)).map(|when| format!("Resets {when}"));
     // All of it reserved says so under the switch, and splits nothing off the bar.
     let reserved = chosen.filter(|reserve| *reserve != Reserve::ALL);

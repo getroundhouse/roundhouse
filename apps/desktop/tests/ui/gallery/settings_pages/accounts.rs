@@ -30,6 +30,7 @@ fn claude() -> Logins {
     held.ends_at_ms = Some(NOW_MS + 9 * 24 * HOUR_MS);
     Logins {
         records: snapshot(records),
+        limits: hub.limits(),
         agent: AgentKind::Claude,
         page: AgentPage::List,
         edit: None,
@@ -60,7 +61,8 @@ fn the_account_list_and_its_settings_at_each_width() {
 #[test]
 fn the_first_login_an_unavailable_default_and_a_long_list() {
     let mut differences = Vec::new();
-    let mut list = worlds::accounts().connect("long list").unwrap().records().unwrap();
+    let hub = worlds::accounts();
+    let mut list = hub.connect("long list").unwrap().records().unwrap();
     let first = list.accounts.iter().find(|a| a.name.as_deref() == Some("Work")).unwrap().clone();
     for n in 0..10 {
         list.accounts.push(Account {
@@ -69,30 +71,38 @@ fn the_first_login_an_unavailable_default_and_a_long_list() {
             ..first.clone()
         });
     }
-    differences.extend(draw("many-accounts", 1032.0, 690.0, Logins { records: snapshot(list), ..claude() }));
-    let automatic = worlds::automatic().connect("automatic").unwrap().records().unwrap();
+    differences.extend(draw(
+        "many-accounts",
+        1032.0,
+        690.0,
+        Logins { records: snapshot(list), limits: hub.limits(), ..claude() },
+    ));
+    let hub = worlds::automatic();
+    let automatic = hub.connect("automatic").unwrap().records().unwrap();
     differences.extend(draw(
         "automatic",
         1032.0,
         820.0,
-        Logins { records: snapshot(automatic), page: AgentPage::Settings, ..claude() },
+        Logins { records: snapshot(automatic), limits: hub.limits(), page: AgentPage::Settings, ..claude() },
     ));
-    let mut blocked = worlds::accounts().connect("expired").unwrap().records().unwrap();
+    let hub = worlds::accounts();
+    let mut blocked = hub.connect("expired").unwrap().records().unwrap();
     blocked.hub_settings.as_mut().unwrap().account_defaults.as_mut().unwrap()[0].account = "claude-login-0003".into();
     differences.extend(draw(
         "expired-default",
         1032.0,
         820.0,
-        Logins { records: snapshot(blocked), page: AgentPage::Settings, ..claude() },
+        Logins { records: snapshot(blocked), limits: hub.limits(), page: AgentPage::Settings, ..claude() },
     ));
-    let mut empty = worlds::none_found().connect("empty").unwrap().records().unwrap();
+    let hub = worlds::none_found();
+    let mut empty = hub.connect("empty").unwrap().records().unwrap();
     empty.accounts.clear();
     empty.hub_settings.as_mut().unwrap().account_defaults = Some(vec![]);
     differences.extend(draw(
         "before-connecting",
         925.0,
         455.0,
-        Logins { records: snapshot(empty), machines: vec![], ..claude() },
+        Logins { records: snapshot(empty), limits: hub.limits(), machines: vec![], ..claude() },
     ));
     spec_screens::report(&differences);
 }
@@ -100,7 +110,8 @@ fn the_first_login_an_unavailable_default_and_a_long_list() {
 #[test]
 fn one_login_uses_the_same_list_and_details_as_several() {
     let mut differences = Vec::new();
-    let records = snapshot(worlds::none_found().connect("single").unwrap().records().unwrap());
+    let hub = worlds::none_found();
+    let records = snapshot(hub.connect("single").unwrap().records().unwrap());
     let work = AgentPage::Login(Login::Hub("claude-login-0001".into()));
     for (name, width, page) in [
         ("one-login", 1032.0, AgentPage::List),
@@ -109,7 +120,8 @@ fn one_login_uses_the_same_list_and_details_as_several() {
         ("one-login-open", 560.0, work),
         ("one-login-settings", 1032.0, AgentPage::Settings),
     ] {
-        let view = Logins { records: records.clone(), agent: AgentKind::Claude, page, edit: None, machines: vec![] };
+        let (records, limits) = (records.clone(), hub.limits());
+        let view = Logins { records, limits, agent: AgentKind::Claude, page, edit: None, machines: vec![] };
         differences.extend(draw(name, width, 660.0, view));
     }
     spec_screens::report(&differences);
@@ -133,6 +145,7 @@ fn codex_sign_in_and_renewal() {
     list.accounts.push(Account { id: "codex-login-0002".into(), name: Some("studio@example.com".into()), ..plan });
     let view = Logins {
         records: snapshot(list),
+        limits: hub.limits(),
         agent: AgentKind::Codex,
         page: AgentPage::List,
         edit: None,
@@ -140,6 +153,7 @@ fn codex_sign_in_and_renewal() {
     };
     let codex = Logins {
         records: view.records.clone(),
+        limits: hub.limits(),
         agent: AgentKind::Codex,
         page: AgentPage::Settings,
         edit: None,

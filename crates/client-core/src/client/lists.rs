@@ -2,6 +2,7 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use parking_lot::Mutex;
+use protocol::client::account_limits::{AccountLimitsClient, Heard};
 use protocol::client::agent_catalog::{self, AgentCatalogClient, Catalog};
 use protocol::client::projects::{ProjectList, ProjectsClient};
 use protocol::client::providers::{Configurations, ProvidersClient};
@@ -104,6 +105,14 @@ impl ListWatch<Configurations> {
     }
 }
 
+impl ListWatch<Heard> {
+    /// The last the hub said, which still stands while reconnecting. Nothing of any account before it has said, and
+    /// from a hub that doesn't serve the list.
+    pub fn heard(&self) -> Arc<Heard> {
+        self.current().ok().flatten().map_or_default(|read| read.value)
+    }
+}
+
 pub(crate) trait List: Message + Sync + Apply<Self::Change> {
     type Change: Message;
     fn read(client: rrpc::Client) -> Read<Self, Self::Change>;
@@ -114,6 +123,14 @@ impl List for Catalog {
 
     fn read(client: rrpc::Client) -> Read<Self, Self::Change> {
         AgentCatalogClient::new(client).current()
+    }
+}
+
+impl List for Heard {
+    type Change = Self;
+
+    fn read(client: rrpc::Client) -> Read<Self, Self> {
+        AccountLimitsClient::new(client).heard()
     }
 }
 

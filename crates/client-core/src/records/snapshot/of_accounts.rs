@@ -1,8 +1,6 @@
 use std::fmt;
 
-use protocol::model::{
-    Account, AgentKind, GithubAccount, GithubUserId, GithubUsername, HeardLimits, Observation, ObservationKey,
-};
+use protocol::model::{Account, AgentKind, GithubAccount, GithubUserId, GithubUsername, Observation, ObservationKey};
 
 use super::Snapshot;
 use super::observed::said;
@@ -37,14 +35,6 @@ impl Snapshot {
         let said = if let Some(Observation::AccountIdentity { identity, .. }) = held { said(identity) } else { None };
         let protocol::model::AccountIdentity { model_provider, plan, login, email } = said.cloned().unwrap_or_default();
         AccountIdentity { model_provider, plan, login, email }
-    }
-
-    /// Empty until an agent under `account` has heard them.
-    pub fn account_limits<'a>(&'a self, account: &'a Account) -> HeardLimits<'a> {
-        let key = ObservationKey::AccountLimits { account: account.id.clone() };
-        let held = self.observation(&key);
-        let said = if let Some(Observation::AccountLimits { limits, .. }) = held { said(limits) } else { None };
-        HeardLimits(said.map_or(&[], Vec::as_slice))
     }
 
     /// The user's number while the username isn't known.

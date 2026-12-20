@@ -46,7 +46,8 @@ impl RenderOnce for AgentsPage {
         let now_ms = look::now_ms(cx);
         let records = &self.records;
         let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
-        let changes_at_ms = row::changes_at_ms(records, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
+        let limits = crate::hub_list::limits(&self.within.linked, self.within.chosen.entity_id(), window, cx);
+        let changes_at_ms = row::changes_at_ms(&limits, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
         let agents = records.agents().named().cloned().collect::<Vec<_>>();
         let target = kept.clone();
         let within = self.within.clone();
@@ -67,6 +68,7 @@ impl RenderOnce for AgentsPage {
             let page = page_holder(&kept, state, form.as_ref(), &self.within);
             let view = Agents {
                 records,
+                limits: &limits,
                 agents: &agents,
                 agent,
                 machines: &machine_logins(providers.as_deref(), info),

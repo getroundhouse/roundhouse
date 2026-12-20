@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
+use protocol::client::account_limits::Heard;
 use protocol::client::agent_catalog::Catalog;
 use protocol::client::projects::ProjectList;
 use protocol::client::providers::Configurations;
@@ -39,6 +40,7 @@ struct Opened {
     updates: Views<UpdateStatus>,
     switches: Views<Switches>,
     catalog: Views<Catalog>,
+    limits: Views<Heard>,
     each: Vec<Box<dyn Carried>>,
 }
 
@@ -50,6 +52,7 @@ impl Opened {
         self.updates.reconnect(connection);
         self.switches.reconnect(connection);
         self.catalog.reconnect(connection);
+        self.limits.reconnect(connection);
     }
 }
 
@@ -181,6 +184,12 @@ impl Kept {
         let mut opened = self.opened.lock();
         let Opened { connection, switches, .. } = &mut *opened;
         switches.watch(connection.as_ref())
+    }
+
+    pub(crate) fn watch_limits(&self) -> crate::ListWatch<Heard> {
+        let mut opened = self.opened.lock();
+        let Opened { connection, limits, .. } = &mut *opened;
+        limits.watch(connection.as_ref())
     }
 
     pub(crate) fn watch_catalog(&self) -> crate::ListWatch<Catalog> {

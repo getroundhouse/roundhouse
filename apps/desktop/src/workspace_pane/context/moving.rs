@@ -4,6 +4,7 @@
 use client_core::records::Snapshot;
 use gpui_kit::{Anchor, AnyElement, Context, IntoElement, SharedString, WeakEntity, Window};
 use look::HoldOpen;
+use protocol::client::account_limits::Heard;
 use protocol::client::sessions::SessionAssignAccount;
 use protocol::model::{Account, AccountId, AgentKind, Session, SessionId};
 
@@ -35,14 +36,20 @@ struct Choice {
 }
 
 /// `None` when there's nowhere else to move it: no login that works but the one it's on.
-fn offered(agent: AgentKind, on: Option<&AccountId>, records: &Snapshot, now_ms: i64) -> Option<Vec<Choice>> {
+fn offered(
+    agent: AgentKind,
+    on: Option<&AccountId>,
+    records: &Snapshot,
+    limits: &Heard,
+    now_ms: i64,
+) -> Option<Vec<Choice>> {
     let mut choices: Vec<Choice> = (records.accounts())
         .filter(|account| account.login_agent == Some(agent))
         .map(|account| Choice {
             id: account.id.clone(),
             called: crate::names::called(records, account).into(),
             works: account.works_for(agent, now_ms),
-            week: crate::limits::week_left(records, account, now_ms),
+            week: crate::limits::week_left(limits, account, now_ms),
         })
         .filter(|choice| choice.works || on == Some(&choice.id))
         .collect();
@@ -57,7 +64,7 @@ impl WorkspacePane {
     pub(super) fn moves(&self, session: &Session, cx: &Context<Self>) -> Option<Moves> {
         let all = self.shown.all();
         let on = session.hub_account().cloned();
-        let accounts = offered(session.agent, on.as_ref(), all, look::now_ms(cx))?;
+        let accounts = offered(session.agent, on.as_ref(), all, &self.limits.0.heard(), look::now_ms(cx))?;
         let off = self.hub == Hub::Away;
         Some(Moves { session: session.id.clone(), accounts, on, off, pane: cx.weak_entity() })
     }
@@ -180,7 +187,7 @@ mod tests {
         let on = on.map(AccountId::from);
         let mut held = HubRecords::default();
         held.apply_list(Records { accounts: accounts.to_vec(), ..Records::default() });
-        let choices = offered(AgentKind::Claude, on.as_ref(), &held.snapshot(), NOW)?;
+        let choices = offered(AgentKind::Claude, on.as_ref(), &held.snapshot(), &Heard::default(), NOW)?;
         Some(choices.into_iter().map(|choice| (choice.called.to_string(), choice.works)).collect())
     }
 

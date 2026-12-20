@@ -1,34 +1,57 @@
-use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px, relative,
 };
 use look::Typeset as _;
-use protocol::model::{Account, LimitWindow, Reserve, UsageLimit};
+use protocol::client::account_limits::Heard;
+use protocol::model::limits::{A_WEEK, Covers, Limit};
+use protocol::model::{Account, Reserve};
 
 pub(crate) const BAR_IN_A_CARD: Pixels = px(6.0);
 
-/// One whose window has ended since it was heard has started again, so how much of it was used is no longer so, and
-/// one over a window this build has no name for couldn't be told from another.
-pub(crate) fn shown(limits: &[UsageLimit], now_ms: i64) -> Vec<(SharedString, UsageLimit)> {
+/// A limit there's a name and a share left to draw for.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Shown {
+    pub(crate) name: SharedString,
+    pub(crate) left_percent: u8,
+    pub(crate) limit: Limit,
+}
+
+/// One whose window has ended since it was heard has started again, so how much of it was used is no longer so. One
+/// this build has no name for couldn't be told from another, and one that says no share has nothing to draw.
+pub(crate) fn shown(limits: &[Limit], now_ms: i64) -> Vec<Shown> {
     let windows = shown_by_window(limits, now_ms).into_iter();
-    windows.map(|(window, limit)| (format!("{window} limit").into(), limit)).collect()
+    windows.map(|shown| Shown { name: format!("{} limit", shown.name).into(), ..shown }).collect()
 }
 
 /// Where there's room for little more than how much is left of each, as on an account's row in Agents.
-pub(crate) fn shown_by_window(limits: &[UsageLimit], now_ms: i64) -> Vec<(SharedString, UsageLimit)> {
-    let current = limits.iter().filter(|limit| limit.resets_at_ms.is_none_or(|at_ms| at_ms > now_ms));
-    current.filter_map(|limit| Some((window_name(limit)?.into(), limit.clone()))).collect()
+pub(crate) fn shown_by_window(limits: &[Limit], now_ms: i64) -> Vec<Shown> {
+    let current = limits.iter().filter(|limit| limit.current(now_ms));
+    current
+        .filter_map(|limit| {
+            Some(Shown { name: name(limit)?.into(), left_percent: limit.left_percent()?, limit: limit.clone() })
+        })
+        .collect()
 }
 
-/// `None` for a window this build has no name for, or a model's week that doesn't say whose.
-fn window_name(limit: &UsageLimit) -> Option<String> {
-    match limit.window {
-        LimitWindow::FiveHours => Some("5h".to_string()),
-        LimitWindow::SevenDays => Some("7d".to_string()),
-        LimitWindow::ModelSevenDays => limit.model.as_ref().map(|model| format!("7d {model}")),
-        LimitWindow::Unknown => None,
+/// How long it counts over, as `5h` or `7d`, then what its provider calls the thing it limits. `None` for one that
+/// says neither, and for one over less than the account that doesn't say what.
+fn name(limit: &Limit) -> Option<String> {
+    if limit.covers != Covers::Account && limit.label.is_none() {
+        return None;
+    }
+    let said: Vec<String> = limit.window_minutes.map(window_said).into_iter().chain(limit.label.clone()).collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+fn window_said(minutes: u32) -> String {
+    const HOUR: u32 = 60;
+    const DAY: u32 = 24 * HOUR;
+    match minutes {
+        days if days % DAY == 0 => format!("{}d", days / DAY),
+        hours if hours % HOUR == 0 => format!("{}h", hours / HOUR),
+        minutes => format!("{minutes}m"),
     }
 }
 
@@ -54,17 +77,18 @@ pub(crate) fn bar(left_percent: u8, reserve: Option<Reserve>, tall: Pixels, cx: 
 }
 
 /// `None` while no agent under it has heard of its week.
-pub(crate) fn week_left(records: &Snapshot, account: &Account, now_ms: i64) -> Option<SharedString> {
-    records.account_limits(account).week(now_ms).map(|week| format!("{}% of 7d", week.left_percent()).into())
+pub(crate) fn week_left(limits: &Heard, account: &Account, now_ms: i64) -> Option<SharedString> {
+    let left = limits.of(&account.id).week(now_ms)?.left_percent()?;
+    Some(format!("{left}% of 7d").into())
 }
 
 /// The account's reserve for `limit`. Only its week has a reserve.
-pub(crate) fn reserve_for(account: &Account, limit: &UsageLimit) -> Option<Reserve> {
-    account.reserve.filter(|_| limit.window == LimitWindow::SevenDays)
+pub(crate) fn reserve_for(account: &Account, limit: &Limit) -> Option<Reserve> {
+    account.reserve.filter(|_| limit.is_the_accounts(A_WEEK))
 }
 
-pub(crate) fn in_reserve(account: &Account, limit: &UsageLimit) -> bool {
-    reserve_for(account, limit).is_some_and(|reserve| reserve.reached_at(limit.left_percent()))
+pub(crate) fn in_reserve(account: &Account, shown: &Shown) -> bool {
+    reserve_for(account, &shown.limit).is_some_and(|reserve| reserve.reached_at(shown.left_percent))
 }
 
 pub(crate) fn reserve_said(left_percent: u8, reserve: Reserve) -> String {
@@ -78,16 +102,10 @@ pub(crate) fn reserve_said(left_percent: u8, reserve: Reserve) -> String {
 
 /// A model's week is named by its provider's label for the model, which could be long, so the name is cut off before
 /// how much is left is. It's the card's limit `at` that place in its list, since two can have the same name.
-pub(crate) fn in_a_card(
-    at: usize,
-    name: &SharedString,
-    limit: &UsageLimit,
-    reserve: Option<Reserve>,
-    window: &Window,
-    cx: &App,
-) -> AnyElement {
+pub(crate) fn in_a_card(at: usize, shown: &Shown, reserve: Option<Reserve>, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
-    let left = limit.left_percent();
+    let Shown { name, left_percent: left, limit } = shown;
+    let left = *left;
     let in_reserve = reserve.is_some_and(|reserve| reserve.reached_at(left));
     let resets =
         limit.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx)).map(|when| format!("Resets {when}"));
@@ -103,7 +121,7 @@ pub(crate) fn in_a_card(
     v_flex()
         .id(("limit", at))
         .role(Role::Label)
-        .aria_label(said_in_a_card(name, limit, reserve, cx))
+        .aria_label(said_in_a_card(shown, reserve, cx))
         .gap(look::Space::XSmall)
         .child(said)
         .child(bar(left, reserve, BAR_IN_A_CARD, cx))
@@ -113,8 +131,9 @@ pub(crate) fn in_a_card(
 }
 
 /// As `5h limit, 71% left, resets 3:00 PM`, then `25% reserved`.
-pub(crate) fn said_in_a_card(name: &str, limit: &UsageLimit, reserve: Option<Reserve>, cx: &App) -> String {
-    let left = limit.left_percent();
+pub(crate) fn said_in_a_card(shown: &Shown, reserve: Option<Reserve>, cx: &App) -> String {
+    let Shown { name, left_percent: left, limit } = shown;
+    let left = *left;
     let resets =
         limit.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx)).map(|when| format!("resets {when}"));
     let reserved = reserve.map(|reserve| reserve_said(left, reserve).to_lowercase());
@@ -124,51 +143,79 @@ pub(crate) fn said_in_a_card(name: &str, limit: &UsageLimit, reserve: Option<Res
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::ModelLabel;
+    use protocol::model::limits::{Amount, AtZero, FIVE_HOURS};
 
     use super::*;
 
-    fn limit(window: LimitWindow, model: Option<&str>, resets_at_ms: Option<i64>) -> UsageLimit {
-        UsageLimit { window, model: model.map(ModelLabel::new), used_percent: 40, resets_at_ms, heard_at_ms: None }
+    fn limit(window_minutes: Option<u32>, label: Option<&str>, resets_at_ms: Option<i64>) -> Limit {
+        Limit {
+            id: "made-up".into(),
+            label: label.map(str::to_string),
+            group: None,
+            amount: Amount::Share { used_percent: 40 },
+            window_minutes,
+            resets_at_ms,
+            covers: if label.is_some() { Covers::Other } else { Covers::Account },
+            at_zero: AtZero::Stops,
+            heard_at_ms: None,
+        }
     }
 
     #[test]
     fn a_limit_that_has_started_again_since_it_was_heard_or_has_no_name_here_isnt_shown() {
-        let ended = limit(LimitWindow::FiveHours, None, Some(999));
-        let going = limit(LimitWindow::SevenDays, None, Some(1_001));
-        let open_ended = limit(LimitWindow::SevenDays, None, None);
-        let unnamed = limit(LimitWindow::Unknown, None, None);
-        let whose = limit(LimitWindow::ModelSevenDays, None, None);
-        let fables = limit(LimitWindow::ModelSevenDays, Some("Fable"), None);
-        let all = [ended, going.clone(), open_ended.clone(), unnamed, whose, fables.clone()];
-        let names = |shown: Vec<(SharedString, UsageLimit)>| {
-            shown.into_iter().map(|(name, limit)| (name.to_string(), limit)).collect::<Vec<_>>()
+        let ended = limit(Some(FIVE_HOURS), None, Some(999));
+        let going = limit(Some(A_WEEK), None, Some(1_001));
+        let open_ended = limit(Some(A_WEEK), None, None);
+        let unnamed = limit(None, None, None);
+        let whose = Limit { covers: Covers::Other, ..limit(Some(A_WEEK), None, None) };
+        let fables = limit(Some(A_WEEK), Some("Fable"), None);
+        let no_share = Limit { amount: Amount::Unknown, ..limit(Some(A_WEEK), None, None) };
+        let all = [ended, going.clone(), open_ended.clone(), unnamed, whose, fables.clone(), no_share];
+        let names = |shown: Vec<Shown>| {
+            shown.into_iter().map(|shown| (shown.name.to_string(), shown.left_percent, shown.limit)).collect::<Vec<_>>()
         };
 
         assert_eq!(
             names(shown(&all, 1_000)),
             [
-                ("7d limit".to_string(), going.clone()),
-                ("7d limit".to_string(), open_ended),
-                ("7d Fable limit".to_string(), fables)
+                ("7d limit".to_string(), 60, going.clone()),
+                ("7d limit".to_string(), 60, open_ended),
+                ("7d Fable limit".to_string(), 60, fables)
             ]
         );
         assert_eq!(shown(&[going], 1_001), [], "it starts again the moment its window ends");
     }
 
     #[test]
-    fn each_window_has_a_name_a_models_week_is_named_by_its_model_and_one_from_a_newer_hub_has_none() {
-        let name = |window, model| {
-            let limits = [limit(window, model, None)];
-            let named = |shown: Vec<(SharedString, UsageLimit)>| shown.first().map(|(name, _)| name.to_string());
+    fn only_the_accounts_week_has_a_reserve() {
+        let account = Account { reserve: Reserve::new(25), ..protocol::fixtures::account("work") };
+        let reserved = |limit: &Limit| reserve_for(&account, limit);
+        let week = limit(Some(A_WEEK), None, None);
+
+        assert_eq!(reserved(&week), Reserve::new(25));
+        assert_eq!(reserved(&limit(Some(FIVE_HOURS), None, None)), None);
+        assert_eq!(reserved(&limit(Some(A_WEEK), Some("Fable"), None)), None, "a model's week");
+        let down_to_it = Shown { name: "7d".into(), left_percent: 25, limit: week.clone() };
+        assert!(in_reserve(&account, &down_to_it));
+        assert!(!in_reserve(&account, &Shown { left_percent: 26, ..down_to_it }));
+        assert_eq!(reserve_for(&protocol::fixtures::account("none"), &week), None, "an account that reserves none");
+    }
+
+    #[test]
+    fn a_limit_is_named_by_how_long_it_counts_over_then_by_what_it_limits() {
+        let name = |window_minutes, label| {
+            let limits = [limit(window_minutes, label, None)];
+            let named = |shown: Vec<Shown>| shown.first().map(|shown| shown.name.to_string());
             (named(shown(&limits, 0)), named(shown_by_window(&limits, 0)))
         };
         let both = |name: &str, window: &str| (Some(name.to_string()), Some(window.to_string()));
 
-        assert_eq!(name(LimitWindow::FiveHours, None), both("5h limit", "5h"));
-        assert_eq!(name(LimitWindow::SevenDays, None), both("7d limit", "7d"));
-        assert_eq!(name(LimitWindow::ModelSevenDays, Some("Fable 5.1")), both("7d Fable 5.1 limit", "7d Fable 5.1"));
-        assert_eq!(name(LimitWindow::ModelSevenDays, None), (None, None), "a model's week that doesn't say whose");
-        assert_eq!(name(LimitWindow::Unknown, None), (None, None));
+        assert_eq!(name(Some(FIVE_HOURS), None), both("5h limit", "5h"));
+        assert_eq!(name(Some(A_WEEK), None), both("7d limit", "7d"));
+        assert_eq!(name(Some(A_WEEK), Some("Fable 5.1")), both("7d Fable 5.1 limit", "7d Fable 5.1"));
+        assert_eq!(name(Some(30 * 24 * 60), None), both("30d limit", "30d"), "a window no build has heard of before");
+        assert_eq!(name(Some(90), None), both("90m limit", "90m"));
+        assert_eq!(name(None, Some("Credits")), both("Credits limit", "Credits"));
+        assert_eq!(name(None, None), (None, None));
     }
 }
