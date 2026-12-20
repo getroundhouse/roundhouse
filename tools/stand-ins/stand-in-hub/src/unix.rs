@@ -110,8 +110,8 @@ fn status(args: &Args, paths: &Paths) -> HubStatus {
     }
 }
 
-fn serve(writer: UnixStream, args: &Args, paths: &Paths) {
-    for line in BufReader::new(&writer).lines() {
+fn serve(writer: &UnixStream, args: &Args, paths: &Paths) {
+    for line in BufReader::new(writer).lines() {
         let Ok(line) = line else { return };
         let request: ClientFrame = protocol::frame::decode(line.as_bytes()).unwrap();
         match request.request {
@@ -123,32 +123,32 @@ fn serve(writer: UnixStream, args: &Args, paths: &Paths) {
                     protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
                     hub_version: VERSION.to_string(),
                 });
-                reply(&writer, request.id, ReplyOutcome::Response(answer));
+                reply(writer, request.id, ReplyOutcome::Response(answer));
             }
             ClientRequest::Subscribe(subscribe) if args.speaks_this_protocol => {
                 let (hub, refused) = followed(subscribe);
                 let subscribed = ClientResponse::Subscribed(subscriptions::Subscribed { refused });
-                reply(&writer, request.id, ReplyOutcome::Response(subscribed));
+                reply(writer, request.id, ReplyOutcome::Response(subscribed));
                 if let Some(subscription_id) = hub {
                     let listed = Listed::Hub(Box::default());
-                    send(&writer, &HubFrame::Listed { subscription_id, listed });
+                    send(writer, &HubFrame::Listed { subscription_id, listed });
                 }
             }
 
             ClientRequest::AgentList if args.speaks_this_protocol => {
                 let agents = ClientResponse::Agents(admin::Agents { agents: Vec::new() });
-                reply(&writer, request.id, ReplyOutcome::Response(agents));
+                reply(writer, request.id, ReplyOutcome::Response(agents));
             }
             ClientRequest::ClientInUse(_) if args.speaks_this_protocol => {
-                reply(&writer, request.id, ReplyOutcome::Response(ClientResponse::Ok));
+                reply(writer, request.id, ReplyOutcome::Response(ClientResponse::Ok));
             }
             ClientRequest::HubStatus if args.speaks_this_protocol => {
-                reply(&writer, request.id, ReplyOutcome::Response(ClientResponse::HubStatus(status(args, paths))));
+                reply(writer, request.id, ReplyOutcome::Response(ClientResponse::HubStatus(status(args, paths))));
             }
-            ClientRequest::HubShutdown if args.speaks_this_protocol => stop(&writer, request.id, paths),
+            ClientRequest::HubShutdown if args.speaks_this_protocol => stop(writer, request.id, paths),
             _ => {
                 let refused = ApiError::new(ErrorCode::VersionMismatch, "this hub is from before a real break");
-                reply(&writer, request.id, ReplyOutcome::Error(refused));
+                reply(writer, request.id, ReplyOutcome::Error(refused));
                 return;
             }
         }
@@ -183,10 +183,10 @@ struct Application {
 }
 
 impl Hub for Application {
-    async fn status(&self, _: Context) -> rrpc::Result<Feed<Status, Status>> {
+    fn status(&self, _: Context) -> impl Future<Output = rrpc::Result<Feed<Status, Status>>> {
         let mut reading = status(&self.args, &self.paths);
         reading.requests = reading.requests.saturating_sub(1);
-        Ok(Feed::new(Status { through: Rev::default(), reading }, 0))
+        ready(Ok(Feed::new(Status { through: Rev::default(), reading }, 0)))
     }
 
     fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
@@ -241,6 +241,6 @@ pub(super) fn main() {
     .unwrap();
     for stream in listener.incoming() {
         let (stream, args, paths) = (stream.unwrap(), args.clone(), paths.clone());
-        std::thread::spawn(move || serve(stream, &args, &paths));
+        std::thread::spawn(move || serve(&stream, &args, &paths));
     }
 }

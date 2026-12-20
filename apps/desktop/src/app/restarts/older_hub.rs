@@ -129,7 +129,7 @@ impl AppView {
                 t.asking = None;
                 match status {
                     Ok(status) if status.pid == pid && t.is_connected() && t.restarting_pid == Some(pid) => {
-                        then(t, status, cx)
+                        then(t, status, cx);
                     }
                     // Another hub since, which the app connects to rather than asks about.
                     Ok(_) => {}
