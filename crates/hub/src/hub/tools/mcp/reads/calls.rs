@@ -76,7 +76,7 @@ impl Read {
                 Ok(workspaces::list(&page))
             }
             Kind::Workspace => {
-                let read = ReadWorkspace { workspace: input.workspace()? };
+                let read = ReadWorkspace { workspace: input.workspace(&session.workspace_id)? };
                 let workspace = hub.agent_workspace(session, read).await.map_err(workspace_error)?;
                 Ok(workspaces::workspace(&workspace, true))
             }

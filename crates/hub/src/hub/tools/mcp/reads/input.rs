@@ -105,8 +105,8 @@ impl<'a> Input<'a> {
         }
     }
 
-    pub(super) fn workspace(&self) -> Result<WorkspaceId, Value> {
-        self.workspace_link("workspace")?.ok_or_else(|| invalid("workspace"))
+    pub(super) fn workspace(&self, caller: &WorkspaceId) -> Result<WorkspaceId, Value> {
+        Ok(self.workspace_link("workspace")?.unwrap_or_else(|| caller.clone()))
     }
 
     pub(super) fn list(&self, project_id: Option<ProjectId>) -> Result<ListWorkspaces, Value> {
@@ -170,7 +170,7 @@ impl<'a> Input<'a> {
     }
 
     pub(super) fn diff(&self) -> Result<ReadWorkspaceDiff, Value> {
-        let workspace = self.workspace()?;
+        let workspace = self.workspace_link("workspace")?.ok_or_else(|| invalid("workspace"))?;
         let paths = self.field::<Vec<String>>("paths")?.unwrap_or_default();
         if paths.iter().any(String::is_empty) {
             return Err(invalid("paths"));

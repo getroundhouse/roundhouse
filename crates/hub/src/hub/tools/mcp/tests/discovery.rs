@@ -99,6 +99,9 @@ async fn each_roundhouse_tool_has_an_output_schema_and_both_versions_agree_on_sh
         assert_eq!(tool["outputSchema"]["type"], "object", "{}", tool["name"]);
     }
     for tool in tools {
+        if matches!(tool["name"].as_str(), Some("get_workspace" | "get_chat")) {
+            assert!(tool["inputSchema"].get("required").is_none(), "{} should work without a link", tool["name"]);
+        }
         if tool["name"] != pull_requests::READ {
             let other = older.iter().find(|t| t["name"] == tool["name"]).unwrap();
             for key in ["inputSchema", "outputSchema"] {
