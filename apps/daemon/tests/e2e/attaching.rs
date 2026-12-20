@@ -26,7 +26,7 @@ struct Attached {
 impl Attached {
     fn attach_in(workspaces_root: &Path, state_dir: &Path) -> Self {
         let mut command = WholeEnvironment::for_a_test(&state_dir.with_file_name("home"))
-            .command(crate::support::daemon())
+            .command(crate::support::test_worker())
             .args(["worker", "--attach", "--workspaces-root"])
             .arg(workspaces_root)
             .arg("--state-dir")
@@ -131,7 +131,7 @@ pub(crate) fn start_listening(daemon: &Path, workspaces_root: &Path, state_dir: 
 fn attach_reaches_a_worker_an_earlier_build_left_listening() {
     let dir = tempfile::tempdir().unwrap();
     let (workspaces, instance) = (dir.path().join("workspaces"), dir.path().join("instance"));
-    let worker = start_listening(crate::support::daemon(), &workspaces, &instance);
+    let worker = start_listening(crate::support::test_worker(), &workspaces, &instance);
 
     let mut attached = Attached::attach_in(&workspaces, &instance);
     attached.hello(true);

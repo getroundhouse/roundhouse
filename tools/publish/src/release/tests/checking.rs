@@ -18,6 +18,9 @@ fn the_check_reads_what_apps_read() {
                 expected.push(format!("{version} {kind} {} {size}", bench.package_name(version, kind)));
                 if *kind == "Full" && bench.channel.hub {
                     expected.push(format!("{version} Hub {} 18", bench.hub_name(version)));
+                    if let Some(name) = bench.channel.worker_archive(version) {
+                        expected.push(format!("{version} Worker {name} 6"));
+                    }
                 }
             }
         }
@@ -70,10 +73,11 @@ fn the_check_refuses_a_hub_archive_or_its_record_a_hub_wouldn_t_get() {
         let run = bench.release("0.1.2");
         let (archive, record) = (bench.hub_name("0.1.2"), bench.record_name("0.1.2"));
 
-        fs::remove_file(bench.in_bucket(&archive)).unwrap();
-        refused(bench.check(&run, "0.1.2", 1), &format!("{archive} is missing"));
-
-        fs::copy(run.releases().join(&archive), bench.in_bucket(&archive)).unwrap();
+        for name in std::iter::once(archive).chain(bench.channel.worker_archive("0.1.2")) {
+            fs::remove_file(bench.in_bucket(&name)).unwrap();
+            refused(bench.check(&run, "0.1.2", 1), &format!("{name} is missing"));
+            fs::copy(run.releases().join(&name), bench.in_bucket(&name)).unwrap();
+        }
         fs::remove_file(bench.in_bucket(&record)).unwrap();
         let unrecorded = bench.check(&run, "0.1.2", 2);
         refused(unrecorded, "doesn't serve the record of the hub's archive this run published");

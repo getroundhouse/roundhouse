@@ -16,7 +16,7 @@ A workspace in a microsandbox sandbox starts from a stock Ubuntu with none of th
 cargo test --locked -p policy     # The repo's rules for code, dependencies and docs
 cargo test --locked -p PACKAGE FILTER   # Tests whose names contain FILTER
 cargo test --locked               # The backend, with a fake agent. Needs no GPUI
-cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
+cargo build -p daemon -p worker-app && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, hub and worker, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
 cargo run -p desktop --example look -- <workspace> diff --note "What it shows"   # The app, opened on a view, for screenshots
 cargo test --locked -p scenes                        # On a Mac, check that extra board scenes draw and settle
 

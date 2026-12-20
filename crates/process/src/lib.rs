@@ -22,6 +22,8 @@ mod program;
 mod record;
 mod running_from;
 mod running_in;
+#[cfg(any(test, feature = "runtime"))]
+mod runtime;
 #[cfg(unix)]
 mod session;
 mod signal_mask;
@@ -56,6 +58,8 @@ pub use program::Program;
 pub use record::{ProcessRecord, start_time};
 pub use running_from::{Claimed, RunningFrom, claim_unused};
 pub use running_in::{RunningProgram, running_in};
+#[cfg(any(test, feature = "runtime"))]
+pub use runtime::run_to_end;
 #[cfg(unix)]
 pub use session::OnPty;
 pub use signal_mask::unblock_signals;

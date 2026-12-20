@@ -156,7 +156,7 @@ It needs Rust, through [rustup](https://rustup.rs), which installs the version `
 On glibc Linux for ARM64 and x86-64, install Clang and run [`tools/ci/pinned-mold.sh`](tools/ci/pinned-mold.sh) to install mold 3. Put `~/.local/bin` first on your PATH. [The build commands](docs/reference/commands.md) list the other Linux packages.
 
 ```sh
-cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, with your changes
+cargo build -p daemon -p worker-app && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, hub and worker, with your changes
 cargo test                 # The backend, with a fake agent. Runs on Linux too
 cargo test --workspace     # Also the transcript and the desktop app's UI tests
 ```

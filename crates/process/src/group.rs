@@ -29,7 +29,7 @@ pub fn signal_group(leader: u32, signal: Signal) {
 pub struct Detached(Command);
 
 impl Detached {
-    /// On Unix `starter`, a daemon of this build, starts `program` in a new session, so this process doesn't fork. On
+    /// On Unix `starter` starts `program` in a new session, so this process doesn't fork. On
     /// Windows it leaves this process's job object only if the job allows it, and this runs
     /// [`keep_stdio_from_children`](crate::keep_stdio_from_children), which reaches all this process starts from then
     /// on. Nothing there runs `starter`.
@@ -55,11 +55,11 @@ pub fn group_running(leader: u32) -> bool {
     sys::group_running(leader)
 }
 
-/// The daemon's role that starts a program in a new session on Unix, which runs [`exec_in_session`]: a terminal's
+/// The role that starts a program in a new session on Unix, which runs [`exec_in_session`]: a terminal's
 /// shell, on its PTY, and a program [`Detached`] starts.
 pub const STARTS_IN_A_SESSION: &str = "start-in-session";
 
-/// What the daemon's [`STARTS_IN_A_SESSION`] role runs, given its arguments after `--`, as `OnPty` and [`Detached`]
+/// What the [`STARTS_IN_A_SESSION`] role runs, given its arguments after `--`, as `OnPty` and [`Detached`]
 /// write them: the program they name, in place of this process, as the leader of a new session, whose controlling
 /// terminal is stdin's when it's started on a PTY. It's left no descriptor but stdin, stdout and stderr, no signal
 /// blocked, and every signal at its default. Returns only if it can't, which on Windows is always, since nothing there

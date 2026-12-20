@@ -1,0 +1,36 @@
+[package]
+name = "worker-app"
+description = "Runs workspace workers and their helpers."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "roundhouse-worker"
+path = "src/main.rs"
+
+[dependencies]
+agents.workspace = true
+agents-managed.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+connection-iroh.workspace = true
+computer.workspace = true
+computer-helper.workspace = true
+telemetry = { workspace = true, features = ["hub-export"] }
+private-files.workspace = true
+process = { workspace = true, features = ["runtime"] }
+providers.workspace = true
+protocol.workspace = true
+release-guard.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+worker.workspace = true
+worker-endpoint.workspace = true
+
+[build-dependencies]
+windows-resources.workspace = true
+
+[lints]
+workspace = true

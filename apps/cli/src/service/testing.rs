@@ -21,13 +21,15 @@ pub(super) fn paths_in(dir: &Path) -> Paths {
     .unwrap()
 }
 
-/// A release as its archive unpacks, in a folder `which` of `dir`, whose programs each hold `which`, to tell it by.
+/// A release as its archive unpacks, in a folder `which` of `dir`, with `which` in each program.
 pub(super) fn unpacked(shipped: Shipped, dir: &Path, which: &str) -> (DaemonFiles, PathBuf) {
     let from = dir.join(which);
     std::fs::create_dir_all(&from).unwrap();
     let cli = from.join(cli_file());
     std::fs::write(&cli, which).unwrap();
-    (shipped.install(&cli, &from).unwrap(), cli)
+    let worker = dir.join(format!("{which}-worker"));
+    std::fs::write(&worker, format!("{which} worker")).unwrap();
+    (shipped.install_pair(&cli, &worker, &from).unwrap(), cli)
 }
 
 pub(super) fn names_in(dir: &Path) -> Vec<String> {

@@ -5,14 +5,19 @@ use std::path::Component;
 
 use client_core::stand_in_hub::{Does, StandIn};
 use process::testing::{Shipped, files_under};
-use protocol::paths::DaemonFiles;
+use protocol::paths::{DaemonFiles, daemon_version_line, worker_file, worker_version_line};
 
 use super::*;
 
 pub(super) const VERSION: &str = "abc123";
 
 pub(super) fn daemon_script(version: &str, body: &str) -> String {
-    format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"{DAEMON_NAME} {version}\"; exit; fi\n{body}\n")
+    let line = daemon_version_line(version);
+    format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"{line}\"; exit; fi\n{body}\n")
+}
+
+pub(super) fn worker_script(version: &str) -> String {
+    format!("#!/bin/sh\necho \"{}\"\n", worker_version_line(version))
 }
 
 pub(super) const SAYS_WHERE_IT_RAN: &str = "echo \"$0\" > \"$ROUNDHOUSE_HOME/started-from\"";
@@ -39,17 +44,25 @@ pub(super) fn use_test_keys() {
 pub(super) fn install(dir: &Path, name: &str, script: &str) -> PathBuf {
     let app = dir.join(name);
     std::fs::create_dir_all(&app).unwrap();
-    std::fs::write(app.join("new"), script).unwrap();
-    std::fs::set_permissions(app.join("new"), Permissions::from_mode(0o755)).unwrap();
-    std::fs::rename(app.join("new"), app.join(DAEMON_NAME)).unwrap();
+    for (program, script) in [(DAEMON_NAME, script), (worker_file().as_str(), &worker_script(VERSION))] {
+        std::fs::write(app.join("new"), script).unwrap();
+        std::fs::set_permissions(app.join("new"), Permissions::from_mode(0o755)).unwrap();
+        std::fs::rename(app.join("new"), app.join(program)).unwrap();
+    }
     app.join(DAEMON_NAME)
 }
 
 /// The daemon `script`, shipped this way, in `dir`'s folder `app`.
 pub(super) fn ship(shipped: Shipped, dir: &Path, app: &str, script: &str) -> DaemonFiles {
+    ship_pair(shipped, dir, app, script, &worker_script(VERSION))
+}
+
+pub(super) fn ship_pair(shipped: Shipped, dir: &Path, app: &str, script: &str, worker: &str) -> DaemonFiles {
     let source = dir.join(format!("{app}-script"));
+    let helper = dir.join(format!("{app}-worker"));
+    std::fs::write(&helper, worker).unwrap();
     std::fs::write(&source, script).unwrap();
-    shipped.install(&source, &dir.join(app)).unwrap()
+    shipped.install_pair(&source, &helper, &dir.join(app)).unwrap()
 }
 
 pub(super) fn build(number: u64) -> StampedBuild {
@@ -76,8 +89,13 @@ pub(super) fn copy_name(paths: &Paths) -> String {
     paths.hub_copy(&build(1)).file_name().unwrap().to_string_lossy().into_owned()
 }
 
-pub(super) fn name_of(copy: &DaemonFiles) -> String {
-    copy.whole().file_name().unwrap().to_string_lossy().into_owned()
+pub(super) fn names_of(copy: &DaemonFiles) -> Vec<String> {
+    let mut names = vec![copy.whole().file_name().unwrap().to_string_lossy().into_owned()];
+    if let DaemonFiles::Program(_) = copy {
+        names.push(worker_file());
+    }
+    names.sort();
+    names
 }
 
 pub(super) fn files_in(dir: &Path) -> Vec<String> {
@@ -112,8 +130,9 @@ fn a_stamped_build_starts_its_hub_from_a_copy_kept_for_it() {
         let copy = paths.hub_copy_of(&build(1), &original);
         assert_eq!(started_from(&paths), copy.program().to_str().unwrap(), "{shipped:?}");
         assert_eq!(std::fs::read_to_string(copy.program()).unwrap(), script, "{shipped:?}");
+        assert_eq!(std::fs::read_to_string(copy.worker()).unwrap(), worker_script(VERSION), "{shipped:?}");
         assert_eq!(files_under(copy.whole()), files_under(original.whole()), "{shipped:?}");
-        assert_eq!(files_in(&build_dir(&paths)), [name_of(&copy)], "{shipped:?}: a temporary copy was left behind");
+        assert_eq!(files_in(&build_dir(&paths)), names_of(&copy), "{shipped:?}: a temporary copy was left behind");
     }
 }
 
@@ -224,6 +243,7 @@ fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_in(dir.path());
     let original = dir.path().join("pipe");
+    std::fs::write(dir.path().join(worker_file()), worker_script(VERSION)).unwrap();
     assert!(Command::new("mkfifo").arg(&original).status().unwrap().success());
     let connecting = std::thread::spawn({
         let (daemon, paths) = (stamped(&original, 1), paths.clone());

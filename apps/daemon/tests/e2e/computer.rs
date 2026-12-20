@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-//! A chat's helper, as `roundhoused` runs one. Using apps needs Accessibility for the program that runs the tests, and
+//! A chat's helper, as the worker runs one. Using apps needs Accessibility for the program that runs the tests, and
 //! each helper shows a display on the person's screen while it runs, so these are ignored. CI's `macos` job runs them
 //! when what they check changes, as `third_party/README.md` says, and by hand with
 //! `cargo test -p daemon --test e2e computer -- --ignored`.
@@ -143,7 +143,8 @@ const PNG_SIGNATURE: &str = "iVBORw0KGgo";
 
 /// A chat's helper, as a worker starts one.
 async fn helper(dir: &Path) -> Helper {
-    let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(env!("CARGO_BIN_EXE_roundhoused"));
+    let mut command =
+        WholeEnvironment::for_a_test(&dir.join("home")).command(env!("CARGO_BIN_FILE_WORKER_BINARY_roundhouse-worker"));
     command.arg(computer::HELPER_MODE);
     Helper::start(command, Limits::PRODUCT, None).await.unwrap()
 }

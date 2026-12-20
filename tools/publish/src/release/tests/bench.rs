@@ -193,6 +193,9 @@ impl Bench {
         if self.channel.hub {
             let hub = format!("hub {version} of run {made_by}");
             write(&releases.join(self.hub_name(version)), hub.as_bytes()).unwrap();
+            if let Some(name) = self.channel.worker_archive(version) {
+                write(&releases.join(name), b"worker").unwrap();
+            }
         }
         write(&feed, &feed_of(assets).unwrap()).unwrap();
     }

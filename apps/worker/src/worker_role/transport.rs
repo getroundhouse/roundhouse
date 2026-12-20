@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use anyhow::Context;
+use process::run_to_end;
 
 use super::attaching;
 use crate::Config;
-use crate::runtime::run_to_end;
 
 pub(crate) enum Transport {
     Stdio,

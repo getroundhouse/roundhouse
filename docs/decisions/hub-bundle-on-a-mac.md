@@ -1,6 +1,6 @@
 # On a Mac, a release ships the daemon in one bundle, which the app's hub and a service's hub run from
 
-**Status:** Decided.
+**Status:** Decided. Updated for [a separate worker](separate-worker.md).
 **First recorded:** 2026-12-01, in #3161.
 
 A Mac's release wraps the daemon in an app-like bundle, `Roundhouse Hub.app`, with the identifier `dev.getroundhouse.hub`, and ships it in the plain `roundhoused`'s place: inside the app, and in the hub's archive. The app's hub runs from a copy of it. A service's hub runs from its build's bundle, and launchd's job names the bundle's program, with no `roundhoused` beside it. Linux and Windows ship the plain daemon.

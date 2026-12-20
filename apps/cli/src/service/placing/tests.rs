@@ -2,14 +2,22 @@ use std::path::Path;
 
 use process::testing::{Shipped, files_under};
 use protocol::StampedBuild;
-use protocol::paths::{DaemonFiles, cli_file};
+use protocol::paths::{DaemonFiles, Paths, cli_file, worker_file};
 
-use super::placed::place_build;
+use super::placed::{activate, copy_build};
 use crate::service::testing::{names_in, paths_in, unpacked};
+
+fn place_build(paths: &Paths, build: &StampedBuild, daemon: &DaemonFiles, cli: &Path) -> anyhow::Result<()> {
+    copy_build(paths, build, daemon, cli)?;
+    activate(paths, build)
+}
 
 /// The names a build's directory has once it's placed, with nothing left of the copying.
 fn placed_names(daemon: &DaemonFiles) -> Vec<String> {
     let mut names = vec![daemon.whole().file_name().unwrap().to_string_lossy().into_owned(), cli_file()];
+    if matches!(daemon, DaemonFiles::Program(_)) {
+        names.push(worker_file());
+    }
     names.sort();
     names
 }
@@ -32,6 +40,7 @@ fn placing_a_build_points_the_service_at_it_and_leaves_the_build_before_it_as_it
         for (build, holds) in [(current.clone(), "second"), (paths.service_build(&first), "first")] {
             let placed = daemon.in_service_build(&build);
             assert_eq!(std::fs::read_to_string(placed.program()).unwrap(), holds, "{shipped:?}");
+            assert_eq!(std::fs::read_to_string(placed.worker()).unwrap(), format!("{holds} worker"), "{shipped:?}");
             assert_eq!(std::fs::read_to_string(build.join(cli_file())).unwrap(), holds, "{shipped:?}");
             assert_eq!(files_under(placed.whole()), files_under(daemon.whole()), "{shipped:?}");
             assert_eq!(names_in(&build), placed_names(&daemon), "{shipped:?}");
@@ -68,6 +77,7 @@ fn placing_a_build_that_is_there_already_points_the_service_back_at_it_and_leave
             Shipped::Bundle => "first",
         };
         assert_eq!(std::fs::read_to_string(placed.program()).unwrap(), holds, "{shipped:?}");
+        assert_eq!(std::fs::read_to_string(placed.worker()).unwrap(), format!("{holds} worker"), "{shipped:?}");
         assert_eq!(std::fs::read_to_string(current.join(cli_file())).unwrap(), "again", "{shipped:?}");
         assert_eq!(names_in(&current), placed_names(&daemon), "{shipped:?}");
     }

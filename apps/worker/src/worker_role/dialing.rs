@@ -7,12 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Context;
+use process::run_to_end;
 use protocol::dialing::WorkerTicket;
 use tracing::{debug, info, warn};
 use worker::DialFailed;
 use worker_endpoint::{Admitted, DialError, WorkerEndpoint};
 
-use crate::runtime::run_to_end;
 use crate::worker_role::{Given, config};
 
 /// The longest one dial may take, so a hub that's gone doesn't hold the worker in one attempt.

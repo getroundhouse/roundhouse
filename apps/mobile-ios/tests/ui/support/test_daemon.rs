@@ -50,6 +50,7 @@ impl TestDaemon {
         let hub = environment(self.dir.path())
             .set(ENV_HOME, &self.paths.data_dir)
             .set(ENV_WORKSPACES, &self.paths.workspaces_root)
+            .set(protocol::testing::ENV_TEST_WORKER, env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_worker_for_tests"))
             // No relay, which keeps the test off the internet.
             .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
             .command(DAEMON_FOR_TESTS)

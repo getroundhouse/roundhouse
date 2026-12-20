@@ -85,6 +85,10 @@ hub_archive_name() {
   echo "$PACK_ID-$VERSION-$1-hub.tar.gz"
 }
 
+worker_archive_name() {
+  echo "$PACK_ID-$VERSION-$1-worker.tar.gz"
+}
+
 # As `Work::archive_name` in `tools/publish` names the archive of the provider `name` on `channel`.
 provider_archive_name() {
   echo "$PACK_ID-$VERSION-$1-provider-$2.tar.gz"
@@ -96,25 +100,33 @@ built_providers() {
   jq -r '.[].name' "$1/providers.json"
 }
 
-# A provider's archive, which holds its program and nothing else.
-provider_archive() {
+# Workers and providers ship as one executable at the archive root.
+program_archive() {
   local program=$1 archive=$2 held name
   name="$(basename "$program")"
   # Without this, macOS's tar adds a `._` file for a program that has extended attributes.
   COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$program")" "$name"
   held="$(tar -tvzf "$archive")"
-  [ "$(wc -l <<< "$held")" -eq 1 ] || die "$(basename "$archive") holds more than the provider: $held"
+  [ "$(wc -l <<< "$held")" -eq 1 ] || die "$(basename "$archive") holds more than $name: $held"
   grep -qE "^-rwxr-xr-x .* $name\$" <<< "$held" || die "$(basename "$archive") doesn't hold $name, executable"
+}
+
+# Existing sandbox providers look for roundhoused at the archive root.
+worker_archive() {
+  local bins=$1 staging=$2 archive=$3
+  cp "$bins/roundhouse-worker" "$staging/roundhoused"
+  program_archive "$staging/roundhoused" "$archive"
 }
 
 # Linux's. A Mac's holds the daemon in a bundle, and package.sh makes it.
 hub_archive() {
   local bins=$1 archive=$2 held bin
-  tar -czf "$archive" -C "$bins" roundhoused roundhouse
-  held="$(tar -tzf "$archive" | sort)"
-  [ "$held" = "$(printf '%s\n' roundhouse roundhoused)" ] || die "$(basename "$archive") holds more than the hub: $held"
+  local programs=(roundhouse roundhouse-worker roundhoused)
+  tar -czf "$archive" -C "$bins" "${programs[@]}"
+  held="$(tar -tzf "$archive" | LC_ALL=C sort)"
+  [ "$held" = "$(printf '%s\n' "${programs[@]}")" ] || die "$(basename "$archive") has unexpected contents: $held"
   held="$(tar -tvzf "$archive")"
-  for bin in roundhoused roundhouse; do
+  for bin in "${programs[@]}"; do
     grep -qE "^-rwxr-xr-x .* $bin\$" <<< "$held" || die "$(basename "$archive") doesn't hold $bin, executable"
   done
 }

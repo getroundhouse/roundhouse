@@ -6,7 +6,7 @@ const EXIT_GRACE: Duration = Duration::from_secs(1);
 
 /// A runtime dropped as a panic unwinds waits for its blocking threads with no limit, so a panic is caught to let it go
 /// within [`EXIT_GRACE`].
-pub(crate) fn run_to_end<F: Future>(role: F) -> std::io::Result<F::Output> {
+pub fn run_to_end<F: Future>(role: F) -> std::io::Result<F::Output> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     // Nothing `role` left is used after a panic: the runtime only shuts down, and the panic carries on.
     let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.block_on(role)));

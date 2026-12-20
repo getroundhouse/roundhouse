@@ -45,8 +45,7 @@ impl ReleasedHubs {
     }
 }
 
-/// Those of `targets` a machine fetches its worker for, each with the channel its hub is published on: the ones a
-/// release publishes a hub for, but those the hub holds one of `files` for, which someone gave it to use.
+/// An explicitly configured worker file takes precedence over its target's published worker.
 fn fetched<'a>(
     targets: &'a [WorkerTarget],
     files: &'a [WorkerBinary],
@@ -61,10 +60,7 @@ fn fetched<'a>(
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum NoPublishedWorker {
     /// A platform doesn't publish every release, so the hub's platform can have one that the target's lacks.
-    #[error(
-        "release {version} published no worker for {target}: {url}, the record of its archive, isn't there. A newer \
-         release may have one"
-    )]
+    #[error("release {version} published no worker for {target} at {url}. A newer release may have one")]
     NotPublished { version: String, target: WorkerTarget, url: String },
     #[error("couldn't read what release {version} published for {target}: {why}")]
     Unread { version: String, target: WorkerTarget, why: Box<FetchError> },
@@ -151,7 +147,8 @@ fn read(
         }
     };
     let archive = match record.read(&said, &signature, &released.key) {
-        Ok(archive) => archive,
+        Ok(update_feed::Archives { worker: Some(archive), .. }) => archive,
+        Ok(_) => return Err(NoPublishedWorker::NotPublished { version: version.to_owned(), target, url }),
         Err(why) => return Err(NoPublishedWorker::Refused { url, version: version.to_owned(), target, why }),
     };
     let sha256 = archive.sha256_bytes()?.into();

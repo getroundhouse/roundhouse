@@ -1,6 +1,6 @@
 # A machine fetches its own worker from its hub's published archive, and hub archives stay published
 
-**Status:** Decided, and built, for microsandbox, the one provider there is that makes machines.
+**Status:** Decided, and built, for microsandbox, the one provider there is that makes machines. The worker now ships in [its own archive](separate-worker.md).
 **First recorded:** 2026-12-02, in #3208.
 
 A worker on a machine a provider makes is its hub's own build. Each release already publishes its hub as [an archive](hub-package.md) for each OS and processor, and that archive's daemon is the worker for that kind of machine. So a hub holds no worker for another kind of machine. When it starts a machine, it says where the archive of the hub's version is published for that machine, and what it must hash to. The provider has the machine fetch it, check it, and only then run it. A sandbox fetches it as its setup fetches its packages. An EC2 instance, which nothing can write a file into, fetches it by a command.

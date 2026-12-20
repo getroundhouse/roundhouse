@@ -1,5 +1,5 @@
 //! The real app in a real window, opened on a given view, for looking at it by eye or taking a screenshot. To start a
-//! hub that isn't running, it needs the checkout's daemon, built with `cargo build -p daemon`.
+//! hub that isn't running, it needs the checkout's hub and worker, built with `cargo build -p daemon -p worker-app`.
 //!
 //!     cargo run -p desktop --example look -- some-workspace diff "Rename this"
 //!     cargo run -p desktop --example look -- some-workspace click:model-picker

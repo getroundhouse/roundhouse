@@ -54,8 +54,8 @@ pub struct Config {
     pub scratch_dir: PathBuf,
     pub deleter: Deleter,
     pub credential_helper: CredentialHelper,
-    /// The daemon, which starts a terminal's shell on its PTY on Unix, so the worker doesn't fork, as `process::OnPty`
-    /// says. Windows doesn't run it.
+    /// The worker executable starts a terminal's shell on its PTY on Unix so the worker doesn't fork.
+    /// See `process::OnPty`. Windows doesn't run it.
     pub pty_starter: PathBuf,
     /// What runs each chat's helper for using apps.
     pub computer_helper: ComputerHelper,

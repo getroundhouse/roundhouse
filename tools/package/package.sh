@@ -39,6 +39,7 @@ ICON=AppIcon.icns
 CHANNEL=macos-arm64
 # Apart from the one in Hub.Info.plist, which says why it can't change, so a change to one alone fails the check.
 HUB_ID=dev.getroundhouse.hub
+WORKER_ID=dev.getroundhouse.worker
 
 stage() {
   local staging=$1 prebuilt=$2 bin plist hub="$1/bins/$HUB_BUNDLE"
@@ -50,8 +51,9 @@ stage() {
       cp "$prebuilt/$bin" "$staging/bins/$bin"
     done
   fi
-  mkdir -p "$hub/Contents/MacOS" "$hub/Contents/Resources"
+  mkdir -p "$hub/Contents/Helpers" "$hub/Contents/MacOS" "$hub/Contents/Resources"
   mv "$staging/bins/roundhoused" "$hub/Contents/MacOS/$HUB_PROGRAM"
+  mv "$staging/bins/roundhouse-worker" "$hub/Contents/Helpers/$WORKER_PROGRAM"
   cp "$HERE/Hub.Info.plist" "$hub/Contents/Info.plist"
   # vpk puts the app's icon in its Resources under the name it's given. The hub's bundle gets its own icon here.
   iconutil -c icns "$ICONSET" -o "$staging/$ICON"
@@ -62,7 +64,8 @@ stage() {
     plutil -replace CFBundleVersion -string "$VERSION" "$plist"
     plutil -replace CFBundleIconFile -string "$ICON" "$plist"
   done
-  # The daemon's own signature is for a file by itself, and vpk seals the bundle only when it signs.
+  # Seal inside out even for unsigned packages. vpk repeats this recursively when signing the desktop app.
+  codesign --force --sign - "$hub/Contents/Helpers/$WORKER_PROGRAM"
   codesign --force --sign - "$hub"
 }
 
@@ -98,19 +101,25 @@ check_arm64() {
 
 # The daemon's bundle, in the app or out of the hub's archive.
 check_hub_bundle() {
-  local hub=$1 signed=$2 program="$1/Contents/MacOS/$HUB_PROGRAM" value
+  local hub=$1 signed=$2 program="$1/Contents/MacOS/$HUB_PROGRAM" worker="$1/Contents/Helpers/$WORKER_PROGRAM" value
   check_versions "$hub"
   check_arm64 "$program"
+  check_arm64 "$worker"
   value="$(plutil -extract CFBundleIconFile raw "$hub/Contents/Info.plist")" || die "$HUB_BUNDLE names no icon"
   [ -f "$hub/Contents/Resources/$value" ] || die "$HUB_BUNDLE doesn't hold its icon, $value"
   # Before its program runs, since macOS tells whoever is at the screen that a bundle it won't run is damaged.
-  codesign --verify --strict "$hub" || die "$HUB_BUNDLE isn't as it was sealed"
+  codesign --verify --deep --strict "$hub" || die "$HUB_BUNDLE isn't as it was sealed"
   value="$(codesign -d --verbose=1 "$hub" 2>&1)"
   grep -qx "Identifier=$HUB_ID" <<< "$value" \
     || die "$HUB_BUNDLE isn't sealed as $HUB_ID: $(grep '^Identifier=' <<< "$value")"
+  value="$(codesign -d --verbose=1 "$worker" 2>&1)"
+  grep -qx "Identifier=$WORKER_ID" <<< "$value" || die "$WORKER_PROGRAM isn't signed as $WORKER_ID"
+  value="$("$worker" --version)" || die "$WORKER_PROGRAM didn't run"
+  [ "$value" = "roundhouse-worker $BUILD" ] || die "the worker says it's \"$value\", not $BUILD"
   value="$("$program" --version)" || die "the program of $HUB_BUNDLE didn't run"
   [ "$value" = "roundhoused $BUILD" ] || die "the daemon says it's \"$value\", not $BUILD"
   [ "$signed" = yes ] || return 0
+  check_signed "$worker"
   check_signed "$hub"
 }
 
@@ -122,6 +131,7 @@ check() {
     cmp "$HERE/$file" "$bins/$file" || die "the app is missing $file"
   done
   [ ! -e "$bins/roundhoused" ] || die "the app holds roundhoused beside $HUB_BUNDLE, which holds it too"
+  [ ! -e "$bins/roundhouse-worker" ] || die "the app holds roundhouse-worker beside $HUB_BUNDLE"
   for file in roundhouse-desktop roundhouse "$NOW_PLAYING"; do
     check_arm64 "$bins/$file"
   done
@@ -157,7 +167,7 @@ check_hub_entries() {
   ! grep -qvE "^(roundhouse\$|$HUB_BUNDLE/)" <<< "$held" || die "$(basename "$archive") holds more than the hub: $held"
   held="$(tar --options '!mac-ext' -tvzf "$archive")"
   ! grep -qv '^[d-]' <<< "$held" || die "$(basename "$archive") holds something other than files and folders: $held"
-  for file in roundhouse "$HUB_BUNDLE/Contents/MacOS/$HUB_PROGRAM"; do
+  for file in roundhouse "$HUB_BUNDLE/Contents/MacOS/$HUB_PROGRAM" "$HUB_BUNDLE/Contents/Helpers/$WORKER_PROGRAM"; do
     grep -qE "^-rwxr-xr-x .* $file\$" <<< "$held" || die "$(basename "$archive") doesn't hold $file, executable"
   done
 }
@@ -184,7 +194,7 @@ check_hub() {
   [ "$signed" = yes ] || return 0
   codesign --verify --strict "$unpacked/roundhouse" || die "roundhouse out of the app isn't signed"
   [ "$notarized" = yes ] || return 0
-  for file in "$HUB_BUNDLE" roundhouse; do
+  for file in "$HUB_BUNDLE" "$HUB_BUNDLE/Contents/Helpers/$WORKER_PROGRAM" roundhouse; do
     codesign --verify --strict -R=notarized --check-notarization "$unpacked/$file" \
       || die "$file out of the app isn't notarized"
   done
@@ -305,7 +315,7 @@ package_providers() {
     [ -z "$notary" ] || notarize_provider "$program" "$notary" "$keychain"
     check_provider "$program" "$name" "$signed" "$notarized"
     archive="$out/releases/$(provider_archive_name "$CHANNEL" "$name")"
-    provider_archive "$program" "$archive"
+    program_archive "$program" "$archive"
     # With `mac-ext` on, as it is on a Mac, tar lists no `._` file.
     held="$(tar --options '!mac-ext' -tzf "$archive")"
     [ "$held" = "roundhouse-$name" ] || die "$(basename "$archive") holds more than the provider: $held"

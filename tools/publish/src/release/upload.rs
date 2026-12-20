@@ -8,15 +8,15 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::bridge::bridged;
-use super::feed::{HUB, assets_of, file_name, is_full, matches_bytes, version_of};
+use super::feed::{archives_of, assets_of, file_name, is_full, matches_bytes, version_of};
 use super::record::signed_record;
 use super::run::Run;
 use crate::signed::read_pair;
 use crate::store::Store;
 
-/// Uploads the new packages, the hub's archive with its signed record, and what people download, then the signed
+/// Uploads the new packages, the archives with their signed record, and what people download, then the signed
 /// feed, reads the feed back, then the older channel's feed, if `bridge` wrote one, and then deletes the packages that
-/// left the feed. A hub's archive and its record stay.
+/// left the feed. Archives and signed records stay.
 pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Result<()> {
     let feed = run.channel.feed();
     let pair = read_pair(&run.feed(), &feed)?.filter(|pair| run.matches(pair));
@@ -46,7 +46,7 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
         older.put(store, name)?;
         anyhow::ensure!(older.reads_back(store, name)?, "{name} doesn't read back as what was signed");
     }
-    // Only packages. A hub's archive and its record stay, for as long as a hub of that release may start a machine.
+    // Only packages. Archives and signed records stay, for as long as a hub of that release may start a machine.
     before.par_iter().try_for_each(|asset| {
         let name = file_name(asset)?;
         if !lists(&after, name)? {
@@ -102,8 +102,8 @@ fn put_files(store: &dyn Store, run: &Run, added: &[&Value]) -> anyhow::Result<(
     let mut uploads = Vec::new();
     for asset in added {
         uploads.push((file_name(asset)?, "application/octet-stream", Some(*asset)));
-        if let Some(hub) = asset.get(HUB) {
-            uploads.push((file_name(hub)?, "application/gzip", Some(hub)));
+        for (_, archive) in archives_of(asset) {
+            uploads.push((file_name(archive)?, "application/gzip", Some(archive)));
         }
     }
     let downloads = run.channel.downloads();

@@ -1,6 +1,4 @@
-//! The workers a hub's own release published, for machines of another kind than the hub's. A release publishes its
-//! hub for each kind of machine, with a signed record beside each archive, and that hub's daemon is the worker there,
-//! as `docs/decisions/machines-fetch-their-worker.md` says.
+//! A hub finds the worker for each guest architecture in its release's signed Linux record.
 
 mod reading;
 #[cfg(test)]

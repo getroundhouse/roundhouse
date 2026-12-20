@@ -12,16 +12,25 @@ pub(crate) const ARM: &str = "aarch64-unknown-linux-gnu";
 pub(crate) const AMD: &str = "x86_64-unknown-linux-gnu";
 const MAC: &str = "aarch64-apple-darwin";
 const RECORD: &str = "Roundhouse-0.1.7-linux-arm64-hub.json";
-pub(crate) const ARCHIVE: &str = "Roundhouse-0.1.7-linux-arm64-hub.tar.gz";
+pub(crate) const ARCHIVE: &str = "Roundhouse-0.1.7-linux-arm64-worker.tar.gz";
 const SHA256: &str = "89ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567";
 
 /// A release that published its hub for Linux on ARM64, and for no other machine: the record beside the archive, as
 /// `tools/publish` writes one, and each of `signatures` in turn, or its key's signature.
 fn release(signatures: Option<Vec<Vec<u8>>>) -> (Server, ReleasedHubs) {
+    signed_release(Some(ARCHIVE), signatures)
+}
+
+fn signed_release(worker: Option<&str>, signatures: Option<Vec<Vec<u8>>>) -> (Server, ReleasedHubs) {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
-    let record =
-        format!(r#"{{"Version":"{VERSION}","FileName":"{ARCHIVE}","Size":512,"SHA1":"A","SHA256":"{SHA256}"}}"#);
+    let mut record = serde_json::json!({
+        "Version": VERSION, "FileName": "Roundhouse-0.1.7-linux-arm64-hub.tar.gz", "Size": 900, "SHA256": "CD".repeat(32),
+    });
+    if let Some(name) = worker {
+        record["Worker"] = serde_json::json!({"FileName": name, "Size": 512, "SHA256": SHA256});
+    }
+    let record = record.to_string();
     let signatures = signatures.unwrap_or_else(|| vec![pair.sign(record.as_bytes()).as_ref().to_vec()]);
     let server = serve(vec![
         (RECORD.to_owned(), vec![Reply::file(record)]),
@@ -108,4 +117,21 @@ fn a_record_that_cant_be_read_or_trusted_isnt_taken_for_a_release_that_lacks_a_w
 
     assert!(matches!(refused, Err(NoPublishedWorker::Refused { .. })), "{refused:?}");
     assert!(matches!(unread, Err(NoPublishedWorker::Unread { .. })), "{unread:?}");
+}
+
+#[test]
+fn a_signed_hub_record_must_list_the_worker_for_the_same_release_and_target() {
+    let target = WorkerTarget::from(ARM);
+    let lacking = |name| {
+        let (_server, released) = signed_release(name, None);
+        released.lacking(VERSION, std::slice::from_ref(&target), &[])
+    };
+
+    assert_eq!(lacking(None).unwrap(), Some(target.clone()));
+    for wrong in ["Roundhouse-0.1.8-linux-arm64-worker.tar.gz", "Roundhouse-0.1.7-linux-amd64-worker.tar.gz"] {
+        assert!(matches!(
+            lacking(Some(wrong)),
+            Err(NoPublishedWorker::Refused { why: update_feed::BadRecord::AnotherArchive(_), .. })
+        ));
+    }
 }

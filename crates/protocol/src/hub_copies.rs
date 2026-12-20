@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::StampedBuild;
-use crate::paths::{HUB_COPY_NAME, Paths, daemon_file, program_file};
+use crate::paths::{HUB_COPY_NAME, Paths, daemon_file, program_file, worker_file};
 
-/// The daemon where it's kept: what's copied, put in place and removed whole, and the program in it.
+/// The hub and its worker travel together, either as siblings or inside one signed bundle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DaemonFiles {
     Program(PathBuf),
@@ -33,6 +33,40 @@ impl DaemonFiles {
 
     pub fn bundle_in(dir: &Path) -> Self {
         Self::Bundle(dir.join(bundle_name()))
+    }
+
+    /// Resolve from the running hub (after following any service symlink).
+    pub fn from_program(program: &Path) -> Self {
+        if let Some(folder) = program.ancestors().nth(3) {
+            let bundle = Self::at(folder);
+            if matches!(bundle, Self::Bundle(_)) && bundle.program() == program {
+                return bundle;
+            }
+        }
+        Self::Program(program.to_path_buf())
+    }
+
+    pub fn worker(&self) -> PathBuf {
+        match self {
+            Self::Program(file) => file.with_file_name(worker_file()),
+            Self::Bundle(folder) => folder.join("Contents/Helpers/Roundhouse Worker"),
+        }
+    }
+
+    /// A detached worker keeps the same hub executable marked as its parent did. A plain copy
+    /// uses the display name, while a service and a checkout use the daemon's filename.
+    pub fn hub_for_worker(worker: &Path, exists: impl FnOnce(&Path) -> bool) -> Option<PathBuf> {
+        if let Some(folder) = worker.ancestors().nth(3) {
+            let bundle = Self::at(folder);
+            if matches!(bundle, Self::Bundle(_)) && bundle.worker() == worker {
+                return Some(bundle.program());
+            }
+        }
+        if worker.file_name()? != worker_file().as_str() {
+            return None;
+        }
+        let copy = worker.with_file_name(program_file(HUB_COPY_NAME));
+        Some(if exists(&copy) { copy } else { worker.with_file_name(daemon_file()) })
     }
 
     /// What a release for this platform calls the daemon it ships: the bundle on a Mac, and the plain program anywhere
@@ -100,8 +134,13 @@ pub fn linking_hub_prefix() -> String {
 
 /// Each path the program of a build's copy can have, from the build's directory. The daemon's name is what builds from
 /// before copies were called `Roundhouse Hub` gave theirs.
-pub fn hub_copy_files() -> [PathBuf; 3] {
-    [DaemonFiles::bundle_in(Path::new("")).program(), program_file(HUB_COPY_NAME).into(), daemon_file().into()]
+pub fn hub_copy_files() -> [PathBuf; 4] {
+    [
+        DaemonFiles::bundle_in(Path::new("")).program(),
+        program_file(HUB_COPY_NAME).into(),
+        daemon_file().into(),
+        worker_file().into(),
+    ]
 }
 
 #[cfg(test)]
@@ -155,6 +194,19 @@ mod tests {
         assert_eq!(bundle.whole(), app.join("Roundhouse Hub.app"));
         assert_eq!(bundle.program(), app.join("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub"));
         assert_eq!(plain.whole(), plain.program());
+        assert_eq!(bundle.worker(), app.join("Roundhouse Hub.app/Contents/Helpers/Roundhouse Worker"));
+        assert_eq!(plain.worker(), app.join(worker_file()));
+        for shipped in [
+            bundle,
+            DaemonFiles::Program(app.join(daemon_file())),
+            DaemonFiles::Program(app.join(program_file(HUB_COPY_NAME))),
+        ] {
+            assert_eq!(DaemonFiles::from_program(&shipped.program()), shipped);
+            assert_eq!(
+                DaemonFiles::hub_for_worker(&shipped.worker(), |file| file == shipped.program()),
+                Some(shipped.program())
+            );
+        }
     }
 
     #[test]
@@ -194,7 +246,7 @@ mod tests {
         assert_eq!(bundle, DaemonFiles::bundle_in(&build_dir));
         assert_eq!(plain, DaemonFiles::Program(paths.hub_copy(&build)));
         let programs = hub_copy_files().map(|program| build_dir.join(program));
-        assert_eq!(programs, [bundle.program(), plain.program(), build_dir.join(daemon_file())]);
+        assert_eq!(programs, [bundle.program(), plain.program(), build_dir.join(daemon_file()), plain.worker()]);
     }
 
     #[test]

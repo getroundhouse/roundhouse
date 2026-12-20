@@ -57,10 +57,10 @@ check() {
   full="$(full_package "$releases" "$FEED")"
   # Read whole before grep, which stops reading at the first match, so pipefail would count unzip's SIGPIPE.
   held="$(unzip -Z1 "$releases/$full")"
-  for bin in "${BINARIES[@]}"; do
-    grep -q "/$bin\.exe\$" <<< "$held" || die "$full doesn't hold $bin.exe"
-  done
   app="$(grep -x '.*/roundhouse-desktop\.exe' <<< "$held")"
+  for bin in "${BINARIES[@]}"; do
+    grep -qxF "${app%/*}/$bin.exe" <<< "$held" || die "$full doesn't hold $bin.exe beside the app"
+  done
   for file in "${NOTICES[@]}"; do
     unzip -p "$releases/$full" "${app%/*}/$file" | cmp "$HERE/$file" - || die "$full is missing $file"
   done

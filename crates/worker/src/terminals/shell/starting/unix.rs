@@ -9,7 +9,7 @@ use protocol::terminal::TerminalExit;
 
 use super::super::command::environment;
 
-/// The user's login shell, so it reads their profile. `starter`, the daemon, puts it on the PTY, so the worker doesn't
+/// The user's login shell, so it reads their profile. `starter` puts it on the PTY, so the worker doesn't
 /// fork, as [`OnPty`] says.
 pub(in crate::terminals::shell) fn start(
     pty: &PtyPair,
@@ -38,7 +38,7 @@ fn login_name(program: &Path) -> OsString {
 pub(in crate::terminals::shell) struct Started(Child);
 
 impl Started {
-    /// The daemon's, which the shell keeps as it takes the daemon's place.
+    /// The starter's, which the shell keeps as it takes the starter's place.
     #[expect(clippy::unnecessary_wraps, reason = "it takes the place of Windows', which may have none")]
     pub(in crate::terminals::shell) fn pid(&self) -> Option<u32> {
         Some(self.0.id())

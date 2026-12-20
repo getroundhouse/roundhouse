@@ -13,6 +13,6 @@ mod tests;
 
 pub use feed::{Archive, BadChecksum, BadVersion, Feed, HubRelease, Release, Running, Stranded, is_release};
 pub use floor::{FLOOR, FLOORS, Floor, Floors};
-pub use hub_record::{BadRecord, HubRecord, hub_channel_for};
+pub use hub_record::{Archives, BadRecord, HubRecord, hub_channel_for};
 pub use providers::{BadProviders, Providers, PublishedProvider, names_a_file};
 pub use signature::{HUB_CHANNEL, KEY, URL, Unsigned, UpdateFeedKey};

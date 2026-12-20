@@ -1,4 +1,4 @@
-//! A chat's helper itself, which a worker starts as the daemon in [`computer::HELPER_MODE`] and talks to in the lines
+//! A chat's helper, which a worker starts in [`computer::HELPER_MODE`] and talks to in the lines
 //! `computer` defines. It uses apps through our copy of Cua Driver and, on a Mac, puts their windows on a display of
 //! the chat's, apart from the person's. Only a Mac and Windows have a driver, since the copy keeps none for Linux. A
 //! test runs the same helper on any system, with the pretend apps of `scripted` in place of the driver.

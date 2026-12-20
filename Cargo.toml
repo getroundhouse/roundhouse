@@ -39,6 +39,7 @@ members = [
     "crates/local-hub",
     "crates/telemetry",
     "apps/daemon",
+    "apps/worker",
     "apps/cli",
     "apps/desktop",
     "apps/mobile-ios",
@@ -140,6 +141,7 @@ default-members = [
     "crates/local-hub",
     "crates/telemetry",
     "apps/daemon",
+    "apps/worker",
     "apps/cli",
     "crates/terminal-state",
     "crates/dictation",
@@ -235,6 +237,8 @@ tool-sign-in = { path = "crates/tool-sign-in" }
 tool-server-http = { path = "crates/tool-server-http" }
 hub = { path = "crates/hub" }
 daemon = { path = "apps/daemon" }
+worker-app = { path = "apps/worker" }
+worker-binary = { package = "worker-app", path = "apps/worker", artifact = "bin" }
 client-core = { path = "crates/client-core" }
 test-worker = { path = "crates/test-worker" }
 test-hub = { path = "crates/test-hub" }

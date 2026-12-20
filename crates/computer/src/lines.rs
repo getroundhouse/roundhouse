@@ -1,5 +1,5 @@
 //! What a worker and a chat's helper write to each other, a line of JSON each way, on the helper's stdin and stdout.
-//! Both ends are always one build, since a worker starts its helpers from the copy of the daemon it runs from, so
+//! Both ends are always one build, since a worker starts its helpers from its own executable, so
 //! nothing here is read by a program of another version.
 
 use std::io;

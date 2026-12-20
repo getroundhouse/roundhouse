@@ -6,15 +6,14 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::bridge::written;
-use super::feed::{HUB, assets_of, file_name, files_of, full_of, size_of, text, version_of};
+use super::feed::{archives_of, assets_of, file_name, files_of, full_of, size_of, text, version_of};
 use super::record::{record_name, recorded, signed_record};
 use super::run::Run;
 use crate::checking::Host;
 use crate::signed::read_pair;
 
-/// Checks that `host`, where apps read the feed, serves the one this run signed, `version`'s full package and hub
-/// archive, the record of that archive, if this run published one, and the older channel's feed, if this run
-/// published one, with each full package and hub archive it lists. Returns a line for each file the feed lists.
+/// Checks the published feed, full package, archives and signed record where clients read them. Also checks
+/// the older channel's feed and files if this run published one. Returns a line for each file in the feed.
 pub(crate) fn check(host: &Host<'_>, run: &Run, version: &str) -> anyhow::Result<Vec<String>> {
     let feed = run.channel.feed();
     let pair = read_pair(&run.feed(), &feed)?
@@ -57,8 +56,8 @@ pub(crate) fn check(host: &Host<'_>, run: &Run, version: &str) -> anyhow::Result
     })?;
     let mut lines = Vec::new();
     for asset in &assets {
-        let kinds = [text(asset, "Type")?, HUB];
-        for (kind, file) in kinds.into_iter().zip(files_of(asset)) {
+        let package = (text(asset, "Type")?, asset);
+        for (kind, file) in std::iter::once(package).chain(archives_of(asset)) {
             lines.push(format!("{} {kind} {} {}", version_of(asset)?, file_name(file)?, size_of(file)?));
         }
     }

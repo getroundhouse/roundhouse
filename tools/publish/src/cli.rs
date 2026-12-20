@@ -59,7 +59,7 @@ enum ReleaseStep {
         #[arg(long)]
         version: String,
     },
-    /// Write the record to sign of the release's hub archive, and print its path.
+    /// Write the record to sign for the release's archives and print its path.
     Record {
         #[command(flatten)]
         run: Run,
