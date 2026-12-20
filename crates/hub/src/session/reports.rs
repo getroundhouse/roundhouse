@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use protocol::capability::Report;
-use protocol::capability::account::Limit;
 use protocol::capability::output::Rerouted;
 use protocol::capability::setup::ToolServerState;
 use protocol::event::{EventBody, ModelReroute};
@@ -48,10 +47,7 @@ impl LiveSession {
             // Sent when the hub took it, by the hub's clock, less how long the model took to start answering.
             Report::Cache { request } => self.note_cache(run, request, hub.now_ms()).await,
             // Heard when the hub took it, by the hub's clock, as an event the agent said it in is timed.
-            Report::Limits { limits, every_models_week } => {
-                let limits = limits.iter().filter_map(Limit::kept).collect();
-                self.heard_limits(run, limits, every_models_week, hub.now_ms());
-            }
+            Report::AccountLimits { limits, complete } => self.heard_limits(run, limits, complete, hub.now_ms()),
             Report::Covering(line) => self.covering(run, line),
             Report::Covered { wait } => self.covered(run, wait),
             Report::Rerouted(route) => self.rerouted(run, numbered, route, hub.now_ms()).await,

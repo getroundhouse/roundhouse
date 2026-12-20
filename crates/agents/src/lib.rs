@@ -19,6 +19,7 @@ mod error;
 mod file_change;
 mod interface;
 mod jsonrpc;
+mod limits;
 mod options;
 mod output;
 mod recovery;

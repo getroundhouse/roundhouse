@@ -55,7 +55,7 @@ pub struct Account {
     pub rev: Rev,
 }
 
-/// How much of an account's [`LimitWindow::SevenDays`] limit the person keeps for themselves, from 1 to 100 percent.
+/// How much of its share of seven days an account's person keeps for themselves, from 1 to 100 percent.
 /// Automatic puts no new chat on the account once no more than this is left. The provider knows nothing of it, so
 /// chats already on the account, and use outside Roundhouse, can still spend it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -148,6 +148,11 @@ crate::tokens!(
     LoginToken,
 );
 
+/// A limit over one of a fixed set of windows, as [`EventBody::AgentLimits`] holds it in a log from an older worker.
+/// Nothing reads it.
+///
+/// [`EventBody::AgentLimits`]: crate::event::EventBody::AgentLimits
+// Goes at worker protocol 8 with the event.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct UsageLimit {
     pub window: LimitWindow,
@@ -158,19 +163,12 @@ pub struct UsageLimit {
     pub used_percent: u8,
     #[serde(default)]
     pub resets_at_ms: Option<i64>,
-    /// By the hub's clock, which the hub adds as it keeps it. `None` from the agent, and in an [`Account`]'s record.
+    /// By the hub's clock. `None` from the agent.
     #[serde(default)]
     pub heard_at_ms: Option<i64>,
 }
 
-impl UsageLimit {
-    pub fn left_percent(&self) -> u8 {
-        100_u8.saturating_sub(self.used_percent)
-    }
-}
-
-/// Shortest first, with one model's own week after the week of all of them.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LimitWindow {
     FiveHours,
@@ -206,21 +204,6 @@ impl fmt::Display for ModelLabel {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn whats_left_of_a_limit_is_the_rest_of_it() {
-        let limit = |used_percent| UsageLimit {
-            window: LimitWindow::SevenDays,
-            model: None,
-            used_percent,
-            resets_at_ms: None,
-            heard_at_ms: None,
-        };
-
-        assert_eq!(limit(4).left_percent(), 96);
-        assert_eq!(limit(100).left_percent(), 0);
-        assert_eq!(limit(140).left_percent(), 0);
-    }
 
     #[test]
     fn a_reserve_is_from_one_to_all_of_the_week() {
@@ -264,13 +247,5 @@ mod tests {
         assert_eq!(account.id, AccountId::from("claude-1"));
         assert_eq!((account.name, account.login_agent, account.held_login), (None, None, None));
         assert_eq!((account.used_at_ms, account.reserve, account.rev), (None, None, Rev::new(3)));
-    }
-
-    #[test]
-    fn windows_sort_shortest_first() {
-        let mut windows = [LimitWindow::SevenDays, LimitWindow::FiveHours];
-        windows.sort();
-
-        assert_eq!(windows, [LimitWindow::FiveHours, LimitWindow::SevenDays]);
     }
 }

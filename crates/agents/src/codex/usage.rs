@@ -1,8 +1,8 @@
 use protocol::capability::Report;
-use protocol::capability::account::Limit;
 use protocol::capability::output::{RerouteLasts, RerouteReason, Rerouted};
 use protocol::event::{EventBody, TokenUsage};
-use protocol::model::{ContextUsage, LimitWindow, ModelName, UsageLimit};
+use protocol::model::limits::Limit;
+use protocol::model::{ContextUsage, ModelName};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -140,34 +140,25 @@ pub(super) async fn limits(shared: &Shared, params: &Value, scope: &Scope, raw: 
         shared.run.event(body, Some(raw)).await;
         return;
     }
-    let limits = limits.iter().map(Limit::of).collect();
-    shared.run.emit(AgentOutput::Report(Report::Limits { limits, every_models_week: false })).await;
+    // An update can leave out what hasn't changed.
+    shared.run.emit(AgentOutput::Report(Report::AccountLimits { limits, complete: false })).await;
 }
 
 /// `codex` is the account's limit on every model. Another ID is a model's own limit, which names no model a person
 /// would know it by, so it's left out.
-pub(super) fn limits_of(snapshot: &Value) -> Vec<UsageLimit> {
+pub(super) fn limits_of(snapshot: &Value) -> Vec<Limit> {
     if snapshot["limitId"].as_str().is_some_and(|id| id != "codex") {
         return Vec::new();
     }
     let mut limits: Vec<_> = [&snapshot["primary"], &snapshot["secondary"]].into_iter().filter_map(window).collect();
-    limits.sort_by_key(|limit| limit.window);
+    limits.sort_by_key(|limit| limit.window_minutes);
     limits
 }
 
-fn window(window: &Value) -> Option<UsageLimit> {
-    let kind = match window["windowDurationMins"].as_u64()? {
-        300 => LimitWindow::FiveHours,
-        10_080 => LimitWindow::SevenDays,
-        _ => return None,
-    };
-    let used = window["usedPercent"].as_u64()?;
-    Some(UsageLimit {
-        window: kind,
-        model: None,
-        // More than all of it reads as all of it.
-        used_percent: u8::try_from(used.min(100)).unwrap_or(100),
-        resets_at_ms: window["resetsAt"].as_i64().map(|seconds| seconds.saturating_mul(1000)),
-        heard_at_ms: None,
-    })
+fn window(window: &Value) -> Option<Limit> {
+    let minutes = u32::try_from(window["windowDurationMins"].as_u64()?).ok()?;
+    // More than all of it reads as all of it.
+    let used_percent = u8::try_from(window["usedPercent"].as_u64()?.min(100)).unwrap_or(100);
+    let resets_at_ms = window["resetsAt"].as_i64().map(|seconds| seconds.saturating_mul(1000));
+    crate::limits::of_the_account(minutes, used_percent, resets_at_ms)
 }

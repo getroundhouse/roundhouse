@@ -28,7 +28,7 @@ pub use effort::applied_effort;
 pub use normalize::{Normalized, Normalizer, Parsed};
 pub use process::{PARENT_SESSION_ENV, build_args, spawn, spawn_at};
 pub use title::title_for;
-pub use usage::{lists_every_models_week, usage_limits};
+pub use usage::{lists_every_limit, usage_limits};
 
 #[cfg(any(test, feature = "testing"))]
 pub mod conformance;

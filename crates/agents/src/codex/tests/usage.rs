@@ -1,11 +1,11 @@
-use protocol::capability::account::Limit;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::PlanContext;
 use protocol::capability::output::{RerouteLasts, RerouteReason, Rerouted};
 use protocol::capability::settings::Settings;
 use protocol::capability::{Control, Report};
 use protocol::event::{EventBody, TokenUsage};
-use protocol::model::{ContextUsage, LimitWindow, ModelName, Seq, UsageLimit};
+use protocol::model::limits::{A_WEEK, FIVE_HOURS};
+use protocol::model::{ContextUsage, ModelName, Seq};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
@@ -123,18 +123,12 @@ async fn the_newest_request_says_how_full_the_context_is_and_the_limits_are_a_re
         lasts: RerouteLasts::Turn,
     };
     assert!(output.iter().any(|out| matches!(out, AgentOutput::Report(Report::Rerouted(r)) if *r == routed)));
-    let week = UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 67,
-        resets_at_ms: Some(1_795_406_516_000),
-        heard_at_ms: None,
-    };
+    let week = crate::limits::of_the_account(A_WEEK, 67, Some(1_795_406_516_000)).unwrap();
     let limits = output.iter().filter_map(|out| {
-        let AgentOutput::Report(Report::Limits { limits, every_models_week }) = out else { return None };
-        Some((limits.clone(), *every_models_week))
+        let AgentOutput::Report(Report::AccountLimits { limits, complete }) = out else { return None };
+        Some((limits.clone(), *complete))
     });
-    assert_eq!(limits.collect::<Vec<_>>(), [(vec![Limit::of(&week)], false)], "outside the log");
+    assert_eq!(limits.collect::<Vec<_>>(), [(vec![week], false)], "outside the log");
     assert!(!bodies(&output).iter().any(|body| matches!(body, EventBody::AgentLimits { .. })));
     assert!(
         !bodies(&output)
@@ -239,8 +233,8 @@ async fn the_card_keeps_the_plan_and_the_work_even_when_the_model_changes_while_
 fn only_the_windows_of_the_limit_on_every_model_are_named() {
     let window = |minutes: u64, used: u64| json!({"usedPercent":used,"windowDurationMins":minutes,"resetsAt":10});
     let both = json!({"limitId":"codex","primary":window(10_080, 40),"secondary":window(300, 150)});
-    let named: Vec<_> = limits_of(&both).iter().map(|limit| (limit.window, limit.used_percent)).collect();
-    assert_eq!(named, [(LimitWindow::FiveHours, 100), (LimitWindow::SevenDays, 40)], "shortest first, at most all");
+    let named: Vec<_> = limits_of(&both).iter().map(|limit| (limit.window_minutes, limit.left_percent())).collect();
+    assert_eq!(named, [(Some(FIVE_HOURS), Some(0)), (Some(A_WEEK), Some(60))], "shortest first, at most all");
 
     assert!(limits_of(&json!({"limitId":"codex","primary":window(60, 5)})).is_empty(), "a window with no name");
     assert!(limits_of(&json!({"limitId":"gpt-6","primary":window(300, 5)})).is_empty(), "a model's own limit");

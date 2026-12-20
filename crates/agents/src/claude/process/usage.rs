@@ -3,16 +3,15 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use protocol::capability::Report;
-use protocol::capability::account::Limit;
 use protocol::event::EventBody;
-use protocol::model::UsageLimit;
+use protocol::model::limits::Limit;
 use serde_json::json;
 use tokio::sync::mpsc;
 use tracing::{Instrument as _, debug};
 
 use super::asking::{Over, Work, work};
 use super::{Shared, control};
-use crate::claude::usage::{lists_every_models_week, usage_limits};
+use crate::claude::usage::{lists_every_limit, usage_limits};
 use crate::{AgentError, AgentOutput};
 
 /// The CLI writes a `rate_limit_event` line only in a process's first turn, and `get_usage` takes over a second and
@@ -47,7 +46,7 @@ impl UsageWatch {
 
     /// `None` when there are no limits, as for an account the CLI says has none to tell of just now, or once the
     /// process has exited.
-    fn answered(&mut self, answer: Result<Vec<UsageLimit>, AgentError>) -> Option<Vec<UsageLimit>> {
+    fn answered(&mut self, answer: Result<Vec<Limit>, AgentError>) -> Option<Vec<Limit>> {
         self.asking = false;
         match answer {
             Ok(limits) => (!limits.is_empty() && self.over != Some(Over::Exited)).then_some(limits),
@@ -70,12 +69,12 @@ impl UsageWatch {
     }
 }
 
-pub(super) fn said(shared: &Shared, limits: &[UsageLimit]) -> AgentOutput {
+/// The line names only some of the account's limits.
+pub(super) fn said(shared: &Shared, limits: Vec<Limit>) -> AgentOutput {
     if shared.confirmed.load(Ordering::SeqCst) {
         shared.usage.lock().heard(Instant::now());
     }
-    let limits = limits.iter().map(Limit::of).collect();
-    AgentOutput::Report(Report::Limits { limits, every_models_week: false })
+    AgentOutput::Report(Report::AccountLimits { limits, complete: false })
 }
 
 pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sender<AgentOutput>) {
@@ -89,8 +88,8 @@ pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sende
     tokio::spawn(
         async move {
             let answer = control(&shared, json!({"subtype": "get_usage"})).await;
-            let every_models_week = answer.as_ref().is_ok_and(lists_every_models_week);
-            report(&shared, &output, answer.map(|reply| usage_limits(&reply)), every_models_week);
+            let complete = answer.as_ref().is_ok_and(lists_every_limit);
+            report(&shared, &output, answer.map(|reply| usage_limits(&reply)), complete);
         }
         .instrument(span),
     );
@@ -106,36 +105,24 @@ fn asks_after(work: Work) -> Option<bool> {
     }
 }
 
-fn report(
-    shared: &Shared,
-    output: &mpsc::Sender<AgentOutput>,
-    answer: Result<Vec<UsageLimit>, AgentError>,
-    every_models_week: bool,
-) {
+fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Vec<Limit>, AgentError>, complete: bool) {
     if let Err(e) = &answer {
         debug!(name: "claude.limits_unsaid", error = %e, "An agent didn't say what's left of its account's limits");
     }
     let mut watch = shared.usage.lock();
     if let Some(limits) = watch.answered(answer) {
-        let limits = limits.iter().map(Limit::of).collect();
-        let _ = output.try_send(AgentOutput::Report(Report::Limits { limits, every_models_week }));
+        let _ = output.try_send(AgentOutput::Report(Report::AccountLimits { limits, complete }));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::LimitWindow;
+    use protocol::model::limits::A_WEEK;
 
     use super::*;
 
-    fn the_week() -> Vec<UsageLimit> {
-        vec![UsageLimit {
-            window: LimitWindow::SevenDays,
-            model: None,
-            used_percent: 4,
-            resets_at_ms: None,
-            heard_at_ms: None,
-        }]
+    fn the_week() -> Vec<Limit> {
+        crate::limits::of_the_account(A_WEEK, 4, None).into_iter().collect()
     }
 
     #[test]
