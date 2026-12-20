@@ -40,6 +40,9 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
             let WorkerRequest::GitStatus(GitStatus { path }) = request else { return None };
             (*path == unreadable).then(|| Err(ApiError::new(ErrorCode::Worker, "not a git repository")))
         });
+        // The launch can still be asking for the agent's account after the turn ends.
+        let account = |request: &WorkerRequest| matches!(request, WorkerRequest::AccountFor(_)).then_some(());
+        waiting::task::until(TIMEOUT, "the launch's account request", || !asked.requests(account).is_empty()).await;
         let before = asked.requests(|_| Some(())).len();
 
         let refused = hub.workspace_archive(workspace.id.clone(), false).await;
