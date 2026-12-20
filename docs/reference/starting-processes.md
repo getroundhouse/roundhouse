@@ -13,6 +13,7 @@ What macOS, Linux, Windows and Rust's `Command` do as a process starts another, 
 - **`posix_spawn` can't give the program it starts a controlling terminal.** Started in a new session with `POSIX_SPAWN_SETSID`, and with a PTY opened by its path as a file action, `sleep` had no controlling terminal, and nor did `zsh -c`. `/bin/sh` ends up with one only because it takes the terminal itself once it runs.
 - **A program that calls `setsid`, and then `ioctl(TIOCSCTTY)` on a PTY it has open, takes the PTY as its controlling terminal, and keeps both its PID and the PTY through `exec`.** So a worker spawns the daemon in its `start-in-session` role, which takes the PTY and then execs the shell. node-pty, VS Code's terminal library, starts shells on a Mac through a helper the same way.
 - **`posix_spawn` with `POSIX_SPAWN_SETSID` does start a program in a new session,** which leads it.
+- **Starting a new session leaves the parent unchanged.** Whether the worker's parent exits can change [which SSH prompts 1Password shows immediately](1password.md). A worker adopted by PID 1 can still use [the desktop app's permissions](macos-permissions.md).
 
 ## Linux
 
