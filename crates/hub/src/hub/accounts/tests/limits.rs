@@ -1,6 +1,7 @@
-use protocol::model::{Observation, Observed, UsageLimit};
+use protocol::model::UsageLimit;
 use rusqlite::Connection;
 
+use super::limits_heard::in_fixed_windows;
 use super::on_a_machine::the_week as week;
 use crate::hub::Hub;
 use crate::hub::observations::AccountLimits;
@@ -17,12 +18,11 @@ fn heard_at(limits: Vec<UsageLimit>, heard_at_ms: i64) -> Vec<UsageLimit> {
     limits.into_iter().map(|limit| UsageLimit { heard_at_ms: Some(heard_at_ms), ..limit }).collect()
 }
 
-async fn listed(hub: &Hub, account: &str) -> Option<Observed<Vec<UsageLimit>>> {
-    let records = hub.records_list().await.unwrap();
-    records.observations.into_iter().find_map(|observation| {
-        let Observation::AccountLimits { account: of, limits, .. } = observation else { return None };
-        (of.as_str() == account).then_some(limits)
-    })
+/// `None` for an account the list of every account's limits doesn't name.
+async fn listed(hub: &Hub, account: &str) -> Option<Vec<UsageLimit>> {
+    let heard = hub.limits_listed().await.unwrap();
+    let of = heard.accounts.into_iter().find(|of| of.account.as_str() == account)?;
+    Some(of.limits.iter().filter_map(in_fixed_windows).collect())
 }
 
 #[tokio::test]
@@ -35,8 +35,7 @@ async fn an_account_s_limits_are_kept_across_a_restart_as_of_the_newest_hearing(
 
     let again = hub_in_again(dir.path());
 
-    let observed = listed(&again, "ada").await;
-    assert_eq!(observed, Some(Observed::AsOf { value: heard_at(the_week(), 1_000), as_of_ms: 1_000 }));
+    assert_eq!(listed(&again, "ada").await, Some(heard_at(the_week(), 1_000)));
 }
 
 #[tokio::test]
@@ -44,20 +43,18 @@ async fn hearing_the_same_again_tells_nobody_and_is_kept_as_heard_later() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     hub.hear_limits("ada".into(), crate::hub::heard_in_fixed_windows(&the_week()), false, 1_000).await;
-    let mut feed = hub.subscribe_feed();
+    let changes = hub.limit_changes();
 
     hub.hear_limits("ada".into(), crate::hub::heard_in_fixed_windows(&the_week()), false, 2_000).await;
 
-    assert!(feed.try_recv().is_err(), "nothing told");
+    assert!(!changes.has_changed().unwrap(), "nothing told");
     let kept = hub.observations.value_of::<AccountLimits>(&"ada".into()).unwrap();
-    let read: Vec<_> = kept.iter().filter_map(crate::hub::accounts::for_the_records_feed).collect();
+    let read: Vec<_> = kept.iter().filter_map(in_fixed_windows).collect();
     assert_eq!(read, heard_at(the_week(), 2_000));
     hub.observations_written().await;
-    drop((hub, feed));
+    drop(hub);
     let again = hub_in_again(dir.path());
-    let observed = listed(&again, "ada").await;
-    let Some(Observed::AsOf { value, .. }) = observed else { panic!("{observed:?}") };
-    assert_eq!(value, heard_at(the_week(), 2_000), "the file keeps when it was heard");
+    assert_eq!(listed(&again, "ada").await, Some(heard_at(the_week(), 2_000)), "the file keeps when it was heard");
 }
 
 #[tokio::test]
@@ -81,6 +78,5 @@ async fn an_account_from_before_opens_with_its_limits_not_known() {
     let used_up = UsageLimit { used_percent: 100, ..week() };
     hub.hear_limits("ada".into(), crate::hub::heard_in_fixed_windows(std::slice::from_ref(&used_up)), false, 2_000)
         .await;
-    let said_again = Observed::AsOf { value: heard_at(vec![used_up], 2_000), as_of_ms: 2_000 };
-    assert_eq!(listed(&hub, "ada").await, Some(said_again));
+    assert_eq!(listed(&hub, "ada").await, Some(heard_at(vec![used_up], 2_000)));
 }

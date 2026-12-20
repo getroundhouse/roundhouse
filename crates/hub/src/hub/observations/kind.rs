@@ -7,8 +7,8 @@ use super::kept::Table;
 use super::subjects::{GoesWith, Subject};
 use super::tables::Tables;
 
-/// A kind of observation. A new kind is added to [`Observation`] and [`ObservationKey`] in `protocol`, gets a type
-/// in `super::kinds`, and a table in [`Tables`], whose `each` the compiler stops at.
+/// A kind of observation. A new kind gets a type in `super::kinds` and a table in [`Tables`], whose `each` the
+/// compiler stops at. One the records feed says is added to [`Observation`] and [`ObservationKey`] in `protocol`.
 pub(crate) trait Kind: Sized + 'static {
     type Of: Subject;
     type Value: Clone + PartialEq + Serialize + DeserializeOwned + Send + Sync;
@@ -22,7 +22,8 @@ pub(crate) trait Kind: Sized + 'static {
     /// A kind nothing keeps is as of its last read all the same.
     const UNKEPT: Unkept;
 
-    /// `None` for a kind the hub keeps and sends nowhere, whose change and removal tell nobody anything.
+    /// `None` for a kind the records feed doesn't say: one the hub keeps for itself, or one a list says by following
+    /// its table.
     fn observation(of: &Self::Of, said: Observed<Self::Value>, rev: Rev) -> Option<Observation>;
 
     fn key(of: &Self::Of) -> Option<ObservationKey>;

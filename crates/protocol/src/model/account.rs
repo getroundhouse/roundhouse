@@ -206,7 +206,6 @@ impl fmt::Display for ModelLabel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::HeardLimits;
 
     #[test]
     fn whats_left_of_a_limit_is_the_rest_of_it() {
@@ -224,26 +223,11 @@ mod tests {
     }
 
     #[test]
-    fn a_reserve_is_from_one_to_all_of_the_week_and_an_account_is_in_it_once_its_week_is_down_to_it() {
-        let week = |used_percent, resets_at_ms| UsageLimit {
-            window: LimitWindow::SevenDays,
-            model: None,
-            used_percent,
-            resets_at_ms,
-            heard_at_ms: None,
-        };
-
+    fn a_reserve_is_from_one_to_all_of_the_week() {
         assert_eq!([0, 1, 100, 101].map(Reserve::new), [None, Reserve::new(1), Some(Reserve::ALL), None]);
         assert!(serde_json::from_str::<Reserve>("0").is_err());
         assert!(serde_json::from_str::<Reserve>("101").is_err());
         assert_eq!(serde_json::to_string(&Reserve::new(25)).unwrap(), "25");
-        let in_reserve =
-            |reserve, limits: Vec<UsageLimit>| HeardLimits(&limits).in_reserve(Reserve::new(reserve), 1_000);
-        assert!(!in_reserve(25, vec![week(74, Some(2_000))]), "26% left of a quarter reserved");
-        assert!(in_reserve(25, vec![week(75, Some(2_000))]), "down to it");
-        assert!(!in_reserve(25, vec![week(90, Some(1_000))]), "a week that has started again since");
-        assert!(!in_reserve(25, Vec::new()), "a week nobody has heard");
-        assert!(!HeardLimits(&[week(100, None)]).in_reserve(None, 1_000), "none reserved");
     }
 
     #[test]

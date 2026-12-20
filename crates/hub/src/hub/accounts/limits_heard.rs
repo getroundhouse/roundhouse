@@ -1,8 +1,5 @@
 use protocol::model::limits::{Covers, Limit};
-use protocol::model::{LimitWindow, ModelLabel, UsageLimit};
-
-const FIVE_HOURS: u32 = 5 * 60;
-const A_WEEK: u32 = 7 * 24 * 60;
+use protocol::model::{LimitWindow, UsageLimit};
 
 /// A limit heard earlier never replaces one heard later. When `heard` is `every_models_week`, a limit heard earlier
 /// that covers less than the whole account and isn't among them has gone, such as a model's week whose label
@@ -34,26 +31,6 @@ pub(crate) fn say_the_same(held: &[Limit], read: &[Limit]) -> bool {
 
 fn in_order(limit: &Limit) -> (Option<u32>, bool, &Option<String>, &str) {
     (limit.window_minutes, limit.covers != Covers::Account, &limit.label, limit.id.as_str())
-}
-
-/// `None` for a limit the records feed has no form for.
-// Goes at client protocol 8. Clients on 6 read limits from the records feed, over a fixed set of windows.
-pub(crate) fn for_the_records_feed(limit: &Limit) -> Option<UsageLimit> {
-    let (window, model) = match (&limit.covers, limit.window_minutes, &limit.label) {
-        (Covers::Account, Some(FIVE_HOURS), _) => (LimitWindow::FiveHours, None),
-        (Covers::Account, Some(A_WEEK), _) => (LimitWindow::SevenDays, None),
-        (Covers::Models { .. } | Covers::Other, Some(A_WEEK), Some(label)) => {
-            (LimitWindow::ModelSevenDays, Some(ModelLabel::new(label.as_str())))
-        }
-        _ => return None,
-    };
-    Some(UsageLimit {
-        window,
-        model,
-        used_percent: 100 - limit.left_percent()?,
-        resets_at_ms: limit.resets_at_ms,
-        heard_at_ms: limit.heard_at_ms,
-    })
 }
 
 /// A limit said over a fixed set of windows, as the hub keeps it. A model's week is kept by its model, and any other

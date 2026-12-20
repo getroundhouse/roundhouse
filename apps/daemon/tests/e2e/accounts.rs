@@ -3,11 +3,14 @@
 
 #![cfg(test)]
 
-use client_core::{Connection, SubscriptionItem};
-use protocol::client::HubNotice;
+use std::time::Instant;
+
+use client_core::Connection;
 use protocol::event::EventBody;
+use protocol::model::limits::Limit;
 use protocol::model::{
-    Account, AccountId, AgentAccount, LimitWindow, ModelLabel, Observation, Seq, SessionId, SessionStatus, UsageLimit,
+    Account, AccountId, AgentAccount, LimitWindow, ModelLabel, Observation, Rev, Seq, SessionId, SessionStatus,
+    UsageLimit,
 };
 use serde_json::json;
 
@@ -69,16 +72,19 @@ pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {
 }
 
 /// The usage limits the hub holds for account `id`, without when each was heard, or none while it hasn't heard of any.
-pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<UsageLimit> {
-    let limits = support::at_the_hub(client, |observation| match observation {
-        Observation::AccountLimits { account, limits, .. } if account == id => support::known(limits).cloned(),
-        _ => None,
-    });
-    let unheard = |limit: UsageLimit| UsageLimit { heard_at_ms: None, ..limit };
-    limits.unwrap_or_default().into_iter().map(unheard).collect()
+pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<Limit> {
+    let hub = client_core::Hub::caught_up_on(client);
+    let heard = hub.watch_limits().wait_through(Rev::default(), Instant::now() + TIMEOUT).unwrap();
+    heard.of(id).0.iter().map(|limit| Limit { heard_at_ms: None, ..limit.clone() }).collect()
+}
+
+/// As the hub keeps what the agent says over its fixed windows.
+fn kept(limit: &UsageLimit) -> Limit {
+    protocol::capability::account::Limit::of(limit).kept().unwrap()
 }
 
 fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[UsageLimit]) {
+    let limits: Vec<Limit> = limits.iter().map(kept).collect();
     wait_until("the account to have its limits", || {
         named_account(client, session)
             .is_some_and(|account| Some(&account.id) == ada().id.as_ref() && limits_of(client, &account.id) == limits)
@@ -86,12 +92,13 @@ fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[Usag
 }
 
 #[test]
-fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what_its_agents_hear() {
+fn a_chat_names_the_account_its_agent_launched_under_and_a_client_reading_limits_is_told_what_its_agents_hear() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     assert_eq!(session.account, None, "no agent has launched yet");
-    let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
+    let reading = client_core::Hub::caught_up_on(&client);
+    let limits = reading.watch_limits();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -107,15 +114,8 @@ fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what
     });
     let identity = identity.expect("who it is");
     assert_eq!((identity.email, identity.plan), (ada().email, ada().plan), "who it is, as the worker read it");
-    // The feed says so, so a client that isn't asking sees the limits as soon as they're heard.
-    let told = std::iter::from_fn(|| feed.items.recv_timeout(TIMEOUT).ok()).find_map(|item| match item {
-        SubscriptionItem::Notice(notice) => match *notice {
-            HubNotice::Observation(Observation::AccountLimits { account, .. }) => Some(account),
-            _ => None,
-        },
-        _ => None,
-    });
-    assert_eq!(told, ada().id);
+    // A client already reading is told, so it shows the limits as soon as they're heard.
+    wait_until("the reader to be told the limits", || !limits.heard().of(&account.id).0.is_empty());
 }
 
 #[test]

@@ -52,7 +52,7 @@ pub(super) struct Observed {
 pub(super) fn observed(hub: &Hub, id: &AccountId) -> Observed {
     let identity = hub.observations.value_of::<AccountIdentity>(id).unwrap_or_default();
     let kept = hub.observations.value_of::<AccountLimits>(id).unwrap_or_default();
-    let limits = kept.iter().filter_map(crate::hub::accounts::for_the_records_feed).collect();
+    let limits = kept.iter().filter_map(super::limits_heard::in_fixed_windows).collect();
     Observed { id: id.clone(), identity, limits }
 }
 

@@ -12,7 +12,7 @@ use super::kept::Table;
 pub(crate) use super::kind::{Form, Kind};
 pub(crate) use super::subjects::{GoesWith, SessionKey, WaitKey};
 use super::tables::Tables;
-use crate::hub::accounts::{for_the_records_feed, say_the_same};
+use crate::hub::accounts::say_the_same;
 
 pub(crate) struct WorkspaceLines;
 
@@ -223,19 +223,13 @@ impl Kind for AccountLimits {
     const FORM: Form = Form { table: "account_limits", version: 2 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
-    fn observation(account: &AccountId, limits: Observed<Self::Value>, rev: Rev) -> Option<Observation> {
-        let read = |limits: Vec<Limit>| limits.iter().filter_map(for_the_records_feed).collect();
-        let limits = match limits {
-            Observed::Current { value } => Observed::Current { value: read(value) },
-            Observed::AsOf { value, as_of_ms } => Observed::AsOf { value: read(value), as_of_ms },
-            Observed::NotKnown => Observed::NotKnown,
-            Observed::Unknown => Observed::Unknown,
-        };
-        Some(Observation::AccountLimits { account: account.clone(), limits, rev })
+    /// Only the list of every account's limits says them, which follows the table's changes.
+    fn observation(_: &AccountId, _: Observed<Self::Value>, _: Rev) -> Option<Observation> {
+        None
     }
 
-    fn key(account: &AccountId) -> Option<ObservationKey> {
-        Some(ObservationKey::AccountLimits { account: account.clone() })
+    fn key(_: &AccountId) -> Option<ObservationKey> {
+        None
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
