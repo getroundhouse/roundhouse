@@ -23,6 +23,20 @@ pub(super) const WAITING: &str = "waiting for another worker to finish cloning t
 impl Clones {
     pub(crate) async fn remove_project(&self, asked: &RemoveProjectClones) -> Result<(), ApiError> {
         cleared(&self.project(&asked.project_id).dir).await?;
+        for folder in &asked.folders {
+            let clones = Path::new(folder).join("clones");
+            // An unplugged drive mustn't prevent cleanup on the remaining drives.
+            if !tokio::fs::symlink_metadata(&clones).await.is_ok_and(|m| m.is_dir()) {
+                warn!(
+                    name: "clone.folder_unavailable",
+                    folder = %clones.display(),
+                    project_id = %asked.project_id,
+                    "Couldn't open the folder to remove the project's managed clones"
+                );
+                continue;
+            }
+            cleared(&Self::new(clones).project(&asked.project_id).dir).await?;
+        }
         for url in &asked.legacy {
             cleared(&self.of(url.as_str())).await?;
         }

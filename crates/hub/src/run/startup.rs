@@ -155,20 +155,28 @@ fn load_providers(
     paths: &Paths,
     worker_exe: PathBuf,
     machine: &MachineEnvironment,
-    store: &Store,
+    store: &Arc<Store>,
     timers: &Timers,
     released_hubs: ReleasedHubs,
 ) -> Result<ProviderSet, HubError> {
-    let local: Arc<dyn Provider> = Arc::new(LocalProvider::new(LocalConfig {
-        worker_exe,
-        instances_dir: paths.instances_dir.clone(),
-        workspaces_root: paths.workspaces_root.clone(),
-        clones_dir: paths.clones_dir.clone(),
-        worker_logs_dir: paths.worker_logs_dir.clone(),
-        environment: machine.given(),
-        dials: true,
-        hub_address_file: Some(paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE)),
-    }));
+    let workspaces = std::path::absolute(&paths.workspaces_root)
+        .map_err(|e| HubError::io("finding the default workspace folder", e))?;
+    store.local_defaults(&workspaces).map_err(HubError::OpenDatabase)?;
+    let storage = store.clone();
+    let legacy = paths.clones_dir.clone();
+    let local: Arc<dyn Provider> = Arc::new(
+        LocalProvider::new(LocalConfig {
+            worker_exe,
+            instances_dir: paths.instances_dir.clone(),
+            workspaces_root: paths.workspaces_root.clone(),
+            clones_dir: paths.clones_dir.clone(),
+            worker_logs_dir: paths.worker_logs_dir.clone(),
+            environment: machine.given(),
+            dials: true,
+            hub_address_file: Some(paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE)),
+        })
+        .with_storage(Arc::new(move |id| crate::local_storage::for_worker(&storage, id, &legacy))),
+    );
     let hub_id = store.hub_id().map_err(HubError::OpenDatabase)?;
     let fetched = PublishedProviders::new(released_hubs.clone(), update_feed::HUB_CHANNEL, paths.providers_dir.clone());
     let making = Making {
@@ -180,7 +188,8 @@ fn load_providers(
         workers: Arc::new(PublishedWorkers::of_build(released_hubs, build)),
         providers: Arc::new(fetched),
     };
-    let providers = ProviderSet::load(local, &paths.providers, making, store).map_err(HubError::OpenDatabase)?;
+    let providers =
+        ProviderSet::load(local, &paths.providers, making, store.as_ref()).map_err(HubError::OpenDatabase)?;
     // Before any client reads the settings, so none is told of the providers an earlier run had.
     Ok(providers)
 }

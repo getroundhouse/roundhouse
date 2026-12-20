@@ -34,7 +34,15 @@ impl Store {
             }
             // A repository added again from a folder can still have an earlier managed clone.
             let mut gone = Deleted {
-                clones: Some(RemoveProjectClones { project_id: id.clone(), legacy: legacy_clones(tx, id)? }),
+                clones: Some(RemoveProjectClones {
+                    project_id: id.clone(),
+                    legacy: legacy_clones(tx, id)?,
+                    folders: ids(
+                        tx,
+                        "SELECT DISTINCT folder FROM local_clone_storage WHERE project_id = ? AND folder IS NOT NULL",
+                        id.as_str(),
+                    )?,
+                }),
                 ..Deleted::default()
             };
             for workspace in ids(tx, "SELECT id FROM workspaces WHERE project_id = ?", id.as_str())? {

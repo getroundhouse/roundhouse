@@ -20,6 +20,7 @@ mod hub;
 mod incoming;
 mod jobs;
 mod lasting;
+mod local_storage;
 mod login_files;
 mod logins;
 mod machine_environment;

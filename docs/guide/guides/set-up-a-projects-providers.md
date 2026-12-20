@@ -28,7 +28,7 @@ Open a provider in the list to set up this project there. Opening it leaves the 
 
 On a provider that gives each workspace a new machine, Roundhouse keeps a copy of a prepared machine called a **base image**. Even without a script, it holds a clone and a worktree of every repository in the project.
 
-On **Local**, workspaces run directly on the hub's computer and use the tools installed there. Choose **Configure on hub** to see the hub’s GitHub logins or change its agent installations. There's no base image or machine size to choose.
+On **Local**, workspaces run directly on the hub's computer and use the tools installed there. Choose **Configure on hub** to [choose a drive for Local workspaces](choose-local-storage.md), see the hub’s GitHub logins or change its agent installations. There's no base image or machine size to choose.
 
 ## Ask an agent
 

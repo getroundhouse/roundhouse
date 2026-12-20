@@ -64,6 +64,27 @@ fn checked_out(worktree: &Path) -> String {
 }
 
 #[tokio::test]
+async fn reusing_a_path_keeps_the_index_of_a_worktree_on_an_unplugged_drive() {
+    let made = Made::repo();
+    let drive = made.dir.path().join("drive");
+    let unplugged = made.dir.path().join("unplugged");
+    let other = drive.join("alder");
+    run(&made.repo, &["worktree", "add", "-b", "other", other.to_str().unwrap()]);
+    std::fs::write(other.join("a.txt"), "staged").unwrap();
+    run(&other, &["add", "a.txt"]);
+    std::fs::write(other.join("a.txt"), "working").unwrap();
+    std::fs::rename(&drive, &unplugged).unwrap();
+
+    made.new_branch("alder/start", "main", "alder").await.unwrap();
+    std::fs::remove_dir_all(made.at("alder")).unwrap();
+    made.on_branch("alder/start", "alder").await.unwrap();
+
+    std::fs::rename(unplugged, drive).unwrap();
+    assert_eq!(run(&other, &["show", ":a.txt"]), "staged");
+    assert_eq!(std::fs::read_to_string(other.join("a.txt")).unwrap(), "working");
+}
+
+#[tokio::test]
 async fn a_new_branch_from_origin_s_starts_at_its_latest_commit_and_tracks_nothing() {
     let (made, origin) = Made::of_a_clone();
     // origin moves on after the clone, so only a fetch can find this commit.

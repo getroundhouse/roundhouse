@@ -64,6 +64,7 @@ pub(crate) fn page(
         chosen,
         switcher: None,
         hub_name: String::new(),
+        here: false,
     }
 }
 
@@ -71,6 +72,7 @@ pub(crate) fn page(
 pub(crate) struct SettingsView {
     switcher: Option<AnyElement>,
     hub_name: String,
+    here: bool,
     pub(super) focus: FocusHandle,
     pub(super) width: Pixels,
     pub(super) back: Back,
@@ -92,9 +94,10 @@ impl SettingsView {
         window.use_keyed_state(key, cx, |_, _| super::screens::ProviderPage::List)
     }
 
-    pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String) -> Self {
+    pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String, here: bool) -> Self {
         self.switcher = Some(switcher);
         self.hub_name = name;
+        self.here = here;
         self
     }
 }
@@ -118,6 +121,7 @@ impl RenderOnce for SettingsView {
             let within = Within {
                 linked: self.linked,
                 hub_name: self.hub_name.clone(),
+                here: self.here,
                 chosen: self.chosen,
                 provider,
                 search: search.clone(),
@@ -294,6 +298,7 @@ const PAGE_INSET: look::Space = look::Space::XXLarge;
 pub(super) struct Within {
     pub(super) linked: Hub,
     pub(super) hub_name: String,
+    pub(super) here: bool,
     pub(super) chosen: Entity<Option<PageId>>,
     pub(super) provider: Entity<super::screens::ProviderPage>,
     pub(super) search: Entity<InputState>,

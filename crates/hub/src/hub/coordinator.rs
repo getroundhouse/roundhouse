@@ -54,6 +54,7 @@ pub struct Hub {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
     pub(crate) metrics: crate::store::metrics::Metrics,
+    pub(crate) local_files: crate::local_storage::LocalFiles,
     pub(super) attachment_files: AttachmentFiles,
     pub(super) bundles: ArchiveBundles,
     /// Where what each worker writes to stderr is kept, whichever provider runs it. `None` for a hub that keeps no
@@ -187,6 +188,7 @@ impl Hub {
             updates: Updates::new(),
             github_cache,
             observations,
+            local_files: crate::local_storage::LocalFiles::Disk,
             attachment_files: AttachmentFiles::new(dirs.attachments),
             bundles: ArchiveBundles::new(dirs.bundles),
             worker_logs_dir: Some(dirs.worker_logs),

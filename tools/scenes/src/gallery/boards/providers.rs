@@ -17,6 +17,20 @@ const PREVIEW: Step = Step::Click("preview-provider");
 const END: Step = Step::ScrollToTheEnd("settings-body");
 
 pub(super) const EXAMPLES: &[Screen] = &[
+    page(
+        "local-on-studio",
+        worlds::providers_project_account,
+        &[
+            Step::ClientSeven,
+            SELECT,
+            STUDIO,
+            OPEN,
+            PROVIDERS,
+            Step::Click("provider-local"),
+            Step::Click("local-git"),
+            Step::WaitFor("local-github-project"),
+        ],
+    ),
     page("provider-list", farm, &[SELECT, STUDIO, OPEN, PROVIDERS]),
     page("provider-settings", farm, &[SELECT, STUDIO, OPEN, PROVIDERS, PREFS]),
     page("provider-menu", farm, &[SELECT, STUDIO, OPEN, PROVIDERS, PREFS, Step::Click("hub-default")]),

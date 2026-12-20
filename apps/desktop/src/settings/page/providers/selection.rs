@@ -4,7 +4,7 @@ use gpui_kit::{App, Div, ParentElement as _, Pixels, Window};
 use protocol::client::machines::{ChooseLocalCli, ProviderChange};
 
 use super::super::machine_info::Machine;
-use super::super::screens::{Connections, Installation, ProviderAction};
+use super::super::screens::{Connections, Installation, ProviderAction, ProviderPage};
 use super::management::Editor;
 
 impl Editor {
@@ -71,7 +71,13 @@ impl Editor {
         let mut external = false;
         let body = view.draw_with_feedback(width, window, cx, &feedback, |p, window, cx| {
             external = !p.name.is_local();
-            if p.name.is_local() { self.general(p, window, cx) } else { self.detail(p, window, cx) }
+            if external {
+                self.detail(p, window, cx)
+            } else if selected == ProviderPage::Git {
+                self.github_access(window, cx)
+            } else {
+                self.general(p, window, cx)
+            }
         });
         let body = if external { body } else { body.children(feedback.message(cx)) };
         body.children(error.map(|why| look::banner(look::BannerKind::Error).child(why)))

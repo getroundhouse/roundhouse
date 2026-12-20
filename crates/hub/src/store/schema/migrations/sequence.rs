@@ -108,4 +108,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(include_str!("queued_selection.sql")),
     Sql(include_str!("composer_selection.sql")),
     Sql(include_str!("model_preferences.sql")),
+    Sql(include_str!("local_storage.sql")),
 ];

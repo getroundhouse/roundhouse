@@ -231,7 +231,9 @@ In a project’s **Machines** settings, choose a provider to override the hub de
 
 Open [Workspace scripts](../guides/choose-agents-and-machines.md#run-a-script-on-every-provider) under the project to set the setup and archive scripts for all its providers.
 
-- On **Local → General**, [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) lets you choose the hub computer’s login or **Project accounts** for new and restarted local workspaces. **Git settings** opens the hub’s accounts. Under **Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
+- On **Local → General**, [Storage folder](../guides/choose-local-storage.md) sets where Local keeps new workspaces, managed clones and temporary files for every project on the hub. Existing files stay where they are.
+- On **Local → Git**, [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) lets you choose the hub computer’s login or **Project accounts** for new and restarted local workspaces. **Git settings** opens the hub’s accounts.
+- On **Local → Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
 - Other providers declare whether Roundhouse supplies the project’s GitHub credentials to their workers.
 
 ![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)

@@ -3,7 +3,7 @@ use protocol::client::records::{
 };
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Linking, Project, ProjectId, RepoOrigin, Repository, RepositoryId, Rev, WorkspaceStatus};
-use protocol::worker::WorkerRequest;
+use protocol::worker::{RemoveProjectClones, WorkerRequest};
 
 use super::{Hub, RepositoryUnlinked, WorkspacePullRequest};
 use crate::hub::stand_in_workers::{a_chat, a_turn, answering_first, hub_with_stand_in_workers};
@@ -256,7 +256,7 @@ async fn each_project_removes_its_own_clones_and_the_last_one_removes_the_old_sh
             let WorkerRequest::RemoveProjectClones(r) = request else { return None };
             Some(r.clone())
         });
-        expected.push(protocol::worker::RemoveProjectClones { project_id: away.id, legacy: vec![url.clone(); index] });
+        expected.push(RemoveProjectClones { folders: vec![], project_id: away.id, legacy: vec![url.clone(); index] });
         assert_eq!(removed, expected);
     }
 }

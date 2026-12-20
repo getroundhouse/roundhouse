@@ -191,6 +191,9 @@ pub(in super::super) fn insert_workspace_on(
     if added == 0 {
         return Ok(false);
     }
+    if workspace.provider.is_local() {
+        super::super::local_storage::place(conn, &workspace.id)?;
+    }
     let stage =
         if workspace.status == WorkspaceStatus::Creating { InstanceStage::Creating } else { InstanceStage::Ready };
     record_instance(conn, &workspace.instance_id, &workspace.provider, stage, workspace.created_at_ms)?;

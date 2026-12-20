@@ -34,13 +34,28 @@ pub struct LocalConfig {
     pub hub_address_file: Option<PathBuf>,
 }
 
+pub struct LocalFolders {
+    pub workspaces: PathBuf,
+    pub clones: PathBuf,
+    pub temporary: PathBuf,
+}
+
+type Storage = dyn Fn(&InstanceId) -> Result<Option<LocalFolders>, ProviderError> + Send + Sync;
+
 pub struct LocalProvider {
+    storage: Option<std::sync::Arc<Storage>>,
     pub(super) config: LocalConfig,
 }
 
 impl LocalProvider {
     pub fn new(config: LocalConfig) -> Self {
-        Self { config }
+        Self { config, storage: None }
+    }
+
+    #[must_use]
+    pub fn with_storage(mut self, storage: std::sync::Arc<Storage>) -> Self {
+        self.storage = Some(storage);
+        self
     }
 
     pub(super) fn instance_dir(&self, instance_id: &InstanceId) -> PathBuf {
@@ -205,7 +220,15 @@ impl Provider for LocalProvider {
             return Ok(());
         }
         let ticket = ticket.ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
-        super::starting::start_dialing(&self.config, instance_id, &dir, ticket).await
+        let folders = if let Some(storage) = self.storage.clone() {
+            let id = instance_id.clone();
+            tokio::task::spawn_blocking(move || storage(&id))
+                .await
+                .map_err(|e| ProviderError::io("finding Local storage", std::io::Error::other(e)))??
+        } else {
+            None
+        };
+        super::starting::start_dialing(&self.config, folders, instance_id, &dir, ticket).await
     }
 
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {

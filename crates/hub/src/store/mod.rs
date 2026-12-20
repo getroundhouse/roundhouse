@@ -30,6 +30,8 @@ mod hub_settings;
 pub(crate) use hub_settings::SwitchEdit;
 mod instances;
 mod lines;
+mod local_storage;
+pub(crate) use local_storage::{CloneLocation, LocalPlacement};
 mod logins;
 mod made;
 mod memory;

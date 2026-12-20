@@ -15,6 +15,7 @@ pub mod dictation_status;
 pub mod diff;
 pub mod goals;
 mod live_chips;
+pub mod local_storage;
 pub mod mcp_catalog;
 pub mod mcp_oauth;
 mod message_editor;

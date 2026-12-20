@@ -55,14 +55,14 @@ fn changing_the_default_keeps_provider_settings_open(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_local_connection_test_replaces_the_live_status_on_both_tabs(cx: &mut TestAppContext) {
+fn a_local_connection_test_replaces_the_live_status_on_each_tab(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
     let hold = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::ChangeProvider(_)));
     ui.wait("Local tabs", |ui| ui.has("Agent installations"));
-    for tab in ["General", "Agent installations"] {
+    for tab in ["General", "local-git", "Agent installations"] {
         ui.click(tab);
         hold.hold();
         ui.click("test-provider");
@@ -253,6 +253,8 @@ fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut T
     let mut ui = Ui::open_with_provider_list(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
+    ui.wait("Local tabs", |ui| ui.has("local-git"));
+    ui.click("local-git");
     ui.wait("the machine login", |ui| ui.has("local-github-machine") && ui.on("local-use-project"));
     ui.click("local-use-project");
     ui.wait("project accounts", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
@@ -260,8 +262,40 @@ fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut T
     ui.click("local-git-settings");
     ui.wait("Git settings", |ui| ui.has("git-default"));
     ui.click("settings-page-providers");
+    ui.wait("Local tabs", |ui| ui.has("local-git"));
+    ui.click("local-git");
     ui.wait("the saved login", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
     ui.click("local-use-machine");
     ui.wait("the machine login again", |ui| ui.has("local-github-machine"));
     assert_eq!(hub.hub_settings().local_project_github, Some(false));
+}
+
+#[gpui_kit::test]
+fn local_storage_stays_on_general_and_only_changes_on_save(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let mut ui = Ui::open_with_provider_list(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.wait("the default folder", |ui| ui.has("local-default-folder"));
+    assert!(!ui.has("local-git-settings"));
+    ui.click("change-folder");
+    assert!(ui.has("browse-folder"));
+    assert!(ui.off("reset-folder"));
+    ui.input("/Volumes/Workshop/roundhouse");
+    ui.wait("the folder can be reset", |ui| ui.on("reset-folder"));
+    ui.click("save-storage");
+    ui.wait("the saved folder", |ui| !ui.has("save-storage") && ui.has("local-custom-folder"));
+    ui.click("change-folder");
+    ui.click("reset-folder");
+    assert!(ui.off("reset-folder"));
+    ui.click("cancel-storage");
+    assert!(ui.has("local-custom-folder"));
+    ui.click("local-git");
+    assert!(!ui.has("change-folder"));
+    ui.click("General");
+    ui.wait("the same folder on reopening General", |ui| ui.has("local-custom-folder"));
+    ui.click("change-folder");
+    ui.click("reset-folder");
+    ui.click("save-storage");
+    ui.wait("back at the default", |ui| !ui.has("save-storage") && ui.has("local-default-folder"));
 }

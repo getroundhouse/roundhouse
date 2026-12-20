@@ -62,7 +62,7 @@ async fn remove(
 ) -> Result<(), ApiError> {
     let path = &*worktree.to_string_lossy();
     if !off_thread(worktree.to_path_buf(), |worktree| Ok(worktree.exists())).await.unwrap_or(true) {
-        // Already gone, as by hand. Under `Deleting`'s lock, so the prune can't forget one moved aside meanwhile.
+        // Under `Deleting`'s lock, so we can't forget one moved aside meanwhile.
         let held = match Deleting::lock(deleting).await {
             Ok(held) => Some(held),
             // The folder it was in has gone too, and with it anything waiting.
@@ -77,7 +77,7 @@ async fn remove(
                 None
             }
         };
-        Worktrees::of(given, repo).await?.changing().await?.prune().await?;
+        Worktrees::of(given, repo).await?.changing().await?.forget_missing(worktree).await?;
         if let Some(held) = held {
             held.delete_waiting(given, deleter).await;
         }

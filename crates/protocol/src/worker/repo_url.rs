@@ -53,4 +53,7 @@ pub struct RemoveProjectClones {
     pub project_id: crate::model::ProjectId,
     /// Older shared clones that no other workspace uses.
     pub legacy: Vec<RepoUrl>,
+    /// Storage folders used by this project's Local workers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
 }

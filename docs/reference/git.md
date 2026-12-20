@@ -10,7 +10,11 @@ With Apple Git 2.54, both ways gave the same `git --exec-path` under Xcode and u
 
 ## Worktrees
 
+- **`git worktree prune` discards the index of every unlocked worktree whose folder Git can’t find.** On Apple Git 2.54, moving a drive’s folder aside and running prune left the worktree’s files intact. After the folder returned, Git couldn’t read the worktree. With the drive offline, `git worktree remove -- <path>` for a different missing worktree preserved the first one’s staged changes.
+
 - **Two git commands at once in one repository can fail while one of them is `git worktree add`.** `git worktree add` writes the new worktree's entry in `.git/worktrees/` one file at a time. A command that reads every worktree's entry fails if it finds an entry whose `commondir` file exists and isn't written yet, with `fatal: failed to read .git/worktrees/NAME/commondir`. `git worktree add` is such a command, because it looks for the branch in every other worktree, and `git fetch` is another. Seen on git 2.54. So a worker holds a lock around each of these commands, which `crates/worker/src/git/worktrees/` has.
+
+- **Repairing a copied bare repository can change the original worktrees.** On Apple Git 2.54, a copy of a bare repository and three linked worktrees still pointed to the originals by absolute path. Running `git worktree repair` in the copied repository with all three new paths connected the copies and left the originals unchanged. With the originals offline, the copies kept their staged, unstaged and untracked files. Omitting one path rewrote the **original** worktree’s `.git` file to point at the copied repository. Omitting all three rewrote all three originals.
 
 ## Diffs
 

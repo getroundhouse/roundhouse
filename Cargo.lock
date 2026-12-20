@@ -12142,6 +12142,7 @@ name = "private-files"
 version = "0.1.0"
 dependencies = [
  "tempfile",
+ "uuid",
 ]
 
 [[package]]

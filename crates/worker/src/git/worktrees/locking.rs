@@ -6,7 +6,7 @@ use process::Environment;
 use protocol::client::ApiError;
 use tracing::info;
 
-use super::super::{GitOutput, git, git_error, git_ok, off_thread};
+use super::super::{GitOutput, git, git_error, git_ok, git_ok_bytes, nul_separated, off_thread, path_from_git};
 
 /// Never deleted, since workers share it. Not named like git's own `.lock` files, which people are told they can
 /// delete when one is left behind. *Unconfirmed*
@@ -104,13 +104,35 @@ fn open(path: &Path) -> io::Result<File> {
 }
 
 impl Changing {
-    /// Has git forget worktrees whose directories have gone, as by an agent's `rm -rf`, which would otherwise hold
-    /// their paths and branches.
-    pub(in crate::git) async fn prune(&self) -> Result<(), ApiError> {
-        git_ok(&self.given, &self.cwd, &["worktree", "prune"]).await.map(drop)
+    /// A worktree deleted by hand still holds its path and branch. A repository-wide prune would also
+    /// discard the indexes of worktrees on disconnected drives.
+    pub(in crate::git) async fn forget_missing(&self, path: &Path) -> Result<(), ApiError> {
+        let listed = list(&self.given, &self.cwd).await?;
+        let stale = off_thread(path.to_owned(), move |path| {
+            let Some(parent) = path.parent() else { return Ok(false) };
+            for other in prunable(&listed).filter(|p| p.file_name() == path.file_name()) {
+                // Only the parent can be resolved while the worktree is missing.
+                let Some(dir) = other.parent().and_then(|p| p.canonicalize().ok()) else { continue };
+                if dir == parent.canonicalize()? {
+                    return match path.symlink_metadata() {
+                        Ok(_) => Ok(false),
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(true),
+                        Err(e) => Err(e),
+                    };
+                }
+            }
+            Ok(false)
+        })
+        .await
+        .map_err(|e| git_error(format!("checking for a missing worktree at {}: {e}", path.display())))?;
+        if stale {
+            self.remove(&["--", &path.to_string_lossy()]).await?;
+        }
+        Ok(())
     }
 
-    pub(in crate::git) async fn add(&self, args: &[&str]) -> Result<GitOutput, ApiError> {
+    pub(in crate::git) async fn add(&self, path: &Path, args: &[&str]) -> Result<GitOutput, ApiError> {
+        self.forget_missing(path).await?;
         git(&self.given, &self.cwd, &[&["worktree", "add"], args].concat()).await
     }
 
@@ -119,15 +141,30 @@ impl Changing {
     }
 }
 
+async fn list(given: &Environment, cwd: &Path) -> Result<Vec<u8>, ApiError> {
+    git_ok_bytes(given, cwd, &["worktree", "list", "--porcelain", "-z"]).await
+}
+
+fn prunable(listed: &[u8]) -> impl Iterator<Item = PathBuf> {
+    let mut path = None;
+    nul_separated(listed).filter_map(move |field| {
+        if let Some(name) = field.strip_prefix(b"worktree ") {
+            path = Some(name);
+        } else if field.starts_with(b"prunable ") {
+            return path.take().map(path_from_git);
+        }
+        None
+    })
+}
+
 impl Reading {
     /// Compare canonical paths because Git and the hub spell the same Windows path differently.
     pub(in crate::git) async fn lists(&self, folder: &Path) -> Result<bool, ApiError> {
-        let listed =
-            super::super::git_ok_bytes(&self.given, &self.cwd, &["worktree", "list", "--porcelain", "-z"]).await?;
+        let listed = list(&self.given, &self.cwd).await?;
         off_thread(folder.to_owned(), move |folder| {
             let folder = folder.canonicalize()?;
-            for path in super::super::nul_separated(&listed).filter_map(|line| line.strip_prefix(b"worktree ")) {
-                match super::super::path_from_git(path).canonicalize() {
+            for path in nul_separated(&listed).filter_map(|line| line.strip_prefix(b"worktree ")) {
+                match path_from_git(path).canonicalize() {
                     Ok(path) if path == folder => return Ok(true),
                     Ok(_) => {}
                     Err(e) if e.kind() == io::ErrorKind::NotFound => {}

@@ -2,6 +2,10 @@ use std::fs::OpenOptions;
 use std::io;
 use std::path::Path;
 
+pub fn create_dir(path: &Path) -> io::Result<()> {
+    std::fs::create_dir(path)
+}
+
 pub fn create_dir_all(path: &Path) -> io::Result<()> {
     std::fs::create_dir_all(path)
 }

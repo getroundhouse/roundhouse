@@ -33,6 +33,7 @@ mod goal_screens;
 mod home_screens;
 mod image_chats;
 mod image_files;
+mod local_storage;
 mod long_chats;
 mod microphone_screens;
 mod oauth_screens;

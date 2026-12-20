@@ -1,6 +1,6 @@
 use gpui_kit::component::v_flex;
 use gpui_kit::{Anchor, App, Div, ParentElement as _, Styled as _, Window, div};
-use look::{ButtonKind, ControlSize, Space};
+use look::{ButtonKind, ControlSize};
 use protocol::client::machines::ProviderChange;
 use protocol::model::{ConfiguredProvider, ProjectId};
 
@@ -11,8 +11,7 @@ impl Editor {
     pub(super) fn general(&self, p: &ConfiguredProvider, window: &mut Window, cx: &mut App) -> Div {
         let rows = v_flex().child(self.name_row(p, window, cx)).child(self.access_row(p, window, cx));
         if p.name.is_local() {
-            let local = self.github_access(window, cx);
-            return rows.child(div().pt(Space::XLarge).child(local));
+            return rows.children(self.storage(window, cx));
         }
         rows.child(self.remove_row(p, window, cx))
     }

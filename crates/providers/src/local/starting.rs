@@ -12,6 +12,7 @@ use crate::ProviderError;
 /// which would reach everything the worker starts.
 pub(super) async fn start_dialing(
     config: &LocalConfig,
+    folders: Option<super::LocalFolders>,
     instance_id: &InstanceId,
     state_dir: &Path,
     ticket: &WorkerTicket,
@@ -26,20 +27,30 @@ pub(super) async fn start_dialing(
     if let Some(file) = &config.hub_address_file {
         command.arg("--hub-address-file").arg(file);
     }
+    config.environment.apply(command.as_std_mut());
+    let (workspaces, clones) = match &folders {
+        Some(folders) => {
+            command.env("TMPDIR", &folders.temporary);
+            if cfg!(windows) {
+                command.env("TEMP", &folders.temporary).env("TMP", &folders.temporary);
+            }
+            (&folders.workspaces, &folders.clones)
+        }
+        None => (&config.workspaces_root, &config.clones_dir),
+    };
     command
         .arg("--log")
         .arg(&log)
         .arg("--workspaces-root")
-        .arg(&config.workspaces_root)
+        .arg(workspaces)
         .arg("--state-dir")
         .arg(state_dir)
         .arg("--clones-dir")
-        .arg(&config.clones_dir)
+        .arg(clones)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    config.environment.apply(command.as_std_mut());
     let mut child = command.spawn().map_err(failed)?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(ticket.line_for_stdin().as_bytes()).await.map_err(failed)?;

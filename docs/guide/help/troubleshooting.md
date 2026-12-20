@@ -64,7 +64,7 @@ Open the Git page in [Settings](../reference/settings.md#git):
 
 - **If you see a push warning above the composer,** check which account it names. Ask the repository owner for access or approval for Roundhouse. For a GitHub App, use **Install on GitHub** to give the app access to the repository.
 - **If the project’s GitHub account can’t push,** renew it or select another account under **General** in the project’s settings. A project following the hub default uses the account in **Git**. A running workspace may still use its previous login.
-- **If the workspace uses Local,** check [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) under **Machine providers → Local**. Restart the workspace if you changed the login source. If you use the computer’s login, check who’s signed in to `gh` and whose SSH key GitHub accepts on that computer.
+- **If the workspace uses Local,** check [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) under **Machine providers → Local → Git**. Restart the workspace if you changed the login source. If you use the computer’s login, check who’s signed in to `gh` and whose SSH key GitHub accepts on that computer.
 - **If you’ve added no account,** connect one in **Git**. Restart workspaces using **Hub default** that started without an account.
 
 See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).

@@ -211,10 +211,20 @@ async fn two_projects_can_check_out_the_same_branch_and_delete_their_clones_inde
     assert_eq!(run(&other, &["branch", "--list", "private"]), "");
 
     run(&repo, &["worktree", "remove", &first.path]);
-    let mut cleanup = protocol::worker::RemoveProjectClones { project_id: "../a".into(), legacy: vec![] };
+    let drive = dir.path().join("external");
+    let external = Clones::new(drive.join("clones"));
+    let managed = external.made_for(&given(), &a).await.unwrap();
+    let keep = external.made_for(&given(), &b).await.unwrap();
+    let mut cleanup = protocol::worker::RemoveProjectClones {
+        folders: vec![drive.to_str().unwrap().into()],
+        project_id: "../a".into(),
+        legacy: vec![],
+    };
     clones.remove_project(&cleanup).await.unwrap();
     clones.remove_project(&cleanup).await.unwrap();
     assert!(!repo.exists());
+    assert!(!managed.exists());
+    assert!(keep.is_dir());
     assert_eq!(run(Path::new(&second.path), &["rev-parse", "HEAD"]), remote.main());
     assert_eq!(run(&legacy, &["rev-parse", "origin/main"]), remote.main());
     cleanup.legacy.push(remote.url().try_into().unwrap());

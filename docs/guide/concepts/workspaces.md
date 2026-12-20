@@ -10,7 +10,7 @@ The sidebar lists each [project](projects.md) once, with its workspaces under it
 
 A workspace is everything one piece of work needs, kept apart from every other:
 
-- **A git worktree,** another checkout of the repository, in `~/roundhouse/workspaces`.
+- **A git worktree,** another checkout of the repository, in `~/roundhouse/workspaces` by default on [Local](../guides/choose-local-storage.md).
 - **A branch,** made as the workspace is.
 - **Ten ports,** so its servers don't collide with another workspace's.
 - **Chats,** each with an agent at work in the worktree.

@@ -179,9 +179,7 @@ pub async fn restore_workspace(
         return base_image::take_over_on(given, repo, there, branch).await;
     }
     let changing = Worktrees::of(given, repo).await?.changing().await?;
-    // A worktree deleted outside this app stays registered, and would block re-adding this path.
-    changing.prune().await?;
-    changing.add(&[path, branch.as_str()]).await?.succeeded()?;
+    changing.add(there, &[path, branch.as_str()]).await?.succeeded()?;
     Ok(())
 }
 

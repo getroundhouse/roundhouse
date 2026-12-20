@@ -21,7 +21,7 @@ In it:
 | `backups/` | Copies of the database from before each migration |
 | `github-cache.db` | What the hub last read from GitHub, such as each workspace's pull request, the issues and pull requests chats link to, whether the project’s GitHub account can push to each repository, each GitHub account's username and the name and email its commits are by, and what GitHub calls each GitHub App and where it's installed, how many lines each workspace has added and removed, and its branches, as git last said, who each agent's account found on a machine is, its email, plan and login, what's left of each account's limits, the models each ChatGPT plan offers and the models Codex’s CLI offers on each provider, how full each chat's context is, what its prompt cache holds and which MCP servers its running agent has, including their icons and tools, as agents last said, and what each open wait last read of its pull requests, so it has them as it starts. The hub empties each part of it whose form an update changes, and deleting it while the hub isn't running loses only what's said again: a GitHub account's username is asked of GitHub again within a minute, a workspace's branches are said again once its worker next runs, an account's email and plan show again once an agent next launches under its login, its limits once an agent under it next says them, a chat's context ring and its cache's clock once its agent next works, its MCP servers as its agent's next turn starts, and why a wait's last read failed once it's read again |
 | `attachments/` | The files prompts carried, or will carry once an agent's start is set up, and the images and videos replies point to, as they were when each reply came |
-| `clones/` | Roundhouse's clone of each repository it was given no folder for, such as one added from GitHub, which that repository's workspaces on this computer are made from. One per repository in each project, with no files checked out |
+| `clones/` | Managed clones made before Local had a storage setting. Keep them with the hub, including when their workspaces are archived. |
 | `bundles/` | Unpushed commits saved when archiving workspaces whose provider destroys clones on archive, removed once restored |
 | `logins/` | A private file for each login you add in [Settings](settings.md#agents). For Claude Code it holds the token you pasted. For Codex it holds the ChatGPT session, including the refresh token. Disconnecting removes the file. The hub keeps the account and its ChatGPT registration in `hub.db` so you can reconnect to the same workspace |
 | `github-logins/` | The tokens of the GitHub accounts you've added in [Settings](settings.md#git), and the key of each GitHub App, a file each, which only you can open. For `gh`'s login, only which GitHub user it's for, since the hub reads its token from `gh`. Disconnecting an account, or removing an app, removes its file |
@@ -69,7 +69,9 @@ The Keychain holds the phone's identity key and a separate discovery key for eac
 
 ## Worktrees
 
-Each workspace's worktree is in `~/roundhouse/workspaces`. It's an ordinary git worktree of your repository, so its branch is in your repository too.
+Local keeps new workspaces in `~/roundhouse/workspaces`, managed clones in `~/roundhouse/clones` and temporary files in `~/roundhouse/tmp` by default. [Choose a different folder](../guides/choose-local-storage.md) to keep new files on another drive. Existing workspaces and clones keep their paths.
+
+Each workspace is an ordinary Git worktree. Its branch lives in the repository you supplied or the managed clone. Back up managed clones to keep commits you haven’t pushed.
 
 In your repository's git directory, Roundhouse keeps an empty file, `roundhouse-worktrees`, which it locks while it changes the repository's worktrees, so that two workspaces being made at once take turns. Leave it there.
 
@@ -77,16 +79,16 @@ In a worktree, Roundhouse uses `.context/`, which git is told to ignore:
 
 - Agents keep what they make for their own use there, in folders named for what they hold, such as `.context/screenshots/`.
 - `.context/attachments/` holds the files prompts carried.
-- `.context/tmp/` links to a private folder in the machine's temporary directory. Agents, terminals and workspace scripts share that folder through `TMPDIR`. The system can clear temporary files, so keep anything you need elsewhere.
+- `.context/tmp/` links to the workspace’s private temporary folder. Agents, terminals and workspace scripts share that folder through `TMPDIR`. The system can clear temporary files, so keep anything you need elsewhere.
 
 ## Choosing other places
 
-Two environment variables move them, for a hub started with them set:
+A hub started from a terminal also reads these environment variables. Changing them leaves existing files in place.
 
-| Variable | Moves |
+| Variable | Sets |
 |---|---|
 | `ROUNDHOUSE_HOME` | The hub's data |
-| `ROUNDHOUSE_WORKSPACES` | The worktrees |
+| `ROUNDHOUSE_WORKSPACES` | The default worktree directory. Its parent is Local’s default storage folder. |
 
 ## What leaves your machine
 

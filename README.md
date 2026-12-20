@@ -84,7 +84,7 @@ Then:
 > [!WARNING]
 > Every agent starts with full access. It can run commands and change files as you, including outside the worktree. An agent’s CLI may still ask before running a potentially destructive command. Only [Claude Code settings](docs/guide/reference/settings.md#agents) let you skip those checks. Press `Shift-Tab` to turn on plan mode, where the agent asks before making changes.
 
-Roundhouse keeps its data in `~/Library/Application Support/roundhouse`, and puts worktrees in `~/roundhouse/workspaces`. The model, and how hard it thinks, are below the composer.
+Roundhouse keeps its data in `~/Library/Application Support/roundhouse`, and puts Local worktrees in `~/roundhouse/workspaces` by default. [Choose a storage folder](docs/guide/guides/choose-local-storage.md) to keep new workspaces, managed clones and temporary files on another drive. The model, and how hard it thinks, are below the composer.
 
 | Key | Action |
 |---|---|

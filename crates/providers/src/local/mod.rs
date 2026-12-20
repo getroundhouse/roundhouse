@@ -22,4 +22,4 @@ mod starting;
 
 #[cfg(test)]
 use provider::stop_orphans;
-pub use provider::{LocalConfig, LocalProvider, end_worker_in};
+pub use provider::{LocalConfig, LocalFolders, LocalProvider, end_worker_in};

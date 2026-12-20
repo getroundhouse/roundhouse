@@ -4,6 +4,8 @@
 //! On Windows these do no more than std: what's created takes its folder's permissions, which under a user's profile
 //! keep other users out.
 
+pub mod managed_clones;
+
 #[cfg(test)]
 mod tests;
 #[cfg(unix)]
@@ -12,6 +14,6 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub use unix::{create_dir_all, file_options, program_options, restrict};
+pub use unix::{create_dir, create_dir_all, file_options, program_options, restrict};
 #[cfg(windows)]
-pub use windows::{create_dir_all, file_options, program_options, restrict};
+pub use windows::{create_dir, create_dir_all, file_options, program_options, restrict};

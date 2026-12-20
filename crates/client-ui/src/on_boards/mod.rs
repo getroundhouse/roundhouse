@@ -6,6 +6,7 @@ mod chatgpt;
 mod connection;
 mod goal_questions;
 mod goals;
+mod local_storage;
 mod mcp_catalog;
 mod mcp_oauth;
 mod model_selection;
@@ -26,6 +27,7 @@ pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
+pub use local_storage::{FolderChange, storage_dialog, unavailable_storage};
 pub use mcp_catalog::{CatalogView, mcp_catalog};
 pub use mcp_oauth::{
     ClientExample, ClientScene, ClientTask, Example as OAuthExample, OAuthView, Permissions as OAuthPermissions,
