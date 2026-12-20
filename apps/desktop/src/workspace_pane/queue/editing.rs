@@ -24,11 +24,11 @@ impl WorkspacePane {
     /// It shows at once, faint, until the hub has it, and if the hub can't take it, it goes back to its chat's
     /// composer, so nothing is lost. While something's being dictated, that's once the last of it has gone in.
     pub fn queue_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.once_dictated(Then::Queue, cx) {
+        if self.hub == Hub::Away || self.once_dictated(Then::Queue, cx) {
             return;
         }
         let text = self.composer.text(cx);
-        let Some(session_id) = self.active.clone().filter(|_| self.hub == Hub::Here) else { return };
+        let Some(session_id) = self.active.clone() else { return };
         if self.cannot_queue_goal(&text, cx) {
             return;
         }

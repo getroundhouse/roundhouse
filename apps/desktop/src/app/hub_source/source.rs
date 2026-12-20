@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{ClientError, Connection, IdleStop, Introduction, Restart};
+use client_core::{ClientError, Connection, FollowError, IdleStop, Introduction, Restart};
 use client_dial::PairedHub;
 use client_endpoint::Route;
 use local_hub::{ConnectError, Daemon, Starting};
@@ -25,6 +25,7 @@ pub struct HubSource {
     /// A picture of the app sets a fixed one, so it doesn't change with the version.
     pub build_version: &'static str,
     pub stopped: Stopped,
+    pub(in super::super) starting: Option<flume::Sender<bool>>,
 }
 
 type DirectConnect = Arc<dyn Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync>;
@@ -129,6 +130,7 @@ impl HubSource {
             build_number,
             build_version,
             stopped: Stopped::default(),
+            starting: None,
         }
     }
 
@@ -147,6 +149,7 @@ impl HubSource {
             build_number,
             build_version,
             stopped: Stopped::default(),
+            starting: None,
         }
     }
 
@@ -228,7 +231,15 @@ impl HubSource {
             LocalTransport::Direct(connect) => connect(&introduction).map_err(ConnectError::Client),
             LocalTransport::Daemon(daemon) => {
                 let starting = if self.stopped.is_held() { Starting::Never } else { Starting::IfNoneRuns };
-                local_hub::connect(&self.paths, daemon, introduction, starting)
+                let result = local_hub::connect_with_start(&self.paths, daemon, introduction, starting, || {
+                    if let Some(changed) = &self.starting {
+                        let _ = changed.send(true);
+                    }
+                });
+                if let Some(changed) = &self.starting {
+                    let _ = changed.send(false);
+                }
+                result
             }
         }
     }
@@ -256,7 +267,14 @@ impl Connect for HubSource {
     }
 
     fn lost(&self, lost: &Lost) -> Unconnected {
-        Unconnected::Failed(ConnectionFailure::of_follow(self.remote.is_none(), lost.to_string()))
+        let local = self.remote.is_none();
+        let failure = match lost {
+            Lost::Application(error) | Lost::Following(FollowError::Following(error) | FollowError::Asked(error)) => {
+                ConnectionFailure::of(local, error)
+            }
+            Lost::CatchingUp | Lost::Unstarted(_) => ConnectionFailure::of_follow(local, lost.to_string()),
+        };
+        Unconnected::Failed(failure)
     }
 }
 

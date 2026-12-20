@@ -57,10 +57,10 @@ impl WorkspacePane {
 
     /// Sends what's typed. While something's being dictated, it sends once the last of it has gone in.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.once_dictated(Then::Send, cx) {
+        if self.hub == Hub::Away || self.switching_agent() {
             return;
         }
-        if self.hub == Hub::Away || self.switching_agent() {
+        if self.once_dictated(Then::Send, cx) {
             return;
         }
         let text = self.composer.text(cx);

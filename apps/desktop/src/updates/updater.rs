@@ -28,14 +28,19 @@ impl Global for Updater {}
 
 /// Velopack runs its hooks through the app's own binary, so this comes first in `main`. An update installs only as
 /// the app quits or restarts for it, never as it launches.
-pub fn run_hooks() {
-    let mut app = VelopackApp::build().set_auto_apply_on_startup(false);
+pub fn run_hooks() -> Option<String> {
+    let mut installed = None;
+    let mut app = VelopackApp::build()
+        .set_auto_apply_on_startup(false)
+        .on_restarted(|version| installed = Some(version.to_string()));
     // The paths `start` gives Velopack, since this is where it clears out old downloads.
     let data_dir = protocol::paths::resolve(|name| std::env::var(name).ok()).map(|paths| paths.data_dir);
     if let Some(paths) = data_dir.ok().and_then(|data_dir| location::paths(&data_dir)) {
         app = app.set_locator(paths);
     }
     app.run();
+    drop(app);
+    installed
 }
 
 /// Refuses a downgrade, so a feed can't take the app back to a version with a bug that's since been fixed.

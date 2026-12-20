@@ -159,7 +159,7 @@ fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> i
 pub(in super::super) fn footer(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let build = app.build_line(cx);
     let checkout = app.checkout.as_ref().map(|checkout| checkout_card(checkout, &app.hub.paths.data_dir, window, cx));
-    let card = update_card(&build, app.update_question.as_ref(), window, cx);
+    let card = update_card(&build, app, window, cx);
     v_flex()
         .flex_none()
         .p(look::Space::Small)

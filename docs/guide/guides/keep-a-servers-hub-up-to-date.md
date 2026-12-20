@@ -31,6 +31,6 @@ curl -fsSL https://getroundhouse.dev/hub/install.sh | sh -s -- --auto-update=fal
 
 ## If the app can't connect afterwards
 
-While a device is away, such as a laptop left shut for a week, the hub can move further ahead than that device's app. If the two are too far apart to connect, the hub switcher says **Update required**, and that this app needs updating. Choose **Restart to update**, or **Check for updates** if nothing is downloaded yet, and the app connects again by itself. [When it cannot connect](connect-another-hub.md#when-it-cannot-connect) says more.
+While a device is away, such as a laptop left shut for a week, the hub can move further ahead than that device's app. If the two are too far apart to connect, Roundhouse tells you this app needs updating. Choose **Restart to update**, or **Check for updates** if nothing is downloaded yet, and the app connects again by itself. [When it cannot connect](connect-another-hub.md#when-it-cannot-connect) says more.
 
 The iPhone app doesn't update itself, so it stays cut off until you build it again from a newer checkout.

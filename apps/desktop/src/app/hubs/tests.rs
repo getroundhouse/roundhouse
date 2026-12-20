@@ -234,3 +234,13 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
     assert_eq!(status.expect("local direct hub returns HubStatus").hub_version, test_hub::BUILD);
     assert_eq!(client.records().unwrap().projects.len(), 1);
 }
+
+#[gpui_kit::test]
+fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::app::Installed("1.2.3".into())));
+    let (_dir, window, host) = host(cx);
+    let local = cx.read(|cx| host.read(cx).active());
+    assert_eq!(cx.read(|cx| local.read(cx).progress.installed.clone()).as_deref(), Some("1.2.3"));
+    let other = pick(Some(remote("other")), window, &host, cx);
+    assert!(cx.read(|cx| other.read(cx).progress.installed.is_none()));
+}

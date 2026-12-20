@@ -23,9 +23,9 @@ After pairing, the devices can [connect on a shared network without internet](re
 
 ## When it cannot connect
 
-The selected hub shows its status in the switcher and explains why it can't connect in place of the workspace when none is open.
+If a connection drops, Roundhouse keeps your workspace, Home or Settings open. You can keep typing in a chat while Roundhouse reconnects. Send becomes available once the workspace is up to date. Press Enter then to send your draft.
 
-**Offline** means the app will try again by itself, at once and then after longer and longer waits, up to 30 seconds, without closing a workspace that's open. Check that the other machine is awake and its hub is running. Both devices need internet access or a shared network that lets them reach each other.
+If the hub stays out of reach for 30 seconds, Roundhouse warns you and keeps trying. **Try again** skips the wait before the next attempt. Check that the other machine is awake and its hub is running. Both devices need internet access or a shared network that lets them reach each other. You can switch hubs from the top left even before a workspace opens.
 
 **No key** means the app couldn't use the system's credential store. Unlock it or allow Roundhouse access, then choose **Try again**. This can happen even when the hub is reachable over the internet.
 

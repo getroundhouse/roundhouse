@@ -42,7 +42,6 @@ impl AppView {
     ) -> Option<AnyElement> {
         let Linking::Stopped(stopped) = self.linking() else { return None };
         let stopped = *stopped;
-        self.pane_to_draw()?;
         let strip = look::banner(look::BannerKind::Note).id("stopped-strip");
         let strip = if at_the_top {
             let clear = sides::clearance(AtTheTop::AboveTheHeader, window, cx);

@@ -49,6 +49,13 @@ fn cycling_wraps_in_switcher_order_and_returns_to_the_draft(cx: &mut TestAppCont
     ui.input("half");
 
     switch(&mut ui, "`", STUDIO);
+    assert!(!ui.has("toggle-sidebar"));
+    assert!(!ui.has(look::Region::Composer.id()));
+    ui.click("hub-switcher");
+    ui.click_menu_item(THIS_MACHINE);
+    assert!(ui.has("toggle-sidebar"));
+    assert_eq!(ui.composer_text(), "half");
+    switch(&mut ui, "`", STUDIO);
     switch(&mut ui, "4", STUDIO);
     switch(&mut ui, "`", "Den");
     switch(&mut ui, "`", THIS_MACHINE);

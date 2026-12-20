@@ -135,6 +135,16 @@ impl Driver {
             Step::UpdateChecking => self.cx.update(desktop::updates::show_checking),
             Step::UpdateDownload(step) => self.cx.update(|cx| desktop::updates::show_download(*step, cx)),
             Step::UpToDate => self.cx.update(desktop::updates::show_up_to_date),
+            Step::PreparingRestart => self.cx.update(|cx| {
+                self.view.update(cx, |view, cx| {
+                    view.quitting = desktop::app::Quitting::Restarting;
+                    cx.notify();
+                });
+            }),
+            Step::Connecting(stage, installed) => self.cx.update(|cx| {
+                self.view.update(cx, |view, cx| view.show_connecting_stage(*stage, *installed, cx));
+            }),
+            Step::Offline => self.unreachable(),
             Step::AcrossABreak(older) => self.across_a_break(older()),
             Step::HubStopped => self.stop_the_hub(),
             Step::ServiceStopped => self.stop_the_service(),

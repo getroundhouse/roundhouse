@@ -227,3 +227,80 @@ fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext
 
     ui.wait("updated model label after reconnect", |ui| ui.texts_shown().contains("Meadow"));
 }
+
+#[gpui_kit::test]
+fn the_first_list_opens_the_workspace_without_showing_an_empty_sidebar(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let held = hub.wire().held_list.clone();
+    held.hold();
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_window(cx, source, None);
+    ui.wait("the first workspace list", |_| held.held() > 0);
+
+    ui.wait("the status to catch up", |ui| ui.shows_label("connection-stage", "Loading workspaces"));
+    assert!(!ui.has("installed-version"));
+    assert!(ui.has("hub-switcher"));
+    assert!(!ui.has("toggle-sidebar"));
+    assert!(!ui.has("add-project"));
+    ui.cx.executor().advance_clock(Duration::from_secs(30));
+    assert!(ui.has("connection-stage"), "a hub already sending its list can finish");
+    assert!(!ui.has("try-hub-again"));
+
+    held.let_go();
+    ui.wait("the chat", |ui| ui.has(look::Region::Composer.id()));
+    assert!(!ui.has("connection-stage"));
+    assert!(ui.has("add-project"));
+    assert!(ui.has("toggle-sidebar"));
+}
+
+#[gpui_kit::test]
+fn reconnecting_leaves_home_and_settings_where_they_were(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let held = hub.wire().held_list.clone();
+    ui.click("home");
+    ui.wait("Home", |ui| ui.has("home-page"));
+    ui.click("open-settings");
+    ui.wait("Settings", |ui| ui.has("settings-back"));
+    held.hold();
+    connect_again(&mut ui);
+    ui.wait("the next list", |_| held.held() > 0);
+    assert!(ui.has("settings-back"));
+    assert!(!ui.has("connection-stage"));
+    ui.press("escape");
+    assert!(ui.has("home-page"));
+    ui.click("toggle-sidebar");
+    assert!(ui.has("reconnect-strip"));
+    held.let_go();
+    ui.wait("the hub to return", |ui| ui.view().is_connected());
+    assert!(ui.has("home-page"));
+    assert!(!ui.has("reconnect-strip"));
+    assert!(!ui.has("hub-switcher"));
+}
+
+#[gpui_kit::test]
+fn a_slow_first_connection_warns_once_and_opens_as_soon_as_the_hub_answers(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (resume, blocked) = flume::bounded::<()>(1);
+    let (_dir, source) = direct_source(&hub);
+    let dial = hub.connector();
+    let mut ui = Ui::open_window(
+        cx,
+        source.with_direct(move |intro| {
+            let _ = blocked.recv();
+            dial(intro)
+        }),
+        None,
+    );
+    assert!(ui.shows_label("connection-stage", "Connecting"));
+    ui.cx.executor().advance_clock(Duration::from_secs(29));
+    assert!(!ui.has("try-hub-again"));
+    ui.cx.executor().advance_clock(Duration::from_secs(1));
+    assert!(ui.has("try-hub-again"));
+    assert!(!ui.has("toggle-sidebar"));
+    ui.click("try-hub-again");
+    assert!(ui.has("try-hub-again"));
+    drop(resume);
+    ui.wait("the workspace", |ui| ui.has(look::Region::Composer.id()));
+    assert!(!ui.has("try-hub-again"));
+}

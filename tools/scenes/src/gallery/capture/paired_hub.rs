@@ -13,6 +13,13 @@ impl Driver {
         self.cx.update(|cx| view.update(cx, |view, cx| view.show_failed(Some(paired("Studio")), failure, cx)));
     }
 
+    pub(super) fn unreachable(&mut self) {
+        self.cx.update(|cx| {
+            self.view
+                .update(cx, |view, cx| view.show_failed(Some(paired("Studio")), ConnectionFailure::Unreachable, cx));
+        });
+    }
+
     pub(super) fn on_a_paired_hub(&mut self, name: &str) {
         let view = self.view.clone();
         self.cx.update(|cx| view.update(cx, |view, cx| view.as_if_paired_with(paired(name), cx)));

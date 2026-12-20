@@ -101,7 +101,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
 }
 
 #[gpui_kit::test]
-fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAppContext) {
+fn a_startup_failure_hides_the_workspace_list_until_the_hub_comes_back(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let real = daemon.without_a_daemon();
@@ -112,22 +112,22 @@ fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAp
     ui.new_workspace();
     assert!(ui.on("add-project"), "with a hub, a project can be added");
     ui.lose_the_hub(&daemon);
-    assert_eq!(ui.view().records().projects().len(), 1, "the repository is still listed");
-    assert!(ui.has("add-project"), "so the heading stays over it");
-    assert!(ui.off("add-project"), "with no hub to add one to");
+    assert_eq!(ui.view().records().projects().len(), 1, "the repository is kept");
+    assert!(ui.has("hub-switcher"));
+    assert!(!ui.has("add-project"));
+    assert!(!ui.has("toggle-sidebar"));
+    assert!(!ui.has(SharedString::from(format!("workspace-{behind}"))));
     local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("the hub to come back", |ui| matches!(ui.view().linking(), Linking::Ready));
+    assert!(ui.has("toggle-sidebar"));
     ui.lose_the_hub(&daemon);
     std::fs::write(ui.worktree(&behind).join("a.txt"), "one\nchanged while away\n").unwrap();
 
-    ui.click(SharedString::from(format!("workspace-{behind}")));
-    ui.frame();
-
-    assert_eq!(ui.view().selected(), Some(&behind));
-    assert_eq!(ui.view().error.as_deref(), None);
     local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
+    ui.wait("the list to return", |ui| ui.has(SharedString::from(format!("workspace-{behind}"))));
+    ui.click(SharedString::from(format!("workspace-{behind}")));
     ui.wait("it to catch up", |ui| matches!(ui.view().linking(), Linking::Ready) && shows_changes(ui, &diff));
     assert_eq!(ui.view().error.as_deref(), None);
 }

@@ -140,6 +140,7 @@ impl WireRules {
     }
 
     pub(crate) fn intercept_seven(&self, method: &str) -> hub::SevenAction {
+        self.asked.heard_seven(method);
         let rules = self.seven_rules.lock().clone();
         for rule in rules {
             if let Some(action) = rule(method) {
