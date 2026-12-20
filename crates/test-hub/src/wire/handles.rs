@@ -13,26 +13,39 @@ use tokio::sync::Notify;
 
 use crate::runtime;
 
-/// Records control requests and unary Client 7 method names on a test hub. Every clone shares the same log.
+/// Records control requests and unary Client 7 calls on a test hub. Every clone shares the same log.
 #[derive(Clone, Default)]
-pub struct Asked(Arc<Mutex<Vec<Value>>>);
+pub struct Asked(Arc<Mutex<Calls>>);
+
+#[derive(Default)]
+struct Calls {
+    requests: Vec<Value>,
+    inputs: HashMap<&'static str, Vec<u8>>,
+}
 
 impl Asked {
     /// `method` as it goes on the wire, such as `workspace_file_diff`.
     pub fn count(&self, method: &str) -> usize {
-        self.0.lock().iter().filter(|asked| is_of(asked, method)).count()
+        self.0.lock().requests.iter().filter(|asked| is_of(asked, method)).count()
     }
 
     pub fn last(&self, method: &str) -> Option<Value> {
-        self.0.lock().iter().rfind(|asked| is_of(asked, method)).cloned()
+        self.0.lock().requests.iter().rfind(|asked| is_of(asked, method)).cloned()
     }
 
-    pub(super) fn heard_seven(&self, method: &str) {
-        self.0.lock().push(serde_json::json!({ "method": method }));
+    pub fn last_input<T: for<'a> rrpc::minicbor::Decode<'a, ()>>(&self, method: &str) -> Option<T> {
+        rrpc::decode(self.0.lock().inputs.get(method)?).ok()
+    }
+
+    pub(super) fn heard_seven(&self, request: &rrpc::Request) {
+        let mut calls = self.0.lock();
+        let method = request.method.name;
+        calls.inputs.insert(method, request.input.clone());
+        calls.requests.push(serde_json::json!({ "method": method }));
     }
 
     pub(super) fn heard(&self, request: &ClientRequest) {
-        self.0.lock().push(serde_json::to_value(request).unwrap_or_default());
+        self.0.lock().requests.push(serde_json::to_value(request).unwrap_or_default());
     }
 }
 

@@ -52,19 +52,6 @@ pub struct AttachmentData {
     pub data: AttachmentBytes,
 }
 
-/// Looks up the worker's path even after the hub has let go of the file's bytes.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct AttachmentLocate {
-    pub session_id: SessionId,
-    pub id: AttachmentId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct AttachmentLocation {
-    /// The full path the worker chose, or `None` if it hasn't put the file in the worktree.
-    pub path: Option<String>,
-}
-
 /// Reads part of an attachment, for playing a video an agent's text points to. Not found as `AttachmentRead`'s file
 /// is, and refused with `InvalidRequest` when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

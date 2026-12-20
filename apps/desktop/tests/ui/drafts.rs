@@ -188,7 +188,7 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let client = hub.connect("test").unwrap();
+    let client = hub.connector_with_seven()(&"test".into()).unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     ui.input("typed here");

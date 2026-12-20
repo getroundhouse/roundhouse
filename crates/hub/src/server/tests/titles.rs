@@ -1,16 +1,15 @@
 use std::time::Instant;
 
+use protocol::client::HubNotice;
 use protocol::client::sessions::SessionRename;
 use protocol::client::titles::{Chats, ChatsClient, RenameOutcome, WorkspacesClient};
 use protocol::client::v7::ClientToHub;
 use protocol::client::workspaces::WorkspaceRename;
-use protocol::client::{ClientRequest, ClientResponse, HubNotice, ReplyOutcome};
 use protocol::model::{Title, TitleSource};
 use rrpc::{Context, Error};
 
-use super::{Connection, WAIT, hold_writer, pause_edit, revocable_service, unread_connection, unread_greeting};
-use crate::hub::tests::{hub_in, hub_in_again};
-use crate::server::dispatch;
+use super::{WAIT, hold_writer, pause_edit, revocable_service};
+use crate::hub::tests::hub_in;
 use crate::server::rpc::Service;
 
 fn chat(title: &str) -> SessionRename {
@@ -56,102 +55,6 @@ async fn a_manual_title_changes_once_and_a_later_edit_replaces_it() {
     assert_eq!(hub.store().current_rev().unwrap(), before);
     hub.store().delete_unused_session(&"s".into()).unwrap().unwrap();
     assert_eq!(chats.rename(chat("new")).await.unwrap(), RenameOutcome::Missing);
-}
-
-#[tokio::test]
-async fn old_receipts_still_answer_with_current_records_after_restart() {
-    let dir = tempfile::tempdir().unwrap();
-    let (control, _registered) = unread_connection();
-    let hub = hub_in(dir.path());
-    let old = || {
-        [
-            ("chat", ClientRequest::SessionRename(chat("Old chat"))),
-            ("workspace", ClientRequest::WorkspaceRename(workspace("Old workspace"))),
-        ]
-    };
-    for (id, request) in old() {
-        dispatch::handle::<ClientResponse>(&hub, &control, unread_greeting(Some(id)), request).await.unwrap();
-    }
-    let latest = [
-        ClientResponse::Session(hub.session_rename("s".into(), "Later chat").await.unwrap()),
-        ClientResponse::Workspace(hub.workspace_rename("w".into(), "Later workspace").await.unwrap()),
-    ];
-    drop(hub);
-    let hub = hub_in_again(dir.path());
-    let mut feed = hub.subscribe_feed();
-    // A fresh hub has no last-sent revisions that could hide a duplicate publication.
-    let same = ClientRequest::SessionRename(chat("Later chat"));
-    let row = dispatch::handle::<ClientResponse>(&hub, &control, unread_greeting(Some("same")), same).await;
-    assert_eq!(row.unwrap(), latest[0]);
-    let workspace = hub.workspace_rename("w".into(), "Later workspace").await.unwrap();
-    assert_eq!(ClientResponse::Workspace(workspace), latest[1]);
-    assert!(feed.try_recv().is_err());
-    for ((id, request), current) in old().into_iter().zip(latest) {
-        let reply = dispatch::handle::<ClientResponse>(&hub, &control, unread_greeting(Some(id)), request).await;
-        assert_eq!(reply.unwrap(), current);
-    }
-    assert!(feed.try_recv().is_err());
-}
-
-#[tokio::test]
-async fn six_keeps_its_registration_while_draining_but_loses_it_on_revocation() {
-    for revoke in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        let hub = hub_in(dir.path());
-        let mut connection = Connection::greeted(&hub, 6).await;
-        let mut feed = hub.subscribe_feed();
-        let before = hub.store().get_session(&"s".into()).unwrap().session;
-        let (release, writer) = hold_writer(&hub).await;
-        connection.write(1, &ClientRequest::SessionRename(chat("Waiting"))).await;
-        waiting::task::until(WAIT, "the hub never took the edit", || hub.status().requests == 1).await;
-        connection.end_input().await;
-        waiting::task::until(WAIT, "the reader stayed open", || hub.updates.clients.none()).await;
-        let key = "a-test-key".into();
-        assert_eq!(hub.remote.connection_count(&key), 1);
-        if revoke {
-            let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
-            let (revoked, ()) = tokio::join!(hub.revoke_device(&manager, key), async {
-                connection.until_closed().await;
-                release.send(()).unwrap();
-            });
-            revoked.unwrap();
-            assert!(connection.sent.is_empty());
-        } else {
-            release.send(()).unwrap();
-            let ReplyOutcome::Response(ClientResponse::Session(row)) = connection.reply_to(1).await else { panic!() };
-            assert_eq!(row.title.as_deref(), Some("Waiting"));
-            assert_eq!(feed.try_recv().unwrap().as_ref(), &HubNotice::Session(row));
-        }
-        writer.await.unwrap();
-        waiting::task::until(WAIT, "the edit stayed counted", || hub.status().requests == 0).await;
-        if revoke {
-            assert_eq!(hub.store().get_session(&"s".into()).unwrap().session, before);
-            assert!(feed.try_recv().is_err());
-        }
-    }
-}
-
-#[tokio::test]
-async fn revoking_six_after_admission_keeps_the_edit_and_publication_counted() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let mut connection = Connection::greeted(&hub, 6).await;
-    let mut feed = hub.subscribe_feed();
-    let (start, release) = pause_edit(&hub, "title ON workspaces");
-    connection.write(1, &ClientRequest::WorkspaceRename(workspace("Admitted"))).await;
-    tokio::time::timeout(WAIT, start.notified()).await.unwrap();
-    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
-    let (revoked, ()) = tokio::join!(hub.revoke_device(&manager, "a-test-key".into()), async {
-        connection.until_closed().await;
-        assert_eq!(hub.status().requests, 2, "the edit and the revocation");
-        release.send(()).unwrap();
-    });
-    revoked.unwrap();
-    assert!(connection.sent.is_empty());
-    waiting::task::until(WAIT, "the edit stayed counted", || hub.status().requests == 0).await;
-    let row = hub.store().get_workspace(&"w".into()).unwrap();
-    assert_eq!(row.title.as_deref(), Some("Admitted"));
-    assert_eq!(feed.try_recv().unwrap().as_ref(), &HubNotice::Workspace(row));
 }
 
 fn context(deadline: Instant) -> Context {

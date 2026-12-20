@@ -4,7 +4,6 @@
 use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HubFrame, HubNotice, Outcome, Request, comments, drafts,
-    sessions, workspaces,
 };
 use protocol::model::{DiffSide, GithubRepositoryName, IssueNumber, NewWorkspaceDraftToKeep, ReferenceAsk};
 
@@ -32,8 +31,9 @@ fn follows() -> Subscribe {
 fn asked() -> Vec<ClientRequest> {
     let draft = NewWorkspaceDraftToKeep { text: "Next".into(), ..NewWorkspaceDraftToKeep::default() };
     vec![
-        workspaces::WorkspaceRename { id: "w".into(), title: "Renamed".into() }.into_request(),
-        sessions::SessionRename { id: "s".into(), title: "Named".into() }.into_request(),
+        drafts::WorkspaceCommentDraft { id: "w".into(), draft: None }.into_request(),
+        drafts::SessionDraft { id: "s".into(), draft: protocol::model::DraftToKeep::default(), typed_at_ms: None }
+            .into_request(),
         drafts::NewWorkspaceDraftKeep { draft }.into_request(),
         terminal_in_w("t2").into_request(),
     ]

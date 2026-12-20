@@ -14,8 +14,8 @@ async fn what_a_request_logs_says_which_it_is() {
     database.execute_batch("ALTER TABLE sessions RENAME TO no_sessions").unwrap();
     let logs = Logs::capture();
 
-    let request = protocol::client::log::SessionPromptList { id: "s".into() };
-    let outcome = connection.reply(7, &ClientRequest::SessionPromptList(request)).await;
+    let request = protocol::client::log::SessionFind { id: "s".into(), subagent: None, query: "plan".into() };
+    let outcome = connection.reply(7, &ClientRequest::SessionFind(request)).await;
 
     assert!(matches!(outcome, ReplyOutcome::Error(_)), "{outcome:?}");
     let failed: Vec<_> = logs.events().into_iter().filter(|event| event["event"] == "database.failed").collect();

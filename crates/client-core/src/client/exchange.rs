@@ -14,12 +14,6 @@ impl Connection {
         deadline: Option<Instant>,
         progress: Option<&mut Progress>,
     ) -> Result<R::Reply> {
-        // Goes at client protocol 7. Only Client 6 can submit these JSON edits.
-        if self.application_client().is_some()
-            && matches!(call.request, ClientRequest::WorkspaceRename(_) | ClientRequest::SessionRename(_))
-        {
-            return Err(rrpc::Error::Unsupported.into());
-        }
         // Goes at client protocol 7. Clients on 6 can send bare JSON on separate streams.
         let route = call.request.route();
         let response = if self.inner.streams.get().is_some()

@@ -119,10 +119,6 @@ fn every_request_about_a_workspace_keeps_its_form() {
         r#"{"method":"workspace_restore","id":"w"}"#,
     );
     asked(
-        ClientRequest::WorkspaceRename(workspaces::WorkspaceRename { id: "w".into(), title: "Login".into() }),
-        r#"{"method":"workspace_rename","id":"w","title":"Login"}"#,
-    );
-    asked(
         ClientRequest::WorkspaceRegenerateTitle(workspaces::WorkspaceRegenerateTitle { id: "w".into() }),
         r#"{"method":"workspace_regenerate_title","id":"w"}"#,
     );

@@ -99,11 +99,7 @@ crate::rpc::shared_responses! {
     Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
     ProposalRevisions(proposals::ProposalRevisions),
     PlacedEvents(log::PlacedEvents),
-    Prompts(log::Prompts),
-    Compactions(log::Compactions),
     Found(Found),
-    TranscriptGroups(log::TranscriptGroups),
-    Preview(log::Preview),
     PromptRecorded(agent::PromptRecorded),
     PromptSent(agent::PromptSent) => |value| match value {
         agent::PromptSent::Queued { session } => vec![Record::Session((**session).clone())],
@@ -111,7 +107,6 @@ crate::rpc::shared_responses! {
     },
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
-    AttachmentLocation(attachments::AttachmentLocation),
     Account(Account) => |value| vec![Record::Account(value.clone())],
     AccountSignInBegun(super::account_sign_ins::AccountSignInBegun),
     AccountSignInEnded(super::account_sign_ins::AccountSignInEnded) => |value| match value {

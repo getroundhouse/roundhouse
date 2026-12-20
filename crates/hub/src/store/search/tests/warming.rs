@@ -98,7 +98,14 @@ fn a_deletion_is_written_beside_a_search_which_shows_nothing_of_it_and_what_was_
         // The search still has "birch secret" for the row "cedar plans" took, under a chat that's gone.
         let Finder { conn, corpus, .. } = &mut *searching;
         let every_message = TranscriptQuery::new("bi").unwrap();
-        let (_, shown) = groups(conn, corpus, &every_message, &TranscriptScope::default(), Read::Unbounded).unwrap();
+        let (_, shown) = groups(
+            conn,
+            corpus,
+            &every_message,
+            &TranscriptScope::default(),
+            Read::until(Instant::now() + SEARCH_TIMEOUT),
+        )
+        .unwrap();
         assert!(shown.is_empty());
         assert!(!emptied.has_changed().unwrap());
         drop(searching);

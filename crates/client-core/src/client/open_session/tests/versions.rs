@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, log};
@@ -43,9 +44,6 @@ fn each_page_fetched_is_told_of_as_it_is_put_in_place() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
     let _heard = start_hub_answering(&socket, |request| {
-        if matches!(request, ClientRequest::SessionPromptList(_)) {
-            return Some(ReplyOutcome::Response(ClientResponse::Prompts(log::Prompts { prompts: Vec::new() })));
-        }
         let ClientRequest::SessionReadPlaces(read) = request else { return answered_simply(request) };
         let from = read.from_place.get();
         let notice = |place| {
@@ -66,6 +64,7 @@ fn each_page_fetched_is_told_of_as_it_is_put_in_place() {
         records: feed.reach(),
     };
     let mut log = SessionLog::new(LAST);
+    log.list_outline(Vec::new(), Vec::new());
     log.focus_on(300..301, Some(300));
     let held = Mutex::new(Arc::new(log));
     let told = Mutex::new(Vec::new());
@@ -73,4 +72,29 @@ fn each_page_fetched_is_told_of_as_it_is_put_in_place() {
     source.asked(Some(&client), &held, &|| told.lock().push(held.lock().loaded_events())).unwrap();
 
     assert_eq!(*told.lock(), [250, 500, 750], "told of each page, the one looked at first, as it's put in place");
+}
+
+#[test]
+fn a_session_thats_been_deleted_is_let_go_of_rather_than_reported() {
+    use protocol::client::ErrorCode;
+
+    use super::{answers, follows_session};
+
+    let (client, heard) = stand_in_hub::pipe(|request| {
+        answers(if follows_session(&request).is_some() {
+            Some(stand_in_hub::refusing_every_start(&request, ErrorCode::NotFound, "no such session"))
+        } else {
+            answered_simply(&request)
+        })
+    });
+
+    let hub = Hub::caught_up_on(&client);
+    let open = hub.open_session(&session(), View::Own);
+
+    open.follow.changed.recv_timeout(Duration::from_secs(10)).expect("never heard back");
+    let mut requests = std::iter::from_fn(|| heard.recv_timeout(Duration::from_secs(10)).ok());
+    assert!(requests.any(|r| follows_session(&r).is_some()), "it never asked");
+    let errors = open.take_errors();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(!open.follow.connected());
 }

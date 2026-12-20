@@ -3,9 +3,7 @@
 use protocol::client::HubNotice;
 use protocol::event::TurnOutcome;
 use protocol::frame;
-use protocol::model::{
-    AccountSource, AskingToCompact, OpenApproval, PromptLine, Seq, Session, SessionStatus, Settlement,
-};
+use protocol::model::{AccountSource, AskingToCompact, OpenApproval, Seq, Session, SessionStatus};
 
 fn session(more: &str) -> Session {
     waiting_on("[]", more)
@@ -62,21 +60,6 @@ fn a_chats_account_source_keeps_its_form_and_one_not_yet_launched_says_none() {
     assert!(serde_json::to_string(&on_the_hubs).unwrap().contains(r#""account_source":"hub""#));
     assert!(serde_json::to_string(&ambient).unwrap().contains(r#""account_source":"ambient""#));
     assert!(!serde_json::to_string(&older).unwrap().contains("account_source"));
-}
-
-#[test]
-fn which_way_a_prompt_was_settled_keeps_its_form() {
-    let how = |settled: &str| {
-        let line =
-            format!(r#"{{"seq":7,"place":3,"text":"Fix it","files":0,"settled":{{"seq":9,"place":6{settled}}}}}"#);
-        serde_json::from_str::<PromptLine>(&line).unwrap().settled().unwrap().how
-    };
-
-    assert_eq!(how(r#","how":"taken""#), Some(Settlement::Taken));
-    assert_eq!(how(r#","how":"dropped""#), Some(Settlement::Dropped));
-    assert_eq!(how(r#","how":"later""#), Some(Settlement::Unknown));
-    assert_eq!(how(""), None, "where the line doesn't say");
-    assert_eq!(serde_json::to_string(&Settlement::Dropped).unwrap(), r#""dropped""#);
 }
 
 /// 0 is what a hub says of a chat with no reply yet, and of one nobody has read.

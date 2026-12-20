@@ -179,7 +179,7 @@ fn a_prompt_the_hub_lists_as_taken_stays_at_the_end_until_the_event_that_took_it
         place: Place::new(5),
         how: Some(Settlement::Taken),
     });
-    log.list_prompts(vec![line]);
+    log.list_outline(vec![line], Vec::new());
 
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End);
     assert_eq!(seqs(&log.waiting_prompts()), [Seq::new(3)]);
@@ -197,7 +197,7 @@ fn a_prompt_whose_settling_isnt_loaded_stands_as_the_hubs_list_says() {
     assert_eq!(log.prompt_state(Seq::new(1)), PromptState::Taken, "guessed, before the hub's list has arrived");
 
     let dropped = SettledAt { seq: Seq::new(2), place: Place::new(2), how: Some(Settlement::Dropped) };
-    log.list_prompts(vec![protocol::model::PromptLine::new(Seq::new(1), "steer", 0).settled_at(dropped)]);
+    log.list_outline(vec![protocol::model::PromptLine::new(Seq::new(1), "steer", 0).settled_at(dropped)], Vec::new());
 
     assert_eq!(log.prompt_state(Seq::new(1)), PromptState::Dropped);
 }

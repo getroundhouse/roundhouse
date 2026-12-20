@@ -79,7 +79,7 @@ pub struct SessionMarkUnread {
 
 /// Sets the title someone typed, as [`WorkspaceRename`](super::workspaces::WorkspaceRename) does for a workspace.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SessionRename {
     #[n(1)]
     pub id: SessionId,

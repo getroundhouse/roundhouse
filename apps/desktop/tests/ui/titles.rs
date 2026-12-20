@@ -59,7 +59,7 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     assert!(!ui.has_dialog());
     ui.wait_for_commands();
     assert_eq!(hub.workspace_record(&workspace).label(), "Login bug");
-    assert_eq!(asked.count("workspace_rename"), 0);
+    assert_eq!(asked.count("Workspaces.rename"), 1);
 }
 
 #[gpui_kit::test]
@@ -81,6 +81,8 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     assert!(!ui.has_dialog());
     ui.wait("the chat's new title", |ui| ui.shows_label(&tab, "First try"));
 
+    assert_eq!(asked.count("Chats.rename"), 1);
+
     rename(&mut ui, &tab);
     ui.press("enter");
     assert!(!ui.has_dialog(), "Return alone keeps the title it has");
@@ -88,7 +90,6 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     let saved = hub.session(&chat).unwrap();
     assert_eq!(saved.title.as_deref(), Some("First try"));
     assert_eq!(saved.title_source, TitleSource::ByHand);
-    assert_eq!(asked.count("session_rename"), 0);
 }
 
 /// The scripted hook titles only a prompt that carries its title, after `titled:`, and fails any other, as the CLI does

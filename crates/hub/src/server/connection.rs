@@ -17,7 +17,7 @@ use super::hello::{Greeting, HelloAction, HelloState};
 use super::in_order::{Answering, Subscribes, in_order};
 use super::subscribing::Served;
 use crate::hub::{Counted, Hub, InUse};
-use crate::incoming::{AdmittedClient, ClientAccess};
+use crate::incoming::AdmittedClient;
 use crate::spans;
 
 /// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
@@ -30,7 +30,6 @@ const CONNECTION_QUEUE: usize = 1024;
 
 pub(super) struct Connection {
     pub(super) id: u64,
-    pub(super) access: ClientAccess,
     pub(super) feeds: std::sync::OnceLock<connection_rpc::feeds::Feeds>,
     pub(super) frames: mpsc::Sender<Outgoing>,
     /// Each ended as it's dropped, which happens as the connection does.
@@ -118,7 +117,6 @@ async fn serve_connection(
     let subscriptions = Mutex::new(HashMap::new());
     let connection = Arc::new(Connection {
         id,
-        access: hello.client.access(),
         feeds: std::sync::OnceLock::new(),
         frames,
         subscriptions,

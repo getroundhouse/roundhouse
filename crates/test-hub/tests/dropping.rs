@@ -63,6 +63,7 @@ fn busy_hub(stage: Stage) -> Busy {
     hub.hold_turn();
     if matches!(stage, Stage::ChatGreeting) {
         // Titled already, so no title is made from the prompt, which would start the worker too.
+        let client = hub.connector_with_seven()(&"test".into()).unwrap();
         client.workspace_rename(&workspace, "elm").unwrap();
         client.session_rename(&chat, "wait").unwrap();
     }

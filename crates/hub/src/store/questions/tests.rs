@@ -214,8 +214,10 @@ fn dropping_an_answer_restores_it_once_and_an_old_delivery_cannot_replace_a_retr
 
 #[test]
 fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
-    use protocol::client::log::{TranscriptPreview, TranscriptScope};
-    use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
+    use std::time::Instant;
+
+    use protocol::client::log::TranscriptScope;
+    use protocol::client::transcripts::{PreviewOutcome, SEARCH_TIMEOUT, Search, SearchOutcome};
     use protocol::fixtures::events;
 
     let dir = tempfile::tempdir().unwrap();
@@ -226,18 +228,18 @@ fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
     assert_eq!((open.seq, open.place), (Seq::new(2), Place::new(1)));
     store.seed_events(&id, &vec![(3, events::text("b", "Other work")); 600]).unwrap();
     let prompt = send(&store, &open, "first");
-    let preview = TranscriptPreview {
-        mode: TranscriptMode::AllowTypos,
-        workspace: "w".into(),
-        query: "main".into(),
-        offset: 0,
-        newest_ms: i64::MAX,
+    let search = Search { query: "main".into(), scope: TranscriptScope::default() };
+    let deadline = Instant::now() + SEARCH_TIMEOUT;
+    let SearchOutcome::Found { mode, groups } = store.search_groups(&search, deadline, 4096).unwrap() else { panic!() };
+    let group = &groups[0];
+    assert_eq!(group.count, 1);
+    let hit = || match store.preview_match(&search, mode, (&group.workspace, group.newest_ms), 0, deadline).unwrap() {
+        PreviewOutcome::Found { exchange, .. } => Some(exchange),
+        PreviewOutcome::OutOfRange { count: 0 } => None,
+        other @ (PreviewOutcome::OutOfRange { .. } | PreviewOutcome::Invalid(_)) => panic!("{other:?}"),
     };
-    let needle = TranscriptQuery::new("main").unwrap();
-    let hit = || store.transcript_preview(&preview, &needle).unwrap().exchange;
     let exchange = hit().unwrap();
     assert_eq!((exchange.seq, exchange.place), (open.seq, open.place));
-    assert_eq!(store.transcript_groups(&needle, &TranscriptScope::default()).unwrap().groups[0].count, 1);
     store.append(&id, None, &EventBody::PromptDropped { prompt }, None, None, None).unwrap();
     assert!(hit().is_none());
     store.append(&id, None, &EventBody::PromptTaken { prompt }, None, None, None).unwrap();

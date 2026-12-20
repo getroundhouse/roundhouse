@@ -4,7 +4,6 @@ use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{
     ClientRequest, agent, attachments, conversation, drafts, log, new_workspace, queue, sessions, waits,
 };
-use protocol::find::transcript::TranscriptMode;
 use protocol::model::{
     AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, Place, RunId, Seq, SoFar,
     UseChoice,
@@ -75,10 +74,6 @@ fn every_request_about_a_session_keeps_its_form() {
         ClientRequest::SessionConversationEnd(conversation::SessionConversationEnd { id: "s".into() }),
         r#"{"method":"session_conversation_end","id":"s"}"#,
     );
-    asked(
-        ClientRequest::SessionRename(sessions::SessionRename { id: "s".into(), title: "Login".into() }),
-        r#"{"method":"session_rename","id":"s","title":"Login"}"#,
-    );
     let call_off = waits::SessionCallOffWait { id: "s".into(), wait: "w1".into() };
     asked(ClientRequest::SessionCallOffWait(call_off), r#"{"method":"session_call_off_wait","id":"s","wait":"w1"}"#);
 }
@@ -139,34 +134,6 @@ fn every_request_that_reads_a_sessions_log_keeps_its_form() {
     asked(
         by_place,
         r#"{"method":"session_read_places","id":"s","subagent":"toolu_1","from_place":2,"limit":500,"max_bytes":4096,"include_raw":true}"#,
-    );
-    asked(
-        ClientRequest::SessionPromptList(log::SessionPromptList { id: "s".into() }),
-        r#"{"method":"session_prompt_list","id":"s"}"#,
-    );
-    asked(
-        ClientRequest::SessionCompactionList(log::SessionCompactionList { id: "s".into() }),
-        r#"{"method":"session_compaction_list","id":"s"}"#,
-    );
-    asked(
-        ClientRequest::TranscriptSearch(log::TranscriptSearch {
-            query: "login".into(),
-            scope: Some(log::TranscriptScope {
-                project_id: Some("p".into()),
-                archive: protocol::model::ArchiveFilter::Hide,
-            }),
-        }),
-        r#"{"method":"transcript_search","query":"login","scope":{"project_id":"p","archive":"hide"}}"#,
-    );
-    asked(
-        ClientRequest::TranscriptPreview(log::TranscriptPreview {
-            query: "login".into(),
-            mode: TranscriptMode::AllowTypos,
-            workspace: "w".into(),
-            newest_ms: 9,
-            offset: 0,
-        }),
-        r#"{"method":"transcript_preview","query":"login","mode":"allow_typos","workspace":"w","newest_ms":9,"offset":0}"#,
     );
     asked(
         ClientRequest::SessionFind(log::SessionFind { id: "s".into(), subagent: None, query: "login".into() }),
@@ -277,10 +244,6 @@ fn every_request_about_files_and_drafts_keeps_its_form() {
         r#"{"method":"attachment_read_range","session_id":"s","id":"a1","start":4096,"length":1024}"#,
     );
     asked(
-        ClientRequest::AttachmentLocate(attachments::AttachmentLocate { session_id: "s".into(), id: "a1".into() }),
-        r#"{"method":"attachment_locate","session_id":"s","id":"a1"}"#,
-    );
-    asked(
         ClientRequest::AttachmentRemove(attachments::AttachmentRemove { session_id: "s".into(), id: "a1".into() }),
         r#"{"method":"attachment_remove","session_id":"s","id":"a1"}"#,
     );
@@ -344,35 +307,6 @@ fn every_request_about_the_new_workspace_dialog_keeps_its_form() {
     asked(
         ClientRequest::NewWorkspaceCreate(create),
         r#"{"method":"new_workspace_create","made_of":{"text":"fix the login","files":["f1"],"provider":"local"},"client_request_id":"make it"}"#,
-    );
-}
-
-#[test]
-fn transcript_search_returns_counts_and_only_the_selected_exchange() {
-    use protocol::client::ClientResponse;
-
-    use super::answered;
-    let group = log::TranscriptGroup { workspace: "w".into(), count: 33, newest_ms: 9 };
-    answered(
-        ClientResponse::TranscriptGroups(log::TranscriptGroups {
-            mode: TranscriptMode::AllowTypos,
-            groups: vec![group],
-        }),
-        r#"{"result":"transcript_groups","mode":"allow_typos","groups":[{"workspace":"w","count":33,"newest_ms":9}]}"#,
-    );
-    let exchange = log::Exchange {
-        chat: "s".into(),
-        seq: Seq::new(7),
-        place: Place::new(4),
-        at_ms: 9,
-        prompt: Some("login".into()),
-        from_agent: false,
-        reply: None,
-        matched_reply: false,
-    };
-    answered(
-        ClientResponse::Preview(log::Preview { exchange: Some(exchange) }),
-        r#"{"result":"preview","exchange":{"chat":"s","seq":7,"place":4,"at_ms":9,"prompt":"login","from_agent":false,"reply":null,"matched_reply":false}}"#,
     );
 }
 

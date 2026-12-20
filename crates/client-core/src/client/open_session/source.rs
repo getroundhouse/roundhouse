@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use protocol::client::listed::Listed;
-use protocol::client::log;
 use protocol::client::subscriptions::{LogFrom, Subject};
 use protocol::event::SessionEvent;
 use protocol::model::{Place, SessionId, SubagentId};
@@ -146,38 +145,11 @@ impl SessionSource {
     /// Once subscribed, one log prefix covers both kinds of line. Live events that overlap
     /// the snapshot join by sequence, including settlements of prompts outside the loaded pages.
     fn list_outline(&self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
-        let (prompts, compactions) = {
-            let log = held.lock();
-            (log.wants_prompt_list(), log.wants_compaction_list())
-        };
-        if !prompts && !compactions {
+        if !held.lock().wants_outline() {
             return Ok(false);
         }
-        let id = &self.session_id;
-        if connection.application_client().is_some() {
-            let outline = connection.outline(id).inspect_err(|_| {
-                let mut log = change(held);
-                log.prompt_list_failed();
-                log.compaction_list_failed();
-            })?;
-            let mut log = change(held);
-            log.list_prompts(outline.prompts);
-            log.list_compactions(outline.compactions);
-        } else {
-            // Goes at client protocol 7. Six can finish one list and retry only the other.
-            if prompts {
-                let lines = connection
-                    .call(log::SessionPromptList { id: id.clone() })
-                    .inspect_err(|_| change(held).prompt_list_failed())?;
-                change(held).list_prompts(lines.prompts);
-            }
-            if compactions {
-                let lines = connection
-                    .call(log::SessionCompactionList { id: id.clone() })
-                    .inspect_err(|_| change(held).compaction_list_failed())?;
-                change(held).list_compactions(lines.compactions);
-            }
-        }
+        let outline = connection.outline(&self.session_id).inspect_err(|_| change(held).outline_failed())?;
+        change(held).list_outline(outline.prompts, outline.compactions);
         Ok(true)
     }
 }

@@ -1,5 +1,3 @@
-use std::cmp::Reverse;
-
 use client_core::ClientError;
 use client_core::transcripts::{Matches, Previewed};
 use gpui_kit::{Context, Window};
@@ -7,7 +5,7 @@ use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
 use protocol::client::transcripts::Search as Lookup;
 use protocol::find::Needle;
 
-use super::{Choice, Palette, choices};
+use super::{Choice, Palette};
 
 #[derive(Default, PartialEq, Eq)]
 pub(super) enum NarrowPane {
@@ -151,16 +149,7 @@ impl Palette {
         .detach();
     }
 
-    fn received(&mut self, mut answer: Result<Answer, String>, cx: &mut Context<Self>) {
-        // Goes at client protocol 7. Older hubs return unfiltered literal matches in workspace ID order.
-        if let Ok(Answer::Groups(found)) = &mut answer
-            && let Some(groups) = found.literal_groups()
-        {
-            groups.retain(|g| self.records.workspace(&g.workspace).is_some_and(|w| self.accepts(w)));
-            groups.sort_by_key(|g| {
-                (self.records.workspace(&g.workspace).is_some_and(choices::archived), Reverse(g.newest_ms))
-            });
-        }
+    fn received(&mut self, answer: Result<Answer, String>, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
         match answer {
             Ok(Answer::Groups(mut found)) => {

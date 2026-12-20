@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::event::SessionEvent;
-use crate::find::transcript::TranscriptMode;
-use crate::model::{ArchiveFilter, CompactionLine, Place, ProjectId, PromptLine, Seq, SessionId, SubagentId};
+use crate::model::{ArchiveFilter, Place, ProjectId, Seq, SessionId, SubagentId};
 
 /// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -73,30 +72,6 @@ pub struct PlacedEvents {
     pub last_place: Place,
 }
 
-/// Oldest first, each as one line.
-/// Goes at client protocol 8. Clients on 6 list prompts and compactions separately.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionPromptList {
-    pub id: SessionId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Prompts {
-    pub prompts: Vec<PromptLine>,
-}
-
-/// One line per compaction of the main conversation, oldest first.
-/// Goes at client protocol 8. Clients on 6 list compactions separately.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionCompactionList {
-    pub id: SessionId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Compactions {
-    pub compactions: Vec<CompactionLine>,
-}
-
 /// Finds `query` in the log of a chat or one of its subagents, as [`crate::find::Needle::is_in_event`] matches it. An
 /// empty query, or one longer than [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -107,7 +82,7 @@ pub struct SessionFind {
 }
 
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TranscriptScope {
     #[n(1)]
     pub project_id: Option<ProjectId>,
@@ -115,23 +90,8 @@ pub struct TranscriptScope {
     pub archive: ArchiveFilter,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct TranscriptSearch {
-    pub query: String,
-    /// Goes at client protocol 8. Make this required once every client sends its filters.
-    pub scope: Option<TranscriptScope>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct TranscriptGroups {
-    #[serde(default)]
-    pub mode: TranscriptMode,
-    /// Active workspaces first, then archived. Within each set the newest match breaks ties in relevance.
-    pub groups: Vec<TranscriptGroup>,
-}
-
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptGroup {
     #[n(1)]
     pub workspace: crate::model::WorkspaceId,
@@ -141,25 +101,8 @@ pub struct TranscriptGroup {
     pub newest_ms: i64,
 }
 
-/// Count messages in order of relevance within this workspace, newest first on ties, starting at zero.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct TranscriptPreview {
-    pub query: String,
-    #[serde(default)]
-    pub mode: TranscriptMode,
-    pub workspace: crate::model::WorkspaceId,
-    pub newest_ms: i64,
-    pub offset: u64,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Preview {
-    /// A prompt can have been dropped since the search.
-    pub exchange: Option<Exchange>,
-}
-
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exchange {
     #[n(1)]
     pub chat: SessionId,
@@ -186,22 +129,6 @@ mod tests {
     use std::convert::Infallible;
 
     use super::ReadLimit;
-
-    #[test]
-    fn transcript_messages_without_filters_or_a_spelling_mode_use_literal_search() {
-        use super::{TranscriptGroups, TranscriptMode, TranscriptPreview, TranscriptSearch};
-        let ask: TranscriptSearch = serde_json::from_str(r#"{"query":"MCP hub"}"#).unwrap();
-        assert!(ask.scope.is_none());
-        let results: TranscriptGroups = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
-        let preview: TranscriptPreview =
-            serde_json::from_str(r#"{"query":"MCP hub","workspace":"oak","newest_ms":1,"offset":0}"#).unwrap();
-        assert_eq!(results.mode, TranscriptMode::Literal);
-        assert_eq!(preview.mode, results.mode);
-        let query = preview.mode.parse(&preview.query).unwrap();
-        assert!(query.in_message("MCP hub").is_some());
-        assert!(query.in_message("hub MCP").is_none());
-        assert!(query.in_message("MPC hub").is_none());
-    }
 
     fn sent(limit: ReadLimit, sizes: &[u64]) -> Vec<usize> {
         let Ok(sent) = limit.cut(sizes.iter().copied().enumerate().map(Ok::<_, Infallible>));

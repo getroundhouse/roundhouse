@@ -5,7 +5,6 @@ use std::time::Duration;
 use client_core::session_log::{PromptState, SessionLog};
 use client_core::{FollowError, Hub, View};
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use protocol::model::{Level, Place, PromptFrom, Seq, Session, SessionStatus};
 use protocol::prompt::Prompt;
@@ -78,20 +77,11 @@ fn check(log: &SessionLog) {
 }
 
 #[test]
-fn seven_reads_the_same_offscreen_lines_as_six_and_retries_a_denied_outline_on_reconnect() {
+fn offscreen_prompts_and_compactions_are_listed_after_a_denied_outline_on_reconnect() {
     let hub = TestHub::new();
     let session = long_chat(&hub);
-    let six = Hub::caught_up_on(&hub.connect("six").unwrap());
-    let open = six.open_session(&session, View::Own);
-    waiting::thread::until(WAIT, "both lists on six", || open.read(|log| log.compaction_lines().len() == 1));
-    open.read(check);
-    drop(open);
-    let legacy =
-        |r: &ClientRequest| matches!(r, ClientRequest::SessionPromptList(_) | ClientRequest::SessionCompactionList(_));
-    hub.wire().refuse(legacy, ApiError::new(ErrorCode::Unsupported, "no separate lists"));
     let following = hub.following();
     let chat = Level::Session { id: session.id.clone() };
-    waiting::thread::until(WAIT, "six to unsubscribe", || !following.any(|level| *level == chat));
     let (asked, outlines) = flume::unbounded();
     let connect = |allowed| {
         let (asked, following, chat) = (asked.clone(), following.clone(), chat.clone());
@@ -131,7 +121,4 @@ fn seven_reads_the_same_offscreen_lines_as_six_and_retries_a_denied_outline_on_r
     drop((child, open));
     waiting::thread::until(WAIT, "both views to unsubscribe", || !following.any(|level| *level == chat));
     assert_eq!(outlines.try_iter().collect::<Vec<_>>(), [true, true], "one after subscribing on each connection");
-    for method in ["session_prompt_list", "session_compaction_list"] {
-        assert_eq!(hub.asked().count(method), 1, "{method} only on six");
-    }
 }

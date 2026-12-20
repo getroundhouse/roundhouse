@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::log::{Exchange, TranscriptGroup, TranscriptScope};
 use crate::client_to_hub::RPC_TIMEOUT;
 use crate::find::NeedleError;
-use crate::find::transcript::TranscriptMode;
+use crate::find::transcript::TranscriptQuery;
 use crate::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SessionId, WorkspaceId};
 
 /// Both lists are in recording order at one log boundary. A prompt keeps its original sequence
@@ -93,12 +93,13 @@ pub enum Spelling {
     AllowTypos,
 }
 
-impl From<Spelling> for TranscriptMode {
-    fn from(mode: Spelling) -> Self {
-        match mode {
-            Spelling::AsTyped => Self::AsTyped,
-            Spelling::AllowTypos => Self::AllowTypos,
-        }
+impl Spelling {
+    pub fn parse(self, text: &str) -> Result<TranscriptQuery, NeedleError> {
+        let query = TranscriptQuery::new(text)?;
+        Ok(match self {
+            Self::AsTyped => query.without_typos(),
+            Self::AllowTypos => query,
+        })
     }
 }
 

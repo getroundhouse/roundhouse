@@ -273,8 +273,7 @@ async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_missing_outline_is_refused_on_both_links_and_seven_has_no_second_watch() {
-    use protocol::client::log::{SessionCompactionList, SessionPromptList};
+async fn an_outline_is_snapshot_only_and_reports_a_missing_chat() {
     use protocol::client::transcripts::{OutlineCursor, OutlineOutcome, TranscriptsClient};
     use protocol::model::SessionId;
 
@@ -287,18 +286,6 @@ async fn a_missing_outline_is_refused_on_both_links_and_seven_has_no_second_watc
     assert_eq!(raw.watch().await.err(), Some(rrpc::Error::Unsupported));
     let client = TranscriptsClient::new(link);
     assert_eq!(client.outline(id, None).snapshot().await, Ok(OutlineOutcome::TranscriptMissing));
-
-    // Goes at client protocol 7.
-    let six = local_hub::open_local(&running.paths).unwrap();
-    six.hello("test".into()).unwrap();
-    assert!(six.application_client().is_none());
-    for error in [
-        six.call(SessionPromptList { id: "absent".into() }).unwrap_err(),
-        six.call(SessionCompactionList { id: "absent".into() }).unwrap_err(),
-    ] {
-        assert!(matches!(error, client_core::ClientError::Api(e) if e.code == protocol::client::ErrorCode::NotFound));
-    }
-    assert!(answers(&six) && answers(&running.local));
 }
 
 #[tokio::test(flavor = "multi_thread")]
