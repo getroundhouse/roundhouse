@@ -92,3 +92,59 @@ async fn switching_to_claude_sonnet_needs_a_google_account() {
     assert_eq!(set(&key, "model"), ["gemini-4-carbon"]);
     agent.stop().await;
 }
+
+#[tokio::test]
+async fn switching_to_a_no_effort_model_with_unset_effort_skips_thought_level() {
+    use protocol::capability::settings::Effort;
+
+    let rules = json!([
+        {
+            "on": "session/new",
+            "actions": [{
+                "result": {
+                    "sessionId": "session-1",
+                    "configOptions": [
+                        {
+                            "id": "model",
+                            "currentValue": "gemini-4-neon",
+                            "options": [
+                                { "value": "gemini-4-neon", "name": "Gemini Neon" },
+                                { "value": "gemini-pro-orchestrator", "name": "Orchestrator (Carbon)" }
+                            ]
+                        },
+                        {
+                            "id": "thought_level",
+                            "currentValue": "high",
+                            "options": [
+                                { "value": "low", "name": "Low" },
+                                { "value": "high", "name": "High" }
+                            ]
+                        }
+                    ]
+                }
+            }]
+        },
+        {
+            "on": "session/set_config_option",
+            "params": { "configId": "model", "value": "gemini-pro-orchestrator" },
+            "actions": [{
+                "result": {
+                    "configOptions": [
+                        { "id": "model", "currentValue": "gemini-pro-orchestrator", "options": [] }
+                    ]
+                }
+            }]
+        }
+    ]);
+    let mut h = Harness::on_model(&rules, "gemini-4-neon");
+    let agent = h.started().await;
+    let switch = Control::Change(Settings {
+        model: Some(ModelName::named("gemini-pro-orchestrator")),
+        effort: Some(Effort::Unset),
+        ..Settings::default()
+    });
+    agent.control(&switch).await.unwrap();
+    assert_eq!(set(&h, "model"), ["gemini-4-neon", "gemini-pro-orchestrator"]);
+    assert_eq!(set(&h, "thought_level"), ["high"], "no thought_level sent for no-effort orchestrator");
+    agent.stop().await;
+}

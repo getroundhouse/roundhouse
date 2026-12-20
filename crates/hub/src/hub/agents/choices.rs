@@ -30,6 +30,8 @@ impl Hub {
     }
 
     pub(crate) async fn model_choices(&self, scan: Scan) -> Result<(Catalog, Option<i64>), ApiError> {
+        // Snapshot connected providers before taking `holding_observations()` so lock order stays flat.
+        let unavailable = self.unavailable_preflight_entries().await?;
         // As in records_list, both locks precede the read of the revision and account eligibility.
         let _observations = self.holding_observations().await;
         let lists = &self.model_lists;
@@ -83,6 +85,27 @@ impl Hub {
             entries.push(Entry { key: key.clone(), choices });
         }
 
+        for entry in unavailable {
+            if !entries.iter().any(|existing| existing.key == entry.key) {
+                entries.push(entry);
+            }
+        }
+
         Ok((Catalog { through, agents: self.agent_list(), entries, defaults }, expires))
+    }
+
+    async fn unavailable_preflight_entries(&self) -> Result<Vec<Entry>, ApiError> {
+        let connected = self.connected_preflight_providers().await;
+        let mut entries = Vec::new();
+        for offer in self.agents.iter().filter(|offer| offer.discovers_models()) {
+            let agent = offer.kind();
+            for provider in &connected {
+                if let Some(reason) = self.preflight_unavailable_reason(agent, provider, None).await {
+                    let key = self.preflight_key(agent, provider.clone(), None).await?;
+                    entries.push(Entry { key, choices: Choices::Unavailable { reason: reason.into() } });
+                }
+            }
+        }
+        Ok(entries)
     }
 }

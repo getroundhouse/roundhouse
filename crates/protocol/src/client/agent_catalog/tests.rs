@@ -122,6 +122,38 @@ fn catalog_resolves_static_direct_and_preflight_entries_uniformly() {
 }
 
 #[test]
+fn unavailable_choices_round_trip_and_resolve_as_unavailable() {
+    let sandbox = ProviderName::from("sandbox");
+    let antigravity = described(AgentKind::Antigravity);
+    let choices = Choices::Unavailable { reason: "needs a local login".into() };
+    let encoded = rrpc::encode(&choices).unwrap();
+    assert_eq!(rrpc::decode::<Choices>(&encoded), Ok(choices.clone()));
+    assert_eq!(choices.catalog(), None);
+
+    let entry = Entry {
+        key: ModelListKey::Preflight {
+            agent: AgentKind::Antigravity,
+            provider: sandbox.clone(),
+            account: None,
+            cli_version: None,
+        },
+        choices,
+    };
+    let catalog = Catalog {
+        through: Rev::new(1),
+        agents: vec![antigravity.clone()],
+        entries: vec![entry],
+        defaults: vec![AgentDefault { agent: AgentKind::Antigravity, login: DefaultLogin::Ambient }],
+    };
+    let expected = Resolved::Unavailable { agent: &antigravity, reason: "needs a local login" };
+    assert_eq!(catalog.for_new_chat(AgentKind::Antigravity, &sandbox), expected);
+    let mut session = crate::fixtures::session("s1");
+    session.agent = AgentKind::Antigravity;
+    session.account_source = Some(AccountSource::Ambient);
+    assert_eq!(catalog.for_session(&session, &sandbox), expected);
+}
+
+#[test]
 fn an_unfamiliar_default_login_decodes_as_unknown() {
     #[rrpc::message]
     enum FutureDefault {

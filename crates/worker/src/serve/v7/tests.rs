@@ -108,6 +108,47 @@ done"#,
 
 #[cfg(unix)]
 #[tokio::test]
+async fn antigravity_preflight_runs_to_completion_over_acp() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("fake-agy");
+    let body = r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.1"}}}\n' ;;
+    *'"method":"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-v7","models":{"availableModels":[{"modelId":"gemini-4-neon-high","name":"Gemini Neon (High)"}]},"configOptions":[{"id":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon","name":"Gemini Neon"}]},{"id":"thought_level","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}\n' ;;
+    *'"method":"session/close"'*)
+      printf '{"jsonrpc":"2.0","id":3,"result":{}}\n' ;;
+  esac
+done
+"#;
+    std::fs::write(&script, body).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let clis = AgentClis::new(None, None, None, Some(script));
+    let jobs = Arc::new(PreflightJobs::for_test(
+        clis,
+        dir.path().join("scratch"),
+        dir.path().join("state"),
+        crate::testing::given(),
+    ));
+    let job = Job::from_id([10; 16]);
+    let ModelDiscoverySubmission::Started(_) = jobs.start_models(job, request(AgentKind::Antigravity)).unwrap() else {
+        panic!("expected Started");
+    };
+    let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
+    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+        panic!("expected catalog, got {phase:?}");
+    };
+    assert_eq!(cli_version, None, "explicit fake script override is not a pinned managed release");
+    assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
+    assert_eq!(catalog.offered.len(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");

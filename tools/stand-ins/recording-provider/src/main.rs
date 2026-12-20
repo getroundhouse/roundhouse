@@ -118,7 +118,8 @@ impl Provider for Recording {
         started.write_all(&protocol::frame::encode(&workers).unwrap()).unwrap();
         if let Some(ticket) = ticket {
             let mut tickets = std::fs::OpenOptions::new().create(true).append(true).open(&self.tickets).unwrap();
-            writeln!(tickets, "{instance_id} {}", ticket.as_str()).unwrap();
+            let line = format!("{instance_id} {}\n", ticket.as_str());
+            tickets.write_all(line.as_bytes()).unwrap();
         }
         self.local.start(instance_id, workers, ticket).await
     }
@@ -173,7 +174,7 @@ impl Recording {
 
 fn note(path: &std::path::Path, instance_id: &InstanceId) {
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-    writeln!(file, "{instance_id}").unwrap();
+    file.write_all(format!("{instance_id}\n").as_bytes()).unwrap();
 }
 
 // The installer runs the staged copy before the hub can give it the connection's arguments.

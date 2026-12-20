@@ -3,6 +3,7 @@ mod approvals;
 mod async_wakeup;
 mod background;
 mod calls;
+mod catalog;
 mod compaction;
 mod decisions;
 mod harness;

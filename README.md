@@ -122,7 +122,7 @@ roundhouse --help
 | | |
 |---|---|
 | **Mac** | Built, for Apple silicon. |
-| **Agents** | Claude, Codex and Antigravity, through their CLIs. Before the first prompt the hub looks up Codex models and efforts through your connected ChatGPT plan or the machine’s CLI. Antigravity starts on Gemini 4 Neon at High effort. Both integrations are exercised on macOS. |
+| **Agents** | Claude, Codex and Antigravity, through their CLIs. Before the first prompt the hub looks up Codex models through your connected ChatGPT plan or CLI, and Antigravity models through the machine’s CLI. Both integrations are exercised on macOS. |
 | **Hub** | Runs on your machine and can be controlled from another paired desktop. Cloud providers, with workspaces in VMs or sandboxes, are designed for and not built. |
 | **iPhone and iPad** | Built from source with Xcode, and not on the App Store: it pairs with hubs, switching between them as the desktop does, lists a hub's workspaces, works in their chats and [shows their diffs](docs/guide/guides/review-its-changes.md#on-an-iphone-or-ipad). An iPad shows the phone's screens, at its own size. `apps/mobile-ios/README.md` says how to build it. |
 | **Windows** | First-class, after the Mac and Linux, and a first preview for now. An installer is published from every merge, for [amd64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-amd64-Setup.exe) and [ARM64](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-win-arm64-Setup.exe). It's unsigned, so Windows warns about it, and the only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts. |

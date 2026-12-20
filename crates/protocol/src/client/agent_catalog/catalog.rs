@@ -70,6 +70,11 @@ pub enum Choices {
         #[n(2)]
         previous: Option<ModelCatalog>,
     },
+    #[n(4)]
+    Unavailable {
+        #[n(1)]
+        reason: String,
+    },
 }
 
 impl Choices {
@@ -77,6 +82,7 @@ impl Choices {
         match self {
             Self::Ready(catalog) => Some(catalog),
             Self::Refreshing { previous } | Self::Failed { previous, .. } => previous.as_ref(),
+            Self::Unavailable { .. } => None,
         }
     }
 }
@@ -106,7 +112,7 @@ pub enum Resolved<'a> {
     Failed { agent: &'a AgentDescription, entry: &'a Entry, message: &'a str },
     /// Discovery answered with an empty model list.
     Empty { agent: &'a AgentDescription, entry: &'a Entry },
-    /// No login can currently be handed to a new chat.
+    /// Models cannot be offered here right now, such as when no login is available for this agent or provider.
     Unavailable { agent: &'a AgentDescription, reason: &'a str },
     /// Unknown agent or no catalog available for this provider/account.
     Missing,
@@ -211,6 +217,7 @@ fn resolve_entry<'a>(agent: &'a AgentDescription, entry: &'a Entry) -> Resolved<
         Choices::Ready(_) => Resolved::Empty { agent, entry },
         Choices::Refreshing { .. } => Resolved::Loading { agent, entry },
         Choices::Failed { message, .. } => Resolved::Failed { agent, entry, message },
+        Choices::Unavailable { reason } => Resolved::Unavailable { agent, reason },
     }
 }
 

@@ -250,6 +250,9 @@ mod tests {
         if kind == AgentKind::Codex {
             spec.settings.model = Some(protocol::model::ModelName::named("gpt-6-luna"));
             spec.settings.effort = Some(Effort::Low);
+        } else if kind == AgentKind::Antigravity {
+            spec.settings.model = Some(protocol::model::ModelName::named("gemini-4-neon"));
+            spec.settings.effort = Some(Effort::High);
         }
         if plan {
             spec.settings.mode = Some(description.capabilities.approvals.modes.unwrap().others[0]);

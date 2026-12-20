@@ -8,13 +8,11 @@ The new-workspace dialog offers Claude, Codex and Antigravity. In an existing wo
 
 On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with. In a chat, tap the workspace's name at the top for a new chat with each agent.
 
-For Codex, you can pick a model and effort before creating your first workspace. If the chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly. It can show your choices before a sandbox starts. With the machine’s login, the hub asks the Codex CLI.
+For Codex and Antigravity, you can pick a model and effort before creating your first workspace. If a Codex chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly and shows your choices before a sandbox starts. With a machine’s login, the hub asks the agent’s CLI through preflight.
 
-All projects and workspaces using the same connected plan share its list. With the machine’s login, each provider gets its own list.
+All projects and workspaces using the same connected plan share its list. With a machine’s login, each provider gets its own list. Antigravity requires a login on the machine running it, so it isn’t available on blank per-workspace sandboxes.
 
 The hub populates each list when a provider connects or an account changes. Connected plans and local or shared machines refresh every hour, and check again after a restart while showing the saved list. Per-workspace sandboxes without a connected plan reuse their saved list per bundled CLI version until Roundhouse updates it. If a refresh fails, you can keep choosing from the saved list while the hub backs off and tries again. If there’s no list to show, choose **Retry**.
-
-Antigravity uses the catalog in this Roundhouse build and starts with Gemini 4 Neon at High effort. Switching models keeps your effort when the model supports it. Otherwise the picker selects the model’s default.
 
 ## The model and its effort
 
@@ -26,11 +24,11 @@ The picker in the composer's bottom row has three columns for the agent, model a
 |---|---|
 | **Claude models** | `fable`, `opus`, `sonnet` and `haiku` |
 | **Codex models** | The models your ChatGPT plan or Codex CLI offers |
-| **Antigravity models** | Gemini 4 Neon, Carbon, Hydrogen and Argon; Gemini 3.8 Flash; Claude Opus 5.5 and Sonnet 5.5, when Antigravity is signed in with a Google account rather than a Gemini API key |
+| **Antigravity models** | The models your Antigravity sign-in offers (Google account or Gemini API key) |
 | **Effort** | The levels offered by the selected model |
 
 - **Claude’s models are aliases,** which the Claude CLI resolves to its newest of each, so a new model arrives without an update to Roundhouse.
-- **A new Claude chat defaults to Opus at Extra high.** Codex uses the first model your ChatGPT plan lists and its default effort, or the defaults from the CLI with a machine login. Antigravity starts on Gemini 4 Neon at High.
+- **A new Claude chat defaults to Opus at Extra high.** Codex and Antigravity start on the default model and effort their plan or CLI reports.
 - **Each chat keeps its selected model.** When the model offers effort levels, the chat keeps the selected level too.
 - **A new chat with the same agent keeps the model and effort of the chat it was opened from.** Switching agents uses that agent’s defaults.
 - **A new effort reaches an agent that's already working without stopping it.** Codex and Antigravity accept model, mode and effort changes for their next turn.

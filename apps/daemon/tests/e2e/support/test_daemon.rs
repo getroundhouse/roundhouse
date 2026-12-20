@@ -211,6 +211,9 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
         // The worker's credential steps too, since a hub that times out after hello can only say that no reply came.
         .set(protocol::paths::ENV_LOG, "info,hub=debug,github=debug,worker::git_credential=debug")
         .set("ROUNDHOUSE_CLAUDE_BIN", fake_agent())
+        // Tests that don't configure Codex or Antigravity shouldn't download managed CLIs from the internet.
+        .set(protocol::paths::ENV_CODEX_BIN, dir.join("no-codex"))
+        .set(protocol::paths::ENV_ANTIGRAVITY_BIN, dir.join("no-antigravity"))
         .set("FAKE_CLAUDE_STATE", dir.join("agent-state"))
         // So an agent started again doesn't sit through the CLI's 2 s before it asks after a task.
         .set("FAKE_CLAUDE_POLL_DEFAULT_MS", hub::Timers::FOR_TESTS.wait_poll.as_millis().to_string())

@@ -8,7 +8,7 @@ use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{AgentSessionId, ModelName, Seq};
 use serde_json::{Value, json};
 
-use super::running::{AntigravityProcess, Shared, effort_str, ensure_model_offers_effort, ensure_sign_in_offers_model};
+use super::running::{AntigravityProcess, Shared, effort_str, ensure_sign_in_offers_model};
 use super::state::{Conversation, Ending, InFlightPrompt, PromptOrigin};
 use super::swap::ensure_mode_process;
 use super::{approvals, launch, notifications, turn};
@@ -199,8 +199,7 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
     };
     let next_model = requested.model.as_ref().unwrap_or(&current_model);
     let next_effort = requested.effort.clone().unwrap_or(current_effort);
-    let level = effort_str(&next_effort)?;
-    ensure_model_offers_effort(next_model, &next_effort)?;
+    let level = effort_str(&next_effort)?.map(str::to_owned);
     if let Some(model) = &requested.model {
         ensure_sign_in_offers_model(&shared.state.lock().config_options, model)?;
     }
@@ -229,7 +228,8 @@ async fn change(shared: &Arc<Shared>, requested: &settings::Settings) -> Result<
         switched_model = true;
     }
     if (requested.effort.is_some() || requested.model.is_some())
-        && let Err(error) = apply_effort(shared, &session_id, next_effort, level, requested.effort.is_some()).await
+        && let Err(error) =
+            apply_effort(shared, &session_id, next_effort, level.as_deref(), requested.effort.is_some()).await
     {
         rollback_config(shared, &session_id, switched_model.then_some(&current_model), None).await;
         return Err(error);
@@ -289,8 +289,8 @@ async fn rollback_config(
         shared.state.lock().model.clone_from(model);
     }
     if let Some(effort) = effort {
-        if let Ok(level) = effort_str(&effort) {
-            let _ = apply_effort(shared, session_id, effort.clone(), level, false).await;
+        if let Ok(level) = effort_str(&effort).map(|level| level.map(str::to_owned)) {
+            let _ = apply_effort(shared, session_id, effort.clone(), level.as_deref(), false).await;
         }
         shared.state.lock().effort = effort;
     }
@@ -300,9 +300,13 @@ async fn apply_effort(
     shared: &Shared,
     session_id: &AgentSessionId,
     effort: settings::Effort,
-    level: &str,
+    level: Option<&str>,
     explicit: bool,
 ) -> Result<(), AgentError> {
+    let Some(level) = level else {
+        shared.state.lock().effort = effort;
+        return Ok(());
+    };
     let (has_thought, offers) = {
         let state = shared.state.lock();
         (

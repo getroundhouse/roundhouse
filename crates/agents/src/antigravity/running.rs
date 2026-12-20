@@ -23,7 +23,7 @@ pub(super) struct LaunchContext {
     pub(super) env: Vec<(String, String)>,
     pub(super) options: AgentOptions,
     pub(super) purpose: launch::Purpose,
-    primary: Option<super::primary::Primary>,
+    pub(super) primary: Option<super::primary::Primary>,
 }
 
 impl LaunchContext {
@@ -133,7 +133,6 @@ pub(super) async fn start_conversation(
     }
     let crate::registry::Launch { model, mode, effort } = crate::registry::launch(spec)?;
     effort_str(&effort)?;
-    ensure_model_offers_effort(&model, &effort)?;
     let context = LaunchContext {
         bin: bin.to_path_buf(),
         cwd: PathBuf::from(&spec.cwd),
@@ -142,7 +141,7 @@ pub(super) async fn start_conversation(
         purpose,
         primary: match purpose {
             launch::Purpose::Agent => Some(super::primary::Primary::create(options.questions.enabled())?),
-            launch::Purpose::Title(_) => None,
+            launch::Purpose::Title(_) | launch::Purpose::Preflight => None,
         },
     };
     if let Some(tap) = &tap {
@@ -165,12 +164,12 @@ pub(super) async fn start_conversation(
     Ok(process)
 }
 
-async fn transport(
+pub(super) fn open_process(
     context: LaunchContext,
     initial: (ModelName, ApprovalMode, settings::Effort, bool),
     output: mpsc::Sender<AgentOutput>,
     tap: Option<crate::tap::Tap>,
-) -> Result<(Arc<AntigravityProcess>, Option<String>), AgentError> {
+) -> Result<Arc<AntigravityProcess>, AgentError> {
     let launched = crate::starting::start_piped(
         "Antigravity",
         &context.bin,
@@ -186,7 +185,7 @@ async fn transport(
     let (exited_tx, exited_rx) = watch::channel(false);
     let tools = match context.purpose {
         launch::Purpose::Agent => context.options.tools.clone(),
-        launch::Purpose::Title(_) => None,
+        launch::Purpose::Title(_) | launch::Purpose::Preflight => None,
     };
     let shared = Arc::new(Shared {
         rpc_slot: Mutex::new(rpc.clone()),
@@ -215,7 +214,16 @@ async fn transport(
         )
         .in_current_span(),
     );
-    let process = Arc::new(AntigravityProcess { shared });
+    Ok(Arc::new(AntigravityProcess { shared }))
+}
+
+async fn transport(
+    context: LaunchContext,
+    initial: (ModelName, ApprovalMode, settings::Effort, bool),
+    output: mpsc::Sender<AgentOutput>,
+    tap: Option<crate::tap::Tap>,
+) -> Result<(Arc<AntigravityProcess>, Option<String>), AgentError> {
+    let process = open_process(context, initial, output, tap)?;
     let agent_version = match launch::initialize(&process.shared).await {
         Ok(version) => version,
         Err(error) => {
@@ -224,16 +232,6 @@ async fn transport(
         }
     };
     Ok((process, agent_version))
-}
-
-pub(super) fn ensure_model_offers_effort(model: &ModelName, effort: &settings::Effort) -> Result<(), AgentError> {
-    if super::description::static_models()
-        .offer(model)
-        .is_some_and(|offer| !offer.efforts.iter().any(|e| e.id() == effort))
-    {
-        return Err(AgentError::Refused("This Antigravity model does not offer that effort".into()));
-    }
-    Ok(())
 }
 
 /// The `model` option lists what this machine's sign-in offers, and is checked rather than leave `agy` to answer
@@ -250,19 +248,18 @@ pub(super) fn ensure_sign_in_offers_model(options: &[acp::ConfigOption], model: 
     }))
 }
 
-pub(super) fn effort_str(effort: &settings::Effort) -> Result<&'static str, AgentError> {
+pub(super) fn effort_str(effort: &settings::Effort) -> Result<Option<&str>, AgentError> {
     match effort {
-        settings::Effort::Low => Ok("low"),
-        settings::Effort::Medium => Ok("medium"),
-        settings::Effort::High => Ok("high"),
-        settings::Effort::Xhigh => Ok("xhigh"),
-        settings::Effort::None
-        | settings::Effort::Minimal
+        settings::Effort::Unset => Ok(None),
+        settings::Effort::Low
+        | settings::Effort::Medium
+        | settings::Effort::High
+        | settings::Effort::Xhigh
         | settings::Effort::Max
         | settings::Effort::Ultra
-        | settings::Effort::Persistent
-        | settings::Effort::Unset
-        | settings::Effort::Named(_)
-        | settings::Effort::Unknown => Err(AgentError::UnknownEffort),
+        | settings::Effort::None
+        | settings::Effort::Minimal
+        | settings::Effort::Named(_) => effort.as_str().map(Some).ok_or(AgentError::UnknownEffort),
+        settings::Effort::Persistent | settings::Effort::Unknown => Err(AgentError::UnknownEffort),
     }
 }

@@ -45,6 +45,44 @@ pub fn models() -> protocol::capability::settings::ModelCatalog {
     }
 }
 
+const ANTIGRAVITY_MODELS: [(&str, &str, &[Effort], Effort); 7] = [
+    ("gemini-4-neon", "Gemini 4 Neon", &[Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh], Effort::High),
+    ("gemini-4-carbon", "Gemini 4 Carbon", &[Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
+    (
+        "gemini-4-hydrogen",
+        "Gemini 4 Hydrogen",
+        &[Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh],
+        Effort::High,
+    ),
+    ("gemini-4-argon", "Gemini 4 Argon", &[Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
+    ("gemini-3.8-flash", "Gemini 3.8 Flash", &[Effort::Low, Effort::Medium, Effort::High], Effort::Low),
+    ("claude-opus-5-5", "Claude Opus 5.5", &[Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
+    ("claude-sonnet-5-5", "Claude Sonnet 5.5", &[Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
+];
+
+pub fn antigravity_models() -> protocol::capability::settings::ModelCatalog {
+    use protocol::capability::settings::{Input, ModelCatalog, ModelOffer, Stage};
+    ModelCatalog {
+        default_model: Some(ModelName::named(ANTIGRAVITY_MODELS[0].0)),
+        offered: ANTIGRAVITY_MODELS
+            .into_iter()
+            .map(|(model, label, efforts, default)| ModelOffer {
+                model: ModelName::named(model),
+                label: label.into(),
+                description: None,
+                model_provider: Some("Google".into()),
+                efforts: efforts.iter().cloned().map(protocol::capability::settings::EffortOffer::Id).collect(),
+                default_effort: Some(default),
+                speeds: Vec::new(),
+                inputs: vec![Input::Images],
+                context_tokens: None,
+                price: None,
+                stage: Stage::Current,
+            })
+            .collect(),
+    }
+}
+
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn titled_with_agents() -> TestHub {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
@@ -76,6 +114,7 @@ fn asking_models() -> TestHub {
 fn offered() -> TestHub {
     let hub = titled_with_agents();
     hub.offer_models(AgentKind::Codex, &models());
+    hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     hub
 }
 
@@ -125,6 +164,7 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Click("new-in-repo-1"),
             Step::Click("new-workspace-agent"),
             Step::ClickItem("Antigravity"),
+            Step::WaitFor("new-workspace-model"),
             Step::Click("new-workspace-model"),
         ],
     },
