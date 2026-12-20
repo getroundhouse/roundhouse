@@ -3,6 +3,8 @@
 
 mod from;
 mod says;
+mod selection;
 
 pub use from::PromptFrom;
 pub use says::{Prompt, PromptProblem, says_or_carries};
+pub use selection::ModelSelection;

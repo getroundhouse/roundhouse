@@ -1,8 +1,32 @@
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{Settings, Speed};
 use protocol::model::{ModelName, RunId, SessionId, Title};
+use protocol::prompt::{ModelSelection, Prompt};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::super::{ByColumn, Columns, Saved, Store, StoreError, columns, lock, text_of};
+
+/// Read in the transaction that admits the prompt. A retry or a queue edit keeps the original choice.
+pub(in crate::store) fn capture<F>(
+    conn: &rusqlite::Connection,
+    id: &SessionId,
+    prompt: &mut Prompt<F>,
+) -> Result<(), StoreError> {
+    if prompt.selection.is_none() {
+        columns! { struct Choice { agent, model, effort } }
+        let c = Choice::at(0);
+        let query = format!("SELECT {} FROM chat_execution WHERE chat_id = ?", Choice::LIST);
+        let selection = conn.prepare_cached(&query)?.query_row([id.as_str()], |row| {
+            Ok(ModelSelection {
+                agent: super::super::text_at(row, c.agent)?,
+                model: super::super::text_at(row, c.model)?,
+                effort: super::super::text_at(row, c.effort)?,
+                speed: Speed::Standard,
+            })
+        })?;
+        prompt.selection = Some(Box::new(selection));
+    }
+    Ok(())
+}
 
 impl Store {
     /// The run that last recorded what its worker numbered, and its number.

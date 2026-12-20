@@ -105,4 +105,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql("ALTER TABLE events ADD COLUMN occurred_at_ms INTEGER;
          ALTER TABLE events ADD COLUMN worker_clock INTEGER NOT NULL DEFAULT 0;
          ALTER TABLE events ADD COLUMN replayed INTEGER NOT NULL DEFAULT 0;"),
+    Sql(include_str!("queued_selection.sql")),
 ];

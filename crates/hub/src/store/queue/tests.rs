@@ -1,7 +1,7 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{QueueIntent, QueuedPrompt, RevisionNumber, Session, SessionId};
-use protocol::prompt::{Prompt, PromptFrom};
+use protocol::prompt::{ModelSelection, Prompt, PromptFrom};
 
 use super::*;
 use crate::store::tests::store_with_session;
@@ -11,7 +11,7 @@ fn queued(id: &str, text: &str) -> QueuedPrompt {
     QueuedPrompt {
         intent: Some(QueueIntent::PERSON),
         client_msg_id: id.into(),
-        prompt: Prompt::new(text),
+        prompt: Prompt::new(text).with_selection(ModelSelection::execution(&protocol::fixtures::session("s"))),
         from: PromptFrom::Person,
         compaction: None,
     }
@@ -37,6 +37,32 @@ fn change(store: &Store, id: &str, text: &str) -> Changed {
 fn changed(store: &Store, id: &str, text: &str) -> Reading {
     let Changed::Done(reading) = change(store, id, text) else { panic!("refused") };
     *reading
+}
+
+#[test]
+fn a_prompt_inherits_execution_once_even_if_the_chat_changes_before_a_retry_or_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let chat = session(&store);
+    let original = ModelSelection::execution(&chat);
+    let first = QueuedPrompt { prompt: Prompt::new("first"), ..queued("a", "") };
+    queue(&store, &first);
+    let settings = protocol::capability::settings::Settings {
+        model: Some(protocol::model::ModelName::named("another-model")),
+        ..protocol::capability::settings::Settings::default()
+    };
+    store.set_session_settings(&chat.id, &settings, None).unwrap();
+    let current = ModelSelection::execution(&session(&store));
+    assert_ne!(original, current);
+
+    assert!(!queue(&store, &first).changed);
+    changed(&store, "a", "edited");
+    let another = QueuedPrompt { prompt: Prompt::new("second"), ..queued("b", "") };
+    queue(&store, &another);
+
+    let saved = session(&store);
+    assert_eq!(saved.queued[0].prompt.selection.as_deref(), Some(&original));
+    assert_eq!(saved.queued[1].prompt.selection.as_deref(), Some(&current));
 }
 
 #[test]
@@ -84,7 +110,11 @@ fn a_change_keeps_the_files_it_was_queued_with_and_can_leave_only_them() {
     let files_only = changed(&store, "a", " ");
     let emptied = change(&store, "b", " ");
 
-    let kept = QueuedPrompt { prompt: Prompt::carrying(" ", carrying.prompt.files.clone()), ..carrying };
+    let kept = QueuedPrompt {
+        prompt: Prompt::carrying(" ", carrying.prompt.files.clone())
+            .with_selection(ModelSelection::execution(&session(&store))),
+        ..carrying
+    };
     assert_eq!(files_only.session.session.queued, [kept.clone(), queued("b", "no files")]);
     assert!(matches!(emptied, Changed::WouldBeEmpty));
     assert_eq!(session(&store).queued, [kept, queued("b", "no files")], "the refused change wasn't kept");
@@ -112,7 +142,7 @@ fn a_queue_kept_before_prompts_carried_files_reads_as_carrying_none() {
 
     let prompt = store.first_queued(&"s".into()).unwrap().unwrap();
     assert_eq!(prompt.intent(), QueueIntent::PERSON);
-    assert_eq!(prompt, QueuedPrompt { intent: None, ..queued("a", "first") });
+    assert_eq!(prompt, QueuedPrompt { intent: None, prompt: Prompt::new("first"), ..queued("a", "first") });
 }
 
 #[test]

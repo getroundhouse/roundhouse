@@ -79,6 +79,9 @@ impl Recording<'_> {
     /// Limiting the read to this run leaves out any from a run interrupted since the previous reply.
     fn body_for_log(&self, tx: &Connection, session_id: &SessionId) -> Result<EventBody, StoreError> {
         let mut body = self.body.clone();
+        if let EventBody::UserPrompt { prompt, .. } = &mut body {
+            super::super::sessions::capture(tx, session_id, prompt)?;
+        }
         let status = self.change.as_ref().and_then(|change| change.status.as_ref());
         if let (Some(run), EventBody::TurnEnded { reroutes, .. }) = (self.run, &mut body)
             && status.is_some_and(|status| matches!(status.turn, TurnEdge::Ends(_)))

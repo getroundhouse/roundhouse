@@ -70,7 +70,9 @@ impl Hub {
             chat.session.queued.push(QueuedPrompt {
                 intent: Some(QueueIntent::chat(QueueDelivery::Steer)),
                 client_msg_id: new_id().into(),
-                prompt: prompt.with_files(files),
+                prompt: prompt
+                    .with_files(files)
+                    .with_selection(protocol::prompt::ModelSelection::execution(&chat.session)),
                 from: PromptFrom::Session { session: sender },
                 compaction: None,
             });

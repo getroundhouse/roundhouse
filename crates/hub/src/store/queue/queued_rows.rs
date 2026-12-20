@@ -289,7 +289,9 @@ pub(in super::super) fn push_on(
     let mut queue = read_queue(conn, id)?;
     if !queue.iter().any(|queued| queued.client_msg_id == prompt.client_msg_id) {
         super::super::archive_after_turn::cancel_for_prompt(conn, id)?;
-        queue.push(prompt.clone());
+        let mut next = prompt.clone();
+        super::super::sessions::capture(conn, id, &mut next.prompt)?;
+        queue.push(next);
     }
     Ok(Some(write_queue(conn, id, &queue)?))
 }
