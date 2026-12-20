@@ -128,6 +128,8 @@ pub trait Client {
     fn session_prompt(request: agent::SessionPrompt) -> agent::PromptRecorded;
     #[call(stream = independent, retry = durable(client_msg_id, id))]
     fn session_send(request: agent::SessionSend) -> agent::PromptSent;
+    #[call(stream = independent, retry = durable(client_msg_id, id))]
+    fn session_submit(request: agent::SessionSubmit) -> agent::PromptSent;
 
     #[call(stream = independent, retry = safe)]
     fn attachment_remove(request: attachments::AttachmentRemove) -> ();

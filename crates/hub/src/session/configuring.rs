@@ -31,6 +31,9 @@ impl LiveSession {
         if self.agent() != kind {
             return Err(ApiError::new(ErrorCode::Conflict, "the agent changed while choosing settings"));
         }
+        if (change.model.is_some() || change.effort.is_some()) && self.state.lock().progress.queue.idle_is_stale() {
+            return Err(ApiError::new(ErrorCode::Conflict, "wait for the agent to take the pending prompt"));
+        }
         let current = self.state.lock().execution.settings.clone();
         match discovered {
             Some((description, catalog)) => {

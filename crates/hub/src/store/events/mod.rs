@@ -23,5 +23,5 @@ mod rows;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
 pub(crate) use agent_log::AgentLog;
-pub use change::{FreshConversation, Initialized, SessionChange, StatusChange, TurnEdge};
+pub use change::{AgentChange, FreshConversation, Initialized, SessionChange, StatusChange, TurnEdge};
 pub use recording::{Places, cancelled_approval};

@@ -9,7 +9,7 @@ use protocol::prompt::{Prompt, PromptFrom};
 use super::record::Admitted;
 use super::{LiveSession, LiveState, Origin};
 use crate::hub::{Hub, SessionContext, SessionGoal, SessionTodos};
-use crate::store::{FreshConversation, SessionLogin};
+use crate::store::{AgentChange, FreshConversation, SessionLogin};
 
 fn busy() -> ApiError {
     ApiError::new(ErrorCode::Conflict, "wait for the chat and its queue to finish")
@@ -28,26 +28,25 @@ impl LiveSession {
         let SessionSwitchAgent { from, to, reply_seq, .. } = asked;
         let handoff = Handoff { from, new_agent: Some(to), reply_seq };
         let plan = self.check_handoff(&hub, handoff).await?;
+        let switch = Self::agent_change(&hub, from, to)?;
         let target = hub.agent(to)?;
-        let Some(history @ (HistoryFormat::Messages | HistoryFormat::Text)) = target.capabilities.conversation.handoff
-        else {
-            return Err(ApiError::new(ErrorCode::Unsupported, "this agent can't take over a chat"));
-        };
         let Some(mode) = target.mode_for(plan) else {
             return Err(ApiError::new(ErrorCode::Unsupported, "this agent can't keep the chat's approval mode"));
         };
         let chosen = Settings { mode: Some(mode), ..Settings::default() };
         let settings = hub.initial_settings(to, self.workspace_id.clone(), chosen).await?;
         hub.selected_login(to, SessionLogin::NoneYet).await?;
-        let event = EventBody::AgentChanged {
-            from,
-            to,
-            from_name: hub.agent(from)?.name.clone(),
-            to_name: target.name.clone(),
-            history,
-        };
-        self.handoff(&hub, handoff, plan, event, Some(settings.settings())).await?;
+        self.handoff(&hub, handoff, plan, switch.event(), Some((switch, settings.settings()))).await?;
         hub.session_get(self.id.clone()).await
+    }
+
+    pub(super) fn agent_change(hub: &Hub, from: AgentKind, to: AgentKind) -> Result<AgentChange, ApiError> {
+        let target = hub.agent(to)?;
+        let Some(history @ (HistoryFormat::Messages | HistoryFormat::Text)) = target.capabilities.conversation.handoff
+        else {
+            return Err(ApiError::new(ErrorCode::Unsupported, "this agent can't take over a chat"));
+        };
+        Ok(AgentChange { from, to, from_name: hub.agent(from)?.name.clone(), to_name: target.name.clone(), history })
     }
 
     /// The first prompt marks the new conversation. Committing both together leaves no gap for another
@@ -81,10 +80,11 @@ impl LiveSession {
         asked: Handoff,
         plan: bool,
         event: EventBody,
-        settings: Option<Settings>,
+        switch: Option<(AgentChange, Settings)>,
     ) -> Result<Seq, ApiError> {
+        let (new_agent, settings) = switch.unzip();
         let fresh = FreshConversation {
-            new_agent: asked.new_agent,
+            new_agent: new_agent.map(Box::new),
             id: hub.fresh_conversation_id(asked.new_agent.unwrap_or(asked.from))?,
         };
         // An idle turn wakes a reader even on an empty queue. Let it finish, then recheck under the recording lock.
@@ -108,11 +108,15 @@ impl LiveSession {
                 Ok(Admitted { fresh: Some(fresh), settings, interaction, ..Admitted::default() })
             })
             .await?;
+        self.forget_conversation(hub).await;
+        Ok(recorded.seq)
+    }
+
+    pub(super) async fn forget_conversation(&self, hub: &Hub) {
         self.cache_forgotten().await;
         hub.observation_gone::<SessionContext>(self.observed_as()).await;
         hub.observation_gone::<SessionGoal>(self.observed_as()).await;
         hub.observation_gone::<SessionTodos>(self.observed_as()).await;
-        Ok(recorded.seq)
     }
 
     async fn release_agent(&self, hub: &Hub, asked: Handoff, plan: bool) -> Result<(), ApiError> {
@@ -147,8 +151,12 @@ impl LiveSession {
                 return Err(ApiError::new(ErrorCode::Conflict, "this failed request can no longer be retried"));
             }
         }
+        self.check_boundary(hub, chat.switch_block())
+    }
+
+    pub(super) fn check_boundary(&self, hub: &Hub, block: Option<SwitchBlock>) -> Result<bool, ApiError> {
         let state = self.state.lock();
-        if let Some(block) = chat.switch_block() {
+        if let Some(block) = block {
             let reason = match block {
                 SwitchBlock::Turn => "try again when this turn ends",
                 SwitchBlock::Background => "wait for background work to finish",
@@ -164,8 +172,8 @@ impl LiveSession {
         if hub.is_disconnected(&self.workspace_id) {
             return Err(ApiError::new(ErrorCode::Conflict, "the agent's machine can't be reached"));
         }
-        // A prompt held for the turn's end stays untaken. Fall back to live progress for older records.
-        if !state.is_open() || (chat.untaken.is_none() && !state.progress.queue.untaken().is_empty()) {
+        // A prompt held for the turn's end stays untaken. Live progress covers older records too.
+        if !state.is_open() || !state.progress.queue.untaken().is_empty() {
             return Err(busy());
         }
         Ok(state.execution.settings.mode.plan)

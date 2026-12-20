@@ -26,21 +26,26 @@ pub(crate) enum Sending<'a> {
 }
 
 impl Sending<'_> {
+    pub(super) fn check(self, state: &LiveState, spoken: bool) -> Result<(), ApiError> {
+        if let Sending::Sent { device } = self
+            && spoken
+        {
+            return has_the_conversation(&state.interaction, device);
+        }
+        self.refusal(state).map_or(Ok(()), Err)
+    }
+
     pub(super) fn admit<F>(
         self,
         state: &LiveState,
         prompt: Prompt<F>,
     ) -> Result<(Prompt<F>, Option<Interaction>), ApiError> {
+        self.check(state, prompt.spoken)?;
         let interaction = &state.interaction;
         match self {
-            Sending::Sent { device } if prompt.spoken => {
-                has_the_conversation(interaction, device).map(|()| (prompt, None))
-            }
+            Sending::Sent { .. } if prompt.spoken => Ok((prompt, None)),
             Sending::Sent { .. } => Ok((prompt, (!interaction.is_typing()).then_some(Interaction::Typing))),
             Sending::Now | Sending::Automatic | Sending::TheHubs | Sending::Agent => {
-                if let Some(error) = self.refusal(state) {
-                    return Err(error);
-                }
                 // Nobody is listening for a reply once conversation mode is off.
                 let spoken = prompt.spoken && !interaction.is_typing();
                 Ok((Prompt { spoken, ..prompt }, None))

@@ -56,8 +56,29 @@ pub struct SessionChange {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FreshConversation {
     /// Only changing agents replaces the login and settings.
-    pub new_agent: Option<AgentKind>,
+    pub new_agent: Option<Box<AgentChange>>,
     pub id: Option<AgentSessionId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentChange {
+    pub from: AgentKind,
+    pub to: AgentKind,
+    pub from_name: String,
+    pub to_name: String,
+    pub history: protocol::capability::conversation::HistoryFormat,
+}
+
+impl AgentChange {
+    pub(crate) fn event(&self) -> protocol::event::EventBody {
+        protocol::event::EventBody::AgentChanged {
+            from: self.from,
+            to: self.to,
+            from_name: self.from_name.clone(),
+            to_name: self.to_name.clone(),
+            history: self.history,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,7 +177,7 @@ fn change_conversation(
             tx.execute(
                 "UPDATE chat_execution SET agent = ?, account_id = NULL, account_source = NULL,
                  placed_automatically = 0, needs_an_account = 0 WHERE chat_id = ?",
-                params![text_of(&agent), id],
+                params![text_of(&agent.to), id],
             )?;
         }
         tx.execute(

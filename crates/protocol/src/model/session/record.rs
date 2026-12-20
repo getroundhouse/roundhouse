@@ -263,13 +263,18 @@ pub struct OpenApproval {
 
 impl Session {
     pub fn switch_block(&self) -> Option<SwitchBlock> {
+        self.delivery_block().or_else(|| (!self.queued.is_empty()).then_some(SwitchBlock::Queue))
+    }
+
+    /// Waiting entries carry their own choices. A prompt already handed to the worker must settle first.
+    pub fn delivery_block(&self) -> Option<SwitchBlock> {
         if !self.is_open() || self.status == SessionStatus::Unknown {
             Some(SwitchBlock::Unavailable)
         } else if !self.open_approvals.is_empty() || self.status.in_turn() {
             Some(SwitchBlock::Turn)
         } else if !self.status.is_done() || !self.background_tasks.is_empty() || !self.follows.is_empty() {
             Some(SwitchBlock::Background)
-        } else if !self.queued.is_empty() || self.untaken.as_ref().is_some_and(|prompts| !prompts.is_empty()) {
+        } else if self.untaken.as_ref().is_some_and(|prompts| !prompts.is_empty()) {
             Some(SwitchBlock::Queue)
         } else {
             None

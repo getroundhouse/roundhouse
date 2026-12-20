@@ -1,4 +1,4 @@
-use protocol::client::agent::{PromptSent, SessionCompact, SessionSend};
+use protocol::client::agent::{PromptSent, SessionCompact, SessionSend, SessionSubmit};
 use protocol::client::{ClientRequest, ClientResponse, sessions};
 use protocol::event::EventBody;
 use protocol::fixtures;
@@ -17,6 +17,17 @@ fn sending_now_or_compacting_and_what_came_of_it_keep_their_form() {
     asked(
         ClientRequest::SessionSend(typed),
         r#"{"method":"session_send","id":"s","client_msg_id":"m","text":"/compact The API"}"#,
+    );
+    let selected = SessionSubmit {
+        id: "s".into(),
+        client_msg_id: "m".into(),
+        delivery: protocol::model::QueueDelivery::Queue,
+        prompt: Prompt::new("review")
+            .with_selection(protocol::prompt::ModelSelection::execution(&fixtures::session("s"))),
+    };
+    asked(
+        ClientRequest::SessionSubmit(selected),
+        r#"{"method":"session_submit","id":"s","client_msg_id":"m","delivery":"queue","selection":{"agent":"claude","model":"opus","effort":"xhigh","speed":"standard"},"text":"review"}"#,
     );
     asked(ClientRequest::SessionCompact(compact), r#"{"method":"session_compact","id":"s","client_msg_id":"m"}"#);
     answered(
