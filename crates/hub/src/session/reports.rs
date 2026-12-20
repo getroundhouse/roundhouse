@@ -9,7 +9,9 @@ use tracing::{debug, error};
 
 use super::record::Admitted;
 use super::{LiveSession, Origin};
-use crate::hub::{Hub, Keeper, Kind, SessionContext, SessionGoal, SessionKey, SessionTodos, SessionToolServers};
+use crate::hub::{
+    Hub, Keeper, Kind, LimitsTold, SessionContext, SessionGoal, SessionKey, SessionTodos, SessionToolServers,
+};
 
 impl LiveSession {
     async fn wait_for_claims(&self, run: RunId) {
@@ -53,7 +55,9 @@ impl LiveSession {
             // Sent when the hub took it, by the hub's clock, less how long the model took to start answering.
             Report::Cache { request } => self.note_cache(run, request, hub.now_ms()).await,
             // Heard when the hub took it, by the hub's clock, as an event the agent said it in is timed.
-            Report::AccountLimits { limits, complete } => self.heard_limits(run, limits, complete, hub.now_ms()),
+            Report::AccountLimits { limits, complete, gone } => {
+                self.heard_limits(run, LimitsTold { limits, complete, gone }, hub.now_ms());
+            }
             Report::Covering(line) => self.covering(run, line),
             Report::Covered { wait } => self.covered(run, wait),
             Report::Rerouted(route) => self.rerouted(run, numbered, timing, route, hub.now_ms()).await,

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::capability::Report;
 use protocol::event::EventBody;
@@ -12,75 +12,23 @@ use tracing::{Instrument as _, debug};
 use super::asking::{Over, Work, work};
 use super::{Shared, control};
 use crate::claude::usage::{lists_every_limit, usage_limits};
+use crate::limits::Unsaid;
 use crate::{AgentError, AgentOutput};
-
-/// The CLI writes a `rate_limit_event` line only in a process's first turn, and `get_usage` takes over a second and
-/// answers with much else, so it's asked at most this often, while the agent works.
-const GAP: Duration = Duration::from_mins(5);
-
-#[derive(Default)]
-pub(super) struct UsageWatch {
-    last: Option<Instant>,
-    asking: bool,
-    over: Option<Over>,
-}
-
-impl UsageWatch {
-    fn heard(&mut self, now: Instant) {
-        self.last = Some(now);
-    }
-
-    /// With nothing said yet, a turn's end asks at once, since a CLI that hasn't said by itself by the end of its first
-    /// turn won't.
-    fn begin(&mut self, turn_ended: bool, now: Instant) -> bool {
-        if self.over.is_some() || self.asking {
-            return false;
-        }
-        let due = self.last.map_or(turn_ended, |at| now.duration_since(at) >= GAP);
-        if due {
-            self.asking = true;
-            self.last = Some(now);
-        }
-        due
-    }
-
-    /// `None` when there are no limits, as for an account the CLI says has none to tell of just now, or once the
-    /// process has exited.
-    fn answered(&mut self, answer: Result<Vec<Limit>, AgentError>) -> Option<Vec<Limit>> {
-        self.asking = false;
-        match answer {
-            Ok(limits) => (!limits.is_empty() && self.over != Some(Over::Exited)).then_some(limits),
-            Err(e) => {
-                if let Some(over) = Over::after(&e) {
-                    self.over.get_or_insert(over);
-                }
-                None
-            }
-        }
-    }
-
-    /// The new process says by itself in its first turn, as the first did.
-    pub(super) fn relaunched(&mut self) {
-        self.last = None;
-    }
-
-    pub(super) fn close(&mut self) {
-        self.over = Some(Over::Exited);
-    }
-}
 
 /// The line names only some of the account's limits.
 pub(super) fn said(shared: &Shared, limits: Vec<Limit>) -> AgentOutput {
     if shared.confirmed.load(Ordering::SeqCst) {
         shared.usage.lock().heard(Instant::now());
     }
-    AgentOutput::Report(Report::AccountLimits { limits, complete: false })
+    AgentOutput::Report(Report::AccountLimits { limits, complete: false, gone: Vec::new() })
 }
 
 pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sender<AgentOutput>) {
     let now = Instant::now();
     let Some(turn_ended) = asks_after(work(body)) else { return };
-    if !shared.usage.lock().begin(turn_ended, now) {
+    // The CLI writes a `rate_limit_event` line only in a process's first turn, so one that hasn't said by the end of
+    // that turn won't.
+    if !shared.usage.lock().begin(!turn_ended, now) {
         return;
     }
     let (shared, output) = (shared.clone(), output.clone());
@@ -110,64 +58,25 @@ fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Ve
         debug!(name: "claude.limits_unsaid", error = %e, "An agent didn't say what's left of its account's limits");
     }
     let mut watch = shared.usage.lock();
-    if let Some(limits) = watch.answered(answer) {
-        let _ = output.try_send(AgentOutput::Report(Report::AccountLimits { limits, complete }));
+    if let Some(limits) = watch.answered(heard(answer)) {
+        let _ = output.try_send(AgentOutput::Report(Report::AccountLimits { limits, complete, gone: Vec::new() }));
+    }
+}
+
+/// An answer with no limits is one that didn't say this time, as for an account the CLI has none to tell of just now,
+/// so what was heard earlier is kept.
+fn heard(answer: Result<Vec<Limit>, AgentError>) -> Result<Vec<Limit>, Unsaid> {
+    match answer {
+        Ok(limits) if limits.is_empty() => Err(Unsaid::ThisTime),
+        Ok(limits) => Ok(limits),
+        Err(e) if Over::after(&e).is_some() => Err(Unsaid::Ever),
+        Err(_) => Err(Unsaid::ThisTime),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::limits::A_WEEK;
-
     use super::*;
-
-    fn the_week() -> Vec<Limit> {
-        crate::limits::of_the_account(A_WEEK, 4, None).into_iter().collect()
-    }
-
-    #[test]
-    fn with_nothing_said_a_turns_end_asks_and_nothing_else_does() {
-        let mut watch = UsageWatch::default();
-        let start = Instant::now();
-
-        assert!(!watch.begin(false, start), "the agent's own words don't, while its first turn may still say");
-        assert!(watch.begin(true, start), "a first turn that ended without saying");
-    }
-
-    #[test]
-    fn the_clis_own_word_puts_off_asking_until_the_gap_has_passed() {
-        let mut watch = UsageWatch::default();
-        let start = Instant::now();
-        watch.heard(start);
-
-        assert!(!watch.begin(true, start), "the turn's end after it said");
-        assert!(!watch.begin(false, start + GAP / 2));
-        assert!(watch.begin(false, start + GAP), "five minutes on");
-    }
-
-    #[test]
-    fn an_ask_puts_off_the_next_until_the_gap_has_passed_and_one_is_asked_at_a_time() {
-        let mut watch = UsageWatch::default();
-        let start = Instant::now();
-        assert!(watch.begin(true, start));
-
-        assert!(!watch.begin(true, start + GAP), "one ask at a time");
-        watch.answered(Ok(the_week()));
-        assert!(!watch.begin(true, start + GAP / 2), "too soon after the last");
-        assert!(watch.begin(false, start + GAP));
-    }
-
-    #[test]
-    fn a_new_launch_is_left_to_say_by_itself_first() {
-        let mut watch = UsageWatch::default();
-        let start = Instant::now();
-        watch.heard(start);
-
-        watch.relaunched();
-
-        assert!(!watch.begin(false, start), "its first turn may say");
-        assert!(watch.begin(true, start), "and once it ends without saying, it's asked");
-    }
 
     #[test]
     fn what_the_agent_or_a_subagent_writes_and_a_turns_end_are_reasons_to_ask() {
@@ -178,31 +87,12 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_reported_unless_it_names_no_limit_or_the_process_has_exited() {
-        let mut watch = UsageWatch::default();
-        let start = Instant::now();
-        watch.begin(true, start);
+    fn only_an_answer_that_names_a_limit_is_one_to_report_and_only_an_unknown_request_ends_asking() {
+        let week: Vec<Limit> = crate::limits::of_the_account(10_080, 4, None).into_iter().collect();
 
-        assert_eq!(watch.answered(Ok(the_week())), Some(the_week()));
-        assert_eq!(watch.answered(Ok(Vec::new())), None, "as for an account with none to tell of just now");
-        assert!(watch.begin(false, start + GAP), "which is asked again all the same");
-        watch.close();
-        assert_eq!(watch.answered(Ok(the_week())), None, "the ask that was on its way when the process exited");
-        assert!(!watch.begin(true, start + GAP * 2));
-    }
-
-    #[test]
-    fn only_a_cli_that_doesnt_know_the_request_is_never_asked_again() {
-        let start = Instant::now();
-        let mut unanswered = UsageWatch::default();
-        let mut unknown = UsageWatch::default();
-        unanswered.begin(true, start);
-        unknown.begin(true, start);
-
-        assert_eq!(unanswered.answered(Err(AgentError::NoAnswer)), None);
-        assert_eq!(unknown.answered(Err(AgentError::UnknownRequest("get_usage".to_string()))), None);
-
-        assert!(unanswered.begin(false, start + GAP), "a failure that may not come twice");
-        assert!(!unknown.begin(true, start + GAP));
+        assert_eq!(heard(Ok(week.clone())), Ok(week));
+        assert_eq!(heard(Ok(Vec::new())), Err(Unsaid::ThisTime), "what was heard earlier is kept");
+        assert_eq!(heard(Err(AgentError::UnknownRequest("get_usage".into()))), Err(Unsaid::Ever));
+        assert_eq!(heard(Err(AgentError::Refused("Internal error".into()))), Err(Unsaid::ThisTime));
     }
 }

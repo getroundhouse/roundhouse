@@ -56,7 +56,9 @@ async fn incoming(shared: &Arc<Shared>, value: &Value, raw: String) -> Result<()
         shared.run.event(EventBody::AgentOther { kind: method.into(), subagent: None }, Some(raw)).await;
         return Ok(());
     }
-    session_update(shared, acp::parse_session_update(params), raw).await;
+    let update = acp::parse_session_update(params);
+    super::usage::after(shared, &update);
+    session_update(shared, update, raw).await;
     Ok(())
 }
 

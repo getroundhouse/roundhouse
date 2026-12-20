@@ -24,7 +24,7 @@ fn script_account_turns(hub: &TestHub) {
     hub.on_prompt(|mut turn| async move {
         if turn.spec().login.as_ref().is_some_and(|login| login.token.as_str() == "work-token") {
             let limits = vec![share(A_WEEK, 4, RESETS_AT_MS)];
-            turn.report(Report::AccountLimits { limits, complete: false });
+            turn.report(Report::AccountLimits { limits, complete: false, gone: Vec::new() });
         }
         let context = ContextUsage {
             used_tokens: 16_000,

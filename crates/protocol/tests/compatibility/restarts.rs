@@ -65,7 +65,7 @@ fn what_a_worker_holds_of_its_agents_line_keeps_its_form_and_reads_as_unsaid_fro
 /// Numbered for a hub that asked the worker to keep running without it, and not otherwise.
 #[test]
 fn what_a_worker_sends_keeps_its_form_numbered_and_not() {
-    let report = Report::AccountLimits { limits: vec![], complete: false };
+    let report = Report::AccountLimits { limits: vec![], complete: false, gone: vec![] };
     let numbered =
         WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(4), report, seq: Some(9), timing: None };
     let line = br#"{"frame":"agent_report","session_id":"s","run":4,"report":{"report":"account_limits","limits":[]},"seq":9}"#;
@@ -81,14 +81,27 @@ fn what_a_worker_sends_keeps_its_form_numbered_and_not() {
 
 #[test]
 fn a_worker_that_says_every_limit_its_account_has_says_so_and_keeps_its_form() {
-    let line = br#"{"frame":"agent_report","session_id":"s","run":4,"report":{"report":"account_limits","limits":[{"id":"seven_days/Fable","label":"Fable","group":null,"amount":{"kind":"share","used_percent":88},"window_minutes":10080,"resets_at_ms":9,"covers":{"of":"other"},"at_zero":"stops","heard_at_ms":null}],"complete":true}}"#;
+    let line = br#"{"frame":"agent_report","session_id":"s","run":4,"report":{"report":"account_limits","limits":[{"id":"seven_days/Fable","label":"Fable","group":"Weekly by model","amount":{"kind":"share","used_percent":88},"window_minutes":10080,"resets_at_ms":9,"covers":{"of":"other"},"at_zero":"stops","heard_at_ms":null,"standing":"other"}],"complete":true}}"#;
     let frame: WorkerFrame = frame::decode(line).unwrap();
 
-    let WorkerFrame::AgentReport { report: Report::AccountLimits { limits, complete }, .. } = &frame else {
+    let WorkerFrame::AgentReport { report: Report::AccountLimits { limits, complete, gone }, .. } = &frame else {
         panic!("{frame:?}")
     };
     assert!(complete);
     assert_eq!(limits, &[models_week("Fable", 88, 9)]);
+    assert!(gone.is_empty(), "a worker that names none");
+    assert_eq!(frame::encode(&frame).unwrap(), [&line[..], b"\n"].concat());
+}
+
+#[test]
+fn a_worker_that_says_a_limit_has_gone_names_it_and_keeps_its_form() {
+    let line = br#"{"frame":"agent_report","session_id":"s","run":4,"report":{"report":"account_limits","limits":[],"gone":["credits"]}}"#;
+    let frame: WorkerFrame = frame::decode(line).unwrap();
+
+    let WorkerFrame::AgentReport { report: Report::AccountLimits { gone, complete, .. }, .. } = &frame else {
+        panic!("{frame:?}")
+    };
+    assert_eq!((gone.as_slice(), *complete), (&["credits".into()][..], false));
     assert_eq!(frame::encode(&frame).unwrap(), [&line[..], b"\n"].concat());
 }
 

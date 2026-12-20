@@ -4,6 +4,7 @@ use protocol::model::AgentKind;
 use protocol::model::limits::{A_WEEK, Limit};
 
 use super::two_accounts::TwoAccounts;
+use crate::hub::LimitsTold;
 use crate::logins::NO_ACCOUNT_TO_SPARE;
 use crate::store::now_ms;
 
@@ -41,11 +42,11 @@ async fn a_new_chat_goes_on_an_account_by_what_was_heard_of_its_limits() {
     let (chats, work, personal) = (&accounts.chats, &accounts.work.id, &accounts.personal.id);
     let used_up = || vec![Limit { resets_at_ms: None, ..share(A_WEEK, 100, 0) }];
     chats.hub.select_for_test(AgentKind::Claude, Choice::Automatic).await;
-    chats.hub.hear_limits(personal.clone(), used_up(), false, now_ms()).await;
+    chats.hub.hear_limits(personal.clone(), LimitsTold::some(used_up()), now_ms()).await;
     let (placed, stopped) = (accounts.another_chat().await, accounts.another_chat().await);
 
     let placed_under = chats.token_in_turn(&placed, None).await;
-    chats.hub.hear_limits(work.clone(), used_up(), false, now_ms()).await;
+    chats.hub.hear_limits(work.clone(), LimitsTold::some(used_up()), now_ms()).await;
     let failed = chats.refused_launch(&stopped).await;
 
     assert_eq!(

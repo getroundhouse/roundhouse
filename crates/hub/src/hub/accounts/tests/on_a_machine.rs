@@ -32,7 +32,7 @@ pub(super) fn without_when(limits: &[Limit]) -> Vec<Limit> {
 pub(super) async fn a_turn_hearing(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, limits: Vec<Limit>) {
     a_turn(hub, asked, chat, Prompt::new("go"), None).await;
     if !limits.is_empty() {
-        the_agent_reports(hub, asked, chat, Report::AccountLimits { limits, complete: false }).await;
+        the_agent_reports(hub, asked, chat, Report::AccountLimits { limits, complete: false, gone: Vec::new() }).await;
     }
 }
 

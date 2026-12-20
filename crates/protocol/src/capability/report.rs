@@ -13,7 +13,7 @@ use super::turns::{Finding, Goal};
 use super::{
     Capability, account, approvals, background, calls, context, conversation, output, prompts, settings, setup, turns,
 };
-use crate::model::limits::Limit;
+use crate::model::limits::{Limit, LimitId};
 use crate::model::{ApprovalId, CacheRequest, ContextUsage, Seq, TaskId, ToolUseId};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -136,6 +136,9 @@ pub enum Report {
         /// has gone.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         complete: bool,
+        /// The IDs of limits the agent says the account no longer has, for a report that isn't `complete`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        gone: Vec<LimitId>,
     },
     Credits(Credits),
     /// How much of the context is used, as of the agent's newest request to its model.

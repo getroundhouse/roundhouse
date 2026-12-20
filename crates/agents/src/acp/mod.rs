@@ -11,8 +11,8 @@ pub(crate) use elicitation::{
     permission_cancelled, permission_selected,
 };
 pub(crate) use session::{
-    AvailableModel, ConfigOption, config_offers_value, initialize_params, mcp_http_servers, parse_agent_version,
-    parse_session_response, prompt_blocks,
+    AvailableModel, ConfigChoice, ConfigOption, config_offers_value, initialize_params, mcp_http_servers,
+    parse_agent_version, parse_session_response, prompt_blocks,
 };
 pub(crate) use updates::{
     DiffWire, SessionUpdate, StopReason, ToolCallWire, ToolKindWire, ToolStatusWire, parse_prompt_response,

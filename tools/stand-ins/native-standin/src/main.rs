@@ -13,12 +13,23 @@ fn main() {
         hold();
     }
     if args == ["login", "--status"] {
-        if let Ok(status) = std::fs::read_to_string("native-login.txt") {
+        if let Some(status) = given("native-login.txt") {
             println!("{status}");
             return;
         }
         eprintln!("Unknown option --status");
         std::process::exit(1);
+    }
+    if args == ["usage", "--json"] {
+        let mut asks = std::fs::OpenOptions::new().create(true).append(true).open("native-usage-asks").unwrap();
+        writeln!(asks, "asked").unwrap();
+        hold_while_there("native-usage-held");
+        if let Some(usage) = given("native-usage.json") {
+            println!("{usage}");
+            return;
+        }
+        eprintln!("error: usage is not available");
+        std::process::exit(2);
     }
     if args.first().map(String::as_str) == Some("models") {
         run_models();
@@ -51,6 +62,15 @@ fn main() {
             default_reply(method, &request);
         }
     }
+}
+
+/// What a test left for a one-off call to print, in the working folder or, for a call made from a folder the test
+/// doesn't choose, in `NATIVE_STANDIN_DIR`.
+fn given(name: &str) -> Option<String> {
+    let elsewhere = || {
+        std::fs::read_to_string(std::env::var_os("NATIVE_STANDIN_DIR").map(std::path::PathBuf::from)?.join(name)).ok()
+    };
+    std::fs::read_to_string(name).ok().or_else(elsewhere)
 }
 
 fn default_reply(method: &str, request: &Value) {
@@ -181,6 +201,14 @@ fn act(action: &Value, request: &Value) {
 fn say(value: &Value) {
     println!("{value}");
     std::io::stdout().flush().unwrap();
+}
+
+/// A test that looks at a call while it runs keeps it here until it takes the file away.
+#[expect(clippy::disallowed_methods, reason = "the stand-in's pace between looks for the file")]
+fn hold_while_there(name: &str) {
+    while Path::new(name).exists() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 }
 
 fn hold() -> ! {
