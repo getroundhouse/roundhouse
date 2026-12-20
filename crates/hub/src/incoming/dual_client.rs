@@ -109,7 +109,8 @@ async fn revocation_between_handshake_and_first_request_blocks_every_listed_prot
 
     // The hub cannot see a stream until its first byte, so none of these connections is registered for revocation.
     assert_eq!(listener.hub.remote.connection_count(&id), 0);
-    listener.hub.device_revoke(id).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    listener.hub.revoke_device(&manager, id).await.unwrap();
 
     for (_, _, (send, _), first) in &mut connections {
         send.write_all(*first).await.unwrap();

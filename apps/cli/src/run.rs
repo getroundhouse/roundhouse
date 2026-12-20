@@ -10,8 +10,8 @@ use crate::hubs_build;
 use crate::whose_hub::{self, Typed};
 
 /// Before starting a missing hub, check whether this machine's service belongs to someone else.
-fn connect(paths: &Paths, control: ControlConnection) -> anyhow::Result<Connection> {
-    let cli = Introduction { control, .."cli".into() };
+fn connect(paths: &Paths) -> anyhow::Result<Connection> {
+    let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
     let daemon = Daemon::find(crate::BUILD).context("finding the daemon next to this binary")?;
     match local_hub::connect(paths, &daemon, cli.clone(), Starting::Never) {
         Err(ConnectError::NoneStarted) => {}
@@ -51,7 +51,7 @@ pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
     match args.command {
         // Don't start a hub just to report that none is running, or to stop it.
         Cmd::Hub(command) => hub_command(own, &command),
-        Cmd::Device(command) => crate::device::device_command(&connect(&own?, command.control())?, command),
+        Cmd::Device(command) => crate::device::device_command(&connect(&own?)?, command),
     }
 }
 

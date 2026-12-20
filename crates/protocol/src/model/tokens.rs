@@ -36,14 +36,14 @@ mod tests {
     use crate::capability::conversation::Start;
     use crate::capability::settings::Settings;
     use crate::client::{
-        ClientRequest, ClientResponse, accounts, devices, github_accounts, github_apps, tool_server_checks,
-        tool_server_saves, tool_servers, tool_sign_ins,
+        ClientRequest, ClientResponse, accounts, github_accounts, github_apps, tool_server_checks, tool_server_saves,
+        tool_servers, tool_sign_ins,
     };
     use crate::model::{
         AgentKind, AgentLogin, GithubToken, LoginToken, RunId, ToolServerAuthGiven, ToolServerHeader, ToolServerKey,
         ToolServerName, ToolServerUrl,
     };
-    use crate::pairing::{Pairing, PairingCode, PairingLink};
+    use crate::pairing::{PairingCode, PairingLink};
     use crate::worker::{self, GithubCredential, ToolsToken, WorkerRequest};
 
     #[expect(
@@ -132,7 +132,6 @@ mod tests {
         let begun = tool_sign_ins::ToolSignInBegun::Page { page: tool_sign_ins::ToolSignInPage::new(SECRET) };
         let returned = tool_sign_ins::ToolSignInReturned::new(SECRET);
         let finish = tool_sign_ins::ToolSignInFinish { id: "i".into(), returned };
-        let pairing = Pairing { link: link(), code: PairingCode::from(SECRET), expires_at_ms: 1 };
         vec![
             carrier("AccountConnect", &ClientRequest::AccountConnect(connect)),
             carrier("GithubAccountConnect", &ClientRequest::GithubAccountConnect(github)),
@@ -143,10 +142,13 @@ mod tests {
             carrier("ToolSignInBegun", &ClientResponse::ToolSignInBegun(begun)),
             carrier("ToolSignInFinish", &ClientRequest::ToolSignInFinish(finish)),
             carrier(
-                "PairingWait",
-                &ClientRequest::PairingWait(devices::PairingWait { code: PairingCode::from(SECRET) }),
+                "PairRequest",
+                &crate::dialing::PairRequest {
+                    code: PairingCode::from(SECRET),
+                    discovery: false,
+                    device_name: "Phone".into(),
+                },
             ),
-            carrier("Pairing", &ClientResponse::Pairing(pairing)),
             Carrier { name: "PairingLink", wire: link().to_string(), logged: format!("{:?}", link()) },
         ]
     }

@@ -125,7 +125,8 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     assert_eq!(projects_through(names.clone(), saved.rev).await.projects, changed.projects);
     let mut status = client.status().unwrap().watch().await.unwrap();
     assert_eq!(status.initial.reading.requests, 0);
-    hub.device_revoke(key.public().as_str().into()).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    hub.revoke_device(&manager, key.public().as_str().into()).await.unwrap();
     let reason = timeout(WITHIN, wire.closed()).await.unwrap();
     assert!(client_endpoint::not_listed(&reason), "{reason}");
     assert!(timeout(WITHIN, status.next()).await.unwrap().is_err());

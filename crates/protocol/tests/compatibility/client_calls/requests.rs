@@ -248,6 +248,4 @@ fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
     assert_eq!(read(r#"{"method":"hub_shutdown_if_idle","newer":1}"#), ClientRequest::HubShutdownIfIdle);
     assert_eq!(read(r#"{"method":"hub_restart","newer":1}"#), ClientRequest::HubRestart);
     assert_eq!(read(r#"{"method":"agent_list","newer":1}"#), ClientRequest::AgentList);
-    assert_eq!(read(r#"{"method":"pairing_start","newer":1}"#), ClientRequest::PairingStart);
-    assert_eq!(read(r#"{"method":"device_list","newer":1}"#), ClientRequest::DeviceList);
 }

@@ -99,12 +99,12 @@ fn performance_stats_measure_both_connections_to_the_local_hub_in_one_round() {
     assert!(watch.ready());
     let app = hub.network().network.unwrap();
     assert!(app.received > before.received && app.sent > before.sent);
-    hub.ask(protocol::client::devices::DeviceList).wait().unwrap();
+    hub.ask(protocol::client::admin::AgentList).wait().unwrap();
     let next = hub.network();
     assert_eq!(next.round, reading.round);
     let after = next.network.unwrap();
     assert!(after.received > app.received && after.sent > app.sent);
-    let call = watching.completed().into_iter().find(|c| c.name == "DeviceList").unwrap();
+    let call = watching.completed().into_iter().find(|c| c.name == "AgentList").unwrap();
     assert_eq!(
         call.elapsed,
         call.queued.unwrap() + call.first_byte.unwrap() + call.download.unwrap() + call.decode.unwrap()

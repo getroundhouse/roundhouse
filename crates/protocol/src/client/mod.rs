@@ -10,7 +10,6 @@ pub mod attachments;
 pub mod comments;
 pub mod connection;
 pub mod conversation;
-pub mod devices;
 pub mod drafts;
 
 mod feed;

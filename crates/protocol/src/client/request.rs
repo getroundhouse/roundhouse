@@ -6,10 +6,10 @@ use protocol_macros::protocol;
 
 use super::messages::{ClientResponse, HubStatus, Reply, Request};
 use super::{
-    Hello, HelloReply, account_sign_ins, accounts, admin, agent, attachments, comments, conversation, devices, drafts,
-    files, github_accounts, github_apps, github_repositories, log, new_workspace, proposals, queue, records,
-    references, sessions, subscriptions, terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins,
-    waits, workspaces,
+    Hello, HelloReply, account_sign_ins, accounts, admin, agent, attachments, comments, conversation, drafts, files,
+    github_accounts, github_apps, github_repositories, log, new_workspace, proposals, queue, records, references,
+    sessions, subscriptions, terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits,
+    workspaces,
 };
 use crate::attachment::Attachment;
 use crate::find::Found;
@@ -53,15 +53,6 @@ pub trait Client {
     fn terminal_fit(request: terminals::TerminalFit) -> TerminalFitReply;
     #[call(stream = control, retry = safe)]
     fn terminal_close(request: terminals::TerminalClose) -> Terminal;
-
-    #[call(stream = independent, retry = never, unit)]
-    fn pairing_start(request: devices::PairingStart) -> crate::pairing::Pairing;
-    #[call(stream = independent, retry = never)]
-    fn pairing_wait(request: devices::PairingWait) -> crate::pairing::Device;
-    #[call(stream = independent, retry = safe, unit)]
-    fn device_list(request: devices::DeviceList) -> devices::Devices;
-    #[call(stream = independent, retry = safe)]
-    fn device_revoke(request: devices::DeviceRevoke) -> ();
 
     #[call(stream = independent, retry = durable(client_request_id))]
     fn project_add(request: records::ProjectAdd) -> records::ProjectAddition;

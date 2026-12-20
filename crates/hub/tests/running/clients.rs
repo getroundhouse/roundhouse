@@ -126,9 +126,22 @@ async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
     let key = ClientKey::make();
     let device = connected(&paired(&running, &key).await, &key).await;
 
+    let other = ClientKey::make();
+    paired(&running, &other).await;
+    let local = running.local.clone();
+
     // The client accepts a disconnect during shutdown. Check separately that the hub actually exited.
     let requests = std::thread::spawn(move || {
         device.pairing_start().unwrap();
+        let devices = device.device_list().unwrap();
+        let ids = |list: &[protocol::pairing::Device]| list.iter().map(|d| d.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&devices), ids(&local.device_list().unwrap()));
+        let target = devices.iter().find(|d| d.id.as_str() == other.public()).unwrap();
+        device.device_revoke(&target.id).unwrap();
+        let remaining = device.device_list().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id.as_str(), key.public());
+        assert!(remaining[0].connections > 0);
         device.hub_status().unwrap();
         device.hub_shutdown().unwrap();
     });

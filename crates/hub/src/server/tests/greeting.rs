@@ -174,6 +174,10 @@ async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let retired = [
+        r#"{"method":"pairing_start"}"#,
+        r#"{"method":"pairing_wait","code":"test"}"#,
+        r#"{"method":"device_list"}"#,
+        r#"{"method":"device_revoke","id":"a-test-key"}"#,
         r#"{"method":"feed_subscribe","subscription_id":2}"#,
         r#"{"method":"session_subscribe","id":"s","from_seq":5,"subscription_id":3}"#,
         r#"{"method":"session_subscribe_places","id":"s","subagent":null,"from_place":1,"subscription_id":4}"#,

@@ -45,7 +45,8 @@ async fn revocation_with_failed_cleanup_keeps_the_other_devices_published_withou
     std::fs::remove_file(secrets.join(&phone)).unwrap();
     std::fs::create_dir(secrets.join(&phone)).unwrap();
     std::fs::remove_file(secrets.join(&tablet)).unwrap();
-    hub.device_revoke(phone.as_str().into()).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    hub.revoke_device(&manager, phone.as_str().into()).await.unwrap();
 
     assert!(*revoked.borrow());
     assert!(hub.admit_listed(&phone).await.is_err());
@@ -176,7 +177,7 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
     assert_eq!(connection.status().unwrap().snapshot().await.unwrap().reading.clients, 1);
     assert_eq!(hub.remote.connection_count(&id), 1);
     assert!(!hub.updates.clients.none());
-    assert!(connection.start(client_core::Connection::device_list).recv().await.unwrap_err().is_unsupported());
+    assert!(connection.start(client_core::Connection::device_list).recv().await.unwrap().is_empty());
 
     // An end callback can drop the last owner on the dialer's only worker.
     let dialer = client_dial::block_on(async { tokio::runtime::Handle::current() }).unwrap();

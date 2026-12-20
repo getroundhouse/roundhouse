@@ -206,7 +206,9 @@ async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
     assert_eq!(logins.ssh, SshLogin::Key { username: "ada".into() });
 
     let (access, _connection) = crate::incoming::ClientAccess::for_test("desktop");
-    let pairing = hub.pairing_start(&access).await.unwrap();
+    let protocol::client::pairing::StartOutcome::Created(pairing) = hub.pairing_start(&access).await.unwrap() else {
+        panic!("no invitation")
+    };
     assert_eq!(pairing.link.hub_name, "Studio Mac");
     assert_eq!(pairing.link.hub_key, "studio-key");
     assert_eq!(pairing.link.code, PairingCode::from("fixed-code"));
@@ -216,7 +218,7 @@ async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
     assert_eq!(hub.device_list().await.unwrap().len(), 1);
     let (link, _) = hub.admit_listed("phone-key").await.unwrap();
     assert_eq!(link.device_name, "Ada's iPhone");
-    hub.device_revoke(paired.id).await.unwrap();
+    hub.revoke_device(&access, paired.id).await.unwrap();
     assert!(hub.device_list().await.unwrap().is_empty());
 
     let unreachable = ToolServerUrl::typed("https://unreachable.example/mcp").unwrap();
@@ -300,7 +302,8 @@ async fn a_client_served_over_a_stream_is_admitted_by_its_listed_key_and_closed_
     assert!(replies.next_line().await.unwrap().is_some(), "answered, so it's admitted");
     assert_eq!(hub.remote.connection_count(&DeviceId::from("the-key")), 1);
 
-    hub.device_revoke(DeviceId::from("the-key")).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    hub.revoke_device(&manager, DeviceId::from("the-key")).await.unwrap();
 
     tokio::time::timeout(Duration::from_secs(10), serving).await.unwrap().unwrap();
     assert_eq!(replies.next_line().await.unwrap(), None);
@@ -319,11 +322,12 @@ async fn revoking_a_client_interrupts_a_writer_blocked_draining_the_final_reply(
     let serving = tokio::spawn(crate::serve_stream(hub.clone(), "the-key", read, write));
 
     // No hello. The hub stops reading and drains the refusal into a one-byte pipe.
-    let request = ClientFrame { id: 1, request: ClientRequest::DeviceList };
+    let request = ClientFrame { id: 1, request: ClientRequest::HubStatus };
     client.write_all(&protocol::frame::encode(&request).unwrap()).await.unwrap();
     let within = Duration::from_secs(10);
     assert_eq!(tokio::time::timeout(within, client.read_u8()).await.unwrap().unwrap(), b'{');
-    hub.device_revoke(DeviceId::from("the-key")).await.unwrap();
+    let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
+    hub.revoke_device(&manager, DeviceId::from("the-key")).await.unwrap();
     tokio::time::timeout(within, serving).await.unwrap().unwrap();
 }
 

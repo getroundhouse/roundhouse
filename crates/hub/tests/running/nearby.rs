@@ -40,6 +40,42 @@ fn credentials() -> (ClientKey, Arc<Secrets>) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn revocation_follows_the_selected_key_across_pairing_again_and_a_change_of_name() {
+    let running = Running::start().await;
+    let (phone, _) = credentials();
+    let file = running.paths.data_dir.join("discovery").join(phone.public());
+    let manager = local_hub::connect_running(&running.paths, "manager").unwrap();
+    let pair = |key: &ClientKey, name| {
+        let link = manager.pairing_start().unwrap().link;
+        client_dial::pair(&link, key, Route::RelaysOnly, name).unwrap()
+    };
+    pair(&phone, "Phone");
+    let selected = manager.device_list().unwrap().pop().unwrap();
+    assert_eq!(selected.id.as_str(), phone.public());
+
+    running.local.device_revoke(&selected.id).unwrap();
+    let replacement = pair(&phone, "Renamed");
+    let other = ClientKey::make();
+    pair(&other, "Phone");
+    let connect = || client_dial::connect(&replacement, &phone, Route::RelaysOnly, "phone");
+    let live = connect().unwrap();
+    assert!(live.hub_status().is_ok());
+    assert!(file.exists());
+
+    manager.device_revoke(&selected.id).unwrap();
+
+    assert!(!file.exists());
+    assert!(live.hub_status().is_err());
+    assert!(connect().is_err_and(|error| error.is_unauthorized()));
+    let current = manager.device_list().unwrap();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0].id.as_str(), other.public());
+    assert_eq!(current[0].name, "Phone");
+    pair(&phone, "Renamed");
+    assert!(connect().unwrap().hub_status().is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn forgetting_during_reconnect_then_pairing_again_keeps_only_the_new_discovery_key() {
     let running = Running::start().await;
     let first = running.local.pairing_start().unwrap().link;

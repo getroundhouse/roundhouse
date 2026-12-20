@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, bail};
 use client_core::{ClientError, Connection};
 use protocol::client::ErrorCode;
+use protocol::pairing::Device;
 use qrcode::QrCode;
 use qrcode::render::unicode::Dense1x2;
 
@@ -30,14 +31,18 @@ pub(crate) fn device_command(client: &Connection, command: DeviceCmd) -> anyhow:
         }
         DeviceCmd::Revoke { device: named } => {
             let devices = client.device_list()?;
-            let found: Vec<_> =
-                devices.iter().filter(|d| d.name == named || d.id.as_str().starts_with(&named)).collect();
-            let [device] = found.as_slice() else { bail!("name exactly one paired device") };
+            let Some(device) = selected(&devices, &named) else { bail!("name exactly one paired device") };
             client.device_revoke(&device.id)?;
             println!("revoked {}. It has to pair again to reconnect", device.name);
             Ok(())
         }
     }
+}
+
+fn selected<'a>(devices: &'a [Device], named: &str) -> Option<&'a Device> {
+    let mut matches = devices.iter().filter(|d| d.name == named || d.id.as_str().starts_with(named));
+    let device = matches.next()?;
+    matches.next().is_none().then_some(device)
 }
 
 fn pair(client: &Connection) -> anyhow::Result<()> {
@@ -87,5 +92,28 @@ fn ago(at_ms: i64) -> String {
         60..3600 => format!("{} min ago", seconds / 60),
         3600..86_400 => format!("{} h ago", seconds / 3600),
         _ => format!("{} days ago", seconds / 86_400),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_or_key_prefix_must_match_exactly_one_device() {
+        let device = |id: &str, name: &str| Device {
+            id: id.into(),
+            name: name.into(),
+            paired_at_ms: 0,
+            last_seen_ms: 0,
+            connections: 0,
+        };
+        let devices = [device("abcd", "abc"), device("abef", "Phone"), device("1234", "Phone"), device("5678", "123")];
+
+        assert_eq!(selected(&devices, "abc"), Some(&devices[0]));
+        assert_eq!(selected(&devices, "abe"), Some(&devices[1]));
+        for ambiguous_or_missing in ["Phone", "ab", "123", "Pho", "phone", "missing"] {
+            assert_eq!(selected(&devices, ambiguous_or_missing), None);
+        }
     }
 }

@@ -185,12 +185,22 @@ fn pairing_and_service_status_need_no_control_connection_on_seven() {
 }
 
 #[test]
-fn a_device_list_uses_the_json_companion() {
+fn listing_and_revoking_by_name_or_prefix_each_use_one_connection_on_seven() {
     let local = Local::new();
+    local.hub.pairing().allow();
     test_hub::block_on(async {
-        let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
-        let devices = local.run(&endpoint, &["device", "list"], &[V7, V6]).await;
-        assert!(devices.starts_with("no device has paired."), "{devices}");
+        let endpoint = local.bind(&[V7]).await;
+        for selector in ["Phone", "test-pho"] {
+            let (pair, ()) =
+                tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), local.pair_once_waited_for());
+            assert!(pair.ends_with("Paired with Phone\n"));
+            let list = local.run(&endpoint, &["device", "list"], &[V7]).await;
+            assert!(list.starts_with("test-pho  Phone  paired ") && list.contains("last seen"), "{list}");
+            let revoked = local.run(&endpoint, &["device", "revoke", selector], &[V7]).await;
+            assert!(revoked.starts_with("revoked Phone."), "{revoked}");
+            let empty = local.run(&endpoint, &["device", "list"], &[V7]).await;
+            assert!(empty.starts_with("no device has paired."), "{empty}");
+        }
         endpoint.close().await;
     });
 }

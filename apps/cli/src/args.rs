@@ -1,5 +1,4 @@
 use clap::{Parser, Subcommand};
-use client_core::ControlConnection;
 
 #[derive(Parser)]
 #[command(name = "roundhouse", version = crate::BUILD.version(), about = "Install, update and stop the Roundhouse hub, and pair devices with it")]
@@ -93,16 +92,6 @@ pub(crate) enum DeviceCmd {
     Pair,
     List,
     Revoke { device: String },
-}
-
-impl DeviceCmd {
-    /// The application connection it needs. Hub administration connects separately.
-    pub(crate) fn control(&self) -> ControlConnection {
-        match self {
-            Self::Pair => ControlConnection::Omit,
-            Self::List | Self::Revoke { .. } => ControlConnection::Required,
-        }
-    }
 }
 
 #[cfg(test)]
