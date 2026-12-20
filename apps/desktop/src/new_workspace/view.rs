@@ -1,4 +1,3 @@
-use client_ui::model_picker;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
@@ -8,7 +7,7 @@ use look::Shaped as _;
 use protocol::client::providers::Configurations;
 
 use super::NewWorkspaceDialog;
-use crate::composing::{Composer, Layout, Plan};
+use crate::composing::{Composer, Layout, ModelHost as _, Plan};
 
 impl Render for NewWorkspaceDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -24,10 +23,11 @@ impl Render for NewWorkspaceDialog {
             attach: |_, reading, cx| Self::attach(reading, cx),
             remove: Self::remove_attached,
         };
-        let target = composer.surface(target, self.planning(), cx);
+        let target = composer.surface(target, self.planning(), self, cx);
         let warning = (!self.models_waiting() && self.needs_selection_check() && !self.selection_available())
             .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
-        let body = composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, cx), window, cx);
+        let body =
+            composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, window, cx), window, cx);
         let records = &self.offer.models.0;
         let providers = crate::hub_list::providers(self.keeping.hub(), cx.entity_id(), records, window, cx).ok();
         let header = self.header(providers.as_ref().map(|list| list.value.as_ref()), window, cx);
@@ -131,43 +131,15 @@ impl NewWorkspaceDialog {
         )
     }
 
-    fn footer(&self, bar: Div, cx: &mut Context<Self>) -> AnyElement {
-        let this = cx.weak_entity();
-        // Only once there's something to show.
-        let models = self.models().map(|(models, _)| models);
-        let picker = self.shown().filter(|_| !self.models_waiting()).map(|(model, effort)| {
-            model_picker("new-workspace-model", models.as_ref(), &model, effort, None, move |picked, _, cx| {
-                let _ = this.update(cx, |t, cx| t.pick(picked, cx));
-            })
-            .into_any_element()
-        });
-        let agents: Vec<_> = self.offer.agents.to_choose_from().into_iter().map(|a| (a.kind, a.name.clone())).collect();
-        let agent_picker = (!agents.is_empty()).then(|| {
-            let this = cx.weak_entity();
-            let current = self.base_agent().map(|a| a.kind);
-            let name = self.base_agent().map_or("Agent", |a| a.name.as_str()).to_string();
-            look::button("new-workspace-agent", look::ButtonKind::Borderless, look::ControlSize::Small, name).menu(
-                Anchor::TopLeft,
-                move |mut menu: look::Menu, _, _| {
-                    for (kind, name) in &agents {
-                        let (kind, this) = (*kind, this.clone());
-                        menu = menu.row(look::menu_row(name.clone()).chosen(current == Some(kind)).on_choose(
-                            move |_, cx| {
-                                let _ = this.update(cx, |t, cx| t.pick_agent(kind, cx));
-                            },
-                        ));
-                    }
-                    menu
-                },
-            )
-        });
+    fn footer(&self, bar: Div, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let picker = self.model_control(window, cx);
         let create = look::button("new-workspace-create", look::ButtonKind::Main, look::ControlSize::Regular, "Create")
             .after(look::key(look::KeyKind::Plain, "enter"))
             .off(!self.can_create())
             .on_click(cx.listener(|t, _, _, cx| t.create(cx)));
         bar
             // A row, so the picker keeps its own width and its caret stays beside what it says.
-            .child(h_flex().flex_1().min_w_0().children(agent_picker).children(picker).children(self.models_status(cx)))
+            .child(h_flex().flex_1().min_w_0().child(picker).children(self.models_status(cx)))
             .children(crate::dictating::microphone(&self.prompt.dictation, cx))
             .child(create)
             .into_any_element()

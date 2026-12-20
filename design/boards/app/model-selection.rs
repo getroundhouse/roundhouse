@@ -66,7 +66,7 @@ fn toolbar() -> Part {
 
 fn daily() -> Part {
     section("Two ways to change the chat").id("daily").of([
-        says("A number edits the composer. The running agent changes only when a new turn needs the submitted choice. On Mac, try Command and the number, or Command-J to open the picker. A later release adds one-turn changes on right-click."),
+        says("A number edits the composer. The running agent changes only when a new turn needs the submitted choice. Press Command and the number, or Command-J to open the picker. Use Control on Windows and Linux. A later release adds one-turn changes on right-click."),
         grid(2).id("bar").fill(Color::pane()).pad(Space::XXLarge).gap(Space::Large).align(Align::Start).of([
             part("Five levels").of([composer("five", Choice::Five)]),
             part("Seven levels").of([composer("seven", Choice::Normal)]),
@@ -84,7 +84,7 @@ fn daily() -> Part {
 
 fn catalog() -> Part {
     section("Search and manual selection").id("catalog-study").of([
-        says("Models opens at the current choice. Typing from Levels searches every agent. Escape clears the search and restores the previous view. Return applies the highlighted combination without sending."),
+        says("Models opens at the current choice. Search for an agent, model and effort in any order. Tab cycles through the results, effort and speed. Escape clears the search first. Return applies the highlighted combination without sending."),
         grid(2).id("catalog-steps").fill(Color::pane()).pad(Space::Large).gap(Space::Large).align(Align::Start).of([
             part("Three agents and six models").of([popup("adjust-small", Choice::Catalog(Catalog::Short))]),
             part("Eight agents and 96 models").of([popup("catalog", Choice::Catalog(Catalog::All))]),
@@ -111,7 +111,7 @@ fn catalog() -> Part {
 
 fn picker() -> Part {
     section("Browse one level at a time").id("picker-exploration").of([
-        says("Open at the current level. The left side browses levels. On the right, Default marks what the number selects and a check marks the current model. Models opens at the chat’s current choice even after browsing another level."),
+        says("Open at the current level. The left side browses levels. On the right, Default marks the first choice and a check marks the current model. Pressing a number in the composer selects the first available choice. Models opens at the chat’s current choice even after browsing another level."),
         grid(2).id("picker-steps").fill(Color::pane()).pad(Space::Large).gap(Space::Large).align(Align::Start).of([
             part("Open at 4 and see all six choices").of([popup("split", Choice::Picker)]),
             part("Browse 6 while the chat stays at 4").of([popup("browse-six", Choice::BrowseSix)]),
@@ -176,26 +176,14 @@ fn once() -> Part {
         ]),
         part("The prompt waits for Opus while Astra finishes its turn").of([composer("queued", Choice::Queued(Queue::Single))]),
         part("Each prompt keeps the choice it had when queued").of([composer("queue-wide", Choice::Queued(Queue::Wide))]),
-        part("Allow room for the actions on long prompts").of([composer("queue-rest", Choice::Queued(Queue::WrappedRest))]),
+        part("Allow room for the actions on long prompts").of([composer("queue-rest", Choice::Queued(Queue::Rest))]),
     ])
 }
 
 fn queued_models() -> Part {
-    question("Q12", "Where should a narrow queue show the model?").options(Arrange::Across).of([
-        says("Identify the model for each prompt, including one outside the scale. The pointer is over the second prompt."),
-        option("inline", "Beside the prompt").of([
-            composer("queue-inline", Choice::Queued(Queue::Inline)),
-            cost("The prompt leaves room for its model, files and actions. A long prompt can be hard to recognize."),
-        ]),
-        option("below", "Under the prompt").of([
-            composer("queue-below", Choice::Queued(Queue::Below)),
-            cost("A second line gives the prompt and actions more space. Fewer prompts fit above the composer."),
-        ]),
-        option("wrapped", "Wrap only crowded rows").of([
-            composer("queue-wrapped", Choice::Queued(Queue::Wrapped)),
-            cost("Long prompts keep more of their text. The rows vary in height."),
-        ]),
-        recommend("wrapped", "Keep the model on the right. Allow for the actions before the pointer arrives so that the row stays still."),
+    section("Models in the queue").id("queued-models").of([
+        says("Keep each prompt on one line and leave room for its actions. Align level numbers on the right, after the model, effort and speed. A choice outside the scale uses the full width."),
+        composer("queue-inline", Choice::Queued(Queue::Inline)),
     ])
 }
 
@@ -295,7 +283,7 @@ fn context() -> Part {
             part("Hold both shortcuts").of([chat("chat-both", Choice::Both)]),
             part("Hover over Send").of([chat("hint-window", Choice::SendHint)]),
             part("Preview from Send").of([chat("send-window", Choice::SendMenu)]),
-            part("The queue in chat").of([chat("queue-window", Choice::Queued(Queue::Wrapped))]),
+            part("The queue in chat").of([chat("queue-window", Choice::Queued(Queue::Inline))]),
         ]),
         part("The compact row above the level list").of([settings_window("start-row-window", ModelSettings::StartRow)]),
         part("Open Manage speeds").of([settings_window("speeds-window", ModelSettings::Speed)]),
@@ -321,6 +309,16 @@ pub fn model_selection() -> Board {
         defaults(),
         scale_settings(),
         speeds(),
+        decided(
+            "2026-12-20, in chat",
+            "B · Keep the model on the same line so a narrow queue still shows as many prompts. Long text gives way first.",
+        )
+        .name("Q12 · Models in a narrow queue"),
+        decided(
+            "2026-12-20, in chat",
+            "C · Align numbers only when present. A prompt outside the scale keeps the space a level would take.",
+        )
+        .name("Q14 · Level placement in the queue"),
         decided(
             "2026-12-16, in Look",
             "C2 · The dark inset track keeps the levels distinct from the model button within one 28-point control.",

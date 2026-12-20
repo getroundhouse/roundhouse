@@ -103,9 +103,7 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     assert!(ui.visible(retry(card)));
 
     let chat = ui.active_chat();
-    ui.click("model-picker");
-    ui.click_label("Sonnet");
-    ui.press("escape");
+    ui.choose_model("model-picker", "Sonnet");
     ui.wait("a different model for Retry", |ui| {
         ui.on("send") && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
     });

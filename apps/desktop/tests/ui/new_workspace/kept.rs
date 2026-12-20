@@ -83,8 +83,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["notes.txt"]);
     ui.paste_text("effort; attached");
-    ui.pick_item("new-workspace-model", "Sonnet");
-    ui.pick_item("new-workspace-model", "High");
+    ui.choose_model("new-workspace-model", "Sonnet high");
     ui.press("shift-tab");
     ui.press("escape");
     ui.wait("the hub to keep it", |_| {
@@ -251,7 +250,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
 
     ui.open_new_workspace();
     ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
-    ui.pick_item("new-workspace-model", "Sonnet");
+    ui.choose_model("new-workspace-model", "Sonnet");
     let picked = chosen(&ui);
     ui.press("shift-tab");
     ui.paste_text("say:never sent");
@@ -277,7 +276,7 @@ fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppC
     ui.open_new_workspace();
     ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
     let starting = chosen(&ui);
-    ui.pick_item("new-workspace-model", "Sonnet");
+    ui.choose_model("new-workspace-model", "Sonnet");
     ui.paste_text("first request");
     hub.wire().held_replies.hold();
     ui.press("enter");
@@ -285,7 +284,7 @@ fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppC
     ui.cx.update(|cx| cx.dispatch_action(&desktop::NewWorkspace));
     ui.wait("the next draft", Ui::has_dialog);
     assert_eq!(chosen(&ui), starting);
-    ui.pick_item("new-workspace-model", "Opus");
+    ui.choose_model("new-workspace-model", "Opus");
     let next = chosen(&ui);
     ui.paste_text("second request");
     hub.wire().held_replies.let_go();
@@ -294,4 +293,28 @@ fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppC
         text.contains("first request") && text.contains("second request")
     });
     assert_eq!(chosen(&ui), next);
+}
+
+#[gpui_kit::test]
+fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_with_a_repo(cx);
+    ui.open_new_workspace();
+    ui.wait("the starting level", |ui| ui.has(("model-level", 4usize)));
+    ui.input("Check");
+    ui.press("secondary-1");
+    assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::High));
+    ui.press("secondary-j");
+    ui.input("medium opus");
+    ui.press("enter");
+    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::Medium));
+    ui.input(" these changes");
+    assert_eq!(ui.dialog_text(), "Check these changes");
+    ui.click("new-workspace-model");
+    ui.click("manage-models");
+    ui.wait("Agents in Settings", |ui| ui.has("accounts-connect"));
+    ui.click("settings-back");
+    ui.open_new_workspace();
+    ui.wait("the kept prompt", |ui| ui.dialog_text() == "Check these changes");
+    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::Medium));
+    assert!(ui.view().records().workspaces().is_empty());
 }

@@ -163,9 +163,9 @@ pub(crate) const SCREENS: &[Screen] = &[
             // The project's own `+` waits while one is being made in it, and the sidebar's Create opens the dialog.
             Step::Click("create"),
             Step::Click("new-workspace-model"),
-            Step::ClickItem("Opus"),
-            Step::Click("new-workspace-model"),
-            Step::ClickItem("Extra high"),
+            Step::Type("opus extra high"),
+            Step::WaitFor("apply-model"),
+            Step::Press("enter"),
             Step::MoveAway,
         ],
     },

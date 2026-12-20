@@ -69,7 +69,6 @@ pub(crate) fn set(cx: &mut App) {
     }
     let outside_a_terminal = outside_a_terminal.as_deref();
     let in_settings = Some(settings::KEY_CONTEXT);
-    let in_a_prompt = format!("{} > Input", composing::KEY_CONTEXT);
     let in_a_file_s_lines = format!("{} > Input", crate::file_view::KEY_CONTEXT);
     cx.bind_keys([
         key("secondary-q", Quit, outside_a_terminal, cx),
@@ -119,8 +118,6 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-{", PreviousChat, None, cx),
         key("ctrl-tab", NextChat, None, cx),
         key("ctrl-shift-tab", PreviousChat, None, cx),
-        // Bound after the text field's own Shift-Tab, which outdents, so this one wins where a prompt is written.
-        key("shift-tab", TogglePlanMode, Some(&in_a_prompt), cx),
         // Left out of a terminal, as the app's other keys on Ctrl and a letter are, though nothing in a terminal is
         // saved or found, so it's never there to take them from the program. Save is bound beyond the file tab, which
         // alone takes it, since the menus the app draws off the Mac show only a key bound where focus is or
@@ -131,12 +128,20 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-g", FindNext, outside_a_terminal, cx),
         key("secondary-shift-g", FindPrevious, None, cx),
     ]);
+    bind_composer(cx);
     image_view::bind_keys(cx);
     for bind in
         [bind_selecting, bind_scrolling, look::bind_hover_card_keys, dictation_ui::bind_keys, terminal_view::bind_keys]
     {
         bind(cx);
     }
+}
+
+fn bind_composer(cx: &mut App) {
+    let prompt = format!("{} > Input", composing::KEY_CONTEXT);
+    // Bind after the field's own Shift-Tab, so the composer's wins over outdent.
+    cx.bind_keys([key("shift-tab", TogglePlanMode, Some(&prompt), cx)]);
+    client_ui::model_selection::bind_picker_keys(&prompt, cx);
 }
 
 fn bind_question_card(cx: &mut App) {

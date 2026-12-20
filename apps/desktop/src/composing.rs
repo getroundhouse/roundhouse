@@ -3,16 +3,17 @@
 
 use std::path::PathBuf;
 
+use client_ui::model_selection::{Choices, ChooseModel, Decision, Pick, Picker, Target};
 use client_ui::references::Links;
 use client_ui::{MessageEditor, plan_mode};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, AnyElement, Context, Div, FocusHandle, Focusable as _, InteractiveElement, IntoElement, ParentElement,
-    Styled, TestSupportExt as _, Window, px,
+    Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, Focusable as _, InteractiveElement,
+    IntoElement, ParentElement, Pixels, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
-use look::Shaped as _;
+use look::{Shaped as _, Typeset as _};
 use protocol::model::AttachmentId;
 
 use crate::{TogglePlanMode, attached};
@@ -54,16 +55,19 @@ pub(crate) struct Composer<'a, V> {
     pub remove: fn(&mut V, &AttachmentId, &mut Context<V>),
 }
 
-impl<V: 'static> Composer<'_, V> {
+impl<V: ModelHost> Composer<'_, V> {
     pub(crate) fn surface<E: InteractiveElement + ParentElement + Styled + IntoElement>(
         &self,
         surface: E,
         planning: bool,
+        host: &V,
         cx: &mut Context<V>,
     ) -> E {
         let (attach, toggle) = (self.attach, self.toggle);
         attached::takes_drops(surface, cx, move |t, paths, cx| attach(t, attached::from_paths(paths), cx))
             .key_context(KEY_CONTEXT)
+            .on_action(cx.listener(V::select_model))
+            .children(host.picker().map(|picker| Picker::popup(picker, cx)))
             .relative()
             .corners(look::Corner::Card)
             .on_action(cx.listener(move |t, _: &TogglePlanMode, _, cx| toggle(t, cx)))
@@ -107,7 +111,16 @@ impl<V: 'static> Composer<'_, V> {
         };
         root.children(tiles)
             .child(area)
-            .children(warning)
+            .children(warning.map(|text| {
+                div()
+                    .id("composer-warning")
+                    .test_support()
+                    .aria_label(text)
+                    .px(pad)
+                    .typeset(look::Type::Detail, window)
+                    .text_color(look::colors(cx).text_muted)
+                    .child(text)
+            }))
             .child(self.bar(actions, window, cx))
             .child(self.field.dictation.read(cx).edge())
     }
@@ -163,4 +176,85 @@ where
                 .key(Box::new(TogglePlanMode));
             menu.keys_from(field.clone()).row(files).row(planning)
         })
+}
+
+/// The popup holds tentative edits. A level shortcut and a finished pick take the same path back to the draft.
+pub(crate) trait ModelHost: Sized + 'static {
+    const TARGET: Target;
+
+    fn picker(&self) -> Option<&Entity<Picker>>;
+    fn set_picker(&mut self, picker: Option<Entity<Picker>>);
+    fn choices(&self, cx: &App) -> Choices;
+    fn field(&self) -> &MessageEditor;
+    fn apply(&mut self, pick: Pick, cx: &mut Context<Self>);
+    fn manage(&self, cx: &mut Context<Self>);
+    fn models_hub(&self) -> &client_core::Hub;
+
+    fn switching_note(&self, _cx: &App) -> Option<String> {
+        None
+    }
+
+    fn picker_width(&self, window: &Window, _cx: &App) -> Pixels {
+        window.viewport_size().width - look::Space::Large.size() * 2.0
+    }
+
+    fn select_model(&mut self, action: &ChooseModel, window: &mut Window, cx: &mut Context<Self>) {
+        let choices = self.choices(cx);
+        match action {
+            ChooseModel::At(index) => {
+                if let Some(pick) = choices.at(*index) {
+                    self.finish(Decision::Apply(pick), window, cx);
+                }
+            }
+            ChooseModel::Search => {
+                let this = cx.weak_entity();
+                let width = self.picker_width(window, cx);
+                let picker = cx.new(|cx| {
+                    Picker::new(choices, Self::TARGET, width, window, cx, move |decision, window, cx| {
+                        let _ = this.update(cx, |host, cx| host.finish(decision, window, cx));
+                    })
+                });
+                self.set_picker(Some(picker));
+                cx.notify();
+            }
+        }
+    }
+
+    fn finish(&mut self, decision: Decision, window: &mut Window, cx: &mut Context<Self>) {
+        if let Decision::Retry(key) = decision {
+            client_ui::FollowedModels::refresh(self.models_hub(), key, cx);
+            return;
+        }
+        self.set_picker(None);
+        self.field().input.focus_handle(cx).focus(window, cx);
+        match decision {
+            Decision::Apply(pick) => self.apply(pick, cx),
+            Decision::Manage => self.manage(cx),
+            Decision::Cancel | Decision::Retry(_) => {}
+        }
+        cx.notify();
+    }
+
+    fn model_control(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let choices = self.choices(cx);
+        let control = choices.control(Self::TARGET, self.picker().is_some());
+        if let Some(picker) = self.picker() {
+            let width = self.picker_width(window, cx);
+            let switching = self.switching_note(cx);
+            picker.update(cx, |p, cx| p.update(choices, width, switching, cx));
+        }
+        let this = cx.weak_entity();
+        let select = move |action, w: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |t, cx| t.select_model(&action, w, cx));
+        };
+        let choose = select.clone();
+        control.draw(
+            window,
+            cx,
+            move |i, w, cx| choose(ChooseModel::At(i), w, cx),
+            move |w, cx| {
+                select(ChooseModel::Search, w, cx);
+            },
+        )
+    }
 }

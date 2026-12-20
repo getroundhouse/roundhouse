@@ -92,6 +92,7 @@ pub(super) enum Next {
 }
 
 pub struct WorkspacePane {
+    pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
     pub(super) model_lookup: client_ui::FollowedModels,
     /// Each account's limits, as the hub last said them.
     pub(super) limits: crate::hub_list::Followed<protocol::client::account_limits::Heard>,
@@ -189,6 +190,7 @@ impl WorkspacePane {
             busy: Busy::Free,
             retitling: false,
             reading: Reading::default(),
+            model_picker: None,
             model_lookup,
             limits,
             dictation_chat: None,

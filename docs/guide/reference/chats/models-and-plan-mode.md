@@ -16,21 +16,22 @@ The hub populates each list when a provider connects or an account changes. Conn
 
 ## The model and its effort
 
-The picker in the composer's bottom row has three columns for the agent, model and effort. Choose an agent to see its models, then a model to see its effort levels. It shows the model's name and then the effort, such as `Opus Extra high`.
+On desktop, [choose a level or a specific model](../../guides/choose-a-model.md). The composer shows the model, its effort if available and any speed other than Standard.
 
-![The agent, model and effort columns in the open picker](../../../spec/screens/model-picker.png)
+![The model picker in a chat](../../../spec/screens/model-picker.png)
 
 | | Choices |
 |---|---|
 | **Claude models** | The models your Claude Code CLI and account offer |
 | **Codex models** | The models your ChatGPT plan or Codex CLI offers |
 | **Antigravity models** | The models your Antigravity sign-in offers (Google account or Gemini API key) |
-| **Effort** | The levels offered by the selected model |
+| **Effort** | How hard the model thinks, where the model offers a choice |
+| **Speed** | Standard and any other speeds offered for this model and account |
 
 - **A new desktop workspace starts at level 4.** Roundhouse checks the selected provider’s model lists and connected accounts. It tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
 - **A machine’s CLI can list models while signed out.** If the agent asks you to sign in, connect the account or choose another agent.
-- **You can choose another agent, model or effort.** Picking an agent starts with the defaults its plan or CLI reports. Choosing a different model leaves other workspaces alone.
-- **Claude Code can choose the version.** An alias such as `opus` follows Claude Code’s configured default for that name. The version it reports can differ between accounts and change while a prompt waits in the queue.
+- **Each level has an order.** Click a number to select the first available choice. Click it again to check availability again. Choosing an alternative in **Levels** leaves the order alone.
+- **Claude Code can choose the version.** **Default version** follows Claude Code’s configured version for that name. Choose the exact version to keep using it. The version it reports can differ between accounts and change while a prompt waits in the queue.
 - **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.
 - **Each prompt keeps its agent, model, effort and requested speed.** A different choice takes effect when the prompt starts a turn. To send it while the agent works, [queue the prompt](../../guides/steer-or-queue.md#queue).
 - **A new chat with the selected agent keeps the model and effort shown in the picker.** A new chat with another agent starts on that agent’s defaults.

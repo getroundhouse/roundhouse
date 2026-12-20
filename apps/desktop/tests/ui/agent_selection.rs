@@ -111,6 +111,8 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
 fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
     let hub = codex_hub();
     hub.project("signals");
+    hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
+    hub.offer_models(AgentKind::Codex, &codex_models());
     hub.wire().omit_model_records();
     let (_dir, source) = crate::support::direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
@@ -120,11 +122,11 @@ fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
     ui.press("shift-tab");
     assert_eq!(mode(&ui), Some(protocol::fixtures::plan_mode()), "Claude's");
 
-    ui.pick_item("new-workspace-agent", "Codex");
+    ui.choose_model("new-workspace-model", "Codex Orchard");
     let codex = mode(&ui).expect("still planning");
     assert!(codex.plan && codex.sandbox == Some(Sandbox::ReadOnly), "Codex's: {codex:?}");
 
-    ui.pick_item("new-workspace-agent", "Claude Code");
+    ui.choose_model("new-workspace-model", "Claude Opus");
     assert_eq!(mode(&ui), Some(protocol::fixtures::plan_mode()), "Claude's again");
     ui.press("shift-tab");
     assert_eq!(mode(&ui), None, "off, for the mode Claude starts a chat in");
@@ -135,9 +137,13 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     let pane = ui.pane().unwrap();
     ui.wait("the chat model catalog", |ui| ui.has("model-picker") && !ui.has("load-models"));
     ui.click("model-picker");
+    ui.click("picker-models");
+    if picked.model.is_some() {
+        ui.input(picked.item);
+    }
     ui.wait(picked.item, |ui| ui.shows_label("agent-picker-panel", picked.item));
     ui.click_label(picked.item);
-    ui.press("escape");
+    ui.press("enter");
     ui.wait(&format!("{agent:?}: {} shown", picked.item), |ui| {
         ui.cx.read_entity(&pane, |p, _| {
             p.session().is_some_and(|s| {
@@ -272,6 +278,7 @@ fn an_open_picker_withdraws_the_previous_logins_models_even_when_the_name_stays(
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the first login's label", |ui| ui.texts_shown().contains("Orchard"));
     ui.click("model-picker");
+    ui.click("picker-models");
     ui.wait("the first login's alternatives", |ui| ui.shows_label("agent-picker-panel", "Meadow"));
 
     let (started_tx, started_rx) = flume::bounded(1);
@@ -315,14 +322,17 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.input("read the project");
-    ui.pick_item("new-workspace-agent", "Codex");
-    ui.wait("a failed model lookup", |ui| ui.texts_shown().contains("Retry"));
+    ui.click("new-workspace-model");
+    ui.click("picker-models");
+    ui.pick_item("filter-agents", "Codex");
+    ui.wait("a failed model lookup", |ui| ui.has("retry-agent-models"));
     assert_eq!(ui.dialog_text(), "read the project");
     assert!(client.records().unwrap().workspaces.is_empty());
     repaired.store(true, Ordering::SeqCst);
-    ui.click("load-models");
-    ui.wait("models from the repaired CLI", |ui| ui.has("new-workspace-model"));
-    ui.pick_item("new-workspace-model", "deep");
+    ui.click("retry-agent-models");
+    ui.wait("models from the repaired CLI", |ui| ui.shows_label("agent-picker-panel", "Orchard"));
+    ui.click_label("deep");
+    ui.press("enter");
     ui.press("escape");
     ui.open_new_workspace();
     assert!(ui.has("new-workspace-model"), "the saved choices stay visible immediately on reopen");
@@ -350,12 +360,14 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     ui.attach_a_file("notes.txt", "Keep the timeout.");
     ui.press("shift-tab");
     ui.wait("plan mode", |ui| ui.chat_mode().is_some_and(|mode| mode.plan));
-    ui.click("model-picker");
-    ui.click_label("Codex");
+    ui.press("secondary-j");
+    ui.wait("the search", |ui| ui.has("agent-picker-panel"));
+    ui.input("codex orchard");
+    ui.wait("the matching Codex model", |ui| ui.shows_label("agent-picker-panel", "Orchard"));
+    ui.press("enter");
     ui.wait_saying(
         "Codex's choices",
-        // The catalog can arrive before the hub confirms the choice.
-        |ui| ui.shows_label("agent-picker-panel", "Meadow") && ui.on("send"),
+        |ui| ui.texts_shown().contains("Orchard") && ui.on("send"),
         |ui| format!("{:?} {}", ui.view().error.clone(), ui.texts_shown()),
     );
     assert_eq!(ui.active_chat(), chat);
@@ -366,19 +378,11 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     assert_eq!(before.agent, AgentKind::Claude);
     assert_eq!((selected.agent, selected.model.as_str(), selected.effort), (AgentKind::Codex, "orchard", Effort::Low));
     assert_eq!(before.mode, protocol::fixtures::plan_mode());
-    ui.click_label("Meadow");
-    let pane = ui.pane().unwrap();
+    ui.choose_model("model-picker", "Meadow");
     let chosen = (AgentKind::Codex, "meadow", Effort::Medium);
     ui.wait("Meadow and its supported effort", |ui| {
-        ui.cx.read_entity(&pane, |p, _| {
-            p.session().is_some_and(|s| {
-                let pick = s.composer_selection();
-                s.id == chat && (pick.agent, pick.model.as_str(), pick.effort) == chosen
-            })
-        }) && ui.shows_label("agent-picker-panel", "Medium")
-            && ui.on("send")
+        ui.label("model-picker").as_deref() == Some("Meadow Medium") && ui.on("send")
     });
-    ui.press("escape");
     assert_eq!(on(&hub.session(&chat).unwrap()), on(&before));
     ui.press("enter");
     ui.wait_saying(

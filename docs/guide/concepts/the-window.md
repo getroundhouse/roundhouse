@@ -35,7 +35,7 @@ In the middle, the workspace that's selected. The app opens on the one it was le
 | The outline | Short ticks at the chat's right, one for each prompt |
 | The composer | Where you type a prompt |
 
-The composer's bottom row has a `+` that attaches files and turns on plan mode, a picker for the [agent](../guides/switch-agents.md), model and effort, bars for your plan's limits, a ring for the context, and Send.
+The composer's bottom row has a `+` that attaches files and turns on plan mode, a [model picker](../guides/choose-a-model.md) with numbered levels, bars for your plan's limits, a ring for the context, and Send.
 
 ## The sidebar of changes
 

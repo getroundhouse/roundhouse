@@ -17,6 +17,14 @@ fn click_menu_item_drawn(window: &mut Window, label: &str, cx: &mut App) {
 }
 
 impl Ui<'_> {
+    pub(crate) fn choose_model(&mut self, picker: &'static str, search: &str) {
+        self.click(picker);
+        self.input(search);
+        self.wait(search, |ui| ui.has("apply-model"));
+        self.press("enter");
+        self.wait("the model picker to close", |ui| !ui.has("agent-picker-panel"));
+    }
+
     pub(crate) fn pick_item(&mut self, picker: &str, label: &str) {
         self.click(SharedString::from(picker.to_string()));
         self.click_menu_item(label);

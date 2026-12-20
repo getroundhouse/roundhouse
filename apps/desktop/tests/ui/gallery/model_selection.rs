@@ -1,0 +1,151 @@
+#![cfg(test)]
+
+use std::sync::Arc;
+
+use client_ui::model_selection::{Choices, Picker, Target};
+use gpui_kit::component::v_flex;
+use gpui_kit::{
+    AppContext as _, Context, IntoElement, ParentElement as _, PlatformTextSystem, Render, Styled as _, Window, px,
+    size,
+};
+use look::{Space, Type, Typeset as _};
+use protocol::capability::settings::{Effort, ModelCatalog, Speed};
+use protocol::client::agent_catalog::{Catalog, Choices as Offered, Entry};
+use protocol::fixtures::offer;
+use protocol::levels::{Level, LevelId, ModelChoice, ModelPreferences};
+use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName};
+use protocol::prompt::ModelSelection;
+use spec_screens::{DESKTOP, report};
+
+use super::headless;
+
+pub(super) const NAMES: [&str; 6] = [
+    "composer-levels",
+    "composer-models",
+    "composer-levels-compact",
+    "composer-models-empty",
+    "composer-models-compact",
+    "composer-workspace-speed",
+];
+
+struct Sheet {
+    target: Target,
+    width: f32,
+    query: &'static str,
+    current: ModelSelection,
+}
+
+impl Render for Sheet {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let target = self.target;
+        let choices = Choices::new(
+            Arc::new(catalog()),
+            &ProviderName::from(ProviderName::LOCAL),
+            None,
+            Some(self.current.clone()),
+            |_| true,
+        );
+        let control = choices.control(target, true).draw(window, cx, |_, _, _| {}, |_, _| {});
+        let picker = cx.new(|cx| {
+            let mut p = Picker::new(choices, target, px(self.width), window, cx, |_, _, _| {});
+            if !self.query.is_empty() {
+                p.set_query(self.query, window, cx);
+            }
+            p
+        });
+        v_flex()
+            .size_full()
+            .bg(look::colors(cx).pane)
+            .text_color(look::colors(cx).text)
+            .typeset(Type::Body, window)
+            .p(Space::Medium)
+            .gap(Space::Small)
+            .items_start()
+            .children(match target {
+                Target::Workspace => [control.into_any_element(), picker.into_any_element()],
+                Target::Chat => [picker.into_any_element(), control.into_any_element()],
+            })
+    }
+}
+
+fn catalog() -> Catalog {
+    use AgentKind::{Claude, Codex};
+    use Effort::{High, Low, Max, Medium, Xhigh};
+    let at = |agent, model, effort| ModelChoice { agent, model: ModelName::named(model), effort };
+    let levels = [
+        vec![at(Claude, "haiku", Low)],
+        vec![at(Claude, "sonnet", Medium)],
+        vec![at(Codex, "sol", Medium)],
+        vec![at(Codex, "sol", High), at(Claude, "sonnet", Xhigh), at(Claude, "opus", High)],
+        vec![at(Codex, "sol", Xhigh)],
+        vec![at(Claude, "opus", Xhigh)],
+        vec![at(Claude, "opus", Max)],
+    ];
+    let preferences = ModelPreferences {
+        custom: true,
+        rev: protocol::model::Rev::default(),
+        start: LevelId(4),
+        speeds: vec![],
+        levels: (1..).zip(levels).map(|(id, choices)| Level { id: LevelId(id), choices }).collect(),
+    };
+    let mut sol = offer("sol", "Sol", &[Low, Medium, High, Xhigh], Medium);
+    sol.speeds = vec![Speed::Fast, Speed::from("ultrafast".to_owned())];
+    sol.speed_info = Some(protocol::capability::settings::SpeedInfo {
+        labels: vec![protocol::capability::settings::ServiceTier {
+            id: sol.speeds[1].clone(),
+            name: "Ultra fast".into(),
+        }],
+        order: sol.speeds.clone(),
+    });
+    let mut offered = vec![sol];
+    for n in 1..=96 {
+        let mut model = offer("other", &format!("Model {n}"), &[], Effort::Unset);
+        model.model = ModelName::try_from(format!("model-{n}")).unwrap();
+        offered.push(model);
+    }
+    let entry = |agent, models| Entry { key: ModelListKey::Static { agent }, choices: Offered::Ready(models) };
+    Catalog {
+        through: protocol::model::Rev::default(),
+        preferences: Some(preferences),
+        agents: agents::descriptions(),
+        entries: vec![
+            entry(Codex, ModelCatalog { offered, default_model: None }),
+            entry(Claude, protocol::fixtures::claude_models()),
+        ],
+        defaults: vec![],
+    }
+}
+
+#[test]
+fn the_composers_show_the_scale_and_the_search_at_both_widths() {
+    let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
+    let usual = ModelSelection {
+        agent: AgentKind::Codex,
+        model: ModelName::named("sol"),
+        effort: Effort::High,
+        speed: Speed::Standard,
+    };
+    let fast = ModelSelection { speed: Speed::Fast, ..usual.clone() };
+    let manual = ModelSelection { model: ModelName::named("model-75"), effort: Effort::Unset, ..usual.clone() };
+    let cases = [
+        (584.0, "", usual.clone()),
+        (584.0, "opus", usual.clone()),
+        (448.0, "", fast.clone()),
+        (584.0, "opus ultra", usual),
+        (448.0, "", manual),
+        (584.0, "sol", fast),
+    ];
+    let mut problems = Vec::new();
+    for (name, (width, query, current)) in NAMES.into_iter().zip(cases) {
+        let mut cx = headless::app(&text);
+        let target = if name == "composer-workspace-speed" { Target::Workspace } else { Target::Chat };
+        let picture = headless::draw(&mut cx, size(px(width + 24.0), px(428.0)), move |_| Sheet {
+            target,
+            width,
+            query,
+            current,
+        });
+        problems.extend(DESKTOP.look_at(name, &picture));
+    }
+    report(&problems);
+}

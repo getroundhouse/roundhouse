@@ -42,7 +42,7 @@ What's typed and attached in a composer is kept by the hub until it's sent:
 
 ## Steering
 
-Steering uses the agent, model and effort already at work. If your selection differs, your draft comes back and you can queue it instead.
+Steering uses the agent, model, effort and speed already at work. If your selection differs, your draft comes back and you can queue it instead.
 
 A prompt sent with `Enter` while the agent works is read at the agent's next chance, such as when a running tool finishes.
 
@@ -56,8 +56,8 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 `Cmd-Enter` queues what's typed for after the agent finishes.
 
 - **Each queued prompt is its own turn,** sent in order once the agent has nothing left to do.
-- **Each prompt keeps its original agent, model and effort.** If the hub can't use that choice, the queue holds. You can take the prompt out and queue another with a different choice.
-- **The queue sits above the composer,** a line for each prompt. A prompt with files says so after its text.
+- **Each prompt keeps its original agent, model, effort and requested speed.** If the hub can't use that choice, the queue holds. You can take the prompt out and queue another with a different choice.
+- **The queue sits above the composer.** On desktop, the model appears beside the prompt. A prompt with files says so after its text.
 - **A prompt's buttons show while the pointer is over it:** change it, take it out, or send it now.
 - **A change is made in place.** `Enter` keeps it, and Escape leaves it as it was. It changes only the text, and the files stay as they were queued.
 - **The arrow sends the prompt now.** If it would change the selection during a turn, the prompt stays in the queue.

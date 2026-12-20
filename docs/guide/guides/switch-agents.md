@@ -4,8 +4,8 @@ Ask Claude Code to plan a change and Codex to implement it in the same chat. You
 
 ## Choose who answers next
 
-1. On desktop, click the model name below your draft and choose an **Agent**. You can do this while the current agent works.
-2. Choose a **Model** and **Effort**. The picker stays open so you can adjust both. If there are more than six models, scroll the **Model** column to see the rest.
+1. On desktop, click the model name below your draft and choose **Models**. You can do this while the current agent works.
+2. Search by agent name. Choose a model, set its effort and speed where available, then select **Use in chat**. You can also [choose by level](choose-a-model.md#use-another-model-at-the-same-level).
 3. Send your prompt. If a turn is in progress, press `Cmd-Enter` to [queue it](steer-or-queue.md#queue). You can queue work for several agents in the same chat.
 
 The switch happens when the new agent takes its turn. Until then the current agent keeps working. If it needs an answer, answer it or stop the turn. A switch also waits for background work to finish. If the queue is held, use the arrow on a prompt to send it when the chat is ready.
@@ -24,7 +24,7 @@ With your next prompt, Roundhouse shares the conversation with the new agent and
 
 If a command printed a secret, the new provider could receive it too. Open a separate chat to keep that output out of the new conversation.
 
-Each switch starts a fresh conversation for the agent, even when you switch back. If Claude Code plans a change and Codex implements it, Claude Code can review what Codex did when you switch back. Each prompt uses the model and effort you chose when you sent or queued it.
+Each switch starts a fresh conversation for the agent, even when you switch back. If Claude Code plans a change and Codex implements it, Claude Code can review what Codex did when you switch back. Each prompt keeps the model, effort and speed you chose when you sent or queued it.
 
 The full transcript stays in the chat. If the conversation is too long, Roundhouse keeps the most recent exchanges and may shorten long messages. An early decision or the contents of an attachment can be missing. You can ask the agent to look up an earlier exchange, repeat a constraint or attach a file again.
 

@@ -7,7 +7,7 @@ A chat keeps your conversation in a workspace's worktree. On desktop you can [sw
 ## What a chat has
 
 - **An agent,** Claude, Codex or Antigravity through its CLI, started when the chat's first prompt is sent. Closing the chat stops it.
-- **A saved choice of agent, model and effort** for your next prompt. It can differ from the one running now.
+- **A saved choice of agent, model, effort and speed** for your next prompt. It can differ from the one running now.
 - **An approval mode:** full access, or plan mode.
 - **A history,** which the hub keeps, so it's there after the agent has gone, in every client.
 - **A queue** of prompts for when the agent finishes.
@@ -44,7 +44,7 @@ Where you type. Its bottom row has:
 | Part | What it does |
 |---|---|
 | `+` | Attaches files, and turns plan mode on and off |
-| The model picker | Chooses the agent, model and effort |
+| The [model picker](../guides/choose-a-model.md) | Chooses a level or a specific agent, model, effort and speed |
 | The plug | The chat's MCP servers and the tools each offers |
 | The limits' bars | What's left of your account's limits, when the agent reports them |
 | The context's ring | How full the context is, when the agent reports it |

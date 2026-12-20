@@ -55,6 +55,9 @@ impl AppView {
                 }
                 PaneEvent::Present(present) => t.present(cx, move |_, window, cx| present(window, cx)),
                 PaneEvent::GoTo(target) => t.go_to(target, window, cx),
+                PaneEvent::ManageModels => {
+                    t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Agents), window, cx));
+                }
                 PaneEvent::OpenGit => {
                     t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx));
                 }

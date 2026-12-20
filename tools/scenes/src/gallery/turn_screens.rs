@@ -1,4 +1,5 @@
 use desktop::reading_aloud::READ_ALOUD_TURN_ON;
+use gpui_kit::px;
 use look::Region;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{Seq, SessionStatus};
@@ -74,6 +75,27 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(|| chat_world(SessionStatus::Idle, dropped())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "queued-narrow",
+        hub: Some(queued),
+        frame: QUEUE,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(480.0)),
+            Step::Hover { on: Target::Id("queued-queued-2"), shows: "edit-queued-queued-2" },
+        ],
+    },
+    Screen {
+        name: "queued-changing-narrow",
+        hub: Some(queued),
+        frame: QUEUE,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(480.0)),
+            Step::Hover { on: Target::Id("queued-queued-1"), shows: "edit-queued-queued-1" },
+            Step::Click("edit-queued-queued-1"),
+        ],
     },
     Screen {
         name: "queued-changing",

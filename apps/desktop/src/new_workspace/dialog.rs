@@ -45,10 +45,12 @@ pub(crate) enum DialogEvent {
     /// Asks to create the workspace, sent only while the app could make one. It takes the request with
     /// [`NewWorkspaceDialog::take_request`].
     Create,
+    ManageModels,
     Error(String),
 }
 
 pub struct NewWorkspaceDialog {
+    pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
     pub(super) model_lookup: client_ui::FollowedModels,
     pub(super) providers: ListWatch<protocol::client::providers::Configurations>,
     pub(super) project: ProjectId,
@@ -108,6 +110,7 @@ impl NewWorkspaceDialog {
     }
 
     pub(crate) fn closed(&mut self, cx: &mut Context<Self>) {
+        self.model_picker = None;
         self.shown = false;
         self.links.set_shown(false);
         self.prompt.dictation.update(cx, |field, cx| field.set_enabled(false, cx));
@@ -165,6 +168,7 @@ impl NewWorkspaceDialog {
             provider: None,
             offer,
             prompt,
+            model_picker: None,
             model_lookup,
             providers,
             links,
@@ -195,6 +199,7 @@ impl NewWorkspaceDialog {
 
     pub(crate) fn set_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         if project != self.project {
+            self.model_picker = None;
             self.project = project;
             self.repository = None;
             self.provider = None;
@@ -219,6 +224,7 @@ impl NewWorkspaceDialog {
 
     /// The project's own provider is kept as none chosen, so the workspace goes on following the project's.
     pub(super) fn choose_provider(&mut self, provider: Option<ProviderName>, cx: &mut Context<Self>) {
+        self.model_picker = None;
         self.provider = provider;
         self.keep(true, cx);
         cx.notify();
