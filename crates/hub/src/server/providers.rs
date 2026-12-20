@@ -1,4 +1,4 @@
-use protocol::client::providers::{Configurations, Providers, TestOutcome};
+use protocol::client::providers::{Configurations, LocalStorage, Providers, StorageOutcome, TestOutcome};
 use protocol::model::ProviderName;
 use providers::ProviderError;
 use rrpc::{Context, Error, Feed, HandlerResult, Result};
@@ -28,6 +28,28 @@ impl List for Configurations {
 }
 
 impl Providers for Service {
+    async fn storage(&self, cx: Context) -> HandlerResult<LocalStorage> {
+        let files = self.hub.local_files;
+        let answer = self.read_until(cx.deadline(), self.hub.blocking(move |store| files.read(store))).await?;
+        cx.reply(answer.map_err(|e| failure(e.code))?)
+    }
+
+    async fn change_storage(&self, cx: Context, folder: String, expected: u64) -> HandlerResult<StorageOutcome> {
+        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        let files = self.hub.local_files;
+        let path = folder.clone();
+        let checked =
+            self.read_until(cx.deadline(), self.hub.blocking(move |store| files.check(store, &path, expected))).await?;
+        if let Some(answer) = checked.map_err(|e| failure(e.code))? {
+            return cx.reply(answer);
+        }
+        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        let _count = crate::hub::Counted::request(&self.hub);
+        let result = self.hub.blocking(move |store| store.save_storage(&folder, expected)).await;
+        self.access.authorize().map_err(|e| failure(e.code))?;
+        cx.reply(result.map_err(|e| failure(e.code))?)
+    }
+
     async fn configurations(&self, cx: Context) -> Result<Feed<Configurations, Configurations>> {
         self.list(cx, self.hub.provider_changes()).await
     }

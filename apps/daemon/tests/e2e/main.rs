@@ -47,6 +47,7 @@ mod hub_copies;
 mod hub_settings;
 mod instructions;
 mod launch_flags;
+mod local_storage;
 mod logins;
 mod misbehaving_worker;
 mod model_and_mode;

@@ -74,6 +74,7 @@ impl Hub {
     }
 
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
+        config.store.local_defaults(std::path::Path::new("/Users/ada/roundhouse/workspaces"))?;
         let store = Arc::new(config.store);
         let file = Arc::new(CacheFile::in_memory_alone());
         let started_at_ms = store.clock().now_ms();
@@ -112,6 +113,7 @@ impl Hub {
             updates: Updates::new(),
             github_cache,
             observations,
+            local_files: crate::local_storage::LocalFiles::InMemory,
             attachment_files: AttachmentFiles::in_memory(attachments),
             bundles: ArchiveBundles::in_memory(),
             worker_logs_dir: None,

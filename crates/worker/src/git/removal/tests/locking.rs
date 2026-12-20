@@ -12,7 +12,6 @@ async fn archiving_waits_for_a_worktree_of_the_repository_being_made() {
     archived.wait_until_deleted().await;
 }
 
-/// One deleted by hand is forgotten with a `git worktree prune`, which changes the repository's worktrees too.
 #[tokio::test]
 async fn archiving_one_deleted_by_hand_waits_for_a_worktree_of_the_repository_being_made() {
     let archived = Archived::ready().await;

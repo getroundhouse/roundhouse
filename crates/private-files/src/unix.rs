@@ -9,6 +9,11 @@ const DIR_MODE: u32 = 0o700;
 
 const PROGRAM_MODE: u32 = 0o700;
 
+/// Creates only the last component, so a missing parent stays missing.
+pub fn create_dir(path: &Path) -> io::Result<()> {
+    DirBuilder::new().mode(DIR_MODE).create(path)
+}
+
 /// One that's there already keeps its mode, since `ROUNDHOUSE_HOME` can point anywhere, and changing an existing
 /// directory's permissions could break something unrelated.
 pub fn create_dir_all(path: &Path) -> io::Result<()> {

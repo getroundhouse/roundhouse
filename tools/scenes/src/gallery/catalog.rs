@@ -35,6 +35,7 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static super::Screen> {
         .chain(super::git_screens::SCREENS)
         .chain(super::git_app_screens::SCREENS)
         .chain(super::provider_screens::SCREENS)
+        .chain(super::local_storage::SCREENS)
         .chain(super::tool_server_screens::SCREENS)
         .chain(super::oauth_screens::SCREENS)
         .chain(super::dictation_screens::SCREENS)

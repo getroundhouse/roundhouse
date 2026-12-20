@@ -78,6 +78,6 @@ impl Hub {
     ) -> Result<(), ApiError> {
         provider.destroy(id).await.map_err(|e| provider_failed(&e))?;
         let owned = id.clone();
-        self.blocking(move |store| store.instance_destroyed(&owned)).await
+        self.blocking(move |store| crate::local_storage::instance_destroyed(store, &owned)).await
     }
 }

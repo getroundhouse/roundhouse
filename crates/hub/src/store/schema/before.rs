@@ -67,3 +67,5 @@ pub(crate) const BEFORE_REMOVING_GLOBAL_SERVERS: usize = 139;
 pub(crate) const BEFORE_CODEX_APPS_ON: usize = 145;
 
 pub(crate) const BEFORE_CHAT_EXECUTION: usize = 147;
+
+pub(crate) const BEFORE_LOCAL_STORAGE: usize = 152;

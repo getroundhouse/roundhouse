@@ -39,7 +39,7 @@ fn project_machines() -> Part {
 
 fn local_github() -> Part {
     section("Choose GitHub access on Local").id("local-github").of([
-        says("Put both choices on General. Start with the hub computer’s Git settings. Show the logins for gh and SSH together when they match and separately when they differ."),
+        says("Open Local’s Git tab to choose a login, as the Local storage board shows. Start with the hub computer’s Git settings. Show the logins for gh and SSH together when they match and separately when they differ."),
         says("Project accounts uses each project’s GitHub account for Git over HTTPS and for gh if installed. Show the hub default beside the choice. Name the project and login if one project uses another account, or give the count if several do."),
         says("The choice applies across projects when local workspaces start or restart. Git settings opens the hub’s accounts. Each project keeps its account picker on General."),
         grid(2).gap(Space::XXLarge).of([
@@ -53,7 +53,7 @@ fn local_github() -> Part {
 
 fn local_installation() -> Part {
     section("Choose a local CLI for each agent").id("local-installation").of([
-        says("Only Local has an Agent installations tab beside General. Open Local from Machine providers or Configure on hub to start on General. Follow Local installation from Agents to go straight to that agent’s picker."),
+        says("Only Local has an Agent installations tab. It follows General and Git. Open Local from Machine providers or Configure on hub to start on General. Follow Local installation from Agents to go straight to that agent’s picker."),
         says("Managed uses the version Roundhouse supplies. System uses the copy on the computer running the local worker, even on a paired device. Show the version when known and the system path when available. If the system copy goes missing, keep the choice visible and explain how to recover."),
         says("The choice applies to the next local launch of this agent across projects, including account checks, titles and model lookups. Running agents, other providers, logins and conversations stay as they are."),
         grid(3).gap(Space::XXLarge).of([

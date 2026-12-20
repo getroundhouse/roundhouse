@@ -1,11 +1,31 @@
 use std::time::Instant;
 
-use protocol::client::providers::{EXTERNAL_TIMEOUT, ProvidersClient, TestOutcome};
+use protocol::client::providers::{EXTERNAL_TIMEOUT, LocalStorage, ProvidersClient, StorageOutcome, TestOutcome};
 use protocol::model::ProviderName;
 
 use crate::{Hub, Reply};
 
 impl Hub {
+    pub fn local_storage(&self) -> Reply<LocalStorage> {
+        let deadline = Instant::now() + EXTERNAL_TIMEOUT;
+        self.start_read(move |connection| {
+            let client = connection.application_client().ok_or(rrpc::Error::Unsupported)?;
+            Ok(ProvidersClient::new(client.clone()).storage().until(deadline).enqueue()?.wait()?)
+        })
+    }
+
+    pub fn change_local_storage(&self, folder: String, expected: u64) -> Reply<StorageOutcome> {
+        let deadline = Instant::now() + EXTERNAL_TIMEOUT;
+        self.start(move |connection| {
+            let client = connection.application_client().ok_or(rrpc::Error::Unsupported)?;
+            Ok(ProvidersClient::new(client.clone())
+                .change_storage(folder, expected)
+                .until(deadline)
+                .enqueue()?
+                .wait()?)
+        })
+    }
+
     /// Tests the saved connection selected in Settings. A failed wait gives no verdict about the provider.
     pub fn test_provider(&self, provider: ProviderName) -> Reply<TestOutcome> {
         let deadline = Instant::now() + EXTERNAL_TIMEOUT;

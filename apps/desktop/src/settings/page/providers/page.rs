@@ -5,7 +5,8 @@ use gpui_kit::{App, IntoElement, ParentElement as _, RenderOnce, Window, div};
 use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::management;
 
-const ABOUT: &str = "Where new workspaces run, which projects can use each provider and how agents sign in to GitHub.";
+const ABOUT: &str =
+    "Local storage, where workspaces run, which projects can use each provider and how agents sign in to GitHub.";
 pub(in super::super) fn page(
     hub: &OfHub,
     switches: Option<(Option<client_core::Round>, protocol::client::switches::Switches)>,

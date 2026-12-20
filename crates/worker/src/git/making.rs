@@ -171,9 +171,8 @@ pub(super) async fn add_worktree(
     args: &[&str],
 ) -> Result<(bool, GitOutput), ApiError> {
     make_parent(path).await?;
-    changing.prune().await?;
     let was_there = exists(path).await;
-    let added = changing.add(args).await?;
+    let added = changing.add(path, args).await?;
     Ok((was_there, added))
 }
 

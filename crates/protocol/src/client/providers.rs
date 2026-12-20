@@ -128,6 +128,30 @@ pub enum TestOutcome {
 // One budget covers contacting the provider and reading its inventory.
 pub const EXTERNAL_TIMEOUT: Duration = Duration::from_secs(15);
 
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalStorage {
+    #[n(1)]
+    pub folder: String,
+    #[n(2)]
+    pub default_folder: String,
+    #[n(3)]
+    pub revision: u64,
+    #[n(4)]
+    pub problem: Option<String>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StorageOutcome {
+    #[n(1)]
+    Saved(#[n(1)] LocalStorage),
+    #[n(2)]
+    Refused(#[n(1)] String),
+    #[n(3)]
+    Changed(#[n(1)] LocalStorage),
+}
+
 #[rrpc::service]
 pub trait Providers {
     /// Both sides of a default switch and the revision checked on Save belong to the same reading.
@@ -138,6 +162,12 @@ pub trait Providers {
     /// A timeout leaves reachability unknown.
     #[rpc(timeout = EXTERNAL_TIMEOUT)]
     fn test(provider: ProviderName) -> Query<TestOutcome>;
+
+    #[rpc(timeout = EXTERNAL_TIMEOUT)]
+    fn storage() -> Query<LocalStorage>;
+
+    #[rpc(timeout = EXTERNAL_TIMEOUT)]
+    fn change_storage(folder: String, expected: u64) -> Command<StorageOutcome>;
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ mod management;
 mod page;
 mod selection;
 mod sizes;
+mod storage;
 
 pub(super) use feedback::Feedback;
 pub(super) use page::page;

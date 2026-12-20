@@ -50,6 +50,9 @@ impl Store {
             params![path, branch.as_str(), base_ref, text_of(&WorkspaceStatus::Ready), id.as_str()],
         )?;
         let workspace = workspace_on(&tx, id)?;
+        if workspace.provider.is_local() {
+            super::super::local_storage::clone_ready(&tx, &workspace.instance_id)?;
+        }
         self.commit_rpc(tx, || Saved::Workspace(id.clone()))?;
         Ok(workspace)
     }

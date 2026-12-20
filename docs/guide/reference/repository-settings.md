@@ -64,7 +64,7 @@ The hub reads your profile once, as it starts. After you change `.zshrc`, a work
 | `CONDUCTOR_DEFAULT_BRANCH` | The branch the workspace was made from, such as `main` |
 | `CONDUCTOR_PORT` | The first of the workspace's ten ports |
 | `CONDUCTOR_IS_LOCAL` | `1` on the hub's machine, `0` on another machine |
-| `TMPDIR` | The workspace's private folder in the machine's temporary directory, also used by terminals. On Windows, `TEMP` and `TMP` point there too. |
+| `TMPDIR` | The workspace’s private temporary folder, also used by terminals. On [Local](../guides/choose-local-storage.md), new workspaces get a folder under `tmp/` in the storage folder. On Windows, `TEMP` and `TMP` point there too. |
 
 ## Folders Roundhouse uses in a worktree
 
@@ -78,4 +78,4 @@ Git is told to ignore what's in them, so nothing there shows as a change, unless
 
 Roundhouse adds the link only if the name is free, it can confirm Git ignores it and the machine allows links. Use `TMPDIR` to find the folder either way. Roundhouse leaves `XDG_RUNTIME_DIR` as it found it.
 
-The machine's temporary directory must be outside the worktree. If it points inside, Roundhouse stops the launch and tells you to change it. That way, a process writing temporary files after archive can't recreate the worktree and block a restore.
+The temporary folder must be outside the worktree. If it points inside, Roundhouse stops the launch and tells you to change it. That way, a process writing temporary files after archive can't recreate the worktree and block a restore.

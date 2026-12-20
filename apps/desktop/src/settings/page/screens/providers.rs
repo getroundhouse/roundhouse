@@ -16,6 +16,7 @@ pub enum ProviderPage {
     List,
     Settings,
     General(ProviderName),
+    Git,
     Installations(Option<AgentKind>),
 }
 
@@ -65,7 +66,7 @@ impl Connections<'_> {
         let settings = self.selected == &ProviderPage::Settings;
         let selected = match self.selected {
             ProviderPage::General(id) => providers.iter().copied().find(|p| &p.name == id),
-            ProviderPage::Installations(_) => providers.iter().copied().find(|p| p.name.is_local()),
+            ProviderPage::Git | ProviderPage::Installations(_) => providers.iter().copied().find(|p| p.name.is_local()),
             ProviderPage::List | ProviderPage::Settings => None,
         };
         let active = selected.or_else(|| beside.then(|| default.or_else(|| providers.first().copied())).flatten());
@@ -231,21 +232,22 @@ impl Connections<'_> {
             .gap(Space::Small)
             .child(header)
             .child(div().text_color(look::colors(cx).text_muted).child("On this hub"));
-        if self.installations.is_empty() {
-            return v_flex().gap(Space::XLarge).child(title).child(detail(p, window, cx));
-        }
-        let installs = matches!(self.selected, ProviderPage::Installations(_));
-        let tabs = look::bar(look::BarKind::Tabs, look::BarSize::Regular)
+        let installs = matches!(self.selected, ProviderPage::Installations(_)) && !self.installations.is_empty();
+        let git = self.selected == &ProviderPage::Git;
+        let mut tabs = look::bar(look::BarKind::Tabs, look::BarSize::Regular)
             .child(
                 look::tab("General", "General", TabWidth::Fits)
-                    .showing(!installs)
+                    .showing(!installs && !git)
                     .on_click(self.open(ProviderPage::General(p.name.clone()))),
             )
-            .child(
+            .child(look::tab("local-git", "Git", TabWidth::Fits).showing(git).on_click(self.open(ProviderPage::Git)));
+        if !self.installations.is_empty() {
+            tabs = tabs.child(
                 look::tab("Agent installations", "Agent installations", TabWidth::Fits)
                     .showing(installs)
                     .on_click(self.open(ProviderPage::Installations(None))),
             );
+        }
         let content = if installs { self.installations(window, cx) } else { detail(p, window, cx) };
         v_flex().gap(Space::XLarge).child(title).child(tabs).child(content)
     }
