@@ -1,0 +1,264 @@
+diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
+index 011b650..da25219 100644
+--- a/crates/base/src/text/editor_host.rs
++++ b/crates/base/src/text/editor_host.rs
+@@ -1222,6 +1222,47 @@ mod tests {
+         assert!(geometries[&5].bounds().left() > geometries[&4].bounds().right() - px(1.));
+     }
+ 
++    #[gpui::test]
++    fn scrolling_table_wraps_phrases_between_words_before_it_scrolls(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let out = Geometries::default();
++        let (_, vcx) = cx.add_window_view({
++            let out = out.clone();
++            move |_, cx| {
++                let mut table = gpui::StyleRefinement::default();
++                table.overflow.x = Some(gpui::Overflow::Scroll);
++                let cell = |key| plain("a long timetable").with_leaf_key(key);
++                Host {
++                    blocks: vec![BlockNode::Table(Table::new(
++                        vec![vec![cell(1), cell(2)]],
++                        vec![],
++                    ))],
++                    extensions: Default::default(),
++                    decorations: HashMap::new(),
++                    out,
++                    width: px(250.),
++                    sink: None,
++                    render_context: Some(
++                        RenderContext::from_app(cx)
++                            .with_style(TextViewStyle::default().with_table(table)),
++                    ),
++                }
++            }
++        });
++        settle(vcx);
++        let leaves = out.borrow();
++        for leaf in [&leaves[&1], &leaves[&2]] {
++            let word = leaf.position_for_caret(Caret::new("a long ".len()));
++            assert!(
++                word.y > leaf.bounds().top(),
++                "phrase did not wrap: {word:?} {:?}",
++                leaf.bounds()
++            );
++            assert_eq!(word.y, leaf.position_for_caret(Caret::new(leaf.len())).y);
++            assert!(leaf.bounds().right() <= px(250.));
++        }
++    }
++
+     #[gpui::test]
+     fn wrapped_leaf_maps_indices_and_positions(cx: &mut TestAppContext) {
+         let text = "the quick brown fox jumps over the lazy dog and keeps running far away";
+diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
+index e4c5aa5..fdd4af9 100644
+--- a/crates/base/src/text/node.rs
++++ b/crates/base/src/text/node.rs
+@@ -2296,7 +2296,7 @@ struct TableColumnWidths {
+     mono_family: SharedString,
+     inline_code: HighlightStyle,
+     /// Maxima from ordinary text only. Custom cells may shrink after an update.
+-    widths: Vec<f32>,
++    widths: Vec<MeasuredColumn>,
+     custom_cells: Vec<(usize, usize)>,
+ }
+ 
+@@ -3858,7 +3858,7 @@ const CELL_MIN_PX: f32 = 48.0;
+ const CELL_BORDER_PX: f32 = 1.0; // border_r_1 drawn by every column but the last
+ 
+ /// Both widths include the reference padding and the column divider.
+-/// Only the maximum counts content which can wrap or shrink.
++/// The minimum keeps fixed elements and short words intact.
+ #[derive(Clone, Copy)]
+ struct MeasuredColumn {
+     max_content: f32,
+@@ -3917,14 +3917,7 @@ fn measure_table_columns(
+     // Resource-backed cells must be measured again, even when their text is
+     // unchanged. Keep callbacks outside the cache lock and do not retain their
+     // widths: a loaded image or a plugin can get narrower as well as wider.
+-    let mut columns: Vec<_> = measured
+-        .widths
+-        .iter()
+-        .map(|&max| MeasuredColumn {
+-            max_content: max,
+-            min_content: 0.,
+-        })
+-        .collect();
++    let mut columns = measured.widths.clone();
+     for &(row_ix, ix) in &measured.custom_cells {
+         let cell = &table.children[row_ix].children[ix];
+         let items = cell.children.inline_flow_items(None, &[], &[], node_cx, cx);
+@@ -3942,6 +3935,29 @@ fn measure_table_columns(
+     columns
+ }
+ 
++/// Read the word widths from the same glyphs as the full line. This is a
++/// wrapping preference, not a hard constraint for long unspaced text.
++fn widest_table_word(text: &str, layout: &gpui::LineLayout) -> Pixels {
++    let mut widest = Pixels::ZERO;
++    let mut start = None;
++    for glyph in layout.runs.iter().flat_map(|run| run.glyphs.iter()) {
++        if text
++            .get(glyph.index..)
++            .is_some_and(|s| s.starts_with(char::is_whitespace))
++        {
++            if let Some(x) = start.take() {
++                widest = widest.max(glyph.position.x - x);
++            }
++        } else {
++            start.get_or_insert(glyph.position.x);
++        }
++    }
++    if let Some(x) = start {
++        widest = widest.max(layout.width - x);
++    }
++    widest
++}
++
+ // The first measurement still visits all ordinary cells. This cache avoids
+ // repeating that work; it is not a budget for the initial table layout.
+ fn measure_table_text_columns(
+@@ -3951,8 +3967,16 @@ fn measure_table_text_columns(
+     node_cx: &NodeContext,
+     window: &mut Window,
+     cx: &mut App,
+-) -> (Vec<f32>, Vec<(usize, usize)>) {
+-    let mut col_w = vec![CELL_MIN_PX; col_count];
++) -> (Vec<MeasuredColumn>, Vec<(usize, usize)>) {
++    // A long word can break. Don't let one force a whole column off screen.
++    const MAX_WORD_PX: f32 = 160.;
++    let mut col_w = vec![
++        MeasuredColumn {
++            max_content: CELL_MIN_PX,
++            min_content: 0.,
++        };
++        col_count
++    ];
+     let mut custom_cells = Vec::new();
+     for (row_ix, row) in table.children.iter().enumerate() {
+         let text_style = text_styles.row(row_ix);
+@@ -3973,6 +3997,7 @@ fn measure_table_text_columns(
+             let text = cell.children.text();
+             let highlights = cell.children.inline_highlights(node_cx, cx);
+             let mut w = 0.0_f32;
++            let mut word = Pixels::ZERO;
+             let mut line_start = 0;
+             for line in text.split('\n') {
+                 let start = line_start + (line.len() - line.trim_start().len());
+@@ -4006,12 +4031,15 @@ fn measure_table_text_columns(
+                         |range, highlight| (range, highlight.clone()),
+                     );
+                     let insets = code_insets(&highlights, font_size * scale, window.rem_size());
+-                    line_w += insets.left + insets.right;
+                     let runs = text_runs(range.len(), text_style, &highlights);
+-                    line_w += window
+-                        .text_system()
+-                        .layout_line(&line[range], font_size * scale, &runs, None)
+-                        .width;
++                    let text = &line[range];
++                    let layout =
++                        window
++                            .text_system()
++                            .layout_line(text, font_size * scale, &runs, None);
++                    let padding = insets.left + insets.right;
++                    line_w += padding + layout.width;
++                    word = word.max(padding + widest_table_word(text, &layout));
+                 }
+                 w = w.max(f32::from(line_w));
+             }
+@@ -4022,7 +4050,7 @@ fn measure_table_text_columns(
+             } else {
+                 0.
+             };
+-            *slot = slot.max(w + CELL_PAD_PX + border);
++            slot.include(w, f32::from(word).min(MAX_WORD_PX), border);
+         }
+     }
+     (col_w, custom_cells)
+@@ -4526,11 +4554,9 @@ impl BlockNode {
+     ) -> impl IntoElement {
+         // A scrolling column stops shrinking (and the table starts to scroll)
+         // at a floor scaled to its content: roughly the width at which the
+-        // text wraps to `CELL_WRAP_MAX_LINES` lines, clamped between the two
+-        // bounds so moderate columns can still wrap meaningfully while one
+-        // huge column cannot push the scroll threshold arbitrarily high.
++        // text wraps to `CELL_WRAP_MAX_LINES` lines. Let short phrases wrap
++        // down to the usual text minimum and cap the estimate for long prose.
+         const CELL_WRAP_MAX_LINES: f32 = 2.0;
+-        const CELL_WRAP_MIN_PX: f32 = 160.0;
+         const CELL_WRAP_MAX_PX: f32 = 480.0;
+         const TABLE_BORDER_PX: f32 = 2.0; // the frame's border_1, left + right
+ 
+@@ -4568,7 +4594,8 @@ impl BlockNode {
+                 } else if scroll {
+                     // Scrolling cannot reveal an element clipped inside its cell.
+                     (w / CELL_WRAP_MAX_LINES)
+-                        .clamp(CELL_WRAP_MIN_PX, CELL_WRAP_MAX_PX)
++                        .min(CELL_WRAP_MAX_PX)
++                        .max(wrap_min_px)
+                         .max(column.min_content + padding_delta)
+                         .min(w)
+                 } else {
+@@ -6217,9 +6244,16 @@ mod tests {
+                 let current = cached_column_widths(&table);
+                 assert_eq!(
+                     measured.max_content,
+-                    current.widths[0].max(expected as f32 + CELL_PAD_PX)
++                    current.widths[0]
++                        .max_content
++                        .max(expected as f32 + CELL_PAD_PX)
++                );
++                assert_eq!(
++                    measured.min_content,
++                    current.widths[0]
++                        .min_content
++                        .max(expected as f32 + CELL_PAD_PX)
+                 );
+-                assert_eq!(measured.min_content, expected as f32 + CELL_PAD_PX);
+                 assert_eq!(current.custom_cells, vec![(1, 0)]);
+                 if let Some(cached) = cached.replace(current.clone()) {
+                     assert!(Arc::ptr_eq(&cached, &current));
+@@ -6294,7 +6328,10 @@ mod tests {
+                             unreachable!()
+                         };
+                         // Ten glyphs at the table's 14px size, plus 24px cell padding.
+-                        assert_eq!(cached_column_widths(table).widths, vec![expected_width]);
++                        assert_eq!(
++                            cached_column_widths(table).widths[0].max_content,
++                            expected_width
++                        );
+                     }
+                 },
+             );
+@@ -6348,7 +6385,7 @@ mod tests {
+                         unreachable!()
+                     };
+                     // The same as a blockquote with this text style.
+-                    assert_eq!(cached_column_widths(table).widths, vec![199.]);
++                    assert_eq!(cached_column_widths(table).widths[0].max_content, 199.);
+                 },
+             );
+         });
+@@ -6366,7 +6403,7 @@ mod tests {
+                 vec![plain_cell(&format!(" \t{long} \nshort\n ")), plain_cell("")],
+                 vec![plain_cell("short")],
+                 vec![],
+-                vec![plain_cell(""), plain_cell("a\nabcdefghijklmnop")],
++                vec![plain_cell(""), plain_cell("a\na long timetable")],
+             ],
+             vec![],
+         );
+@@ -6393,6 +6430,13 @@ mod tests {
+                     assert!(uncached.column_widths_cache.0.lock().unwrap().is_none());
+ 
+                     let cached = cached_column_widths(&table);
++                    // The long string can break. The phrase needs only the
++                    // width of "timetable", which fits on one line.
++                    assert_eq!(
++                        cached.widths[0].min_content,
++                        160. + CELL_PAD_PX + CELL_BORDER_PX
++                    );
++                    assert_eq!(cached.widths[1].min_content, 90. + CELL_PAD_PX);
+                     let cloned = table.clone();
+                     for same in [&table, &cloned] {
+                         let (again, shaped) = record_shaped_lines(|| {

@@ -247,6 +247,43 @@ fn quick_actions_and_hub_details_return_to_the_drawer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_swipe_scrolls_only_the_table_it_started_in(cx: &mut TestAppContext) {
+    use protocol::link::Link;
+    use test_hub::events::{first_turn, text, user_prompt};
+
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let first = Link::Project(hub.project("morning-departures"));
+    let second = Link::Project(hub.project("evening-departures"));
+    let table = |project: &Link| {
+        format!(
+            "| Project | First departure | Last departure | Destination |\n\
+             | --- | --- | --- | --- |\n\
+             | [Trains]({project}) | 08:00 | 11:00 | Central Station |"
+        )
+    };
+    let reply = format!("{}\n\n{}", table(&first), table(&second));
+    hub.chat(&workspace.id, SessionStatus::Idle, first_turn(user_prompt("Show the schedules"), [text("a", &reply)]));
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    let first = format!("chip/{first}/");
+    let second = format!("chip/{second}/");
+    phone.wait("both tables", |p| p.found_starting(&first).is_some() && p.found_starting(&second).is_some());
+    let first = phone.found_starting(&first).unwrap();
+    let second = phone.found_starting(&second).unwrap();
+    let before = phone.bounds(first.clone());
+    let other = phone.bounds(second.clone());
+    let y = f32::from(before.center().y);
+    swipe(&mut phone, (315.0, y), (190.0, y));
+    let left = phone.bounds(first.clone()).left();
+    assert!(left < before.left());
+    assert_eq!(phone.bounds(second), other);
+    swipe(&mut phone, (80.0, y), (195.0, y));
+    assert!(phone.bounds(first).left() > left);
+    assert!(!phone.has("return-to-chat"));
+}
+
+#[gpui_kit::test]
 fn a_wide_file_in_a_reply_keeps_its_sideways_swipe(cx: &mut TestAppContext) {
     use test_hub::events::{first_turn, read_back, read_lines, user_prompt};
 

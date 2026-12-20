@@ -1,6 +1,7 @@
 use gpui_kit::base::TextViewStyle;
 use gpui_kit::base::text::editor_host::RenderContext;
-use gpui_kit::{HighlightStyle, StyleRefinement, Styled as _};
+use gpui_kit::{HighlightStyle, Overflow, StyleRefinement, Styled as _};
+use look::{Space, Width};
 
 use crate::find::Part;
 
@@ -17,20 +18,27 @@ impl Style {
         if part == Part::Thinking { Self::Thinking } else { Self::Markdown }
     }
 
-    pub(super) fn apply(self, context: RenderContext) -> RenderContext {
-        let style = self.styled(context.style().clone());
+    pub(super) fn apply(self, context: RenderContext, width: Width) -> RenderContext {
+        let style = self.styled(context.style().clone(), width);
         context.with_style(style)
     }
 
-    fn styled(self, style: TextViewStyle) -> TextViewStyle {
+    fn styled(self, style: TextViewStyle, width: Width) -> TextViewStyle {
+        let mut table = style.table().clone();
+        table.overflow.x = Some(Overflow::Scroll);
+        let padding = match width {
+            Width::Compact => Space::Small,
+            Width::Regular | Width::Wide => Space::Medium,
+        };
+        // Line up the first lines across a row even when one cell wraps.
+        let cell = style.table_cell().clone().justify_start().px(padding);
         let style = style
             .with_inline_code_scale(look::INLINE_CODE)
             .with_paragraph_gap(look::PARAGRAPH_GAP)
             .with_list_item_gap(look::LIST_ITEM_GAP)
             .with_heading_scales(look::MARKDOWN_HEADINGS)
-            // A cell's text starts at the top of its row, where the kit centres it, so the first lines of a row's cells
-            // read straight across, as a comparison's do.
-            .with_table_cell(StyleRefinement::default().justify_start());
+            .with_table(table)
+            .with_table_cell(cell);
         match self {
             Self::Markdown => {
                 let strong = HighlightStyle { font_weight: Some(look::STRONG), ..HighlightStyle::default() };
@@ -43,14 +51,30 @@ impl Style {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::FontWeight;
     use gpui_kit::base::TextViewStyle;
+    use gpui_kit::{FontWeight, Overflow, WhiteSpace};
+    use look::{Space, Width};
 
     use super::Style;
 
     #[test]
+    fn tables_wrap_and_scroll_at_every_width() {
+        for width in Width::ALL {
+            for kind in [Style::Markdown, Style::Thinking] {
+                let style = kind.styled(TextViewStyle::default(), width);
+                assert_eq!(style.table().overflow.x, Some(Overflow::Scroll));
+                let cell = style.table_cell();
+                assert_ne!(cell.text.white_space, Some(WhiteSpace::Nowrap));
+                let padding = if width == Width::Compact { Space::Small } else { Space::Medium };
+                assert_eq!(cell.padding.left, Some(padding.into()));
+                assert_eq!(cell.padding.right, cell.padding.left);
+            }
+        }
+    }
+
+    #[test]
     fn what_the_agent_marks_strong_and_its_headings_are_semibold() {
-        let style = Style::Markdown.styled(TextViewStyle::default());
+        let style = Style::Markdown.styled(TextViewStyle::default(), Width::Wide);
 
         assert_eq!(style.strong().font_weight, Some(FontWeight::SEMIBOLD));
         for level in 1..=6 {
@@ -62,7 +86,8 @@ mod tests {
     fn inline_code_paragraphs_a_lists_items_and_headings_are_as_look_has_them() {
         for kind in [Style::Markdown, Style::Thinking] {
             let given = TextViewStyle::default().with_inline_code_scale(1.0).with_list_item_gap(1.0);
-            let style = kind.styled(given.with_paragraph_gap(gpui_kit::rems(1.0)).with_heading_scales([1.0; 6]));
+            let style =
+                kind.styled(given.with_paragraph_gap(gpui_kit::rems(1.0)).with_heading_scales([1.0; 6]), Width::Wide);
 
             let drawn = (style.inline_code_scale(), style.paragraph_gap(), style.list_item_gap());
             assert_eq!(drawn, (look::INLINE_CODE, look::PARAGRAPH_GAP, look::LIST_ITEM_GAP));
@@ -73,7 +98,7 @@ mod tests {
 
     #[test]
     fn a_thought_keeps_the_weight_around_it_where_it_asks_for_bold() {
-        let style = Style::Thinking.styled(TextViewStyle::default());
+        let style = Style::Thinking.styled(TextViewStyle::default(), Width::Wide);
 
         assert_eq!(style.strong().font_weight, None);
     }

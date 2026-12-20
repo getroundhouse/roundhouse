@@ -31,5 +31,5 @@ mod tests;
 mod cache;
 use cache::{AT_ONCE, Store, Text};
 pub(crate) use cache::{Leaves, TextKey, Texts};
-pub(crate) use draws::Draws;
+pub(crate) use draws::{Draws, Extensions};
 pub(crate) use written::Written;
