@@ -116,14 +116,22 @@ fn every_launch_has_full_access() {
 
 #[test]
 fn every_launch_names_its_model_and_effort() {
-    for effort in crate::claude::static_models().efforts_for(&crate::claude::description::STARTS_ON.0) {
+    for effort in [
+        Effort::Low,
+        Effort::Medium,
+        Effort::High,
+        Effort::Xhigh,
+        Effort::Max,
+        Effort::from("turbo".to_string()),
+        Effort::Unset,
+    ] {
         let mut chosen = spec(Some("opus"), crate::claude::claims::full_access());
         chosen.settings.effort = Some(effort.clone());
 
         let launched = args(&chosen, true);
 
         assert_eq!(flag_value(&launched, "--model").as_deref(), Some("opus"));
-        assert_eq!(flag_value(&launched, "--effort").as_deref(), crate::claude::effort::level(&effort));
+        assert_eq!(flag_value(&launched, "--effort").as_deref(), crate::claude::effort::level(&effort).unwrap());
     }
 }
 

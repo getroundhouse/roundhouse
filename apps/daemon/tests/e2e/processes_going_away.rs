@@ -133,6 +133,9 @@ fn an_agent_crash_is_reported_and_the_next_prompt_resumes() {
 #[test]
 fn a_missing_agent_binary_is_reported_in_the_log_rather_than_hanging() {
     let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    drop(client);
     daemon.kill_hub();
     let mut command = daemon.command();
     command.env("ROUNDHOUSE_CLAUDE_BIN", "/nonexistent/claude");
@@ -140,7 +143,6 @@ fn a_missing_agent_binary_is_reported_in_the_log_rather_than_hanging() {
     wait_until("the hub", || local_hub::connect_local(&daemon.paths(), "test").is_ok());
 
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
     let (prompt, _) = client.session_prompt(&session.id, "say:hi", None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);

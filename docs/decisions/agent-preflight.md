@@ -12,7 +12,7 @@ Someone installs Roundhouse to try a model released this morning. They should be
 - **Ask the service directly** for a [connected ChatGPT plan](../reference/codex-cli.md#models-on-a-chatgpt-plan). If the request fails, Retry asks the same service for the same account. Switching sources could show models from another login or a checkout's settings.
 - **Use preflight** when discovery needs the CLI. Preflight asks an agent one question through a provider. Other features can use it for their own questions.
 
-Claude uses a list shipped with Roundhouse. Antigravity uses preflight on machines with its own login and is skipped on blank per-workspace sandboxes because it has no hub-held login.
+Claude, Codex and Antigravity all discover models at runtime. Antigravity is skipped on blank per-workspace sandboxes because it has no hub-held login.
 
 ## How preflight runs the agent
 

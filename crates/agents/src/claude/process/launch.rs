@@ -26,13 +26,13 @@ pub const PARENT_SESSION_ENV: &[&str] = &[
     "CLAUDE_PID",
 ];
 
-/// They always name the model, the approval mode and the effort, so the CLI never picks one for itself. A level this
-/// build has no name for is refused rather than left out.
+/// They always name the model, the approval mode, and the effort when the model offers one, so the CLI never picks
+/// defaults for itself. A level this build has no name for is refused rather than left out.
 pub fn build_args(spec: &AgentSpec, resume: bool) -> Result<Vec<String>, AgentError> {
     // Every launch has full access, even one for a chat that's planning, which `plan` asks into plan mode once it's
     // running.
     let crate::registry::Launch { model, mode: _, effort } = crate::registry::launch(spec)?;
-    let level = crate::claude::effort::level(&effort).ok_or(AgentError::UnknownEffort)?;
+    let level = crate::claude::effort::level(&effort)?;
     let mut args: Vec<String> = [
         "-p",
         "--input-format",
@@ -55,7 +55,10 @@ pub fn build_args(spec: &AgentSpec, resume: bool) -> Result<Vec<String>, AgentEr
     .to_vec();
     args.push(if resume { "--resume" } else { "--session-id" }.to_string());
     args.push(conversation(spec)?.to_string());
-    args.extend(["--model".to_string(), model.as_str().to_string(), "--effort".to_string(), level.to_string()]);
+    args.extend(["--model".to_string(), model.as_str().to_string()]);
+    if let Some(level) = level {
+        args.extend(["--effort".to_string(), level.to_string()]);
+    }
     Ok(args)
 }
 

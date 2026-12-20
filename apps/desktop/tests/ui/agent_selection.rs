@@ -61,6 +61,7 @@ fn on(session: &Session) -> (AgentKind, &str, Effort) {
 fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx: &mut TestAppContext) {
     let hub = codex_hub();
     let project = hub.project("signals");
+    hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
@@ -212,6 +213,7 @@ fn antigravity_models() -> ModelCatalog {
 fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppContext) {
     let hub = codex_hub();
     let project = hub.project("signals");
+    hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");
@@ -330,6 +332,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
 fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut TestAppContext) {
     let hub = codex_hub();
     let project = hub.project("signals");
+    hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     hub.offer_models(AgentKind::Codex, &codex_models());
     hub.offer_models(AgentKind::Antigravity, &antigravity_models());
     let workspace = hub.workspace(&project, "ledger");

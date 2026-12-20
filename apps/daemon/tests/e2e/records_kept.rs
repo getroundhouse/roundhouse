@@ -66,11 +66,12 @@ fn wait_for_something_cached(client: &Connection, session: &SessionId) {
     });
 }
 
-/// At startup the hub republishes the configured providers and reads observations again as it takes on its workers.
-/// Compare the providers too, apart from those fresh revisions and the revision of the list itself.
+/// At startup the hub republishes the configured providers, rebuilds in-memory model lookup state, and reads
+/// observations again as it takes on its workers. Compare the providers too, apart from those fresh revisions and the
+/// revision of the list itself.
 fn kept(mut records: Records) -> Records {
     for provider in &mut records.providers {
         provider.rev = Rev::default();
     }
-    Records { observations: Vec::new(), rev: Rev::default(), ..records }
+    Records { model_lists: Vec::new(), observations: Vec::new(), rev: Rev::default(), ..records }
 }

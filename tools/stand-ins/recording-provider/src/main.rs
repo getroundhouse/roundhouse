@@ -134,11 +134,13 @@ impl Provider for Recording {
 
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
         self.local.destroy(instance_id).await?;
-        if self.environment.clones == ClonePersistence::Ephemeral {
-            let _ = std::fs::remove_dir_all(&self.clones_dir);
-        }
-        if self.environment.machines == WorkerMachines::PerWorkspace {
-            let _ = std::fs::remove_dir_all(&self.workspaces_root);
+        if self.local.list().await.unwrap_or_default().is_empty() {
+            if self.environment.clones == ClonePersistence::Ephemeral {
+                let _ = std::fs::remove_dir_all(&self.clones_dir);
+            }
+            if self.environment.machines == WorkerMachines::PerWorkspace {
+                let _ = std::fs::remove_dir_all(&self.workspaces_root);
+            }
         }
         Ok(())
     }

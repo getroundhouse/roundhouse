@@ -3,6 +3,7 @@
 
 mod account;
 mod approvals;
+mod catalog;
 mod claims;
 mod context;
 mod controls;
@@ -20,8 +21,9 @@ mod typed;
 mod usage;
 
 pub use account::account;
+pub use catalog::{models_for, models_for_until};
 pub use context::{ModelWindows, context_usage};
-pub use description::{description, static_models};
+pub use description::description;
 pub use effort::applied_effort;
 pub use normalize::{Normalized, Normalizer, Parsed};
 pub use process::{PARENT_SESSION_ENV, build_args, spawn, spawn_at};

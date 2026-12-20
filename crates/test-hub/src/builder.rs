@@ -301,10 +301,17 @@ pub(crate) fn default_claude() -> AgentDescription {
 }
 
 fn offer_for(description: AgentDescription) -> AgentOffer {
-    let models = match agents::model_source(description.kind) {
-        Some(agents::ModelSource::Static(catalog)) => ModelSource::Static(catalog),
-        Some(agents::ModelSource::Discoverable { direct }) => ModelSource::Discoverable { direct },
-        None => ModelSource::Static(protocol::capability::settings::ModelCatalog::default()),
+    let models = if description.kind == protocol::model::AgentKind::Claude {
+        // TestHub's default Claude fixture keeps a static catalog so unrelated UI and gallery tests don't have to
+        // wire preflight stand-ins for every provider or account. Tests exercising Claude discovery pass
+        // `AgentOffer::discoverable` through `TestHubBuilder::agent_offers`.
+        ModelSource::Static(protocol::fixtures::claude_models())
+    } else {
+        match agents::model_source(description.kind) {
+            Some(agents::ModelSource::Static(catalog)) => ModelSource::Static(catalog),
+            Some(agents::ModelSource::Discoverable { direct }) => ModelSource::Discoverable { direct },
+            None => ModelSource::Static(protocol::capability::settings::ModelCatalog::default()),
+        }
     };
     AgentOffer { description, models }
 }

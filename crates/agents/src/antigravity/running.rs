@@ -249,17 +249,5 @@ pub(super) fn ensure_sign_in_offers_model(options: &[acp::ConfigOption], model: 
 }
 
 pub(super) fn effort_str(effort: &settings::Effort) -> Result<Option<&str>, AgentError> {
-    match effort {
-        settings::Effort::Unset => Ok(None),
-        settings::Effort::Low
-        | settings::Effort::Medium
-        | settings::Effort::High
-        | settings::Effort::Xhigh
-        | settings::Effort::Max
-        | settings::Effort::Ultra
-        | settings::Effort::None
-        | settings::Effort::Minimal
-        | settings::Effort::Named(_) => effort.as_str().map(Some).ok_or(AgentError::UnknownEffort),
-        settings::Effort::Persistent | settings::Effort::Unknown => Err(AgentError::UnknownEffort),
-    }
+    crate::registry::effort_name(effort)
 }

@@ -151,13 +151,15 @@ pub(super) async fn control(shared: &Shared, request: Value) -> Result<Value, Ag
 
 /// Reads the effort back, since the CLI answers success to a level it doesn't know and changes nothing.
 async fn set_effort(shared: &Shared, effort: Effort) -> Result<(), AgentError> {
-    let asked = super::super::effort::level(&effort).ok_or(AgentError::UnknownEffort)?;
+    let Some(asked) = super::super::effort::level(&effort)? else {
+        return Ok(());
+    };
     let settings = json!({"effortLevel": asked});
     control(shared, json!({"subtype": "apply_flag_settings", "settings": settings})).await?;
     let read = control(shared, json!({"subtype": "get_settings"})).await?;
     match super::super::effort::applied_effort(&read) {
         Some(applied) if applied == asked => Ok(()),
-        applied => Err(AgentError::NotApplied { asked, applied: applied.map(String::from) }),
+        applied => Err(AgentError::NotApplied { asked: asked.to_string(), applied: applied.map(String::from) }),
     }
 }
 

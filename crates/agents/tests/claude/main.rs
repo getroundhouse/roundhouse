@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod background;
+mod catalog;
 #[cfg(unix)]
 mod conformance;
 mod contract;

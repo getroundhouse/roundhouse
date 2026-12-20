@@ -228,7 +228,10 @@ fn a_hub_gives_a_provider_the_worker_builds_its_providers_file_names() {
         path: worker.to_string_lossy().into_owned(),
         sha256: "d9b8a662b18f6103eb2f4eae615868208ea5b44b00ab571fc8ad6582480597e2".into(),
     };
-    assert_eq!(daemon.workers_started(), [protocol::provider::WorkerBuilds { files: vec![given], published: vec![] }]);
+    let expected = protocol::provider::WorkerBuilds { files: vec![given], published: vec![] };
+    let started = daemon.workers_started();
+    assert!(!started.is_empty(), "provider must have started at least one worker");
+    assert!(started.iter().all(|builds| builds == &expected), "{started:?}");
 }
 
 #[test]
@@ -241,7 +244,9 @@ fn a_providers_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
 
     crate::carrying_on::finish_during_restart(&mut daemon, client, &session.id);
 
-    assert_eq!(daemon.tickets_given().len(), 1, "the worker dialed the next hub without a second ticket");
+    let workspace_tickets: Vec<_> =
+        daemon.tickets_given().into_iter().filter(|(id, _)| id == workspace.instance_id.as_str()).collect();
+    assert_eq!(workspace_tickets.len(), 1, "the worker dialed the next hub without a second ticket");
 }
 
 #[test]
@@ -249,8 +254,12 @@ fn a_ticket_a_provider_was_given_admits_no_second_worker() {
     let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let (_, ticket) = daemon.tickets_given().pop().unwrap();
+    let (workspace, session) = daemon.workspace(&client);
+    let (_, ticket) = daemon
+        .tickets_given()
+        .into_iter()
+        .find(|(id, _)| id == workspace.instance_id.as_str())
+        .expect("workspace worker ticket");
 
     let second = process::testing::WholeEnvironment::for_a_test(&daemon.path("second-home"))
         .command(env!("CARGO_BIN_EXE_roundhoused"))

@@ -232,3 +232,64 @@ done
         listener.close().await;
     });
 }
+
+#[cfg(unix)]
+#[test]
+fn worker_seven_discovers_claude_models_over_iroh() {
+    let dir = tempfile::tempdir().unwrap();
+    let test = TestHub::new();
+    let instance = InstanceId::from("preflight-v7-claude");
+    let hub = test.hub();
+    hub.store().instance_creating(&instance, &ProviderName::from(ProviderName::LOCAL)).unwrap();
+    hub.store().instance_made(&instance).unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    process::testing::write_program(
+        &bin.join("claude"),
+        r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"subtype":"initialize"'*)
+      printf '{"type":"control_response","response":{"subtype":"success","request_id":"roundhouse-login-initialize","response":{"account":{"apiProvider":"firstParty"},"models":[{"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus 5.5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-4-6","resolvedModel":"claude-opus-4-6","displayName":"Opus 4.6","overflow":true,"supportedEffortLevels":["low","medium","high","max"]},{"value":"us.anthropic.claude-opus-4-1-20250805-v1:0","resolvedModel":"us.anthropic.claude-opus-4-1-20250805-v1:0","displayName":"Opus 4.1"}]}}}\n' ;;
+  esac
+done
+"#,
+    )
+    .unwrap();
+    let mut env = process::testing::WholeEnvironment::for_a_test(&dir.path().join("home"));
+    env.put_first_on_path(&bin);
+    let machine = env.given();
+
+    within(async {
+        let listener = listen(dir.path()).await;
+        let worker = start_with_env(ticket(hub, &listener, &instance).await, dir.path(), BUILD, machine).await;
+        let link = accept(hub, &listener).await.unwrap();
+
+        let job = Job::from_id([12; 16]);
+        let req = ModelDiscoveryRequest {
+            agent: AgentKind::Claude,
+            cli_source: CliSource::System,
+            login: None,
+            timeout_ms: 10_000,
+        };
+        let ModelDiscoverySubmission::Started(accepted) = link.start_models(job, req).await.unwrap() else {
+            panic!("expected Started");
+        };
+        let Admission::Accepted(watch) = link.watch_models_job(accepted).await.unwrap() else {
+            panic!("expected accepted status watch");
+        };
+        let phase = wait_phase(watch).await;
+        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+            panic!("expected Found outcome, got {phase:?}");
+        };
+        assert_eq!(cli_version, None);
+        assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
+        assert_eq!(catalog.offered.len(), 2);
+        assert_eq!(catalog.offered[0].label, "Opus 5.5");
+        assert!(catalog.offered[1].efforts.is_empty(), "Opus 4.1 exposes no effort levels");
+
+        assert_eq!(link.shutdown().await, Ok(StopOutcome::Stopping));
+        worker.task.await.unwrap().unwrap();
+        listener.close().await;
+    });
+}

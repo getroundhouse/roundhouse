@@ -64,14 +64,12 @@ pub(crate) fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).map(|i| args[i + 1].clone())
 }
 
-/// A launch with no model or effort, which the real CLI would take, is refused, so every test that starts an agent
-/// shows the hub always names both.
+/// A launch with no model, which the real CLI would take, is refused, so every test that starts an agent shows the
+/// hub always names its model. `--effort` may be omitted for models that expose no effort control.
 pub(crate) fn start_as_launched(args: &[String]) {
-    for chosen in ["--model", "--effort"] {
-        if flag(args, chosen).is_none() {
-            eprintln!("fake claude: launched without {chosen}, which leaves it to the CLI");
-            std::process::exit(2);
-        }
+    if flag(args, "--model").is_none() {
+        eprintln!("fake claude: launched without --model, which leaves it to the CLI");
+        std::process::exit(2);
     }
     // The real CLI's flag doesn't list `default`, although that's what it calls the mode once running.
     let launch_mode = flag(args, "--permission-mode");
@@ -93,8 +91,26 @@ pub(crate) fn start_as_launched(args: &[String]) {
     }
 }
 
-pub(crate) fn login_identity() -> Value {
-    json!({"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}})
+pub(crate) fn initialize_reply(state: Option<&std::path::Path>) -> Value {
+    let custom = state
+        .and_then(|dir| std::fs::read_to_string(dir.join("models.json")).ok())
+        .map(|text| serde_json::from_str::<Value>(&text).unwrap());
+    let models = custom.unwrap_or_else(default_models);
+    json!({
+        "account": {"tokenSource": "CLAUDE_CODE_OAUTH_TOKEN", "apiProvider": "firstParty"},
+        "models": models,
+    })
+}
+
+fn default_models() -> Value {
+    let levels = EFFORTS;
+    json!([
+        {"value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default (recommended)", "supportedEffortLevels": levels},
+        {"value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable", "supportedEffortLevels": levels},
+        {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus", "supportedEffortLevels": levels},
+        {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet", "supportedEffortLevels": levels},
+        {"value": "haiku", "resolvedModel": "claude-haiku-5-5", "displayName": "Haiku", "supportedEffortLevels": levels},
+    ])
 }
 
 static LOGIN_SETTINGS: Mutex<Option<Value>> = Mutex::new(None);

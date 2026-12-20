@@ -30,7 +30,9 @@ pub(crate) struct ModelLists {
     pub(super) held: Mutex<HashMap<ModelListKey, Held>>,
     pub(super) changes: watch::Sender<()>,
     pub(super) wake: watch::Sender<u64>,
-    pub(super) ephemeral: Mutex<Vec<EphemeralSlot>>,
+    /// Active ephemeral preflight slots. `None` once shutdown has begun so a lookup racing
+    /// `stop_jobs()` cannot create a new ephemeral instance after `stop_preflight_workers()`.
+    pub(super) ephemeral: Mutex<Option<Vec<EphemeralSlot>>>,
     pub(super) lookups: Jobs<ModelListKey>,
 }
 
@@ -48,7 +50,7 @@ impl Default for ModelLists {
             wake: watch::Sender::new(0),
             changing: AsyncMutex::new(()),
             held: Mutex::new(HashMap::new()),
-            ephemeral: Mutex::new(Vec::new()),
+            ephemeral: Mutex::new(Some(Vec::new())),
             lookups: Jobs::new(),
         }
     }

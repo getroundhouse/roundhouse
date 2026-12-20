@@ -58,28 +58,38 @@ pub(super) async fn initialize(
     if login.is_none() && !questions {
         return Ok(());
     }
-    tokio::time::timeout(TIMEOUT, async {
-        if let Some(login) = login {
-            let settings = pinned(login);
-            ask(stdin, output, json!({"subtype":"apply_flag_settings", "settings":settings})).await?;
-        }
-        let mut request = json!({"subtype":"initialize"});
-        if questions {
-            request["hooks"] = json!({"PreToolUse":[{
-                "matcher":format!("^{QUESTION_PREFIX}({}|{})$", protocol::worker::ASK_QUESTION, protocol::worker::WITHDRAW_QUESTION),
-                "hookCallbackIds":[QUESTION_HOOK]
-            }]});
-        }
-        let initialized = ask(stdin, output, request).await?;
-        if let Some(login) = login {
-            check_account(&initialized)?;
-            let settings = ask(stdin, output, json!({"subtype":"get_settings"})).await?;
-            check_settings(&settings, login)?;
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|_| AgentError::Refused("Claude Code did not finish initialization in time".into()))?
+    tokio::time::timeout(TIMEOUT, initialize_and_read(stdin, output, login, questions))
+        .await
+        .map_err(|_| AgentError::Refused("Claude Code did not finish initialization in time".into()))?
+        .map(|_| ())
+}
+
+/// Runs `initialize` (and pins + verifies `login` when provided) and returns the CLI's `initialize` response object.
+/// Callers supply their own deadline or cancellation signal.
+pub(super) async fn initialize_and_read(
+    stdin: &mut ChildStdin,
+    output: &mut Output,
+    login: Option<&AgentLogin>,
+    questions: bool,
+) -> Result<Value, AgentError> {
+    if let Some(login) = login {
+        let settings = pinned(login);
+        ask(stdin, output, json!({"subtype":"apply_flag_settings", "settings":settings})).await?;
+    }
+    let mut request = json!({"subtype":"initialize"});
+    if questions {
+        request["hooks"] = json!({"PreToolUse":[{
+            "matcher":format!("^{QUESTION_PREFIX}({}|{})$", protocol::worker::ASK_QUESTION, protocol::worker::WITHDRAW_QUESTION),
+            "hookCallbackIds":[QUESTION_HOOK]
+        }]});
+    }
+    let initialized = ask(stdin, output, request).await?;
+    if let Some(login) = login {
+        check_account(&initialized)?;
+        let settings = ask(stdin, output, json!({"subtype":"get_settings"})).await?;
+        check_settings(&settings, login)?;
+    }
+    Ok(initialized)
 }
 
 async fn ask(stdin: &mut ChildStdin, output: &mut Output, request: Value) -> Result<Value, AgentError> {

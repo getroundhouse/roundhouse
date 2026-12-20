@@ -95,13 +95,15 @@ After `/compact`, the session file still contained the first message. A new proc
 
 ## Listing models before a prompt
 
-On macOS, Claude Code 2.1.346 answered the `initialize` control request with five entries in `models`, including `default`. Each named a picker value, the resolved model ID, a display name and the supported effort levels. The default and `opus` resolved to the same ID.
+Preflight discovers Claude models with `-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --strict-mcp-config --setting-sources "" --no-session-persistence --disable-slash-commands`. It sends the `initialize` control request (and `apply_flag_settings` + `get_settings` when pinning a hub-held token) and reads `models` from the reply.
 
-This used `--bare`, stream JSON in both directions, a fresh home and a synthetic API key. The CLI answered without calling the stand-in at `ANTHROPIC_BASE_URL`. This leaves open how a subscription login changes the list and how soon a new model appears.
+Observed on macOS with Claude Code 2.1.351:
 
-**Listing models can start an MCP server.** On ARM64 Fedora CoreOS 45, the same version ran as an unprivileged user in a Fedora Minimal 45 container under Podman with SELinux enforcing. With only `initialize` sent, the command configured for a test server in `~/.claude.json` ran in an empty folder. With `--bare` it didn't run. Both calls returned five entries.
-
-This used a synthetic API key and an unused loopback port for `ANTHROPIC_BASE_URL`. The container had no network, a read-only root and writable temporary filesystems for the home and `/tmp`. In a separate Fedora Minimal container with the default endpoint and no network, even `--bare` retried remote settings and policy lookups. No answer came before the 12 s cutoff. With the loopback endpoint and no writable home or temporary directory, Claude failed to make a directory under `/tmp`.
+- **Why not `--bare`:** `--bare` disables OAuth and keychain reads. On a signed-in Mac it reported `tokenSource: "none"`, ignored `CLAUDE_CODE_OAUTH_TOKEN` and returned only the five generic API-key rows.
+- **MCP and hook isolation:** A canary stdio MCP server in `~/.claude.json` and a `SessionStart` hook in `~/.claude/settings.json` both ran without `--strict-mcp-config --setting-sources ""`, and neither ran with them.
+- **Returned models and `overflow`:** An ambient Claude Ultra subscription answered in 0.07–0.28 s with 13 entries: five primary rows (`default`, `opus`, `fable`, `sonnet`, `haiku`) and eight `"overflow": true` older models, including no-effort rows (`claude-haiku-4-5-20251001`) and rows without `xhigh` (`claude-opus-4-6`). Roundhouse drops `overflow` and `default` rows, matching `default`'s `resolvedModel` to pick the starting model and preferring `xhigh`, then `high`, for default effort.
+- **Blank home, API key, token and Bedrock:** An empty home without credentials (0.07 s), a synthetic `ANTHROPIC_API_KEY` (0.50 s) and a synthetic `CLAUDE_CODE_OAUTH_TOKEN` (0.30 s) each returned the five primary aliases without failing authentication. `CLAUDE_CODE_USE_BEDROCK=1` returned 15 full Bedrock model IDs in 4.09 s, including models without `supportedEffortLevels`. Even with `--no-session-persistence`, an empty home wrote `.claude.json` and `.claude/` metadata.
+- **Offline container (2.1.346):** On ARM64 Fedora CoreOS 45 in a container without network, `--bare` against the default endpoint still retried remote settings and policy lookups past 12 s. Without a writable home or `/tmp`, Claude failed to create a directory under `/tmp`.
 
 ## Which MCP servers an agent gets
 

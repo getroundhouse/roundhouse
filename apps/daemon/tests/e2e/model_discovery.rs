@@ -35,8 +35,17 @@ fn preflight_key(provider: &str, cli_version: Option<CliVersion>) -> ModelListKe
     }
 }
 
-fn managed_codex_version() -> CliVersion {
-    CliVersion::new(AgentClis::managed_version(AgentKind::Codex).expect("codex has a managed CLI version"))
+fn managed_version(agent: AgentKind) -> CliVersion {
+    CliVersion::new(AgentClis::managed_version(agent).expect("agent has a managed CLI version"))
+}
+
+fn claude_preflight_key(provider: &str) -> ModelListKey {
+    ModelListKey::Preflight {
+        agent: AgentKind::Claude,
+        provider: ProviderName::from(provider),
+        account: None,
+        cli_version: Some(managed_version(AgentKind::Claude)),
+    }
 }
 
 fn wait_ready(
@@ -129,10 +138,13 @@ fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any
 
     let on_hub = daemon.hub();
     let watch = on_hub.hub().watch_catalog();
-    let key = preflight_key("recording", Some(managed_codex_version()));
-    let local_key = preflight_key("local", Some(managed_codex_version()));
+    let key = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
+    let local_key = preflight_key("local", Some(managed_version(AgentKind::Codex)));
     let catalog = wait_ready(&watch, &key);
     let _local = wait_ready(&watch, &local_key);
+    let claude_catalog = wait_ready(&watch, &claude_preflight_key("recording"));
+    let _claude_local = wait_ready(&watch, &claude_preflight_key("local"));
+    assert_eq!(claude_catalog.default_model, Some(ModelName::named("opus")));
     let (effort, no_effort) = as_offered(&catalog, &model);
 
     // Proactively discovered before any project or workspace exists, over Worker 7, with ephemeral instance torn down.
@@ -147,9 +159,6 @@ fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any
     let before_workspace = lists_asked(&daemon);
     assert_eq!(before_workspace, 2, "proactive discovery ran once on local and once on recording");
 
-    // Static agents are present alongside dynamic entries in the same unified Catalog.
-    let snapshot = watch.current().unwrap().unwrap().value;
-    assert!(snapshot.entry(&ModelListKey::Static { agent: AgentKind::Claude }).is_some());
     assert!(preflight_requests(&daemon).iter().all(|v| v["method"] != "thread/start" && v["method"] != "turn/start"));
 
     verify_workspace_and_chat_validation(&daemon, &client, &key, &model, (effort, &no_effort), before_workspace);
@@ -209,7 +218,8 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
 
     let on_hub = daemon.hub();
     let watch = on_hub.hub().watch_catalog();
-    let key = preflight_key("recording", Some(managed_codex_version()));
+    let key = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
+    let _claude = wait_ready(&watch, &claude_preflight_key("recording"));
     wait_until("proactive discovery fails", || {
         watch.current().ok().flatten().is_some_and(|published| {
             matches!(published.value.entry(&key).map(|e| &e.choices), Some(Choices::Failed { previous: None, .. }))
