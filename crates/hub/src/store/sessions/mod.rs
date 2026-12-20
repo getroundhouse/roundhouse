@@ -10,7 +10,7 @@ mod tests;
 mod closing;
 mod conversations;
 mod execution;
-pub(super) use execution::set_settings;
+pub(super) use execution::{capture, set_settings};
 mod session_login;
 pub(crate) use session_login::SessionLogin;
 pub(super) use session_login::{forgets_cache, on_the_hubs, session_login_of};

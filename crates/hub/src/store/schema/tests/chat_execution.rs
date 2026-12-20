@@ -30,6 +30,8 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     ))
     .unwrap();
     let before = conn.query_row("SELECT rev FROM sessions WHERE id='s'", [], OneValue::read).unwrap();
+    migrate_to(&mut conn, None, BEFORE_CHAT_EXECUTION + 1).unwrap();
+    assert_eq!(conn.query_row("SELECT rev FROM chats WHERE id='s'", [], OneValue::read::<u64>).unwrap(), before);
     drop(conn);
 
     let store = Store::open(&path, &dir.path().join("backups")).unwrap();
@@ -37,7 +39,7 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     let id = "s".into();
     let stored = store.get_session(&id).unwrap();
     let chat = stored.session;
-    assert_eq!(chat.rev, Rev::new(before));
+    assert!(chat.rev > Rev::new(before));
     assert_eq!(chat.agent, AgentKind::Claude);
     assert_eq!(chat.model.as_str(), "sonnet");
     assert_eq!(chat.mode, protocol::fixtures::plan_mode());
@@ -50,10 +52,13 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((RunId::new(7), 13)));
     assert!(chat.queue_held);
     assert_eq!(chat.queued[0].prompt.text, "review");
+    assert_eq!(chat.queued[0].prompt.selection.as_deref(), Some(&protocol::prompt::ModelSelection::execution(&chat)));
     assert_eq!(chat.untaken, Some(vec![Seq::FIRST]));
     let events = store.read_events(&id, Seq::FIRST, 1, u64::MAX, false).unwrap();
     assert_eq!(events[0].seq, chat.last_seq);
-    assert!(matches!(&events[0].body, protocol::event::EventBody::UserPrompt { prompt, .. } if prompt.text == "go"));
+    assert!(
+        matches!(&events[0].body, protocol::event::EventBody::UserPrompt { prompt, .. } if prompt.text == "go" && prompt.selection.is_none())
+    );
     let new = store.get_session(&"new".into()).unwrap();
     assert_eq!(new.session.agent, AgentKind::Codex);
     assert_eq!(new.agent_session_id, Some("reserved".into()));

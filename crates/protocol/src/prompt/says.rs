@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::ModelSelection;
 use crate::attachment::MAX_PER_PROMPT;
 use crate::client::{ApiError, ErrorCode};
 
@@ -11,6 +12,9 @@ use crate::client::{ApiError, ErrorCode};
 /// it can go.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Prompt<F> {
+    /// Fixed at submission. Absent in older logs and on requests that inherit the chat's current execution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Box<ModelSelection>>,
     pub text: String,
     #[serde(rename = "attachments", default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<F>,
@@ -29,7 +33,13 @@ impl<F> Prompt<F> {
     }
 
     pub fn carrying(text: impl Into<String>, files: Vec<F>) -> Self {
-        Self { text: text.into(), files, spoken: false, separate_turn: false }
+        Self { selection: None, text: text.into(), files, spoken: false, separate_turn: false }
+    }
+
+    #[must_use]
+    pub fn with_selection(mut self, selection: ModelSelection) -> Self {
+        self.selection = Some(Box::new(selection));
+        self
     }
 
     #[must_use]
@@ -56,11 +66,23 @@ impl<F> Prompt<F> {
     }
 
     pub fn with_files<G>(self, files: Vec<G>) -> Prompt<G> {
-        Prompt { text: self.text, files, spoken: self.spoken, separate_turn: self.separate_turn }
+        Prompt {
+            selection: self.selection,
+            text: self.text,
+            files,
+            spoken: self.spoken,
+            separate_turn: self.separate_turn,
+        }
     }
 
     pub fn carrying_too<G>(&self, files: Vec<G>) -> Prompt<G> {
-        Prompt { text: self.text.clone(), files, spoken: self.spoken, separate_turn: self.separate_turn }
+        Prompt {
+            selection: self.selection.clone(),
+            text: self.text.clone(),
+            files,
+            spoken: self.spoken,
+            separate_turn: self.separate_turn,
+        }
     }
 }
 

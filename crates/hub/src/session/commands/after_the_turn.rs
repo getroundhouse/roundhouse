@@ -92,7 +92,7 @@ enum Refused {
     /// Dropped, as it would have been at the turn's end, since the turn has ended and dropped what waited for it.
     Dropped(Seq),
     /// To send again, since the turn has ended and sends what waited for it.
-    Again(Sendable),
+    Again(Box<Sendable>),
 }
 
 impl LiveSession {
@@ -118,7 +118,7 @@ impl LiveSession {
                         self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
                         return Ok(());
                     }
-                    Refused::Again(again) => prompt = again,
+                    Refused::Again(again) => prompt = *again,
                 },
             }
         }
@@ -146,7 +146,7 @@ impl LiveSession {
         } else if state.drops_what_waited() {
             Refused::Dropped(prompt.seq)
         } else {
-            Refused::Again(prompt)
+            Refused::Again(Box::new(prompt))
         }
     }
 
