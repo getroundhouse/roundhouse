@@ -28,7 +28,7 @@ pub(crate) struct Side {
     /// The language its colours are worked out in, which what's typed is coloured in again.
     pub(super) language: Option<SharedString>,
     pub(crate) feed: Rc<Feed>,
-    pub(super) tints: LineDecorationCollection,
+    pub(crate) tints: LineDecorationCollection,
     pub(super) words: RangeDecorationCollection,
     /// Working out the colours of the text put in last, off the main thread. Putting in another drops it.
     pub(super) colouring: Option<Task<()>>,

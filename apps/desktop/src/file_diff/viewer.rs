@@ -32,7 +32,7 @@ fn new_viewer(drawn: &Shared, window: &mut Window, cx: &mut Context<FileDiff>) -
         let (view, drawn) = (view.clone(), drawn.clone());
         Rc::new(move |key, gutter, window, cx| {
             let band = drawn.borrow().bands.get(&key).cloned();
-            between(band.as_ref(), gutter, view.clone(), window, cx)
+            between(band.as_ref(), gutter, None, view.clone(), window, cx)
         })
     };
     let control: LineControl = {

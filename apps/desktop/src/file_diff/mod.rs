@@ -10,6 +10,8 @@ mod draft;
 mod draw;
 use client_ui::diff::{feed, layout};
 mod feeding;
+#[cfg(feature = "testing")]
+pub mod on_boards;
 mod rendered;
 mod view;
 mod viewer;

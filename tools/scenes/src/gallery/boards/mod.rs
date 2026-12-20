@@ -9,6 +9,7 @@ mod lists;
 mod machines;
 mod projects;
 mod providers;
+mod ranges;
 
 pub(crate) use catalog::screens;
 

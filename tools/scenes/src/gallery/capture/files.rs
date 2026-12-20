@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use desktop::file_diff::LineAt;
 use desktop::workspace_pane::WorkspacePane;
 use protocol::model::DiffSide;
@@ -5,6 +7,28 @@ use protocol::model::DiffSide;
 use super::{Driver, selected_pane};
 
 impl Driver {
+    #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
+    pub(super) fn source_lines(&mut self, lines: RangeInclusive<u32>, selected: bool) {
+        self.update_pane(|pane, cx| {
+            let file = pane.diff.as_ref().unwrap().viewer.read(cx);
+            let rows = (*lines.start() as usize - 1)..*lines.end() as usize;
+            file.lines_shown(cx).unwrap().update(cx, |viewer, cx| viewer.preview_source(rows, selected, cx));
+        });
+        self.frame();
+    }
+
+    #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
+    pub(super) fn comment_lines(&mut self, from: (DiffSide, u32), to: (DiffSide, u32), dragging: bool) {
+        self.wait("the diff and its comments", |view, cx| {
+            let Some(pane) = selected_pane(view) else { return false };
+            pane.read(cx).diff.as_ref().is_some_and(|d| d.file.read(cx).is_ready())
+        });
+        self.update_pane(|pane, cx| {
+            pane.diff.as_ref().unwrap().file.update(cx, |file, cx| file.preview_comment_range(from, to, dragging, cx));
+        });
+        self.frame();
+    }
+
     pub(super) fn open_file(&mut self, path: &str) {
         self.click(format!("file-{path}"));
         self.wait("the file tab to show it", |view, cx| {

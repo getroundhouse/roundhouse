@@ -1,0 +1,186 @@
+//! A timetable changes from the first train of the day to the next one still running.
+
+use gpui_kit::px;
+use protocol::model::{
+    CommentId, CommitId, DiffComment, DiffSide, FileContents, GitDiff, Rev, SessionStatus, WorktreeFiles,
+};
+use test_hub::TestHub;
+
+use super::super::frame::{COMPOSER, FILE};
+use super::super::patch;
+use super::common::SELECT;
+use super::{Screen, Step, worlds};
+
+const PATH: &str = "src/model.rs";
+const QUESTION: &str = "If two trains leave at the same time, which one do we show?";
+const OPEN: Step = Step::OpenFile(PATH);
+const SOURCE: Step = Step::Click("show-current-file");
+const SHOWN: Step = Step::FileShown(PATH);
+const SPLIT: Step = Step::Click("diff-split");
+const WIDE: Step = Step::WindowWidth(px(1620.0));
+const AWAY: Step = Step::MoveAway;
+const DRAFT: Step = Step::StartComment(27);
+const TYPE: Step = Step::Type(QUESTION);
+const READY: Step = Step::WaitFor("comment-draft");
+const START: (DiffSide, u32) = (DiffSide::New, 23);
+const END: (DiffSide, u32) = (DiffSide::New, 27);
+const OLD_START: (DiffSide, u32) = (DiffSide::Old, 23);
+const MARK: Step = Step::CommentLines { from: START, to: END, dragging: false };
+
+const fn tab(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+    Screen { name, hub: Some(hub), frame: FILE, steps }
+}
+
+pub(super) const EXAMPLES: &[Screen] = &[
+    tab(
+        "range-link",
+        example,
+        &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SourceLines { lines: 23..=27, selected: false }],
+    ),
+    tab(
+        "range-selection",
+        example,
+        &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SourceLines { lines: 23..=27, selected: true }],
+    ),
+    tab("range-hover", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: START, dragging: true }]),
+    tab("range-drag", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: END, dragging: true }]),
+    tab(
+        "range-across",
+        example,
+        &[SELECT, OPEN, AWAY, Step::CommentLines { from: END, to: OLD_START, dragging: true }],
+    ),
+    tab(
+        "range-replacement",
+        example,
+        &[
+            SELECT,
+            OPEN,
+            AWAY,
+            DRAFT,
+            READY,
+            Step::Type("Can we keep first() for the morning display?"),
+            Step::CommentLines { from: END, to: OLD_START, dragging: false },
+        ],
+    ),
+    tab("range-draft", example, &[SELECT, OPEN, AWAY, DRAFT, READY, TYPE, MARK]),
+    tab("range-split", example, &[SELECT, WIDE, OPEN, SPLIT, AWAY, DRAFT, READY, TYPE, MARK]),
+    tab("range-saved", saved, &[SELECT, OPEN, AWAY, MARK]),
+    tab(
+        "range-removed",
+        removed,
+        &[
+            SELECT,
+            WIDE,
+            OPEN,
+            SPLIT,
+            Step::WaitFor("edit-timetable"),
+            Step::Click("edit-timetable"),
+            READY,
+            AWAY,
+            Step::CommentLines { from: OLD_START, to: (DiffSide::Old, 25), dragging: false },
+        ],
+    ),
+    Screen {
+        name: "range-chat",
+        hub: Some(example),
+        frame: COMPOSER,
+        steps: &[
+            SELECT,
+            Step::Type("`src/model.rs:23-27`: If two trains leave at the same time, which one do we show?"),
+            AWAY,
+        ],
+    },
+];
+
+fn example() -> TestHub {
+    timetable(None)
+}
+
+fn saved() -> TestHub {
+    timetable(Some((DiffSide::New, 27, QUESTION)))
+}
+
+fn removed() -> TestHub {
+    timetable(Some((DiffSide::Old, 25, "Does the station display still need the first train of the day?")))
+}
+
+fn timetable(comment: Option<(DiffSide, u32, &str)>) -> TestHub {
+    let hub = TestHub::new();
+    let focus = worlds::sidebar(&hub);
+    hub.chat(&focus, SessionStatus::Idle, vec![]);
+    hub.set_worktree(WorktreeFiles { paths: vec![PATH.into()], folders: vec![], truncated: false });
+    hub.set_base_file(PATH, FileContents::Text { text: format!("{BEFORE}{OLD}{AFTER}"), version: None });
+    hub.update_all_files(|files| files.worktree_texts.write(PATH, &format!("{BEFORE}{NEW}{AFTER}")));
+    let old = OLD.replace('\n', "\n-");
+    let new = NEW.replace('\n', "\n+");
+    let patch = format!(
+        "diff --git a/{PATH} b/{PATH}\n--- a/{PATH}\n+++ b/{PATH}\n@@ -20,9 +20,11 @@\n     }}\n \n     /// The next train on the departure board.\n-{old}\n+{new}\n \n     pub fn for_platform(&self, platform: u8) -> Vec<&Departure> {{\n         self.departures\n"
+    );
+    hub.set_diff(&focus, GitDiff { base_commit: CommitId::from(patch::BASE_COMMIT), patch, truncated: false });
+    if let Some((side, line, text)) = comment {
+        hub.add_comment(&DiffComment {
+            id: CommentId::from("timetable"),
+            workspace_id: focus,
+            path: PATH.into(),
+            side,
+            line,
+            text: text.into(),
+            created_at_ms: 0,
+            rev: Rev::default(),
+        });
+    }
+    hub
+}
+
+const OLD: &str = "    pub fn first(&self) -> Option<&Departure> {\n        self.departures.first()\n    }";
+const NEW: &str = "    pub fn next(&self, now: Minute) -> Option<&Departure> {
+        self.departures
+            .iter()
+            .find(|train| !train.cancelled && train.time >= now)
+    }";
+
+const BEFORE: &str = "//! A station’s departures in timetable order.
+
+use crate::time::Minute;
+
+pub struct Departure {
+    pub destination: String,
+    pub platform: u8,
+    pub time: Minute,
+    pub cancelled: bool,
+}
+
+pub struct Timetable {
+    departures: Vec<Departure>,
+}
+
+impl Timetable {
+    pub fn new(mut departures: Vec<Departure>) -> Self {
+        departures.sort_by_key(|train| train.time);
+        Self { departures }
+    }
+
+    /// The next train on the departure board.
+";
+
+const AFTER: &str = "
+
+    pub fn for_platform(&self, platform: u8) -> Vec<&Departure> {
+        self.departures
+            .iter()
+            .filter(|train| train.platform == platform)
+            .collect()
+    }
+}
+
+impl Departure {
+    pub fn status(&self, now: Minute) -> &'static str {
+        if self.cancelled {
+            \"Cancelled\"
+        } else if self.time < now {
+            \"Departed\"
+        } else {
+            \"On time\"
+        }
+    }
+}";
