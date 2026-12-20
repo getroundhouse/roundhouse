@@ -3,6 +3,7 @@ use std::time::Instant;
 use protocol::client::admin;
 use protocol::client::agent_catalog::{AgentCatalogClient, RefreshOutcome};
 use protocol::client_to_hub::RPC_TIMEOUT;
+use protocol::levels::ModelPreferences;
 use protocol::model::{AgentDescription, ModelListKey};
 
 use super::{ClientError, Connection, Result};
@@ -42,6 +43,19 @@ impl Connection {
 }
 
 impl Hub {
+    /// Save against the revision last seen on the catalog subscription.
+    pub fn save_model_preferences(&self, preferences: ModelPreferences) -> Reply<ModelPreferences> {
+        let Ok(connection) = self.ready() else { return Reply::now(Err(ClientError::Disconnected)) };
+        connection.start(move |connection| {
+            let client = connection.application_client().ok_or(rrpc::Error::Unsupported)?;
+            AgentCatalogClient::new(client.clone())
+                .save_preferences(preferences)
+                .enqueue()
+                .and_then(rrpc::Pending::wait)
+                .map_err(ClientError::from)
+        })
+    }
+
     /// On a background thread, outside the commands that must finish before exit.
     /// Triggers a refresh of one dynamic model catalog entry; updates arrive through [`Hub::watch_catalog`].
     pub fn refresh_models(&self, key: ModelListKey) -> Reply<RefreshOutcome> {

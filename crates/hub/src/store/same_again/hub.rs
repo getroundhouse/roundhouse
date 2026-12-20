@@ -7,6 +7,16 @@ use super::super::{AddingToolServer, EditingToolServer, KnownBy, Store};
 use super::rule::Said;
 use crate::login_files::LoginFile;
 
+pub(super) fn preferences(store: &Store) -> Rev {
+    store.model_preferences().unwrap().rev
+}
+
+pub(super) fn starting_level(store: &Store) -> Said {
+    let mut prefs = store.model_preferences().unwrap();
+    prefs.start = protocol::levels::LevelId(2);
+    Said::record(&store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap())
+}
+
 pub(super) fn settings(store: &Store) -> Rev {
     store.hub_settings().unwrap().rev
 }

@@ -194,6 +194,10 @@ pub(super) fn check_provider(opened: &Opened, response: &Value) -> Result<(), Ag
     Ok(())
 }
 
+pub(super) fn service_tier(settings: &Launch) -> &str {
+    if settings.speed.is_standard() { "default" } else { settings.speed.id().unwrap_or("default") }
+}
+
 pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
     let plan = settings.mode.plan;
     let mut config = json!({"features.memories":false,"features.goals":true,"features.default_mode_request_user_input":true,
@@ -215,6 +219,7 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
         }
     }
     let mut params = json!({"cwd":opened.cwd,"model":settings.model.as_str(),
+        "serviceTier": service_tier(settings),
         "approvalPolicy":if plan { "on-request" } else { "never" },
         "sandbox":if plan { "read-only" } else { "danger-full-access" },
         "developerInstructions":opened.instructions,"config":config,"experimentalRawEvents":false});
@@ -258,4 +263,35 @@ async fn title_configuration(shared: &Shared, params: &mut Value, instructions: 
     params["config"]["project_doc_max_bytes"] = json!(0);
     params["config"]["model_reasoning_summary"] = json!("none");
     Ok(())
+}
+
+#[test]
+fn opening_resuming_and_starting_turns_always_set_or_clear_the_tier() {
+    use protocol::capability::settings::{Effort, Speed};
+    use protocol::model::ModelName;
+
+    let opened = Opened {
+        session_id: "chat".into(),
+        cwd: "/work".into(),
+        uses_plan: false,
+        allow_apps: false,
+        instructions: None,
+        tools: None,
+        required_environment: Vec::new(),
+    };
+    let thread = super::state::ThreadId("thread".into());
+    for (speed, id) in [
+        (Speed::from("priority".to_owned()), "priority"),
+        (Speed::Standard, "default"),
+        (Speed::from("new-tier".to_owned()), "new-tier"),
+    ] {
+        let launch = Launch {
+            speed,
+            model: ModelName::named("orchard"),
+            effort: Effort::High,
+            mode: super::claims::full_access(),
+        };
+        assert_eq!(configuration(&opened, &launch)["serviceTier"], id);
+        assert_eq!(super::turn::settings_for(&thread, &launch)["serviceTier"], id);
+    }
 }

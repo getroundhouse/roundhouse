@@ -167,8 +167,12 @@ async fn a_change_while_the_agent_runs_is_handed_to_it_and_saved_and_the_next_la
     crash(&hub, &asked, &chat.id).await;
     let next = a_turn(&hub, &asked, &chat.id, Prompt::new("go on"), None).await;
 
-    let expected =
-        ChatSettings { model: ModelName::named("haiku"), mode: protocol::fixtures::plan_mode(), effort: Effort::Low };
+    let expected = ChatSettings {
+        speed: protocol::capability::settings::Speed::Standard,
+        model: ModelName::named("haiku"),
+        mode: protocol::fixtures::plan_mode(),
+        effort: Effort::Low,
+    };
     assert_eq!(changes_asked(&asked, &chat.id), [named("haiku", true, Level::Low)]);
     assert_eq!((ChatSettings::of(&changed), record(&hub, &chat.id)), (expected.clone(), expected));
     assert_eq!(launched_by_then, 1, "the agent took it as it ran");

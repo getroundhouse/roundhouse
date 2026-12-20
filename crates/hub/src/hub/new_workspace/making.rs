@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes};
-use protocol::capability::settings::Settings;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
@@ -70,27 +69,12 @@ impl Hub {
         }
         // Sent again, the first may have taken the dialog's files to the chat, and let go of them.
         let again = self.made_earlier::<Workspace>(Some(&client_request_id)).await?.is_some();
-        if !again
-            && let (Some(agent), Some(model)) = (made_of.agent, made_of.model.as_ref())
-            && self.agent_offer(agent)?.discovers_models()
-        {
-            let context =
-                crate::hub::ModelContext::Project { project: project_id.clone(), provider: made_of.provider.clone() };
-            let (description, catalog) = self.agent_for(agent, context).await?;
-            if catalog.label(model).is_none() {
-                return Err(ApiError::new(
-                    ErrorCode::InvalidRequest,
-                    "the selected model is no longer offered; choose another before sending",
-                ));
-            }
-            description
-                .takes(
-                    Some(&catalog),
-                    &Settings { model: Some(model.clone()), effort: made_of.effort.clone(), ..Settings::default() },
-                )
-                .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
-        }
         let files = self.dialog_files(&made_of, again).await?;
+        let original = made_of;
+        let mut made_of = original.clone();
+        if !again && asked == Asked::FromTheDialog {
+            self.choose_first(&project_id, &mut made_of).await?;
+        }
         // Its first chat is the one chosen, even if a client showing the workspace asks for it first.
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
         let request = crate::hub::workspaces::WorkspaceToMake {
@@ -103,10 +87,11 @@ impl Hub {
         };
         let workspace = self.make_workspace_on(request, first_chat).await?;
         let (session, unchosen) = self.first_chat(&workspace.id, &made_of).await?;
+        let session = if unchosen.is_none() && !again { self.first_origin(session, &made_of).await? } else { session };
         let first = self.first_prompt(session, unchosen.clone(), &made_of, &files, &client_request_id);
         let (session, unsent, taken) = first.await;
         if taken && asked == Asked::FromTheDialog {
-            self.done_with_dialog(&made_of).await;
+            self.done_with_dialog(&original).await;
         }
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent })
     }
@@ -150,6 +135,7 @@ impl Hub {
         let as_chosen = made_of.agent.is_none_or(|agent| agent == session.agent)
             && made_of.model.as_ref().is_none_or(|model| *model == session.model)
             && made_of.effort.clone().is_none_or(|effort| effort == session.effort)
+            && made_of.speed.as_ref().is_none_or(|speed| *speed == session.speed)
             && made_of.mode.is_none_or(|mode| mode == session.mode);
         if as_chosen {
             return Ok((session, None));
@@ -163,8 +149,7 @@ impl Hub {
                 )),
             ));
         }
-        let (model, mode, effort) = (made_of.model.clone(), made_of.mode, made_of.effort.clone());
-        let chosen = Settings { model, mode, effort, ..Settings::default() };
+        let chosen = super::selection::first_settings(made_of);
         match self.session_configure(session.id.clone(), chosen).await {
             Ok(configured) => Ok((configured, None)),
             Err(unchosen) => Ok((session, Some(unchosen))),
@@ -237,9 +222,6 @@ impl Hub {
         let emptied = NewWorkspaceDraftToKeep {
             project_id: made_of.project_id.clone(),
             repository_id: made_of.repository_id.clone(),
-            agent: made_of.agent,
-            model: made_of.model.clone(),
-            effort: made_of.effort.clone(),
             provider: made_of.provider.clone(),
             ..NewWorkspaceDraftToKeep::default()
         };

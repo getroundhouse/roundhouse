@@ -30,7 +30,7 @@ impl Settings {
         [
             mode.map(|_| crate::capability::approvals::Capability::Modes.into()),
             effort.as_ref().map(|_| Capability::Effort.into()),
-            speed.map(|_| Capability::Speed.into()),
+            speed.as_ref().map(|_| Capability::Speed.into()),
             thinking.map(|_| crate::capability::output::Capability::Thinking.into()),
             persona.as_ref().map(|_| Capability::Personas.into()),
             style.as_ref().map(|_| Capability::Styles.into()),

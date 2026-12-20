@@ -119,7 +119,9 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
 fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though_another_was_chosen(
     cx: &mut TestAppContext,
 ) {
-    let hub = TestHub::new();
+    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let mut models = protocol::fixtures::claude_models();
+    hub.offer_models(AgentKind::Claude, &models);
     let project = hub.project("signals");
     let first = with_a_chat(&hub, &project, "ledger");
     let second = with_a_chat(&hub, &project, "points");
@@ -131,9 +133,10 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
 
     hub.advance_clock(1_000);
     ui.open_new_workspace();
-    // A level the hub doesn't know, as a newer app's would be to an older hub, so giving the chat its effort fails
-    // before the prompt is sent.
-    ui.cx.update_entity(&ui.dialog(), |d, cx| d.choose_effort(Effort::Unknown, cx));
+    ui.wait("Fable at Medium", |ui| {
+        ui.cx.read_entity(&ui.dialog(), |d, _| d.chosen())
+            == Some((protocol::model::ModelName::named("fable"), Effort::Medium))
+    });
     ui.paste(copied(files.path(), 1));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["file-0.txt"]);
     ui.press("shift-tab");
@@ -141,6 +144,11 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
     ui.press("enter");
     ui.wait("it to start making it", |_| making.runs() == 1);
     ui.click(sidebar_row(&first));
+    // The catalog changed after the original choice was validated. Never rerank a submitted prompt.
+    for offer in &mut models.offered {
+        offer.efforts.retain(|effort| effort.id() != &Effort::Medium);
+    }
+    hub.offer_models(AgentKind::Claude, &models);
     making.release();
 
     let made = ui.wait_for_a_new_workspace(2);

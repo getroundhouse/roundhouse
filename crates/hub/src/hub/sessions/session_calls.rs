@@ -306,7 +306,7 @@ impl Hub {
 
     /// Only the store's lock orders this against an agent's events, so this can announce its copy after a newer one of
     /// theirs, which the feed then leaves out.
-    pub(super) async fn change_session(
+    pub(in crate::hub) async fn change_session(
         &self,
         change: impl FnOnce(&Store) -> Result<Reading, StoreError> + Send + 'static,
     ) -> Result<Session, ApiError> {

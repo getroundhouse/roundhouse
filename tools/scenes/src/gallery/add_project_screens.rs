@@ -214,7 +214,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-repository",
-        hub: Some(several_repositories),
+        hub: Some(|| super::worlds::with_opus_draft(several_repositories())),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),

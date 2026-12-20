@@ -29,10 +29,20 @@ async fn a_new_chat_runs_what_its_agents_description_says_unless_it_names_someth
 
     let defaults = described().defaults(Some(&described_models()));
     let (model, effort) = (defaults.model.unwrap(), defaults.effort.unwrap());
-    let given = ChatSettings { model, mode: protocol::fixtures::full_access(), effort };
+    let given = ChatSettings {
+        speed: protocol::capability::settings::Speed::Standard,
+        model,
+        mode: protocol::fixtures::full_access(),
+        effort,
+    };
     assert_eq!(ChatSettings::of(&made), given, "its kind's defaults, in the mode its claims give first");
     let sonnet = ModelName::named("sonnet");
-    let expected = ChatSettings { model: sonnet, mode: protocol::fixtures::full_access(), effort: Effort::Low };
+    let expected = ChatSettings {
+        speed: protocol::capability::settings::Speed::Standard,
+        model: sonnet,
+        mode: protocol::fixtures::full_access(),
+        effort: Effort::Low,
+    };
     assert_eq!(ChatSettings::of(&low), expected);
 }
 

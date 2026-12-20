@@ -25,6 +25,8 @@ pub fn offer(model: &'static str, label: &str, efforts: &[Effort], default: Effo
         model_provider: None,
         efforts: efforts.iter().cloned().map(EffortOffer::Id).collect(),
         default_effort: Some(default),
+        resolved_model: None,
+        speed_info: None,
         speeds: Vec::new(),
         inputs: vec![Input::Images],
         context_tokens: None,

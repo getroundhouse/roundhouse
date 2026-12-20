@@ -55,11 +55,13 @@ pub(super) fn for_run(requests: Option<CredentialRequests>) -> Capabilities {
     claims.asking.plan_approval = Some(Claimed {});
     claims.asking.questions = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
+    claims.settings.speed = Some(Claimed {});
     claims.settings.models = Some(Claimed {});
     claims.settings.live_changes = Some(settings::LiveChanges {
         model: Some(settings::Takes::NextTurn),
         mode: Some(settings::Takes::NextTurn),
         effort: Some(settings::Takes::NextTurn),
+        speed: Some(settings::Takes::NextTurn),
         ..Default::default()
     });
     claims

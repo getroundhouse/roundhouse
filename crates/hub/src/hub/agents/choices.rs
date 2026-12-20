@@ -37,7 +37,7 @@ impl Hub {
         let _observations = self.holding_observations().await;
         let lists = &self.model_lists;
         let _changing = lists.changing.lock().await;
-        let (through, accounts) = self.blocking(move |store| store.catalog_accounts(&scan)).await?;
+        let (through, accounts, preferences) = self.blocking(move |store| store.catalog_accounts(&scan)).await?;
         let now = self.now_ms();
         let heard = self.observations.values_of::<observations::AccountLimits>();
         let mut expires = None;
@@ -92,7 +92,22 @@ impl Hub {
             }
         }
 
-        Ok((Catalog { through, agents: self.agent_list(), entries, defaults }, expires))
+        Ok((Catalog { through, agents: self.agent_list(), entries, defaults, preferences: Some(preferences) }, expires))
+    }
+
+    pub(crate) fn save_model_preferences(
+        &self,
+        access: &crate::incoming::ClientAccess,
+        requested: protocol::levels::ModelPreferences,
+        deadline: std::time::Instant,
+    ) -> Result<Option<protocol::levels::ModelPreferences>, ApiError> {
+        let rev = requested.rev;
+        let result = self.store.save_model_preferences(requested, Some(deadline), || access.authorize_registered())?;
+        if result.as_ref().is_some_and(|saved| saved.rev != rev) {
+            self.model_lists.changes.send_replace(());
+        }
+        access.authorize()?;
+        Ok(result)
     }
 
     async fn unavailable_preflight_entries(&self) -> Result<Vec<Entry>, ApiError> {

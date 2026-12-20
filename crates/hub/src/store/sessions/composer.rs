@@ -21,11 +21,22 @@ pub(super) fn seed_composer(tx: &rusqlite::Transaction<'_>, id: &SessionId) -> R
 
 impl Store {
     pub(crate) fn set_composer(&self, id: &SessionId, choice: &ComposerSelection) -> Result<Reading, StoreError> {
+        self.write_composer(id, choice, None)
+    }
+
+    /// Seed the origin only while the first chat still has its original selection.
+    pub(crate) fn write_composer(
+        &self,
+        id: &SessionId,
+        choice: &ComposerSelection,
+        expected: Option<&ComposerSelection>,
+    ) -> Result<Reading, StoreError> {
         let mut writer = lock(&self.writer);
         let tx = writer.transaction()?;
         let changed = tx.execute(
-            "UPDATE chats SET composer=?1 WHERE id=?2 AND closed_at_ms IS NULL AND composer IS NOT ?1",
-            params![serde_json::to_string(choice)?, id.as_str()],
+            "UPDATE chats SET composer=?1 WHERE id=?2 AND closed_at_ms IS NULL AND composer IS NOT ?1
+             AND (?3 IS NULL OR composer = ?3)",
+            params![serde_json::to_string(choice)?, id.as_str(), expected.map(serde_json::to_string).transpose()?],
         )? > 0;
         let session = session_on(&tx, id)?;
         if !session.session.is_open() {

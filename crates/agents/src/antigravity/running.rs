@@ -131,7 +131,7 @@ pub(super) async fn start_conversation(
     if !spec.start.allowed(&claims) || !spec.settings.allowed(&claims) {
         return Err(AgentError::Refused("Antigravity does not offer those launch settings".into()));
     }
-    let crate::registry::Launch { model, mode, effort } = crate::registry::launch(spec)?;
+    let crate::registry::Launch { model, mode, effort, .. } = crate::registry::launch(spec)?;
     effort_str(&effort)?;
     let context = LaunchContext {
         bin: bin.to_path_buf(),

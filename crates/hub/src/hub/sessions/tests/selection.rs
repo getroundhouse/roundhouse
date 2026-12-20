@@ -24,6 +24,8 @@ async fn a_picker_edit_does_not_move_the_conversation_or_redirect_a_hub_prompt()
     let before = hub.session_get(id.clone()).await.unwrap();
     let picked = hub
         .session_select(protocol::client::sessions::SessionSelect {
+            level: None,
+            speed: None,
             id: id.clone(),
             agent: AgentKind::Codex,
             model: Some(chat.model.clone()),
@@ -170,4 +172,48 @@ async fn a_direct_change_cannot_redirect_a_prompt_still_on_its_way_to_the_agent(
     assert_eq!(refused.code, ErrorCode::Conflict);
     assert_eq!(asked.launches(id)[0].settings.effort, Some(chat.effort.clone()));
     assert_eq!(hub.session_get(id.clone()).await.unwrap().effort, chat.effort);
+}
+
+#[tokio::test]
+async fn a_level_edit_and_an_unranked_model_only_change_the_composer() {
+    use protocol::capability::settings::{ModelCatalog, ServiceTier, Settings};
+    use protocol::client::sessions::SessionSelect;
+    use protocol::levels::ModelSpeed;
+    use protocol::prompt::SelectionOrigin;
+
+    use crate::hub::AgentOffer;
+    use crate::hub::tests::{described, hub_offering};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut codex = described();
+    codex.kind = AgentKind::Codex;
+    codex.capabilities.settings.speed = Some(protocol::capability::Claimed {});
+    let fast = Speed::from("priority".to_owned());
+    let tier = ServiceTier { id: fast.clone(), name: "Fast".to_owned() };
+    let model = protocol::fixtures::offer("gpt-6.3-astra", "Astra", &Effort::ALL, Effort::Medium);
+    let pref = ModelSpeed { agent: codex.kind, model: model.model.clone(), speed: Speed::from("ultrafast".to_owned()) };
+    let other = protocol::fixtures::offer("orchard", "Orchard", &[], Effort::Unset);
+    let models = ModelCatalog { offered: vec![other.clone(), model.with_codex_tiers(vec![tier])], default_model: None };
+    let hub = hub_offering(dir.path(), vec![AgentOffer::static_models(codex, models.clone())]);
+    hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
+    let chat = hub.session_create("w".into(), AgentKind::Codex, Settings::default(), None).await.unwrap();
+    let mut prefs = hub.store.model_preferences().unwrap();
+    prefs.speeds.push(pref);
+    let prefs = hub.store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
+    let choice = prefs.resolve(prefs.start, |_| Some(&models)).unwrap();
+    let mut picked =
+        hub.session_select(SessionSelect::at_level(chat.id.clone(), prefs.start, choice.clone())).await.unwrap();
+    assert_eq!(picked.composer_selection(), choice);
+    assert_eq!(picked.composer_selection().speed, fast);
+    assert_eq!(picked.composer.as_ref().unwrap().origin, SelectionOrigin::Level(prefs.start));
+    // The picker still shows Ultrafast from before the account lost that tier.
+    picked.composer.as_mut().unwrap().selection.speed = Speed::from("ultrafast".to_owned());
+    let effort = Settings { effort: Some(Effort::Xhigh), ..Settings::default() };
+    let next = hub.session_select(SessionSelect::picking(&picked, effort)).await.unwrap();
+    assert_eq!(next.composer_selection().speed, fast);
+    let manual = Settings { model: Some(other.model), effort: Some(Effort::Unset), ..Settings::default() };
+    let manual = hub.session_select(SessionSelect::picking(&next, manual)).await.unwrap();
+    assert_eq!(manual.composer_selection().speed, Speed::Standard);
+    assert_eq!(prefs.matching(&manual.composer_selection()), None);
+    assert_eq!(ModelSelection::execution(&manual), ModelSelection::execution(&chat));
 }

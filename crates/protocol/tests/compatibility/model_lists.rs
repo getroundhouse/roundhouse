@@ -27,6 +27,8 @@ fn catalog() -> ModelCatalog {
             EffortOffer::Named { id: Effort::parse("deep").unwrap(), label: "Deep".into() },
         ],
         default_effort: Some(Effort::Low),
+        resolved_model: None,
+        speed_info: None,
         speeds: Vec::new(),
         inputs: Vec::new(),
         context_tokens: None,

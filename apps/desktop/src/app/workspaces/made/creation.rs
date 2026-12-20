@@ -1,10 +1,8 @@
-use client_core::{ClientError, FileToSend};
-use protocol::attachment::Attachment;
+use client_core::ClientError;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::client::ApiError;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::model::{Session, Workspace};
-use protocol::prompt::Prompt;
 
 use crate::new_workspace::Request;
 
@@ -16,27 +14,16 @@ pub(in super::super) struct Made {
 }
 
 pub(in super::super) struct Unsent {
-    /// `None` once the hub has put it in the new chat's composer itself.
-    pub(in super::super) given_back: Option<GivenBack>,
+    /// The original request goes back to the dialog unless the hub put the prompt in the new chat.
+    pub(in super::super) given_back: Option<Request>,
     pub(in super::super) mode: Option<ApprovalMode>,
     pub(in super::super) failed: Step,
     pub(in super::super) error: ClientError,
 }
 
-pub(in super::super) struct GivenBack {
-    pub(in super::super) prompt: Prompt<FileToSend>,
-    /// Only the dialog can put these back, since it hadn't read them back.
-    pub(in super::super) coming_back: Vec<Attachment>,
-    /// The hub still keeps it as what's in the dialog, as one it couldn't give the new chat whole, so it goes back
-    /// there.
-    pub(in super::super) in_the_dialog: bool,
-}
-
 impl Unsent {
     pub(super) fn of(request: Request, failed: Step, error: ClientError) -> Self {
-        let Request { prompt, coming_back, mode, .. } = request;
-        let given_back = Some(GivenBack { prompt, coming_back, in_the_dialog: false });
-        Self { given_back, mode, failed, error }
+        Self { mode: request.made_of.mode, given_back: Some(request), failed, error }
     }
 }
 
@@ -80,14 +67,10 @@ pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, C
 /// One the hub couldn't give the chat whole is still in the dialog, which is where it goes back.
 fn unsent_by_the_hub(request: Request, unchosen: Option<ApiError>, unsent: Option<UnsentPrompt>) -> Option<Unsent> {
     let failed = if unchosen.is_some() { Step::Model } else { Step::Prompt };
-    let mode = request.mode;
+    let mode = request.made_of.mode;
     match (unsent, unchosen) {
         (Some(UnsentPrompt { error, in_composer: false }), unchosen) => {
-            let mut unsent = Unsent::of(request, failed, ClientError::Api(unchosen.unwrap_or(error)));
-            if let Some(given_back) = &mut unsent.given_back {
-                given_back.in_the_dialog = true;
-            }
-            Some(unsent)
+            Some(Unsent::of(request, failed, ClientError::Api(unchosen.unwrap_or(error))))
         }
         (Some(UnsentPrompt { error, in_composer: true }), unchosen) => {
             let error = ClientError::Api(unchosen.unwrap_or(error));

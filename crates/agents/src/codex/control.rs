@@ -93,6 +93,9 @@ async fn change(shared: &Shared, settings: &protocol::capability::settings::Sett
     if let Some(effort) = &settings.effort {
         next.effort = effort.known().ok_or(AgentError::UnknownEffort)?;
     }
+    if let Some(speed) = &settings.speed {
+        next.speed.clone_from(speed);
+    }
     if let Some(model) = &settings.model {
         next.model.clone_from(model);
     }

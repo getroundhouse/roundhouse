@@ -1,4 +1,5 @@
 use protocol::client::listed::SessionRecords;
+use protocol::levels::ModelPreferences;
 use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
 use rusqlite::{Row, Transaction};
 
@@ -19,10 +20,10 @@ use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Scan, Store, StoreError, current_rev, lock};
 
 impl Store {
-    pub(crate) fn catalog_accounts(&self, scan: &Scan) -> Result<(Rev, Vec<Account>), StoreError> {
+    pub(crate) fn catalog_accounts(&self, scan: &Scan) -> Result<(Rev, Vec<Account>, ModelPreferences), StoreError> {
         let mut conn = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let tx = conn.transaction()?;
-        let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?);
+        let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?, super::model_preferences::preferences(&tx)?);
         tx.commit()?;
         Ok(listed)
     }

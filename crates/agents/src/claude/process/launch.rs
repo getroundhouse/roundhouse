@@ -31,7 +31,7 @@ pub const PARENT_SESSION_ENV: &[&str] = &[
 pub fn build_args(spec: &AgentSpec, resume: bool) -> Result<Vec<String>, AgentError> {
     // Every launch has full access, even one for a chat that's planning, which `plan` asks into plan mode once it's
     // running.
-    let crate::registry::Launch { model, mode: _, effort } = crate::registry::launch(spec)?;
+    let crate::registry::Launch { model, mode: _, effort, .. } = crate::registry::launch(spec)?;
     let level = crate::claude::effort::level(&effort)?;
     let mut args: Vec<String> = [
         "-p",

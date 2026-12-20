@@ -107,4 +107,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
          ALTER TABLE events ADD COLUMN replayed INTEGER NOT NULL DEFAULT 0;"),
     Sql(include_str!("queued_selection.sql")),
     Sql(include_str!("composer_selection.sql")),
+    Sql(include_str!("model_preferences.sql")),
 ];

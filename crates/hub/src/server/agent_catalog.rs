@@ -1,4 +1,5 @@
 use protocol::client::agent_catalog::{AgentCatalog, Catalog, Change, RefreshOutcome};
+use protocol::levels::ModelPreferences;
 use protocol::model::ModelListKey;
 use rrpc::{Context, Error, Feed, HandlerResult, Result};
 
@@ -24,18 +25,29 @@ impl List for Catalog {
             self.entries.iter().filter(|row| next.entry(&row.key).is_none()).map(|row| row.key.clone()).collect();
         let defaults = (self.defaults != next.defaults).then(|| next.defaults.clone());
         let agents = (self.agents != next.agents).then(|| next.agents.clone());
-        (!put.is_empty() || !remove.is_empty() || defaults.is_some() || agents.is_some()).then_some(Change {
-            put,
-            remove,
-            defaults,
-            agents,
-        })
+        let preferences = (self.preferences != next.preferences).then(|| next.preferences.clone()).flatten();
+        (preferences.is_some() || !put.is_empty() || !remove.is_empty() || defaults.is_some() || agents.is_some())
+            .then_some(Change { preferences, put, remove, defaults, agents })
     }
 }
 
 impl AgentCatalog for Service {
     async fn current(&self, cx: Context) -> Result<Feed<Catalog, Change>> {
         self.list(cx, self.hub.catalog_changes()).await
+    }
+
+    async fn save_preferences(&self, cx: Context, preferences: ModelPreferences) -> HandlerResult<ModelPreferences> {
+        let count = Counted::request(&self.hub);
+        self.access.authorize().map_err(|e| failure(e.code))?;
+        let (hub, access, deadline) = (self.hub.clone(), self.access.clone(), cx.deadline());
+        let saved = crate::hub::off_thread(move || {
+            let _count = count;
+            hub.save_model_preferences(&access, preferences, deadline)
+        })
+        .await
+        .map_err(|e| failure(e.code))?
+        .ok_or(Error::Timeout)?;
+        cx.reply(saved)
     }
 
     async fn refresh(&self, cx: Context, key: ModelListKey) -> HandlerResult<RefreshOutcome> {

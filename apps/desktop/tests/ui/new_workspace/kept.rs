@@ -11,7 +11,7 @@ use protocol::worker::WorkerRequest;
 use test_hub::{TestHub, WorkerAnswer};
 
 use super::open_with_a_repo;
-use crate::support::{CLAUDE_STARTS_WITH, Ui, wait_until};
+use crate::support::{Ui, wait_until};
 
 fn kept(client: &Connection) -> NewWorkspaceDraft {
     client.records().unwrap().new_workspace_draft.unwrap()
@@ -77,7 +77,8 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     let notes = files.path().join("notes.txt");
     std::fs::write(&notes, "the first line\n").unwrap();
     ui.open_new_workspace();
-    assert_eq!(chosen(&ui), CLAUDE_STARTS_WITH, "what the agent's description gives a chat that names neither");
+    let starting = (ModelName::named("fable"), Effort::Medium);
+    ui.wait("level 4 with only Claude available", |ui| chosen(ui) == starting);
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
     ui.wait("the file to be attached", |ui| ui.dialog_attached() == ["notes.txt"]);
     ui.paste_text("effort; attached");
@@ -104,8 +105,8 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
         hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
     ui.press("enter");
     ui.wait("it to start making it", |_| making.runs() == 1);
-    // The hub goes on keeping plan mode until the first chat has it, so it's the dialog that turns it off for the next
-    // workspace.
+    // The hub still has the first draft while the dialog is ready for the next one.
+    assert_eq!(chosen(&ui), starting, "the next draft already follows the starting level");
     assert!(!ui.dialog_planning(), "Create turns plan mode off in the dialog itself");
     making.release();
     ui.wait_for_a_new_workspace(before);
@@ -116,7 +117,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     });
     assert!(ui.dialog_attached().is_empty(), "creating takes what was attached");
     ui.open_new_workspace();
-    assert_eq!(chosen(&ui), picked, "the next workspace starts with the model and effort");
+    ui.wait("the next workspace returns to level 4", |ui| chosen(ui) == starting);
     assert!(!ui.dialog_planning(), "and with full access");
     assert!(!ui.shows_label("new-workspace", "Plan mode"));
 }
@@ -248,6 +249,8 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     fail_workspace_creation(&hub);
 
     ui.open_new_workspace();
+    ui.pick_item("new-workspace-model", "Sonnet");
+    let picked = chosen(&ui);
     ui.press("shift-tab");
     ui.paste_text("say:never sent");
     ui.press("enter");
@@ -257,9 +260,35 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     ui.wait("no workspace", |ui| ui.view().records().workspaces().is_empty());
     assert!(ui.has_dialog(), "the dialog opens again to show where the prompt went");
     assert_eq!(ui.dialog_text(), "say:never sent");
+    assert_eq!(chosen(&ui), picked);
     assert!(ui.dialog_planning(), "plan mode comes back with the prompt");
     ui.wait("the hub to keep it again", |_| {
         let kept = kept(&client);
-        kept.text == "say:never sent" && kept.mode == Some(plan_mode())
+        kept.text == "say:never sent" && kept.mode == Some(plan_mode()) && kept.model.as_ref() == Some(&picked.0)
     });
+}
+
+#[gpui_kit::test]
+fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_with_a_repo(cx);
+    fail_workspace_creation(&hub);
+    ui.open_new_workspace();
+    let starting = chosen(&ui);
+    ui.pick_item("new-workspace-model", "Sonnet");
+    ui.paste_text("first request");
+    hub.wire().held_replies.hold();
+    ui.press("enter");
+    ui.wait_out_the_dialog_going();
+    ui.cx.update(|cx| cx.dispatch_action(&desktop::NewWorkspace));
+    ui.wait("the next draft", Ui::has_dialog);
+    assert_eq!(chosen(&ui), starting);
+    ui.pick_item("new-workspace-model", "Opus");
+    let next = chosen(&ui);
+    ui.paste_text("second request");
+    hub.wire().held_replies.let_go();
+    ui.wait("both drafts after the failure", |ui| {
+        let text = ui.dialog_text();
+        text.contains("first request") && text.contains("second request")
+    });
+    assert_eq!(chosen(&ui), next);
 }

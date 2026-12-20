@@ -36,7 +36,8 @@ impl LiveSession {
         let chosen = Settings { mode: Some(mode), ..Settings::default() };
         let settings = hub.initial_settings(to, self.workspace_id.clone(), chosen).await?;
         hub.selected_login(to, SessionLogin::NoneYet).await?;
-        self.handoff(&hub, handoff, plan, switch.event(), Some((switch, settings.settings()))).await?;
+        let chosen = Settings { speed: Some(settings.speed.clone()), ..settings.settings() };
+        self.handoff(&hub, handoff, plan, switch.event(), Some((switch, chosen))).await?;
         hub.session_get(self.id.clone()).await
     }
 

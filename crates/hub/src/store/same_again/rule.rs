@@ -64,6 +64,7 @@ const ROWS: &[Row] = &[
     row("chats", "a prompt taken out", sessions::queued, sessions::unqueue, sessions::session),
     row("hub_settings", "keeping awake", nothing, hub::awake, hub::settings),
     row("hub_settings", "allowing what's asked", nothing, hub::allow, hub::settings),
+    row("model_preferences", "the starting level", nothing, hub::starting_level, hub::preferences),
     row("hub_settings", "turning the browser on", nothing, hub::browser, hub::settings),
     row("hub_settings", "turning computer use on", nothing, hub::computer, hub::settings),
     row("hub_settings", "turning Codex apps on", nothing, hub::codex_apps, hub::settings),

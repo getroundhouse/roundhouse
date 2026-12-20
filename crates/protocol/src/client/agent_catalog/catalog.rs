@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use crate::capability::settings::ModelCatalog;
+use crate::levels::ModelPreferences;
 use crate::model::{AccountId, AccountSource, AgentDescription, AgentKind, ModelListKey, ProviderName, Rev, Session};
 
 #[rrpc::message]
@@ -17,6 +18,8 @@ pub struct Catalog {
     /// Which login the hub hands a new chat of each agent whose models depend on login or provider.
     #[n(4)]
     pub defaults: Vec<AgentDefault>,
+    #[n(5)]
+    pub preferences: Option<ModelPreferences>,
 }
 
 #[rrpc::message]
@@ -100,6 +103,8 @@ pub struct Change {
     /// Present only when the offered agent descriptions changed.
     #[n(4)]
     pub agents: Option<Vec<AgentDescription>>,
+    #[n(5)]
+    pub preferences: Option<ModelPreferences>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,6 +267,9 @@ impl rrpc::Apply<Change> for Catalog {
         if self.through.get() != through {
             return Err(rrpc::Error::Malformed);
         }
+        if self.preferences.as_ref().is_some_and(|p| !p.valid()) {
+            return Err(rrpc::Error::Malformed);
+        }
         check_agents(&self.agents)?;
         keys(&self.entries)?;
         check_defaults(&self.defaults)?;
@@ -278,6 +286,12 @@ impl rrpc::Apply<Change> for Catalog {
         }
         if let Some(agents) = &change.agents {
             check_agents(agents)?;
+        }
+        if let Some(preferences) = change.preferences {
+            if !preferences.valid() {
+                return Err(rrpc::Error::Malformed);
+            }
+            self.preferences = Some(preferences);
         }
         self.entries.retain(|entry| !changed.contains(&entry.key));
         self.entries.extend(change.put);

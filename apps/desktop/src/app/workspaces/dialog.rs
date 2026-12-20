@@ -1,8 +1,6 @@
 use gpui_kit::{App, AppContext as _, Context, Entity, WeakEntity, Window};
-use protocol::capability::approvals::ApprovalMode;
 use protocol::model::{ProjectId, WorkspaceId};
 
-use super::made::GivenBack;
 use crate::app::AppView;
 use crate::new_workspace::{self, DialogEvent, Keeping, ModelsOffered, NewWorkspaceDialog, Offer};
 
@@ -53,10 +51,7 @@ impl AppView {
                 look::close_dialog(window, cx);
                 self.dialog_closed(window, cx);
             }
-            Err(request) => dialog.update(cx, |dialog, cx| {
-                let new_workspace::Request { prompt, coming_back, mode, .. } = *request;
-                dialog.give_back(prompt, coming_back, mode, window, cx);
-            }),
+            Err(request) => dialog.update(cx, |dialog, cx| dialog.give_back(*request, window, cx)),
         }
     }
 
@@ -95,16 +90,10 @@ impl AppView {
         }
     }
 
-    pub(super) fn give_back_to_dialog(
-        &mut self,
-        given_back: GivenBack,
-        mode: Option<ApprovalMode>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn give_back_to_dialog(&mut self, request: new_workspace::Request, cx: &mut Context<Self>) {
         let Some(dialog) = self.new_workspace.clone() else { return };
-        let GivenBack { prompt, coming_back, .. } = given_back;
         let _ = self.window.update(cx, |_, window, cx| {
-            dialog.update(cx, |dialog, cx| dialog.give_back(prompt, coming_back, mode, window, cx));
+            dialog.update(cx, |dialog, cx| dialog.give_back(request, window, cx));
         });
         self.present(cx, move |_, window, cx| {
             if !look::dialog_open(window, cx) {
@@ -162,12 +151,13 @@ mod tests {
         let other = pick(Some(remote("other")), window, &host, cx);
         local.update(cx, |view, cx| {
             view.give_back_to_dialog(
-                GivenBack {
-                    prompt: protocol::prompt::Prompt::new("Returned work"),
-                    coming_back: Vec::new(),
-                    in_the_dialog: false,
-                },
-                Some(protocol::fixtures::plan_mode()),
+                new_workspace::Request::new(
+                    "repo".into(),
+                    protocol::prompt::Prompt::new("Returned work"),
+                    protocol::model::AgentKind::Claude,
+                    (None, None),
+                    Some(protocol::fixtures::plan_mode()),
+                ),
                 cx,
             );
         });

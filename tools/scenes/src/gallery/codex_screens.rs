@@ -35,6 +35,8 @@ pub fn models() -> protocol::capability::settings::ModelCatalog {
                     .map(protocol::capability::settings::EffortOffer::Id)
                     .collect(),
                 default_effort: Some(effort),
+                resolved_model: None,
+                speed_info: None,
                 speeds: Vec::new(),
                 inputs: vec![Input::Images],
                 context_tokens: None,
@@ -73,6 +75,8 @@ pub fn antigravity_models() -> protocol::capability::settings::ModelCatalog {
                 model_provider: Some("Google".into()),
                 efforts: efforts.iter().cloned().map(protocol::capability::settings::EffortOffer::Id).collect(),
                 default_effort: Some(default),
+                resolved_model: None,
+                speed_info: None,
                 speeds: Vec::new(),
                 inputs: vec![Input::Images],
                 context_tokens: None,
@@ -121,7 +125,7 @@ fn offered() -> TestHub {
 pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-workspace-agents",
-        hub: Some(offered),
+        hub: Some(|| super::worlds::with_opus_draft(offered())),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),

@@ -63,5 +63,5 @@ pub(super) use scenarios::{
     archiving, chat_tabs, chat_world, closed_chats, context, context_capped, context_with_a_models_limit,
     context_without_limits, conversation, converse, diff, finished_chat, finishing_update, hub_update_found,
     in_plan_mode, own_hub, planning, setup_failed, sidebar, titled, unread, unread_titled, updates_itself, videos,
-    with_all_agents,
+    with_all_agents, with_opus_draft,
 };

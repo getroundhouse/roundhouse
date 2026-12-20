@@ -1,4 +1,4 @@
-use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
+use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, ServiceTier, Stage};
 use protocol::model::{LoginToken, ModelName};
 use serde::Deserialize;
 use url::Url;
@@ -61,6 +61,8 @@ struct Model {
     default_reasoning_level: Option<Effort>,
     #[serde(default)]
     input_modalities: Vec<String>,
+    #[serde(default, deserialize_with = "ServiceTier::read_codex")]
+    service_tiers: Vec<ServiceTier>,
     context_window: Option<u64>,
 }
 
@@ -100,19 +102,24 @@ impl Model {
                 _ => None,
             })
             .collect();
-        Some(ModelOffer {
-            model: self.slug,
-            label: self.display_name,
-            description: self.description,
-            model_provider: None,
-            efforts,
-            default_effort,
-            speeds: Vec::new(),
-            inputs,
-            context_tokens: self.context_window,
-            price: None,
-            stage: Stage::Current,
-        })
+        Some(
+            ModelOffer {
+                model: self.slug,
+                label: self.display_name,
+                description: self.description,
+                model_provider: None,
+                efforts,
+                default_effort,
+                resolved_model: None,
+                speed_info: None,
+                speeds: Vec::new(),
+                inputs,
+                context_tokens: self.context_window,
+                price: None,
+                stage: Stage::Current,
+            }
+            .with_codex_tiers(self.service_tiers),
+        )
     }
 }
 
@@ -144,6 +151,7 @@ mod tests {
                 {"visibility": "list", "slug": "plum", "display_name": "Plum", "description": "First",
                  "supported_reasoning_levels": [{"effort": "low"}, {"effort": "future", "description": "New"}],
                  "default_reasoning_level": "future", "input_modalities": ["text", "image", "audio", "new"],
+                 "service_tiers": [{"id": "priority", "name": "Fast"}],
                  "context_window": 12345, "base_instructions": "instructions".repeat(90_000)},
                 {"visibility": "other", "slug": "private"},
                 {"visibility": "list", "slug": "apple", "display_name": "Apple", "supported_reasoning_levels": []}
@@ -159,6 +167,9 @@ mod tests {
         assert_eq!(first.description.as_deref(), Some("First"));
         assert_eq!(first.inputs, [Input::Images, Input::Audio]);
         assert_eq!(first.context_tokens, Some(12345));
+        assert_eq!(first.speeds[0].id(), Some("priority"));
+        assert_eq!(first.speed_info.as_ref().unwrap().labels[0].name, "Fast");
+        assert!(second.speeds.is_empty());
         assert_eq!(first.efforts[0].id(), &Effort::Low);
         assert_eq!(first.efforts[1].id().as_str(), Some("future"));
         assert_eq!(first.default_effort, Effort::parse("future"));

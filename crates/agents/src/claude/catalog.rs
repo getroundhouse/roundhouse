@@ -175,6 +175,7 @@ fn to_offer(model: ModelName, entry: RawModel) -> ModelOffer {
     };
     let default_effort = default_effort_for(&efforts);
     let label = if entry.display_name.is_empty() { entry.value } else { entry.display_name };
+    let resolved_model = entry.resolved_model.and_then(|raw| ModelName::try_from(raw).ok()).filter(|id| id != &model);
     ModelOffer {
         model,
         label,
@@ -182,6 +183,8 @@ fn to_offer(model: ModelName, entry: RawModel) -> ModelOffer {
         model_provider: None,
         efforts,
         default_effort,
+        resolved_model,
+        speed_info: None,
         speeds: Vec::new(),
         inputs: vec![Input::Images],
         context_tokens: None,
@@ -253,6 +256,9 @@ mod tests {
         assert_eq!(ids, ["fable", "opus", "us.anthropic.claude-opus-4-1-20250805-v1:0"]);
         assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
         assert_eq!(catalog.offered[0].label, "Fable 5.2");
+        let pin = ModelName::named("claude-opus-5-5");
+        assert_eq!(catalog.offered[1].resolved_model.as_ref(), Some(&pin));
+        assert_eq!(catalog.offer(&pin), Some(&catalog.offered[1]));
         assert_eq!(catalog.offered[0].default_effort, Some(Effort::Xhigh));
         assert!(catalog.offered[2].efforts.is_empty());
         assert_eq!(catalog.offered[2].default_effort, None);

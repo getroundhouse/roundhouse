@@ -2,13 +2,12 @@ use std::rc::Rc;
 
 use client_core::hints::Field;
 use client_core::records::Snapshot;
-use client_core::{Agents, FileToSend, FilesFor, ListWatch};
+use client_core::{Agents, FilesFor, ListWatch};
 use client_ui::references::Links;
 use client_ui::{MessageEditor, MessageOptions, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Subscription, Window, px};
 use keeping::Keeping;
-use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, ProjectId, ProviderName, RepositoryId};
@@ -65,6 +64,8 @@ pub struct NewWorkspaceDialog {
     pub(super) chosen_agent: Option<AgentKind>,
     pub(super) model: Option<ModelName>,
     pub(super) effort: Option<Effort>,
+    pub(super) level: Option<protocol::levels::LevelId>,
+    pub(super) speed: Option<protocol::capability::settings::Speed>,
     /// `None` is the one its agent starts a chat in, unless plan mode is turned on, and then its agent's plan mode.
     pub(super) mode: Option<ApprovalMode>,
     pub(super) attached: Attachments,
@@ -169,6 +170,8 @@ impl NewWorkspaceDialog {
             links,
             shown: false,
             chosen_agent: None,
+            level: None,
+            speed: None,
             model,
             effort,
             mode,
@@ -235,40 +238,39 @@ impl NewWorkspaceDialog {
         self.offer.can_create && !self.models_waiting() && (!self.needs_selection_check() || self.selection_available())
     }
 
-    /// Keeps the project, repository, provider, model and effort for the next workspace. The hub goes on keeping what's
-    /// asked for until the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears
-    /// of.
+    /// The hub keeps the submitted draft until the first chat has it. The dialog can start another immediately.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
-        if self.needs_selection_check() {
-            (self.model, self.effort) = self.to_run();
-        }
+        self.capture_selection();
         self.keep(true, cx);
         let made_of = self.to_keep(cx);
         let text = self.prompt.text(cx);
         self.prompt.dictation.update(cx, |field, cx| field.sent(dictation_ui::Within::default(), text.clone(), cx));
         self.prompt.clear(window, cx);
-        let (project, (model, effort)) = (self.project.clone(), self.to_run());
-        let mode = self.mode.take();
+        self.chosen_agent = None;
+        self.model = None;
+        self.effort = None;
+        self.level = None;
+        self.speed = None;
+        self.mode = None;
         let files = self.attached.take();
         let coming_back = self.stop_bringing_back();
         cx.notify();
-        let agent = self.chosen_agent.unwrap_or_else(|| self.offer.agents.for_new_chat());
         let prompt = Prompt::carrying(text, files);
-        Request { project, prompt, coming_back, agent, model, effort, mode, made_of }
+        Request { project: self.project.clone(), prompt, coming_back, made_of }
     }
 
-    /// Puts `prompt` back in the dialog, before anything typed or attached since, so nothing is lost. Files still
-    /// coming back from the hub are read back.
-    pub(crate) fn give_back(
-        &mut self,
-        prompt: Prompt<FileToSend>,
-        coming_back: Vec<Attachment>,
-        mode: Option<ApprovalMode>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Put the prompt before anything typed since. A newer model choice wins.
+    pub(crate) fn give_back(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        let Request { prompt, coming_back, made_of, .. } = request;
         let Prompt { text, files, .. } = prompt;
-        if mode.is_some_and(|mode| mode.plan) {
+        if self.untouched() {
+            self.chosen_agent = made_of.agent;
+            self.model = made_of.model;
+            self.effort = made_of.effort;
+            self.level = made_of.level;
+            self.speed = made_of.speed;
+        }
+        if made_of.mode.is_some_and(|mode| mode.plan) {
             self.plan(true);
         }
         for problem in self.attached.put_back(files) {
@@ -354,11 +356,5 @@ impl NewWorkspaceDialog {
 
     pub fn mode(&self) -> Option<ApprovalMode> {
         self.mode
-    }
-
-    pub fn choose_effort(&mut self, effort: Effort, cx: &mut Context<Self>) {
-        self.effort = Some(effort);
-        self.keep(true, cx);
-        cx.notify();
     }
 }

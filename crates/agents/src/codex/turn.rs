@@ -91,7 +91,8 @@ pub(super) fn settings_for(thread: &super::state::ThreadId, settings: &crate::re
          Do not carry out the plan until it is approved.",
     );
     json!({
-        "threadId":thread,"model":settings.model.as_str(),"effort":settings.effort.as_str(),"summary":"auto",
+        "threadId":thread,"model":settings.model.as_str(),
+        "serviceTier":super::launch::service_tier(settings),"effort":settings.effort.as_str(),"summary":"auto",
         "approvalPolicy":if plan {"on-request"} else {"never"},
         "sandboxPolicy":if plan {json!({"type":"readOnly"})} else {json!({"type":"dangerFullAccess"})},
         "collaborationMode":{"mode":if plan {"plan"} else {"default"},

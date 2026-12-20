@@ -14,17 +14,40 @@ pub struct ModelSelection {
 
 impl ModelSelection {
     pub fn execution(chat: &Session) -> Self {
-        Self { agent: chat.agent, model: chat.model.clone(), effort: chat.effort.clone(), speed: Speed::Standard }
+        Self { agent: chat.agent, model: chat.model.clone(), effort: chat.effort.clone(), speed: chat.speed.clone() }
     }
 }
 
 /// An upgraded chat might have been picked by hand. Only a known default can follow a later bulk change.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[serde(from = "String", into = "String")]
 pub enum SelectionOrigin {
     Manual,
-    #[serde(other)]
+    Level(crate::levels::LevelId),
     Unknown,
+}
+
+// Keep a string so older clients can read a level as an unknown origin.
+impl From<String> for SelectionOrigin {
+    fn from(value: String) -> Self {
+        if value == "manual" {
+            return Self::Manual;
+        }
+        value
+            .strip_prefix("level-")
+            .and_then(|n| n.parse().ok())
+            .map_or(Self::Unknown, |id| Self::Level(crate::levels::LevelId(id)))
+    }
+}
+
+impl From<SelectionOrigin> for String {
+    fn from(origin: SelectionOrigin) -> Self {
+        match origin {
+            SelectionOrigin::Manual => "manual".into(),
+            SelectionOrigin::Level(id) => format!("level-{}", id.0),
+            SelectionOrigin::Unknown => "unknown".into(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

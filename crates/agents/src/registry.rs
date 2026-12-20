@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::{Effort, ModelCatalog, Settings};
+use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
 use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService, Title};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
@@ -75,6 +75,7 @@ pub(crate) struct Launch {
     pub(crate) model: ModelName,
     pub(crate) mode: ApprovalMode,
     pub(crate) effort: Effort,
+    pub(crate) speed: Speed,
 }
 
 /// Where `spec` leaves out the mode or effort, as a one-off call does, it's what its kind's claims start a chat with. A
@@ -119,7 +120,12 @@ fn launching(
         .effort
         .clone()
         .unwrap_or_else(|| models.map_or(Effort::Unset, |catalog| catalog.effort_for_choice(&model, None)));
-    Ok(Launch { effort: effort.known().ok_or(AgentError::UnknownEffort)?, model, mode })
+    Ok(Launch {
+        speed: settings.speed.clone().unwrap_or_default(),
+        effort: effort.known().ok_or(AgentError::UnknownEffort)?,
+        model,
+        mode,
+    })
 }
 
 fn described(kind: AgentKind) -> Result<AgentDescription, AgentError> {

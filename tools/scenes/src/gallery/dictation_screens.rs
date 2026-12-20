@@ -43,7 +43,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-dictation",
-        hub: Some(conversation),
+        hub: Some(|| super::worlds::with_opus_draft(conversation())),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),

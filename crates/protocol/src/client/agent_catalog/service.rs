@@ -26,6 +26,10 @@ pub trait AgentCatalog {
     #[rpc(timeout = RPC_TIMEOUT)]
     fn refresh(key: ModelListKey) -> Command<RefreshOutcome>;
 
+    /// Replace the personal settings only if their revision still matches.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn save_preferences(preferences: crate::levels::ModelPreferences) -> Command<crate::levels::ModelPreferences>;
+
     /// Every agent the hub supports, its dynamic model lists, and its default login selections.
     #[subscription]
     fn current() -> State<Catalog, Change>;

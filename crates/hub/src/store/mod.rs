@@ -35,6 +35,7 @@ mod made;
 mod memory;
 #[cfg(any(test, feature = "testing"))]
 mod migrated;
+mod model_preferences;
 mod new_workspace_draft;
 pub(crate) mod operations;
 use operations::Saved;

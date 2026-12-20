@@ -33,6 +33,8 @@ async fn goal_changes_reach_the_agent_and_only_the_current_run_reports_the_resul
     live.ensure_agent().await.unwrap();
     let before = hub.session_get(live.id.clone()).await.unwrap();
     let choice = protocol::client::sessions::SessionSelect {
+        level: None,
+        speed: None,
         id: live.id.clone(),
         agent: before.agent,
         model: Some(protocol::model::ModelName::named("sonnet")),

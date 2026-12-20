@@ -221,7 +221,17 @@ impl WorkspacePane {
                 }
                 match choice {
                     ChatChoice::Agent(to) if to != shown.agent => {
-                        t.choose(SessionSelect { id: id.clone(), agent: to, model: None, effort: None }, cx);
+                        t.choose(
+                            SessionSelect {
+                                level: None,
+                                speed: None,
+                                id: id.clone(),
+                                agent: to,
+                                model: None,
+                                effort: None,
+                            },
+                            cx,
+                        );
                     }
                     ChatChoice::Agent(_) => {}
                     ChatChoice::Setting(setting) => {
