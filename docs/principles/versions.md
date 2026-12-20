@@ -32,6 +32,10 @@ A break can follow another as soon as needed. A peer two breaks behind is incomp
 
 `crates/protocol/tests/compatibility/` pins the wire forms. The daemon and CLI tests pin the update commands.
 
-## Terminals, the one exception
+## Removing requests
 
-The requests for raw terminal bytes were removed without a break to keep Ghostty out of clients. Supported clients and hubs use rows. A protocol 5 worker from before rows has no terminal with this hub until replacement. No other request may be removed without a break.
+**Removing a request requires a break except in the cases below.**
+
+**Client protocol 6 only.** As each operation moves to client protocol 7, remove its client protocol 6 JSON request and fallback. This temporary exception leaves the worker and provider rules unchanged.
+
+**Raw terminal bytes.** The requests for raw terminal bytes were removed without a break to keep Ghostty out of clients. Supported clients and hubs use rows. A protocol 5 worker from before rows has no terminal with this hub until replacement.
