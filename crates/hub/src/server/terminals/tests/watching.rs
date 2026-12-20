@@ -4,11 +4,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
-use protocol::client::terminals::TerminalRows;
 use protocol::client::{ApiError, ClientRequest, HubFrame, Request};
 use protocol::terminal::{
     Numbering, PictureSending, RowJson, RowNumber, ScreenState, Shown, Span, TerminalExit, TerminalPicture,
-    TerminalRow, TerminalRowsReply, TerminalSize, TerminalUpdate,
+    TerminalRow, TerminalRows, TerminalRowsReply, TerminalSize, TerminalUpdate,
 };
 use protocol::worker::{WorkerRequest, WorkerResponse};
 use tokio::sync::mpsc;

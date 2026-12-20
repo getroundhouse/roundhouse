@@ -71,7 +71,6 @@ fn a_copy_never_finishes_if_an_unread_page_is_clipped_or_stale() {
         );
     }
     assert!(!original.is_disconnected());
-    assert_eq!(hub.asked().count("terminal_text"), 0);
 }
 
 fn second_page_retention(request: &WorkerRequest, renumbered: bool) -> Option<WorkerAnswer> {
@@ -86,33 +85,29 @@ fn second_page_retention(request: &WorkerRequest, renumbered: bool) -> Option<Wo
 }
 
 #[test]
-fn an_invalid_continuation_or_a_renumbered_reply_on_six_cannot_complete_a_copy() {
+fn an_invalid_continuation_cannot_complete_a_copy() {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("pine"), "oak");
     let id = hub.terminal(&workspace, TerminalSize { cols: 20, rows: 4 }, b"first\r\nlast");
-    let client = Hub::caught_up_on(&hub.connect("desktop").unwrap());
+    let client = Hub::caught_up_on(&hub.connector_with_seven()(&"desktop".into()).unwrap());
     let open = client.open_terminal(&id);
     waiting::thread::until(WAIT, "terminal screen", || open.take_frame().is_some());
     open.select_all();
     let worker = hub.connected_worker(&workspace);
-    for renumbered in [false, true] {
-        worker.on_request(Arc::new(move |request| {
-            let WorkerRequest::TerminalText(asked) = request else { return None };
-            if asked.range.from == asked.range.to {
-                return None;
-            }
-            let page = TerminalTextReply {
-                numbering: if renumbered { asked.numbering.next() } else { asked.numbering },
-                text: "first".into(),
-                rest: (!renumbered).then_some(asked.range.to),
-                joins: false,
-            };
-            Some(WorkerAnswer::Now(Ok(WorkerResponse::TerminalText(page))))
-        }));
-        assert!(
-            matches!(open.selected_text().recv_timeout(WAIT), Err(flume::RecvTimeoutError::Disconnected)),
-            "invalid page on six, renumbered = {renumbered}"
-        );
-    }
-    assert_eq!(hub.asked().count("terminal_text"), 2);
+    worker.on_request(Arc::new(|request| {
+        let WorkerRequest::TerminalText(asked) = request else { return None };
+        if asked.range.from == asked.range.to {
+            return None;
+        }
+        let page = TerminalTextReply {
+            numbering: asked.numbering,
+            text: "first".into(),
+            rest: Some(asked.range.to),
+            joins: false,
+        };
+        Some(WorkerAnswer::Now(Ok(WorkerResponse::TerminalText(page))))
+    }));
+
+    assert!(matches!(open.selected_text().recv_timeout(WAIT), Err(flume::RecvTimeoutError::Disconnected)));
+    assert_eq!(hub.asked().count("Terminals.text"), 1);
 }

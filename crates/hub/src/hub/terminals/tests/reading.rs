@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use protocol::client::ErrorCode;
-use protocol::client::terminals::{TerminalBounds, TerminalFit, TerminalRows, TerminalText};
+use protocol::client::terminals::TerminalFit;
 use protocol::terminal::{
-    Bounds, MOST_ROWS, MOST_TEXT_BYTES, Numbering, RowNumber, TerminalBoundsReply, TerminalPoint, TerminalRange,
-    TerminalRowsReply, TerminalSize, TerminalTextReply,
+    Bounds, MOST_ROWS, MOST_TEXT_BYTES, Numbering, RowNumber, TerminalBounds, TerminalBoundsReply, TerminalPoint,
+    TerminalRange, TerminalRows, TerminalRowsReply, TerminalSize, TerminalText, TerminalTextReply,
 };
 use protocol::worker::{WorkerRequest, WorkerResponse};
 use tokio::sync::{mpsc, oneshot};
@@ -16,7 +16,7 @@ use crate::worker_link::{Answer, WorkerLink};
 const AT: TerminalPoint = TerminalPoint { row: RowNumber::new(40), col: 3 };
 
 #[tokio::test]
-async fn the_ends_of_a_word_and_its_text_are_asked_of_the_worker() {
+async fn the_ends_of_a_line_and_its_text_are_asked_of_the_worker() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let link = WorkerLink::answering(|request| {
@@ -31,7 +31,7 @@ async fn the_ends_of_a_word_and_its_text_are_asked_of_the_worker() {
             let reply = TerminalTextReply { numbering: asked.numbering, text, rest: None, joins: false };
             return Some(Ok(WorkerResponse::TerminalText(reply)));
         }
-        Some(Ok(WorkerResponse::Ok))
+        Some(Ok(retained(&request)))
     });
     serving(&hub, &link);
     hub.terminal_open(terminal_in_w("t")).await.unwrap();
@@ -40,10 +40,11 @@ async fn the_ends_of_a_word_and_its_text_are_asked_of_the_worker() {
     let bounds =
         hub.terminal_bounds(TerminalBounds { id: "t".into(), numbering, at: AT, of: Bounds::Line }).await.unwrap();
     let range = bounds.range.unwrap();
-    let text = hub.terminal_text(TerminalText { id: "t".into(), numbering, range, rectangle: true }).await.unwrap();
+    let request = TerminalText { id: "t".into(), numbering, range, rectangle: true };
+    let selection = hub.terminal_selection(request, None).await.unwrap().unwrap();
 
     assert_eq!((bounds.numbering, range.to.col), (numbering, 9));
-    assert_eq!(text.text, "from 40");
+    assert_eq!(selection.page.text, "from 40");
 }
 
 #[tokio::test(start_paused = true)]
@@ -130,17 +131,23 @@ async fn the_hub_refuses_an_oversize_selection_page() {
                 joins: false,
             })));
         }
-        if let WorkerRequest::TerminalRows(check) = request {
-            let first = check.from;
-            let page =
-                TerminalRowsReply { numbering: check.numbering, first, top: first, from: first, rows: Vec::new() };
-            return Some(Ok(WorkerResponse::TerminalRows(page)));
-        }
-        Some(Ok(crate::hub::tests::taken(&request)))
+        Some(Ok(retained(&request)))
     });
     serving(&hub, &link);
     let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
     let range = TerminalRange { from: AT, to: AT };
     let request = TerminalText { id: shell.id, numbering: Numbering::new(2), range, rectangle: false };
     assert_eq!(hub.terminal_selection(request, None).await.unwrap_err().code, ErrorCode::Worker);
+}
+
+fn retained(request: &WorkerRequest) -> WorkerResponse {
+    let WorkerRequest::TerminalRows(check) = request else { return crate::hub::tests::taken(request) };
+    let first = check.from;
+    WorkerResponse::TerminalRows(TerminalRowsReply {
+        numbering: check.numbering,
+        first,
+        top: first,
+        from: first,
+        rows: Vec::new(),
+    })
 }

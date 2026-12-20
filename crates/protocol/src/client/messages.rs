@@ -16,9 +16,7 @@ use crate::model::{
     Workspace, WorktreeFile, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
-use crate::terminal::{
-    TerminalBoundsReply, TerminalFitReply, TerminalPicture, TerminalRowsReply, TerminalTextReply, TerminalUpdate,
-};
+use crate::terminal::{TerminalFitReply, TerminalPicture, TerminalUpdate};
 use crate::versions::Versions;
 
 /// Apart from the worker protocol's, so a break in one doesn't break the other.
@@ -134,9 +132,6 @@ crate::rpc::shared_responses! {
     FileRange(FileRange),
     FilePatched(FilePatched),
     Terminal(Terminal) => |value| vec![Record::Terminal(value.clone())],
-    TerminalRows(TerminalRowsReply),
-    TerminalBounds(TerminalBoundsReply),
-    TerminalText(TerminalTextReply),
     TerminalFit(TerminalFitReply),
     Subscribed(super::subscriptions::Subscribed),
 }

@@ -1,6 +1,5 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use protocol::client::ClientRequest;
@@ -10,7 +9,7 @@ use terminal_state::Mirror;
 
 use super::super::following::*;
 use super::super::given::Given;
-use super::hub::{Watched, holding_watch, showing, showing_at, start_hub, watches};
+use super::hub::{HoldRows, Watched, holding_watch, showing, showing_at, start_hub, watches};
 use crate::client::SUBSCRIPTION_CAPACITY;
 use crate::drawn::{Frame, Rgb};
 use crate::stand_in_hub;
@@ -192,29 +191,23 @@ fn a_terminal_carries_on_on_a_new_connection() {
 fn an_old_picture_does_not_send_input_queued_at_the_handoff() {
     let dir = tempfile::tempdir().unwrap();
     let (first, second) = (dir.path().join("first.sock"), dir.path().join("second.sock"));
-    let ((watched, watch), (answer, answering)) = (flume::bounded(1), flume::bounded(1));
-    let first_asked = start_hub(&first, false, move |_| {
-        watched.send(()).unwrap();
-        answering.recv_timeout(WAIT).unwrap();
+    let first_asked = start_hub(&first, false, |_| {
         let history = "line\r\n".repeat(usize::from(SIZE.rows));
         Some(showing(&[history.as_bytes()]))
     });
     let _second_asked = start_hub(&second, false, |_| Some(showing(&[b"after"])));
-    let client = stand_in_hub::connect_at(&first, "test").unwrap();
+    let client = stand_in_hub::connect_as(&first, "device", "test").unwrap();
     let next = stand_in_hub::connect_at(&second, "test").unwrap();
+    let (asked, history) = flume::bounded(1);
+    let (resume, release) = flume::bounded(1);
+    HoldRows { asked, release }.on(&client);
     let open = OpenTerminal::start(Some(&client), &"t".into());
-    watch.recv_timeout(WAIT).unwrap();
 
-    // Hold the picture's request for history in the writer. Applying the picture takes the input queue after that.
-    let writer = client.inner.writer.as_ref().unwrap().lock();
-    let next_id = client.inner.next_id.load(Ordering::Relaxed);
-    answer.send(()).unwrap();
-    waiting::thread::until(WAIT, "the view never asked for history", || {
-        client.inner.next_id.load(Ordering::Relaxed) != next_id
-    });
+    // Applying the old picture drains the input queue after submitting the history request.
+    history.recv_timeout(WAIT).unwrap();
     open.key(key('w'));
     open.follow.reconnect(&next);
-    drop(writer);
+    resume.send(()).unwrap();
 
     frame_when(&open, "the second screen", |frame| text(frame)[0] == "after");
     let on_the_first = asked_until(&first_asked, "stopping the old watch", stops);
