@@ -187,6 +187,8 @@ async fn a_closed_chats_agent_is_never_launched() {
     let Err(refused) = live.ensure_agent().await else { panic!("a closed chat's agent was launched") };
 
     assert_eq!(refused.code, ErrorCode::Conflict, "{refused:?}");
+    // With no running agent, close returns without waiting for delivery to send the stop.
+    live.delivered().await;
     assert_eq!(methods(&asked), ["agent_stop"], "only closing's stop was asked, and no launch");
     assert!(!live.agent_running());
 }
