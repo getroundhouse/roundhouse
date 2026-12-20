@@ -223,7 +223,8 @@ fn around_content(
     window: &mut Window,
 ) -> gpui_kit::Stateful<Div> {
     let on_card = window.listener_for(shown, |shown, on: &bool, window, cx| shown.on_card(*on, window, cx));
-    let mut around = v_flex().id("content").occlude().tab_group().on_hover(on_card);
+    // A trigger can sit in a row whose text stays on one line.
+    let mut around = v_flex().id("content").whitespace_normal().occlude().tab_group().on_hover(on_card);
     if dismissible {
         around = around.capture_key_down(window.listener_for(shown, Shown::escape));
     }

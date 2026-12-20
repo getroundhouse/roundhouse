@@ -306,6 +306,35 @@ fn a_card_keeps_its_side_until_the_card_and_gap_no_longer_fit(cx: &mut TestAppCo
     }
 }
 
+struct SingleLineTrigger;
+
+impl Render for SingleLineTrigger {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let card = HoverCard::new("card", OPENS, CLOSES).trigger(div().size(px(20.0))).content(|_, _, _| {
+            div()
+                .debug_selector(|| "card".into())
+                .w(px(120.0))
+                .line_height(px(18.0))
+                .child("Show the latest checks for each workspace in the sidebar")
+        });
+        div().p(px(200.0)).whitespace_nowrap().child(card)
+    }
+}
+
+#[gpui_kit::test]
+fn a_card_wraps_its_text_even_on_a_single_line_trigger(cx: &mut TestAppContext) {
+    let (_, cx) = cx.add_window_view(|window, _| {
+        Combination::COMPUTER.give_to(window);
+        SingleLineTrigger
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    move_to(cx, 210.0, 210.0, OPENS);
+
+    let card = cx.debug_bounds("card").expect("the card shows");
+    assert!(card.size.height > px(18.0), "the text should wrap within the card at {card:?}");
+}
+
 #[gpui_kit::test]
 fn a_card_shows_on_focus_only_when_asked_to(cx: &mut TestAppContext) {
     let (cx, _, _) = harness(cx);
