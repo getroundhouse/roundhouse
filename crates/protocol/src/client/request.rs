@@ -90,8 +90,6 @@ pub trait Client {
     fn workspace_archive(request: workspaces::WorkspaceArchive) -> Workspace;
     #[call(stream = independent, retry = never)]
     fn workspace_restore(request: workspaces::WorkspaceRestore) -> Workspace;
-    #[call(stream = independent, retry = durable)]
-    fn workspace_rename(request: workspaces::WorkspaceRename) -> Workspace;
     #[call(stream = independent, retry = never)]
     fn workspace_regenerate_title(request: workspaces::WorkspaceRegenerateTitle) -> Workspace;
     #[call(stream = independent, retry = safe)]
@@ -115,15 +113,7 @@ pub trait Client {
     fn session_ensure(request: sessions::SessionEnsure) -> Session;
 
     #[call(stream = independent, retry = safe)]
-    fn session_prompt_list(request: log::SessionPromptList) -> log::Prompts;
-    #[call(stream = independent, retry = safe)]
-    fn session_compaction_list(request: log::SessionCompactionList) -> log::Compactions;
-    #[call(stream = independent, retry = safe)]
     fn session_find(request: log::SessionFind) -> Found;
-    #[call(stream = independent, retry = safe)]
-    fn transcript_search(request: log::TranscriptSearch) -> log::TranscriptGroups;
-    #[call(stream = independent, retry = safe)]
-    fn transcript_preview(request: log::TranscriptPreview) -> log::Preview;
 
     #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_answer(request: proposals::ProposalAnswer) -> Proposal;
@@ -139,8 +129,6 @@ pub trait Client {
     #[call(stream = independent, retry = durable(client_msg_id, id))]
     fn session_send(request: agent::SessionSend) -> agent::PromptSent;
 
-    #[call(stream = independent, retry = safe)]
-    fn attachment_locate(request: attachments::AttachmentLocate) -> attachments::AttachmentLocation;
     #[call(stream = independent, retry = safe)]
     fn attachment_remove(request: attachments::AttachmentRemove) -> ();
 
@@ -278,9 +266,6 @@ pub trait Client {
 
     #[call(stream = independent, retry = keyed(client_request_id))]
     fn new_workspace_create(request: new_workspace::NewWorkspaceCreate) -> new_workspace::NewWorkspaceMade;
-
-    #[call(stream = independent, retry = durable)]
-    fn session_rename(request: sessions::SessionRename) -> Session;
 
     #[call(stream = independent, retry = safe)]
     fn terminal_open(request: terminals::TerminalOpen) -> Terminal;

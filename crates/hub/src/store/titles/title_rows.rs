@@ -1,4 +1,3 @@
-use protocol::client::ApiError;
 use protocol::model::{Record, Session, SessionId, Title, TitleSource, Workspace, WorkspaceId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
@@ -52,7 +51,7 @@ impl Store {
         title: &Title,
         how: Retitle<'_>,
     ) -> Result<Retitled<Workspace>, StoreError> {
-        self.retitle(TitleTarget::Workspace(id.clone()), title, how, || Ok(()), workspace_from_row)
+        self.retitle(TitleTarget::Workspace(id.clone()), title, how, workspace_from_row)
     }
 
     pub fn retitle_session(
@@ -61,41 +60,18 @@ impl Store {
         title: &Title,
         how: Retitle<'_>,
     ) -> Result<Retitled<Session>, StoreError> {
-        self.retitle(TitleTarget::Chat(id.clone()), title, how, || Ok(()), session)
+        self.retitle(TitleTarget::Chat(id.clone()), title, how, session)
     }
 
-    /// Goes at client protocol 8. A fresh JSON edit still commits its ID-only receipt.
-    pub(crate) fn rename_workspace(
-        &self,
-        id: WorkspaceId,
-        title: &Title,
-        authorize: impl FnOnce() -> Result<(), ApiError>,
-    ) -> Result<Retitled<Workspace>, ApiError> {
-        self.retitle(TitleTarget::Workspace(id), title, Retitle::ByHand, authorize, workspace_from_row)
-    }
-
-    /// Goes at client protocol 8 with the JSON chat rename.
-    pub(crate) fn rename_chat(
-        &self,
-        id: SessionId,
-        title: &Title,
-        authorize: impl FnOnce() -> Result<(), ApiError>,
-    ) -> Result<Retitled<Session>, ApiError> {
-        self.retitle(TitleTarget::Chat(id), title, Retitle::ByHand, authorize, session)
-    }
-
-    // Goes at client protocol 8. Drop the authorization argument and use StoreError for generation and MCP.
-    fn retitle<T, E: From<StoreError>>(
+    fn retitle<T>(
         &self,
         target: TitleTarget,
         title: &Title,
         how: Retitle<'_>,
-        authorize: impl FnOnce() -> Result<(), E>,
         from_row: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
-    ) -> Result<Retitled<T>, E> {
+    ) -> Result<Retitled<T>, StoreError> {
         let mut writer = lock(&self.writer);
-        let tx = writer.transaction().map_err(StoreError::from)?;
-        authorize()?;
+        let tx = writer.transaction()?;
         let result = target.write(&tx, title, how, from_row)?;
         self.commit_rpc(tx, || match target {
             TitleTarget::Workspace(id) => Saved::Workspace(id),

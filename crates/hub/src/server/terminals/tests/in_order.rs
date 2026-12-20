@@ -49,7 +49,7 @@ async fn whats_typed_and_new_sizes_reach_the_worker_in_the_order_they_were_sent(
 async fn the_dispatch_sends_on_and_answers_whats_typed_and_a_new_size() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, reached) = open_terminal_t(dir.path()).await;
-    let (connection, _connection_registration) = unread_connection();
+    let connection = unread_connection();
 
     let typed = dispatch::handle(&hub, &connection, greeting(), typed("a")).await;
     let fit = dispatch::handle(&hub, &connection, greeting(), fit(100)).await;

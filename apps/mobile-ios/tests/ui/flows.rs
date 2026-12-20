@@ -332,5 +332,5 @@ fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
     assert!(!phone.has("renaming"));
     phone.open_chat(&workspace);
     phone.wait("the header to show the title", |phone| phone.chat_title().as_deref() == Some("Named on the phone"));
-    assert_eq!(hub.asked().count("workspace_rename"), 0);
+    assert_eq!(hub.asked().count("Workspaces.rename"), 1);
 }

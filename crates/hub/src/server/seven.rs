@@ -16,6 +16,7 @@ use crate::incoming::ClientAccess;
 pub enum SevenAction {
     Forward,
     LoseReply,
+    Unsupported,
     HoldForever,
     Reply(Vec<u8>),
 }
@@ -65,7 +66,7 @@ impl Hub {
         key: &str,
         executor: Handle,
         allow: impl Fn(&str) -> F + Send + Sync + 'static,
-        intercept: impl Fn(&str) -> SevenAction + Send + Sync + 'static,
+        intercept: impl Fn(&Request) -> SevenAction + Send + Sync + 'static,
     ) -> rrpc::Client {
         let limits = Limits::default();
         let (access, revoke) = ClientAccess::for_test(key);
@@ -86,11 +87,12 @@ impl<F, A, I> Link for Filtered<F, I>
 where
     F: Fn(&str) -> A + Send + Sync + 'static,
     A: Future<Output = bool> + Send + 'static,
-    I: Fn(&str) -> SevenAction + Send + Sync + 'static,
+    I: Fn(&Request) -> SevenAction + Send + Sync + 'static,
 {
     fn enqueue(&self, request: Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
         let deadline = request.deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(60));
-        match (self.intercept)(request.method.name) {
+        match (self.intercept)(&request) {
+            SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
             SevenAction::Forward => self.session.enqueue(request),
             SevenAction::LoseReply => {
                 let sent = self.session.enqueue(request)?;

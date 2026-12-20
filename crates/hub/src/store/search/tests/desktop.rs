@@ -1,11 +1,11 @@
-use protocol::client::log::{TranscriptPreview, TranscriptScope};
+use protocol::client::log::TranscriptScope;
+use protocol::client::transcripts::{Search, Spelling};
 use protocol::event::EventBody;
-use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
 use protocol::fixtures::{self, events};
 use protocol::model::{ArchiveFilter, Seq, WorkspaceStatus};
 use protocol::worker::reads::MOST_HITS;
 
-use super::fixtures::{find, query, reply};
+use super::fixtures::{find, groups, preview, query, reply, search, shown};
 use crate::store::WorkspacePlacement;
 use crate::store::tests::{idle_session, store_with_session};
 
@@ -40,25 +40,17 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
     store.seed_events(&"s".into(), &vec![(8, events::user_prompt("sidebar sidebar")); 33]).unwrap();
     store.seed_events(&"s".into(), &[(9, EventBody::PromptDropped { prompt: Seq::new(1) })]).unwrap();
     for text in ["si", "Sidebar"] {
-        let needle = TranscriptQuery::new(text).unwrap();
+        let needle = search(text);
         assert_eq!(find(&store, &query(text)).hits.len(), MOST_HITS);
-        let groups = store.transcript_groups(&needle, &TranscriptScope::default()).unwrap().groups;
+        let (mode, groups) = groups(&store, &needle);
         assert_eq!(groups.len(), 2);
         assert_eq!((groups[0].workspace.as_str(), groups[0].count, groups[1].count), ("w", 32, 1));
-        let ask = TranscriptPreview {
-            mode: TranscriptMode::AllowTypos,
-            workspace: w.id.clone(),
-            query: text.into(),
-            newest_ms: 5,
-            offset: 0,
-        };
-        let exchange = store.transcript_preview(&ask, &needle).unwrap().exchange.unwrap();
+        let (exchange, _) = shown(preview(&store, &needle, mode, &groups[1], 0));
         assert_eq!(exchange.chat, chat.session.id);
         assert_eq!((exchange.seq, exchange.place), (Seq::new(4), Place::new(3)));
         assert_eq!(exchange.prompt.as_deref(), Some("where?"));
         assert_eq!(exchange.reply.as_deref(), Some("in the sidebar"));
-        let older = TranscriptPreview { workspace: "w".into(), newest_ms: 8, offset: 31, ..ask };
-        assert_eq!(store.transcript_preview(&older, &needle).unwrap().exchange.unwrap().place, Place::new(2));
+        assert_eq!(shown(preview(&store, &needle, mode, &groups[0], 31)).0.place, Place::new(2));
     }
 }
 
@@ -82,14 +74,9 @@ fn the_preview_pairs_a_queued_prompt_with_the_turn_that_took_it() {
         )
         .unwrap();
     let preview = |text: &str| {
-        let ask = TranscriptPreview {
-            mode: TranscriptMode::AllowTypos,
-            workspace: "w".into(),
-            query: text.into(),
-            newest_ms: 7,
-            offset: 0,
-        };
-        store.transcript_preview(&ask, &TranscriptQuery::new(text).unwrap()).unwrap().exchange.unwrap()
+        let needle = search(text);
+        let (mode, found) = groups(&store, &needle);
+        shown(preview(&store, &needle, mode, &found[0], 0)).0
     };
     assert_eq!(preview("first response").prompt.as_deref(), Some("first"));
     assert!(preview("waiting").reply.is_none());
@@ -125,27 +112,17 @@ fn desktop_ranks_messages_and_workspaces_by_the_best_match_but_keeps_the_newest_
     store.insert_session(&session, None).unwrap();
     store.seed_events(&session.session.id, &[(8, events::user_prompt("the Hub runs MCP"))]).unwrap();
 
-    let words = TranscriptQuery::new("mcp hub").unwrap();
-    let groups = store.transcript_groups(&words, &TranscriptScope::default()).unwrap().groups;
-    assert_eq!(groups.len(), 2);
-    assert_eq!((groups[0].workspace.as_str(), groups[0].count, groups[0].newest_ms), ("w", 4, 5));
-    let preview = |offset| {
-        let ask = TranscriptPreview {
-            mode: TranscriptMode::AllowTypos,
-            workspace: "w".into(),
-            query: "mcp hub".into(),
-            newest_ms: 5,
-            offset,
-        };
-        store.transcript_preview(&ask, &words).unwrap().exchange.unwrap()
-    };
+    let words = search("mcp hub");
+    let (mode, found) = groups(&store, &words);
+    assert_eq!(found.len(), 2);
+    assert_eq!((found[0].workspace.as_str(), found[0].count, found[0].newest_ms), ("w", 4, 5));
+    let preview = |offset| shown(preview(&store, &words, mode, &found[0], offset)).0;
     assert_eq!(preview(0).seq, Seq::new(1));
     assert_eq!(preview(1).seq, Seq::new(2));
     let excerpt = preview(2).prompt.unwrap();
     assert!(excerpt.starts_with("Hub") && excerpt.ends_with("MCP") && excerpt.chars().count() < 500);
     assert_eq!(preview(3).seq, Seq::new(5));
-    let phrase = TranscriptQuery::new(r#""mcp hub""#).unwrap();
-    let exact = store.transcript_groups(&phrase, &TranscriptScope::default()).unwrap().groups;
+    let (_, exact) = groups(&store, &search(r#""mcp hub""#));
     assert_eq!(exact.len(), 1);
     assert_eq!(exact[0].count, 1);
     assert_eq!(find(&store, &query("mcp hub")).hits.len(), 1);
@@ -167,15 +144,9 @@ fn a_split_final_reply_takes_precedence_over_a_progress_update_with_both_words()
             ],
         )
         .unwrap();
-    let ask = TranscriptPreview {
-        mode: TranscriptMode::AllowTypos,
-        workspace: "w".into(),
-        query: "SQLite postgres".into(),
-        newest_ms: 5,
-        offset: 0,
-    };
-    let query = ask.mode.parse(&ask.query).unwrap();
-    let hit = store.transcript_preview(&ask, &query).unwrap().exchange.unwrap();
+    let needle = search("SQLite postgres");
+    let (mode, found) = groups(&store, &needle);
+    let (hit, _) = shown(preview(&store, &needle, mode, &found[0], 0));
     assert_eq!(hit.seq, Seq::new(4));
 }
 
@@ -209,24 +180,23 @@ fn only_visible_workspaces_count_toward_the_three_that_skip_corrections() {
         store.insert_session(&chat, None).unwrap();
         store.seed_events(&chat.session.id, &[(8, events::user_prompt("MCP hub"))]).unwrap();
     }
-    let words = TranscriptQuery::new("MCP hub").unwrap();
-    let search =
-        |project_id, archive| store.transcript_groups(&words, &TranscriptScope { project_id, archive }).unwrap();
-    let all = search(None, ArchiveFilter::Show);
-    assert_eq!(all.mode, TranscriptMode::AsTyped);
-    let rows = all.groups.iter().map(|g| (g.workspace.as_str(), g.count)).collect::<Vec<_>>();
+    let filtered = |project_id, archive| {
+        groups(&store, &Search { query: "MCP hub".into(), scope: TranscriptScope { project_id, archive } })
+    };
+    let all = filtered(None, ArchiveFilter::Show);
+    assert_eq!(all.0, Spelling::AsTyped);
+    let rows = all.1.iter().map(|g| (g.workspace.as_str(), g.count)).collect::<Vec<_>>();
     assert_eq!(rows, [("elsewhere", 1), ("w", 1), ("old", 1)]);
-    let project = search(Some("r".into()), ArchiveFilter::Show);
-    assert_eq!(project.mode, TranscriptMode::AllowTypos);
-    assert_eq!(project.groups.len(), 2);
-    assert_eq!(project.groups[0].count, 2);
-    let active = search(None, ArchiveFilter::Hide);
-    assert_eq!(active.mode, TranscriptMode::AllowTypos);
-    assert_eq!(active.groups.len(), 2);
-    assert_eq!(active.groups[1].count, 2);
-    let archived = search(None, ArchiveFilter::Only);
-    assert_eq!(archived.groups.len(), 1);
-    assert_eq!(archived.groups[0].workspace.as_str(), "old");
-    let phrase = TranscriptQuery::new(r#""MCP hub""#).unwrap();
-    assert_eq!(store.transcript_groups(&phrase, &TranscriptScope::default()).unwrap().mode, TranscriptMode::AsTyped);
+    let project = filtered(Some("r".into()), ArchiveFilter::Show);
+    assert_eq!(project.0, Spelling::AllowTypos);
+    assert_eq!(project.1.len(), 2);
+    assert_eq!(project.1[0].count, 2);
+    let active = filtered(None, ArchiveFilter::Hide);
+    assert_eq!(active.0, Spelling::AllowTypos);
+    assert_eq!(active.1.len(), 2);
+    assert_eq!(active.1[1].count, 2);
+    let archived = filtered(None, ArchiveFilter::Only);
+    assert_eq!(archived.1.len(), 1);
+    assert_eq!(archived.1[0].workspace.as_str(), "old");
+    assert_eq!(groups(&store, &search(r#""MCP hub""#)).0, Spelling::AsTyped);
 }

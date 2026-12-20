@@ -8,9 +8,17 @@ use protocol::prompt::Prompt;
 use rusqlite::params;
 
 use super::*;
-use crate::store::Scan;
 use crate::store::events::tests::prompt;
 use crate::store::tests::{idle_session, notice, store_with_session, workspace_w};
+use crate::store::{Scan, Store};
+
+fn outline(store: &Store) -> protocol::client::transcripts::Outline {
+    let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+    let OutlineOutcome::Found(page) = store.outline("s".into(), None, Scan::new(&deadline), 64 * 1024).unwrap() else {
+        panic!()
+    };
+    page
+}
 
 fn subagents_message() -> EventBody {
     EventBody::Assistant {
@@ -41,8 +49,7 @@ fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
         place: Place::new(2),
         how: Some(Settlement::Taken),
     });
-    assert_eq!(store.prompt_lines(&"s".into()).unwrap(), [taken, placed(Seq::new(5), "", 2, 4)]);
-    assert!(store.prompt_lines(&"other".into()).unwrap().is_empty());
+    assert_eq!(outline(&store).prompts, [taken, placed(Seq::new(5), "", 2, 4)]);
 }
 
 #[test]
@@ -62,7 +69,7 @@ fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     append(&prompt("waiting", 0));
 
     let at = |event: &protocol::event::SessionEvent| SettledAt::of(event).unwrap().1;
-    let settled: Vec<_> = store.prompt_lines(&"s".into()).unwrap().iter().map(PromptLine::settled).collect();
+    let settled: Vec<_> = outline(&store).prompts.iter().map(PromptLine::settled).collect();
     assert_eq!(settled, [Some(at(&taken)), Some(at(&taken_after)), Some(at(&dropped)), None]);
     assert_ne!(at(&taken).place.get(), taken.seq.get(), "at its place among the agent's events, as well as its seq");
 }
@@ -96,9 +103,8 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     append(&EventBody::AgentCompacting { written_chars: Some(16_464) });
 
     let made: Vec<CompactionLine> = [by_itself, asked].iter().map(|event| CompactionLine::of(event).unwrap()).collect();
-    assert_eq!(store.compaction_lines(&"s".into()).unwrap(), made);
+    assert_eq!(outline(&store).compactions, made);
     assert_ne!(made[0].place.get(), made[0].seq.get(), "it's at its place among the agent's events");
-    assert!(store.compaction_lines(&"other".into()).unwrap().is_empty());
 }
 
 #[test]
@@ -161,7 +167,7 @@ fn a_listed_line_is_the_line_its_event_makes() {
     let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
     made.extend(PromptLine::of(&store.append(&"s".into(), None, &answer, None, None, None).unwrap().event));
 
-    assert_eq!(store.prompt_lines(&"s".into()).unwrap(), made);
+    assert_eq!(outline(&store).prompts, made);
 }
 
 #[test]
@@ -169,12 +175,7 @@ fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
-    let read = || {
-        let OutlineOutcome::Found(page) = store.outline("s".into(), None, Scan::new(&deadline), 1024).unwrap() else {
-            panic!()
-        };
-        page
-    };
+    let read = || outline(&store);
     assert_eq!(read().through, Seq::new(0));
     assert_eq!(
         store.outline("missing".into(), None, Scan::new(&deadline), 1024).unwrap(),

@@ -7,8 +7,8 @@ use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{
-    AttachmentId, FollowNews, FollowUntil, Place, PromptDrop, PromptLine, PullRequestNumber, QueueRemovalReason,
-    QueuedCompaction, QueuedPrompt, RevisionNumber, Seq, SetupStatus,
+    AttachmentId, FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, QueuedCompaction,
+    QueuedPrompt, RevisionNumber, SetupStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
@@ -152,29 +152,6 @@ fn a_recorded_prompt_keeps_its_form() {
     assert_eq!(
         oldest,
         EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("hi"), from: PromptFrom::Person }
-    );
-}
-
-/// A line that doesn't say who wrote it reads as the person's.
-#[test]
-fn a_prompt_line_says_who_wrote_it_but_for_the_person() {
-    let line = |text: &str, from| PromptLine::new(Seq::new(7), text, 0).placed(Place::new(6)).written_by(from);
-    let theirs = json!({"seq": 7, "place": 6, "text": "Fix it", "files": 0});
-    keeps_its_json_form(&theirs, &line("Fix it", PromptFrom::Person));
-
-    let answer = json!({
-        "seq": 7,
-        "place": 6,
-        "text": "I chose B",
-        "files": 0,
-        "from": {"from": "proposal_response", "proposal": "p", "revision": 1},
-    });
-    keeps_its_json_form(
-        &answer,
-        &line(
-            "I chose B",
-            PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST },
-        ),
     );
 }
 
@@ -380,7 +357,7 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
 }
 
 /// As the hub queues the prompt another chat's agent wrote, under the ID of the follow of the start it was written
-/// for, records it as it's sent, and lists it among the chat's prompts.
+/// for, then records it as it's sent.
 #[test]
 fn a_prompt_another_chat_sent_keeps_its_form() {
     let sent_by = json!({"from": "session", "session": "s-split"});
@@ -394,6 +371,4 @@ fn a_prompt_another_chat_sent_keeps_its_form() {
         &recorded,
         &EventBody::UserPrompt { client_msg_id: Some("start:f-1".into()), prompt: Prompt::new(text), from: from() },
     );
-    let line = json!({"seq": 7, "place": 6, "text": text, "files": 0, "from": sent_by});
-    keeps_its_json_form(&line, &PromptLine::new(Seq::new(7), text, 0).placed(Place::new(6)).written_by(from()));
 }

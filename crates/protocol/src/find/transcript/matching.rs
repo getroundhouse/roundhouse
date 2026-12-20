@@ -1,33 +1,9 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use serde::{Deserialize, Serialize};
-
 use super::spelling::Spelling;
 use super::{Term, Typos};
 use crate::find::{Needle, NeedleError};
-
-/// A preview and the chat use the same spelling rules as the result list.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum TranscriptMode {
-    AsTyped,
-    AllowTypos,
-    /// Goes at client protocol 8. Earlier clients and hubs search for a single literal phrase.
-    #[default]
-    #[serde(other)]
-    Literal,
-}
-
-impl TranscriptMode {
-    pub fn parse(self, text: &str) -> Result<TranscriptQuery, NeedleError> {
-        match self {
-            Self::Literal => Ok(TranscriptQuery::literal(Needle::new(text)?)),
-            Self::AsTyped => Ok(TranscriptQuery::new(text)?.without_typos()),
-            Self::AllowTypos => TranscriptQuery::new(text),
-        }
-    }
-}
 
 #[derive(Clone, Debug)]
 pub struct TranscriptQuery {

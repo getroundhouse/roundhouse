@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
+use protocol::client::log::TranscriptGroup;
 use protocol::client::transcripts::{PreviewOutcome, SEARCH_TIMEOUT, Search, SearchOutcome, Spelling};
 use protocol::event::EventBody;
 use protocol::find::NeedleError;
@@ -8,28 +8,9 @@ use protocol::fixtures::events::user_prompt;
 use protocol::model::{ArchiveFilter, Place, RevisionNumber, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
+use super::fixtures::{groups, preview, search, shown};
+use crate::store::StoreError;
 use crate::store::tests::{another_workspace, idle_session, store_with_session};
-use crate::store::{Store, StoreError};
-
-fn search(query: &str) -> Search {
-    Search { query: query.to_owned(), scope: TranscriptScope::default() }
-}
-
-fn groups(store: &Store, search: &Search) -> (Spelling, Vec<TranscriptGroup>) {
-    let found = store.search_groups(search, Instant::now() + SEARCH_TIMEOUT, 4096).unwrap();
-    let SearchOutcome::Found { mode, groups } = found else { panic!("{found:?}") };
-    (mode, groups)
-}
-
-fn preview(store: &Store, search: &Search, mode: Spelling, group: &TranscriptGroup, offset: u64) -> PreviewOutcome {
-    let target = (&group.workspace, group.newest_ms);
-    store.preview_match(search, mode, target, offset, Instant::now() + SEARCH_TIMEOUT).unwrap()
-}
-
-fn shown(outcome: PreviewOutcome) -> (Exchange, u64) {
-    let PreviewOutcome::Found { exchange, count } = outcome else { panic!("{outcome:?}") };
-    (exchange, count)
-}
 
 #[test]
 fn a_preview_counts_the_matches_left_and_later_arrivals_leave_its_offsets_alone() {

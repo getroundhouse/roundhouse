@@ -5,5 +5,5 @@ mod spelling;
 #[cfg(test)]
 mod tests;
 
-pub use matching::{MessageMatch, Rank, TranscriptMode, TranscriptQuery};
+pub use matching::{MessageMatch, Rank, TranscriptQuery};
 pub use spelling::{Term, Typos};

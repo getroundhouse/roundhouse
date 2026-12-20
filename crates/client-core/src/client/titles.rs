@@ -33,27 +33,18 @@ impl Connection {
     }
 
     fn rename_workspace(&self, request: WorkspaceRename, until: Instant) -> Result<()> {
-        // Goes at client protocol 7. A JSON reply still supplies the whole workspace to the record cache.
-        let Some(client) = self.application_client() else {
-            return self.call(request)?.title.map(drop).ok_or_else(|| Error::Malformed.into());
-        };
-        self.rename::<WorkspaceRename>(WorkspacesClient::new(client.clone()).rename(request), until)
+        let client = self.ready_application()?.client(until);
+        self.rename::<WorkspaceRename>(WorkspacesClient::new(client).rename(request))
     }
 
     fn rename_chat(&self, request: SessionRename, until: Instant) -> Result<()> {
-        // Goes at client protocol 7. A JSON reply still supplies the whole chat to the record cache.
-        let Some(client) = self.application_client() else {
-            return self.call(request)?.title.map(drop).ok_or_else(|| Error::Malformed.into());
-        };
-        self.rename::<SessionRename>(ChatsClient::new(client.clone()).rename(request), until)
+        let client = self.ready_application()?.client(until);
+        self.rename::<SessionRename>(ChatsClient::new(client).rename(request))
     }
 
-    fn rename<R>(&self, call: Call<RenameOutcome>, until: Instant) -> Result<()> {
-        if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
-        }
+    fn rename<R>(&self, call: Call<RenameOutcome>) -> Result<()> {
         let mut attempt = self.lasting().recorder.begin::<R>(false);
-        let result = call.until(until).enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from);
+        let result = call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(error);
         }

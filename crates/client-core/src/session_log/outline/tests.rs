@@ -22,7 +22,7 @@ fn seqs(log: &SessionLog) -> Vec<Seq> {
 #[test]
 fn a_prompt_recorded_after_the_list_joins_it_in_order() {
     let mut log = SessionLog::new(Place::new(600));
-    log.list_prompts(vec![line(Seq::new(3))]);
+    log.list_outline(vec![line(Seq::new(3))], Vec::new());
 
     log.apply_event(prompt(Seq::new(601), "a prompt"));
 
@@ -35,7 +35,7 @@ fn a_prompt_both_listed_and_given_is_there_once_and_changes_nothing_the_second_t
     log.apply_event(prompt(Seq::new(601), "a prompt"));
     let changes = log.outline_changes();
 
-    log.list_prompts(vec![line(Seq::new(3)), line(Seq::new(601))]);
+    log.list_outline(vec![line(Seq::new(3)), line(Seq::new(601))], Vec::new());
 
     assert_eq!(seqs(&log), [Seq::new(3), Seq::new(601)]);
     assert_eq!(log.outline_changes(), changes + 1, "only the prompt it didn't know of is a change");
@@ -61,16 +61,16 @@ fn a_prompt_stays_listed_after_its_page_is_dropped() {
 #[test]
 fn the_list_is_wanted_until_the_hub_answers_and_after_a_failure_only_once_its_retried() {
     let mut log = SessionLog::new(Place::default());
-    assert!(log.wants_prompt_list());
+    assert!(log.wants_outline());
 
-    log.prompt_list_failed();
-    assert!(!log.wants_prompt_list(), "a failure isn't asked again at once");
+    log.outline_failed();
+    assert!(!log.wants_outline(), "a failure isn't asked again at once");
     log.retry_failed();
-    assert!(log.wants_prompt_list());
+    assert!(log.wants_outline());
 
-    log.list_prompts(Vec::new());
+    log.list_outline(Vec::new(), Vec::new());
     log.retry_failed();
-    assert!(!log.wants_prompt_list(), "a list once answered is never asked for again");
+    assert!(!log.wants_outline(), "a list once answered is never asked for again");
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn a_prompt_is_drawn_at_the_end_until_the_agent_takes_it_and_then_where_it_took_
 fn a_prompt_the_hub_listed_as_settled_is_where_the_hub_says() {
     let mut log = SessionLog::new(Place::new(600));
     let settled = protocol::model::SettledAt { seq: Seq::new(9), place: Place::new(7), how: None };
-    log.list_prompts(vec![line(Seq::new(3)).placed(Place::new(2)).settled_at(settled)]);
+    log.list_outline(vec![line(Seq::new(3)).placed(Place::new(2)).settled_at(settled)], Vec::new());
 
     assert_eq!(log.prompt_row(log.prompt_lines().next().unwrap()), 6, "at the place it was settled");
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::Settled(6));
@@ -143,7 +143,7 @@ fn a_late_outline_cannot_restore_a_drop_or_erase_a_newer_prompt() {
     log.apply_event(SessionEvent { place: Place::new(6), ..taken(Seq::new(8), first) });
     log.apply_event(SessionEvent { place: Place::new(7), ..prompt(Seq::new(9), "still waiting") });
 
-    log.list_prompts(vec![earlier]);
+    log.list_outline(vec![earlier], Vec::new());
 
     assert_eq!(seqs(&log), [first, Seq::new(9)]);
     assert_eq!(log.prompt_state(first), PromptState::Taken);
@@ -177,7 +177,7 @@ fn a_compaction_both_listed_and_given_is_there_once_and_changes_nothing_the_seco
     log.apply_event(compaction(Seq::new(601), 601, true));
     let changes = log.outline_changes();
 
-    log.list_compactions(vec![compacted(Seq::new(3), 3), compacted(Seq::new(601), 601)]);
+    log.list_outline(Vec::new(), vec![compacted(Seq::new(3), 3), compacted(Seq::new(601), 601)]);
 
     assert_eq!(compaction_seqs(&log), [Seq::new(3), Seq::new(601)]);
     assert_eq!(log.outline_changes(), changes + 1, "only the compaction it didn't know of is a change");
@@ -191,22 +191,6 @@ fn a_compaction_is_drawn_at_its_place_among_the_agents_own_events() {
 
     // After a subagent's events, so its place isn't its `seq`.
     assert_eq!(log.compaction_row(&compacted(Seq::new(10), 4)), 3);
-}
-
-#[test]
-fn the_compactions_list_is_wanted_apart_from_the_prompts() {
-    let mut log = SessionLog::new(Place::new(600));
-    log.list_prompts(vec![line(Seq::FIRST)]);
-    assert!(log.wants_compaction_list(), "listing prompts doesn't list compactions");
-
-    log.compaction_list_failed();
-    assert!(log.outline_ready(), "on six the complete prompt list can still number the ticks");
-    assert!(!log.wants_compaction_list(), "a failure isn't asked again at once");
-    log.retry_failed();
-    assert!(log.wants_compaction_list());
-    log.list_compactions(Vec::new());
-    log.retry_failed();
-    assert!(!log.wants_compaction_list(), "a list once answered is never asked for again");
 }
 
 #[test]

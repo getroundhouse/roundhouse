@@ -17,12 +17,9 @@ impl Hub {
     pub fn attachment_location(&self, chat: SessionId, id: AttachmentId) -> Reply<Option<String>> {
         let deadline = Instant::now() + RPC_TIMEOUT;
         self.start_read(move |connection| {
-            let Some(client) = connection.application_client() else {
-                // Goes at client protocol 7. Only a connection on six needs the JSON lookup.
-                return Ok(connection.call(attachments::AttachmentLocate { session_id: chat, id })?.path);
-            };
-            let call = AttachmentsClient::new(client.clone()).location(chat, id.clone());
-            match call.until(deadline).enqueue()?.wait()? {
+            let client = connection.ready_application()?.client(deadline);
+            let call = AttachmentsClient::new(client).location(chat, id.clone());
+            match call.enqueue()?.wait()? {
                 Location::Placed(path) => Ok(Some(path)),
                 Location::NotPlaced => Ok(None),
                 Location::NotFound => Err(ApiError::new(ErrorCode::NotFound, format!("no attachment {id}")).into()),
@@ -145,7 +142,6 @@ impl Connection {
 mod tests {
     use std::time::Duration;
 
-    use protocol::client::ClientRequest;
     use protocol::client::v7::ClientToHub;
     use rrpc::Error;
 
@@ -154,8 +150,8 @@ mod tests {
     use crate::client::queries::{Peer, Query, control_pipe};
 
     #[test]
-    fn a_failed_or_late_location_on_seven_never_asks_the_companion() {
-        let (connection, legacy) = control_pipe("phone");
+    fn location_reports_failures_and_discards_late_replies() {
+        let (connection, _) = control_pipe("phone");
         let (send, requests) = flume::unbounded();
         connection.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected watch")).unwrap();
         let hub = Hub::caught_up_on(&connection);
@@ -191,6 +187,5 @@ mod tests {
         let old = locate(reply(Location::Placed("/w/old.log".into())));
         connection.disconnect();
         assert!(matches!(old.wait(), Err(ClientError::Disconnected)));
-        assert!(!legacy.try_iter().any(|r| matches!(r, ClientRequest::AttachmentLocate(_))));
     }
 }

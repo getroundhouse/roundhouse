@@ -171,13 +171,3 @@ pub(crate) fn scripted_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui)
 }
-
-// Goes at client protocol 7.
-pub(crate) fn scripted_workspace_six(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
-    let hub = TestHub::scripted();
-    let project = hub.project("signals");
-    let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let ui = open_on_the_chat_six(cx, &hub, &chat);
-    (hub, ui)
-}

@@ -1,5 +1,3 @@
-use serde::{Deserialize, Serialize};
-
 use super::{Place, PromptFrom, Seq};
 use crate::event::{EventBody, SessionEvent};
 use crate::short_text::one_line;
@@ -7,8 +5,7 @@ use crate::short_text::one_line;
 /// A recorded prompt as one line, for finding it in a long chat. Reading one from a hub tidies its text too, so a line
 /// from a hub that tidies differently still reads as one line.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(from = "Sent")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PromptLine {
     #[n(1)]
     seq: Seq,
@@ -19,37 +16,32 @@ pub struct PromptLine {
     text: String,
     #[n(4)]
     files: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
     #[n(5)]
     settled: Option<SettledAt>,
-    #[serde(skip_serializing_if = "PromptFrom::is_person")]
     #[n(6)]
     from: PromptFrom,
 }
 
 /// The last `PromptTaken` or `PromptDropped` that names a prompt, where a chat draws the prompt.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettledAt {
     #[n(1)]
     pub seq: Seq,
     #[n(2)]
     pub place: Place,
     /// `None` reads as one this build doesn't know, which a client works out from what's loaded after the prompt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(3)]
     pub how: Option<Settlement>,
 }
 
 #[rrpc::message(open)]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settlement {
     #[n(1)]
     Taken,
     #[n(2)]
     Dropped,
-    #[serde(other)]
     #[n(3)]
     Unknown,
 }
@@ -64,25 +56,6 @@ impl SettledAt {
             return None;
         };
         Some((prompt, Self { seq: event.seq, place: event.place, how: Some(how) }))
-    }
-}
-
-#[derive(Deserialize)]
-struct Sent {
-    seq: Seq,
-    place: Place,
-    text: String,
-    files: u32,
-    #[serde(default)]
-    settled: Option<SettledAt>,
-    #[serde(default)]
-    from: PromptFrom,
-}
-
-impl From<Sent> for PromptLine {
-    fn from(sent: Sent) -> Self {
-        let line = Self::new(sent.seq, &sent.text, sent.files).placed(sent.place);
-        Self { settled: sent.settled, from: sent.from, ..line }
     }
 }
 
@@ -210,28 +183,13 @@ mod tests {
     #[test]
     fn a_line_read_from_a_hub_is_tidied_and_cut() {
         let long = "x".repeat(PromptLine::MOST_CHARS + 1);
-        let sent = serde_json::json!({ "seq": 7, "place": 3, "text": format!("Fix\u{202E}\n{long}"), "files": 2 });
+        let mut sent = PromptLine::new(Seq::new(7), "", 2).placed(Place::new(3));
+        sent.text = format!("Fix\u{202E}\n{long}");
 
-        let line: PromptLine = serde_json::from_value(sent).unwrap();
+        let line: PromptLine = rrpc::decode(&rrpc::encode(sent).unwrap()).unwrap();
 
         assert_eq!(line, PromptLine::new(Seq::new(7), &format!("Fix {long}"), 2).placed(Place::new(3)));
         assert!(line.text().starts_with("Fix x"), "{line:?}");
         assert_eq!(line.text().chars().count(), PromptLine::MOST_CHARS);
-    }
-
-    #[test]
-    fn a_line_says_where_it_was_settled_and_one_without_its_place_doesnt_read() {
-        let at = SettledAt { seq: Seq::new(9), place: Place::new(6), how: None };
-        let line = PromptLine::new(Seq::new(7), "Fix it", 2).placed(Place::new(3)).settled_at(at);
-
-        let sent = serde_json::to_value(&line).unwrap();
-
-        assert_eq!(sent["settled"], serde_json::json!({ "seq": 9, "place": 6 }));
-        assert_eq!(serde_json::from_value::<PromptLine>(sent).unwrap(), line);
-        let unsettled = serde_json::json!({ "seq": 7, "place": 3, "text": "Fix it", "files": 2 });
-        let unsettled = serde_json::from_value::<PromptLine>(unsettled).unwrap();
-        assert_eq!((unsettled.settled(), unsettled.place()), (None, Place::new(3)));
-        let unplaced = serde_json::json!({ "seq": 7, "text": "Fix it", "files": 2 });
-        assert!(serde_json::from_value::<PromptLine>(unplaced).is_err());
     }
 }

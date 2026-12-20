@@ -21,30 +21,25 @@ type Result<T> = std::result::Result<T, StoreError>;
 type Hit = (Rank, Reverse<SearchPosition>);
 
 #[derive(Clone, Copy)]
-pub(super) enum Read {
-    // Goes at client protocol 8. Six reads without a deadline or a memory bound.
-    Unbounded,
-    Bounded { deadline: Instant, remaining: usize },
+pub(super) struct Read {
+    pub(super) deadline: Instant,
+    pub(super) remaining: usize,
 }
 
 impl Read {
     pub(super) fn until(deadline: Instant) -> Self {
-        Self::Bounded { deadline, remaining: 64 << 20 }
+        Self { deadline, remaining: 64 << 20 }
     }
 
     fn check(self) -> Result<()> {
-        if let Self::Bounded { deadline, .. } = self
-            && Instant::now() >= deadline
-        {
+        if Instant::now() >= self.deadline {
             return Err(StoreError::SearchLimit);
         }
         Ok(())
     }
 
     fn spend(&mut self, bytes: usize) -> Result<()> {
-        if let Self::Bounded { remaining, .. } = self {
-            *remaining = remaining.checked_sub(bytes).ok_or(StoreError::SearchLimit)?;
-        }
+        self.remaining = self.remaining.checked_sub(bytes).ok_or(StoreError::SearchLimit)?;
         Ok(())
     }
 }
@@ -79,7 +74,7 @@ enum Place {
 pub(super) struct Tally<'a> {
     conn: &'a Connection,
     query: &'a TranscriptQuery,
-    scope: Option<&'a TranscriptScope>,
+    scope: &'a TranscriptScope,
     target: Option<Target<'a>>,
     read: Read,
     groups: Vec<Ranked>,
@@ -97,7 +92,7 @@ impl<'a> Tally<'a> {
     pub(super) fn new(
         conn: &'a Connection,
         query: &'a TranscriptQuery,
-        scope: Option<&'a TranscriptScope>,
+        scope: &'a TranscriptScope,
         target: Option<Target<'a>>,
         read: Read,
     ) -> Self {
@@ -162,9 +157,8 @@ impl<'a> Tally<'a> {
             Ok((workspace, text_at::<WorkspaceStatus>(row, c.status)?, project, row.at::<bool>(c.drops)?))
         });
         let Some((workspace, status, project, drops)) = found.optional()? else { return Ok(Place::Outside) };
-        let listed = self
-            .scope
-            .is_none_or(|s| s.archive.lists(status) && s.project_id.as_ref().is_none_or(|wanted| wanted == &project));
+        let listed =
+            self.scope.archive.lists(status) && self.scope.project_id.as_ref().is_none_or(|wanted| wanted == &project);
         if !listed || self.target.is_some_and(|t| t.workspace != &workspace) {
             return Ok(Place::Outside);
         }

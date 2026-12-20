@@ -113,16 +113,14 @@ fn the_hub_is_asked_for_the_prompts_and_compactions_again() {
     let mut log = SessionLog::new(Place::new(600));
     assert!(!log.outline_ready());
     let line = protocol::model::PromptLine::new(Seq::FIRST, "earlier", 0).placed(Place::FIRST);
-    log.list_prompts(vec![line.clone()]);
-    log.list_compactions(Vec::new());
-    assert!(!log.wants_prompt_list() && !log.wants_compaction_list());
+    log.list_outline(vec![line.clone()], Vec::new());
+    assert!(!log.wants_outline());
 
     log.read_again();
 
-    assert!(log.wants_prompt_list() && log.wants_compaction_list());
+    assert!(log.wants_outline());
     assert!(log.outline_ready(), "the previous list stays on screen through an update");
-    log.prompt_list_failed();
-    log.compaction_list_failed();
+    log.outline_failed();
     log.retry_failed();
     assert!(log.outline_ready());
     assert_eq!(log.prompt_lines().next(), Some(&line));

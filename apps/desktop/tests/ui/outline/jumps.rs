@@ -2,7 +2,6 @@
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, TestAppContext, point, px};
-use protocol::client::ClientRequest;
 use protocol::model::{CompactionLine, Seq, SettledAt};
 use test_hub::events::{taken, text, user_prompt};
 
@@ -11,7 +10,7 @@ use super::{
     loaded_prompt_rows, open_the_list, prompt_rows, row_id, scrolled_to, scrolled_to_exactly, selected,
     wait_out_the_list,
 };
-use crate::support::{Ui, direct_source};
+use crate::support::Ui;
 
 #[gpui_kit::test]
 fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppContext) {
@@ -20,10 +19,7 @@ fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppCo
         Turns::default().prose(4, 0).turn(&["the second turn"]).compacted().messages(700).turn(&["the last turn"]);
     let (hub, chat) = chat_world(turns);
     let log = hub.events_from(&chat, Seq::default());
-    let held =
-        hub.wire().hold(|r| matches!(r, ClientRequest::SessionPromptList(_) | ClientRequest::SessionCompactionList(_)));
-    let (_dir, source) = direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     let transcript = ui.transcript().unwrap();
     // Each prompt is drawn where the agent took it, which the hub's prompt list names with it.
@@ -38,7 +34,6 @@ fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppCo
             && ui.has(row_id("outline-dot", dot))
     });
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(dot).is_none()));
-    assert_eq!(held.held(), 0);
 
     jump_to(&mut ui, second);
 

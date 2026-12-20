@@ -13,26 +13,17 @@ pub(in super::super) struct Outline {
     pub(super) lines: Arc<BTreeMap<Seq, PromptLine>>,
     pub(super) compactions: Arc<BTreeMap<Seq, CompactionLine>>,
     pub(super) changes: u64,
-    /// A refresh keeps the last complete prompt list on screen.
-    listed_prompts: bool,
-    pub(super) listing: Listing,
-    pub(super) compactions_listing: Listing,
+    /// A refresh keeps the last complete outline on screen.
+    listed: bool,
+    listing: Listing,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Listing {
+enum Listing {
     #[default]
     Wanted,
     Failed,
     Done,
-}
-
-impl Listing {
-    pub(super) fn retry_failed(&mut self) {
-        if *self == Listing::Failed {
-            *self = Listing::Wanted;
-        }
-    }
 }
 
 impl Outline {
@@ -82,23 +73,23 @@ impl Outline {
     }
 
     pub(in super::super) fn retry_failed(&mut self) {
-        self.listing.retry_failed();
-        self.compactions_listing.retry_failed();
+        if self.listing == Listing::Failed {
+            self.listing = Listing::Wanted;
+        }
     }
 
     /// Keeps each line until another replaces it.
     pub(in super::super) fn list_again(&mut self) {
         self.listing = Listing::Wanted;
-        self.compactions_listing = Listing::Wanted;
     }
 }
 
 impl SessionLog {
-    pub(crate) fn wants_prompt_list(&self) -> bool {
+    pub(crate) fn wants_outline(&self) -> bool {
         self.outline.listing == Listing::Wanted
     }
 
-    pub(crate) fn list_prompts(&mut self, lines: Vec<PromptLine>) {
+    pub(crate) fn list_outline(&mut self, lines: Vec<PromptLine>, compactions: Vec<CompactionLine>) {
         for line in lines {
             let (seq, settled) = (line.seq(), line.settled());
             self.outline.add(line);
@@ -106,32 +97,20 @@ impl SessionLog {
                 self.settle(seq, at);
             }
         }
-        self.outline.listed_prompts = true;
+        for line in compactions {
+            self.outline.add_compaction(line);
+        }
+        self.outline.listed = true;
         self.outline.listing = Listing::Done;
     }
 
-    pub(crate) fn prompt_list_failed(&mut self) {
+    pub(crate) fn outline_failed(&mut self) {
         self.outline.listing = Listing::Failed;
     }
 
     /// Oldest first. A prompt still on its way isn't one, since it has no place in the log yet.
     pub fn prompt_lines(&self) -> impl ExactSizeIterator<Item = &PromptLine> {
         self.outline.lines.values()
-    }
-
-    pub(crate) fn wants_compaction_list(&self) -> bool {
-        self.outline.compactions_listing == Listing::Wanted
-    }
-
-    pub(crate) fn list_compactions(&mut self, lines: Vec<CompactionLine>) {
-        for line in lines {
-            self.outline.add_compaction(line);
-        }
-        self.outline.compactions_listing = Listing::Done;
-    }
-
-    pub(crate) fn compaction_list_failed(&mut self) {
-        self.outline.compactions_listing = Listing::Failed;
     }
 
     /// Oldest first.
@@ -145,9 +124,9 @@ impl SessionLog {
         self.outline.changes
     }
 
-    /// Enough to number the prompts. Six can still be waiting for compactions.
+    /// Enough to number the prompts.
     pub fn outline_ready(&self) -> bool {
-        self.outline.listed_prompts || self.holds_every_event()
+        self.outline.listed || self.holds_every_event()
     }
 
     /// An agent can still take a prompt the previous agent dropped.

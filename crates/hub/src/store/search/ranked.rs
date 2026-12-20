@@ -1,8 +1,8 @@
 use std::time::Instant;
 
-use protocol::client::log::{Preview, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope};
+use protocol::client::log::{TranscriptGroup, TranscriptScope};
 use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling};
-use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
+use protocol::find::transcript::TranscriptQuery;
 use protocol::model::WorkspaceId;
 use rusqlite::Connection;
 
@@ -11,7 +11,7 @@ use super::desktop::exchange;
 use super::index::candidates;
 use super::loading::{BATCH, Finder};
 use super::tally::{Ranked, Read, Tally, Target};
-use crate::store::{OneValue, Store, StoreError, lock};
+use crate::store::{OneValue, Store, StoreError};
 
 type Result<T> = std::result::Result<T, StoreError>;
 
@@ -46,7 +46,7 @@ impl Store {
         offset: u64,
         deadline: Instant,
     ) -> Result<PreviewOutcome> {
-        let query = match TranscriptMode::from(mode).parse(&search.query) {
+        let query = match mode.parse(&search.query) {
             Ok(query) => query,
             Err(error) => return Ok(PreviewOutcome::Invalid(error)),
         };
@@ -54,36 +54,12 @@ impl Store {
         let Finder { conn, corpus, .. } = &mut *finder;
         let tx = conn.transaction()?;
         let target = Target { workspace: target.0, newest_ms: target.1 };
-        let group = ranked(&tx, corpus, &query, Some(&search.scope), Some(target), Read::until(deadline))?.pop();
+        let group = ranked(&tx, corpus, &query, &search.scope, Some(target), Read::until(deadline))?.pop();
         let count = group.as_ref().map_or(0, |g| g.summary.count);
         let Some(hit) = group.as_ref().and_then(|g| g.position(offset)) else {
             return Ok(PreviewOutcome::OutOfRange { count });
         };
         Ok(PreviewOutcome::Found { exchange: exchange(&tx, &query, hit)?, count })
-    }
-
-    // Goes at client protocol 8. Six carries the spelling mode as text and has no deadline.
-    pub(crate) fn transcript_groups(
-        &self,
-        query: &TranscriptQuery,
-        scope: &TranscriptScope,
-    ) -> Result<TranscriptGroups> {
-        let mut finder = lock(&self.finder);
-        let Finder { conn, corpus, .. } = &mut *finder;
-        let tx = conn.transaction()?;
-        let (mode, groups) = groups(&tx, corpus, query, scope, Read::Unbounded)?;
-        Ok(TranscriptGroups { groups: groups.into_iter().map(|g| g.summary).collect(), mode: mode.into() })
-    }
-
-    // Goes at client protocol 8. Six previews without the search's filters or the current count.
-    pub(crate) fn transcript_preview(&self, ask: &TranscriptPreview, query: &TranscriptQuery) -> Result<Preview> {
-        let mut finder = lock(&self.finder);
-        let Finder { conn, corpus, .. } = &mut *finder;
-        let tx = conn.transaction()?;
-        let target = Target { workspace: &ask.workspace, newest_ms: ask.newest_ms };
-        let group = ranked(&tx, corpus, query, None, Some(target), Read::Unbounded)?.pop();
-        let hit = group.as_ref().and_then(|g| g.position(ask.offset));
-        Ok(Preview { exchange: hit.map(|p| exchange(&tx, query, p)).transpose()? })
     }
 }
 
@@ -100,10 +76,10 @@ pub(super) fn groups(
     read: Read,
 ) -> Result<(Spelling, Vec<Ranked>)> {
     // One or two incidental matches shouldn't hide the intended spelling.
-    let typed = ranked(conn, corpus, &query.clone().without_typos(), Some(scope), None, read)?;
+    let typed = ranked(conn, corpus, &query.clone().without_typos(), scope, None, read)?;
     if typed.len() < 3 && query.can_correct() {
         drop(typed);
-        return Ok((Spelling::AllowTypos, ranked(conn, corpus, query, Some(scope), None, read)?));
+        return Ok((Spelling::AllowTypos, ranked(conn, corpus, query, scope, None, read)?));
     }
     Ok((Spelling::AsTyped, typed))
 }
@@ -121,7 +97,7 @@ fn ranked(
     conn: &Connection,
     corpus: &mut Corpus,
     query: &TranscriptQuery,
-    scope: Option<&TranscriptScope>,
+    scope: &TranscriptScope,
     target: Option<Target<'_>>,
     read: Read,
 ) -> Result<Vec<Ranked>> {
@@ -157,6 +133,7 @@ mod tests {
     use protocol::fixtures::events::user_prompt;
 
     use super::*;
+    use crate::store::lock;
     use crate::store::tests::store_with_session;
 
     #[test]
@@ -198,15 +175,15 @@ mod tests {
         let mut finder = lock(&store.finder);
         let Finder { conn, corpus, .. } = &mut *finder;
         let later = Instant::now() + Duration::from_secs(5);
-        let exhausted = Read::Bounded { deadline: later, remaining: 1 };
+        let exhausted = Read { deadline: later, remaining: 1 };
         for read in [Read::until(Instant::now()), exhausted] {
             assert!(matches!(groups(conn, corpus, &query, &scope, read), Err(StoreError::SearchLimit)));
         }
         // A preview keeps positions, which a list of counts doesn't pay for.
-        let one_workspace = Read::Bounded { deadline: later, remaining: 2 + size_of::<Ranked>() + 256 };
+        let one_workspace = Read { deadline: later, remaining: 2 + size_of::<Ranked>() + 256 };
         assert_eq!(groups(conn, corpus, &query, &scope, one_workspace).unwrap().1.len(), 1);
         let target = Some(Target { workspace: &"w".into(), newest_ms: 1 });
-        let kept = ranked(conn, corpus, &query, Some(&scope), target, one_workspace);
+        let kept = ranked(conn, corpus, &query, &scope, target, one_workspace);
         assert!(matches!(kept, Err(StoreError::SearchLimit)));
     }
 }

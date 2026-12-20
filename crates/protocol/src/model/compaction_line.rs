@@ -1,24 +1,19 @@
-use serde::{Deserialize, Serialize};
-
 use super::{Place, Seq};
 use crate::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 
 /// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the
 /// agent's compactions, since a subagent's isn't in the chat.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompactionLine {
     #[n(1)]
     pub seq: Seq,
     #[n(2)]
     pub place: Place,
-    #[serde(default)]
     #[n(3)]
     pub by: CompactedBy,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(4)]
     pub before_tokens: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(5)]
     pub after_tokens: Option<u64>,
 }
@@ -85,25 +80,5 @@ mod tests {
         assert_eq!(CompactionLine::of(&event(None, failed)), None);
         assert_eq!(CompactionLine::of(&event(Some("toolu-1"), compacted(CompactedBy::Agent))), None);
         assert_eq!(CompactionLine::of(&event(None, EventBody::AgentCompacting { written_chars: None })), None);
-    }
-
-    #[test]
-    fn a_line_goes_to_a_client_with_the_fields_it_reads() {
-        let line = CompactionLine::of(&event(None, compacted(CompactedBy::Asked))).unwrap();
-
-        assert_eq!(
-            serde_json::to_value(line).unwrap(),
-            serde_json::json!({ "seq": 9, "place": 7, "by": "asked", "before_tokens": 226_869, "after_tokens": 9_009 })
-        );
-    }
-
-    #[test]
-    fn a_line_with_only_its_seq_and_place_reads_with_nothing_else_known_and_one_without_its_place_doesnt_read() {
-        let line: CompactionLine = serde_json::from_value(serde_json::json!({ "seq": 9, "place": 7 })).unwrap();
-
-        assert!(serde_json::from_value::<CompactionLine>(serde_json::json!({ "seq": 9 })).is_err());
-        assert_eq!(line.place, Place::new(7));
-        assert_eq!(line.by, CompactedBy::Unknown);
-        assert_eq!((line.before_tokens, line.after_tokens), (None, None));
     }
 }

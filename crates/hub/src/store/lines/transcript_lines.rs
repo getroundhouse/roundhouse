@@ -101,18 +101,6 @@ impl Store {
         Ok(OutlineOutcome::Found(page))
     }
 
-    /// Oldest first, with the last settlement for each prompt.
-    /// Goes at client protocol 8. Clients on 6 ask for the two lists separately.
-    pub fn prompt_lines(&self, session_id: &SessionId) -> Result<Vec<PromptLine>, StoreError> {
-        prompts(&lock(&self.reader), session_id, &mut Read::all())
-    }
-
-    /// Successful compactions of the main conversation, oldest first, without summaries.
-    /// Goes at client protocol 8. Clients on 6 ask for the two lists separately.
-    pub fn compaction_lines(&self, session_id: &SessionId) -> Result<Vec<CompactionLine>, StoreError> {
-        compactions(&lock(&self.reader), session_id, &mut Read::all())
-    }
-
     /// Oldest first whichever chat it was in, without where it was settled. A line's `seq` is in its own chat's log, so
     /// two chats' lines can have the same one.
     pub fn workspace_prompt_lines(&self, workspace_id: &WorkspaceId) -> Result<Vec<PromptLine>, StoreError> {

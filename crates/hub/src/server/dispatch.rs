@@ -94,7 +94,6 @@ async fn perform<T: protocol::client::Respond>(
             reply(hub.workspace_archive(id, force).await?)
         }
         R::WorkspaceRestore(workspaces::WorkspaceRestore { id }, reply) => reply(hub.workspace_restore(id).await?),
-        R::WorkspaceRename(asked, reply) => reply(hub.rename_workspace_on(connection.access.clone(), asked).await?),
         R::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id, draft }, reply) => {
             reply(hub.workspace_comment_draft(id, draft).await?)
         }
@@ -146,14 +145,6 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionRead(log::SessionRead { id, from_seq, limit, max_bytes, include_raw }, reply) => {
             reply(hub.session_read(id, from_seq, limit, max_bytes, include_raw).await?)
         }
-        R::SessionPromptList(log::SessionPromptList { id }, reply) => {
-            reply(log::Prompts { prompts: hub.session_prompt_list(id).await? })
-        }
-        R::SessionCompactionList(log::SessionCompactionList { id }, reply) => {
-            reply(log::Compactions { compactions: hub.session_compaction_list(id).await? })
-        }
-        R::TranscriptSearch(ask, reply) => reply(hub.transcript_search(ask).await?),
-        R::TranscriptPreview(ask, reply) => reply(hub.transcript_preview(ask).await?),
         R::SessionFind(ask, reply) => reply(hub.session_find(ask.id, ask.subagent, &ask.query).await?),
         R::SessionReadPlaces(
             log::SessionReadPlaces { id, subagent, from_place, limit, max_bytes, include_raw },
@@ -177,9 +168,6 @@ async fn perform<T: protocol::client::Respond>(
         }
         R::AttachmentRead(attachments::AttachmentRead { session_id, id }, reply) => {
             reply(attachments::AttachmentData { data: hub.file_read(FileFor::Session(session_id), id).await? })
-        }
-        R::AttachmentLocate(attachments::AttachmentLocate { session_id, id }, reply) => {
-            reply(attachments::AttachmentLocation { path: hub.attachment_path(session_id, id).await? })
         }
         R::AttachmentReadRange(attachments::AttachmentReadRange { session_id, id, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;
@@ -313,7 +301,6 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }, reply) => {
             reply(hub.session_decision_draft(id, draft).await?)
         }
-        R::SessionRename(asked, reply) => reply(hub.rename_chat_on(connection.access.clone(), asked).await?),
         R::SessionCancel(agent::SessionCancel { id }, reply) => {
             hub.session_cancel(id).await?;
             reply(())

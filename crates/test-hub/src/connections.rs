@@ -70,7 +70,8 @@ impl TestHub {
         move |intro| {
             let connection = connect(intro)?;
             let wire = wire.clone();
-            let client = hub.seven_with(&key, runtime::handle(), allow.clone(), move |name| wire.intercept_seven(name));
+            let client =
+                hub.seven_with(&key, runtime::handle(), allow.clone(), move |request| wire.intercept_seven(request));
             connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
             Ok(connection)
         }

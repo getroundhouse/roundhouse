@@ -34,8 +34,6 @@ pub(in super::super) fn answered_simply(request: &ClientRequest) -> Option<Reply
     } else if matches!(request, ClientRequest::SessionReadPlaces(_)) {
         let placed = ClientResponse::PlacedEvents(log::PlacedEvents { events: Vec::new(), last_place: LAST_PLACE });
         Some(ReplyOutcome::Response(placed))
-    } else if matches!(request, ClientRequest::SessionCompactionList(_)) {
-        Some(ReplyOutcome::Response(ClientResponse::Compactions(log::Compactions { compactions: Vec::new() })))
     } else {
         Some(ReplyOutcome::Response(ClientResponse::Ok))
     }

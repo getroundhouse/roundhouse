@@ -69,10 +69,6 @@ impl Connection {
         self.frames.write_all(format!("{line}\n").as_bytes()).await.unwrap();
     }
 
-    pub(super) async fn end_input(&mut self) {
-        self.frames.shutdown().await.unwrap();
-    }
-
     pub(in crate::server) async fn reply_to(&mut self, id: u64) -> ReplyOutcome {
         loop {
             match self.next().await {
@@ -116,24 +112,21 @@ pub(in crate::server) fn unread_greeting(operation_id: Option<&str>) -> crate::s
     crate::server::hello::Greeting { operation_id: operation_id.map(Into::into), device }
 }
 
-pub(in crate::server) fn unread_connection() -> (Arc<crate::server::Connection>, watch::Sender<bool>) {
+pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
     use std::collections::HashMap;
 
     use parking_lot::Mutex;
     use tokio::sync::mpsc;
 
-    let (access, revoke) = ClientAccess::for_test("key");
-    let connection = Arc::new(crate::server::Connection {
+    Arc::new(crate::server::Connection {
         id: 0,
-        access,
         feeds: std::sync::OnceLock::new(),
         frames: mpsc::channel(1).0,
         subscriptions: Mutex::new(HashMap::new()),
         closed: Arc::new(watch::Sender::new(false)),
         closer: crate::server::Closer::default(),
         in_use: crate::hub::ClientsInUse::default().connection(),
-    });
-    (connection, revoke)
+    })
 }
 
 pub(in crate::server) fn revocable_service(hub: Arc<Hub>, client: &InUse) -> (Service, watch::Sender<bool>) {

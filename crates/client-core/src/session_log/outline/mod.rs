@@ -1,5 +1,5 @@
-//! Prompts and compactions come from the hub's lists and from every event the log is given, since the log holds only
-//! a window. Between them they miss none, since each list is asked for once the subscription has started.
+//! Prompts and compactions come from the hub's outline and from every event the log is given, since the log holds only
+//! a window. Between them they miss none, since the outline is requested once the subscription has started.
 
 #[cfg(test)]
 use protocol::event::SessionEvent;

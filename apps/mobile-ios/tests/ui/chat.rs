@@ -15,22 +15,18 @@ use crate::support::{Phone, TestDaemon, a_workspace, id};
 
 #[gpui_kit::test]
 fn seven_marks_an_unloaded_prompt_in_the_outline(cx: &mut TestAppContext) {
-    use protocol::client::ClientRequest;
     use test_hub::events::{first_turn, text, user_prompt};
 
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
     let replies = (0..700).map(|i| text(&format!("reply-{i}"), "more"));
     hub.chat(&workspace.id, SessionStatus::Idle, first_turn(user_prompt("start"), replies));
-    let held =
-        hub.wire().hold(|r| matches!(r, ClientRequest::SessionPromptList(_) | ClientRequest::SessionCompactionList(_)));
     let mut phone = Phone::open_on_seven(cx, &hub);
 
     phone.open_chat(&workspace);
     phone.wait("the tick where the prompt was taken", |phone| phone.has("outline-tick/1"));
 
     assert!(phone.prompts().is_empty());
-    assert_eq!(held.held(), 0);
 }
 
 #[gpui_kit::test]
@@ -85,7 +81,10 @@ fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppConte
     phone.open_chat(&workspace);
     assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 
-    hub.connect("desktop").unwrap().workspace_rename(&workspace.id, "Renamed on the desktop").unwrap();
+    hub.connector_with_seven()(&"desktop".into())
+        .unwrap()
+        .workspace_rename(&workspace.id, "Renamed on the desktop")
+        .unwrap();
 
     phone.wait("the new title", |phone| phone.chat_title().as_deref() == Some("Renamed on the desktop"));
 }

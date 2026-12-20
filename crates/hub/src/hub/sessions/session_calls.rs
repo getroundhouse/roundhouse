@@ -11,8 +11,8 @@ use protocol::client::{ApiError, ErrorCode, HubNotice, log};
 use protocol::event::SessionEvent;
 use protocol::find::{Found, Needle};
 use protocol::model::{
-    ApprovalId, AttachmentId, ClientDevice, ClientMessageId, CompactionLine, DecisionDraft, DraftToKeep, Ending, Level,
-    MessageId, Place, PromptLine, RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
+    ApprovalId, AttachmentId, ClientDevice, ClientMessageId, DecisionDraft, DraftToKeep, Ending, Level, MessageId,
+    Place, RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use tokio::sync::oneshot;
@@ -72,22 +72,6 @@ impl Hub {
             let last_seq = store.get_session(&id)?.session.last_seq;
             let events = store.read_events(&id, from_seq, read.events, read.bytes, include_raw)?;
             Ok(log::Events { events, last_seq })
-        })
-        .await
-    }
-
-    pub(crate) async fn session_prompt_list(&self, id: SessionId) -> Result<Vec<PromptLine>, ApiError> {
-        self.blocking(move |store| {
-            store.get_session(&id)?;
-            store.prompt_lines(&id)
-        })
-        .await
-    }
-
-    pub(crate) async fn session_compaction_list(&self, id: SessionId) -> Result<Vec<CompactionLine>, ApiError> {
-        self.blocking(move |store| {
-            store.get_session(&id)?;
-            store.compaction_lines(&id)
         })
         .await
     }

@@ -23,8 +23,6 @@ fn a_chat_opened_while_a_request_from_long_before_waits_fetches_that_request() {
                 events: vec![asked],
                 last_seq: LAST_SEQ,
             })))
-        } else if matches!(request, ClientRequest::SessionPromptList(_)) {
-            Some(ReplyOutcome::Response(ClientResponse::Prompts(log::Prompts { prompts: Vec::new() })))
         } else {
             answered_simply(request)
         }

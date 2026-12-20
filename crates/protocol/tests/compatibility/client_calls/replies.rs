@@ -7,12 +7,12 @@ use protocol::client::{
     ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, agent, attachments, log,
     new_workspace, workspaces,
 };
-use protocol::event::{CompactedBy, SessionEvent};
+use protocol::event::SessionEvent;
 use protocol::find::Found;
 use protocol::model::{
-    Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
-    GhLogin, GhLoginWorks, GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, MachineLogins,
-    NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq, SshLogin, WorktreeFile, WorktreeFiles,
+    Account, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion, GhLogin, GhLoginWorks,
+    GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft,
+    Place, Project, Reserve, Rev, Seq, SshLogin, WorktreeFile, WorktreeFiles,
 };
 use protocol::{fixtures, frame};
 
@@ -239,22 +239,6 @@ fn every_reply_about_a_sessions_log_keeps_its_form() {
         ClientResponse::PlacedEvents(log::PlacedEvents { events: vec![event()], last_place: Place::new(3) }),
         &format!(r#"{{"result":"placed_events","events":[{EVENT}],"last_place":3}}"#),
     );
-    let line: PromptLine = serde_json::from_str(r#"{"seq":7,"place":6,"text":"Fix it","files":0}"#).unwrap();
-    answered(
-        ClientResponse::Prompts(log::Prompts { prompts: vec![line] }),
-        r#"{"result":"prompts","prompts":[{"seq":7,"place":6,"text":"Fix it","files":0}]}"#,
-    );
-    let compaction = CompactionLine {
-        seq: Seq::new(9),
-        place: Place::new(8),
-        by: CompactedBy::Asked,
-        before_tokens: Some(100),
-        after_tokens: None,
-    };
-    answered(
-        ClientResponse::Compactions(log::Compactions { compactions: vec![compaction] }),
-        r#"{"result":"compactions","compactions":[{"seq":9,"place":8,"by":"asked","before_tokens":100}]}"#,
-    );
     let found = Found { places: vec![Place::new(3)], through: Place::new(4) };
     answered(ClientResponse::Found(found), r#"{"result":"found","places":[3],"through":4}"#);
 }
@@ -273,10 +257,6 @@ fn every_reply_about_a_prompt_or_a_file_keeps_its_form() {
     answered(
         ClientResponse::AttachmentData(attachments::AttachmentData { data: AttachmentBytes::new(b"ok".to_vec()) }),
         r#"{"result":"attachment_data","data":"b2s="}"#,
-    );
-    answered(
-        ClientResponse::AttachmentLocation(attachments::AttachmentLocation { path: Some("/w/build (2).log".into()) }),
-        r#"{"result":"attachment_location","path":"/w/build (2).log"}"#,
     );
 }
 

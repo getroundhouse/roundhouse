@@ -174,7 +174,6 @@ async fn a_hub_restarts_once_the_worker_has_the_prompt_even_before_the_agent_rea
 
     assert_eq!(again.unwrap(), (seq, true));
     assert_eq!(late.unwrap_err().code, ErrorCode::Conflict);
-    assert_eq!(hub.store.prompt_lines(&chat.id).unwrap().len(), 1);
     assert_eq!(asked.prompts_given(&chat.id), [seq]);
     assert_eq!(hub.store.untaken_prompts().unwrap(), [(chat.id, vec![seq])]);
 }

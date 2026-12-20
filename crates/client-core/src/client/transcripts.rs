@@ -1,15 +1,15 @@
-//! Search results can be previewed again after reconnecting on the same protocol.
+//! Search results can be previewed again after reconnecting.
 
 use std::time::Instant;
 
-use protocol::client::log::{Exchange, TranscriptGroup, TranscriptPreview, TranscriptSearch};
+use protocol::client::log::{Exchange, TranscriptGroup};
 use protocol::client::transcripts::{
     PreviewOutcome, SEARCH_TIMEOUT, Search, SearchOutcome, Spelling, TranscriptsClient,
 };
 use protocol::client::{ApiError, ErrorCode};
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::find::NeedleError;
-use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
+use protocol::find::transcript::TranscriptQuery;
 use protocol::model::WorkspaceId;
 use rrpc::Error;
 
@@ -20,21 +20,13 @@ pub struct Matches {
     pub query: TranscriptQuery,
     search: Search,
     groups: Vec<TranscriptGroup>,
-    answered: Answered,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Answered {
-    Seven(Spelling),
-    // Goes at client protocol 7. Six names its spelling rules as text and can only be previewed on six.
-    Six(TranscriptMode),
+    mode: Spelling,
 }
 
 #[derive(Debug, Default)]
 pub struct Previewed {
     /// `None` when the workspace has no match at that offset.
     pub exchange: Option<Exchange>,
-    // Goes at client protocol 7. Six doesn't count again.
     count: Option<(WorkspaceId, u64)>,
 }
 
@@ -43,27 +35,17 @@ impl Hub {
         // A search that waits its turn to be sent has that much less time at the hub.
         let deadline = Instant::now() + SEARCH_TIMEOUT;
         self.start_read(move |connection| {
-            let (answered, groups) = if let Some(client) = connection.application_client() {
-                let client = TranscriptsClient::new(client.clone().until(deadline));
-                match client.search(search.clone()).enqueue()?.wait()? {
-                    SearchOutcome::Invalid(error) => return Err(invalid(error)),
-                    SearchOutcome::Found { groups, .. } if groups.iter().any(|g| g.count == 0) => {
-                        return Err(Error::Malformed.into());
-                    }
-                    SearchOutcome::Found { mode, groups } => (Answered::Seven(mode), groups),
+            let client = connection.ready_application()?.client(deadline);
+            let client = TranscriptsClient::new(client);
+            let (mode, groups) = match client.search(search.clone()).enqueue()?.wait()? {
+                SearchOutcome::Invalid(error) => return Err(invalid(error)),
+                SearchOutcome::Found { groups, .. } if groups.iter().any(|g| g.count == 0) => {
+                    return Err(Error::Malformed.into());
                 }
-            } else {
-                // Goes at client protocol 7. Only six needs the JSON request.
-                let ask = TranscriptSearch { query: search.query.clone(), scope: Some(search.scope.clone()) };
-                let found = connection.call(ask)?;
-                (Answered::Six(found.mode), found.groups)
-            };
-            let mode = match answered {
-                Answered::Seven(mode) => TranscriptMode::from(mode),
-                Answered::Six(mode) => mode,
+                SearchOutcome::Found { mode, groups } => (mode, groups),
             };
             let query = mode.parse(&search.query).map_err(invalid)?;
-            Ok(Matches { query, search, groups, answered })
+            Ok(Matches { query, search, groups, mode })
         })
     }
 }
@@ -81,11 +63,6 @@ impl Matches {
         self.groups.retain(keep);
     }
 
-    // Goes at client protocol 7. Older hubs leave filtering and ordering to the caller.
-    pub fn literal_groups(&mut self) -> Option<&mut Vec<TranscriptGroup>> {
-        matches!(self.answered, Answered::Six(TranscriptMode::Literal)).then_some(&mut self.groups)
-    }
-
     /// The hub counts the workspace's matches again for each preview, up to the newest the search found, so stepping
     /// wraps where they end now.
     pub fn count_as(&mut self, shown: &Previewed) {
@@ -99,46 +76,22 @@ impl Matches {
     pub fn preview(&self, hub: &Hub, index: usize, offset: u64) -> Reply<Previewed> {
         let Some(group) = self.groups.get(index).cloned() else { return Reply::now(Ok(Previewed::default())) };
         let search = self.search.clone();
-        match self.answered {
-            Answered::Seven(mode) => {
-                let deadline = Instant::now() + RPC_TIMEOUT;
-                hub.start_read(move |connection| {
-                    let client = connection.application_client().ok_or(ClientError::Disconnected)?;
-                    let TranscriptGroup { workspace, newest_ms, .. } = group;
-                    let call = TranscriptsClient::new(client.clone()).preview(
-                        search,
-                        mode,
-                        workspace.clone(),
-                        newest_ms,
-                        offset,
-                    );
-                    let (exchange, count) = match call.until(deadline).enqueue()?.wait()? {
-                        PreviewOutcome::Found { exchange, count } => (Some(exchange), count),
-                        PreviewOutcome::OutOfRange { count } => (None, count),
-                        PreviewOutcome::Invalid(error) => return Err(invalid(error)),
-                    };
-                    if exchange.is_some() != (offset < count) {
-                        return Err(Error::Malformed.into());
-                    }
-                    Ok(Previewed { exchange, count: Some((workspace, count)) })
-                })
+        let mode = self.mode;
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        hub.start_read(move |connection| {
+            let client = connection.ready_application()?.client(deadline);
+            let TranscriptGroup { workspace, newest_ms, .. } = group;
+            let call = TranscriptsClient::new(client).preview(search, mode, workspace.clone(), newest_ms, offset);
+            let (exchange, count) = match call.enqueue()?.wait()? {
+                PreviewOutcome::Found { exchange, count } => (Some(exchange), count),
+                PreviewOutcome::OutOfRange { count } => (None, count),
+                PreviewOutcome::Invalid(error) => return Err(invalid(error)),
+            };
+            if exchange.is_some() != (offset < count) {
+                return Err(Error::Malformed.into());
             }
-            Answered::Six(mode) => {
-                let ask = TranscriptPreview {
-                    query: search.query,
-                    mode,
-                    workspace: group.workspace,
-                    newest_ms: group.newest_ms,
-                    offset,
-                };
-                hub.start_read(move |connection| {
-                    if connection.application_client().is_some() {
-                        return Err(ClientError::Disconnected);
-                    }
-                    Ok(Previewed { exchange: connection.call(ask)?.exchange, count: None })
-                })
-            }
-        }
+            Ok(Previewed { exchange, count: Some((workspace, count)) })
+        })
     }
 }
 
@@ -150,7 +103,6 @@ fn invalid(error: NeedleError) -> ClientError {
 mod tests {
     use std::time::Duration;
 
-    use protocol::client::ClientRequest;
     use protocol::client::v7::ClientToHub;
     use protocol::model::{Place, Seq};
 
@@ -158,15 +110,11 @@ mod tests {
     use crate::Connection;
     use crate::client::queries::{Peer, Query, control_pipe};
 
-    fn open(send: &flume::Sender<Query>) -> (Connection, flume::Receiver<ClientRequest>) {
-        let (connection, legacy) = control_pipe("phone");
+    fn open(send: &flume::Sender<Query>) -> Connection {
+        let (connection, _) = control_pipe("phone");
         let client = ClientToHub::client(Peer(send.clone()));
         connection.use_client_seven(client, |_| panic!("unexpected read")).unwrap();
-        (connection, legacy)
-    }
-
-    fn legacy_search(request: &ClientRequest) -> bool {
-        matches!(request, ClientRequest::TranscriptSearch(_) | ClientRequest::TranscriptPreview(_))
+        connection
     }
 
     fn group(name: &str, count: u64) -> TranscriptGroup {
@@ -189,7 +137,7 @@ mod tests {
     #[test]
     fn one_reply_lists_every_workspace_and_each_preview_counts_its_workspace_again() {
         let (send, requests) = flume::unbounded();
-        let (first, legacy) = open(&send);
+        let first = open(&send);
         let hub = Hub::caught_up_on(&first);
         let next = || requests.recv_timeout(Duration::from_secs(5)).unwrap();
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
@@ -236,13 +184,12 @@ mod tests {
             assert!(matches!(preview.wait(), Err(ClientError::Api(e)) if e.code == ErrorCode::Internal));
         }
         assert!(requests.is_empty());
-        assert!(!legacy.try_iter().any(|r| legacy_search(&r)));
     }
 
     #[test]
     fn a_late_preview_cannot_open_on_the_next_connection() {
         let (send, requests) = flume::unbounded();
-        let (first, legacy) = open(&send);
+        let first = open(&send);
         let hub = Hub::caught_up_on(&first);
         let next = || requests.recv_timeout(Duration::from_secs(5)).unwrap();
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
@@ -253,7 +200,7 @@ mod tests {
 
         let preview = found.preview(&hub, 0, 0);
         let Query { request, respond } = next();
-        let (second, control) = open(&send);
+        let second = open(&send);
         hub.carry_on_to(&second);
         let answer = rrpc::encode(PreviewOutcome::Found { exchange: exchange("old"), count: 1 }).unwrap();
         respond.send(Ok(answer.clone())).unwrap();
@@ -270,18 +217,13 @@ mod tests {
         pending.respond.send(Ok(answer)).unwrap();
         assert!(matches!(closing.wait(), Err(ClientError::Disconnected)));
 
-        let (six, asked) = control_pipe("phone");
-        hub.carry_on_to(&six);
-        assert!(matches!(found.preview(&hub, 0, 0).wait(), Err(ClientError::Disconnected)));
-        assert!(!asked.try_iter().any(|r| legacy_search(&r)));
         assert!(requests.is_empty());
-        assert!(!legacy.try_iter().chain(control.try_iter()).any(|r| legacy_search(&r)));
     }
 
     #[test]
-    fn failed_queries_never_try_the_control_pipe_or_publish_partial_results() {
+    fn failed_queries_never_publish_partial_results() {
         let (send, requests) = flume::unbounded();
-        let (first, legacy) = open(&send);
+        let first = open(&send);
         let hub = Hub::caught_up_on(&first);
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
         let next = || requests.recv_timeout(Duration::from_secs(5)).unwrap().respond;
@@ -311,10 +253,9 @@ mod tests {
         let slow = hub.search_transcripts(search);
         let reply = next();
         reply.send(list(1)).unwrap();
-        let (second, _) = open(&send);
+        let second = open(&send);
         hub.carry_on_to(&second);
         assert!(matches!(slow.wait(), Err(ClientError::Disconnected)));
         assert!(requests.is_empty());
-        assert!(!legacy.try_iter().any(|r| legacy_search(&r)));
     }
 }

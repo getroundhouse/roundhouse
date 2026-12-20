@@ -1,10 +1,7 @@
 #![cfg(test)]
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
-use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::event::EventBody;
 use protocol::model::{FileContents, SessionStatus, WorkspaceStatus};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -13,17 +10,8 @@ use test_hub::events::{finished_turn, first_turn, text};
 use test_hub::{TestHub, WorkerAnswer};
 
 use crate::all_files::{shown_text, viewer};
-use crate::attachments::open_scripted_attached_chat_six;
-use crate::support::{Ui, direct_source, sidebar_row, with_a_chat};
-
-fn on_seven<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> (tempfile::TempDir, Ui<'a>) {
-    hub.wire().refuse(
-        |request| matches!(request, ClientRequest::AttachmentLocate(_)),
-        ApiError::new(ErrorCode::Unsupported, "legacy lookup disabled"),
-    );
-    let (dir, source) = direct_source(hub);
-    (dir, Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven())))
-}
+use crate::attachments::open_scripted_attached_chat;
+use crate::support::{Ui, sidebar_row, with_a_chat};
 
 #[gpui_kit::test]
 fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_chose(cx: &mut TestAppContext) {
@@ -53,7 +41,7 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
     hub.on_prompt(|mut turn| async move {
         turn.say("Seen.");
     });
-    let (_client, mut ui) = on_seven(cx, &hub);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.attach_a_file("layout #1.log", "as sent");
     ui.press("enter");
@@ -68,7 +56,6 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
     ui.wait("the log in the file tab", |ui| shown_text(ui).as_deref() == Some("since edited"));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()).as_deref(), Some(path));
     assert_eq!(ui.cx.opened_url(), None);
-    assert_eq!(hub.asked().count("attachment_locate"), 0);
     let writes = hub.worker(&workspace).asked().into_iter().filter(|r| matches!(r, WorkerRequest::AttachmentWrite(_)));
     assert_eq!(writes.count(), 1);
 }
@@ -86,7 +73,7 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
     let chat =
         hub.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
     hub.set_worktree_file(".context/attachments/build.log", FileContents::Text { text: "two".into(), version: None });
-    let (_client, mut ui) = on_seven(cx, &hub);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the recorded prompt", |ui| ui.shown("bubble/").len() == 1);
 
     click_only_attachment(&mut ui);
@@ -110,12 +97,11 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
     ui.wait("the missing file in its tab", |ui| {
         ui.cx.read_entity(&viewer(ui), |view, _| view.unshown_reason()).as_deref() == Some("This file isn't there now")
     });
-    assert_eq!(hub.asked().count("attachment_locate"), 0);
 }
 
 #[gpui_kit::test]
 fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_change(cx: &mut TestAppContext) {
-    let (hub, mut ui) = open_scripted_attached_chat_six(cx);
+    let (hub, mut ui) = open_scripted_attached_chat(cx);
     ui.attach_a_file("notes.txt", "the plan");
     ui.press("enter");
     ui.wait_idle_with("the notes to reach the agent", |text| text == "attached: notes.txt: the plan");
@@ -125,7 +111,7 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
     let second = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let other = with_a_chat(&hub, &ui.first_project_id(), "elsewhere");
     ui.wait("both chats and workspaces", |ui| ui.open_chats().len() == 2 && ui.has(sidebar_row(&other)));
-    let held = hub.wire().hold(|r| matches!(r, ClientRequest::AttachmentLocate(_)));
+    let held = hub.wire().hold_seven_requests("Attachments.location");
     let click = |ui: &mut Ui<'_>| {
         held.hold();
         click_only_attachment(ui);
@@ -159,12 +145,8 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
 
 #[gpui_kit::test]
 fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx: &mut TestAppContext) {
-    let (hub, mut ui) = open_scripted_attached_chat_six(cx);
-    let first = AtomicBool::new(true);
-    hub.wire().refuse(
-        move |r| matches!(r, ClientRequest::AttachmentLocate(_)) && first.swap(false, Ordering::SeqCst),
-        ApiError::new(ErrorCode::Unsupported, "unknown request"),
-    );
+    let (hub, mut ui) = open_scripted_attached_chat(cx);
+    hub.wire().omit_next_seven("Attachments.location");
     hub.set_worktree_file(
         ".context/attachments/notes.txt",
         FileContents::Text { text: "the plan".into(), version: None },
@@ -173,14 +155,14 @@ fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx
     ui.press("enter");
     ui.wait_idle_with("the notes to reach the agent", |text| text == "attached: notes.txt: the plan");
 
-    assert_eq!(hub.asked().count("attachment_locate"), 0, "drawing a prompt needs no path lookup");
+    assert_eq!(hub.asked().count("Attachments.location"), 0, "drawing a prompt needs no path lookup");
     click_only_attachment(&mut ui);
 
     let why = "Couldn't open notes.txt: this hub can't do that until it's updated";
     ui.wait("why the file can't open", |ui| ui.view().error.as_deref() == Some(why));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     click_only_attachment(&mut ui);
-    crate::catching_up::throughout(&mut ui, "the card stays off", |_| hub.asked().count("attachment_locate") == 1);
+    crate::catching_up::throughout(&mut ui, "the card stays off", |_| hub.asked().count("Attachments.location") == 1);
 
     let before = ui.view().hub().round();
     crate::catching_up::connect_again(&mut ui);
@@ -189,7 +171,7 @@ fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx
     });
     click_only_attachment(&mut ui);
     ui.wait("the file on the new connection", |ui| shown_text(ui).as_deref() == Some("the plan"));
-    assert_eq!(hub.asked().count("attachment_locate"), 2);
+    assert_eq!(hub.asked().count("Attachments.location"), 2);
 }
 
 /// The kit doesn't expose the card to tests. It's the only thing in this prompt.

@@ -112,12 +112,19 @@ impl WireRules {
         self.seven_rules.lock().push(Arc::new(move |name| (name == method).then_some(hub::SevenAction::HoldForever)));
     }
 
+    pub fn omit_next_seven(&self, method: &'static str) {
+        self.once_seven(method, || hub::SevenAction::Unsupported);
+    }
+
     /// Let the real command finish, then lose its answer once.
     pub fn lose_next_seven_reply(&self, method: &'static str) {
-        let lose = std::sync::atomic::AtomicBool::new(true);
+        self.once_seven(method, || hub::SevenAction::LoseReply);
+    }
+
+    fn once_seven(&self, method: &'static str, action: fn() -> hub::SevenAction) {
+        let first = std::sync::atomic::AtomicBool::new(true);
         self.seven_rules.lock().push(Arc::new(move |name| {
-            (name == method && lose.swap(false, std::sync::atomic::Ordering::Relaxed))
-                .then_some(hub::SevenAction::LoseReply)
+            (name == method && first.swap(false, std::sync::atomic::Ordering::Relaxed)).then(action)
         }));
     }
 
@@ -134,6 +141,18 @@ impl WireRules {
     #[expect(clippy::expect_used, reason = "test helper encoding a known reply")]
     pub fn hold_seven_replies(&self, method: &'static str, reply: impl rrpc::minicbor::Encode<()>) -> HeldList {
         let bytes = rrpc::encode(reply).expect("test reply encodes");
+        self.pause_seven(method, move || hub::SevenAction::Reply(bytes.clone()))
+    }
+
+    pub fn hold_seven_requests(&self, method: &'static str) -> HeldList {
+        self.pause_seven(method, || hub::SevenAction::Forward)
+    }
+
+    fn pause_seven(
+        &self,
+        method: &'static str,
+        action: impl Fn() -> hub::SevenAction + Send + Sync + 'static,
+    ) -> HeldList {
         let gate = HeldList::default();
         gate.hold();
         self.held_requests.lock().push(gate.clone());
@@ -143,13 +162,14 @@ impl WireRules {
                 return None;
             }
             crate::runtime::block_on(holding.wait());
-            Some(hub::SevenAction::Reply(bytes.clone()))
+            Some(action())
         }));
         gate
     }
 
-    pub(crate) fn intercept_seven(&self, method: &str) -> hub::SevenAction {
-        self.asked.heard_seven(method);
+    pub(crate) fn intercept_seven(&self, request: &rrpc::Request) -> hub::SevenAction {
+        self.asked.heard_seven(request);
+        let method = request.method.name;
         let rules = self.seven_rules.lock().clone();
         for rule in rules {
             if let Some(action) = rule(method) {

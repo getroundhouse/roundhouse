@@ -1,9 +1,10 @@
 use gpui_kit::{AppContext as _, TestAppContext, px, size};
+use protocol::client::transcripts::Search;
 use protocol::model::SessionStatus;
 use test_hub::TestHub;
 
 use super::made_up::{sidebar_chat, two_matching_chats};
-use crate::support::{Ui, open_on_the_chat_six as open_on_the_chat};
+use crate::support::{Ui, open_on_the_chat};
 
 fn resize(ui: &mut Ui<'_>, width: f32, height: f32) {
     ui.cx.simulate_window_resize(ui.handle, size(px(width), px(height)));
@@ -25,7 +26,7 @@ fn back_from_a_preview_keeps_the_workspace_and_the_older_match_across_resizes(cx
     assert!(!ui.has("palette-archive"));
     ui.click("next-match");
     ui.wait("the older match", |ui| ui.has("go-to-message"));
-    let previews = hub.asked().count("transcript_preview");
+    let previews = hub.asked().count("Transcripts.preview");
     resize(&mut ui, 700.0, 760.0);
     assert!(ui.has("palette-archive") && ui.has("go-to-message"));
     resize(&mut ui, 699.0, 760.0);
@@ -36,7 +37,7 @@ fn back_from_a_preview_keeps_the_workspace_and_the_older_match_across_resizes(cx
     assert!(ui.has("go-to-message"));
     ui.press("escape");
     assert!(ui.has("transcript-results"));
-    assert_eq!(hub.asked().count("transcript_preview"), previews);
+    assert_eq!(hub.asked().count("Transcripts.preview"), previews);
     assert_eq!(ui.active_chat(), current);
     ui.press("enter");
     ui.wait("the older prompt in the selected workspace", |ui| {
@@ -63,12 +64,12 @@ fn editing_the_preview_query_returns_to_results_then_escape_restores_the_palette
     assert!(ui.has("to-results"));
     ui.input("bar");
     ui.wait("the new results", |ui| ui.has("transcript-results"));
-    assert_eq!(hub.asked().last("transcript_search").unwrap()["query"], "sidebar");
+    assert_eq!(hub.asked().last_input::<(Search,)>("Transcripts.search").unwrap().0.query, "sidebar");
     ui.press("escape");
     assert!(ui.has("palette-project") && !ui.has("palette-back"));
     ui.press("secondary-enter");
     ui.wait("the original results", |ui| ui.has("transcript-results"));
-    assert_eq!(hub.asked().last("transcript_search").unwrap()["query"], "side");
+    assert_eq!(hub.asked().last_input::<(Search,)>("Transcripts.search").unwrap().0.query, "side");
 }
 
 fn many_workspaces<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
@@ -146,7 +147,7 @@ fn a_long_project_name_leaves_the_archive_filter_in_reach(cx: &mut TestAppContex
 fn backing_out_while_a_message_loads_cancels_the_jump(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let chat = sidebar_chat(&hub);
-    let held = hub.wire().hold(|request| matches!(request, protocol::client::ClientRequest::TranscriptPreview(_)));
+    let held = hub.wire().hold_seven_requests("Transcripts.preview");
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     resize(&mut ui, 480.0, 620.0);
     ui.press("secondary-shift-k");

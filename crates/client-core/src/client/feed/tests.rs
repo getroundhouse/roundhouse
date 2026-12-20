@@ -154,7 +154,7 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns() {
     let answer = made.clone();
     let (client, feed) = following_on(&dir.path().join("hub.sock"), no_agents(), move |request| {
         let made = answer.clone();
-        let answer = if matches!(request, ClientRequest::WorkspaceRename(_)) {
+        let answer = if matches!(request, ClientRequest::WorkspaceRegenerateTitle(_)) {
             ClientResponse::Workspace(renamed())
         } else if matches!(request, ClientRequest::NewWorkspaceCreate(_)) {
             ClientResponse::NewWorkspaceMade(Box::new(made))
@@ -165,7 +165,7 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns() {
     });
     while feed.changed().try_recv().is_ok() {}
 
-    client.workspace_rename(&"w".into(), "Renamed").unwrap();
+    client.workspace_regenerate_title(&"w".into()).unwrap();
     client.new_workspace_create(&NewWorkspaceDraftToKeep::default(), crate::new_request_id()).unwrap();
 
     let shown = feed.snapshot();
@@ -180,13 +180,13 @@ fn a_copy_carried_on_on_a_new_connection_takes_in_what_its_replies_carry() {
     let dir = tempfile::tempdir().unwrap();
     let (_, feed) = following_on(&dir.path().join("first.sock"), no_agents(), |_| None);
     let next = stand_in(&dir.path().join("next.sock"), no_agents(), |request| {
-        let renaming = matches!(request, ClientRequest::WorkspaceRename(_));
-        renaming.then(|| ReplyOutcome::Response(ClientResponse::Workspace(renamed())))
+        let regenerating = matches!(request, ClientRequest::WorkspaceRegenerateTitle(_));
+        regenerating.then(|| ReplyOutcome::Response(ClientResponse::Workspace(renamed())))
     });
     feed.reconnect(&next);
     waiting::thread::until(TIMEOUT, "the copy never caught up again", || feed.connected());
 
-    next.workspace_rename(&"w".into(), "Renamed").unwrap();
+    next.workspace_regenerate_title(&"w".into()).unwrap();
 
     assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&renamed()));
 }
@@ -212,7 +212,7 @@ fn a_late_notice_list_or_reply_cannot_change_the_copy_on_another_connection() {
         let result = feed.follow.quietly(|held| subscription::receive(&old, held, item));
         assert!(matches!(result, Err(ClientError::Disconnected)));
     }
-    old.workspace_rename(&"w".into(), "Renamed").unwrap();
+    old.workspace_regenerate_title(&"w".into()).unwrap();
 
     assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&protocol::fixtures::workspace("w")));
 }
