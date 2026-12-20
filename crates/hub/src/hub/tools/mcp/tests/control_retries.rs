@@ -105,6 +105,43 @@ async fn a_lost_close_cannot_close_a_reopened_chat_or_stop_it_again() {
     assert!(w.asked.requests(|r| matches!(r, WorkerRequest::AgentStop(_)).then_some(())).is_empty());
 }
 
+/// The agent's worker never answers the stop, so nothing says the agent stopped, which the close says within a time
+/// limit rather than keeping its caller waiting.
+#[tokio::test(start_paused = true)]
+async fn a_close_whose_stop_is_never_answered_is_unconfirmed_and_cannot_close_the_chat_again() {
+    use parking_lot::Mutex;
+    use tokio::sync::oneshot;
+
+    use crate::hub::stand_in_workers::answering_first_in_time;
+    use crate::session::STOP_ANSWERED_WITHIN;
+    use crate::worker_link::Answer;
+
+    let w = Working::new().await;
+    let hub = &w.server.hub;
+    let workspace = hub.session_get(w.id.clone()).await.unwrap().workspace_id;
+    let (_never_answered, later) = oneshot::channel();
+    let later = Mutex::new(Some(later));
+    answering_first_in_time(hub, &workspace, &w.asked, move |request| {
+        if !matches!(request, WorkerRequest::AgentStop(_)) {
+            return None;
+        }
+        later.lock().take().map(Answer::Later)
+    });
+    let args = json!({"chat":w.chat});
+
+    let closing = tokio::time::timeout(STOP_ANSWERED_WITHIN * 2, w.call("close", "close_chat", &args)).await;
+    let closed = !hub.store.get_session(&w.id).unwrap().session.is_open();
+    w.success("reopen", "reopen_chat", &args).await;
+    let retry = problem(&w.call("close", "close_chat", &args).await);
+
+    let first = problem(&closing.expect("closing waited for the worker for ever"));
+    assert_eq!(first["code"], "unconfirmed");
+    assert!(closed);
+    assert_eq!(retry, first);
+    assert!(hub.store.get_session(&w.id).unwrap().session.is_open());
+    assert_eq!(w.asked.requests(|r| matches!(r, WorkerRequest::AgentStop(_)).then_some(())).len(), 1);
+}
+
 #[tokio::test]
 async fn a_confirmed_live_change_is_not_sent_to_the_worker_twice() {
     let w = Working::new().await;

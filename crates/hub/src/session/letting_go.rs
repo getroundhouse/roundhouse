@@ -25,6 +25,9 @@ impl LiveSession {
     /// `NeedsForce`, saying `why`, changing nothing, when the agent counts as running and `force` doesn't say to stop
     /// it anyway.
     pub(super) fn letting_go(&self, run: RunId, force: bool, why: &str) -> Result<LettingGo, ApiError> {
+        // Not one its worker said it stopped and whose exit hasn't come, which cutting it short would wait for, and
+        // which alone settles what the run was handed.
+        self.stopped_agent_has_gone()?;
         if self.counts_as_running() {
             if !force {
                 return Err(ApiError::new(ErrorCode::NeedsForce, why));
@@ -42,7 +45,7 @@ impl LiveSession {
         let live = matches!(letting_go, LettingGo::CutShort { .. }).then(|| self.subscribe());
         // Not under the lock events are recorded under, since the stop's reply comes on the stream that also brings the
         // agent's exit to be recorded.
-        let stopped = if letting_go == LettingGo::Nothing { Ok(()) } else { self.handle_stop().await.map(drop) };
+        let stopped = if letting_go == LettingGo::Nothing { Ok(()) } else { self.handle_stop().await };
         if let (LettingGo::CutShort { run }, Some(live), Ok(())) = (letting_go, live, &stopped) {
             self.until_gone(run, live).await;
         }
@@ -50,7 +53,7 @@ impl LiveSession {
     }
 
     /// Waits until the run's exit is recorded, or its worker has gone.
-    async fn until_gone(&self, run: RunId, mut live: broadcast::Receiver<Live>) {
+    pub(super) async fn until_gone(&self, run: RunId, mut live: broadcast::Receiver<Live>) {
         while self.state.lock().agent.is_some_and(|agent| agent.run == run) {
             if let Err(broadcast::error::RecvError::Closed) = live.recv().await {
                 break;

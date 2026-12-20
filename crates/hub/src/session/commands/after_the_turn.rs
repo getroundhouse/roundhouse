@@ -63,7 +63,7 @@ impl LiveState {
 
     /// The turn was stopped or failed, so the queue waits for the person, or the chat has closed.
     fn drops_what_waited(&self) -> bool {
-        self.progress.queue.is_held() || !self.is_open()
+        self.progress.queue.is_held() || self.closed_since_asked()
     }
 }
 
@@ -147,6 +147,20 @@ impl LiveSession {
             Refused::Dropped(prompt.seq)
         } else {
             Refused::Again(prompt)
+        }
+    }
+
+    /// Records each prompt kept for the turn's end as dropped, as the turn's end does once the chat has closed. Its
+    /// run refused them, so it says nothing of them, and the chat's next prompt would otherwise be kept behind them.
+    pub(super) async fn take_back_what_waited_for_the_turns_end(&self) {
+        let kept: Vec<Seq> = {
+            let mut state = self.state.lock();
+            let kept = std::mem::take(&mut state.after_the_turn);
+            let untaken = state.progress.queue.untaken();
+            kept.into_iter().map(|prompt| prompt.seq).filter(|seq| untaken.contains(seq)).collect()
+        };
+        for prompt in kept {
+            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
         }
     }
 

@@ -112,6 +112,13 @@ pub(super) struct LiveState {
     /// under is.
     pub(super) login: SessionLogin,
     pub(super) closed_at_ms: Option<i64>,
+    /// The last event recorded as the chat was last closed, until the delivery task carries that close out, as
+    /// [`LiveSession::carry_out_close`] says. Only this hub has it: one that starts takes everything recorded before
+    /// it as handed over already.
+    pub(super) closing: Option<Seq>,
+    /// The run its worker said it stopped as the chat closed, whose exit wasn't recorded in time. While it's the
+    /// chat's agent yet, nothing is asked of it, as [`LiveSession::stopped_agent_has_gone`] says.
+    pub(super) exit_unheard: Option<RunId>,
     /// With the device that has the conversation while conversation mode is on.
     pub(super) interaction: protocol::model::Interaction,
     pub(super) reading_out: super::reading_out::ReadingOut,
@@ -255,6 +262,8 @@ impl LiveSession {
                 settings: ChatSettings::of(&stored.session),
                 login: SessionLogin::of_record(&stored.session),
                 closed_at_ms: stored.session.closed_at_ms,
+                closing: None,
+                exit_unheard: None,
                 interaction: stored.session.interaction.clone(),
                 reading_out: super::reading_out::ReadingOut::default(),
                 had_servers: agent.map(|agent| HadServers::not_known(agent.run)),
@@ -353,10 +362,20 @@ impl LiveSession {
     pub(super) fn is_closed(&self) -> bool {
         !self.state.lock().is_open()
     }
+
+    pub(super) fn closed_since_asked(&self) -> bool {
+        self.state.lock().closed_since_asked()
+    }
 }
 
 impl LiveState {
     pub(super) fn is_open(&self) -> bool {
         self.closed_at_ms.is_none()
+    }
+
+    /// Whether what the delivery task is carrying out was asked before the chat closed, which withdrew it: the chat
+    /// is closed, or was, and the task has yet to carry that close out, though the chat may be open again.
+    pub(super) fn closed_since_asked(&self) -> bool {
+        !self.is_open() || self.closing.is_some()
     }
 }

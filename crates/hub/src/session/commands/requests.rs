@@ -12,7 +12,7 @@ use protocol::worker::{AgentStop, Delivery};
 use tokio::sync::mpsc;
 use tracing::warn;
 
-use super::super::controls::{Askable, StopDelivery};
+use super::super::controls::Askable;
 use super::super::conversation::Sending;
 use super::super::decisions::refusal;
 use super::super::record::Admitted;
@@ -104,6 +104,11 @@ impl LiveSession {
             Asking::Prompt { prompt, from } => {
                 // Only now, after waiting on setup, since the worktree has to be ready for them.
                 let placed = self.hub()?.place_attachments(&self.id, &self.workspace_id, &prompt.files).await?;
+                // Its worker can take long enough over the files for the chat to close, which withdraws this.
+                if self.closed_since_asked() {
+                    self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+                    return Ok(());
+                }
                 let mut prompt = prompt.with_files(placed);
                 // The queue and log keep the human-readable line for clients, including older apps.
                 if let Some(event) = protocol::worker::reads::follow_prompt(&from) {
@@ -139,13 +144,6 @@ impl LiveSession {
             }
         }
         Err(ApiError::new(ErrorCode::Worker, "the agent keeps exiting before it can be asked"))
-    }
-
-    pub(super) async fn can_be_asked(&self, hub: &Hub) -> Result<(), ApiError> {
-        if self.is_closed() {
-            return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
-        }
-        hub.ready_workspace(&self.workspace_id).await.map(drop)
     }
 
     /// Records the person's prompt, with the hub's record of each file it carries, as [`LiveSession::record_carrying`]
@@ -215,7 +213,7 @@ impl LiveSession {
     /// What never reaches an agent goes in the log, since no agent will say so, but for what its worker is left to say.
     /// Only the delivery task does this, once setup has ended and the worker is connected.
     pub(super) async fn deliver(&self, hub: &Hub, seq: Seq, asking: Asking) -> Handed {
-        if self.is_closed() {
+        if self.closed_since_asked() {
             self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
             return Handed::Settled;
         }
@@ -230,7 +228,7 @@ impl LiveSession {
 
     pub(super) async fn not_delivered(&self, seq: Seq, e: ApiError) {
         self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
-        if self.is_closed() {
+        if self.closed_since_asked() {
             return;
         }
         warn!(
@@ -361,19 +359,18 @@ impl LiveSession {
         self.handle_cancel_now().await
     }
 
-    pub(in super::super) async fn handle_stop(&self) -> Result<StopDelivery, ApiError> {
+    pub(in super::super) async fn handle_stop(&self) -> Result<(), ApiError> {
         self.stops.send_replace(());
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {
             self.hold_the_queue().await;
             self.stop_when_reached(Stopping::Stop);
-            return Ok(StopDelivery::Deferred);
+            return Ok(());
         }
-        self.handle_stop_now().await?;
-        Ok(StopDelivery::Done)
+        self.handle_stop_now().await
     }
 
-    pub(super) fn worker_unreachable(&self) -> bool {
+    pub(in super::super) fn worker_unreachable(&self) -> bool {
         self.hub().is_ok_and(|hub| hub.is_disconnected(&self.workspace_id))
     }
 
