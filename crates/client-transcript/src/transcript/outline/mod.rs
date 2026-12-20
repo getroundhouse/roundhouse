@@ -6,14 +6,16 @@ use protocol::model::{CompactionLine, PromptLine};
 
 mod hover;
 mod list;
+mod milestones;
 mod steps;
 #[cfg(test)]
 mod tests;
 
 mod ticks;
+use milestones::{Kind, Line, PromptSender};
 #[cfg(test)]
 use steps::{Step, selecting_stops, step};
+use ticks::Jumps;
 pub(super) use ticks::Outline;
-use ticks::{Jumps, Kind, Line};
 #[cfg(test)]
 use ticks::{MOST_TICKS, Tick, being_read, look, shown};

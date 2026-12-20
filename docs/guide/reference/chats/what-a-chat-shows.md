@@ -142,7 +142,7 @@ Use the note at the bottom for anything about the proposal as a whole. On deskto
 **Click `Send` or press `Enter` in the note** to send your answers and note together. You can send just a note. Questions you leave blank stay undecided, even when the agent recommends an option.
 
 - **The tab shows what you sent.** The agent sees each answer with its question and the note separately. If it's working, it reads your reply at its next chance. If you stop the agent before it reads your reply, the line says so. You can ask it to read the reply on the proposal.
-- **The chat says `You answered`** if you chose an option or wrote an answer, or `You replied to` if you sent just a note. The outline marks the reply as `Answered` or `Replied`. A chat’s title never comes from a proposal reply.
+- **The chat says `You answered`** if you chose an option or wrote an answer, or `You replied to` if you sent just a note. A chat’s title never comes from a proposal reply.
 - **If another agent replies,** its chat’s name comes first. Click the name to go there. In either chat, click the proposal title to see the proposal and the reply.
 - **Each revision takes one reply,** from you or another agent. To change an answer or decide something later, tell the agent in chat or ask it to revise the proposal. The next revision opens in the same tab.
 - **Closing the tab sends nothing.** You lose unsent choices and writing if you close the tab, open another proposal in it or quit the app. A new proposal from the agent waits while you have an unsent reply.

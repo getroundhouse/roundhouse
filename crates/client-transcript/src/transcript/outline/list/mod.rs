@@ -2,7 +2,7 @@
 use protocol::model::PromptLine;
 
 #[cfg(test)]
-use super::{Kind, Line};
+use super::{Kind, Line, PromptSender};
 
 #[cfg(test)]
 mod tests;

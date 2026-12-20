@@ -96,7 +96,7 @@ impl LiveChip {
         &self.name
     }
 
-    pub(super) fn inline(&self) -> look::Chip {
+    pub fn inline(&self) -> look::Chip {
         look::chip(ChipKind::WorkspaceOrChat, ChipSize::Small, self.name.clone()).doing(self.signal, self.work)
     }
 

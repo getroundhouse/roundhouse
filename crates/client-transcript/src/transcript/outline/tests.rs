@@ -1,10 +1,6 @@
-use std::collections::HashMap;
-use std::sync::Arc;
-
 use client_core::records::Snapshot;
-use gpui_kit::assets::IconName;
 use protocol::event::EventBody;
-use protocol::model::{FollowNews, Proposal, ProposalId, PullRequestNumber, Response, Rev, RevisionNumber, Round, Seq};
+use protocol::model::{FollowNews, Place, PullRequestNumber, QuestionReply, RevisionNumber, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
@@ -25,7 +21,10 @@ fn prompt_at(row: usize, number: usize) -> Line {
 }
 
 fn prompt_saying(row: usize, number: usize, text: &str, files: u32) -> Line {
-    Line { kind: Kind::Prompt { line: PromptLine::new(seq_in(row), text, files), number }, row }
+    Line {
+        kind: Kind::Prompt { line: PromptLine::new(seq_in(row), text, files), number, sender: PromptSender::Person },
+        row,
+    }
 }
 
 fn compaction_at(row: usize) -> Line {
@@ -106,92 +105,90 @@ fn a_tick_at_the_chats_own_end_is_not_faded() {
     assert_eq!(look(0, 3, &(0..5), 5), Tick::Plain, "every one shows");
 }
 
-/// The prompt's line can come before its proposal's record says what was said to it, so the outline reads it again when
-/// only a record changed.
 #[test]
-fn a_responses_mark_follows_its_proposals_record() {
-    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
-    let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I'd like another round"), from };
-    let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), told)]);
-    let mut proposal = protocol::fixtures::proposal("p");
-    proposal.rev = Rev::new(1);
-    let mut known: HashMap<ProposalId, Arc<Proposal>> = HashMap::from([("p".into(), Arc::new(proposal.clone()))]);
-    let said = |lines: &[Line]| match &lines[0].kind {
-        Kind::Told { said, .. } => said.clone(),
-        Kind::Prompt { .. } | Kind::Compaction(_) => panic!("not drawn as a response"),
-    };
-    let mut outline = super::ticks::Outline::default();
+fn follow_news_and_steering_replies_stay_out_while_fresh_retries_stay_unnumbered() {
+    use protocol::capability::asking::QuestionAnswer;
 
-    let before = said(&outline.read(&log, &known, &Snapshot::default()));
-    proposal.current.response = Some(Response::AnotherRound(Round { note: "Smaller".into(), at_ms: 0 }));
-    proposal.revisions = vec![proposal.current.summary()];
-    proposal.rev = Rev::new(2);
-    known.insert("p".into(), Arc::new(proposal));
-    let after = said(&outline.read(&log, &known, &Snapshot::default()));
-
-    assert_eq!((before.as_str(), after.as_str()), ("Answered Search", "Replied Search"));
-}
-
-#[test]
-fn follow_news_and_fresh_retries_say_what_happened_without_counting_as_written_prompts() {
     let seven = PullRequestNumber::try_from(7).unwrap();
     let failed = FollowNews::ChecksFailed { pull_request: seven, checks: vec!["lint".into()] };
-    let from = PromptFrom::Follow { follow: "f".into(), news: failed };
-    let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("#7's checks failed: lint"), from };
-    let asked = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Fix it"), from: PromptFrom::Person };
+    let follow = EventBody::UserPrompt {
+        client_msg_id: None,
+        prompt: Prompt::new("#7's checks failed: lint"),
+        from: PromptFrom::Follow { follow: "f".into(), news: failed },
+    };
+    let proposal = EventBody::UserPrompt {
+        client_msg_id: None,
+        prompt: Prompt::new("I chose A"),
+        from: PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST },
+    };
+    let question = EventBody::UserPrompt {
+        client_msg_id: None,
+        prompt: Prompt::new("Skipped"),
+        from: PromptFrom::QuestionReply {
+            question_id: "q".into(),
+            asked: Seq::new(1),
+            asked_at: Place::new(1),
+            reply: Box::new(QuestionReply { by: None, answers: vec![QuestionAnswer::default()] }),
+        },
+    };
     let fresh =
         EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Continue"), from: PromptFrom::FreshContext };
+    let asked = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Fix it"), from: PromptFrom::Person };
     let log = crate::fixtures::log([
-        crate::fixtures::event(Seq::new(1), told),
-        crate::fixtures::event(Seq::new(2), fresh),
-        crate::fixtures::event(Seq::new(3), asked),
+        crate::fixtures::event(Seq::new(1), follow),
+        crate::fixtures::event(Seq::new(2), proposal),
+        crate::fixtures::event(Seq::new(3), question),
+        crate::fixtures::event(Seq::new(4), fresh),
+        crate::fixtures::event(Seq::new(5), asked),
     ]);
 
-    let lines = super::ticks::Outline::default().read(&log, &HashMap::new(), &Snapshot::default());
+    let lines = Outline::default().read(&log, &Snapshot::default());
 
     let listed: Vec<_> = lines
         .iter()
         .map(|line| match &line.kind {
-            Kind::Told { icon, said, .. } => (Some(*icon), said.clone()),
-            Kind::Prompt { number, .. } => (None, format!("Prompt {number}")),
-            Kind::Compaction(_) => (None, "a compaction".into()),
+            Kind::Prompt { number, sender: PromptSender::Person, .. } => format!("Prompt {number}"),
+            Kind::Prompt { number, sender: PromptSender::Chat(_), .. } => format!("Chat prompt {number}"),
+            Kind::FreshContext(_) => "Fresh context".into(),
+            Kind::Compaction(_) => "Compaction".into(),
         })
         .collect();
-    let checks_failed = (Some(IconName::GitPullRequest), "Checks failed #7: lint".to_string());
-    let restarted = (Some(IconName::RotateCw), "Restarted with fresh context".into());
-    assert_eq!(listed, [checks_failed, restarted, (None, "Prompt 1".into())]);
+    assert_eq!(listed, ["Fresh context", "Prompt 1"]);
 }
 
 #[test]
-fn the_outline_names_a_start_again_when_only_the_receiving_chat_changes() {
+fn a_prompt_from_another_chat_follows_that_chats_record_and_falls_back_when_missing() {
     use client_core::records::HubRecords;
-    use protocol::model::{Record, SetupStatus, Title};
+    use protocol::model::{Record, Rev, SessionStatus, Title};
 
-    let news = FollowNews::PromptTaken {
-        chat_follow_id: None,
-        workspace: "w".into(),
-        session: "s".into(),
-        setup: SetupStatus::Succeeded,
-    };
-    let from = PromptFrom::Follow { follow: "f".into(), news };
-    let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("{}"), from };
-    let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), told)]);
+    let from = PromptFrom::Session { session: "s".into() };
+    let sent = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Keep the API"), from };
+    let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), sent)]);
     let mut outline = Outline::default();
+    let empty = Snapshot::default();
+
+    let lines = outline.read(&log, &empty);
+    assert!(matches!(&lines[0].kind, Kind::Prompt { number: 1, sender: PromptSender::Chat(None), .. }));
+
     let mut held = HubRecords::default();
     let mut chat = protocol::fixtures::session("s");
-    let mut before = held.snapshot();
-    for (rev, title) in [(1, "Fix the parser"), (2, "Accept empty arrays")] {
+    let mut before = empty;
+    for (rev, title, status) in [
+        (1, "Review errors", SessionStatus::Idle),
+        (2, "Check public names", SessionStatus::Idle),
+        (3, "Check public names", SessionStatus::Running),
+    ] {
         chat.title = Title::tidied(title);
+        chat.status = status;
         chat.rev = Rev::new(rev);
         held.apply_record(Record::Session(chat.clone()));
         let now = held.snapshot();
-        if rev == 2 {
-            assert!(outline.names_changed(&before, &now));
-        }
-        let lines = outline.read(&log, &HashMap::new(), &now);
-        let Kind::Told { icon, said, .. } = &lines[0].kind else { panic!("news should have its own line") };
-        assert_eq!(*icon, IconName::MessagesSquare);
-        assert_eq!(*said, format!("Prompt sent {title}"));
+        assert!(outline.names_changed(&before, &now), "rev {rev}");
+        let lines = outline.read(&log, &now);
+        let Kind::Prompt { number: 1, sender: PromptSender::Chat(Some(chip)), .. } = &lines[0].kind else {
+            panic!("should carry the sending chat's live chip");
+        };
+        assert_eq!(chip.name().as_ref(), title);
         before = now;
     }
 }
@@ -254,29 +251,4 @@ fn a_step_with_shift_stops_at_the_prompts_with_words_loaded_around_it() {
     for (name, loaded, row, want) in cases {
         assert_eq!(selecting_stops(&lines, loaded, tail, row), want, "{name}");
     }
-}
-
-#[test]
-fn a_question_reply_points_at_the_original_card_even_when_its_page_is_missing() {
-    use protocol::capability::asking::QuestionAnswer;
-    use protocol::model::{Place, QuestionReply};
-
-    let from = PromptFrom::QuestionReply {
-        question_id: "q".into(),
-        asked: Seq::new(10),
-        asked_at: Place::new(3),
-        reply: Box::new(QuestionReply { by: None, answers: vec![QuestionAnswer::default()] }),
-    };
-    let body = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Skipped"), from };
-    let prompt = Seq::new(800);
-    let mut log = crate::fixtures::log([crate::fixtures::event(prompt, body)]);
-    let mut outline = Outline::default();
-    let mut rows = |log: &client_core::session_log::SessionLog| {
-        outline.read(log, &HashMap::new(), &Snapshot::default()).iter().map(|line| line.row).collect::<Vec<_>>()
-    };
-    assert_eq!(rows(&log), [2]);
-    log.apply_event(crate::fixtures::event(Seq::new(801), EventBody::PromptDropped { prompt }));
-    assert!(rows(&log).is_empty());
-    log.apply_event(crate::fixtures::event(Seq::new(802), EventBody::PromptTaken { prompt }));
-    assert_eq!(rows(&log), [2]);
 }

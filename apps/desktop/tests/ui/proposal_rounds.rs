@@ -42,7 +42,6 @@ fn a_note_alone_is_a_reply_and_doesnt_request_a_revision(cx: &mut TestAppContext
     ui.wait("the chat", |ui| showing(ui) == Showing::Chat);
     let replied = "You replied to Holding a train: Note only";
     ui.wait("the reply's line", |ui| !ui.labelled(replied).is_empty());
-    ui.wait("its mark in the outline", |ui| !ui.labelled("Replied Holding a train").is_empty());
 }
 
 #[gpui_kit::test]
