@@ -6,16 +6,14 @@ use protocol::capability::prompts::Extras;
 use protocol::capability::{Capabilities, Control};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, NoticeLevel};
-use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, Seq, SetupStatus};
+use protocol::model::{ApprovalId, Seq, SetupStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{AgentStop, Delivery};
 use tokio::sync::mpsc;
 use tracing::warn;
 
 use super::super::controls::Askable;
-use super::super::conversation::Sending;
 use super::super::decisions::refusal;
-use super::super::record::Admitted;
 use super::super::{Command, LiveSession, LiveState, Origin, Stopping};
 use super::Outgoing;
 use super::after_the_turn::Sendable;
@@ -144,70 +142,6 @@ impl LiveSession {
             }
         }
         Err(ApiError::new(ErrorCode::Worker, "the agent keeps exiting before it can be asked"))
-    }
-
-    /// Records the person's prompt, with the hub's record of each file it carries, as [`LiveSession::record_carrying`]
-    /// does. The person sent it from `device`.
-    pub(super) async fn record_prompt(
-        &self,
-        hub: &Arc<Hub>,
-        client_msg_id: Option<ClientMessageId>,
-        prompt: Prompt<AttachmentId>,
-        device: Option<&ClientDevice>,
-    ) -> Result<(Seq, Option<Prompt<Attachment>>), ApiError> {
-        let id = self.id.clone();
-        let asked = prompt.files.clone();
-        let prompt = prompt.with_files(hub.blocking(move |store| store.attachments(&id, &asked)).await?);
-        let sent = Sending::Sent { device };
-        self.record_carrying(hub, client_msg_id, prompt, PromptFrom::Person, sent).await
-    }
-
-    /// `None` for the prompt if it had been recorded already. Only a written one names an untitled chat. `sending`
-    /// decides what it does to conversation mode, and whether it goes as said out loud.
-    pub(in super::super) async fn record_carrying(
-        &self,
-        hub: &Arc<Hub>,
-        client_msg_id: Option<ClientMessageId>,
-        prompt: Prompt<Attachment>,
-        from: PromptFrom,
-        sending: Sending<'_>,
-    ) -> Result<(Seq, Option<Prompt<Attachment>>), ApiError> {
-        self.can_be_asked(hub).await?;
-        let written = from.is_written();
-        let (event, duplicate, prompt) = {
-            let _in_order = self.recording.lock().await;
-            // Decided in order with what's recorded, which is all that turns the mode on or off.
-            let admitted = hub.prompt_guard().await.and_then(|guard| {
-                let (prompt, interaction) = sending.admit(&self.state.lock(), prompt)?;
-                Ok((guard, prompt, interaction))
-            });
-            let (_guard, prompt, interaction) = match admitted {
-                Ok(admitted) => admitted,
-                Err(e) => return self.sent_before(hub, client_msg_id).await?.map(|seq| (seq, None)).ok_or(e),
-            };
-            let body = EventBody::UserPrompt { client_msg_id, prompt: prompt.clone(), from };
-            let admitted = Admitted { interaction, ..Admitted::default() };
-            let (event, duplicate) = self.record_in_order(Origin::Hub, body, None, |_| Ok(admitted)).await?;
-            (event, duplicate, prompt)
-        };
-        if duplicate {
-            return Ok((event.seq, None));
-        }
-        if written {
-            hub.title_from_prompt(&self.id, &self.workspace_id, &prompt).await;
-        }
-        Ok((event.seq, Some(prompt)))
-    }
-
-    /// A retry of a recorded prompt gets its original reply even if the hub would refuse it now.
-    pub(super) async fn sent_before(
-        &self,
-        hub: &Hub,
-        client_msg_id: Option<ClientMessageId>,
-    ) -> Result<Option<Seq>, ApiError> {
-        let Some(client_msg_id) = client_msg_id else { return Ok(None) };
-        let id = self.id.clone();
-        hub.blocking(move |store| store.sent_at(&id, &client_msg_id)).await
     }
 
     /// What never reaches an agent goes in the log, since no agent will say so, but for what its worker is left to say.

@@ -255,6 +255,16 @@ impl LiveSession {
                 Ok(to_deliver) => to_deliver,
                 Err(_) if !self.ready_for_queue() => return,
                 Err(e) => {
+                    self.hold_the_queue().await;
+                    self.record_or_log(
+                        super::super::Origin::Hub,
+                        EventBody::Notice {
+                            level: protocol::event::NoticeLevel::Error,
+                            message: e.message.clone(),
+                            subagent: None,
+                        },
+                    )
+                    .await;
                     return warn!(
                         name: "queue.prompt_unsent",
                         session_id = %self.id,

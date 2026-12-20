@@ -156,6 +156,22 @@ async fn perform<T: protocol::client::Respond>(
             let (seq, duplicate) = hub.session_prompt(id, client_msg_id, prompt, Some(device)).await?;
             reply(agent::PromptRecorded { seq, duplicate })
         }
+        R::SessionSubmit(agent::SessionSubmit { id, client_msg_id, delivery, prompt }, reply) => {
+            use protocol::model::QueueDelivery;
+            if prompt.selection.is_none() {
+                return Err(ApiError::new(ErrorCode::InvalidRequest, "choose a model before sending"));
+            }
+            let result = match delivery {
+                QueueDelivery::Steer => {
+                    hub.session_send(id, Some(client_msg_id), prompt, Some(device), Unready::Queued).await?
+                }
+                QueueDelivery::Queue => agent::PromptSent::Queued {
+                    session: Box::new(hub.session_queue(id, client_msg_id, prompt, Some(&device)).await?),
+                },
+                QueueDelivery::Unknown => return Err(ApiError::new(ErrorCode::Unsupported, "unknown prompt delivery")),
+            };
+            reply(result)
+        }
         R::SessionSend(agent::SessionSend { id, client_msg_id, prompt }, reply) => {
             reply(hub.session_send(id, Some(client_msg_id), prompt, Some(device), Unready::Queued).await?)
         }

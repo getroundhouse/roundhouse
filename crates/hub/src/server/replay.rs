@@ -23,7 +23,7 @@ pub(super) async fn replay(
             ClientResponse::PromptRecorded(agent::PromptRecorded { seq, duplicate: true })
         }
         Saved::Sent(seq) => ClientResponse::PromptSent(agent::PromptSent::Recorded { seq, duplicate: true }),
-        Saved::Queued(id) if matches!(request, ClientRequest::SessionSend(_)) => {
+        Saved::Queued(id) if matches!(request, ClientRequest::SessionSend(_) | ClientRequest::SessionSubmit(_)) => {
             ClientResponse::PromptSent(agent::PromptSent::Queued { session: Box::new(hub.session_get(id).await?) })
         }
         Saved::Prepared(progress) => ClientResponse::ProjectAddition(progress),

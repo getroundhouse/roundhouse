@@ -32,7 +32,7 @@ impl Execution {
         let agent = match fresh.new_agent {
             Some(agent) => {
                 self.login = SessionLogin::NoneYet;
-                agent
+                agent.to
             }
             None => self.conversation.agent,
         };

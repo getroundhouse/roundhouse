@@ -17,6 +17,7 @@ mod reading_out;
 mod restarting;
 mod retry_fresh;
 mod search;
+mod selection;
 mod settings;
 mod subagents;
 mod switch_logins;

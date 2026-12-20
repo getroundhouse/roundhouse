@@ -213,6 +213,16 @@ impl Store {
             super::super::archive_after_turn::cancel_for_prompt(&tx, session_id)?;
         }
         let ts_ms = self.clock.now_ms();
+        // The switch, its first prompt and the receipt share one commit. Readers follow the log through
+        // the prompt's sequence, which also includes this marker.
+        if matches!(body, EventBody::UserPrompt { .. })
+            && let Some(agent) =
+                change.as_ref().and_then(|c| c.fresh.as_ref()).and_then(|fresh| fresh.new_agent.as_ref())
+        {
+            let marker =
+                Recording { ts_ms, run: None, body: &agent.event(), raw: None, client_msg_id: None, change: None };
+            insert_event(&tx, session_id, marker)?;
+        }
         let news = super::news::Change::of(change.as_ref());
         let archive = super::super::archive_after_turn::Ending::of(change.as_ref(), body);
         let mut appended = append_in(&tx, session_id, Recording { ts_ms, run, body, raw, client_msg_id, change })?;
