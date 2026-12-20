@@ -1,5 +1,7 @@
 use std::io;
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, FromRawHandle as _, OwnedHandle};
+use std::os::windows::process::{CommandExt as _, ProcThreadAttributeList};
+use std::process::{Child, Command};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
@@ -9,7 +11,9 @@ use windows_sys::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
     QueryInformationJobObject, SetInformationJobObject,
 };
-use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+};
 
 /// The only handle to an unnamed job. Windows closes it even if the worker is killed.
 #[must_use]
@@ -34,7 +38,15 @@ impl Job {
         if set == 0 { Err(io::Error::last_os_error()) } else { Ok(Self(handle)) }
     }
 
-    /// Call before letting the child start any work. Its descendants join automatically.
+    /// Windows assigns the job before the child can start any descendants.
+    pub(super) fn spawn(&self, command: &mut Command) -> io::Result<Child> {
+        let jobs = [self.0.as_raw_handle()];
+        let attributes =
+            ProcThreadAttributeList::build().attribute(PROC_THREAD_ATTRIBUTE_JOB_LIST as usize, &jobs).finish()?;
+        command.spawn_with_attributes(&attributes)
+    }
+
+    /// For a shell that portable-pty has already started.
     pub fn assign(&self, child: BorrowedHandle<'_>) -> io::Result<()> {
         // SAFETY: Both handles stay open for this call. Windows checks their types and access rights.
         let assigned = unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), child.as_raw_handle()) };

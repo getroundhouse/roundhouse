@@ -2,6 +2,11 @@
 //! is one all the others may depend on, and `protocol` has no IO.
 
 #![warn(clippy::wildcard_enum_match_arm)]
+#![cfg_attr(
+    all(windows, any(test, feature = "async-child")),
+    expect(unstable_features, reason = "Assign the job at creation without suspending and finding the child's thread"),
+    feature(windows_process_extensions_raw_attribute)
+)]
 
 mod busy;
 mod copying;

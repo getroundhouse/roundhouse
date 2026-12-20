@@ -4,7 +4,7 @@ What macOS, Linux, Windows and Rust's `Command` do as a process starts another, 
 
 ## Windows
 
-- **A [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) keeps track of a background command even after its parent exits.** A worker holds the only handle to each job. Closing that handle ends the processes in it, including when the worker dies. Agents and scripts start suspended so they join their job before they can start another process. Portable-pty starts the shell itself, so it joins its job before the terminal accepts input.
+- **A [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) keeps track of a background command even after its parent exits.** A worker holds the only handle to each job. Closing that handle ends the processes in it, including when the worker dies. Windows assigns agents and scripts to their job at creation through `PROC_THREAD_ATTRIBUTE_JOB_LIST`. Portable-pty starts the shell itself, so it joins its job before the terminal accepts input.
 - **Closing the job can return before Windows releases a working directory.** With a background command still there, renaming the directory immediately after closing the job failed with sharing violation 32. The worker opens handles to the remaining processes before closing the job and waits on those handles with one shared deadline. The test in `crates/process/src/group_child/windows/tests.rs` renames the directory as soon as the wait returns.
 
 ## macOS

@@ -30,6 +30,10 @@ fingerprint = "content"
 [target.'cfg(all())']
 rustflags = ["-Zthreads=8"]
 
+# Command::spawn_with lets Windows put a child in its job before it can run.
+[target.'cfg(windows)']
+rustflags = ["--cfg", "tokio_unstable"]
+
 # mold links the large UI tests faster. Ubuntu 22.04's GCC doesn't accept -fuse-ld=mold, so use Clang.
 # With its default fork, mold returns without waiting for the worker and Cargo's timings miss its peak memory.
 [target.'cfg(all(target_os = "linux", target_env = "gnu", any(target_arch = "aarch64", target_arch = "x86_64")))']
