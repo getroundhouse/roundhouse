@@ -63,6 +63,7 @@ pub(super) enum Step {
     TapStarting(&'static str),
     LoseTheHub,
     Model(Model),
+    Recordings(u64),
     Microphones(Option<&'static str>),
     OnMobileData,
     UntilReady,

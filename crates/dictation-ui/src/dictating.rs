@@ -239,7 +239,7 @@ mod tests {
         let audio = engine.saying("secret quokka");
         let worker = Dictation::start(move || Ok(Box::new(engine.clone())), Duration::from_secs(60)).unwrap();
         let hints = Hints::new(["WombatService"]);
-        let (recording, updates) = worker.record_with_diagnostics(AudioIn::Fed, hints, Language::Auto);
+        let (recording, updates) = worker.record_with_diagnostics(AudioIn::Fed, hints, Language::Auto, None);
         let logged = Logged::start(Place::Composer, 1, recording.diagnostics());
         let mut field = super::Dictating { recording, logged, live: String::new(), stopping: false };
         field.recording.feed(audio);

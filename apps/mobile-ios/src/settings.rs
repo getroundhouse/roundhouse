@@ -20,6 +20,7 @@ pub(crate) struct Chosen {
     pub(crate) dictation: Choice,
     pub(crate) dictation_microphone: Option<sound::MicrophoneChoice>,
     pub(crate) pause_media_while_dictating: bool,
+    pub(crate) keep_recordings: bool,
     pub(crate) dictation_language: dictation::Language,
     /// What a newer build saved that this one doesn't know, kept so that saving here doesn't lose it.
     #[serde(flatten)]
@@ -104,12 +105,17 @@ mod tests {
     #[test]
     fn a_pinned_microphone_keeps_both_its_id_and_last_known_name_on_this_device() {
         let mic = sound::MicrophoneChoice { id: "headset-1".into(), name: "Headset".into() };
-        let chosen =
-            Chosen { dictation_microphone: Some(mic.clone()), pause_media_while_dictating: true, ..Chosen::default() };
+        let chosen = Chosen {
+            dictation_microphone: Some(mic.clone()),
+            pause_media_while_dictating: true,
+            keep_recordings: true,
+            ..Chosen::default()
+        };
         let saved = serde_json::to_string(&chosen).unwrap();
         let read: Chosen = serde_json::from_str(&saved).unwrap();
         assert_eq!(read.dictation_microphone, Some(mic));
         assert!(read.pause_media_while_dictating);
+        assert!(read.keep_recordings);
     }
 
     #[test]
@@ -118,6 +124,7 @@ mod tests {
         assert_eq!(chosen.dictation, Choice::AskFirst);
         assert_eq!(chosen.dictation_microphone, None);
         assert!(!chosen.pause_media_while_dictating);
+        assert!(!chosen.keep_recordings);
         assert_eq!(chosen.dictation_language, dictation::Language::Auto);
     }
 }

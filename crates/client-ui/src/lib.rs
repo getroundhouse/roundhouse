@@ -27,6 +27,7 @@ pub mod performance;
 pub mod plan_mode;
 pub mod project_archive;
 mod question_review;
+pub mod recordings;
 pub mod references;
 pub mod review;
 mod satin;

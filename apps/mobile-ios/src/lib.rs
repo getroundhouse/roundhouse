@@ -13,13 +13,15 @@ mod dictating;
 mod hub_link;
 mod network;
 mod paired_hubs;
+mod private;
+mod recordings;
 mod safe_area;
 mod settings;
 mod vault;
 
 #[cfg(feature = "testing")]
 pub use app::open_window_connecting;
-pub use app::{DICTATION, LANGUAGE, MobileApp, PAUSE_MEDIA, open_window};
+pub use app::{DICTATION, KEEP_RECORDINGS, LANGUAGE, MobileApp, PAUSE_MEDIA, open_window};
 pub use assets::Assets;
 pub use chat::{HIDE, MICROPHONE, OPEN_SETTINGS, TURN_ON};
 #[cfg(target_os = "ios")]

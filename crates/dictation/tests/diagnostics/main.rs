@@ -67,9 +67,10 @@ fn record() {
     let audio = engine.saying("secret quokka");
     let worker = Dictation::start(move || Ok(Box::new(engine.clone())), Duration::from_secs(60)).unwrap();
     let hints = Hints::new(["WombatService"]);
-    let (recording, updates) = worker.record_with_diagnostics(AudioIn::Fed, hints, Language::Auto);
+    let (copy, copied) = flume::unbounded();
+    let (recording, updates) = worker.record_with_diagnostics(AudioIn::Fed, hints, Language::Auto, Some(copy));
     let mut diagnostics = recording.diagnostics();
-    recording.feed(audio);
+    recording.feed(audio.clone());
     recording.stop();
     diagnostics.stopped();
     loop {
@@ -79,6 +80,7 @@ fn record() {
             other => panic!("unexpected update {other:?}"),
         }
     }
+    assert_eq!(copied.try_iter().flatten().collect::<Vec<_>>(), audio);
     diagnostics.end("heard");
     telemetry::flush();
 }

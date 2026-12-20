@@ -34,9 +34,6 @@ client-dial.workspace = true
 client-endpoint.workspace = true
 # The app's key in the system's credential store.
 device-key.workspace = true
-# The words a kept recording was biased toward, as its file has them.
-hint-words.workspace = true
-kept-recordings.workspace = true
 local-hub.workspace = true
 telemetry.workspace = true
 private-files.workspace = true
@@ -54,7 +51,6 @@ written-counts.workspace = true
 conversation.workspace = true
 dictation.workspace = true
 dictation-ui.workspace = true
-model-asr-nemotron.workspace = true
 models = { workspace = true, features = ["download"] }
 sound.workspace = true
 fetching.workspace = true
@@ -118,6 +114,8 @@ zbus-secret-service-keyring-store.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+kept-recordings.workspace = true
+model-asr-nemotron.workspace = true
 scenes.workspace = true
 agents = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
