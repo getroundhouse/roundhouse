@@ -2,9 +2,9 @@
 
 use crate::client::account_limits::{Heard, OfAccount};
 use crate::model::AccountId;
-use crate::model::limits::{A_WEEK, Amount, AtZero, Covers, Limit};
+use crate::model::limits::{A_WEEK, Amount, AtZero, Covers, FIVE_HOURS, Limit, Standing};
 
-/// A share of all the account does, counted over `window_minutes`.
+/// A share of all the account does, counted over `window_minutes`, with the standing an adapter gives it.
 pub fn share(window_minutes: u32, used_percent: u8, resets_at_ms: i64) -> Limit {
     Limit {
         id: format!("{window_minutes}-minutes").into(),
@@ -16,6 +16,11 @@ pub fn share(window_minutes: u32, used_percent: u8, resets_at_ms: i64) -> Limit 
         covers: Covers::Account,
         at_zero: AtZero::Stops,
         heard_at_ms: None,
+        standing: match window_minutes {
+            A_WEEK => Standing::Primary,
+            FIVE_HOURS => Standing::Secondary,
+            _ => Standing::Other,
+        },
     }
 }
 
@@ -24,7 +29,9 @@ pub fn models_week(label: &str, used_percent: u8, resets_at_ms: i64) -> Limit {
     Limit {
         id: format!("seven_days/{label}").into(),
         label: Some(label.to_string()),
+        group: Some("Weekly by model".to_string()),
         covers: Covers::Other,
+        standing: Standing::Other,
         ..share(A_WEEK, used_percent, resets_at_ms)
     }
 }

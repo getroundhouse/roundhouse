@@ -38,6 +38,7 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
+    use crate::hub::LimitsTold;
     use crate::hub::tests::hub_in;
     use crate::server::tests::WAIT;
 
@@ -55,13 +56,13 @@ mod tests {
         let mut watch = api.heard().watch().await.unwrap();
         assert!(watch.initial.accounts.is_empty());
 
-        hub.hear_limits("claude-1".into(), week(), false, 1_000).await;
+        hub.hear_limits("claude-1".into(), LimitsTold::some(week()), 1_000).await;
         let Update::Value(first) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert_eq!(told(&first, "claude-1"), [("10080-minutes".to_string(), Some(60), Some(1_000))]);
         assert!(told(&first, "codex-1").is_empty());
 
-        hub.hear_limits("claude-1".into(), week(), false, 2_000).await;
-        hub.hear_limits("claude-1".into(), vec![share(FIVE_HOURS, 10, 9_000)], false, 3_000).await;
+        hub.hear_limits("claude-1".into(), LimitsTold::some(week()), 2_000).await;
+        hub.hear_limits("claude-1".into(), LimitsTold::some(vec![share(FIVE_HOURS, 10, 9_000)]), 3_000).await;
         let Update::Value(next) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert_eq!(
             told(&next, "claude-1"),

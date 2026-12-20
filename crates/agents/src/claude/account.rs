@@ -59,17 +59,13 @@ fn account_from(stdout: &[u8], under_a_login: bool) -> Result<AgentAccount, NoAc
 }
 
 /// The person as well as the organization, since it isn't known whether a limit is the organization's or each
-/// member's. Hashed so what names the account doesn't hold an email, with FNV-1a written out so it's the same in every
-/// build, since the hub keeps limits under it across updates.
+/// member's.
 fn account_id(organization: Option<&str>, email: Option<&str>) -> Option<AccountId> {
     if organization.is_none() && email.is_none() {
         return None;
     }
     let named = format!("{}\n{}", organization.unwrap_or_default(), email.unwrap_or_default().to_lowercase());
-    let hash = named
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
-    Some(AccountId::from(format!("claude-{hash:016x}")))
+    Some(crate::account_id::hashed("claude", &named))
 }
 
 fn provider_name(provider: &str) -> String {
@@ -86,6 +82,7 @@ fn provider_name(provider: &str) -> String {
 fn login_name(method: &str) -> String {
     match method {
         "claude.ai" => "Claude account",
+        "api_key" => "API key",
         TOKEN_LOGIN => "Long-lived token",
         other => other,
     }
@@ -133,7 +130,7 @@ mod tests {
         let account = read(&status);
 
         assert_eq!(account.model_provider.as_deref(), Some("elsewhere"));
-        assert_eq!(account.login.as_deref(), Some("api_key"));
+        assert_eq!(account.login.as_deref(), Some("API key"));
         assert_eq!((account.plan, account.email), (None, None));
         assert_eq!(account.id, None, "a login that names nobody can't be told from another");
     }
@@ -161,7 +158,7 @@ mod tests {
             matches!(&under_a_login, Err(NoAccount::Outranked { under }) if under == "api_key"),
             "{under_a_login:?}"
         );
-        assert_eq!(read(&status).login.as_deref(), Some("api_key"), "with no login given, it's the machine's login");
+        assert_eq!(read(&status).login.as_deref(), Some("API key"), "with no login given, it's the machine's login");
     }
 
     #[test]

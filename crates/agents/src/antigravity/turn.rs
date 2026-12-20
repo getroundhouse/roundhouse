@@ -229,6 +229,7 @@ pub(super) async fn record_compacted_end(
     // the next prompt's `PromptTaken` and `Running`.
     report_state(shared).await;
     shared.count_end(&mut shared.state.lock(), Ending::Not);
+    super::usage::at_a_turns_end(shared);
     schedule_pending_mode_swap(shared);
 }
 

@@ -1,5 +1,6 @@
 //! Each card says only what it's been told, so a part nobody has said is left out.
 
+use client_ui::usage_card::{UsageBalance, UsageGroup, UsageLimit};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled,
@@ -10,6 +11,7 @@ use protocol::model::{AskingToCompact, ContextPart, ContextPartKind, ContextUsag
 
 use super::usage::Chosen;
 use super::{Usage, moving, words};
+use crate::limits::{InAChat, Shown};
 use crate::workspace_pane::WorkspacePane;
 
 pub(super) fn surface(region: Region) -> look::Card {
@@ -73,14 +75,30 @@ pub(super) fn usage_card(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let limits = usage.limits.iter().enumerate().map(|(at, shown)| {
-        let reserve = crate::limits::reserve_for(&usage.account, &shown.limit);
-        crate::limits::in_a_card(at, shown, reserve, window, cx)
-    });
-    let plan = usage.records.account_identity(&usage.account).plan.map(SharedString::from);
-    let limits = v_flex().gap(look::Space::Medium).child(heading(called, plan, cx)).children(limits);
+    let group = |heading: &Option<SharedString>, limits: &[Shown]| {
+        let limit = |shown: &Shown| {
+            let reserve = crate::limits::reserve_for(&usage.account, &shown.limit);
+            UsageLimit {
+                name: shown.name.clone(),
+                left_percent: shown.left_percent,
+                under: crate::limits::under_in_a_card(shown, reserve, cx),
+                reserve,
+                said: crate::limits::said_in_a_card(shown, heading.as_deref(), reserve, cx).into(),
+            }
+        };
+        UsageGroup { heading: heading.clone(), limits: limits.iter().map(limit).collect() }
+    };
+    let InAChat { watched, under, others, balances } = &usage.limits;
+    let balance = |(name, left): &(SharedString, SharedString)| UsageBalance { name: name.clone(), left: left.clone() };
+    let limits = client_ui::usage_card::Usage {
+        heading: called,
+        plan: usage.records.account_identity(&usage.account).plan.map(SharedString::from),
+        watched: group(under, watched),
+        others: others.iter().map(|(heading, limits)| group(heading, limits)).collect(),
+        balances: balances.iter().map(balance).collect(),
+    };
     let whose = whose(usage, Plan::BesideHeading, hold, window, cx);
-    under_a_rule(surface(Region::UsageCard).child(limits), whose).into_any_element()
+    client_ui::usage_card::usage_card(limits, whose, window, cx).into_any_element()
 }
 
 /// The room the agent keeps back is split off the bar's end.

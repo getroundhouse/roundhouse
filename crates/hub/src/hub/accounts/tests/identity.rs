@@ -2,8 +2,8 @@ use protocol::model::{AccountId, AccountIdentity, AgentAccount, Observation, Obs
 use rusqlite::Connection;
 
 use super::on_a_machine::the_week;
-use crate::hub::Hub;
 use crate::hub::tests::{hub_in, hub_in_again};
+use crate::hub::{Hub, LimitsTold};
 use crate::store::BEFORE_ACCOUNT_IDENTITY_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
@@ -105,7 +105,7 @@ async fn what_s_observed_of_an_account_is_forgotten_with_it() {
         .await
         .result()
         .unwrap();
-    hub.hear_limits(account, vec![the_week()], false, 1_000).await;
+    hub.hear_limits(account, LimitsTold::some(vec![the_week()]), 1_000).await;
     hub.observations_written().await;
     drop(hub);
     let db = Connection::open(dir.path().join("hub.db")).unwrap();

@@ -70,9 +70,9 @@ fn local() -> TestHub {
             });
         };
         login(AgentKind::Claude, "local", "computer", email, Some("Claude account"));
-        login(AgentKind::Antigravity, "local", "computer", email, Some("oauth"));
-        login(AgentKind::Antigravity, "remote", "build-02", email, Some("oauth"));
-        login(AgentKind::Antigravity, "remote", "test-03", None, Some("api_key"));
+        login(AgentKind::Antigravity, "local", "computer", email, Some("Google OAuth"));
+        login(AgentKind::Antigravity, "remote", "build-02", email, Some("Google OAuth"));
+        login(AgentKind::Antigravity, "remote", "test-03", None, Some("API key"));
         login(AgentKind::Antigravity, "remote", "studio", None, None);
     });
     hub

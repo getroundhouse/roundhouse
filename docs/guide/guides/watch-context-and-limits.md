@@ -1,6 +1,6 @@
 # Watch context and limits
 
-Three things run out in a long chat: the agent's context, your plan's limits, and the prompt cache. In a Claude chat, the composer shows the first two, and the chat says when the third is about to cost you. Antigravity shows context usage without plan limits or prompt cache estimates, and Codex shows context usage and any limits its CLI reports. With a [ChatGPT plan connected to the hub](connect-codex.md), use **Manage usage** on the context ring’s card to see your limits in ChatGPT.
+Three things run out in a long chat: the agent's context, your plan's limits, and the prompt cache. In a Claude chat, the composer shows the first two, and the chat says when the third is about to cost you. Antigravity shows context usage and, under a Google sign-in, the limits of each group of models, without prompt cache estimates. Codex shows context usage and any limits its CLI reports. With a [ChatGPT plan connected to the hub](connect-codex.md), use **Manage usage** on the context ring’s card to see your limits in ChatGPT.
 
 ## How full the context is
 
@@ -29,11 +29,11 @@ It's refused while the agent is on a turn.
 
 ## What's left of your plan
 
-Bars left of the ring show your account's limits, one for each, emptying as the limit is used. Rest the pointer on them for how much of each is left, and when it starts again.
+Two bars left of the ring show your account's weekly limit over its five-hour limit, each emptying as the limit is used. Rest the pointer on them for how much of each is left, when it resets, and the account's other limits.
 
 ![The limits' card, open above their bars](../../spec/screens/usage.png)
 
-A limit is your account's, not the chat's, so every chat under the same login shows the same bars. Under them, the card says whose account it is.
+A limit is your account's, not the chat's, so chats under the same login show the same bars. With limits for groups of models, as on Antigravity, a chat shows the bars of the group its model is in. Under them, the card says whose account it is.
 
 ## Move a chat to another account
 

@@ -14,6 +14,7 @@ use tracing::Instrument as _;
 use super::state::{Conversation, Ending};
 use super::{launch, supervise};
 use crate::jsonrpc::{Dialect, Rpc};
+use crate::limits::UsageWatch;
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, ToolServers, acp};
 
@@ -53,6 +54,7 @@ pub(super) struct Shared {
     /// `PromptTaken`.
     pub(super) intake: tokio::sync::Mutex<()>,
     pub(super) run: Run,
+    pub(super) usage: Mutex<UsageWatch>,
     /// How many turn ends, or plans, have been recorded. It changes only in `count_end`, under the lock on `state`.
     pub(super) turn_done: watch::Sender<u64>,
     pub(super) tap: Option<crate::tap::Tap>,
@@ -196,6 +198,7 @@ pub(super) fn open_process(
         controls: tokio::sync::Mutex::new(()),
         intake: tokio::sync::Mutex::new(()),
         run,
+        usage: Mutex::new(UsageWatch::default()),
         turn_done: watch::channel(0).0,
         tap,
     });
@@ -231,6 +234,9 @@ async fn transport(
             return Err(error);
         }
     };
+    if !super::usage::asked_of(process.shared.context.purpose, agent_version.as_deref()) {
+        process.shared.usage.lock().never();
+    }
     Ok((process, agent_version))
 }
 

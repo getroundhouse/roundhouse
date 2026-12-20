@@ -27,6 +27,7 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 tracing.workspace = true
 uuid.workspace = true
+written-counts.workspace = true
 waiting = { workspace = true, optional = true }
 # The scripted models serve the vendor APIs over HTTP.
 http-body-util = { workspace = true, optional = true, features = ["channel"] }

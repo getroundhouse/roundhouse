@@ -13,8 +13,8 @@ use super::context::ContextWatch;
 use super::covering::{Covering, Starting};
 use super::run_files::RunFiles;
 use super::running::{ClaudeProcess, Shared};
-use super::usage::UsageWatch;
 use super::{Tap, launch, plan, supervise};
+use crate::limits::UsageWatch;
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 

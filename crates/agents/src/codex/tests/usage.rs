@@ -4,7 +4,7 @@ use protocol::capability::output::{RerouteLasts, RerouteReason, Rerouted};
 use protocol::capability::settings::Settings;
 use protocol::capability::{Control, Report};
 use protocol::event::{EventBody, TokenUsage};
-use protocol::model::limits::{A_WEEK, FIVE_HOURS};
+use protocol::model::limits::{A_WEEK, Amount, FIVE_HOURS, LimitId, Limits};
 use protocol::model::{ContextUsage, ModelName, Seq};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use super::harness::Harness;
 use super::script::{bodies, item, message, play, turn};
 use crate::codex::claims::{claims, plan};
-use crate::codex::usage::limits_of;
+use crate::codex::usage::{gone_of, limits_of};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
@@ -84,7 +84,8 @@ async fn the_newest_request_says_how_full_the_context_is_and_the_limits_are_a_re
     let first = counts(990, 400, 150, 10);
     let second = counts(1980, 410, 160, 20);
     let limits = json!({"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex",
-        "primary":{"usedPercent":67,"windowDurationMins":10_080,"resetsAt":1_795_406_516},"secondary":null}}});
+        "primary":{"usedPercent":67,"windowDurationMins":10_080,"resetsAt":1_795_406_516},"secondary":null,
+        "credits":{"hasCredits":false,"unlimited":false,"balance":"0"}}}});
     let actions = vec![
         turn("thread", "root-turn", "inProgress"),
         update("root-turn", &first, &first),
@@ -125,10 +126,11 @@ async fn the_newest_request_says_how_full_the_context_is_and_the_limits_are_a_re
     assert!(output.iter().any(|out| matches!(out, AgentOutput::Report(Report::Rerouted(r)) if *r == routed)));
     let week = crate::limits::of_the_account(A_WEEK, 67, Some(1_795_406_516_000)).unwrap();
     let limits = output.iter().filter_map(|out| {
-        let AgentOutput::Report(Report::AccountLimits { limits, complete }) = out else { return None };
-        Some((limits.clone(), *complete))
+        let AgentOutput::Report(Report::AccountLimits { limits, complete, gone }) = out else { return None };
+        Some((limits.clone(), *complete, gone.clone()))
     });
-    assert_eq!(limits.collect::<Vec<_>>(), [(vec![week], false)], "outside the log");
+    let credits: LimitId = "credits".into();
+    assert_eq!(limits.collect::<Vec<_>>(), [(vec![week], false, vec![credits])], "outside the log");
     assert!(!bodies(&output).iter().any(|body| matches!(body, EventBody::AgentLimits { .. })));
     assert!(
         !bodies(&output)
@@ -229,9 +231,50 @@ async fn the_card_keeps_the_plan_and_the_work_even_when_the_model_changes_while_
     assert_eq!(tokens, Some(total));
 }
 
+fn window(minutes: u64, used: u64) -> Value {
+    json!({"usedPercent": used, "windowDurationMins": minutes, "resetsAt": 10})
+}
+
+#[test]
+fn an_accounts_credits_are_a_balance_after_its_windows_in_the_clis_own_words() {
+    let said = |credits: Value| {
+        let snapshot = json!({"limitId": "codex", "primary": window(10080, 5), "credits": credits});
+        let limits = limits_of(&snapshot);
+        assert_eq!(limits[0].window_minutes, Some(10080), "the window first");
+        limits.get(1).map(|limit| (limit.id.to_string(), limit.label.clone(), limit.amount.clone()))
+    };
+    let balance = |left: &str| {
+        let amount = Amount::Balance { left: left.to_string(), used_percent: None };
+        Some(("credits".to_string(), Some("Credits".to_string()), amount))
+    };
+
+    let some = json!({"hasCredits": true, "unlimited": false, "balance": "1249.5000000000"});
+    assert_eq!(said(some), balance("1,250"), "rounded, as the CLI's own interface says it");
+    assert_eq!(said(json!({"hasCredits": true, "unlimited": false, "balance": "0"})), balance("0"));
+    assert_eq!(said(json!({"hasCredits": true, "unlimited": true, "balance": null})), balance("Unlimited"));
+    assert_eq!(said(json!({"hasCredits": false, "unlimited": false, "balance": "40"})), None, "an account with none");
+    assert_eq!(said(json!({"hasCredits": true, "unlimited": false, "balance": null})), None, "a balance not said");
+    assert_eq!(said(json!({"hasCredits": true, "unlimited": false, "balance": "soon"})), None);
+    assert_eq!(said(Value::Null), None, "as under a connected plan, which says nothing");
+    let spent = limits_of(&json!({"limitId": "codex", "credits": {"hasCredits": true, "balance": "0"}}));
+    assert!(Limits(&spent).used_up(0).next().is_none(), "a balance at none isn't taken to stop the account");
+}
+
+#[test]
+fn credits_have_gone_only_once_the_account_is_said_to_have_none() {
+    let gone = |credits: Value| gone_of(&json!({"limitId": "codex", "primary": window(10080, 5), "credits": credits}));
+    let credits: LimitId = "credits".into();
+
+    assert_eq!(gone(json!({"hasCredits": false, "unlimited": false, "balance": "0"})), [credits], "the balance's ID");
+    assert_eq!(gone(json!({"hasCredits": true, "unlimited": false, "balance": "40"})), []);
+    assert_eq!(gone(json!({"hasCredits": true, "unlimited": false, "balance": null})), [], "a balance not said");
+    assert_eq!(gone(Value::Null), [], "an update that says nothing of credits");
+    let a_models = json!({"limitId": "gpt-6", "credits": {"hasCredits": false}});
+    assert_eq!(gone_of(&a_models), [], "a model's own limit says nothing of the account's");
+}
+
 #[test]
 fn only_the_windows_of_the_limit_on_every_model_are_named() {
-    let window = |minutes: u64, used: u64| json!({"usedPercent":used,"windowDurationMins":minutes,"resetsAt":10});
     let both = json!({"limitId":"codex","primary":window(10_080, 40),"secondary":window(300, 150)});
     let named: Vec<_> = limits_of(&both).iter().map(|limit| (limit.window_minutes, limit.left_percent())).collect();
     assert_eq!(named, [(Some(FIVE_HOURS), Some(0)), (Some(A_WEEK), Some(60))], "shortest first, at most all");

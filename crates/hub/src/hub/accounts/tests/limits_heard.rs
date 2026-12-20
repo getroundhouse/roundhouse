@@ -1,7 +1,7 @@
 use protocol::fixtures::limits::{models_week, share};
 use protocol::model::limits::{A_WEEK, Covers, FIVE_HOURS, Limit};
 
-use super::super::limits_heard::merged;
+use super::super::limits_heard::{LimitsTold, merged};
 
 const RESETS_AT_MS: i64 = 9_000;
 
@@ -39,6 +39,7 @@ fn each_limit_is_kept_by_itself_as_it_was_last_heard() {
             200,
             vec![heard_at(of("Opus", 5), 200)],
         ),
+        ("what's complete and names no limit forgets them all", Vec::new(), true, 200, Vec::new()),
         (
             "what isn't complete forgets none",
             vec![of("Opus", 5)],
@@ -55,14 +56,26 @@ fn each_limit_is_kept_by_itself_as_it_was_last_heard() {
         ),
     ];
 
-    for (case, heard, complete, heard_at_ms, expected) in cases {
-        assert_eq!(merged(Some(&held), &heard, complete, heard_at_ms), expected, "{case}");
+    for (case, limits, complete, heard_at_ms, expected) in cases {
+        let told = LimitsTold { limits, complete, gone: Vec::new() };
+        assert_eq!(merged(Some(&held), &told, heard_at_ms), expected, "{case}");
     }
 }
 
 #[test]
+fn a_limit_the_agent_says_has_gone_is_forgotten_alone_unless_another_heard_of_it_later() {
+    let held = vec![heard_at(week(4), 100), heard_at(of("Fable", 30), 300)];
+    let gone = |id: &str| LimitsTold { gone: vec![id.into()], ..LimitsTold::default() };
+
+    assert_eq!(merged(Some(&held), &gone(week(4).id.as_str()), 200), [heard_at(of("Fable", 30), 300)]);
+    assert_eq!(merged(Some(&held), &gone(of("Fable", 30).id.as_str()), 200), held, "heard since");
+    assert_eq!(merged(Some(&held), &gone("credits"), 200), held, "one it never had");
+    assert_eq!(merged(None, &gone(week(4).id.as_str()), 200), []);
+}
+
+#[test]
 fn a_first_hearing_is_kept_as_heard() {
-    assert_eq!(merged(None, &[week(4)], false, 100), [heard_at(week(4), 100)]);
+    assert_eq!(merged(None, &LimitsTold::some(vec![week(4)]), 100), [heard_at(week(4), 100)]);
 }
 
 #[test]
@@ -73,9 +86,9 @@ fn two_limits_over_the_same_window_are_kept_apart_by_their_ids() {
         covers: Covers::Other,
         ..week(used_percent)
     };
-    let held = merged(None, &[of("Fast models", 10), of("Slow models", 20)], false, 100);
+    let held = merged(None, &LimitsTold::some(vec![of("Fast models", 10), of("Slow models", 20)]), 100);
 
-    let kept = merged(Some(&held), &[of("Slow models", 80)], false, 200);
+    let kept = merged(Some(&held), &LimitsTold::some(vec![of("Slow models", 80)]), 200);
 
     assert_eq!(kept, [heard_at(of("Fast models", 10), 100), heard_at(of("Slow models", 80), 200)]);
 }

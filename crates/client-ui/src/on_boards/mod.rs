@@ -17,6 +17,7 @@ mod request_icons;
 mod settings_rows;
 mod stations;
 mod switching_agents;
+mod usage_card;
 mod workspace_popover;
 
 pub use active_goal::{TrayContents, active_goal};
@@ -47,6 +48,7 @@ pub use request_icons::request_icons;
 pub use settings_rows::{build_rows, image_actions};
 pub use stations::{StationView, station_view};
 pub use switching_agents::{AgentMenu, agent_picker};
+pub use usage_card::{UsageChat, usage_card};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
 
 pub use crate::{Response, TranscriptCard};

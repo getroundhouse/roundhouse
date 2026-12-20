@@ -2,6 +2,7 @@
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+mod account_id;
 mod acp;
 pub mod antigravity;
 mod attachments;

@@ -1,14 +1,8 @@
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px, relative,
-};
-use look::Typeset as _;
+pub(crate) use client_ui::limit_bar::{BAR_IN_A_CARD, bar};
+use gpui_kit::{App, SharedString};
 use protocol::client::account_limits::Heard;
-use protocol::model::limits::{A_WEEK, Covers, Limit};
-use protocol::model::{Account, Reserve};
-
-pub(crate) const BAR_IN_A_CARD: Pixels = px(6.0);
+use protocol::model::limits::{A_WEEK, Amount, Covers, FIVE_HOURS, Limit, Limits, Standing};
+use protocol::model::{Account, ModelName, Reserve};
 
 /// A limit there's a name and a share left to draw for.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,13 +12,100 @@ pub(crate) struct Shown {
     pub(crate) limit: Limit,
 }
 
-/// One whose window has ended since it was heard has started again, so how much of it was used is no longer so. One
-/// this build has no name for couldn't be told from another, and one that says no share has nothing to draw.
-pub(crate) fn shown(limits: &[Limit], now_ms: i64) -> Vec<Shown> {
-    let windows = shown_by_window(limits, now_ms).into_iter();
-    windows.map(|shown| Shown { name: format!("{} limit", shown.name).into(), ..shown }).collect()
+/// A chat's limits as its card lists them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct InAChat {
+    /// The one or two its bars show, in their order.
+    pub(crate) watched: Vec<Shown>,
+    /// The heading the watched are listed under, where their provider has one.
+    pub(crate) under: Option<SharedString>,
+    /// The account's others under each heading, the headings as the hub lists them and each one's primary first.
+    pub(crate) others: Vec<(Option<SharedString>, Vec<Shown>)>,
+    /// What it has left that isn't a share, such as credits: each one's name, then the amount as its agent words it.
+    pub(crate) balances: Vec<(SharedString, SharedString)>,
 }
 
+/// `model` is the chat's, which says which of the account's limits it spends from.
+pub(crate) fn in_a_chat(limits: &[Limit], model: Option<&ModelName>, now_ms: i64) -> InAChat {
+    let watched = Limits(limits).watched(model, now_ms);
+    // Two that aren't under one heading, as the first two of limits that say no standing may not be, are each named
+    // by what they limit instead.
+    let group = |limit: &&Limit| limit.group.clone();
+    let under = watched
+        .first()
+        .and_then(group)
+        .filter(|under| watched.iter().all(|limit| group(limit).as_ref() == Some(under)));
+    let mut others: Vec<(Option<SharedString>, Vec<Shown>)> = Vec::new();
+    for shown in shown_by_window(limits, now_ms) {
+        if watched.iter().any(|watched| watched.id == shown.limit.id) {
+            continue;
+        }
+        let heading = shown.limit.group.clone().map(SharedString::from);
+        let shown = Shown { name: in_a_line(&shown.limit).into(), ..shown };
+        match others.iter_mut().find(|(of, _)| *of == heading) {
+            Some((_, group)) => group.push(shown),
+            None => others.push((heading, vec![shown])),
+        }
+    }
+    // Each heading's as the two in full are: the primary, the secondary, then any others as the hub lists them.
+    for (_, group) in &mut others {
+        group.sort_by_key(|shown| match shown.limit.standing {
+            Standing::Primary => 0,
+            Standing::Secondary => 1,
+            Standing::Other => 2,
+        });
+    }
+    let in_full = |limit: &&Limit| {
+        let name = in_full(limit, under.as_deref()).into();
+        Some(Shown { name, left_percent: limit.left_percent()?, limit: (*limit).clone() })
+    };
+    let watched: Vec<Shown> = watched.iter().filter_map(in_full).collect();
+    // Only beside limits the bars show, since the card opens from the bars.
+    let balances = if watched.is_empty() { Vec::new() } else { balances(limits, now_ms) };
+    InAChat { watched, under: under.map(SharedString::from), others, balances }
+}
+
+/// One with no share to draw and no name to go by is left out.
+fn balances(limits: &[Limit], now_ms: i64) -> Vec<(SharedString, SharedString)> {
+    let balance = |limit: &Limit| match (&limit.label, &limit.amount) {
+        (Some(label), Amount::Balance { left, used_percent: None }) => Some((label.into(), left.into())),
+        _ => None,
+    };
+    limits.iter().filter(|limit| limit.current(now_ms)).filter_map(balance).collect()
+}
+
+/// One of the two the bars show, which has a line to itself: by how long it counts over, then what it limits where
+/// that isn't all the account does or the heading it's `under`.
+fn in_full(limit: &Limit, under: Option<&str>) -> String {
+    match &limit.label {
+        Some(label) if under != Some(label) => {
+            let window = limit.window_minutes.map(window_said);
+            format!("{} limit", window.into_iter().chain([label.clone()]).collect::<Vec<_>>().join(" "))
+        }
+        _ => over(limit.window_minutes),
+    }
+}
+
+/// One of the others: what it limits alone under a heading that isn't it, and as one in full otherwise.
+fn in_a_line(limit: &Limit) -> String {
+    match (&limit.label, &limit.group) {
+        (Some(label), Some(group)) if label != group => label.clone(),
+        _ => in_full(limit, limit.group.as_deref()),
+    }
+}
+
+/// A limit named only by how long it counts over, in the words Settings has for the account's two.
+fn over(window_minutes: Option<u32>) -> String {
+    match window_minutes {
+        Some(A_WEEK) => "Weekly limit".to_string(),
+        Some(FIVE_HOURS) => "5-hour limit".to_string(),
+        Some(minutes) => format!("{} limit", window_said(minutes)),
+        None => "Limit".to_string(),
+    }
+}
+
+/// One whose window has ended since it was heard has started again, so how much of it was used is no longer so. One
+/// this build has no name for couldn't be told from another, and one that says no share has nothing to draw.
 /// Where there's room for little more than how much is left of each, as on an account's row in Agents.
 pub(crate) fn shown_by_window(limits: &[Limit], now_ms: i64) -> Vec<Shown> {
     let current = limits.iter().filter(|limit| limit.current(now_ms));
@@ -55,27 +136,6 @@ fn window_said(minutes: u32) -> String {
     }
 }
 
-/// Drawn at once, unlike the kit's bar, which glides to a new value. Once what's left is down to the reserve, it's in
-/// the warning's colour, since a chat on it is spending what the person kept for themselves.
-pub(crate) fn bar(left_percent: u8, reserve: Option<Reserve>, tall: Pixels, cx: &App) -> Div {
-    let colors = look::colors(cx);
-    let left = f32::from(left_percent.min(100)) / 100.0;
-    let track = || div().h_full().rounded_full().bg(look::Strength::Soft.of(colors.text));
-    let filled = |share: f32, fill| div().h_full().rounded_full().bg(fill).w(relative(share.clamp(0.0, 1.0)));
-    let Some(reserve) = reserve else {
-        return track().w_full().h(tall).child(filled(left, colors.text));
-    };
-    let fill = if reserve.reached_at(left_percent) { colors.warning } else { colors.text };
-    let kept = f32::from(reserve.percent()) / 100.0;
-    let rest = (kept < 1.0).then(|| track().flex_1().child(filled((left - kept) / (1.0 - kept), fill)));
-    h_flex()
-        .w_full()
-        .h(tall)
-        .gap(px(2.0))
-        .child(track().w(relative(kept)).flex_shrink_0().child(filled(left / kept, fill)))
-        .children(rest)
-}
-
 /// `None` while no agent under it has heard of its week.
 pub(crate) fn week_left(limits: &Heard, account: &Account, now_ms: i64) -> Option<SharedString> {
     let left = limits.of(&account.id).week(now_ms)?.left_percent()?;
@@ -100,50 +160,33 @@ pub(crate) fn reserve_said(left_percent: u8, reserve: Reserve) -> String {
     }
 }
 
-/// A model's week is named by its provider's label for the model, which could be long, so the name is cut off before
-/// how much is left is. It's the card's limit `at` that place in its list, since two can have the same name.
-pub(crate) fn in_a_card(at: usize, shown: &Shown, reserve: Option<Reserve>, window: &Window, cx: &App) -> AnyElement {
-    let colors = look::colors(cx);
-    let Shown { name, left_percent: left, limit } = shown;
-    let left = *left;
-    let in_reserve = reserve.is_some_and(|reserve| reserve.reached_at(left));
-    let resets =
-        limit.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx)).map(|when| format!("Resets {when}"));
-    let under: Vec<String> = resets.into_iter().chain(reserve.map(|reserve| reserve_said(left, reserve))).collect();
-    let how_much = div().flex_none().emphasis().child(format!("{left}% left"));
-    let said = h_flex()
-        .justify_between()
-        .gap(look::Space::Medium)
-        .child(div().min_w_0().truncate().text_color(colors.text_muted).child(name.clone()))
-        .child(if in_reserve { how_much.text_color(colors.warning) } else { how_much });
-    let under = (!under.is_empty())
-        .then(|| div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(under.join(" · ")));
-    v_flex()
-        .id(("limit", at))
-        .role(Role::Label)
-        .aria_label(said_in_a_card(shown, reserve, cx))
-        .gap(look::Space::XSmall)
-        .child(said)
-        .child(bar(left, reserve, BAR_IN_A_CARD, cx))
-        .children(under)
-        .test_support()
-        .into_any_element()
+/// What one in full says under its bar: when it resets, or that none of it is used where it says no time and all of it
+/// is left, then what's reserved of it. `None` with nothing to say.
+pub(crate) fn under_in_a_card(shown: &Shown, reserve: Option<Reserve>, cx: &App) -> Option<SharedString> {
+    let resets = shown.limit.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx));
+    let resets = resets.map(|when| format!("Resets {when}"));
+    let unused = (shown.left_percent == 100).then(|| "Not used yet".to_string());
+    let reserved = reserve.map(|reserve| reserve_said(shown.left_percent, reserve));
+    let said: Vec<String> = resets.or(unused).into_iter().chain(reserved).collect();
+    (!said.is_empty()).then(|| said.join(" · ").into())
 }
 
-/// As `5h limit, 71% left, resets 3:00 PM`, then `25% reserved`.
-pub(crate) fn said_in_a_card(shown: &Shown, reserve: Option<Reserve>, cx: &App) -> String {
+/// As `Weekly limit, 71% left, resets 3:00 PM`, then `25% reserved`, after the heading it's under, since two
+/// headings can each have a limit of the same name.
+pub(crate) fn said_in_a_card(shown: &Shown, heading: Option<&str>, reserve: Option<Reserve>, cx: &App) -> String {
     let Shown { name, left_percent: left, limit } = shown;
     let left = *left;
+    let heading = heading.map(str::to_string);
     let resets =
         limit.resets_at_ms.and_then(|at_ms| look::day_and_time(at_ms, cx)).map(|when| format!("resets {when}"));
     let reserved = reserve.map(|reserve| reserve_said(left, reserve).to_lowercase());
-    let parts: Vec<String> = [Some(format!("{name}, {left}% left")), resets, reserved].into_iter().flatten().collect();
-    parts.join(", ")
+    let parts = [heading, Some(format!("{name}, {left}% left")), resets, reserved];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::limits::{Amount, AtZero, FIVE_HOURS};
+    use protocol::model::limits::AtZero;
 
     use super::*;
 
@@ -158,6 +201,7 @@ mod tests {
             covers: if label.is_some() { Covers::Other } else { Covers::Account },
             at_zero: AtZero::Stops,
             heard_at_ms: None,
+            standing: Standing::Other,
         }
     }
 
@@ -176,14 +220,14 @@ mod tests {
         };
 
         assert_eq!(
-            names(shown(&all, 1_000)),
+            names(shown_by_window(&all, 1_000)),
             [
-                ("7d limit".to_string(), 60, going.clone()),
-                ("7d limit".to_string(), 60, open_ended),
-                ("7d Fable limit".to_string(), 60, fables)
+                ("7d".to_string(), 60, going.clone()),
+                ("7d".to_string(), 60, open_ended),
+                ("7d Fable".to_string(), 60, fables)
             ]
         );
-        assert_eq!(shown(&[going], 1_001), [], "it starts again the moment its window ends");
+        assert_eq!(shown_by_window(&[going], 1_001), [], "it starts again the moment its window ends");
     }
 
     #[test]
@@ -205,17 +249,136 @@ mod tests {
     fn a_limit_is_named_by_how_long_it_counts_over_then_by_what_it_limits() {
         let name = |window_minutes, label| {
             let limits = [limit(window_minutes, label, None)];
-            let named = |shown: Vec<Shown>| shown.first().map(|shown| shown.name.to_string());
-            (named(shown(&limits, 0)), named(shown_by_window(&limits, 0)))
+            shown_by_window(&limits, 0).first().map(|shown| shown.name.to_string())
         };
-        let both = |name: &str, window: &str| (Some(name.to_string()), Some(window.to_string()));
 
-        assert_eq!(name(Some(FIVE_HOURS), None), both("5h limit", "5h"));
-        assert_eq!(name(Some(A_WEEK), None), both("7d limit", "7d"));
-        assert_eq!(name(Some(A_WEEK), Some("Fable 5.1")), both("7d Fable 5.1 limit", "7d Fable 5.1"));
-        assert_eq!(name(Some(30 * 24 * 60), None), both("30d limit", "30d"), "a window no build has heard of before");
-        assert_eq!(name(Some(90), None), both("90m limit", "90m"));
-        assert_eq!(name(None, Some("Credits")), both("Credits limit", "Credits"));
-        assert_eq!(name(None, None), (None, None));
+        assert_eq!(name(Some(FIVE_HOURS), None).as_deref(), Some("5h"));
+        assert_eq!(name(Some(A_WEEK), Some("Fable 5.1")).as_deref(), Some("7d Fable 5.1"));
+        assert_eq!(name(Some(30 * 24 * 60), None).as_deref(), Some("30d"), "a window no build has heard of before");
+        assert_eq!(name(Some(90), None).as_deref(), Some("90m"));
+        assert_eq!(name(None, Some("Credits")).as_deref(), Some("Credits"));
+        assert_eq!(name(None, None), None);
+    }
+
+    fn said(id: &str, window_minutes: u32, standing: Standing) -> Limit {
+        Limit { id: id.into(), standing, ..limit(Some(window_minutes), None, None) }
+    }
+
+    fn grouped(id: &str, window_minutes: u32, group: &str, model: &'static str) -> Limit {
+        let standing = if window_minutes == A_WEEK { Standing::Primary } else { Standing::Secondary };
+        Limit {
+            label: Some(group.to_string()),
+            group: Some(group.to_string()),
+            covers: Covers::Models { models: vec![ModelName::named(model)] },
+            ..said(id, window_minutes, standing)
+        }
+    }
+
+    fn names(shown: &[Shown]) -> Vec<&str> {
+        shown.iter().map(|shown| shown.name.as_ref()).collect()
+    }
+
+    #[test]
+    fn a_chats_card_has_its_two_by_how_long_they_count_over_and_the_others_under_their_headings() {
+        let fables = Limit {
+            id: "fable".into(),
+            group: Some("Weekly by model".to_string()),
+            ..limit(Some(A_WEEK), Some("Fable 5.1"), None)
+        };
+        let opus = Limit { id: "opus".into(), label: Some("Opus".to_string()), ..fables.clone() };
+        let claude = [said("5h", FIVE_HOURS, Standing::Secondary), said("7d", A_WEEK, Standing::Primary), fables, opus];
+
+        let card = in_a_chat(&claude, Some(&ModelName::named("fable")), 0);
+
+        assert_eq!(names(&card.watched), ["Weekly limit", "5-hour limit"], "the primary first");
+        assert_eq!(card.under, None);
+        let [(heading, models)] = card.others.as_slice() else { panic!("{:?}", card.others) };
+        assert_eq!((heading.as_deref(), names(models)), (Some("Weekly by model"), vec!["Fable 5.1", "Opus"]));
+    }
+
+    #[test]
+    fn a_chat_on_one_group_of_models_has_that_groups_two_and_the_other_group_below() {
+        let agy = [
+            grouped("g5", FIVE_HOURS, "Gemini Models", "neon"),
+            grouped("o5", FIVE_HOURS, "Others", "opus"),
+            grouped("g7", A_WEEK, "Gemini Models", "neon"),
+            grouped("o7", A_WEEK, "Others", "opus"),
+        ];
+
+        let card = in_a_chat(&agy, Some(&ModelName::named("opus")), 0);
+
+        let ids: Vec<&str> = card.watched.iter().map(|shown| shown.limit.id.as_str()).collect();
+        assert_eq!((ids, card.under.as_deref()), (vec!["o7", "o5"], Some("Others")));
+        assert_eq!(names(&card.watched), ["Weekly limit", "5-hour limit"], "its group is the heading over them");
+        let [(heading, geminis)] = card.others.as_slice() else { panic!("{:?}", card.others) };
+        assert_eq!((heading.as_deref(), names(geminis)), (Some("Gemini Models"), vec!["Weekly limit", "5-hour limit"]));
+    }
+
+    #[test]
+    fn limits_that_say_no_standing_keep_their_old_names_under_no_heading() {
+        let from_before = [
+            limit(Some(FIVE_HOURS), None, None),
+            Limit { id: "7d".into(), ..limit(Some(A_WEEK), None, None) },
+            Limit { id: "fable".into(), ..limit(Some(A_WEEK), Some("Fable 5.1"), None) },
+            Limit { id: "month".into(), ..limit(Some(30 * 24 * 60), None, None) },
+        ];
+
+        let card = in_a_chat(&from_before, None, 0);
+
+        assert_eq!(names(&card.watched), ["5-hour limit", "Weekly limit"], "the first two as the hub lists them");
+        let [(None, others)] = card.others.as_slice() else { panic!("{:?}", card.others) };
+        assert_eq!(names(others), ["7d Fable 5.1 limit", "30d limit"]);
+        assert_eq!(in_a_chat(&[], None, 0), InAChat::default());
+    }
+
+    #[test]
+    fn two_that_arent_under_one_heading_are_each_named_by_what_they_limit() {
+        let unsaid = |limit: Limit| Limit { standing: Standing::Other, ..limit };
+        let from_before = [
+            unsaid(grouped("large/5h", FIVE_HOURS, "Large models", "large")),
+            unsaid(grouped("small/5h", FIVE_HOURS, "Small models", "small")),
+        ];
+
+        let card = in_a_chat(&from_before, None, 0);
+
+        assert_eq!(card.under, None, "neither's heading is the other's");
+        assert_eq!(names(&card.watched), ["5h Large models limit", "5h Small models limit"]);
+    }
+
+    #[test]
+    fn a_balance_is_listed_by_its_name_in_its_agents_words_only_beside_limits_the_bars_show() {
+        let credits = Limit {
+            id: "credits".into(),
+            amount: Amount::Balance { left: "1,250".to_string(), used_percent: None },
+            covers: Covers::Account,
+            ..limit(None, Some("Credits"), None)
+        };
+        let unnamed = Limit { id: "more".into(), label: None, ..credits.clone() };
+        let week = said("7d", A_WEEK, Standing::Primary);
+
+        let card = in_a_chat(&[week, credits.clone(), unnamed], None, 0);
+
+        assert_eq!(names(&card.watched), ["Weekly limit"]);
+        assert_eq!(card.others, [], "it isn't one of the limits with a bar");
+        assert_eq!(card.balances, [("Credits".into(), "1,250".into())], "one with no name is left out");
+        assert_eq!(in_a_chat(&[credits], None, 0), InAChat::default(), "with no bars there's no card to list it on");
+    }
+
+    #[gpui_kit::test]
+    fn one_in_full_says_when_it_resets_or_that_its_unused_and_whats_reserved(cx: &mut gpui_kit::TestAppContext) {
+        let shown = |left_percent, resets_at_ms| Shown {
+            name: "Weekly limit".into(),
+            left_percent,
+            limit: limit(Some(A_WEEK), None, resets_at_ms),
+        };
+        cx.update(|cx| {
+            let under = |shown: &Shown, reserve| under_in_a_card(shown, reserve, cx).map(|said| said.to_string());
+            assert_eq!(under(&shown(100, None), None).as_deref(), Some("Not used yet"));
+            assert_eq!(under(&shown(64, None), None), None, "partly used, and it doesn't say when it resets");
+            let reserved = under(&shown(64, None), Reserve::new(25));
+            assert_eq!(reserved.as_deref(), Some("25% reserved"));
+            let resets = under(&shown(20, Some(4_102_444_800_000)), Reserve::new(25)).unwrap();
+            assert!(resets.starts_with("Resets ") && resets.ends_with(" · Using the 25% reserved"), "{resets}");
+        });
     }
 }
