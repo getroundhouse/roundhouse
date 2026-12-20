@@ -71,13 +71,15 @@ impl Dictation {
 
     /// Collect progress for the field, even when the trace is sampled out. Evaluations and other callers
     /// that never watch a recording can skip the work on the microphone thread with [`Self::record`].
+    /// Pass an unbounded channel to keep the input as in [`Self::record_copying`].
     pub fn record_with_diagnostics(
         &self,
         audio: AudioIn,
         hints: Hints,
         language: Language,
+        copy: Option<flume::Sender<Vec<f32>>>,
     ) -> (Recording, flume::Receiver<Update>) {
-        let mut input = Buffer::new(None);
+        let mut input = Buffer::new(copy);
         input.progress = Some(Progress::start(language));
         self.record_to(input, audio, hints, language)
     }

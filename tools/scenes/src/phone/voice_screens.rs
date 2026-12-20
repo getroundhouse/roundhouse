@@ -15,6 +15,7 @@ const UNPLUG: Step = Step::Microphones(None);
 
 const TURN_ON: Step = Step::Sequence(&[Step::Tap("settings"), DICTATION, Step::Choose("On")]);
 const SETTINGS: Step = Step::Sequence(&[Step::Model(Model::Here), TURN_ON, Step::UntilReady]);
+const KEPT: Step = Step::Sequence(&[SETTINGS, Step::Tap(mobile::KEEP_RECORDINGS), Step::Recordings(42_000_000)]);
 const SETTINGS_PICKER: Step =
     Step::Sequence(&[Step::Model(Model::Here), CONNECTED, TURN_ON, Step::UntilReady, Step::Tap(mobile::INPUT)]);
 const OPEN_CHAT: Step = Step::OpenChat(worlds::FOCUS_ROW);
@@ -35,6 +36,11 @@ const WAIT_FOR_WIFI: Step = Step::Tap("action-sheet-cancel");
 
 pub(super) const VOICE: &[Screen] = &[
     voice("settings", &[SETTINGS]),
+    voice("settings-recordings", &[KEPT]),
+    voice(
+        "settings-delete-recordings",
+        &[KEPT, Step::Tap(client_ui::recordings::DELETE), Step::WaitFor("action-sheet")],
+    ),
     voice("settings-menu", &[SETTINGS, DICTATION, MENU]),
     voice("settings-language", &[SETTINGS, Step::Tap(mobile::LANGUAGE), MENU]),
     voice("mic-menu", &[SETTINGS_PICKER, MENU]),

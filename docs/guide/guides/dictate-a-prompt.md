@@ -70,6 +70,10 @@ Tap the microphone and talk. What's heard shows under what you've typed, and Can
 
 ![Dictating into a chat's composer on an iPhone](../../spec/screens/phone/dictation.png)
 
+To help diagnose missed words, turn on **Settings › Voice › Keep recordings** before dictating. It’s off by default. While it’s on, the app saves the audio even if you tap Cancel or no words appear. It also saves the transcript, what you send from that composer and the hints used to recognize words. Those hints can come from typed text, file names and chat history, which the app saves too.
+
+The [recordings](../reference/where-data-is-kept.md) stay on this device, outside iCloud backups. Settings shows how much space they take. Turning **Keep recordings** off leaves earlier recordings in place. To remove them all, tap **Delete recordings** and confirm.
+
 ## Mute or pause what's playing
 
 On a Mac or Windows, turn on **Mute sound while dictating**, under Voice in Settings, and the computer's sound is muted while you dictate, so music or a video doesn't drown you out. It's unmuted once you stop, before the last of what you said goes in. Held Space mutes only once it starts dictating, at half a second, so a press you let go of sooner doesn't cut what's playing. Sound you'd muted already stays muted. On a Mac, outputs whose volume it can't set, such as many displays' speakers and some USB speakers and amps, play on. If Roundhouse crashes while you dictate, the sound stays muted, so unmute it with your keyboard's mute key.

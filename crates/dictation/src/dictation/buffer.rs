@@ -47,7 +47,7 @@ impl Buffer {
             return;
         }
         if let Some(copy) = &state.copy {
-            let _ = copy.send(audio.clone());
+            let _ = copy.try_send(audio.clone());
         }
         if audio.len() > MAX_SAMPLES - state.samples {
             self.finish(&mut state, Input::Backlog);

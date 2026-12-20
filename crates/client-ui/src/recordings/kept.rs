@@ -1,8 +1,6 @@
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use client_core::this_device::RecordingFolder;
 use dictation_ui::{About, Keeping, Place};
 use gpui_kit::{App, AppContext as _, Context, Global, Subscription, Task};
 use hint_words::HintWord;
@@ -11,57 +9,50 @@ use kept_recordings::{Field, Kept, VERSION};
 use super::sent::{Unsent, sent_from};
 use super::writer::{self, Source};
 
-pub(super) struct Recordings {
-    pub(super) folder: PathBuf,
-    build: &'static str,
+pub struct Recordings {
+    pub(super) folder: RecordingFolder,
+    build: String,
+    enabled: fn(&App) -> bool,
     /// The room the recordings take, as of the last time the app changed it, so nothing reads the disk to draw it.
     pub(super) room_bytes: u64,
     being_written: Vec<BeingWritten>,
     pub(super) unsent: Unsent,
     pub(super) deleting: Option<Task<()>>,
-    _finding: Task<()>,
-    _following_the_choice: Subscription,
+    pub(super) finding: Option<Task<()>>,
 }
 
 impl Global for Recordings {}
 
 struct BeingWritten {
     id: String,
-    dropped: Arc<AtomicBool>,
+    discard: flume::Sender<()>,
     ended: flume::Receiver<()>,
 }
 
-pub(in crate::dictating) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
+pub fn start(folder: RecordingFolder, build: String, enabled: fn(&App) -> bool, cx: &mut App) {
     if cx.has_global::<Recordings>() {
         return;
     }
-    let folder = data_dir.join("recordings");
     let found = folder.clone();
     let finding = cx.spawn(async move |cx| {
-        let room_bytes = cx.background_spawn(async move { models::bytes_on_disk(&found) }).await;
+        let room_bytes = cx.background_spawn(async move { models::bytes_on_disk(found.path()) }).await;
         cx.update(|cx| cx.global_mut::<Recordings>().room_bytes += room_bytes);
     });
-    let following = crate::settings::observe_in_app(cx, follow_the_choice);
     cx.set_global(Recordings {
         unsent: Unsent::read(&folder),
         folder,
         build,
+        enabled,
         room_bytes: 0,
         being_written: Vec::new(),
         deleting: None,
-        _finding: finding,
-        _following_the_choice: following,
+        finding: Some(finding),
     });
-    crate::saving::saved_before_quitting(Recordings::written, cx);
+    follow_the_choice(cx);
 }
 
-pub(in crate::dictating) fn keeps(cx: &App) -> bool {
-    cx.has_global::<Recordings>() && crate::settings::get(cx).keep_recordings
-}
-
-#[cfg(any(test, feature = "testing"))]
-pub fn keep_recordings(on: bool, cx: &mut App) {
-    crate::settings::change(cx, |settings| settings.keep_recordings = on);
+pub fn keeps(cx: &App) -> bool {
+    cx.try_global::<Recordings>().is_some_and(|r| r.deleting.is_none() && (r.enabled)(cx))
 }
 
 #[cfg(any(test, feature = "testing"))]
@@ -69,7 +60,7 @@ pub fn recordings_take(bytes: u64, cx: &mut App) {
     cx.global_mut::<Recordings>().room_bytes = bytes;
 }
 
-fn follow_the_choice(cx: &mut App) {
+pub fn follow_the_choice(cx: &mut App) {
     if !keeps(cx) {
         let recordings = cx.global_mut::<Recordings>();
         recordings.drop_whats_being_written();
@@ -78,16 +69,17 @@ fn follow_the_choice(cx: &mut App) {
 }
 
 /// Starts keeping a dictation's recording, called only for one that has begun to dictate.
-pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App) {
+pub fn keep(keeping: Keeping, cx: &mut App) {
     // Turned off since it began to listen.
     if !keeps(cx) {
         return;
     }
-    let kept = starting(&keeping, cx.global::<Recordings>().build, revision);
+    let revision = crate::dictation_model::dictating(cx).model.files().revision;
+    let kept = starting(&keeping, &cx.global::<Recordings>().build, revision);
     let Keeping { id, place, about, taken, said } = keeping;
     let from = sent_from(place, about.within);
-    let dropped = Arc::new(AtomicBool::new(false));
-    let source = Source { audio: taken.audio, said, dropped: dropped.clone() };
+    let (discard, dropped) = flume::bounded(1);
+    let source = Source { audio: taken.audio, said, dropped };
     let folder = cx.global::<Recordings>().folder.clone();
     let (done, written) = flume::bounded(1);
     let (ends, ended) = flume::bounded::<()>(0);
@@ -106,7 +98,7 @@ pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App)
         return;
     }
     let recordings = cx.global_mut::<Recordings>();
-    recordings.being_written.push(BeingWritten { id: id.clone(), dropped, ended });
+    recordings.being_written.push(BeingWritten { id: id.clone(), discard, ended });
     if let Some(from) = from {
         recordings.unsent.recorded(from);
     }
@@ -114,14 +106,16 @@ pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App)
         let room_bytes = written.recv_async().await.unwrap_or(0);
         cx.update(|cx| {
             let recordings = cx.global_mut::<Recordings>();
-            recordings.room_bytes += room_bytes;
-            recordings.being_written.retain(|writing| writing.id != id);
+            if let Some(at) = recordings.being_written.iter().position(|writing| writing.id == id) {
+                recordings.being_written.swap_remove(at);
+                recordings.room_bytes += room_bytes;
+            }
         });
     })
     .detach();
 }
 
-pub(crate) fn observe<V: 'static>(cx: &mut Context<V>, showing: impl Fn(&V) -> bool + 'static) -> Subscription {
+pub fn observe<V: 'static>(cx: &mut Context<V>, showing: impl Fn(&V) -> bool + 'static) -> Subscription {
     cx.observe_global::<Recordings>(move |view, cx| {
         if showing(view) {
             cx.notify();
@@ -130,7 +124,11 @@ pub(crate) fn observe<V: 'static>(cx: &mut Context<V>, showing: impl Fn(&V) -> b
 }
 
 impl Recordings {
-    fn written(&self) -> flume::Receiver<()> {
+    /// Receives or closes once all requests made so far have finished, without needing the UI thread.
+    pub fn written(&self) -> flume::Receiver<()> {
+        if self.being_written.is_empty() {
+            return self.unsent.saved();
+        }
         let mut ending: Vec<_> = self.being_written.iter().map(|writing| writing.ended.clone()).collect();
         ending.push(self.unsent.saved());
         let (ends, ended) = flume::bounded(0);
@@ -143,9 +141,15 @@ impl Recordings {
         ended
     }
 
+    pub(super) fn deleted(&mut self, left_bytes: u64) {
+        self.deleting = None;
+        self.being_written.clear();
+        self.room_bytes = left_bytes;
+    }
+
     pub(super) fn drop_whats_being_written(&self) {
         for writing in &self.being_written {
-            writing.dropped.store(true, Ordering::Release);
+            let _ = writing.discard.try_send(());
         }
     }
 }
@@ -192,4 +196,9 @@ pub(super) fn field(place: Place) -> Field {
 pub(super) fn now_ms() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+pub(super) fn folder(data_dir: &std::path::Path) -> client_core::this_device::RecordingFolder {
+    client_core::this_device::RecordingFolder::new(data_dir, private_files::create_dir_all, private_files::file_options)
 }

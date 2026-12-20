@@ -38,7 +38,7 @@ fn on_a_phone_that<'a>(
     let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn dictation::Engine>));
     let setup = Setup { files: MODEL, dir: models, from: String::new(), load, runs_here: RunsHere::Known(runs_here) };
     let network = Arc::new(network.clone());
-    phone.cx.update(|cx| mobile::use_model(setup, network, cx));
+    phone.cx.update(|cx| mobile::use_model(dir.path(), setup, network, cx));
     phone.tap(id("settings"));
     (hub, phone, dir)
 }

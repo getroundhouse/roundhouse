@@ -7,7 +7,7 @@ use std::sync::Arc;
 use client_core::this_device::Choice;
 use client_ui::dictation_model::{self, dictating};
 use client_ui::dictation_status::{self, Here, STATUS, gigabytes};
-use client_ui::{Action, StatusBox, Tone};
+use client_ui::{Action, StatusBox, Tone, recordings};
 use dictation::{Load, Model, Setup};
 use dictation_ui::inputs::AudioSource;
 use gpui_kit::assets::IconName as Lucide;
@@ -41,6 +41,7 @@ enum MobileData {
 
 /// Call once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
+    crate::recordings::start(data_dir, cx);
     let mut setup = Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron"));
     setup.load = finishing(setup.load, background::keep_running("Loading dictation's model"));
     begin(Model::new(setup), AudioSource::Microphone, network, cx);
@@ -82,15 +83,15 @@ fn begin(model: Model, audio: AudioSource, network: Arc<dyn Network>, cx: &mut A
     follow(cx);
 }
 
-/// The phone keeps nothing of what's dictated. Playback is part of the iOS recording session.
+/// Playback is part of the iOS recording session.
 fn source() -> dictation_ui::Source {
     dictation_ui::Source {
         ready: |cx| dictating(cx).model.is_ready(),
         record,
         uses_microphone: dictation_model::uses_microphone,
         quiets: |_, _| false,
-        keep: |_, _| {},
-        sent: |_, _| {},
+        keep: recordings::keep,
+        sent: recordings::sent,
     }
 }
 
@@ -102,8 +103,15 @@ fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> 
         pause_media: chosen.pause_media_while_dictating,
     };
     let audio = dictating.audio.for_recording(options, cx);
-    let (recording, updates) = dictating.model.record_with_diagnostics(audio, hints, chosen.dictation_language)?;
-    Some(dictation_ui::Listening { recording, updates, taken: None })
+    let language = chosen.dictation_language;
+    let (copy, taken) = if recordings::keeps(cx) {
+        let (copy, audio) = flume::unbounded();
+        (Some(copy), Some(dictation_ui::Taken { audio, language }))
+    } else {
+        (None, None)
+    };
+    let (recording, updates) = dictating.model.record_with_diagnostics(audio, hints, language, copy)?;
+    Some(dictation_ui::Listening { recording, updates, taken })
 }
 
 /// A test's app holds dictation only once the test says.
@@ -146,22 +154,28 @@ pub(crate) fn in_front(in_front: bool, cx: &mut App) {
     if in_front {
         return follow(cx);
     }
-    let Some(heard) = dictation_ui::finish(cx) else {
+    let heard = dictation_ui::finish(cx);
+    if heard.is_none() {
         follow(cx);
-        crate::diagnostics::flush(cx).detach();
-        return;
-    };
+    }
     finish_then_follow(heard, background::keep_running("Finishing what was dictated"), cx);
 }
 
-/// What's being dictated as the app leaves is heard to its last words before the model it's heard with goes, in the
-/// time iOS gives.
-fn finish_then_follow<Running: 'static>(heard: Task<()>, keep_running: impl Fn() -> Running, cx: &mut App) {
+/// Use the time iOS gives to finish dictation and save it, even if Stop or Cancel came just before leaving the app.
+fn finish_then_follow<Running: 'static>(heard: Option<Task<()>>, keep_running: impl Fn() -> Running, cx: &mut App) {
     let running = keep_running();
     cx.spawn(async move |cx: &mut AsyncApp| {
-        heard.await;
-        cx.update(follow);
+        if let Some(heard) = heard {
+            heard.await;
+            cx.update(follow);
+        }
+        let saved = cx.update(|cx| cx.try_global::<recordings::Recordings>().map(recordings::Recordings::written));
+        let settings = cx.update(|cx| cx.global::<settings::Settings>().saved());
         cx.update(|cx| crate::diagnostics::flush(cx)).await;
+        let _ = settings.recv_async().await;
+        if let Some(saved) = saved {
+            let _ = saved.recv_async().await;
+        }
         drop(running);
     })
     .detach();
@@ -273,7 +287,8 @@ fn delete_the_model(cx: &mut App) {
 }
 
 #[cfg(feature = "testing")]
-pub fn use_model(setup: Setup, network: Arc<dyn Network>, cx: &mut App) {
+pub fn use_model(data_dir: &Path, setup: Setup, network: Arc<dyn Network>, cx: &mut App) {
+    crate::recordings::start(data_dir, cx);
     begin(Model::new(setup), AudioSource::Fed, network, cx);
 }
 

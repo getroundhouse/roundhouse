@@ -19,6 +19,8 @@ mod goals;
 mod in_use;
 mod performance;
 mod proposals;
+#[cfg(target_os = "macos")]
+mod recordings;
 mod reopening;
 mod steps;
 mod support;

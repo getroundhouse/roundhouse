@@ -1,17 +1,16 @@
 use std::io;
 
-use client_ui::{Action, StatusBox, Tone};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, AppContext as _};
 
 use super::kept::Recordings;
-use crate::asking::Question;
+use crate::{Action, StatusBox, Tone};
 
 /// IDs for tests and a screen reader to find them by.
 pub const STATUS: &str = "recordings-status";
 pub const DELETE: &str = "recordings-delete";
 
-pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
+pub fn status_box(here: &str, ask_to_delete: fn(&mut App), cx: &App) -> Option<StatusBox> {
     let recordings = cx.try_global::<Recordings>()?;
     let being_deleted = recordings.deleting.is_some();
     if recordings.room_bytes == 0 && !being_deleted {
@@ -21,7 +20,7 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let (icon, tone, detail) = if being_deleted {
         (Lucide::LoaderCircle, Tone::Busy, "Deleting recordings.".to_string())
     } else {
-        (Lucide::HardDrive, Tone::Quiet, format!("Recordings take {} on this Mac.", room(recordings.room_bytes)))
+        (Lucide::HardDrive, Tone::Quiet, format!("Recordings take {} on {here}.", room(recordings.room_bytes)))
     };
     Some(StatusBox { id: STATUS, icon, tone, lead: None, detail: detail.into(), progress: None, action: Some(delete) })
 }
@@ -31,54 +30,32 @@ fn room(bytes: u64) -> String {
     if bytes < 999_500_000 {
         return format!("{} MB", (bytes.max(1) + 500_000).max(1_000_000) / 1_000_000);
     }
-    format!("{} GB", client_ui::dictation_status::gigabytes(bytes))
+    format!("{} GB", crate::dictation_status::gigabytes(bytes))
 }
 
-/// Asks first, since they can't be had back.
-fn ask_to_delete(cx: &mut App) {
-    let asked = Question {
-        id: DELETE,
-        title: "Delete recordings?".into(),
-        says: "Every recording kept on this Mac is deleted, with what you sent from where you dictated, and can't be \
-               had back."
-            .into(),
-        keep: "Cancel",
-        act: "Delete",
-        removes: true,
-    };
-    crate::asking::ask_over_the_app(asked, cx, |_, cx| delete(cx));
-}
-
-fn delete(cx: &mut App) {
+pub fn delete(cx: &mut App, failed: fn(io::Error, &mut App)) {
     let recordings = cx.global_mut::<Recordings>();
     if recordings.deleting.is_some() {
         return;
     }
+    recordings.finding = None;
     recordings.drop_whats_being_written();
     recordings.unsent.forget();
-    let saved = recordings.unsent.saved();
-    let (folder, gone_from) = (recordings.folder.clone(), recordings.folder.clone());
+    let saved = recordings.written();
+    let folder = recordings.folder.clone();
     let deleting = cx.spawn(async move |cx| {
-        // What was sent before now is written before it's deleted, rather than after.
+        // A writer that hasn't opened its file yet mustn't recreate the folder after deletion.
         let _ = saved.recv_async().await;
-        let gone = cx.background_spawn(async move { std::fs::remove_dir_all(&folder) }).await;
-        let left_bytes = cx.background_spawn(async move { models::bytes_on_disk(&gone_from) }).await;
-        cx.update(|cx| deleted(&gone, left_bytes, cx));
+        let (gone, left_bytes) =
+            cx.background_spawn(async move { (folder.delete(), models::bytes_on_disk(folder.path())) }).await;
+        cx.update(|cx| {
+            cx.global_mut::<Recordings>().deleted(left_bytes);
+            if let Err(error) = gone {
+                failed(error, cx);
+            }
+        });
     });
     cx.global_mut::<Recordings>().deleting = Some(deleting);
-}
-
-fn deleted(gone: &io::Result<()>, left_bytes: u64, cx: &mut App) {
-    let recordings = cx.global_mut::<Recordings>();
-    recordings.deleting = None;
-    // One recorded meanwhile may have been deleted too.
-    recordings.unsent.forget();
-    recordings.room_bytes = left_bytes;
-    if let Err(error) = gone
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        crate::asking::tell("Couldn't delete the recordings", format!("{error}."), cx);
-    }
 }
 
 #[cfg(test)]

@@ -2,15 +2,13 @@
 //! thing sent is kept for each field and chat dictated into since the last thing sent from there.
 
 use std::collections::HashSet;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::io;
 
-use client_core::this_device::{NotKept, Saver, read_json};
+use client_core::this_device::{NotKept, RecordingFolder, Saver, read_json};
 use dictation_ui::Within;
 use gpui_kit::App;
 use kept_recordings::{SENT, SENT_VERSION, Sent, SentFrom, UNSENT};
 
-use super::files::{gone_already, replace};
 use super::kept::{Recordings, field, keeps, now_ms};
 
 pub(super) struct Unsent {
@@ -24,12 +22,12 @@ struct Save {
 }
 
 impl Unsent {
-    pub(super) fn read(folder: &Path) -> Self {
-        let read = read_json(&folder.join(UNSENT)).unwrap_or_else(|error| {
+    pub(super) fn read(folder: &RecordingFolder) -> Self {
+        let read = read_json(&folder.path().join(UNSENT)).unwrap_or_else(|error| {
             tracing::warn!(name: "dictation.unsent_unread", %error, "Couldn't read which recordings were unsent");
             None
         });
-        let writing = folder.to_path_buf();
+        let writing = folder.clone();
         let write = move |save: &Save| write(&writing, save);
         let failed = |error| tracing::warn!(name: "dictation.sent_not_kept", %error, "Couldn't keep what was sent");
         Self { from: read.unwrap_or_default(), saver: Saver::start(write, failed) }
@@ -74,7 +72,7 @@ impl Unsent {
     }
 }
 
-pub(in crate::dictating) fn sent(sent: dictation_ui::Sent, cx: &mut App) {
+pub fn sent(sent: dictation_ui::Sent, cx: &mut App) {
     if !keeps(cx) {
         return;
     }
@@ -98,21 +96,17 @@ fn line(sent: &Sent) -> serde_json::Result<Vec<u8>> {
 
 /// What waits is written first, so the app going in between loses what was sent rather than keeping the next, which
 /// may only be typed.
-fn write(folder: &Path, save: &Save) -> Result<(), NotKept> {
-    let unsent = folder.join(UNSENT);
-    write_unsent(folder, &unsent, &save.unsent).map_err(|error| NotKept::new(&unsent, error))?;
+fn write(folder: &RecordingFolder, save: &Save) -> Result<(), NotKept> {
+    write_unsent(folder, &save.unsent).map_err(|error| NotKept::new(&folder.path().join(UNSENT), error))?;
     let Some(line) = &save.sent else { return Ok(()) };
-    let sent: PathBuf = folder.join(SENT);
-    let open = private_files::file_options().create(true).append(true).open(&sent);
-    open.and_then(|mut file| file.write_all(line)).map_err(|error| NotKept::new(&sent, error))
+    folder.append(SENT, line).map_err(|error| NotKept::new(&folder.path().join(SENT), error))
 }
 
-fn write_unsent(folder: &Path, file: &Path, unsent: &[SentFrom]) -> io::Result<()> {
+fn write_unsent(folder: &RecordingFolder, unsent: &[SentFrom]) -> io::Result<()> {
     if unsent.is_empty() {
-        return std::fs::remove_file(file).or_else(gone_already);
+        return folder.remove_file(UNSENT);
     }
-    private_files::create_dir_all(folder)?;
-    replace(file, &serde_json::to_vec(unsent)?)
+    folder.replace(UNSENT, &serde_json::to_vec(unsent)?)
 }
 
 #[cfg(test)]
@@ -122,6 +116,7 @@ mod tests {
 
     use kept_recordings::{Field, SENT, Sent, SentFrom, UNSENT};
 
+    use super::super::kept::folder as test_folder;
     use super::Unsent;
 
     fn from(chat: &str) -> SentFrom {
@@ -145,7 +140,7 @@ mod tests {
     #[test]
     fn what_waits_outlasts_the_app_and_what_was_sent_before_it_went_does_not_wait() {
         let data = tempfile::tempdir().unwrap();
-        let folder = data.path().join("recordings");
+        let folder = test_folder(data.path());
         let mut before = Unsent::read(&folder);
         before.recorded(from("s2"));
         assert!(before.sent(from("s2"), "Sent before.".to_string()) > 0, "it takes room");
@@ -159,26 +154,27 @@ mod tests {
         after.sent(from("s1"), "Typed after that.".to_string());
         saved(&after);
 
-        assert_eq!(texts(&folder), ["Sent before.", "Sent after."]);
-        assert!(!folder.join(UNSENT).exists(), "nothing waits");
+        assert_eq!(texts(folder.path()), ["Sent before.", "Sent after."]);
+        assert!(!folder.path().join(UNSENT).exists(), "nothing waits");
     }
 
     #[test]
     fn text_that_was_all_deleted_is_not_kept_and_no_longer_waits() {
         let data = tempfile::tempdir().unwrap();
-        let mut unsent = Unsent::read(data.path());
+        let mut unsent = Unsent::read(&test_folder(data.path()));
         unsent.recorded(from("s1"));
         assert_eq!(unsent.sent(from("s1"), " ".to_string()), 0);
         unsent.sent(from("s1"), "Only typed.".to_string());
         saved(&unsent);
-        assert!(texts(data.path()).is_empty());
+        assert!(texts(&data.path().join("recordings")).is_empty());
     }
 
     #[test]
     fn what_cant_be_read_waits_for_nothing() {
         let data = tempfile::tempdir().unwrap();
-        std::fs::write(data.path().join(UNSENT), "[{").unwrap();
-        let mut unsent = Unsent::read(data.path());
+        std::fs::create_dir(data.path().join("recordings")).unwrap();
+        std::fs::write(data.path().join("recordings").join(UNSENT), "[{").unwrap();
+        let mut unsent = Unsent::read(&test_folder(data.path()));
         assert_eq!(unsent.sent(from("s1"), "Only typed.".to_string()), 0);
     }
 
@@ -188,13 +184,13 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
 
         let data = tempfile::tempdir().unwrap();
-        let mut unsent = Unsent::read(data.path());
+        let mut unsent = Unsent::read(&test_folder(data.path()));
         unsent.recorded(from("s1"));
         unsent.recorded(from("s2"));
         unsent.sent(from("s1"), "Fix it.".to_string());
         saved(&unsent);
         for file in [SENT, UNSENT] {
-            let mode = std::fs::metadata(data.path().join(file)).unwrap().permissions().mode();
+            let mode = std::fs::metadata(data.path().join("recordings").join(file)).unwrap().permissions().mode();
             assert_eq!(mode & 0o077, 0, "{file}");
         }
     }

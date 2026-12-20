@@ -19,4 +19,4 @@ use mobile_app::{Creating, Followed};
 pub use mobile_app::{MobileApp, open_window};
 use open::{Open, Panel};
 use pairing::Pairing;
-pub use settings_screen::{DICTATION, LANGUAGE, PAUSE_MEDIA};
+pub use settings_screen::{DICTATION, KEEP_RECORDINGS, LANGUAGE, PAUSE_MEDIA};

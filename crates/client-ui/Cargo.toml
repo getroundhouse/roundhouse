@@ -10,6 +10,10 @@ license.workspace = true
 testing = []
 
 [dependencies]
+hint-words.workspace = true
+kept-recordings.workspace = true
+models.workspace = true
+serde_json.workspace = true
 protocol.workspace = true
 client-core.workspace = true
 code-view.workspace = true
@@ -40,7 +44,9 @@ mach2.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [dev-dependencies]
-serde_json.workspace = true
+private-files.workspace = true
+tempfile.workspace = true
+waiting.workspace = true
 proptest.workspace = true
 similar.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
