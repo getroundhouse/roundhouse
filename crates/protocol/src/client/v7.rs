@@ -16,6 +16,7 @@ impl rrpc::Profile for ClientV7 {
 )]
 pub trait ClientToHub:
     crate::client::projects::Projects
+    + crate::client::account_limits::AccountLimits
     + crate::client::accounts::AgentAccounts
     + crate::client::agent_catalog::AgentCatalog
     + crate::client::attachments::Attachments
@@ -82,6 +83,11 @@ mod tests {
         let update = spec.method("HubUpdates.update").unwrap();
         assert_eq!(update.kind, rrpc::Kind::Command);
         assert_eq!(update.timeout, Some(Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn every_accounts_limits_are_one_read() {
+        assert_eq!(ClientToHub::spec().method("AccountLimits.heard").unwrap().kind, rrpc::Kind::State);
     }
 
     #[test]

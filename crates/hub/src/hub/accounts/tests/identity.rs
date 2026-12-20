@@ -105,7 +105,7 @@ async fn what_s_observed_of_an_account_is_forgotten_with_it() {
         .await
         .result()
         .unwrap();
-    hub.hear_limits(account, vec![the_week()], false, 1_000).await;
+    hub.hear_limits(account, crate::hub::heard_in_fixed_windows(&[the_week()]), false, 1_000).await;
     hub.observations_written().await;
     drop(hub);
     let db = Connection::open(dir.path().join("hub.db")).unwrap();

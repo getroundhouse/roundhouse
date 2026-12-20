@@ -1,4 +1,5 @@
 use protocol::fixtures::account;
+use protocol::model::limits::Limit;
 use protocol::model::{Account, AccountId, AgentKind, HeldLogin, LimitWindow, Reserve, UsageLimit};
 
 use super::super::automatic::{Candidate, choose};
@@ -9,7 +10,7 @@ const HOUR: i64 = 60 * 60 * 1000;
 #[derive(Clone)]
 struct Login {
     account: Account,
-    limits: Vec<UsageLimit>,
+    limits: Vec<Limit>,
 }
 
 impl Login {
@@ -21,6 +22,7 @@ impl Login {
 fn added(id: &str, limits: Vec<UsageLimit>) -> Login {
     let held = HeldLogin { connected_at_ms: 0, ends_at_ms: None };
     let account = Account { login_agent: Some(AgentKind::Claude), held_login: Some(held), ..account(id) };
+    let limits = limits.into_iter().filter_map(|limit| crate::hub::from_fixed_windows(&limit)).collect();
     Login { account, limits }
 }
 
@@ -95,4 +97,23 @@ fn an_account_with_nothing_to_spare_or_whose_login_cant_be_used_is_never_chosen(
     assert_eq!(chosen(&none), None);
     let out_again = added("out-again", vec![limit(LimitWindow::FiveHours, 0, -1), week(1, 100)]);
     assert_eq!(chosen(&[(out_again, 0)]), Some(id("out-again")), "a limit used up that has started again since");
+}
+
+#[test]
+fn a_models_week_used_up_puts_its_account_out_and_is_never_taken_for_the_accounts_week() {
+    let of_fable = |left| UsageLimit {
+        window: LimitWindow::ModelSevenDays,
+        model: Some(protocol::model::ModelLabel::new("Fable")),
+        ..week(left, 100)
+    };
+    let models_out = added("models-out", vec![week(90, 100), of_fable(0)]);
+    let models_low = added("models-low", vec![week(90, 100), of_fable(1)]);
+    let weeks_low = added("weeks-low", vec![week(20, 100), of_fable(99)]);
+
+    assert_eq!(chosen(&[(models_out, 0)]), None);
+    assert_eq!(
+        chosen(&[(weeks_low, 0), (models_low, 0)]),
+        Some(id("models-low")),
+        "what's left of the account's week decides, whatever is left of a model's"
+    );
 }

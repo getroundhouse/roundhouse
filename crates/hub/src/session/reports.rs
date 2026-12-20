@@ -49,7 +49,7 @@ impl LiveSession {
             Report::Cache { request } => self.note_cache(run, request, hub.now_ms()).await,
             // Heard when the hub took it, by the hub's clock, as an event the agent said it in is timed.
             Report::Limits { limits, every_models_week } => {
-                let limits = limits.iter().map(Limit::usage).collect();
+                let limits = limits.iter().filter_map(Limit::kept).collect();
                 self.heard_limits(run, limits, every_models_week, hub.now_ms());
             }
             Report::Covering(line) => self.covering(run, line),

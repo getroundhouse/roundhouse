@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 use tracing::{Instrument as _, error, warn};
 
 use super::{Item, LiveItem, LiveSession, Origin, publish};
+use crate::hub::from_fixed_windows;
 use crate::store::cancelled_approval;
 use crate::worker_link::WorkerLinkId;
 
@@ -48,6 +49,7 @@ async fn ingest_event(
     if let EventBody::AgentLimits { limits } = body {
         // Heard as the hub takes it in, as a report is.
         if let Ok(hub) = session.hub() {
+            let limits = limits.iter().filter_map(from_fixed_windows).collect();
             session.heard_limits(run, limits, false, hub.now_ms());
         }
         return;

@@ -132,7 +132,7 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
                 resets_at_ms: None,
                 heard_at_ms: None,
             };
-            hub.hear_limits(account.clone(), vec![week], false, at).await;
+            hub.hear_limits(account.clone(), crate::hub::heard_in_fixed_windows(&[week]), false, at).await;
         }
         K::SessionContext { .. } => {
             let context = ContextUsage {

@@ -47,11 +47,11 @@ async fn a_new_chat_goes_on_an_account_by_what_was_heard_of_its_limits() {
         }]
     };
     chats.hub.select_for_test(AgentKind::Claude, Choice::Automatic).await;
-    chats.hub.hear_limits(personal.clone(), used_up(), false, now_ms()).await;
+    chats.hub.hear_limits(personal.clone(), crate::hub::heard_in_fixed_windows(&used_up()), false, now_ms()).await;
     let (placed, stopped) = (accounts.another_chat().await, accounts.another_chat().await);
 
     let placed_under = chats.token_in_turn(&placed, None).await;
-    chats.hub.hear_limits(work.clone(), used_up(), false, now_ms()).await;
+    chats.hub.hear_limits(work.clone(), crate::hub::heard_in_fixed_windows(&used_up()), false, now_ms()).await;
     let failed = chats.refused_launch(&stopped).await;
 
     assert_eq!(

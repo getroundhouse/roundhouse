@@ -1,6 +1,7 @@
 //! What a desktop app, CLI or phone says to a hub. Each request names the type the hub answers it with, as [`Request`]
 //! does, so a reply of any other kind fails in one place.
 
+pub mod account_limits;
 pub mod account_sign_ins;
 pub mod accounts;
 pub mod admin;

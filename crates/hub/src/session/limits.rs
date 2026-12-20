@@ -4,7 +4,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::model::{AccountId, AgentAccount, RunId, UsageLimit};
+use protocol::model::limits::Limit;
+use protocol::model::{AccountId, AgentAccount, RunId};
 use tracing::{Instrument as _, debug, error};
 
 use super::LiveSession;
@@ -20,7 +21,7 @@ const RETRIES: [Duration; 4] =
 type Waiting = Option<Heard>;
 
 pub(super) struct Heard {
-    limits: Vec<UsageLimit>,
+    limits: Vec<Limit>,
     /// Whether `limits` holds every model's week, so any other the hub knows of has gone.
     every_models_week: bool,
     at_ms: i64,
@@ -58,7 +59,7 @@ impl LiveSession {
     pub(super) fn heard_limits(
         self: &Arc<Self>,
         run: RunId,
-        limits: Vec<UsageLimit>,
+        limits: Vec<Limit>,
         every_models_week: bool,
         heard_at_ms: i64,
     ) {

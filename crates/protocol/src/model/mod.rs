@@ -21,6 +21,7 @@ mod heard_limits;
 mod hub_settings;
 mod interaction;
 mod level;
+pub mod limits;
 mod model_list;
 mod model_name;
 mod observation;

@@ -2,6 +2,7 @@ use super::{LimitWindow, Reserve, UsageLimit};
 
 /// What any agent under an account last heard of its usage limits, shortest window first. The hub places chats by
 /// these rules and every client says them by them, so they agree.
+// Goes at client protocol 7. Only 6 reads limits from the records feed, and `limits::Limits` has the same rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeardLimits<'a>(pub &'a [UsageLimit]);
 

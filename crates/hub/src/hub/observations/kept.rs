@@ -4,7 +4,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ObservationNotice};
 use protocol::model::{Level, Observation, Observed, Rev};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, watch};
 use tracing::warn;
 
 use super::file::Write;
@@ -28,11 +28,14 @@ pub(crate) struct Table<K: Kind> {
     pub(super) kept: HashMap<K::Of, Kept<K::Value>>,
     pub(super) keepers: HashMap<K::Of, Keeper>,
     pub(super) all_kept_current: bool,
+    /// Sent to as anything it keeps is said anew or forgotten, for a list a client reads of the whole kind.
+    changes: watch::Sender<()>,
 }
 
 impl<K: Kind> Default for Table<K> {
     fn default() -> Self {
-        Self { kept: HashMap::new(), keepers: HashMap::new(), all_kept_current: false }
+        let changes = watch::Sender::new(());
+        Self { kept: HashMap::new(), keepers: HashMap::new(), all_kept_current: false, changes }
     }
 }
 
@@ -187,6 +190,7 @@ impl<K: Kind> Table<K> {
     pub(super) fn forget(&mut self, of: &K::Of, writer: &Writer) {
         writer.write::<K>(of.clone(), Write::Gone);
         self.kept.remove(of);
+        self.changes.send_replace(());
     }
 
     pub(super) fn change(
@@ -201,6 +205,7 @@ impl<K: Kind> Table<K> {
                 writer.write::<K>(of.clone(), Write::Says { value: said.value.clone(), read_at_ms: said.read_at_ms });
                 let observation = K::observation(of, said.observed(), rev);
                 self.kept.insert(of.clone(), Kept { said, rev });
+                self.changes.send_replace(());
                 observation.map(ObservationNotice::Copy)
             }
             Changed::Gone => {
@@ -294,6 +299,11 @@ impl Observations {
 
     pub(crate) fn value_of<K: Kind>(&self, of: &K::Of) -> Option<K::Value> {
         K::table(&mut self.tables.lock()).kept.get(of).map(|kept| kept.said.value.clone())
+    }
+
+    /// Changes each time anything of the kind is said anew or forgotten.
+    pub(crate) fn changes_of<K: Kind>(&self) -> watch::Receiver<()> {
+        K::table(&mut self.tables.lock()).changes.subscribe()
     }
 
     pub(crate) fn values_of<K: Kind>(&self) -> HashMap<K::Of, K::Value> {
