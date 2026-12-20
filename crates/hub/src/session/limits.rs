@@ -203,7 +203,7 @@ impl LiveSession {
         match hub.launched_under(&self.id, account, read_at_ms).await {
             Ok(launched) => {
                 if launched.ambient {
-                    self.state.lock().login = SessionLogin::Ambient;
+                    self.state.lock().execution.login = SessionLogin::Ambient;
                 }
                 if launched.session
                     && let Err(e) = self.announce(hub).await

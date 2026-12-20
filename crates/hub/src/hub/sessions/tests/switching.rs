@@ -32,7 +32,7 @@ fn descriptions() -> Vec<protocol::model::AgentDescription> {
     vec![claude, codex, text]
 }
 
-fn choose(chat: &Session, to: AgentKind) -> SessionSwitchAgent {
+pub(super) fn choose(chat: &Session, to: AgentKind) -> SessionSwitchAgent {
     SessionSwitchAgent { id: chat.id.clone(), from: chat.agent, to, reply_seq: chat.reply_seq }
 }
 
@@ -349,31 +349,6 @@ async fn each_turn_keeps_its_agent_before_and_after_switches_on_the_same_or_a_la
         assert_eq!(page(Some(end)), AgentKind::ALL[..=i]);
     }
     assert_eq!(turns(hub.store.read_events(id, Seq::FIRST, 100, u64::MAX, false).unwrap()), AgentKind::ALL);
-}
-
-#[tokio::test]
-async fn a_login_with_no_usage_to_spare_refuses_the_switch_before_stopping_the_agent() {
-    use protocol::client::accounts::{AccountConnect, Choice};
-    use protocol::model::LoginToken;
-
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = agents(dir.path());
-    let (_, chat) = a_chat(&hub).await;
-    let id = &chat.id;
-    a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;
-    let live = hub.live_session(id).await.unwrap();
-    let current = hub.session_get(id.clone()).await.unwrap();
-    let agent = AgentKind::Codex;
-    let token = LoginToken::new("work-token".to_owned());
-    let account =
-        hub.account_connect(AccountConnect { agent, name: "Work".into(), token, account: None }).await.unwrap().id;
-    hub.reserve_all_for_test(account).await;
-    hub.select_for_test(agent, Choice::Automatic).await;
-    let error = live.switch_agent(choose(&current, agent)).await.unwrap_err();
-    assert_eq!(error.code, ErrorCode::Conflict);
-    assert_eq!(error.message, crate::logins::NO_ACCOUNT_TO_SPARE);
-    assert!(live.agent_running());
-    assert_eq!(live.agent(), AgentKind::Claude);
 }
 
 #[tokio::test]

@@ -118,7 +118,7 @@ impl Store {
             tx.execute("UPDATE workspaces SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
         }
         for (id, at_ms) in sessions {
-            tx.execute("UPDATE sessions SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
+            tx.execute("UPDATE chats SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
         }
         tx.commit()?;
         Ok(())

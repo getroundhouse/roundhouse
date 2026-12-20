@@ -4,8 +4,7 @@ use protocol::model::{
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::attachments::named_on;
-use super::super::reading::session_on;
-use super::super::sessions::draft_column;
+use super::super::sessions::{draft_column, session_on};
 use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Reading, Saved, Store, StoreError, lock};
 use crate::attachment_files::FileFor;
@@ -34,7 +33,7 @@ impl Store {
         // workspace's unsent first prompt, is typed as it comes.
         if typed_at_ms.is_some() {
             let typed_later = conn.query_row(
-                "SELECT draft_typed_at_ms > ?3 AND draft IS NOT ?1 FROM sessions WHERE id = ?2 AND closed_at_ms IS NULL",
+                "SELECT draft_typed_at_ms > ?3 AND draft IS NOT ?1 FROM chats WHERE id = ?2 AND closed_at_ms IS NULL",
                 params![kept, id.as_str(), typed],
                 OneValue::read::<Option<bool>>,
             );
@@ -43,7 +42,7 @@ impl Store {
             }
         }
         let changed = conn.execute(
-            "UPDATE sessions SET draft = ?1, draft_typed_at_ms = ?3
+            "UPDATE chats SET draft = ?1, draft_typed_at_ms = ?3
                  WHERE id = ?2 AND closed_at_ms IS NULL AND draft IS NOT ?1",
             params![kept, id.as_str(), typed],
         )? > 0;
@@ -51,7 +50,7 @@ impl Store {
             // The same again, typed later, such as on another device. Only when it was typed moves, which no record
             // shows, so the revision stays.
             conn.execute(
-                "UPDATE sessions SET draft_typed_at_ms = ?2 WHERE id = ?1 AND closed_at_ms IS NULL
+                "UPDATE chats SET draft_typed_at_ms = ?2 WHERE id = ?1 AND closed_at_ms IS NULL
                      AND (draft_typed_at_ms IS NULL OR draft_typed_at_ms < ?2)",
                 params![id.as_str(), typed],
             )?;
@@ -76,7 +75,7 @@ impl Store {
         let draft = draft.as_ref().filter(|draft| draft.says_anything());
         let json = draft.map(serde_json::to_string).transpose()?;
         let changed = conn.execute(
-            "UPDATE sessions SET decision_draft = ?1 WHERE id = ?2 AND closed_at_ms IS NULL AND decision_draft IS NOT ?1
+            "UPDATE chats SET decision_draft = ?1 WHERE id = ?2 AND closed_at_ms IS NULL AND decision_draft IS NOT ?1
                  AND NOT EXISTS (
                      SELECT 1 FROM events WHERE session_id = ?2 AND kind = 'approval_resolved'
                          AND json_extract(body, '$.approval_id') = ?3)",
@@ -120,14 +119,14 @@ pub(in super::super) fn forget_drafts(
     at_ms: i64,
 ) -> Result<Vec<AttachmentId>, StoreError> {
     let mut named = conn.prepare(
-        "SELECT json_extract(named.value, '$.id') FROM sessions, json_each(sessions.draft, '$.files') AS named
-             WHERE sessions.id = ?",
+        "SELECT json_extract(named.value, '$.id') FROM chats, json_each(chats.draft, '$.files') AS named
+             WHERE chats.id = ?",
     )?;
     let files: Vec<AttachmentId> = named
         .query_map([id.as_str()], OneValue::read::<String>)?
         .map(|file| file.map(Into::into))
         .collect::<Result<_, _>>()?;
-    conn.execute("UPDATE sessions SET draft = NULL, decision_draft = NULL WHERE id = ?", [id.as_str()])?;
+    conn.execute("UPDATE chats SET draft = NULL, decision_draft = NULL WHERE id = ?", [id.as_str()])?;
     conn.execute(
         "UPDATE chat_questions SET draft = NULL, draft_typed_at_ms = ? WHERE session_id = ? AND (replied IS NULL OR dropped)",
         params![at_ms, id.as_str()],
@@ -152,12 +151,12 @@ pub(in super::super) fn let_go(
     let removed = conn.execute(
         "DELETE FROM attachments WHERE session_id = ?1 AND id = ?2 AND by_client AND placed_at IS NULL
              AND NOT EXISTS (
-                 SELECT 1 FROM sessions, json_each(sessions.draft, '$.files') AS named
-                 WHERE sessions.id = ?1 AND json_extract(named.value, '$.id') = ?2)
+                 SELECT 1 FROM chats, json_each(chats.draft, '$.files') AS named
+                 WHERE chats.id = ?1 AND json_extract(named.value, '$.id') = ?2)
              AND NOT EXISTS (
-                 SELECT 1 FROM sessions, json_each(sessions.queued) AS waiting,
+                 SELECT 1 FROM chats, json_each(chats.queued) AS waiting,
                      json_each(waiting.value, '$.attachments') AS named
-                 WHERE sessions.id = ?1 AND json_extract(named.value, '$.id') = ?2)
+                 WHERE chats.id = ?1 AND json_extract(named.value, '$.id') = ?2)
              AND NOT EXISTS (
                  SELECT 1 FROM events, json_each(events.body, '$.attachments') AS named
                  WHERE events.session_id = ?1 AND events.kind = 'user_prompt'

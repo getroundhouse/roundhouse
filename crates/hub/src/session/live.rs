@@ -7,19 +7,17 @@ use messages::{Command, Item};
 use parking_lot::Mutex;
 use progress::Progress;
 use protocol::client::ApiError;
-use protocol::model::{
-    AgentKind, AgentSessionId, ApprovalId, RunId, Seq, SessionId, SessionStatus, SubagentId, WorkspaceId,
-};
+use protocol::model::{AgentKind, ApprovalId, RunId, Seq, SessionId, SessionStatus, SubagentId, WorkspaceId};
 use protocol::tail::{StreamDelta, Tail};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::{Instrument as _, warn};
 
+use super::execution::Execution;
 use super::had_servers::HadServers;
 use super::reloading::Reloading;
-use super::{ChatSettings, Starting, commands, ingest, limits, messages, progress};
+use super::{Starting, commands, ingest, limits, messages, progress};
 use crate::error::internal;
 use crate::hub::Hub;
-use crate::store::SessionLogin;
 use crate::worker_link::WorkerLinkId;
 
 const LIVE_CAPACITY: usize = 4096;
@@ -88,7 +86,7 @@ impl CarriedOver {
 }
 
 pub(super) struct LiveState {
-    pub(super) kind: AgentKind,
+    pub(super) execution: Execution,
     pub(super) last_seq: Seq,
     /// The session's progress as its record has it, which only recording an event changes.
     pub(super) progress: Progress,
@@ -104,13 +102,7 @@ pub(super) struct LiveState {
     pub(super) recorded: Option<(RunId, u64)>,
     /// How many waits for the agent to pick up again have begun, so a timer ends only its wait.
     pub(super) pickup_waits: u64,
-    pub(super) agent_opened: bool,
-    pub(super) agent_session_id: Option<AgentSessionId>,
     pub(super) capabilities: Option<protocol::model::RunCapabilities>,
-    pub(super) settings: ChatSettings,
-    /// `NoneYet` until a launch is handed a login, or its worker says whose the ambient login an agent of it runs
-    /// under is.
-    pub(super) login: SessionLogin,
     pub(super) closed_at_ms: Option<i64>,
     /// The last event recorded as the chat was last closed, until the delivery task carries that close out, as
     /// [`LiveSession::carry_out_close`] says. Only this hub has it: one that starts takes everything recorded before
@@ -246,7 +238,7 @@ impl LiveSession {
             handing: tokio::sync::Mutex::new(()),
             ingest: ingest_tx,
             state: Mutex::new(LiveState {
-                kind: stored.session.agent,
+                execution: Execution::recorded(&stored.session, stored.agent_session_id),
                 last_seq: stored.session.last_seq,
                 progress,
                 tail: Tail::default(),
@@ -256,11 +248,7 @@ impl LiveSession {
                 agent,
                 recorded,
                 pickup_waits: 0,
-                agent_opened: stored.agent_opened,
-                agent_session_id: stored.agent_session_id,
                 capabilities: stored.session.agent_capabilities.clone(),
-                settings: ChatSettings::of(&stored.session),
-                login: SessionLogin::of_record(&stored.session),
                 closed_at_ms: stored.session.closed_at_ms,
                 closing: None,
                 exit_unheard: None,
@@ -347,7 +335,7 @@ impl LiveSession {
     }
 
     pub(crate) fn agent(&self) -> AgentKind {
-        self.state.lock().kind
+        self.state.lock().execution.conversation.agent
     }
 
     pub(crate) fn agent_running(&self) -> bool {

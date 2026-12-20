@@ -146,7 +146,7 @@ pub(super) fn show_agents(
     let mut query = conn.prepare_cached(
         "SELECT coalesce((SELECT json_extract(body, '$.from') FROM events
          WHERE session_id = ?1 AND kind = 'agent_changed' AND seq > ?2 ORDER BY seq LIMIT 1),
-         (SELECT agent FROM sessions WHERE id = ?1))",
+         (SELECT agent FROM chat_execution WHERE chat_id = ?1))",
     )?;
     let at = params![id.as_str(), seq_column(events[last].seq)];
     let name: String = query.query_row(at, OneValue::read)?;

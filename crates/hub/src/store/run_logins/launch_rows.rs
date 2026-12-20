@@ -53,13 +53,13 @@ impl Store {
                 if session_login_of(tx, session)? == Some(SessionLogin::NoneYet) {
                     // Only where it changes, since the revision moves on whatever sets it, even to what it was.
                     let put = tx.execute(
-                        "UPDATE sessions SET account_source = 'hub' WHERE id = ? AND account_source IS NOT 'hub'",
+                        "UPDATE chat_execution SET account_source = 'hub' WHERE chat_id = ? AND account_source IS NOT 'hub'",
                         [session.as_str()],
                     )? > 0;
                     // On an account now, so it no longer needs one.
                     let automatically = tx.execute(
-                        "UPDATE sessions SET placed_automatically = ?2, needs_an_account = 0
-                             WHERE id = ?1 AND (placed_automatically != ?2 OR needs_an_account)",
+                        "UPDATE chat_execution SET placed_automatically = ?2, needs_an_account = 0
+                             WHERE chat_id = ?1 AND (placed_automatically != ?2 OR needs_an_account)",
                         params![session.as_str(), placed == Placed::Automatically],
                     )? > 0;
                     let named = name_account(tx, session, Some(account))?;
@@ -81,7 +81,7 @@ impl Store {
             if session_login_of(tx, session)? != Some(SessionLogin::NoneYet) {
                 return Ok(false);
             }
-            let set = "UPDATE sessions SET needs_an_account = 1 WHERE id = ? AND NOT needs_an_account";
+            let set = "UPDATE chat_execution SET needs_an_account = 1 WHERE chat_id = ? AND NOT needs_an_account";
             Ok(tx.execute(set, [session.as_str()])? > 0)
         })
     }
@@ -102,8 +102,8 @@ impl Store {
         let session_changed = account.is_none()
             && !on_the_hubs(&tx, session)?
             && tx.execute(
-                "UPDATE sessions SET account_id = NULL
-                     WHERE id = ? AND account_id IN (SELECT id FROM accounts WHERE login_agent IS NOT NULL)",
+                "UPDATE chat_execution SET account_id = NULL
+                     WHERE chat_id = ? AND account_id IN (SELECT id FROM accounts WHERE login_agent IS NOT NULL)",
                 [session.as_str()],
             )? > 0;
         tx.commit()?;

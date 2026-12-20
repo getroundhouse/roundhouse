@@ -83,7 +83,7 @@ impl Store {
             workspaces: ids(&conn, "SELECT id FROM workspaces", [])?,
             worktrees: ids(&conn, "SELECT id FROM workspaces WHERE status != ?", [archived])?,
             child_worktrees: ids(&conn, "SELECT id FROM child_worktrees", [])?,
-            sessions: ids(&conn, "SELECT id FROM sessions", [])?,
+            sessions: ids(&conn, "SELECT id FROM chats", [])?,
             follows: ids(&conn, "SELECT id FROM follows WHERE ended_at_ms IS NULL", [])?,
             accounts: ids(&conn, "SELECT id FROM accounts", [])?,
             repositories: ids(&conn, "SELECT id FROM repositories", [])?,
@@ -113,7 +113,7 @@ fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
             found(conn, "SELECT 1 FROM workspaces WHERE id = ? AND status != ?", params![id.as_str(), archived])
         }
         Record::ChildWorktree(id) => found(conn, "SELECT 1 FROM child_worktrees WHERE id = ?", [id.as_str()]),
-        Record::Session(id) => found(conn, "SELECT 1 FROM sessions WHERE id = ?", [id.as_str()]),
+        Record::Session(id) => found(conn, "SELECT 1 FROM chats WHERE id = ?", [id.as_str()]),
         Record::Follow(id) => found(conn, "SELECT 1 FROM follows WHERE id = ? AND ended_at_ms IS NULL", [id.as_str()]),
         Record::Account(id) => found(conn, "SELECT 1 FROM accounts WHERE id = ?", [id.as_str()]),
         Record::Repository(id) => found(conn, "SELECT 1 FROM repositories WHERE id = ?", [id.as_str()]),

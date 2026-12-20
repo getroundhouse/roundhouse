@@ -53,7 +53,6 @@ pub(crate) fn idle_session(now: i64) -> StoredSession {
             ..protocol::fixtures::session("s")
         },
         agent_session_id: Some("s".into()),
-        agent_opened: false,
     }
 }
 

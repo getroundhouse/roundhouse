@@ -168,18 +168,13 @@ impl LiveSession {
         if !state.is_open() || (chat.untaken.is_none() && !state.progress.queue.untaken().is_empty()) {
             return Err(busy());
         }
-        Ok(state.settings.mode.plan)
+        Ok(state.execution.settings.mode.plan)
     }
 }
 
 impl LiveState {
     pub(super) fn start_fresh(&mut self, fresh: FreshConversation) {
-        if let Some(agent) = fresh.new_agent {
-            self.kind = agent;
-            self.login = SessionLogin::NoneYet;
-        }
-        self.agent_opened = false;
-        self.agent_session_id = fresh.id;
+        self.execution.start_fresh(fresh);
         self.capabilities = None;
         self.recorded = None;
         self.hearing = None;

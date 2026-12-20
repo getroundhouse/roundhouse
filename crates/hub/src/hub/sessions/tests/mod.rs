@@ -19,5 +19,6 @@ mod retry_fresh;
 mod search;
 mod settings;
 mod subagents;
+mod switch_logins;
 mod switching;
 mod taking_up;

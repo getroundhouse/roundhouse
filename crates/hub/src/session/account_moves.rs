@@ -24,7 +24,7 @@ impl LiveSession {
         }
         let (id, kept) = (self.id.clone(), account.clone());
         let moved = hub.blocking(move |store| store.move_session(&id, &kept)).await?;
-        self.state.lock().login = SessionLogin::Hub(account);
+        self.state.lock().execution.login = SessionLogin::Hub(account);
         if moved.forgot_cache {
             self.forget_cache().await;
         }

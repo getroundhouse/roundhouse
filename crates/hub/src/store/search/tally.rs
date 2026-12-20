@@ -148,7 +148,7 @@ impl<'a> Tally<'a> {
     fn find(&mut self, chat: &SessionId) -> Result<Place> {
         let c = Where::at(0);
         let sql = format!(
-            "SELECT {} FROM sessions s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=?1",
+            "SELECT {} FROM chats s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=?1",
             <Where as Columns>::LIST
         );
         let found = self.conn.prepare_cached(&sql)?.query_row([chat.as_str()], |row| {

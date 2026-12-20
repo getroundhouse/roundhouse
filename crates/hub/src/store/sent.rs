@@ -61,9 +61,9 @@ pub(super) fn note_sent(
 /// `used_by_session` says, in the transaction that records what they sent. Gives back the account's record when that
 /// changed it.
 pub(super) fn note_active(conn: &Connection, id: &SessionId, at_ms: i64) -> Result<Option<Account>, StoreError> {
-    conn.execute("UPDATE sessions SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
+    conn.execute("UPDATE chats SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
     conn.execute(
-        "UPDATE workspaces SET user_active_at_ms = ?1 WHERE id = (SELECT workspace_id FROM sessions WHERE id = ?2)",
+        "UPDATE workspaces SET user_active_at_ms = ?1 WHERE id = (SELECT workspace_id FROM chats WHERE id = ?2)",
         params![at_ms, id.as_str()],
     )?;
     Ok(used_by_session(conn, id)?)

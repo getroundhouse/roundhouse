@@ -66,7 +66,7 @@ fn migration_clears_only_requested_stops_of_background_work_in_archived_chats() 
     let store = store_from_before(dir.path(), BEFORE_REPOSITORIES, &rows);
 
     let read = |sql: &str| lock(&store.reader).query_row(sql, [], OneValue::read::<String>).unwrap();
-    let idle = read("SELECT coalesce(group_concat(id, ',' ORDER BY id), '') FROM sessions WHERE status='idle'");
+    let idle = read("SELECT coalesce(group_concat(id, ',' ORDER BY id), '') FROM chats WHERE status='idle'");
     assert_eq!(idle, "server,unlisted");
     assert_eq!(read("SELECT body FROM events WHERE session_id='server' AND seq=5"), exit);
     for id in ["server", "unlisted"] {

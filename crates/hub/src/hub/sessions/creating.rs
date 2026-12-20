@@ -134,7 +134,6 @@ impl Hub {
                 rev: Rev::default(),
             },
             agent_session_id: self.new_conversation_id(agent, &id)?,
-            agent_opened: false,
         })
     }
 

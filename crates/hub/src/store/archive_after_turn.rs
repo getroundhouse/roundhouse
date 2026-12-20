@@ -86,7 +86,7 @@ fn blocked(
 
 pub(super) fn cancel_for_prompt(tx: &Connection, id: &SessionId) -> Result<(), StoreError> {
     tx.execute(
-        "DELETE FROM archives_after_turn WHERE workspace_id = (SELECT workspace_id FROM sessions WHERE id = ?)",
+        "DELETE FROM archives_after_turn WHERE workspace_id = (SELECT workspace_id FROM chats WHERE id = ?)",
         [id.as_str()],
     )?;
     Ok(())
