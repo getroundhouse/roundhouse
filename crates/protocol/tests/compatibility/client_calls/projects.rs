@@ -78,18 +78,10 @@ fn adding_a_github_repository_to_an_existing_project_and_reporting_each_step_kee
 }
 
 #[test]
-fn choosing_a_repository_for_models_and_a_workspace_keeps_both_ids() {
-    use protocol::client::{admin, new_workspace};
+fn choosing_a_repository_for_a_workspace_keeps_its_id() {
+    use protocol::client::new_workspace;
     use protocol::model::NewWorkspaceDraftToKeep;
 
-    asked(
-        ClientRequest::ModelsFor(admin::ModelsFor {
-            agent: protocol::model::AgentKind::Codex,
-            target: admin::ModelTarget::Repository { project: "p".into(), repository: "r".into() },
-            again: false,
-        }),
-        r#"{"method":"models_for","agent":"codex","target":{"repository":{"project":"p","repository":"r"}}}"#,
-    );
     asked(
         ClientRequest::NewWorkspaceCreate(new_workspace::NewWorkspaceCreate {
             made_of: NewWorkspaceDraftToKeep {

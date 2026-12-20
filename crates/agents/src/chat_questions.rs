@@ -246,7 +246,7 @@ mod tests {
         let mut spec = launch(kind);
         spec.cwd = path.to_string_lossy().into_owned();
         let description = crate::descriptions().into_iter().find(|d| d.kind == kind).unwrap();
-        spec.settings = description.defaults();
+        spec.settings = description.defaults(crate::static_models(kind).as_ref());
         if kind == AgentKind::Codex {
             spec.settings.model = Some(protocol::model::ModelName::named("gpt-6-luna"));
             spec.settings.effort = Some(Effort::Low);

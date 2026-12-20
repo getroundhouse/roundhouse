@@ -21,7 +21,7 @@ pub type ProjectWatch = ListWatch<ProjectList>;
 #[derive(Clone)]
 pub struct ListWatch<S> {
     view: View<S>,
-    subscription: Arc<Subscription<S>>,
+    _subscription: Arc<Subscription<S>>,
 }
 
 struct Subscription<S> {
@@ -53,7 +53,7 @@ impl<S: List> Views<S> {
             }
             subscription
         });
-        ListWatch { view: subscription.view.clone(), subscription }
+        ListWatch { view: subscription.view.clone(), _subscription: subscription }
     }
 
     pub(crate) fn reconnect(&self, connection: Option<&Connection>) {
@@ -62,6 +62,14 @@ impl<S: List> Views<S> {
                 Some(connection) => subscription.connect(connection),
                 None => subscription.invalidate(Error::Unauthorized),
             }
+        }
+    }
+
+    pub(crate) fn retry(&self, connection: &Connection) {
+        if let Some(subscription) = self.0.upgrade()
+            && !matches!(subscription.view.current(), Ok(None | Some(Published { fresh: true, .. })))
+        {
+            subscription.connect(connection);
         }
     }
 }
@@ -93,26 +101,6 @@ impl ListWatch<Configurations> {
             }
             result => result,
         }
-    }
-}
-
-impl crate::Hub {
-    // Goes at client protocol 7. Only 6 reads discovery from the records feed.
-    pub fn watch_models(&self, retry: bool) -> crate::Result<Option<ListWatch<Catalog>>> {
-        let connection = self.ready()?;
-        let Some(watch) = connection.watch_models() else { return Ok(None) };
-        if retry && !matches!(watch.current(), Ok(None | Some(Published { fresh: true, .. }))) {
-            watch.subscription.connect(&connection);
-        }
-        Ok(Some(watch))
-    }
-}
-
-impl Connection {
-    /// A demand revision only identifies a list on this connection. Rebind after reconnect.
-    pub fn watch_models(&self) -> Option<ListWatch<Catalog>> {
-        let application = self.inner.application.get()?;
-        Some(application.watches.models.lock().watch(Some(self)))
     }
 }
 
@@ -195,7 +183,6 @@ impl<S: List> Subscription<S> {
 
 #[derive(Default)]
 pub(super) struct Watches {
-    models: Mutex<Views<Catalog>>,
     attached: Mutex<Attached>,
 }
 

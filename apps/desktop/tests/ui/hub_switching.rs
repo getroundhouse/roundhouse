@@ -10,7 +10,7 @@ use protocol::model::SessionStatus;
 use test_hub::TestHub;
 
 use crate::menus::choose;
-use crate::support::{Ui, direct_source, one_chat};
+use crate::support::{Ui, direct_source, direct_source_six, one_chat};
 
 const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" } else { "This computer" };
 const STUDIO: &str = "Studio";
@@ -82,7 +82,7 @@ fn only_the_hub_on_screen_hears_that_the_app_is_in_use(cx: &mut TestAppContext) 
     let hub = TestHub::new();
     let asked = hub.asked();
     let said = || asked.last("client_in_use")?.get("in_use")?.as_bool();
-    let (_dir, source) = direct_source(&hub);
+    let (_dir, source) = direct_source_six(&hub);
     save_hubs(&source.paths.data_dir, &[STUDIO]);
     let mut ui = Ui::open_on_source(cx, source);
     ui.cx.update(|cx| last_input_was(Some(Duration::from_secs(1)), cx));

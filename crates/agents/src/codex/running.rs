@@ -101,7 +101,7 @@ pub(super) async fn start_conversation(
 }
 
 #[expect(clippy::too_many_arguments, reason = "internal helper passing the launch parts to transport setup")]
-pub(super) async fn transport(
+pub(super) async fn open_process(
     bin: &Path,
     cwd: &Path,
     env: &[(String, String)],
@@ -128,7 +128,21 @@ pub(super) async fn transport(
     tokio::spawn(
         supervise::supervise(launched.child, launched.stdout, launched.stderr, shared.clone()).in_current_span(),
     );
-    let process = Arc::new(CodexProcess { shared, _credential: credential });
+    Ok(Arc::new(CodexProcess { shared, _credential: credential }))
+}
+
+#[expect(clippy::too_many_arguments, reason = "internal helper passing the launch parts to transport setup")]
+pub(super) async fn transport(
+    bin: &Path,
+    cwd: &Path,
+    env: &[(String, String)],
+    settings: crate::registry::Launch,
+    output: mpsc::Sender<AgentOutput>,
+    options: &AgentOptions,
+    allow_apps: bool,
+    tap: Option<crate::tap::Tap>,
+) -> Result<Arc<CodexProcess>, AgentError> {
+    let process = open_process(bin, cwd, env, settings, output, options, allow_apps, tap).await?;
     if let Err(error) = launch::initialize(&process.shared).await {
         process.shared.run.stop().await;
         return Err(error);

@@ -119,6 +119,11 @@ impl Hub {
         self.seed_on_link(starting, carried, tail)
     }
 
+    /// Whether the Worker 7 table still tracks a generation or waiting link for `instance`.
+    pub fn worker_v7_tracked(&self, instance: &protocol::model::InstanceId) -> bool {
+        self.worker_v7.generations.lock().contains_key(instance) || self.worker_v7.waiting.lock().contains_key(instance)
+    }
+
     /// Supplies just the live run for a permission check. No inventory or input is delivered on this link.
     pub async fn seed_worker_v7_run(
         self: &Arc<Self>,

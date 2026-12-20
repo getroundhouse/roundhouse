@@ -172,8 +172,8 @@ impl Kind for ModelCatalog {
     type Of = ModelListKey;
     type Value = protocol::capability::settings::ModelCatalog;
 
-    // A saved CLI answer for a connected plan may reflect a checkout's override rather than the plan's models.
-    const FORM: Form = Form { table: "model_catalog", version: 3 };
+    // Bumped when `ModelListKey::Preflight` dropped `project` and `repository` (checkout-free preflight).
+    const FORM: Form = Form { table: "model_catalog", version: 4 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
     fn observation(list: &ModelListKey, catalog: Observed<Self::Value>, rev: Rev) -> Option<Observation> {

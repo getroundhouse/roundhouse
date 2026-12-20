@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
+use protocol::client::agent_catalog::Catalog;
 use protocol::client::projects::ProjectList;
 use protocol::client::providers::Configurations;
 use protocol::client::switches::Switches;
@@ -37,6 +38,7 @@ struct Opened {
     providers: Views<Configurations>,
     updates: Views<UpdateStatus>,
     switches: Views<Switches>,
+    catalog: Views<Catalog>,
     each: Vec<Box<dyn Carried>>,
 }
 
@@ -47,6 +49,7 @@ impl Opened {
         self.providers.reconnect(connection);
         self.updates.reconnect(connection);
         self.switches.reconnect(connection);
+        self.catalog.reconnect(connection);
     }
 }
 
@@ -178,6 +181,20 @@ impl Kept {
         let mut opened = self.opened.lock();
         let Opened { connection, switches, .. } = &mut *opened;
         switches.watch(connection.as_ref())
+    }
+
+    pub(crate) fn watch_catalog(&self) -> crate::ListWatch<Catalog> {
+        let mut opened = self.opened.lock();
+        let Opened { connection, catalog, .. } = &mut *opened;
+        catalog.watch(connection.as_ref())
+    }
+
+    /// Re-opens the catalog subscription on the current connection when it previously failed or went stale.
+    pub(crate) fn retry_catalog(&self) {
+        let opened = self.opened.lock();
+        if let Some(connection) = opened.connection.as_ref() {
+            opened.catalog.retry(connection);
+        }
     }
 
     pub(crate) fn forget_lists(&self) {

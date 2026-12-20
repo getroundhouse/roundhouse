@@ -41,6 +41,7 @@ fn changing_the_default_keeps_provider_settings_open(cx: &mut TestAppContext) {
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
+    ui.wait("provider preferences", |ui| ui.has("preferences"));
     ui.click("preferences");
     ui.pick_item("hub-default", "remote, Build Studio");
     ui.wait("the new hub default", |ui| {
@@ -79,6 +80,7 @@ fn a_lone_provider_keeps_the_list_and_opens_on_its_own_page_only_when_narrow(cx:
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
+    ui.wait("remote provider", |ui| ui.has("provider-remote"));
     ui.click("provider-remote");
     ui.click("remove-provider");
     ui.click("confirm-remove-provider");
@@ -127,6 +129,7 @@ fn removing_a_provider_leaves_a_later_selection_open(cx: &mut TestAppContext) {
     ui.click("settings-page-providers");
     let id = ui.view().records().providers().iter().find(|p| p.label() == "Release builds").unwrap().name.clone();
     let row = || format!("provider-{id}");
+    ui.wait("Release builds row", |ui| ui.has(row()));
     ui.click(row());
     let hold = hub.wire().hold(|r| matches!(r, ClientRequest::ChangeProvider(_)));
     ui.click("remove-provider");
@@ -189,6 +192,7 @@ fn a_delayed_workspace_count_does_not_block_the_save_or_follow_the_person_to_ano
     ui.wait("the preview to reach the wire", |ui| hold.held() == 1 && ui.on("project-github"));
     assert_eq!(hub.projects()[0].github_account, Some("gh-grace".into()));
     ui.click("settings-page-providers");
+    ui.wait("remote provider", |ui| ui.has("provider-remote"));
     ui.click("provider-remote");
     hold.let_go();
     ui.click("test-provider");

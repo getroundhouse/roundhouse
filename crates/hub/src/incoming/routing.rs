@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use connection_iroh::Connection;
 use hub_endpoint::HubEndpoint;
-use protocol::dialing::{ClientProtocol, HubProtocol};
+use protocol::dialing::{ClientProtocol, HubProtocol, WorkerProtocol};
 use tokio::sync::mpsc;
 use tracing::warn;
 
@@ -17,6 +17,7 @@ use crate::store::Store;
 pub(super) enum Arrived {
     Pair(Connection),
     Listed { connection: Connection, endpoint: Endpoint, protocol: ClientProtocol },
+    WorkerV7(Connection),
 }
 
 pub(super) const REFUSED: u32 = 1;
@@ -61,12 +62,13 @@ impl Routes {
             }
         };
         let arrived = match HubProtocol::selected(connection.alpn()) {
-            Some(HubProtocol::Worker) => {
+            Some(HubProtocol::Worker(WorkerProtocol::Legacy)) => {
                 if let Err(e) = self.workers.admit(connection, &self.stopping).await {
                     warn!(name: "dialed.failed", error = e.message, "A worker's connection to the hub failed");
                 }
                 return;
             }
+            Some(HubProtocol::Worker(WorkerProtocol::V7)) => Arrived::WorkerV7(connection.clone()),
             Some(HubProtocol::Pair) if endpoint == Endpoint::Relayed => Arrived::Pair(connection.clone()),
             Some(HubProtocol::Listed(protocol)) => {
                 Arrived::Listed { connection: connection.clone(), endpoint, protocol }
@@ -89,6 +91,18 @@ pub(super) async fn serve_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedRec
             Arrived::Pair(connection) => tokio::spawn(pairing::pair(hub.clone(), connection)),
             Arrived::Listed { connection, endpoint, protocol } => {
                 tokio::spawn(clients::serve(hub.clone(), connection, endpoint, protocol))
+            }
+            Arrived::WorkerV7(connection) => {
+                let hub = hub.clone();
+                tokio::spawn(async move {
+                    match hub.admit_worker_v7(connection).await {
+                        Ok(Some(link)) => hub.accept_worker_v7(link),
+                        Ok(None) => {}
+                        Err(e) => {
+                            warn!(name: "dialed.failed", error = e.message, "A Worker 7 connection to the hub failed");
+                        }
+                    }
+                })
             }
         };
     }

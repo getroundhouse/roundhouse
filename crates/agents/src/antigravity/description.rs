@@ -27,9 +27,9 @@ pub(super) const TITLE_MODEL: &str = "gemini-4-hydrogen";
 #[cfg(any(test, feature = "testing"))]
 pub(super) const TRIAL_MODEL: &str = "gemini-4-hydrogen";
 
-pub(super) fn models() -> protocol::capability::settings::Models {
-    use protocol::capability::settings::{Input, ModelCatalog, ModelOffer, Models, Stage};
-    Models::Static(ModelCatalog {
+pub fn static_models() -> protocol::capability::settings::ModelCatalog {
+    use protocol::capability::settings::{Input, ModelCatalog, ModelOffer, Stage};
+    ModelCatalog {
         // Its own default, the first it lists.
         default_model: Some(ModelName::named(MODELS[0].0)),
         offered: MODELS
@@ -48,7 +48,7 @@ pub(super) fn models() -> protocol::capability::settings::Models {
                 stage: Stage::Current,
             })
             .collect(),
-    })
+    }
 }
 
 pub fn description() -> AgentDescription {
@@ -71,25 +71,25 @@ mod tests {
     #[test]
     fn the_catalog_keeps_each_models_efforts_and_defaults() {
         let agent = description();
-        assert_eq!(agent.defaults().model, Some(ModelName::named("gemini-4-neon")));
-        assert_eq!(agent.defaults().effort, Some(Effort::High));
+        let models = static_models();
+        assert_eq!(agent.defaults(Some(&models)).model, Some(ModelName::named("gemini-4-neon")));
+        assert_eq!(agent.defaults(Some(&models)).effort, Some(Effort::High));
         let neon = ModelName::named("gemini-4-neon");
         let hydrogen = ModelName::named("gemini-4-hydrogen");
         let carbon = ModelName::named("gemini-4-carbon");
         let opus = ModelName::named("claude-opus-5-5");
         let sonnet = ModelName::named("claude-sonnet-5-5");
-        assert_eq!(agent.efforts_for(&neon), [Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh]);
-        assert!(agent.efforts_for(&hydrogen).contains(&Effort::Xhigh));
-        assert!(!agent.efforts_for(&carbon).contains(&Effort::Xhigh));
-        assert_eq!(agent.efforts_for(&opus), [Effort::Low, Effort::Medium, Effort::High]);
-        assert_eq!(agent.efforts_for(&sonnet), [Effort::Low, Effort::Medium, Effort::High]);
-        assert_eq!(agent.effort_for_choice(&carbon, Some(&Effort::Xhigh)), Effort::Medium);
-        assert_eq!(agent.effort_for_choice(&neon, Some(&Effort::Xhigh)), Effort::Xhigh);
-        assert_eq!(agent.effort_for_choice(&opus, Some(&Effort::Xhigh)), Effort::Medium);
-        assert_eq!(agent.effort_for_choice(&sonnet, Some(&Effort::High)), Effort::High);
-        assert_eq!(agent.effort_for_choice(&hydrogen, Some(&Effort::Low)), Effort::Low);
-        assert!(
-            agent.takes(&Settings { model: Some(carbon), effort: Some(Effort::Xhigh), ..Settings::default() }).is_err()
-        );
+        assert_eq!(models.efforts_for(&neon), [Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh]);
+        assert!(models.efforts_for(&hydrogen).contains(&Effort::Xhigh));
+        assert!(!models.efforts_for(&carbon).contains(&Effort::Xhigh));
+        assert_eq!(models.efforts_for(&opus), [Effort::Low, Effort::Medium, Effort::High]);
+        assert_eq!(models.efforts_for(&sonnet), [Effort::Low, Effort::Medium, Effort::High]);
+        assert_eq!(models.effort_for_choice(&carbon, Some(&Effort::Xhigh)), Effort::Medium);
+        assert_eq!(models.effort_for_choice(&neon, Some(&Effort::Xhigh)), Effort::Xhigh);
+        assert_eq!(models.effort_for_choice(&opus, Some(&Effort::Xhigh)), Effort::Medium);
+        assert_eq!(models.effort_for_choice(&sonnet, Some(&Effort::High)), Effort::High);
+        assert_eq!(models.effort_for_choice(&hydrogen, Some(&Effort::Low)), Effort::Low);
+        let disallowed = Settings { model: Some(carbon), effort: Some(Effort::Xhigh), ..Settings::default() };
+        assert!(agent.takes(Some(&models), &disallowed).is_err());
     }
 }

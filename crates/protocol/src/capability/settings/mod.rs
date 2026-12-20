@@ -9,7 +9,7 @@ mod personas;
 
 pub use budgets::{Budget, BudgetUnit, Budgets};
 pub use chosen::{Settings, Verbosity};
-pub use claims::{Capability, Claims, Models};
+pub use claims::{Capability, Claims};
 pub use effort::Effort;
 pub use effort_id::EffortId;
 pub use live::{LiveChanges, Takes};

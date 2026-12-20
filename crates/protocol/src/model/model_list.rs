@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{AccountId, AgentKind, ProjectId, ProviderName, RepositoryId, Rev};
+use super::{AccountId, AgentKind, ProviderName, Rev};
 
 /// The service whose catalog an adapter understands. How the account signs in is a separate choice.
 #[rrpc::message(open)]
@@ -14,10 +14,10 @@ pub enum ModelService {
     Unknown,
 }
 
-/// Identifies both the saved catalog and a lookup in progress. Only a CLI can see checkout and provider settings.
+/// Identifies both the saved catalog and a lookup in progress.
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[serde(try_from = "ListFields", into = "ListFields")]
+#[serde(tag = "source", rename_all = "snake_case")]
 pub enum ModelListKey {
     #[n(1)]
     Direct {
@@ -33,24 +33,28 @@ pub enum ModelListKey {
         #[n(1)]
         agent: AgentKind,
         #[n(2)]
-        project: ProjectId,
-        /// Absent on lists from before a project could have several repositories.
-        #[n(3)]
-        repository: Option<RepositoryId>,
-        #[n(4)]
         provider: ProviderName,
         /// `None` for the login the machine has itself.
-        #[n(5)]
+        #[n(3)]
         account: Option<AccountId>,
-        #[n(6)]
+        /// `None` only when no CLI version is known (such as an unprobed or missing local system CLI).
+        /// Becomes required once agent availability per provider is modeled separately from the catalog.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(4)]
         cli_version: Option<CliVersion>,
+    },
+    /// Shipped with this hub build. Never cached in observations or refreshed.
+    #[n(3)]
+    Static {
+        #[n(1)]
+        agent: AgentKind,
     },
 }
 
 impl ModelListKey {
     pub fn agent(&self) -> AgentKind {
         match self {
-            Self::Direct { agent, .. } | Self::Preflight { agent, .. } => *agent,
+            Self::Direct { agent, .. } | Self::Preflight { agent, .. } | Self::Static { agent } => *agent,
         }
     }
 
@@ -58,54 +62,19 @@ impl ModelListKey {
         match self {
             Self::Direct { account, .. } => Some(account),
             Self::Preflight { account, .. } => account.as_ref(),
+            Self::Static { .. } => None,
         }
     }
-}
 
-// Goes at client protocol 8. Versions 5 and 6 require repo and provider even for a service with neither.
-#[derive(Serialize, Deserialize)]
-struct ListFields {
-    agent: AgentKind,
-    #[serde(rename = "repo")]
-    project: ProjectId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    repository: Option<RepositoryId>,
-    provider: ProviderName,
-    account: Option<AccountId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    cli_version: Option<CliVersion>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    service: Option<ModelService>,
-}
-
-impl TryFrom<ListFields> for ModelListKey {
-    type Error = &'static str;
-
-    fn try_from(fields: ListFields) -> Result<Self, Self::Error> {
-        let ListFields { agent, project, repository, provider, account, cli_version, service } = fields;
-        match service {
-            Some(service) => Ok(Self::Direct { agent, service, account: account.ok_or("a service needs an account")? }),
-            None => Ok(Self::Preflight { agent, project, repository, provider, account, cli_version }),
+    pub fn provider(&self) -> Option<&ProviderName> {
+        match self {
+            Self::Preflight { provider, .. } => Some(provider),
+            Self::Direct { .. } | Self::Static { .. } => None,
         }
     }
-}
 
-impl From<ModelListKey> for ListFields {
-    fn from(key: ModelListKey) -> Self {
-        match key {
-            ModelListKey::Direct { agent, service, account } => Self {
-                agent,
-                service: Some(service),
-                account: Some(account),
-                project: "".into(),
-                repository: None,
-                provider: "".into(),
-                cli_version: None,
-            },
-            ModelListKey::Preflight { agent, project, repository, provider, account, cli_version } => {
-                Self { agent, project, repository, provider, account, cli_version, service: None }
-            }
-        }
+    pub fn is_refreshable(&self) -> bool {
+        !matches!(self, Self::Static { .. })
     }
 }
 
@@ -113,6 +82,16 @@ impl From<ModelListKey> for ListFields {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct CliVersion(String);
+
+impl CliVersion {
+    pub fn new(version: impl Into<String>) -> Self {
+        Self(version.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 impl std::fmt::Display for CliVersion {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -145,18 +124,14 @@ pub enum ModelLookup {
 
 impl std::fmt::Display for ModelListKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (agent, project, repository, provider, account, cli_version) = match self {
+        let (agent, provider, account, cli_version) = match self {
             Self::Direct { agent, service, account } => {
                 return write!(f, "{} from {service:?} as {account}", agent.as_str());
             }
-            Self::Preflight { agent, project, repository, provider, account, cli_version } => {
-                (agent, project, repository, provider, account, cli_version)
-            }
+            Self::Static { agent } => return write!(f, "{} (static)", agent.as_str()),
+            Self::Preflight { agent, provider, account, cli_version } => (agent, provider, account, cli_version),
         };
-        write!(f, "{} in {project} on {provider}", agent.as_str())?;
-        if let Some(repository) = repository {
-            write!(f, " for {repository}")?;
-        }
+        write!(f, "{} on {provider}", agent.as_str())?;
         if let Some(account) = account {
             write!(f, " as {account}")?;
         }

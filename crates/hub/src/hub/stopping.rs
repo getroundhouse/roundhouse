@@ -91,6 +91,7 @@ impl Hub {
     /// it stops. For a hub nothing runs, such as one in memory, whose process doesn't end with it.
     pub async fn stop(self: &Arc<Self>) {
         self.stop_jobs();
+        self.stop_preflight_workers().await;
         self.browser.stop().await;
         tokio::join!(self.stop_renewing_plans(), self.stop_renewing_tool_sign_ins());
         self.stop_all_workers().await;

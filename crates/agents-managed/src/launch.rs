@@ -142,6 +142,12 @@ pub struct AgentCli {
 }
 
 impl AgentCli {
+    /// Pinned release version when this executable came from Roundhouse's managed installs.
+    #[must_use]
+    pub fn managed_version(&self) -> Option<String> {
+        self.managed.and_then(AgentClis::managed_version)
+    }
+
     /// Only the executable belongs to Roundhouse. The agent still uses the machine's home and account.
     pub fn options(self, home: Option<&Path>, environment: Environment) -> AgentOptions {
         let environment = match self.managed {

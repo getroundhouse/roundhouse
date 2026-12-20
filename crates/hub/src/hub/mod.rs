@@ -87,7 +87,10 @@ mod in_memory_tests;
 mod parts;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
-pub use agents::ModelPreflight;
+pub(crate) use agents::ModelContext;
+#[cfg(any(test, feature = "testing"))]
+pub use agents::PreflightStandIn;
+pub use agents::{AgentOffer, ModelSource};
 pub use coordinator::Hub;
 use coordinator::new_id;
 pub(crate) use coordinator::off_thread;

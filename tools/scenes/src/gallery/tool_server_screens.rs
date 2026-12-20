@@ -19,6 +19,9 @@ const RUNBOOKS: Step = Step::Click("mcp-more-runbooks");
 pub(super) const EDIT: Step = Step::ClickItem("Edit…");
 const ALL: Step = Step::Press("secondary-a");
 const GO: Step = Step::Click("mcp-panel-go");
+const SIX: Step = Step::ClientSix;
+const SEL: Step = Step::Select(FOCUS);
+const OPEN: Step = Step::OpenSettings;
 
 /// Move the pointer off the form.
 pub(super) const AWAY: Step = Step::Point("settings-page-mcp");
@@ -32,20 +35,12 @@ pub(super) const fn dialog(name: &'static str, hub: fn() -> TestHub, steps: &'st
 }
 
 pub(crate) const SCREENS: &[Screen] = &[
-    mcp(
-        "settings-mcp-wide",
-        tool_servers,
-        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(1650.0))],
-    ),
-    mcp(
-        "settings-mcp-one-sidebar",
-        tool_servers,
-        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(800.0))],
-    ),
+    mcp("settings-mcp-wide", tool_servers, &[SEL, OPEN, PROJECT, SERVERS, Step::WindowWidth(px(1650.0))]),
+    mcp("settings-mcp-one-sidebar", tool_servers, &[SEL, OPEN, PROJECT, SERVERS, Step::WindowWidth(px(800.0))]),
     mcp(
         "settings-mcp-smallest",
         chat_servers_wanting_more_access,
-        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(480.0))],
+        &[SEL, OPEN, PROJECT, SERVERS, Step::WindowWidth(px(480.0))],
     ),
     mcp(
         "settings-project-smallest",
@@ -60,26 +55,18 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     ),
     mcp("settings-mcp", tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS]),
-    mcp(
-        "settings-mcp-more-access",
-        chat_servers_wanting_more_access,
-        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS],
-    ),
+    mcp("settings-mcp-more-access", chat_servers_wanting_more_access, &[SEL, OPEN, PROJECT, SERVERS]),
     mcp(
         "settings-mcp-other",
         tool_servers,
         &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-project-repo-2"), SERVERS],
     ),
     mcp("settings-mcp-older", older_tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS]),
-    mcp(
-        "settings-mcp-narrow",
-        tool_servers,
-        &[Step::Select(FOCUS), Step::WindowWidth(px(1010.0)), Step::OpenSettings, PROJECT, SERVERS],
-    ),
+    mcp("settings-mcp-narrow", tool_servers, &[SEL, Step::WindowWidth(px(1010.0)), OPEN, PROJECT, SERVERS]),
     dialog(
         "settings-mcp-add-smallest",
         tool_servers,
-        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(480.0)), ADD],
+        &[SEL, OPEN, PROJECT, SERVERS, Step::WindowWidth(px(480.0)), ADD],
     ),
     dialog(
         "settings-mcp-remove",
@@ -132,6 +119,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-second",
         one_tool_server,
         &[
+            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -148,6 +136,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-sign-in",
         one_tool_server,
         &[
+            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -163,6 +152,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-waiting",
         tool_sign_in_waiting,
         &[
+            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -180,6 +170,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-open-server",
         open_tool_server,
         &[
+            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -197,6 +188,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-cant-sign-in",
         no_tool_sign_in,
         &[
+            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -214,6 +206,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-sign-in-refused",
         tool_sign_in_refused,
         &[
+            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -232,6 +225,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-again-refused",
         tool_sign_in_refused,
         &[
+            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -325,6 +319,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-edit-query",
         tool_servers_to_edit,
         &[
+            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -341,6 +336,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-edit-moved",
         tool_servers_to_edit,
         &[
+            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,
@@ -378,6 +374,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         "settings-mcp-key-in-url",
         one_tool_server,
         &[
+            SIX,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROJECT,

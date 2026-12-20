@@ -1,6 +1,6 @@
 # Model discovery chooses between a service call and preflight
 
-**Status:** Partly built. A connected ChatGPT plan supports direct discovery. For a machine login, the local provider still needs a checkout and gives the hub a command through `OpenPreflight`.
+**Status:** Built.
 **First recorded:** 2026-12-12.
 
 Someone installs Roundhouse to try a model released this morning. They should be able to choose it and its effort before their first prompt, even on a fresh hub without a checkout or running worker.
@@ -14,7 +14,7 @@ Someone installs Roundhouse to try a model released this morning. They should be
 
 Claude and Antigravity use lists shipped with Roundhouse.
 
-## How preflight will run the agent
+## How preflight runs the agent
 
 The hub asks a provider for a fresh instance. The local provider starts a process on the hub's machine. Microsandbox starts a VM. The worker can ask in an empty folder without a project's base image, checkout or setup script.
 
@@ -38,9 +38,9 @@ The [worker dials the hub](workers-dial-the-hub.md) and receives the [account's 
 
 ## When to ask again
 
-The hub keeps the catalog as an [observation](../principles/observations.md) with the time it read it. A service catalog belongs to the agent, service and account. Projects and providers share it. CLI answers also depend on the project, repository, provider and CLI version when known. Even a freshly started CLI can return a cached list.
+The hub keeps the catalog as an [observation](../principles/observations.md) with the time it read it. A service catalog belongs to the agent, service and account. Projects and providers share it. CLI answers belong to the agent, provider, account and CLI version when known, without a project or checkout. Even a freshly started CLI can return a cached list.
 
-If a refresh fails, the hub keeps the last answer. The next request can try again after a minute. Each failure doubles the delay up to an hour. A successful answer resets it. The [guide](../guide/reference/chats/models-and-plan-mode.md#choose-the-agent) covers Retry.
+The hub warms and refreshes catalogs proactively. Connected plans and local or shared machines refresh every hour; blank per-workspace sandboxes reuse their saved list per bundled CLI version. If a refresh fails, the hub keeps the last answer and backs off from one minute up to an hour. A successful answer resets the delay. The [guide](../guide/reference/chats/models-and-plan-mode.md#choose-the-agent) covers Retry.
 
 ## What only the workspace can tell us
 

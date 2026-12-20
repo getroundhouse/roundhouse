@@ -14,8 +14,8 @@ use async_trait::async_trait;
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 pub use protocol::provider::{
-    Capabilities, ClonePersistence, Feature, Instance, InstanceState, OpenPreflight, PublishedWorker, Size,
-    WorkerBinary, WorkerBuild, WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerMachines,
+    Capabilities, ClonePersistence, Feature, Instance, InstanceState, PublishedWorker, Size, WorkerBinary, WorkerBuild,
+    WorkerBuilds, WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerMachines,
 };
 
 pub type WorkerCommand = protocol::provider::Command;
@@ -90,10 +90,6 @@ pub trait Provider: Send + Sync {
     /// left and starts afresh. Anything else it can't be sure of is `Unknown`, as the hub takes `Unsupported`.
     async fn worker_state(&self, _instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
         Err(ProviderError::Unsupported("say whether a worker runs"))
-    }
-    /// Opens a stream to run preflight in the prospective launch environment.
-    async fn open_preflight(&self, _launch: &OpenPreflight) -> Result<protocol::provider::Command, ProviderError> {
-        Err(ProviderError::Unsupported("open preflight"))
     }
     /// Turns a stopped instance into a base image. Refused by a provider without [`Feature::BaseImages`].
     /// Returns allocated bytes when known. An unavailable measurement must not fail a build.

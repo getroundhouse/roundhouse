@@ -1,4 +1,4 @@
-use protocol::capability::settings::Effort;
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::model::{AgentDescription, AgentKind, LoginDescription, ModelName};
 
 /// Aliases, so these stay the newest of each without a release here. There's no `default`, since a chat always says
@@ -20,6 +20,10 @@ const MAKES_A_TOKEN: &str = "claude setup-token";
 
 /// As the CLI says where it shows the token: "valid for 1 year".
 const A_TOKEN_LASTS_MS: i64 = 365 * 24 * 60 * 60 * 1000;
+
+pub fn static_models() -> ModelCatalog {
+    crate::model_offers::models(&MODELS, &EFFORTS, &STARTS_ON)
+}
 
 pub fn description() -> AgentDescription {
     AgentDescription {
@@ -47,7 +51,7 @@ mod tests {
 
     #[test]
     fn a_chat_starts_on_opus_at_extra_high_in_full_access() {
-        let defaults = description().defaults();
+        let defaults = description().defaults(Some(&static_models()));
 
         assert_eq!((defaults.model, defaults.effort), (Some(ModelName::named("opus")), Some(Effort::Xhigh)));
         assert_eq!(defaults.mode, Some(crate::claude::claims::full_access()));
@@ -55,7 +59,7 @@ mod tests {
 
     #[test]
     fn every_level_offered_has_a_name_the_cli_takes_and_max_is_the_most() {
-        let efforts = description().efforts_for(&STARTS_ON.0);
+        let efforts = static_models().efforts_for(&STARTS_ON.0);
         for effort in &efforts {
             assert!(crate::claude::effort::level(effort).is_some(), "{effort:?}");
         }

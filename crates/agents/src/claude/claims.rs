@@ -29,12 +29,7 @@ pub(super) fn claims() -> Capabilities {
     claims.asking.questions = Some(Claimed {});
     claims.asking.plan_approval = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
-    // Every level, since the CLI names each, as `effort` says.
-    claims.settings.models = Some(crate::model_offers::models(
-        &super::description::MODELS,
-        &super::description::EFFORTS,
-        &super::description::STARTS_ON,
-    ));
+    claims.settings.models = Some(Claimed {});
     claims.settings.live_changes = Some(settings::LiveChanges {
         model: Some(settings::Takes::NextTurn),
         mode: Some(settings::Takes::Now),

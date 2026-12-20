@@ -60,7 +60,7 @@ const GITHUB_ACCOUNT: &str = concat!(
 const GITHUB_APP: &str = r#"{"id":9,"rev":7}"#;
 
 const MODEL_LIST: &str = concat!(
-    r#"{"agent":"codex","repo":"r","provider":"local","account":null,"lookup":{"state":"answered"},"#,
+    r#"{"source":"preflight","agent":"codex","provider":"local","account":null,"lookup":{"state":"answered"},"#,
     r#""rev":8}"#,
 );
 
@@ -159,7 +159,7 @@ const GITHUB_APP_FILLED: &str = concat!(
 );
 
 const MODEL_LIST_FILLED: &str = concat!(
-    r#"{"agent":"codex","repo":"r","provider":"local","account":null,"catalog":{"offered":[],"#,
+    r#"{"source":"preflight","agent":"codex","provider":"local","account":null,"catalog":{"offered":[],"#,
     r#""default_model":"gpt-5"},"lookup":{"state":"answered"},"rev":8}"#,
 );
 
@@ -245,9 +245,7 @@ fn github_app() -> GithubApp {
 
 fn model_list() -> ModelList {
     let key = ModelListKey::Preflight {
-        repository: None,
         agent: protocol::model::AgentKind::Codex,
-        project: "r".into(),
         provider: "local".into(),
         account: None,
         cli_version: None,

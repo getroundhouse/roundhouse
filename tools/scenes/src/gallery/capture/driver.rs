@@ -150,7 +150,7 @@ impl Driver {
             Step::OpenSetupLog => self.open_setup_log(),
             Step::OpenBuildActions => self.open_build_actions(),
             Step::OpenProvider(label) => self.open_provider(label),
-            Step::SavedHubs(_) | Step::Checkout(_) | Step::ClientSeven => {}
+            Step::SavedHubs(_) | Step::Checkout(_) | Step::ClientSeven | Step::ClientSix => {}
         }
     }
 

@@ -5,16 +5,14 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use github::GithubConfig;
 use protocol::Build;
-use protocol::capability::settings::ModelCatalog;
-use protocol::client::{ApiError, ErrorCode, HubStart};
+use protocol::client::{ApiError, HubStart};
 use protocol::dialing::HubAddress;
-use protocol::model::{AgentKind, AgentLogin, GithubToken, ProviderName, RepoOrigin, SshLogin};
+use protocol::model::{GithubToken, ProviderName, SshLogin};
 use protocol::pairing::{PairingCode, PairingLink};
-use providers::{Provider, WorkerReach};
+use providers::WorkerReach;
 use test_worker::{ConnectWorker, InMemoryProvider, WorkerRegistry};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 
-use super::agents::ModelPreflight;
 use super::tests::NO_GITHUB;
 use super::{FilesInMemory, InMemoryHub};
 use crate::clock::Clock;
@@ -30,7 +28,7 @@ pub(crate) fn in_memory_dial() -> InMemoryDial {
     InMemoryDial::new(HubAddress { key: "the-hubs-key".into(), relay: None, direct: Vec::new() })
 }
 
-/// A hub on the machine with no agents, no `gh`, no SSH key and no model preflight, which pairs as `Test Mac`.
+/// A hub on the machine with no agents, no `gh` and no SSH key, which pairs as `Test Mac`.
 pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
     let dial = in_memory_dial();
     let arriving = dial.clone();
@@ -50,7 +48,6 @@ pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
         github: GithubConfig::at(NO_GITHUB.to_string()),
         gh: Arc::new(GhSays { taken_out: GhRead::NotInstalled, as_agents: GhRead::NotInstalled }),
         ssh: Arc::new(SshSays(SshLogin::NoKey)),
-        model_preflight: Arc::new(NoPreflight),
         pairing: Arc::new(PairingSays(PairingLink {
             hub_name: "Test Mac".to_string(),
             hub_key: "test-hub-key".to_string(),
@@ -93,23 +90,6 @@ impl Gh for GhSays {
 
     async fn renewed(&self, _: GhTokens) -> Option<GithubToken> {
         None
-    }
-}
-
-/// A preflight that never answers with models.
-pub(crate) struct NoPreflight;
-
-#[async_trait]
-impl ModelPreflight for NoPreflight {
-    async fn models(
-        &self,
-        _: &dyn Provider,
-        _: RepoOrigin,
-        _: AgentKind,
-        _: Option<AgentLogin>,
-        _: protocol::model::CliSource,
-    ) -> Result<ModelCatalog, ApiError> {
-        Err(ApiError::new(ErrorCode::Worker, "this test's hub has no model preflight"))
     }
 }
 

@@ -116,7 +116,10 @@ fn seeded_issue(repo: GithubRepositoryName, number: IssueNumber, at_ms: i64) -> 
 
 #[tokio::test]
 async fn in_memory_accounts_github_and_tool_servers_survive_tidying_without_disk() {
-    let config = InMemoryHub { agents: vec![described()], ..in_memory_hub(Clock::fixed(50_000)) };
+    let config = InMemoryHub {
+        agents: vec![crate::hub::tests::offered_agent(described())],
+        ..in_memory_hub(Clock::fixed(50_000))
+    };
     let hub = Hub::in_memory(config).await.unwrap();
     let repo = ProjectId::from("r-1");
     hub.store().add_project(&repo, &"repo-r".into(), "repo", "/repo", 50_000).unwrap();
@@ -235,9 +238,7 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
     };
     hub.seed_observation(lines).await.unwrap();
     let list_key = ModelListKey::Preflight {
-        repository: None,
         provider: ProviderName::from("local"),
-        project: ProjectId::from("r"),
         agent: AgentKind::Claude,
         account: None,
         cli_version: None,

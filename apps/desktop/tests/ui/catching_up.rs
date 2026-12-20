@@ -191,52 +191,39 @@ fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has
     assert_eq!(asked.count("new_workspace_draft_file_read"), 2, "read again once the next connection had caught up");
 }
 
-/// A chat's models are asked for again once a new connection has caught up, not while it catches up, so the picker
-/// follows the list the new connection's hub holds.
+/// After reconnecting, the shared catalog subscription automatically picks up updated models without manual retry.
 #[gpui_kit::test]
-fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    hub.update_session(&chat, |s| s.agent = AgentKind::Codex);
-    hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
-    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
-    let (_dir, source) = direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
-    ui.wait("the chat's list asked for", |_| asked.count("models_for") > 0);
-    let before = asked.count("models_for");
+    let first = protocol::fixtures::offer(
+        "orchard",
+        "Orchard",
+        &[protocol::capability::settings::Effort::Low],
+        protocol::capability::settings::Effort::Low,
+    );
+    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![first], default_model: None });
+    hub.update_session(&chat, |s| {
+        s.agent = AgentKind::Codex;
+        s.model = protocol::model::ModelName::named("orchard");
+    });
+    let held = hub.wire().held_list.clone();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("initial model label", |ui| ui.texts_shown().contains("Orchard"));
     held.hold();
 
     connect_again(&mut ui);
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
-    throughout(&mut ui, "nothing is asked while the connection catches up", |_| asked.count("models_for") == before);
+    let second = protocol::fixtures::offer(
+        "orchard",
+        "Meadow",
+        &[protocol::capability::settings::Effort::Low],
+        protocol::capability::settings::Effort::Low,
+    );
+    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![second], default_model: None });
     held.let_go();
 
-    ui.wait("the list, asked for again", |_| asked.count("models_for") > before);
-}
-
-/// The dialog's models are asked for again once a new connection has caught up, not while it catches up.
-#[gpui_kit::test]
-fn the_dialog_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
-    let project = hub.project("signals");
-    let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
-    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
-    let (_dir, source) = direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
-    ui.open_new_workspace();
-    ui.pick_item("new-workspace-agent", "Codex");
-    ui.wait("the dialog's list asked for", |_| asked.count("models_for") > 0);
-    let before = asked.count("models_for");
-    held.hold();
-
-    connect_again(&mut ui);
-    crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
-    throughout(&mut ui, "nothing is asked while the connection catches up", |_| asked.count("models_for") == before);
-    held.let_go();
-
-    ui.wait("the list, asked for again", |_| asked.count("models_for") > before);
+    ui.wait("updated model label after reconnect", |ui| ui.texts_shown().contains("Meadow"));
 }

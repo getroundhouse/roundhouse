@@ -21,7 +21,7 @@ mod usage;
 
 pub use account::account;
 pub use context::{ModelWindows, context_usage};
-pub use description::description;
+pub use description::{description, static_models};
 pub use effort::applied_effort;
 pub use normalize::{Normalized, Normalizer, Parsed};
 pub use process::{PARENT_SESSION_ENV, build_args, spawn, spawn_at};

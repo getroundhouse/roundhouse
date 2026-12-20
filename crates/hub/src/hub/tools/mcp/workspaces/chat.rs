@@ -1,6 +1,5 @@
 //! A direct start commits the chat and its first queued prompt together. Once committed the ordinary queue
 //! takes over, including when a replacement hub starts before this one can wake the chat.
-use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::link::Link;
 use protocol::model::{Session, SessionId, ToolUseId, WorkspaceId};
@@ -105,8 +104,8 @@ async fn create(
     let target = hub.target_workspace(&workspace).await?;
     ReadyWorkspace::new(target)?;
     let agent = brief.agent.unwrap_or_else(|| hub.new_chat_kind());
-    let target = ModelTarget::Workspace(workspace.clone());
-    let chosen = hub.settings_for_start(agent, target, brief.model, brief.effort, brief.mode).await?;
+    let context = crate::hub::ModelContext::Workspace(workspace.clone());
+    let chosen = hub.settings_for_start(agent, context, brief.model, brief.effort, brief.mode).await?;
     let chat = hub.fresh_session(workspace, agent, ChatSettings::named(chosen)?)?;
     let files = caller.files(ToolFileKind::Required, brief.files).await?;
     let prompt = Prompt::carrying(brief.prompt, files.into_iter().map(|file| file.contents).collect());

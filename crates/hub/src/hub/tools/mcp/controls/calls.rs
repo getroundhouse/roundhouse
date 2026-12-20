@@ -174,10 +174,13 @@ fn settings(
     effort: Option<Effort>,
     mode: Option<ModeChoice>,
 ) -> Result<Settings, ApiError> {
-    let agent = hub.agent(chat.agent)?;
-    // As for start_chat, choose from the project's models. For a dynamic catalog
+    let offer = hub.agent_offer(chat.agent)?;
+    let agent = &offer.description;
+    // As for start_chat, choose from the static catalog when there is one. For a dynamic catalog
     // configure checks the live list for this particular chat.
-    if !agent.discovers_models() && model.as_ref().is_some_and(|name| agent.label(name).is_none()) {
+    if let Some(catalog) = offer.static_catalog()
+        && model.as_ref().is_some_and(|name| catalog.label(name).is_none())
+    {
         return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
     }
     let mode = mode

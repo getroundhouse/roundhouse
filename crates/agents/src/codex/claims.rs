@@ -1,7 +1,6 @@
 use protocol::capability::{
     Capabilities, Claimed, approvals, background, context, conversation, settings, setup, turns,
 };
-use protocol::model::ModelService;
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
@@ -44,7 +43,7 @@ pub(super) fn claims() -> Capabilities {
     claims.asking.plan_approval = Some(Claimed {});
     claims.asking.questions = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
-    claims.settings.models = Some(settings::Models::Discoverable { direct: Some(ModelService::OpenAi) });
+    claims.settings.models = Some(Claimed {});
     claims.settings.live_changes = Some(settings::LiveChanges {
         model: Some(settings::Takes::NextTurn),
         mode: Some(settings::Takes::NextTurn),

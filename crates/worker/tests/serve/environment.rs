@@ -25,7 +25,7 @@ async fn codex_commands_are_given_the_workspaces_real_temporary_folder() {
     spec.settings = protocol::capability::settings::Settings {
         model: Some(protocol::model::ModelName::named("gpt-6-luna")),
         effort: Some(protocol::capability::settings::Effort::Low),
-        ..agents::codex::description().defaults()
+        ..agents::codex::description().defaults(None)
     };
 
     send(&mut write, [hello(), WorkerRequest::AgentStart(spec)]).await;

@@ -292,19 +292,6 @@ impl Provider for LocalProvider {
         })
     }
 
-    async fn open_preflight(
-        &self,
-        launch: &crate::OpenPreflight,
-    ) -> Result<protocol::provider::Command, ProviderError> {
-        let crate::OpenPreflight { project, agent } = launch;
-        let checkout = project.checkout().ok_or(ProviderError::Unsupported("open preflight without a checkout"))?;
-        Ok(protocol::provider::Command {
-            program: self.config.worker_exe.to_string_lossy().into_owned(),
-            args: vec!["preflight".into(), agent.as_str().into(), "--".into(), checkout.into()],
-            env: Vec::new(),
-        })
-    }
-
     async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {
         Err(ProviderError::Unsupported("make base images"))
     }

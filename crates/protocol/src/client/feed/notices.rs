@@ -154,6 +154,10 @@ impl From<RecordNotice> for HubNotice {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "made from a notice and taken apart straight away, so its size costs nothing"
+)]
 pub enum ObservationNotice {
     /// A copy of the observation.
     Copy(Observation),

@@ -8,7 +8,6 @@ license.workspace = true
 
 [dependencies]
 rrpc.workspace = true
-uuid.workspace = true
 
 [lints]
 workspace = true

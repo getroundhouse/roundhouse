@@ -90,7 +90,9 @@ fn claude_starts_a_codex_chat_in_an_existing_workspace() {
     use serde_json::json;
 
     let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
-    let daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    daemon.env.set("NATIVE_STANDIN_DIR", daemon.repo().to_string_lossy().as_ref());
+    daemon.start_hub();
     let model = ModelName::named("reviewer");
     crate::model_discovery::offer_models(&daemon, &model);
     let client = daemon.client();

@@ -19,6 +19,7 @@ impl Hub {
             .account(&account.id)?
             .ok_or_else(|| StoreError::NotFound { kind: "account", id: account.id.to_string() })?;
         self.notify(HubNotice::Account(stored.clone()));
+        self.wake_model_catalogs();
         Ok(stored)
     }
 
@@ -73,6 +74,22 @@ impl Hub {
         let seeded = self.model_lists.seed(ModelList { rev, ..list }).await;
         self.notify(HubNotice::ModelList(seeded));
         Ok(())
+    }
+
+    pub fn set_preflight_stand_in(&self, hook: Option<super::super::PreflightStandIn>) {
+        *self.preflight_stand_in.lock() = hook;
+    }
+
+    pub async fn reconcile_catalogs(self: &std::sync::Arc<Self>) {
+        self.reconcile_model_catalogs().await;
+    }
+
+    pub fn start_catalog_watcher(self: &std::sync::Arc<Self>) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(std::sync::Arc::clone(self).watch_model_catalogs())
+    }
+
+    pub fn wake_catalogs(&self) {
+        self.wake_model_catalogs();
     }
 
     pub fn seed_github_cache_summary(

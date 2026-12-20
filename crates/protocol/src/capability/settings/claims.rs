@@ -1,14 +1,10 @@
-use serde::{Deserialize, Serialize};
-
-use super::{Budgets, LiveChanges, ModelCatalog, ModelOffer};
+use super::{Budgets, LiveChanges};
 use crate::capability::Claimed;
 use crate::capability::area::area;
-use crate::model::{ModelName, ModelService};
 
 area! { "a chat's settings";
-    /// The models [`Models::offered`] lists can be chosen, and so can a model named by its full ID, which the agent
-    /// says whether it knows.
-    Models => 1 models: Models,
+    /// A model can be chosen from the agent's catalog, or named by its full ID, which the agent says whether it knows.
+    Models => 1 models: Claimed,
     /// A running agent can report a replacement catalog, and answer
     /// [`Control::ListModels`](crate::capability::Control::ListModels).
     DiscoveredModels => 2 discovered_models: Claimed,
@@ -30,66 +26,4 @@ area! { "a chat's settings";
     /// A change of a setting [`LiveChanges`] has reaches a running agent, which agrees before the hub saves it, and
     /// takes it when [`Takes`](super::Takes) says. A change of any other waits for the next launch.
     LiveChanges => 10 live_changes: LiveChanges,
-}
-
-#[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(from = "CatalogSource", into = "CatalogSource")]
-pub enum Models {
-    /// The hub can find out what the agent offers before a chat starts.
-    #[n(1)]
-    Discoverable {
-        /// A service that supplies the whole catalog for compatible logins. Other logins need the agent's CLI.
-        #[n(1)]
-        direct: Option<ModelService>,
-    },
-    /// The same everywhere.
-    #[n(2)]
-    Static(#[n(1)] ModelCatalog),
-}
-
-// Older peers read the offered field of both forms, including an empty list before discovery.
-#[derive(Serialize, Deserialize)]
-struct CatalogSource {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    discoverable: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    direct: Option<ModelService>,
-    offered: Vec<ModelOffer>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    default_model: Option<ModelName>,
-}
-
-impl From<CatalogSource> for Models {
-    fn from(source: CatalogSource) -> Self {
-        let CatalogSource { discoverable, direct, offered, default_model } = source;
-        if discoverable { Self::Discoverable { direct } } else { Self::Static(ModelCatalog { offered, default_model }) }
-    }
-}
-
-impl From<Models> for CatalogSource {
-    fn from(models: Models) -> Self {
-        match models {
-            Models::Static(ModelCatalog { offered, default_model }) => {
-                Self { discoverable: false, direct: None, offered, default_model }
-            }
-            Models::Discoverable { direct } => {
-                Self { discoverable: true, direct, offered: Vec::new(), default_model: None }
-            }
-        }
-    }
-}
-
-impl Models {
-    pub fn offered(&self) -> &[ModelOffer] {
-        self.catalog().map_or(&[], |catalog| &catalog.offered)
-    }
-
-    /// `None` until discovery supplies the catalog.
-    pub fn catalog(&self) -> Option<&ModelCatalog> {
-        match self {
-            Self::Static(catalog) => Some(catalog),
-            Self::Discoverable { .. } => None,
-        }
-    }
 }

@@ -25,7 +25,6 @@ pub struct Config {
 #[derive(Clone, Copy)]
 pub enum WorkerProtocol {
     Current,
-    #[cfg(any(test, feature = "testing"))]
     Seven,
 }
 

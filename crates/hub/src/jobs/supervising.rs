@@ -3,7 +3,7 @@ use std::hash::Hash;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use tracing::{Instrument as _, error, error_span, info, warn};
 
@@ -148,14 +148,15 @@ fn log_ended<K: Display>(key: &K, kind: JobKind, limits: Limits, ended: &Ended) 
 /// However its supervisor ends.
 pub(super) struct Leaves<K: Eq + Hash> {
     running: Table<K>,
+    freed: Arc<watch::Sender<u64>>,
     key: K,
     /// Whether it has taken the key off the table, after which another job about it may have begun.
     left: bool,
 }
 
 impl<K: Eq + Hash + Display> Leaves<K> {
-    pub(super) fn new(running: Table<K>, key: K) -> Self {
-        Self { running, key, left: false }
+    pub(super) fn new(running: Table<K>, freed: Arc<watch::Sender<u64>>, key: K) -> Self {
+        Self { running, freed, key, left: false }
     }
 
     /// `None` once the key is off, or the jobs have stopped.
@@ -164,7 +165,9 @@ impl<K: Eq + Hash + Display> Leaves<K> {
         let entry = guard.as_mut()?.get_mut(&self.key)?;
         let Some(asked) = entry.again.take() else {
             guard.as_mut().and_then(|running| running.remove(&self.key));
+            drop(guard);
             self.left = true;
+            self.freed.send_modify(|n| *n = n.wrapping_add(1));
             return None;
         };
         let run = asked.begin(&self.key);
@@ -181,5 +184,6 @@ impl<K: Eq + Hash> Drop for Leaves<K> {
         if let Some(running) = self.running.lock().as_mut() {
             running.remove(&self.key);
         }
+        self.freed.send_modify(|n| *n = n.wrapping_add(1));
     }
 }

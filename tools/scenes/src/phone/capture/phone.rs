@@ -113,7 +113,7 @@ impl Phone {
         look::preload_highlighting();
         // No app opens a link here.
         let (_, opened) = flume::unbounded();
-        let connector = live_hub.as_ref().map(|hub| Arc::new(hub.connector()) as DirectConnect);
+        let connector = live_hub.as_ref().map(|hub| Arc::new(hub.connector_with_seven()) as DirectConnect);
         let connect = connecting_to(connector, reachable.clone(), fails);
         let options = window_on(device);
         let opening = cx

@@ -30,14 +30,8 @@ fn of_each_kind() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
 }
 
 fn of_an_agent() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
-    let list = ModelListKey::Preflight {
-        repository: None,
-        agent: AgentKind::Codex,
-        project: "r".into(),
-        provider: "local".into(),
-        account: None,
-        cli_version: None,
-    };
+    let list =
+        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None };
     let catalog = Observed::AsOf { value: ModelCatalog::default(), as_of_ms: 1_000 };
     vec![(
         Observation::ModelCatalog { list: list.clone(), catalog, rev: Rev::new(12) },

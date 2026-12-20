@@ -11,7 +11,7 @@ use protocol::model::{
 };
 use test_hub::{Asked, HangsUp, HeldList, TestHub, WorktreeTexts};
 
-use crate::all_files::{browsing_on_a_hub_with, shown_text, viewer};
+use crate::all_files::{browsing_on_a_hub_with, browsing_on_hub, shown_text, viewer};
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::support::Ui;
 
@@ -48,9 +48,25 @@ pub(super) struct Editing<'a> {
 pub(super) fn editing<'a>(cx: &'a mut TestAppContext, text: &str) -> Editing<'a> {
     let texts = WorktreeTexts::default();
     texts.write(PATH, text);
-    let (hub, mut ui, other) = browsing_on_a_hub_with(cx, |hub| {
-        hub.set_worktree_texts(texts.clone());
-    });
+    let (hub, ui, other) = browsing_on_a_hub_with(cx, |hub| hub.set_worktree_texts(texts.clone()));
+    finish_editing(hub, ui, other, texts, text)
+}
+
+// Goes at client protocol 7.
+pub(super) fn editing_six<'a>(cx: &'a mut TestAppContext, text: &str) -> Editing<'a> {
+    let texts = WorktreeTexts::default();
+    texts.write(PATH, text);
+    let (hub, ui, other) = browsing_on_hub(cx, |hub| hub.set_worktree_texts(texts.clone()), Ui::open_on_six);
+    finish_editing(hub, ui, other, texts, text)
+}
+
+fn finish_editing<'a>(
+    hub: TestHub,
+    mut ui: Ui<'a>,
+    other: WorkspaceId,
+    texts: WorktreeTexts,
+    text: &str,
+) -> Editing<'a> {
     let asked = hub.asked();
     let held = hub.wire().held_replies.clone();
     let hangs_up = hub.wire().hangs_up_reading.clone();

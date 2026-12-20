@@ -9,11 +9,10 @@ use github::Github;
 use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::HubStart;
-use protocol::model::AgentDescription;
 use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
 use tool_sign_in::ToolSignIn;
 
-use super::agents::{ModelLists, ModelPreflight};
+use super::agents::{AgentOffer, ModelLists};
 use super::bundles::ArchiveBundles;
 use super::followers::Followers;
 use super::observations::Observations;
@@ -56,8 +55,7 @@ pub(super) struct HubParts {
     pub(super) ssh: Arc<dyn Ssh>,
     pub(super) machine: MachineEnvironment,
     pub(super) providers: ProviderSet,
-    pub(super) agents: Vec<AgentDescription>,
-    pub(super) model_preflight: Arc<dyn ModelPreflight>,
+    pub(super) agents: Vec<AgentOffer>,
     pub(super) updates: Updates,
     pub(super) github_cache: Arc<GithubCache>,
     pub(super) observations: Arc<Observations>,
@@ -125,7 +123,8 @@ impl Hub {
             setup_gates: Mutex::new(HashMap::new()),
             terminals: Terminals::default(),
             model_lists: ModelLists::default(),
-            model_preflight: parts.model_preflight,
+            #[cfg(any(test, feature = "testing"))]
+            preflight_stand_in: Mutex::new(None),
             updates: parts.updates,
             pull_requests: pull_requests::Reading::new(),
             follows_judged: AsyncMutex::new(()),

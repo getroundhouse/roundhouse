@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use hub::store::{Store, StoreError};
 use hub::{
-    BrowserBuilds, Clock, FilesInMemory, GithubConfig, GithubScript, GithubStandIn, Hub, HubChrome, InMemoryDial,
-    InMemoryHub, Timers, UpdateFeed,
+    AgentOffer, BrowserBuilds, Clock, FilesInMemory, GithubConfig, GithubScript, GithubStandIn, Hub, HubChrome,
+    InMemoryDial, InMemoryHub, ModelSource, Timers, UpdateFeed,
 };
 use parking_lot::Mutex;
 use protocol::client::HubStart;
@@ -80,7 +80,7 @@ impl HubBuild {
 pub struct TestHubBuilder {
     build: HubBuild,
     clock: Option<Clock>,
-    agents: Option<Vec<AgentDescription>>,
+    agents: Option<Vec<AgentOffer>>,
     github: Option<GithubStandIn>,
     github_script: Option<GithubScript>,
     scripted_agent: bool,
@@ -118,6 +118,12 @@ impl TestHubBuilder {
 
     #[must_use]
     pub fn agents(mut self, agents: Vec<AgentDescription>) -> Self {
+        self.agents = Some(agents.into_iter().map(offer_for).collect());
+        self
+    }
+
+    #[must_use]
+    pub fn agent_offers(mut self, agents: Vec<AgentOffer>) -> Self {
         self.agents = Some(agents);
         self
     }
@@ -155,7 +161,7 @@ impl TestHubBuilder {
     #[expect(clippy::unwrap_used, reason = "test harness panics loudly on invalid build labels or memdb setup")]
     pub fn build(self) -> TestHub {
         let clock = self.clock.unwrap_or_else(|| Clock::fixed(NOW_MS));
-        let agents = self.agents.unwrap_or_else(|| vec![default_claude()]);
+        let agents = self.agents.unwrap_or_else(|| vec![offer_for(default_claude())]);
         let github_stand_in =
             self.github.or_else(|| self.github_script.map(|s| runtime::block_on(GithubStandIn::with(s))));
         let github_config = github_stand_in.as_ref().map(|stand_in| GithubConfig::at(stand_in.api()));
@@ -201,11 +207,13 @@ impl TestHubBuilder {
             stand_ins,
             files,
             credential_notices,
+            catalog_watcher: Mutex::new(None),
             connections: Connections::default(),
             scripted: Mutex::new(scripted),
             chosen: Chosen::default(),
             attachment_bytes: Mutex::new(HashMap::new()),
             _browser_dir: browser_dir,
+            kept: Mutex::new(Vec::new()),
         }
     }
 }
@@ -229,7 +237,7 @@ pub async fn hub_on_store(store: Store) -> Result<Arc<Hub>, StoreError> {
 fn build_hub_config(
     hub_build: HubBuild,
     store: Store,
-    agents: Vec<AgentDescription>,
+    agents: Vec<AgentOffer>,
     github: Option<GithubConfig>,
     (registry, image_provider): (WorkerRegistry, bool),
     stand_ins: &StandIns,
@@ -265,7 +273,6 @@ fn build_hub_config(
         github: github.unwrap_or_else(|| GithubConfig::at(NO_GITHUB.to_string())),
         gh: stand_ins.gh.clone(),
         ssh: stand_ins.ssh.clone(),
-        model_preflight: stand_ins.model_preflight.clone(),
         pairing: stand_ins.pairing.clone(),
         tool_sign_in: ToolSignIn::offline(CLIENT_DOCUMENT),
         browser,
@@ -291,4 +298,13 @@ pub(crate) fn default_claude() -> AgentDescription {
         }),
         ..protocol::fixtures::claude()
     }
+}
+
+fn offer_for(description: AgentDescription) -> AgentOffer {
+    let models = match agents::model_source(description.kind) {
+        Some(agents::ModelSource::Static(catalog)) => ModelSource::Static(catalog),
+        Some(agents::ModelSource::Discoverable { direct }) => ModelSource::Discoverable { direct },
+        None => ModelSource::Static(protocol::capability::settings::ModelCatalog::default()),
+    };
+    AgentOffer { description, models }
 }

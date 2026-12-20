@@ -19,6 +19,7 @@ testing = [
 
 [dependencies]
 rrpc.workspace = true
+rrpc-jobs.workspace = true
 rrpc-runtime.workspace = true
 rrpc-iroh.workspace = true
 rrpc-stdio.workspace = true

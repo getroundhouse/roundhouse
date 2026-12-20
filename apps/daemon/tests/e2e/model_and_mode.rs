@@ -45,7 +45,7 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace_planning(&client);
-    let defaults = agents::claude::description().defaults();
+    let defaults = agents::claude::description().defaults(Some(&agents::claude::static_models()));
     assert_eq!(session.settings(), Settings { mode: Some(plan_mode()), ..defaults.clone() });
     client.session_prompt(&session.id, "tool:echo first > first.txt", None).unwrap();
     let approval = wait_for_approval(&client, &session.id);

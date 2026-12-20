@@ -3,7 +3,6 @@
 
 mod config;
 mod hub_role;
-mod preflight;
 mod run;
 mod runtime;
 mod service_builds;

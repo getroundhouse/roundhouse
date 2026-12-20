@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Sandbox;
 use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Stage};
-use protocol::client::{ApiError, ClientRequest, ErrorCode};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AccountSource, AgentKind, ModelName, Session, SessionStatus};
 use test_hub::TestHub;
 
@@ -147,7 +147,7 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
 }
 
 fn codex_hub() -> TestHub {
-    TestHub::builder().agents(agents::descriptions()).build()
+    TestHub::builder().agent_offers(crate::support::agent_offers()).build()
 }
 
 fn codex_models() -> ModelCatalog {
@@ -186,10 +186,8 @@ fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppConte
         s.effort = Effort::Low;
     });
     hub.wire().omit_model_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the model from the machine's list", |ui| ui.texts_shown().contains("Orchard"));
-    let before = hub.asked().count("models_for");
 
     hub.update_session(&chat, |s| {
         s.account_source = Some(AccountSource::Ambient);
@@ -199,35 +197,21 @@ fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppConte
     ui.wait("the machine's account", |ui| {
         ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.account.is_some()))
     });
-    assert!(ui.has("model-picker"), "{}", ui.texts_shown());
+    assert!(ui.has("model-picker") && ui.texts_shown().contains("Orchard"), "{}", ui.texts_shown());
 
-    assert_eq!(hub.asked().count("models_for"), before);
-    // The hub has no such login. Delay that refusal until the chat is back on the machine's login.
-    let replies = &hub.wire().held_replies;
-    replies.hold();
+    // Switching to an unknown hub account stops showing the ambient catalog; switching back restores it immediately.
     hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Hub));
-    ui.wait("the hub login's list", |ui| {
-        hub.asked().count("models_for") > before && replies.held() > 0 && ui.has("load-models")
-    });
-    let next = hub.wire().hold(|request| matches!(request, ClientRequest::ModelsFor(_)));
+    ui.wait("ambient label withdrawn for hub account", |ui| !ui.texts_shown().contains("Orchard"));
     hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Ambient));
-    ui.wait("the machine's list requested again", |_| next.held() > 0);
-    replies.let_go();
-    super::catching_up::throughout(&mut ui, "the old refusal belongs to the hub login", |ui| {
-        ui.has("load-models") && !ui.texts_shown().contains("Retry")
-    });
-    next.let_go();
-    ui.wait("the machine's offer", |ui| ui.texts_shown().contains("Orchard") && !ui.has("load-models"));
+    ui.wait("the machine's offer restored", |ui| ui.texts_shown().contains("Orchard") && !ui.has("load-models"));
 }
 
 #[gpui_kit::test]
 fn an_open_picker_withdraws_the_previous_logins_models_even_when_the_name_stays(cx: &mut TestAppContext) {
-    use protocol::capability::settings::Models;
     use protocol::model::LoginToken;
 
-    let mut agent = agents::descriptions().into_iter().find(|a| a.kind == AgentKind::Claude).unwrap();
-    agent.capabilities.settings.models = Some(Models::Discoverable { direct: None });
-    let hub = TestHub::builder().agents(vec![agent]).build();
+    let agent = agents::descriptions().into_iter().find(|a| a.kind == AgentKind::Claude).unwrap();
+    let hub = TestHub::builder().agent_offers(vec![test_hub::AgentOffer::discoverable(agent, None)]).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
@@ -240,25 +224,30 @@ fn an_open_picker_withdraws_the_previous_logins_models_even_when_the_name_stays(
         session.model = ModelName::named("orchard");
         session.effort = Effort::Low;
     });
-    hub.on_model_preflight(|_, _| Ok(codex_models()));
+    hub.on_model_preflight(|_, _, _| Ok(codex_models()));
     hub.wire().omit_model_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the first login's label", |ui| ui.texts_shown().contains("Orchard"));
     ui.click("model-picker");
     ui.wait("the first login's alternatives", |ui| ui.shows_label("agent-picker-panel", "Meadow"));
 
-    let next = hub.wire().hold(|request| matches!(request, ClientRequest::ModelsFor(asked) if !asked.again));
-    hub.on_model_preflight(|_, _| {
+    let (started_tx, started_rx) = flume::bounded(1);
+    let (release_tx, release_rx) = flume::bounded(1);
+    hub.on_model_preflight(move |_, provider, _| {
+        if provider.is_local() {
+            let _ = started_tx.try_send(());
+            let _ = release_rx.recv();
+        }
         let offer = protocol::fixtures::offer("grove", "Grove", &[Effort::High], Effort::High);
         Ok(ModelCatalog { offered: vec![offer], default_model: None })
     });
     let renewed = connect("synthetic-second", Some(login.id.clone()));
     assert_eq!(renewed.id, login.id);
-    ui.wait("fresh demand on the same chat", |ui| next.held() == 1 && ui.has("load-models"));
+    ui.wait("fresh discovery on the same chat", |ui| started_rx.try_recv().is_ok() || ui.has("load-models"));
+    ui.wait("loading state withdraws old choices", |ui| ui.has("load-models"));
     assert!(!ui.shows_label("agent-picker-panel", "Meadow"));
     assert!(!ui.shows_label("agent-picker-panel", "Orchard"));
-    next.let_go();
+    release_tx.send(()).unwrap();
     ui.wait("the new login's choices", |ui| ui.shows_label("agent-picker-panel", "Grove"));
     assert!(!ui.shows_label("agent-picker-panel", "Meadow"));
     assert_eq!(ui.active_chat(), chat);
@@ -270,7 +259,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     hub.project("signals");
     let repaired = Arc::new(AtomicBool::new(false));
     let is_repaired = Arc::clone(&repaired);
-    hub.on_model_preflight(move |_agent, _origin| {
+    hub.on_model_preflight(move |_agent, _provider, _account| {
         if is_repaired.load(Ordering::SeqCst) {
             Ok(codex_models())
         } else {
@@ -279,8 +268,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     });
     let client = hub.connect("test").unwrap();
     hub.wire().omit_model_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.input("read the project");
@@ -293,11 +281,8 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.wait("models from the repaired CLI", |ui| ui.has("new-workspace-model"));
     ui.pick_item("new-workspace-model", "deep");
     ui.press("escape");
-    let check = hub.wire().hold(|request| matches!(request, ClientRequest::ModelsFor(asked) if !asked.again));
     ui.open_new_workspace();
-    ui.wait("the reopened dialog to check which list applies", |_| check.held() > 0);
-    assert!(ui.has("new-workspace-model"), "the saved choices stay visible during the check");
-    check.let_go();
+    assert!(ui.has("new-workspace-model"), "the saved choices stay visible immediately on reopen");
     ui.click("new-workspace-create");
     ui.wait_for_a_new_workspace(0);
     let session = test_hub::listed_session(&client, &ui.active_chat());

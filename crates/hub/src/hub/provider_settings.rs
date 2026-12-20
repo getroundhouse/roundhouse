@@ -119,6 +119,7 @@ impl Hub {
             self.publish_builtin(&name, provider.as_ref()).await;
         }
         if removing {
+            self.holding_observations().await.forget_model_lists(|key| key.provider() == Some(&name)).await;
             self.observation_gone::<ProviderDeclared>(name.clone()).await;
             self.observation_gone::<ProviderImages>(name.clone()).await;
             if let Some(program) = before.program(&name) {

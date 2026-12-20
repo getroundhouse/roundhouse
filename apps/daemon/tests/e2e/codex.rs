@@ -10,7 +10,9 @@ use crate::support::{TestDaemon, git, wait_for_turn_end};
 #[test]
 fn a_codex_reroute_reaches_the_chat_and_a_client_reading_only_the_finished_turn() {
     let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
-    let daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    daemon.env.set("NATIVE_STANDIN_DIR", daemon.repo().to_string_lossy().as_ref());
+    daemon.start_hub();
     let client = daemon.client();
     let from = ModelName::named("gpt-6-luna");
     let to = ModelName::named("gpt-6.2-sol");

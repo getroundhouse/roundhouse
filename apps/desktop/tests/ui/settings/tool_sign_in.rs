@@ -14,7 +14,7 @@ use url::Url;
 use super::git_app::label_of;
 use super::open_settings;
 use super::tool_servers::{KEY_WAY, NONE_WAY, SIGN_IN_CHOSEN, choose, fill_in, more, named, row, type_in};
-use crate::support::{SentBack, Ui, direct_source, files_holding, redirect_of, wait_until};
+use crate::support::{SentBack, Ui, direct_source_six, files_holding, redirect_of, wait_until};
 
 pub(super) const WORKS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::Works };
 pub(super) const NEEDS_SIGN_IN: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
@@ -34,7 +34,7 @@ pub(super) fn to_servers(ui: &mut Ui<'_>) {
 
 /// Opens the app on the MCP servers page of Settings, once the hub's records have arrived, so Add server is on.
 pub(super) fn in_servers<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
-    let mut ui = Ui::open_on(cx, hub);
+    let mut ui = Ui::open_on_six(cx, hub);
     to_servers(&mut ui);
     ui
 }
@@ -125,7 +125,7 @@ pub(super) fn auth_of(ui: &Ui<'_>, name: &str) -> Option<ToolServerAuth> {
 fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_window_shows(cx: &mut TestAppContext) {
     let (hub, serving) = (project_hub(), TestHub::start_tool_server(ToolServerScript::default()));
     hub.project("other");
-    let (client_dir, source) = direct_source(&hub);
+    let (client_dir, source) = direct_source_six(&hub);
     let mut ui = Ui::open_on_source(cx, source);
     to_servers(&mut ui);
     fill_in(&mut ui, "Linear", serving.server().as_str());
@@ -317,7 +317,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
         };
         let id = linear.id.clone();
         hub.tool_servers().add(&linear);
-        let mut ui = Ui::open_on(cx, &hub);
+        let mut ui = Ui::open_on_six(cx, &hub);
         open_settings(&mut ui);
         ui.click("settings-page-project-repo-1");
         ui.click("settings-page-mcp");

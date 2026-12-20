@@ -1,17 +1,15 @@
 //! What a [`TestHub`](crate::TestHub)'s hub reaches in place of the programs and the network outside its process: `gh`,
-//! `ssh`, the model preflight, and the machine's name and relay it pairs by. A test changes each while the hub runs,
-//! through the clone `TestHub` keeps.
+//! `ssh`, and the machine's name and relay it pairs by. A test changes each while the hub runs, through the clone
+//! `TestHub` keeps.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use hub::{Gh, GhRead, GhTokens, GhUnread, ModelPreflight, PairingHost, Ssh};
+use hub::{Gh, GhRead, GhTokens, GhUnread, PairingHost, Ssh};
 use parking_lot::Mutex;
-use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentKind, AgentLogin, GithubToken, RepoOrigin, SshLogin};
+use protocol::model::{GithubToken, SshLogin};
 use protocol::pairing::{PairingCode, PairingLink};
-use providers::Provider;
 
 /// What one of them says, which the hub reads each time it asks.
 pub(crate) struct Scripted<T>(Mutex<T>);
@@ -25,7 +23,7 @@ impl<T: Clone> Scripted<T> {
         edit(&mut self.0.lock());
     }
 
-    fn said(&self) -> T {
+    pub(crate) fn said(&self) -> T {
         self.0.lock().clone()
     }
 }
@@ -37,9 +35,6 @@ pub struct GhStandIn {
     pub as_agents: Result<GhRead, String>,
     pub renewed: Option<GithubToken>,
 }
-
-/// What the model preflight answers for an agent in a project.
-pub(crate) type PreflightHook = Arc<dyn Fn(AgentKind, &RepoOrigin) -> Result<ModelCatalog, ApiError> + Send + Sync>;
 
 pub const PAIRING_CODE: &str = "9f3k7m2p4q8w1x6z";
 
@@ -57,23 +52,24 @@ pub(crate) fn pairing_link() -> PairingLink {
 pub(crate) struct StandIns {
     pub(crate) gh: Arc<Scripted<GhStandIn>>,
     pub(crate) ssh: Arc<Scripted<SshLogin>>,
-    pub(crate) model_preflight: Arc<Scripted<Option<PreflightHook>>>,
     /// The link `pairing_start` gives, or the error it refuses with.
     pub(crate) pairing: Arc<Scripted<Result<PairingLink, ApiError>>>,
+    /// When set, `Pairing.status` on Client 7 pairs a device with this name using [`PAIRING_CODE`].
+    pub(crate) pair_on_status: Arc<Scripted<Option<String>>>,
 }
 
 impl StandIns {
-    /// A `gh` that can't be read, no SSH key, a preflight that fails, and pairing refused.
+    /// A `gh` that can't be read, no SSH key, and pairing refused.
     pub(crate) fn new() -> Self {
         let unread = || Err("gh isn't configured in this test hub".to_string());
         Self {
             gh: Scripted::new(GhStandIn { taken_out: unread(), as_agents: unread(), renewed: None }),
             ssh: Scripted::new(SshLogin::NoKey),
-            model_preflight: Scripted::new(None),
             pairing: Scripted::new(Err(ApiError::new(
                 ErrorCode::Unsupported,
                 "pairing isn't configured in this test hub",
             ))),
+            pair_on_status: Scripted::new(None),
         }
     }
 }
@@ -98,23 +94,6 @@ impl Gh for Scripted<GhStandIn> {
 impl Ssh for Scripted<SshLogin> {
     async fn read(&self) -> SshLogin {
         self.said()
-    }
-}
-
-#[async_trait]
-impl ModelPreflight for Scripted<Option<PreflightHook>> {
-    async fn models(
-        &self,
-        _: &dyn Provider,
-        project: RepoOrigin,
-        agent: AgentKind,
-        _: Option<AgentLogin>,
-        _: protocol::model::CliSource,
-    ) -> Result<ModelCatalog, ApiError> {
-        let Some(hook) = self.said() else {
-            return Err(ApiError::new(ErrorCode::Worker, "model preflight isn't configured in this test hub"));
-        };
-        hook(agent, &project)
     }
 }
 

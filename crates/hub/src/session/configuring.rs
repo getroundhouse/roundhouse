@@ -7,7 +7,7 @@ use protocol::worker::Delivery;
 
 use super::LiveSession;
 use super::controls::Askable;
-use crate::hub::Hub;
+use crate::hub::{Hub, ModelContext};
 use crate::store::operations::Operation;
 
 impl LiveSession {
@@ -21,32 +21,32 @@ impl LiveSession {
         let hub = self.hub()?;
         // Before the lock, which a launch takes, since the agent may be asked what it offers, which can take a while.
         let kind = self.agent();
-        let discovered = if hub.agent(kind)?.discovers_models() && (change.model.is_some() || change.effort.is_some()) {
-            let target = protocol::client::admin::ModelTarget::Session(self.id.clone());
-            Some(hub.agent_for(kind, target).await?)
-        } else {
-            None
-        };
+        let discovered =
+            if hub.agent_offer(kind)?.discovers_models() && (change.model.is_some() || change.effort.is_some()) {
+                Some(hub.agent_for(kind, ModelContext::Session(self.id.clone())).await?)
+            } else {
+                None
+            };
         let _one_at_a_time = self.configuring.lock().await;
         if self.agent() != kind {
             return Err(ApiError::new(ErrorCode::Conflict, "the agent changed while choosing settings"));
         }
         let current = self.state.lock().settings.clone();
         match discovered {
-            Some(description) => {
+            Some((description, catalog)) => {
                 // Whoever asks, so a model the agent stopped offering can't be chosen as a full ID instead.
                 if let Some(model) = &change.model
-                    && description.label(model).is_none()
+                    && catalog.label(model).is_none()
                 {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
                 }
                 if let Some(model) = &change.model
                     && change.effort.is_none()
                 {
-                    change.effort = Some(description.effort_for_choice(model, Some(&current.effort)));
+                    change.effort = Some(catalog.effort_for_choice(model, Some(&current.effort)));
                 }
                 description
-                    .takes(&current.changed(&change).settings())
+                    .takes(Some(&catalog), &current.changed(&change).settings())
                     .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
             }
             None => hub.offered(kind, &current.changed(&change).settings())?,

@@ -4,10 +4,13 @@ mod tests;
 mod catalog;
 mod choices;
 mod discovery;
+mod ephemeral;
 mod lookup;
 mod model_lists;
-mod preflight;
+mod proactive;
 
+pub use catalog::{AgentOffer, ModelSource};
+pub(crate) use discovery::ModelContext;
+#[cfg(any(test, feature = "testing"))]
+pub use discovery::PreflightStandIn;
 pub(crate) use model_lists::ModelLists;
-pub use preflight::ModelPreflight;
-pub(crate) use preflight::PreflightProgram;

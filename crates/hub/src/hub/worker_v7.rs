@@ -4,22 +4,25 @@
 use std::collections::HashMap;
 use std::num::NonZeroU16;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use connection_iroh::{Connection, remote_key};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::dialing::{HubAddress, WorkerTicket};
+use protocol::dialing::{HubAddress, WorkerProtocol, WorkerTicket};
 use protocol::model::{InstanceId, ProviderName, RunId, SessionId, WorkspaceId};
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::ToolsToken;
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::connection::{StopOutcome, WorkerClient};
+use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, PreflightClient};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
 use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV7};
-use rrpc::{Context, Error, HandlerResult};
+use rrpc::{Admission, Context, Error, HandlerResult};
 use rrpc_iroh::Iroh;
+use rrpc_jobs::{Cancellation, Job, JobsClient, Refusal, StatusWatch};
+use tokio::sync::watch;
 
 use super::Hub;
 use crate::store::WorkerScope;
@@ -27,20 +30,83 @@ use crate::worker_link::WorkerLinkId;
 
 // Remember the last generation even after its connection closes. An earlier dial can still be
 // waiting to present its ticket. Only admitted instances get an entry, cleared when the hub leaves.
-struct Generation {
+pub(super) struct Generation {
     id: WorkerLinkId,
     wire: Option<Connection>,
 }
 
-#[derive(Default)]
-pub(super) struct Links(Mutex<HashMap<InstanceId, Generation>>);
+pub(super) struct Links {
+    pub(super) generations: Mutex<HashMap<InstanceId, Generation>>,
+    pub(super) waiting: Mutex<HashMap<InstanceId, WorkerLinkV7>>,
+    arrived: watch::Sender<u64>,
+    refusing: AtomicBool,
+}
+
+impl Default for Links {
+    fn default() -> Self {
+        Self {
+            generations: Mutex::default(),
+            waiting: Mutex::default(),
+            arrived: watch::channel(0).0,
+            refusing: AtomicBool::new(false),
+        }
+    }
+}
 
 impl Links {
     pub(super) fn disconnect(&self) {
-        let links = std::mem::take(&mut *self.0.lock());
+        self.refusing.store(true, Ordering::SeqCst);
+        self.waiting.lock().clear();
+        self.arrived.send_modify(|count| *count = count.wrapping_add(1));
+        let links = std::mem::take(&mut *self.generations.lock());
         for wire in links.into_values().filter_map(|last| last.wire) {
             wire.close(0u32.into(), b"hub leaving");
         }
+    }
+
+    pub(super) fn arrive(&self, link: WorkerLinkV7) {
+        let generations = self.generations.lock();
+        let current = !self.refusing.load(Ordering::SeqCst)
+            && generations.get(link.instance()).is_some_and(|last| last.id == link.peer.id);
+        if !current {
+            drop(generations);
+            return;
+        }
+        self.waiting.lock().insert(link.instance().clone(), link);
+        drop(generations);
+        self.arrived.send_modify(|count| *count = count.wrapping_add(1));
+    }
+
+    /// Retires an ephemeral instance after admission closes in the store, freeing its generation and closing any link.
+    pub(super) fn retire(&self, instance: &InstanceId) {
+        let (removed_link, removed_wire) = {
+            let mut generations = self.generations.lock();
+            let mut waiting = self.waiting.lock();
+            (waiting.remove(instance), generations.remove(instance).and_then(|last| last.wire))
+        };
+        drop(removed_link);
+        if let Some(wire) = removed_wire {
+            wire.close(0u32.into(), b"worker instance retired");
+        }
+    }
+
+    pub(super) async fn take(&self, instance: &InstanceId, within: Duration) -> Option<WorkerLinkV7> {
+        let mut arrived = self.arrived.subscribe();
+        let waiting = async {
+            loop {
+                if self.refusing.load(Ordering::SeqCst) {
+                    return None;
+                }
+                let link = self.waiting.lock().remove(instance);
+                if let Some(link) = link
+                    && link.peer.connected().is_ok()
+                {
+                    return Some(link);
+                }
+                arrived.changed().await.ok()?;
+            }
+        };
+        tokio::time::timeout(within, waiting).await.ok().flatten()
     }
 }
 
@@ -87,7 +153,19 @@ pub struct WorkerLinkV7 {
 
 impl Hub {
     pub async fn worker_ticket_v7(&self, instance: &InstanceId, address: HubAddress) -> Result<WorkerTicket, ApiError> {
-        self.incoming.workers().ticket(instance, address).await
+        self.incoming.workers().ticket_with(instance, address, WorkerProtocol::V7).await
+    }
+
+    pub fn accept_worker_v7(&self, link: WorkerLinkV7) {
+        self.worker_v7.arrive(link);
+    }
+
+    pub(crate) async fn take_worker_v7(&self, instance: &InstanceId, within: Duration) -> Option<WorkerLinkV7> {
+        self.worker_v7.take(instance, within).await
+    }
+
+    pub fn retire_worker_v7(&self, instance: &InstanceId) {
+        self.worker_v7.retire(instance);
     }
 
     /// Accept only on the explicit Worker 7 listener. No application handler sees an unadmitted stream.
@@ -102,7 +180,7 @@ impl Hub {
             .workers()
             .authorize(&wire, &self.shutting_down, move |store, secret, key, deadline| {
                 let mut previous = None;
-                let links = &hub.worker_v7.0;
+                let links = &hub.worker_v7.generations;
                 let admitted = store.admit_worker_if(
                     secret,
                     key,
@@ -133,7 +211,7 @@ impl Hub {
             #[cfg(any(test, feature = "testing"))]
             listen: Pause::default(),
         });
-        let mut links = self.worker_v7.0.lock();
+        let mut links = self.worker_v7.generations.lock();
         // A newer dial may have committed while this one was sending its reply.
         let Some(last) = links.get_mut(&peer.instance).filter(|last| {
             last.id == id && !self.shutting_down.load(Ordering::SeqCst) && wire.close_reason().is_none()
@@ -165,7 +243,7 @@ impl Peer {
     }
 
     fn connected(&self) -> rrpc::Result<()> {
-        let links = self.hub.worker_v7.0.lock();
+        let links = self.hub.worker_v7.generations.lock();
         let Some(Generation { id, wire: Some(wire) }) = links.get(&self.instance) else {
             return Err(Error::Disconnected);
         };
@@ -268,10 +346,42 @@ impl WorkerLinkV7 {
         Ok(source)
     }
 
-    /// Consume this link even if the answer is lost. A replacement must never inherit a stop.
-    pub async fn shutdown(self) -> rrpc::Result<StopOutcome> {
+    /// Admit a model-discovery job on this worker. Follow progress and outcome with [`Self::watch_models_job`].
+    pub async fn start_models(
+        &self,
+        job: Job<ModelDiscovery>,
+        request: ModelDiscoveryRequest,
+    ) -> rrpc::Result<ModelDiscoverySubmission> {
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        let _ = self.peer.current(deadline, None).await?;
+        let client = PreflightClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
+        client.start_models(job, request).await
+    }
+
+    pub async fn watch_models_job(
+        &self,
+        job: Job<ModelDiscovery>,
+    ) -> rrpc::Result<Admission<StatusWatch<ModelDiscovery>, Refusal>> {
+        let _ = self.peer.current(Instant::now() + RPC_TIMEOUT, None).await?;
+        let jobs = JobsClient::new(self.rpc.client::<HubToWorker>()?);
+        job.status(&jobs).watch().await
+    }
+
+    pub async fn cancel_models_job(&self, job: Job<ModelDiscovery>) -> rrpc::Result<Cancellation> {
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        let _ = self.peer.current(deadline, None).await?;
+        let jobs = JobsClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
+        job.cancel(&jobs).await
+    }
+
+    pub(crate) async fn request_shutdown(&self) -> rrpc::Result<StopOutcome> {
         let (client, _) = self.client().await?;
         client.shutdown().await
+    }
+
+    /// Consume this link even if the answer is lost. A replacement must never inherit a stop.
+    pub async fn shutdown(self) -> rrpc::Result<StopOutcome> {
+        self.request_shutdown().await
     }
 
     pub async fn closed(&self) -> Error {
@@ -281,7 +391,7 @@ impl WorkerLinkV7 {
 
 impl Drop for WorkerLinkV7 {
     fn drop(&mut self) {
-        let mut links = self.peer.hub.worker_v7.0.lock();
+        let mut links = self.peer.hub.worker_v7.generations.lock();
         if let Some(last) = links.get_mut(&self.peer.instance).filter(|last| last.id == self.peer.id) {
             last.wire = None;
         }

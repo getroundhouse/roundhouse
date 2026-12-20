@@ -18,6 +18,8 @@ pub(crate) struct Screen {
 /// Each is done once the one before it has finished.
 pub enum Step {
     ClientSeven,
+    // Goes at client protocol 7. Only scenes mocking legacy Client 6 wire rules need this.
+    ClientSix,
     WindowWidth(Pixels),
     LeftSidebarWidth(Pixels),
     /// Waits for its chat, its diff and its pull request to load.

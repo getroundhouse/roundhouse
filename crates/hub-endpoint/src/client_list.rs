@@ -173,7 +173,7 @@ impl OnTheList {
 impl EndpointHooks for OnTheList {
     async fn after_handshake<'a>(&'a self, connection: &'a Connection) -> AfterHandshakeOutcome {
         match HubProtocol::selected(connection.alpn()) {
-            Some(HubProtocol::Worker | HubProtocol::Pair) => return AfterHandshakeOutcome::Accept,
+            Some(HubProtocol::Worker(_) | HubProtocol::Pair) => return AfterHandshakeOutcome::Accept,
             Some(HubProtocol::Listed(_)) => {}
             None => {
                 return AfterHandshakeOutcome::Reject {

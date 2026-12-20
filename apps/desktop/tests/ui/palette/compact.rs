@@ -3,7 +3,7 @@ use protocol::model::SessionStatus;
 use test_hub::TestHub;
 
 use super::made_up::{sidebar_chat, two_matching_chats};
-use crate::support::{Ui, open_on_the_chat};
+use crate::support::{Ui, open_on_the_chat_six as open_on_the_chat};
 
 fn resize(ui: &mut Ui<'_>, width: f32, height: f32) {
     ui.cx.simulate_window_resize(ui.handle, size(px(width), px(height)));

@@ -45,7 +45,7 @@ pub use composer_tray::{
 };
 pub use live_chips::{Destination, LinkedProposal, LiveChip};
 pub use message_editor::{MessageEditor, MessageOptions};
-pub use model_lookup::{FollowedModels, ModelCheck};
+pub use model_lookup::FollowedModels;
 pub use model_picker::{Picked, model_label, model_picker};
 pub use needs_updating::{NeedsUpdating, needs_updating};
 pub use question_review::{FrontReminder, QuestionReview};

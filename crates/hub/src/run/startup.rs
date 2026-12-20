@@ -6,16 +6,17 @@ use github::{Github, GithubConfig};
 use process::Environment;
 use protocol::Build;
 use protocol::client::HubStart;
-use protocol::model::{AgentDescription, WorkspaceId};
+use protocol::model::WorkspaceId;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
+use super::shutdown::{Serving, asked_to_go, shut_down};
 use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
-use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
+use crate::hub::{AgentOffer, Hub, HubDirs, LeftAtWork, UpdateFeed};
 use crate::incoming::{Endpoint, Endpoints};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::{Making, ProviderSet};
@@ -43,7 +44,7 @@ pub struct HubConfig {
     /// How it was started, which its status says, so a client knows whether it may restart it.
     pub start: HubStart,
     /// A kind with none is one the hub doesn't run.
-    pub agents: Vec<AgentDescription>,
+    pub agents: Vec<AgentOffer>,
     pub timers: Timers,
     /// Only a test's daemon leaves unrelated watchers off, so they don't race a test that isn't about them.
     pub watchers: Watchers,
@@ -250,24 +251,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;
-    accept.abort();
-    serving.abort_all();
-    hub.stop_jobs();
-    hub.browser.stop().await;
-    // Before the lock goes, so what a renewal under way is given is written before the next hub can start.
-    tokio::join!(
-        stop_github_logins(&hub, watching_github_logins),
-        hub.stop_renewing_plans(),
-        hub.stop_renewing_tool_sign_ins()
-    );
-    let ended = end_workers(&hub, &endpoints, signalled).await;
-    hub.shut_down_providers().await;
-    if let Some(awake) = awake {
-        awake.abort();
-    }
-    let_go(&hub, lock).await;
-    info!(name: "hub.stopped", "Hub stopped");
-    Ok(ended)
+    let state = Serving { accept, tasks: serving, github_logins: watching_github_logins, awake };
+    Ok(shut_down(&hub, &endpoints, lock, state, signalled).await)
 }
 
 /// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint
@@ -281,13 +266,6 @@ async fn serve_clients_that_dial(
     endpoints.serve_clients(hub.clone()).ok_or_else(|| failed("its clients were already being served".to_string()))
 }
 
-/// Lets go of the hub's lock once every observation the hub changed is written to the cache file, so the next hub,
-/// which can take the lock at once, starts with them all.
-pub(super) async fn let_go(hub: &Hub, lock: HubLock) {
-    hub.observations_written().await;
-    drop(lock);
-}
-
 async fn read_machine_environment(
     shell: Option<&str>,
     home: Option<&Path>,
@@ -298,20 +276,6 @@ async fn read_machine_environment(
     let given = Environment::NONE;
     let login = shell.map(|shell| LoginShell { shell, home, given: &given });
     MachineEnvironment::read(login.as_ref(), printer, path).await
-}
-
-/// Stops them, with their agents, unless it was asked to restart and no signal asked it to go.
-async fn end_workers(hub: &Arc<Hub>, endpoints: &Endpoints, signalled: bool) -> Ended {
-    let ended = if hub.restarting() && !signalled {
-        hub.leave_workers().await;
-        Ended::Restarting
-    } else {
-        hub.stop_all_workers().await;
-        Ended::Stopped
-    };
-    // Once they've been left or stopped, so a worker left for the next hub dials that one.
-    endpoints.close().await;
-    ended
 }
 
 fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet<()>) {
@@ -331,15 +295,12 @@ fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet
     if watchers.tool_sign_ins {
         serving.spawn(Arc::clone(hub).watch_tool_sign_ins());
     }
+    if watchers.model_catalog {
+        serving.spawn(Arc::clone(hub).watch_model_catalogs());
+    }
     serving.spawn(Arc::clone(hub).look_for_updates());
     serving.spawn(Arc::clone(hub).update_by_itself());
     serving.spawn(Arc::clone(hub).keep_search_warm());
-}
-
-async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<()>>) {
-    if let Some(watching) = watching {
-        hub.stop_checking_github_logins(watching).await;
-    }
 }
 
 /// Reads the update feed, if one is given and this build is a release, since a build of a commit has no version to
@@ -357,29 +318,6 @@ fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build, pa
             );
         }
         None => {}
-    }
-}
-
-/// Whoever sends a signal, such as systemd, can't say whether another hub is coming, so a signal stops the agents,
-/// even once the hub was asked to restart. *Unconfirmed:* that a signal stops them.
-async fn asked_to_go(hub: &Hub, terminate: &mut Terminate, stops_with: impl Future<Output = ()>) -> bool {
-    tokio::select! {
-        () = hub.shutdown.notified() => {
-            info!(name: "hub.shutdown_requested", "Shutdown requested");
-            false
-        }
-        _ = tokio::signal::ctrl_c() => {
-            info!(name: "hub.interrupted", "Interrupted");
-            true
-        }
-        () = terminate.asked() => {
-            info!(name: "hub.terminated", "Terminated");
-            true
-        }
-        () = stops_with => {
-            info!(name: "hub.stops_with_gone", "What this hub stops with has gone");
-            true
-        }
     }
 }
 

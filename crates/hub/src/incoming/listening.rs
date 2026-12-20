@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::dialing::{HubAddress, WorkerTicket};
+use protocol::dialing::{HubAddress, WorkerProtocol, WorkerTicket};
 use protocol::model::InstanceId;
 
 use super::workers::Workers;
@@ -35,14 +35,25 @@ impl Incoming {
     }
 
     pub(crate) async fn worker_ticket(&self, id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
-        let address =
-            match self {
-                Self::Network(endpoints) => endpoints.listen(endpoint).await?.address().await.map_err(|e| {
-                    ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}"))
-                })?,
-                Self::InMemory { address, .. } => address.clone(),
-            };
+        let address = self.worker_address(endpoint).await?;
         self.workers().ticket(id, address).await
+    }
+
+    /// Goes at worker protocol 8. Issues a Worker 7 ticket on the same hub endpoint as Worker 6.
+    pub(crate) async fn worker_ticket_v7(&self, id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
+        let address = self.worker_address(endpoint).await?;
+        self.workers().ticket_with(id, address, WorkerProtocol::V7).await
+    }
+
+    async fn worker_address(&self, endpoint: Endpoint) -> Result<HubAddress, ApiError> {
+        Ok(match self {
+            Self::Network(endpoints) => {
+                endpoints.listen(endpoint).await?.address().await.map_err(|e| {
+                    ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}"))
+                })?
+            }
+            Self::InMemory { address, .. } => address.clone(),
+        })
     }
 
     /// Stop accepting connections before any worker is left to dial the next hub.

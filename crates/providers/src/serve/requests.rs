@@ -189,7 +189,6 @@ async fn answer(provider: &dyn Provider, request: ProviderRequest) -> Result<Pro
             let state = provider.worker_state(&instance_id).await?;
             Ok(reply(WorkerStateReply { state }))
         }
-        R::OpenPreflight(launch, reply) => Ok(reply(provider.open_preflight(&launch).await?)),
         // Answered before any request reaches here.
         R::Hello(_, _) => Err(ProviderError::Unsupported("say hello twice")),
         R::Unknown => Err(ProviderError::Unsupported("answer a request from a newer hub")),

@@ -134,14 +134,17 @@ pub enum AccountSource {
 
 /// A worker keeps it only while the agent or the call it came with runs. A provider that carries a worker's
 /// stream passes it on unread.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentLogin {
     /// Either the agent CLI's own token or short-lived access to a plan. Only the hub can renew it.
+    #[n(1)]
     pub token: LoginToken,
 }
 
 crate::tokens!(
     /// All it takes to use the account.
+    #[rrpc::message(transparent)]
     LoginToken,
 );
 

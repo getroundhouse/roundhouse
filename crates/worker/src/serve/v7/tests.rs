@@ -1,0 +1,164 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use agents_managed::AgentClis;
+use protocol::model::{AgentKind, AgentLogin, CliSource, LoginToken, ModelName};
+use protocol::worker::preflight::{
+    ModelDiscovery, ModelDiscoveryOutcome, ModelDiscoveryProgress, ModelDiscoveryRequest, ModelDiscoverySubmission,
+};
+use rrpc::{Admission, Delivery, Response};
+use rrpc_jobs::{Cancellation, Job, Phase, Refusal, Report, Status};
+use tokio::time::timeout;
+
+use super::preflight::PreflightJobs;
+
+const WITHIN: Duration = Duration::from_secs(10);
+
+#[cfg(unix)]
+fn fake_codex(dir: &Path, body: &str) -> AgentClis {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let script = dir.join("fake-codex");
+    std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    AgentClis::new(None, None, Some(script), None)
+}
+
+fn request(agent: AgentKind) -> ModelDiscoveryRequest {
+    ModelDiscoveryRequest { agent, cli_source: CliSource::Managed, login: None, timeout_ms: 10_000 }
+}
+
+fn decode_report(bytes: &[u8]) -> Status<ModelDiscovery> {
+    let report: Report = rrpc::decode(bytes).unwrap();
+    rrpc::decode(&report.payload).unwrap()
+}
+
+async fn finish_phase(feed: super::preflight::StatusFeed) -> Phase<ModelDiscoveryProgress, ModelDiscoveryOutcome> {
+    let Admission::Accepted(feed) = feed else { panic!("expected feed") };
+    let Response::Feed { initial, mut next, .. } = feed.response().unwrap() else { panic!("expected response feed") };
+    let mut last = decode_report(&initial);
+    while last.phase.active() {
+        let source = next.as_mut().expect("active job should follow");
+        let delivery = timeout(WITHIN, source()).await.unwrap().unwrap();
+        let Delivery::Value(bytes, _) = delivery else { panic!("unexpected delivery") };
+        last = decode_report(&bytes);
+    }
+    last.phase
+}
+
+#[tokio::test]
+async fn unsupported_agents_and_unknown_cli_sources_are_refused_before_admission() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = Arc::new(PreflightJobs::for_test(
+        AgentClis::new(None, None, None, None),
+        dir.path().join("scratch"),
+        dir.path().join("state"),
+        crate::testing::given(),
+    ));
+    let job = Job::from_id([1; 16]);
+    assert!(matches!(
+        jobs.start_models(job, request(AgentKind::Claude)).unwrap(),
+        ModelDiscoverySubmission::Unsupported
+    ));
+    assert!(matches!(
+        jobs.start_models(job, ModelDiscoveryRequest { cli_source: CliSource::Unknown, ..request(AgentKind::Codex) })
+            .unwrap(),
+        ModelDiscoverySubmission::Unsupported
+    ));
+    assert!(matches!(jobs.status_feed(&job.run()).unwrap(), Admission::Refused(Refusal::UnknownOrExpired)));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn codex_preflight_runs_to_completion_and_joins_duplicate_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let clis = fake_codex(
+        dir.path(),
+        r#"while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"model/list"'*)
+      printf '{"id":2,"result":{"data":[{"model":"gpt-5","displayName":"GPT-5","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
+  esac
+done"#,
+    );
+    let jobs = Arc::new(PreflightJobs::for_test(
+        clis,
+        dir.path().join("scratch"),
+        dir.path().join("state"),
+        crate::testing::given(),
+    ));
+    let first = Job::from_id([2; 16]);
+    let ModelDiscoverySubmission::Started(started) = jobs.start_models(first, request(AgentKind::Codex)).unwrap()
+    else {
+        panic!("expected Started");
+    };
+    assert_eq!(started.run(), first.run());
+    assert!(matches!(jobs.start_models(first, request(AgentKind::Codex)).unwrap(), ModelDiscoverySubmission::IdInUse));
+    let phase = finish_phase(jobs.status_feed(&first.run()).unwrap()).await;
+    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+        panic!("expected catalog, got {phase:?}");
+    };
+    assert_eq!(cli_version, None, "explicit fake script override is not a pinned managed release");
+    assert_eq!(catalog.default_model, Some(ModelName::named("gpt-5")));
+    assert_eq!(catalog.offered.len(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let body = format!("printf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display());
+    let clis = fake_codex(dir.path(), &body);
+    let jobs = Arc::new(PreflightJobs::for_test(
+        clis,
+        dir.path().join("scratch"),
+        dir.path().join("state"),
+        crate::testing::given(),
+    ));
+    let job = Job::from_id([3; 16]);
+    let ModelDiscoverySubmission::Started(started) = jobs.start_models(job, request(AgentKind::Codex)).unwrap() else {
+        panic!("expected Started");
+    };
+    let fresh = Job::from_id([4; 16]);
+    let ModelDiscoverySubmission::Existing(joined) = jobs.start_models(fresh, request(AgentKind::Codex)).unwrap()
+    else {
+        panic!("expected Existing");
+    };
+    assert_eq!(joined.run(), started.run());
+
+    waiting::task::until(WITHIN, "fake codex to record its pid", || {
+        std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()).is_some()
+    })
+    .await;
+    let pid: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    assert!(process::group_running(pid), "fake codex process group should be running before cancel");
+
+    let feed = jobs.status_feed(&job.run()).unwrap();
+    assert_eq!(jobs.cancel(&job.run()).unwrap(), Cancellation::Requested);
+    let phase = finish_phase(feed).await;
+    assert_eq!(phase, Phase::Cancelled);
+    assert!(!process::group_running(pid), "CLI process group must have exited before Cancelled is confirmed");
+
+    // Different logins must not coalesce onto the same discovery job.
+    let first_login = Job::from_id([6; 16]);
+    let second_login = Job::from_id([7; 16]);
+    let req_a = ModelDiscoveryRequest {
+        login: Some(AgentLogin { token: LoginToken::new("token-a") }),
+        ..request(AgentKind::Codex)
+    };
+    let req_b = ModelDiscoveryRequest {
+        login: Some(AgentLogin { token: LoginToken::new("token-b") }),
+        ..request(AgentKind::Codex)
+    };
+    assert!(matches!(jobs.start_models(first_login, req_a).unwrap(), ModelDiscoverySubmission::Started(_)));
+    assert!(matches!(jobs.start_models(second_login, req_b).unwrap(), ModelDiscoverySubmission::Started(_)));
+    jobs.stop_all().await;
+    assert!(matches!(
+        jobs.start_models(Job::from_id([5; 16]), request(AgentKind::Codex)).unwrap(),
+        ModelDiscoverySubmission::Stopping
+    ));
+}

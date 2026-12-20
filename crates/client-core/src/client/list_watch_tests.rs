@@ -95,7 +95,9 @@ impl rrpc::Link for Link {
                 "Projects.summaries" => rrpc::encode(&self.initial)?,
                 "AgentCatalog.current" => rrpc::encode(protocol::client::agent_catalog::Catalog {
                     through: self.initial.through,
+                    agents: Vec::new(),
                     entries: Vec::new(),
+                    defaults: Vec::new(),
                 })?,
                 name => panic!("unexpected subscription {name}"),
             };
@@ -325,8 +327,8 @@ fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
     let (connection, _) =
         Connection::application(ClientToHub::client(link), None, stand_in_hub::Device, schedule).unwrap();
     let hub = Hub::caught_up_on(&connection);
-    let first = hub.watch_models(false).unwrap().unwrap();
-    let second = connection.watch_models().unwrap();
+    let first = hub.watch_catalog();
+    let second = hub.watch_catalog();
     let mut driver = Driver::take();
     assert!(!driver.poll());
     for watch in [&first, &second] {
@@ -339,11 +341,11 @@ fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
         assert!(watch.changed().try_recv().is_ok());
         assert_eq!(watch.wait_through(Rev::new(1), Instant::now()), Err(Error::Unauthorized));
     }
-    let retry = hub.watch_models(true).unwrap().unwrap();
+    hub.retry_catalog();
     assert!(driver.running.upgrade().is_none());
     let mut fresh = Driver::take();
     assert!(!fresh.poll());
-    drop((retry, first));
+    drop(first);
     assert!(second.changed().try_recv().is_ok());
     assert!(second.current().unwrap().unwrap().fresh);
     assert!(fresh.running.upgrade().is_some());

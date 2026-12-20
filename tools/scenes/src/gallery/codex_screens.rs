@@ -65,19 +65,11 @@ fn titled_with_agents() -> TestHub {
     hub
 }
 
-fn answered_unlisted() -> TestHub {
+fn asking_models() -> TestHub {
     let hub = titled_with_agents();
-    for repo in hub.repositories() {
-        let key = ModelListKey::Preflight {
-            repository: Some(repo.id),
-            agent: AgentKind::Codex,
-            project: repo.project_id,
-            provider: "local".into(),
-            account: None,
-            cli_version: None,
-        };
-        hub.add_model_list(ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() }, None);
-    }
+    let key =
+        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None };
+    hub.add_model_list(ModelList { key, lookup: ModelLookup::Asking, rev: Rev::default() }, None);
     hub
 }
 
@@ -92,7 +84,12 @@ pub(super) const SCREENS: &[Screen] = &[
         name: "new-workspace-agents",
         hub: Some(offered),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-agent")],
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::WaitFor("new-workspace-provider"),
+            Step::Click("new-workspace-agent"),
+        ],
     },
     Screen {
         name: "codex-models",
@@ -109,7 +106,7 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "codex-models-loading",
-        hub: Some(answered_unlisted),
+        hub: Some(asking_models),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),

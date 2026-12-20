@@ -58,14 +58,24 @@ pub(super) async fn start(given: Ticket, dir: &Path, build: Build) -> Running {
 }
 
 pub(super) async fn start_with_helper(given: Ticket, dir: &Path, build: Build, helper: process::Program) -> Running {
+    start_with(given, dir, build, helper, process::testing::git_environment().given()).await
+}
+
+pub(super) async fn start_with_env(given: Ticket, dir: &Path, build: Build, machine: process::Environment) -> Running {
+    let helper = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
+    start_with(given, dir, build, process::Program::new(helper, ["ready"]), machine).await
+}
+
+async fn start_with(
+    given: Ticket,
+    dir: &Path,
+    build: Build,
+    helper: process::Program,
+    machine: process::Environment,
+) -> Running {
     let endpoint = Arc::new(endpoint(&given).await);
     let worker = endpoint.clone();
-    let (owner, tools) = WorkerToolsV7::for_test(
-        build,
-        ComputerHelper(helper),
-        process::testing::git_environment().given(),
-        dir.join("helpers"),
-    );
+    let (owner, tools) = WorkerToolsV7::for_test(build, ComputerHelper(helper), machine, dir.join("helpers"));
     let connected = owner.subscribe();
     let claim = worker::claim_instance(&dir.join("state")).unwrap();
     let task = tokio::spawn(async move {

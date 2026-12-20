@@ -71,6 +71,14 @@ pub(crate) fn browsing_on_a_hub_with(
     cx: &mut TestAppContext,
     change: impl FnOnce(&TestHub),
 ) -> (TestHub, Ui<'_>, WorkspaceId) {
+    browsing_on_hub(cx, change, Ui::open_on)
+}
+
+pub(crate) fn browsing_on_hub<'a>(
+    cx: &'a mut TestAppContext,
+    change: impl FnOnce(&TestHub),
+    open: fn(&'a mut TestAppContext, &TestHub) -> Ui<'a>,
+) -> (TestHub, Ui<'a>, WorkspaceId) {
     let hub = TestHub::new();
     let repo = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
@@ -87,13 +95,13 @@ pub(crate) fn browsing_on_a_hub_with(
     for (path, text) in [("src/lib.rs", "mod app;\n"), ("build/out/app.txt", "built\n"), ("notes.md", NOTES)] {
         hub.set_worktree_file(path, text_file(text));
     }
-    let mut long = String::new();
-    for ix in 1..=LONG {
-        let _ = write!(long, "Paragraph **{ix}**.\n\n");
-    }
+    let long = (1..=LONG).fold(String::new(), |mut out, ix| {
+        let _ = write!(out, "Paragraph **{ix}**.\n\n");
+        out
+    });
     hub.set_worktree_file("long.md", text_file(&long));
     change(&hub);
-    let mut ui = Ui::open_on(cx, &hub);
+    let mut ui = open(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let showing = ui.view().selected().cloned().unwrap();
     show_all_files(&mut ui);

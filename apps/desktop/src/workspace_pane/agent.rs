@@ -1,4 +1,6 @@
 use gpui_kit::{AnyElement, Context};
+use protocol::capability::settings::ModelCatalog;
+use protocol::client::agent_catalog::Resolved;
 use protocol::model::{AgentDescription, AgentKind};
 
 use super::WorkspacePane;
@@ -10,23 +12,23 @@ impl WorkspacePane {
         self.records.snapshot().agents().of(kind).cloned()
     }
 
-    /// The chat's agent for the model picker, with what it offers where the chat runs, for one that discovers its
-    /// models. `None` where `agent` is, and also until such an agent has said what it offers there, and once it has
-    /// failed to.
-    pub(super) fn picker_agent(&self) -> Option<AgentDescription> {
-        self.model_lookup.chat_agent(&self.records.snapshot(), self.session()?)
-    }
-
-    /// Follows the models of the chat showing. Called whenever which chat shows changes, or what the hub holds does,
-    /// such as the chat's login.
-    pub(super) fn follow_models(&mut self, again: bool, cx: &mut Context<Self>) {
-        let Some(session) = self.session().cloned() else { return };
-        let records = self.records.snapshot();
-        self.model_lookup.follow_chat(&self.linked, &records, &session, again, cx, |p| &mut p.model_lookup);
+    /// The active model catalog for the shown chat, or `None` while loading, failed, or unavailable.
+    pub(super) fn picker_models(&self) -> Option<ModelCatalog> {
+        let session = self.session()?;
+        let catalog = self.model_lookup.catalog().ok()??;
+        match catalog.for_session(session, &self.workspace().provider) {
+            Resolved::Ready { models, .. } => Some(models.clone()),
+            Resolved::Loading { .. }
+            | Resolved::Failed { .. }
+            | Resolved::Empty { .. }
+            | Resolved::Unavailable { .. }
+            | Resolved::Missing => None,
+        }
     }
 
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.model_lookup.status(&self.records.snapshot(), cx, |p, cx| p.follow_models(true, cx))
+        let session = self.session()?;
+        self.model_lookup.status_for_session(&self.linked, session, &self.workspace().provider, cx)
     }
 
     /// One without a description isn't asked, since it may not.

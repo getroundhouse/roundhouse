@@ -147,7 +147,7 @@ pub fn with_plan() -> TestHub {
 pub(in crate::gallery) fn plan_usage() -> TestHub {
     let hub = with_plan();
     super::chat_servers::on_codex(&hub);
-    hub.on_model_preflight(|_, _| Ok(super::super::codex_screens::models()));
+    hub.on_model_preflight(|_, _, _| Ok(super::super::codex_screens::models()));
     let chat = hub.last_session_id().unwrap();
     hub.update_session(&chat, |session| {
         session.account = Some("codex-login-0001".into());

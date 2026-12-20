@@ -126,14 +126,8 @@ fn a_view_is_told_which_parts_changed_since_it_last_looked() {
     assert!(!changes.workspace_changes(&"w".into()), "the branch moved without a new diff");
     assert!(!changes.model_lists(), "no list of models");
     assert!(!now.changes_since(&now).any());
-    let key = ModelListKey::Preflight {
-        repository: None,
-        agent: AgentKind::Codex,
-        project: "r".into(),
-        provider: "local".into(),
-        account: None,
-        cli_version: None,
-    };
+    let key =
+        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None };
     held.apply_record(Record::ModelList(ModelList { key, lookup: ModelLookup::Asking, rev: Rev::new(11) }));
     assert!(held.snapshot().changes_since(&now).model_lists(), "one came");
 }

@@ -38,7 +38,12 @@ const ANTIGRAVITY: &[(&str, &str)] = &[
     ("sonnet", "Claude Sonnet 5.5"),
 ];
 
-fn agent(kind: AgentKind, name: &str, models: &[(&'static str, &str)], levels: &[Effort]) -> AgentDescription {
+fn agent(
+    kind: AgentKind,
+    name: &str,
+    models: &[(&'static str, &str)],
+    levels: &[Effort],
+) -> (AgentDescription, ModelCatalog) {
     let offered = models
         .iter()
         .map(|&(model, label)| ModelOffer {
@@ -55,7 +60,7 @@ fn agent(kind: AgentKind, name: &str, models: &[(&'static str, &str)], levels: &
             stage: Stage::Current,
         })
         .collect();
-    AgentDescription {
+    let description = AgentDescription {
         kind,
         name: name.to_owned(),
         managed_version: None,
@@ -63,23 +68,24 @@ fn agent(kind: AgentKind, name: &str, models: &[(&'static str, &str)], levels: &
         usage_heading: String::new(),
         sign_in: None,
         login: None,
-    }
-    .with_catalog(ModelCatalog { offered, default_model: None })
+    };
+    (description, ModelCatalog { offered, default_model: None })
 }
 
 pub fn agent_picker(view: AgentMenu) -> Undecided {
     Undecided::new(move |window, cx| {
-        let agents = [
+        let offered = [
             agent(AgentKind::Claude, "Claude Code", CLAUDE, &Effort::ALL[..5]),
             agent(AgentKind::Codex, "Codex", CODEX, &Effort::ALL),
             agent(AgentKind::Antigravity, "Antigravity", ANTIGRAVITY, &Effort::ALL[..4]),
         ];
-        let (current, model, effort) = match view {
+        let agents: Vec<_> = offered.iter().map(|(desc, _)| desc.clone()).collect();
+        let (index, model, effort) = match view {
             AgentMenu::ClaudeCode | AgentMenu::Working | AgentMenu::Queued | AgentMenu::NeedsLogin => {
-                (&agents[0], "opus", Effort::Xhigh)
+                (0, "opus", Effort::Xhigh)
             }
-            AgentMenu::Codex => (&agents[1], "gpt-6-luna", Effort::Low),
-            AgentMenu::Antigravity => (&agents[2], "hydrogen", Effort::Xhigh),
+            AgentMenu::Codex => (1, "gpt-6-luna", Effort::Low),
+            AgentMenu::Antigravity => (2, "hydrogen", Effort::Xhigh),
         };
         let block = match view {
             AgentMenu::Working => Some(SwitchBlock::Turn),
@@ -87,8 +93,16 @@ pub fn agent_picker(view: AgentMenu) -> Undecided {
             AgentMenu::ClaudeCode | AgentMenu::Codex | AgentMenu::Antigravity | AgentMenu::NeedsLogin => None,
         };
         let login: &[AgentKind] = if view == AgentMenu::NeedsLogin { &[AgentKind::Codex] } else { &[] };
-        let picker = AgentPicker::new("model", &agents, current, &ModelName::named(model), &effort, |_, _, _| {})
-            .availability(block, login);
+        let picker = AgentPicker::new(
+            "model",
+            &agents,
+            offered[index].0.kind,
+            Some(&offered[index].1),
+            &ModelName::named(model),
+            &effort,
+            |_, _, _| {},
+        )
+        .availability(block, login);
         v_flex()
             .w_full()
             .items_start()

@@ -306,8 +306,8 @@ impl Connection {
     /// can't wait, as a terminal's can't.
     pub(super) fn send_call<R: Request>(&self, request: R) -> Result<SentCall<R>> {
         let attempt = self.inner.lasting.lock().recorder.begin::<R>(false);
-        let (id, reply) = self.send_waited(&self.inner.invocation(prepared(request)))?;
-        Ok(SentCall::new(id, reply, self.clone(), attempt))
+        let (_, reply) = self.send_waited(&self.inner.invocation(prepared(request)))?;
+        Ok(SentCall::new(reply, self.clone(), attempt))
     }
 
     fn send_waited(&self, request: &Invocation<ClientRequest>) -> Result<Waiting> {

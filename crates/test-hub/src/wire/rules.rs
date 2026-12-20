@@ -20,6 +20,8 @@ pub enum WireAction {
 /// Predicate and handler evaluated on incoming client requests before they reach the real hub.
 pub type WireRule = Arc<dyn Fn(&ClientRequest) -> Option<WireAction> + Send + Sync>;
 
+type SevenRule = Arc<dyn Fn(&str) -> Option<hub::SevenAction> + Send + Sync>;
+
 /// Shared wire-level recording, gating, and transport fault configuration for a [`crate::TestHub`].
 #[derive(Clone, Default)]
 pub struct WireRules {
@@ -35,6 +37,7 @@ pub struct WireRules {
     pub hangs_up_reading: HangsUp,
     pub following: Following,
     pub(crate) rules: Arc<Mutex<Vec<WireRule>>>,
+    seven_rules: Arc<Mutex<Vec<SevenRule>>>,
     /// The gates [`WireRules::hold`] made, which the hub lets go of as it goes.
     held_requests: Arc<Mutex<Vec<HeldList>>>,
 }
@@ -108,6 +111,30 @@ impl WireRules {
             };
             Some(WireAction::Reply(Box::new(outcome)))
         });
+    }
+
+    /// Holds matching unary Client 7 calls forever without replying.
+    pub fn hold_seven(&self, method: &'static str) {
+        self.seven_rules.lock().push(Arc::new(move |name| (name == method).then_some(hub::SevenAction::HoldForever)));
+    }
+
+    /// Answers matching unary Client 7 calls directly with an encoded reply.
+    #[expect(clippy::expect_used, reason = "test helper encoding known protocol replies")]
+    pub fn respond_seven(&self, method: &'static str, reply: impl rrpc::minicbor::Encode<()>) {
+        let bytes = rrpc::encode(reply).expect("test reply encodes");
+        self.seven_rules
+            .lock()
+            .push(Arc::new(move |name| (name == method).then(|| hub::SevenAction::Reply(bytes.clone()))));
+    }
+
+    pub(crate) fn intercept_seven(&self, method: &str) -> hub::SevenAction {
+        let rules = self.seven_rules.lock().clone();
+        for rule in rules {
+            if let Some(action) = rule(method) {
+                return action;
+            }
+        }
+        hub::SevenAction::Forward
     }
 
     /// Lets go of every reply, list and request held back, so nothing waits on one once the hub has gone.

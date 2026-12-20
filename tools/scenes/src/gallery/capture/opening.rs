@@ -28,10 +28,12 @@ fn connect(dir: &Path, build_hub: Option<fn() -> TestHub>, steps: &[Step]) -> (H
             break;
         }
     }
-    let hub = if steps.iter().any(|s| matches!(s, Step::ClientSeven)) {
+    let hub = if steps.iter().any(|s| matches!(s, Step::ClientSix)) {
+        hub.with_direct(started.connector_as(THIS_MAC))
+    } else if steps.iter().any(|s| matches!(s, Step::ClientSeven)) {
         hub.with_direct(started.connector_with_seven())
     } else {
-        hub.with_direct(started.connector_as(THIS_MAC))
+        hub.with_direct(started.connector_with_seven_as(THIS_MAC))
     };
     (hub, Some(started))
 }

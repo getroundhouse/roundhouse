@@ -52,26 +52,3 @@ pub struct AgentList;
 pub struct Agents {
     pub agents: Vec<AgentDescription>,
 }
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ModelTarget {
-    /// The new-workspace dialog's first chat, before its workspace exists.
-    Project(crate::model::ProjectId),
-    Repository {
-        project: crate::model::ProjectId,
-        repository: crate::model::RepositoryId,
-    },
-    Workspace(crate::model::WorkspaceId),
-    Session(crate::model::SessionId),
-}
-
-/// The hub starts asking the agent if it has no list there yet, or if `again`, unless it's asking already. Each change
-/// after that comes on the feed. An agent that doesn't discover its models is refused.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ModelsFor {
-    pub agent: crate::model::AgentKind,
-    pub target: ModelTarget,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub again: bool,
-}

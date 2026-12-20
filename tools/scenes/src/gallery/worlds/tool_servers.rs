@@ -123,11 +123,15 @@ pub(in crate::gallery) fn tool_sign_in_refused() -> TestHub {
         ToolServer { auth: linear().auth, ..server("Linear (Northwind)", linear().url.as_str()) },
         server("Runbooks", "https://mcp.northwind.example/mcp"),
     ] {
-        hub.tool_servers().add(&server);
+        hub.tool_servers().add_to(&server, &"repo-1".into());
     }
     hub.wire().refuse(
         |req| matches!(req, ClientRequest::ToolSignInStart(_)),
         ApiError::new(ErrorCode::Unavailable, "mcp.linear.app didn't answer in time"),
+    );
+    hub.wire().respond_seven(
+        "McpOAuth.inspect",
+        protocol::client::mcp_oauth::Review::Failed(protocol::client::mcp_oauth::Problem::CheckServer),
     );
     hub
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientProtocol, TicketSecret};
+use super::{ClientProtocol, TicketSecret, WorkerProtocol};
 use crate::model::InstanceId;
 
 /// What a worker's connection to its hub says it speaks, as iroh's ALPN. The worker protocol's own hello says which
@@ -24,7 +24,7 @@ pub const PAIR_ALPN: &[u8] = b"roundhouse/pair";
 /// The negotiated protocol selects which admission rule the hub applies to the authenticated key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HubProtocol {
-    Worker,
+    Worker(WorkerProtocol),
     Pair,
     Listed(ClientProtocol),
 }
@@ -32,9 +32,10 @@ pub enum HubProtocol {
 impl HubProtocol {
     pub fn selected(alpn: &[u8]) -> Option<Self> {
         match alpn {
-            WORKER_ALPN => Some(Self::Worker),
             PAIR_ALPN => Some(Self::Pair),
-            _ => ClientProtocol::selected(alpn).map(Self::Listed),
+            _ => WorkerProtocol::selected(alpn)
+                .map(Self::Worker)
+                .or_else(|| ClientProtocol::selected(alpn).map(Self::Listed)),
         }
     }
 }

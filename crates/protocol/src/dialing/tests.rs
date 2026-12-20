@@ -8,15 +8,23 @@ fn ticket() -> Ticket {
             direct: vec!["192.168.1.20:7868".parse().unwrap()],
         },
         secret: TicketSecret::from("c2VjcmV0".to_string()),
+        protocol: WorkerProtocol::Legacy,
     }
 }
 
 #[test]
 fn a_ticket_is_one_word_that_reads_back_as_itself() {
-    let given = WorkerTicket::from(&ticket());
+    for protocol in WorkerProtocol::SUPPORTED {
+        let ticket = Ticket { protocol: *protocol, ..ticket() };
+        let given = WorkerTicket::from(&ticket);
 
-    assert!(given.as_str().chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'), "{}", given.as_str());
-    assert_eq!(given.read(), Ok(ticket()));
+        assert!(
+            given.as_str().chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+            "{}",
+            given.as_str()
+        );
+        assert_eq!(given.read(), Ok(ticket));
+    }
 }
 
 #[test]
@@ -62,7 +70,8 @@ fn client_seven_needs_a_listed_key_and_cannot_be_selected_by_json() {
 
 #[test]
 fn only_the_worker_and_pairing_protocols_can_start_without_a_listed_key() {
-    assert_eq!(HubProtocol::selected(WORKER_ALPN), Some(HubProtocol::Worker));
+    assert_eq!(HubProtocol::selected(WORKER_ALPN), Some(HubProtocol::Worker(WorkerProtocol::Legacy)));
+    assert_eq!(HubProtocol::selected(WorkerProtocol::V7.alpn()), Some(HubProtocol::Worker(WorkerProtocol::V7)));
     assert_eq!(HubProtocol::selected(PAIR_ALPN), Some(HubProtocol::Pair));
     for &client in ClientProtocol::SUPPORTED {
         assert_eq!(HubProtocol::selected(client.alpn()), Some(HubProtocol::Listed(client)));

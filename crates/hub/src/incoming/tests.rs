@@ -91,7 +91,8 @@ async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_sta
     .await
     .unwrap();
 
-    assert!(worker.dial_v7().await.is_err(), "the shipped listener must not negotiate Worker 7");
+    let v7 = worker.dial_v7().await.expect("the shipped listener negotiates Worker 7");
+    v7.close(0u32.into(), b"done");
     let connection = worker.dial().await.unwrap();
     let (mut send, mut recv) = connection.open_bi().await.unwrap();
     write_frame(&mut send, &Admission { secret: ticket.secret }).await.unwrap();
@@ -123,6 +124,7 @@ async fn stopping_refuses_both_clients_and_workers_at_the_handshake() {
 
     assert!(timeout(WITHIN, client.dial(&address)).await.unwrap().is_err());
     assert!(timeout(WITHIN, worker.dial()).await.unwrap().is_err());
+    assert!(timeout(WITHIN, worker.dial_v7()).await.unwrap().is_err());
 }
 
 #[tokio::test]

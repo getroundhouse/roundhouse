@@ -4,7 +4,7 @@ use super::super::{AgentKind, ModelName};
 use super::Refusal;
 use crate::capability::Capabilities;
 use crate::capability::approvals::{ApprovalMode, ModeChoice};
-use crate::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Models, Settings};
+use crate::capability::settings::{Effort, ModelCatalog, Settings};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RunCapabilities {
@@ -19,13 +19,17 @@ impl RunCapabilities {
 }
 
 /// A local worker resolves System on its own PATH each time. A hub cannot supply a program path.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CliSource {
     #[default]
+    #[n(1)]
     Managed,
+    #[n(2)]
     System,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
@@ -109,82 +113,15 @@ pub enum NotOffered {
 }
 
 impl AgentDescription {
-    pub fn discovers_models(&self) -> bool {
-        matches!(self.capabilities.settings.models, Some(Models::Discoverable { .. }))
-    }
-
-    /// None for a kind that discovers its models, until [`AgentDescription::with_catalog`]. A chat can run another,
-    /// such as one named by its full ID.
-    pub fn models(&self) -> &[ModelOffer] {
-        self.capabilities.settings.models.as_ref().map_or(&[], Models::offered)
-    }
-
-    #[must_use]
-    pub fn with_catalog(mut self, catalog: ModelCatalog) -> Self {
-        self.capabilities.settings.models = Some(Models::Static(catalog));
-        self
-    }
-
-    /// What the hub gives a chat that names none. Only the mode, for a kind that discovers its models, until
-    /// [`AgentDescription::with_catalog`] says them.
-    pub fn defaults(&self) -> Settings {
-        let catalog = self.capabilities.settings.models.as_ref().and_then(Models::catalog);
-        let model = catalog.and_then(ModelCatalog::initial).map(|offer| offer.model.clone());
-        let effort = model.as_ref().map(|model| self.effort_for_choice(model, None));
+    /// What the hub gives a chat that names none. Only the mode when `models` is `None`.
+    pub fn defaults(&self, models: Option<&ModelCatalog>) -> Settings {
+        let model = models.and_then(ModelCatalog::initial).map(|offer| offer.model.clone());
+        let effort = model.as_ref().zip(models).map(|(model, catalog)| catalog.effort_for_choice(model, None));
         Settings { model, mode: self.default_mode(), effort, ..Settings::default() }
-    }
-
-    /// Least first. For a model that isn't offered, every level an offered one takes, since what it takes is the
-    /// agent's CLI's to say.
-    pub fn efforts_for(&self, model: &ModelName) -> Vec<Effort> {
-        self.effort_offers(model).into_iter().map(|e| e.id().clone()).collect()
-    }
-
-    pub fn effort_offers(&self, model: &ModelName) -> Vec<EffortOffer> {
-        if let Some(offer) = self.offer(model) {
-            return offer.efforts.clone();
-        }
-        let mut every: Vec<EffortOffer> = Vec::new();
-        for level in self.models().iter().flat_map(|offer| &offer.efforts) {
-            if level.id().known().is_some() && !every.iter().any(|seen| seen.id() == level.id()) {
-                every.push(EffortOffer::Id(level.id().clone()));
-            }
-        }
-        every
-    }
-
-    pub fn offers_effort(&self, model: &ModelName, effort: &Effort) -> bool {
-        let levels = self.efforts_for(model);
-        if levels.is_empty() { effort == &Effort::Unset } else { effort.as_str().is_some() && levels.contains(effort) }
-    }
-
-    /// For a model that isn't offered, the default is that of the one a chat starts on.
-    pub fn effort_for_choice(&self, model: &ModelName, previous: Option<&Effort>) -> Effort {
-        let levels = self.efforts_for(model);
-        let starts_on = || {
-            let catalog = self.capabilities.settings.models.as_ref().and_then(Models::catalog)?;
-            catalog.initial()
-        };
-        let offer = self.offer(model).or_else(starts_on);
-        let default = offer.and_then(|offer| offer.default_effort.as_ref());
-        previous
-            .filter(|e| levels.contains(e))
-            .or_else(|| default.filter(|e| levels.contains(e)))
-            .or_else(|| levels.first())
-            .cloned()
-            .unwrap_or(Effort::Unset)
     }
 
     pub fn compacts(&self) -> bool {
         self.capabilities.context.compaction.is_some()
-    }
-
-    pub fn label(&self, model: &ModelName) -> Option<&str> {
-        self.offer(model).map(|offer| offer.label.as_str())
-    }
-
-    fn offer(&self, model: &ModelName) -> Option<&ModelOffer> {
-        self.models().iter().find(|offer| offer.model == *model)
     }
 
     /// The one a chat starts in first.
@@ -210,26 +147,27 @@ impl AgentDescription {
     /// left out is the default of the model asked for. Only a model offered is taken, as in the new-workspace dialog.
     pub fn settings_for(
         &self,
+        models: Option<&ModelCatalog>,
         model: Option<ModelName>,
         effort: Option<Effort>,
         mode: Option<ModeChoice>,
     ) -> Result<Settings, Refusal> {
-        if self.discovers_models() {
+        let Some(catalog) = models else {
             return Err(Refusal::ModelsUnread { agent: self.kind, why: None });
-        }
-        let defaults = self.defaults();
+        };
+        let defaults = self.defaults(Some(catalog));
         let model = match model {
-            Some(asked) if self.offer(&asked).is_none() => {
-                let offered = self.models().iter().map(|offer| offer.model.clone()).collect();
+            Some(asked) if catalog.offer(&asked).is_none() => {
+                let offered = catalog.offered.iter().map(|offer| offer.model.clone()).collect();
                 return Err(Refusal::Model { agent: self.kind, asked, offered, default: defaults.model });
             }
             asked => asked.or(defaults.model),
         };
         let effort = match (&model, effort) {
-            (Some(model), Some(asked)) if !self.offers_effort(model, &asked) => {
-                return Err(self.effort_refused(model.clone(), asked));
+            (Some(model), Some(asked)) if !catalog.offers_effort(model, &asked) => {
+                return Err(effort_refused(catalog, model.clone(), asked));
             }
-            (Some(model), None) => Some(self.effort_for_choice(model, None)),
+            (Some(model), None) => Some(catalog.effort_for_choice(model, None)),
             (_, asked) => asked,
         };
         let mode = match mode {
@@ -237,14 +175,6 @@ impl AgentDescription {
             None => defaults.mode,
         };
         Ok(Settings { model, mode, effort, ..Settings::default() })
-    }
-
-    fn effort_refused(&self, model: ModelName, asked: Effort) -> Refusal {
-        let takes = self.efforts_for(&model);
-        if takes.is_empty() {
-            return Refusal::NoEffort { model };
-        }
-        Refusal::Effort { default: self.effort_for_choice(&model, None), model, asked, takes }
     }
 
     /// It says to leave mode out for the choice that gives the mode a chat starts in, where one does.
@@ -256,18 +186,16 @@ impl AgentDescription {
     /// Never a mode or an effort this build has no name for, since neither could be passed on to the agent. Any model
     /// is taken, since the agent's CLI takes full IDs as well as the names offered, and says itself which it doesn't
     /// know.
-    pub fn takes(&self, settings: &Settings) -> Result<(), NotOffered> {
+    pub fn takes(&self, models: Option<&ModelCatalog>, settings: &Settings) -> Result<(), NotOffered> {
         if settings.mode.is_some_and(|mode| !mode.is_known() || !self.modes().contains(&mode)) {
             return Err(NotOffered::Mode);
         }
-        if let Some(effort) = &settings.effort
-            && !self.discovers_models()
-        {
+        if let (Some(effort), Some(catalog)) = (&settings.effort, models) {
             let allowed = match &settings.model {
-                Some(model) => self.offers_effort(model, effort),
+                Some(model) => catalog.offers_effort(model, effort),
                 None => {
                     effort.as_str().is_some()
-                        && self.models().iter().any(|offer| offer.efforts.iter().any(|e| e.id() == effort))
+                        && catalog.offered.iter().any(|offer| offer.efforts.iter().any(|e| e.id() == effort))
                 }
             };
             if !allowed {
@@ -279,4 +207,12 @@ impl AgentDescription {
         }
         Ok(())
     }
+}
+
+fn effort_refused(catalog: &ModelCatalog, model: ModelName, asked: Effort) -> Refusal {
+    let takes = catalog.efforts_for(&model);
+    if takes.is_empty() {
+        return Refusal::NoEffort { model };
+    }
+    Refusal::Effort { default: catalog.effort_for_choice(&model, None), model, asked, takes }
 }

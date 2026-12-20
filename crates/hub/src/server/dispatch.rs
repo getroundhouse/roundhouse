@@ -123,7 +123,6 @@ async fn perform<T: protocol::client::Respond>(
             protocol::client::github_repositories::RepositoryOwners { owners: vec![] }
         }),
         R::GithubRepositoryList(asked, reply) => reply(hub.github_repository_list(asked).await?),
-        R::ModelsFor(asked, reply) => reply(hub.models_for(asked).await?),
         R::AgentList(reply) => reply(admin::Agents { agents: hub.agent_list() }),
         R::WorkspaceArchive(workspaces::WorkspaceArchive { id, force }, reply) => {
             reply(hub.workspace_archive(id, force).await?)

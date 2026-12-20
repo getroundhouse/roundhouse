@@ -6,7 +6,7 @@ use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
 
 use super::made_up::{sidebar_exchange, two_matching_chats};
-use crate::support::{Ui, archive_elsewhere, open_on_the_chat, with_a_chat};
+use crate::support::{Ui, archive_elsewhere, open_on_the_chat_six as open_on_the_chat, with_a_chat};
 
 #[gpui_kit::test]
 fn a_closed_chat_in_an_archive_stays_closed_and_archived_after_a_jump(cx: &mut TestAppContext) {
@@ -19,7 +19,7 @@ fn a_closed_chat_in_an_archive_stays_closed_and_archived_after_a_jump(cx: &mut T
     hub.close(&chat, 4);
     archive_elsewhere(&hub, &old);
     with_a_chat(&hub, &project, "oak");
-    let mut ui = Ui::open_on(cx, &hub);
+    let mut ui = Ui::open_on_six(cx, &hub);
     ui.wait("the active workspace", |ui| ui.pane().is_some());
     ui.press("secondary-k");
     ui.input("keep this row");
@@ -275,7 +275,7 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
     }
     archive_elsewhere(&hub, &elsewhere);
     hub.connect("test").unwrap().workspace_archive(&archived, false).unwrap();
-    let mut ui = Ui::open_on(cx, &hub);
+    let mut ui = Ui::open_on_six(cx, &hub);
     ui.wait("an active workspace", |ui| ui.view().selected() == Some(&active) && ui.pane().is_some());
     ui.press("secondary-k");
     ui.input("maple");
@@ -340,7 +340,7 @@ fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the
             archive_elsewhere(&hub, &workspace);
         }
     }
-    let mut ui = Ui::open_on(cx, &hub);
+    let mut ui = Ui::open_on_six(cx, &hub);
     ui.wait("an active workspace", |ui| ui.pane().is_some());
     ui.press("secondary-shift-k");
     let held = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::TranscriptSearch(_)));

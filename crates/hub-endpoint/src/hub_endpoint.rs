@@ -63,7 +63,7 @@ pub(super) struct HubBinder {
     key: SecretKey,
     relays: Relays,
     ports: Ports,
-    worker_alpn: &'static [u8],
+    worker_alpns: &'static [&'static [u8]],
     clients: Option<Clients>,
     pub(super) last_port: Mutex<Option<u16>>,
 }
@@ -72,7 +72,7 @@ impl BindEndpoint for HubBinder {
     type Error = EndpointError;
 
     async fn bind(&self, binder: &EndpointBinder) -> Result<Endpoint, Self::Error> {
-        let offers = Offers { worker: self.worker_alpn, clients: self.clients.as_ref() };
+        let offers = Offers { workers: self.worker_alpns, clients: self.clients.as_ref() };
         let kept = *self.last_port.lock();
         let endpoint = match kept {
             Some(port) => match bind_with_retry(binder, &self.key, &self.relays, port, offers).await {
@@ -141,7 +141,7 @@ pub struct HubEndpoint {
 
 #[derive(Clone, Copy)]
 struct Offers<'a> {
-    worker: &'static [u8],
+    workers: &'static [&'static [u8]],
     clients: Option<&'a Clients>,
 }
 
@@ -155,19 +155,19 @@ impl HubEndpoint {
         ports: Ports,
         clients: Option<&Clients>,
     ) -> Result<Self, EndpointError> {
-        Self::bind_offering(key_file, relays, ports, WORKER_ALPN, clients.cloned()).await
+        Self::bind_offering(key_file, relays, ports, &[WorkerV7::ALPN, WORKER_ALPN], clients.cloned()).await
     }
 
-    /// A separate loopback listener keeps the incomplete profile off the endpoints that serve clients and workers.
+    /// Dedicated loopback Worker 7 listener used by Worker 7 transport tests.
     pub async fn bind_worker_v7(key_file: &Path) -> Result<Self, EndpointError> {
-        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, WorkerV7::ALPN, None).await
+        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, &[WorkerV7::ALPN], None).await
     }
 
     async fn bind_offering(
         key_file: &Path,
         relays: Relays,
         ports: Ports,
-        worker_alpn: &'static [u8],
+        worker_alpns: &'static [&'static [u8]],
         clients: Option<Clients>,
     ) -> Result<Self, EndpointError> {
         let (key, port) = key_file::read_or_make(key_file)?;
@@ -177,7 +177,7 @@ impl HubEndpoint {
             key,
             relays,
             ports,
-            worker_alpn,
+            worker_alpns,
             clients,
             last_port: Mutex::new(port),
         };
@@ -312,7 +312,7 @@ async fn bind(
     port: u16,
     offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
-    let mut alpns = vec![offers.worker.to_vec()];
+    let mut alpns: Vec<Vec<u8>> = offers.workers.iter().map(|alpn| alpn.to_vec()).collect();
     if let Some(clients) = offers.clients {
         alpns.extend(clients.protocols.iter().map(|protocol| protocol.alpn().to_vec()));
         if clients.pairing {
