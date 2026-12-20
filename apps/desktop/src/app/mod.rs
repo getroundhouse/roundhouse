@@ -51,7 +51,6 @@ pub use failure::{ConnectionFailure, StoppedHub, Unconnected};
 pub use hub_source::{HubSource, Stopped};
 pub(crate) use notifying::clicked as notification_clicked;
 pub(crate) use palette::open_shortcuts;
-#[cfg(any(test, feature = "testing"))]
 pub use progress::ConnectionStage;
 pub(crate) use progress::Installed;
 pub use quitting::Quitting;

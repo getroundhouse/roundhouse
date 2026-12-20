@@ -139,7 +139,7 @@ impl Driver {
                 self.view.update(cx, |view, cx| {
                     view.quitting = desktop::app::Quitting::Restarting;
                     cx.notify();
-                })
+                });
             }),
             Step::Connecting(stage, installed) => self.cx.update(|cx| {
                 self.view.update(cx, |view, cx| view.show_connecting_stage(*stage, *installed, cx));
