@@ -42,6 +42,13 @@ impl<F> Prompt<F> {
         self
     }
 
+    /// A hub that predates separate composer settings only accepts prompts that inherit execution.
+    #[must_use]
+    pub fn with_composer(mut self, chat: &crate::model::Session) -> Self {
+        self.selection = chat.composer.as_ref().map(|choice| Box::new(choice.selection.clone()));
+        self
+    }
+
     #[must_use]
     pub fn said_out_loud(self) -> Self {
         Self { spoken: true, ..self }

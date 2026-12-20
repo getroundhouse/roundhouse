@@ -192,7 +192,9 @@ impl Hub {
             None => {
                 let message = ClientMessageId::from(client_request_id.as_str());
                 // Typed, in a chat that's only now made, so no device has its conversation.
-                self.session_prompt(session.id.clone(), Some(message), first_prompt_of(made_of), None).await.map(drop)
+                let prompt =
+                    first_prompt_of(made_of).with_selection(protocol::prompt::ModelSelection::execution(&session));
+                self.session_prompt(session.id.clone(), Some(message), prompt, None).await.map(drop)
             }
             Some(unchosen) => Err(unchosen),
         };

@@ -102,6 +102,14 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     assert!(!details.contains("example.com/usage"));
     assert!(ui.visible(retry(card)));
 
+    let chat = ui.active_chat();
+    ui.click("model-picker");
+    ui.click_label("Sonnet");
+    ui.press("escape");
+    ui.wait("a different model for Retry", |ui| {
+        ui.on("send") && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
+    });
+    assert_ne!(hub.session(&chat).unwrap().model.as_str(), "sonnet");
     let transcript = ui.transcript().unwrap();
     assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.retry_offered_at()), Some(card));
 
@@ -121,6 +129,7 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     let ended = |ui: &Ui| ui.events().iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
     ui.wait("the turn it started to end", |ui| ended(ui) == 2);
     assert_eq!(prompts(&ui), ["fail:rate_limit", "Continue"]);
+    assert_eq!(hub.session(&chat).unwrap().model.as_str(), "sonnet");
     assert!(!ui.has(retry(card)), "the agent carried on past it");
 }
 

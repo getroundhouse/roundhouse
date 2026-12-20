@@ -40,7 +40,7 @@ impl WorkspacePane {
     }
 
     pub fn new_chat(&mut self, cx: &mut Context<Self>) {
-        let agent = self.session().map_or_else(|| self.new_chat_agent(), |s| s.agent);
+        let agent = self.session().map_or_else(|| self.new_chat_agent(), |s| s.composer_selection().agent);
         self.new_chat_with(agent, cx);
     }
 

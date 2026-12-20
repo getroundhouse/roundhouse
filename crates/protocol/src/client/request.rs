@@ -225,6 +225,8 @@ pub trait Client {
     #[call(stream = independent, retry = durable)]
     fn session_configure(request: sessions::SessionConfigure) -> Session;
     #[call(stream = independent, retry = durable)]
+    fn session_select(request: sessions::SessionSelect) -> Session;
+    #[call(stream = independent, retry = durable)]
     fn session_close(request: sessions::SessionClose) -> Session;
     #[call(stream = independent, retry = durable)]
     fn session_reopen(request: sessions::SessionReopen) -> Session;

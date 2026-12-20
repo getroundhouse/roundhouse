@@ -24,20 +24,22 @@ impl WorkspacePane {
     /// It shows at once, faint, until the hub has it, and if the hub can't take it, it goes back to its chat's
     /// composer, so nothing is lost. While something's being dictated, that's once the last of it has gone in.
     pub fn queue_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hub == Hub::Away || self.once_dictated(Then::Queue, cx) {
+        if self.hub == Hub::Away || self.selecting_model() || self.once_dictated(Then::Queue, cx) {
             return;
         }
         let text = self.composer.text(cx);
-        let Some(session_id) = self.active.clone() else { return };
         if self.cannot_queue_goal(&text, cx) {
             return;
         }
         if !says_or_carries(&text, self.attached.len()) {
             return;
         }
-        let files = self.attached.take();
+        let Some(session) = self.session() else { return };
+        let session_id = session.id.clone();
+        let mut prompt = Prompt::new(text).with_composer(session);
+        prompt.files = self.attached.take();
         self.emptied_by_sending(window, cx);
-        let queueing = self.linked.start_queueing(&session_id, Written::new(Prompt::carrying(text, files)));
+        let queueing = self.linked.start_queueing(&session_id, Written::new(prompt));
         cx.spawn(async move |this, cx| {
             let queued = queueing.recv().await;
             let _ = this.update(cx, |t, cx| {

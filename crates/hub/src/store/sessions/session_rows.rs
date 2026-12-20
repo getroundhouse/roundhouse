@@ -17,7 +17,7 @@ columns! {
     struct ChatColumns {
         id, workspace_id, status, last_seq, created_at_ms, updated_at_ms, title, closed_at_ms, reply_seq, read_seq,
         background_tasks, title_source, queued, queue_held, turn_started_at_ms, user_active_at_ms, draft,
-        decision_draft, untaken, open_approvals, reply_outcome, conversation, started_by,
+        decision_draft, untaken, open_approvals, reply_outcome, conversation, started_by, composer,
     } then {
         follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
             'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch),
@@ -58,6 +58,10 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
     let follows: Vec<Follow> = required_json_at(row, c.follows)?;
     Ok(StoredSession {
         session: Session {
+            composer: row
+                .at::<Option<String>>(c.composer)?
+                .map(|json| super::super::json_from(c.composer, &json))
+                .transpose()?,
             id: row.at::<String>(c.id)?.into(),
             workspace_id: row.at::<String>(c.workspace_id)?.into(),
             agent: text_at::<AgentKind>(row, execution.agent)?,
@@ -138,6 +142,7 @@ fn with_session_values<R>(
         open_approvals: &serde_json::to_string(&session.open_approvals)?,
         reply_outcome: &session.reply_outcome.as_ref().map(text_of),
         conversation: &session.interaction.device().map(serde_json::to_string).transpose()?,
+        composer: &session.composer.as_ref().map(serde_json::to_string).transpose()?,
         started_by: &started_by_column(&session.started_by)?,
         client_request_id: &client_request_id.map(ClientRequestId::as_str),
     };

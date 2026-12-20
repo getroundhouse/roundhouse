@@ -7,4 +7,4 @@ mod selection;
 
 pub use from::PromptFrom;
 pub use says::{Prompt, PromptProblem, says_or_carries};
-pub use selection::ModelSelection;
+pub use selection::{ComposerSelection, ModelSelection, SelectionOrigin};

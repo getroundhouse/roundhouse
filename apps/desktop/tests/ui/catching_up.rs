@@ -55,7 +55,7 @@ fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppConte
     assert_eq!(ui.composer_text(), "say:after", "Enter left what's typed");
     held.let_go();
     ui.wait("Send to be on once it has caught up", |ui| !ui.off("send"));
-    assert_eq!(asked.count("session_send"), 0, "nothing was sent");
+    assert_eq!(asked.count("session_submit"), 0, "nothing was sent");
 }
 
 #[gpui_kit::test]

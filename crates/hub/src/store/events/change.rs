@@ -119,6 +119,7 @@ pub(super) fn change_session(
     seq: Seq,
     ts_ms: i64,
     change: SessionChange,
+    body: &protocol::event::EventBody,
 ) -> Result<(), StoreError> {
     let id = session_id.as_str();
     tx.execute("UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?", params![seq_column(seq), ts_ms, id])?;
@@ -137,7 +138,8 @@ pub(super) fn change_session(
         Some(Interaction::Unknown) | None => {}
     }
     if let Some(settings) = change.settings {
-        super::super::sessions::set_settings(tx, session_id, &settings, change.title.as_ref())?;
+        let configuring = matches!(body, protocol::event::EventBody::AgentMode { .. });
+        super::super::sessions::set_settings(tx, session_id, &settings, change.title.as_ref(), configuring)?;
     }
     if let Some(held) = change.queue_held {
         tx.execute("UPDATE chats SET queue_held = ? WHERE id = ?", params![held, id])?;

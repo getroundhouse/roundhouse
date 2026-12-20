@@ -36,7 +36,7 @@ pinned! {
         WorkspaceFilePages(_), WorkspaceFileReadRange(_),
     ],
     "client_calls/session_requests.rs" => [
-        SessionCreate(_), SessionEnsure(_), SessionSwitchAgent(_), SessionConfigure(_), SessionClose(_),
+        SessionCreate(_), SessionEnsure(_), SessionSwitchAgent(_), SessionConfigure(_), SessionSelect(_), SessionClose(_),
         SessionReopen(_), SessionConversationStart(_),
         SessionConversationEnd(_),
         SessionCallOffWait(_), SessionAssignAccount(_), SessionRestartAgent(_), SessionRead(_),

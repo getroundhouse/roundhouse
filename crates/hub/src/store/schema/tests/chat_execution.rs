@@ -6,6 +6,12 @@ use super::super::{migrate_to, open_connection};
 use crate::store::tests::{idle_session, store_with_session};
 use crate::store::{Initialized, Made, OneValue, SessionChange, Store, StoreError};
 
+fn check_composer(chat: &protocol::model::Session) {
+    let choice = chat.composer.as_ref().unwrap();
+    assert_eq!(choice.selection, protocol::prompt::ModelSelection::execution(chat));
+    assert_eq!(choice.origin, protocol::prompt::SelectionOrigin::Unknown);
+}
+
 #[test]
 fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     let dir = tempfile::tempdir().unwrap();
@@ -37,9 +43,9 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     let store = Store::open(&path, &dir.path().join("backups")).unwrap();
 
     let id = "s".into();
-    let stored = store.get_session(&id).unwrap();
-    let chat = stored.session;
+    let crate::store::StoredSession { session: chat, agent_session_id } = store.get_session(&id).unwrap();
     assert!(chat.rev > Rev::new(before));
+    check_composer(&chat);
     assert_eq!(chat.agent, AgentKind::Claude);
     assert_eq!(chat.model.as_str(), "sonnet");
     assert_eq!(chat.mode, protocol::fixtures::plan_mode());
@@ -47,7 +53,7 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
     assert_eq!(chat.account_source, Some(AccountSource::Hub));
     assert_eq!(chat.account, Some("a".into()));
     assert!(chat.placed_automatically);
-    assert_eq!(stored.agent_session_id, Some("native".into()));
+    assert_eq!(agent_session_id, Some("native".into()));
     assert_eq!(chat.agent_opened, Some(true));
     assert_eq!(store.recorded_from_worker(&id).unwrap(), Some((RunId::new(7), 13)));
     assert!(chat.queue_held);
@@ -60,6 +66,7 @@ fn separating_execution_keeps_each_chat_its_history_and_its_next_launch() {
         matches!(&events[0].body, protocol::event::EventBody::UserPrompt { prompt, .. } if prompt.text == "go" && prompt.selection.is_none())
     );
     let new = store.get_session(&"new".into()).unwrap();
+    check_composer(&new.session);
     assert_eq!(new.session.agent, AgentKind::Codex);
     assert_eq!(new.agent_session_id, Some("reserved".into()));
     assert_eq!(new.session.agent_opened, Some(false));

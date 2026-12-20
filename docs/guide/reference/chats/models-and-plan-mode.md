@@ -4,7 +4,7 @@ Which model a chat runs, how hard it thinks, and whether it asks before changing
 
 ## Choose the agent
 
-The new-workspace dialog offers Claude, Codex and Antigravity. In an existing workspace, the `+` beside the chat tabs offers a new chat for each agent. On desktop, click the model name below your draft to [switch agents in the same chat](../../guides/switch-agents.md) between turns.
+The new-workspace dialog offers Claude, Codex and Antigravity. In an existing workspace, the `+` beside the chat tabs offers a new chat for each agent. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md), even while the current agent works.
 
 On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with. In a chat, tap the workspace's name at the top for a new chat with each agent.
 
@@ -28,10 +28,10 @@ The picker in the composer's bottom row has three columns for the agent, model a
 | **Effort** | The levels offered by the selected model |
 
 - **Each agent starts on the default model its plan or CLI reports** and its default effort (Extra high for Claude when offered).
-- **Each chat keeps its selected model.** When the model offers effort levels, the chat keeps the selected level too.
-- **A new chat with the same agent keeps the model and effort of the chat it was opened from.** Switching agents uses that agent’s defaults.
-- **A new effort reaches an agent that's already working without stopping it.** Codex and Antigravity accept model, mode and effort changes for their next turn.
-- **For Claude, choosing another model writes the conversation to the prompt cache again,** and the picker says how much before you switch. See [Context, compacting and the cache](context-compacting-and-the-cache.md).
+- **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.
+- **Each prompt keeps its agent, model and effort.** A different choice takes effect when the prompt starts a turn. To send it while the agent works, [queue the prompt](../../guides/steer-or-queue.md#queue).
+- **A new chat with the selected agent keeps the model and effort shown in the picker.** A new chat with another agent starts on that agent’s defaults.
+- **For Claude, sending a prompt to another model writes the conversation to the prompt cache again,** and the picker says how much before you switch. See [Context, compacting and the cache](context-compacting-and-the-cache.md).
 
 ## Approval modes
 
@@ -46,7 +46,7 @@ A chat is in one of two:
 
 ## Plan mode
 
-- **`Shift-Tab` in the composer turns it on and off,** and so does `Plan mode` in the menu the composer's `+` opens. The new-workspace dialog has both too.
+- **`Shift-Tab` in the composer turns it on and off immediately,** and so does `Plan mode` in the menu the composer's `+` opens. The new-workspace dialog has both too.
 - **The composer shows it in copper,** with a texture drawn from the status mark.
 - **Approving the agent's plan goes back to full access.**
 - **A new chat doesn't keep it,** since it belongs to the task at hand.

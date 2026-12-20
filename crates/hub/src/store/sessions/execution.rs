@@ -12,20 +12,24 @@ pub(in crate::store) fn capture<F>(
     prompt: &mut Prompt<F>,
 ) -> Result<(), StoreError> {
     if prompt.selection.is_none() {
-        columns! { struct Choice { agent, model, effort } }
-        let c = Choice::at(0);
-        let query = format!("SELECT {} FROM chat_execution WHERE chat_id = ?", Choice::LIST);
-        let selection = conn.prepare_cached(&query)?.query_row([id.as_str()], |row| {
-            Ok(ModelSelection {
-                agent: super::super::text_at(row, c.agent)?,
-                model: super::super::text_at(row, c.model)?,
-                effort: super::super::text_at(row, c.effort)?,
-                speed: Speed::Standard,
-            })
-        })?;
-        prompt.selection = Some(Box::new(selection));
+        prompt.selection = Some(Box::new(selection_on(conn, id)?));
     }
     Ok(())
+}
+
+pub(super) fn selection_on(conn: &rusqlite::Connection, id: &SessionId) -> Result<ModelSelection, StoreError> {
+    columns! { struct Choice { agent, model, effort } }
+    let c = Choice::at(0);
+    let query = format!("SELECT {} FROM chat_execution WHERE chat_id = ?", Choice::LIST);
+    let selection = conn.prepare_cached(&query)?.query_row([id.as_str()], |row| {
+        Ok(ModelSelection {
+            agent: super::super::text_at(row, c.agent)?,
+            model: super::super::text_at(row, c.model)?,
+            effort: super::super::text_at(row, c.effort)?,
+            speed: Speed::Standard,
+        })
+    })?;
+    Ok(selection)
 }
 
 impl Store {
@@ -57,7 +61,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        set_settings(&tx, id, change, title)?;
+        set_settings(&tx, id, change, title, true)?;
         self.commit_rpc(tx, || Saved::Session(id.clone()))
     }
 }
@@ -68,6 +72,7 @@ pub(in super::super) fn set_settings(
     id: &SessionId,
     change: &Settings,
     title: Option<&Title>,
+    configuring: bool,
 ) -> Result<(), StoreError> {
     let Settings { model, mode, effort, .. } = change;
     if model.is_some() || mode.is_some() || effort.is_some() {
@@ -82,6 +87,9 @@ pub(in super::super) fn set_settings(
                 id.as_str()
             ],
         )?;
+    }
+    if configuring && (model.is_some() || effort.is_some()) {
+        super::composer::seed_composer(tx, id)?;
     }
     if let Some(title) = title {
         tx.execute(

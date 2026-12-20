@@ -63,7 +63,7 @@ fn script_tool_turns(hub: &TestHub) -> Arc<Mutex<Vec<String>>> {
 }
 
 #[gpui_kit::test]
-fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_chat(cx: &mut TestAppContext) {
+fn plan_mode_changes_at_once_and_the_model_changes_on_the_next_prompt(cx: &mut TestAppContext) {
     let (hub, mut ui) = scripted_workspace(cx);
     let ran = script_tool_turns(&hub);
     let chat = ui.active_chat();
@@ -91,17 +91,19 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     ui.press("shift-tab");
     ui.wait("full access", |ui| ui.chat_mode() == Some(full_access()));
     assert!(!planning(&mut ui));
+    let previous = hub.session(&chat).unwrap().model;
     ui.click("model-picker");
     ui.click_label("Sonnet");
     ui.press("escape");
-    ui.wait("the model", |_| hub.session(&chat).unwrap().model == ModelName::named("sonnet"));
-    // Once the picker's call has ended, any agent it started again is in the log ahead of the next turn.
-    ui.wait_for_commands();
+    ui.wait("the model", |ui| {
+        hub.session(&chat).unwrap().composer_selection().model == ModelName::named("sonnet") && ui.on("send")
+    });
+    assert_eq!(hub.session(&chat).unwrap().model, previous);
     ui.paste_text("say:on sonnet");
     ui.press("enter");
     ui.wait_idle_with("a turn on the new model", |text| text.ends_with("sonnet: on sonnet"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
-    assert_eq!(started, 1, "the running agent was changed, not replaced");
+    assert_eq!(started, 2, "the agent resumes with the whole selection");
 
     // A new chat keeps the model, but plan mode belongs to the task at hand.
     ui.press("shift-tab");
@@ -175,7 +177,7 @@ fn mode_changes(events: Vec<SessionEvent>) -> Vec<(Seq, ApprovalMode)> {
 }
 
 #[gpui_kit::test]
-fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestAppContext) {
+fn a_picked_effort_reaches_the_next_turn_and_the_next_chat(cx: &mut TestAppContext) {
     let (hub, mut ui) = scripted_workspace(cx);
     hub.on_prompt(|mut turn| async move {
         let effort = turn.settings().effort.and_then(|e| e.as_str().map(str::to_string)).unwrap_or_default();
@@ -189,12 +191,15 @@ fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestApp
     ui.click("model-picker");
     ui.click_label("Medium");
     ui.press("escape");
-    ui.wait("the effort", |_| hub.session(&chat).unwrap().effort == Effort::Medium);
+    ui.wait("the effort", |ui| {
+        hub.session(&chat).unwrap().composer_selection().effort == Effort::Medium && ui.on("send")
+    });
+    assert_eq!(hub.session(&chat).unwrap().effort, Effort::Xhigh);
     ui.paste_text("effort");
     ui.press("enter");
     ui.wait_idle_with("the running agent's new effort", |text| text.contains("effort=medium"));
     let started = ui.events().iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
-    assert_eq!(started, 1, "the running agent was changed, not replaced");
+    assert_eq!(started, 2, "the agent resumes with the whole selection");
 
     new_chat(&mut ui);
     let pane = ui.pane().unwrap();
@@ -202,12 +207,12 @@ fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-fn a_change_the_agent_refuses_is_shown_and_changes_nothing(cx: &mut TestAppContext) {
+fn a_choice_the_hub_refuses_is_shown_and_changes_nothing(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     hub.update_session(&chat, |s| s.model = CLAUDE_STARTS_WITH.0);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     hub.wire().refuse(
-        |req| matches!(req, protocol::client::ClientRequest::SessionConfigure(_)),
+        |req| matches!(req, protocol::client::ClientRequest::SessionSelect(_)),
         protocol::client::ApiError::new(protocol::client::ErrorCode::InvalidRequest, "not a model"),
     );
     let pane = ui.pane().unwrap();
@@ -215,7 +220,7 @@ fn a_change_the_agent_refuses_is_shown_and_changes_nothing(cx: &mut TestAppConte
         p.configure(Settings { model: Some(ModelName::named("not-a-model")), ..Settings::default() }, cx);
     });
     ui.wait("the refusal", |ui| ui.view().error.is_some());
-    let model = ui.cx.read_entity(&pane, |p, _| p.session().map(|s| s.model.clone()));
+    let model = ui.cx.read_entity(&pane, |p, _| p.session().map(|s| s.composer_selection().model));
     assert_eq!(model, Some(CLAUDE_STARTS_WITH.0));
 }
 

@@ -12,6 +12,7 @@ use super::Hub;
 #[cfg(test)]
 mod tests;
 
+mod composer;
 mod creating;
 mod search;
 mod session_calls;

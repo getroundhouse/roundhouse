@@ -141,6 +141,7 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     ui.wait(&format!("{agent:?}: {} shown", picked.item), |ui| {
         ui.cx.read_entity(&pane, |p, _| {
             p.session().is_some_and(|s| {
+                let s = s.composer_selection();
                 picked.model.is_none_or(|model| s.model.as_str() == model)
                     && picked.effort.as_ref().is_none_or(|effort| &s.effort == effort)
             })
@@ -349,37 +350,38 @@ fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut Tes
     ui.click_label("Codex");
     ui.wait_saying(
         "Codex's choices",
-        // Meadow can appear before the switch reply enables Send and the picker accepts clicks.
+        // The catalog can arrive before the hub confirms the choice.
         |ui| ui.shows_label("agent-picker-panel", "Meadow") && ui.on("send"),
         |ui| format!("{:?} {}", ui.view().error.clone(), ui.texts_shown()),
     );
     assert_eq!(ui.active_chat(), chat);
     assert_eq!(ui.composer_text(), "Review the plan");
     assert_eq!(ui.attached(), ["notes.txt"]);
-    let switched = hub.session(&chat).unwrap();
-    assert_eq!(on(&switched), (AgentKind::Codex, "orchard", Effort::Low));
-    assert!(switched.mode.plan && switched.mode.sandbox == Some(Sandbox::ReadOnly));
-    assert_eq!(switched.status, SessionStatus::Idle);
+    let before = hub.session(&chat).unwrap();
+    let selected = before.composer_selection();
+    assert_eq!(before.agent, AgentKind::Claude);
+    assert_eq!((selected.agent, selected.model.as_str(), selected.effort), (AgentKind::Codex, "orchard", Effort::Low));
+    assert_eq!(before.mode, protocol::fixtures::plan_mode());
     ui.click_label("Meadow");
     let pane = ui.pane().unwrap();
     let chosen = (AgentKind::Codex, "meadow", Effort::Medium);
     ui.wait("Meadow and its supported effort", |ui| {
-        ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.id == chat && on(s) == chosen))
-            && ui.shows_label("agent-picker-panel", "Medium")
-            && ui.shows_label("agent-picker-panel", "Claude Code")
+        ui.cx.read_entity(&pane, |p, _| {
+            p.session().is_some_and(|s| {
+                let pick = s.composer_selection();
+                s.id == chat && (pick.agent, pick.model.as_str(), pick.effort) == chosen
+            })
+        }) && ui.shows_label("agent-picker-panel", "Medium")
+            && ui.on("send")
     });
-    assert_eq!(on(&hub.session(&chat).unwrap()), chosen);
-    ui.click_label("Claude Code");
-    ui.wait_saying(
-        "Claude's choices",
-        |ui| {
-            ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.id == chat && s.agent == AgentKind::Claude))
-                && ui.shows_label("agent-picker-panel", "Sonnet")
-        },
-        |ui| format!("{:?} {:?}", ui.view().error.clone(), ui.labels_in("agent-picker-panel")),
-    );
     ui.press("escape");
-    assert_eq!(ui.composer_text(), "Review the plan");
-    assert_eq!(ui.attached(), ["notes.txt"]);
-    assert_eq!(ui.chat_mode(), Some(protocol::fixtures::plan_mode()));
+    assert_eq!(on(&hub.session(&chat).unwrap()), on(&before));
+    ui.press("enter");
+    ui.wait_saying(
+        "the handoff on submission",
+        |_| on(&hub.session(&chat).unwrap()) == chosen,
+        |ui| format!("{:?}", ui.view().error),
+    );
+    let switched = hub.session(&chat).unwrap();
+    assert!(switched.mode.plan && switched.mode.sandbox == Some(Sandbox::ReadOnly));
 }

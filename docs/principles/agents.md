@@ -13,7 +13,11 @@
 
 **The current run's claims determine what's available.** Clients offer only what the session record says the run supports. The hub checks each request's required capabilities before forwarding it and rejects unsupported requests. Roundhouse owns queues, conversation names, worktrees and account sign-in independently of agent capabilities.
 
-Every launch specifies the session's model, approval mode and effort. The CLI reads other settings from the machine and repository. Accounts on one machine share machine settings. Use repository settings for managed workers. Roundhouse keeps no second copy.
+**Choosing a model edits the composer.** The hub saves the agent, model, effort and speed for the next prompt. Each submission carries its own choice. A prompt from another chat or the hub inherits the receiving chat’s current execution settings when the hub accepts it. Work that resumes by itself keeps those settings.
+
+**Apply a prompt’s choice between turns.** A steer must match the running turn. The hub can resume the same conversation with another model or effort. A change of agent starts a fresh conversation and uses that agent’s account selection, even when returning to an earlier agent. A waiting prompt keeps its choice through both changes.
+
+Every launch specifies the current conversation’s model, approval mode and effort. The CLI reads other settings from the machine and repository. Accounts on one machine share machine settings. Use repository settings for managed workers. Roundhouse keeps no second copy.
 
 ## Tool servers
 

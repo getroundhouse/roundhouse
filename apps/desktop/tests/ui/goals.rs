@@ -37,7 +37,7 @@ fn sending_a_goal_leaves_the_budget_to_codex(cx: &mut TestAppContext) {
     let request = asked.last("session_goal").unwrap();
     assert_eq!(request["change"]["objective"], "Fix the build");
     assert!(request["change"]["budget_tokens"].is_null());
-    assert_eq!(asked.count("session_send"), 0);
+    assert_eq!(asked.count("session_submit"), 0);
 }
 
 #[gpui_kit::test]
@@ -131,11 +131,11 @@ fn trying_to_queue_a_goal_keeps_it_in_the_composer_until_sent_directly(cx: &mut 
         ui.view().error.as_ref().is_some_and(|e| e.contains("Send the goal directly"))
     });
     assert_eq!(ui.composer_text(), "/goal Fix the build");
-    assert_eq!(asked.count("session_queue"), 0);
+    assert_eq!(asked.count("session_submit"), 0);
     assert_eq!(asked.count("session_goal"), 0);
     ui.press("enter");
     ui.wait("the goal was sent", |_| asked.count("session_goal") == 1);
-    assert_eq!(asked.count("session_send"), 0);
+    assert_eq!(asked.count("session_submit"), 0);
 }
 
 #[gpui_kit::test]
@@ -150,7 +150,7 @@ fn an_unsupported_goal_is_neither_retried_nor_sent_as_text(cx: &mut TestAppConte
     ui.wait("unavailable", |ui| !ui.has("goal") && ui.view().error.is_some());
     ui.press("enter");
     assert_eq!(ui.composer_text(), "/goal Fix the build");
-    assert_eq!(asked.count("session_send"), 0);
+    assert_eq!(asked.count("session_submit"), 0);
     assert_eq!(asked.count("session_goal"), 1);
 }
 
@@ -337,7 +337,7 @@ fn resume_and_clear_work_beside_the_draft_without_jumping_to_the_card(cx: &mut T
         assert_eq!(ui.has("pause-goal"), action == "resume");
         assert_eq!(ui.composer_text(), "Shorten the branch name.");
         assert_eq!(asked.count("session_goal"), 1);
-        assert_eq!(asked.count("session_send"), 0);
+        assert_eq!(asked.count("session_submit"), 0);
     }
 }
 

@@ -8,6 +8,7 @@ use super::{Store, StoreError, lock};
 mod tests;
 
 mod closing;
+mod composer;
 mod conversations;
 mod execution;
 pub(super) use execution::{capture, set_settings};

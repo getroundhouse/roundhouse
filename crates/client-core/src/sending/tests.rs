@@ -132,6 +132,32 @@ fn a_prompt_the_hub_queues_stops_showing_as_on_its_way_since_the_queue_shows_it(
 }
 
 #[test]
+fn a_selected_prompt_is_never_retried_without_its_choice_on_an_older_hub() {
+    let dir = tempfile::tempdir().unwrap();
+    let (said, heard) = flume::unbounded();
+    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
+        if let ClientRequest::SessionSubmit(request) = request {
+            let _ = said.send(Some((request.delivery, request.prompt.selection.clone())));
+        } else if matches!(
+            request,
+            ClientRequest::SessionSend(_) | ClientRequest::SessionPrompt(_) | ClientRequest::SessionQueue(_)
+        ) {
+            let _ = said.send(None);
+        } else {
+            return Does::Nothing;
+        }
+        Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "unknown request"))))
+    });
+    let chat = protocol::fixtures::session("s");
+    let choice = chat.composer_selection();
+    let written = || Written::new(Prompt::new("why?").with_selection(choice.clone()));
+    assert!(client.send_prompt(&chat.id, &written()).is_err());
+    assert!(client.start_queueing(&chat.id, written()).wait().is_err());
+    let expected = [protocol::model::QueueDelivery::Steer, protocol::model::QueueDelivery::Queue];
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), expected.map(|how| Some((how, Some(Box::new(choice.clone()))))));
+}
+
+#[test]
 fn a_hub_from_before_session_send_is_sent_the_prompt_as_session_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let (said, heard) = flume::unbounded();

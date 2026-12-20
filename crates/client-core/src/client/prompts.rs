@@ -1,5 +1,5 @@
 use protocol::client::{agent, queue};
-use protocol::model::{AttachmentId, ClientMessageId, Seq, Session, SessionId};
+use protocol::model::{AttachmentId, ClientMessageId, QueueDelivery, Seq, Session, SessionId};
 use protocol::prompt::Prompt;
 
 use super::{Connection, Result};
@@ -34,6 +34,14 @@ impl Connection {
         client_msg_id: ClientMessageId,
         prompt: Prompt<AttachmentId>,
     ) -> Result<agent::PromptSent> {
+        if prompt.selection.is_some() {
+            return self.call(agent::SessionSubmit {
+                id: id.clone(),
+                client_msg_id,
+                prompt,
+                delivery: QueueDelivery::Steer,
+            });
+        }
         match self.call(agent::SessionSend {
             id: id.clone(),
             client_msg_id: client_msg_id.clone(),
@@ -84,6 +92,19 @@ impl Connection {
         client_msg_id: ClientMessageId,
         prompt: Prompt<AttachmentId>,
     ) -> Result<Session> {
+        if prompt.selection.is_some() {
+            return match self.call(agent::SessionSubmit {
+                id: id.clone(),
+                client_msg_id,
+                prompt,
+                delivery: QueueDelivery::Queue,
+            })? {
+                agent::PromptSent::Queued { session } => Ok(*session),
+                agent::PromptSent::Recorded { .. } | agent::PromptSent::Unknown => {
+                    Err(super::ClientError::Unexpected("the hub didn't confirm the queue entry".into()))
+                }
+            };
+        }
         self.call(queue::SessionQueue { id: id.clone(), client_msg_id, prompt })
     }
 

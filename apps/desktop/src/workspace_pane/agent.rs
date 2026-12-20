@@ -16,7 +16,7 @@ impl WorkspacePane {
     pub(super) fn picker_models(&self) -> Option<ModelCatalog> {
         let session = self.session()?;
         let catalog = self.model_lookup.catalog().ok()??;
-        match catalog.for_session(session, &self.workspace().provider) {
+        match catalog.for_composer(session, &self.workspace().provider) {
             Resolved::Ready { models, .. } => Some(models.clone()),
             Resolved::Loading { .. }
             | Resolved::Failed { .. }

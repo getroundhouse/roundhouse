@@ -15,12 +15,12 @@ use crate::chrome::TAPPED;
 
 impl ChatView {
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.kept.restoring() || self.submit_goal(window, cx) {
+        if self.selecting() || self.kept.restoring() || self.submit_goal(window, cx) {
             return;
         }
-        let Some(Shown { transcript, .. }) = &self.shown else { return };
+        let Some(Shown { transcript, session, .. }) = &self.shown else { return };
         let text = self.composer.text(cx).trim().to_string();
-        let prompt = Prompt::carrying(text.clone(), self.kept.files.take());
+        let prompt = Prompt::carrying(text.clone(), self.kept.files.take()).with_composer(session);
         if transcript.update(cx, |transcript, cx| transcript.send_prompt_with(prompt, cx)) {
             self.error = None;
             self.composer.clear(window, cx);
@@ -108,7 +108,7 @@ impl ChatView {
         let send = || {
             look::icon_button("send", ButtonKind::Main, TAPPED, IconName::ArrowUp)
                 .accessibility_label("Send")
-                .off(self.shown.is_none() || self.kept.restoring())
+                .off(self.shown.is_none() || self.selecting() || self.kept.restoring())
                 .on_click(cx.listener(|chat, _, window, cx| chat.send_tapped(window, cx)))
         };
         if !working {
