@@ -10,8 +10,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 #[expect(clippy::disallowed_methods, reason = "the pace a held title call looks again whether the test has let it go")]
-pub(crate) fn answer(state: &Path) {
-    let message = prompt_line();
+pub(crate) fn answer(state: Option<&Path>) {
+    let Some(message) = prompt_line(state) else {
+        return;
+    };
+    let state = state.expect("FAKE_CLAUDE_STATE");
     let prompt = crate::prompt::read_prompt(&message["message"]["content"]);
     std::fs::write(state.join("title-prompt"), &prompt).unwrap();
     std::fs::write(state.join("title-images"), crate::prompt::attached()).unwrap();
@@ -43,23 +46,23 @@ pub(crate) fn answer(state: &Path) {
     println!("{}", json!({"type": "system", "subtype": "session_state_changed", "state": "idle"}));
 }
 
-fn prompt_line() -> Value {
+fn prompt_line(state: Option<&Path>) -> Option<Value> {
     let out = std::sync::Arc::new(parking_lot::Mutex::new(std::io::stdout()));
     for line in std::io::stdin().lock().lines() {
         let value: Value = serde_json::from_str(&line.unwrap()).unwrap();
         if value["type"] == "user" {
-            return value;
+            return Some(value);
         }
         let reply = match value["request"]["subtype"].as_str() {
             Some("apply_flag_settings") => {
                 crate::settings::apply_flag_settings(&value["request"]["settings"]);
                 Value::Null
             }
-            Some("initialize") => crate::settings::login_identity(),
+            Some("initialize") => crate::settings::initialize_reply(state),
             Some("get_settings") => json!({"effective":crate::settings::effective()}),
             other => panic!("unexpected title control {other:?}"),
         };
         crate::answer_control(&out, &value["request_id"], Ok(reply));
     }
-    panic!("no title prompt");
+    None
 }

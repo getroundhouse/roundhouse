@@ -3,22 +3,12 @@
 use protocol::capability::settings::Effort;
 use serde_json::Value;
 
-/// `None` for a level Claude does not offer.
-pub(super) fn level(effort: &Effort) -> Option<&'static str> {
-    match effort {
-        Effort::Low => Some("low"),
-        Effort::Medium => Some("medium"),
-        Effort::High => Some("high"),
-        Effort::Xhigh => Some("xhigh"),
-        Effort::Max => Some("max"),
-        Effort::Unset
-        | Effort::None
-        | Effort::Minimal
-        | Effort::Persistent
-        | Effort::Named(_)
-        | Effort::Ultra
-        | Effort::Unknown => None,
-    }
+use crate::AgentError;
+
+/// `Ok(None)` when the model exposes no effort control (`Effort::Unset`), `Ok(Some(name))` for any level the CLI can
+/// name, or `Err(AgentError::UnknownEffort)` for efforts this build cannot pass to Claude.
+pub(super) fn level(effort: &Effort) -> Result<Option<&str>, AgentError> {
+    crate::registry::effort_name(effort)
 }
 
 /// The effort the CLI applied, not the settings' own `effortLevel`. A level the CLI doesn't know takes `effortLevel`
@@ -33,9 +23,12 @@ mod tests {
 
     #[test]
     fn every_level_has_the_name_the_cli_gives_it() {
-        let names: Vec<_> = Effort::ALL.iter().map(level).collect();
+        let names: Vec<_> = Effort::ALL.iter().map(|e| level(e).ok().flatten()).collect();
 
-        assert_eq!(names, [Some("low"), Some("medium"), Some("high"), Some("xhigh"), Some("max"), None]);
-        assert_eq!(level(&Effort::Unknown), None);
+        assert_eq!(names, [Some("low"), Some("medium"), Some("high"), Some("xhigh"), Some("max"), Some("ultra")]);
+        assert_eq!(level(&Effort::Unset).unwrap(), None);
+        assert_eq!(level(&Effort::from("turbo".to_string())).unwrap(), Some("turbo"));
+        assert!(matches!(level(&Effort::Persistent), Err(AgentError::UnknownEffort)));
+        assert!(matches!(level(&Effort::Unknown), Err(AgentError::UnknownEffort)));
     }
 }

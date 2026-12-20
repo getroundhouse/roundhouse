@@ -147,16 +147,19 @@ fn main() {
         println!("{}", account::auth_status(state.as_deref().ok()));
         return;
     }
-    let state = state.expect("FAKE_CLAUDE_STATE");
-    std::fs::create_dir_all(&state).unwrap();
     if flag(&args, "--output-format").as_deref() == Some("stream-json") && !args.iter().any(|a| a == "--verbose") {
         eprintln!("Error: When using --print, --output-format=stream-json requires --verbose");
         std::process::exit(1);
     }
     if args.iter().any(|a| a == "--no-session-persistence") {
-        title::answer(&state);
+        if let Ok(state) = &state {
+            std::fs::create_dir_all(state).unwrap();
+        }
+        title::answer(state.as_deref().ok());
         return;
     }
+    let state = state.expect("FAKE_CLAUDE_STATE");
+    std::fs::create_dir_all(&state).unwrap();
     let out: Out = Arc::new(Mutex::new(std::io::stdout()));
 
     system_prompt::keep(&args, &state);
@@ -269,7 +272,7 @@ fn read_stdin(input: mpsc::Sender<Input>, out: Out, conversation: &Path, read: &
 fn control(out: &Out, value: &Value, conversation: &Path) -> Option<Input> {
     match value["request"]["subtype"].as_str() {
         Some("initialize") => {
-            answer_control(out, &value["request_id"], Ok(settings::login_identity()));
+            answer_control(out, &value["request_id"], Ok(settings::initialize_reply(None)));
         }
         Some("interrupt") => return Some(Input::Interrupt),
         Some("set_permission_mode") => {

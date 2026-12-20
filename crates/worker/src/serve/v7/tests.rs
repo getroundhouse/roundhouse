@@ -58,7 +58,7 @@ async fn unsupported_agents_and_unknown_cli_sources_are_refused_before_admission
     ));
     let job = Job::from_id([1; 16]);
     assert!(matches!(
-        jobs.start_models(job, request(AgentKind::Claude)).unwrap(),
+        jobs.start_models(job, request(AgentKind::Unknown)).unwrap(),
         ModelDiscoverySubmission::Unsupported
     ));
     assert!(matches!(
@@ -145,6 +145,44 @@ done
     assert_eq!(cli_version, None, "explicit fake script override is not a pinned managed release");
     assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
     assert_eq!(catalog.offered.len(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn claude_preflight_runs_to_completion_over_stream_json() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("fake-claude");
+    let body = r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"subtype":"initialize"'*)
+      printf '{"type":"control_response","response":{"subtype":"success","request_id":"roundhouse-login-initialize","response":{"account":{"apiProvider":"firstParty"},"models":[{"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus 5.5","supportedEffortLevels":["low","medium","high","xhigh","max"]},{"value":"claude-opus-4-6","resolvedModel":"claude-opus-4-6","displayName":"Opus 4.6","overflow":true,"supportedEffortLevels":["low","medium","high","max"]}]}}}\n' ;;
+  esac
+done
+"#;
+    std::fs::write(&script, body).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let clis = AgentClis::new(None, Some(script), None, None);
+    let jobs = Arc::new(PreflightJobs::for_test(
+        clis,
+        dir.path().join("scratch"),
+        dir.path().join("state"),
+        crate::testing::given(),
+    ));
+    let job = Job::from_id([12; 16]);
+    let ModelDiscoverySubmission::Started(_) = jobs.start_models(job, request(AgentKind::Claude)).unwrap() else {
+        panic!("expected Started");
+    };
+    let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
+    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+        panic!("expected catalog, got {phase:?}");
+    };
+    assert_eq!(cli_version, None);
+    assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
+    assert_eq!(catalog.offered.len(), 1);
+    assert_eq!(catalog.offered[0].label, "Opus 5.5");
 }
 
 #[cfg(unix)]

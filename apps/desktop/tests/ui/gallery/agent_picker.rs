@@ -34,7 +34,7 @@ impl Render for Sheet {
                 }
                 catalog
             }
-            AgentKind::Claude => agents::claude::static_models(),
+            AgentKind::Claude => protocol::fixtures::claude_models(),
             AgentKind::Antigravity => scenes::fixtures::antigravity_models(),
             AgentKind::Unknown => protocol::capability::settings::ModelCatalog::default(),
         };

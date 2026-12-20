@@ -45,7 +45,7 @@ pub enum AgentError {
     UnknownMode,
     /// The agent said yes to a level of effort, then reported using `applied` instead, or said nothing of one.
     #[error("the agent kept its effort at {}, rather than {asked}", applied.as_deref().unwrap_or("what it was"))]
-    NotApplied { asked: &'static str, applied: Option<String> },
+    NotApplied { asked: String, applied: Option<String> },
     /// A chat keeps what it was first told until it's compacted, so it doesn't start without them.
     #[error("couldn't write the agent's instructions to {}", path.display())]
     Instructions { path: PathBuf, source: io::Error },

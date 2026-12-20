@@ -8,7 +8,7 @@ The new-workspace dialog offers Claude, Codex and Antigravity. In an existing wo
 
 On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with. In a chat, tap the workspace's name at the top for a new chat with each agent.
 
-For Codex and Antigravity, you can pick a model and effort before creating your first workspace. If a Codex chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly and shows your choices before a sandbox starts. With a machine’s login, the hub asks the agent’s CLI through preflight.
+You can pick a model and effort before creating your first workspace for any agent. If a Codex chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly and shows your choices before a sandbox starts. Otherwise, the hub asks the agent’s CLI through preflight.
 
 All projects and workspaces using the same connected plan share its list. With a machine’s login, each provider gets its own list. Antigravity requires a login on the machine running it, so it isn’t available on blank per-workspace sandboxes.
 
@@ -22,13 +22,12 @@ The picker in the composer's bottom row has three columns for the agent, model a
 
 | | Choices |
 |---|---|
-| **Claude models** | `fable`, `opus`, `sonnet` and `haiku` |
+| **Claude models** | The models your Claude Code CLI and account offer |
 | **Codex models** | The models your ChatGPT plan or Codex CLI offers |
 | **Antigravity models** | The models your Antigravity sign-in offers (Google account or Gemini API key) |
 | **Effort** | The levels offered by the selected model |
 
-- **Claude’s models are aliases,** which the Claude CLI resolves to its newest of each, so a new model arrives without an update to Roundhouse.
-- **A new Claude chat defaults to Opus at Extra high.** Codex and Antigravity start on the default model and effort their plan or CLI reports.
+- **Each agent starts on the default model its plan or CLI reports** and its default effort (Extra high for Claude when offered).
 - **Each chat keeps its selected model.** When the model offers effort levels, the chat keeps the selected level too.
 - **A new chat with the same agent keeps the model and effort of the chat it was opened from.** Switching agents uses that agent’s defaults.
 - **A new effort reaches an agent that's already working without stopping it.** Codex and Antigravity accept model, mode and effort changes for their next turn.

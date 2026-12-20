@@ -31,7 +31,7 @@ pub(crate) fn spec(dir: &Path) -> AgentSpec {
         agent: AgentKind::Claude,
         cwd: dir.to_string_lossy().into_owned(),
         start: protocol::capability::conversation::Start::New { conversation: Some("s".into()) },
-        settings: agents::claude::description().defaults(Some(&agents::claude::static_models())),
+        settings: agents::claude::description().defaults(Some(&protocol::fixtures::claude_models())),
         env: vec![],
         tools_token: None,
         chat_questions: false,
@@ -127,7 +127,7 @@ exec sleep 100"#;
 }
 
 fn in_plan_mode(dir: &Path) -> AgentSpec {
-    let defaults = agents::claude::description().defaults(Some(&agents::claude::static_models()));
+    let defaults = agents::claude::description().defaults(Some(&protocol::fixtures::claude_models()));
     AgentSpec { settings: Settings { mode: Some(fixtures::plan_mode()), ..defaults }, ..spec(dir) }
 }
 
@@ -301,7 +301,7 @@ async fn an_effort_the_cli_says_it_took_and_doesnt_report_in_use_is_refused_as_n
 
         let not_applied = match changed {
             Ok(()) => None,
-            Err(AgentError::NotApplied { asked: "max", applied }) => Some(applied),
+            Err(AgentError::NotApplied { asked, applied }) if asked == "max" => Some(applied),
             Err(other) => panic!("{name}: {other:?}"),
         };
         assert_eq!(not_applied.as_ref().map(Option::as_deref), refused, "{name}");

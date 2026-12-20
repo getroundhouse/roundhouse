@@ -45,7 +45,7 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace_planning(&client);
-    let defaults = agents::claude::description().defaults(Some(&agents::claude::static_models()));
+    let defaults = agents::claude::description().defaults(Some(&protocol::fixtures::claude_models()));
     assert_eq!(session.settings(), Settings { mode: Some(plan_mode()), ..defaults.clone() });
     client.session_prompt(&session.id, "tool:echo first > first.txt", None).unwrap();
     let approval = wait_for_approval(&client, &session.id);
@@ -94,6 +94,14 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
 #[test]
 fn a_change_the_agent_refuses_or_doesnt_take_is_refused_and_changes_nothing() {
     let daemon = TestDaemon::start();
+    // Offer `not-a-model` in preflight so the hub forwards the switch to the running agent, which refuses it.
+    std::fs::create_dir_all(daemon.agent_state()).unwrap();
+    let models = serde_json::json!([
+        {"value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default", "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]},
+        {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus", "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]},
+        {"value": "not-a-model", "resolvedModel": "not-a-model", "displayName": "Gone", "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]},
+    ]);
+    std::fs::write(daemon.agent_state().join("models.json"), models.to_string()).unwrap();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "keep-effort", None).unwrap();

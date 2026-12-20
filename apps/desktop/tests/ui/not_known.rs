@@ -37,6 +37,7 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
 #[gpui_kit::test]
 fn the_model_picker_waits_while_discovery_is_running(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());

@@ -26,9 +26,8 @@ pub fn descriptions() -> Vec<AgentDescription> {
 
 pub fn model_source(kind: AgentKind) -> Option<ModelSource> {
     match kind {
-        AgentKind::Claude => Some(ModelSource::Static(claude::static_models())),
         AgentKind::Codex => Some(ModelSource::Discoverable { direct: Some(ModelService::OpenAi) }),
-        AgentKind::Antigravity => Some(ModelSource::Discoverable { direct: None }),
+        AgentKind::Claude | AgentKind::Antigravity => Some(ModelSource::Discoverable { direct: None }),
         AgentKind::Unknown => None,
     }
 }
@@ -85,6 +84,24 @@ pub(crate) fn launch(spec: &AgentSpec) -> Result<Launch, AgentError> {
     launching(&described(spec.agent)?, static_models(spec.agent).as_ref(), &spec.settings)
 }
 
+/// Maps an effort choice to the string passed to a CLI (`Ok(None)` when the model has no effort control,
+/// `Err(AgentError::UnknownEffort)` for `Persistent` / `Unknown`).
+pub(crate) fn effort_name(effort: &Effort) -> Result<Option<&str>, AgentError> {
+    match effort {
+        Effort::Unset => Ok(None),
+        Effort::Low
+        | Effort::Medium
+        | Effort::High
+        | Effort::Xhigh
+        | Effort::Max
+        | Effort::Ultra
+        | Effort::None
+        | Effort::Minimal
+        | Effort::Named(_) => effort.as_str().map(Some).ok_or(AgentError::UnknownEffort),
+        Effort::Persistent | Effort::Unknown => Err(AgentError::UnknownEffort),
+    }
+}
+
 /// The launch for a connection to `kind`'s CLI on `model` that starts no conversation.
 pub(crate) fn on(kind: AgentKind, model: ModelName) -> Result<Launch, AgentError> {
     launching(&described(kind)?, static_models(kind).as_ref(), &Settings { model: Some(model), ..Settings::default() })
@@ -121,9 +138,9 @@ pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path
 /// Lists the models and efforts `kind` offers, running in `cwd` (typically an empty scratch directory).
 pub async fn models_for(kind: AgentKind, options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
     match kind {
+        AgentKind::Claude => claude::models_for(options, cwd).await,
         AgentKind::Codex => codex::models_for(options, cwd).await,
         AgentKind::Antigravity => antigravity::models_for(options, cwd).await,
-        AgentKind::Claude => Err(AgentError::Refused("this agent uses a static model list".into())),
         AgentKind::Unknown => Err(AgentError::UnknownKind),
     }
 }
@@ -136,9 +153,9 @@ pub async fn models_for_until<T>(
     stop: impl std::future::Future<Output = T>,
 ) -> Result<Result<ModelCatalog, AgentError>, T> {
     match kind {
+        AgentKind::Claude => claude::models_for_until(options, cwd, stop).await,
         AgentKind::Codex => codex::models_for_until(options, cwd, stop).await,
         AgentKind::Antigravity => antigravity::models_for_until(options, cwd, stop).await,
-        AgentKind::Claude => Ok(Err(AgentError::Refused("this agent uses a static model list".into()))),
         AgentKind::Unknown => Ok(Err(AgentError::UnknownKind)),
     }
 }
@@ -193,7 +210,6 @@ mod tests {
     fn a_launch_runs_with_its_model_and_what_it_names_or_the_kinds() {
         let opus = ModelName::named("opus");
         let claude = super::descriptions().into_iter().find(|d| d.kind == AgentKind::Claude).unwrap();
-        let claude_models = super::static_models(AgentKind::Claude).unwrap();
         let modes = claude.capabilities.approvals.modes.clone().unwrap();
         let planning = modes.others[0];
         let named = Settings {
@@ -206,8 +222,7 @@ mod tests {
         let launch = super::launch(&launching(named.clone())).unwrap();
         assert_eq!((launch.model, launch.mode, launch.effort), (opus.clone(), planning, Effort::Max));
         let only_a_model = super::launch(&launching(Settings { model: Some(opus), ..Settings::default() })).unwrap();
-        let kinds = (modes.default, claude.defaults(Some(&claude_models)).effort.unwrap());
-        assert_eq!((only_a_model.mode, only_a_model.effort), kinds, "the kind's");
+        assert_eq!((only_a_model.mode, only_a_model.effort), (modes.default, Effort::Unset));
         let unnamed = Settings { effort: Some(Effort::Persistent), ..named.clone() };
         assert_eq!(super::launch(&launching(unnamed)).unwrap().effort, Effort::Persistent, "one it has no level for");
 
@@ -230,12 +245,16 @@ mod tests {
         for agent in super::descriptions() {
             assert!(agent.capabilities.settings.models.is_some(), "{:?} claims models", agent.kind);
             let source = super::model_source(agent.kind).unwrap();
-            if agent.kind == AgentKind::Codex {
-                assert_eq!(agent.sign_in, Some(AgentSignIn::ChatGpt));
-                assert_eq!(source, ModelSource::Discoverable { direct: Some(ModelService::OpenAi) });
-            } else if agent.kind == AgentKind::Antigravity {
-                assert_eq!(agent.sign_in, None);
-                assert_eq!(source, ModelSource::Discoverable { direct: None });
+            match agent.kind {
+                AgentKind::Codex => {
+                    assert_eq!(agent.sign_in, Some(AgentSignIn::ChatGpt));
+                    assert_eq!(source, ModelSource::Discoverable { direct: Some(ModelService::OpenAi) });
+                }
+                AgentKind::Claude | AgentKind::Antigravity => {
+                    assert_eq!(agent.sign_in, None);
+                    assert_eq!(source, ModelSource::Discoverable { direct: None });
+                }
+                AgentKind::Unknown => panic!("unexpected unknown agent"),
             }
             match source {
                 ModelSource::Discoverable { .. } => {

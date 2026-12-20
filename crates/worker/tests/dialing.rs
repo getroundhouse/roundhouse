@@ -256,5 +256,5 @@ async fn a_worker_left_without_a_hub_stops_its_agents_in_time_or_with_its_test()
 }
 
 fn claude_defaults() -> protocol::capability::settings::Settings {
-    agents::claude::description().defaults(Some(&agents::claude::static_models()))
+    agents::claude::description().defaults(Some(&protocol::fixtures::claude_models()))
 }

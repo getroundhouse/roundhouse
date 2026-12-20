@@ -24,7 +24,7 @@ fn spec(dir: &Path) -> AgentSpec {
         agent: AgentKind::Claude,
         cwd: dir.to_string_lossy().into_owned(),
         start: Start::New { conversation: Some("s".into()) },
-        settings: agents::claude::description().defaults(Some(&agents::claude::static_models())),
+        settings: agents::claude::description().defaults(Some(&protocol::fixtures::claude_models())),
         env: vec![],
         tools_token: None,
         chat_questions: false,
