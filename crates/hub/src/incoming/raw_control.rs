@@ -10,7 +10,7 @@ use tokio::time::timeout;
 use super::client_seven::{Listener, WITHIN};
 use crate::hub::tests::hub_in;
 
-pub(super) fn connect(address: &HubAddress, key: &ClientKey) -> client_core::Result<Connection> {
+fn connect(address: &HubAddress, key: &ClientKey) -> client_core::Result<Connection> {
     let dialed = client_dial::block_on(async {
         let endpoint = PairedEndpoint::of(key, Route::Any, address).await?;
         endpoint.negotiate(address, Offer::Control).await

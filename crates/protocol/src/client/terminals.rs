@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{TerminalId, WorkspaceId};
 use crate::terminal::{Numbering, TerminalPoint, TerminalSize, Typed};
-pub use crate::terminal::{TerminalBounds, TerminalRows, TerminalText};
 
 /// Opening one with the same `id` again answers with the one open, and one that's another workspace's is refused with
 /// `Conflict`. Refused unless the workspace is ready.

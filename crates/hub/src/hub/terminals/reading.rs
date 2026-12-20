@@ -5,7 +5,6 @@ use protocol::model::{Rev, TerminalId};
 use protocol::terminal::reads::SelectionPage;
 use protocol::terminal::{
     MOST_ROWS, MOST_TEXT_BYTES, TerminalBounds, TerminalBoundsReply, TerminalRows, TerminalRowsReply, TerminalText,
-    TerminalTextReply,
 };
 use protocol::worker;
 
@@ -34,34 +33,30 @@ impl Hub {
         .await
     }
 
-    pub(crate) async fn terminal_text(&self, asked: TerminalText) -> Result<TerminalTextReply, ApiError> {
-        self.read_terminal(&asked.id, async |link, _| text(link, &asked).await).await
-    }
-
     /// None if the shell changed, its rows were renumbered or the start of the page was evicted.
     pub(crate) async fn terminal_selection(
         &self,
         asked: TerminalText,
         continuing: Option<Rev>,
     ) -> Result<Option<SelectionPage>, ApiError> {
-        self.read_terminal(&asked.id, async |link, record| {
+        let TerminalText { id, numbering, range, rectangle } = asked;
+        self.read_terminal(&id, async |link, record| {
             if continuing.is_some_and(|previous| previous != record) {
                 return Ok(None);
             }
-            let page = text(link, &asked).await?;
-            if page.numbering != asked.numbering {
+            let request = worker::TerminalText { terminal: id.clone(), numbering, range, rectangle };
+            let page = link.call_at_once(request).await??;
+            if page.numbering != numbering {
                 return Ok(None);
             }
-            let TerminalText { id, numbering, range, .. } = &asked;
             if page.text.len() > MOST_TEXT_BYTES {
                 return Err(ApiError::new(ErrorCode::Worker, "terminal text page too large"));
             }
             // Goes at worker protocol 8, once no worker needs the 6 adapter. On 6 the mirror silently clips the
             // range. Check retention on the same shell and numbering until the mirror reports it with the text.
-            let check =
-                worker::TerminalRows { terminal: id.clone(), numbering: *numbering, from: range.from.row, count: 0 };
+            let check = worker::TerminalRows { terminal: id.clone(), numbering, from: range.from.row, count: 0 };
             let kept = link.call_at_once(check).await??;
-            if kept.numbering != *numbering || kept.first > range.from.row {
+            if kept.numbering != numbering || kept.first > range.from.row {
                 return Ok(None);
             }
             Ok(Some(SelectionPage { record, page }))
@@ -82,9 +77,4 @@ impl Hub {
         }
         Ok(result)
     }
-}
-
-async fn text(link: &WorkerLink, asked: &TerminalText) -> Result<TerminalTextReply, ApiError> {
-    let TerminalText { ref id, numbering, range, rectangle } = *asked;
-    link.call_at_once(worker::TerminalText { terminal: id.clone(), numbering, range, rectangle }).await?
 }

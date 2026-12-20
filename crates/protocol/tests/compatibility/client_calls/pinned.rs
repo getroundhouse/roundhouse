@@ -62,9 +62,8 @@ pinned! {
     "proposals.rs" => [ProposalAnswer(_), ProposalReply(_), ProposalAnotherRound(_), ProposalRevisionsRead(_)],
     "references.rs" => [ReferencesRead(_)],
     "subscribe.rs" => [Subscribe(_)],
-    "terminals.rs" => [TerminalOpen(_), TerminalRows(_), TerminalClose(_)],
+    "terminals.rs" => [TerminalOpen(_), TerminalClose(_)],
     "terminal_typed.rs" => [TerminalTyped(_)],
-    "terminal_text.rs" => [TerminalBounds(_), TerminalText(_)],
     "terminal_fit.rs" => [TerminalFit(_)],
 }
 

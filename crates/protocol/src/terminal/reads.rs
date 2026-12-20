@@ -1,5 +1,3 @@
-use serde::{Deserialize, Serialize};
-
 use super::{
     Bounds, Numbering, RowNumber, TerminalBoundsReply, TerminalPoint, TerminalRange, TerminalRowsReply,
     TerminalTextReply,
@@ -9,7 +7,7 @@ use crate::model::{Rev, TerminalId};
 
 /// In another numbering, the reply has no rows, and says which numbering the terminal's rows are in now.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TerminalRows {
     #[n(1)]
     pub id: TerminalId,
@@ -22,7 +20,7 @@ pub struct TerminalRows {
 }
 
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TerminalBounds {
     #[n(1)]
     pub id: TerminalId,
@@ -37,7 +35,7 @@ pub struct TerminalBounds {
 /// Reads the text in `range`, and for a `rectangle`, only the columns between `range`'s two cells in each of its rows.
 /// A page at a time, as [`TerminalTextReply`] says.
 #[rrpc::message]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TerminalText {
     #[n(1)]
     pub id: TerminalId,
@@ -45,7 +43,6 @@ pub struct TerminalText {
     pub numbering: Numbering,
     #[n(3)]
     pub range: TerminalRange,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[n(4)]
     pub rectangle: bool,
 }

@@ -30,7 +30,6 @@ impl Terminals for Service {
 }
 
 impl Service {
-    // Goes with the last JSON worker. Pass its errors through to Client 6 and translate them only here on 7.
     async fn terminal_read<T>(
         &self,
         deadline: std::time::Instant,
