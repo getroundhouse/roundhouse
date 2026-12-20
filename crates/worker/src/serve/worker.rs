@@ -271,8 +271,12 @@ pub(super) async fn handle(
         WorkerRequest::RemoveWorkspace(asked) => worktrees::remove(state, asked).await,
         WorkerRequest::WorktreeThere(asked) => worktrees::there(state, asked).await,
         WorkerRequest::AddChildWorktree(asked) => worktrees::add_child(state, asked).await,
-        WorkerRequest::GitStatus(GitStatus { path }) => {
-            Ok(WorkerResponse::GitStatus(git::status(&given, &path).await?))
+        WorkerRequest::GitStatus(GitStatus { path, archive_checkout }) => {
+            let status = match archive_checkout {
+                Some(checkout) => git::archive_status(&given, Path::new(&checkout), &path).await?,
+                None => git::status(&given, &path).await?,
+            };
+            Ok(WorkerResponse::GitStatus(status))
         }
         WorkerRequest::GitDiff(GitDiff { path, base_ref }) => {
             Ok(WorkerResponse::GitDiff(git::diff(&given, &path, base_ref.as_deref()).await?))
@@ -285,6 +289,10 @@ pub(super) async fn handle(
         }
         // The machine's own too, since the git credential's rewriting of GitHub's addresses is the worker's, not the
         // checkout's, which only where it pushes is read with, whatever the credential is now.
+        WorkerRequest::RepairCheckout(asked) => {
+            git::repair_checkout(state.credentials.machine(), &asked).await?;
+            Ok(WorkerResponse::Ok)
+        }
         WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => {
             Ok(WorkerResponse::RepoUrl(git::repo_url(state.credentials.machine(), Path::new(&path)).await?))
         }

@@ -48,6 +48,10 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
         r#"{"method":"models_for","agent":"codex","target":{"session":"s"},"again":true}"#,
     );
     asked(ClientRequest::RepoAdd(records::RepoAdd { path: "/r".into() }), r#"{"method":"repo_add","path":"/r"}"#);
+    asked(
+        ClientRequest::RepoReconnect(records::RepoReconnect { id: "r".into(), path: "/new".into() }),
+        r#"{"method":"repo_reconnect","id":"r","path":"/new"}"#,
+    );
     asked(ClientRequest::RepoList, r#"{"method":"repo_list"}"#);
     asked(ClientRequest::RecordsList, r#"{"method":"records_list"}"#);
     asked(

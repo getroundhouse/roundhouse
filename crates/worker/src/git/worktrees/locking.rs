@@ -1,6 +1,7 @@
 use super::super::{GitOutput, git, git_error, git_ok, off_thread};
 use process::Environment;
 use protocol::client::ApiError;
+use std::collections::HashSet;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -115,6 +116,31 @@ impl Changing {
     /// would refuse their paths and their branches.
     pub(in crate::git) async fn prune(&self) -> Result<(), ApiError> {
         git_ok(&self.given, &self.cwd, &["worktree", "prune"]).await.map(drop)
+    }
+
+    /// Existing linked worktree directories, skipping the checkout itself. Git and the hub spell paths
+    /// differently on Windows, so compare canonical paths.
+    pub(in crate::git) async fn linked_paths(&self) -> Result<HashSet<PathBuf>, ApiError> {
+        let listed = git_ok(&self.given, &self.cwd, &["worktree", "list", "--porcelain", "-z"]).await?;
+        off_thread(self.cwd.clone(), move |_| {
+            let mut paths = HashSet::new();
+            for path in listed.split('\0').filter_map(|line| line.strip_prefix("worktree ")).skip(1) {
+                match Path::new(path).canonicalize() {
+                    Ok(path) => {
+                        paths.insert(path);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok(paths)
+        })
+        .await
+        .map_err(|e| git_error(format!("couldn't check linked worktrees: {e}")))
+    }
+
+    pub(in crate::git) async fn repair(&self) -> Result<(), ApiError> {
+        git_ok(&self.given, &self.cwd, &["worktree", "repair"]).await.map(drop)
     }
 
     /// Runs `git worktree add` with `args`.

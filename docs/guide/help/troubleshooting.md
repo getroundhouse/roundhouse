@@ -57,11 +57,13 @@ Fix the script in the repository's `.conductor/settings.toml`. Setup runs again 
 
 ## Archiving is refused
 
+If the original checkout moved, [reconnect the project](../guides/archive-and-restore.md#if-the-project-folder-moved) from its sidebar menu. While the checkout is missing, an empty or missing workspace folder can be archived. Choosing **Archive anyway** when files remain deletes them and may leave both commits and local edits unrecoverable.
+
 Archiving refuses when the worktree has uncommitted changes, commits on no branch, or submodules, so work isn't lost by accident. Commit or discard them, or say to go on when it asks. It refuses too when git can't read what's in the worktree, as when its folder was deleted or moved by hand, and says what couldn't be read. Say to go on if there's nothing in it to keep.
 
 On Windows, it also refuses when it couldn't move the worktree aside, which happens while a program has a file in it open, or is working in one of its folders, such as a build you started there that's still running, or a terminal. It names any program running from the worktree, which is the likeliest to be what holds it. Close that program, and archive again.
 
-If git has already forgotten the worktree, as when deleting it was stopped part way, archiving asks before it deletes what's left, since git can't say whether that holds work.
+If Git has already forgotten the worktree, Roundhouse can remove its empty folder. If files remain, make a copy before you choose **Archive anyway**.
 
 ## The app says it can't reach a hub
 

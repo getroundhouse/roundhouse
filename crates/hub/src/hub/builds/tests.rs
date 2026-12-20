@@ -104,7 +104,7 @@ async fn a_worker_with_a_call_under_way_isnt_replaced() {
     });
     hub.workers.lock().insert(w(), link.clone());
     let calling = link.clone();
-    tokio::spawn(async move { calling.call(GitStatus { path: "/w".into() }).await });
+    tokio::spawn(async move { calling.call(GitStatus { path: "/w".into(), archive_checkout: None }).await });
     waiting::task::until(TIMEOUT, "the call never went", || link.calls_under_way() > 0).await;
 
     assert!(!hub.replace_if_idle(&w(), &link).await, "it was replaced");

@@ -39,7 +39,12 @@ pub async fn remove_workspace(
     // Another of a workspace's worktrees waits to be deleted where the workspace's own would, beside the workspaces,
     // since every archive in the repository clears what waits there, and nothing clears a folder of `.children/`.
     let beside = asked.own.as_deref().map_or(worktree, Path::new);
-    remove(given, repo, worktree, asked.force, &beside.with_file_name(DELETING), deleter).await?;
+    let deleting = beside.with_file_name(DELETING);
+    if asked.source.checkout().is_none()
+        || !super::missing::remove_if_missing(given, repo, worktree, asked.force, &deleting, deleter).await?
+    {
+        remove(given, repo, worktree, asked.force, &deleting, deleter).await?;
+    }
     if asked.own.is_some()
         && let Some(folder) = worktree.parent()
     {

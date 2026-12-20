@@ -57,6 +57,26 @@ impl Store {
             .map_err(StoreError::from)
     }
 
+    /// Changes only the checkout of the same project. A concurrent reconnect or add can't take over a path.
+    pub fn reconnect_repo(&self, id: &RepoId, old: &str, new: &str) -> Result<Option<Repo>, StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE repos SET path = ?3, url_to_read = 1, push_around = 0
+             WHERE id = ?1 AND path = ?2 AND NOT EXISTS (SELECT 1 FROM repos WHERE path = ?3)",
+            params![id.as_str(), old, new],
+        )?;
+        let repo = tx
+            .query_row(
+                &format!("SELECT {REPO_COLUMNS}, rev FROM repos WHERE id = ? AND path = ?"),
+                params![id.as_str(), new],
+                repo_from_row,
+            )
+            .optional()?;
+        tx.commit()?;
+        Ok(repo)
+    }
+
     /// Every repository, as [`Repo::by_name`] orders them.
     pub fn list_repos(&self) -> Result<Vec<Repo>, StoreError> {
         let conn = lock(&self.reader);

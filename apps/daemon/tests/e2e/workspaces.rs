@@ -283,3 +283,47 @@ fn an_archive_refused_for_work_it_would_lose_changes_nothing() {
     assert!(marker.exists());
     assert!(!worktree.exists());
 }
+
+#[test]
+fn reconnecting_a_moved_checkout_keeps_the_project_chat_and_local_changes() {
+    let stack = Stack::start();
+    let client = stack.client();
+    let (workspace, session) = stack.workspace(&client);
+    wait_for_setup(&client, &workspace.id);
+    let tree = PathBuf::from(workspace.path.unwrap());
+    let moved = stack.path("moved");
+    std::fs::write(tree.join("draft"), "mine").unwrap();
+    std::fs::rename(stack.repo(), &moved).unwrap();
+    let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
+    assert!(matches!(refused, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
+
+    let project = client.repo_reconnect(&workspace.repo_id, moved.to_str().unwrap()).unwrap();
+    assert_eq!(project.id, workspace.repo_id);
+    assert_eq!(project.origin.checkout(), moved.canonicalize().unwrap().to_str());
+    assert_eq!(client.repo_list().unwrap().len(), 1);
+    assert_eq!(client.session_get(&session.id).unwrap().workspace_id, workspace.id);
+    assert_eq!(git(&tree, &["branch", "--show-current"]), workspace.branch.as_str());
+    assert_eq!(std::fs::read_to_string(tree.join("draft")).unwrap(), "mine");
+    assert_eq!(client.repo_reconnect(&project.id, moved.to_str().unwrap()).unwrap().id, project.id);
+}
+
+#[test]
+fn a_missing_checkout_only_needs_force_when_the_workspace_holds_files() {
+    let stack = Stack::start();
+    let client = stack.client();
+    let (empty, _) = stack.workspace(&client);
+    let (full, _) = stack.workspace(&client);
+    wait_for_setup(&client, &empty.id);
+    wait_for_setup(&client, &full.id);
+    let folder = PathBuf::from(empty.path.unwrap());
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::rename(stack.repo(), stack.path("moved")).unwrap();
+
+    assert_eq!(client.workspace_archive(&empty.id, false).unwrap().status, WorkspaceStatus::Archived);
+    assert!(!folder.exists());
+    let refused = client.workspace_archive(&full.id, false).unwrap_err();
+    assert!(matches!(refused, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
+    assert_eq!(client.workspace_archive(&full.id, true).unwrap().status, WorkspaceStatus::Archived);
+    assert!(!PathBuf::from(full.path.unwrap()).exists());
+}

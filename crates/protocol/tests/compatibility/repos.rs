@@ -71,6 +71,14 @@ fn reading_a_checkouts_address_keeps_its_form() {
         WorkerRequest::ReadRepoUrl(ReadRepoUrl { path: "/repo".into() }),
         r#"{"method":"read_repo_url","path":"/repo"}"#,
     );
+    asked(
+        WorkerRequest::RepairCheckout(protocol::worker::RepairCheckout {
+            path: "/new".into(),
+            url: None,
+            worktrees: vec!["/w".into()],
+        }),
+        r#"{"method":"repair_checkout","path":"/new","url":null,"worktrees":["/w"]}"#,
+    );
     let through = reply(Some(roundhouse()), Some(PushRoute::Credential));
     answered(through, &format!(r#"{{"result":"repo_url",{address},"push":"credential"}}"#));
     answered(

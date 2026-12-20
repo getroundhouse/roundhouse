@@ -18,7 +18,7 @@ use found_login::FindGithubLogin;
 use found_login::GithubLoginReply;
 use git_credential::GitCredentialSet;
 use one_off::{AccountFor, TitleFor, TitleReply};
-use repo_url::{ReadRepoUrl, RepoUrlReply};
+use repo_url::{ReadRepoUrl, RepairCheckout, RepoUrlReply};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use terminals::RunningTerminals;
@@ -122,6 +122,7 @@ pub enum WorkerRequest {
     /// See [`FindGithubLogin`](super::FindGithubLogin).
     FindGithubLogin,
     ReadRepoUrl(ReadRepoUrl),
+    RepairCheckout(RepairCheckout),
     TerminalStart(TerminalStart),
     TerminalInput(TerminalInput),
     TerminalResize(TerminalResize),

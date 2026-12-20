@@ -78,11 +78,13 @@ impl Hub {
 
         // Before anything changes, so refusing leaves the workspace as it was. A status that can't be read refuses too,
         // as `archive_would_lose` says, and forcing goes on without it.
-        let status = link.call(GitStatus { path: path.clone() }).await;
+        let status =
+            link.call(GitStatus { path: path.clone(), archive_checkout: source.checkout().map(str::to_owned) }).await;
         if !force {
             // Every worktree's, so forcing past one's doesn't lose another's untold.
             let own = archive_would_lose(&status);
-            let losses: Vec<String> = own.into_iter().chain(would_lose(&link, &children).await).collect();
+            let losses: Vec<String> =
+                own.into_iter().chain(would_lose(&link, &children, source.checkout()).await).collect();
             if !losses.is_empty() {
                 return Err(ApiError::new(ErrorCode::NeedsForce, losses.join("\n")));
             }

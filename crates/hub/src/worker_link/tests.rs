@@ -131,7 +131,7 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
 async fn a_reply_of_another_kind_than_its_request_is_answered_with_fails_its_call() {
     let link = WorkerLink::answering(|_| Some(Ok(WorkerResponse::Ok)));
 
-    let status = link.call(GitStatus { path: "/w".into() }).await;
+    let status = link.call(GitStatus { path: "/w".into(), archive_checkout: None }).await;
     let cancelled = link.call(CancelSetup).await;
 
     assert_eq!(status.map_err(|e| e.code), Err(ErrorCode::Worker));

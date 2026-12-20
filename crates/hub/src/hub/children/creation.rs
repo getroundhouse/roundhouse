@@ -223,5 +223,5 @@ pub(super) async fn watch_child(link: &WorkerLink, child: &ChildWorktree) {
 
 /// What git says of the worktree at `path`, or `None` if it couldn't say, as when it's gone.
 pub(super) async fn git_status(link: &WorkerLink, path: &str) -> Option<GitStatus> {
-    link.call(worker::GitStatus { path: path.to_owned() }).await.ok()
+    link.call(worker::GitStatus { path: path.to_owned(), archive_checkout: None }).await.ok()
 }

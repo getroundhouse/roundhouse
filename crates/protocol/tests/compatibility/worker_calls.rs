@@ -125,7 +125,14 @@ fn the_requests_for_a_pull_request_and_githubs_limit_are_unknown_now() {
 
 #[test]
 fn every_request_about_the_worktree_keeps_its_form() {
-    asked(WorkerRequest::GitStatus(worker::GitStatus { path: "/w".into() }), r#"{"method":"git_status","path":"/w"}"#);
+    asked(
+        WorkerRequest::GitStatus(worker::GitStatus { path: "/w".into(), archive_checkout: None }),
+        r#"{"method":"git_status","path":"/w"}"#,
+    );
+    asked(
+        WorkerRequest::GitStatus(worker::GitStatus { path: "/w".into(), archive_checkout: Some("/repo".into()) }),
+        r#"{"method":"git_status","path":"/w","archive_checkout":"/repo"}"#,
+    );
     let diff = WorkerRequest::GitDiff(worker::GitDiff { path: "/w".into(), base_ref: Some("origin/main".into()) });
     asked(diff, r#"{"method":"git_diff","path":"/w","base_ref":"origin/main"}"#);
     asked(

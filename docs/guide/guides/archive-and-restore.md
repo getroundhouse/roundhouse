@@ -26,11 +26,17 @@ The row says `Archiving…` until it has gone.
 
 The repository's `archive` script runs, if it has one, and then its agents stop.
 
-## It won't lose your work
+## When Roundhouse asks before archiving
 
-Archiving refuses if the worktree has uncommitted changes, or commits on no branch, and asks before it goes on. So committed work can't be lost, and uncommitted work can't be lost by accident. It asks too if the worktree has submodules, whose own commits would go with it, and if git can't read what's in it, as when its folder was deleted or moved by hand, since then nothing can say there's no work to lose.
+Archiving refuses if the worktree has uncommitted changes, or commits on no branch, and asks before it goes on. It asks too if the worktree has submodules, whose own commits would go with it, and if git can't read what's in it, as when its folder was deleted or moved by hand, since then nothing can say there's no work to lose.
 
 Archiving either finishes or leaves the worktree as it was. If it can't move the worktree out of the way, as on Windows while a program has a file in it open, it says so and changes nothing.
+
+## If the project folder moved
+
+On the hub's machine, right-click the project name in the sidebar, choose **Reconnect project…** and select the original checkout in its new location. Roundhouse repairs the links to its worktrees. Your workspaces and chats stay together. A fresh clone may lack the local branches and worktree records.
+
+While the checkout is missing, Roundhouse skips the archive script. It can archive a workspace whose folder is empty or gone. If files remain, **Archive anyway** deletes them. Both committed and uncommitted work may be unrecoverable. To restore an archived workspace, reconnect the checkout that holds its branch first.
 
 ## Find an archived workspace
 

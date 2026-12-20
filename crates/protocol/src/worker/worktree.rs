@@ -10,6 +10,10 @@ use crate::model::{self, CommitId, FileContents, FileOpened, WorktreeFiles};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GitStatus {
     pub path: String,
+    /// For an archive only. If this checkout is gone the worker checks the folder for work without running git.
+    /// Older workers ignore it and still refuse an unreadable status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_checkout: Option<String>,
 }
 
 impl Request for GitStatus {

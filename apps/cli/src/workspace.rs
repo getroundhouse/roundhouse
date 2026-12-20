@@ -36,8 +36,8 @@ pub(crate) fn workspace_command(client: &Client, command: WorkspaceCmd) -> anyho
         }
         WorkspaceCmd::Archive { workspace, force } => {
             let found = find_workspace(client, &workspace)?;
-            client.workspace_archive(&found.id, force)?;
-            println!("archived {}. Branch {} was kept", found.name, found.branch);
+            let archived = client.workspace_archive(&found.id, force)?;
+            println!("archived {}", archived.name);
         }
         WorkspaceCmd::Restore { workspace } => {
             let found = find_workspace(client, &workspace)?;

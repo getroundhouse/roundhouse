@@ -178,7 +178,10 @@ exec sleep 100"#
     let config = worker::Config { machine: machine.given(), ..config(dir.path(), Some(cli(dir.path(), &records))) };
     let Worker { read: hub_read, write: mut hub_write, running } = start_worker(config);
     let mut frames = BufReader::new(hub_read).lines();
-    let status = WorkerRequest::GitStatus(protocol::worker::GitStatus { path: own.display().to_string() });
+    let status = WorkerRequest::GitStatus(protocol::worker::GitStatus {
+        path: own.display().to_string(),
+        archive_checkout: None,
+    });
 
     send(&mut hub_write, [hello(), status, WorkerRequest::AgentStart(agent_start("s1", &own, None))]).await;
     // In whatever order they finish, since each runs on a task of its own.

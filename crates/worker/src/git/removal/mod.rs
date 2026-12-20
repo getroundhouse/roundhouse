@@ -19,9 +19,11 @@ mod tests;
 
 mod deleting;
 mod forgotten;
+mod missing;
 pub use deleting::remove_workspace;
 #[cfg(test)]
 pub(crate) use deleting::{DELETING, LOCK};
 #[cfg(test)]
 use deleting::{Force, forget};
 pub(super) use deleting::{locked_part_made, remove_part_made};
+pub use missing::archive_status;

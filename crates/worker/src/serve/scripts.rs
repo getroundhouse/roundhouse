@@ -89,7 +89,11 @@ pub(crate) async fn run_archive_script(
     env: &[(String, String)],
 ) -> Result<WorkerResponse, ApiError> {
     let (checkout, worktree) = (source.checkout().map(Path::new), Path::new(path));
-    if !worktree.exists() {
+    // Never run a script from an unverified leftover folder when the checkout is missing.
+    if !worktree.exists()
+        || checkout.is_some_and(|repo| matches!(repo.try_exists(), Ok(false)))
+        || worktree.read_dir().is_ok_and(|mut entries| entries.next().is_none())
+    {
         return Ok(WorkerResponse::Ok);
     }
     let settings = setup::load_settings(checkout, worktree, state.config.home.as_deref(), &mut Vec::new());

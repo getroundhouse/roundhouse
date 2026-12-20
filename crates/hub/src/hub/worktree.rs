@@ -11,7 +11,7 @@ use super::Hub;
 impl Hub {
     pub(crate) async fn workspace_status(self: &Arc<Self>, id: WorkspaceId) -> Result<GitStatus, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
-        worktree.link().call(worker::GitStatus { path: worktree.path().to_owned() }).await
+        worktree.link().call(worker::GitStatus { path: worktree.path().to_owned(), archive_checkout: None }).await
     }
 
     pub(crate) async fn workspace_diff(self: &Arc<Self>, id: WorkspaceId) -> Result<GitDiff, ApiError> {

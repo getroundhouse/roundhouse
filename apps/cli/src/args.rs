@@ -106,6 +106,12 @@ pub(crate) enum RepoCmd {
     Add {
         path: String,
     },
+    /// Reconnect an existing repository to its moved checkout.
+    Reconnect {
+        /// A repository name or ID.
+        repo: String,
+        path: String,
+    },
     List,
 }
 

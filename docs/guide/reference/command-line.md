@@ -39,6 +39,7 @@ Wherever a command takes a session, give it one of:
 |---|---|
 | `roundhouse repo add <path>` | Registers a local git repository |
 | `roundhouse repo list` | Lists them |
+| `roundhouse repo reconnect <repo> <path>` | [Reconnects a project](../guides/archive-and-restore.md#if-the-project-folder-moved) to its moved checkout on this machine |
 
 ## Workspaces
 
@@ -51,7 +52,7 @@ Wherever a command takes a session, give it one of:
 | `roundhouse workspace status <workspace>` | Prints the branch it's on, and the files it has changed |
 | `roundhouse workspace diff <workspace>` | Everything its branch changes against its base |
 | `roundhouse workspace rename <workspace> <title>` | Changes its title. Its name stays |
-| `roundhouse workspace archive <workspace>` | Removes the worktree, and keeps the branch and history. `--force` archives even if that loses work |
+| `roundhouse workspace archive <workspace>` | Removes the worktree and keeps the history. If the checkout is missing, `--force` can delete the only remaining copy of your work |
 | `roundhouse workspace restore <workspace>` | Brings back an archived workspace's worktree |
 
 ## Sessions
