@@ -55,7 +55,7 @@ impl StandIn {
             let added = ChildWorktreeAdded { commit, copied, warnings: vec![], branches: None };
             return Ok(WorkerResponse::ChildWorktreeAdded(added));
         }
-        if let WorkerRequest::GitStatus(worker::GitStatus { path }) = &request {
+        if let WorkerRequest::GitStatus(worker::GitStatus { path, .. }) = &request {
             return self.status(path).map(WorkerResponse::GitStatus);
         }
         if let WorkerRequest::WorktreeThere(asked) = &request {
@@ -148,7 +148,7 @@ pub(super) fn left_being_made(hub: &Hub, work: &str, key: &str) -> ChildWorktree
 /// Waits until the stand-in has taken everything sent to it so far, such as a watch nobody waits for, since it
 /// answers in order.
 pub(super) async fn taken_so_far(link: &WorkerLink) {
-    link.call(worker::GitStatus { path: "/ws/alder".into() }).await.unwrap();
+    link.call(worker::GitStatus { path: "/ws/alder".into(), archive_checkout: None }).await.unwrap();
 }
 
 pub(super) const TRY: &str = "/ws/.children/alder/try";

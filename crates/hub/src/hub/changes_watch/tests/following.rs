@@ -2,7 +2,7 @@ use protocol::model::{LineCounts, Observed};
 use protocol::worker::{WatchChanges, WorkerFrame};
 
 use super::stand_in::{Watch, frame, next_changes, next_lines, summary, summed_up, until_watches, w, watches, worker};
-use crate::hub::observations::WorkspaceLines;
+use crate::hub::observations::{WorkspaceChanges, WorkspaceLines};
 use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_with_worktree;
 use crate::hub::{Followed, workspace_lines};
@@ -32,7 +32,10 @@ async fn a_followed_workspace_s_worker_watches_its_worktree_until_nothing_follow
     let changes_let_go = next_changes(&mut feed).await;
 
     let told = watches(&asked);
-    assert_eq!(told[0], WatchChanges { path: "/w".into(), base_ref: Some("main".into()), watching: true });
+    assert_eq!(
+        told[0],
+        WatchChanges { path: "/w".into(), base_ref: Some("main".into()), watching: true, report_failures: true }
+    );
     assert!(!told[1].watching);
     assert_eq!(current, Observed::Current { value: LineCounts { added: 3, removed: 1 } });
     assert_eq!(still, (true, 1), "the second still follows it");
@@ -94,12 +97,33 @@ async fn a_summary_from_a_replaced_worker_or_of_another_worktree_is_dropped() {
     let mut feed = hub.subscribe_feed();
 
     hub.changes_frame(&w(), &replaced, frame(summary(9, 9))).await;
-    let other = WorkerFrame::Changes { path: "/elsewhere".into(), summary: summary(8, 8) };
+    let other = WorkerFrame::Changes { path: "/elsewhere".into(), summary: Some(summary(8, 8)) };
     hub.changes_frame(&w(), &current, other).await;
     hub.changes_frame(&w(), &current, frame(summary(2, 0))).await;
 
     let Observed::AsOf { value, .. } = next_lines(&mut feed).await else { panic!("not as of a read") };
     assert_eq!(value, LineCounts { added: 2, removed: 0 });
+}
+
+#[tokio::test]
+async fn a_failed_read_clears_the_summary_and_counts_until_the_same_changes_return() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    let (link, asked) = worker(&hub, Watch::Watching);
+    let _following = hub.follow([Followed::Workspace(w())]);
+    until_watches(&asked, 1).await;
+    let first = summary(2, 1);
+    hub.changes_frame(&w(), &link, frame(first.clone())).await;
+    assert_eq!(hub.observation_value::<WorkspaceChanges>(&w()), Some(first.clone()));
+
+    hub.changes_frame(&w(), &link, WorkerFrame::Changes { path: "/w".into(), summary: None }).await;
+
+    assert!(hub.observation_value::<WorkspaceChanges>(&w()).is_none());
+    assert!(hub.observation_value::<WorkspaceLines>(&w()).is_none());
+    assert!(hub.observation_is_kept_current::<WorkspaceChanges>(&w()));
+    let mut feed = hub.subscribe_feed();
+    hub.changes_frame(&w(), &link, frame(first.clone())).await;
+    assert_eq!(next_changes(&mut feed).await, Observed::Current { value: first });
 }
 
 #[tokio::test]

@@ -55,7 +55,12 @@ impl Hub {
         }
         // Before it's asked, so its first summary, which may come before the reply, is current.
         self.changes_kept_current(id, &link).await;
-        let asked = WatchChanges { path: ready.path().to_owned(), base_ref: base_ref.clone(), watching: true };
+        let asked = WatchChanges {
+            path: ready.path().to_owned(),
+            base_ref: base_ref.clone(),
+            watching: true,
+            report_failures: true,
+        };
         match link.call_at_once(asked).await {
             Ok(Ok(())) => *told = Some(Told { link: link.id, base_ref, answer: Answer::Watching }),
             // A worker from before the request, which the hub replaces once nothing in its workspace is at work, and
@@ -111,7 +116,12 @@ impl Hub {
         let read_at_ms = self.now_ms();
         let word = self.worker_word(id, link)?;
         if self.ready_workspace(id).await.is_ok_and(|ready| ready.path() == path) {
-            self.changes_read(id, &word, summary, read_at_ms).await;
+            if let Some(summary) = summary {
+                self.changes_read(id, &word, summary, read_at_ms).await;
+            } else {
+                word.unreadable::<WorkspaceLines>(id.clone()).await;
+                word.unreadable::<WorkspaceChanges>(id.clone()).await;
+            }
         }
         None
     }
@@ -123,7 +133,7 @@ impl Hub {
         let Some(link) = self.running_worker(id).filter(|link| link.id == was.link) else { return };
         let Ok(ready) = self.workspace(id).await.map(|workspace| workspace.path) else { return };
         let Some(path) = ready else { return };
-        let stop = WatchChanges { path, base_ref: was.base_ref, watching: false };
+        let stop = WatchChanges { path, base_ref: was.base_ref, watching: false, report_failures: false };
         match link.call_at_once(stop).await.unwrap_or_else(|late| Err(late.into())) {
             Ok(()) => {}
             Err(e) if e.code == ErrorCode::NotFound => {}

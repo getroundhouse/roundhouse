@@ -183,7 +183,10 @@ exec sleep 100"#
     let config = worker::Config { machine: machine.given(), ..config(dir.path(), Some(cli(dir.path(), &records))) };
     let Worker { read: hub_read, write: mut hub_write, running } = start_worker(config);
     let mut frames = BufReader::new(hub_read).lines();
-    let status = WorkerRequest::GitStatus(protocol::worker::GitStatus { path: own.display().to_string() });
+    let status = WorkerRequest::GitStatus(protocol::worker::GitStatus {
+        path: own.display().to_string(),
+        archive_checkout: None,
+    });
 
     send(&mut hub_write, [hello(), status]).await;
     // Answered before an agent starts in the workspace, which makes its `.context/` and then that folder's

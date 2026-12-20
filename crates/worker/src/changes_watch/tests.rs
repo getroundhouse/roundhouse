@@ -251,7 +251,7 @@ impl Watched {
         let hub = outbox.connection().await.unwrap();
         let stopping = watch::Sender::new(false);
         let (_, given) = watch::channel(Arc::new(given()));
-        let watched = super::Watched { worktree: worktree.to_path_buf(), base_ref: None };
+        let watched = super::Watched { worktree: worktree.to_path_buf(), base_ref: None, report_failures: true };
         let watching = watch(given, ChangeSummaries::default(), watched, outbox.clone(), hub, stopping.subscribe());
         tokio::spawn(watching);
         Self { frames: received, _stopping: stopping }
@@ -263,7 +263,7 @@ impl Watched {
         let WorkerFrame::Changes { summary, .. } = &*outgoing.frame else {
             panic!("not a summary: {:?}", outgoing.frame)
         };
-        Some(summary.clone())
+        Some(summary.clone().expect("a successful read"))
     }
 }
 

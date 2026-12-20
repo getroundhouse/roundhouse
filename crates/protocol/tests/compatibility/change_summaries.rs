@@ -20,7 +20,12 @@ fn the_request_for_a_summary_of_changes_keeps_its_form() {
 
 #[test]
 fn the_request_to_watch_a_worktree_s_changes_keeps_its_form() {
-    let asking = worker::WatchChanges { path: "/w".into(), base_ref: Some("origin/main".into()), watching: true };
+    let asking = worker::WatchChanges {
+        path: "/w".into(),
+        base_ref: Some("origin/main".into()),
+        watching: true,
+        report_failures: false,
+    };
 
     asked(
         WorkerRequest::WatchChanges(asking),
@@ -29,11 +34,24 @@ fn the_request_to_watch_a_worktree_s_changes_keeps_its_form() {
 }
 
 #[test]
+fn a_watch_only_reports_failed_reads_when_asked() {
+    let watch = worker::WatchChanges { path: "/w".into(), base_ref: None, watching: true, report_failures: true };
+    asked(
+        WorkerRequest::WatchChanges(watch),
+        r#"{"method":"watch_changes","path":"/w","base_ref":null,"watching":true,"report_failures":true}"#,
+    );
+    keeps_its_form(
+        &WorkerFrame::Changes { path: "/w".into(), summary: None },
+        r#"{"frame":"changes","path":"/w","summary":null}"#,
+    );
+}
+
+#[test]
 fn a_watched_worktree_s_summary_keeps_its_form() {
     let summary = ChangeSummary::new("c1".into(), Vec::new());
 
     keeps_its_form(
-        &WorkerFrame::Changes { path: "/w".into(), summary },
+        &WorkerFrame::Changes { path: "/w".into(), summary: Some(summary) },
         r#"{"frame":"changes","path":"/w","summary":{"base_commit":"c1","lines":{"added":0,"removed":0},"files":[]}}"#,
     );
 }

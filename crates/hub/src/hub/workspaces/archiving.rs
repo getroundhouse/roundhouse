@@ -86,11 +86,12 @@ impl Hub {
 
         // Before anything changes, so refusing leaves the workspace as it was. A status that can't be read refuses too,
         // as `archive_would_lose` says, and forcing goes on without it.
-        let status = link.call(GitStatus { path: path.clone() }).await;
+        let checkout = placement.source.checkout();
+        let status = link.call(GitStatus { path: path.clone(), archive_checkout: checkout.map(str::to_owned) }).await;
         if !force {
             // Every worktree's losses, so forcing past one worktree's losses doesn't lose another's untold.
             let own = archive_would_lose(&status);
-            let mut losses: Vec<String> = own.into_iter().chain(would_lose(&link, &children).await).collect();
+            let mut losses: Vec<String> = own.into_iter().chain(would_lose(&link, &children, checkout).await).collect();
             losses.extend(work_at_risk(&self.session_list(id.clone()).await?));
             if ephemeral
                 && !losses.is_empty()
@@ -141,10 +142,7 @@ impl Hub {
             self.close_worker(workspace, &link, provider.as_ref()).await;
         }
         // Agents are expected to rename their branch to match the work. Restoring needs its real name.
-        Ok(match status {
-            Ok(status) => status.branch,
-            Err(_) => None,
-        })
+        Ok(status.ok().and_then(|status| status.branch))
     }
 
     async fn stop_workspace_agents(self: &Arc<Self>, workspace_id: &WorkspaceId) -> Result<(), ApiError> {

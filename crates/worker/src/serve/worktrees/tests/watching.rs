@@ -59,7 +59,12 @@ async fn a_removal_that_s_refused_leaves_the_worktree_s_branches_watched() {
 }
 
 fn watching(path: &str, base_ref: Option<&str>) -> WatchChanges {
-    WatchChanges { path: path.to_string(), base_ref: base_ref.map(str::to_string), watching: true }
+    WatchChanges {
+        path: path.to_string(),
+        base_ref: base_ref.map(str::to_string),
+        watching: true,
+        report_failures: true,
+    }
 }
 
 fn changes_watch(served: &Served, path: &str) -> Option<AbortHandle> {
@@ -68,7 +73,7 @@ fn changes_watch(served: &Served, path: &str) -> Option<AbortHandle> {
 
 async fn next_base(frames: &mut mpsc::Receiver<Outgoing>, worktree: &str) -> String {
     next_frame(frames, |frame| {
-        let WorkerFrame::Changes { path, summary } = frame else { return None };
+        let WorkerFrame::Changes { path, summary: Some(summary) } = frame else { return None };
         (path == worktree).then(|| summary.base_commit.as_str().to_string())
     })
     .await

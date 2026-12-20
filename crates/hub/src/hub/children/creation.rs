@@ -226,7 +226,7 @@ pub(super) async fn watch_child(link: &WorkerLink, child: &ChildWorktree) {
 
 /// `None` if git couldn't say, as when it's gone.
 pub(super) async fn git_status(link: &WorkerLink, path: &str) -> Option<GitStatus> {
-    link.call(worker::GitStatus { path: path.to_owned() }).await.ok()
+    link.call(worker::GitStatus { path: path.to_owned(), archive_checkout: None }).await.ok()
 }
 
 /// For `branch`, an existing branch asked for, it says what can be asked for instead.

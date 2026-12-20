@@ -93,8 +93,13 @@ impl Review {
         (self.hub.clone(), self.workspace_id.clone())
     }
 
+    /// The workspace level arrived but the hub has no usable summary.
+    pub fn summary_unknown(&self) -> bool {
+        self.listed.as_ref().is_some_and(|listed| listed.summarized.is_none())
+    }
+
     pub fn has_no_changes(&self) -> bool {
-        self.listing.as_ref().is_some_and(|listing| listing.changed() == 0)
+        !self.summary_unknown() && self.listing.as_ref().is_some_and(|listing| listing.changed() == 0)
     }
 
     pub fn comment(&self, id: &CommentId) -> Option<&DiffComment> {

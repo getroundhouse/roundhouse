@@ -254,7 +254,13 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         Incoming::RemoveWorkspace(asked, reply) => worktrees::remove(state, asked).await.map(reply),
         Incoming::WorktreeThere(asked, reply) => worktrees::there(state, asked).await.map(reply),
         Incoming::AddChildWorktree(asked, reply) => worktrees::add_child(state, asked).await.map(reply),
-        Incoming::GitStatus(GitStatus { path }, reply) => Ok(reply(git::status(&given, &path).await?)),
+        Incoming::GitStatus(GitStatus { path, archive_checkout }, reply) => {
+            let status = match archive_checkout {
+                Some(checkout) => git::archive_status(&given, Path::new(&checkout), &path).await?,
+                None => git::status(&given, &path).await?,
+            };
+            Ok(reply(status))
+        }
         Incoming::GitDiff(GitDiff { path, base_ref }, reply) => {
             Ok(reply(git::diff(&given, &path, base_ref.as_deref()).await?))
         }

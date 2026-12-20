@@ -51,6 +51,12 @@ Archiving refuses if the worktree has uncommitted changes, or commits on no bran
 
 Archiving either finishes or leaves the worktree as it was. If it can't move the worktree out of the way, as on Windows while a program has a file in it open, it says so and changes nothing.
 
+## If the project folder moved
+
+Put the original checkout back where it was. If you can't, copy the workspace files you want to keep somewhere safe before archiving. Choosing **Archive anyway** deletes the remaining files. Both committed and uncommitted work may be unrecoverable.
+
+While the checkout is missing, Roundhouse skips the archive script. An empty or missing workspace folder needs no confirmation for files. An empty folder Git has already forgotten can also be archived. To restore the workspace later, you need the checkout and its branch.
+
 ## Find an archived workspace
 
 If you just archived the workspace you were in, press `Cmd-K` and then Enter to read its chats. It stays archived.

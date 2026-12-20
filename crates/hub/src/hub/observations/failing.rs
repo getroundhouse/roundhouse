@@ -30,6 +30,7 @@ impl<V> Change<V> {
             Change::KeptBy { .. } => "keeping what keeps it",
             Change::NoLongerKeptBy { .. } => "letting go of what kept it",
             Change::NoLongerKeptWithItsKind { .. } => "letting go of its kind",
+            Change::Unreadable => "clearing a failed read",
             Change::Gone => "forgetting it",
         }
     }

@@ -173,7 +173,7 @@ pub(in super::super) async fn add_child(
 /// A watch before is stopped and waited for first, so the two don't hold the OS's watches at once. Answers before the
 /// OS's watch starts, so the summary comes after the reply.
 pub(in super::super) async fn watch_changes(state: &State, asked: WatchChanges) -> Result<(), ApiError> {
-    let WatchChanges { path, base_ref, watching } = asked;
+    let WatchChanges { path, base_ref, watching, report_failures } = asked;
     let worktree = PathBuf::from(path);
     let earlier = state.watches.lock().stop_changes(&worktree);
     if let Some(earlier) = earlier {
@@ -181,7 +181,7 @@ pub(in super::super) async fn watch_changes(state: &State, asked: WatchChanges) 
     }
     let Some(hub) = state.outbox.connection().await.filter(|_| watching) else { return Ok(()) };
     let (given, outbox, stopping) = (state.git_environment.changes(), state.outbox.clone(), state.stopping.subscribe());
-    let watched = changes_watch::Watched { worktree: worktree.clone(), base_ref };
+    let watched = changes_watch::Watched { worktree: worktree.clone(), base_ref, report_failures };
     let watch = changes_watch::watch(given, state.changes.clone(), watched, outbox, hub, stopping);
     // One asked for at the same time, which this replaces in turn.
     let raced = state.watches.lock().watch_changes(worktree, tokio::spawn(watch));

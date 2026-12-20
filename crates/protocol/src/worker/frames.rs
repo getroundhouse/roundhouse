@@ -79,7 +79,8 @@ pub enum WorkerFrame {
     /// Whole, so a frame replaces every one before it for that worktree. Sent only to a hub that asked.
     Changes {
         path: String,
-        summary: ChangeSummary,
+        /// None clears a stale summary. Only sent when the watch asked for failures.
+        summary: Option<ChangeSummary>,
     },
     /// It isn't kept for a hub that isn't there, since a hub that connects lists the terminals that run.
     Terminal {

@@ -203,7 +203,7 @@ impl WorkerHandle {
     /// Sends an unsolicited [`WorkerFrame::Changes`] frame through the hub's real `read_frames` pipeline.
     pub fn emit_changes(&self, path: impl Into<String>, summary: ChangeSummary) -> bool {
         self.state.lock().watched_changes = Some(summary.clone());
-        self.sender().is_some_and(|s| s.send(WorkerFrame::Changes { path: path.into(), summary }))
+        self.sender().is_some_and(|s| s.send(WorkerFrame::Changes { path: path.into(), summary: Some(summary) }))
     }
 
     /// Sends an unsolicited [`WorkerFrame::Branches`] frame through the hub's real `read_frames` pipeline.

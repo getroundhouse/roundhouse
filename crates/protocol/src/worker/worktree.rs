@@ -6,6 +6,9 @@ use crate::model::{self, CommitId, TextHash};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GitStatus {
     pub path: String,
+    /// Only for an archive of a worktree linked to a local checkout. An older worker still checks with Git.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_checkout: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -43,6 +46,9 @@ pub struct WatchChanges {
     pub path: String,
     pub base_ref: Option<String>,
     pub watching: bool,
+    /// A worker can send a missing summary on a failed read only when this hub can take it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub report_failures: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

@@ -166,7 +166,7 @@ fn sync_dispatch(
             if watch.watching
                 && let Some(summary) = worker.watched_changes.clone()
             {
-                let _ = sender.send(WorkerFrame::Changes { path: watch.path, summary });
+                let _ = sender.send(WorkerFrame::Changes { path: watch.path, summary: Some(summary) });
             }
             Ok(W::Ok)
         }

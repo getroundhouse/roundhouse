@@ -38,6 +38,10 @@ impl WorkerWord<'_> {
         self.hub.observation_read_while::<K>(of, value, read_at_ms, || self.still_its()).await
     }
 
+    pub(crate) async fn unreadable<K: Kind>(&self, of: K::Of) -> Keeping {
+        self.hub.change_observation_while::<K>(of, || self.still_its(), |_| Change::Unreadable).await
+    }
+
     pub(crate) async fn keeps<K: Kind>(&self, of: K::Of) -> Keeping {
         let keeper = self.keeper();
         let change = |_: &_| Change::KeptBy { keeper, at_ms: self.hub.now_ms() };

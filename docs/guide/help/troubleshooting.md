@@ -87,7 +87,9 @@ Archiving refuses when the worktree has uncommitted changes, commits on no branc
 
 On Windows, it also refuses when it couldn't move the worktree aside, which happens while a program has a file in it open, or is working in one of its folders, such as a build you started there that's still running, or a terminal. It names any program running from the worktree, which is the likeliest to be what holds it. Close that program, and archive again.
 
-If git has already forgotten the worktree, as when deleting it was stopped part way, archiving asks before it deletes what's left, since git can't say whether that holds work.
+If the project folder moved, [put it back in its original location](../guides/archive-and-restore.md#if-the-project-folder-moved) or back up your files before archiving. **Archive anyway** deletes the remaining files and could lose both commits and edits.
+
+If Git has already forgotten the worktree, Roundhouse can archive its empty folder. If files remain, Roundhouse asks before deleting them.
 
 ## The app says it can't reach a hub
 

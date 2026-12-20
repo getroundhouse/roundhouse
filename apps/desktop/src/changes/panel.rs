@@ -159,7 +159,12 @@ impl Render for Changes {
         });
         let body = match changed {
             None => look::nothing_to_show("Loading…").into_any_element(),
-            Some(0) => look::nothing_to_show("No changes yet").into_any_element(),
+            Some(0) if review.summary_unknown() => look::nothing_to_show(
+                "Changes unavailable. If the project folder moved, put it back in its original location.",
+            )
+            .id("changes-status")
+            .into_any_element(),
+            Some(0) => look::nothing_to_show("No changes yet").id("changes-status").into_any_element(),
             Some(_) => uniform_list(
                 "changed-files",
                 self.rows.len(),
@@ -194,7 +199,8 @@ fn left_out(count: u64, window: &Window, cx: &App) -> AnyElement {
 }
 
 pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, window: &Window, cx: &App) -> AnyElement {
-    let (added, removed) = changes.read(cx).review.read(cx).totals();
+    let review = changes.read(cx).review.read(cx);
+    let (added, removed) = review.totals();
     let tree = layout(cx) == Layout::Tree;
     let changes = changes.downgrade();
     h_flex()
@@ -203,7 +209,9 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, window: &Window
         // Out past the bar's room by the room around the button's icon, so the icon lines up with the rows' marks.
         .mr(-look::ControlSize::Regular.inset(window))
         // On the baseline of the tabs' names beside it.
-        .child(look::lines_changed(look::LinesKind::Plain, added, removed).placed(code))
+        .when(!review.summary_unknown(), |bar| {
+            bar.child(look::lines_changed(look::LinesKind::Plain, added, removed).placed(code))
+        })
         .child(
             look::icon_button(
                 "changes-layout",

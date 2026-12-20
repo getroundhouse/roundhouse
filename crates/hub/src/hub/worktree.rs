@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::{ApiError, files, workspaces};
+use protocol::client::{ApiError, ErrorCode, files, workspaces};
 use protocol::model::{
     ByteRange, CommitId, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, WorkspaceId,
     WorktreeFile, WorktreeFiles,
@@ -26,7 +26,19 @@ impl Hub {
     pub(crate) async fn workspace_files(self: &Arc<Self>, id: WorkspaceId) -> Result<WorktreeFiles, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::ListFiles { path }).await
+        let mut listed = worktree.link().call(worker::ListFiles { path }).await;
+        // Git names a broken link inside .git/worktrees. Check the original folder only after a failed read.
+        if let Err(error) = &mut listed
+            && error.code == ErrorCode::Worker
+            && let Ok(placement) = self.workspace_placement(&id).await
+            && let Some(path) = placement.source.checkout().map(std::path::PathBuf::from)
+            && matches!(tokio::task::spawn_blocking(move || path.try_exists()).await, Ok(Ok(false)))
+        {
+            error.message =
+                "the project folder is missing. Put it back in its original location so Git can read this workspace."
+                    .into();
+        }
+        listed
     }
 
     /// A link waits for it to know whether it names a folder, so it's given up on as a file's read is.

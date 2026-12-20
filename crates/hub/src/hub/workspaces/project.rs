@@ -83,8 +83,10 @@ impl Hub {
         let link = self.ensure_worker(&id).await?;
         let children = self.blocking(move |store| store.children_of(&id)).await?;
         let Some(path) = workspace.path.clone() else { return Ok(true) };
-        let status = link.call(GitStatus { path }).await;
-        Ok(archive_would_lose(&status).is_some() || !would_lose(&link, &children).await.is_empty())
+        let placement = self.workspace_placement(&workspace.id).await?;
+        let checkout = placement.source.checkout();
+        let status = link.call(GitStatus { path, archive_checkout: checkout.map(str::to_owned) }).await;
+        Ok(archive_would_lose(&status).is_some() || !would_lose(&link, &children, checkout).await.is_empty())
     }
 
     pub(in crate::hub) async fn archive_affected(

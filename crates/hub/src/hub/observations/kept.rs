@@ -59,12 +59,31 @@ impl<V: Clone> Said<V> {
 }
 
 pub(super) enum Change<V> {
-    Read { value: V, read_at_ms: i64 },
-    WorkedOut { value: V, as_of_ms: i64 },
-    Merged { value: V, heard_at_ms: i64 },
-    KeptBy { keeper: Keeper, at_ms: i64 },
-    NoLongerKeptBy { keeper: Keeper, at_ms: i64 },
-    NoLongerKeptWithItsKind { at_ms: i64 },
+    Read {
+        value: V,
+        read_at_ms: i64,
+    },
+    WorkedOut {
+        value: V,
+        as_of_ms: i64,
+    },
+    Merged {
+        value: V,
+        heard_at_ms: i64,
+    },
+    KeptBy {
+        keeper: Keeper,
+        at_ms: i64,
+    },
+    NoLongerKeptBy {
+        keeper: Keeper,
+        at_ms: i64,
+    },
+    NoLongerKeptWithItsKind {
+        at_ms: i64,
+    },
+    /// The watch still owns the next read, but its previous value is no longer usable.
+    Unreadable,
     Gone,
 }
 
@@ -118,6 +137,7 @@ impl<K: Kind> Table<K> {
                 self.unkept(of, K::UNKEPT.at(at_ms))
             }
             Change::NoLongerKeptWithItsKind { .. } => Step::Same,
+            Change::Unreadable => self.unkept(of, Unkeeping::Gone),
             Change::Gone => {
                 self.keepers.remove(of);
                 self.unkept(of, Unkeeping::Gone)

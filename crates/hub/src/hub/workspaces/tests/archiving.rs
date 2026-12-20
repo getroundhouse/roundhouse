@@ -37,7 +37,7 @@ async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
         hub.store.child_ready(&other.id).unwrap();
         let unreadable = if its_worktree { workspace.path.clone().unwrap() } else { OTHER.to_string() };
         answering_first(&hub, &workspace.id, &asked, move |request| {
-            let WorkerRequest::GitStatus(GitStatus { path }) = request else { return None };
+            let WorkerRequest::GitStatus(GitStatus { path, .. }) = request else { return None };
             (*path == unreadable).then(|| Err(ApiError::new(ErrorCode::Worker, "not a git repository")))
         });
         // The launch can still be asking for the agent's account after the turn ends.

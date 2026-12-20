@@ -27,7 +27,7 @@ pub enum AllFilesEvent {
 pub(super) enum Listing {
     Loading,
     Listed(Listed),
-    /// Listing failed, and there was no list from before to keep showing.
+    /// The most recent file list couldn't be read.
     Failed(String),
 }
 
@@ -117,9 +117,13 @@ impl AllFiles {
                     // With no connection that has caught up. It's listed again once the pane catches up on
                     // the next connection.
                     Err(ClientError::Disconnected) => {}
-                    // A list from before is still worth showing.
-                    Err(_) if t.worktree.is_some() => {}
-                    Err(e) => t.listing = Listing::Failed(client_core::refusals::reason(&e)),
+                    Err(e) => {
+                        // An outstanding layout or folder read mustn't overwrite the failure.
+                        t.builds += 1;
+                        t.reading.clear();
+                        t.worktree = None;
+                        t.listing = Listing::Failed(client_core::refusals::reason(&e));
+                    }
                 }
                 cx.notify();
             });

@@ -86,13 +86,13 @@ Each project's workspaces are listed last active first, or oldest first, chosen 
 
 ## Archiving
 
-Archiving removes the worktree and keeps the branch, following it if the agent renamed it.
+With the checkout in place, archiving removes the worktree and keeps the branch, following it if the agent renamed it. If the checkout is missing, [restore the original folder or back up your files](../guides/archive-and-restore.md#if-the-project-folder-moved) first.
 
 - **It asks before stopping work in a chat,** including a turn waiting for approval, background work and follows.
 - **It refuses if there are uncommitted changes, or commits on no branch,** unless you say to go on, and so it does if git can't read what's in the worktree.
 - **On temporary machines,** [push any commits you want to keep](../guides/archive-and-restore.md#what-it-keeps-and-what-goes) before you agree to discard work.
 - **Ignored files go with the worktree,** such as `.env` and `node_modules`.
-- **The repository's `archive` script runs,** then its agents stop.
+- **The repository's `archive` script runs** unless the checkout is missing or the worktree is empty or gone. Then its agents stop.
 - **It's done as soon as the worktree is out of the way,** and the files are deleted after, so it doesn't wait for a build's output to be deleted.
 
 Archive is on a workspace's row in the sidebar and on Home, in the row's right-click menu, on `Cmd-Shift-A` and File > Archive Workspace, and on the pull request's bar once the pull request is merged or closed.

@@ -34,6 +34,7 @@ pub(crate) struct Watched {
     /// As the hub named it, which the frames name it as.
     pub(crate) worktree: PathBuf,
     pub(crate) base_ref: Option<String>,
+    pub(crate) report_failures: bool,
 }
 
 /// Runs until the worker stops, `hub` is no longer connected, or another watch replaces this one, which aborts it.
@@ -45,12 +46,12 @@ pub(crate) async fn watch(
     hub: HubConnection,
     mut stopping: watch::Receiver<bool>,
 ) {
-    let Watched { worktree, base_ref } = watched;
+    let Watched { worktree, base_ref, report_failures } = watched;
     let first = given.borrow().clone();
     let heard = heard_of(&first, &worktree).await;
     // Watching before the first read, so a change made while it reads is heard.
     let (mut os, mut watched_at) = (system::start(&heard).await, Instant::now());
-    let mut last: Option<ChangeSummary> = None;
+    let mut last: Option<Result<ChangeSummary, ()>> = None;
     // Held until a frame has been written, so a hub slow to read holds up the next summary rather than queueing them.
     let sending = Arc::new(Semaphore::new(1));
     loop {
@@ -61,25 +62,24 @@ pub(crate) async fn watch(
         let now = given.borrow().clone();
         take_in(&now, &worktree, &heard, &mut os, heard.take()).await;
         let began = Instant::now();
-        match changes.summarize(&now, &worktree, base_ref.as_deref()).await {
-            Ok(summary) if last.as_ref() != Some(&summary) => {
-                let Ok(written) = sending.clone().acquire_owned().await else { return };
-                let frame =
-                    WorkerFrame::Changes { path: worktree.to_string_lossy().into_owned(), summary: summary.clone() };
-                if !outbox.send_to(hub, frame, written).await {
-                    return;
-                }
-                last = Some(summary);
+        let read = changes.summarize(&now, &worktree, base_ref.as_deref()).await.map_err(|e| {
+            debug!(
+                name: "changes.unread",
+                worktree = %worktree.display(),
+                error = e.message,
+                "Couldn't sum up a worktree's changes"
+            );
+        });
+        // Report the first failure even on a new connection. The hub may hold an older summary.
+        // A successful read after that must be sent even if nothing in the worktree changed.
+        if (read.is_ok() || report_failures) && last.as_ref() != Some(&read) {
+            let Ok(written) = sending.clone().acquire_owned().await else { return };
+            let frame =
+                WorkerFrame::Changes { path: worktree.to_string_lossy().into_owned(), summary: read.clone().ok() };
+            if !outbox.send_to(hub, frame, written).await {
+                return;
             }
-            Ok(_) => {}
-            Err(e) => {
-                debug!(
-                    name: "changes.unread",
-                    worktree = %worktree.display(),
-                    error = e.message,
-                    "Couldn't sum up a worktree's changes"
-                );
-            }
+            last = Some(read);
         }
         let took = began.elapsed();
         match settling(os.as_deref()).wait(&heard.wake, &mut stopping).await {

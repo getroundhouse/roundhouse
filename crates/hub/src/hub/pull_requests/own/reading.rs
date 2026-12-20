@@ -100,7 +100,10 @@ impl Hub {
         let running = self.workers.lock().get(&workspace.id).filter(|link| link.is_open()).cloned();
         let (link, path) = (running?, workspace.path.clone()?);
         jobs::step(format!("asking {link} how many files are uncommitted"));
-        let status = tokio::time::timeout(STATUS_WITHIN, link.call(GitStatus { path })).await.ok()?.ok()?;
+        let status = tokio::time::timeout(STATUS_WITHIN, link.call(GitStatus { path, archive_checkout: None }))
+            .await
+            .ok()?
+            .ok()?;
         Some(u32::try_from(status.files.len()).unwrap_or(u32::MAX))
     }
 }

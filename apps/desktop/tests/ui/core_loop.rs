@@ -160,7 +160,7 @@ fn clicking_a_workspace_switches_to_it_and_typing_goes_to_the_right_place(cx: &m
 
 #[gpui_kit::test]
 fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppContext) {
-    let (_hub, mut ui, first, second) = two_workspaces(cx);
+    let (hub, mut ui, first, second) = two_workspaces(cx);
 
     ui.press("alt-secondary-up");
     ui.wait("the previous workspace", |ui| ui.view().selected() == Some(&first));
@@ -176,6 +176,10 @@ fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppCont
     ui.press("secondary-shift-b");
     ui.wait("the sidebar of changes", |ui| ui.changes_open() && ui.cx.read_entity(&pane, |p, _| p.diff.is_some()));
     let review = ui.cx.read_entity(&pane, |p, _| p.diff.as_ref().map(|d| d.review.clone())).unwrap();
+    hub.set_diff(
+        &first,
+        protocol::model::GitDiff { base_commit: "base".into(), patch: String::new(), truncated: false },
+    );
     ui.wait("it to see there are no changes", |ui| ui.cx.read_entity(&review, |r, _| r.has_no_changes()));
 
     let before = ui.view().records().workspaces().len();

@@ -17,6 +17,8 @@ To comment on a line or browse **All files**, use the desktop app.
 
 ## See what changed
 
+If Git can't read the workspace, **Changes** shows that the changes are unavailable. **All files** shows why it couldn't list the files. If the project folder moved, put it back in its original location.
+
 The sidebar on the right lists every file the workspace changes against its base, with the lines each adds and removes. It switches to its Changes tab by itself the first time there's something to review. If the sidebar is hidden, press `Cmd-Shift-B` to open it.
 
 ![The sidebar of changes, with a comment waiting](../../spec/screens/changes.png)

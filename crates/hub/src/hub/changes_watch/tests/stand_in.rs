@@ -128,5 +128,5 @@ pub(super) async fn next_changes(feed: &mut crate::hub::Notices) -> Observed<Cha
 }
 
 pub(super) fn frame(summary: ChangeSummary) -> WorkerFrame {
-    WorkerFrame::Changes { path: "/w".into(), summary }
+    WorkerFrame::Changes { path: "/w".into(), summary: Some(summary) }
 }

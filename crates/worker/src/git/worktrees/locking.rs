@@ -120,6 +120,26 @@ impl Changing {
 }
 
 impl Reading {
+    /// Compare canonical paths because Git and the hub spell the same Windows path differently.
+    pub(in crate::git) async fn lists(&self, folder: &Path) -> Result<bool, ApiError> {
+        let listed =
+            super::super::git_ok_bytes(&self.given, &self.cwd, &["worktree", "list", "--porcelain", "-z"]).await?;
+        off_thread(folder.to_owned(), move |folder| {
+            let folder = folder.canonicalize()?;
+            for path in super::super::nul_separated(&listed).filter_map(|line| line.strip_prefix(b"worktree ")) {
+                match super::super::path_from_git(path).canonicalize() {
+                    Ok(path) if path == folder => return Ok(true),
+                    Ok(_) => {}
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok(false)
+        })
+        .await
+        .map_err(|e| git_error(format!("couldn't check linked worktrees: {e}")))
+    }
+
     pub(in crate::git) async fn fetch(&self, args: &[&str]) -> Result<GitOutput, ApiError> {
         git(&self.given, &self.cwd, &[&["fetch"], args].concat()).await
     }

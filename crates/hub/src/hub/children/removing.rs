@@ -99,10 +99,16 @@ fn within(child: &ChildWorktree, said: &str) -> String {
     format!("In {}: {said}", child.path)
 }
 
-pub(in crate::hub) async fn would_lose(link: &WorkerLink, children: &[ChildWorktree]) -> Vec<String> {
+pub(in crate::hub) async fn would_lose(
+    link: &WorkerLink,
+    children: &[ChildWorktree],
+    checkout: Option<&str>,
+) -> Vec<String> {
     let mut losses = Vec::new();
     for child in children {
-        let status = link.call(worker::GitStatus { path: child.path.clone() }).await;
+        let status = link
+            .call(worker::GitStatus { path: child.path.clone(), archive_checkout: checkout.map(str::to_owned) })
+            .await;
         if let Some(loss) = archive_would_lose(&status) {
             losses.push(within(child, &loss));
         }
@@ -114,6 +120,7 @@ pub(in crate::hub) async fn would_lose(link: &WorkerLink, children: &[ChildWorkt
 pub(in crate::hub) fn archive_would_lose(status: &Result<GitStatus, ApiError>) -> Option<String> {
     match status {
         Ok(status) => status.loss_if_removed(),
+        Err(e) if e.code == ErrorCode::NeedsForce => Some(e.message.clone()),
         Err(e) => Some(format!(
             "Whether archiving would lose work couldn't be read ({}). Archive with force to remove it anyway",
             e.message

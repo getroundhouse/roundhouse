@@ -38,7 +38,7 @@ use names::no_branch_in_the_way;
 pub(crate) use paths::{nul_separated, path_for_git, path_from_git};
 pub use place::Place;
 pub(crate) use program::start_lookup;
-pub use removal::remove_workspace;
+pub use removal::{archive_status, remove_workspace};
 pub use repo_url::repo_url;
 pub(crate) use repository_variables::in_no_repository;
 use worktrees::{Changing, Hold, Worktrees, held};

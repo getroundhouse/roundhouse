@@ -18,6 +18,29 @@ use crate::support::{
 };
 
 #[test]
+fn a_missing_checkout_explains_the_failed_file_list_and_protects_the_remaining_files() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
+    wait_for_setup(&client, &workspace.id);
+    let worktree = PathBuf::from(workspace.path.unwrap());
+    let draft = worktree.join("draft");
+    std::fs::write(&draft, "mine").unwrap();
+    std::fs::rename(daemon.repo(), daemon.path("moved")).unwrap();
+
+    let failed = client.workspace_files(&workspace.id).unwrap_err();
+    assert!(
+        matches!(failed, ClientError::Api(e) if e.code == ErrorCode::Worker && e.message.contains("project folder is missing"))
+    );
+    let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
+    assert!(matches!(refused, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
+    assert_eq!(std::fs::read_to_string(draft).unwrap(), "mine");
+
+    assert_eq!(client.workspace_archive(&workspace.id, true).unwrap().status, WorkspaceStatus::Archived);
+    assert!(!worktree.exists());
+}
+
+#[test]
 fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_all_back() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
