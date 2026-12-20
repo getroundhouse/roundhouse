@@ -1,4 +1,5 @@
 mod deleting;
+mod diagnostics;
 mod downloading;
 mod finding;
 mod following;
