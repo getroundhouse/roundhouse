@@ -21,6 +21,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(5);
 pub(crate) struct Updates {
     // An older periodic check mustn't finish after a manual check and replace its result.
     checking: tokio::sync::Mutex<()>,
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) held_reads: watch::Sender<()>,
     found: Mutex<Found>,
     changed: watch::Sender<()>,
     source: OnceLock<Source>,
@@ -74,6 +76,8 @@ impl Updates {
     pub(crate) fn new() -> Self {
         Self {
             checking: tokio::sync::Mutex::new(()),
+            #[cfg(any(test, feature = "testing"))]
+            held_reads: watch::Sender::default(),
             found: Mutex::new(Found {
                 automatic: false,
                 status: UpdateStatus { check: Check::NotManaged, through: Rev::default(), attempt: None },
@@ -176,6 +180,12 @@ impl Hub {
         let at_ms = self.now_ms();
         self.updates.change(|found| found.read(read, at_ms));
         self.updates.clients.look_again();
+    }
+
+    /// Signals when the CLI asks for update status and holds the reply until the receiver drops.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn hold_update_status(&self) -> watch::Receiver<()> {
+        self.updates.held_reads.subscribe()
     }
 
     #[cfg(any(test, feature = "testing"))]
