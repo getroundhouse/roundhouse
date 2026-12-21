@@ -145,6 +145,10 @@ impl Machine {
             view.busy = true;
             view.error = None;
             view.confirm = None;
+            // The project can update before the reply, leaving time to open even the same log again.
+            if let Some(log) = &mut view.log {
+                log.close_on_success = true;
+            }
             cx.notify();
             cx.spawn(async move |this, cx| {
                 let outcome = answer.recv().await;
@@ -153,7 +157,7 @@ impl Machine {
                     match outcome {
                         Ok(_) => {
                             view.writing = false;
-                            view.log = None;
+                            view.log.take_if(|log| log.close_on_success);
                         }
                         Err(error) => view.error = Some(error.to_string()),
                     }
