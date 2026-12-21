@@ -8,6 +8,10 @@ use crate::store::Scan;
 
 impl HubUpdates for Service {
     async fn current(&self, cx: Context) -> Result<Feed<UpdateStatus, UpdateStatus>> {
+        #[cfg(any(test, feature = "testing"))]
+        if self.hub.updates.held_reads.send(()).is_ok() {
+            self.hub.updates.held_reads.closed().await;
+        }
         self.list(cx, self.hub.updates.changes()).await
     }
 

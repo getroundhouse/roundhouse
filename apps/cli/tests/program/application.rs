@@ -11,7 +11,6 @@ use protocol::client::updates::{Check, Reading, UpdateAttempt};
 use protocol::dialing::ClientProtocol::{self, V6, V7};
 use protocol::paths::{self, ENV_CLIENT_KEYS, ENV_HOME, LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use test_hub::{HubBuild, PAIRING_CODE, TestHub};
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
@@ -141,8 +140,10 @@ fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
 #[test]
 fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears() {
     let local = Local::with_daemon();
-    test_hub::block_on(async {
+    local.hub.offer_hub_update("1.2.3");
+    let status_without_address = async |stop_after_inspection: bool| {
         let endpoint = local.bind(&[V7]).await;
+        let mut held = stop_after_inspection.then(|| local.hub.hub().hold_update_status());
         let inspect = async {
             let wire = endpoint.accept().await.unwrap().await.unwrap();
             assert_eq!(wire.alpn(), V7.alpn());
@@ -153,24 +154,40 @@ fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears
         };
         let status = async {
             let mut command = local.command(&["hub", "status"]);
-            let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-            let mut first = String::new();
-            let mut stdout = BufReader::new(child.stdout.take().unwrap());
-            stdout.read_line(&mut first).await.unwrap();
-            assert!(first.contains("installed as a service"), "{first}");
-            local.lock.unlock().unwrap();
-            tokio::select! {
+            let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            if let Some(read) = &mut held {
+                read.changed().await.unwrap();
+                local.lock.unlock().unwrap();
+            }
+            let output = tokio::select! {
                 output = child.wait_with_output() => output.unwrap(),
                 () = waiting::task::until(WITHIN, "status hung", || local.paths.log.exists()) => {
                     panic!("status started a replacement")
                 }
-            }
+            };
+            drop(held);
+            output
         };
-        let ((), output) = timeout(WITHIN, async { tokio::join!(inspect, status) }).await.unwrap();
-        assert!(!local.paths.log.exists());
-        assert!(output.status.success(), "{output:?}");
+        let ((), output) = tokio::join!(inspect, status);
+        assert!(!local.paths.log.exists(), "status started a replacement");
+        let status = String::from_utf8_lossy(&output.stdout);
+        assert!(status.lines().next().is_some_and(|line| line.contains("installed as a service")), "{output:?}");
         endpoint.close().await;
-    });
+        output
+    };
+
+    let check = async {
+        let output = status_without_address(false).await;
+        assert!(output.status.success(), "{output:?}");
+        let status = String::from_utf8(output.stdout).unwrap();
+        assert!(status.ends_with("it would update to 1.2.3\n"), "{status}");
+
+        let output = status_without_address(true).await;
+        assert!(!output.status.success(), "{output:?}");
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("the connection to the hub was lost"), "{error}");
+    };
+    test_hub::block_on(async { timeout(WITHIN, check).await.unwrap() });
 }
 
 #[test]
