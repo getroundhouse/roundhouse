@@ -81,6 +81,7 @@
   return {
     address: location.href,
     title: document.title,
+    loading: document.readyState !== 'complete',
     text,
     status: navigation && navigation.responseStatus ? navigation.responseStatus : 0,
     challenge,

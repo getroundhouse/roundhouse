@@ -114,12 +114,24 @@ impl Played {
         self.say(&json!({"id": read["id"], "error": {"code": -32000, "message": message}}));
     }
 
-    fn shows(&mut self, title: &str, text: &str) {
+    fn challenge(&mut self) {
+        let challenge = json!({
+            "address": ADDRESS, "title": "Just a moment...", "text": "Verifying", "loading": false,
+            "status": 403, "challenge": true, "refused": false
+        });
+        self.answer("Runtime.evaluate", &json!({"result": {"value": challenge}}));
+    }
+
+    fn answer_read(&mut self, title: &str, text: &str, loading: bool) {
         let read = json!({
-            "address": ADDRESS, "title": title, "text": text,
+            "address": ADDRESS, "title": title, "text": text, "loading": loading,
             "status": 200, "challenge": false, "refused": false
         });
         self.answer("Runtime.evaluate", &json!({"result": {"value": read}}));
+    }
+
+    fn shows(&mut self, title: &str, text: &str) {
+        self.answer_read(title, text, false);
         self.answer("Target.getTargetInfo", &json!({"targetInfo": {"url": ADDRESS, "title": title}}));
         self.answer("Network.disable", &json!({}));
     }
@@ -146,15 +158,27 @@ async fn an_interrupted_read_follows_the_new_document_without_navigating_again()
     let first = played.command();
     played.refuse_read(&first, INTERRUPTED);
     played.loaded("verification");
-    let challenge = json!({
-        "address": ADDRESS, "title": "Just a moment...", "text": "Verifying",
-        "status": 403, "challenge": true, "refused": false
-    });
-    played.answer("Runtime.evaluate", &json!({"result": {"value": challenge}}));
+    played.challenge();
     played.loaded("checking");
     let check = played.command();
     played.loaded("behind");
     played.refuse_read(&check, INTERRUPTED);
+    played.shows("Behind", "After");
+    let page = task.await.unwrap().unwrap();
+
+    assert_eq!((page.load, page.challenge, page.refused), (Load::NewPage, Some(Challenge::WaitedOut), None));
+    assert_eq!((page.showing.title.as_str(), page.text.as_deref()), ("Behind", Some("After")));
+}
+
+/// A check can read the next document before the tab hears its navigation events, even at the same address.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_challenge_check_that_reads_the_next_title_before_the_body_waits_for_the_page() {
+    let (mut played, _client, task) = navigating(SENT_WITHIN).await;
+    played.loaded("new");
+    played.challenge();
+    played.loaded("checking");
+    played.answer_read("Behind", "", true);
+    played.loaded("behind");
     played.shows("Behind", "After");
     let page = task.await.unwrap().unwrap();
 

@@ -22,6 +22,8 @@ pub(crate) struct Read {
     /// The document's, which for a page that failed to load is Chrome's error page.
     pub(crate) address: String,
     pub(crate) title: String,
+    /// The document hadn't finished loading when its text was read.
+    pub(crate) loading: bool,
     /// As a person reads it, a line for each block, with each link as `[its text](its address)`, given as
     /// [`Reading`] says.
     pub(crate) text: String,
