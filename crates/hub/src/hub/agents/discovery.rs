@@ -123,7 +123,7 @@ impl Hub {
         .await
     }
 
-    /// Both ways an agent can start a chat accept the same choices and explain refusals in the same words.
+    /// Goes at worker protocol 8. A worker on 6 sends separate model and effort inputs.
     pub(in crate::hub) async fn settings_for_start(
         self: &Arc<Self>,
         agent: AgentKind,

@@ -46,7 +46,7 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
     let args = json!({
         "prompt": "Review the parser",
         "workspace": Link::Workspace(target.id.clone()).to_string(),
-        "model": "sonnet", "effort": "low", "mode": "plan", "files": ["parser.log"],
+        "selection_id": "claude/sonnet/low/standard", "mode": "plan", "files": ["parser.log"],
     });
     let call =
         body("tools/call", &json!({"name":"start_chat","arguments":args,"_meta":{"claudecode/toolUseId":"call"}}));
@@ -94,7 +94,7 @@ async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again
     let call = |text| {
         body(
             "tools/call",
-            &json!({"name":"start_chat","arguments":{"prompt":text,"files":["parser.log"],"follow":true}}),
+            &json!({"name":"start_chat","arguments":{"prompt":text,"model_scale_level":1,"files":["parser.log"],"follow":true}}),
         )
     };
     let one = server.forward("key", said(), &call("Review")).await;
@@ -122,9 +122,9 @@ async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again
 async fn an_unavailable_model_or_file_leaves_no_chat() {
     let server = in_worktree();
     for args in [
-        json!({"prompt":" "}),
+        json!({"prompt":" ","model_scale_level":1}),
         json!({"prompt":"Go","model":"missing"}),
-        json!({"prompt":"Go","files":["missing"]}),
+        json!({"prompt":"Go","model_scale_level":1,"files":["missing"]}),
         json!({"prompt":"Go","follow":"true"}),
     ] {
         let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));

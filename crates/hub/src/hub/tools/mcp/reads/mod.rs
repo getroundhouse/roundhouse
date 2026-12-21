@@ -4,6 +4,7 @@ mod chats;
 mod diagnostics;
 mod files;
 mod input;
+mod models;
 mod pages;
 mod projects;
 mod schemas;

@@ -173,7 +173,7 @@ async fn a_starts_prompt_dropped_once_the_hub_serves_is_told_to_the_asking_chat_
         call: None,
         key: "k".into(),
     };
-    let follow = hub.start_workspace(&chat.workspace_id, chat.id.clone(), asking).await.unwrap().follow;
+    let follow = hub.start_workspace(&chat.workspace_id, chat.id.clone(), asking, None).await.unwrap().follow;
     let FollowOf::Start { workspace: lisbon } = follow.of.clone() else { panic!("a start's follow") };
     let given = || {
         let started = hub.store.list_sessions(&lisbon).unwrap_or_default();

@@ -38,7 +38,7 @@ impl Request {
             effort,
             mode,
             provider: None,
-            level: None,
+            level_id: None,
             speed: None,
         };
         let coming_back = Vec::new();

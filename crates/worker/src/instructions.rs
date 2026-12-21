@@ -58,6 +58,17 @@ mod tests {
     }
 
     #[test]
+    fn delegated_work_uses_the_persons_model_preferences_unless_directed() {
+        let told = instructions(None);
+
+        assert!(told.contains("unless the person or project gives guidance"), "{told}");
+        assert!(told.contains("Pass a requested level directly"), "{told}");
+        assert!(told.contains("the person's model scale"), "{told}");
+        assert!(told.contains("check the destination's model catalog"), "{told}");
+        assert!(told.contains("tell the person before substituting another"), "{told}");
+    }
+
+    #[test]
     fn agents_are_told_which_decisions_to_leave_to_the_person() {
         let told = instructions(None);
 

@@ -1,6 +1,6 @@
 use protocol::client::agent_catalog::{AgentCatalog, Catalog, Change, RefreshOutcome};
-use protocol::levels::ModelPreferences;
 use protocol::model::ModelListKey;
+use protocol::model_scale::ModelPreferences;
 use rrpc::{Context, Error, Feed, HandlerResult, Result};
 
 use super::lists::{List, failure};

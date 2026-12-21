@@ -4,4 +4,4 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 
-pub use preferences::{Level, LevelId, ModelChoice, ModelPreferences, ModelSpeed};
+pub use preferences::{ModelChoice, ModelPreferences, ModelSpeed, ScaleLevel, ScaleLevelId};

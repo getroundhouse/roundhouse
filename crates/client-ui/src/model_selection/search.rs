@@ -23,7 +23,7 @@ impl Match<'_> {
         let agent = self.source.kind;
         let current = choices.current.as_ref();
         let existing = current.filter(|s| self.matches(s));
-        let at_level = current.and_then(|s| choices.position(s)).and_then(|index| {
+        let at_level = current.and_then(|s| choices.level_index(s)).and_then(|index| {
             choices.levels()[index]
                 .choices
                 .iter()

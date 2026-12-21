@@ -1,11 +1,11 @@
 use protocol::capability::approvals::ModeChoice;
-use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, Follow, FollowEnd, FollowEnded, ModelName, StartedBy, Workspace, WorkspaceStatus};
+use protocol::model::{Follow, FollowEnd, FollowEnded, StartedBy, Workspace, WorkspaceStatus};
 use protocol::worker::{StartWorkspace, WorkspaceStarted};
 use serde_json::{Map, Value, json};
 
 use super::calls::{START, definition};
 use super::said::{refused, started};
+use crate::hub::agents::StartModel;
 
 fn params(arguments: &Value) -> Map<String, Value> {
     json!({ "arguments": arguments }).as_object().unwrap().clone()
@@ -37,13 +37,25 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
     let inputs: Vec<&str> = input["properties"].as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(
         inputs,
-        ["prompt", "files", "follow", "repository", "agent", "model", "effort", "mode", "project", "base", "provider"]
+        [
+            "prompt",
+            "files",
+            "follow",
+            "repository",
+            "model_scale_level",
+            "speed",
+            "selection_id",
+            "mode",
+            "project",
+            "base",
+            "provider"
+        ]
     );
     assert_eq!(
         (&input["properties"]["files"]["items"], &input["properties"]["files"]["maxItems"]),
         (&json!({ "type": "string" }), &json!(10))
     );
-    assert_eq!(input["properties"]["agent"]["enum"], json!(["claude", "codex", "antigravity"]));
+    assert_eq!(input["properties"]["model_scale_level"]["minimum"], 1);
     assert_eq!(input["properties"]["mode"]["enum"], json!(["full_access", "plan"]));
     let described: Vec<&str> =
         inputs.iter().map(|name| input["properties"][name]["description"].as_str().unwrap()).collect();
@@ -54,9 +66,9 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
             "Files in your worktree that the prompt carries, by path.",
             "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone.",
             "Repository name from list_projects. Needed only when the selected project has more than one.",
-            "The agent the new chat runs.",
-            "A model the agent offers in the destination project.",
-            "An effort the model takes.",
+            "Pass a requested level directly. Roundhouse uses the first available choice at that level on the person's model scale. Omit both model_scale_level and selection_id to use the starting level for new workspaces.",
+            "Preferred speed ID for a level, including the default level. Falls back to an available speed. Omit for the person's usual speed.",
+            "Copy a matching ID from get_model_catalog or get_model_scale for the destination. It specifies the agent, model, effort and speed. Omit model_scale_level and speed.",
             "The new chat's mode.",
             "Use a project link from list_projects. Defaults to this workspace’s project.",
             "The branch or commit to start from, if not the repository's default branch.",
@@ -74,11 +86,11 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     let arguments = |params: &Map<String, Value>| super::calls::arguments(params, &key);
     let named = json!({
         "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "project": "roundhouse://project/p-1", "repository": "api",
-            "agent": "codex", "model": "gpt-5.5", "effort": "high", "mode": "plan", "base": "origin/main", "provider": "local" },
+            "model_scale_level": 3, "speed": "fast", "mode": "plan", "base": "origin/main", "provider": "local" },
         "_meta": { "claudecode/toolUseId": "toolu_1" },
     });
 
-    let (asked, paths) = arguments(named.as_object().unwrap()).unwrap();
+    let (asked, model, paths) = arguments(named.as_object().unwrap()).unwrap();
 
     let expected = StartWorkspace {
         follow_chat: false,
@@ -86,9 +98,9 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         attachments: Vec::new(),
         project_id: Some("p-1".into()),
         repository: Some("api".into()),
-        agent: Some(AgentKind::Codex),
-        model: Some(ModelName::named("gpt-5.5")),
-        effort: Some(Effort::High),
+        agent: None,
+        model: None,
+        effort: None,
         mode: Some(ModeChoice::Plan),
         base_ref: Some("origin/main".into()),
         provider: Some("local".into()),
@@ -96,9 +108,14 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         key: "toolu_1".into(),
     };
     assert_eq!((asked, paths), (expected, vec!["notes.md".to_string(), "logs/parser.log".to_string()]));
-    let (unnamed, _) = arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap();
+    assert_eq!(
+        model,
+        StartModel::Scale { level_number: Some(3), speed: Some(protocol::capability::settings::Speed::Fast) }
+    );
+    let (unnamed, default, _) = arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap();
     assert_eq!((unnamed.call, unnamed.agent, unnamed.base_ref, unnamed.provider), (None, None, None, None));
     assert_eq!(unnamed.key, key);
+    assert_eq!(default, StartModel::Scale { level_number: None, speed: None });
     for wrong in [
         json!({}),
         json!({ "prompt": 1 }),

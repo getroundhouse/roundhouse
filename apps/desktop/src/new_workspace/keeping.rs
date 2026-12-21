@@ -62,7 +62,7 @@ impl NewWorkspaceDialog {
         let coming_back = self.keeping.restoring.iter().map(|file| file.id.clone());
         NewWorkspaceDraftToKeep {
             agent: self.chosen_agent,
-            level: self.level,
+            level_id: self.level_id,
             speed: self.speed.clone(),
             repository_id: self.selected_repository(),
             project_id: Some(self.project.clone()),
@@ -82,7 +82,7 @@ impl NewWorkspaceDialog {
             (here.files.into_iter().collect(), kept.files.iter().map(|file| file.id.clone()).collect());
         let project = kept.project_id.as_ref().filter(|project| self.offers(project));
         here.agent == kept.agent
-            && here.level == kept.level
+            && here.level_id == kept.level_id
             && here.speed == kept.speed
             && kept.repository_id.as_ref().is_none_or(|id| here.repository_id.as_ref() == Some(id))
             && here.text == kept.text
@@ -121,7 +121,7 @@ impl NewWorkspaceDialog {
         self.model = kept.model;
         self.effort = kept.effort;
         self.speed = kept.speed;
-        self.level = kept.level;
+        self.level_id = kept.level_id;
         self.plan(kept.mode.is_some_and(|mode| mode.plan));
         // A file it stopped naming is let go of by whoever took it out.
         let named: HashSet<AttachmentId> = kept.files.iter().map(|file| file.id.clone()).collect();

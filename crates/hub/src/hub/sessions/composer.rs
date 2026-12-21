@@ -10,7 +10,7 @@ use crate::hub::{Hub, ModelContext};
 impl Hub {
     /// Choosing another agent only looks up its catalog. No account or conversation is reserved.
     pub(crate) async fn session_select(self: &Arc<Self>, request: SessionSelect) -> Result<Session, ApiError> {
-        let SessionSelect { id, agent, model, effort, level, speed } = request;
+        let SessionSelect { id, agent, model, effort, level_id, speed } = request;
         let chat = self.session_get(id.clone()).await?;
         let prefs = self.blocking(crate::store::Store::model_preferences).await?;
         let selection = if agent == chat.agent && model.is_none() && effort.is_none() && speed.is_none() {
@@ -41,10 +41,10 @@ impl Hub {
             }
             ModelSelection { agent, model, effort, speed }
         };
-        if level.is_some() && prefs.matching(&selection) != level {
+        if level_id.is_some() && prefs.matching(&selection) != level_id {
             return Err(ApiError::new(ErrorCode::Conflict, "The level changed. Choose a model again."));
         }
-        let origin = level.map_or(SelectionOrigin::Manual, SelectionOrigin::Level);
+        let origin = level_id.map_or(SelectionOrigin::Manual, SelectionOrigin::Level);
         let choice = ComposerSelection { selection, origin };
         self.change_session(move |store| store.set_composer(&id, &choice)).await
     }

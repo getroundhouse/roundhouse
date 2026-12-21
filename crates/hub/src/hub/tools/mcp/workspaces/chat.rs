@@ -11,7 +11,6 @@ use super::brief::{self, Brief};
 use crate::error::internal;
 use crate::hub::ready::ReadyWorkspace;
 use crate::hub::tools::mcp::{Called, Caller, call_of, schema};
-use crate::session::ChatSettings;
 use crate::store::operations::{Operation, Saved};
 
 pub(in crate::hub::tools::mcp) const NAME: &str = "start_chat";
@@ -33,7 +32,7 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
         "name": NAME,
         "title": "Start a chat",
         "description": DESCRIPTION,
-        "inputSchema": schema::object(&["prompt"], fields),
+        "inputSchema": brief::input(fields),
         "outputSchema": schema::object(&["chat", "following"], output),
         "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
     })
@@ -103,10 +102,12 @@ async fn create(
     let hub = caller.hub;
     let target = hub.target_workspace(&workspace).await?;
     ReadyWorkspace::new(target)?;
-    let agent = brief.agent.unwrap_or_else(|| hub.new_chat_kind());
     let context = crate::hub::ModelContext::Workspace(workspace.clone());
-    let chosen = hub.settings_for_start(agent, context, brief.model, brief.effort, brief.mode).await?;
-    let chat = hub.fresh_session(workspace, agent, ChatSettings::named(chosen)?)?;
+    let chosen = hub.select_start(context, brief.model, brief.mode).await?;
+    let mut chat = hub.fresh_session(workspace, chosen.agent, chosen.settings)?;
+    if let Some(choice) = chat.session.composer.as_mut() {
+        choice.origin = chosen.origin;
+    }
     let files = caller.files(ToolFileKind::Required, brief.files).await?;
     let prompt = Prompt::carrying(brief.prompt, files.into_iter().map(|file| file.contents).collect());
     hub.insert_agent_chat(chat, caller.session.id.clone(), brief.follow, call, prompt, operation).await
@@ -125,7 +126,7 @@ mod tests {
         let (workspace, session) = a_chat(&hub).await;
         let link = WorkerLink::unconnected();
         let caller = Caller { hub: &hub, session: &session, link: &link, key: "key".into() };
-        let params = json!({"arguments":{"prompt":"Review the parser","follow":true}});
+        let params = json!({"arguments":{"prompt":"Review the parser","model_scale_level":1,"follow":true}});
         let (_, brief) = arguments(params.as_object().unwrap(), &workspace.id).unwrap();
         let operation = Operation::new([1; 32], [2; 32]);
         let (made, receipt) = create(&caller, workspace.id, brief, None, operation).await.unwrap();

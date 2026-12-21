@@ -13,7 +13,7 @@ pub(super) fn preferences(store: &Store) -> Rev {
 
 pub(super) fn starting_level(store: &Store) -> Said {
     let mut prefs = store.model_preferences().unwrap();
-    prefs.start = protocol::levels::LevelId(2);
+    prefs.start_level_id = protocol::model_scale::ScaleLevelId(2);
     Said::record(&store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap())
 }
 

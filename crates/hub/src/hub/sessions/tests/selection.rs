@@ -24,7 +24,7 @@ async fn a_picker_edit_does_not_move_the_conversation_or_redirect_a_hub_prompt()
     let before = hub.session_get(id.clone()).await.unwrap();
     let picked = hub
         .session_select(protocol::client::sessions::SessionSelect {
-            level: None,
+            level_id: None,
             speed: None,
             id: id.clone(),
             agent: AgentKind::Codex,
@@ -178,7 +178,7 @@ async fn a_direct_change_cannot_redirect_a_prompt_still_on_its_way_to_the_agent(
 async fn a_level_edit_and_an_unranked_model_only_change_the_composer() {
     use protocol::capability::settings::{ModelCatalog, ServiceTier, Settings};
     use protocol::client::sessions::SessionSelect;
-    use protocol::levels::ModelSpeed;
+    use protocol::model_scale::ModelSpeed;
     use protocol::prompt::SelectionOrigin;
 
     use crate::hub::AgentOffer;
@@ -200,12 +200,14 @@ async fn a_level_edit_and_an_unranked_model_only_change_the_composer() {
     let mut prefs = hub.store.model_preferences().unwrap();
     prefs.speeds.push(pref);
     let prefs = hub.store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
-    let choice = prefs.resolve(prefs.start, |_| Some(&models)).unwrap();
-    let mut picked =
-        hub.session_select(SessionSelect::at_level(chat.id.clone(), prefs.start, choice.clone())).await.unwrap();
+    let choice = prefs.resolve(prefs.start_level_id, |_| Some(&models)).unwrap();
+    let mut picked = hub
+        .session_select(SessionSelect::at_level(chat.id.clone(), prefs.start_level_id, choice.clone()))
+        .await
+        .unwrap();
     assert_eq!(picked.composer_selection(), choice);
     assert_eq!(picked.composer_selection().speed, fast);
-    assert_eq!(picked.composer.as_ref().unwrap().origin, SelectionOrigin::Level(prefs.start));
+    assert_eq!(picked.composer.as_ref().unwrap().origin, SelectionOrigin::Level(prefs.start_level_id));
     // The picker still shows Ultrafast from before the account lost that tier.
     picked.composer.as_mut().unwrap().selection.speed = Speed::from("ultrafast".to_owned());
     let effort = Settings { effort: Some(Effort::Xhigh), ..Settings::default() };

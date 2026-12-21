@@ -36,6 +36,7 @@ mod github_reach;
 mod hellos;
 mod interactions;
 mod model_lists;
+mod model_scale;
 mod observations;
 mod outputs;
 mod projects;

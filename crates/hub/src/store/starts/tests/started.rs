@@ -31,6 +31,8 @@ pub(super) fn start() -> PendingStart {
         files: Vec::new(),
         agent: AgentKind::Claude,
         model: None,
+        speed: None,
+        origin: None,
         effort: None,
         mode: None,
         session: None,

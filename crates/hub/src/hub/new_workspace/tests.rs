@@ -286,7 +286,7 @@ async fn a_missing_starting_level_preserves_the_draft_until_the_person_chooses()
 #[tokio::test]
 async fn a_captured_preview_outlives_a_change_of_starting_level() {
     use protocol::client::agent_catalog::AgentCatalogClient;
-    use protocol::levels::LevelId;
+    use protocol::model_scale::ScaleLevelId;
     use protocol::prompt::SelectionOrigin;
 
     let dir = tempfile::tempdir().unwrap();
@@ -294,48 +294,48 @@ async fn a_captured_preview_outlives_a_change_of_starting_level() {
     let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let mut watch = client.current().watch().await.unwrap();
     let mut prefs = watch.initial.preferences.clone().unwrap();
-    let level = LevelId(1);
-    prefs.start = level;
+    let level_id = ScaleLevelId(1);
+    prefs.start_level_id = level_id;
     let changed = client.save_preferences(prefs).await.unwrap();
     let _update = tokio::time::timeout(TIMEOUT, watch.next()).await.unwrap().unwrap();
     let preview = client.current().snapshot().await.unwrap();
     assert_eq!(preview.preferences.as_ref(), Some(&changed));
-    let choice = preview.resolve_level(level, &"local".into(), None, |_| true).unwrap();
+    let choice = preview.resolve_level(level_id, &"local".into(), None, |_| true).unwrap();
     let draft = NewWorkspaceDraftToKeep {
         agent: Some(choice.agent),
         model: Some(choice.model.clone()),
         effort: Some(choice.effort.clone()),
         speed: Some(choice.speed.clone()),
-        level: Some(level),
+        level_id: Some(level_id),
         ..in_the_repo(&[])
     };
     hub.new_workspace_draft_keep(draft.clone()).await.unwrap();
     let mut next = changed;
-    next.start = LevelId(4);
+    next.start_level_id = ScaleLevelId(4);
     client.save_preferences(next).await.unwrap();
     let made = hub.new_workspace_create(draft, "start".into()).await.unwrap();
     assert_eq!(made.unchosen, None);
     assert_eq!(made.session.composer_selection(), choice);
-    assert_eq!(made.session.composer.as_ref().unwrap().origin, SelectionOrigin::Level(level));
+    assert_eq!(made.session.composer.as_ref().unwrap().origin, SelectionOrigin::Level(level_id));
     assert_eq!(prompts(&hub, &made.session.id)[0].selection.as_deref(), Some(&choice));
     let kept = in_the_dialog(&hub).await;
-    assert_eq!((kept.agent, kept.model, kept.effort, kept.speed, kept.level), (None, None, None, None, None));
+    assert_eq!((kept.agent, kept.model, kept.effort, kept.speed, kept.level_id), (None, None, None, None, None));
 }
 
 #[tokio::test]
 async fn a_fresh_dialog_uses_the_first_available_choice_and_retries_keep_it() {
-    use protocol::levels::LevelId;
+    use protocol::model_scale::ScaleLevelId;
 
     let dir = tempfile::tempdir().unwrap();
     let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let mut prefs = hub.store.model_preferences().unwrap();
-    prefs.start = LevelId(1);
+    prefs.start_level_id = ScaleLevelId(1);
     let mut saved = hub.store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
     let draft = in_the_repo(&[]);
     let first = hub.new_workspace_create(draft.clone(), "make".into()).await.unwrap();
     assert_eq!(first.session.model.as_str(), "sonnet");
     assert_eq!(first.session.effort, Effort::High);
-    saved.start = LevelId(4);
+    saved.start_level_id = ScaleLevelId(4);
     hub.store.save_model_preferences(saved, None, || Ok(())).unwrap();
     let retry = hub.new_workspace_create(draft, "make".into()).await.unwrap();
     assert_eq!(first.session.id, retry.session.id);

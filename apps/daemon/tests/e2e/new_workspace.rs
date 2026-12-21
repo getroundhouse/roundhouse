@@ -19,7 +19,7 @@ fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceD
     let draft = NewWorkspaceDraftToKeep {
         repository_id: None,
         agent: None,
-        level: None,
+        level_id: None,
         speed: None,
         project_id: Some(repo.id),
         text: "fix the login".to_string(),

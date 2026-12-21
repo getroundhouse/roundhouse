@@ -1,6 +1,6 @@
 use protocol::client::listed::SessionRecords;
-use protocol::levels::ModelPreferences;
 use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
+use protocol::model_scale::ModelPreferences;
 use rusqlite::{Row, Transaction};
 
 use super::accounts::accounts;

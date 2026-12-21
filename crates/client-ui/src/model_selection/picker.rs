@@ -42,7 +42,7 @@ pub struct Picker {
     pub(super) query: String,
     pub(super) browse_levels: bool,
     pub(super) column: Column,
-    pub(super) level: usize,
+    pub(super) level_index: usize,
     pub(super) preview: Option<ModelSelection>,
     pub(super) scroll: ScrollHandle,
     pub(super) effort_scroll: ScrollHandle,
@@ -80,10 +80,9 @@ impl Picker {
             InputEvent::PressEnter { .. } => this.apply(window, cx),
             InputEvent::Focus | InputEvent::Blur => {}
         });
-        let current = choices.current.as_ref().and_then(|s| choices.position(s));
-        let level = current.unwrap_or(0);
+        let current_index = choices.current.as_ref().and_then(|s| choices.level_index(s));
         let mut picker = Self {
-            level,
+            level_index: current_index.unwrap_or(0),
             target,
             input,
             choices,
@@ -92,7 +91,7 @@ impl Picker {
             _changes: changes,
             preview: None,
             query: String::new(),
-            browse_levels: current.is_some(),
+            browse_levels: current_index.is_some(),
             column: Column::Models,
             filter: None,
             scroll: ScrollHandle::new(),
@@ -192,9 +191,9 @@ impl Picker {
     pub(super) fn reset(&mut self) {
         let current = self.choices.current.as_ref();
         if self.levels() {
-            self.level = self.level.min(self.choices.levels().len().saturating_sub(1));
+            self.level_index = self.level_index.min(self.choices.levels().len().saturating_sub(1));
             self.preview = current
-                .filter(|s| self.choices.position(s) == Some(self.level))
+                .filter(|s| self.choices.level_index(s) == Some(self.level_index))
                 .filter(|s| {
                     self.choices
                         .models(s.agent)
@@ -202,11 +201,11 @@ impl Picker {
                         .is_some_and(|o| o.takes_effort(&s.effort) && o.offers_speed(&s.speed))
                 })
                 .cloned()
-                .or_else(|| self.choices.at(self.level).map(|p| p.selection));
+                .or_else(|| self.choices.at(self.level_index).map(|p| p.selection));
             let index = self
                 .choices
                 .levels()
-                .get(self.level)
+                .get(self.level_index)
                 .and_then(|l| l.choices.iter().position(|c| self.preview.as_ref().is_some_and(|s| c.matches(s))));
             self.scroll.scroll_to_item(index.unwrap_or(0));
         } else {
@@ -223,9 +222,12 @@ impl Picker {
 
     pub(super) fn apply(&self, window: &mut Window, cx: &mut App) {
         let Some(selection) = self.preview.clone() else { return };
-        let level =
-            self.choices.at(self.level).filter(|p| self.levels() && p.selection == selection).and_then(|p| p.level);
-        (self.finish)(Decision::Apply(Pick { selection, level }), window, cx);
+        let level_id = self
+            .choices
+            .at(self.level_index)
+            .filter(|p| self.levels() && p.selection == selection)
+            .and_then(|p| p.level_id);
+        (self.finish)(Decision::Apply(Pick { selection, level_id }), window, cx);
     }
 
     pub fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {

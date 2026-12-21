@@ -22,6 +22,20 @@ An agent can hand out work in three ways, and which it picks decides what the wo
 > [!TIP]
 > Unlike a subagent, a chat an agent starts can be with [any agent supported by Roundhouse](../reference/chats/models-and-plan-mode.md#choose-the-agent), such as Codex reviewing what Claude wrote. It can also run on [another of your accounts](../reference/settings.md#put-chats-on-accounts-automatically), so a big job spreads across your subscriptions.
 
+## Choose a model for delegated work
+
+You can give the same [level](../guides/choose-a-model.md#choose-by-level) to several agents while keeping your own chat on another model.
+
+```prompt
+Start three workspaces in parallel at level 3. Give one the importer, one the exporter and one the migration. Follow all three.
+```
+
+An agent can pass a level directly to `start_workspace` or `start_chat`. Each start takes the first available choice at that level on the destination machine. If none is available, Roundhouse tells the agent so it can choose again. When the agent leaves the choice to Roundhouse, both tools use your starting level for new workspaces, initially 4.
+
+The agent can use `get_model_scale` to see the order and preview each level. To request a specific combination of agent, model, effort and speed, it can copy a `selection_id` from the scale or from `get_model_catalog`. The catalog also includes models outside your scale. To keep a specific version, ask the agent to choose that version in the catalog.
+
+With a level, the agent can request a speed or leave it at your usual speed for the model. If the requested speed is unavailable, Roundhouse uses an available speed and keeps the model and effort.
+
 ## Waiting on other agents
 
 An agent can follow another chat and keep working. Roundhouse tells it when the other agent ends a turn, needs an answer or runs into an error.

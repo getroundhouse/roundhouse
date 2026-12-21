@@ -89,6 +89,8 @@ fn started_lisbon(following: &Following) -> (Workspace, Follow) {
         files: Vec::new(),
         agent: AgentKind::Claude,
         model: None,
+        speed: None,
+        origin: None,
         effort: None,
         mode: None,
         session: None,

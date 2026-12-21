@@ -3,8 +3,8 @@ use std::time::Instant;
 use protocol::client::admin;
 use protocol::client::agent_catalog::{AgentCatalogClient, RefreshOutcome};
 use protocol::client_to_hub::RPC_TIMEOUT;
-use protocol::levels::ModelPreferences;
 use protocol::model::{AgentDescription, ModelListKey};
+use protocol::model_scale::ModelPreferences;
 
 use super::{ClientError, Connection, Result};
 use crate::{Hub, Reply};

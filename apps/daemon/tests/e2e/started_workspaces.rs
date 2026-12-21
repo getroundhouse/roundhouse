@@ -101,7 +101,7 @@ fn claude_starts_a_codex_chat_in_an_existing_workspace() {
     let initial = client.session_ensure(&target.id, AgentKind::Claude).unwrap();
     client.session_close(&initial.id).unwrap();
     let args = json!({
-        "agent":"codex",
+        "selection_id":"codex/reviewer/deliberate/standard",
         "workspace": Link::Workspace(target.id.clone()).to_string(),
         "prompt":"Review the parser",
     });

@@ -129,7 +129,7 @@ fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorksp
         text,
         model,
         effort,
-        level,
+        level_id,
         speed,
         mode,
         provider,
@@ -144,7 +144,7 @@ fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorksp
         files,
         model,
         effort,
-        level,
+        level_id,
         speed,
         mode,
         provider,
@@ -162,7 +162,7 @@ fn says(kept: &NewWorkspaceDraft, draft: &NewWorkspaceDraftToKeep) -> bool {
     let files = kept.files.iter().map(|file| &file.id);
     let said = (&kept.project_id, &kept.repository_id, &kept.text, &kept.model, kept.effort.clone(), kept.mode);
     let asked = (&draft.project_id, &draft.repository_id, &draft.text, &draft.model, draft.effort.clone(), draft.mode);
-    kept.level == draft.level
+    kept.level_id == draft.level_id
         && kept.speed == draft.speed
         && kept.agent == draft.agent
         && kept.provider == draft.provider
