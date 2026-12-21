@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use client_core::{Commands, Drafts, Hub};
+use client_core::Hub;
 use gpui_kit::{App, Context, Global, WeakEntity, Window};
 use protocol::client::HubStatus;
 
@@ -27,8 +27,12 @@ pub enum Quitting {
     Quit,
 }
 
-/// Commands on a connection that has gone failed when it went.
-struct Started(std::collections::HashMap<gpui_kit::EntityId, (Commands, Drafts)>);
+/// Each hub registered for quitting and whether this Quit has already captured rRPC command drains.
+#[derive(Default)]
+struct Started {
+    hubs: std::collections::HashMap<gpui_kit::EntityId, Hub>,
+    rrpc_cutoff_taken: bool,
+}
 
 impl Global for Started {}
 
@@ -59,11 +63,46 @@ pub(super) fn ask_first(window: &Window, cx: &mut Context<AppView>) {
         .on_window_should_close(cx, move |window, cx| view.update(cx, |t, cx| t.may_close(window, cx)).unwrap_or(true));
 }
 
-/// The drafts and the commands on their way to each hub.
-fn on_their_way(cx: &App) -> Vec<flume::Receiver<()>> {
-    cx.try_global::<Started>().map_or_else(Vec::new, |started| {
-        started.0.values().flat_map(|(commands, drafts)| [drafts.flushed(), commands.finished()]).collect()
-    })
+/// Snapshots the drafts and legacy commands for every hub.
+pub(crate) fn on_their_way(cx: &App) -> Vec<flume::Receiver<()>> {
+    let mut pending = Vec::new();
+    if let Some(started) = cx.try_global::<Started>() {
+        for hub in started.hubs.values() {
+            pending.push(hub.drafts().flushed());
+            pending.push(hub.commands().finished());
+        }
+    }
+    pending
+}
+
+/// Submits one bounded drain observer per hub connection to [`client_core::runtime::AppTasks`] once per Quit.
+/// Later stages of the same Quit wait on `AppTasks` without resnapshotting newly admitted commands.
+pub(crate) fn snapshot_rrpc_cutoff(by: Instant, cx: &mut App) {
+    let Some(tasks) = crate::runtime::tasks(cx) else {
+        return;
+    };
+    if !cx.has_global::<Started>() {
+        return;
+    }
+    let started = cx.global_mut::<Started>();
+    if started.rrpc_cutoff_taken {
+        return;
+    }
+    started.rrpc_cutoff_taken = true;
+    if by <= Instant::now() {
+        return;
+    }
+    for drain in started.hubs.values().filter_map(Hub::drain_commands) {
+        drop(tasks.submit(async move {
+            let _ = tokio::time::timeout_at(by.into(), drain).await;
+        }));
+    }
+}
+
+pub(crate) fn clear_rrpc_cutoff(cx: &mut App) {
+    if cx.has_global::<Started>() {
+        cx.global_mut::<Started>().rrpc_cutoff_taken = false;
+    }
 }
 
 impl AppView {
@@ -126,6 +165,8 @@ impl AppView {
         let wait = Timers::of(cx).keeping;
         let by = crate::runtime::begin_shutdown_deadline(wait, cx);
         let runtime = self.hub.runtime().clone();
+        // Start pending file saves and capture the rRPC cutoff synchronously before yielding.
+        snapshot_rrpc_cutoff(by, cx);
         let tasks = crate::runtime::tasks(cx);
         cx.spawn(async move |this, cx| {
             // On the main thread, which each save's reply is taken on, and the save waiting behind it made.
@@ -207,7 +248,7 @@ impl AppView {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn drafts(&self) -> Drafts {
+    pub fn drafts(&self) -> client_core::Drafts {
         self.linked.drafts()
     }
 }
@@ -215,36 +256,43 @@ impl AppView {
 pub(super) fn wait_for(hub: &Hub, cx: &mut Context<AppView>) {
     if !cx.has_global::<Started>() {
         let app: &mut App = cx;
-        app.on_app_quit(|cx| {
-            // A quit macOS starts, as at logout, comes only here, so what's typed is saved as for any quit. Its save is
-            // a call started on the connection, which the wait below covers. A save that would wait behind another
-            // can't go, since that needs the main thread, which this holds.
-            if let Some(view) = cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
-                drop(view.update(cx, AppView::finish_typing));
-            }
-            let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
-            let started = on_their_way(cx);
-            let tasks = crate::runtime::tasks(cx);
-            let executor = cx.background_executor().clone();
-            async move {
-                if let Some(tasks) = tasks {
-                    wait_all_on(tasks.handle(), started, Some(&tasks), by).await;
-                } else if by > Instant::now() {
-                    executor.spawn(async move { crate::saving::wait_until_saved(started, by) }).await;
-                }
-            }
-        })
-        .detach();
+        app.on_app_quit(on_app_quit).detach();
+        cx.set_global(Started::default());
     }
     let id = cx.entity_id();
-    let mut pending =
-        cx.try_global::<Started>().map_or_else(std::collections::HashMap::new, |started| started.0.clone());
-    pending.insert(id, (hub.commands(), hub.drafts()));
-    cx.set_global(Started(pending));
+    cx.global_mut::<Started>().hubs.insert(id, hub.clone());
+}
+
+/// GPUI calls this before dropping the windows and polls the returned wait afterward.
+fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    // A quit macOS starts, as at logout, comes only here, so what's typed is saved as for any quit. Its save is
+    // a call started on the connection, which the wait below covers. A save that would wait behind another
+    // can't go, since that needs the main thread, which this holds.
+    if let Some(view) = cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
+        drop(view.update(cx, AppView::finish_typing));
+    }
+    let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
+    snapshot_rrpc_cutoff(by, cx);
+    let started = on_their_way(cx);
+    let tasks = crate::runtime::tasks(cx);
+    let executor = cx.background_executor().clone();
+    async move {
+        if let Some(tasks) = tasks {
+            wait_all_on(tasks.handle(), started, Some(&tasks), by).await;
+        } else if by > Instant::now() {
+            executor.spawn(async move { crate::saving::wait_until_saved(started, by) }).await;
+        }
+    }
+}
+
+/// Let a test poll the same callback without racing GPUI's native shutdown timer.
+#[cfg(any(test, feature = "testing"))]
+pub fn native_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    on_app_quit(cx)
 }
 
 pub(super) fn new_window(cx: &mut App) {
     if cx.has_global::<Started>() {
-        cx.set_global(Started(std::collections::HashMap::new()));
+        cx.set_global(Started::default());
     }
 }

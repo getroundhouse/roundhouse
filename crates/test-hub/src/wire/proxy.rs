@@ -20,13 +20,15 @@ pub(crate) const CLIENT_NAME: &str = "test";
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 
 /// Connects `(client_read, client_write)` to `hub::serve_stream` through the `rules` interceptor, as a client the hub
-/// admitted by `key`.
+/// admitted by `key`. When `companion` is true, `Hello` answers as a Client 7 companion connection so
+/// `Connection.set_activity` uses rRPC instead of the legacy JSON control call.
 pub(crate) fn serve(
     hub: Arc<Hub>,
     rules: WireRules,
     key: String,
     client_read: AsyncPipeReader,
     client_write: AsyncPipeWriter,
+    companion: bool,
 ) {
     let conn_id = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
     let (proxy_side, hub_side) = tokio::io::duplex(DUPLEX_BYTES);
@@ -38,7 +40,7 @@ pub(crate) fn serve(
     tokio::spawn(async move { hub::serve_stream(hub, &key, hub_read, hub_write).await });
     tokio::spawn(write_to_client(client_write, out_rx));
     tokio::spawn(write_to_hub(to_hub, hub_rx));
-    tokio::spawn(forward_from_hub(from_hub, out_tx.clone(), rules.clone()));
+    tokio::spawn(forward_from_hub(from_hub, out_tx.clone(), rules.clone(), companion));
     tokio::spawn(forward_from_client(conn_id, client_read, hub_tx, out_tx, rules));
 }
 
@@ -84,7 +86,7 @@ async fn forward_from_client(
         }
         match rules.intercept(&request) {
             WireAction::HoldForever => {}
-            WireAction::Reply(outcome) => spawn_reply(id, *outcome, out_tx.clone(), rules.clone()),
+            WireAction::Reply(outcome) => spawn_reply(id, *outcome, out_tx.clone(), &rules),
             WireAction::Forward => {
                 if to_hub.send(line).is_err() {
                     break;
@@ -98,25 +100,25 @@ async fn forward_from_client(
 
 /// Sends `line` on once `gate` lets go, unless the connection has ended by then.
 fn hold_request(gate: &HeldList, line: String, to_hub: &mpsc::UnboundedSender<String>) {
-    if !gate.holds_back() {
+    let Some(ticket) = gate.ticket() else {
         let _ = to_hub.send(line);
         return;
-    }
-    let (gate, to_hub) = (gate.clone(), to_hub.downgrade());
+    };
+    let to_hub = to_hub.downgrade();
     tokio::spawn(async move {
-        gate.wait().await;
+        ticket.wait().await;
         if let Some(to_hub) = to_hub.upgrade() {
             let _ = to_hub.send(line);
         }
     });
 }
 
-fn spawn_reply(id: u64, outcome: ReplyOutcome, out_tx: mpsc::UnboundedSender<Vec<u8>>, rules: WireRules) {
+fn spawn_reply(id: u64, outcome: ReplyOutcome, out_tx: mpsc::UnboundedSender<Vec<u8>>, rules: &WireRules) {
     let reply = HubFrame::Reply { id, outcome };
     let Ok(encoded) = frame::encode(&reply) else { return };
-    if rules.held_replies.holds_back() {
+    if let Some(ticket) = rules.held_replies.ticket() {
         tokio::spawn(async move {
-            rules.held_replies.wait().await;
+            ticket.wait().await;
             let _ = out_tx.send(encoded);
         });
     } else {
@@ -124,7 +126,12 @@ fn spawn_reply(id: u64, outcome: ReplyOutcome, out_tx: mpsc::UnboundedSender<Vec
     }
 }
 
-async fn forward_from_hub(from_hub: ReadHalf<DuplexStream>, out_tx: mpsc::UnboundedSender<Vec<u8>>, rules: WireRules) {
+async fn forward_from_hub(
+    from_hub: ReadHalf<DuplexStream>,
+    out_tx: mpsc::UnboundedSender<Vec<u8>>,
+    rules: WireRules,
+    companion: bool,
+) {
     let mut lines = BufReader::new(from_hub).lines();
     let (flush_tx, mut flush_rx) = mpsc::unbounded_channel::<u64>();
     let mut held_hub_sub: Option<(u64, Vec<Vec<u8>>)> = None;
@@ -143,7 +150,7 @@ async fn forward_from_hub(from_hub: ReadHalf<DuplexStream>, out_tx: mpsc::Unboun
             }
             read = lines.next_line() => {
                 let Ok(Some(line)) = read else { break };
-                if !handle_hub_line(&line, &rules, &out_tx, &flush_tx, &mut held_hub_sub) {
+                if !handle_hub_line(&line, &rules, companion, &out_tx, &flush_tx, &mut held_hub_sub) {
                     break;
                 }
             }
@@ -154,6 +161,7 @@ async fn forward_from_hub(from_hub: ReadHalf<DuplexStream>, out_tx: mpsc::Unboun
 fn handle_hub_line(
     line: &str,
     rules: &WireRules,
+    companion: bool,
     out_tx: &mpsc::UnboundedSender<Vec<u8>>,
     flush_tx: &mpsc::UnboundedSender<u64>,
     held_hub_sub: &mut Option<(u64, Vec<Vec<u8>>)>,
@@ -161,6 +169,13 @@ fn handle_hub_line(
     let Ok(mut frame) = frame::decode::<HubFrame>(line.as_bytes()) else {
         return out_tx.send(format!("{line}\n").into_bytes()).is_ok();
     };
+    if companion
+        && let HubFrame::Reply {
+            outcome: ReplyOutcome::Response(protocol::client::ClientResponse::Hello(reply)), ..
+        } = &mut frame
+    {
+        reply.client_7_companion = true;
+    }
     if rules.mask_switches.load(Ordering::Relaxed) {
         mask_switches(&mut frame);
     }
@@ -183,10 +198,10 @@ fn handle_hub_line(
         HubFrame::Notice { notice: protocol::client::HubNotice::Workspace(_), .. } => Some(&rules.held_workspaces),
         _ => None,
     };
-    if let Some(held) = gate.filter(|gate| gate.holds_back()) {
-        let (out_tx, held) = (out_tx.clone(), held.clone());
+    if let Some(ticket) = gate.and_then(HeldList::ticket) {
+        let out_tx = out_tx.clone();
         tokio::spawn(async move {
-            held.wait().await;
+            ticket.wait().await;
             let _ = out_tx.send(encoded);
         });
         return true;
@@ -200,13 +215,13 @@ fn handle_hub_line(
     }
 
     if let HubFrame::Listed { subscription_id, listed: Listed::Hub(_) } = &frame
-        && rules.held_list.holds_back()
+        && let Some(ticket) = rules.held_list.ticket()
     {
         let sub_id = *subscription_id;
         *held_hub_sub = Some((sub_id, vec![encoded]));
-        let (held, flush_tx) = (rules.held_list.clone(), flush_tx.clone());
+        let flush_tx = flush_tx.clone();
         tokio::spawn(async move {
-            held.wait().await;
+            ticket.wait().await;
             let _ = flush_tx.send(sub_id);
         });
         return true;

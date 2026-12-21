@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
@@ -46,8 +45,10 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     let later = hub.update_session(&chat, |s| s.title = Title::tidied("Other change"));
     assert!(later.rev > renamed.rev);
     ui.wait("the later chat update", |ui| ui.shows_label(&format!("chat-{chat}"), "Other change"));
-    let finished = ui.view().hub().commands().finished();
-    finished.recv_timeout(Duration::from_secs(2)).expect("the save finishes while the workspace notice is held");
+    assert!(ui.view().hub().commands().finished().try_recv().is_ok(), "rRPC rename must not use the legacy counter");
+    let drain = ui.view().hub().drain_commands().expect("Client 7 connection attaches a command drain");
+    let mut finished = ui.cx.read(desktop::app_tasks).expect("app runtime installed").submit(drain);
+    ui.wait("the rename to finish while the workspace notice is held", |_| finished.try_recv().is_ok());
     assert!(ui.shows_label(&row, "say:fix the login"));
     held.let_go();
     ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));

@@ -255,3 +255,100 @@ fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestA
     let other = pick(Some(remote("other")), window, &host, cx);
     assert!(cx.read(|cx| other.read(cx).progress.installed.is_none()));
 }
+
+#[gpui_kit::test]
+fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use crate::app::Quitting;
+
+    cx.executor().allow_parking();
+    let (_dir, _runtime, window, host) = host(cx);
+    let local_hub = test_hub::TestHub::new();
+    let workspace = local_hub.workspace(&local_hub.project("signals"), "ledger");
+    let local_conn = local_hub.connector_with_seven_control()(&"desktop".into()).unwrap();
+    let other_hub = test_hub::TestHub::new();
+    let other_conn = other_hub.connector_with_seven_control()(&"desktop".into()).unwrap();
+
+    let local = cx.read(|cx| host.read(cx).active());
+    cx.update(|cx| crate::last_input::last_input_was(None, cx));
+    local.update(cx, |view, _| view.linked.carry_on_to(&local_conn));
+    let activity = local_hub.wire().hold_next_seven_handler("Connection.set_activity");
+    let other = pick(Some(remote("other")), window, &host, cx);
+    other.update(cx, |view, _| view.linked.carry_on_to(&other_conn));
+
+    waiting::thread::until(Duration::from_secs(5), "background activity report", || activity.held() == 1);
+    let rename = local_hub.wire().hold_next_seven_handler("Workspaces.rename");
+    drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Background".into())));
+    waiting::thread::until(Duration::from_secs(5), "background rename", || rename.held() == 1);
+    assert_eq!(local_hub.workspace_record(&workspace).title, None);
+    assert!(cx.read(|cx| local.read(cx).linked.commands().finished().try_recv().is_ok()));
+
+    cx.update(|cx| cx.set_global(crate::Timers { keeping: Duration::from_secs(60), ..crate::Timers::DEFAULT }));
+    other.update(cx, AppView::quit);
+    assert_eq!(local_hub.asked().command_drains(), 1);
+    assert_eq!(other_hub.asked().command_drains(), 1);
+    let tasks = cx.read(crate::app_tasks).unwrap();
+    waiting::thread::until(Duration::from_secs(5), "Quit to wait for the app's tasks", || {
+        cx.run_until_parked();
+        tasks.wait_started()
+    });
+    assert!(!tasks.is_empty());
+    assert_eq!(
+        cx.read(|cx| other.read(cx).quitting),
+        Quitting::Waiting,
+        "Quit must wait for the background hub's rename"
+    );
+    rename.let_go();
+
+    waiting::thread::until(Duration::from_secs(5), "quitting after background rename", || {
+        cx.run_until_parked();
+        cx.read(|cx| other.read(cx).quitting) == Quitting::Quit
+    });
+    assert_eq!(activity.held(), 1);
+    assert_eq!(local_hub.workspace_record(&workspace).title.as_deref(), Some("Background"));
+    activity.let_go();
+}
+
+#[gpui_kit::test]
+fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use tokio::time::{advance, timeout};
+
+    let (_dir, _runtime, _, host) = host(cx);
+    let hub = test_hub::TestHub::new();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let connection = hub.connector_with_seven_control()(&"desktop".into()).unwrap();
+    let local = cx.read(|cx| host.read(cx).active());
+    let rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
+    local.update(cx, |view, _| {
+        view.linked.carry_on_to(&connection);
+        drop(view.linked.rename_workspace(workspace.clone(), "Kept".into()));
+    });
+    let within = Duration::from_secs(5);
+    waiting::thread::until(within, "held rename", || rename.held() == 1);
+
+    // Only the app's waits run on this clock. The hub and its pending call keep their own runtime.
+    let clock = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap();
+    let quit = cx.update(|cx| {
+        crate::runtime::install(clock.handle().clone(), crate::runtime::ShutdownDeadline::default(), cx);
+        crate::app::native_quit(cx)
+    });
+    let tasks = cx.read(crate::app_tasks).unwrap();
+    let deadline = cx.read(crate::shutdown_deadline).unwrap();
+    clock.block_on(async {
+        let mut quit = std::pin::pin!(quit);
+        assert!(timeout(Duration::ZERO, &mut quit).await.is_err());
+        assert!(!tasks.is_empty());
+        advance(deadline.saturating_duration_since(tokio::time::Instant::now().into_std())).await;
+        timeout(within, quit).await.unwrap();
+        timeout(within, tasks.wait()).await.expect("the drain observer must end at the deadline");
+    });
+
+    assert_eq!(rename.held(), 1);
+    rename.let_go();
+    waiting::thread::until(within, "the rename to commit", || {
+        hub.workspace_record(&workspace).title.as_deref() == Some("Kept")
+    });
+}

@@ -82,12 +82,6 @@ pub(super) fn with_application(
     Transport::new(reader, writer, link)
 }
 
-pub(super) fn scheduler(
-    runtime: Handle,
-) -> impl Fn(client_core::Work) -> io::Result<client_core::Scheduled> + Send + Sync + 'static {
-    move |work| Ok(Box::new(spawn_owned(&runtime, work)))
-}
-
 impl client_core::Streams for Link {
     fn follow(&self, take: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> io::Result<()> {
         // Feed delivery lasts until the link closes.

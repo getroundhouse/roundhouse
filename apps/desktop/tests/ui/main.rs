@@ -76,6 +76,7 @@ mod pushing;
 mod questions;
 mod queue;
 mod quitting;
+mod quitting_rrpc;
 mod reconnecting;
 mod references;
 mod reply_images;

@@ -54,7 +54,9 @@ pub(crate) use palette::open_shortcuts;
 pub use progress::ConnectionStage;
 pub(crate) use progress::Installed;
 pub use quitting::Quitting;
-pub(crate) use quitting::{quit, quit_for_good};
+#[cfg(any(test, feature = "testing"))]
+pub use quitting::native_quit;
+pub(crate) use quitting::{clear_rrpc_cutoff, on_their_way, quit, quit_for_good, snapshot_rrpc_cutoff};
 pub use restarts::UpdateQuestion;
 pub(crate) use title_bar::TOP_STRIP;
 pub use title_bar::TitleBar;

@@ -245,4 +245,9 @@ impl Kept {
         self.in_use.let_go();
         self.opened.lock().connection.take()
     }
+
+    pub(crate) fn drain_commands(&self) -> Option<crate::Work> {
+        let connection = self.opened.lock().connection.clone()?;
+        connection.drain_commands()
+    }
 }

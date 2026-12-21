@@ -6,7 +6,6 @@ use rrpc_runtime::Compression;
 use tokio::runtime::Handle;
 
 use crate::paired::{not_paired, refused_by_key, refused_or_unreached};
-use crate::wire::scheduler;
 use crate::{block_on, v7, wire};
 
 /// Keep the connection and its endpoint together until the selected protocol takes ownership.
@@ -70,7 +69,7 @@ impl Channel {
         }
         let transport =
             wire::with_application(&self.runtime, companion, self.endpoint, self.hub_runs, Some(app.clone()));
-        let (connection, ended) = Connection::with_control(client, transport, scheduler(self.runtime.clone()))?;
+        let (connection, ended) = Connection::with_control(client, transport, self.runtime.clone(), app.drain())?;
         app.watch(None, ended);
         let hello = connection.hello_until(introduction, Some(deadline));
         let primary = wire.close_reason();

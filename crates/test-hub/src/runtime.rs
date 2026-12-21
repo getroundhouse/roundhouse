@@ -28,15 +28,3 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 pub fn live_tasks() -> usize {
     RUNTIME.metrics().num_alive_tasks()
 }
-
-struct Running(tokio::task::JoinHandle<()>);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-pub(crate) fn schedule(work: client_core::Work) -> client_core::Scheduled {
-    Box::new(Running(handle().spawn(work)))
-}

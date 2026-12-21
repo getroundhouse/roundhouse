@@ -25,19 +25,31 @@ fn editing_while_reporting_idle(cx: &mut TestAppContext) -> (Editing<'_>, HeldLi
 }
 
 #[gpui_kit::test]
-fn quitting_waits_for_the_file_save_with_an_activity_report_pending(cx: &mut TestAppContext) {
+fn quitting_waits_for_the_file_save_and_rename_with_an_activity_report_pending(cx: &mut TestAppContext) {
     let (mut e, idle) = editing_while_reporting_idle(cx);
     let save = e.hub.wire().hold(|request| matches!(request, ClientRequest::WorkspaceFilePatch(_)));
     let commands = e.ui.view().hub().commands();
+    e.ui.allow_quit_to_finish();
+    let rename = e.hub.wire().hold_next_seven_handler("Workspaces.rename");
+    drop(e.ui.view().hub().rename_workspace(e.showing.clone(), "Saved".into()));
+    e.ui.wait("the rename to reach the hub", |_| rename.held() == 1);
+    assert_eq!(e.saves(), 0);
 
     choose(&mut e.ui, QUIT.0, QUIT.1);
     e.ui.wait("the file save to reach the hub", |_| save.held() == 1);
     assert_eq!(e.ui.view().quitting, Quitting::Waiting);
     assert_eq!(e.saved(), numbered(3));
-    assert!(commands.finished().try_recv().is_err(), "Quit must wait for the file save");
+    let saved = commands.finished();
+    assert!(saved.is_empty(), "Quit must wait for the file save");
+    assert_eq!(e.asked.command_drains(), 1, "Quit deferred the cutoff until the file save finished");
     save.let_go();
+    e.ui.wait("the file save to finish", |_| saved.try_recv().is_ok());
+    e.ui.wait_for_quit_to_start();
+    assert_eq!(rename.held(), 1);
+    rename.let_go();
 
     e.ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+    assert_eq!(e.hub.workspace_record(&e.showing).title.as_deref(), Some("Saved"));
     assert_eq!(e.saved(), numbered(3).replace("line 2\n", "line 2x\n"));
     assert_eq!(idle.held(), 1);
     assert!(commands.finished().try_recv().is_ok(), "Quit reached its deadline waiting for activity");

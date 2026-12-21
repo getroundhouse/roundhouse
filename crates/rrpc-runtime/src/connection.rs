@@ -86,6 +86,12 @@ impl<P: Profile> Connection<P> {
         self.session.drain_commands()
     }
 
+    /// Wait for the outgoing commands already admitted except those named in `excluded`,
+    /// as in [`Session::drain_commands_except`].
+    pub fn drain_commands_except(&self, excluded: &[&str]) -> impl Future<Output = ()> + Send + 'static {
+        self.session.drain_commands_except(excluded)
+    }
+
     /// Only the host knows whether authority and history are continuous. Supply a freshly authorized
     /// router and sending policy. Existing watches follow the session, pending calls stay on the old link.
     pub fn replace(&mut self, next: ConnectionBuilder<P>) -> Result<()> {

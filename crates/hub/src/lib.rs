@@ -75,7 +75,7 @@ pub use crate::published_workers::ReleasedHubs;
 pub use crate::remote::{ClientListInMemory, PairingHost};
 pub use crate::run::{Ended, HubConfig, ProcessMetrics, run};
 #[cfg(feature = "testing")]
-pub use crate::server::seven::SevenAction;
+pub use crate::server::seven::{SevenAction, SevenCloser, SevenPause, SevenSession};
 pub use crate::ssh::Ssh;
 pub use crate::timers::Timers;
 pub use crate::watchers::Watchers;

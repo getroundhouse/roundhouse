@@ -32,6 +32,11 @@ impl Service {
                 return cx.reply(RenameOutcome::TitleTooLong { maximum });
             }
         };
+        // Keeps the real rRPC command ticket open before applying so tests see cancellations.
+        #[cfg(feature = "testing")]
+        if matches!(target, TitleTarget::Workspace(_)) {
+            self.wait_reply("Workspaces.rename").await;
+        }
         match self.hub.rename_title(self.access.clone(), cx.deadline(), target, title).await {
             Ok(Some(())) => cx.reply(RenameOutcome::Renamed),
             Ok(None) => Err(Error::Timeout),

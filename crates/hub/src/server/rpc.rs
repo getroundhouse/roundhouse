@@ -21,9 +21,19 @@ pub(super) struct Service {
     /// Only a paired Client 7 connection can derive discovery keys.
     pub(super) paired: Option<Connection>,
     pub(super) activity: Arc<ActivityReports>,
+    #[cfg(feature = "testing")]
+    pub(super) pause: Option<super::seven::SevenPause>,
 }
 
 impl Service {
+    #[cfg(feature = "testing")]
+    pub(super) async fn wait_reply(&self, method: &'static str) {
+        let wait = self.pause.as_ref().and_then(|pause| pause(method));
+        if let Some(wait) = wait {
+            wait.await;
+        }
+    }
+
     pub(super) async fn read_until<T>(
         &self,
         until: std::time::Instant,
@@ -77,6 +87,8 @@ pub(super) async fn client(
         limits: Limits::default(),
         paired: (client.endpoint == Endpoint::Relayed).then(|| connection.clone()),
         activity: in_use.reports.clone(),
+        #[cfg(feature = "testing")]
+        pause: None,
     };
     let transport = Iroh::new(connection.clone()).with_accepted(first);
     let builder = rrpc_runtime::Connection::<ClientV7>::builder(transport)

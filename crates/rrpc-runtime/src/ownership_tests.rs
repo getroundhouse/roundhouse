@@ -257,3 +257,39 @@ async fn session_replace_detaches_ordered_calls_but_keeps_independent_commands_o
     assert_eq!(timeout(SHORT, independent).await.unwrap(), Ok(1));
     timeout(SHORT, &mut drain).await.unwrap();
 }
+
+#[tokio::test(start_paused = true)]
+async fn drain_commands_except_skips_excluded_commands_without_weakening_drain_commands() {
+    let (session, client, mut peer) = catalog(8);
+    let activity = client.edit_desk(7, 1).enqueue().unwrap();
+    let mut pipe_activity = peer.recv().await.unwrap();
+    let first_edit = client.rename(2).enqueue().unwrap();
+    let mut pipe_first = peer.recv().await.unwrap();
+
+    let mut filtered = std::pin::pin!(session.drain_commands_except(&["Catalog.edit_desk"]));
+    assert!(timeout(SHORT, &mut filtered).await.is_err());
+
+    let second_edit = client.rename(3).enqueue().unwrap();
+    let mut pipe_second = peer.recv().await.unwrap();
+    let mut second_filtered = std::pin::pin!(session.drain_commands_except(&["Catalog.edit_desk"]));
+
+    let _: Start = pipe_first.read(4096).await.unwrap();
+    pipe_first.write(Frame::Reply(encode(2_u64).unwrap()), 4096).await.unwrap();
+    assert_eq!(first_edit.await, Ok(2));
+    timeout(SHORT, &mut filtered).await.unwrap();
+    assert!(timeout(SHORT, &mut second_filtered).await.is_err());
+
+    let _: Start = pipe_second.read(4096).await.unwrap();
+    pipe_second.write(Frame::Reply(encode(3_u64).unwrap()), 4096).await.unwrap();
+    assert_eq!(second_edit.await, Ok(3));
+    timeout(SHORT, &mut second_filtered).await.unwrap();
+    // Excluded work alone completes the filtered drain immediately, while drain_commands still waits for it.
+    timeout(SHORT, session.drain_commands_except(&["Catalog.edit_desk"])).await.unwrap();
+    let mut general = std::pin::pin!(session.drain_commands());
+    assert!(timeout(SHORT, &mut general).await.is_err());
+
+    let (ticket, _): (u64, Start) = pipe_activity.read(4096).await.unwrap();
+    pipe_activity.write((ticket, Frame::Reply(encode(1_u64).unwrap())), 4096).await.unwrap();
+    assert_eq!(activity.await, Ok(1));
+    timeout(SHORT, &mut general).await.unwrap();
+}

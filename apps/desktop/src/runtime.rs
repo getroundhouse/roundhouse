@@ -60,10 +60,11 @@ pub(crate) fn begin_shutdown_deadline(wait: Duration, cx: &App) -> Instant {
     cx.try_global::<AppRuntime>().map_or_else(|| Instant::now() + wait, |runtime| runtime.deadline.begin(wait))
 }
 
-pub(crate) fn clear_shutdown_deadline(cx: &App) {
+pub(crate) fn clear_shutdown_deadline(cx: &mut App) {
     if let Some(runtime) = cx.try_global::<AppRuntime>() {
         runtime.deadline.clear();
     }
+    crate::app::clear_rrpc_cutoff(cx);
 }
 
 #[cfg(any(test, feature = "testing"))]

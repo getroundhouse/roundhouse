@@ -83,7 +83,7 @@ impl Session {
         let permit = self.reserve()?;
         let burst = lanes.0.entry(key.clone()).or_insert_with(|| Some(Burst::default()));
         let burst = burst.as_mut().ok_or(Error::Disconnected)?;
-        let command = (request.method.kind == Kind::Command).then(|| self.admit_command());
+        let command = (request.method.kind == Kind::Command).then(|| self.admit_command(request.method.name));
         let start = burst.queue.is_empty() && burst.sent.is_empty();
         burst.queue.push_back((ordered, Slot { deadline, permit, command, result }));
         let signals = burst.signals.clone();

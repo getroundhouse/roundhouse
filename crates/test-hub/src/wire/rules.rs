@@ -37,6 +37,7 @@ pub struct WireRules {
     pub following: Following,
     pub(crate) rules: Arc<Mutex<Vec<WireRule>>>,
     seven_rules: Arc<Mutex<Vec<SevenRule>>>,
+    seven_pauses: Arc<Mutex<Vec<hub::SevenPause>>>,
     /// The gates [`WireRules::hold`] made, which the hub lets go of as it goes.
     held_requests: Arc<Mutex<Vec<HeldList>>>,
 }
@@ -148,6 +149,29 @@ impl WireRules {
         self.pause_seven(method, || hub::SevenAction::Forward)
     }
 
+    /// Holds the next matching server handler asynchronously before it applies so the real rRPC command
+    /// ticket stays open without blocking the calling thread at admission.
+    pub fn hold_next_seven_handler(&self, method: &'static str) -> HeldList {
+        let gate = HeldList::default();
+        gate.hold();
+        self.held_requests.lock().push(gate.clone());
+        let first = std::sync::atomic::AtomicBool::new(true);
+        let holding = gate.clone();
+        self.seven_pauses.lock().push(Arc::new(move |name| {
+            if name != method || !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                return None;
+            }
+            let ticket = holding.ticket()?;
+            Some(Box::pin(async move { ticket.wait().await }))
+        }));
+        gate
+    }
+
+    pub(crate) fn seven_pause(&self) -> hub::SevenPause {
+        let pauses = self.seven_pauses.clone();
+        Arc::new(move |method| pauses.lock().clone().into_iter().find_map(|rule| rule(method)))
+    }
+
     fn pause_seven(
         &self,
         method: &'static str,
@@ -158,10 +182,11 @@ impl WireRules {
         self.held_requests.lock().push(gate.clone());
         let holding = gate.clone();
         self.seven_rules.lock().push(Arc::new(move |name| {
-            if name != method || !holding.holds_back() {
+            if name != method {
                 return None;
             }
-            crate::runtime::block_on(holding.wait());
+            let ticket = holding.ticket()?;
+            crate::runtime::block_on(ticket.wait());
             Some(action())
         }));
         gate
