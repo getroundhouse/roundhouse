@@ -32,6 +32,12 @@ Cargo can reuse a binary after its linker changes. Each Linux job that caches `t
 
 When adding a tool that affects compiled output, include its version in the script. Jobs that build Ghostty pass `--zig`. Only x86-64 builds include NASM. Tools that run tests, such as nextest, can change without forcing a rebuild.
 
+### Timing the Linux policy tests
+
+The Linux test job caches crate archives. Each runner unpacks them into `~/.cargo/registry/src`. The Linux build alone leaves out crates that the license and dependency checks need for other targets. Cargo holds its package cache lock while unpacking them.
+
+To reproduce a cache restore, use a fresh `CARGO_HOME` with the cached registry index, archives and Git databases. Run `cargo fetch --locked --target aarch64-unknown-linux-gnu` to prepare only the Linux crates. Compare that with `cargo fetch --locked` before nextest, as CI does. Use a fresh copy for each run since the first check unpacks the missing crates.
+
 ## Measuring macOS CI
 
 Each Studio job maps its caches once and runs the [installers](../../.github/mac-tools/) it needs. All three install Rust. CI and Release also install Zig for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.

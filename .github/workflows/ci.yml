@@ -358,6 +358,8 @@ jobs:
       # Fetch the pinned harnesses before nextest starts timing each contract.
       - if: github.event_name != 'push'
         run: cargo build --workspace --example agents_for_tests --locked && target/debug/examples/agents_for_tests
+      # Cache every target's crates on main and unpack them before the policy tests contend for Cargo's cache lock.
+      - run: cargo fetch --locked
       # The report the cache brought back goes first, so the next step reads only this run's report.
       - if: github.event_name != 'push'
         run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
