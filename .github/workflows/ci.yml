@@ -18,7 +18,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # renovate: datasource=crate depName=cargo-nextest
-  NEXTEST_VERSION: 0.9.152
+  NEXTEST_VERSION: 0.9.154
   # GPUI's packages, then ALSA for `cpal`, nasm for libvpx, and the libraries Chrome for Testing runs with,
   # as docs/reference/chrome.md says.
   LINUX_PACKAGES: >-
@@ -320,7 +320,7 @@ jobs:
       - *toolchain
       # The tests make commits.
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
       - *restore-tree
