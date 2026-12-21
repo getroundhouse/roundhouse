@@ -66,6 +66,15 @@ impl Settings {
     /// Whether these settings can be given to a run as it goes: each is allowed, as [`Settings::allowed`] says, and set
     /// only where the run takes a change of it.
     pub fn allowed_live(&self, claims: &Capabilities) -> bool {
+        self.allowed_live_when(claims, |_| true)
+    }
+
+    /// A steer needs the change on the current turn. A run can also accept settings for its next turn.
+    pub fn allowed_now(&self, claims: &Capabilities) -> bool {
+        self.allowed_live_when(claims, |when| when == Takes::Now)
+    }
+
+    fn allowed_live_when(&self, claims: &Capabilities, when: impl Fn(Takes) -> bool) -> bool {
         let Some(live) = &claims.settings.live_changes else { return false };
         let LiveChanges {
             model: takes_model,
@@ -80,7 +89,7 @@ impl Settings {
             budget: takes_budget,
         } = *live;
         let Settings { model, mode, effort, speed, thinking, persona, style, verbosity, advisor, budget } = self;
-        let takes = |set: bool, takes: Option<Takes>| !set || takes.is_some();
+        let takes = |set: bool, takes: Option<Takes>| !set || takes.is_some_and(&when);
         self.allowed(claims)
             && takes(model.is_some(), takes_model)
             && takes(mode.is_some(), takes_mode)

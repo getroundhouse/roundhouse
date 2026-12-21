@@ -33,11 +33,11 @@ impl WorkspacePane {
 
     pub(super) fn queue_hint(&self, cx: &App) -> Option<String> {
         let chat = self.session().filter(|s| s.status.in_turn())?;
-        let running = ModelSelection::execution(chat);
         let next = chat.composer_selection();
-        if running == next {
+        if next.can_steer(chat) {
             return None;
         }
+        let running = ModelSelection::execution(chat);
         let describe = |selection: &ModelSelection| {
             let title = self.queued_model(selection).title();
             if running.agent == next.agent {

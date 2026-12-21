@@ -10,7 +10,9 @@ You don't have to wait for an agent to finish before saying more. A prompt sent 
 
 With the agent idle, both keys just send.
 
-To steer a turn, keep its agent, model, effort and speed selected. If you choose something else and press `Enter` while the turn is still running, your prompt comes back to the composer. Press `Cmd-Enter` to queue it with your new choice.
+To steer, keep the same agent, model and speed. With Claude Code you can change effort before pressing `Enter`. Claude uses the new effort on its next request to the model and keeps it for later turns.
+
+If the agent can’t apply your choice yet, `Enter` leaves your draft in the composer. Wait for the agent to read any earlier prompt or press `Cmd-Enter` to queue yours for the next turn.
 
 In a Codex chat, send [`/goal`](set-a-goal.md) directly. Queued prompts can run while a goal is open. Pausing a goal leaves the queue alone. Stopping the turn pauses the goal and holds the queue.
 
@@ -34,7 +36,7 @@ The queue above the composer shows the model beside each prompt. Point at a prom
 
 - **Change it,** in place. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. `Enter` keeps the change. Escape cancels dictation first, then the edit.
 - **Take it out.**
-- **Send it now** with the arrow. If the prompt would change the agent, model, effort or speed during a turn, it stays in the queue.
+- **Send it now** with the arrow. If the agent can’t steer with that choice, the prompt stays in the queue.
 
 ![Three prompts queued while the agent writes](../../spec/screens/queued.png)
 

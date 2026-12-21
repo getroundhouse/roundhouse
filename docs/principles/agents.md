@@ -15,7 +15,7 @@
 
 **Choosing a model edits the composer.** The hub saves the agent, model, effort and speed for the next prompt. Each submission carries its own choice. A prompt from another chat or the hub inherits the receiving chat’s current execution settings when the hub accepts it. Work that resumes by itself keeps those settings.
 
-**Apply a prompt’s choice between turns.** A steer must match the running turn. The hub can resume the same conversation with another model or effort. A change of agent starts a fresh conversation and uses that agent’s account selection, even when returning to an earlier agent. A waiting prompt keeps its choice through both changes.
+**A steer keeps the agent, model and speed.** It can change effort once the run has taken earlier prompts and confirms the new effort applies mid-turn. Other changes wait for a turn boundary. The hub can resume the same conversation with another model or effort. A change of agent starts a fresh conversation and uses that agent’s account selection, even when returning to an earlier agent. A waiting prompt keeps its choice through both changes.
 
 Every launch specifies the current conversation’s model, approval mode and effort. The CLI reads other settings from the machine and repository. Accounts on one machine share machine settings. Use repository settings for managed workers. Roundhouse keeps no second copy.
 

@@ -52,12 +52,12 @@ impl LiveSession {
             let (prompt, interaction) = sending.admit(&self.state.lock(), prompt)?;
             admitted.interaction = interaction;
             let switched = admitted.fresh.is_some();
-            let changed = admitted.settings.is_some();
+            let relaunch = admitted.settings.as_ref().is_some_and(|settings| settings.model.is_some());
             let body = EventBody::UserPrompt { client_msg_id, prompt: prompt.clone(), from };
             let (event, duplicate) = self.record_in_order(Origin::Hub, body, None, |_| Ok(admitted)).await?;
             if !duplicate && switched {
                 self.forget_conversation(hub).await;
-            } else if !duplicate && changed {
+            } else if !duplicate && relaunch {
                 self.cache_forgotten().await;
             }
             (event, duplicate, prompt)

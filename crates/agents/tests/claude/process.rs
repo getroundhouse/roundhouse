@@ -297,6 +297,7 @@ async fn an_effort_the_cli_says_it_took_and_doesnt_report_in_use_is_refused_as_n
         let agent = spawn_at(cli, spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
 
         let max = Settings { effort: Some(Effort::Max), ..Settings::default() };
+        assert!(max.allowed_now(&agent.capabilities()));
         let changed = agent.control(&protocol::capability::Control::Change(max)).await;
 
         let not_applied = match changed {

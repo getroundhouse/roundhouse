@@ -42,6 +42,10 @@ Choose **Opus** to follow the version Claude Code uses. Point at **Opus** in the
 
 A choice outside the scale shows all the numbers with none selected. In the composer, the right arrow shortcut starts at the lowest available level and the left arrow shortcut starts at the highest. The picker opens in **Models**. Changing only speed keeps the level.
 
+## Change effort while Claude Code works
+
+Keep the same model and speed, choose a different effort and press `Enter` to [steer](steer-or-queue.md#steer). The new effort applies from Claude’s next request to the model. To leave the current turn alone, press `Cmd-Enter` instead.
+
 ## Queue work for another model
 
 While the agent works, choose another model and press `Cmd-Enter` to [queue a prompt](steer-or-queue.md#queue) for it. The hint above your draft names the current model and the one you chose. The agent keeps its current settings until the new prompt runs, even if it starts another turn for a goal. Each queued prompt shows the model it will use. Choosing another model leaves earlier prompts alone.

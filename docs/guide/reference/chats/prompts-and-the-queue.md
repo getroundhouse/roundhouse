@@ -42,7 +42,7 @@ What's typed and attached in a composer is kept by the hub until it's sent:
 
 ## Steering
 
-Steering uses the agent, model, effort and speed already at work. If your selection differs, your draft comes back and you can queue it instead.
+Steering keeps the current agent, model and speed. Claude Code can change effort once it has read earlier prompts. Other agents keep the current effort. If the agent can’t apply your choice, your draft comes back and you can queue it instead.
 
 A prompt sent with `Enter` while the agent works is read at the agent's next chance, such as when a running tool finishes.
 
@@ -60,7 +60,7 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 - **The queue sits above the composer.** On desktop, the model appears beside the prompt. A prompt with files says so after its text.
 - **A prompt's buttons show while the pointer is over it:** change it, take it out, or send it now.
 - **A change is made in place.** `Enter` keeps it, and Escape leaves it as it was. It changes only the text, and the files stay as they were queued.
-- **The arrow sends the prompt now.** If it would change the selection during a turn, the prompt stays in the queue.
+- **The arrow sends the prompt now.** During a turn the same steering rules apply. If the agent can’t use that choice, the prompt stays in the queue.
 - **The hub owns the queue,** so it's sent with the app closed, and every client shows the same one.
 - **A compaction waits here too,** typed as `/compact` or from `Compact` on the context's card, as `Compact` and what to keep, and the agent compacts when its turn comes. It can be changed or taken out like a prompt. Its arrow can't steer the agent, since the agent compacts only between turns.
 - **Your reply to a proposal waits here too** while the queue is held. It says `Answered` if you chose an option or wrote an answer, or `Replied` if you sent just a note. You can send it now. To change it, take it out of the queue. That takes your reply back and lets you answer the proposal again.

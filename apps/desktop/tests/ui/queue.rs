@@ -5,6 +5,7 @@
 use gpui_kit::{
     AppContext as _, ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px,
 };
+use protocol::capability::settings::Effort;
 use protocol::event::EventBody;
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -74,6 +75,54 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     done.open();
     ui.wait("the review on Sonnet", |ui| model().as_str() == "sonnet" && queued(ui).is_empty());
     assert_eq!(hub.session(&chat).unwrap().composer_selection().model, original);
+}
+
+#[gpui_kit::test]
+fn enter_and_send_now_can_change_effort_after_the_agent_reads_the_previous_prompt(cx: &mut TestAppContext) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let take = hub.gate();
+    let gate = take.clone();
+    hub.queue_turn(move |mut turn| {
+        let gate = gate.clone();
+        async move {
+            assert!(turn.wait(&gate).await);
+            let (_, first) = turn.next_steer().await.unwrap();
+            assert_eq!(first.text, "check");
+            assert_eq!(turn.settings().effort, Some(Effort::Medium));
+            let (_, second) = turn.next_steer().await.unwrap();
+            assert_eq!(second.text, "review");
+            assert_eq!(turn.settings().effort, Some(Effort::Xhigh));
+            turn.say("both received");
+        }
+    });
+    start_working(&mut ui);
+    let chat = ui.active_chat();
+    let effort = || hub.session(&chat).unwrap().effort;
+    ui.paste_text("review");
+    ui.press("secondary-enter");
+    ui.wait("the queued review", |ui| queued(ui).len() == 1);
+    let review = queued(&ui).remove(0);
+    ui.choose_model("model-picker", "Opus medium");
+    ui.wait("the effort ready to steer", |ui| {
+        ui.label("model-picker").as_deref() == Some("Opus Medium") && !ui.has("composer-warning")
+    });
+    assert_eq!(effort(), Effort::Xhigh);
+    hub.agent().refuse_changes(Some(protocol::client::ApiError::new(protocol::client::ErrorCode::Worker, "refused")));
+    ui.paste_text("check");
+    ui.press("enter");
+    ui.wait("the refused steer", |ui| ui.view().error.is_some() && ui.composer_text() == "check");
+    assert_eq!(effort(), Effort::Xhigh);
+
+    hub.agent().refuse_changes(None);
+    ui.press("enter");
+    ui.wait("the steer awaiting pickup", |ui| effort() == Effort::Medium && ui.off(id("send-queued", &review)));
+    take.open();
+    ui.hover(id("queued", &review));
+    ui.wait("the earlier effort available again", |ui| ui.on(id("send-queued", &review)));
+    ui.click(id("send-queued", &review));
+    ui.wait_idle_with("both steers in one turn", |text| text.contains("both received"));
+    assert_eq!(effort(), Effort::Xhigh);
+    assert!(queued(&ui).is_empty());
 }
 
 #[gpui_kit::test]
