@@ -131,6 +131,14 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
 
 pub(in crate::server) fn revocable_service(hub: Arc<Hub>, client: &InUse) -> (Service, watch::Sender<bool>) {
     let (access, revoke) = ClientAccess::for_test("phone");
-    let service = Service { hub, access, limits: Limits::default(), activity: client.reports.clone(), paired: None };
+    let service = Service {
+        hub,
+        access,
+        limits: Limits::default(),
+        activity: client.reports.clone(),
+        paired: None,
+        #[cfg(feature = "testing")]
+        pause: None,
+    };
     (service, revoke)
 }

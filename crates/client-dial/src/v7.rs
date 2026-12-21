@@ -14,7 +14,7 @@ use tokio::runtime::Handle;
 
 use crate::discovery::Discovery;
 use crate::paired::{PairedHub, WITHIN, reach};
-use crate::wire::{Link, network, scheduler};
+use crate::wire::{Link, network};
 
 /// Recovery can queue an authenticated connection for longer than one subscription open.
 /// Repeat only the opening snapshot on this wire, and only within the original dial budget.
@@ -69,7 +69,7 @@ impl Application {
     ) -> Result<client_core::Connection> {
         let owner = Link::new(self.runtime.clone(), self.wire.clone(), endpoint, hub_runs, Some(self.clone()));
         let (connection, ended) =
-            client_core::Connection::application(client, version, owner, scheduler(self.runtime.clone()))?;
+            client_core::Connection::application(client, version, owner, self.runtime.clone(), self.drain())?;
         self.watch(None, ended);
         Ok(connection)
     }
@@ -94,6 +94,14 @@ impl Application {
             }
         })
         .detach();
+    }
+
+    pub(super) fn drain(&self) -> impl Fn(&[&str]) -> client_core::Work + Send + Sync + 'static {
+        let owner = Arc::downgrade(&self.rpc);
+        move |excluded| match owner.upgrade() {
+            Some(rpc) => Box::pin(rpc.drain_commands_except(excluded)),
+            None => Box::pin(std::future::ready(())),
+        }
     }
 
     pub(super) fn end(&self) {

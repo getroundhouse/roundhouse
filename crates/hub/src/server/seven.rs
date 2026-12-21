@@ -21,9 +21,40 @@ pub enum SevenAction {
     Reply(Vec<u8>),
 }
 
+/// Optional async gate called before replying in tests so the real rRPC command ticket stays open.
+pub type SevenPause = Arc<dyn Fn(&str) -> Option<std::pin::Pin<Box<dyn Future<Output = ()> + Send>>> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct SevenCloser(watch::Sender<bool>);
+
+impl SevenCloser {
+    pub fn is_closed(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    pub fn close(&self) {
+        self.0.send_replace(true);
+    }
+}
+
+pub struct SevenSession {
+    pub client: rrpc::Client,
+    pub session: Session,
+    closer: SevenCloser,
+}
+
+impl SevenSession {
+    pub fn closer(&self) -> SevenCloser {
+        self.closer.clone()
+    }
+}
+
 struct InMemory {
     server: Server,
+    closed: watch::Receiver<bool>,
     _revoke: watch::Sender<bool>,
+    // Keeps this connection registered so `Connection.set_activity` applies until it closes.
+    _in_use: crate::hub::InUse,
 }
 
 impl Transport for InMemory {
@@ -32,12 +63,20 @@ impl Transport for InMemory {
     }
 
     fn open(&self) -> rrpc::Task<'_, Pipe> {
-        Box::pin(async {
+        let mut closed = self.closed.clone();
+        Box::pin(async move {
+            if *closed.borrow() {
+                return Err(rrpc::Error::Disconnected);
+            }
             let (client, hub) = duplex(4096);
             let (read, write) = split(hub);
             let server = self.server.clone();
             tokio::spawn(async move {
-                let _ = server.serve(Pipe::new(write, read)).await;
+                tokio::select! {
+                    biased;
+                    Ok(_) = closed.wait_for(|value| *value) => {}
+                    _ = server.serve(Pipe::new(write, read)) => {}
+                }
             });
             let (read, write) = split(client);
             Ok(Pipe::new(write, read))
@@ -68,12 +107,34 @@ impl Hub {
         allow: impl Fn(&Request) -> F + Send + Sync + 'static,
         intercept: impl Fn(&Request) -> SevenAction + Send + Sync + 'static,
     ) -> rrpc::Client {
+        self.seven_session_with(key, executor, allow, intercept, None).client
+    }
+
+    /// Like [`Self::seven_with`], returning the underlying runtime session and closer so tests can
+    /// drain admitted commands, disconnect the in-memory link, and pause server replies.
+    pub fn seven_session_with<F: Future<Output = bool> + Send + 'static>(
+        self: &Arc<Self>,
+        key: &str,
+        executor: Handle,
+        allow: impl Fn(&Request) -> F + Send + Sync + 'static,
+        intercept: impl Fn(&Request) -> SevenAction + Send + Sync + 'static,
+        pause: Option<SevenPause>,
+    ) -> SevenSession {
         let limits = Limits::default();
         let (access, revoke) = ClientAccess::for_test(key);
-        let activity = self.updates.clients.connection().reports.clone();
-        let service = Service { hub: self.clone(), access, limits, paired: None, activity };
-        let streams = InMemory { server: Server::new(ClientToHub::server(service), limits), _revoke: revoke };
-        ClientToHub::client(Filtered { session: Session::with_executor(streams, limits, executor), allow, intercept })
+        let in_use = self.updates.clients.connection();
+        let activity = in_use.reports.clone();
+        let service = Service { hub: self.clone(), access, limits, paired: None, activity, pause };
+        let (close, closed) = watch::channel(false);
+        let streams = InMemory {
+            server: Server::new(ClientToHub::server(service), limits),
+            closed,
+            _revoke: revoke,
+            _in_use: in_use,
+        };
+        let session = Session::with_executor(streams, limits, executor);
+        let client = ClientToHub::client(Filtered { session: session.clone(), allow, intercept });
+        SevenSession { client, session, closer: SevenCloser(close) }
     }
 }
 

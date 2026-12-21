@@ -68,7 +68,7 @@ impl Session {
                 });
                 Some(CancelOnDrop { task: handle.abort_handle(), permit })
             } else {
-                let ticket = self.admit_command();
+                let ticket = self.admit_command(request.method.name);
                 executor.spawn(async move {
                     let result = unary(transport, &mut request, &budget, limits).await;
                     drop(permit);

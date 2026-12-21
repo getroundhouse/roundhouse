@@ -24,22 +24,29 @@ pub(crate) fn saved_before_quitting<G: Global>(saved: fn(&G) -> flume::Receiver<
 pub(crate) fn saving_before_quitting(saved: impl Fn(&mut App) -> Option<flume::Receiver<()>> + 'static, cx: &mut App) {
     if !cx.has_global::<Savers>() {
         cx.set_global(Savers::default());
-        cx.on_app_quit(|cx| {
-            let by = crate::runtime::begin_shutdown_deadline(crate::timers::Timers::of(cx).keeping, cx);
-            let all_saved = all_saved(cx);
-            let runtime = crate::runtime::try_handle(cx);
-            let executor = cx.background_executor().clone();
-            async move {
-                if let Some(runtime) = runtime {
-                    crate::runtime::wait_all_on(&runtime, all_saved, None, by).await;
-                } else if by > Instant::now() {
-                    executor.spawn(async move { wait_until_saved(all_saved, by) }).await;
-                }
-            }
-        })
-        .detach();
+        cx.on_app_quit(save_on_quit).detach();
     }
     cx.global_mut::<Savers>().0.push(Rc::new(saved));
+}
+
+fn save_on_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    let by = crate::runtime::begin_shutdown_deadline(crate::timers::Timers::of(cx).keeping, cx);
+    let all_saved = all_saved(cx);
+    let runtime = crate::runtime::try_handle(cx);
+    let executor = cx.background_executor().clone();
+    async move {
+        if let Some(runtime) = runtime {
+            crate::runtime::wait_all_on(&runtime, all_saved, None, by).await;
+        } else if by > Instant::now() {
+            executor.spawn(async move { wait_until_saved(all_saved, by) }).await;
+        }
+    }
+}
+
+/// Tests can check whether the native save callback is ready on its first poll.
+#[cfg(any(test, feature = "testing"))]
+pub fn native_save(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    save_on_quit(cx)
 }
 
 /// Has quitting wait for what a test saves, as it does for what the app keeps.

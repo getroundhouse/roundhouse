@@ -183,7 +183,8 @@ mod tests {
         for peer in [Peer::Expires, Peer::Refuses] {
             let client = ClientToHub::client(peer);
             let (connection, _) =
-                Connection::application(client, None, crate::stand_in_hub::Device, |_| panic!()).unwrap();
+                Connection::application_with_scheduler(client, None, crate::stand_in_hub::Device, |_| panic!())
+                    .unwrap();
             let mut wait = std::pin::pin!(connection.paired("invitation".into()));
             let result = wait.as_mut().poll(&mut Context::from_waker(Waker::noop()));
             assert!(matches!(result, Poll::Ready(Err(error)) if error.is_not_found()));

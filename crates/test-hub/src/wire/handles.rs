@@ -19,11 +19,21 @@ pub struct Asked(Arc<Mutex<Calls>>);
 
 #[derive(Default)]
 struct Calls {
+    drains: usize,
     requests: Vec<Value>,
     inputs: HashMap<&'static str, Vec<u8>>,
 }
 
 impl Asked {
+    /// How often the client captured outstanding commands, including empty snapshots.
+    pub fn command_drains(&self) -> usize {
+        self.0.lock().drains
+    }
+
+    pub(crate) fn record_drain(&self) {
+        self.0.lock().drains += 1;
+    }
+
     /// `method` as it goes on the wire, such as `workspace_file_diff`.
     pub fn count(&self, method: &str) -> usize {
         self.0.lock().requests.iter().filter(|asked| is_of(asked, method)).count()
@@ -84,30 +94,38 @@ impl HeldList {
         self.0.state.lock().held
     }
 
-    /// Marks one item as held if the gate is currently closed.
-    pub(super) fn holds_back(&self) -> bool {
+    /// Marks one item as held if the gate is currently closed. The ticket decrements the count when dropped,
+    /// including if the waiting future is cancelled before completion.
+    pub(super) fn ticket(&self) -> Option<HeldTicket> {
         let mut state = self.0.state.lock();
         if state.holding {
             state.held += 1;
-            true
+            Some(HeldTicket(self.0.clone()))
         } else {
-            false
+            None
         }
     }
+}
 
-    /// Waits until [`HeldList::let_go`] opens the gate, then decrements the held count.
-    pub(super) async fn wait(&self) {
+pub(super) struct HeldTicket(Arc<Held>);
+
+impl HeldTicket {
+    /// Waits until [`HeldList::let_go`] opens the gate. Dropping the ticket releases the held count.
+    pub(super) async fn wait(self) {
         loop {
             let notified = self.0.released.notified();
-            {
-                let mut state = self.0.state.lock();
-                if !state.holding {
-                    state.held = state.held.saturating_sub(1);
-                    return;
-                }
+            if !self.0.state.lock().holding {
+                return;
             }
             notified.await;
         }
+    }
+}
+
+impl Drop for HeldTicket {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock();
+        state.held = state.held.saturating_sub(1);
     }
 }
 

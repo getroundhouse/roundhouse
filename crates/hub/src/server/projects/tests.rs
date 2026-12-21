@@ -22,6 +22,8 @@ fn service(hub: &Arc<Hub>) -> (Service, AdmittedClient) {
         activity: hub.updates.clients.connection().reports.clone(),
         access: client.access(),
         limits: Limits { frame_bytes: 256, page_bytes: 32, snapshot_bytes: 1024, ..Limits::default() },
+        #[cfg(feature = "testing")]
+        pause: None,
     };
     (service, client)
 }

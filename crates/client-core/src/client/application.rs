@@ -9,6 +9,7 @@ use protocol::client::hub::{HubClient, HubStatus};
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::{DeviceId, HubKey};
 use rrpc::{Client, Error, Read, Result};
+use tokio::runtime::Handle;
 
 use super::connection::Inner;
 use super::frames::end_connection;
@@ -19,7 +20,18 @@ use super::{Connection, Ends};
 /// Runs futures submitted by a connection on the client's runtime. Dropping the handle cancels the wait.
 pub type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub type Scheduled = Box<dyn Send + Sync>;
+#[cfg(any(test, feature = "testing"))]
 type Schedule = Arc<dyn Fn(Work) -> std::io::Result<Scheduled> + Send + Sync>;
+type Drain = Arc<dyn Fn(&[&str]) -> Work + Send + Sync>;
+
+enum Scheduler {
+    Runtime(Handle),
+    #[cfg(any(test, feature = "testing"))]
+    Custom(Schedule),
+}
+
+/// Activity belongs to its connection, which the hub retires on disconnect.
+pub(crate) const UNWAITED_ON_QUIT: &[&str] = &["Connection.set_activity"];
 
 /// Only keys proved by the transport identify which cached lists can survive a reconnect.
 #[derive(PartialEq, Eq)]
@@ -33,7 +45,8 @@ pub(super) struct Application {
     pub(super) scope: Arc<Scope>,
     pub(super) watches: Watches,
     client: Client,
-    start: Schedule,
+    start: Scheduler,
+    drain: Drain,
     // In-memory generated services close through their control pipe.
     lifetime: Option<Lifetime>,
 }
@@ -46,8 +59,8 @@ struct Lifetime {
 }
 
 impl Application {
-    fn new(scope: Scope, client: Client, start: Schedule) -> Self {
-        Self { scope: Arc::new(scope), watches: Watches::default(), client, start, lifetime: None }
+    fn new(scope: Scope, client: Client, start: Scheduler, drain: Drain) -> Self {
+        Self { scope: Arc::new(scope), watches: Watches::default(), client, start, drain, lifetime: None }
     }
 
     pub(super) fn device(&self) -> &DeviceId {
@@ -58,8 +71,28 @@ impl Application {
         self.client.clone().until(deadline)
     }
 
+    #[cfg_attr(
+        not(any(test, feature = "testing")),
+        expect(clippy::unnecessary_wraps, reason = "custom test schedulers may fail")
+    )]
     pub(super) fn schedule(&self, work: Work) -> Result<Scheduled> {
-        (self.start)(work).map_err(|_| Error::Internal)
+        match &self.start {
+            Scheduler::Runtime(runtime) => Ok(Box::new(crate::runtime::spawn_owned(runtime, work))),
+            #[cfg(any(test, feature = "testing"))]
+            Scheduler::Custom(start) => start(work).map_err(|_| Error::Internal),
+        }
+    }
+
+    #[cfg_attr(
+        not(any(test, feature = "testing")),
+        expect(clippy::unnecessary_wraps, reason = "custom test schedulers have no runtime")
+    )]
+    pub(in crate::client) fn runtime(&self) -> Option<&Handle> {
+        match &self.start {
+            Scheduler::Runtime(runtime) => Some(runtime),
+            #[cfg(any(test, feature = "testing"))]
+            Scheduler::Custom(_) => None,
+        }
     }
 
     pub(super) fn close_transport(&self) {
@@ -80,24 +113,48 @@ impl Connection {
         client: Client,
         hub_version: Option<String>,
         ends: impl Ends + 'static,
+        runtime: Handle,
+        drain: impl Fn(&[&str]) -> Work + Send + Sync + 'static,
+    ) -> Result<(Self, impl FnOnce(Error) + Send)> {
+        let inner = Inner::new();
+        if let Some(version) = hub_version {
+            let _ = inner.hub_version.set(version);
+        }
+        Self::on_application(client, Closer(Box::new(ends)), Scheduler::Runtime(runtime), Arc::new(drain), inner)
+    }
+
+    /// Test helper for fake links that drive scheduled futures manually without a Tokio runtime.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn application_with_scheduler(
+        client: Client,
+        hub_version: Option<String>,
+        ends: impl Ends + 'static,
         schedule: impl Fn(Work) -> std::io::Result<Scheduled> + Send + Sync + 'static,
     ) -> Result<(Self, impl FnOnce(Error) + Send)> {
         let inner = Inner::new();
         if let Some(version) = hub_version {
             let _ = inner.hub_version.set(version);
         }
-        Self::on_application(client, Closer(Box::new(ends)), Arc::new(schedule), inner)
+        Self::on_application(
+            client,
+            Closer(Box::new(ends)),
+            Scheduler::Custom(Arc::new(schedule)),
+            Arc::new(|_| Box::pin(std::future::ready(()))),
+            inner,
+        )
     }
 
     // Goes at client protocol 7. Both transports have one owner, one set of readers and one lifetime.
     pub fn with_control(
         client: Client,
         control: super::Transport,
-        schedule: impl Fn(Work) -> std::io::Result<Scheduled> + Send + Sync + 'static,
+        runtime: Handle,
+        drain: impl Fn(&[&str]) -> Work + Send + Sync + 'static,
     ) -> super::Result<(Self, impl FnOnce(Error) + Send)> {
         let super::Transport { reader, writer, closer } = control;
         let inner = Inner { writer: Some(parking_lot::Mutex::new(writer)), ..Inner::new() };
-        let (connection, ended) = Self::on_application(client, closer, Arc::new(schedule), inner)?;
+        let (connection, ended) =
+            Self::on_application(client, closer, Scheduler::Runtime(runtime), Arc::new(drain), inner)?;
         connection.read_control(reader)?;
         Ok((connection, ended))
     }
@@ -105,13 +162,14 @@ impl Connection {
     fn on_application(
         client: Client,
         closer: Closer,
-        schedule: Schedule,
+        start: Scheduler,
+        drain: Drain,
         inner: Inner,
     ) -> Result<(Self, impl FnOnce(Error) + Send)> {
         let closer = Arc::new(closer);
         let hub = HubKey::from(closer.hub_key().ok_or(Error::Unauthorized)?);
         let device = DeviceId::from(closer.client_key().ok_or(Error::Unauthorized)?);
-        let mut application = Application::new(Scope { hub, device }, client, schedule);
+        let mut application = Application::new(Scope { hub, device }, client, start, drain);
         let (signal, disconnected) = flume::bounded(1);
         application.lifetime =
             Some(Lifetime { failure: Mutex::default(), closed: disconnected, signal, owner: Arc::downgrade(&closer) });
@@ -154,15 +212,47 @@ impl Connection {
     }
 
     /// In-memory hubs attach their generated services after greeting the control pipe.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn use_client_seven(
+    #[cfg(test)]
+    pub(crate) fn use_client_seven(
         &self,
         client: Client,
         schedule: impl Fn(Work) -> std::io::Result<Scheduled> + Send + Sync + 'static,
     ) -> Result<()> {
+        self.set_application(
+            client,
+            Scheduler::Custom(Arc::new(schedule)),
+            Arc::new(|_| Box::pin(std::future::ready(()))),
+        )
+    }
+
+    /// Attaches generated services, command draining, and the runtime handle together in tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn use_client_seven_with_drain(
+        &self,
+        client: Client,
+        runtime: Handle,
+        drain: impl Fn(&[&str]) -> Work + Send + Sync + 'static,
+    ) -> Result<()> {
+        self.set_application(client, Scheduler::Runtime(runtime), Arc::new(drain))
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    fn set_application(&self, client: Client, start: Scheduler, drain: Drain) -> Result<()> {
         let device = self.closer.client_key().ok_or(Error::Unauthorized)?.into();
-        let application = Application::new(Scope { hub: "in-memory".into(), device }, client, Arc::new(schedule));
+        let application = Application::new(Scope { hub: "in-memory".into(), device }, client, start, drain);
         self.inner.application.set(application).map_err(|_| Error::Conflict)
+    }
+
+    /// Captures admitted outgoing rRPC commands on this connection, skipping connection-only
+    /// reports such as activity. Retains this connection only until the returned drain ends or drops.
+    /// Completion means each attempt ended, not that the hub applied it.
+    pub fn drain_commands(&self) -> Option<Work> {
+        let drain = (self.inner.application.get()?.drain)(UNWAITED_ON_QUIT);
+        let keep_alive = self.clone();
+        Some(Box::pin(async move {
+            drain.await;
+            drop(keep_alive);
+        }))
     }
 
     pub fn application_client(&self) -> Option<&Client> {

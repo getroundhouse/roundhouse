@@ -177,6 +177,13 @@ impl Hub {
         self.kept.lasting().commands()
     }
 
+    /// Captures outgoing rRPC commands already admitted on the active connection, skipping
+    /// connection-only reports such as activity. Completion means each attempt ended, not
+    /// that the hub applied it.
+    pub fn drain_commands(&self) -> Option<crate::Work> {
+        self.kept.drain_commands()
+    }
+
     /// Whether a prompt to send or queue in the chat, or the end of conversation mode, hasn't been answered yet,
     /// whichever connection it went on.
     pub fn is_sending(&self, session_id: &SessionId) -> bool {

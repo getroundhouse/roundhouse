@@ -130,7 +130,7 @@ impl TestHub {
             let rules = wire.clone();
             let key = key.clone();
             runtime::handle().spawn(async move {
-                crate::wire::serve(hub, rules, key, server_read, server_write);
+                crate::wire::serve(hub, rules, key, server_read, server_write, false);
             });
             let connection = Connection::over(transport)?;
             connection.hello(introduction.clone())?;

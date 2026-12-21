@@ -5,15 +5,23 @@ use super::rpc::Service;
 use crate::hub::Counted;
 
 impl Connection for Service {
-    fn set_activity(&self, cx: Context, activity: Activity) -> impl Future<Output = HandlerResult<ActivityOutcome>> {
+    #[cfg_attr(
+        not(feature = "testing"),
+        expect(clippy::unused_async_trait_impl, reason = "only tests pause an activity report before applying it")
+    )]
+    async fn set_activity(&self, cx: Context, activity: Activity) -> HandlerResult<ActivityOutcome> {
         let _count = Counted::request(&self.hub);
-        std::future::ready(if self.access.authorize().is_err() {
-            Err(Error::Unauthorized)
-        } else if self.activity.set(activity == Activity::InUse) {
+        if self.access.authorize().is_err() {
+            return Err(Error::Unauthorized);
+        }
+        // Keeps the real rRPC ordered command ticket open before applying so tests see cancellations.
+        #[cfg(feature = "testing")]
+        self.wait_reply("Connection.set_activity").await;
+        if self.activity.set(activity == Activity::InUse) {
             cx.reply(ActivityOutcome::Applied)
         } else {
             Err(Error::Disconnected)
-        })
+        }
     }
 }
 

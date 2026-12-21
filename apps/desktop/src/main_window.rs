@@ -19,14 +19,16 @@ pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
 pub fn quit_once_it_closes(quit: fn(&mut App), cx: &mut App) {
     cx.on_window_closed(move |cx, closed| {
         if handle(cx).is_some_and(|main| main.window_id() == closed) {
-            let saved = crate::saving::all_saved(cx);
             let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
+            crate::app::snapshot_rrpc_cutoff(by, cx);
+            let mut pending = crate::app::on_their_way(cx);
+            pending.extend(crate::saving::all_saved(cx));
             let tasks = crate::runtime::tasks(cx);
             cx.spawn(async move |cx| {
                 if let Some(tasks) = tasks {
-                    crate::runtime::wait_all_on(tasks.handle(), saved, Some(&tasks), by).await;
+                    crate::runtime::wait_all_on(tasks.handle(), pending, Some(&tasks), by).await;
                 } else if by > std::time::Instant::now() {
-                    cx.background_spawn(async move { crate::saving::wait_until_saved(saved, by) }).await;
+                    cx.background_spawn(async move { crate::saving::wait_until_saved(pending, by) }).await;
                 }
                 cx.update(quit);
             })

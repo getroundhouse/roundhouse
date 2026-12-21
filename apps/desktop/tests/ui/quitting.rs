@@ -1,8 +1,6 @@
 #![cfg(test)]
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::task::{Context, Waker};
 
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
@@ -21,16 +19,15 @@ fn last_prompt_text(asked: &Asked) -> Option<String> {
     asked.last("session_submit")?.get("text")?.as_str().map(str::to_string)
 }
 
-/// Lets `held` go after `after`, and sets the returned flag first, so a test can tell that quitting waited for it.
-fn release_after(held: &HeldList, after: Duration) -> Arc<AtomicBool> {
-    let released = Arc::new(AtomicBool::new(false));
-    let (held, flag) = (held.clone(), released.clone());
-    std::thread::spawn(move || {
-        waiting::thread::for_what_mustnt_happen(after);
-        flag.store(true, Ordering::SeqCst);
-        held.let_go();
-    });
-    released
+fn quit_with_a_held_reply(ui: &mut Ui<'_>, held: &HeldList) {
+    ui.allow_quit_to_finish();
+    ui.wait("a held hub reply", |_| held.held() > 0);
+    quit_from_the_menu(ui);
+    ui.wait_for_quit_to_start();
+    assert!(ui.view().hub().commands().finished().try_recv().is_err());
+    held.let_go();
+    ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+    assert!(ui.asked().is_none());
 }
 
 #[gpui_kit::test]
@@ -71,15 +68,6 @@ fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
     );
 }
 
-/// What's typed in the new-workspace dialog while the hub doesn't answer, which quitting would lose.
-fn leave_something_in_the_dialog(ui: &mut Ui<'_>, held: &HeldList) {
-    ui.give_up_on_a_frozen_hub_soon();
-    ui.open_new_workspace();
-    held.hold();
-    ui.input("half a thought");
-    ui.press("escape");
-}
-
 fn quit_from_the_menu(ui: &mut Ui<'_>) {
     choose(ui, QUIT.0, QUIT.1);
 }
@@ -99,7 +87,7 @@ fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
     let close = |ui: &mut Ui<'_>| VisualTestContext::from_window(ui.handle, ui.cx).simulate_close();
     assert!(close(&mut ui), "with nothing to lose, it closes");
     assert!(ui.asked().is_none(), "with nothing to lose, it doesn't ask");
-    leave_something_in_the_dialog(&mut ui, &held);
+    ui.leave_unsent_draft(&held);
 
     // Twice before anything runs, so the second comes as the first waits, and again from the menu as it asks.
     ui.cx.update(|cx| {
@@ -155,7 +143,7 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(
         }
         ui.input("half");
         ui.view().drafts().flushed().recv().unwrap();
-        ui.give_up_on_a_frozen_hub_soon();
+        ui.expire_quit_immediately();
         ui.wait_for_the_sidebar_of_changes();
         held.hold();
         ui.input(" a thought");
@@ -178,30 +166,18 @@ fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     held.hold();
     ui.paste_text("say:look");
     ui.press("enter");
-    // Well within the wait.
-    let released = release_after(&held, Duration::from_millis(500));
 
-    quit_from_the_menu(&mut ui);
+    quit_with_a_held_reply(&mut ui, &held);
 
-    ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(released.load(Ordering::SeqCst), "it quit before the hub could answer");
-    assert!(ui.asked().is_none());
     assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:look"));
 }
 
-/// Something the app keeps on this device, saved only once the returned flag is set, after longer than GPUI gives
-/// quitting and well within the app's own wait.
-fn hold_a_save(ui: &mut Ui<'_>) -> Arc<AtomicBool> {
-    let (saving, saved) = flume::bounded::<()>(0);
+/// A zero-capacity channel lets the save finish only when Quit is actually receiving it.
+fn hold_a_save(ui: &mut Ui<'_>) -> flume::Sender<()> {
+    ui.allow_quit_to_finish();
+    let (saving, saved) = flume::bounded(0);
     ui.cx.update(|cx| desktop::quitting_waits_for(move |_| Some(saved.clone()), cx));
-    let released = Arc::new(AtomicBool::new(false));
-    let flag = released.clone();
-    std::thread::spawn(move || {
-        waiting::thread::for_what_mustnt_happen(Duration::from_millis(500));
-        flag.store(true, Ordering::SeqCst);
-        drop(saving);
-    });
-    released
+    saving
 }
 
 /// What the app keeps on this computer, such as which workspace was open and where the window is, so a change made just
@@ -213,19 +189,26 @@ fn quitting_waits_for_what_the_app_saves_on_this_device(
     closing: &mut TestAppContext,
 ) {
     let (_hub, mut ui, _) = open_with_a_repo(from_the_menu);
-    let released = hold_a_save(&mut ui);
+    let saving = hold_a_save(&mut ui);
 
     quit_from_the_menu(&mut ui);
 
+    ui.wait("Quit to receive the save", |ui| {
+        assert_eq!(ui.view().quitting, Quitting::Waiting);
+        saving.try_send(()).is_ok()
+    });
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(released.load(Ordering::SeqCst), "it quit from the menu before the save was done");
 
     let (_hub, mut ui, _) = open_with_a_repo(closing);
-    let released = hold_a_save(&mut ui);
+    let saving = hold_a_save(&mut ui);
 
-    ui.close_to_quit();
-
-    assert!(released.load(Ordering::SeqCst), "it quit as its window closed before the save was done");
+    ui.close_window_to_quit();
+    crate::support::wait_until("window close to receive the save", || {
+        ui.cx.run_until_parked();
+        assert_eq!(ui.quits(), 0);
+        saving.try_send(()).is_ok()
+    });
+    ui.wait_for_window_quit();
 }
 
 #[gpui_kit::test]
@@ -233,12 +216,8 @@ fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (_hub, mut ui, held) = open_with_a_repo(cx);
     held.hold();
     let _reply = ui.view().hub().ask(protocol::client::admin::HubStatus);
-    let released = release_after(&held, Duration::from_millis(500));
 
-    quit_from_the_menu(&mut ui);
-
-    ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(released.load(Ordering::SeqCst), "it quit before the hub could answer");
+    quit_with_a_held_reply(&mut ui, &held);
 }
 
 #[gpui_kit::test]
@@ -246,7 +225,7 @@ fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppCont
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let held = hub.wire().held_replies.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.give_up_on_a_frozen_hub_soon();
+    ui.expire_quit_immediately();
     ui.wait_for_the_sidebar_of_changes();
     held.hold();
     ui.paste_text("say:look");
@@ -259,57 +238,40 @@ fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppCont
     assert_eq!(detail, "Something in 1 chat hasn't been sent, and quitting loses it.");
 }
 
-fn track_gated_task(ui: &mut Ui<'_>) -> (tokio::sync::oneshot::Sender<()>, Arc<AtomicBool>) {
+fn track_gated_task(ui: &mut Ui<'_>) -> (tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>) {
     let tasks = ui.cx.read(desktop::app_tasks).unwrap();
-    let (release, wait) = tokio::sync::oneshot::channel::<()>();
-    let finished = Arc::new(AtomicBool::new(false));
-    let flag = finished.clone();
-    let observer = tasks.submit(async move {
-        let _ = wait.await;
-        flag.store(true, Ordering::SeqCst);
-    });
-    drop(observer);
+    let (release, gate) = tokio::sync::oneshot::channel();
+    let finished = tasks.submit(async move { gate.await.unwrap() });
     (release, finished)
-}
-
-fn release_task_after(release: tokio::sync::oneshot::Sender<()>, after: Duration) -> Arc<AtomicBool> {
-    let released = Arc::new(AtomicBool::new(false));
-    let flag = released.clone();
-    std::thread::spawn(move || {
-        waiting::thread::for_what_mustnt_happen(after);
-        flag.store(true, Ordering::SeqCst);
-        let _ = release.send(());
-    });
-    released
 }
 
 #[gpui_kit::test]
 fn quitting_waits_for_tracked_app_tasks_and_finishes_early(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = open_with_a_repo(cx);
-    let (release, finished) = track_gated_task(&mut ui);
-    let released = release_task_after(release, Duration::from_millis(350));
-    let started = std::time::Instant::now();
+    ui.allow_quit_to_finish();
+    let (release, mut finished) = track_gated_task(&mut ui);
 
     quit_from_the_menu(&mut ui);
+    ui.wait_for_quit_to_start();
+    release.send(()).unwrap();
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(released.load(Ordering::SeqCst) && finished.load(Ordering::SeqCst));
-    assert!(started.elapsed() < Duration::from_millis(1500), "waited for the full budget: {:?}", started.elapsed());
+    assert_eq!(finished.try_recv(), Ok(()));
     assert!(ui.asked().is_none());
 }
 
 #[gpui_kit::test]
 fn interruptible_quit_timeout_and_cancel_keep_tasks_and_reset_the_deadline(cx: &mut TestAppContext) {
     let (_hub, mut ui, held) = open_with_a_repo(cx);
-    leave_something_in_the_dialog(&mut ui, &held);
-    let (release, finished) = track_gated_task(&mut ui);
+    ui.leave_unsent_draft(&held);
+    let (release, mut finished) = track_gated_task(&mut ui);
 
     quit_from_the_menu(&mut ui);
     ui.wait("the question", |ui| ui.asked().is_some());
     let expired = ui.cx.read(desktop::shutdown_deadline).expect("active deadline while asking");
-    assert!(!finished.load(Ordering::SeqCst));
-    let tasks = ui.cx.read(desktop::app_tasks).unwrap();
+    assert_eq!(finished.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty));
     assert!(!release.is_closed(), "timing out an interruptible quit aborted the tracked task");
+    let tasks = ui.cx.read(desktop::app_tasks).unwrap();
     let quick = tasks.submit(async { 7usize });
     assert_eq!(quick.blocking_recv(), Ok(7));
 
@@ -318,66 +280,47 @@ fn interruptible_quit_timeout_and_cancel_keep_tasks_and_reset_the_deadline(cx: &
     assert_eq!(ui.view().quitting, Quitting::No);
     assert_eq!(ui.cx.read(desktop::shutdown_deadline), None, "cancelling quit kept a stale shutdown deadline");
     release.send(()).unwrap();
-    waiting::thread::until(Duration::from_secs(2), "tracked task to finish", || finished.load(Ordering::SeqCst));
+    assert_eq!(finished.blocking_recv(), Ok(()));
+    held.let_go();
+    let flushed = ui.view().hub().drafts().flushed();
+    ui.wait("the draft to finish flushing", |_| flushed.try_recv().is_ok());
 
-    ui.cx.update(|cx| {
-        cx.set_global(desktop::Timers { keeping: Duration::from_millis(600), ..desktop::Timers::DEFAULT });
-    });
-    let (next_release, next_finished) = track_gated_task(&mut ui);
-    let _ = release_task_after(next_release, Duration::from_millis(350));
+    ui.allow_quit_to_finish();
+    let (next_release, mut next_finished) = track_gated_task(&mut ui);
     quit_from_the_menu(&mut ui);
     let next = ui.cx.read(desktop::shutdown_deadline).expect("fresh deadline for the next quit");
     assert!(next > expired, "the next quit reused an expired deadline");
-    ui.wait("the question after the fresh budget", |ui| ui.asked().is_some());
-    assert!(next_finished.load(Ordering::SeqCst), "cancelled quit left an expired shutdown deadline");
+    ui.wait_for_quit_to_start();
+    next_release.send(()).unwrap();
+    ui.wait("quitting after the fresh budget", |ui| ui.view().quitting == Quitting::Quit);
+    assert_eq!(next_finished.try_recv(), Ok(()));
 }
 
 #[gpui_kit::test]
 fn expired_deadline_stops_saving_on_app_quit_from_waiting_again(cx: &mut TestAppContext) {
     let (_hub, mut ui, held) = open_with_a_repo(cx);
-    leave_something_in_the_dialog(&mut ui, &held);
-    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let saved_late = Arc::new(AtomicBool::new(false));
-    let flag = saved_late.clone();
-    ui.cx.update(|cx| {
-        desktop::quitting_waits_for(
-            move |_| {
-                if calls.fetch_add(1, Ordering::SeqCst) == 0 {
-                    return None;
-                }
-                let (saving, saved) = flume::bounded::<()>(0);
-                let flag = flag.clone();
-                std::thread::spawn(move || {
-                    waiting::thread::for_what_mustnt_happen(Duration::from_millis(150));
-                    flag.store(true, Ordering::SeqCst);
-                    drop(saving);
-                });
-                Some(saved)
-            },
-            cx,
-        );
-    });
-
+    ui.leave_unsent_draft(&held);
     quit_from_the_menu(&mut ui);
     ui.wait("the question", |ui| ui.asked().is_some());
     let expired = ui.cx.read(desktop::shutdown_deadline).expect("deadline kept while asking");
     ui.click("quit-act");
     assert_eq!(ui.cx.read(desktop::shutdown_deadline), Some(expired), "continuing quit cleared the deadline");
-    let started = std::time::Instant::now();
-    ui.cx.update(gpui_kit::App::shutdown);
 
-    assert!(!saved_late.load(Ordering::SeqCst), "saving::on_app_quit waited past an expired deadline");
-    assert!(started.elapsed() < Duration::from_millis(120), "shutdown waited again: {:?}", started.elapsed());
+    let _pending = hold_a_save(&mut ui);
+    let mut saving = std::pin::pin!(ui.cx.update(desktop::native_save));
+    assert!(saving.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready());
 }
 
 #[gpui_kit::test]
 fn native_shutdown_waits_for_a_tracked_app_task(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    let (release, finished) = track_gated_task(&mut ui);
-    let _ = release_task_after(release, Duration::from_millis(60));
+    ui.allow_quit_to_finish();
+    let (release, mut finished) = track_gated_task(&mut ui);
 
-    ui.cx.update(gpui_kit::App::shutdown);
+    let wait = ui.start_native_quit();
+    release.send(()).unwrap();
+    ui.cx.foreground_executor().block_test(wait);
 
-    assert!(finished.load(Ordering::SeqCst), "native shutdown did not wait for the tracked app task");
+    assert_eq!(finished.try_recv(), Ok(()));
 }

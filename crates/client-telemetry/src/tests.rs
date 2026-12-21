@@ -179,7 +179,7 @@ fn connect(key: &'static str, reply: Reply) -> (client_core::Connection, flume::
     use std::task::{Context, Waker};
     let (send, receive) = flume::unbounded();
     let client = protocol::client::v7::ClientToHub::client(Link(reply, send));
-    let (connection, _) = client_core::Connection::application(client, None, Device(key), |mut work| {
+    let (connection, _) = client_core::Connection::application_with_scheduler(client, None, Device(key), |mut work| {
         // Each simulated response is ready immediately or stays pending until disconnection.
         let _ = work.as_mut().poll(&mut Context::from_waker(Waker::noop()));
         Ok(Box::new(parking_lot::Mutex::new(work)))

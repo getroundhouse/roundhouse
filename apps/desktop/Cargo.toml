@@ -145,6 +145,7 @@ video = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 spec-screens.workspace = true
 test-hub.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 waiting.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

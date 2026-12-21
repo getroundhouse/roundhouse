@@ -143,7 +143,7 @@ fn connect(hub: &str, caller: &str, initial: ProjectList) -> (Connection, flume:
     let (tx, rx) = flume::bounded(4);
     let device = Device { hub: hub.into(), caller: caller.into() };
     let client = ClientToHub::client(Link::new(initial, rx));
-    let (connection, _) = Connection::application(client, None, device, schedule).unwrap();
+    let (connection, _) = Connection::application_with_scheduler(client, None, device, schedule).unwrap();
     (connection, tx)
 }
 
@@ -314,7 +314,8 @@ fn a_revoked_activity_reply_clears_names_only_when_it_belongs_to_the_current_con
         let (reply, replies) = flume::bounded(1);
         let link = Link { initial: list(name, 1), updates: stream.clone(), activity: Some(replies) };
         let (connection, _) =
-            Connection::application(ClientToHub::client(link), None, stand_in_hub::Device, schedule).unwrap();
+            Connection::application_with_scheduler(ClientToHub::client(link), None, stand_in_hub::Device, schedule)
+                .unwrap();
         (connection, reply)
     };
     let (first, first_reply) = connect("Old");
@@ -348,7 +349,8 @@ fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
     let (updates, stream) = flume::bounded(1);
     let link = Link::new(list("Alpha", 1), stream);
     let (connection, _) =
-        Connection::application(ClientToHub::client(link), None, stand_in_hub::Device, schedule).unwrap();
+        Connection::application_with_scheduler(ClientToHub::client(link), None, stand_in_hub::Device, schedule)
+            .unwrap();
     let hub = Hub::caught_up_on(&connection);
     let first = hub.watch_catalog();
     let second = hub.watch_catalog();

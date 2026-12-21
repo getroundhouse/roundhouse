@@ -49,6 +49,17 @@ impl AppTasks {
         receive
     }
 
+    /// A test can release a held task once the app has begun its first wait.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn wait_started(&self) -> bool {
+        self.tracker.is_closed()
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn is_empty(&self) -> bool {
+        self.tracker.is_empty()
+    }
+
     /// Wait until the group first empties. A cancelled Quit can still submit work and wait again.
     pub async fn wait(&self) {
         // Closing lets an empty tracker finish a wait. It still accepts new tasks.

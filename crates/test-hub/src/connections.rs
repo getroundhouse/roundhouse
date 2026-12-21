@@ -4,7 +4,7 @@ use client_core::{ClientError, Connection, Introduction, PipeClose, Transport};
 use parking_lot::Mutex;
 
 use crate::pipe::{AsyncPipeReader, AsyncPipeWriter, closable_pipe};
-use crate::wire::CLIENT_KEY;
+use crate::wire::{Asked, CLIENT_KEY, CLIENT_NAME};
 use crate::{TestHub, runtime};
 
 /// The ends of every connection a client made to the hub, which it hangs up on as it goes, as a hub's process ending
@@ -21,13 +21,21 @@ struct Served {
 impl Connections {
     /// A connection whose client dialed as `key`.
     pub(crate) fn open(&self, key: &str) -> client_core::Result<(Transport, AsyncPipeReader, AsyncPipeWriter)> {
+        let (transport, read, write, _) = self.open_parts(key)?;
+        Ok((transport, read, write))
+    }
+
+    pub(crate) fn open_parts(
+        &self,
+        key: &str,
+    ) -> client_core::Result<(Transport, AsyncPipeReader, AsyncPipeWriter, PipeClose)> {
         let mut served = self.0.lock();
         if served.gone {
             return Err(ClientError::Disconnected);
         }
         let (transport, read, write, end) = closable_pipe(key);
-        served.ends.push(end);
-        Ok((transport, read, write))
+        served.ends.push(end.clone());
+        Ok((transport, read, write, end))
     }
 
     pub(crate) fn hang_up(&self) {
@@ -69,11 +77,102 @@ impl TestHub {
         let (connect, hub, key, wire) = (self.connector_as(key), self.hub.clone(), key.to_string(), self.wire.clone());
         move |intro| {
             let connection = connect(intro)?;
-            let wire = wire.clone();
-            let client =
-                hub.seven_with(&key, runtime::handle(), allow.clone(), move |request| wire.intercept_seven(request));
-            connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
+            let wire_for_intercept = wire.clone();
+            let seven = hub.seven_session_with(
+                &key,
+                runtime::handle(),
+                allow.clone(),
+                move |request| wire_for_intercept.intercept_seven(request),
+                Some(wire.seven_pause()),
+            );
+            let (client, drain) = with_drain(seven, wire.asked.clone());
+            connection.use_client_seven_with_drain(client, runtime::handle(), drain)?;
             Ok(connection)
         }
+    }
+
+    /// Like [`Self::connector_with_seven`], using [`Connection::with_control`] so `Connection.set_activity`
+    /// runs over the real rRPC session rather than the legacy JSON control call.
+    pub fn connector_with_seven_control(
+        &self,
+    ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
+        let (hub, wire, connections, key) =
+            (Arc::clone(&self.hub), self.wire.clone(), self.connections.clone(), CLIENT_KEY.to_string());
+        self.list_client(&key, CLIENT_NAME);
+        move |intro| {
+            let (transport, server_read, server_write, pipe) = connections.open_parts(&key)?;
+            let (client_read, client_write, open) = transport.into_parts();
+            let (hub_for_serve, rules_for_serve, key_for_serve) = (Arc::clone(&hub), wire.clone(), key.clone());
+            runtime::handle().spawn(async move {
+                crate::wire::serve(hub_for_serve, rules_for_serve, key_for_serve, server_read, server_write, true);
+            });
+            let wire_for_intercept = wire.clone();
+            let seven = hub.seven_session_with(
+                &key,
+                runtime::handle(),
+                |_| std::future::ready(true),
+                move |request| wire_for_intercept.intercept_seven(request),
+                Some(wire.seven_pause()),
+            );
+            let ends = TestEnds { key: key.clone(), seven: seven.closer(), pipe: Some((pipe, open)) };
+            let (client, drain) = with_drain(seven, wire.asked.clone());
+            let transport = Transport::new(client_read, client_write, ends);
+            let (connection, _ended) = Connection::with_control(client, transport, runtime::handle(), drain)?;
+            connection.hello(intro.clone())?;
+            Ok(connection)
+        }
+    }
+
+    /// A standalone Client 7 connection with no control pipe, drafts keeper, or records feed.
+    /// Dropping the last clone closes the in-memory session, matching production transport drop.
+    pub fn connect_seven_only(&self) -> client_core::Result<(Connection, hub::SevenCloser)> {
+        let (hub, wire, key) = (Arc::clone(&self.hub), self.wire.clone(), CLIENT_KEY.to_string());
+        let wire_for_intercept = wire.clone();
+        let seven = hub.seven_session_with(
+            &key,
+            runtime::handle(),
+            |_| std::future::ready(true),
+            move |request| wire_for_intercept.intercept_seven(request),
+            Some(wire.seven_pause()),
+        );
+        let closer = seven.closer();
+        let ends = TestEnds { key, seven: closer.clone(), pipe: None };
+        let (client, drain) = with_drain(seven, wire.asked);
+        let (connection, _ended) = Connection::application(client, None, ends, runtime::handle(), drain)?;
+        Ok((connection, closer))
+    }
+}
+
+fn with_drain(seven: hub::SevenSession, asked: Asked) -> (rrpc::Client, impl Fn(&[&str]) -> client_core::Work) {
+    (seven.client, move |excluded| {
+        asked.record_drain();
+        Box::pin(seven.session.drain_commands_except(excluded))
+    })
+}
+
+struct TestEnds {
+    key: String,
+    seven: hub::SevenCloser,
+    pipe: Option<(PipeClose, client_core::Open)>,
+}
+
+impl client_core::Ends for TestEnds {
+    fn end(&self) {
+        self.seven.close();
+        if let Some((pipe, _)) = &self.pipe {
+            pipe.close();
+        }
+    }
+
+    fn hub_key(&self) -> Option<String> {
+        Some("in-memory".into())
+    }
+
+    fn client_key(&self) -> Option<String> {
+        Some(self.key.clone())
+    }
+
+    fn on_this_machine(&self) -> bool {
+        true
     }
 }
