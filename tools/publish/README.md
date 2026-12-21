@@ -1,6 +1,6 @@
 # Building a release
 
-Run `cargo rh` from the repository root. It runs `roundhouse-publish` with a locked dependency graph. A builder needs the [build prerequisites](../../docs/reference/commands.md) and the full Git history. Desktop packaging uses the .NET 10 SDK and the Velopack tool pinned in [dotnet-tools.json](../package/dotnet-tools.json).
+Run `cargo rh` from the repository root. It runs `roundhouse-publish` with a locked dependency graph. Install the [build prerequisites](../../docs/reference/commands.md). Fetch the full Git history to version, build or package a release. Desktop packaging uses the .NET 10 SDK and the Velopack tool pinned in [dotnet-tools.json](../package/dotnet-tools.json).
 
 `cargo rh plan --version 0.1.42` prints the distributions for each target without building or publishing. Use `--target` to select one. The version counts commits. The build number orders builds by commit time, including across branches.
 
@@ -12,9 +12,11 @@ Run `cargo rh` from the repository root. It runs `roundhouse-publish` with a loc
 
 ## Build and check
 
+`cargo rh check` checks the native release profile in a dirty or shallow checkout. It runs Cargo separately for the worker, the desktop with the hub and CLI, the providers where supported, and the publisher. On Linux it also checks the sandbox worker’s dependencies. It uses a fixed stamp and skips linking the release executables, packaging and signing.
+
 `cargo rh build DIR` prints the build stamp. It builds the worker separately so the hub's Cargo features stay out of sandboxes. It runs `roundhoused floors` on the builder and writes the worker protocol range and the oldest supported release to `DIR/floors.json`. Pass that file to `release merge --floors`. The signed feed still calls those fields `WorkerVersions` and `UpdatesFrom`.
 
-`cargo rh smoke DIR --build STAMP --work WORK` runs the programs in an isolated home. On Linux it packs, extracts and runs the standalone hub and sandbox worker. Use `--from desktop` for the installed program directory, `--from archives` for `OUT/releases` or `--from providers` for the provider package directory. Use a fresh work directory for each run.
+`cargo rh smoke DIR --build STAMP --work WORK` runs the programs in an isolated home. On Linux it packs, extracts and runs the standalone hub and sandbox worker. Use `--from desktop` for the installed program directory, `--from archives` for `OUT/releases` or `--from providers` for the provider package directory. Use a fresh work directory for each run. Windows runs the smoke check before packaging. The packager compares all four programs in the full update and portable ZIP byte for byte with that build.
 
 `cargo rh package --target TARGET --prebuilt DIR --out OUT` packages a clean build from the same commit. An explicit output directory keeps the previous full package for Velopack's delta. For local edits on a Mac or Linux, omit `--prebuilt DIR` and pass `--allow-dirty` to compile and package with one timestamp. On a Mac, `--sign -` signs ad hoc. Developer ID signing needs `--sign IDENTITY --notary-profile PROFILE` and optionally `--keychain PATH`. Opening a release app normally uses your installed hub and data.
 

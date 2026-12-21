@@ -42,6 +42,7 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.diff.outputs.run }}
+      shipping: ${{ steps.diff.outputs.shipping }}
       guide: ${{ steps.diff.outputs.guide }}
       kit: ${{ steps.diff.outputs.kit }}
       steps: ${{ steps.diff.outputs.steps }}
@@ -61,19 +62,19 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const out = {
-              run: true, guide: true, kit: true, steps: true, publish: true, x86: true, macos: true, apps: true,
-              tree: '',
+              run: true, shipping: true, guide: true, kit: true, steps: true, publish: true, x86: true,
+              macos: true, apps: true, tree: '',
             };
             const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
             const isDocOrSite = (p) => p.endsWith('.md') || under(p, 'site') || under(p, 'tools/site');
             const isCheckedDocOrSite = (p) =>
               under(p, 'site/oauth') || under(p, 'site/hub') ||
               p === 'docs/spec/components.md';
-            const isMacPushCacheFile = (p) =>
+            const isBuildInput = (p) =>
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
-              p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') ||
-              under(p, '.github/mac-tools') || p === 'tools/ci/pinned-zig.sh';
+              p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') || p === 'tools/ci/pinned-zig.sh';
+            const isMacPushCacheFile = (p) => isBuildInput(p) || under(p, '.github/mac-tools');
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -135,7 +136,7 @@ jobs:
                   (a) => !a.expired && a.workflow_run?.head_repository_id === repoId,
                 );
                 if (match?.workflow_run?.id) {
-                  for (const key of ['run', 'guide', 'kit', 'steps', 'publish', 'x86', 'macos', 'apps']) {
+                  for (const key of ['run', 'shipping', 'guide', 'kit', 'steps', 'publish', 'x86', 'macos', 'apps']) {
                     out[key] = false;
                   }
                   core.notice(
@@ -178,6 +179,9 @@ jobs:
                     p === 'Cargo.toml' || p === 'Cargo.lock' || p === 'rust-toolchain.toml' ||
                     p === '.cargo/config.toml' || p === '.github/workflows/ci.yml' ||
                     p === '.github/install-linux-packages.sh' || linuxToolchain(p));
+                  out.shipping = any((p) =>
+                    (p.endsWith('.rs') && !isDocOrSite(p)) || isBuildInput(p) || linuxToolchain(p) ||
+                    p === '.github/install-linux-packages.sh');
                   // look's tests read components.md.
                   out.run = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
                   out.macos = context.eventName !== 'push' ? out.run : await shouldWarmMac(paths).catch((error) => {
@@ -204,28 +208,36 @@ jobs:
     timeout-minutes: 60
     steps:
       # Sends the cache steps below to RunsOn's S3 bucket, beside the runner, rather than to GitHub's.
-      - uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
+      - &runs-on-cache
+        uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
       # Checksum freshness covers Rust sources, but build scripts' rerun-if-changed still checks mtimes. Blobless full
       # history lets restore-mtimes stamp unchanged files and directories with their commit time so build scripts
       # (such as gpui-kit-assets, look, video and boards) don't trigger a cascading rebuild over main's warm tree.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout-history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/restore-mtimes
+      - &restore-mtimes
+        uses: ./.github/actions/restore-mtimes
         with:
           base: ${{ github.event.merge_group.base_sha || '' }}
-      - run: .github/install-linux-packages.sh
-      - run: tools/ci/pinned-mold.sh
-      - id: zig
+      - &linux-packages
+        run: .github/install-linux-packages.sh
+      - &mold
+        run: tools/ci/pinned-mold.sh
+      - &zig
+        id: zig
         uses: ./.github/actions/zig
         with:
-          cache-name: lint-linux-arm64-runs-on-arm64-16
-      - id: toolchain
+          cache-name: ${{ github.job }}-linux-arm64-runs-on-arm64-16
+      - &toolchain
+        id: toolchain
         run: tools/ci/linux-toolchain.sh --zig
       # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
       # across landings and dependency or toolchain bumps. PRs and the queue restore main's newest warm tree.
-      - id: tree
+      - &restore-tree
+        id: tree
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -236,20 +248,21 @@ jobs:
           # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml and
           # .cargo/config.toml too, since a profile, a feature or a flag changes what's built without changing
           # Cargo.lock.
-          key: lint-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
+          key: ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
           restore-keys: |
-            lint-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
-            lint-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
+            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
+            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
       - if: github.event_name != 'push'
         run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # As shipped: only the packages an app builds on, so no package that's for tests turns on a `testing` feature,
-      # which can hide what only tests use.
+      # Lint the shipped libraries together without test features. The shipping job checks each release group.
       - run: CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
       - run: tools/check-stamp.sh
-      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+      - &prune-tree
+        if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
-      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
+      - &save-tree
+        if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -259,13 +272,35 @@ jobs:
             target/
           key: ${{ steps.tree.outputs.cache-primary-key }}
       # Only once Zig has built something, which it lists in h/, and hasn't when target/ held Ghostty's build.
-      - if: >-
+      - &save-zig
+        if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
+
+  shipping:
+    needs: changes
+    if: needs.changes.outputs.shipping == 'true'
+    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
+    timeout-minutes: 60
+    steps:
+      - *runs-on-cache
+      - *checkout-history
+      - *restore-mtimes
+      - *linux-packages
+      - *mold
+      - *zig
+      - *toolchain
+      - *restore-tree
+      - run: cargo rh check
+        env:
+          CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+      - *prune-tree
+      - *save-tree
+      - *save-zig
 
   # 16 cores, since PRs and the queue wait for the tests. On RunsOn in our AWS account, since GitHub bills its 16-core
   # runners even on a public repository. The runner takes Graviton's 8th generation on, since the 7th runs the tests
@@ -276,41 +311,19 @@ jobs:
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
     steps:
-      - uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - uses: ./.github/actions/restore-mtimes
-        with:
-          base: ${{ github.event.merge_group.base_sha || '' }}
-      - run: .github/install-linux-packages.sh
-      - run: tools/ci/pinned-mold.sh
-      - id: zig
-        uses: ./.github/actions/zig
-        with:
-          cache-name: test-linux-arm64-runs-on-arm64-16
-      - id: toolchain
-        run: tools/ci/linux-toolchain.sh --zig
+      - *runs-on-cache
+      - *checkout-history
+      - *restore-mtimes
+      - *linux-packages
+      - *mold
+      - *zig
+      - *toolchain
       # The tests make commits.
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
-      # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
-      # across landings and dependency or toolchain bumps. PRs and the queue restore main's newest warm tree.
-      - id: tree
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: test-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            test-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
-            test-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
+      - *restore-tree
       # The build of Chrome the real browser's test starts, cached by Stable's version.
       # With Google's listing out of reach, an earlier build is restored, and the tests start that.
       - id: chrome-stable
@@ -369,24 +382,9 @@ jobs:
       # Chrome's build goes before saving the warm tree, since it has a separate cache.
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         run: rm -rf target/tmp/chrome-for-testing
-      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
-      - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.tree.outputs.cache-primary-key }}
-      - if: >-
-          github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
-          hashFiles('.zig-cache/h/**') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zig-cache
-          key: ${{ steps.zig.outputs.cache-primary-key }}
+      - *prune-tree
+      - *save-tree
+      - *save-zig
 
   # release.yml can't block a merge, so its scripts' tests run here when what they test changes.
   publish:
@@ -572,7 +570,7 @@ jobs:
         run: .github/hubs-left-running.sh
 
   checks:
-    needs: [changes, lint, test, publish, guide, kit, steps, x86, macos]
+    needs: [changes, lint, shipping, test, publish, guide, kit, steps, x86, macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -583,6 +581,7 @@ jobs:
         if: >-
           github.event_name == 'pull_request' && needs.lint.result == 'success' && needs.test.result == 'success' &&
           needs.macos.result == 'success' &&
+          (needs.shipping.result == 'success' || needs.shipping.result == 'skipped') &&
           (needs.publish.result == 'success' || needs.publish.result == 'skipped') &&
           (needs.x86.result == 'success' || needs.x86.result == 'skipped')
         run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/passed"

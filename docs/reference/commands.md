@@ -37,6 +37,7 @@ cargo run -p boards -- check components/chip-kinds   # Check a board and its sce
 git rev-list --reverse main | sed -n 50p   # The commit a published version was built from, here 0.1.50's, which is the 50th on main
 cargo rh version                  # Prints the commit's version. Needs the full Git history
 cargo rh plan --version 0.1.42 --target linux-arm64   # Prints JSON. Omit --target for all five targets
+cargo rh check                    # Checks each native release group without packaging or signing
 cargo rh build DIR                # Builds the programs for this machine and writes floors.json beside them
 cargo rh build --providers DIR    # Builds the providers and writes providers.json
 cargo rh package --sign -         # On Apple silicon, builds and signs Roundhouse.app ad hoc in target/package

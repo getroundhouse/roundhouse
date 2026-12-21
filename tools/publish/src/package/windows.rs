@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context as _, ensure};
-use distributions::Target;
+use distributions::{Contents, DownloadFormat, Target};
 
 use super::desktop;
 use super::packaging::Job;
@@ -37,7 +37,7 @@ fn machine(bytes: &[u8]) -> Option<Target> {
     }
 }
 
-pub(super) fn check(job: &Job<'_>, full: &Path) -> anyhow::Result<()> {
+pub(super) fn check(job: &Job<'_>, full: &Path, built: &Path) -> anyhow::Result<()> {
     let desktop = &job.plan.desktop;
     let held = text(Command::new("unzip").arg("-Z1").arg(full))?;
     let suffix = format!("/{}", desktop.contents.program("desktop")?.path);
@@ -45,6 +45,13 @@ pub(super) fn check(job: &Job<'_>, full: &Path) -> anyhow::Result<()> {
     let folder = folders.next().context("no Windows app in the full package")?;
     ensure!(folders.next().is_none(), "more than one Windows app in the full package");
     desktop::check_contents(&desktop.contents, folder, &held)?;
+    // Windows runs the native smoke check before Linux packages these binaries.
+    check_programs(full, folder, built, &desktop.contents)?;
+    for download in &desktop.downloads {
+        if matches!(download.format, DownloadFormat::Portable) {
+            check_programs(&job.releases().join(&download.file), "current", built, &desktop.contents)?;
+        }
+    }
     let read = |name: &str| output(Command::new("unzip").arg("-p").arg(full).arg(format!("{folder}/{name}")));
     for notice in distributions::NOTICES {
         ensure!(read(notice)? == std::fs::read(job.bins().join(notice))?, "wrong {notice} in the full package");
@@ -54,6 +61,27 @@ pub(super) fn check(job: &Job<'_>, full: &Path) -> anyhow::Result<()> {
     let required =
         spec.split_once("<runtimeDependencies>").and_then(|(_, rest)| rest.split_once("</runtimeDependencies>"));
     ensure!(required.is_some_and(|(list, _)| list.contains(runtime)), "Setup doesn't request {runtime}");
+    Ok(())
+}
+
+fn check_programs(package: &Path, folder: &str, built: &Path, contents: &Contents) -> anyhow::Result<()> {
+    let mut zip = zip::ZipArchive::new(File::open(package)?)?;
+    let mut original = vec![0; 64 * 1024];
+    let mut packaged = vec![0; original.len()];
+    for program in &contents.programs {
+        let path = format!("{folder}/{}", program.path);
+        let mut entry = zip.by_name(&path).with_context(|| format!("reading {path} in {}", package.display()))?;
+        let mut source = File::open(built.join(&program.built_name))?;
+        ensure!(entry.size() == source.metadata()?.len(), "wrong size for {path} in {}", package.display());
+        loop {
+            let n = source.read(&mut original)?;
+            if n == 0 {
+                break;
+            }
+            entry.read_exact(&mut packaged[..n])?;
+            ensure!(packaged[..n] == original[..n], "{path} in {} differs from the Windows build", package.display());
+        }
+    }
     Ok(())
 }
 
@@ -72,5 +100,29 @@ mod tests {
         assert_eq!(machine(&bytes[..85]), None);
         bytes[60] = 255;
         assert_eq!(machine(&bytes), None);
+    }
+
+    #[test]
+    fn a_replaced_worker_of_the_same_size_fails_the_package_check() {
+        use std::io::Write as _;
+
+        use zip::write::SimpleFileOptions;
+
+        let dir = tempfile::tempdir().unwrap();
+        let contents = Target::WinArm64.plan("0.1.42").desktop.contents;
+        let package = dir.path().join("portable.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&package).unwrap());
+        for program in &contents.programs {
+            let bytes = program.binary.as_bytes();
+            std::fs::write(dir.path().join(&program.built_name), bytes).unwrap();
+            zip.start_file(format!("current/{}", program.path), SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+        let check = || check_programs(&package, "current", dir.path(), &contents);
+        check().unwrap();
+        let worker = contents.program("worker-app").unwrap();
+        std::fs::write(dir.path().join(&worker.built_name), vec![0; worker.binary.len()]).unwrap();
+        assert!(check().unwrap_err().to_string().contains("roundhouse-worker.exe"));
     }
 }

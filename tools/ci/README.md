@@ -2,6 +2,14 @@
 
 Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects, how Linux builds share a cache, and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
 
+## PR checks and releases
+
+The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. Windows remains advisory.
+
+For Rust and build input changes, `checks` requires the Linux `shipping` job. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh a separate cache for each job. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
+
+[Release](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
+
 ## Comparing build memory and time
 
 [Build profile](../../.github/workflows/build-profile.yml) runs on `main` at 3:17 a.m. Pacific and on PRs that change the profiler or its workflow. To compare another branch, use **Run workflow** in GitHub Actions or run `gh workflow run build-profile.yml --ref BRANCH`. PR and manual runs leave the nightly history and issues alone.
@@ -40,7 +48,7 @@ Measure the wait for testers from workflow creation to the upload job's `App Sto
 
 Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
-Count [Release's `build-macos`](../../.github/workflows/release.yml) and TestFlight's `build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+Count [Release's `macos-arm64 / build-macos`](../../.github/workflows/release-macos.yml) and TestFlight's `build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
 
 Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 
