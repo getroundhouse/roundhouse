@@ -1,20 +1,16 @@
 //! What it was asked for is what came back with the image, as the model rewrote it, or else what the call asked, since
 //! Codex says it only once the image is made.
 
-use client_core::calls::first_line;
+use ::transcript::calls::{first_line, typed};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::Typeset as _;
-use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::call::GenerateImage;
 
 use super::line::call_line;
 use super::{Answer, Toggle, block, line};
 use crate::find::{self, Part as Text};
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::rows::shown::Gather;
 
 const TITLE: &str = "Make an image";
 
@@ -25,7 +21,7 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let asked = asked(made, answer);
+    let asked = typed::image_prompt(made, answer.map(Answer::output));
     let images = answer.map_or_default(Answer::images);
     let line = call_line(toggle.line_id(), IconName::ImagePlus, TITLE)
         .when_some(asked, |line, asked| line.summary(first_line(asked).to_string()))
@@ -51,19 +47,4 @@ pub(super) fn draw(
         Some(shown.into_any_element())
     };
     line::drawn(line, answer, opened, toggle, window, cx)
-}
-
-pub(super) fn shown(made: &GenerateImage, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    line::shown_failure(answer, false, key, gather);
-    if let Some(asked) = asked(made, answer) {
-        gather.inside(key, Fold::Output, |gather| gather.plain(key, Text::Ask, asked));
-    }
-}
-
-fn asked<'a>(made: &'a GenerateImage, answer: Option<&'a Answer>) -> Option<&'a str> {
-    let returned = answer.and_then(|answer| {
-        let CallOutput::Image { prompt, .. } = answer.output() else { return None };
-        prompt.as_deref()
-    });
-    returned.or(Some(made.prompt.as_str())).filter(|asked| !asked.trim().is_empty())
 }

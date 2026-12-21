@@ -2,18 +2,19 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui_kit::{Context, Window};
+use protocol::client::reader::{Delivery, Order};
 use protocol::find::Needle;
 
-use super::{Finding, is_loaded};
+use super::Finding;
 use crate::find::FindLook;
 use crate::reveal::Reveal;
-use crate::rows::{Found, found_in_row};
+use crate::rows::{Found, found_in_message, found_in_row};
 use crate::transcript::Transcript;
 
 impl Transcript {
     pub fn found_row(&self) -> Option<usize> {
         match self.finding.as_ref()? {
-            Finding::Chat { query, .. } => query.as_ref()?.at.map(|at| at.row),
+            Finding::Chat { query, .. } => query.as_ref()?.at.map(super::count::At::row),
             Finding::Message { seq, pending: None, .. } => self.log.row_drawing(*seq),
             Finding::Message { pending: Some(_), .. } => None,
         }
@@ -24,6 +25,21 @@ impl Transcript {
         self.selection.reveal().shows_in_view()
     }
 
+    /// Which destinations the renderer can reveal for a comparison with a real Find reply.
+    pub fn found_by_item(&self, query: &str) -> BTreeMap<Order, usize> {
+        let Ok(needle) = Needle::new(query) else { return BTreeMap::new() };
+        let model = self.model.borrow();
+        self.log
+            .items()
+            .iter()
+            .filter(|item| item.delivery != Delivery::Waiting)
+            .filter_map(|item| {
+                let count = found_in_message(item, &model, &needle).iter().map(|part| part.matches).sum();
+                (count > 0).then_some((item.order, count))
+            })
+            .collect()
+    }
+
     /// `(drawn, counted)`, for a test that the two agree. A closed call's summary isn't drawn, since everything's open.
     pub fn found_both_ways(
         &mut self,
@@ -32,7 +48,7 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> (BTreeMap<String, usize>, BTreeMap<String, usize>) {
         let Ok(needle) = Needle::new(query) else { return Default::default() };
-        let rows: Vec<usize> = (0..self.log.row_count()).filter(|ix| is_loaded(&self.log, *ix)).collect();
+        let rows: Vec<usize> = (0..self.log.row_count()).filter(|ix| self.log.item_at(*ix).is_some()).collect();
         let mut counted = BTreeMap::new();
         {
             let mut m = self.model.borrow_mut();

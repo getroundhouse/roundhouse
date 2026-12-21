@@ -23,18 +23,9 @@ pub(super) fn agent_exited(
         }
         ExitReason::WorkerLost | ExitReason::Unexpected | ExitReason::StartFailed | ExitReason::Unknown => {
             const STOPPED: &str = "The agent stopped unexpectedly. ";
-            let printed = exit_output(reason, stderr_tail).unwrap_or_default();
+            let printed = ::transcript::exit_output(reason, stderr_tail).unwrap_or_default();
             let marks = find.marks(&(ItemKey::Event(seq, 0), Part::Exit), printed).moved(STOPPED.len());
             marked_line(format!("{STOPPED}{printed}"), &marks, look::colors(cx).stopped, window)
-        }
-    }
-}
-
-pub(super) fn exit_output(reason: ExitReason, stderr_tail: &[String]) -> Option<&str> {
-    match reason {
-        ExitReason::Requested | ExitReason::HubRestart => None,
-        ExitReason::WorkerLost | ExitReason::Unexpected | ExitReason::StartFailed | ExitReason::Unknown => {
-            stderr_tail.last().map(String::as_str)
         }
     }
 }

@@ -45,12 +45,12 @@ impl Service {
     }
 
     /// Register before waiting for SQLite. Losing the caller ends the scan even if time remains.
-    pub(super) fn finite<T: Message>(
+    pub(super) fn finite<T: Message, U: Message>(
         &self,
         cx: Context,
         scan: impl FnOnce(&Store, Scan, usize) -> std::result::Result<T, StoreError> + Send + 'static,
         through: fn(&T) -> u64,
-    ) -> Result<Feed<T, ()>> {
+    ) -> Result<Feed<T, U>> {
         self.access.authorize_registered().map_err(|e| failure(e.code))?;
         let service = self.clone();
         Ok(Feed::deferred(async move {
@@ -175,7 +175,7 @@ mod tests {
         let (started, running) = oneshot::channel();
         let (finish, wait) = std::sync::mpsc::channel();
         let feed = service
-            .finite(
+            .finite::<_, ()>(
                 cx,
                 move |_, scan, _| {
                     let _ = started.send(scan);

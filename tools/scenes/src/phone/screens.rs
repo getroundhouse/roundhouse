@@ -233,7 +233,11 @@ pub(super) const SCREENS: &[Screen] = &[
     },
     Screen { name: "subagent-line", hub: Hub::Holds(worlds::subagents), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "roundhouse-links", hub: Hub::Holds(worlds::links), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
-    Screen { name: "proposal-line", hub: Hub::Holds(worlds::proposing), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen {
+        name: "proposal-line",
+        hub: Hub::Holds(worlds::proposing),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::WaitFor("open-proposal/8d0c6a5e-proposal")],
+    },
     Screen {
         name: "following-several",
         hub: Hub::Holds(worlds::several_follows),
@@ -257,7 +261,7 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "answered-a-proposal",
         hub: Hub::Holds(|| worlds::workspace_start(test_hub::answers::answered)),
-        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::WaitFor("open-proposal/where-to-index")],
     },
     Screen {
         name: "changing-chats",

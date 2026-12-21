@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
-use client_transcript::Place;
+use client_transcript::{Place, Transcript};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta,
     TestAppContext, point, px,
 };
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{AgentRunState, ContentBlock, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 use test_hub::TestHub;
 use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
@@ -18,6 +18,44 @@ use crate::support::Ui;
 
 /// A frame's time, for letting the list measure what it does a few rows to a frame.
 pub(super) const A_FRAME: Duration = Duration::from_millis(16);
+
+#[gpui_kit::test]
+fn a_run_of_hidden_updates_does_not_leave_the_latest_screen_empty(cx: &mut TestAppContext) {
+    let mut events = vec![text("first", "The signal is clear.")];
+    events.extend((0..650).map(|_| EventBody::AgentState { state: AgentRunState::Idle }));
+    let (_hub, mut ui, state) = open_on_a_chat(cx, events);
+    assert!(ui.texts_shown().contains("The signal is clear."));
+    let transcript = ui.transcript().unwrap();
+    assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.log().items().len()), 1);
+    ui.cx.update_entity(&transcript, Transcript::toggle_diagnostics);
+    ui.wait("the recorded status for diagnostics", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| t.log().item_of(state.seq).is_some())
+    });
+    ui.cx.update_entity(&transcript, Transcript::toggle_diagnostics);
+    ui.wait("the earlier reply again", |ui| ui.texts_shown().contains("The signal is clear."));
+}
+
+#[gpui_kit::test]
+fn a_message_split_across_the_first_window_can_be_read_to_its_start(cx: &mut TestAppContext) {
+    let mut reply = text("one", "First signal");
+    let EventBody::Assistant { blocks, .. } = &mut reply else { unreachable!() };
+    blocks.extend((1..650).map(|i| ContentBlock::text(format!("Signal {i}"))));
+    let (_hub, mut ui, _) = open_on_a_chat(cx, vec![reply]);
+    assert!(ui.texts_shown().contains("Signal 649"));
+    let transcript = ui.transcript().unwrap();
+    ui.cx.update_entity(&transcript, |t, cx| {
+        t.list().go_to_row(0);
+        cx.notify();
+    });
+    wait_for_the_list_to_settle(&mut ui, 0);
+    assert!(ui.texts_shown().contains("First signal"));
+    ui.cx.update_entity(&transcript, |t, cx| {
+        t.list().go_to_latest();
+        cx.notify();
+    });
+    wait_for_the_list_to_settle(&mut ui, 0);
+    assert!(ui.texts_shown().contains("Signal 649"));
+}
 
 /// Pages of history come from where the hub's store keeps them, a page at a time as scrolled to.
 #[gpui_kit::test]
@@ -31,14 +69,19 @@ fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppCont
     assert!(total > 700);
     let loaded = ui.cx.read_entity(&transcript, |t, _| t.loaded_events());
     assert!(loaded < total, "{loaded} of {total}");
-    assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_none()));
+    assert!(ui.cx.read_entity(&transcript, |t, _| !t.log().covers(0)));
 
     ui.cx.update_entity(&transcript, |t, cx| {
         t.list().go_to_row(0);
         cx.notify();
     });
-    ui.wait("the first page to load", |ui| ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_some()));
-    assert!(matches!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).unwrap().body), EventBody::UserPrompt { .. }));
+    ui.wait("the first page to load", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| t.window_ready() && t.log().covers(0) && !t.log().covers(total - 1))
+    });
+    assert!(matches!(
+        ui.cx.read_entity(&transcript, |t, _| t.log().item_of(Seq::FIRST).unwrap().body.clone()),
+        protocol::client::reader::Body::UserPrompt { .. }
+    ));
 }
 
 #[gpui_kit::test]
@@ -63,6 +106,7 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
         })
     };
     let mut steps = vec![read(&ui)];
+    let mut long = std::collections::HashSet::new();
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
     // Under half as far as the window is tall, so every row still passes through it.
     let wheel = px(300.0);
@@ -71,13 +115,14 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
         let row = top(&ui).row;
         wait_for_the_list_to_settle(&mut ui, row);
         steps.push(read(&ui));
+        ui.cx.read_entity(&transcript, |t, _| {
+            long.extend(t.kept_texts().into_iter().filter(|text| text.len() > 4 * 1024));
+        });
         assert!(steps.len() < 5000, "the top is never reached");
     }
 
-    assert!(steps[0].in_the_list < steps[steps.len() - 1].in_the_list, "no older page arrived");
-    let long =
-        ui.cx.read_entity(&transcript, |t, _| t.kept_texts().iter().filter(|text| text.len() > 4 * 1024).count());
-    assert_eq!(long, 4, "the long replies, parsed on another thread");
+    assert!(ui.cx.read_entity(&transcript, |t, _| t.log().covers(0) && !t.log().earlier()));
+    assert_eq!(long.len(), 4, "the long replies, parsed on another thread");
 
     // So the list passed through every row and jumped over none.
     let (travelled, tall) = (wheel * (steps.len() - 1), steps[steps.len() - 1].tall);
@@ -191,7 +236,7 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 450, |i| prose([1, 2, 4, 1, 2, 10][i % 6], i));
     let transcript = ui.transcript().unwrap();
     let total = ui.cx.read_entity(&transcript, |t, _| t.row_count());
-    assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_none()), "the start isn't loaded yet");
+    assert!(ui.cx.read_entity(&transcript, |t, _| !t.log().covers(0)), "the start isn't loaded yet");
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(20.0))));
     let bar = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
     let mut at = point(bar.right() - px(8.0), bar.bottom() - px(30.0));
@@ -210,7 +255,14 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
         if half_way.is_none() && at.y < bar.center().y {
             half_way = Some((thumb(&ui), top(&ui).0));
             let row = top(&ui).0;
-            ui.wait("the rows there to load", |ui| ui.cx.read_entity(&transcript, |t, _| t.event_at(row).is_some()));
+            ui.play(A_FRAME);
+            ui.wait_saying(
+                "the rows there to load",
+                |ui| ui.cx.read_entity(&transcript, |t, _| t.log().covers(row)),
+                |ui| {
+                    ui.cx.read_entity(&transcript, |t, _| format!("row={row} top={:?} {}", t.list().top(), t.loading()))
+                },
+            );
         }
         tops.push(top(&ui));
     }
@@ -245,7 +297,7 @@ pub(super) fn wait_for_the_tail(ui: &mut Ui<'_>, newest: &SessionEvent) -> usize
 #[track_caller]
 pub(super) fn wait_for_the_list_to_settle(ui: &mut Ui<'_>, row: usize) {
     let transcript = ui.transcript().unwrap();
-    let drawn = |ui: &mut Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.drawn_event_at(row).is_some());
+    let drawn = |ui: &mut Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.log().covers(row));
     let loading =
         |ui: &mut Ui<'_>| format!("waiting for row {row}: {}", ui.cx.read_entity(&transcript, |t, _| t.loading()));
     ui.wait_saying("the rows there to load", drawn, loading);
@@ -276,7 +328,7 @@ fn a_place_on_the_scrollbars_track_is_the_same_row_however_long_the_thumb_rests_
     // The scrollbar draws a drag no more often than the display does.
     ui.play(A_FRAME);
     ui.wait("the rows there to load", |ui| {
-        ui.cx.read_entity(&transcript, |t, _| t.event_at(row).is_some() && t.list().loaded_rows() == t.loaded_rows())
+        ui.cx.read_entity(&transcript, |t, _| t.log().covers(row) && t.list().loaded_rows() == t.loaded_rows())
     });
 
     // As a hand resting on it does, while the rows that loaded are measured a few to a frame.

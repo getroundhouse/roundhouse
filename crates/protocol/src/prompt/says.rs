@@ -10,20 +10,26 @@ use crate::client::{ApiError, ErrorCode};
 /// Flattened into the requests, records and events that carry it, with its files as `attachments`. It's read from the
 /// wire and stored rows whatever they hold, so nothing is checked as it's made, and [`Prompt::check`] says whether
 /// it can go.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Prompt<F> {
     /// Fixed at submission. Absent in older logs and on requests that inherit the chat's current execution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub selection: Option<Box<ModelSelection>>,
+    #[n(2)]
     pub text: String,
     #[serde(rename = "attachments", default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub files: Vec<F>,
     /// The agent's adapter puts how to talk in front of a spoken one, and a client marks it. Left out for a typed one,
     /// so a prompt from before it was said was typed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(4)]
     pub spoken: bool,
     /// The hub took this from the queue between turns. If the agent has started another, wait for its end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(5)]
     pub separate_turn: bool,
 }
 

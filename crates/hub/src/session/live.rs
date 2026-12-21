@@ -9,7 +9,7 @@ use progress::Progress;
 use protocol::client::ApiError;
 use protocol::model::{AgentKind, ApprovalId, RunId, Seq, SessionId, SessionStatus, SubagentId, WorkspaceId};
 use protocol::tail::{StreamDelta, Tail};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tracing::{Instrument as _, warn};
 
 use super::execution::Execution;
@@ -24,13 +24,8 @@ const LIVE_CAPACITY: usize = 4096;
 
 #[derive(Clone, Debug)]
 pub(crate) enum LiveItem {
-    /// The log now reaches `seq`, with an event from the subagent `subagent`, or from the agent itself.
     Appended {
         seq: Seq,
-        subagent: Option<SubagentId>,
-        /// Whether the event ended a message of another than the one it came from, the agent or a subagent,
-        /// as the end of a turn does, which a subscriber following only that one doesn't see.
-        ended_others: bool,
     },
     Delta(StreamDelta),
     /// The tail changed by more than a delta says, as when the hub takes what a worker kept of what its agent is
@@ -129,6 +124,8 @@ pub(super) struct LiveState {
     pub(super) project_changes: std::collections::HashMap<ApprovalId, oneshot::Sender<bool>>,
     /// Send once on reconnect, even if the worker still reports the request as pending.
     pub(super) kept_answers: std::collections::BTreeSet<ApprovalId>,
+    /// Readers that sample current writing need only a wake, even after a burst of deltas.
+    transcript: watch::Sender<()>,
     /// Keep the large buffer only while someone is subscribed.
     pub(super) live: Option<broadcast::Sender<Live>>,
 }
@@ -170,6 +167,7 @@ pub(crate) struct LiveSession {
 /// Callers hold the lock, so the order items are sent in matches `version`.
 pub(super) fn publish(state: &mut LiveState, item: LiveItem) {
     state.version += 1;
+    let _ = state.transcript.send(());
     let version = state.version;
     if let Some(live) = &state.live
         && live.send(Live { version, item }).is_err()
@@ -264,6 +262,7 @@ impl LiveSession {
                 pending_stop: None,
                 project_changes: std::collections::HashMap::new(),
                 kept_answers: std::collections::BTreeSet::new(),
+                transcript: watch::channel(()).0,
                 live: None,
             }),
             recording: tokio::sync::Mutex::new(()),
@@ -286,7 +285,7 @@ impl LiveSession {
         tokio::spawn(run_ingest(self.clone(), ingest).instrument(self.span()));
     }
 
-    pub(super) async fn until_ended(&self) {
+    pub(crate) async fn until_ended(&self) {
         let _ = self.ended.subscribe().wait_for(|ended| *ended).await;
     }
 
@@ -318,6 +317,29 @@ impl LiveSession {
         state.live.get_or_insert_with(|| broadcast::channel(LIVE_CAPACITY).0).subscribe()
     }
 
+    pub(crate) fn transcript_changes(&self) -> watch::Receiver<()> {
+        self.state.lock().transcript.subscribe()
+    }
+
+    pub(crate) fn last_seq(&self) -> Seq {
+        self.state.lock().last_seq
+    }
+
+    pub(crate) fn writing(&self, child: Option<&SubagentId>, messages: bool) -> (Seq, Tail) {
+        let state = self.state.lock();
+        let mut tail = if messages { state.tail.of(child) } else { Tail::default() };
+        if child.is_none() {
+            tail.in_background.clone_from(&state.tail.in_background);
+            if !messages {
+                tail.compacting.clone_from(&state.tail.compacting);
+                tail.covering.clone_from(&state.tail.covering);
+                tail.retrying = state.tail.retrying;
+            }
+            tail.speaking = state.reading_out.speaking();
+        }
+        (state.last_seq, tail)
+    }
+
     pub(crate) fn snapshot(&self) -> Snapshot {
         let state = self.state.lock();
         // What's read out comes from the device rather than the agent, so it's kept apart from what the agent writes.
@@ -326,10 +348,10 @@ impl LiveSession {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn note_seeded_event(&self, seq: Seq, subagent: Option<SubagentId>) {
+    pub(crate) fn note_seeded_event(&self, seq: Seq) {
         let mut state = self.state.lock();
         state.last_seq = state.last_seq.max(seq);
-        publish(&mut state, LiveItem::Appended { seq, subagent, ended_others: false });
+        publish(&mut state, LiveItem::Appended { seq });
     }
 
     pub(crate) fn status(&self) -> SessionStatus {

@@ -274,7 +274,7 @@ fn picks_up_by_itself() -> Vec<EventBody> {
     vec![
         says("Here's the review.", Some("toolu_1")),
         EventBody::SubagentContext { subagent: "toolu_1".into(), tokens: 9 },
-        EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Updated },
+        EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Updated, call: None, outcome: None },
         EventBody::SubagentEnded {
             subagent: "toolu_1".into(),
             outcome: TaskOutcome::Finished,

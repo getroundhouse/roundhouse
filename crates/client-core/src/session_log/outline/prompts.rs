@@ -1,29 +1,22 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use protocol::event::SessionEvent;
-use protocol::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq};
+use protocol::client::reader::{Body, Item};
+use protocol::client::transcripts::OutlineChange;
+use protocol::event::CompactionOutcome;
+use protocol::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SettledAt};
 
-use super::super::{Position, PromptAt, PromptState, SessionLog};
+use super::super::{PromptState, SessionLog};
 
-/// Stays when the events are dropped, since each line is small.
+/// Keeps short lines when the corresponding items leave the window.
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Outline {
-    /// Each without where it was settled, which the log keeps apart, since it changes after the line is made.
+    pub(in super::super) newest_settled: Option<Seq>,
     pub(super) lines: Arc<BTreeMap<Seq, PromptLine>>,
     pub(super) compactions: Arc<BTreeMap<Seq, CompactionLine>>,
     pub(super) changes: u64,
     /// A refresh keeps the last complete outline on screen.
     listed: bool,
-    listing: Listing,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Listing {
-    #[default]
-    Wanted,
-    Failed,
-    Done,
 }
 
 impl Outline {
@@ -31,25 +24,70 @@ impl Outline {
         Self { changes: self.changes + 1, ..Self::default() }
     }
 
-    pub(in super::super) fn saw(&mut self, event: &SessionEvent) {
-        if let Some(line) = PromptLine::of(event) {
+    /// The outline watch can arrive after the first batches or be unavailable.
+    pub(in super::super) fn saw(&mut self, item: &Item) {
+        let seq = item.order.id.seq;
+        if let Body::UserPrompt { prompt, from, .. } = &item.body {
+            let files = u32::try_from(prompt.files.len()).unwrap_or(u32::MAX);
+            let line = PromptLine::new(seq, &prompt.text, files).placed(item.place).written_by(from.clone());
             self.add(line);
         }
-        if let Some(line) = CompactionLine::of(event) {
-            self.add_compaction(line);
+        if let Body::AgentCompacted {
+            outcome: CompactionOutcome::Compacted { by, before_tokens, after_tokens, .. },
+            ..
+        } = &item.body
+        {
+            self.add_compaction(CompactionLine {
+                seq,
+                place: item.place,
+                by: *by,
+                before_tokens: *before_tokens,
+                after_tokens: *after_tokens,
+            });
         }
     }
 
-    pub(super) fn add(&mut self, line: PromptLine) {
-        let line = line.unsettled();
-        if self.lines.get(&line.seq()) != Some(&line) {
-            Arc::make_mut(&mut self.lines).insert(line.seq(), line);
+    pub(in super::super) fn add(&mut self, mut line: PromptLine) {
+        let seq = line.seq();
+        if let Some(at) = self.settled(seq)
+            && line.settled().is_none_or(|new| new.seq < at.seq)
+        {
+            line.settle(at);
+        }
+        if line.settled().is_some() {
+            self.newest_settled = self.newest_settled.max(Some(seq));
+        }
+        if self.lines.get(&seq) != Some(&line) {
+            Arc::make_mut(&mut self.lines).insert(seq, line);
             self.changes += 1;
         }
     }
 
-    pub(in super::super) fn newest_prompts(&self) -> impl Iterator<Item = Seq> + '_ {
-        self.lines.keys().rev().copied()
+    pub(in super::super) fn newest_prompt(&self) -> Option<Seq> {
+        self.lines.keys().next_back().copied()
+    }
+
+    pub(in super::super) fn settled(&self, seq: Seq) -> Option<SettledAt> {
+        self.lines.get(&seq)?.settled()
+    }
+
+    pub(in super::super) fn delivery_row(&self, seq: Seq, tail: usize) -> Option<usize> {
+        let line = self.lines.get(&seq)?;
+        if let Some(at) = line.settled() {
+            return Some(SessionLog::row_at(at.place).min(tail));
+        }
+        self.newest_settled.is_some_and(|newest| seq > newest).then_some(tail)
+    }
+
+    pub(in super::super) fn settle(&mut self, prompt: Seq, at: SettledAt) {
+        if self.settled(prompt).is_some_and(|known| known.seq >= at.seq) {
+            return;
+        }
+        self.newest_settled = self.newest_settled.max(Some(prompt));
+        if let Some(line) = Arc::make_mut(&mut self.lines).get_mut(&prompt) {
+            line.settle(at);
+        }
+        self.changes += 1;
     }
 
     pub(in super::super) fn question_place(&self, seq: Seq) -> Option<Place> {
@@ -65,47 +103,45 @@ impl Outline {
         self.changes += 1;
     }
 
-    pub(super) fn add_compaction(&mut self, line: CompactionLine) {
+    pub(in super::super) fn add_compaction(&mut self, line: CompactionLine) {
         if self.compactions.get(&line.seq) != Some(&line) {
             Arc::make_mut(&mut self.compactions).insert(line.seq, line);
             self.changes += 1;
         }
     }
-
-    pub(in super::super) fn retry_failed(&mut self) {
-        if self.listing == Listing::Failed {
-            self.listing = Listing::Wanted;
-        }
-    }
-
-    /// Keeps each line until another replaces it.
-    pub(in super::super) fn list_again(&mut self) {
-        self.listing = Listing::Wanted;
-    }
 }
 
 impl SessionLog {
-    pub(crate) fn wants_outline(&self) -> bool {
-        self.outline.listing == Listing::Wanted
+    pub(crate) fn metadata(&mut self, changes: Vec<OutlineChange>) {
+        for change in changes {
+            match change {
+                OutlineChange::Prompt { line, client_msg_id } => {
+                    if let Some(id) = client_msg_id {
+                        self.recorded_at(&id, line.seq());
+                    }
+                    self.outline.add(line);
+                }
+                OutlineChange::Settled { prompt, at } => self.outline.settle(prompt, at),
+                OutlineChange::Compaction(line) => self.outline.add_compaction(line),
+                OutlineChange::CompactionAsked { seq, client_msg_id } => self.recorded_at(&client_msg_id, seq),
+                OutlineChange::TurnEnded { .. } => self.changes.turns_ended += 1,
+            }
+        }
+    }
+
+    pub(crate) fn replace_outline(&mut self, lines: Vec<PromptLine>, compactions: Vec<CompactionLine>) {
+        self.outline = self.outline.emptied();
+        self.list_outline(lines, compactions);
     }
 
     pub(crate) fn list_outline(&mut self, lines: Vec<PromptLine>, compactions: Vec<CompactionLine>) {
         for line in lines {
-            let (seq, settled) = (line.seq(), line.settled());
             self.outline.add(line);
-            if let Some(at) = settled {
-                self.settle(seq, at);
-            }
         }
         for line in compactions {
             self.outline.add_compaction(line);
         }
         self.outline.listed = true;
-        self.outline.listing = Listing::Done;
-    }
-
-    pub(crate) fn outline_failed(&mut self) {
-        self.outline.listing = Listing::Failed;
     }
 
     /// Oldest first. A prompt still on its way isn't one, since it has no place in the log yet.
@@ -126,14 +162,14 @@ impl SessionLog {
 
     /// Enough to number the prompts.
     pub fn outline_ready(&self) -> bool {
-        self.outline.listed || self.holds_every_event()
+        self.outline.listed || (self.window().is_none() && self.holds_every_event())
     }
 
     /// An agent can still take a prompt the previous agent dropped.
     pub fn prompt_can_move(&self, seq: Seq) -> bool {
         self.outline.is_prompt(seq)
             && self.outline.question_place(seq).is_none()
-            && (self.prompt_at(seq) == PromptAt::End || self.prompt_state(seq) != PromptState::Taken)
+            && (self.row_drawing(seq) == Some(self.row_count()) || self.prompt_state(seq) != PromptState::Taken)
     }
 
     /// Resolve the original event again when a settlement moves a selected line.
@@ -150,10 +186,5 @@ impl SessionLog {
 
     pub fn compaction_row(&self, line: &CompactionLine) -> usize {
         Self::row_at(line.place)
-    }
-
-    /// A hub places events from 1, so one at 0, which no hub lists, goes in the first row.
-    pub(in super::super) fn row_at(place: Place) -> usize {
-        Position::of_place(place).row().unwrap_or(0)
     }
 }

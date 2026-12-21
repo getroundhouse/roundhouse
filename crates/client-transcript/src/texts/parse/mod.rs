@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod finding;
+#[cfg(test)]
 mod tests;
 
 mod leaf;

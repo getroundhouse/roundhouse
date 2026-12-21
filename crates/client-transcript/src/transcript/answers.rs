@@ -3,7 +3,7 @@ use client_core::session_log::RecordedApprovals;
 use gpui_kit::{AppContext as _, Context, Entity, Focusable as _};
 use protocol::capability::approvals::Decision;
 use protocol::client::agent::SessionDecide;
-use protocol::event::EventBody;
+use protocol::client::reader::Body;
 use protocol::model::{ApprovalId, Seq, Session, SubagentId};
 
 use super::{Model, Transcript, TranscriptEvent};
@@ -33,7 +33,7 @@ impl Transcript {
         }
         let open = |transcript: &Self| -> Vec<Seq> {
             let m = transcript.model.borrow();
-            transcript.log.open_approvals(&m.approvals).iter().map(|e| e.seq).collect()
+            transcript.log.open_approvals(&m.approvals).iter().map(|item| item.order.id.seq).collect()
         };
         let before = open(self);
         self.session.waiting_on(&recorded);
@@ -95,17 +95,20 @@ impl Transcript {
         panel.update(cx, |panel, cx| panel.set_around(around, cx));
     }
 
-    /// Oldest first: every one but a plan.
+    /// Oldest first. Plans and image requests have controls in the transcript.
     fn waiting_to_be_asked(&self) -> Vec<Waiting> {
         let m = self.model.borrow();
         self.log
             .open_approvals(&m.approvals)
             .into_iter()
-            .filter_map(|event| {
-                let EventBody::ApprovalRequested { approval_id, .. } = &event.body else { return None };
-                let (seq, approval_id) = (event.seq, approval_id.clone());
-                let asked_by = Asks::asked_by(&event.body).cloned();
-                Some(Waiting { seq, approval_id, asks: Asks::of(&event.body, m.claims_of(event.run))?, asked_by })
+            .filter_map(|item| {
+                let Body::ApprovalRequested { approval_id, asked_by, .. } = &item.body else { return None };
+                Some(Waiting {
+                    seq: item.order.id.seq,
+                    approval_id: approval_id.clone(),
+                    asks: Asks::of(&item.body, m.claims_of(item.run))?,
+                    asked_by: asked_by.clone(),
+                })
             })
             .collect()
     }
@@ -115,9 +118,9 @@ impl Transcript {
             let m = self.model.borrow();
             let open = self.log.open_approvals(&m.approvals);
             let asked = open.iter().find(
-                |event| matches!(&event.body, EventBody::ApprovalRequested { approval_id: id, .. } if *id == approval_id),
+                |item| matches!(&item.body, Body::ApprovalRequested { approval_id: id, .. } if *id == approval_id),
             );
-            let Some(approval) = asked.and_then(|event| Approval::of(&event.body)) else { return };
+            let Some(approval) = asked.and_then(|item| Approval::of_item(&item.body)) else { return };
             if approve { approval.approve() } else { Some(approval.refuse(None)) }
         };
         match decision {

@@ -3,15 +3,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use client_core::session_log::{Row, SessionLog};
+use ::transcript::calls::count;
+use client_core::session_log::{Position, SessionLog};
 use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Window};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::client::reader::{Body, Item};
+use protocol::event::ContentBlock;
 use protocol::model::{Subagent, SubagentStatus};
 
-use super::around::blocks_of;
 use super::tools::agent;
 use super::{Shared, from_blocks, row, turn_times};
-use crate::calls::count;
 use crate::find::{self, Part};
 use crate::item_key::ItemKey;
 use crate::model_names::model_name;
@@ -75,56 +75,47 @@ fn report(m: &Model) -> Option<&str> {
     shown(m).filter(|subagent| subagent.status != SubagentStatus::Working)?.report.as_deref()
 }
 
-/// Those of the subagent's last message, when its words are the report's. The CLI sends a message as an event a block,
-/// so that's the newest events that share a message's ID, and one of them that says more than words, such as its
-/// thinking, is drawn as it is.
+/// A report replaces whole rows of text. A row with a thought or call still draws all its blocks.
 pub(crate) fn rows_repeating_report(log: &SessionLog, m: &Model) -> Vec<usize> {
     let Some(report) = report(m) else { return Vec::new() };
     let message = last_message(log);
-    let words = message.iter().flat_map(|(_, event)| blocks_of(&event.body)).filter_map(|block| match block {
-        ContentBlock::Text { text, .. } => Some(text.split_whitespace()),
-        ContentBlock::Thinking { .. }
-        | ContentBlock::Image { .. }
-        | ContentBlock::Call { .. }
-        | ContentBlock::CallResult { .. }
-        | ContentBlock::Unknown => None,
+    let words = message.iter().filter_map(|item| {
+        let ContentBlock::Text { text, .. } = item.block()? else { return None };
+        Some(text.split_whitespace())
     });
-    if message.is_empty() || !words.flatten().eq(report.split_whitespace()) {
+    if !words.flatten().eq(report.split_whitespace()) {
         return Vec::new();
     }
-    let only_words = |event: &SessionEvent| {
-        let blocks = blocks_of(&event.body);
-        !blocks.is_empty() && blocks.iter().all(|block| matches!(block, ContentBlock::Text { .. }))
-    };
-    message.into_iter().filter(|(_, event)| only_words(event)).map(|(row, _)| row).collect()
+    message
+        .chunk_by(|a, b| a.order.position == b.order.position)
+        .filter(|items| items.iter().all(|i| matches!(i.block(), Some(ContentBlock::Text { .. }))))
+        .filter_map(|items| Position::of_place(items.first()?.order.position).row())
+        .collect()
 }
 
 pub(super) fn repeats_report(log: &SessionLog, m: &Model, row: usize) -> bool {
     report(m).is_some() && rows_repeating_report(log, m).contains(&row)
 }
 
-/// Oldest first: the newest `Assistant` events that share its ID, past anything else after them. One with no ID is a
-/// message by itself.
-fn last_message(log: &SessionLog) -> Vec<(usize, &SessionEvent)> {
-    let mut message: Vec<(usize, &SessionEvent)> = Vec::new();
-    for row in (0..log.row_count()).rev() {
-        let Row::Event(event) = log.row(row) else { break };
-        let EventBody::Assistant { message_id, .. } = &event.body else {
-            if message.is_empty() {
-                continue;
-            }
-            break;
-        };
-        let same = |(_, held): &(usize, &SessionEvent)| matches!(&held.body, EventBody::Assistant { message_id: Some(id), .. } if Some(id) == message_id.as_ref());
-        if message.first().is_some_and(|held| !same(held)) {
-            break;
-        }
-        message.insert(0, (row, event));
-        if message_id.is_none() {
-            break;
-        }
+/// A message can span several rows. Without a message ID only members of the same event belong together.
+fn last_message(log: &SessionLog) -> &[Arc<Item>] {
+    if log.later() || !log.complete() && log.window().is_some() {
+        return &[];
     }
-    message
+    let items = log.items();
+    let Some(last) = items.iter().rposition(|i| matches!(i.body, Body::Assistant { .. })) else { return &[] };
+    let item = &items[last];
+    let Body::Assistant { message_id, .. } = &item.body else { return &[] };
+    let same = |previous: &&Arc<Item>| {
+        previous.order.id.seq == item.order.id.seq
+            || matches!(&previous.body, Body::Assistant { message_id: Some(id), .. } if Some(id) == message_id.as_ref())
+    };
+    let first = last - items[..last].iter().rev().take_while(same).count();
+    let Some(row) = Position::of_place(items[first].order.position).row() else { return &[] };
+    if items[first].order.id.member != 0 || !log.holds(row..log.row_count()) {
+        return &[];
+    }
+    &items[first..=last]
 }
 
 #[cfg(test)]

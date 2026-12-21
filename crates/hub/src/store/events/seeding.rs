@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use protocol::event::{AgentTask, EventBody, SessionEvent};
 use protocol::model::{InteractionMode, Place, Seq, SessionId, SubagentId};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::super::approvals::note_approvals;
 use super::super::claims::clear_claims;
@@ -34,8 +34,8 @@ impl Store {
         let mut background_tasks: Option<Vec<AgentTask>> = None;
         for (ts_ms, body) in events {
             seq = seq.next();
-            let place = next_place(&tx, &mut places, session_id, body.subagent())?;
-            let event = insert_one(&tx, session_id, seq, *ts_ms, place, interaction, interaction_col.as_deref(), body)?;
+            let event =
+                insert_one(&tx, session_id, seq, *ts_ms, &mut places, interaction, interaction_col.as_deref(), body)?;
             if let Some(tasks) = body.sets_background() {
                 background_tasks = Some(tasks.to_vec());
             }
@@ -72,20 +72,22 @@ fn finish_session(
 
 #[expect(clippy::too_many_arguments, reason = "mirrors the columns written for one seeded event")]
 fn insert_one(
-    tx: &Connection,
+    tx: &Transaction<'_>,
     session_id: &SessionId,
     seq: Seq,
     ts_ms: i64,
-    place: Place,
+    places: &mut HashMap<Option<SubagentId>, Place>,
     interaction: InteractionMode,
     interaction_col: Option<&str>,
     body: &EventBody,
 ) -> Result<SessionEvent, StoreError> {
     let subagent = body.subagent();
-    let encoded = serde_json::to_string(body)?;
+    let place = next_place(tx, places, session_id, subagent)?;
+    let encoded = super::output::Encoded::new(body)?;
     tx.prepare_cached(
-        "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw)
-         VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL)",
+        "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction,
+                            body, original_bytes)
+         VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)",
     )?
     .execute(params![
         session_id.as_str(),
@@ -95,8 +97,11 @@ fn insert_one(
         subagent.map(SubagentId::as_str),
         place_column(place),
         interaction_col,
-        encoded,
+        encoded.body,
+        encoded.original_bytes,
     ])?;
+    encoded.write(tx, session_id, seq)?;
+    super::positions::index(tx, session_id, seq, place, subagent, body)?;
     let _ = note_sent(tx, session_id, ts_ms, None, body, None)?;
     let _ = note_prompts(tx, session_id, (seq, ts_ms), body)?;
     let _ = note_approvals(tx, session_id, seq, body)?;

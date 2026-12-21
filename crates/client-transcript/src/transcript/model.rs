@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use client_core::follows::Subject;
 use client_core::records::Snapshot;
-use client_core::session_log::{Changes, RecordedApprovals, SessionLog};
+use client_core::session_log::{RecordedApprovals, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
@@ -61,34 +61,21 @@ pub(crate) struct Model {
     /// In the subagent tab, the one subagent it shows.
     pub alone: Option<SubagentId>,
     pub find: Rc<FindLook>,
+    pub(crate) partial_match: Option<(protocol::client::reader::Part, protocol::client::reader::Span, String)>,
 }
 
 // One event may carry several message calls to different chats.
 type DrawnChips = HashMap<(Seq, Subject), Option<LiveChip>>;
 
 impl Model {
-    /// A page can leave memory without a row changing. Rebuild when the loaded history changes under us.
-    pub(crate) fn update_rows(
-        &mut self,
-        before: &SessionLog,
-        log: &SessionLog,
-        changes: &Changes,
-        list: &TranscriptList,
-    ) {
-        let first = before.row_count();
-        let added = log.row_count().saturating_sub(first);
-        let from = if changes.rows.as_ref().is_some_and(|rows| rows.start < first)
-            || log.loaded_events() != before.loaded_events() + added
-        {
-            0
-        } else if added > 0 {
-            first
-        } else {
+    pub(crate) fn update_rows(&mut self, before: &SessionLog, log: &SessionLog, list: &TranscriptList) {
+        // Streaming the tail shares the recorded items with the last frame.
+        if std::ptr::eq(before.items(), log.items()) {
             return;
-        };
-        self.regroup(log, from, list);
+        }
+        self.regroup(log, Groups::unchanged_prefix(before, log), list);
         if let Some(timeline) = &mut self.diagnostics {
-            timeline.update(log, from);
+            timeline.update(log);
         }
     }
 
@@ -136,6 +123,7 @@ impl Model {
             starts: HashMap::new(),
             alone: None,
             find: Rc::default(),
+            partial_match: None,
         }
     }
 }

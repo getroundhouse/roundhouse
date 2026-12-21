@@ -23,6 +23,7 @@ impl Transcript {
     ) -> impl Fn(usize, &Window, &mut App) -> Option<AnyElement> + 'static {
         let (model, log) = (self.model.clone(), self.log.clone());
         let shared = crate::rows::Shared {
+            session: self.session_id.clone(),
             this: cx.weak_entity(),
             linked: self.linked.clone(),
             references: self.references.clone(),
@@ -33,7 +34,18 @@ impl Transcript {
             goal: self.goal.clone(),
         };
         let tail = self.list.row_count().saturating_sub(1);
-        move |ix, window, cx| crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)
+        let list = self.list.clone();
+        move |ix, window, cx| {
+            let (row, parsing) = shared.texts.measuring(|| {
+                crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)
+            });
+            // Scrolling back to a long reply starts a fresh parse. Keep its measured
+            // space until then so one turn of the wheel cannot skip the entire reply.
+            if parsing && let Some(height) = list.row_height(ix) {
+                return Some(gpui_kit::div().w_full().min_h(height).child(row?).into_any_element());
+            }
+            row
+        }
     }
 }
 
@@ -43,7 +55,7 @@ impl Render for Transcript {
         self.make_cards(window, cx);
         self.moving.draw_again();
         self.references.links.drawing(cx);
-        let wanted = self.session.clone();
+        let want = self.window_request();
         let recorded = self.log.row_count();
         let line_text = LineText::new(window, cx);
         let row = self.frame_rows(line_text.clone(), cx);
@@ -51,13 +63,7 @@ impl Render for Transcript {
         let (log, rows, finding) = (self.log.clone(), self.list.row_count(), self.find_bar_open());
         let rows = Rows {
             draw: move |ix, window: &mut Window, cx: &mut App| row(ix, window, cx),
-            want: move |rows: std::ops::Range<usize>, unfetched: Option<usize>| {
-                // This frame's tail isn't a log row. Before the first catch-up it's row 0, even if history has arrived
-                // on the session's thread, and asking for it there would fetch the start of a chat opened at its end.
-                if recorded > 0 {
-                    wanted.want(rows.start..rows.end.min(recorded), unfetched.filter(|row| *row < recorded));
-                }
-            },
+            want,
             row_of: move |of| row_of(&log, rows, of),
         };
         let id = ElementId::Name(self.list_id.clone().into());
@@ -68,13 +74,16 @@ impl Render for Transcript {
         let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar).children(review);
         // The list and pinned controls both know their positions now. The element takes a single listener.
         let (list, model, goal) = (self.list.clone(), self.model.clone(), self.goal.clone());
+        let this = cx.weak_entity();
         let chat = chat.on_children_prepainted(move |_, _, cx| {
             if let Some(goal) = &goal {
                 goal.after_draw(&list, cx);
             }
             model.borrow().questions.after_draw(&list, recorded, cx);
+            let _ = this.update(cx, Self::read_visible);
         });
         let chat = self.with_diagnostics(chat, window, cx);
+        let chat = self.with_connection_warning(chat);
         with_step_keys(self.selection.with_keys(chat), cx)
     }
 }
@@ -93,8 +102,8 @@ impl Transcript {
         let open = self.log.open_approvals(&self.model.borrow().approvals);
         let row = open
             .iter()
-            .filter(|e| crate::rows::image_request(&e.body))
-            .filter_map(|e| self.log.row_of(e.seq))
+            .filter(|item| crate::rows::image_request(&item.body))
+            .filter_map(|item| self.log.row_of(item.order.id.seq))
             .find(|row| !self.list.shows(*row))?;
         let colors = look::colors(cx);
         let action = look::button("review-image", look::ButtonKind::Outlined, look::ControlSize::Regular, "Review")

@@ -29,49 +29,69 @@ area! { "asking the person";
     ServerRequests => 5 server_requests: Claimed,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Question {
+    #[n(1)]
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub header: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub options: Vec<QuestionOption>,
     #[serde(default)]
+    #[n(4)]
     pub choose: Choose,
     #[serde(default)]
+    #[n(5)]
     pub typed: TypedAnswer,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct QuestionOption {
+    #[n(1)]
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(3)]
     pub recommended: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub preview: Option<String>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Choose {
     #[default]
+    #[n(1)]
     One,
+    #[n(2)]
     Several,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TypedAnswer {
+    #[n(1)]
     No,
     #[default]
+    #[n(2)]
     Yes,
     /// Out of sight as it's typed, and never recorded.
+    #[n(3)]
     Secret,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 

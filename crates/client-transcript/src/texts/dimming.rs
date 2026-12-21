@@ -7,9 +7,10 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use ::transcript::markdown::images_apart;
+
 use super::cache::TextKey;
 use super::parse::{Leaf, Parsed, parse_shown};
-use crate::images_apart::images_apart;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Dimmed {

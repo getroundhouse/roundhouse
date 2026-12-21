@@ -9,7 +9,6 @@ use super::{
 };
 use crate::attachment::Attachment;
 use crate::event::SessionEvent;
-use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GithubAccount, GithubApp,
     GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Record, Session, Terminal,
@@ -96,8 +95,6 @@ crate::rpc::shared_responses! {
     OpenQuestion(OpenQuestion) => |value| vec![Record::OpenQuestion(value.clone())],
     Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
     ProposalRevisions(proposals::ProposalRevisions),
-    PlacedEvents(log::PlacedEvents),
-    Found(Found),
     PromptRecorded(agent::PromptRecorded),
     PromptSent(agent::PromptSent) => |value| match value {
         agent::PromptSent::Queued { session } => vec![Record::Session((**session).clone())],

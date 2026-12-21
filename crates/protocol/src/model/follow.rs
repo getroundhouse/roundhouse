@@ -145,50 +145,76 @@ impl FollowUntil {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FollowEnded {
+    #[n(1)]
     pub at_ms: i64,
+    #[n(2)]
     pub how: FollowEnd,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FollowEnd {
+    #[n(1)]
     Merged,
+    #[n(2)]
     Closed,
     /// Outside the merge queue.
+    #[n(3)]
     Conflicts,
+    #[n(4)]
     ChecksFailed,
+    #[n(5)]
     ChangesRequested,
     /// It left the merge queue without merging, or the queue can't merge it.
+    #[n(6)]
     LeftQueue,
     /// It's a draft, which ends a follow until it's done, since a draft can't merge until it's marked ready.
+    #[n(7)]
     Draft,
     /// Its checks passed, which ends a follow until they do.
+    #[n(8)]
     ChecksPassed,
     /// The branch has no pull request any more, or has another one.
+    #[n(9)]
     NoPullRequest,
+    #[n(10)]
     StackChanged,
+    #[n(11)]
     NeedsRebase,
+    #[n(12)]
     TimedOut,
+    #[n(13)]
     Unavailable,
     /// Called off by its agent. One told by its task is also called off this way by closing its chat or archiving its
     /// workspace.
+    #[n(14)]
     Cancelled,
     /// Called off by the person, with Stop on its line. One told through its chat's queue is also called off this way
     /// by closing its chat or archiving its workspace, which the person does too.
+    #[n(15)]
     CalledOffByPerson,
     /// Called off by a subsequent wait on a hub that allows one active wait per chat.
+    #[n(16)]
     Replaced,
     /// The agent of the chat a start made took the prompt.
+    #[n(17)]
     PromptTaken,
     /// The prompt never reached the agent of the chat a start made, or that chat couldn't be started.
+    #[n(18)]
     PromptNotTaken,
     /// The workspace a start was making couldn't be made, or the hub stopped while making it, so it's gone.
+    #[n(19)]
     NotMade,
+    #[n(20)]
     ChatClosed,
+    #[n(21)]
     WorkspaceArchived,
     #[serde(other)]
+    #[n(22)]
     Unknown,
 }
 
@@ -219,25 +245,42 @@ impl FollowEnd {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "on", rename_all = "snake_case")]
 pub enum Watching {
     /// The branch's pull request, for a wait asked for with no numbers.
-    Branch { number: u64, until: FollowUntil },
+    #[n(1)]
+    Branch {
+        #[n(1)]
+        number: u64,
+        #[n(2)]
+        until: FollowUntil,
+    },
     /// The pull requests asked for, with the lower ones of a stack, as it last read them.
-    PullRequests { numbers: Vec<u64>, until: FollowUntil },
+    #[n(2)]
+    PullRequests {
+        #[n(1)]
+        numbers: Vec<u64>,
+        #[n(2)]
+        until: FollowUntil,
+    },
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
-/// What a turn the agent started by itself keeps of a wait it heard had ended. Not the whole [`Follow`], whose snapshot
-/// of every pull request would make what's in it the log's stored form.
+/// A completed wait omits the follow's pull request snapshots to keep them out of the log.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct EndedWait {
+    #[n(1)]
     pub id: FollowId,
+    #[n(2)]
     pub watching: Watching,
     /// `None` when the hub hadn't recorded its end, as when its tool answered with an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub ended: Option<FollowEnded>,
 }
 

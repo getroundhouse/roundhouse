@@ -24,6 +24,7 @@ mod children;
 mod comments;
 mod counted;
 mod feed;
+mod find_transcript;
 mod followers;
 mod follows;
 mod github_accounts;

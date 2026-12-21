@@ -1,16 +1,13 @@
-use client_core::calls::{Action, Other};
+use ::transcript::calls::{Other, json};
+use ::transcript::output::Output;
+use client_core::calls::Action;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, SharedString, Window};
 use serde_json::Value;
 
 use super::line::{CallLine, call_line};
-use super::output::Output;
-use super::{Answer, Outcome, Toggle, block, line};
-use crate::find::Part as Text;
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::rows::shown::Gather;
+use super::{Answer, Toggle, block, line, output};
 
 pub(super) fn draw(
     other: &Other,
@@ -91,45 +88,18 @@ pub(super) fn directed(
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
-pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    if other.tool.is_some() {
-        gather.plain(key, Text::Title, &other.title);
-    }
-    shown_opened(input, answer, key, gather);
-}
-
-/// What [`opened`] shows.
-pub(super) fn shown_opened(input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    gather.inside(key, Fold::Output, |gather| {
-        gather.plain(key, Text::Input, &json(input));
-        if let Some(answer) = came_back(answer) {
-            Output::of(answer).shown(key, gather);
-        }
-    });
-}
-
-/// What the call sent back, unless the person denied it, in which case nothing came back and the call's line says so.
-fn came_back(answer: Option<&Answer>) -> Option<&Answer> {
-    answer.filter(|answer| !matches!(answer.outcome(), Outcome::Denied(_)))
-}
-
-fn json(input: &Value) -> String {
-    serde_json::to_string_pretty(input).unwrap_or_default()
-}
-
 /// The call's input, then what came back.
 pub(super) fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     block::frame(cx)
         .child(block::label("Input", window, cx))
         .child(block::input(toggle, "json", json(input), window, cx))
-        .when_some(came_back(answer), |d, answer| {
+        .when_some(answer.filter(|answer| answer.came_back()), |d, answer| {
             let color = if answer.failure().is_some() { colors.error } else { colors.text };
             let images = answer.images();
             let output = Output::of(answer);
-            let frame = d.child(block::separator()).child(output.heading(toggle, window, cx));
-            output
-                .draw(frame, toggle, color, window, cx)
+            let frame = d.child(block::separator()).child(output::heading(&output, toggle, window, cx));
+            output::draw(&output, frame, toggle, color, window, cx)
                 .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)))
         })
 }

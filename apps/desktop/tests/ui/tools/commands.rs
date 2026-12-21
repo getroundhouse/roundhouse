@@ -90,6 +90,39 @@ fn a_command_that_went_on_in_the_background_opens_to_a_line_saying_so(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn closing_a_command_cancels_its_download_and_opening_it_again_starts_a_new_one(cx: &mut TestAppContext) {
+    const READ: &str = "Transcripts.read_part";
+    let (hub, mut ui) = open_on_a_turn(cx, ran(1, "list", &"signal\n".repeat(50_000)));
+    let transcript = ui.transcript().unwrap();
+    let ready = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.window_ready());
+    ui.wait("the initial window", |ui| ready(ui));
+    hub.wire().hold_seven(READ);
+    for opened in 1..=2 {
+        ui.click_labelled(COMMAND_LINE, 0);
+        ui.wait("the first slice", |ui| !ready(ui) && hub.asked().count(READ) == opened);
+        ui.click_labelled(COMMAND_LINE, 0);
+        assert!(ready(&ui));
+        assert!(ui.shown("output/").is_empty());
+    }
+}
+
+#[gpui_kit::test]
+fn a_command_loads_the_whole_output_across_a_split_character(cx: &mut TestAppContext) {
+    use protocol::client::reader::Field;
+
+    let output = format!("{}🚦ready", "x".repeat(256 * 1024 - 1));
+    let (hub, mut ui) = open_on_a_turn(cx, ran(1, "list", &output));
+    let transcript = ui.transcript().unwrap();
+    ui.click_labelled(COMMAND_LINE, 0);
+    ui.wait("the complete command output", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| {
+            t.window_ready() && t.log().items().iter().any(|item| item.text(Field::Output) == Some(output.as_str()))
+        })
+    });
+    assert_eq!(hub.asked().count("Transcripts.read_part"), 2);
+}
+
+#[gpui_kit::test]
 fn a_long_command_scrolls_by_itself_under_its_copy_button(cx: &mut TestAppContext) {
     let script = (1..=30).map(|n| format!("echo signal {n}")).collect::<Vec<_>>().join("\n");
     let printed = signals(30);

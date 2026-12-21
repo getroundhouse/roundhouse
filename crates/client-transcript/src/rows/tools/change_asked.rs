@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
+use ::transcript::calls::lines::Section;
+use ::transcript::calls::{count, files};
 use client_core::Given;
-use client_core::calls::count;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div};
 use look::{Typeset as _, language};
 
-use super::{files, marks, numbered, patch};
-use crate::calls::lines::Section;
+use super::{marks, numbered, patch};
 use crate::find::Marks;
 
 pub(crate) struct ChangeAsked {
@@ -24,24 +24,31 @@ struct FileAsked {
 }
 
 impl ChangeAsked {
+    pub(crate) fn one(path: &str, sections: Vec<Section>) -> Self {
+        Self::from_files(vec![FileAsked { label: path.into(), path: path.into(), sections: Rc::new(sections) }])
+    }
+
     pub(crate) fn of(given: &Given) -> Option<Self> {
-        let one = |path: &str, sections| vec![FileAsked { label: path.into(), path: path.into(), sections }];
         let files = match given {
-            Given::Edit(edit) => one(edit.path, Rc::new(files::edited(edit, None))),
-            Given::Write(write) => one(write.path, Rc::new(files::written(write, None))),
+            Given::Edit(edit) => return Some(Self::one(&edit.path, files::edited(edit, None))),
+            Given::Write(write) => return Some(Self::one(&write.path, files::written(write, None))),
             Given::Patch(patch) => patch::asked(patch)
                 .into_iter()
                 .map(|(label, path, sections)| FileAsked { label, path: path.into(), sections })
                 .collect(),
             Given::Command(_) | Given::Input(_) | Given::MainInput(_) => return None,
         };
+        Some(Self::from_files(files))
+    }
+
+    fn from_files(files: Vec<FileAsked>) -> Self {
         let path = match files.as_slice() {
             [file] => file.label.clone(),
             files => count(files.len(), "file", "files"),
         };
         let files =
             files.into_iter().map(|file| FileAsked { sections: marks::marked(&file.sections), ..file }).collect();
-        Some(Self { path, files })
+        Self { path, files }
     }
 
     /// Whether it changes more than one file, which is asked about as several edits.

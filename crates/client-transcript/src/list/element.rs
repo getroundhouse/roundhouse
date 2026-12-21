@@ -28,8 +28,6 @@ pub(super) struct ListElement {
     pub(super) id: ElementId,
     pub(super) state: Rc<RefCell<State>>,
     pub(super) row: DrawRow,
-    /// Told every row the viewport and its buffer need, so none can be evicted while in sight, and the lowest row
-    /// that could not be drawn, to fetch around it. A fully loaded viewport asks for no more history.
     pub(super) want: Rc<dyn Fn(Range<usize>, Option<usize>)>,
 }
 
@@ -41,6 +39,10 @@ struct Measuring<'a> {
 }
 
 impl Rows<AnyElement> for Measuring<'_> {
+    fn gap(&self, row: usize) -> Option<Range<usize>> {
+        self.list.state.borrow().gap(row)
+    }
+
     fn kept(&self, row: usize) -> Option<Pixels> {
         self.list.state.borrow().kept(row)
     }
@@ -82,9 +84,9 @@ impl ListElement {
         let mut state = self.state.borrow_mut();
         state.laid_out(layout.top, layout.anchor, layout.end_in_sight);
         (state.shown, state.last_in_sight) = (shown, layout.last_in_sight);
+        let focus = state.focus();
         drop(state);
-        let unfetched = layout.rows.iter().rev().find(|row| !row.fetched).map(|row| row.row);
-        (self.want)(layout.wanted(), unfetched);
+        (self.want)(layout.wanted(), focus);
         layout
     }
 

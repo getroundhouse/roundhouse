@@ -1,12 +1,12 @@
 //! What a line has after its title, and how the parts sit beside each other.
 
+use ::transcript::calls::lines::Counts;
 use client_core::follows::APART;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div};
 use look::LineText;
 
-use crate::calls::lines::Counts;
 use crate::find::{self, Marks};
 
 /// How readily a summary shrinks, against 1 for the rest of a line, so it's cut off first, and a chip that gives way,

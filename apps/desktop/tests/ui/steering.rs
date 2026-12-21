@@ -50,9 +50,9 @@ fn enter_while_the_agent_works_steers_it_and_the_prompt_waits_until_its_taken(cx
         )
     };
     ui.wait("the prompt to be recorded", |ui| prompt(ui).is_some());
-    // Its row in the log, which isn't its place among the events drawn, since a row may hold no event.
-    let at = ui.row_of(&prompt(&ui).unwrap());
-    let state = |ui: &Ui| ui.cx.read_entity(&transcript, |t, _| t.prompt_state_at(at));
+    let seq = prompt(&ui).unwrap().seq;
+    let state =
+        |ui: &Ui| ui.cx.read_entity(&transcript, |t, _| t.log().item_of(seq).map(|_| t.log().prompt_state(seq)));
     assert_eq!(state(&ui), Some(PromptState::Waiting));
     assert!(queued(&ui).is_empty(), "steered, not queued");
     first.open();
@@ -85,7 +85,9 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
         |e: &&SessionEvent| matches!(&e.body, EventBody::UserPrompt { prompt, .. } if prompt.text == "say:steered");
     ui.wait("the prompt to be recorded", |ui| ui.events().iter().any(|e| sent(&e)));
     let sent = ui.events().iter().find(sent).cloned().unwrap();
-    let (chat, own) = (ui.active_chat(), ui.row_of(&sent));
+    let chat = ui.active_chat();
+    let original = hub.events_from(&chat, sent.seq).into_iter().next().unwrap();
+    let own = ui.row_of(&original);
     let handle = ui.handle;
 
     ui.cx
@@ -103,7 +105,9 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
     let taken = taking(&hub, &chat, sent.seq);
     let row = ui.row_of(&taken);
     wait_until("the app's log to have where the agent took it", || {
-        ui.cx.read_entity(&transcript, |t, _| t.event_at(row).is_some())
+        ui.cx.read_entity(&transcript, |t, _| {
+            t.prompt_state_at(row) == Some(PromptState::Taken) && t.event_at(row).is_some_and(|e| e.seq == sent.seq)
+        })
     });
     ui.cx
         .update_window(handle, |_, window, cx| transcript.update(cx, |t, cx| t.draw_row_in_this_frame(row, window, cx)))

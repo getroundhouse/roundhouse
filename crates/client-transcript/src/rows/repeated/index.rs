@@ -4,19 +4,20 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use client_core::calls::{in_the_background, typed};
+use ::transcript::calls::{in_the_background, typed};
+use ::transcript::visible_call;
 use client_core::session_log::{Position, SessionLog};
 use protocol::capability::calls::{Call, CallKind};
 use protocol::capability::setup::ServerName;
-use protocol::event::{ContentBlock, EventBody};
+use protocol::client::reader::Item;
+use protocol::event::ContentBlock;
 use protocol::model::ToolUseId;
 
-use super::super::around::{block_key, blocks_of, drawn_with_its_call};
-use super::super::message::visible_call;
 use super::super::rendering::drawn_in_row;
 use crate::TranscriptList;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
+use crate::rows::key_of;
 use crate::transcript::Model;
 
 pub(crate) const MIN_CALLS: usize = 3;
@@ -57,8 +58,14 @@ struct Tool {
 }
 
 impl Tool {
-    fn of(call: &Call, background: bool) -> Option<Self> {
-        let kind = typed::group_kind(call, background)?;
+    fn of(item: &Item, call: &Call) -> Option<Self> {
+        if matches!(call, Call::Unknown)
+            || item.reply.as_ref().map_or(item.dropped.is_some(), |r| r.is_error || r.denied.is_some())
+        {
+            return None;
+        }
+        let background = item.background.is_some() || item.reply.as_ref().is_some_and(|r| in_the_background(&r.output));
+        let kind = typed::group_kind(call, background, ::transcript::chunked(item))?;
         let mut tool = Self { kind, server: None, name: None };
         if let Call::Mcp { server, tool: name, .. } = call {
             tool.server = Some(server.clone());
@@ -70,30 +77,6 @@ impl Tool {
     }
 }
 
-enum Revision {
-    Separate,
-    Background,
-}
-
-/// Only these outcomes can change a call that's already on screen.
-fn revisions(log: &SessionLog, first: usize) -> HashMap<&ToolUseId, Revision> {
-    let mut changed = HashMap::new();
-    for event in log.loaded_from(first) {
-        if let EventBody::ToolCallDropped { tool_use_id } = &event.body {
-            changed.insert(tool_use_id, Revision::Separate);
-        }
-        for block in blocks_of(&event.body) {
-            let ContentBlock::CallResult { tool_use_id, is_error, denied, output, .. } = block else { continue };
-            if *is_error || denied.is_some() {
-                changed.insert(tool_use_id, Revision::Separate);
-            } else if in_the_background(output) && drawn_with_its_call(log, event.seq, tool_use_id).is_some() {
-                changed.entry(tool_use_id).or_insert(Revision::Background);
-            }
-        }
-    }
-    changed
-}
-
 impl Groups {
     pub(in crate::rows) fn member(&self, key: &ItemKey) -> Option<Member> {
         let &(run, index) = self.positions.get(key)?;
@@ -103,57 +86,58 @@ impl Groups {
 
     pub(crate) fn read(log: &SessionLog, proposal: impl Fn(&ToolUseId) -> bool) -> Self {
         let mut groups = Self::default();
-        groups.extend(log, 0, &revisions(log, 0), proposal);
+        groups.extend(log, 0, proposal);
         groups
     }
 
-    fn extend(
-        &mut self,
-        log: &SessionLog,
-        first: usize,
-        changes: &HashMap<&ToolUseId, Revision>,
-        proposal: impl Fn(&ToolUseId) -> bool,
-    ) {
-        let mut next = first;
-        for event in log.loaded_from(first) {
-            let Some(row) = Position::of(event).row() else { continue };
-            if row != next {
+    /// A patch can change a result without moving its call. Only a shared prefix can keep its groups.
+    pub(crate) fn unchanged_prefix(before: &SessionLog, log: &SessionLog) -> usize {
+        let previous = before.items();
+        if previous.len() <= log.items().len()
+            && previous.iter().zip(log.items()).all(|(a, b)| std::sync::Arc::ptr_eq(a, b))
+        {
+            previous.len()
+        } else {
+            0
+        }
+    }
+
+    fn extend(&mut self, log: &SessionLog, first: usize, proposal: impl Fn(&ToolUseId) -> bool) {
+        let items = log.items();
+        let mut next =
+            items[..first].last().and_then(|i| Position::of_place(i.order.position).row()).map_or(0, |row| row + 1);
+        for item in &items[first..] {
+            let Some(row) = Position::of_place(item.order.position).row() else { continue };
+            if row > next && !log.holds(next..row) {
                 self.last = None;
             }
             next = row + 1;
-            let Some(event) = drawn_in_row(log, event) else { continue };
-            let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = &event.body else {
+            if !drawn_in_row(item) {
+                continue;
+            }
+            let Some(content) = item.block() else {
                 self.last = None;
                 continue;
             };
-            for (block, content) in blocks.iter().enumerate() {
-                match content {
-                    ContentBlock::Call { .. } if visible_call(content).is_none() => {}
-                    ContentBlock::Call { id, call } => {
-                        let revision = changes.get(id);
-                        if !proposal(id)
-                            && !matches!(call, Call::Unknown)
-                            && !matches!(revision, Some(Revision::Separate))
-                            && let Some(tool) = Tool::of(call, matches!(revision, Some(Revision::Background)))
-                        {
-                            self.push_call(block_key(event.seq, &event.body, block), row, tool);
-                        } else {
-                            self.last = None;
-                        }
+            match content {
+                ContentBlock::Call { .. } if visible_call(content).is_none() => {}
+                ContentBlock::Call { id, call } => {
+                    if !proposal(id)
+                        && let Some(tool) = Tool::of(item, call)
+                    {
+                        self.push_call(key_of(item), row, tool);
+                    } else {
+                        self.last = None;
                     }
-                    ContentBlock::CallResult { tool_use_id, .. }
-                        if drawn_with_its_call(log, event.seq, tool_use_id).is_some() => {}
-                    ContentBlock::Unknown => {}
-                    ContentBlock::Thinking { text } if text.is_empty() => {}
-                    ContentBlock::Text { .. }
-                    | ContentBlock::Thinking { .. }
-                    | ContentBlock::Image { .. }
-                    | ContentBlock::CallResult { .. } => self.last = None,
                 }
+                ContentBlock::CallResult { .. } if item.paired.is_some() => {}
+                ContentBlock::Unknown => {}
+                ContentBlock::Thinking { text } if text.is_empty() => {}
+                ContentBlock::Text { .. }
+                | ContentBlock::Thinking { .. }
+                | ContentBlock::Image { .. }
+                | ContentBlock::CallResult { .. } => self.last = None,
             }
-        }
-        if next != log.row_count() {
-            self.last = None;
         }
     }
 
@@ -177,17 +161,17 @@ impl Groups {
         proposal: impl Fn(&ToolUseId) -> bool,
         mut redraw: impl FnMut(Range<usize>),
     ) {
-        if first == 0 || !revisions(log, first).is_empty() {
+        if first == 0 {
             let new = Self::read(log, proposal);
             self.changed_from(&new, &mut redraw);
             new.changed_from(self, &mut redraw);
             *self = new;
             return;
         }
-        let last = self.runs.last().map(|run| (self.runs.len() - 1, run.rows.clone()));
-        self.extend(log, first, &HashMap::new(), proposal);
-        let Some((i, rows)) = last else { return };
-        if self.runs[i].count >= MIN_CALLS && self.runs[i].rows.end > rows.end {
+        let last = self.runs.last().map(|run| (self.runs.len() - 1, run.rows.clone(), run.count));
+        self.extend(log, first, proposal);
+        let Some((i, rows, count)) = last else { return };
+        if self.runs[i].count >= MIN_CALLS && self.runs[i].count > count {
             redraw(rows.start..rows.start + 1);
             if rows.len() > 1 {
                 redraw(rows.end - 1..rows.end);

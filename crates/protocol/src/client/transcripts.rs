@@ -1,12 +1,17 @@
 //! A chat reads its outline. The palette searches across chats and previews one exchange at a time.
 
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use super::log::{Exchange, TranscriptGroup, TranscriptScope};
+use super::reader::{Document, Item, Matches, Part, PartRead, Span};
+use super::window::{Delta, Moves, ReaderId, Snapshot, Window};
 use crate::client_to_hub::RPC_TIMEOUT;
 use crate::find::NeedleError;
 use crate::find::transcript::TranscriptQuery;
-use crate::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SessionId, WorkspaceId};
+use crate::model::{
+    ClientMessageId, CompactionLine, Place, PromptFrom, PromptLine, Seq, SessionId, SettledAt, WorkspaceId,
+};
 
 /// Both lists are in recording order at one log boundary. A prompt keeps its original sequence
 /// when its settlement moves it among the main conversation's rows.
@@ -24,6 +29,40 @@ pub struct Outline {
     /// First line outside this page. All settlements refer to the opening prefix.
     #[n(5)]
     pub next: Option<Seq>,
+}
+
+/// In recording order after the opening prefix. A settlement can move a prompt on any page.
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OutlineChange {
+    #[n(1)]
+    Prompt {
+        #[n(1)]
+        line: PromptLine,
+        #[n(2)]
+        client_msg_id: Option<ClientMessageId>,
+    },
+    #[n(2)]
+    Settled {
+        #[n(1)]
+        prompt: Seq,
+        #[n(2)]
+        at: SettledAt,
+    },
+    #[n(3)]
+    Compaction(#[n(1)] CompactionLine),
+    #[n(4)]
+    CompactionAsked {
+        #[n(1)]
+        seq: Seq,
+        #[n(2)]
+        client_msg_id: ClientMessageId,
+    },
+    #[n(5)]
+    TurnEnded {
+        #[n(1)]
+        seq: Seq,
+    },
 }
 
 #[rrpc::message]
@@ -152,9 +191,9 @@ pub enum PreviewOutcome {
 
 #[rrpc::service]
 pub trait Transcripts {
-    /// Snapshot only. Subscribe to the session first for subsequent events and changes of place.
+    /// Watch from the first page. Read the remaining pages as snapshots before applying changes.
     #[subscription]
-    fn outline(session: SessionId, cursor: Option<OutlineCursor>) -> Snapshot<OutlineOutcome>;
+    fn outline(session: SessionId, cursor: Option<OutlineCursor>) -> Live<OutlineOutcome, Vec<OutlineChange>>;
 
     /// One reply holds every workspace or the search fails.
     #[rpc(timeout = SEARCH_TIMEOUT)]
@@ -170,6 +209,24 @@ pub trait Transcripts {
         newest_ms: i64,
         offset: u64,
     ) -> Query<PreviewOutcome>;
+
+    #[subscription]
+    fn follow(document: Document, initial: Window) -> Live<Snapshot, Delta>;
+
+    #[rpc(timeout = RPC_TIMEOUT, ordering = Moves(reader))]
+    fn move_window(reader: ReaderId, window: Window, generation: u64) -> Command<()>;
+
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn read_part(part: Part, range: Span, bytes: NonZeroU32) -> Query<PartRead>;
+
+    /// The original request, including one made by a subagent, or None if no request occupies this sequence.
+    /// The session record says which approvals are still open.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn approval(session: SessionId, seq: Seq) -> Query<Option<Item>>;
+
+    /// One finite snapshot. The transport pages its counts after the database read ends.
+    #[subscription]
+    fn find(document: Document, query: String) -> Snapshot<Matches>;
 }
 
 #[cfg(test)]

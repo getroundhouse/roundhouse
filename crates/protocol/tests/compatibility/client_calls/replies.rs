@@ -8,11 +8,10 @@ use protocol::client::{
     new_workspace, workspaces,
 };
 use protocol::event::SessionEvent;
-use protocol::find::Found;
 use protocol::fixtures;
 use protocol::model::{
     Account, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion, GithubAccount,
-    GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, NewWorkspaceDraft, Place, Project, Reserve, Rev, Seq,
+    GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, NewWorkspaceDraft, Project, Reserve, Rev, Seq,
     WorktreeFile, WorktreeFiles,
 };
 
@@ -197,12 +196,6 @@ fn every_reply_about_a_sessions_log_keeps_its_form() {
         ClientResponse::Events(log::Events { events: vec![event()], last_seq: Seq::new(4) }),
         &format!(r#"{{"result":"events","events":[{EVENT}],"last_seq":4}}"#),
     );
-    answered(
-        ClientResponse::PlacedEvents(log::PlacedEvents { events: vec![event()], last_place: Place::new(3) }),
-        &format!(r#"{{"result":"placed_events","events":[{EVENT}],"last_place":3}}"#),
-    );
-    let found = Found { places: vec![Place::new(3)], through: Place::new(4) };
-    answered(ClientResponse::Found(found), r#"{"result":"found","places":[3],"through":4}"#);
 }
 
 #[test]

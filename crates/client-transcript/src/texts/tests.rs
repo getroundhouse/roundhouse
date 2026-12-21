@@ -119,3 +119,23 @@ fn a_nested_text_that_is_no_longer_drawn_has_no_place(cx: &mut TestAppContext) {
     assert!(kept, "kept while its row is loaded, to draw at once when it's shown again");
     assert_eq!(opened, [nested(0, 0), nested(0, 1), nested(0, 2)].map(Some));
 }
+
+#[test]
+fn a_moved_prompt_keeps_its_text_without_the_event_that_settled_it() {
+    use client_core::session_log::SessionLog;
+    use protocol::client::reader::{Body, Delivery, Document};
+    use protocol::prompt::{Prompt, PromptFrom};
+
+    let document = Document { chat: "chat".into(), child: None };
+    let body = Body::UserPrompt { client_msg_id: None, prompt: Prompt::new("Continue"), from: PromptFrom::Person };
+    let mut prompt = protocol::fixtures::item(Seq::FIRST, body);
+    prompt.delivery = Delivery::Taken(Seq::new(12));
+    prompt.order.position = protocol::model::Place::new(9);
+    let held = SessionLog::from_items(&document, vec![prompt]);
+    let texts = Texts::without_redraws();
+    texts.drawn_at(at(12), "Continue");
+
+    texts.let_go(&held, None);
+
+    assert!(texts.keeps(&TextKey::of(at(12))));
+}

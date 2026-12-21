@@ -90,14 +90,17 @@ pub(crate) struct Carried {
 }
 
 pub(crate) fn carried<'a>(m: &Model, attachments: impl IntoIterator<Item = &'a Attachment>) -> Vec<Carried> {
-    attachments
-        .into_iter()
-        .map(|attachment| Carried {
+    attachments.into_iter().map(|attachment| Carried::of(m, attachment)).collect()
+}
+
+impl Carried {
+    pub(crate) fn of(m: &Model, attachment: &Attachment) -> Self {
+        Self {
             picture: m.pictures.get(&attachment.id).cloned(),
             key: ItemKey::Attachment(attachment.id.clone()),
             attachment: attachment.clone(),
-        })
-        .collect()
+        }
+    }
 }
 
 /// `seq` is the row's, to measure it again when one arrives, and `None` for a prompt that's pending, when every image

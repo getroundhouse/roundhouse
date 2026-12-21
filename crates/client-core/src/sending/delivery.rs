@@ -68,9 +68,9 @@ struct OnItsWay {
 }
 
 impl OnItsWay {
-    /// Says whether the call ended recorded. Until then it's taken for not recorded, as a call that never ran is.
-    pub(super) fn ended(&mut self, recorded: bool) {
-        self.recorded = recorded;
+    fn recorded(&mut self, seq: protocol::model::Seq) {
+        self.shown_in.recorded_at(&self.client_msg_id, seq);
+        self.recorded = true;
     }
 }
 
@@ -100,7 +100,9 @@ impl OpenSession {
         let mut on_its_way = OnItsWay { shown_in: self.clone(), client_msg_id, recorded: false };
         connection.start_in_line(self.session_id(), written, move |connection, place, id, written| {
             let sent = connection.send_in_line(place, id, written);
-            on_its_way.ended(matches!(sent, Ok(PromptSent::Recorded { .. })));
+            if let Ok(PromptSent::Recorded { seq, .. }) = &sent {
+                on_its_way.recorded(*seq);
+            }
             sent
         })
     }

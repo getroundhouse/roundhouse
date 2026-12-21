@@ -19,8 +19,8 @@ impl LinkedImage {
         // inside it is still an image.
         //
         // The parser panics on some texts, such as `"a\n===\n---\nb\n==="`, which the agent can write. A text it panics
-        // on points to none, so the event's other texts keep their images. The transcript has its own catch, in
-        // `parser_panics`, since neither crate depends on the other.
+        // on points to none, so the event's other texts keep their images. Find and the renderer catch the same
+        // panic in `transcript::markdown::unless_it_panics`.
         let Ok(Ok(root)) = std::panic::catch_unwind(|| markdown::to_mdast(text, &ParseOptions::gfm())) else {
             return Vec::new();
         };

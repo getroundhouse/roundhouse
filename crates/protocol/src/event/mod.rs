@@ -7,7 +7,10 @@ pub use content::{ContentBlock, Denied, LinkedImage, SkippedImage};
 pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
 pub use failure::{Again, FailureKind, RequestFailure};
 pub use file_change::{FileChange, Hunk, HunkLine, LineMark};
+pub use recorded::{AgentRunState, EventBody, NoticeLevel, SessionEvent};
+pub use reroute::ModelReroute;
 pub use task::{AgentTask, EndedTask, TaskChange, TaskKind, TaskTool};
+pub use timing::{EventClock, EventTiming};
 pub use tokens::TokenUsage;
 
 #[cfg(feature = "markdown")]
@@ -21,10 +24,10 @@ mod ending;
 mod failure;
 mod file_change;
 mod filing;
-mod task;
-mod tokens;
-
 mod recorded;
+mod reroute;
+mod task;
 #[cfg(test)]
 mod tests;
-pub use recorded::{AgentRunState, EventBody, EventClock, EventTiming, ModelReroute, NoticeLevel, SessionEvent};
+mod timing;
+mod tokens;

@@ -2,52 +2,73 @@ use serde::{Deserialize, Serialize};
 
 /// How full the agent's context is, as of its newest report, which stays true while it's idle or gone, since only a
 /// turn changes it.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ContextUsage {
+    #[n(1)]
     pub used_tokens: u64,
     /// It can be less than its model holds, when something such as a setting makes it smaller.
+    #[n(2)]
     pub max_tokens: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub model_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub max_set_by: Option<MaxSetBy>,
     /// In the agent's own words and order. Only the used parts add up to `used_tokens`.
     #[serde(default)]
+    #[n(5)]
     pub parts: Vec<ContextPart>,
 }
 
 /// A setting can ask for more than the model holds, and then it's still the one that set it, so only
 /// [`ContextUsage::model_tokens`] says whether the context is smaller than its model's.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum MaxSetBy {
+    #[n(1)]
     Model,
+    #[n(2)]
     Settings,
+    #[n(3)]
     Environment,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ContextPart {
+    #[n(1)]
     pub name: String,
+    #[n(2)]
     pub tokens: u64,
     #[serde(default)]
+    #[n(3)]
     pub kind: ContextPartKind,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ContextPartKind {
+    #[n(1)]
     Used,
     /// Loaded into the context only when the agent needs it, as some tools are.
+    #[n(2)]
     Deferred,
     /// Room the agent keeps back, such as for shrinking the conversation once it's full.
+    #[n(3)]
     Buffer,
+    #[n(4)]
     Free,
     /// One this build doesn't know, or one the agent didn't say.
     #[default]
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

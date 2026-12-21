@@ -1,8 +1,11 @@
+use std::sync::Arc;
+use std::task::{Context, Wake, Waker};
+
 use protocol::client::{ClientRequest, ErrorCode};
 use rrpc::{Pending, Result};
 
-use crate::Connection;
 use crate::stand_in_hub::{Does, StandIn, refusing_every_start};
+use crate::{Connection, Scheduled, Work};
 
 /// A caught-up hub starts background subscriptions. Refuse them without closing the connection under test.
 pub(crate) fn control_pipe(key: &str) -> (Connection, flume::Receiver<ClientRequest>) {
@@ -32,4 +35,32 @@ impl rrpc::Link for Peer {
     fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
         panic!("unexpected subscription")
     }
+}
+
+struct Running(flume::Sender<()>);
+impl Wake for Running {
+    fn wake(self: Arc<Self>) {
+        let _ = self.0.try_send(());
+    }
+}
+
+struct Cancel(flume::Sender<()>);
+impl Drop for Cancel {
+    fn drop(&mut self) {
+        let _ = self.0.try_send(());
+    }
+}
+
+pub(crate) fn schedule(mut work: Work) -> std::io::Result<Scheduled> {
+    let (cancel, closed) = flume::bounded(1);
+    std::thread::Builder::new().spawn(move || {
+        let (wake, woken) = flume::bounded(1);
+        let waker = Waker::from(Arc::new(Running(wake)));
+        while work.as_mut().poll(&mut Context::from_waker(&waker)).is_pending() {
+            if flume::Selector::new().recv(&closed, |_| true).recv(&woken, |_| false).wait() {
+                break;
+            }
+        }
+    })?;
+    Ok(Box::new(Cancel(cancel)))
 }

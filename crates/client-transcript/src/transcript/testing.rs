@@ -1,10 +1,13 @@
-use client_core::session_log::{Position, PromptState, Row, SessionLog};
+use std::sync::Arc;
+
+use client_core::session_log::{Position, PromptState, SessionLog};
 use gpui_kit::{Bounds, Context, Pixels, Window};
 use protocol::capability::setup::ServerName;
+use protocol::client::reader::{Body, Document, Item};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{AttachmentId, Seq};
 
-use super::{Transcript, rows_and_loaded};
+use super::Transcript;
 use crate::attachments::Loaded;
 
 impl Transcript {
@@ -12,30 +15,51 @@ impl Transcript {
         matches!(self.model.borrow().pictures.get(id), Some(Loaded::Unreadable))
     }
 
+    /// A filtered status can advance the reader without adding a visible row.
+    pub fn has_saved(&self, event: Seq, through: Seq) -> bool {
+        self.session.read(|log| log.complete() && log.through() >= through && log.item_of(event).is_some())
+    }
+
+    pub fn loaded_events(&self) -> usize {
+        self.log.loaded_events()
+    }
+
+    /// UI tests inspect the messages the list has caught up with, including every loaded block.
+    pub fn loaded_test_events(&self) -> Vec<SessionEvent> {
+        let document = self.session.document();
+        events(&document, self.log.items()).collect()
+    }
+
+    /// Newest last.
+    pub fn open_approvals(&self) -> Vec<SessionEvent> {
+        let document = self.session.document();
+        let m = self.model.borrow();
+        self.log.open_approvals(&m.approvals).into_iter().map(|item| item.event(&document)).collect()
+    }
+
     /// The event at `row` in the session's log, which can be ahead of what the transcript draws until it hears the log
     /// has changed.
     pub fn event_at(&self, row: usize) -> Option<SessionEvent> {
-        self.session.read(|log| event(log, row))
+        let document = self.session.document();
+        self.session.read(|log| events(&document, log.items_at(row)).next())
     }
 
     /// The session's log as it was when the transcript last caught up with it. So a test that waits for a row to be
     /// drawn waits with this.
     pub fn drawn_event_at(&self, row: usize) -> Option<SessionEvent> {
-        event(&self.log, row)
+        events(&self.session.document(), self.log.items_at(row)).next()
     }
 
     /// `None` for one the transcript doesn't follow.
     pub fn event_row(&self, event: &SessionEvent) -> Option<usize> {
         let followed = event.subagent == self.model.borrow().alone;
-        followed.then(|| Position::of(event).row()).flatten()
+        followed.then(|| Position::of_place(event.place).row()).flatten()
     }
 
     pub fn prompt_state_at(&self, row: usize) -> Option<PromptState> {
-        self.session.read(|log| match log.row(row) {
-            Row::Event(event) if matches!(event.body, EventBody::UserPrompt { .. }) => {
-                Some(log.prompt_state(event.seq))
-            }
-            Row::Event(_) | Row::Unloaded => None,
+        self.session.read(|log| {
+            let item = log.item_at(row)?;
+            matches!(item.body, Body::UserPrompt { .. }).then(|| log.prompt_state(item.order.id.seq))
         })
     }
 
@@ -53,7 +77,12 @@ impl Transcript {
 
     /// This can be ahead of the list, which is told of them as the transcript catches up with the log.
     pub fn loaded_rows(&self) -> usize {
-        self.session.read(|log| rows_and_loaded(log).1.iter().map(ExactSizeIterator::len).sum())
+        self.session.read(|log| 1 + log.loaded_rows().iter().map(ExactSizeIterator::len).sum::<usize>())
+    }
+
+    /// Whether all batches for the last move and the visible rows' full texts have reached the list.
+    pub fn window_ready(&self) -> bool {
+        self.log.window() == Some(self.session.requested()) && self.log.complete() && !self.passages.reading()
     }
 
     /// Whether every long text is parsed. Until then the session's height isn't settled.
@@ -101,9 +130,51 @@ impl Transcript {
     }
 }
 
-fn event(log: &SessionLog, row: usize) -> Option<SessionEvent> {
-    match log.row(row) {
-        Row::Event(event) => Some(event.clone()),
-        Row::Unloaded => None,
+fn events(document: &Document, items: &[Arc<Item>]) -> impl Iterator<Item = SessionEvent> {
+    items.chunk_by(|a, b| a.order.id.seq == b.order.id.seq).map(|group| {
+        let mut event = group[0].event(document);
+        event.place = group[0].order.position;
+        if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = &mut event.body {
+            blocks.extend(group[1..].iter().filter_map(|item| item.block().cloned()));
+        }
+        event
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::event::ContentBlock;
+    use protocol::fixtures::item;
+    use protocol::model::Place;
+
+    use super::*;
+
+    #[test]
+    fn a_window_starting_mid_message_keeps_every_loaded_block_and_its_first_index() {
+        let document = Document { chat: "chat".into(), child: Some("child".into()) };
+        let block = |member, text: &str| {
+            let body = Body::Assistant {
+                message_id: Some("answer".into()),
+                model: None,
+                first_index: Some(2),
+                block: Some(ContentBlock::text(text)),
+            };
+            let mut result = item(Seq::new(30), body);
+            result.order.id.member = member;
+            result.order.position = Place::new(3);
+            Arc::new(result)
+        };
+        let next = Arc::new(item(Seq::new(31), Body::Unknown));
+        let items = [block(4, "First"), block(5, "Last"), next];
+
+        let loaded: Vec<_> = events(&document, &items).collect();
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].subagent, document.child);
+        assert_eq!(loaded[0].place, Place::new(3));
+        let EventBody::Assistant { first_index, blocks, .. } = &loaded[0].body else { panic!() };
+        assert_eq!(*first_index, Some(6));
+        assert!(matches!(&blocks[..], [ContentBlock::Text { text: a, .. }, ContentBlock::Text { text: b, .. }]
+            if a == "First" && b == "Last"));
+        assert_eq!(loaded[1].seq, Seq::new(31));
     }
 }

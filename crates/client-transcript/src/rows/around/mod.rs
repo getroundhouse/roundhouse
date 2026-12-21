@@ -1,6 +1,6 @@
-//! What drawing one event needs from the rest of the log and the model, read while they're held, so nothing is held
-//! while it's drawn.
+//! Read the model before drawing a message so the renderer borrows only the frame's items.
 
+mod block;
 mod failures;
 mod heard;
 mod nearby;
@@ -21,5 +21,6 @@ pub(super) use subagent::{Names, Subagent};
 mod tests;
 
 mod neighbors;
-pub(super) use neighbors::{Answers, Around, Asked, BlockAround, Closes, Opening, asks_questions, block_key, denied};
-pub(crate) use neighbors::{NEAR, blocks_of, drawn_with_its_call, retry_at};
+use neighbors::NEAR;
+pub(crate) use neighbors::retry_at;
+pub(super) use neighbors::{Answers, Around, Asked, BlockAround, Closes, asks_questions, denied};

@@ -140,11 +140,6 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionRead(log::SessionRead { id, from_seq, limit, max_bytes, include_raw }, reply) => {
             reply(hub.session_read(id, from_seq, limit, max_bytes, include_raw).await?)
         }
-        R::SessionFind(ask, reply) => reply(hub.session_find(ask.id, ask.subagent, &ask.query).await?),
-        R::SessionReadPlaces(
-            log::SessionReadPlaces { id, subagent, from_place, limit, max_bytes, include_raw },
-            reply,
-        ) => reply(hub.session_read_places(id, subagent, from_place, limit, max_bytes, include_raw).await?),
         R::ProposalAnswer(answer, reply) => reply(hub.answer_proposal(answer).await?),
         R::ProposalReply(answer, reply) => reply(hub.reply_to_proposal(answer).await?),
         R::ProposalAnotherRound(round, reply) => reply(hub.ask_another_round(round).await?),

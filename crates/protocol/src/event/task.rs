@@ -4,27 +4,36 @@ use super::{EventBody, TaskOutcome};
 use crate::capability::setup::ServerName;
 use crate::model::{EndedWait, SubagentId, TaskId, ToolUseId};
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentTask {
+    #[n(1)]
     pub id: TaskId,
     /// In the agent's own words. In an older list it can be the whole command.
     #[serde(default)]
+    #[n(2)]
     pub description: Option<String>,
     /// Where the agent didn't say what the task is for. `None` where it said, and where the command isn't known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub command: Option<String>,
+    #[n(4)]
     pub kind: TaskKind,
     /// The call that started it, or started it again. `None` from an agent that doesn't say, and in an older list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub call: Option<ToolUseId>,
     /// `None` for any other kind, from an agent that doesn't say, and in an older list, whose `call` names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub subagent: Option<SubagentId>,
     /// `None` for the agent's tasks, for one whose subagent has ended, and from an agent that doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(7)]
     pub part_of: Option<SubagentId>,
     /// `None` for any other task, from an agent that doesn't say, and in an older list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(8)]
     pub tool: Option<TaskTool>,
 }
 
@@ -43,9 +52,12 @@ impl AgentTask {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TaskTool {
+    #[n(1)]
     pub server: ServerName,
+    #[n(2)]
     pub tool: String,
 }
 
@@ -68,24 +80,34 @@ pub enum TaskKind {
     Command,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct EndedTask {
+    #[n(1)]
     pub task: AgentTask,
+    #[n(2)]
     pub outcome: TaskOutcome,
     /// Added by the hub, since the agent hears only the tool's answer. `None` for any other kind, and for a wait the
     /// hub has no record of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub wait: Option<EndedWait>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskChange {
+    #[n(1)]
     Started,
+    #[n(2)]
     Progressed,
+    #[n(3)]
     Updated,
+    #[n(4)]
     Ended,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

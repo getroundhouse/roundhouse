@@ -8,7 +8,8 @@ use gpui_kit::{
     Styled, TestSupportExt as _, Window, div, px, relative,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
-use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
+use protocol::client::reader::Body;
+use protocol::event::{CompactedBy, CompactionOutcome};
 use protocol::model::Seq;
 
 use super::around::Around;
@@ -110,15 +111,8 @@ fn opened(seq: Seq, summary: &str, shared: &Shared, window: &Window, cx: &App) -
         .under_heading(ScrollArea::new(area, px(SUMMARY_HEIGHT), text, &shared.selection))
 }
 
-pub(super) fn of(
-    seq: Seq,
-    body: &EventBody,
-    around: &Around,
-    shared: &Shared,
-    window: &Window,
-    cx: &App,
-) -> AnyElement {
-    let EventBody::AgentCompacted { keeping, outcome, .. } = body else {
+pub(super) fn of(seq: Seq, body: &Body, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+    let Body::AgentCompacted { keeping, outcome, .. } = body else {
         return super::empty();
     };
     let (by, before_tokens, after_tokens, took_ms, summary) = match outcome {

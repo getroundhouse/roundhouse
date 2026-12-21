@@ -1,6 +1,7 @@
 use client_core::session_log::SessionLog;
 use protocol::capability::turns::OwnTurn;
-use protocol::event::{Again, EndedTask, EventBody, SessionEvent};
+use protocol::client::reader::{Body, Item};
+use protocol::event::{Again, EndedTask};
 use protocol::model::Seq;
 
 use super::super::{NEAR, nearby};
@@ -12,7 +13,7 @@ pub(super) const SHOWN_TRIES: usize = 4;
 pub(in crate::rows) struct Tries {
     /// As the hub counted them, whether or not each is loaded.
     pub(in crate::rows) times: u32,
-    /// Each that's loaded and near enough to its card, and whose start the log says, oldest first.
+    /// Loaded tries with a known start, oldest first.
     pub(in crate::rows) each: Vec<Try>,
     /// The oldest failure the card reaches, which stays its oldest as tries join, so the fold stays as the person left
     /// it.
@@ -35,22 +36,28 @@ pub(in crate::rows) enum Started {
     ByItself,
 }
 
-pub(super) struct Start<'a> {
-    pub(super) from: &'a SessionEvent,
+pub(super) struct Start {
+    pub(super) from: Seq,
     pub(super) started: Started,
     pub(super) at_ms: i64,
 }
 
 impl Tries {
-    pub(super) fn read(log: &SessionLog, seq: Seq, again: Option<Again>, folds: &Folds) -> Self {
+    pub(super) fn read(log: &SessionLog, item: &Item, again: Option<Again>, folds: &Folds) -> Self {
         let mut each = Vec::new();
-        let (mut oldest, mut at) = (seq, Some((seq, again)));
-        while let Some((seq, again)) = at {
-            if let Some(start) = start_of(log, seq) {
+        let mut oldest = item.order.id.seq;
+        let mut at = Some(item);
+        while let Some(failure) = at {
+            if let Some(start) = start_of(log, failure) {
                 each.push(Try { started: start.started, at_ms: start.at_ms });
             }
-            oldest = seq;
-            at = again.and_then(|again| repeated(log, seq, again.previous));
+            oldest = failure.order.id.seq;
+            let Body::RequestFailed { again: Some(link), .. } = failure.body else { break };
+            // Only follow links backwards, even if a malformed chain points at itself.
+            if link.previous >= oldest {
+                break;
+            }
+            at = log.item_of(link.previous).filter(|previous| previous.repeated_by == Some(oldest));
         }
         each.reverse();
         let fold = ItemKey::Event(oldest, 1);
@@ -82,44 +89,28 @@ impl Tries {
     }
 }
 
-/// The failure `previous`, which the one at `seq` says it repeats, with what that one says it repeats in turn. It's
-/// looked for only within [`NEAR`] rows before it, as far as a failure looks for a later one that repeats it. Each step
-/// goes back, so a chain that says otherwise ends.
-fn repeated(log: &SessionLog, seq: Seq, previous: Seq) -> Option<(Seq, Option<Again>)> {
-    let event = nearby::events_before(log, seq, NEAR).find(|event| event.seq == previous)?;
-    let EventBody::RequestFailed { subagent: None, again, .. } = &event.body else { return None };
-    Some((previous, *again))
-}
-
-/// Back as far as [`NEAR`] rows. Nothing when a row on the way isn't loaded, or none of them says, rather than a guess.
-pub(super) fn start_of(log: &SessionLog, seq: Seq) -> Option<Start<'_>> {
-    // The event after the one being read, nearest it, which is where a turn after another's end started.
-    let mut after = nearby::event_at(log, seq);
-    for event in nearby::loaded_before(log, seq).take(NEAR) {
-        if let Some(started) = started_by(event) {
-            let ended = matches!(event.body, EventBody::TurnEnded { .. });
-            let at_ms = if ended { after.map_or(event.ts_ms, |after| after.ts_ms) } else { event.ts_ms };
-            return Some(Start { from: event, started, at_ms });
+pub(super) fn start_of(log: &SessionLog, failure: &Item) -> Option<Start> {
+    // A turn after another's end starts at the first item after that end.
+    let mut after_ms = failure.recorded_at_ms;
+    for item in nearby::before(log, failure, NEAR) {
+        if let Some(started) = started_by(&item.body) {
+            let at_ms = if matches!(item.body, Body::TurnEnded { .. }) { after_ms } else { item.recorded_at_ms };
+            return Some(Start { from: item.order.id.seq, started, at_ms });
         }
-        after = Some(event);
+        after_ms = item.recorded_at_ms;
     }
     None
 }
 
-fn started_by(event: &SessionEvent) -> Option<Started> {
-    let body = &event.body;
-    if let EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) = body {
+fn started_by(body: &Body) -> Option<Started> {
+    if let Body::OwnTurn(OwnTurn::TaskEnded { ended }) = body {
         return Some(Started::Tasks(ended.clone()));
     }
-    if matches!(body, EventBody::OwnTurn(_) | EventBody::TurnEnded { .. }) {
+    if matches!(body, Body::OwnTurn(_) | Body::TurnEnded { .. }) {
         return Some(Started::ByItself);
     }
-    if matches!(body, EventBody::UserPrompt { .. } | EventBody::PromptTaken { .. }) {
+    if matches!(body, Body::UserPrompt { .. } | Body::PromptTaken { .. }) {
         return Some(Started::Prompt);
     }
-    is_the_agents_own_work(body).then_some(Started::Partway)
-}
-
-fn is_the_agents_own_work(body: &EventBody) -> bool {
-    matches!(body, EventBody::Assistant { subagent: None, .. } | EventBody::AgentUser { subagent: None, .. })
+    matches!(body, Body::Assistant { .. } | Body::AgentUser { .. }).then_some(Started::Partway)
 }

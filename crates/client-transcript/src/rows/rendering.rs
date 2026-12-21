@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use around::{Around, Closes, asks_questions, denied};
-use client_core::session_log::{PromptAt, Row, SessionLog};
+use client_core::session_log::SessionLog;
 use client_ui::goals;
 use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
@@ -15,12 +15,12 @@ use notices::{agent_exited, notice};
 use prompt::{Prompt, prompt_bubble};
 use protocol::attachment::Attachment;
 use protocol::capability::turns::{GoalMet, OwnTurn};
-use protocol::event::{EventBody, SessionEvent};
+use protocol::client::reader::{Body, Delivery, Item as Entry};
 use protocol::model::{ClientMessageId, PromptFrom, Seq};
 use protocol::prompt::Prompt as SentPrompt;
-use protocol::tail::Tail;
 use tail::{EndOfChat, Waiting, render_tail};
 
+use super::recorded::Recorded;
 use super::{
     alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, follow_news, message,
     mode, notices, own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
@@ -42,6 +42,7 @@ pub(crate) struct Item {
 /// Made once for each frame, since it's the same for every row.
 pub(crate) struct Shared {
     pub(crate) this: WeakEntity<Transcript>,
+    pub(crate) session: protocol::model::SessionId,
     pub(crate) linked: LinkedImages<Of>,
     pub(crate) references: References<Of>,
     pub(crate) line_text: LineText,
@@ -107,17 +108,6 @@ pub(crate) fn list_row_of(of: Of, tail: usize) -> Option<usize> {
     }
 }
 
-#[expect(clippy::large_enum_variant, reason = "made for a row, and drawn at once")]
-enum Shown<'a> {
-    Tail(&'a Tail, Vec<Waiting>),
-    /// The event it draws, for a prompt, is the one the row's event settled.
-    Event(Seq, &'a SessionEvent, Around),
-    Unloaded,
-    /// Such as the subagent's last words, which its report says, or a prompt, drawn where the agent took it or at the
-    /// end.
-    Elsewhere(Seq),
-}
-
 fn render_row_inner(
     model: &Rc<RefCell<Model>>,
     log: &SessionLog,
@@ -128,29 +118,62 @@ fn render_row_inner(
 ) -> Option<AnyElement> {
     let Item { ix, tail } = item;
     let find = model.borrow().find.clone();
-    let shown = {
+    if ix >= tail {
+        let waiting = tail::waiting(log, &model.borrow());
+        for prompt in &waiting {
+            if let Waiting::Recorded(event, around) = prompt {
+                attachments::fetch_missing(model, &shared.this, Some(event.order.id.seq), around.images(), cx);
+            }
+        }
         let m = model.borrow();
-        if ix >= tail { Shown::Tail(log.tail(), tail::waiting(log, &m)) } else { Shown::of(log, &m, ix) }
+        let end = EndOfChat {
+            tail: log.tail(),
+            waiting: &waiting,
+            at_work: &m.at_work,
+            folds: &m.folds,
+            heard: &m.heard,
+            tool_servers: &m.tool_servers,
+        };
+        return Some(shared.texts.drawing(Of::Tail, || render_tail(&end, shared, &find, window, cx)));
+    }
+
+    let mut messages = Recorded::in_row(log, ix).peekable();
+    let Some(first) = messages.next() else { return log.covers(ix).then(empty) };
+    let repeats = alone::repeats_report(log, &model.borrow(), ix);
+    let mut render = |message: Recorded| {
+        let item = message.first;
+        let seq = log.drawing_seq(item.order.id.seq);
+        if repeats || !drawn_in_row(item) {
+            return shared.texts.drawing(Of::Event(seq), empty);
+        }
+        let around = Around::read(log, &model.borrow(), message);
+        attachments::fetch_missing(model, &shared.this, Some(item.order.id.seq), around.images(), cx);
+        let at = TextAt::only(seq, 0);
+        shared.texts.drawing(Of::Event(seq), || render_item(message, &around, at, shared, &find, window, cx))
     };
-    render_shown(model, shared, &find, shown, window, cx)
+    let first = render(first);
+    if messages.peek().is_none() {
+        return Some(first);
+    }
+    Some(v_flex().w_full().child(first).children(messages.map(render)).into_any_element())
 }
 
-// Grouping, Find and drawing all skip these events. A shared pattern keeps render_event exhaustive.
+// Grouping and drawing skip the same items. Keep render_item exhaustive.
 macro_rules! no_line {
     () => {
-        EventBody::GoalBlocked { resolution: None, .. }
-            | EventBody::GoalResolved { .. }
-            | EventBody::QuestionWithdrawn { .. }
-            | EventBody::UserPrompt { from: PromptFrom::QuestionReply { .. }, .. }
-            | EventBody::PromptTaken { .. }
-            | EventBody::PromptDropped { .. }
-            | EventBody::ToolCallDropped { .. }
-            | EventBody::AgentStarted { build: None, .. }
-            | EventBody::AgentStarted { previous_build: None, .. }
-            | EventBody::AgentInit { .. }
-            | EventBody::AgentState { .. }
-            | EventBody::AgentTasks { .. }
-            | EventBody::OwnTurn(
+        Body::GoalBlocked { resolution: None, .. }
+            | Body::GoalResolved { .. }
+            | Body::QuestionWithdrawn { .. }
+            | Body::UserPrompt { from: PromptFrom::QuestionReply { .. }, .. }
+            | Body::PromptTaken { .. }
+            | Body::PromptDropped { .. }
+            | Body::ToolCallDropped { .. }
+            | Body::AgentStarted { build: None, .. }
+            | Body::AgentStarted { previous_build: None, .. }
+            | Body::AgentInit { .. }
+            | Body::AgentState { .. }
+            | Body::AgentTasks { .. }
+            | Body::OwnTurn(
                 OwnTurn::Scheduled
                     | OwnTurn::Goal
                     | OwnTurn::SubagentMessage
@@ -158,69 +181,20 @@ macro_rules! no_line {
                     | OwnTurn::ServerFailed
                     | OwnTurn::Unknown,
             )
-            | EventBody::AgentLimits { .. }
-            | EventBody::SubagentStarted { .. }
-            | EventBody::SubagentContext { .. }
-            | EventBody::SubagentEnded { .. }
-            | EventBody::TaskChanged { .. }
-            | EventBody::AgentOther { .. }
-            | EventBody::CompactionAsked { .. }
-            | EventBody::AgentCompacting { .. }
-            | EventBody::Diagnostic { .. }
-            | EventBody::Unknown
+            | Body::SubagentStarted { .. }
+            | Body::SubagentContext { .. }
+            | Body::SubagentEnded { .. }
+            | Body::TaskChanged { .. }
+            | Body::CompactionAsked { .. }
+            | Body::AgentCompacting { .. }
+            | Body::Diagnostic { .. }
+            | Body::Unknown
     };
 }
 
-/// A prompt can take the row of a settlement that otherwise draws nothing.
-pub(super) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> Option<&'a SessionEvent> {
-    let elsewhere = matches!(event.body, EventBody::UserPrompt { .. }) && log.prompt_at(event.seq) != PromptAt::Own;
-    let drawn = log.prompt_settled_in(event).unwrap_or(event);
-    (!elsewhere && !matches!(drawn.body, no_line!())).then_some(drawn)
-}
-
-impl<'a> Shown<'a> {
-    fn of(log: &'a SessionLog, m: &Model, row: usize) -> Self {
-        match log.row(row) {
-            Row::Event(event) if alone::repeats_report(log, m, row) => Shown::Elsewhere(event.seq),
-            Row::Event(event) => match drawn_in_row(log, event) {
-                Some(drawn) => Shown::Event(event.seq, drawn, Around::read(log, m, drawn.seq, &drawn.body)),
-                None => Shown::Elsewhere(event.seq),
-            },
-            Row::Unloaded => Shown::Unloaded,
-        }
-    }
-}
-
-fn render_shown(
-    model: &Rc<RefCell<Model>>,
-    shared: &Shared,
-    find: &FindLook,
-    shown: Shown,
-    window: &Window,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    Some(match shown {
-        Shown::Tail(tail, waiting) => {
-            for prompt in &waiting {
-                if let Waiting::Recorded(event, around) = prompt {
-                    attachments::fetch_missing(model, &shared.this, Some(event.seq), around.images(), cx);
-                }
-            }
-            let m = model.borrow();
-            let (at_work, folds, heard) = (&m.at_work, &m.folds, &m.heard);
-            let end = EndOfChat { tail, waiting: &waiting, at_work, folds, heard, tool_servers: &m.tool_servers };
-            shared.texts.drawing(Of::Tail, || render_tail(&end, shared, find, window, cx))
-        }
-        // Each text an event's row no longer draws is hidden, such as one in a fold that's been closed, or all of
-        // them once it's drawn elsewhere.
-        Shown::Event(row, event, around) => {
-            attachments::fetch_missing(model, &shared.this, Some(event.seq), around.images(), cx);
-            let prompt_at = TextAt::only(row, 0);
-            shared.texts.drawing(Of::Event(row), || render_event(event, &around, prompt_at, shared, find, window, cx))
-        }
-        Shown::Elsewhere(seq) => shared.texts.drawing(Of::Event(seq), empty),
-        Shown::Unloaded => return None,
-    })
+pub(super) fn drawn_in_row(item: &Entry) -> bool {
+    let waiting = matches!(item.body, Body::UserPrompt { .. }) && item.delivery == Delivery::Waiting;
+    !waiting && !matches!(item.body, no_line!())
 }
 
 pub(super) fn row() -> Div {
@@ -266,8 +240,8 @@ fn denied_line(closes: &Closes, window: &Window, cx: &App) -> AnyElement {
 }
 
 /// A prompt's text goes at `prompt_at`, and the texts of any other event by its place in the log.
-pub(super) fn render_event(
-    event: &SessionEvent,
+pub(super) fn render_item(
+    message: Recorded,
     around: &Around,
     prompt_at: TextAt,
     shared: &Shared,
@@ -275,60 +249,52 @@ pub(super) fn render_event(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let (seq, body) = (event.seq, &event.body);
+    let item = message.first;
+    let (seq, body) = (item.order.id.seq, &item.body);
     match body {
         // Said in a later failure's card, which hosts the failures in a row.
         _ if around.failures.in_a_later_card() => empty(),
         no_line!() => empty(),
-        EventBody::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
-        EventBody::ApprovalRequested { .. } => approval(event, around, shared, window, cx),
-        // The compaction says all there is of what asked for it, and of a turn that was only it, and a failed
-        // request's card all there is of the turn that failed on it.
-        EventBody::TurnEnded { only_compacted: true, .. } | EventBody::TurnEnded { request_failed: true, .. } => {
-            empty()
-        }
-        EventBody::RequestFailed { failure, .. } => {
-            failed_request::card(seq, failure, around, shared, find, window, cx)
-        }
-        EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
-        EventBody::GoalBlocked { goal, resolution: Some(resolution) } => {
+        Body::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
+        Body::ApprovalRequested { .. } => approval(item, around, shared, window, cx),
+        Body::RequestFailed { failure, .. } => failed_request::card(seq, failure, around, shared, find, window, cx),
+        Body::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
+        Body::GoalBlocked { goal, resolution: Some(resolution) } => {
             super::goal::Stop::new(goal, *resolution).draw(seq, around.open, shared, find, window, cx)
         }
-        EventBody::GoalMet(goal) => goal_met(seq, goal, find, window, cx),
-        EventBody::ModelRerouted(route) => super::reroute_line(seq, around.agent.as_deref(), route, window, cx),
-        EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
+        Body::GoalMet(goal) => goal_met(seq, goal, find, window, cx),
+        Body::ModelRerouted(route) => super::reroute_line(seq, around.agent.as_deref(), route, window, cx),
+        Body::CacheExpired { idle_ms, read_tokens, written_tokens } => {
             cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, window, cx)
         }
-        EventBody::AgentStarted { build: Some(build), previous_build: Some(from), .. } => {
+        Body::AgentStarted { build: Some(build), previous_build: Some(from), .. } => {
             update_rule::line(seq, from, build, window, cx)
         }
-        EventBody::AgentChanged { from_name, to_name, .. } => {
+        Body::AgentChanged { from_name, to_name, .. } => {
             row().child(super::agent_change::agent_change(from_name, to_name, window, cx)).into_any_element()
         }
-        EventBody::ConversationStarted { .. } => conversation_rule::line(seq, event.ts_ms, window, cx),
-        EventBody::UserPrompt { client_msg_id, prompt, from } => {
+        Body::ConversationStarted { .. } => conversation_rule::line(seq, item.recorded_at_ms, window, cx),
+        Body::UserPrompt { client_msg_id, prompt, from } => {
             prompted((seq, client_msg_id.as_ref(), prompt, from), around, prompt_at, shared, find, window, cx)
         }
-        EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
-            message::draw(seq, blocks, around, shared, find, window, cx)
-        }
-        EventBody::TurnEnded { .. } => turn_end::line(event, around, find, window, cx),
+        Body::Assistant { .. } | Body::AgentUser { .. } => message::draw(message, around, shared, find, window, cx),
+        Body::TurnEnded { .. } => turn_end::line(item, &shared.session, around, find, window, cx),
         // A question's line says what became of it, and so does a denied call's, as `Closes` says.
-        EventBody::ApprovalResolved { decision, .. } => match decision {
+        Body::ApprovalResolved { decision, .. } => match decision {
             _ if matches!(around.closes, Closes::SaidElsewhere) => empty(),
             None => muted_line("Approval cancelled", window, cx),
             Some(_) if denied(body) => denied_line(&around.closes, window, cx),
             Some(_) => empty(),
         },
-        EventBody::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), window, cx),
-        EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
-        EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
-        EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, cx),
+        Body::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), window, cx),
+        Body::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
+        Body::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
+        Body::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(item, ended, around, shared, cx),
     }
 }
 
-fn approval(event: &SessionEvent, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
-    let (seq, body) = (event.seq, &event.body);
+fn approval(item: &Entry, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+    let (seq, body) = (item.order.id.seq, &item.body);
     if asks_questions(body) {
         return asked::draw(seq, around, shared, window, cx);
     }
@@ -342,7 +308,7 @@ fn goal_met(seq: Seq, goal: &GoalMet, find: &FindLook, window: &Window, cx: &App
     let key = ItemKey::Event(seq, 0);
     let marks = find.marks(&(key.clone(), find::Part::GoalMet), &goal.objective);
     let objective = find::marked(goal.objective.clone().into(), &marks, &[], None);
-    let card = goals::met(objective, goal.into(), window, cx).id(find::Part::GoalMet.element(&key));
+    let card = goals::met(objective, goal.into(), window, cx).id(key.element(&find::Part::GoalMet.name()));
     row().child(card).into_any_element()
 }
 
@@ -359,7 +325,7 @@ fn prompted(
     cx: &App,
 ) -> AnyElement {
     if let Some(answers) = &around.answers {
-        return tools::proposal::answered(seq, answers, around.prompt, shared, window, cx);
+        return tools::proposal::answered(seq, answers, around.prompt, find, shared, window, cx);
     }
     let key = ItemKey::prompt(seq, client_msg_id);
     if let PromptFrom::FreshContext = from {

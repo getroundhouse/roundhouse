@@ -3,31 +3,26 @@
 
 use std::rc::Rc;
 
-use client_core::calls::files::file_name;
-use client_core::calls::{count, typed};
+use ::transcript::calls::files::file_name;
+use ::transcript::calls::lines::{Counts, Section};
+use ::transcript::calls::patch::{Does, Patched, patched};
+use ::transcript::calls::{count, diff};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use look::language;
-use protocol::capability::calls::call::{FilePatch, Patch, PatchChange};
-use protocol::capability::calls::output::FileOutcome;
-use protocol::event::FileChange;
+use protocol::capability::calls::call::Patch;
 
-use super::files::{self, Change, whole};
+use super::files::{self, Change};
 use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line, marks, numbered};
 use crate::FileTarget;
-use crate::calls::diff;
-use crate::calls::lines::{Counts, Section};
 use crate::find::Part as Text;
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::rows::shown::Gather;
 
 pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
-    let files = patched(patch, answer);
+    let files = patched(patch, answer.map(Answer::output));
     let line = if let [file] = files.as_slice() {
-        file.line(toggle, answer)
+        line(file, toggle, answer)
     } else {
         let Counts { added, removed } = files.iter().map(|file| diff::counts(&file.sections)).sum();
         call_line(toggle.line_id(), IconName::Files, format!("Edit {}", count(files.len(), "file", "files")))
@@ -40,11 +35,11 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, wind
         let parts = files.iter().enumerate().flat_map(|(i, file)| {
             let part = Text::nth(Text::FoundPath, i);
             let label = if files.len() > 1 {
-                let change = file.change(answer);
+                let change = change(file, answer);
                 let name = file.label();
                 let marks = toggle.marks(part, &name);
                 change
-                    .chip(toggle, part.element(toggle.key), change.counts())
+                    .chip(toggle, toggle.key.element(&part.name()), change.counts())
                     .label(name.clone())
                     .when(!marks.is_empty(), |chip| {
                         chip.marked_label(crate::find::marked(name.into(), &marks, &[], None))
@@ -55,7 +50,7 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, wind
             } else {
                 files::label(toggle, part, &file.label(), window, cx).into_any_element()
             };
-            let copy = (part.element(toggle.key), "copy-added");
+            let copy = (toggle.key.element(&part.name()), "copy-added");
             let label = files::heading(copy, label, &file.sections, window, cx).into_any_element();
             let separator = (i > 0).then(|| block::separator().into_any_element());
             let lines = (!file.sections.is_empty()).then(|| {
@@ -70,71 +65,31 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, wind
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
-pub(super) fn shown(patch: &Patch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    let files = patched(patch, answer);
-    line::shown_failure(answer, false, key, gather);
-    gather.inside(key, Fold::Output, |gather| {
-        for (i, file) in files.iter().enumerate() {
-            gather.plain(key, Text::nth(Text::FoundPath, i), &file.label());
-            if !file.sections.is_empty() {
-                gather.plain(key, Text::nth(Text::FoundLines, i), &numbered::shown_text(&file.sections));
-            }
-        }
-    });
-}
-
-struct Patched<'a> {
-    path: &'a str,
-    moved_to: Option<&'a str>,
-    does: Does,
-    /// From what came back, with the file's own line numbers, or before then or where its agent didn't say, from the
-    /// patch itself, without them.
-    sections: Rc<Vec<Section>>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Does {
-    /// Writes a file of this many lines, which `replaced` one that was there, when what came back says so.
-    Adds {
-        lines: usize,
-        replaced: bool,
-    },
-    Deletes,
-    /// Changes what's in it, or only moves it, or something this build doesn't know.
-    Changes,
-}
-
-impl Patched<'_> {
-    fn change(&self, answer: Option<&Answer>) -> Change<'_> {
-        let mut change = Change::new(self.path, &self.sections, answer);
-        if change.target == FileTarget::Change {
-            if self.does == Does::Deletes {
-                change.target = FileTarget::Deletion;
-            } else if let Some(to) = self.moved_to {
-                return Change::new(to, &self.sections, answer);
-            }
-        }
-        change
-    }
-
-    fn line(&self, toggle: &Toggle, answer: Option<&Answer>) -> CallLine {
-        let change = self.change(answer);
-        match self.does {
-            Does::Adds { lines, replaced } => {
-                change.write_line(toggle, lines, replaced.then(|| diff::counts(&self.sections)))
-            }
-            Does::Deletes => call_line(toggle.line_id(), IconName::Trash, "Delete")
-                .copies(self.path.to_string())
-                .chip(change.chip(toggle, toggle.key.element("call-file"), None).gone(true)),
-            Does::Changes => {
-                let title = if self.moved_to.is_some() { "Move" } else { "Edit" };
-                change.edit_line(toggle, title)
-            }
+fn change<'a>(file: &'a Patched, answer: Option<&Answer>) -> Change<'a> {
+    let mut change = Change::new(file.path, &file.sections, answer);
+    if change.target == FileTarget::Change {
+        if file.does == Does::Deletes {
+            change.target = FileTarget::Deletion;
+        } else if let Some(to) = file.moved_to {
+            return Change::new(to, &file.sections, answer);
         }
     }
+    change
+}
 
-    fn label(&self) -> String {
-        self.moved_to.map_or_else(|| self.path.to_string(), |to| format!("{} → {to}", self.path))
+fn line(file: &Patched, toggle: &Toggle, answer: Option<&Answer>) -> CallLine {
+    let change = change(file, answer);
+    match file.does {
+        Does::Adds { lines, replaced } => {
+            change.write_line(toggle, lines, replaced.then(|| diff::counts(&file.sections)))
+        }
+        Does::Deletes => call_line(toggle.line_id(), IconName::Trash, "Delete")
+            .copies(file.path.to_string())
+            .chip(change.chip(toggle, toggle.key.element("call-file"), None).gone(true)),
+        Does::Changes => {
+            let title = if file.moved_to.is_some() { "Move" } else { "Edit" };
+            change.edit_line(toggle, title)
+        }
     }
 }
 
@@ -146,29 +101,4 @@ pub(super) fn asked(patch: &Patch) -> Vec<(String, &str, Rc<Vec<Section>>)> {
 
 fn names(files: &[Patched]) -> String {
     files.iter().map(|file| file_name(file.moved_to.unwrap_or(file.path))).collect::<Vec<_>>().join(", ")
-}
-
-fn patched<'a>(patch: &'a Patch, answer: Option<&'a Answer>) -> Vec<Patched<'a>> {
-    let output = answer.map(Answer::output);
-    patch.files.iter().map(|file| one(file, typed::outcome(file, output))).collect()
-}
-
-fn one<'a>(file: &'a FilePatch, outcome: Option<&FileOutcome>) -> Patched<'a> {
-    let returned = outcome.and_then(|outcome| match &outcome.change {
-        Some(FileChange::Changed { hunks }) => Some(diff::from_hunks(hunks)),
-        Some(FileChange::Created | FileChange::Unknown) | None => None,
-    });
-    let (does, moved_to, sections) = match &file.change {
-        PatchChange::Add { content } => {
-            let does = Does::Adds { lines: content.lines().count(), replaced: returned.is_some() };
-            (does, None, returned.unwrap_or_else(|| vec![whole(content)]))
-        }
-        PatchChange::Delete => (Does::Deletes, None, Vec::new()),
-        PatchChange::Update { move_to, hunks } => {
-            let from_patch = || hunks.iter().map(|hunk| diff::unnumbered(&hunk.lines)).collect();
-            (Does::Changes, move_to.as_deref(), returned.unwrap_or_else(from_patch))
-        }
-        PatchChange::Unknown => (Does::Changes, None, returned.unwrap_or_default()),
-    };
-    Patched { path: &file.path, moved_to, does, sections: Rc::new(sections) }
 }

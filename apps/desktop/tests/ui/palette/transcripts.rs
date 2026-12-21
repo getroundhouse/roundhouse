@@ -145,43 +145,6 @@ fn a_double_click_waits_for_its_preview_unless_the_selection_changes(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn previewing_a_closed_chat_does_not_reopen_it_until_enter(cx: &mut TestAppContext) {
-    use protocol::fixtures::events::{replied, turn_ending_with};
-    let hub = TestHub::new();
-    let project = hub.project("signals");
-    let workspace = hub.workspace(&project, "oak");
-    let mut events = Vec::new();
-    let answer = "Keep this row in place.";
-    turn_ending_with(&mut events, user_prompt("What should happen?"), [text("a", answer)], replied(answer, 1, 0.01));
-    turn(&mut events, user_prompt("Count."), (0..700).map(|i| text(&format!("m{i}"), "count")));
-    turn(&mut events, user_prompt("An unrelated request."), [text("aside", "Keep this row in view.")]);
-    let closed = hub.chat(&workspace, SessionStatus::Idle, events);
-    hub.close(&closed, 4);
-    let open = hub.chat(&workspace, SessionStatus::Idle, vec![]);
-    let mut ui = open_on_the_chat(cx, &hub, &open);
-    ui.press("secondary-shift-k");
-    ui.input("keep this row");
-    ui.wait("the final answer", |ui| ui.has("go-to-message"));
-    assert!(!hub.session(&closed).unwrap().is_open());
-    assert_eq!(ui.active_chat(), open);
-    let loading = closed.clone();
-    let held =
-        hub.wire().hold(move |r| matches!(r, protocol::client::ClientRequest::SessionReadPlaces(p) if p.id == loading));
-    ui.press("enter");
-    ui.wait("the opened chat to start loading", |ui| ui.active_chat() == closed && held.held() > 0);
-    held.let_go();
-    ui.wait("the rendered reply in the reopened chat", |ui| {
-        ui.active_chat() == closed
-            && ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row() == Some(2) && t.event_at(2).is_some())
-    });
-    crate::finding::settle_with_the_match_in_view(&mut ui);
-    assert_eq!(hub.asked().count("session_find"), 0);
-    assert!(!ui.has("find-bar"));
-    ui.press("secondary-f");
-    assert!(ui.has("find-bar"));
-}
-
-#[gpui_kit::test]
 fn a_response_drawn_as_an_answer_lands_on_the_answer_even_without_the_words(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("signals"), "oak");
@@ -202,7 +165,7 @@ fn a_response_drawn_as_an_answer_lands_on_the_answer_even_without_the_words(cx: 
     ui.wait("the response preview", |ui| ui.has("go-to-message"));
     ui.press("enter");
     ui.wait("the answer in view", |ui| ui.visible(format!("answered-proposal/{seq}")));
-    assert_eq!(hub.asked().count("session_find"), 0);
+    assert_eq!(hub.asked().count("Transcripts.find"), 0);
 }
 
 #[gpui_kit::test]
@@ -231,7 +194,7 @@ fn a_queued_prompt_moves_from_the_end_to_where_the_agent_took_it(cx: &mut TestAp
     let taken = following.send_after(&mut last, EventBody::PromptTaken { prompt });
     ui.wait("the prompt to move", |ui| {
         ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| {
-            t.drawn_event_at(5).is_some_and(|event| event.seq == taken.seq)
+            t.drawn_event_at(5).is_some_and(|event| event.seq == prompt && t.log().through() >= taken.seq)
         })
     });
     assert_eq!(ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row()), Some(5));
@@ -394,5 +357,5 @@ fn stepping_back_wraps_to_the_older_prompt_and_jumps_to_it(cx: &mut TestAppConte
         ui.transcript()
             .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
     });
-    assert_eq!(hub.asked().count("session_find"), 0);
+    assert_eq!(hub.asked().count("Transcripts.find"), 0);
 }

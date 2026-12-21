@@ -19,6 +19,11 @@ pub(crate) fn log(events: impl IntoIterator<Item = SessionEvent>) -> SessionLog 
     log
 }
 
+pub(crate) fn approval(request: fixtures::ApprovalRequest) -> protocol::client::reader::Body {
+    let fixtures::ApprovalRequest { approval_id, request, tool_use_id, asked_by } = request;
+    protocol::client::reader::Body::ApprovalRequested { approval_id, request: Box::new(request), tool_use_id, asked_by }
+}
+
 pub(crate) fn calls(ids: &[&str]) -> EventBody {
     calls_of(&Call::Command(fixtures::typed_command("make")), ids)
 }

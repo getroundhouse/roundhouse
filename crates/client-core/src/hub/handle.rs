@@ -266,7 +266,7 @@ impl Hub {
     }
 
     /// What's asked through it is sent as [`Hub::ask`] says.
-    pub fn open_session(&self, session: &Session, view: View) -> OpenSession {
+    pub fn open_transcript(&self, session: &Session, view: View) -> OpenSession {
         let records = self.kept.feed();
         self.kept.open(|connection| OpenSession::start(self, connection, records, session, view), OpenSession::carried)
     }

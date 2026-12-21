@@ -10,7 +10,7 @@ license.workspace = true
 anyhow.workspace = true
 claxon.workspace = true
 clap.workspace = true
-client-core.workspace = true
+client-core = { workspace = true, features = ["testing"] }
 flume.workspace = true
 dictation = { workspace = true, features = ["testing"] }
 model-asr-nemotron = { workspace = true, features = ["testing"] }

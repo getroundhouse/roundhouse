@@ -1,104 +1,126 @@
 //! Only project named fields. In particular a call's class is safe, while even its
 //! identifier, server name and failure message can contain arbitrary provider text.
 
+use std::sync::Arc;
+
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::Ended;
+use protocol::client::reader::{Body, Document, Item};
 use protocol::event::diagnostic::Report;
 use protocol::event::{CompactionOutcome, ContentBlock, EventBody, SessionEvent};
 use protocol::prompt::PromptFrom;
 
 use super::{Approval, Block, Command, CommandEnd, Compaction, Entry, Fact, Launch, Resolution, Sender};
 
+// Events and reader items share the same safe fields. Message blocks arrive together in the
+// log and separately in the reader, which can start partway through a message.
+macro_rules! recorded {
+    ($body:expr, $kind:ident, $($pattern:pat => $fact:expr),+ $(,)?) => {{
+        use $kind as E;
+        match $body {
+            $($pattern => $fact,)+
+            E::Diagnostic { fact, .. } => {
+                if **fact == Report::Unknown {
+                    return None;
+                }
+                Fact::Report(**fact)
+            }
+            E::AgentChanged { from, to, .. } => Fact::AgentChanged { from: *from, to: *to },
+            E::AgentStarted { pid, resumed, login, capabilities, .. } => Fact::AgentStarted {
+                pid: *pid,
+                resumed: *resumed,
+                login: login.map(|supplied| Launch::for_run(supplied, capabilities.as_deref())),
+            },
+            E::AgentInit { launch_only, mode, .. } => Fact::AgentInit { launch_only: *launch_only, mode: *mode },
+            E::AgentState { state } => Fact::AgentState { state: *state },
+            E::AgentMode { mode } => Fact::AgentMode { mode: *mode },
+            E::AgentExited { reason, code, signal, .. } => {
+                Fact::AgentExited { reason: *reason, code: *code, signal: *signal }
+            }
+            E::QuestionAsked { .. } => Fact::QuestionAsked {},
+            E::QuestionWithdrawn { asked, .. } => Fact::QuestionWithdrawn { asked: *asked },
+            E::UserPrompt { from, .. } => Fact::UserPrompt { from: sender(from) },
+            E::PromptTaken { prompt } => Fact::PromptTaken { prompt_seq: *prompt },
+            E::PromptDropped { prompt } => Fact::PromptDropped { prompt_seq: *prompt },
+            E::OwnTurn(_) => Fact::OwnTurn {},
+            E::ApprovalRequested { request, asked_by, .. } => {
+                Fact::ApprovalRequested { asks: approval(&request.asks), by_subagent: asked_by.is_some() }
+            }
+            E::ApprovalResolved { decision, by_setting, .. } => {
+                Fact::ApprovalResolved { resolution: resolution(decision.as_deref()), by_setting: *by_setting }
+            }
+            E::ModelRerouted(reroute) => {
+                Fact::ModelRerouted { after_models: reroute.after_models, after_ms: reroute.after_ms }
+            }
+            E::RequestFailed { failure, again, .. } => Fact::RequestFailed {
+                failure_kind: failure.kind,
+                http_status: failure.http_status,
+                again: *again,
+                resets_at_ms: failure.resets_at_ms,
+            },
+            E::TurnEnded { outcome, duration_ms, tokens, only_compacted, request_failed, .. } => Fact::TurnEnded {
+                outcome: *outcome,
+                duration_ms: *duration_ms,
+                tokens: *tokens,
+                only_compacted: *only_compacted,
+                request_failed: *request_failed,
+            },
+            E::ToolCallDropped { .. } => Fact::ToolCallDropped {},
+            E::AgentTasks { tasks, stopped } => Fact::AgentTasks { active: tasks.len(), stopped: stopped.len() },
+            E::TaskChanged { change, .. } => Fact::TaskChanged { change: *change },
+            E::SubagentStarted { in_background, .. } => Fact::SubagentStarted { in_background: *in_background },
+            E::SubagentEnded { outcome, context_tokens, .. } => {
+                Fact::SubagentEnded { outcome: *outcome, context_tokens: *context_tokens }
+            }
+            E::GoalBlocked { .. } => Fact::GoalBlocked {},
+            E::GoalResolved { blocked, .. } => Fact::GoalResolved { blocked: *blocked },
+            E::GoalMet(_) => Fact::GoalMet {},
+            E::SubagentContext { tokens, .. } => Fact::SubagentContext { tokens: *tokens },
+            E::CompactionAsked { .. } => Fact::CompactionAsked {},
+            E::AgentCompacting { written_chars } => Fact::AgentCompacting { written_chars: *written_chars },
+            E::AgentCompacted { asked, outcome, .. } => {
+                Fact::AgentCompacted { asked: *asked, outcome: compaction(outcome) }
+            }
+            E::CacheExpired { idle_ms, read_tokens, written_tokens } => {
+                Fact::CacheExpired { idle_ms: *idle_ms, read_tokens: *read_tokens, written_tokens: *written_tokens }
+            }
+            E::ConversationStarted { .. } | E::Notice { .. } | E::Unknown => return None,
+        }
+    }};
+}
+
 impl Entry {
     pub fn recorded(event: &SessionEvent) -> Option<Self> {
-        let fact = recorded(&event.body)?;
+        let fact = recorded!(&event.body, EventBody,
+            EventBody::Assistant { blocks, first_index, .. } => {
+                Fact::Assistant { blocks: markers(blocks.iter().enumerate(), first_index.unwrap_or_default()) }
+            },
+            EventBody::AgentUser { blocks, .. } => Fact::AgentUser { blocks: markers(blocks.iter().enumerate(), 0) },
+            EventBody::AgentLimits { .. } | EventBody::AgentOther { .. } => return None,
+        );
         let mut entry = Self::new(event.seq, event.run, event.ts_ms, fact);
         entry.timing = event.timing;
         entry.subagent = event.subagent.is_some() || event.body.subagent().is_some();
         Some(entry)
     }
-}
 
-#[expect(clippy::too_many_lines, reason = "one arm for each recorded event, including those that never surface")]
-fn recorded(body: &EventBody) -> Option<Fact> {
-    use EventBody as E;
-    Some(match body {
-        E::Diagnostic { fact, .. } => {
-            if **fact == Report::Unknown {
-                return None;
-            }
-            Fact::Report(**fact)
-        }
-        E::AgentChanged { from, to, .. } => Fact::AgentChanged { from: *from, to: *to },
-        E::AgentStarted { pid, resumed, login, capabilities, .. } => Fact::AgentStarted {
-            pid: *pid,
-            resumed: *resumed,
-            login: login.map(|supplied| Launch::for_run(supplied, capabilities.as_deref())),
-        },
-        E::AgentInit { launch_only, mode, .. } => Fact::AgentInit { launch_only: *launch_only, mode: *mode },
-        E::AgentState { state } => Fact::AgentState { state: *state },
-        E::AgentMode { mode } => Fact::AgentMode { mode: *mode },
-        E::AgentExited { reason, code, signal, .. } => {
-            Fact::AgentExited { reason: *reason, code: *code, signal: *signal }
-        }
-        E::QuestionAsked { .. } => Fact::QuestionAsked {},
-        E::QuestionWithdrawn { asked, .. } => Fact::QuestionWithdrawn { asked: *asked },
-        E::UserPrompt { from, .. } => Fact::UserPrompt { from: sender(from) },
-        E::PromptTaken { prompt } => Fact::PromptTaken { prompt_seq: *prompt },
-        E::PromptDropped { prompt } => Fact::PromptDropped { prompt_seq: *prompt },
-        E::OwnTurn(_) => Fact::OwnTurn {},
-        E::ApprovalRequested { request, asked_by, .. } => {
-            Fact::ApprovalRequested { asks: approval(&request.asks), by_subagent: asked_by.is_some() }
-        }
-        E::ApprovalResolved { decision, by_setting, .. } => {
-            Fact::ApprovalResolved { resolution: resolution(decision.as_deref()), by_setting: *by_setting }
-        }
-        E::Assistant { blocks, first_index, .. } => {
-            Fact::Assistant { blocks: markers(blocks, first_index.unwrap_or_default()) }
-        }
-        E::AgentUser { blocks, .. } => Fact::AgentUser { blocks: markers(blocks, 0) },
-        E::ModelRerouted(reroute) => {
-            Fact::ModelRerouted { after_models: reroute.after_models, after_ms: reroute.after_ms }
-        }
-        E::RequestFailed { failure, again, .. } => Fact::RequestFailed {
-            failure_kind: failure.kind,
-            http_status: failure.http_status,
-            again: *again,
-            resets_at_ms: failure.resets_at_ms,
-        },
-        E::TurnEnded { outcome, duration_ms, tokens, only_compacted, request_failed, .. } => Fact::TurnEnded {
-            outcome: *outcome,
-            duration_ms: *duration_ms,
-            tokens: *tokens,
-            only_compacted: *only_compacted,
-            request_failed: *request_failed,
-        },
-        E::ToolCallDropped { .. } => Fact::ToolCallDropped {},
-        E::AgentTasks { tasks, stopped } => Fact::AgentTasks { active: tasks.len(), stopped: stopped.len() },
-        E::TaskChanged { change, .. } => Fact::TaskChanged { change: *change },
-        E::SubagentStarted { in_background, .. } => Fact::SubagentStarted { in_background: *in_background },
-        E::SubagentEnded { outcome, context_tokens, .. } => {
-            Fact::SubagentEnded { outcome: *outcome, context_tokens: *context_tokens }
-        }
-        E::GoalBlocked { .. } => Fact::GoalBlocked {},
-        E::GoalResolved { blocked, .. } => Fact::GoalResolved { blocked: *blocked },
-        E::GoalMet(_) => Fact::GoalMet {},
-        E::SubagentContext { tokens, .. } => Fact::SubagentContext { tokens: *tokens },
-        E::CompactionAsked { .. } => Fact::CompactionAsked {},
-        E::AgentCompacting { written_chars } => Fact::AgentCompacting { written_chars: *written_chars },
-        E::AgentCompacted { asked, outcome, .. } => {
-            Fact::AgentCompacted { asked: *asked, outcome: compaction(outcome) }
-        }
-        E::CacheExpired { idle_ms, read_tokens, written_tokens } => {
-            Fact::CacheExpired { idle_ms: *idle_ms, read_tokens: *read_tokens, written_tokens: *written_tokens }
-        }
-        E::AgentLimits { .. }
-        | E::AgentOther { .. }
-        | E::ConversationStarted { .. }
-        | E::Notice { .. }
-        | E::Unknown => return None,
-    })
+    /// Takes the loaded members of one event, in display order.
+    pub fn from_items(document: &Document, members: &[Arc<Item>]) -> Option<Self> {
+        let first = members.first()?;
+        let blocks =
+            members.iter().filter_map(|item| Some((usize::try_from(item.order.id.member).ok()?, item.block()?)));
+        let fact = recorded!(&first.body, Body,
+            Body::Assistant { first_index, .. } => {
+                Fact::Assistant { blocks: markers(blocks, first_index.unwrap_or_default()) }
+            },
+            Body::AgentUser { .. } => Fact::AgentUser { blocks: markers(blocks, 0) },
+        );
+        let mut entry = Self::new(first.order.id.seq, first.run, first.recorded_at_ms, fact);
+        entry.timing = first.timing;
+        entry.subagent = document.child.is_some();
+        Some(entry)
+    }
 }
 
 fn sender(from: &PromptFrom) -> Sender {
@@ -152,11 +174,9 @@ fn compaction(outcome: &CompactionOutcome) -> Compaction {
     }
 }
 
-fn markers(blocks: &[ContentBlock], first: u32) -> Vec<Block> {
+fn markers<'a>(blocks: impl Iterator<Item = (usize, &'a ContentBlock)>, first: u32) -> Vec<Block> {
     let first = usize::try_from(first).unwrap_or_default();
     blocks
-        .iter()
-        .enumerate()
         .filter_map(|(offset, block)| {
             let index = first.saturating_add(offset);
             match block {

@@ -7,7 +7,9 @@ use gpui_kit::{
     div,
 };
 use look::{IconSizing as _, Typeset as _};
-use protocol::event::{EventBody, SessionEvent, TurnOutcome};
+use protocol::client::reader::{Body, Item};
+use protocol::event::TurnOutcome;
+use protocol::model::SessionId;
 
 use super::super::around::{Around, Heard};
 use super::super::{empty, marked_line, muted_line, row, turn_times};
@@ -20,7 +22,8 @@ use crate::read_aloud::{ReadAloud, TurnToRead};
 /// A finished one's copy button copies what the agent said last, its `result`, which the button before it reads aloud
 /// where the app can, and resting the pointer on what it says shows the turn's card.
 pub(in super::super) fn line(
-    ended: &SessionEvent,
+    ended: &Item,
+    session: &SessionId,
     around: &Around,
     find: &FindLook,
     window: &Window,
@@ -28,8 +31,20 @@ pub(in super::super) fn line(
 ) -> AnyElement {
     let colors = look::colors(cx);
     let (agent, cache, heard) = (around.agent.clone(), around.cache.as_ref(), around.heard);
-    let EventBody::TurnEnded { outcome, result, errors, duration_ms, started_at_ms, models, tokens, reroutes, .. } =
-        &ended.body
+    // The compaction or failed request already says how its turn ended.
+    let Body::TurnEnded {
+        only_compacted: false,
+        request_failed: false,
+        outcome,
+        result,
+        errors,
+        duration_ms,
+        started_at_ms,
+        models,
+        tokens,
+        reroutes,
+        ..
+    } = &ended.body
     else {
         return empty();
     };
@@ -37,13 +52,13 @@ pub(in super::super) fn line(
         TurnOutcome::Cancelled => muted_line("Stopped", window, cx),
         TurnOutcome::Error => match errors.first() {
             Some(error) => {
-                let marks = find.marks(&(ItemKey::Event(ended.seq, 0), Part::TurnError), error);
+                let marks = find.marks(&(ItemKey::Event(ended.order.id.seq, 0), Part::TurnError), error);
                 marked_line(error.clone(), &marks, colors.stopped, window)
             }
             None => marked_line("The turn failed".to_string(), &Marks::default(), colors.stopped, window),
         },
         TurnOutcome::Success | TurnOutcome::Unknown => {
-            let (started_at_ms, took_ms) = timed(ended.ts_ms, *started_at_ms, *duration_ms);
+            let (started_at_ms, took_ms) = timed(ended.recorded_at_ms, *started_at_ms, *duration_ms);
             let card = TurnCard {
                 agent,
                 models: models.clone(),
@@ -53,8 +68,9 @@ pub(in super::super) fn line(
             };
             let mark = cache.and_then(|cache| cache::on_the_line(cache, cx));
             let took = took_ms.map(|ms| turn_times::took(Duration::from_millis(ms)));
-            let ending = Ending { result: result.as_deref(), card, started_at_ms, took, mark, heard };
-            finished(ended, ending, window, cx)
+            let result = result.as_deref().filter(|_| !around.partial_body);
+            let ending = Ending { result, card, started_at_ms, took, mark, heard };
+            finished(ended, session, ending, window, cx)
         }
     }
 }
@@ -77,21 +93,27 @@ struct Ending<'a, M> {
 }
 
 /// Resting the pointer on how long it took, when it ended or the mark shows the turn's card.
-fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: &Window, cx: &App) -> AnyElement {
+fn finished(
+    ended: &Item,
+    session: &SessionId,
+    ending: Ending<'_, impl IntoElement>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let Ending { result, card, started_at_ms, took, mark, heard } = ending;
-    let ended_at_ms = ended.ts_ms;
-    let when = look::day_and_time(ended.ts_ms, cx);
+    let ended_at_ms = ended.recorded_at_ms;
+    let when = look::day_and_time(ended.recorded_at_ms, cx);
     let said = took.clone().into_iter().chain(when).collect::<Vec<_>>().join(" · ");
     // It only shows something while the pointer rests on it, so it keeps the arrow. The card prefers to open above
     // the time to leave the composer clear.
     // The mark is part of what the card opens from, since the card says what it means.
     let said = h_flex()
-        .id(ItemKey::Event(ended.seq, 0).element("turn-end"))
+        .id(ItemKey::Event(ended.order.id.seq, 0).element("turn-end"))
         .gap(look::Space::XSmall)
         .child(said)
         .children(mark);
     let said = said.test_support();
-    let said = look::hover_card(ItemKey::Event(ended.seq, 0).element("turn-card"))
+    let said = look::hover_card(ItemKey::Event(ended.order.id.seq, 0).element("turn-card"))
         .anchor(Anchor::BottomCenter)
         .trigger(said)
         .content(move |_, window, cx| {
@@ -105,10 +127,10 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: 
     // sits where any other muted line would.
     let on_the_line = |button| div().flex().items_center().h_0().child(button);
     let result = result.filter(|text| !text.trim().is_empty());
-    let turn = TurnToRead { session: ended.session_id.clone(), ended: ended.seq };
+    let turn = TurnToRead { session: session.clone(), ended: ended.order.id.seq };
     let read = result.and_then(|text| ReadAloud::button(&turn, text, cx)).map(on_the_line);
     let copy = result.map(|text| {
-        let id = ItemKey::Event(ended.seq, 0).element("copy-reply");
+        let id = ItemKey::Event(ended.order.id.seq, 0).element("copy-reply");
         on_the_line(look::copy_button(id, text.to_string(), "Copy final message", window, cx).into_any_element())
     });
     let heard = heard.map(|heard| {

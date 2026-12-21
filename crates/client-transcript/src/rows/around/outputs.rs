@@ -1,43 +1,44 @@
-//! A call's result can be read by several frames and by Find. Keep its MCP fields with the result's event,
-//! independently of which row shows it or which view the person chose.
+//! Keep parsed MCP output while the item that draws it is in the window. Its result can be on another page.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use client_core::calls::{McpOutput, Returned, typed};
+use ::transcript::calls::Prepared;
 use client_core::session_log::SessionLog;
 use protocol::capability::calls::CallOutput;
+use protocol::client::reader::ItemId;
 use protocol::model::{Seq, Subagent, ToolUseId};
+
+#[derive(Hash, PartialEq, Eq)]
+enum Source {
+    Recorded { shown: ItemId, result: ItemId },
+    Lately { seq: Seq, call: ToolUseId },
+}
 
 #[derive(Default)]
 pub(crate) struct Outputs {
-    mcp: RefCell<HashMap<(Seq, ToolUseId), Rc<Prepared>>>,
-}
-
-pub(super) struct Prepared {
-    pub(super) source: CallOutput,
-    text: Text,
-}
-
-enum Text {
-    Plain(String),
-    Mcp(McpOutput),
+    mcp: RefCell<HashMap<Source, Rc<Prepared<'static>>>>,
 }
 
 impl Outputs {
-    pub(super) fn of(&self, seq: Seq, result: &Returned) -> Rc<Prepared> {
-        let source = result.output;
-        let CallOutput::Mcp { content, structured, .. } = source else {
-            return Rc::new(Prepared { source: source.clone(), text: Text::Plain(typed::output(source)) });
-        };
-        let mut kept = self.mcp.borrow_mut();
-        kept.entry((seq, result.id.clone()))
-            .or_insert_with(|| {
-                let text = Text::Mcp(McpOutput::new(content, structured.as_ref()));
-                Rc::new(Prepared { source: source.clone(), text })
-            })
-            .clone()
+    pub(super) fn of<'a>(&self, shown: ItemId, source: ItemId, output: &'a CallOutput) -> Rc<Prepared<'a>> {
+        if matches!(output, CallOutput::Mcp { .. }) {
+            return self.cached(Source::Recorded { shown, result: source }, output);
+        }
+        Rc::new(Prepared::new(Cow::Borrowed(output)))
+    }
+
+    pub(super) fn lately(&self, seq: Seq, id: &ToolUseId, output: &CallOutput) -> Rc<Prepared<'static>> {
+        if matches!(output, CallOutput::Mcp { .. }) {
+            return self.cached(Source::Lately { seq, call: id.clone() }, output);
+        }
+        Rc::new(Prepared::owned(output))
+    }
+
+    fn cached(&self, key: Source, output: &CallOutput) -> Rc<Prepared<'static>> {
+        self.mcp.borrow_mut().entry(key).or_insert_with(|| Rc::new(Prepared::owned(output))).clone()
     }
 
     /// Recorded events never change. A subagent's latest calls can change or leave its row as it works.
@@ -45,34 +46,24 @@ impl Outputs {
         let Some(lately) = &previous.lately else { return };
         let mut kept = self.mcp.borrow_mut();
         for call in &lately.calls {
-            let key = (seq, call.id.clone());
+            let key = Source::Lately { seq, call: call.id.clone() };
             let Some(prepared) = kept.get(&key) else { continue };
             let current = next
                 .lately
                 .as_ref()
                 .and_then(|recent| recent.calls.iter().find(|now| now.id == call.id))
                 .and_then(|now| now.result.as_ref());
-            if current.is_none_or(|result| result.output != prepared.source) {
+            if current.is_none_or(|result| &result.output != prepared.source.as_ref()) {
                 kept.remove(&key);
             }
         }
     }
 
     pub(crate) fn let_go(&mut self, log: &SessionLog) {
-        self.mcp.get_mut().retain(|(seq, _), _| log.row_of(*seq).is_some());
-    }
-}
-
-impl Prepared {
-    pub(super) fn text(&self) -> &str {
-        match &self.text {
-            Text::Plain(text) => text,
-            Text::Mcp(output) => output.text(),
-        }
-    }
-
-    pub(super) fn mcp(&self) -> Option<&McpOutput> {
-        if let Text::Mcp(output) = &self.text { Some(output) } else { None }
+        self.mcp.get_mut().retain(|source, _| match source {
+            Source::Recorded { shown, .. } => log.item(*shown).is_some(),
+            Source::Lately { seq, .. } => log.item_of(*seq).is_some(),
+        });
     }
 }
 
@@ -80,7 +71,6 @@ impl Prepared {
 mod tests {
     use std::rc::Rc;
 
-    use client_core::calls::Returned;
     use protocol::capability::calls::output::McpContent;
     use protocol::capability::calls::{Call, CallOutput};
     use protocol::event::{ContentBlock, EventBody};
@@ -88,7 +78,7 @@ mod tests {
     use protocol::model::{Lately, Seq, SubagentStatus};
     use serde_json::json;
 
-    use super::Outputs;
+    use super::{ItemId, Outputs};
     use crate::fixtures::{event, log, record};
 
     fn result(id: &str, stop: u32) -> ContentBlock {
@@ -97,23 +87,46 @@ mod tests {
         typed_result(id, output, false)
     }
 
+    fn output(block: &ContentBlock) -> &CallOutput {
+        let ContentBlock::CallResult { output, .. } = block else { panic!("expected a result") };
+        output
+    }
+
     #[test]
     fn each_result_in_an_event_is_prepared_once_until_the_event_leaves_the_log() {
         let seq = Seq::new(1);
-        let (a, b) = (result("a", 1), result("b", 2));
+        let (a, b) = (result("a", 1), result("a", 2));
         let body = EventBody::AgentUser { subagent: None, blocks: vec![a.clone(), b.clone()] };
         let mut outputs = Outputs::default();
-        let first = outputs.of(seq, &Returned::of(&a).unwrap());
-        let second = outputs.of(seq, &Returned::of(&b).unwrap());
+        let read = |outputs: &Outputs, member, block| {
+            let id = ItemId { seq, member };
+            outputs.of(id, id, output(block))
+        };
+        let first = read(&outputs, 0, &a);
+        let second = read(&outputs, 1, &b);
         assert_ne!(first.text(), second.text());
 
         outputs.let_go(&log([event(seq, body)]));
-        assert!(Rc::ptr_eq(&first, &outputs.of(seq, &Returned::of(&a).unwrap())));
-        assert!(Rc::ptr_eq(&second, &outputs.of(seq, &Returned::of(&b).unwrap())));
+        assert!(Rc::ptr_eq(&first, &read(&outputs, 0, &a)));
+        assert!(Rc::ptr_eq(&second, &read(&outputs, 1, &b)));
 
         outputs.let_go(&log([]));
         assert_eq!(Rc::strong_count(&first), 1);
         assert_eq!(Rc::strong_count(&second), 1);
+    }
+
+    #[test]
+    fn a_call_keeps_its_prepared_result_even_when_only_the_call_is_loaded() {
+        let shown = ItemId { seq: Seq::FIRST, member: 0 };
+        let source = ItemId { seq: Seq::new(300), member: 2 };
+        let other = ItemId { member: 3, ..source };
+        let (a, b) = (result("a", 1), result("a", 2));
+        let mut outputs = Outputs::default();
+        let first = outputs.of(shown, source, output(&a));
+
+        outputs.let_go(&log([event(shown.seq, crate::fixtures::calls(&["a"]))]));
+        assert!(Rc::ptr_eq(&first, &outputs.of(shown, source, output(&a))));
+        assert_ne!(first.text(), outputs.of(shown, other, output(&b)).text());
     }
 
     #[test]
@@ -126,13 +139,13 @@ mod tests {
         let call = Call::Mcp { server: "map".into(), tool: "stop".into(), input: json!({}) };
         lately.add(&[typed_call("c", call), a.clone()], false);
         previous.lately = Some(lately.clone());
-        let first = outputs.of(seq, &Returned::of(&a).unwrap());
+        let first = outputs.lately(seq, &"c".into(), output(&a));
 
         let mut next = previous.clone();
         lately.add(std::slice::from_ref(&b), false);
         next.lately = Some(lately);
         outputs.changed(seq, &previous, &next);
-        let second = outputs.of(seq, &Returned::of(&b).unwrap());
+        let second = outputs.lately(seq, &"c".into(), output(&b));
         assert_ne!(first.text(), second.text());
         assert_eq!(Rc::strong_count(&first), 1);
 

@@ -1,13 +1,14 @@
-use protocol::capability::approvals::Decision;
+use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
-use protocol::capability::calls::call::Patch;
+use protocol::capability::calls::Call;
+use protocol::capability::calls::call::{Edit, Patch, Write};
 use protocol::capability::setup::ServerName;
-use protocol::event::EventBody;
+use protocol::client::reader::Body;
 use protocol::model::{SubagentId, UseChoice};
 use serde_json::{Map, Value};
+use transcript::calls::{Browser, tool_name, typed};
 
 use super::super::Approval;
-use crate::calls::{EditFile, Recorded, ToolCall, WriteFile, typed};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUseAsked<'a> {
@@ -28,8 +29,8 @@ pub struct ToolUseAsked<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Given<'a> {
     Command(&'a str),
-    Edit(EditFile<'a>),
-    Write(WriteFile<'a>),
+    Edit(&'a Edit),
+    Write(&'a Write),
     Patch(&'a Patch),
     /// All that a tool with no kind was given, as JSON over several lines.
     Input(String),
@@ -40,7 +41,7 @@ pub enum Given<'a> {
 impl Given<'_> {
     pub fn path(&self) -> Option<&str> {
         match self {
-            Given::Edit(EditFile { path, .. }) | Given::Write(WriteFile { path, .. }) => Some(path),
+            Given::Edit(Edit { path, .. }) | Given::Write(Write { path, .. }) => Some(path),
             Given::Patch(Patch { files }) => match files.as_slice() {
                 [file] => Some(&file.path),
                 _ => None,
@@ -88,41 +89,52 @@ impl ToolUseAnswer {
 }
 
 impl<'a> ToolUseAsked<'a> {
-    pub fn of(body: &'a EventBody) -> Option<Self> {
-        let EventBody::ApprovalRequested { asked_by, request, .. } = body else { return None };
-        let recorded = Recorded::asked(body)?;
-        let Recorded::Typed(typed) = recorded;
-        let call = ToolCall::read(recorded);
-        let summary = call.summary();
-        let tool = typed::title(typed);
-        let (tool, about, given) = match call {
-            ToolCall::Command(command) => (tool, command.described(), Some(Given::Command(command.command))),
-            ToolCall::Edit(edit) => (tool, None, Some(Given::Edit(edit))),
-            ToolCall::Write(write) => (tool, None, Some(Given::Write(write))),
-            ToolCall::Patch(patch) => (tool, None, Some(Given::Patch(patch))),
-            // Asked about by its typed input, which holds what it puts in the cell.
-            ToolCall::NotebookEdit(_) => (tool, None, Some(Given::MainInput(typed::input(typed)))),
-            ToolCall::Other(other) => {
-                let given = gives_something(recorded.input()).then(|| Given::Input(typed::input(typed)));
-                (other.name().to_string(), None, given)
+    pub fn of_item(body: &'a Body) -> Option<Self> {
+        let Body::ApprovalRequested { asked_by, request, .. } = body else { return None };
+        let asked_by = asked_by.as_ref();
+        let Asks::Call { call } = &request.asks else { return None };
+        let mut tool = typed::title(call);
+        let mut about = None;
+        let given = match call {
+            Call::Command(command) => {
+                about = command.described();
+                Some(Given::Command(&command.command))
             }
-            ToolCall::Browser(browser) => {
-                let given = gives_something(recorded.input()).then(|| Given::Input(typed::input(typed)));
-                (browser.doing(), None, given)
+            Call::Edit(edit) => Some(Given::Edit(edit)),
+            Call::Write(write) => Some(Given::Write(write)),
+            Call::Patch(patch) => Some(Given::Patch(patch)),
+            Call::NotebookEdit(_) => Some(Given::MainInput(typed::input(call))),
+            Call::Mcp { tool: name, input, .. } | Call::Other { tool: name, input } => {
+                tool = Browser::of(call).map_or_else(|| tool_name(name), |browser| browser.doing());
+                gives_something(input).then(|| Given::Input(typed::input(call)))
             }
-            ToolCall::Read(_)
-            | ToolCall::Search(_)
-            | ToolCall::Agent(_)
-            | ToolCall::ToSubagents(_)
-            | ToolCall::MakeImage(_)
-            | ToolCall::Typed(_)
-            | ToolCall::Fetch(_)
-            | ToolCall::WebSearch(_)
-            | ToolCall::Advisor => (tool, None, summary.map(Given::MainInput)),
+            Call::Read(_)
+            | Call::Search(_)
+            | Call::Subagent(_)
+            | Call::MessageSubagent(_)
+            | Call::WaitForSubagents(_)
+            | Call::StopSubagent(_)
+            | Call::GenerateImage(_)
+            | Call::ViewImage(_)
+            | Call::Fetch(_)
+            | Call::WebSearch(_)
+            | Call::Advisor
+            | Call::FindFiles(_)
+            | Call::WriteInput(_)
+            | Call::FindInPage(_)
+            | Call::Skill(_)
+            | Call::Lsp(_)
+            | Call::Sleep(_)
+            | Call::Monitor(_)
+            | Call::Schedule(_)
+            | Call::Workflow(_)
+            | Call::Todos(_)
+            | Call::Questions
+            | Call::Plan
+            | Call::Unknown => typed::summary(call).map(Given::MainInput),
         };
-        let about = about.map(str::trim).filter(|about| !about.is_empty());
-        let (server, reason) = (recorded.server(), request.why.as_deref());
-        Some(Self { tool, server, about, given, reason, asked_by: asked_by.as_ref() })
+        let (server, reason) = (typed::server(call), request.why.as_deref());
+        Some(Self { tool, server, about, given, reason, asked_by })
     }
 }
 

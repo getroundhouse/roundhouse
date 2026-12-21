@@ -2,27 +2,9 @@
 
 use std::collections::HashMap;
 
-use protocol::event::ContentBlock;
+pub(crate) use ::transcript::Fold;
 
 use crate::item_key::ItemKey;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Fold {
-    Thinking,
-    Output,
-    /// The structured data in an MCP result. Closing it leaves the original text in view.
-    Structured,
-    Tasks,
-    Calls,
-    Earlier,
-}
-
-impl Fold {
-    /// Only thinking and a tool's output open.
-    pub(crate) fn of(block: &ContentBlock) -> Self {
-        if matches!(block, ContentBlock::Thinking { .. }) { Fold::Thinking } else { Fold::Output }
-    }
-}
 
 #[derive(Default)]
 pub(crate) struct Folds {
@@ -33,8 +15,12 @@ pub(crate) struct Folds {
 }
 
 impl Folds {
+    pub(crate) fn chosen(&self, key: &ItemKey, fold: Fold) -> Option<bool> {
+        self.chosen.get(&fold).and_then(|chosen| chosen.get(key)).copied()
+    }
+
     pub(crate) fn is_open(&self, key: &ItemKey, fold: Fold) -> bool {
-        self.chosen.get(&fold).and_then(|chosen| chosen.get(key)).copied().unwrap_or(match fold {
+        self.chosen(key, fold).unwrap_or(match fold {
             Fold::Thinking => self.thinking_open,
             Fold::Structured => true,
             Fold::Output | Fold::Tasks | Fold::Calls | Fold::Earlier => false,
@@ -94,5 +80,8 @@ mod tests {
         folds.set_thinking_open(true);
         assert!(!folds.is_open(&block(1), Fold::Thinking));
         assert!(folds.is_open(&block(2), Fold::Thinking), "one nobody chose follows the setting");
+        assert_eq!(folds.chosen(&block(0), Fold::Thinking), Some(true));
+        assert_eq!(folds.chosen(&block(1), Fold::Thinking), Some(false));
+        assert_eq!(folds.chosen(&block(2), Fold::Thinking), None);
     }
 }

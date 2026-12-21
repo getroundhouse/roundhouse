@@ -198,7 +198,12 @@ pub(in super::super) fn changed(value: &Value, in_foreground: bool) -> Option<Pa
         _ => return None,
     };
     let task = id_of::<TaskId>(value, "task_id")?;
-    Some(if in_foreground { Parsed::Drop } else { Parsed::Event(EventBody::TaskChanged { task, change }) })
+    if in_foreground {
+        return Some(Parsed::Drop);
+    }
+    let call = str_of(value, "tool_use_id").filter(|id| !id.is_empty()).map(ToolUseId::from);
+    let outcome = (change == TaskChange::Ended && str_of(value, "status").is_some()).then(|| outcome(value));
+    Some(Parsed::Event(EventBody::TaskChanged { task, change, call, outcome }))
 }
 
 pub(in super::super) fn outcome(value: &Value) -> TaskOutcome {

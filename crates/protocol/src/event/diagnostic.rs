@@ -8,13 +8,14 @@ use crate::capability::{Capability, account};
 use crate::model::Seq;
 
 macro_rules! choices {
-    ($($name:ident { $($item:ident => $key:literal),+ })+) => {$(
+    ($($name:ident { $($n:literal $item:ident => $key:literal),+ })+) => {$(
+        #[rrpc::message(open)]
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         pub enum $name {
-            $(#[serde(rename = $key)] $item,)+
+            $(#[n($n)] #[serde(rename = $key)] $item,)+
             #[default]
             #[serde(other, rename = "unknown")]
-            Unknown,
+            #[n(0)] Unknown,
         }
 
         impl $name {
@@ -29,130 +30,199 @@ macro_rules! choices {
 }
 
 choices! {
-    LoginSource { Machine => "machine", HubToken => "hub_token", HubChatgpt => "hub_chatgpt" }
-    Route { LaunchCache => "launch_cache", Hub => "hub" }
-    Renewal { Reused => "reused", Shared => "shared", Renewed => "renewed" }
-    Stage { Launch => "launch", Request => "request", Renew => "renew", Reply => "reply", Write => "write" }
+    LoginSource { 1 Machine => "machine", 2 HubToken => "hub_token", 3 HubChatgpt => "hub_chatgpt" }
+    Route { 1 LaunchCache => "launch_cache", 2 Hub => "hub" }
+    Renewal { 1 Reused => "reused", 2 Shared => "shared", 3 Renewed => "renewed" }
+    Stage { 1 Launch => "launch", 2 Request => "request", 3 Renew => "renew", 4 Reply => "reply", 5 Write => "write" }
     LoginError {
-        Account => "account",
-        Renewal => "renewal",
-        Unreachable => "unreachable",
-        Timeout => "timeout",
-        InvalidResponse => "invalid_response"
+        1 Account => "account",
+        2 Renewal => "renewal",
+        3 Unreachable => "unreachable",
+        4 Timeout => "timeout",
+        5 InvalidResponse => "invalid_response"
     }
-    Completion { Sent => "sent", Failed => "failed", TimedOut => "timed_out" }
-    Initiator { Person => "person", Hub => "hub", Worker => "worker", Agent => "agent" }
+    Completion { 1 Sent => "sent", 2 Failed => "failed", 3 TimedOut => "timed_out" }
+    Initiator { 1 Person => "person", 2 Hub => "hub", 3 Worker => "worker", 4 Agent => "agent" }
     Stop {
-        Restart => "restart",
-        UpdateWhenIdle => "update_when_idle",
-        WorkerLost => "worker_lost",
-        Shutdown => "shutdown",
-        Exit => "exit"
+        1 Restart => "restart",
+        2 UpdateWhenIdle => "update_when_idle",
+        3 WorkerLost => "worker_lost",
+        4 Shutdown => "shutdown",
+        5 Exit => "exit"
     }
     QueueChange {
-        Queued => "queued",
-        Held => "held",
-        Released => "released",
-        Steered => "steered",
-        Removed => "removed"
+        1 Queued => "queued",
+        2 Held => "held",
+        3 Released => "released",
+        4 Steered => "steered",
+        5 Removed => "removed"
     }
-    ResourceFault { OutOfMemory => "out_of_memory", DiskFull => "disk_full", QuotaDenied => "quota_denied" }
-    Scope { Worker => "worker", Agent => "agent", Workspace => "workspace" }
+    ResourceFault { 1 OutOfMemory => "out_of_memory", 2 DiskFull => "disk_full", 3 QuotaDenied => "quota_denied" }
+    Scope { 1 Worker => "worker", 2 Agent => "agent", 3 Workspace => "workspace" }
 }
 
 /// Recorded alongside the run's claims. Reconnecting to an existing run never replaces this login.
+#[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SuppliedLogin {
+    #[n(1)]
     pub source: LoginSource,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub expires_at_ms: Option<i64>,
 }
 
 /// Only these reports can be sent or stored independently of a regular event.
+#[rrpc::message(open)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Report {
+    #[n(1)]
     LaunchRequested {
+        #[n(1)]
         initiator: Initiator,
+        #[n(2)]
         source: LoginSource,
     },
+    #[n(2)]
     RestartRequested {
+        #[n(1)]
         initiator: Initiator,
     },
+    #[n(3)]
     WorkerDisconnected {
+        #[n(1)]
         reason: Stop,
     },
+    #[n(4)]
     WorkerReconnected {
+        #[n(1)]
         outage_ms: u64,
+        #[n(2)]
         replayed: Option<u64>,
     },
+    #[n(5)]
     WorkerUpdateWaiting {},
+    #[n(6)]
     WorkerReplaced {
+        #[n(1)]
         reason: Stop,
     },
+    #[n(7)]
     RunRecovered {},
+    #[n(8)]
     QueueChanged {
+        #[n(1)]
         change: QueueChange,
+        #[n(2)]
         depth: usize,
     },
+    #[n(9)]
     PromptDispatched {
+        #[n(1)]
         prompt_seq: Seq,
     },
+    #[n(10)]
     HelperGap {},
+    #[n(11)]
     RecordingGap {},
+    #[n(12)]
     CredentialRequested {
+        #[n(1)]
         attempt: u32,
+        #[n(2)]
         route: Route,
+        #[n(3)]
         can_reuse: Option<bool>,
     },
+    #[n(13)]
     CredentialSupplied {
+        #[n(1)]
         attempt: u32,
+        #[n(2)]
         supply: u64,
+        #[n(3)]
         expires_at_ms: Option<i64>,
+        #[n(4)]
         resolution: Renewal,
+        #[n(5)]
         changed: bool,
+        #[n(6)]
         elapsed_ms: u64,
     },
+    #[n(14)]
     CredentialFailed {
+        #[n(1)]
         attempt: u32,
+        #[n(2)]
         stage: Stage,
+        #[n(3)]
         code: LoginError,
+        #[n(4)]
         elapsed_ms: u64,
     },
+    #[n(15)]
     HelperCompleted {
+        #[n(1)]
         attempt: u32,
+        #[n(2)]
         supply: Option<u64>,
+        #[n(3)]
         stage: Stage,
+        #[n(4)]
         result: Completion,
+        #[n(5)]
         elapsed_ms: u64,
     },
+    #[n(16)]
     RequestCompleted {
+        #[n(1)]
         duration_ms: u64,
+        #[n(2)]
         first_response_ms: Option<u64>,
     },
+    #[n(17)]
     RetryFinished {
+        #[n(1)]
         attempts: u32,
+        #[n(2)]
         elapsed_ms: u64,
+        #[n(3)]
         http_status: Option<u16>,
+        #[n(4)]
         recovered: bool,
     },
+    #[n(18)]
     ServerStateChanged {
+        #[n(1)]
         server: u32,
+        #[n(2)]
         state: ServerState,
+        #[n(3)]
         tools: Option<u32>,
     },
+    #[n(19)]
     ServerReloadRequested {},
+    #[n(20)]
     ServerReloadFinished {
+        #[n(1)]
         success: bool,
+        #[n(2)]
         elapsed_ms: u64,
     },
+    #[n(21)]
     ResourceFault {
+        #[n(1)]
         fault: ResourceFault,
+        #[n(2)]
         scope: Scope,
+        #[n(3)]
         bytes: Option<u64>,
+        #[n(4)]
         limit_bytes: Option<u64>,
     },
     #[serde(other)]
+    #[n(22)]
     Unknown,
 }
 

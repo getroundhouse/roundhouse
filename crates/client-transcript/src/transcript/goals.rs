@@ -10,7 +10,8 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EntityId, IntoElement, ParentElement as _, Styled as _, Window, div,
 };
 use look::Space;
-use protocol::event::{ContentBlock, EventBody};
+use protocol::client::reader::Body;
+use protocol::event::ContentBlock;
 use protocol::model::MessageId;
 
 use super::Transcript;
@@ -217,9 +218,9 @@ impl GoalInChat {
 
 // Start the row after the reply with the card. Review can then show the card even for a reply taller than the window.
 fn after_reply(log: &SessionLog, reply: &MessageId) -> Option<usize> {
-    let event = log.loaded().find(|e| {
-        matches!(&e.body, EventBody::Assistant { message_id: Some(id), subagent: None, blocks, .. }
-            if id == reply && blocks.iter().any(|b| matches!(b, ContentBlock::Text { text, .. } if !text.trim().is_empty())))
+    let item = log.items().iter().find(|item| {
+        matches!(&item.body, Body::Assistant { message_id: Some(id), block: Some(ContentBlock::Text { text, .. }), .. }
+            if id == reply && !text.trim().is_empty())
     })?;
-    Position::of(event).next().row()
+    Position::of_place(item.order.position).next().row()
 }

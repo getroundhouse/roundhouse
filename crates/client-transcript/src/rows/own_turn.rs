@@ -1,12 +1,13 @@
 //! A wait's line has a pull request's icon, since its call's plug says nothing of what it waited on.
 
-use client_core::calls::UNDESCRIBED;
+use ::transcript::calls::UNDESCRIBED;
 use client_core::tasks::Says;
 use client_core::tool_servers::ToolServerNames;
 use client_core::waits::{watched, why_it_ended};
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement as _, ParentElement as _, Styled as _};
-use protocol::event::{EndedTask, SessionEvent, TaskKind, TaskOutcome};
+use protocol::client::reader::Item;
+use protocol::event::{EndedTask, TaskKind, TaskOutcome};
 
 use super::around::Around;
 use super::line::{CallLine, call_line};
@@ -16,23 +17,21 @@ use crate::item_key::ItemKey;
 use crate::task_lines::TaskGroup;
 
 /// Each at the time the turn started, since that's when the agent heard.
-pub(super) fn lines(
-    event: &SessionEvent,
-    tasks: &[EndedTask],
-    around: &Around,
-    shared: &Shared,
-    cx: &App,
-) -> AnyElement {
+pub(super) fn lines(item: &Item, tasks: &[EndedTask], around: &Around, shared: &Shared, cx: &App) -> AnyElement {
     if tasks.is_empty() {
         return empty();
     }
-    let at = look::day_and_time(event.ts_ms, cx);
+    let at = look::day_and_time(item.recorded_at_ms, cx);
     let lines = tasks.iter().enumerate().map(|(ix, ended)| {
-        let line =
-            line(ended, &around.tool_servers, at.as_deref(), ItemKey::Event(event.seq, ix).element("ended-task"));
+        let line = line(
+            ended,
+            &around.tool_servers,
+            at.as_deref(),
+            ItemKey::Event(item.order.id.seq, ix).element("ended-task"),
+        );
         let task = &ended.task;
         let open = agent::Opens::task(task).map(|opens| {
-            let id = ItemKey::Event(event.seq, ix).element("ended-task-open");
+            let id = ItemKey::Event(item.order.id.seq, ix).element("ended-task-open");
             agent::open_tab(id, opens, &agent::tab_title(task, &around.tool_servers), &shared.this)
         });
         let line = match open {
@@ -80,7 +79,7 @@ fn words(ended: &EndedTask, names: &ToolServerNames) -> (IconName, Says, &'stati
     (icon, Says::of(task, names).unwrap_or_else(|| Says::For(group.one().to_string())), how)
 }
 
-fn how_it_ended(outcome: TaskOutcome) -> &'static str {
+pub(super) fn how_it_ended(outcome: TaskOutcome) -> &'static str {
     match outcome {
         TaskOutcome::Finished => "Finished",
         TaskOutcome::Failed => "Failed",

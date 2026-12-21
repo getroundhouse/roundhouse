@@ -6,10 +6,13 @@ use crate::model::RunId;
 
 /// Only its adapter closing its wait, or the agent exiting, ends it, since only the adapter knows whether the agent has
 /// answered. A device tells one line from the next by its run, wait and number.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Covering {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub run: Option<RunId>,
+    #[n(2)]
     pub line: CoverLine,
 }
 

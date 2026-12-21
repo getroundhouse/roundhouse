@@ -5,6 +5,8 @@
 
 use std::ops::Range;
 
+use ::transcript::calls::count;
+use ::transcript::calls::lines::{Mark, NumberedLine, SHOWN_LINES, Section, rows_text, shown_text};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -15,16 +17,12 @@ use look::{Strength, Typeset as _};
 
 use super::highlight::{Spans, spans};
 use super::{Toggle, block};
-use crate::calls::count;
-use crate::calls::lines::{Mark, NumberedLine, Section};
 use crate::find::{self, Marks, Part, behind};
 use crate::log_block::{TAB, tabbed};
 use crate::scroll_area::ScrollArea;
 use crate::selection::Pieces;
 use crate::texts::PlainText;
 
-/// More than a block is for. Past this, the rest of a file is left to the diff and the editor.
-const SHOWN_LINES: usize = 300;
 fn line_height(window: &Window) -> Pixels {
     look::CodeLines::File.height(window)
 }
@@ -50,7 +48,7 @@ pub(super) fn lines(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let id = part.element(toggle.key);
+    let id = toggle.key.element(&part.name());
     let area = block::scroll_id(&id);
     let text = shown_text(sections);
     let marks = toggle.marks(part, &text);
@@ -81,15 +79,6 @@ pub(super) fn lines(
     let said = PlainText::expanding_tabs(text);
     let body = block::selectable(toggle, part, &id, body.into_any_element(), said, pieces);
     scrolling(toggle, &id, body, window).into_any_element()
-}
-
-pub(super) fn shown_text(sections: &[Section]) -> String {
-    let lines = sections.iter().flatten().take(SHOWN_LINES);
-    lines.map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
-}
-
-pub(super) fn rows_text(lines: &[NumberedLine]) -> String {
-    lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
 }
 
 fn joined_len(lines: &[NumberedLine]) -> usize {
@@ -240,10 +229,10 @@ fn with_changed(
 
 #[cfg(test)]
 mod tests {
+    use ::transcript::calls::lines::{NumberedLine, Section};
     use gpui_kit::HighlightStyle;
 
     use super::{expand_tabs, fitted};
-    use crate::calls::lines::{NumberedLine, Section};
 
     #[test]
     fn what_doesn_t_fit_is_counted_by_its_lines() {

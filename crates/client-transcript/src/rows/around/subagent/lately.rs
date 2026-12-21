@@ -107,7 +107,7 @@ mod tests {
         let text_of = |block: &ContentBlock| match block {
             ContentBlock::Text { text, .. } => format!("text {text}"),
             ContentBlock::Call { id, .. } => format!("call {id}"),
-            ContentBlock::CallResult { output, .. } => client_core::calls::typed::output(output),
+            ContentBlock::CallResult { output, .. } => ::transcript::calls::typed::output(output),
             other @ (ContentBlock::Thinking { .. } | ContentBlock::Image { .. } | ContentBlock::Unknown) => {
                 format!("{other:?}")
             }

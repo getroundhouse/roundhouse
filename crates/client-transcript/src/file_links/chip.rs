@@ -1,3 +1,4 @@
+use ::transcript::markdown::{Chip, Label};
 use gpui_kit::base::text::editor_host::InlineNode;
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{
@@ -7,6 +8,12 @@ use gpui_kit::{App, ElementId, InteractiveElement as _, ParentElement as _, Test
 use look::{Tooltipped as _, Typeset as _};
 
 use super::address::{Address, FileLink};
+
+pub(crate) struct FileChip {
+    file: FileLink,
+    pub(crate) at: usize,
+    pub(crate) label: Option<Label>,
+}
 
 pub(crate) struct DrawsFileChips;
 
@@ -31,10 +38,9 @@ impl MarkdownPlugin for ReadsFileChips {
         if holds_picture(node) {
             return None;
         }
-        let words = node.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
-        let words = if words.is_empty() { file.path.clone() } else { words };
+        let Chip { words, label } = Chip::new(cx.source(), node, &file.path);
         let at = self.from + cx.offset() + node.position()?.start.offset;
-        Some(MarkdownNode::new(NAME, (file, at)).text(words))
+        Some(MarkdownNode::new(NAME, FileChip { file, at, label }).text(words))
     }
 }
 
@@ -54,7 +60,7 @@ impl MarkdownPlugin for DrawsFileChips {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<InlineElement> {
-        let (file, at) = node.data::<(FileLink, usize)>()?;
+        let FileChip { file, at, .. } = node.data::<FileChip>()?;
         let size = look::ChipSize::Small;
         // Only a path that ends in a slash says it's a folder before it's opened.
         let kind = if file.path.ends_with('/') { look::ChipKind::Folder } else { look::ChipKind::File };

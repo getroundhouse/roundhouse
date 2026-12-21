@@ -12,12 +12,18 @@ use super::{Store, lock};
 pub(crate) mod tests;
 
 mod agent_log;
+pub(super) mod backfill;
 mod change;
 mod conversation;
 mod diagnostics;
 mod goals;
 mod history;
+pub(super) mod links;
 mod news;
+pub(super) mod output;
+mod positions;
+mod reader;
+pub(crate) use reader::{FindView, Loaded, ReaderError};
 mod recording;
 mod rows;
 #[cfg(any(test, feature = "testing"))]

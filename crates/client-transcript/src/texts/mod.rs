@@ -5,7 +5,7 @@ pub(crate) use at::{Among, Of, Place, TextAt};
 pub(crate) use fences::ClosedFence;
 pub(crate) use marked::Marked;
 use parse::Taken;
-pub(crate) use parse::{ATOM, Leaf, Parsed, TableCell, TopBlock, leaves, top_blocks, top_blocks_and_items};
+pub(crate) use parse::{ATOM, Leaf, Parsed, TableCell, TopBlock, top_blocks, top_blocks_and_items};
 pub(crate) use plain::{Plain, PlainText};
 pub(crate) use style::Style;
 

@@ -46,19 +46,18 @@ fn hub_that_goes_when_asked(socket: &Path) -> (Connection, flume::Receiver<Clien
             doesnt_know()
         }
     });
-    (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
+    (stand_in_hub::connect_as(socket, "phone", "test").unwrap(), heard)
 }
 
-fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
-    let (mut terminal, mut session) = (false, false);
+fn followed(heard: &flume::Receiver<ClientRequest>, reader: impl Fn() -> bool, on: &str) {
+    let mut terminal = false;
     waiting::thread::until(TIMEOUT, format!("the terminal and the chat were never followed on {on}"), || {
         for request in heard.try_iter() {
-            // A chat asks how far its events go before it follows them, which the stand-in doesn't know.
-            session |= matches!(request, ClientRequest::SessionReadPlaces(_));
             let ClientRequest::Subscribe(subscribe) = request else { continue };
+            assert!(!subscribe.start.iter().any(|start| matches!(start.subject, Subject::Session { .. })));
             terminal |= subscribe.start.iter().any(|start| matches!(start.subject, Subject::Terminal { .. }));
         }
-        terminal && session
+        terminal && reader()
     });
 }
 
@@ -73,7 +72,7 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let hub = link.hub();
     let catching_up = || matches!(link.state(), LinkState::CatchingUp);
     waiting::thread::until(TIMEOUT, "never connected", catching_up);
-    let chat = hub.open_session(&protocol::fixtures::session("s"), View::Own);
+    let chat = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
     let round_catching_up = hub.round();
 
     let while_catching_up = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
@@ -140,6 +139,8 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     let dir = tempfile::tempdir().unwrap();
     let (first, first_heard) = hub_that_goes_when_asked(&dir.path().join("first.sock"));
     let (second, second_heard) = hub_that_goes_when_asked(&dir.path().join("second.sock"));
+    let first_reader = first.listen_for_reader();
+    let second_reader = second.listen_for_reader();
     let refused = ClientError::Api(ApiError::new(ErrorCode::Unauthorized, "refused"));
     let tries = Tries::of(vec![Err(refused), Ok(first), Ok(second)]);
     let link = Link::start_waiting(tries, Waits::retrying(NEVER, NEVER));
@@ -147,13 +148,13 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     let hub = link.hub();
 
     let open = hub.open_terminal(&"t".into());
-    let _chat = hub.open_session(&protocol::fixtures::session("s"), View::Own);
+    let _chat = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
     link.connect_now();
-    followed(&first_heard, "the first connection");
+    followed(&first_heard, first_reader, "the first connection");
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
     drop(hub.ask(CheckProjectFolder { path: "/r".into() }));
 
-    followed(&second_heard, "the second connection");
+    followed(&second_heard, second_reader, "the second connection");
     waiting::thread::until(TIMEOUT, "never followed there", || open.connected());
 }
 

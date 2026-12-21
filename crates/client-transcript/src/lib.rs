@@ -7,7 +7,6 @@
 extern crate gpui_kit as gpui;
 
 mod attachments;
-mod calls;
 mod diagnostics;
 mod diagrams;
 mod document;
@@ -16,7 +15,6 @@ mod find;
 #[cfg(test)]
 mod fixtures;
 mod folds;
-mod images_apart;
 mod images_that_open;
 mod item_key;
 mod linked_images;
@@ -24,7 +22,6 @@ mod list;
 mod log_block;
 mod model_names;
 pub mod on_boards;
-mod parser_panics;
 mod proposal;
 mod questions;
 mod read_aloud;
@@ -41,7 +38,7 @@ mod texts;
 mod transcript;
 mod videos;
 
-pub use client_core::calls::agent::shown_kind;
+pub use ::transcript::calls::agent::shown_kind;
 #[cfg(any(feature = "testing", test))]
 pub use diagnostics::diagnostic_examples;
 pub use document::{ChangedBlock, Document, added_block, removed_block};
@@ -59,7 +56,7 @@ pub use rows::{
 };
 pub use selection::{KEY_CONTEXT, Way};
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};
-pub use transcript::{Headings, Transcript, TranscriptEvent};
+pub use transcript::{Headings, Transcript, TranscriptEvent, chat_disconnected};
 pub use videos::{Still, VideoPlayer, VideoSource, still};
 
 /// Such as its workspace, whose words the field favours after its own hint words.

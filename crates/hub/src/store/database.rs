@@ -46,7 +46,7 @@ impl Scan {
         self.until().is_some()
     }
 
-    fn until(&self) -> Option<Instant> {
+    pub(super) fn until(&self) -> Option<Instant> {
         self.0.upgrade().map(|t| *t).filter(|t| *t > Instant::now())
     }
 }

@@ -5,7 +5,7 @@ use client_core::RecordsFeed;
 use gpui_kit::PlatformTextSystem;
 use image::RgbaImage;
 
-use super::{Driver, Picture, TIMEOUT, open};
+use super::{Driver, Picture, TIMEOUT, open, selected_pane};
 use crate::gallery::frame;
 use crate::gallery::steps::Screen;
 use crate::{Capture, SceneWindow};
@@ -49,6 +49,12 @@ pub(super) struct Screenshot {
 
 impl Driver {
     pub(super) fn settle(&mut self) -> Screenshot {
+        // Opening a child tab starts its own reader after the main chat is ready.
+        self.wait("the open subagent tab to load", |view, cx| {
+            selected_pane(view)
+                .and_then(|pane| pane.read(cx).subagent_transcript())
+                .is_none_or(|t| t.read(cx).window_ready())
+        });
         let deadline = Instant::now() + TIMEOUT;
         let mut last = self.picture();
         let (mut taken, mut same, mut longest) = (1, 1, 1);

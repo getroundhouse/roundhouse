@@ -6,7 +6,6 @@
 
 use std::ops::Range;
 
-use client_core::session_log::Row;
 use gpui_kit::{Context, Window};
 use protocol::model::Seq;
 
@@ -54,6 +53,7 @@ impl Transcript {
         match to {
             Step::To(seq) => {
                 let Some(row) = self.log.outline_row(seq) else { return };
+                self.request_line(row);
                 if self.log.prompt_can_move(seq) {
                     self.list.keep_prompt_at_bottom(seq, row);
                 } else {
@@ -81,11 +81,11 @@ impl Steps for Transcript {
         let lines = self.outline_lines();
         let tail = self.list.row_count().saturating_sub(1);
         let prompts = selecting_stops(&lines, &self.log.loaded_rows(), tail, row);
-        // A prompt's text is drawn in its row, by that row's event, which is loaded.
         if let Some(prompt) = stop_beside(prompts, row, within, way)
-            && let Row::Event(event) = self.log.row(prompt)
+            && let Some(item) = self.log.item_at(prompt)
         {
-            self.selection.move_to_start_of(TextAt::first_of(Of::Event(event.seq)), window, cx);
+            let seq = self.log.drawing_seq(item.order.id.seq);
+            self.selection.move_to_start_of(TextAt::first_of(Of::Event(seq)), window, cx);
         }
     }
 }

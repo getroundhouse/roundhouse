@@ -32,7 +32,14 @@ impl Store {
         session_id: &SessionId,
         named: &SubagentId,
     ) -> Result<Option<SubagentId>, StoreError> {
-        let conn = lock(&self.reader);
+        Ok(Self::recorded_child(&lock(&self.reader), session_id, named)?)
+    }
+
+    pub(in crate::store) fn recorded_child(
+        conn: &Connection,
+        session_id: &SessionId,
+        named: &SubagentId,
+    ) -> rusqlite::Result<Option<SubagentId>> {
         let sql = "SELECT id FROM subagents WHERE session_id = ?1 AND (id = ?2 OR call = ?2) ORDER BY id = ?2 DESC";
         let found = conn.query_row(sql, params![session_id.as_str(), named.as_str()], OneValue::read::<String>);
         Ok(found.optional()?.map(SubagentId::from))

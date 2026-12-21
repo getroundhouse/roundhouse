@@ -175,3 +175,36 @@ fn copying_a_failure_preserves_its_supply_reference_and_uses_the_readers_clock()
     fields.as_object_mut().unwrap().remove("chat");
     assert_eq!(fields, event(&row, time));
 }
+
+#[test]
+fn a_window_starting_mid_message_keeps_the_original_diagnostic_block_numbers() {
+    use std::sync::Arc;
+
+    use protocol::capability::calls::Call;
+    use protocol::client::reader::{Body, Document};
+    use protocol::event::{EventClock, EventTiming};
+
+    let document = Document { chat: "chat".into(), child: Some("child".into()) };
+    let members: Vec<_> = [2, 3]
+        .map(|member| {
+            let block = fixtures::typed_call("sensitive", Call::Command(fixtures::typed_command("private")));
+            let body = Body::Assistant { block: Some(block), first_index: Some(7), message_id: None, model: None };
+            let mut item = fixtures::item(Seq::new(5), body);
+            item.order.id.member = member;
+            item.run = Some(RunId::new(3));
+            item.recorded_at_ms = 12;
+            item.timing = Some(EventTiming { occurred_at_ms: 8, clock: EventClock::Worker, replayed: false });
+            Arc::new(item)
+        })
+        .into();
+
+    let entry = Entry::from_items(&document, &members).unwrap();
+
+    assert_eq!(entry.seq, Seq::new(5));
+    assert_eq!(entry.run, Some(RunId::new(3)));
+    assert_eq!(entry.at_ms, 12);
+    assert_eq!(entry.timing, members[0].timing);
+    assert!(entry.subagent);
+    let blocks = [9, 10].map(|index| Block::Call { index, class: CallKind::Command });
+    assert_eq!(entry.fact, Fact::Assistant { blocks: blocks.into() });
+}

@@ -2,7 +2,8 @@
 
 use std::rc::Rc;
 
-use client_core::calls::first_line;
+use ::transcript::calls::first_line;
+use ::transcript::calls::lines::Counts;
 use client_ui::references::PullRequestChip;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
@@ -15,7 +16,6 @@ use look::{Input, LineText, RightClickMenu as _};
 
 use super::frame::{frame, glyph, lead, opening, still_icon};
 use super::parts::{Part, runs};
-use crate::calls::lines::Counts;
 use crate::find::{self, Marks, Part as Text};
 use crate::rows::tools::Toggle;
 use crate::texts::Of;
@@ -127,6 +127,11 @@ impl CallLine {
     /// Faint, and never cut off, such as when it happened.
     pub fn note(self, text: impl Into<SharedString>) -> Self {
         self.part(Part::Note(text.into()))
+    }
+
+    pub(super) fn task_outcome(self, outcome: &'static str) -> Self {
+        let label = format!("{}, {outcome}", self.label.as_ref().unwrap_or(&self.title));
+        self.note(outcome).accessibility_label(label)
     }
 
     /// A note set apart from what's before it, such as who did what the line says, with a dot the line draws only where

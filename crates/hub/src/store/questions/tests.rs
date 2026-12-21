@@ -6,6 +6,20 @@ use super::QuestionChange;
 use crate::store::tests::{ask_question, open_in, store_with_session};
 use crate::store::{Places, Store, StoreError};
 
+fn answers(store: &Store, open: &OpenQuestion) -> Vec<u64> {
+    let sql = "SELECT source_seq FROM transcript_sources
+        WHERE session_id=? AND seq=? AND member=0 AND role='answer' ORDER BY source_seq";
+    store
+        .reader
+        .lock()
+        .prepare(sql)
+        .unwrap()
+        .query_map(rusqlite::params![open.session_id.as_str(), open.seq.get()], crate::store::OneValue::read)
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
 fn response() -> QuestionReply {
     let answer = QuestionAnswer { typed: Some("On main".into()), picked: vec![] };
     QuestionReply { by: Some("other".into()), answers: vec![answer] }
@@ -50,6 +64,7 @@ fn withdrawal_closes_one_card_and_keeps_its_reason_on_the_original_page_across_r
     drop(store);
 
     let store = open_in(dir.path());
+    assert_eq!(answers(&store, &first), [saved.event.seq.get()]);
     let original = first_question(&store, None);
     assert!(
         matches!(original, EventBody::QuestionAsked { withdrawn: Some(why), reply: None, .. } if why == "Found it.")
@@ -202,6 +217,7 @@ fn dropping_an_answer_restores_it_once_and_an_old_delivery_cannot_replace_a_retr
     assert!(record(dropped.clone()).is_none());
     assert!(store.open_question(id, &open.question_id).unwrap().draft.is_empty());
     let retry = send(&store, &open, "retry");
+    assert_eq!(answers(&store, &open), [prompt.get(), retry.get()]);
     assert!(record(dropped).is_none());
     assert!(store.open_questions(id).unwrap().is_empty());
     assert!(matches!(record(EventBody::PromptDropped { prompt: retry }), Some(QuestionChange::Opened(_))));

@@ -5,5 +5,5 @@ mod opening;
 mod tests;
 
 pub use address::{FileLink, FileTarget};
-pub(crate) use chip::{DrawsFileChips, ReadsFileChips, is_chip};
+pub(crate) use chip::{DrawsFileChips, FileChip, ReadsFileChips, is_chip};
 pub use opening::FileLinks;

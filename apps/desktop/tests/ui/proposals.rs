@@ -345,7 +345,11 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
     ui.wait("its line in the chat", |ui| ui.has(id("answered-proposal/", seq)));
     done.open();
     ui.wait("the agent to take it", |ui| {
-        ui.events().into_iter().any(|e| matches!(e.body, EventBody::PromptTaken { prompt } if prompt == seq))
+        ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| {
+            t.log()
+                .item(protocol::client::reader::ItemId { seq, member: 0 })
+                .is_some_and(|item| matches!(item.delivery, protocol::client::reader::Delivery::Taken(_)))
+        })
     });
     let non_person =
         |e: &protocol::event::SessionEvent| matches!(&e.body, EventBody::UserPrompt { from, .. } if !from.is_person());

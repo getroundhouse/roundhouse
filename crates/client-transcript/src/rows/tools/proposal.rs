@@ -1,7 +1,7 @@
 //! A proposal's title opens its tab. Its own chat shows the standing of each revision and the reply the agent
 //! received. In the chat that sent a reply, the rest of the row opens the call's input and output.
 
-use client_core::calls::count;
+use ::transcript::calls::count;
 use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement as _, Window};
@@ -15,6 +15,8 @@ use super::super::around::Answers;
 use super::Toggle;
 use super::line::{call_line, hubs_prompt, incoming};
 use crate::TranscriptEvent;
+use crate::find::{self, FindLook, Part};
+use crate::item_key::ItemKey;
 use crate::transcript::{Did, ProposalCall};
 
 pub(super) fn draw(call: &ProposalCall, toggle: &Toggle) -> AnyElement {
@@ -53,6 +55,7 @@ pub(in super::super) fn answered(
     seq: Seq,
     answers: &Answers,
     state: PromptState,
+    find: &FindLook,
     shared: &Shared,
     window: &Window,
     cx: &App,
@@ -72,7 +75,13 @@ pub(in super::super) fn answered(
         Some(title) => (title, (!response.said.is_empty()).then_some(response.said.as_str())),
         None => ("a proposal".into(), None),
     };
-    let subject = local(&answers.id, title, id, shared);
+    let subject = local(&answers.id, title.clone(), id, shared);
+    let subject = if answers.proposal.is_some() {
+        let marks = find.marks(&(ItemKey::Event(seq, 0), Part::Title), &title);
+        if marks.is_empty() { subject } else { subject.marked_label(find::marked(title.into(), &marks, &[], None)) }
+    } else {
+        subject
+    };
     let line = incoming(sender, words, Some(subject), detail)
         .identified(ElementId::Name(format!("answered-proposal/{seq}").into()));
     let never_got = (ElementId::Name(format!("answer-never-got/{seq}").into()), message);
@@ -194,7 +203,7 @@ fn reply_words(
 
 /// The other chat's proposal lives outside this chat's subscription. Its receipt names the exact destination.
 pub(super) fn sent(
-    receipt: client_core::calls::ProposalReply,
+    receipt: ::transcript::calls::ProposalReply,
     input: &serde_json::Value,
     answer: &super::Answer,
     toggle: &Toggle,

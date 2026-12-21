@@ -8,22 +8,31 @@ use serde_json::Value;
 
 use super::setup::ToolServerState;
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ServerTool {
+    #[n(1)]
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub inputs: Vec<ToolInput>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ToolInput {
+    #[n(1)]
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub kind: Option<String>,
+    #[n(3)]
     pub required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub description: Option<String>,
 }
 

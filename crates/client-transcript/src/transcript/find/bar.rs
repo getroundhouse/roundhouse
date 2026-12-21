@@ -43,7 +43,8 @@ impl Bar {
 
 impl Transcript {
     fn typed(&mut self, cx: &mut Context<Self>) {
-        let Some(Finding::Chat { bar, .. }) = &mut self.finding else { return };
+        let Some(Finding::Chat { bar, query }) = &mut self.finding else { return };
+        *query = None;
         bar.waiting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
             // Unless Enter has looked for it already.
@@ -53,6 +54,8 @@ impl Transcript {
                 }
             });
         }));
+        self.clear_match(cx);
+        cx.notify();
     }
 
     pub(crate) fn typing(&self, cx: &gpui_kit::App) -> bool {
@@ -62,9 +65,9 @@ impl Transcript {
 
     pub(crate) fn find_bar(&self, cx: &mut Context<Self>) -> Option<look::FindBar> {
         let Finding::Chat { bar, query } = self.finding.as_ref()? else { return None };
-        let everything_held = self.log.holds_every_event();
-        let found = query.as_ref().map(|query| query.found(everything_held));
+        let found = query.as_ref().map(|query| query.found());
         let bar = look::find_bar(&bar.input, found)
+            .can_refresh(query.as_ref().is_some_and(|query| query.needs_refresh() || query.counting.is_some()))
             .clear_right(RIGHT)
             .on_step(cx.listener(|t, step: &look::FindStep, window, cx| {
                 t.find_next(*step == look::FindStep::Next, window, cx);

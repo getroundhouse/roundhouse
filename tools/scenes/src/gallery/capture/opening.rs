@@ -20,6 +20,7 @@ fn connect(
     dir: &Path,
     build_hub: Option<fn() -> TestHub>,
     steps: &[Step],
+    client_six: bool,
 ) -> (HubSource, Option<TestHub>) {
     let hub = hub_source(runtime, dir, test_hub::BUILD, test_hub::BUILD_NUMBER);
     let Some(build) = build_hub else { return (hub, None) };
@@ -33,7 +34,7 @@ fn connect(
             break;
         }
     }
-    let hub = if steps.iter().any(|s| matches!(s, Step::ClientSix)) {
+    let hub = if client_six {
         hub.with_direct(started.connector_as(THIS_MAC))
     } else if steps.iter().any(|s| matches!(s, Step::ClientSeven)) {
         hub.with_direct(started.connector_with_seven())
@@ -51,8 +52,9 @@ pub(super) fn open(
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (tempfile::TempDir, Driver) {
     let dir = tempfile::Builder::new().prefix("gallery-").tempdir().unwrap();
+    let client_six = steps.iter().any(|s| matches!(s, Step::ClientSix));
     let runtime = client_dial::ClientRuntime::new("gallery-client").unwrap();
-    let (hub, live_hub) = connect(runtime.handle(), dir.path(), build_hub, steps);
+    let (hub, live_hub) = connect(runtime.handle(), dir.path(), build_hub, steps, client_six);
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
         Arc::new(desktop::Assets),
@@ -84,7 +86,8 @@ pub(super) fn open(
         let motion = scrollbar.motion().with_idle(Duration::ZERO);
         *scrollbar = scrollbar.clone().with_motion(motion);
     });
-    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, live_hub, _runtime: runtime };
+    let mut app =
+        Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, live_hub, client_six, _runtime: runtime };
     if wide {
         app.set_width(px(frame::WIDE));
     }

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use ::transcript::markdown::images_apart;
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, parse_markdown};
 use gpui_kit::component::text::{MarkdownExtensions, MarkdownNode, MarkdownParseContext};
 use gpui_kit::px;
@@ -12,7 +13,6 @@ use proptest::sample::select;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::{ALONE, AMONG_WORDS, Holds, Pointed, in_the_middle, to_read};
-use crate::images_apart::images_apart;
 
 /// What a paragraph can hold: images bare, in marks and in links, words, spaces and line breaks, tags of HTML, code,
 /// math, an empty link and a reference to an image no text defines.

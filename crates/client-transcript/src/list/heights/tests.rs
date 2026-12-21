@@ -106,6 +106,44 @@ proptest! {
     }
 
     #[test]
+    fn hidden_ranges_keep_their_heights_as_estimates_when_the_window_moves(
+        changes in vec(change(), 0..120),
+        hidden in vec(any::<bool>(), 70),
+        down in 0f32..1.2,
+    ) {
+        let (mut heights, mut plain) = after(&changes);
+        let original = heights.clone();
+        let original_total = heights.total();
+        let gaps = hidden[..plain.len()].chunk_by(|a, b| a == b).scan(0, |start, run| {
+            let rows = *start..*start + run.len();
+            *start = rows.end;
+            Some(run[0].then_some(rows))
+        }).flatten();
+        heights.hide(gaps);
+        for (row, hide) in plain.iter_mut().zip(hidden) {
+            if hide {
+                *row = Some(0.0);
+            }
+        }
+
+        let expected = self::heights(&plain);
+        prop_assert_eq!(heights.total(), expected.total());
+        let at = expected.total() * down;
+        prop_assert_eq!(heights.row_at(at), expected.row_at(at));
+        for row in 0..plain.len() {
+            prop_assert_eq!(heights.above(row), expected.above(row));
+        }
+        heights.set_rows(plain.len());
+        prop_assert_eq!(heights.total(), expected.total());
+        prop_assert_eq!(original.total(), original_total);
+        for row in 0..plain.len() {
+            prop_assert!(heights.gap(row).is_none());
+            heights.measure(row, px(12.0));
+        }
+        prop_assert_eq!(heights.total(), px(12.0) * plain.len());
+    }
+
+    #[test]
     fn a_place_is_in_the_row_it_is_found_in(changes in vec(change(), 1..200), down in 0f32..1.2) {
         let (heights, plain) = after(&changes);
         prop_assume!(!plain.is_empty());

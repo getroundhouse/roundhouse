@@ -12,7 +12,6 @@ use super::{
     workspaces,
 };
 use crate::attachment::Attachment;
-use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GithubAccount,
     GithubApp, GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Session, Terminal,
@@ -111,9 +110,6 @@ pub trait Client {
     fn session_create(request: sessions::SessionCreate) -> Session;
     #[call(stream = independent, retry = never)]
     fn session_ensure(request: sessions::SessionEnsure) -> Session;
-
-    #[call(stream = independent, retry = safe)]
-    fn session_find(request: log::SessionFind) -> Found;
 
     #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_answer(request: proposals::ProposalAnswer) -> Proposal;
@@ -269,8 +265,6 @@ pub trait Client {
 
     #[call(stream = transfer, retry = safe)]
     fn session_read(request: log::SessionRead) -> log::Events;
-    #[call(stream = transfer, retry = safe)]
-    fn session_read_places(request: log::SessionReadPlaces) -> log::PlacedEvents;
 
     #[call(stream = transfer, retry = safe)]
     fn attachment_add(request: attachments::AttachmentAdd) -> Attachment;

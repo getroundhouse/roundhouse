@@ -1,4 +1,5 @@
-use client_core::calls::{Recorded, ToolCall};
+use ::transcript::calls::subagents;
+use protocol::capability::calls::Call;
 use protocol::model::SubagentId;
 
 use crate::transcript::Model;
@@ -17,10 +18,11 @@ pub(in crate::rows) struct Named {
 }
 
 impl Names {
-    pub(in crate::rows) fn read(m: &Model, call: Recorded<'_>) -> Option<Self> {
-        let ToolCall::ToSubagents(to) = ToolCall::read(call) else { return None };
-        let subagents =
-            to.subagents().iter().map(|id| Named { id: id.clone(), called: m.subagents.called(id) }).collect();
+    pub(in crate::rows) fn read(m: &Model, call: &Call) -> Option<Self> {
+        let subagents = subagents::targets(call)?
+            .iter()
+            .map(|id| Named { id: id.clone(), called: m.subagents.called(id) })
+            .collect();
         Some(Self { subagents, apart: m.records_subagents() })
     }
 
@@ -36,7 +38,6 @@ impl Names {
 mod tests {
     use std::sync::Arc;
 
-    use client_core::calls::Recorded;
     use protocol::capability::Capabilities;
     use protocol::capability::calls::Call;
     use protocol::capability::calls::call::{MessageSubagent, WaitForSubagents};
@@ -60,7 +61,7 @@ mod tests {
         m.subagents.insert(Arc::new(recorded("thread-2", "spawn-2", " ")));
         let subagents = ["thread-1", "thread-2", "conv-7"].map(Into::into).to_vec();
         let wait = Call::WaitForSubagents(WaitForSubagents { subagents, timeout_ms: None });
-        let read = |m: &Model| Names::read(m, Recorded::Typed(&wait)).unwrap();
+        let read = |m: &Model| Names::read(m, &wait).unwrap();
 
         let names = read(&m);
 
@@ -71,7 +72,7 @@ mod tests {
         let message =
             Call::MessageSubagent(MessageSubagent { subagent: "thread-1".into(), message: "And this".into() });
         let to_one = |m: &Model| {
-            let names = Names::read(m, Recorded::Typed(&message)).unwrap();
+            let names = Names::read(m, &message).unwrap();
             names.opened().map(|named| named.id.clone())
         };
         assert_eq!(to_one(&m), Some("thread-1".into()));
@@ -79,6 +80,6 @@ mod tests {
         assert!(!read(&m).apart, "for an agent that doesn't record its subagents");
         assert_eq!(to_one(&m), None);
         let command = Call::Command(typed_command("cargo test"));
-        assert!(Names::read(&m, Recorded::Typed(&command)).is_none(), "a call that names none");
+        assert!(Names::read(&m, &command).is_none(), "a call that names none");
     }
 }

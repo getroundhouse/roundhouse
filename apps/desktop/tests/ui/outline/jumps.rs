@@ -61,9 +61,13 @@ fn a_jump_keeps_the_selected_prompt_at_the_bottom_when_the_agent_takes_it(cx: &m
     following.send_after(&mut last, text("before", "The previous reply continued."));
     ui.wait("the previous reply", |ui| ui.assistant_text().contains("The previous reply continued."));
     let taken = following.send_after(&mut last, taken(prompt.seq));
-    ui.wait("the prompt taken before the next reply", |ui| ui.events().iter().any(|e| e.seq == taken.seq));
-    following.send_after(&mut last, text("after", "The next reply."));
     let row = ui.row_of(&taken);
+    ui.wait("the prompt taken before the next reply", |ui| {
+        ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| {
+            t.log().through() >= taken.seq && t.log().row_of(prompt.seq) == Some(row)
+        })
+    });
+    following.send_after(&mut last, text("after", "The next reply."));
     assert_ne!(row, tail);
     ui.wait("the new reply", |ui| ui.assistant_text().contains("The next reply."));
     assert_at_the_bottom(&mut ui, row, "the prompt where it was taken");

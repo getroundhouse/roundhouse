@@ -3,7 +3,6 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, AgentTask, EndedTask, EventBody, SessionEvent, TaskKind, TaskOutcome, TurnOutcome};
 use protocol::model::Seq;
 
-use super::super::nearby;
 use super::{Failures, SHOWN_TRIES, Started, Tries, redrawn_with};
 use crate::fixtures::{calls, event, failed_request, log, prompt, turn_ended};
 use crate::folds::{Fold, Folds};
@@ -40,10 +39,9 @@ fn tasks() -> EventBody {
 }
 
 fn drawn(log: &SessionLog, folds: &Folds) -> Vec<String> {
-    let seqs = 1..=u64::try_from(log.row_count()).unwrap();
-    let events = seqs.filter_map(|seq| nearby::event_at(log, Seq::new(seq)));
-    events
-        .map(|event| match Failures::read(log, folds, event.seq, &event.body) {
+    log.items()
+        .iter()
+        .map(|item| match Failures::read(log, folds, item) {
             Failures::Card(tries) => format!("Card({}, {})", tries.times, tries.each.len()),
             Failures::InALaterCard => "Later".into(),
             Failures::Unrelated => "-".into(),
@@ -52,10 +50,8 @@ fn drawn(log: &SessionLog, folds: &Folds) -> Vec<String> {
 }
 
 fn card(log: &SessionLog, seq: u64, folds: &Folds) -> Tries {
-    let event = nearby::event_at(log, Seq::new(seq)).unwrap();
-    let Failures::Card(tries) = Failures::read(log, folds, event.seq, &event.body) else {
-        panic!("{seq} isn't a card")
-    };
+    let item = log.item_of(Seq::new(seq)).unwrap();
+    let Failures::Card(tries) = Failures::read(log, folds, item) else { panic!("{seq} isn't a card") };
     tries
 }
 
@@ -131,9 +127,13 @@ fn a_turn_refused_before_it_did_anything_has_its_line_in_the_card() {
 
 #[test]
 fn a_subagents_failure_is_no_part_of_a_card() {
-    let log = log_of(vec![prompt("Build it"), failed_request(None), failed_request(Some("toolu-1")), again(2, 2)]);
+    use crate::rows::around::Around;
+    use crate::transcript::Model;
 
-    assert_eq!(drawn(&log, &Folds::default()), ["-", "Later", "-", "Card(2, 2)"]);
+    let log = log_of(vec![failed_request(Some("toolu-1"))]);
+    let model = Model { alone: Some("toolu-1".into()), ..Model::default() };
+
+    assert!(matches!(Around::at(&log, &model, Seq::FIRST).failures, Failures::Unrelated));
 }
 
 fn refused(times: u32) -> SessionLog {
@@ -188,6 +188,23 @@ fn the_count_is_the_hubs_and_the_lines_are_what_is_loaded() {
     assert_eq!(tries.earlier(), 0, "nothing loaded to fold");
 }
 
+#[test]
+fn a_try_and_its_start_look_the_same_distance_across_filtered_places() {
+    use protocol::client::reader::{Body, Document};
+    use protocol::fixtures::item;
+
+    let document = Document { chat: "chat".into(), child: None };
+    let EventBody::OwnTurn(start) = picked_up("build") else { unreachable!() };
+    let EventBody::RequestFailed { failure, .. } = failed_request(None) else { unreachable!() };
+    let log = |seq| {
+        let first = item(Seq::FIRST, Body::OwnTurn(start.clone()));
+        let failed = item(Seq::new(seq), Body::RequestFailed { failure: failure.clone(), again: None });
+        SessionLog::from_items(&document, vec![first, failed])
+    };
+    assert_eq!(drawn(&log(4), &Folds::default()), ["Later", "Card(1, 1)"]);
+    assert_eq!(drawn(&log(72), &Folds::default()), ["-", "Card(1, 0)"]);
+}
+
 /// It has no line, rather than a guess at what started it.
 #[test]
 fn a_try_whose_start_isnt_loaded_has_no_line() {
@@ -227,10 +244,8 @@ fn only_the_turn_a_try_started_in_moves_into_its_card() {
     assert_eq!(started(&card(&after_another, 3, &Folds::default())), ["links"]);
 }
 
-/// The hub's word on what a failure repeats comes from outside, so one that says it repeats itself, or a later one,
-/// ends the card's tries rather than going round, and one farther back than a failure looks ahead starts a new card.
 #[test]
-fn a_card_follows_only_what_goes_back_and_is_near() {
+fn a_card_follows_only_links_that_go_back_even_across_distant_rows() {
     let itself = log_of(vec![prompt("Build it"), failed_request(None), again(3, 2)]);
     let each_other = log_of(vec![prompt("Build it"), again(3, 2), again(2, 2)]);
     let mut far = vec![prompt("Build it"), failed_request(None)];
@@ -241,7 +256,25 @@ fn a_card_follows_only_what_goes_back_and_is_near() {
     assert_eq!(drawn(&itself, &Folds::default()), ["-", "Card(1, 1)", "Card(2, 1)"]);
     assert_eq!(drawn(&each_other, &Folds::default()), ["-", "Later", "Card(2, 2)"]);
     let drawn_far = drawn(&far, &Folds::default());
-    assert_eq!((drawn_far[1].as_str(), drawn_far[73].as_str()), ("Card(1, 1)", "Card(2, 1)"));
+    assert_eq!((drawn_far[1].as_str(), drawn_far[73].as_str()), ("Later", "Card(2, 2)"));
+}
+
+#[test]
+fn only_the_last_card_is_shown_even_when_the_window_holds_just_one_failure() {
+    use protocol::client::reader::{Body, Document};
+    use protocol::fixtures::item;
+
+    let document = Document { chat: "chat".into(), child: None };
+    let EventBody::RequestFailed { failure, .. } = failed_request(None) else { unreachable!() };
+    let mut first = item(Seq::FIRST, Body::RequestFailed { failure: failure.clone(), again: None });
+    first.repeated_by = Some(Seq::new(500));
+    let last =
+        item(Seq::new(500), Body::RequestFailed { failure, again: Some(Again { previous: Seq::FIRST, times: 2 }) });
+    let page = |failure| SessionLog::from_items(&document, vec![failure]);
+    let folds = Folds::default();
+
+    assert_eq!(drawn(&page(first), &folds), ["Later"]);
+    assert_eq!(drawn(&page(last), &folds), ["Card(2, 0)"]);
 }
 
 #[test]

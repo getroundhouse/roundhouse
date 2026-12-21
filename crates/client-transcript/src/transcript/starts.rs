@@ -55,9 +55,10 @@ impl Transcript {
             let before = std::mem::replace(&mut model.starts, now);
             let changed = |block: &ContentBlock| matches!(block, ContentBlock::Call { id, .. } if before.get(id) != model.starts.get(id));
             self.log
-                .loaded()
-                .filter(|event| crate::rows::blocks_of(&event.body).iter().any(changed))
-                .map(|event| event.seq)
+                .items()
+                .iter()
+                .filter(|item| item.block().is_some_and(changed))
+                .map(|item| item.order.id.seq)
                 .collect()
         };
         for seq in changed {

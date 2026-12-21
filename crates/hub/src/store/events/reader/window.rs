@@ -1,0 +1,194 @@
+use std::collections::BTreeSet;
+
+use protocol::client::reader::{Document, Item, ItemId, Order};
+use protocol::client::window::Window;
+use protocol::model::{Place, Seq};
+use rusqlite::params;
+
+use super::super::links;
+use super::batch::{Batch, STORED_LIMIT};
+use super::index::{Entry, ReaderError, View};
+use crate::store::{ByColumn, Columns, OneValue, Store, columns};
+
+// Leave room for live saves between deliveries.
+const BATCH: usize = 32;
+const WIRE_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Debug)]
+#[expect(clippy::struct_excessive_bools, reason = "Each edge, completion and replacement can change independently")]
+pub(crate) struct Loaded {
+    pub through: Seq,
+    pub last: Place,
+    pub items: Vec<Item>,
+    /// Find skips the calls drawn from a proposal's record.
+    pub proposal_calls: BTreeSet<ItemId>,
+    pub visible: Vec<Order>,
+    pub earlier: bool,
+    pub later: bool,
+    pub reset: bool,
+    pub complete: bool,
+}
+
+impl Store {
+    /// May read ahead of live publication. Pair writing with the returned sequence only.
+    pub(crate) fn subscription_batch(
+        &self,
+        document: &Document,
+        window: Window,
+        covered: Seq,
+        sent: Option<&[Order]>,
+    ) -> Result<Loaded, ReaderError> {
+        if !window.valid() {
+            return Err(ReaderError::Invalid);
+        }
+        let mut conn = self.reader.lock();
+        let tx = conn.transaction()?;
+        let view = View::open(&tx, document, window.filter())?;
+        let (center, before, after) = match window {
+            Window::Latest { count, .. } => (None, count, 0),
+            Window::Around { item, before, after, .. } => (Some(view.get(item)?), before, after),
+            Window::At { position, before, after, .. } => (view.at(position)?, before, after),
+        };
+        let mut left = view.neighbors(center, false, before + 1)?;
+        let mut right = if center.is_some() { view.neighbors(center, true, after + 1)? } else { vec![] };
+        let mut page = view.empty();
+        page.earlier = left.len() > before as usize;
+        page.later = right.len() > after as usize;
+        left.truncate(before as usize);
+        right.truncate(after as usize);
+        // Load outward from the requested item, keeping every partial delivery contiguous.
+        let mut keys = Vec::from_iter(center);
+        for i in 0..left.len().max(right.len()) {
+            keys.extend(left.get(i));
+            keys.extend(right.get(i));
+        }
+        let reuse = view.reusable(covered, sent)?;
+        page.reset = reuse.is_none();
+        page.fill(&view, &keys, &reuse.unwrap_or_default())?;
+        Ok(page)
+    }
+}
+
+columns! {struct Affected {seq="s.seq",member="s.member",parent="p.seq",block="p.member"}}
+
+impl View<'_> {
+    pub(super) fn empty(&self) -> Loaded {
+        Loaded {
+            through: self.through,
+            last: self.last,
+            visible: vec![],
+            items: vec![],
+            proposal_calls: BTreeSet::new(),
+            earlier: false,
+            later: false,
+            reset: true,
+            complete: true,
+        }
+    }
+
+    // A report changes both the start and the calls that display that turn.
+    fn reusable(&self, covered: Seq, sent: Option<&[Order]>) -> Result<Option<BTreeSet<ItemId>>, ReaderError> {
+        let Some(sent) = sent else { return Ok(None) };
+        if covered > self.through {
+            return Ok(None);
+        }
+        let mut previous: BTreeSet<_> = sent.iter().map(|k| k.id).collect();
+        if covered < self.edited {
+            self.refresh_prompts(sent, covered, &mut previous)?;
+        }
+        if self.linked <= covered {
+            return Ok(Some(previous));
+        }
+        let sql = format!(
+            "SELECT {} FROM transcript_sources s LEFT JOIN transcript_sources p
+            ON p.session_id=s.session_id AND p.source_seq=s.seq AND p.source_member=s.member
+            WHERE s.session_id=? AND s.source_seq>? AND s.source_seq<=? LIMIT 513",
+            Affected::LIST
+        );
+        let mut stmt = self.db.prepare_cached(&sql)?;
+        let mut rows = stmt.query(params![self.document.chat.as_str(), covered.get(), self.through.get()])?;
+        let c = Affected::at(0);
+        let mut count = 0;
+        while let Some(row) = rows.next()? {
+            count += 1;
+            if count > 512 {
+                return Ok(None);
+            }
+            if let Some(seq) = row.at::<Option<u64>>(c.seq)? {
+                previous.remove(&ItemId { seq: Seq::new(seq), member: row.at(c.member)? });
+            }
+            if let Some(seq) = row.at::<Option<u64>>(c.parent)? {
+                previous.remove(&ItemId { seq: Seq::new(seq), member: row.at(c.block)? });
+            }
+        }
+        Ok(Some(previous))
+    }
+
+    // Only a settlement or a switch between a prompt's recorded place and the waiting
+    // tail changes its delivery. Answers stay at the question, so refresh both ends.
+    fn refresh_prompts(
+        &self,
+        sent: &[Order],
+        covered: Seq,
+        previous: &mut BTreeSet<ItemId>,
+    ) -> Result<(), ReaderError> {
+        let places: Vec<_> = sent.iter().filter(|k| k.id.member == 0).map(|k| (k.id.seq, k.position)).collect();
+        let mut stmt = self.db.prepare_cached(
+            "SELECT i.seq FROM json_each(?1) k CROSS JOIN transcript_items i
+             WHERE i.doc=?2 AND i.seq=k.value->>0 AND i.member=0 AND (
+                 i.settled>?3 OR i.asked IS NOT NULL OR
+                 (i.settled IS NULL AND (i.position=i.prompt_place) != (k.value->>1=i.prompt_place)) OR
+                 EXISTS (SELECT 1 FROM transcript_sources s WHERE s.session_id=?4
+                    AND s.seq=i.seq AND s.member=0 AND s.role=?5))",
+        )?;
+        let args = params![
+            serde_json::to_string(&places)?,
+            self.doc,
+            covered.get(),
+            self.document.chat.as_str(),
+            links::name(hub_transcript::Role::Answer)
+        ];
+        for seq in stmt.query_map(args, OneValue::read::<u64>)? {
+            previous.remove(&ItemId { seq: Seq::new(seq?), member: 0 });
+        }
+        Ok(())
+    }
+}
+
+impl Loaded {
+    fn fill(&mut self, view: &View<'_>, keys: &[Entry], reuse: &BTreeSet<ItemId>) -> Result<(), ReaderError> {
+        let mut bytes = WIRE_BYTES;
+        let mut pending: Vec<_> = keys.iter().copied().filter(|k| !reuse.contains(&k.order.id)).take(BATCH).collect();
+        let mut batch = Batch::default();
+        batch.load(view, &mut pending, STORED_LIMIT)?;
+        for key in keys {
+            if !reuse.contains(&key.order.id) {
+                if self.items.len() == pending.len() {
+                    break;
+                }
+                let item = batch.assemble(view, *key, false)?;
+                let size = rrpc::encode(&item).map_err(|_| ReaderError::Incomplete)?.len();
+                if size > bytes {
+                    if self.items.is_empty() {
+                        return Err(ReaderError::Limit);
+                    }
+                    break;
+                }
+                bytes -= size;
+                self.items.push(item);
+            }
+            self.visible.push(key.order);
+        }
+        self.items.sort_by_key(|item| item.order);
+        self.visible.sort_unstable();
+        self.complete = self.visible.len() == keys.len();
+        for key in &keys[self.visible.len()..] {
+            if self.visible.first().is_some_and(|first| key.order < *first) {
+                self.earlier = true;
+            } else {
+                self.later = true;
+            }
+        }
+        Ok(())
+    }
+}

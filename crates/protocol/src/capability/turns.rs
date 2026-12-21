@@ -74,66 +74,96 @@ pub enum Ending {
     Unknown,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "why", rename_all = "snake_case")]
 pub enum OwnTurn {
+    #[n(1)]
     TaskEnded {
         /// In the order it heard.
+        #[n(1)]
         ended: Vec<EndedTask>,
     },
+    #[n(2)]
     Scheduled,
+    #[n(3)]
     Goal,
+    #[n(4)]
     SubagentMessage,
+    #[n(5)]
     AfterCompaction,
+    #[n(6)]
     ServerFailed,
     #[serde(other)]
+    #[n(7)]
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Goal {
     /// The final reply in the turn that blocked this goal, when the agent identifies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub reply: Option<MessageId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub created_at: Option<i64>,
+    #[n(3)]
     pub objective: String,
+    #[n(4)]
     pub status: GoalStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub budget_tokens: Option<u64>,
     #[serde(default)]
+    #[n(6)]
     pub used_tokens: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(7)]
     pub used_seconds: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(8)]
     pub turns: Option<u32>,
 }
 
 /// What happened to a specific request for help. The wait is wall time, separate from the agent's working time.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GoalResolution {
+    #[n(1)]
     pub action: GoalAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub wait_ms: Option<u64>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum GoalAction {
+    #[n(1)]
     Resumed,
+    #[n(2)]
     Cleared,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
 /// What the agent achieved and spent, kept in the transcript after the chat moves on to another goal.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GoalMet {
+    #[n(1)]
     pub objective: String,
+    #[n(2)]
     pub used_tokens: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub budget_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub used_seconds: Option<u64>,
 }
 
@@ -167,18 +197,27 @@ impl Goal {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum GoalStatus {
+    #[n(1)]
     Proposed,
+    #[n(2)]
     Active,
+    #[n(3)]
     Paused,
+    #[n(4)]
     Blocked,
     /// The account's limits stopped it until they reset.
+    #[n(5)]
     Limited,
+    #[n(6)]
     OverBudget,
+    #[n(7)]
     Met,
     #[serde(other)]
+    #[n(8)]
     Unknown,
 }
 

@@ -13,7 +13,7 @@ use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineM
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
 use protocol::model::{AgentKind, Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
-use super::{Answer, Around, Asked, Closes, Reply, Settled, block_key, retry_at};
+use super::{Answer, Around, Asked, Closes, Reply, Settled, retry_at};
 use crate::fixtures::{
     advised, asked_a_question, asked_to_use, asking, calls, event, failed_request, from_the_agent, log, prompt, record,
     result, subagents, turn_ended,
@@ -24,26 +24,12 @@ use crate::rows::answered::Outcome;
 use crate::transcript::{AtWork, Model};
 
 #[test]
-fn a_recorded_block_is_known_by_its_place_in_its_message() {
-    let finished = |first_index| EventBody::Assistant {
-        message_id: Some("m".into()),
-        subagent: None,
-        model: None,
-        blocks: vec![ContentBlock::text("a")],
-        first_index,
-    };
-
-    assert_eq!(block_key(Seq::new(7), &finished(Some(2)), 0), ItemKey::Block("m".into(), 2));
-    assert_eq!(block_key(Seq::new(7), &finished(None), 0), ItemKey::Event(Seq::new(7), 0), "nothing streamed");
-}
-
-#[test]
 fn read_only_history_keeps_the_question_when_there_is_no_editor() {
     let question = protocol::model::ChatQuestion { question: asked_as("Where?", &[], false), context: None };
     let body =
         EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None, withdrawn: None };
-    let history = log([event(Seq::FIRST, body.clone())]);
-    let row = Around::read(&history, &Model::default(), Seq::FIRST, &body);
+    let history = log([event(Seq::FIRST, body)]);
+    let row = Around::at(&history, &Model::default(), Seq::FIRST);
     assert!(row.card.is_none());
     let Some(Asked::Chat { answers, .. }) = row.asked else { panic!("missing question") };
     assert_eq!(answers.questions[0].question.text, "Where?");
@@ -56,13 +42,14 @@ fn a_question_is_drawn_only_once_it_s_no_longer_waiting() {
     let open = vec![OpenApproval { seq: Seq::new(1), approval_id: "q".into() }];
     let m = Model { approvals: RecordedApprovals { open, through: Seq::new(1) }, ..Model::default() };
     let waiting = log([event(Seq::new(1), question.clone())]);
-    assert!(Around::read(&waiting, &m, Seq::new(1), &question).asked.is_none(), "it's in the composer's place");
+    assert!(Around::at(&waiting, &m, Seq::new(1)).asked.is_none(), "it's in the composer's place");
 
     let skipped = Decision::Answer { answers: vec![QuestionAnswer::default()] };
-    let answered = log([event(Seq::new(1), question.clone()), event(Seq::new(2), decided("q", skipped))]);
+    let answered = log([event(Seq::new(1), question), event(Seq::new(2), decided("q", skipped))]);
 
-    assert!(Around::read(&answered, &m, Seq::new(1), &question).asked.is_some());
-    assert!(Around::read(&answered, &m, Seq::new(1), &asked_to_use("a")).asked.is_none(), "only a question is a line");
+    assert!(Around::at(&answered, &m, Seq::new(1)).asked.is_some());
+    let call = log([event(Seq::FIRST, asked_to_use("a"))]);
+    assert!(Around::at(&call, &m, Seq::FIRST).asked.is_none(), "only a question is a line");
 }
 
 /// The transcript goes by what the adapter says a request asks.
@@ -73,20 +60,16 @@ fn a_request_its_adapter_says_asks_questions_is_drawn_as_one() {
     let tool = asked_to_use("t");
     let blue = vec![QuestionAnswer { picked: Vec::new(), typed: Some("Blue".into()) }];
     let answered = decided("q", Decision::Answer { answers: blue.clone() });
-    let log = log([
-        event(Seq::new(1), questions.clone()),
-        event(Seq::new(2), answered.clone()),
-        event(Seq::new(3), tool.clone()),
-    ]);
+    let log = log([event(Seq::new(1), questions), event(Seq::new(2), answered), event(Seq::new(3), tool)]);
     let m = Model::default();
 
-    let row = Around::read(&log, &m, Seq::new(1), &questions);
+    let row = Around::at(&log, &m, Seq::new(1));
     let Some(Asked::Native { questions, settled }) = row.asked else { panic!("missing request") };
 
     assert_eq!(questions, [question]);
     assert_eq!(settled, Settled::Answered(Answered(blue)));
-    assert!(matches!(Around::read(&log, &m, Seq::new(2), &answered).closes, Closes::SaidElsewhere));
-    assert!(Around::read(&log, &m, Seq::new(3), &tool).asked.is_none(), "a tool's use is a card");
+    assert!(matches!(Around::at(&log, &m, Seq::new(2)).closes, Closes::SaidElsewhere));
+    assert!(Around::at(&log, &m, Seq::new(3)).asked.is_none(), "a tool's use is a card");
 }
 
 fn asked_to_run(id: &str, call: &str, asked_by: Option<&str>) -> EventBody {
@@ -125,19 +108,19 @@ fn what_else_says_what_became_of_an_approval_is_a_questions_line_a_denied_calls_
         event(Seq::new(16), denied("run-z")),
     ]);
     let mut m = Model::default();
-    let closes = |m: &Model, seq, id: &str| Around::read(&log, m, seq, &closing(id)).closes;
+    let closes = |m: &Model, seq| Around::at(&log, m, seq).closes;
 
-    assert!(matches!(closes(&m, Seq::new(2), "q"), Closes::SaidElsewhere), "its line says it wasn't answered");
-    assert!(matches!(closes(&m, Seq::new(4), "c"), Closes::SaidElsewhere), "its call's result says it was denied");
-    assert!(matches!(closes(&m, Seq::new(7), "old"), Closes::Unsaid), "a result from before adapters said doesn't");
-    assert!(matches!(closes(&m, Seq::new(12), "x"), Closes::Unsaid), "nor does another call's");
-    let nobody = Around::read(&log, &m, Seq::new(15), &cancelled("z")).closes;
+    assert!(matches!(closes(&m, Seq::new(2)), Closes::SaidElsewhere), "its line says it wasn't answered");
+    assert!(matches!(closes(&m, Seq::new(4)), Closes::SaidElsewhere), "its call's result says it was denied");
+    assert!(matches!(closes(&m, Seq::new(7)), Closes::Unsaid), "a result from before adapters said doesn't");
+    assert!(matches!(closes(&m, Seq::new(12)), Closes::Unsaid), "nor does another call's");
+    let nobody = Around::at(&log, &m, Seq::new(15)).closes;
     assert_eq!(nobody, Closes::Unsaid, "nor a cancelled one's, which says only what a denial would");
     let for_a = |subagent: &str| Closes::ForASubagent { tool: "Command".into(), subagent: subagent.into() };
-    assert_eq!(closes(&m, Seq::new(10), "s"), for_a("Subagent"), "its call is in the subagent's work");
+    assert_eq!(closes(&m, Seq::new(10)), for_a("Subagent"), "its call is in the subagent's work");
     let checking = Subagent { description: Some("Check the build".into()), ..record("agent", SubagentStatus::Working) };
     m.subagents.insert(Arc::new(checking));
-    assert_eq!(closes(&m, Seq::new(10), "s"), for_a("Check the build"));
+    assert_eq!(closes(&m, Seq::new(10)), for_a("Check the build"));
 }
 
 /// A typed request names its call as Claude's does, and its call's typed result says it was denied, so its line says it
@@ -149,11 +132,11 @@ fn a_typed_calls_result_says_it_was_denied_too() {
     let typed = |blocks| EventBody::AgentUser { subagent: None, blocks };
     let log = log([
         event(Seq::new(1), protocol::fixtures::typed_request("c", "run-c", command)),
-        event(Seq::new(2), closing.clone()),
+        event(Seq::new(2), closing),
         event(Seq::new(3), typed(vec![protocol::fixtures::typed_denied("run-c", "The user denied this.", None)])),
     ]);
 
-    let closes = Around::read(&log, &Model::default(), Seq::new(2), &closing).closes;
+    let closes = Around::at(&log, &Model::default(), Seq::new(2)).closes;
 
     assert!(matches!(closes, Closes::SaidElsewhere), "{closes:?}");
 }
@@ -169,7 +152,7 @@ fn a_typed_result_answers_as_fully_as_any_other() {
     let answer = |block: &ContentBlock| {
         Reply::of(block, &m, Seq::new(1), &ItemKey::Call("c".into()))
             .result()
-            .map(|answer| (answer.images.len(), answer.encrypted, answer.in_the_background()))
+            .map(|answer| (answer.images.len(), answer.encrypted(), answer.in_the_background()))
     };
 
     assert_eq!(answer(&beside), Some((1, false, false)));
@@ -183,15 +166,15 @@ fn a_typed_result_answers_as_fully_as_any_other() {
 #[test]
 fn an_approvals_card_is_open_as_the_record_says_whatever_is_loaded_after_it() {
     let request = asked_to_use("a");
-    let with_a_gap = log([event(Seq::new(1), request.clone()), event(Seq::new(3), asked_to_use("b"))]);
+    let with_a_gap = log([event(Seq::new(1), request), event(Seq::new(3), asked_to_use("b"))]);
     let open = vec![
         OpenApproval { seq: Seq::new(1), approval_id: "a".into() },
         OpenApproval { seq: Seq::new(3), approval_id: "b".into() },
     ];
     let recorded = |open| Model { approvals: RecordedApprovals { open, through: Seq::new(3) }, ..Model::default() };
 
-    assert!(!Around::read(&with_a_gap, &recorded(Vec::new()), Seq::new(1), &request).approval_open, "none open");
-    assert!(Around::read(&with_a_gap, &recorded(open), Seq::new(1), &request).approval_open);
+    assert!(!Around::at(&with_a_gap, &recorded(Vec::new()), Seq::new(1)).approval_open, "none open");
+    assert!(Around::at(&with_a_gap, &recorded(open), Seq::new(1)).approval_open);
 }
 
 #[test]
@@ -200,13 +183,13 @@ fn calls_made_at_once_each_get_their_own_result() {
         log([event(Seq::new(1), calls(&["a", "b"])), event(Seq::new(2), result("b")), event(Seq::new(3), result("a"))]);
     let m = Model::default();
 
-    let around = Around::read(&log, &m, Seq::new(1), &calls(&["a", "b"]));
+    let around = Around::at(&log, &m, Seq::new(1));
 
     let found: Vec<Option<String>> =
         around.blocks.iter().map(|b| b.reply.result().map(|a| a.shown().to_string())).collect();
     assert_eq!(found, [Some("from a".to_string()), Some("from b".to_string())]);
-    assert!(Around::read(&log, &m, Seq::new(2), &result("b")).blocks[0].with_call);
-    assert!(Around::read(&log, &m, Seq::new(3), &result("a")).blocks[0].with_call);
+    assert!(Around::at(&log, &m, Seq::new(2)).blocks[0].reply.result().is_none());
+    assert!(Around::at(&log, &m, Seq::new(3)).blocks[0].reply.result().is_none());
 }
 
 fn with_an_image(id: &str) -> EventBody {
@@ -235,8 +218,8 @@ fn a_call_to_an_mcp_servers_tool_has_the_persons_name_for_the_server() {
     held.apply_list(protocol::fixtures::chat_with_tool_servers(vec![northwind]));
     let m = Model { tool_servers: held.snapshot().tool_server_names(&"s".into()), ..Model::default() };
     let shown = |body: EventBody| {
-        let log = log([event(Seq::FIRST, body.clone())]);
-        Around::read(&log, &m, Seq::FIRST, &body).blocks[0].server.clone()
+        let log = log([event(Seq::FIRST, body)]);
+        Around::at(&log, &m, Seq::FIRST).blocks[0].server.clone()
     };
 
     assert_eq!(shown(call("Linear_Northwind")).as_deref(), Some("Linear (Northwind)"));
@@ -248,17 +231,27 @@ fn a_call_to_an_mcp_servers_tool_has_the_persons_name_for_the_server() {
 fn a_call_s_images_are_fetched_only_once_it_s_open() {
     let log = log([event(Seq::new(1), calls(&["a"])), event(Seq::new(2), with_an_image("a"))]);
     let mut m = Model::default();
-    assert!(Around::read(&log, &m, Seq::new(1), &calls(&["a"])).images().is_empty(), "closed");
+    assert!(Around::at(&log, &m, Seq::new(1)).images().is_empty(), "closed");
 
     m.folds.choose(ItemKey::Event(Seq::new(1), 0), Fold::Output, true);
 
-    assert_eq!(Around::read(&log, &m, Seq::new(1), &calls(&["a"])).images().len(), 1, "open");
+    assert_eq!(Around::at(&log, &m, Seq::new(1)).images().len(), 1, "open");
 }
 
 #[test]
 fn a_working_subagent_s_latest_images_are_fetched_once_its_call_under_working_on_is_open() {
     let agent = subagents(&["agent"]);
-    let log = log([event(Seq::new(1), agent.clone())]);
+    let mut call = log([event(Seq::FIRST, agent)]).item_of(Seq::FIRST).unwrap().clone();
+    call.invocations.push(protocol::client::reader::Invocation {
+        child: "agent".into(),
+        start: protocol::client::reader::ItemId { seq: Seq::new(2), member: 0 },
+        report: None,
+        outcome: None,
+        cause: false,
+        end: None,
+    });
+    let document = protocol::client::reader::Document { chat: "chat".into(), child: None };
+    let log = client_core::session_log::SessionLog::from_items(&document, vec![call]);
     let image = Attachment { id: "i1".into(), name: "image".into(), media_type: MediaType::Png, size_bytes: 1 };
     let read = Call::Read(Read { path: "a.png".into(), lines: None, pages: None });
     let output = CallOutput::Words { text: String::new() };
@@ -267,11 +260,11 @@ fn a_working_subagent_s_latest_images_are_fetched_once_its_call_under_working_on
     let mut m = Model::default();
     m.subagents.insert(Arc::new(working("agent", Lately { calls: vec![made], since: None })));
     m.folds.choose(ItemKey::Event(Seq::new(1), 0), Fold::Output, true);
-    assert!(Around::read(&log, &m, Seq::new(1), &agent).images().is_empty(), "its read is closed");
+    assert!(Around::at(&log, &m, Seq::new(1)).images().is_empty(), "its read is closed");
 
     m.folds.choose(ItemKey::Call("read".into()), Fold::Output, true);
 
-    assert_eq!(Around::read(&log, &m, Seq::new(1), &agent).images().len(), 1, "open, under Working on");
+    assert_eq!(Around::at(&log, &m, Seq::new(1)).images().len(), 1, "open, under Working on");
 }
 
 fn working(call: &str, lately: Lately) -> Subagent {
@@ -281,13 +274,13 @@ fn working(call: &str, lately: Lately) -> Subagent {
 #[test]
 fn a_result_from_the_agent_is_its_call_s_result_too() {
     let sent = from_the_agent(result("a"));
-    let log = log([event(Seq::new(1), advised(&["a"])), event(Seq::new(2), sent.clone())]);
+    let log = log([event(Seq::new(1), advised(&["a"])), event(Seq::new(2), sent)]);
     let m = Model::default();
 
-    let call = Around::read(&log, &m, Seq::new(1), &advised(&["a"]));
+    let call = Around::at(&log, &m, Seq::new(1));
 
     assert_eq!(call.blocks[0].reply.result().map(Answer::shown), Some("from a"));
-    assert!(Around::read(&log, &m, Seq::new(2), &sent).blocks[0].with_call, "so it isn't drawn twice");
+    assert!(Around::at(&log, &m, Seq::new(2)).blocks[0].reply.result().is_none(), "so it isn't drawn twice");
 }
 
 #[test]
@@ -297,8 +290,8 @@ fn a_call_the_log_says_was_dropped_has_no_result_unless_one_came_after_all() {
     let came = log([event(Seq::new(1), calls(&["a"])), event(Seq::new(2), dropped), event(Seq::new(3), result("a"))]);
     let m = Model::default();
 
-    let beside = Around::read(&gone, &m, Seq::new(1), &calls(&["a", "b"]));
-    let late = Around::read(&came, &m, Seq::new(1), &calls(&["a"]));
+    let beside = Around::at(&gone, &m, Seq::new(1));
+    let late = Around::at(&came, &m, Seq::new(1));
 
     assert!(matches!(beside.blocks[0].reply, Reply::Dropped));
     assert!(matches!(beside.blocks[1].reply, Reply::Nothing), "the call made beside it is still waiting");
@@ -313,7 +306,7 @@ fn a_change_of_mode_knows_the_mode_it_changed_from() {
         event(Seq::new(2), changed_to(protocol::fixtures::full_access())),
     ]);
 
-    let around = Around::read(&log, &Model::default(), Seq::new(2), &changed_to(protocol::fixtures::full_access()));
+    let around = Around::at(&log, &Model::default(), Seq::new(2));
 
     assert_eq!(around.mode_before, Some(protocol::fixtures::plan_mode()));
 }
@@ -323,8 +316,8 @@ fn a_result_without_its_call_nearby_is_drawn_where_it_is() {
     let log = log([event(Seq::new(1), calls(&["a"])), event(Seq::new(2), result("elsewhere"))]);
     let m = Model::default();
 
-    assert!(!Around::read(&log, &m, Seq::new(2), &result("elsewhere")).blocks[0].with_call);
-    let call = Around::read(&log, &m, Seq::new(1), &calls(&["a"]));
+    assert!(Around::at(&log, &m, Seq::new(2)).blocks[0].reply.result().is_some());
+    let call = Around::at(&log, &m, Seq::new(1));
     assert!(
         matches!(call.blocks[0].reply, Reply::Nothing),
         "a call whose result hasn't come back has nothing under it"

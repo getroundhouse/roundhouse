@@ -7,7 +7,7 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Runs;
 use protocol::event::{AgentTask, ContentBlock, EventBody, TaskKind};
 use protocol::model::{
-    FileContents, MessageId, SessionId, SessionStatus, SettledAt, Subagent, SubagentId, ToolUseId, WorktreeFiles,
+    FileContents, MessageId, Seq, SessionId, SessionStatus, SettledAt, Subagent, SubagentId, ToolUseId, WorktreeFiles,
 };
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use test_hub::events::{
@@ -253,9 +253,7 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
         ui.events().into_iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).map(|e| e.seq).collect();
     let transcript = ui.transcript().unwrap();
     let took = |event: &protocol::event::SessionEvent| SettledAt::of(event).is_some_and(|(p, _)| p == prompts[1]);
-    let row = ui.cx.read_entity(&transcript, |t, _| {
-        (0..t.row_count()).find_map(|row| t.event_at(row).filter(took).map(|event| (row, event.seq)))
-    });
+    let row = hub.events_from(&chat, Seq::default()).into_iter().find(took).map(|e| (ui.row_of(&e), e.seq));
     let (row, seq) = row.expect("the row that took the second prompt");
     let tick = |row: usize| SharedString::from(format!("outline-tick/{row}"));
 

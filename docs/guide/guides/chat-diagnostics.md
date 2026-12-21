@@ -2,6 +2,8 @@
 
 If a chat stops answering, you can see how far your prompt got and what happened next. Roundhouse keeps these details as you work. You can look back after restarting the agent or replacing its workspace’s worker.
 
+If you see **This chat is disconnected** under the chat header, Roundhouse has already tried to reconnect three times. Choose **Retry** to catch up. Your draft stays in place. Retry leaves the agent running and sends no messages.
+
 ## Look beside the message
 
 In the desktop app, press `Cmd-Shift-D` in the chat. On Windows and Linux, press `Ctrl-Shift-D`. You can also run **Show or hide chat diagnostics** from the [palette](search.md). **Diagnostics** shows extra lines between the messages in this chat and keeps your place. Press the same keys again or choose **Hide** to return to the usual view.

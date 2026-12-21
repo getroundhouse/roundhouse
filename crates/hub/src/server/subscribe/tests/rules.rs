@@ -3,7 +3,7 @@ use protocol::client::listed::Listed;
 use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subscribed};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, Request};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{Place, RunId, Seq};
+use protocol::model::{RunId, Seq};
 
 use super::given::{Given, ok, start};
 use crate::hub::Followed;
@@ -161,10 +161,7 @@ async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_t
     flushed(&given.session).await;
     let mut one = Connection::greeted(&given.hub, CLIENT_PROTOCOL_VERSION).await;
     let from = |subscription_id, from| start(subscription_id, Subject::Session { id: "s".into(), from: Some(from) });
-    let starts = vec![
-        from(1, LogFrom::Seq { seq: Seq::new(3) }),
-        from(2, LogFrom::Place { subagent: None, place: Place::new(3) }),
-    ];
+    let starts = vec![from(1, LogFrom::Seq { seq: Seq::new(3) }), from(2, LogFrom::Seq { seq: Seq::new(4) })];
 
     ok(&mut one, 1, Subscribe { stop: Vec::new(), start: starts }).await;
 
@@ -178,6 +175,6 @@ async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_t
         events.collect::<Vec<_>>()
     };
     assert_eq!(sent_on(1), [3, 4], "from the subagent's event, at seq 3");
-    assert_eq!(sent_on(2), [4], "the agent's third event, at seq 4");
+    assert_eq!(sent_on(2), [4], "the other subscriber resumes one event later");
     assert!(given.hub.followed(&Followed::Session("s".into())));
 }

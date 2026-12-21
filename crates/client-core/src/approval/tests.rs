@@ -2,7 +2,7 @@ use protocol::capability::Capabilities;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::{PlanContext, QuestionAnswer, TypedAnswer};
 use protocol::event::EventBody;
-use protocol::fixtures::{allow_once, approval_request, asking, cancelled, decided, deny, plan, question, to_run};
+use protocol::fixtures::{allow_once, approval_request, asking, deny, plan, question, to_run};
 use protocol::model::{RunCapabilities, RunId};
 
 use super::{Answered, Approval, claims_of_the_asker};
@@ -71,13 +71,11 @@ fn a_decision_goes_by_the_claims_of_the_run_that_asked_or_else_its_kinds() {
 }
 
 #[test]
-fn what_was_answered_is_read_from_the_decision_that_closed_it() {
+fn an_answer_lists_the_choices_in_the_order_picked() {
     let days = question("Which days?", &["Monday", "Friday"], true);
 
-    let answered = Answered::of(&decided("a", Decision::Answer { answers: vec![answer(&[1, 0], None)] })).unwrap();
+    let answered = Answered(vec![answer(&[1, 0], None)]);
 
     assert_eq!(answered.to(0, &days).as_deref(), Some("Friday, Monday"), "in the order it was picked");
     assert_eq!(answered.to(1, &days), None, "a question past the answers wasn't answered");
-    assert_eq!(Answered::of(&decided("a", allow_once())), None, "a decision that answers nothing");
-    assert_eq!(Answered::of(&cancelled("a")), None, "nor does nobody deciding");
 }

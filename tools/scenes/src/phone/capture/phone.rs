@@ -169,7 +169,10 @@ impl Phone {
             Step::OpenChat(row) => {
                 self.tap(row);
                 self.until("the chat to load", |phone| {
-                    phone.cx.update(|cx| loaded(phone.app.read(cx).transcript(cx), cx))
+                    phone.cx.update(|cx| {
+                        let chat = phone.app.read(cx).transcript(cx);
+                        chat.as_ref().is_some_and(|t| t.read(cx).log().outline_ready()) && loaded(chat, cx)
+                    })
                 });
             }
             Step::OpenSubagent(open) => {
@@ -366,6 +369,6 @@ pub(super) fn id_of(id: &'static str) -> ElementId {
 fn loaded(transcript: Option<gpui_kit::Entity<client_transcript::Transcript>>, cx: &gpui_kit::App) -> bool {
     transcript.is_some_and(|transcript| {
         let transcript = transcript.read(cx);
-        transcript.loaded_events() == transcript.row_count() && transcript.row_count() > 0
+        transcript.window_ready() && transcript.row_count() > 0
     })
 }

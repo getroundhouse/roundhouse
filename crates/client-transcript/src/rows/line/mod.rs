@@ -16,4 +16,4 @@ pub(super) use frame::{ICON, SIZE, lead, on_two_rows, opening, still_icon};
 pub use incoming::{Incoming, incoming};
 pub(super) use parts::set_apart;
 pub(crate) use under::{denied_line, failed_line};
-pub(super) use under::{drawn, hubs_prompt, missed_prompt, shown_denial, shown_failure};
+pub(super) use under::{drawn, hubs_prompt, missed_prompt};

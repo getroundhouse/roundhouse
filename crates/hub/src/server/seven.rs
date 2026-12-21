@@ -12,7 +12,7 @@ use super::rpc::Service;
 use crate::hub::Hub;
 use crate::incoming::ClientAccess;
 
-/// What an in-memory Client 7 test link does with a unary call (`Link::enqueue`).
+/// What an in-memory Client 7 test link does with a unary call or finite snapshot.
 pub enum SevenAction {
     Forward,
     LoseReply,
@@ -99,7 +99,7 @@ impl Hub {
         self.seven_with(key, executor, allow, |_| SevenAction::Forward)
     }
 
-    /// Like [`Self::seven_allowing`], also intercepting unary Client 7 calls before they reach the server.
+    /// Like [`Self::seven_allowing`], also intercepting unary calls and snapshots before they reach the server.
     pub fn seven_with<F: Future<Output = bool> + Send + 'static>(
         self: &Arc<Self>,
         key: &str,
@@ -124,7 +124,8 @@ impl Hub {
         let (access, revoke) = ClientAccess::for_test(key);
         let in_use = self.updates.clients.connection();
         let activity = in_use.reports.clone();
-        let service = Service { hub: self.clone(), access, limits, paired: None, activity, pause };
+        let service =
+            Service { readers: Arc::default(), hub: self.clone(), access, limits, paired: None, activity, pause };
         let (close, closed) = watch::channel(false);
         let streams = InMemory {
             server: Server::new(ClientToHub::server(service), limits),
@@ -133,7 +134,7 @@ impl Hub {
             _in_use: in_use,
         };
         let session = Session::with_executor(streams, limits, executor);
-        let client = ClientToHub::client(Filtered { session: session.clone(), allow, intercept });
+        let client = ClientToHub::client(Filtered { session: session.clone(), allow, intercept: Arc::new(intercept) });
         SevenSession { client, session, closer: SevenCloser(close) }
     }
 }
@@ -141,7 +142,7 @@ impl Hub {
 struct Filtered<F, I> {
     session: Session,
     allow: F,
-    intercept: I,
+    intercept: Arc<I>,
 }
 
 impl<F, A, I> Link for Filtered<F, I>
@@ -175,7 +176,24 @@ where
             if !(self.allow)(&request).await {
                 return Err(rrpc::Error::Unauthorized);
             }
-            self.session.exchange(request).await
+            if request.method.kind != rrpc::Kind::Snapshot {
+                return self.session.exchange(request).await;
+            }
+            // A test can hold the request. Leave the runtime free to deliver live changes.
+            let intercept = self.intercept.clone();
+            let (action, request) = tokio::task::spawn_blocking(move || (intercept(&request), request))
+                .await
+                .map_err(|_| rrpc::Error::Internal)?;
+            match action {
+                SevenAction::Forward => self.session.exchange(request).await,
+                SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
+                SevenAction::HoldForever => std::future::pending().await,
+                SevenAction::LoseReply => {
+                    self.session.exchange(request).await?;
+                    Err(rrpc::Error::Disconnected)
+                }
+                SevenAction::Reply(initial) => Ok(rrpc::Opening::Accepted { initial, through: 0, next: None }),
+            }
         })
     }
 }

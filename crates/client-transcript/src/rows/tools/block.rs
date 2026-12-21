@@ -1,5 +1,4 @@
-use std::borrow::Cow;
-
+use ::transcript::output::{LOG_BLOCK_ABOVE, output_text, shown};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
@@ -11,15 +10,13 @@ use super::Toggle;
 use super::highlight::{Spans, spans};
 use crate::attachments::{self, Carried};
 use crate::find::{self, Part, marked};
-use crate::log_block::{self, LogBlock, LogText};
+use crate::log_block::{LogBlock, LogText};
 use crate::rows::text::place;
 use crate::rows::written;
 use crate::scroll_area::ScrollArea;
 use crate::selection::{Pieces, Selection};
 use crate::texts::{Plain, PlainText};
 
-/// Above this, output goes through [`LogBlock`], which can hold anything but has no text selection yet.
-const LOG_BLOCK_ABOVE: usize = 16 * 1024;
 /// About a dozen lines.
 pub(super) const MAX_HEIGHT: f32 = 236.0;
 /// The gap between lines, about a fifth of a line, so a line that wraps reads as one.
@@ -63,23 +60,6 @@ fn faint(cx: &App) -> Div {
     div().px(look::Space::Medium).pt(look::Space::Small).text_color(look::colors(cx).text_faint)
 }
 
-/// A short output without the blank lines at its end, and a long one with every line cut short where [`LogBlock`] cuts
-/// it.
-pub(in crate::rows) fn output_text(text: &str) -> Cow<'_, str> {
-    if text.len() > LOG_BLOCK_ABOVE { log_block::shown(text) } else { Cow::Borrowed(text.trim_end()) }
-}
-
-/// Show original keeps even the whitespace after the JSON.
-pub(super) fn shown(part: Part, text: &str) -> Cow<'_, str> {
-    if matches!(part, Part::Original | Part::Structured) {
-        Cow::Borrowed(text)
-    } else if matches!(part, Part::McpText(_)) {
-        Cow::Borrowed(text.trim_end())
-    } else {
-        output_text(text)
-    }
-}
-
 pub(in crate::rows) fn output(
     toggle: &Toggle,
     part: Part,
@@ -100,14 +80,14 @@ pub(super) fn styled_output(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let id = part.element(toggle.key);
+    let id = toggle.key.element(&part.name());
     let area = scroll_id(&id);
-    let shown = shown(part, text);
+    let shown = shown(part, text, toggle.excerpt);
     let marks = toggle.marks(part, &shown);
     let drags = &toggle.shared.selection;
     if text.len() > LOG_BLOCK_ABOVE {
         let font = look::Type::Code.family(cx);
-        let wrap = matches!(part, Part::McpText(_) | Part::Original | Part::Structured);
+        let wrap = toggle.excerpt || matches!(part, Part::McpText(_) | Part::Original | Part::Structured);
         let log = LogBlock { wrap, log: LogText::new(&shown), color, font, marks, area: Some(area) };
         return scrolling(drags, &id, printed(&id, log.into_any_element(), color, window, cx)).into_any_element();
     }
@@ -122,8 +102,11 @@ pub(super) fn styled_output(
 /// it wraps. Past [`SPACED_UP_TO`] lines, it's drawn as any output is.
 pub(super) fn lines(toggle: &Toggle, part: Part, text: &str, window: &Window, cx: &App) -> AnyElement {
     let color = look::colors(cx).text;
+    if toggle.excerpt {
+        return output(toggle, part, text, color, window, cx);
+    }
     let Some(runs) = spaced(text) else { return output(toggle, part, text, color, window, cx) };
-    let id = part.element(toggle.key);
+    let id = toggle.key.element(&part.name());
     // Its runs a line apart are what [`output_text`] draws of it, which its matches are found in. Nothing found has a
     // line break in it, so no match runs from one line into the next.
     let said: SharedString = output_text(text).into_owned().into();
@@ -212,7 +195,7 @@ pub(in crate::rows) fn images(images: &[Carried], window: &Window, cx: &App) -> 
 }
 
 pub(super) fn input(toggle: &Toggle, language: &str, text: String, window: &Window, cx: &App) -> AnyElement {
-    let id = Part::Input.element(toggle.key);
+    let id = toggle.key.element(&Part::Input.name());
     let said: SharedString = text.into();
     let marks = toggle.marks(Part::Input, &said);
     let (drawn, layout) = find::marked_with_layout(said.clone(), &marks, &spans(language, &said), Some(scroll_id(&id)));
@@ -230,7 +213,7 @@ pub(super) fn input(toggle: &Toggle, language: &str, text: String, window: &Wind
 }
 
 pub(super) fn prose(toggle: &Toggle, part: Part, text: &str, window: &Window) -> AnyElement {
-    let id = part.element(toggle.key);
+    let id = toggle.key.element(&part.name());
     let view = written(toggle, part, text, Some(scroll_id(&id)), crate::texts::Draws::default());
     let shown = div()
         .id(id.clone())

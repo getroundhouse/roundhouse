@@ -10,14 +10,15 @@ use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
 use look::{LineText, Moving, Signal, Work};
-use protocol::event::SessionEvent;
+use protocol::client::reader::Item;
 use protocol::model::{MessageId, QueuedPrompt, ReplyHeard};
 use protocol::tail::{BlockKind, Retrying, Tail};
 
 use super::super::around::{Around, Heard};
 use super::super::line::{SIZE, still_icon};
 use super::super::prompt::{Prompt, prompt_bubble};
-use super::super::{Shared, empty, from_blocks, render_event, row, thinking, turn_times};
+use super::super::recorded::Recorded;
+use super::super::{Shared, empty, from_blocks, render_item, row, thinking, turn_times};
 use super::background;
 use crate::attachments::Carried;
 use crate::find::{FindLook, Part};
@@ -29,7 +30,7 @@ use crate::{attachments, find};
 
 pub(in super::super) struct EndOfChat<'a> {
     pub(in super::super) tail: &'a Tail,
-    pub(in super::super) waiting: &'a [Waiting],
+    pub(in super::super) waiting: &'a [Waiting<'a>],
     pub(in super::super) at_work: &'a AtWork,
     /// What's open and closed, which says how a thought still being written shows, and which lines for several
     /// background tasks have theirs under them.
@@ -41,20 +42,19 @@ pub(in super::super) struct EndOfChat<'a> {
 
 /// Drawn after what the agent is still writing, as it will be once it's read.
 #[expect(clippy::large_enum_variant, reason = "made for one frame's tail and drawn straight away, as a row is")]
-pub(in super::super) enum Waiting {
-    Recorded(SessionEvent, Around),
+pub(in super::super) enum Waiting<'a> {
+    Recorded(&'a Item, Around<'a>),
     /// With the files it carries, whose images are already here.
-    Sending(QueuedPrompt, Vec<Carried>),
+    Sending(&'a QueuedPrompt, Vec<Carried>),
 }
 
 /// Oldest first: those recorded, then those on their way.
-pub(in super::super) fn waiting(log: &SessionLog, m: &Model) -> Vec<Waiting> {
+pub(in super::super) fn waiting<'a>(log: &'a SessionLog, m: &Model) -> Vec<Waiting<'a>> {
     let recorded = log
         .waiting_prompts()
         .into_iter()
-        .map(|prompt| Waiting::Recorded(prompt.clone(), Around::read(log, m, prompt.seq, &prompt.body)));
-    let sending =
-        log.pending().iter().map(|sent| Waiting::Sending(sent.clone(), attachments::carried(m, &sent.prompt.files)));
+        .map(|prompt| Waiting::Recorded(prompt, Around::read(log, m, Recorded::prompt(prompt))));
+    let sending = log.pending().iter().map(|sent| Waiting::Sending(sent, attachments::carried(m, &sent.prompt.files)));
     recorded.chain(sending).collect()
 }
 
@@ -150,7 +150,7 @@ fn waiting_prompt(
     cx: &App,
 ) -> AnyElement {
     match prompt {
-        Waiting::Recorded(event, around) => render_event(event, around, at, shared, find, window, cx),
+        Waiting::Recorded(item, around) => render_item(Recorded::prompt(item), around, at, shared, find, window, cx),
         Waiting::Sending(sent, carried) => {
             let key = ItemKey::Prompt(sent.client_msg_id.clone());
             let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find, at, sent_by: None };

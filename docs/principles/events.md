@@ -13,7 +13,7 @@ Keep historical events of kinds adapters no longer emit. Translate incoming even
 ## Recording one
 
 - **Show prompts and approvals as pending until recorded.** Save changes to a running agent's model, effort or approval mode only after it accepts them.
-- **Record every event the adapter emits.** Clients decide what to display. For search, `session_find` identifies events and the client counts matches in the rendered text.
+- **Record every event the adapter emits.** Clients decide what to display. For Find in a chat, the hub counts matches in transcript order. Clients use the same text rules to highlight them.
 - **Add facts only the hub knows at recording time**, including the start time on a turn's closing event and whether a request failure repeats the last. *Unconfirmed.*
 - **Close each prompt, approval and run exactly once.** The adapter reports how it ended. If the agent can't, the hub records the outcome. Clients never infer it from later events. *Unconfirmed.*
 - **Store everything needed to render an event before recording it.** Capture linked images as attachments so the transcript survives file changes, worker loss and archival.

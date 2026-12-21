@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext, point, px};
 use protocol::capability::approvals::{Asks, Decision, Request};
 use protocol::capability::calls::Call;
-use protocol::capability::calls::call::Command;
+use protocol::capability::calls::call::{Command, Runs};
 use protocol::capability::calls::output::Ended;
 use protocol::event::{AgentRunState, EventBody, TaskOutcome};
 use protocol::fixtures::{
@@ -15,7 +15,7 @@ use protocol::fixtures::{
 };
 use protocol::model::{ApprovalId, SessionStatus, SubagentId, ToolServer, ToolServerName, ToolUseId};
 use serde_json::json;
-use test_hub::events::{command, first_turn, user_prompt};
+use test_hub::events::{command, first_turn, launched, subagent, user_prompt};
 use test_hub::{AgentTurn, TestHub};
 
 use crate::support::{Ui, id, one_chat, open_on_the_chat, scripted_workspace};
@@ -74,6 +74,15 @@ async fn run_asking_subagents(turn: &mut AgentTurn, removed: &AtomicBool) {
             ApprovalId::from(format!("approval-{n}")),
         );
         let desc = format!("Check {n}");
+        turn.event(subagent(
+            &turn.next_id("msg"),
+            agent_call.as_str(),
+            "general-purpose",
+            &desc,
+            &format!("{desc}."),
+            Runs::Background,
+        ));
+        turn.event(launched(agent_call.as_str()));
         turn.event(EventBody::SubagentStarted {
             call: agent_call,
             subagent: Some(sub.clone()),

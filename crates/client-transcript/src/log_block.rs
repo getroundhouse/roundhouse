@@ -1,7 +1,6 @@
 //! A log block's height comes from its line count, and only the lines on screen get shaped, so a 2 MB result costs a
 //! line table and about 50 lines of text.
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,8 +18,6 @@ fn line_height(window: &Window) -> Pixels {
     look::CodeLines::Chat.height(window)
 }
 
-/// Keeps one very long line from costing more than the screen can show.
-const MAX_LINE_BYTES: usize = 2000;
 pub(crate) const TAB: &str = "    ";
 
 #[derive(Clone)]
@@ -42,22 +39,6 @@ fn line_top(line: usize, window: &Window) -> Pixels {
 )]
 fn line_at(lines: f32) -> usize {
     lines as usize
-}
-
-/// Borrowed when no line is that long, which is almost always.
-pub(crate) fn shown(text: &str) -> Cow<'_, str> {
-    if text.split('\n').all(|line| line.len() <= MAX_LINE_BYTES) {
-        return Cow::Borrowed(text);
-    }
-    Cow::Owned(text.split('\n').map(cut).collect::<Vec<_>>().join("\n"))
-}
-
-fn cut(line: &str) -> &str {
-    let mut end = line.len().min(MAX_LINE_BYTES);
-    while !line.is_char_boundary(end) {
-        end -= 1;
-    }
-    &line[..end]
 }
 
 /// Where `offset` in `text` is once each tab before it is drawn as [`TAB`].
@@ -259,7 +240,9 @@ impl LogBlock {
 
 #[cfg(test)]
 mod tests {
-    use super::{LogText, MAX_LINE_BYTES, shown, tabbed};
+    use ::transcript::output::{MAX_LINE_BYTES, log_text as shown};
+
+    use super::{LogText, tabbed};
 
     #[test]
     fn lines_are_found_without_copying_the_text() {

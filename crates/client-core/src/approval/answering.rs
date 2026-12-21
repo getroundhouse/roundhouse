@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use protocol::capability::Capabilities;
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
 use protocol::capability::asking::{PlanContext, Question, QuestionAnswer, TypedAnswer};
+use protocol::client::reader::Body;
 use protocol::event::EventBody;
 use protocol::model::{RunCapabilities, RunId};
 
@@ -14,6 +15,11 @@ pub struct Approval<'a> {
 impl<'a> Approval<'a> {
     pub fn of(body: &'a EventBody) -> Option<Self> {
         let EventBody::ApprovalRequested { request, .. } = body else { return None };
+        Some(Approval { request: Cow::Borrowed(request) })
+    }
+
+    pub fn of_item(body: &'a Body) -> Option<Self> {
+        let Body::ApprovalRequested { request, .. } = body else { return None };
         Some(Approval { request: Cow::Borrowed(request) })
     }
 
@@ -97,12 +103,6 @@ pub fn claims_of_the_asker<'c>(
 pub struct Answered(pub Vec<QuestionAnswer>);
 
 impl Answered {
-    pub fn of(body: &EventBody) -> Option<Self> {
-        let EventBody::ApprovalResolved { decision: Some(decision), .. } = body else { return None };
-        let Decision::Answer { answers } = &**decision else { return None };
-        Some(Answered(answers.clone()))
-    }
-
     pub fn to(&self, at: usize, question: &Question) -> Option<String> {
         let said: Vec<&str> = question.said(self.0.get(at)?).collect();
         (!said.is_empty()).then(|| said.join(", "))

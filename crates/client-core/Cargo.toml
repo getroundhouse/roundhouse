@@ -6,9 +6,11 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-testing = ["protocol/testing"]
+testing = ["protocol/testing", "dep:hub-transcript"]
 
 [dependencies]
+hub-transcript = { workspace = true, optional = true }
+transcript.workspace = true
 rrpc.workspace = true
 rrpc-views.workspace = true
 parking_lot.workspace = true
@@ -25,6 +27,7 @@ uuid.workspace = true
 written-counts.workspace = true
 
 [dev-dependencies]
+hub-transcript.workspace = true
 libc.workspace = true
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }

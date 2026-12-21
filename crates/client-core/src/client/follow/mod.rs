@@ -8,7 +8,7 @@ pub(crate) use following::Carried;
 pub use following::FollowError;
 #[cfg(test)]
 pub(super) use following::Unstarted;
-pub(super) use following::{Following, Giver, Reach, Source, Teller};
+pub(super) use following::{Following, Giver, Reach, Shared, Source};
 
 #[cfg(test)]
 mod tests;

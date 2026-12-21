@@ -13,8 +13,7 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 #[gpui_kit::test]
 fn a_change_of_width_measures_what_shows_and_not_the_whole_session(cx: &mut TestAppContext) {
     /// More than a window holds with what's laid out past its ends, and far fewer than are loaded.
-    const A_WINDOWFUL: u64 = 150;
-    // A long chat whose last page is most of a page, so more than two windowfuls load.
+    const A_WINDOWFUL: u64 = 60;
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 850, long_reply);
     let transcript = ui.transcript().unwrap();
     let drawn = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().rows_drawn());
@@ -99,7 +98,11 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
     let transcript = ui.transcript().unwrap();
     let to_measure = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().rows_to_measure());
     let (loaded, rows) = ui.cx.read_entity(&transcript, |t, _| (t.list().loaded_rows(), t.list().row_count()));
-    assert!(loaded == rows && loaded > 450, "only {loaded} of {rows} rows loaded");
+    assert_eq!(
+        ui.cx.read_entity(&transcript, |t, _| t.log().items().len()),
+        protocol::client::window::INITIAL_ITEMS as usize
+    );
+    assert!(loaded < rows && loaded > 100, "{loaded} of {rows} rows loaded");
     assert_eq!(to_measure(&ui), 0, "at rest, every loaded row has its height");
 
     let asked = following.send_after(&mut newest, user_prompt("say:one more thing"));
@@ -108,7 +111,9 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
     following.send_after(&mut newest, finished_turn(12, 0.04));
 
     // The list itself is what's read.
-    ui.wait("the reply", |ui| ui.cx.read_entity(&transcript, |t, _| t.list().row_count() > rows));
+    ui.wait("the reply", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| t.list().row_count() == rows + 4 && t.log().through() >= newest.seq)
+    });
 
     assert_eq!(to_measure(&ui), 0, "rows put out of date by what the agent added");
 }

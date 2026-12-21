@@ -21,11 +21,22 @@ const LAUNCHED: &str = "Async agent launched";
 
 pub(in super::super) fn say(body: &mut EventBody, answered: &[(ToolUseId, Call)], line: &Value) {
     let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = body else { return };
+    // The task belongs to the line. With several results the CLI hasn't said which one it belongs to.
+    let task = line.pointer("/tool_use_result/backgroundTaskId").and_then(Value::as_str).filter(|id| {
+        !id.is_empty() && blocks.iter().filter(|block| matches!(block, ContentBlock::CallResult { .. })).count() == 1
+    });
     for block in blocks {
         let ContentBlock::CallResult { tool_use_id, output, is_error, .. } = block else { continue };
         let CallOutput::Words { text } = output else { continue };
         let text = std::mem::take(text);
         let call = answered.iter().find(|(id, _)| id == tool_use_id).map(|(_, call)| call);
+        if let Some(task) = task
+            && !*is_error
+            && matches!(call, Some(Call::Command(_)) | None)
+        {
+            *output = command(text, None, Ended::Backgrounded { task: task.into() });
+            continue;
+        }
         *output = of(call, Said { text, texts: texts_of(line, tool_use_id) }, *is_error, line);
     }
 }
@@ -67,9 +78,9 @@ pub(super) fn of(call: Option<&Call>, said: Said, is_error: bool, line: &Value) 
             browser_summary::lifted(call, mcp(texts))
         }
         Some(Call::Command(_)) | None if is_error => match exit_code(&text) {
-            Some((code, printed)) => command(printed.to_owned(), Some(code)),
+            Some((code, printed)) => command(printed.to_owned(), Some(code), Ended::Exited),
             None if call.is_none() => words(refused(&text)),
-            None => command(text, None),
+            None => command(text, None, Ended::Exited),
         },
         Some(_) if is_error => words(refused(&text)),
         // The CLI names the file a change it says beside a result is to, so it's kept whatever the call was.
@@ -78,7 +89,7 @@ pub(super) fn of(call: Option<&Call>, said: Said, is_error: bool, line: &Value) 
         {
             changed(path, line)
         }
-        Some(Call::Command(_)) => command(text, None),
+        Some(Call::Command(_)) => command(text, None, Ended::Exited),
         Some(Call::Read(read)) => lines(read, &text, result).unwrap_or_else(|| words(text)),
         Some(Call::Write(write)) => changed(&write.path, line),
         Some(Call::Edit(edit)) => changed(&edit.path, line),
@@ -105,8 +116,8 @@ fn words(text: String) -> CallOutput {
     CallOutput::Words { text }
 }
 
-fn command(output: String, exit_code: Option<i32>) -> CallOutput {
-    CallOutput::Command(CommandOutput { output, exit_code, ended: Ended::Exited, took_ms: None, truncated: None })
+fn command(output: String, exit_code: Option<i32>, ended: Ended) -> CallOutput {
+    CallOutput::Command(CommandOutput { output, exit_code, ended, took_ms: None, truncated: None })
 }
 
 fn exit_code(text: &str) -> Option<(i32, &str)> {

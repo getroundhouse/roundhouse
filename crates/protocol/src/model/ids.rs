@@ -69,6 +69,7 @@ ids!(
     #[rrpc::message(transparent)]
     WorkerTarget,
     AgentSessionId,
+    #[rrpc::message(transparent)]
     ClientMessageId,
     /// A UUID chosen by whoever has the file first: a client before it adds the file, or the worker for an image a
     /// tool sent back. Unique within its session.
@@ -77,19 +78,24 @@ ids!(
     ClientRequestId,
     /// One invocation across connections. Independent of the number used to deliver its reply.
     RpcId,
+    #[rrpc::message(transparent)]
     MessageId,
     #[rrpc::message(transparent)]
     ToolUseId,
+    #[rrpc::message(transparent)]
     TaskId,
     /// The ID its agent gives it, such as Claude's `agent_id`. One recorded before subagents had their own IDs is
     /// named by the call that started it, as [`SubagentId::of_call`] names it.
+    #[rrpc::message(transparent)]
     SubagentId,
     /// The MCP task of the wait tool that started it, if one did, has the same ID.
     #[rrpc::message(transparent)]
     FollowId,
     /// A full object ID. It holds any string, so it's the worker reading it that refuses one that isn't.
+    #[rrpc::message(transparent)]
     CommitId,
     /// Without `refs/heads/`.
+    #[rrpc::message(transparent)]
     BranchName,
     RemoteName,
     /// A UUID, since a path names a new worktree once the last there is removed.

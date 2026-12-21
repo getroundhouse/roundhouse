@@ -77,9 +77,32 @@ impl Drop for Ending {
 pub struct Reply<T> {
     answer: flume::Receiver<Result<T>>,
     source: Option<(Hub, Round)>,
+    scheduled: Option<super::Scheduled>,
 }
 
 impl Hub {
+    /// Dropping the reply stops the read. A unary request already on the wire may still finish.
+    pub(super) fn schedule_read<T, F>(&self, read: impl FnOnce(rrpc::Client) -> F) -> Reply<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = rrpc::Result<T>> + Send + 'static,
+    {
+        let (round, Some(connection)) = self.connection_round() else {
+            return Reply::now(Err(ClientError::Disconnected));
+        };
+        let start = || {
+            let application = connection.ready_application()?;
+            let request = read(application.client.clone());
+            let (send, mut reply) = Reply::channel();
+            reply.source = Some((self.clone(), round));
+            reply.scheduled = Some(application.schedule(Box::pin(async move {
+                let _ = send.try_send(request.await.map_err(Into::into));
+            }))?);
+            rrpc::Result::Ok(reply)
+        };
+        start().unwrap_or_else(|error| Reply::now(Err(error.into())))
+    }
+
     /// A read can be left behind on exit. Its answer is useful only on the connection that asked for it.
     pub(crate) fn start_read<T: Send + 'static>(
         &self,
@@ -121,7 +144,7 @@ impl<T> Reply<T> {
 
     pub(crate) fn channel() -> (flume::Sender<Result<T>>, Self) {
         let (reply, replied) = flume::bounded(1);
-        (reply, Self { answer: replied, source: None })
+        (reply, Self { answer: replied, source: None, scheduled: None })
     }
 
     pub(crate) fn now(result: Result<T>) -> Self {

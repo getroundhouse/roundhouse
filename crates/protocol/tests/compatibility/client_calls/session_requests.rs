@@ -5,7 +5,7 @@ use protocol::client::{
     ClientRequest, agent, attachments, conversation, drafts, log, new_workspace, queue, sessions, waits,
 };
 use protocol::model::{
-    AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, Place, RunId, Seq, SoFar,
+    AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, RunId, Seq, SoFar,
     UseChoice,
 };
 use protocol::prompt::Prompt;
@@ -126,22 +126,6 @@ fn every_request_that_reads_a_sessions_log_keeps_its_form() {
         include_raw: false,
     });
     asked(read, r#"{"method":"session_read","id":"s","from_seq":1,"limit":500,"max_bytes":null,"include_raw":false}"#);
-    let by_place = ClientRequest::SessionReadPlaces(log::SessionReadPlaces {
-        id: "s".into(),
-        subagent: Some("toolu_1".into()),
-        from_place: Place::new(2),
-        limit: 500,
-        max_bytes: Some(4096),
-        include_raw: true,
-    });
-    asked(
-        by_place,
-        r#"{"method":"session_read_places","id":"s","subagent":"toolu_1","from_place":2,"limit":500,"max_bytes":4096,"include_raw":true}"#,
-    );
-    asked(
-        ClientRequest::SessionFind(log::SessionFind { id: "s".into(), subagent: None, query: "login".into() }),
-        r#"{"method":"session_find","id":"s","subagent":null,"query":"login"}"#,
-    );
 }
 
 #[test]
@@ -149,15 +133,8 @@ fn a_read_of_a_sessions_log_without_include_raw_includes_none() {
     let read = |form: &str| frame::decode::<ClientRequest>(form.as_bytes()).unwrap();
 
     let by_seq = read(r#"{"method":"session_read","id":"s","from_seq":1,"limit":500,"max_bytes":null}"#);
-    let by_place = read(
-        r#"{"method":"session_read_places","id":"s","subagent":null,"from_place":1,"limit":500,"max_bytes":null}"#,
-    );
 
     assert!(matches!(by_seq, ClientRequest::SessionRead(log::SessionRead { include_raw: false, .. })), "{by_seq:?}");
-    let ClientRequest::SessionReadPlaces(log::SessionReadPlaces { include_raw, .. }) = by_place else {
-        panic!("{by_place:?}")
-    };
-    assert!(!include_raw);
 }
 
 #[test]

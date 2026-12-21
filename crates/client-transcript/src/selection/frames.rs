@@ -16,6 +16,10 @@ pub(crate) trait Scroller: 'static {
     /// Up for less than nothing, as far as it goes, once it's laid out.
     fn scroll_down(&self, by: Pixels);
 
+    fn reveal_by(&self, by: Pixels) {
+        self.scroll_down(by);
+    }
+
     /// Read once it's laid out, that's after a scroll is clamped, so it says whether a scroll as the frame started
     /// moved it.
     fn scrolled(&self) -> Pixels;
@@ -185,7 +189,7 @@ impl Selection {
                 None => false,
                 Some(Scroll::Show(of)) => scroller.show(of),
                 Some(Scroll::By(by)) => {
-                    scroller.scroll_down(by);
+                    scroller.reveal_by(by);
                     true
                 }
             };

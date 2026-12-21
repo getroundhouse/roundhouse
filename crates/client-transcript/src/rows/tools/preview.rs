@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use ::transcript::calls::diff;
+use ::transcript::calls::lines::Section;
 use gpui_kit::base::{Align, Positioner, Scrollbar, ScrollbarMode};
 use gpui_kit::{
     Anchor, App, Bounds, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
@@ -11,8 +13,6 @@ use gpui_kit::{
 use look::{Region, Space, Typeset as _};
 
 use super::{marks, numbered};
-use crate::calls::diff;
-use crate::calls::lines::Section;
 use crate::find::Marks;
 use crate::scroll_area::holding_wide;
 

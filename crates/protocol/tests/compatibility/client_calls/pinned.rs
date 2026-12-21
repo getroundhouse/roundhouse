@@ -40,7 +40,7 @@ pinned! {
         SessionReopen(_), SessionConversationStart(_),
         SessionConversationEnd(_),
         SessionCallOffWait(_), SessionAssignAccount(_), SessionRestartAgent(_), SessionRead(_),
-        SessionFind(_), SessionReadPlaces(_), SessionPrompt(_), SessionQueue(_), SessionChangeQueued(_), SessionUnqueue(_),
+        SessionPrompt(_), SessionQueue(_), SessionChangeQueued(_), SessionUnqueue(_),
         SessionSendQueued(_), SessionDecide(_), SessionCancel(_), SessionCompact(_), SessionGoal(_), SessionReloadToolServer(_), AttachmentAdd(_),
         AttachmentRead(_), AttachmentReadRange(_), AttachmentRemove(_), SessionDraft(_), SessionDecisionDraft(_),
         ChatQuestionDraft(_), ChatQuestionAnswer(_), NewWorkspaceDraftKeep(_),

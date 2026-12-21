@@ -72,8 +72,9 @@ fn a_turn_streams_and_says_how_long_it_s_taken_until_it_ends_and_then_shows_once
     let ended = |ui: &Ui| ui.events().iter().find(|e| matches!(e.body, EventBody::TurnEnded { .. })).map(|e| e.seq);
     ui.wait("the end of the turn in the log", |ui| ended(ui).is_some());
     let transcript = ui.transcript().unwrap();
-    let rows = ui.cx.read_entity(&transcript, |t, _| t.row_count());
-    assert_eq!(rows, ui.events().len(), "nothing is left waiting to be recorded");
+    ui.cx.read_entity(&transcript, |t, _| {
+        assert!(t.log().pending().is_empty() && t.log().waiting_prompts().is_empty());
+    });
     assert_eq!(ui.shown("bubble/").len(), 1, "the recorded prompt is drawn once, with no pending copy");
     let prompts = ui.events().iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).count();
     assert_eq!(prompts, 1);
@@ -233,11 +234,15 @@ fn wait_for_the_whole_turn(hub: &TestHub, ui: &Ui, session: &SessionId) -> usize
                 Some(EventBody::AgentState { state: AgentRunState::Idle })
             )
     });
-    let newest = hub.events_from(session, Seq::default()).pop().unwrap();
-    let last = ui.row_of(&newest);
+    // Idle is a diagnostic. Wait for its save and the preceding reply without drawing another frame.
+    let events = hub.events_from(session, Seq::default());
+    let newest = events.last().unwrap();
+    let reply = events.iter().rfind(|e| matches!(e.body, EventBody::Assistant { .. })).unwrap();
     let transcript = ui.transcript().unwrap();
-    wait_until("the turn to reach the app", || ui.cx.read_entity(&transcript, |t, _| t.event_at(last).is_some()));
-    last
+    wait_until("the turn to reach the app", || {
+        ui.cx.read_entity(&transcript, |t, _| t.has_saved(reply.seq, newest.seq))
+    });
+    ui.row_of(newest)
 }
 
 fn says(body: &EventBody, text: &str) -> bool {

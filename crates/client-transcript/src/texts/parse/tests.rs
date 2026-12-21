@@ -329,10 +329,7 @@ fn a_text_parsed_again_from_near_its_end_keeps_chip_offsets_and_first_mentions()
     assert_eq!(refs_of(&gone), expected);
     let file_at = gone.blocks.iter().find_map(|block| {
         let BlockNode::Paragraph(line) = block else { return None };
-        line.children().iter().find_map(|node| {
-            let (_, at) = node.as_custom()?.data::<(crate::FileLink, usize)>()?;
-            Some(*at)
-        })
+        line.children().iter().find_map(|node| Some(node.as_custom()?.data::<crate::file_links::FileChip>()?.at))
     });
     assert_eq!(file_at, source.find("[guide]"));
     assert_eq!(refs_of(&gone), refs_of(&parse(source, chips)), "as a whole parse has them");

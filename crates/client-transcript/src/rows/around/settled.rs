@@ -1,11 +1,7 @@
 use client_core::Answered;
-use client_core::session_log::SessionLog;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::Question;
-use protocol::event::EventBody;
-use protocol::model::{ApprovalId, Seq};
-
-use super::{NEAR, nearby};
+use protocol::client::reader::Item;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::rows) enum Settled {
@@ -13,20 +9,18 @@ pub(in crate::rows) enum Settled {
     Answered(Answered),
     /// Skipped, or closed with nobody left to answer it, such as when the turn was stopped.
     NotAnswered,
-    /// Decided in a way this build can't read, or closed by a record that isn't near or loaded.
+    /// The hub supplied no answer or one this client can't read.
     Unknown,
 }
 
 impl Settled {
-    /// The agent waits on a question, so little else is recorded before it's closed.
-    pub(super) fn read(log: &SessionLog, seq: Seq, id: &ApprovalId) -> Self {
-        let closed = nearby::events_after(log, seq, NEAR).find_map(|event| {
-            let EventBody::ApprovalResolved { approval_id, decision, .. } = &event.body else { return None };
-            (approval_id == id).then_some((decision.as_deref(), &event.body))
-        });
-        let Some((decision, body)) = closed else { return Settled::Unknown };
+    pub(super) fn read(item: &Item) -> Self {
+        item.approval.as_ref().map_or(Self::Unknown, |reply| Self::from_decision(reply.decision.as_deref()))
+    }
+
+    fn from_decision(decision: Option<&Decision>) -> Self {
         match decision {
-            Some(Decision::Answer { .. }) => Answered::of(body).map_or(Settled::Unknown, Settled::Answered),
+            Some(Decision::Answer { answers }) => Self::Answered(Answered(answers.clone())),
             Some(Decision::Deny { .. }) | None => Settled::NotAnswered,
             Some(
                 Decision::Allow { .. }
@@ -62,8 +56,9 @@ mod tests {
     use protocol::capability::asking::{Question, QuestionAnswer};
     use protocol::event::EventBody;
     use protocol::fixtures::{allow_once, cancelled, decided, deny, question as asked_as};
+    use protocol::model::Seq;
 
-    use super::{AnswerTo, Seq, Settled};
+    use super::{AnswerTo, Settled};
     use crate::fixtures::{asked_a_question as asked, event, log};
 
     fn question(text: &str) -> Question {
@@ -76,7 +71,7 @@ mod tests {
             event(Seq::new(2), decided("b", deny(None))),
             event(Seq::new(3), closing),
         ]);
-        Settled::read(&log, Seq::new(1), &"a".into())
+        Settled::read(log.item_of(Seq::FIRST).unwrap())
     }
 
     #[test]
@@ -111,7 +106,7 @@ mod tests {
         assert_eq!(settled(decided("a", allow_once())), Settled::Unknown, "a decision that answers no question");
         let never_closed = log([event(Seq::new(1), asked("a")), event(Seq::new(2), decided("b", deny(None)))]);
         assert_eq!(
-            Settled::read(&never_closed, Seq::new(1), &"a".into()),
+            Settled::read(never_closed.item_of(Seq::FIRST).unwrap()),
             Settled::Unknown,
             "only its own record closes it"
         );
