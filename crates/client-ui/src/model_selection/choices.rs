@@ -6,6 +6,8 @@ use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName, Session}
 use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 use protocol::prompt::ModelSelection;
 
+use super::EmptyControl;
+
 /// A manual alternative can light a number without following future changes to its default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pick {
@@ -18,6 +20,7 @@ pub struct Choices {
     pub(super) agents: Vec<Source>,
     pub(super) catalog: Option<Arc<Catalog>>,
     pub(super) current: Option<ModelSelection>,
+    pub(super) empty: EmptyControl,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -37,7 +40,7 @@ pub(super) enum Ready {
 
 impl Choices {
     pub fn waiting(current: Option<ModelSelection>) -> Self {
-        Self { agents: vec![], catalog: None, current }
+        Self { agents: vec![], catalog: None, current, empty: EmptyControl::Choose }
     }
 
     pub fn for_chat(
@@ -45,13 +48,12 @@ impl Choices {
         provider: &ProviderName,
         chat: &Session,
         records: &client_core::records::Snapshot,
-        now_ms: i64,
     ) -> Self {
-        let signed_out = records.agents_needing_login(now_ms);
         Self::new(catalog, provider, Some(chat), Some(chat.composer_selection()), |kind| {
-            records.agents().of(kind).is_some_and(|a| {
-                kind == chat.agent || (a.capabilities.conversation.handoff.is_some() && !signed_out.contains(&kind))
-            })
+            records
+                .agents()
+                .of(kind)
+                .is_some_and(|a| kind == chat.agent || a.capabilities.conversation.handoff.is_some())
         })
     }
 
@@ -62,10 +64,9 @@ impl Choices {
         current: Option<ModelSelection>,
         enabled: impl Fn(AgentKind) -> bool,
     ) -> Self {
-        let agents = catalog
-            .agents
-            .iter()
-            .filter(|a| a.kind != AgentKind::Unknown)
+        let agents: Vec<_> = catalog
+            .available_agents(provider)
+            .into_iter()
             .map(|a| {
                 let kind = a.kind;
                 let resolved = match session {
@@ -94,7 +95,18 @@ impl Choices {
                 source
             })
             .collect();
-        Self { agents, catalog: Some(catalog), current }
+        let empty = if catalog.is_checking_agents(provider) {
+            EmptyControl::Loading
+        } else if agents.is_empty() {
+            EmptyControl::NoAgents
+        } else {
+            EmptyControl::Choose
+        };
+        Self { agents, catalog: Some(catalog), current, empty }
+    }
+
+    pub fn empty_state(&self) -> EmptyControl {
+        self.empty
     }
 
     pub(super) fn source(&self, kind: AgentKind) -> Option<&Source> {
@@ -118,8 +130,24 @@ impl Choices {
         self.preferences().map_or(&[], |p| &p.levels)
     }
 
+    pub(super) fn level_choices(&self, level_index: usize) -> Vec<&ModelChoice> {
+        self.levels()
+            .get(level_index)
+            .map_or_default(|level| level.choices.iter().filter(|c| self.source(c.agent).is_some()).collect())
+    }
+
+    pub(super) fn visible_levels(&self) -> Vec<usize> {
+        (0..self.levels().len()).filter(|&index| !self.level_choices(index).is_empty()).collect()
+    }
+
+    pub(super) fn has_visible_levels(&self) -> bool {
+        (0..self.levels().len()).any(|index| !self.level_choices(index).is_empty())
+    }
+
     pub(super) fn level_index(&self, selection: &ModelSelection) -> Option<usize> {
-        self.levels().iter().position(|level| level.choices.iter().any(|c| c.matches(selection)))
+        self.levels()
+            .iter()
+            .position(|level| level.choices.iter().any(|c| self.source(c.agent).is_some() && c.matches(selection)))
     }
 
     pub fn at(&self, level_index: usize) -> Option<Pick> {

@@ -33,7 +33,11 @@ impl NewWorkspaceDialog {
     pub(super) fn models(&self) -> Option<(ModelCatalog, bool)> {
         let kind = self.base_agent()?.kind;
         let catalog = self.model_lookup.catalog().ok()??;
-        match catalog.for_new_chat(kind, &self.effective_provider()) {
+        let provider = self.effective_provider();
+        if !catalog.is_agent_available(kind, &provider) {
+            return None;
+        }
+        match catalog.for_new_chat(kind, &provider) {
             Resolved::Ready { models, entry, .. } => Some((models.clone(), entry.key.is_refreshable())),
             Resolved::Loading { .. }
             | Resolved::Failed { .. }
@@ -43,17 +47,31 @@ impl NewWorkspaceDialog {
         }
     }
 
+    pub(super) fn has_available_agents(&self) -> bool {
+        let provider = self.effective_provider();
+        self.model_lookup.catalog().ok().flatten().is_none_or(|c| !c.available_agents(&provider).is_empty())
+    }
+
     pub(super) fn models_waiting(&self) -> bool {
-        let Some(kind) = self.base_agent().map(|agent| agent.kind) else { return false };
+        let provider = self.effective_provider();
         match self.model_lookup.catalog() {
-            Ok(Some(catalog)) => match catalog.for_new_chat(kind, &self.effective_provider()) {
-                Resolved::Ready { .. } => false,
-                Resolved::Missing => catalog.agent(kind).is_some_and(|a| a.capabilities.settings.models.is_some()),
-                Resolved::Loading { .. }
-                | Resolved::Failed { .. }
-                | Resolved::Empty { .. }
-                | Resolved::Unavailable { .. } => true,
-            },
+            Ok(Some(catalog)) => {
+                if catalog.is_checking_agents(&provider) {
+                    return true;
+                }
+                let Some(kind) = self.base_agent().map(|agent| agent.kind) else { return false };
+                if !catalog.is_agent_available(kind, &provider) {
+                    return false;
+                }
+                match catalog.for_new_chat(kind, &provider) {
+                    Resolved::Ready { .. } => false,
+                    Resolved::Missing => catalog.agent(kind).is_some_and(|a| a.capabilities.settings.models.is_some()),
+                    Resolved::Loading { .. }
+                    | Resolved::Failed { .. }
+                    | Resolved::Empty { .. }
+                    | Resolved::Unavailable { .. } => true,
+                }
+            }
             Ok(None) => false,
             Err(_) => true,
         }
@@ -61,18 +79,30 @@ impl NewWorkspaceDialog {
 
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let kind = self.base_agent()?.kind;
-        self.model_lookup.status_for_new_chat(self.keeping.hub(), kind, &self.effective_provider(), cx)
+        let provider = self.effective_provider();
+        if !self.model_lookup.is_agent_available(kind, &provider) {
+            return None;
+        }
+        self.model_lookup.status_for_new_chat(self.keeping.hub(), kind, &provider, cx)
     }
 
     pub(super) fn needs_selection_check(&self) -> bool {
-        self.has_scale() || self.models().is_some_and(|(_, refreshable)| refreshable)
+        self.has_scale()
+            || self.models().is_some_and(|(_, refreshable)| refreshable)
+            || self
+                .chosen_agent
+                .is_some_and(|agent| !self.model_lookup.is_agent_available(agent, &self.effective_provider()))
     }
 
     pub(super) fn base_agent(&self) -> Option<&AgentDescription> {
-        match self.chosen_agent.or_else(|| self.starting_choice().map(|(_, choice)| choice.agent)) {
-            Some(agent) => self.offer.agents.of(agent),
-            None => self.offer.agents.new_chat(),
+        if let Some(agent) = self.chosen_agent.or_else(|| self.starting_choice().map(|(_, choice)| choice.agent)) {
+            return self.offer.agents.of(agent);
         }
+        if let Ok(Some(catalog)) = self.model_lookup.catalog() {
+            let provider = self.effective_provider();
+            return catalog.available_agents(&provider).into_iter().next().and_then(|a| self.offer.agents.of(a.kind));
+        }
+        self.offer.agents.new_chat()
     }
 
     fn has_scale(&self) -> bool {

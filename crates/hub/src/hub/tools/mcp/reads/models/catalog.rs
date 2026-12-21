@@ -13,7 +13,10 @@ impl Models<'_> {
     pub(super) fn catalog(&self, filter: Option<AgentKind>, after: usize) -> Result<Value, Value> {
         let mut unavailable = Vec::new();
         let mut offers = Vec::new();
-        for agent in AgentKind::ALL.into_iter().filter(|a| filter.is_none_or(|f| f == *a)) {
+        for agent in AgentKind::ALL
+            .into_iter()
+            .filter(|a| filter.is_none_or(|f| f == *a) && self.catalog.is_agent_available(*a, self.provider))
+        {
             let reason = match self.catalog.for_new_chat(agent, self.provider) {
                 Resolved::Ready { models, .. } => {
                     offers.extend(models.selectors().map(|(name, offer)| (agent, name, offer)));

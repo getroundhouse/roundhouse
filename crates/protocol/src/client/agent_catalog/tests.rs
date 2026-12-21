@@ -1,6 +1,8 @@
 use rrpc::Apply as _;
 
-use super::{AgentDefault, Catalog, Change, Choices, DefaultLogin, Entry, Resolved};
+use super::{
+    AgentAvailability, AgentDefault, AvailabilityStatus, Catalog, Change, Choices, DefaultLogin, Entry, Resolved,
+};
 use crate::capability::approvals::{ApprovalMode, Sandbox};
 use crate::capability::context::CacheKind;
 use crate::capability::settings::{Effort, ModelCatalog};
@@ -50,33 +52,24 @@ fn a_bad_catalog_change_cannot_partially_replace_an_offer() {
         agents: vec![claude.clone()],
         entries: vec![entry.clone()],
         defaults: vec![default.clone()],
+        availability: None,
     };
     initial.validate(4).unwrap();
+    let dup = AgentAvailability {
+        agent: AgentKind::Codex,
+        provider: ProviderName::from("local"),
+        status: AvailabilityStatus::Available,
+    };
+    let blank =
+        || Change { preferences: None, put: vec![], remove: vec![], defaults: None, agents: None, availability: None };
 
     for change in [
-        Change {
-            preferences: None,
-            put: vec![entry.clone(), entry.clone()],
-            remove: vec![],
-            defaults: None,
-            agents: None,
-        },
-        Change { preferences: None, put: vec![entry], remove: vec![key.clone()], defaults: None, agents: None },
-        Change { preferences: None, put: vec![], remove: vec![key.clone(), key], defaults: None, agents: None },
-        Change {
-            preferences: None,
-            put: vec![],
-            remove: vec![],
-            defaults: Some(vec![default.clone(), default]),
-            agents: None,
-        },
-        Change {
-            preferences: None,
-            put: vec![],
-            remove: vec![],
-            defaults: None,
-            agents: Some(vec![claude.clone(), claude]),
-        },
+        Change { put: vec![entry.clone(), entry.clone()], ..blank() },
+        Change { put: vec![entry], remove: vec![key.clone()], ..blank() },
+        Change { remove: vec![key.clone(), key], ..blank() },
+        Change { defaults: Some(vec![default.clone(), default]), ..blank() },
+        Change { agents: Some(vec![claude.clone(), claude]), ..blank() },
+        Change { availability: Some(vec![dup.clone(), dup]), ..blank() },
     ] {
         let mut current = initial.clone();
         assert_eq!(current.apply(change, 5), Err(rrpc::Error::Malformed));
@@ -114,6 +107,7 @@ fn catalog_resolves_static_direct_and_preflight_entries_uniformly() {
             AgentDefault { agent: AgentKind::Unknown, login: DefaultLogin::Ambient },
             AgentDefault { agent: AgentKind::Unknown, login: DefaultLogin::Unknown },
         ],
+        availability: None,
     };
     catalog.validate(3).unwrap();
 
@@ -169,6 +163,7 @@ fn all_models_combines_alias_efforts_but_keeps_each_versions_own_choices() {
             login("second", Choices::Refreshing { previous: Some(second) }),
             preflight_entry(&"local".into(), None, None, Choices::Ready(non_empty_catalog("opus"))),
         ],
+        availability: None,
     };
 
     let all: Vec<_> = catalog.all_models().collect();
@@ -202,6 +197,7 @@ fn all_models_includes_speeds_from_other_logins_without_changing_the_default_log
         defaults: vec![AgentDefault { agent: AgentKind::Codex, login: DefaultLogin::Account("first".into()) }],
         agents: vec![described(AgentKind::Codex)],
         entries: vec![account("first", vec![fast.clone()]), account("second", vec![fast.clone(), ultra.clone()])],
+        availability: None,
     };
 
     let (_, all) = catalog.all_models().next().unwrap();
@@ -242,6 +238,7 @@ fn unavailable_choices_round_trip_and_resolve_as_unavailable() {
         agents: vec![antigravity.clone()],
         entries: vec![entry],
         defaults: vec![AgentDefault { agent: AgentKind::Antigravity, login: DefaultLogin::Ambient }],
+        availability: None,
     };
     let expected = Resolved::Unavailable { agent: &antigravity, reason: "needs a local login" };
     assert_eq!(catalog.for_new_chat(AgentKind::Antigravity, &sandbox), expected);
@@ -344,6 +341,7 @@ fn a_level_uses_the_current_agents_login_and_the_selected_provider() {
             },
         ],
         defaults: vec![AgentDefault { agent: AgentKind::Codex, login: DefaultLogin::Ambient }],
+        availability: None,
     };
     let mut chat = crate::fixtures::session("chat");
     chat.agent = AgentKind::Codex;

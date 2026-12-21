@@ -65,7 +65,7 @@ impl WorkspacePane {
     }
 
     pub(super) fn new_chat_agent(&self) -> AgentKind {
-        self.records.snapshot().agents().for_new_chat()
+        self.model_lookup.default_agent(&self.workspace().provider, self.records.snapshot().agents())
     }
 
     /// It changes only with a new connection.
@@ -135,12 +135,12 @@ impl ModelHost for WorkspacePane {
         crate::prompt_cache::switching_note(self.shown.all(), self.session()?, look::now_ms(cx))
     }
 
-    fn choices(&self, cx: &App) -> Choices {
+    fn choices(&self, _cx: &App) -> Choices {
         let Some(s) = self.session() else { return Choices::waiting(None) };
         let Ok(Some(catalog)) = self.model_lookup.catalog() else {
             return Choices::waiting(Some(s.composer_selection()));
         };
-        Choices::for_chat(catalog, &self.workspace().provider, s, &self.records.snapshot(), look::now_ms(cx))
+        Choices::for_chat(catalog, &self.workspace().provider, s, &self.records.snapshot())
     }
 
     fn reset_model(&mut self, cx: &mut Context<Self>) {

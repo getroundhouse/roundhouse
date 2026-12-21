@@ -8,10 +8,10 @@ use look::{ButtonKind, ControlSize, Lined as _, RowSize, Side, Space, SwitchKind
 use protocol::capability::settings::{ModelOffer, Speed};
 use protocol::prompt::ModelSelection;
 
-use super::Picker;
 use super::choices::{model_tip, speed_name};
 use super::picker::{Column, detail, grow, heading, number};
 use super::search::Match;
+use super::{EmptyControl, Picker};
 
 pub(super) fn speeds(offer: &ModelOffer) -> Vec<Speed> {
     let mut values = vec![Speed::Standard];
@@ -132,7 +132,53 @@ impl Picker {
         }))
     }
 
+    fn status_empty(
+        reason: String,
+        retry: Option<protocol::model::ModelListKey>,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Div {
+        v_flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap(Space::Medium)
+            .child(
+                detail(reason.clone(), window, cx)
+                    .id("agent-model-status")
+                    .test_support()
+                    .aria_label(reason)
+                    .max_w_full()
+                    .truncate(),
+            )
+            .when_some(retry, |v, key| {
+                v.child(
+                    look::button("retry-agent-models", ButtonKind::Edged, ControlSize::Small, "Retry").on_click(
+                        cx.listener(move |t, _, w, cx| (t.finish)(super::Decision::Retry(key.clone()), w, cx)),
+                    ),
+                )
+            })
+    }
+
     fn empty(&self, window: &Window, cx: &Context<Self>) -> Div {
+        if self.query.is_empty() {
+            let reason = match self.choices.empty_state() {
+                EmptyControl::Loading => Some("Loading models…"),
+                EmptyControl::NoAgents => Some("No agents configured. Connect an account in Settings."),
+                EmptyControl::Choose => None,
+            };
+            if let Some(reason) = reason {
+                return Self::status_empty(reason.to_owned(), None, window, cx);
+            }
+        }
+        let single = (self.filter.is_none() && self.query.is_empty() && self.choices.agents.len() == 1)
+            .then(|| self.choices.agents.first())
+            .flatten();
+        if let Some(source) = self.filter.and_then(|kind| self.choices.source(kind)).or(single)
+            && let Some(reason) = &source.unavailable
+        {
+            return Self::status_empty(reason.clone(), source.retry.clone(), window, cx);
+        }
         let location =
             self.filter.and_then(|a| self.choices.source(a)).map_or(String::new(), |s| format!(" in {}", s.name));
         let title = if self.query.is_empty() {
@@ -140,30 +186,6 @@ impl Picker {
         } else {
             format!("No matches for “{}”{location}", self.query)
         };
-        if let Some(source) = self.filter.and_then(|kind| self.choices.source(kind))
-            && let Some(reason) = &source.unavailable
-        {
-            return v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(Space::Medium)
-                .child(
-                    detail(reason.clone(), window, cx)
-                        .id("agent-model-status")
-                        .test_support()
-                        .aria_label(reason.clone())
-                        .max_w_full()
-                        .truncate(),
-                )
-                .when_some(source.retry.clone(), |v, key| {
-                    v.child(
-                        look::button("retry-agent-models", ButtonKind::Edged, ControlSize::Small, "Retry").on_click(
-                            cx.listener(move |t, _, w, cx| (t.finish)(super::Decision::Retry(key.clone()), w, cx)),
-                        ),
-                    )
-                });
-        }
         let retry = if self.filter.is_some() && !self.choices.search(&self.query, None).is_empty() {
             Some(("Show matches across all agents", true))
         } else {

@@ -51,7 +51,14 @@ fn schedule(mut work: Work) -> std::io::Result<Scheduled> {
 }
 
 fn encoded_catalog(agents: Vec<AgentDescription>) -> Result<Vec<u8>> {
-    rrpc::encode(Catalog { preferences: None, through: Rev::new(1), agents, entries: Vec::new(), defaults: Vec::new() })
+    rrpc::encode(Catalog {
+        preferences: None,
+        through: Rev::new(1),
+        agents,
+        entries: Vec::new(),
+        defaults: Vec::new(),
+        availability: None,
+    })
 }
 
 fn open() -> (Connection, flume::Receiver<CatalogRead>, flume::Receiver<ClientRequest>) {

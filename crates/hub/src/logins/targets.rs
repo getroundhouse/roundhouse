@@ -60,6 +60,14 @@ pub(crate) struct Selected {
     pub(crate) sign_in: Option<AgentSignIn>,
 }
 
+/// Default login decision for a new chat, keeping temporary out-of-usage distinct from missing or expired credentials.
+pub(crate) enum DefaultChoice {
+    Ambient,
+    Account(Selected),
+    OutOfUsage(String),
+    Unavailable(String),
+}
+
 enum Aim {
     At(Target),
     Ambient,
@@ -82,6 +90,15 @@ impl Logins {
         self.available(&files, agent, account, now_ms, needs_a_login_first).map(drop)
     }
 
+    pub(crate) fn default_choice(
+        &self,
+        agent: AgentKind,
+        heard: &Heard,
+        now_ms: i64,
+    ) -> Result<DefaultChoice, ApiError> {
+        self.choice(agent, &SessionLogin::NoneYet, heard, now_ms)
+    }
+
     pub(crate) fn selected(
         &self,
         agent: AgentKind,
@@ -89,19 +106,37 @@ impl Logins {
         heard: &Heard,
         now_ms: i64,
     ) -> Result<Option<Selected>, ApiError> {
+        match self.choice(agent, on, heard, now_ms)? {
+            DefaultChoice::Ambient => Ok(None),
+            DefaultChoice::Account(selected) => Ok(Some(selected)),
+            DefaultChoice::OutOfUsage(message) | DefaultChoice::Unavailable(message) => {
+                Err(ApiError::new(ErrorCode::Conflict, message))
+            }
+        }
+    }
+
+    fn choice(
+        &self,
+        agent: AgentKind,
+        on: &SessionLogin,
+        heard: &Heard,
+        now_ms: i64,
+    ) -> Result<DefaultChoice, ApiError> {
         let _files = self.files.lock();
-        let target = match self.target(agent, on, heard, now_ms)? {
-            Aim::At(target) => target,
-            Aim::Ambient => return Ok(None),
-            Aim::NoAccountToSpare => return Err(ApiError::new(ErrorCode::Conflict, NO_ACCOUNT_TO_SPARE)),
+        let target = match self.target(agent, on, heard, now_ms) {
+            Ok(Aim::At(target)) => target,
+            Ok(Aim::Ambient) => return Ok(DefaultChoice::Ambient),
+            Ok(Aim::NoAccountToSpare) => return Ok(DefaultChoice::OutOfUsage(NO_ACCOUNT_TO_SPARE.into())),
+            Err(error) if error.code == ErrorCode::Conflict => return Ok(DefaultChoice::Unavailable(error.message)),
+            Err(error) => return Err(error),
         };
         let account = target.account();
         if let Some(held) = self.active_login(agent, account, now_ms)? {
-            return Ok(Some(Selected { account: held.account, sign_in: held.sign_in }));
+            return Ok(DefaultChoice::Account(Selected { account: held.account, sign_in: held.sign_in }));
         }
         let record = self.record(account)?;
         let called = record.name.as_deref().unwrap_or(account.as_str());
-        Err(ApiError::new(ErrorCode::Conflict, target.needs_a_login(called)))
+        Ok(DefaultChoice::Unavailable(target.needs_a_login(called)))
     }
 
     fn active_login(&self, agent: AgentKind, account: &AccountId, now_ms: i64) -> Result<Option<Held>, ApiError> {

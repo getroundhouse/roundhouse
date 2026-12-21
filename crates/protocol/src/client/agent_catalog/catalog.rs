@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use super::availability::{AgentAvailability, check_availability};
 use crate::capability::settings::ModelCatalog;
 use crate::model::{AccountId, AccountSource, AgentDescription, AgentKind, ModelListKey, ProviderName, Rev, Session};
 use crate::model_scale::ModelPreferences;
@@ -20,6 +21,9 @@ pub struct Catalog {
     pub defaults: Vec<AgentDefault>,
     #[n(5)]
     pub preferences: Option<ModelPreferences>,
+    /// Whether each supported agent is configured to run on each provider (`None` from older hubs).
+    #[n(6)]
+    pub availability: Option<Vec<AgentAvailability>>,
 }
 
 #[rrpc::message]
@@ -105,6 +109,9 @@ pub struct Change {
     pub agents: Option<Vec<AgentDescription>>,
     #[n(5)]
     pub preferences: Option<ModelPreferences>,
+    /// Present only when per-provider agent availability changed.
+    #[n(6)]
+    pub availability: Option<Vec<AgentAvailability>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,6 +280,9 @@ impl rrpc::Apply<Change> for Catalog {
         check_agents(&self.agents)?;
         keys(&self.entries)?;
         check_defaults(&self.defaults)?;
+        if let Some(availability) = &self.availability {
+            check_availability(availability)?;
+        }
         Ok(())
     }
 
@@ -287,6 +297,9 @@ impl rrpc::Apply<Change> for Catalog {
         if let Some(agents) = &change.agents {
             check_agents(agents)?;
         }
+        if let Some(availability) = &change.availability {
+            check_availability(availability)?;
+        }
         if let Some(preferences) = change.preferences {
             if !preferences.valid() {
                 return Err(rrpc::Error::Malformed);
@@ -300,6 +313,9 @@ impl rrpc::Apply<Change> for Catalog {
         }
         if let Some(agents) = change.agents {
             self.agents = agents;
+        }
+        if let Some(availability) = change.availability {
+            self.availability = Some(availability);
         }
         self.through = Rev::new(through);
         Ok(())

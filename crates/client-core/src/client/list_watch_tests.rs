@@ -99,6 +99,7 @@ impl rrpc::Link for Link {
                     agents: Vec::new(),
                     entries: Vec::new(),
                     defaults: Vec::new(),
+                    availability: None,
                 })?,
                 // As a hub from before the list answers.
                 "AccountLimits.heard" => return Err(Error::Unsupported),

@@ -230,7 +230,14 @@ impl Example {
                 entries.push(Entry { key: ModelListKey::Static { agent: kind }, choices: Offers::Ready(models) });
             }
         }
-        Catalog { agents, entries, preferences: Some(self.preferences()), through: Rev::default(), defaults: vec![] }
+        Catalog {
+            agents,
+            entries,
+            preferences: Some(self.preferences()),
+            through: Rev::default(),
+            defaults: vec![],
+            availability: None,
+        }
     }
 }
 

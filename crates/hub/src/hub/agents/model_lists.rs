@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::agent_catalog::RefreshOutcome;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{ModelList, ModelListKey, ModelLookup, RecordKey, Rev};
+use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, ProviderName, RecordKey, Rev};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tokio::time::Instant;
 use tracing::warn;
@@ -106,9 +106,25 @@ impl ModelLists {
         self.lookups.stop();
     }
 
+    pub(in crate::hub) fn notify_catalog_changed(&self) {
+        self.changes.send_replace(());
+    }
+
     pub(super) fn notify_changed(&self) {
         self.changes.send_replace(());
         self.wake.send_modify(|n| *n = n.wrapping_add(1));
+    }
+
+    pub(super) fn unavailable_ambient_keys(&self, agent: AgentKind, provider: &ProviderName) -> HashSet<ModelListKey> {
+        self.held
+            .lock()
+            .iter()
+            .filter(|(key, entry)| {
+                is_ambient_preflight(key, agent, provider)
+                    && matches!(entry.entry.borrow().state, LookupState::Unavailable(_))
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -328,4 +344,11 @@ impl observations::Changing<'_> {
         self.forget_catalogs(is_gone).await;
         lists.notify_changed();
     }
+}
+
+pub(super) fn is_ambient_preflight(key: &ModelListKey, agent: AgentKind, provider: &ProviderName) -> bool {
+    matches!(
+        key,
+        ModelListKey::Preflight { agent: a, provider: p, account: None, .. } if *a == agent && p == provider
+    )
 }

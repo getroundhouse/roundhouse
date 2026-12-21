@@ -18,10 +18,10 @@ impl Picker {
             browsing: self.level_index + 1,
             current: self.choices.current.as_ref().and_then(|s| self.choices.level_index(s)).map(|i| i + 1),
         };
-        let levels = self.choices.levels();
-        let defaults = levels.iter().enumerate().filter_map(|(index, level)| {
-            let (first, tip) = self.entry(level.choices.first()?, None);
-            let row = list.default_row(index + 1, &first, level.choices.len() - 1, window, cx);
+        let defaults = self.choices.levels().iter().enumerate().filter_map(|(index, _)| {
+            let visible = self.choices.level_choices(index);
+            let (first, tip) = self.entry(visible.first()?, None);
+            let row = list.default_row(index + 1, &first, visible.len() - 1, window, cx);
             Some(row.when_some(tip, look::ListRow::tooltip).on_click(cx.listener(move |t, _, w, cx| {
                 t.level_index = index;
                 t.reset();
@@ -29,9 +29,12 @@ impl Picker {
                 cx.notify();
             })))
         });
-        let alternatives = levels.get(self.level_index).into_iter().flat_map(|level| {
-            level.choices.iter().enumerate().map(|(i, choice)| self.choice_row(choice, i, window, cx))
-        });
+        let alternatives = self
+            .choices
+            .level_choices(self.level_index)
+            .into_iter()
+            .enumerate()
+            .map(|(i, choice)| self.choice_row(choice, i, window, cx));
         list.draw(defaults, alternatives, &self.scroll, window, cx)
     }
 

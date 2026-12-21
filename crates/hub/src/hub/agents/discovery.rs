@@ -247,17 +247,21 @@ impl Hub {
         account: Option<&AccountId>,
     ) -> Option<String> {
         if account.is_none() && !provider.is_local() && self.uses_per_workspace_machines(provider).await {
-            let offer = self.agent_offer(agent).ok();
-            let name = offer.map_or(agent.as_str(), |offer| offer.description.name.as_str());
-            let supports_hub_login =
-                offer.is_some_and(|offer| offer.description.login.is_some() || offer.description.sign_in.is_some());
-            Some(if supports_hub_login {
-                format!("{name} needs a connected account to run on {provider}")
-            } else {
-                format!("{name} needs a login on the machine running it")
-            })
+            Some(self.per_workspace_ambient_reason(agent, provider))
         } else {
             None
+        }
+    }
+
+    pub(super) fn per_workspace_ambient_reason(&self, agent: AgentKind, provider: &ProviderName) -> String {
+        let offer = self.agent_offer(agent).ok();
+        let name = offer.map_or(agent.as_str(), |offer| offer.description.name.as_str());
+        let supports_hub_login =
+            offer.is_some_and(|offer| offer.description.login.is_some() || offer.description.sign_in.is_some());
+        if supports_hub_login {
+            format!("{name} needs a connected account to run on {provider}")
+        } else {
+            format!("{name} needs a login on the machine running it")
         }
     }
 
@@ -278,7 +282,7 @@ impl Hub {
         }
     }
 
-    async fn uses_per_workspace_machines(&self, provider: &ProviderName) -> bool {
+    pub(super) async fn uses_per_workspace_machines(&self, provider: &ProviderName) -> bool {
         if let Some(declared) = self.observation_value::<ProviderDeclared>(provider) {
             return declared.environment.machines == WorkerMachines::PerWorkspace;
         }

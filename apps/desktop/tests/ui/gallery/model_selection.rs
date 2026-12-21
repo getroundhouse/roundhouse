@@ -125,6 +125,7 @@ fn catalog() -> Catalog {
         agents: agents::descriptions(),
         entries: vec![entry(Codex, ModelCatalog { offered, default_model: None }), entry(Claude, claude)],
         defaults: vec![],
+        availability: None,
     }
 }
 

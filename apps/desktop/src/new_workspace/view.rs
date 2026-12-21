@@ -24,8 +24,11 @@ impl Render for NewWorkspaceDialog {
             remove: Self::remove_attached,
         };
         let target = composer.surface(target, self.planning(), self, cx);
-        let warning = (!self.models_waiting() && self.needs_selection_check() && !self.selection_available())
-            .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
+        let warning = (self.has_available_agents()
+            && !self.models_waiting()
+            && self.needs_selection_check()
+            && !self.selection_available())
+        .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
         let body =
             composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, window, cx), window, cx);
         let records = &self.offer.models.0;

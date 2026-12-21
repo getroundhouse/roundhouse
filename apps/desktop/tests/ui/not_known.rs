@@ -37,21 +37,27 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
 #[gpui_kit::test]
 fn the_model_picker_waits_while_discovery_is_running(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
-    hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
+    let client = hub.connect("test").unwrap();
+    let login =
+        client.account_connect(AgentKind::Claude, "Work", protocol::model::LoginToken::new("tok"), None).unwrap();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let key =
-        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None };
+    let key = ModelListKey::Preflight {
+        agent: AgentKind::Claude,
+        provider: "local".into(),
+        account: Some(login.id),
+        cli_version: None,
+    };
     hub.add_model_list(ModelList { key, lookup: ModelLookup::Asking, rev: Rev::default() }, None);
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.open_new_workspace();
     ui.click("new-workspace-model");
     ui.click("picker-models");
-    ui.pick_item("filter-agents", "Codex");
+    ui.pick_item("filter-agents", "Claude Code");
 
     ui.wait("Loading models…", |ui| ui.texts_shown().contains("Loading models…"));
     assert!(ui.texts_shown().contains("Loading models…"));
-    assert!(!ui.has(("model-match", 0usize)), "no Codex models yet");
+    assert!(!ui.has(("model-match", 0usize)), "no Claude models yet");
 }

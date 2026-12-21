@@ -2,20 +2,20 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName as Glyph;
 use gpui_kit::component::input::{InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp};
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, Render, ScrollHandle, Styled as _, Subscription, Window, div, px,
 };
 use look::{
-    ButtonKind, ControlSize, Corner, IconSize, IconSizing as _, InRegion as _, KeyKind, Lined as _, RowSize,
-    Shaped as _, Space, Strength, SwitchKind, Type, Typeset as _,
+    ButtonKind, ControlSize, InRegion as _, KeyKind, Lined as _, RowSize, Space, SwitchKind, Type, Typeset as _,
 };
 use protocol::model::AgentKind;
 use protocol::prompt::ModelSelection;
 
 use super::navigation::{LeavePicker, NextOption, PreviousOption};
+pub(super) use super::parts::{check, detail, grow, heading, number};
 use super::{Choices, Pick, Target};
 
 pub enum Decision {
@@ -83,7 +83,7 @@ impl Picker {
         });
         let current_index = choices.current.as_ref().and_then(|s| choices.level_index(s));
         let mut picker = Self {
-            level_index: current_index.unwrap_or(0),
+            level_index: current_index.or_else(|| choices.visible_levels().first().copied()).unwrap_or(0),
             target,
             input,
             assignment: None,
@@ -180,7 +180,7 @@ impl Picker {
     }
 
     pub(super) fn levels(&self) -> bool {
-        self.browse_levels && self.query.is_empty() && !self.choices.levels().is_empty()
+        self.browse_levels && self.query.is_empty() && self.choices.has_visible_levels()
     }
 
     pub(super) fn search(&mut self, query: String, cx: &mut Context<Self>) {
@@ -193,7 +193,10 @@ impl Picker {
     pub(super) fn reset(&mut self) {
         let current = self.choices.current.as_ref();
         if self.levels() {
-            self.level_index = self.level_index.min(self.choices.levels().len().saturating_sub(1));
+            let visible = self.choices.visible_levels();
+            if !visible.contains(&self.level_index) {
+                self.level_index = visible.first().copied().unwrap_or(0);
+            }
             self.preview = current
                 .filter(|s| self.choices.level_index(s) == Some(self.level_index))
                 .filter(|s| {
@@ -206,9 +209,9 @@ impl Picker {
                 .or_else(|| self.choices.at(self.level_index).map(|p| p.selection));
             let index = self
                 .choices
-                .levels()
-                .get(self.level_index)
-                .and_then(|l| l.choices.iter().position(|c| self.preview.as_ref().is_some_and(|s| c.matches(s))));
+                .level_choices(self.level_index)
+                .iter()
+                .position(|c| self.preview.as_ref().is_some_and(|s| c.matches(s)));
             self.scroll.scroll_to_item(index.unwrap_or(0));
         } else {
             let matches = self.choices.search(&self.query, self.filter);
@@ -274,7 +277,7 @@ impl Picker {
         }
         let mut tabs = look::switch(SwitchKind::Tracked);
         for (id, name, levels) in [("picker-levels", "Levels", true), ("picker-models", "Models", false)] {
-            if levels && self.choices.levels().is_empty() {
+            if levels && !self.choices.has_visible_levels() {
                 continue;
             }
             let this = cx.weak_entity();
@@ -327,7 +330,7 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let height = Self::body_height(self.choices.levels().len(), window);
+        let height = Self::body_height(self.choices.visible_levels().len(), window);
         let header = self.header(cx);
         let body = if self.levels() { self.scale(window, cx) } else { self.models(window, cx) };
         let (surface, content) = if let Some(assignment) = self.assignment {
@@ -366,34 +369,4 @@ impl Render for Picker {
             }))
             .child(content)
     }
-}
-
-pub(super) fn heading(window: &Window) -> Div {
-    h_flex().h(RowSize::Small.height(window)).flex_none().px(Space::Small).gap(Space::Small)
-}
-
-pub(super) fn detail(text: impl Into<gpui_kit::SharedString>, window: &Window, cx: &App) -> Div {
-    div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(text.into())
-}
-
-pub(super) fn grow() -> Div {
-    div().flex_1().min_w_0()
-}
-
-pub(super) fn number(value: usize, active: bool, window: &Window, cx: &App) -> Div {
-    let c = look::colors(cx);
-    h_flex()
-        .flex_none()
-        .justify_center()
-        .size(ControlSize::Small.height(window))
-        .corners(Corner::Control)
-        .bg(if active { c.brand } else { Strength::XSoft.of(c.text) })
-        .text_color(if active { c.on_main } else { c.text_muted })
-        .typeset(Type::Detail, window)
-        .emphasis()
-        .child(value.to_string())
-}
-
-pub(super) fn check(window: &Window, cx: &App) -> Icon {
-    Icon::new(Glyph::Check).sized(IconSize::Regular, window).text_color(look::colors(cx).current)
 }

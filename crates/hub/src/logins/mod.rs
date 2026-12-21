@@ -28,4 +28,4 @@ pub(crate) use plans::{PlanAccess, Returning};
 mod secret;
 mod targets;
 pub(crate) use accounts::{AccountChange, Connect, Handed, Logins};
-pub(crate) use targets::{Launching, NO_ACCOUNT_TO_SPARE, Selected};
+pub(crate) use targets::{DefaultChoice, Launching, NO_ACCOUNT_TO_SPARE, Selected};

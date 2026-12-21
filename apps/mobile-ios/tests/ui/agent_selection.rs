@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use gpui_kit::{BackGesturePhase, Edges, ElementId, TestAppContext, px};
+use gpui_kit::{AppContext as _, BackGesturePhase, Edges, ElementId, TestAppContext, px};
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::model::AgentKind;
 use test_hub::TestHub;
@@ -83,4 +83,63 @@ fn a_hub_with_several_agents_asks_which_a_new_workspace_starts_with(cx: &mut Tes
 
     phone.wait("the new workspace's chat", |phone| phone.has("composer") && phone.transcript_shown());
     assert_eq!(phone.shown_record().map(|chat| chat.agent), Some(AgentKind::Codex));
+}
+
+#[gpui_kit::test]
+fn unconfigured_agents_are_hidden_from_new_workspace_and_new_chat_menus(cx: &mut TestAppContext) {
+    let hub = every_agent();
+    let project = hub.project("signals");
+    let workspace_id = hub.workspace(&project, "ledger");
+    let workspace = hub.workspace_record(&workspace_id);
+    hub.chat(&workspace_id, protocol::model::SessionStatus::Idle, Vec::new());
+    offer_codex_models(&hub);
+    hub.wire().omit_model_records();
+    let mut phone = Phone::open_on_seven(cx, &hub);
+    phone.wait("the connection and catalog", |phone| {
+        phone.is_connected() && phone.cx.read_entity(&phone.app, |app, _| app.has_catalog())
+    });
+
+    // Antigravity is unconfigured, so New Workspace asks between Claude and Codex only.
+    phone.tap("new-workspace");
+    let row = ElementId::Name(format!("repo-{project}").into());
+    phone.wait("the repository", |phone| phone.has(row.clone()));
+    phone.tap(row);
+    phone.wait("the agent sheet", |phone| phone.has("agent-codex"));
+    assert!(phone.has("agent-claude"));
+    assert!(!phone.has("agent-antigravity"), "unconfigured Antigravity is omitted");
+    phone.tap("action-sheet-cancel");
+    phone.tap("back");
+
+    // In chat, the chats menu offers Claude and Codex only.
+    phone.open_chat(&workspace);
+    phone.tap("chats");
+    phone.wait("new chat rows", |phone| phone.has_control("New Codex chat"));
+    assert!(phone.has_control("New Claude Code chat"));
+    assert!(!phone.has_control("New Antigravity chat"));
+}
+
+#[gpui_kit::test]
+fn a_single_configured_agent_skips_the_agent_sheet_and_shows_one_new_chat_row(cx: &mut TestAppContext) {
+    let hub = every_agent();
+    let project = hub.project("signals");
+    hub.wire().omit_model_records();
+    let mut phone = Phone::open_on_seven(cx, &hub);
+    phone.wait("the connection and catalog", |phone| {
+        phone.is_connected() && phone.cx.read_entity(&phone.app, |app, _| app.has_catalog())
+    });
+
+    phone.tap("new-workspace");
+    let row = ElementId::Name(format!("repo-{project}").into());
+    phone.wait("the repository", |phone| phone.has(row.clone()));
+    phone.tap(row);
+    phone.wait("workspace created directly without agent sheet", |phone| {
+        phone.has("composer") && phone.transcript_shown()
+    });
+    assert!(!phone.has("action-sheet"));
+    assert_eq!(phone.shown_record().map(|chat| chat.agent), Some(AgentKind::Claude));
+
+    phone.tap("chats");
+    phone.wait("single new chat row", |phone| phone.has_control("New chat"));
+    assert!(!phone.has_control("New Codex chat"));
+    assert!(!phone.has_control("New Antigravity chat"));
 }

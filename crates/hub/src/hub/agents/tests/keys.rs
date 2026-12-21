@@ -19,6 +19,11 @@ impl Hub {
         self.model_list_settled(key, asked, Ok(catalog)).await;
     }
 
+    pub(crate) async fn model_list_not_signed_in(&self, key: &ModelListKey) {
+        let asked = self.model_list_asking(key).await;
+        self.settle_model_list(key, asked, Ok(PreflightAnswer::NotLoggedIn)).await;
+    }
+
     pub(crate) async fn model_list_asking(&self, key: &ModelListKey) -> Rev {
         let _changing = self.model_lists.changing.lock().await;
         let rev = self.blocking(Store::next_rev).await.unwrap();

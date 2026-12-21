@@ -34,7 +34,7 @@ impl Catalog {
         mut enabled: impl FnMut(AgentKind) -> bool,
     ) -> Option<ModelSelection> {
         self.preferences.as_ref()?.resolve(id, |agent| {
-            if !enabled(agent) {
+            if !enabled(agent) || !self.is_agent_available(agent, provider) {
                 return None;
             }
             let resolved = match chat {

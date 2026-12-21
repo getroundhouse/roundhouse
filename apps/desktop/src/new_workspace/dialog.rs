@@ -203,6 +203,7 @@ impl NewWorkspaceDialog {
             self.project = project;
             self.repository = None;
             self.provider = None;
+            self.drop_unavailable_choice();
             self.keep(true, cx);
             cx.notify();
         }
@@ -226,8 +227,23 @@ impl NewWorkspaceDialog {
     pub(super) fn choose_provider(&mut self, provider: Option<ProviderName>, cx: &mut Context<Self>) {
         self.model_picker = None;
         self.provider = provider;
+        self.drop_unavailable_choice();
         self.keep(true, cx);
         cx.notify();
+    }
+
+    fn drop_unavailable_choice(&mut self) {
+        if self
+            .chosen_agent
+            .is_some_and(|agent| !self.model_lookup.is_agent_available(agent, &self.effective_provider()))
+        {
+            self.chosen_agent = None;
+            self.model = None;
+            self.effort = None;
+            self.level_id = None;
+            self.speed = None;
+            self.plan(self.planning());
+        }
     }
 
     pub(super) fn create(&mut self, cx: &mut Context<Self>) {
@@ -241,7 +257,10 @@ impl NewWorkspaceDialog {
     }
 
     pub(super) fn can_create(&self) -> bool {
-        self.offer.can_create && !self.models_waiting() && (!self.needs_selection_check() || self.selection_available())
+        self.offer.can_create
+            && self.has_available_agents()
+            && !self.models_waiting()
+            && (!self.needs_selection_check() || self.selection_available())
     }
 
     /// The hub keeps the submitted draft until the first chat has it. The dialog can start another immediately.

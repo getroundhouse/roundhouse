@@ -33,6 +33,7 @@ fn catalog() -> Catalog {
         defaults: vec![],
         through: Rev::default(),
         preferences: Some(preferences()),
+        availability: None,
     }
 }
 

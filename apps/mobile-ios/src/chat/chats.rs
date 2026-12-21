@@ -1,12 +1,11 @@
 use std::cmp::Reverse;
 
-use client_core::Agents;
 use client_core::refusals::couldnt;
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Context, Pixels, WeakEntity, Window, px};
 use look::{Menu, NoteKind, Space};
 use protocol::client::sessions::{SessionCreate, SessionReopen};
-use protocol::model::{AgentKind, Session, SessionId};
+use protocol::model::{AgentDescription, AgentKind, Session, SessionId};
 
 use super::over::Over;
 use super::view::ChatView;
@@ -18,9 +17,11 @@ pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Windo
     move |menu, window, cx| {
         let Some(chat) = this.upgrade() else { return menu };
         let mut menu = menu.width(WIDTH.min(crate::safe_area::width(window, cx) - Space::Medium.size() * 2.0));
-        let (records, workspace, shown) = {
+        let (records, workspace, shown, choices) = {
             let chat = chat.read(cx);
-            (chat.feed.snapshot(), chat.workspace.id.clone(), chat.session().cloned())
+            let records = chat.feed.snapshot();
+            let choices = chat.models.agents_to_choose(&chat.workspace.provider, records.agents());
+            (records, chat.workspace.id.clone(), chat.session().cloned(), choices)
         };
         let sessions = records.sessions(&workspace);
         for session in sessions.iter().filter(|session| session.is_open()) {
@@ -34,7 +35,7 @@ pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Windo
                 let _ = this.update(cx, |chat, cx| chat.open_chat(&id, cx));
             }));
         }
-        menu = new_chat_rows(menu.separator(), &this, records.agents());
+        menu = new_chat_rows(menu.separator(), &this, choices);
         let mut closed: Vec<(&Session, i64)> =
             sessions.iter().filter_map(|session| Some((session, session.closed_at_ms?))).collect();
         if closed.is_empty() {
@@ -56,9 +57,8 @@ pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Windo
 }
 
 /// One for each agent when there's a choice, and otherwise one for the agent of the chat showing.
-fn new_chat_rows(mut menu: Menu, this: &WeakEntity<ChatView>, agents: &Agents) -> Menu {
+fn new_chat_rows(mut menu: Menu, this: &WeakEntity<ChatView>, choices: Vec<AgentDescription>) -> Menu {
     let row = |label: String| look::menu_row(label).icon(IconName::MessageSquarePlus);
-    let choices = agents.to_choose_from();
     if choices.is_empty() {
         let this = this.clone();
         return menu.row(row("New chat".into()).on_choose(move |_, cx| {
@@ -101,8 +101,12 @@ impl ChatView {
     }
 
     fn new_chat(&mut self, cx: &mut Context<Self>) {
-        let shown = self.shown.as_ref().map(|shown| shown.session.composer_selection().agent);
-        self.new_chat_with(shown.unwrap_or_else(|| self.agents.for_new_chat()), cx);
+        let shown = self
+            .shown
+            .as_ref()
+            .map(|shown| shown.session.composer_selection().agent)
+            .filter(|&kind| self.models.is_agent_available(kind, &self.workspace.provider));
+        self.new_chat_with(shown.unwrap_or_else(|| self.default_agent()), cx);
     }
 
     fn new_chat_with(&mut self, agent: AgentKind, cx: &mut Context<Self>) {

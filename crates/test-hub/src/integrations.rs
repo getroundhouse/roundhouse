@@ -109,9 +109,20 @@ impl TestHub {
         + Sync
         + 'static,
     ) {
-        self.hub.set_preflight_stand_in(Some(Arc::new(move |agent, provider, account| {
+        self.on_preflight_answer(move |agent, provider, account| {
             hook(agent, provider, account).map(|catalog| hub::PreflightAnswer::Found { catalog, account: None })
-        })));
+        });
+    }
+
+    /// Installs an in-memory preflight stand-in returning the full [`hub::PreflightAnswer`] (including signed-out).
+    pub fn on_preflight_answer(
+        &self,
+        hook: impl Fn(AgentKind, &ProviderName, Option<&AccountId>) -> Result<hub::PreflightAnswer, ApiError>
+        + Send
+        + Sync
+        + 'static,
+    ) {
+        self.hub.set_preflight_stand_in(Some(Arc::new(hook)));
         let mut watcher = self.catalog_watcher.lock();
         if watcher.is_none() {
             let _entered = runtime::handle().enter();
