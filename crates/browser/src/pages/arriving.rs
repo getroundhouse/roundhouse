@@ -198,23 +198,11 @@ impl Tab {
     ) -> Result<Acted, CommandError> {
         if load == Load::SamePage {
             let read_by = until.checked_sub(TO_READ).unwrap_or(until).max(Instant::now());
-            self.in_place(before, reading, read_by, until).await
+            self.network_quiet(before, (Instant::now() + SETTLING).min(read_by)).await;
+            self.as_it_is(before, reading, until).await
         } else {
             self.arrived(before, load, reading, until).await
         }
-    }
-
-    /// What moving the page did when it loaded no new document, once the page's network is quiet, by `read_by`: the
-    /// page may have gone to another address and put in what it shows there, changed in place, or stayed as it was.
-    async fn in_place(
-        &self,
-        before: &Before,
-        reading: Reading,
-        read_by: Instant,
-        until: Instant,
-    ) -> Result<Acted, CommandError> {
-        self.network_quiet(before, (Instant::now() + SETTLING).min(read_by)).await;
-        self.as_it_is(before, reading, until).await
     }
 
     /// What a page whose action began no load in the wait for one shows against what it showed before: another
@@ -302,9 +290,9 @@ impl Tab {
         let read_by = until.checked_sub(TO_READ).unwrap_or(until).max(Instant::now());
         let mut page = self.page();
         let mut challenge = None;
+        // Keep the same document across timed checks. The reload can arrive between the timer and the read.
+        let mut at = Mark::of(&page.borrow());
         let read = loop {
-            // The navigation event can arrive on either side of the answer to this read.
-            let at = Mark::of(&page.borrow());
             let changed = |state: &PageState| state.dialog.is_some() || state.document != at.document;
             match self.read(reading, until).await {
                 Err(error) if error.navigated_or_closed() => {
@@ -326,14 +314,21 @@ impl Tab {
                         continue;
                     }
                 }
-                Ok(read) => {
-                    if challenge.is_some() && read.is_some() {
+                Ok(Some(read)) if challenge.is_some() => {
+                    // Chrome can answer in the new document before its navigation event, with only a title.
+                    let reloaded = read.loading || page.borrow().document != at.document;
+                    if !reloaded || Instant::now() >= read_by {
+                        if read.loading {
+                            load = Load::StillLoading;
+                        }
                         challenge = Some(Challenge::WaitedOut);
+                        break Some(read);
                     }
-                    break read;
                 }
+                Ok(read) => break read,
             }
             load = loaded(&mut page, at, Navigation::NewDocument, read_by).await;
+            at = Mark::of(&page.borrow());
         };
         self.acted(before, load, read, challenge).await
     }

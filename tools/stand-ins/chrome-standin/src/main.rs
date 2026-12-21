@@ -179,7 +179,7 @@ impl Tab {
             "Runtime.evaluate" => {
                 let url = self.url();
                 let read = json!({
-                    "address": url, "title": url, "text": "The stand-in's page.",
+                    "address": url, "title": url, "text": "The stand-in's page.", "loading": false,
                     "status": 200, "challenge": false, "refused": false,
                 });
                 json!({ "result": { "type": "object", "value": read } })
