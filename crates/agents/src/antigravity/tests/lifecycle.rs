@@ -174,10 +174,15 @@ async fn account_and_model_discovery_use_the_ssh_login_only_when_the_mac_reports
         assert_eq!(account.logged_in, logged_in);
         assert_eq!(account.email.as_deref(), expected);
 
-        crate::antigravity::models_for(&options, cwd).await.unwrap();
-        let recorded = std::fs::read_to_string(cwd.join("native-requests.jsonl")).unwrap();
-        let launch = recorded.lines().rev().find(|line| line.contains("launch_args")).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(launch).unwrap()["file_login"], via_file);
+        let preflight = crate::antigravity::preflight(&options, cwd).await.unwrap();
+        if logged_in {
+            assert!(matches!(preflight, crate::AgentPreflight::Ready { .. }));
+            let recorded = std::fs::read_to_string(cwd.join("native-requests.jsonl")).unwrap();
+            let launch = recorded.lines().rev().find(|line| line.contains("launch_args")).unwrap();
+            assert_eq!(serde_json::from_str::<Value>(launch).unwrap()["file_login"], via_file);
+        } else {
+            assert_eq!(preflight, crate::AgentPreflight::NotLoggedIn);
+        }
     }
 
     std::fs::write(&normal, signed_out).unwrap();

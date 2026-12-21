@@ -13,6 +13,6 @@ mod selection;
 pub use catalog::{AgentOffer, ModelSource};
 pub(crate) use discovery::ModelContext;
 #[cfg(any(test, feature = "testing"))]
-pub use discovery::PreflightStandIn;
+pub use discovery::{PreflightAnswer, PreflightStandIn};
 pub(crate) use model_lists::ModelLists;
 pub(super) use selection::{ChosenStart, StartModel};

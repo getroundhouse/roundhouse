@@ -6,7 +6,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CliVersion, InstanceId, ProviderName};
 use protocol::worker::preflight::{
@@ -14,11 +13,12 @@ use protocol::worker::preflight::{
 };
 use providers::Provider;
 use rrpc::Admission;
-use rrpc_jobs::{Job, Phase, StatusWatch};
+use rrpc_jobs::{Job, Phase, Run, StatusWatch};
 use tokio::sync::{Mutex as AsyncMutex, oneshot, watch};
 use tracing::warn;
 
 use super::super::{Hub, WorkerLinkV7, new_id};
+use super::discovery::PreflightAnswer;
 use crate::error::provider_failed;
 use crate::incoming::Endpoint;
 use crate::jobs::step;
@@ -34,19 +34,24 @@ pub(super) struct ActiveEphemeral {
     /// `destroy` concurrently with a provider call whose lookup task was aborted mid-flight.
     provider_call: Option<watch::Receiver<bool>>,
     link: Option<Arc<WorkerLinkV7>>,
-    job: Option<Job<ModelDiscovery>>,
+    job: Option<Run>,
 }
 
 pub(super) type EphemeralSlot = Arc<AsyncMutex<Option<ActiveEphemeral>>>;
 
 impl Hub {
-    pub(super) async fn preflight_models_v7(
+    /// Boots a checkout-free ephemeral Worker 7 instance on `provider_name`, passes the connected link to `work`,
+    /// and leaves teardown to `cleanup_ephemeral` (which runs on completion, timeout, cancellation, and shutdown).
+    pub(super) async fn run_ephemeral_preflight<T, F, Fut>(
         self: &Arc<Self>,
         provider_name: &ProviderName,
-        request: ModelDiscoveryRequest,
-        expected_cli_version: Option<&CliVersion>,
         slot: &EphemeralSlot,
-    ) -> Result<ModelCatalog, ApiError> {
+        work: F,
+    ) -> Result<T, ApiError>
+    where
+        F: FnOnce(Arc<WorkerLinkV7>, EphemeralSlot) -> Fut,
+        Fut: Future<Output = Result<T, ApiError>>,
+    {
         let provider = self.provider(provider_name)?;
         let Some(endpoint) = Endpoint::dialed_by(provider.workers_reach()) else {
             return Err(ApiError::new(
@@ -85,18 +90,31 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::Unavailable, "the hub is stopping"));
         }
 
-        self.run_ephemeral_models(&provider, &id, endpoint, request, expected_cli_version, slot).await
+        let link = self.boot_ephemeral_worker(&provider, &id, endpoint, slot).await?;
+        work(link, Arc::clone(slot)).await
     }
 
-    async fn run_ephemeral_models(
+    pub(super) async fn preflight_models_v7(
+        self: &Arc<Self>,
+        provider_name: &ProviderName,
+        request: ModelDiscoveryRequest,
+        expected_cli_version: Option<&CliVersion>,
+        slot: &EphemeralSlot,
+    ) -> Result<PreflightAnswer, ApiError> {
+        let expected = expected_cli_version.cloned();
+        self.run_ephemeral_preflight(provider_name, slot, move |link, slot| async move {
+            run_models_job(link, request, expected.as_ref(), slot).await
+        })
+        .await
+    }
+
+    async fn boot_ephemeral_worker(
         self: &Arc<Self>,
         provider: &Arc<dyn Provider>,
         id: &InstanceId,
         endpoint: Endpoint,
-        request: ModelDiscoveryRequest,
-        expected_cli_version: Option<&CliVersion>,
         slot: &EphemeralSlot,
-    ) -> Result<ModelCatalog, ApiError> {
+    ) -> Result<Arc<WorkerLinkV7>, ApiError> {
         step("creating a preflight worker instance");
         {
             let (provider, id) = (Arc::clone(provider), id.clone());
@@ -122,40 +140,7 @@ impl Hub {
         if let Some(active) = slot.lock().await.as_mut() {
             active.link = Some(Arc::clone(&link));
         }
-
-        step("asking the preflight worker which models it offers");
-        let job = Job::<ModelDiscovery>::from_id(*uuid::Uuid::new_v4().as_bytes());
-        let accepted = match link.start_models(job, request).await {
-            Ok(ModelDiscoverySubmission::Started(job) | ModelDiscoverySubmission::Existing(job)) => job,
-            Ok(ModelDiscoverySubmission::Unsupported) => {
-                return Err(ApiError::new(
-                    ErrorCode::Unsupported,
-                    "the worker doesn't support model discovery for that agent",
-                ));
-            }
-            Ok(ModelDiscoverySubmission::Stopping) => {
-                return Err(ApiError::new(ErrorCode::Worker, "the preflight worker is stopping"));
-            }
-            Ok(ModelDiscoverySubmission::IdInUse) => {
-                return Err(ApiError::new(ErrorCode::Worker, "the preflight job id was already in use"));
-            }
-            Err(error) => {
-                return Err(ApiError::new(ErrorCode::Worker, format!("couldn't start model discovery: {error}")));
-            }
-        };
-        if let Some(active) = slot.lock().await.as_mut() {
-            active.job = Some(accepted);
-        }
-        let watch = match link.watch_models_job(accepted).await {
-            Ok(Admission::Accepted(watch)) => watch,
-            Ok(Admission::Refused(refusal)) => {
-                return Err(ApiError::new(ErrorCode::Worker, format!("couldn't follow model discovery: {refusal:?}")));
-            }
-            Err(error) => {
-                return Err(ApiError::new(ErrorCode::Worker, format!("couldn't follow model discovery: {error}")));
-            }
-        };
-        follow_models_watch(watch, expected_cli_version).await
+        Ok(link)
     }
 
     /// Cancels, shuts down, and destroys any ephemeral preflight instances still running after `stop_jobs` aborted
@@ -185,8 +170,8 @@ impl Hub {
             active.provider_call = None;
         }
         if let Some(link) = active.link.take() {
-            if let Some(job) = active.job.take() {
-                let _ = tokio::time::timeout(CANCEL_WITHIN, link.cancel_models_job(job)).await;
+            if let Some(run) = active.job.take() {
+                let _ = tokio::time::timeout(CANCEL_WITHIN, link.cancel_job(run)).await;
             }
             let _ = tokio::time::timeout(SHUTDOWN_WITHIN, link.request_shutdown()).await;
             drop(link);
@@ -233,10 +218,63 @@ where
     result.map_err(|e| provider_failed(&e))
 }
 
+async fn run_models_job(
+    link: Arc<WorkerLinkV7>,
+    request: ModelDiscoveryRequest,
+    expected_cli_version: Option<&CliVersion>,
+    slot: EphemeralSlot,
+) -> Result<PreflightAnswer, ApiError> {
+    step("asking the preflight worker which models it offers");
+    let job = Job::<ModelDiscovery>::from_id(*uuid::Uuid::new_v4().as_bytes());
+    let accepted = match link.start_models(job, request).await {
+        Ok(ModelDiscoverySubmission::Started(job) | ModelDiscoverySubmission::Existing(job)) => job,
+        Ok(ModelDiscoverySubmission::Unsupported) => {
+            return Err(ApiError::new(
+                ErrorCode::Unsupported,
+                "the worker doesn't support model discovery for that agent",
+            ));
+        }
+        Ok(ModelDiscoverySubmission::Stopping) => {
+            return Err(ApiError::new(ErrorCode::Worker, "the preflight worker is stopping"));
+        }
+        Ok(ModelDiscoverySubmission::IdInUse) => {
+            return Err(ApiError::new(ErrorCode::Worker, "the preflight job id was already in use"));
+        }
+        Err(error) => {
+            return Err(ApiError::new(ErrorCode::Worker, format!("couldn't start model discovery: {error}")));
+        }
+    };
+    if let Some(active) = slot.lock().await.as_mut() {
+        active.job = Some(accepted.run());
+    }
+    let watch = match link.watch_models_job(accepted).await {
+        Ok(Admission::Accepted(watch)) => watch,
+        Ok(Admission::Refused(refusal)) => {
+            return Err(ApiError::new(ErrorCode::Worker, format!("couldn't follow model discovery: {refusal:?}")));
+        }
+        Err(error) => {
+            return Err(ApiError::new(ErrorCode::Worker, format!("couldn't follow model discovery: {error}")));
+        }
+    };
+    follow_models_watch(watch, expected_cli_version).await
+}
+
+fn check_cli_version(expected: Option<&CliVersion>, actual: Option<&CliVersion>) -> Result<(), ApiError> {
+    if let (Some(expected), Some(actual)) = (expected, actual)
+        && actual != expected
+    {
+        return Err(ApiError::new(
+            ErrorCode::Unavailable,
+            format!("preflight ran CLI version {actual} instead of expected {expected}"),
+        ));
+    }
+    Ok(())
+}
+
 async fn follow_models_watch(
     mut watch: StatusWatch<ModelDiscovery>,
     expected_cli_version: Option<&CliVersion>,
-) -> Result<ModelCatalog, ApiError> {
+) -> Result<PreflightAnswer, ApiError> {
     let mut phase = watch.initial.phase.clone();
     while phase.active() {
         let status = watch.next().await.map_err(|error| {
@@ -245,16 +283,13 @@ async fn follow_models_watch(
         phase = status.phase;
     }
     match phase {
-        Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) => {
-            if let (Some(expected), Some(actual)) = (expected_cli_version, cli_version.as_ref())
-                && actual != expected
-            {
-                return Err(ApiError::new(
-                    ErrorCode::Unavailable,
-                    format!("preflight ran CLI version {actual} instead of expected {expected}"),
-                ));
-            }
-            Ok(catalog)
+        Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) => {
+            check_cli_version(expected_cli_version, cli_version.as_ref())?;
+            Ok(PreflightAnswer::Found { catalog, account })
+        }
+        Phase::Finished(ModelDiscoveryOutcome::NotLoggedIn { cli_version }) => {
+            check_cli_version(expected_cli_version, cli_version.as_ref())?;
+            Ok(PreflightAnswer::NotLoggedIn)
         }
         Phase::Finished(ModelDiscoveryOutcome::Failed { message }) => {
             Err(ApiError::new(ErrorCode::Unavailable, message))

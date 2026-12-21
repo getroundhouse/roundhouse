@@ -1,5 +1,5 @@
 use protocol::client::machines::{ChooseLocalCli, MachineLogin};
-use protocol::model::{AgentAccount, AgentKind, CliSource, SessionId};
+use protocol::model::{AgentAccount, AgentKind, CliSource, ProviderName, SessionId};
 use rusqlite::params;
 
 use super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
@@ -44,6 +44,29 @@ impl Store {
             });
         }
         Ok(logins)
+    }
+
+    /// Records the ambient login reported by a shared-machine preflight (such as Local), without a session.
+    /// Shares the `(provider, instance, agent)` key with local session launches so the newer reading wins.
+    pub(crate) fn remember_provider_login(
+        &self,
+        provider: &ProviderName,
+        agent: AgentKind,
+        identity: &AgentAccount,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let json = serde_json::to_string(identity)?;
+        self.lasting(|tx| {
+            tx.execute(
+                "INSERT INTO machine_agent_logins(provider,instance,agent,machine,identity,read_at_ms)
+                 SELECT id, id, ?1, id, ?2, ?3 FROM machine_providers WHERE id=?4
+                 ON CONFLICT(provider,instance,agent) DO UPDATE SET identity=excluded.identity,
+                     read_at_ms=excluded.read_at_ms
+                 WHERE excluded.read_at_ms >= machine_agent_logins.read_at_ms",
+                params![agent.as_str(), json, at, provider.as_str()],
+            )?;
+            Ok(())
+        })
     }
 }
 

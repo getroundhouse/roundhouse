@@ -109,7 +109,9 @@ impl TestHub {
         + Sync
         + 'static,
     ) {
-        self.hub.set_preflight_stand_in(Some(Arc::new(hook)));
+        self.hub.set_preflight_stand_in(Some(Arc::new(move |agent, provider, account| {
+            hook(agent, provider, account).map(|catalog| hub::PreflightAnswer::Found { catalog, account: None })
+        })));
         let mut watcher = self.catalog_watcher.lock();
         if watcher.is_none() {
             let _entered = runtime::handle().enter();

@@ -20,19 +20,30 @@ pub(super) const ONE_OFF_MODEL: ModelName = ModelName::named("gpt-6-luna");
 
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
     let process = open(options, scratch_dir).await?;
-    let response = process.shared.rpc.ask("account/read", json!({"refreshToken":false})).await;
+    let response = read_account(&process.shared.rpc).await;
     process.stop().await;
-    let response = response?;
+    response
+}
+
+pub(super) async fn read_account(rpc: &super::rpc::Rpc) -> Result<AgentAccount, AgentError> {
+    let response = rpc.ask("account/read", json!({"refreshToken":false})).await?;
+    Ok(parse_account(&response))
+}
+
+pub(super) fn parse_account(response: &serde_json::Value) -> AgentAccount {
     let account = &response["account"];
+    if !account.is_object() && response["requiresOpenaiAuth"].as_bool() == Some(false) {
+        return AgentAccount { logged_in: true, ..Default::default() };
+    }
     let email = account["email"].as_str().map(str::to_owned);
-    Ok(AgentAccount {
+    AgentAccount {
         logged_in: account.is_object(),
         id: email.as_ref().map(|email| format!("codex:{email}").into()),
         model_provider: Some("OpenAI".into()),
         plan: account["planType"].as_str().map(str::to_owned),
         login: account["type"].as_str().map(str::to_owned),
         email,
-    })
+    }
 }
 
 /// What it sends unasked goes nowhere, since there's no session to receive it.

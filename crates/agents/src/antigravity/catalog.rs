@@ -11,37 +11,66 @@ use tokio::sync::mpsc;
 use super::description::TITLE_MODEL;
 use super::files::{ConversationFiles, effective_home};
 use super::probe::Probe;
-use super::{claims, launch, running};
-use crate::{AgentError, AgentOptions, acp};
+use super::{claims, launch, one_off, running};
+use crate::{AgentError, AgentOptions, AgentPreflight, acp};
 
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
-pub async fn models_for(options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
-    match models_for_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
+pub async fn preflight(options: &AgentOptions, cwd: &Path) -> Result<AgentPreflight, AgentError> {
+    match preflight_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
         Ok(result) => result,
         Err(never) => match never {},
     }
 }
 
-/// Like [`models_for`], stopping early when `stop` resolves, awaiting full CLI process exit, and removing the scratch
+/// Like [`preflight`], stopping early when `stop` resolves, awaiting full CLI process exit, and removing the scratch
 /// conversation files before returning.
-pub async fn models_for_until<T>(
+pub async fn preflight_until<T>(
     options: &AgentOptions,
     cwd: &Path,
     stop: impl std::future::Future<Output = T>,
-) -> Result<Result<ModelCatalog, AgentError>, T> {
+) -> Result<Result<AgentPreflight, AgentError>, T> {
     if options.login.is_some() {
         return Ok(Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into())));
     }
     let mut stop = std::pin::pin!(stop);
     let mut probe = Probe::default();
-    let process = tokio::select! {
+    let mut env = Vec::new();
+    let account = tokio::select! {
         biased;
         stopped = &mut stop => {
             probe.reap().await;
             return Err(stopped);
         },
-        opened = open_uninitialized(&mut probe, options, cwd) => match opened {
+        checked = one_off::account_with_probe(&mut probe, options, cwd, &mut env) => match checked {
+            Ok(account) => account,
+            Err(error) => return Ok(Err(error)),
+        },
+    };
+    if !account.logged_in {
+        return Ok(Ok(AgentPreflight::NotLoggedIn));
+    }
+    match query_catalog_until(options, cwd, env, &mut stop).await {
+        Ok(Ok(catalog)) => Ok(Ok(AgentPreflight::Ready { catalog, account: Some(account) })),
+        Ok(Err(error)) => Ok(Err(error)),
+        Err(stopped) => Err(stopped),
+    }
+}
+
+async fn query_catalog_until<T>(
+    options: &AgentOptions,
+    cwd: &Path,
+    env: Vec<(String, String)>,
+    stop: &mut std::pin::Pin<&mut impl std::future::Future<Output = T>>,
+) -> Result<Result<ModelCatalog, AgentError>, T> {
+    let mut probe = Probe::default();
+    let process = tokio::select! {
+        biased;
+        stopped = &mut *stop => {
+            probe.reap().await;
+            return Err(stopped);
+        },
+        opened = open_uninitialized(&mut probe, options, cwd, env) => match opened {
             Ok(process) => process,
             Err(error) => return Ok(Err(error)),
         },
@@ -53,7 +82,7 @@ pub async fn models_for_until<T>(
     };
     let outcome = tokio::select! {
         biased;
-        stopped = &mut stop => Err(stopped),
+        stopped = &mut *stop => Err(stopped),
         result = query => Ok(result),
     };
     let session_id = opened_session.lock().take();
@@ -77,6 +106,7 @@ async fn open_uninitialized(
     probe: &mut Probe,
     options: &AgentOptions,
     cwd: &Path,
+    env: Vec<(String, String)>,
 ) -> Result<Arc<running::AntigravityProcess>, AgentError> {
     let local_options = AgentOptions { tools: None, ..options.clone() };
     let bin = running::binary(&local_options)?;
@@ -85,7 +115,7 @@ async fn open_uninitialized(
     let context = running::LaunchContext {
         bin,
         cwd: cwd.to_path_buf(),
-        env: Vec::new(),
+        env,
         options: local_options,
         purpose: launch::Purpose::Preflight,
         primary: None,

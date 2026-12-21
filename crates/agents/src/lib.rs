@@ -46,7 +46,7 @@ pub use output::AgentOutput;
 pub use protocol::paths::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
 pub use recovery::HistoryRequest;
 pub use registry::{
-    ModelSource, account, descriptions, model_source, models_for, models_for_until, package_manifest, spawn,
-    static_models, supports_model_discovery, title_for,
+    AgentPreflight, ModelSource, account, descriptions, model_source, package_manifest, preflight, preflight_until,
+    spawn, static_models, supports_model_discovery, title_for,
 };
 pub use tool_servers::{ComputerServer, HubToolServer, ToolServers};

@@ -8,9 +8,9 @@ use protocol::client::agent_catalog::RefreshOutcome;
 use protocol::model::{AgentKind, CliVersion, LoginToken, ModelListKey, ModelLookup, ModelService, ProviderName};
 use providers::WorkerEnvironment;
 
-use super::super::model_lists::ASK_AGAIN_AFTER;
+use super::super::model_lists::{ASK_AGAIN_AFTER, LookupState};
 use super::pinning::{
-    catalog, discoverable_codex_with, hub_with_offers, hub_with_providers, memory_provider, per_workspace_env,
+    catalog, discoverable_codex_with, found, hub_with_offers, hub_with_providers, memory_provider, per_workspace_env,
     preflight, wait_answered,
 };
 use crate::logins::plan_session;
@@ -56,7 +56,7 @@ async fn refresh_rejects_chatgpt_plan_as_preflight_and_non_plan_as_direct() {
     let count = Arc::clone(&calls);
     hub.set_preflight_stand_in(Some(Arc::new(move |_, _, _| {
         count.fetch_add(1, Ordering::SeqCst);
-        Ok(catalog("m1", "Model 1"))
+        Ok(found("m1", "Model 1"))
     })));
     hub.publish_providers().await;
 
@@ -133,7 +133,7 @@ async fn five_gated_cold_lookups_defer_fifth_and_warm_it_when_a_slot_frees() {
     hub.set_preflight_stand_in(Some(Arc::new(move |_, _, _| {
         count.fetch_add(1, Ordering::SeqCst);
         wait_gate.wait();
-        Ok(catalog("m1", "Model 1"))
+        Ok(found("m1", "Model 1"))
     })));
     hub.publish_providers().await;
 
@@ -174,7 +174,7 @@ async fn model_catalog_serves_saved_answer_immediately_while_proactive_refresh_i
     let wait_gate = Arc::clone(&gate);
     again.set_preflight_stand_in(Some(Arc::new(move |_, _, _| {
         wait_gate.wait();
-        Ok(catalog("fresh", "Fresh Model"))
+        Ok(found("fresh", "Fresh Model"))
     })));
     again.publish_providers().await;
     let _ = again.reconcile_model_catalogs().await;
@@ -205,14 +205,14 @@ async fn timed_out_lookup_settles_failed_and_allows_retry() {
         if count.fetch_add(1, Ordering::SeqCst) == 0 {
             wait_gate.wait();
         }
-        Ok(catalog("recovered", "Recovered"))
+        Ok(found("recovered", "Recovered"))
     })));
     hub.publish_providers().await;
 
     let key = preflight(ProviderName::LOCAL, Some("0.178.0"));
     let _ = hub.reconcile_model_catalogs().await;
-    let mut watch = hub.model_lists.held.lock().get(&key).unwrap().list.subscribe();
-    assert_eq!(watch.borrow().lookup, ModelLookup::Asking);
+    let mut watch = hub.model_lists.held.lock().get(&key).unwrap().entry.subscribe();
+    assert_eq!(watch.borrow().state, LookupState::Asking);
 
     // Advance past the 11-minute work limit under paused time, then resume real time so `after`'s 15s budget does not
     // auto-advance past SQLite's blocking thread before `settle_model_list` commits.
@@ -221,21 +221,21 @@ async fn timed_out_lookup_settles_failed_and_allows_retry() {
     tokio::time::resume();
     let settled = tokio::time::timeout(
         Duration::from_secs(5),
-        watch.wait_for(|list| matches!(list.lookup, ModelLookup::Failed { .. })),
+        watch.wait_for(|entry| matches!(entry.state, LookupState::Failed(_))),
     )
     .await
     .expect("timed-out lookup settled as Failed")
     .unwrap();
-    assert!(matches!(settled.lookup, ModelLookup::Failed { .. }));
+    assert!(matches!(settled.state, LookupState::Failed(_)));
     drop(settled);
 
     assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
     let recovered =
-        tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|list| list.lookup == ModelLookup::Answered))
+        tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|entry| entry.state == LookupState::Answered))
             .await
             .expect("retry lookup settled as Answered")
             .unwrap();
-    assert_eq!(recovered.lookup, ModelLookup::Answered);
+    assert_eq!(recovered.state, LookupState::Answered);
 }
 
 struct BlockingCreateProvider {

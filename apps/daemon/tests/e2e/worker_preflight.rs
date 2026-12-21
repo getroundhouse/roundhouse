@@ -52,8 +52,10 @@ fn worker_seven_runs_model_discovery_job_and_deduplicates_over_iroh() {
   case "$line" in
     *'"method":"initialize"'*)
       printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"account/read"'*)
+      printf '{"id":2,"result":{"account":{"type":"chatgpt","email":"dev@example.com","planType":"plus"},"requiresOpenaiAuth":true}}\n' ;;
     *'"method":"model/list"'*)
-      printf '{"id":2,"result":{"data":[{"model":"gpt-5.4","displayName":"GPT-5.4","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
+      printf '{"id":3,"result":{"data":[{"model":"gpt-5.4","displayName":"GPT-5.4","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
   esac
 done"#,
     );
@@ -76,10 +78,11 @@ done"#,
             panic!("expected accepted status watch");
         };
         let phase = wait_phase(watch).await;
-        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
             panic!("expected Found outcome, got {phase:?}");
         };
         assert_eq!(cli_version, None, "system CLI does not report a managed release version");
+        assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("dev@example.com"));
         assert_eq!(catalog.default_model, Some(ModelName::named("gpt-5.4")));
         assert_eq!(catalog.offered.len(), 1);
 
@@ -126,7 +129,7 @@ fn cancelling_a_worker_seven_preflight_job_stops_the_cli_and_reaches_cancelled()
         let Admission::Accepted(watch) = link.watch_models_job(accepted).await.unwrap() else {
             panic!("expected accepted status watch");
         };
-        assert_eq!(link.cancel_models_job(accepted).await.unwrap(), Cancellation::Requested);
+        assert_eq!(link.cancel_job(accepted.run()).await.unwrap(), Cancellation::Requested);
         assert_eq!(wait_phase(watch).await, Phase::Cancelled);
         assert!(!process::group_running(pid), "CLI process group must have exited before Cancelled is confirmed");
 
@@ -168,6 +171,16 @@ fn retiring_an_ephemeral_worker_drops_its_generation_and_rejects_late_arrival() 
 }
 
 #[cfg(unix)]
+fn machine_with_fake_program(dir: &Path, name: &str, body: &str) -> process::Environment {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    process::testing::write_program(&bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
+    let mut env = process::testing::WholeEnvironment::for_a_test(&dir.join("home"));
+    env.put_first_on_path(&bin);
+    env.given()
+}
+
+#[cfg(unix)]
 #[test]
 fn worker_seven_discovers_antigravity_models_over_iroh() {
     let dir = tempfile::tempdir().unwrap();
@@ -176,11 +189,13 @@ fn worker_seven_discovers_antigravity_models_over_iroh() {
     let hub = test.hub();
     hub.store().instance_creating(&instance, &ProviderName::from(ProviderName::LOCAL)).unwrap();
     hub.store().instance_made(&instance).unwrap();
-    let bin = dir.path().join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    process::testing::write_program(
-        &bin.join("agy"),
-        r#"#!/bin/sh
+    let machine = machine_with_fake_program(
+        dir.path(),
+        "agy",
+        r#"if [ "$1" = "login" ]; then
+  printf 'Signed in as dev@example.com (Google OAuth).\n'
+  exit 0
+fi
 while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
@@ -192,13 +207,8 @@ while IFS= read -r line; do
     *'"method":"session/close"'*)
       printf '{"jsonrpc":"2.0","id":4,"result":{}}\n' ;;
   esac
-done
-"#,
-    )
-    .unwrap();
-    let mut env = process::testing::WholeEnvironment::for_a_test(&dir.path().join("home"));
-    env.put_first_on_path(&bin);
-    let machine = env.given();
+done"#,
+    );
 
     within(async {
         let listener = listen(dir.path()).await;
@@ -219,10 +229,11 @@ done
             panic!("expected accepted status watch");
         };
         let phase = wait_phase(watch).await;
-        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
             panic!("expected Found outcome, got {phase:?}");
         };
         assert_eq!(cli_version, None);
+        assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("dev@example.com"));
         assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
         assert_eq!(catalog.offered.len(), 2);
         assert!(catalog.offered[1].efforts.is_empty(), "orchestrator exposes no effort levels");
@@ -247,6 +258,10 @@ fn worker_seven_discovers_claude_models_over_iroh() {
     process::testing::write_program(
         &bin.join("claude"),
         r#"#!/bin/sh
+if [ "$1" = "auth" ]; then
+  printf '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"ada@example.com","orgId":"0000","subscriptionType":"max"}\n'
+  exit 0
+fi
 while IFS= read -r line; do
   case "$line" in
     *'"subtype":"initialize"'*)
@@ -279,14 +294,55 @@ done
             panic!("expected accepted status watch");
         };
         let phase = wait_phase(watch).await;
-        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
             panic!("expected Found outcome, got {phase:?}");
         };
         assert_eq!(cli_version, None);
+        assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("ada@example.com"));
         assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
         assert_eq!(catalog.offered.len(), 2);
         assert_eq!(catalog.offered[0].label, "Opus 5.5");
         assert!(catalog.offered[1].efforts.is_empty(), "Opus 4.1 exposes no effort levels");
+
+        assert_eq!(link.shutdown().await, Ok(StopOutcome::Stopping));
+        worker.task.await.unwrap().unwrap();
+        listener.close().await;
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn worker_seven_reports_not_logged_in_over_iroh() {
+    let dir = tempfile::tempdir().unwrap();
+    let test = TestHub::new();
+    let instance = InstanceId::from("preflight-v7-signed-out");
+    let hub = test.hub();
+    hub.store().instance_creating(&instance, &ProviderName::from(ProviderName::LOCAL)).unwrap();
+    hub.store().instance_made(&instance).unwrap();
+    let machine = machine_with_fake_codex(
+        dir.path(),
+        r#"while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*) printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"account/read"'*) printf '{"id":2,"result":{"account":null,"requiresOpenaiAuth":true}}\n' ;;
+  esac
+done"#,
+    );
+
+    within(async {
+        let listener = listen(dir.path()).await;
+        let worker = start_with_env(ticket(hub, &listener, &instance).await, dir.path(), BUILD, machine).await;
+        let link = accept(hub, &listener).await.unwrap();
+
+        let job = Job::from_id([13; 16]);
+        let ModelDiscoverySubmission::Started(accepted) = link.start_models(job, discovery_request()).await.unwrap()
+        else {
+            panic!("expected Started");
+        };
+        let Admission::Accepted(watch) = link.watch_models_job(accepted).await.unwrap() else {
+            panic!("expected accepted status watch");
+        };
+        assert_eq!(wait_phase(watch).await, Phase::Finished(ModelDiscoveryOutcome::NotLoggedIn { cli_version: None }));
 
         assert_eq!(link.shutdown().await, Ok(StopOutcome::Stopping));
         worker.task.await.unwrap().unwrap();

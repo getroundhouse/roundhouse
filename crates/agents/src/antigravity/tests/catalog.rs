@@ -6,8 +6,8 @@ use protocol::capability::settings::{Effort, EffortOffer};
 use protocol::model::ModelName;
 use serde_json::json;
 
-use super::super::catalog::{default_effort_for, models_for, models_for_until, parse_effort_offers};
-use crate::{AgentOptions, BinaryLookup, acp};
+use super::super::catalog::{default_effort_for, parse_effort_offers, preflight, preflight_until};
+use crate::{AgentOptions, AgentPreflight, BinaryLookup, acp};
 
 #[cfg(unix)]
 fn write_script(dir: &Path, body: &str) -> std::path::PathBuf {
@@ -70,7 +70,11 @@ fn fake_catalog_script(dir: &Path, root: &Path, session_id: &str, close_marker: 
     write_script(
         dir,
         &format!(
-            r#"mkdir -p '{root}/conversations' '{root}/annotations' '{root}/brain/{sid}'
+            r#"if [ "$1" = "login" ]; then
+  printf 'Signed in as dev@example.com (Google OAuth).\n'
+  exit 0
+fi
+mkdir -p '{root}/conversations' '{root}/annotations' '{root}/brain/{sid}'
 printf 'db' > '{root}/conversations/{sid}.db'
 printf 'ann' > '{root}/annotations/{sid}.pbtxt'
 while IFS= read -r line; do
@@ -106,7 +110,14 @@ async fn discovers_models_efforts_no_effort_orchestrators_and_cleans_up_scratch_
     let close_marker = dir.path().join("closed");
     let script = fake_catalog_script(dir.path(), &root, session_id, &close_marker);
 
-    let catalog = models_for(&options_for(script, &home), dir.path()).await.unwrap();
+    let AgentPreflight::Ready { catalog, account } = preflight(&options_for(script, &home), dir.path()).await.unwrap()
+    else {
+        panic!("expected Ready");
+    };
+    let account = account.expect("ambient preflight reports account identity");
+    assert!(account.logged_in);
+    assert_eq!(account.email.as_deref(), Some("dev@example.com"));
+    assert_eq!(account.login.as_deref(), Some("Google OAuth"));
 
     assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
     assert_eq!(catalog.offered.len(), 4);
@@ -134,9 +145,7 @@ async fn discovers_models_efforts_no_effort_orchestrators_and_cleans_up_scratch_
 #[tokio::test]
 async fn cancelling_discovery_stops_the_cli_process_group_before_returning() {
     cancel_during("acp").await;
-    if cfg!(target_os = "macos") {
-        cancel_during("login").await;
-    }
+    cancel_during("login").await;
 }
 
 #[cfg(unix)]
@@ -144,16 +153,21 @@ async fn cancel_during(command: &str) {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let pid_file = dir.path().join("agy.pid");
-    let script = write_script(
-        dir.path(),
-        &format!("[ \"$1\" = {command} ] || exit 1\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display()),
-    );
+    let body = if command == "acp" {
+        format!(
+            "if [ \"$1\" = login ]; then\n  printf 'Signed in as dev@example.com (Google OAuth).\\n'\n  exit 0\nfi\n[ \"$1\" = acp ] || exit 1\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 60",
+            pid_file.display()
+        )
+    } else {
+        format!("[ \"$1\" = {command} ] || exit 1\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 60", pid_file.display())
+    };
+    let script = write_script(dir.path(), &body);
 
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let opts = options_for(script, &home);
     let cwd = dir.path().to_path_buf();
     let task = tokio::spawn(async move {
-        models_for_until(&opts, &cwd, async {
+        preflight_until(&opts, &cwd, async {
             let _ = rx.await;
         })
         .await
@@ -174,12 +188,38 @@ async fn cancel_during(command: &str) {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn signed_out_login_status_returns_not_logged_in_without_starting_acp() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let acp_called = dir.path().join("acp-called");
+    let script = write_script(
+        dir.path(),
+        &format!(
+            r#"if [ "$1" = "login" ]; then
+  printf "Error: not signed in; run 'agy login' to sign in\n" >&2
+  exit 1
+fi
+touch '{}'"#,
+            acp_called.display()
+        ),
+    );
+
+    assert_eq!(preflight(&options_for(script, &home), dir.path()).await.unwrap(), AgentPreflight::NotLoggedIn);
+    assert!(!acp_called.exists(), "signed-out Antigravity preflight must not launch acp");
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn unauthenticated_session_new_surfaces_the_error() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let script = write_script(
         dir.path(),
-        r#"while IFS= read -r line; do
+        r#"if [ "$1" = "login" ]; then
+  printf 'Signed in as dev@example.com (Google OAuth).\n'
+  exit 0
+fi
+while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
       printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}\n' ;;
@@ -189,7 +229,7 @@ async fn unauthenticated_session_new_surfaces_the_error() {
 done"#,
     );
 
-    let err = models_for(&options_for(script, &home), dir.path()).await.unwrap_err();
+    let err = preflight(&options_for(script, &home), dir.path()).await.unwrap_err();
     assert!(err.to_string().contains("Authentication required"), "{err}");
 }
 
@@ -213,7 +253,9 @@ async fn real_agy_discovers_a_nonempty_catalog() {
     let dir = tempfile::tempdir().unwrap();
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let options = AgentOptions { binary: BinaryLookup { home, ..BinaryLookup::default() }, ..AgentOptions::default() };
-    let catalog = models_for(&options, dir.path()).await.unwrap();
+    let AgentPreflight::Ready { catalog, .. } = preflight(&options, dir.path()).await.unwrap() else {
+        panic!("expected logged-in real agy");
+    };
     assert!(!catalog.offered.is_empty(), "expected real agy to return models");
     assert!(catalog.default_model.is_some());
 }

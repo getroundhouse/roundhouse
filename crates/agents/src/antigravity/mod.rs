@@ -25,7 +25,7 @@ mod turn;
 mod usage;
 mod wakeup;
 
-pub use catalog::{models_for, models_for_until};
+pub use catalog::{preflight, preflight_until};
 pub use description::description;
 pub use one_off::{account, title_for};
 #[cfg(any(test, feature = "testing"))]

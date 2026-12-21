@@ -1,8 +1,10 @@
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentKind, CliVersion, ModelList, ModelListKey, ModelLookup, Rev};
+use protocol::model::{AgentKind, CliVersion, ModelList, ModelListKey, Rev};
 
+use super::super::discovery::PreflightAnswer;
 use super::super::lookup;
+use super::super::model_lists::LookupState;
 use crate::hub::Hub;
 use crate::store::Store;
 
@@ -18,15 +20,16 @@ impl Hub {
     }
 
     pub(crate) async fn model_list_asking(&self, key: &ModelListKey) -> Rev {
-        let freshness = self.model_freshness(key).await;
         let _changing = self.model_lists.changing.lock().await;
         let rev = self.blocking(Store::next_rev).await.unwrap();
-        self.model_lists.set(ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev }, freshness);
+        self.model_lists.set(key.clone(), LookupState::Asking, rev);
         rev
     }
 
     pub(crate) async fn model_list_settled(&self, key: &ModelListKey, asked: Rev, catalog: Result<ModelCatalog, &str>) {
-        let answer = catalog.map_err(|message| ApiError::new(ErrorCode::Unavailable, message));
+        let answer = catalog
+            .map(|catalog| PreflightAnswer::Found { catalog, account: None })
+            .map_err(|message| ApiError::new(ErrorCode::Unavailable, message));
         self.settle_model_list(key, asked, answer).await;
     }
 
@@ -40,6 +43,10 @@ impl Hub {
     }
 
     pub(crate) fn model_list_held(&self, key: &ModelListKey) -> Option<ModelList> {
-        self.model_lists.held.lock().get(key).map(|held| held.list.borrow().clone())
+        self.model_lists.held.lock().get(key).map(|held| held.entry.borrow().legacy())
+    }
+
+    pub(super) fn lookup_state(&self, key: &ModelListKey) -> Option<LookupState> {
+        self.model_lists.held.lock().get(key).map(|held| held.entry.borrow().state.clone())
     }
 }

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use agents::claude::{models_for, models_for_until};
-use agents::{AgentOptions, BinaryLookup};
+use agents::claude::{preflight, preflight_until};
+use agents::{AgentOptions, AgentPreflight, BinaryLookup};
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentLogin, LoginToken, ModelName};
 use serde_json::json;
@@ -23,11 +23,8 @@ fn options_for(script: PathBuf, login: Option<AgentLogin>) -> AgentOptions {
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn discovers_models_with_strict_isolation_flags_and_drops_overflow() {
-    let dir = tempfile::tempdir().unwrap();
-    let args_file = dir.path().join("args.txt");
-    let reply = json!({
+fn initialize_reply() -> serde_json::Value {
+    json!({
         "account": {"subscriptionType": "Claude Ultra", "apiProvider": "firstParty"},
         "models": [
             {
@@ -56,11 +53,23 @@ async fn discovers_models_with_strict_isolation_flags_and_drops_overflow() {
                 "displayName": "Opus 4.1"
             }
         ]
-    });
+    })
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn discovers_models_with_strict_isolation_flags_and_drops_overflow() {
+    let dir = tempfile::tempdir().unwrap();
+    let args_file = dir.path().join("args.txt");
+    let reply = initialize_reply();
     let script = write_fake_cli(
         dir.path(),
         &format!(
-            r#"printf '%s\n' "$@" > '{}'
+            r#"if [ "$1" = "auth" ]; then
+  printf '{{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"ada@example.com","orgId":"0000","subscriptionType":"max"}}\n'
+  exit 0
+fi
+printf '%s\n' "$@" > '{}'
 while IFS= read -r line; do
   case "$line" in
     *'"subtype":"initialize"'*)
@@ -71,7 +80,14 @@ done"#,
             reply
         ),
     );
-    let catalog = models_for(&options_for(script, None), dir.path()).await.unwrap();
+    let AgentPreflight::Ready { catalog, account } = preflight(&options_for(script, None), dir.path()).await.unwrap()
+    else {
+        panic!("expected Ready");
+    };
+    let account = account.expect("ambient preflight reports account identity");
+    assert!(account.logged_in);
+    assert_eq!(account.email.as_deref(), Some("ada@example.com"));
+    assert_eq!(account.plan.as_deref(), Some("Max"));
     let args: Vec<String> = std::fs::read_to_string(&args_file).unwrap().lines().map(str::to_string).collect();
     assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
     assert!(args.iter().any(|arg| arg == "--no-session-persistence"));
@@ -84,6 +100,27 @@ done"#,
     assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
     assert_eq!(catalog.offered[0].default_effort, Some(Effort::Xhigh));
     assert!(catalog.offered[1].efforts.is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unauthenticated_ambient_preflight_returns_not_logged_in_without_starting_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let stream_called = dir.path().join("stream-called");
+    let script = write_fake_cli(
+        dir.path(),
+        &format!(
+            r#"if [ "$1" = "auth" ]; then
+  printf '{{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}}\n'
+  exit 0
+fi
+touch '{}'"#,
+            stream_called.display()
+        ),
+    );
+    let outcome = preflight(&options_for(script, None), dir.path()).await.unwrap();
+    assert_eq!(outcome, AgentPreflight::NotLoggedIn);
+    assert!(!stream_called.exists(), "signed-out Claude preflight must not start stream-json");
 }
 
 #[cfg(unix)]
@@ -102,7 +139,7 @@ async fn pinned_hub_login_verifies_account_and_refuses_outranked_credentials() {
 done"#,
     );
     let login = AgentLogin { token: LoginToken::new("synthetic-token") };
-    let error = models_for(&options_for(script, Some(login)), dir.path()).await.unwrap_err();
+    let error = preflight(&options_for(script, Some(login)), dir.path()).await.unwrap_err();
     assert!(error.to_string().contains("Cannot use the selected account"), "{error}");
 }
 
@@ -119,7 +156,7 @@ async fn cancellation_stops_and_reaps_the_cli_process_group() {
         waiting::task::until(std::time::Duration::from_secs(5), "fake claude pid", || pid_path.exists()).await;
         let _ = cancel_tx.send(());
     });
-    let outcome = models_for_until(&options_for(script, None), dir.path(), async {
+    let outcome = preflight_until(&options_for(script, None), dir.path(), async {
         let _ = cancel_rx.await;
         "cancelled"
     })
@@ -127,7 +164,7 @@ async fn cancellation_stops_and_reaps_the_cli_process_group() {
     trigger.await.unwrap();
     assert_eq!(outcome.unwrap_err(), "cancelled");
     let pid: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
-    assert!(!process::group_running(pid), "CLI process group must exit before models_for_until returns");
+    assert!(!process::group_running(pid), "CLI process group must exit before preflight_until returns");
 }
 
 #[tokio::test]
@@ -142,7 +179,9 @@ async fn real_claude_discovers_a_nonempty_catalog() {
         },
         ..AgentOptions::default()
     };
-    let catalog = models_for(&options, dir.path()).await.unwrap();
+    let AgentPreflight::Ready { catalog, .. } = preflight(&options, dir.path()).await.unwrap() else {
+        panic!("expected logged-in real claude");
+    };
     assert!(!catalog.offered.is_empty(), "real claude returned empty catalog");
     assert!(catalog.default_model.is_some(), "real claude returned no default model: {catalog:?}");
 }

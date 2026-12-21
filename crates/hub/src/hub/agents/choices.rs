@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use protocol::client::agent_catalog::{AgentDefault, Catalog, Choices, DefaultLogin, Entry};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::limits::Limit;
-use protocol::model::{AccountId, AgentKind, ModelListKey, ModelLookup};
+use protocol::model::{AccountId, AgentKind, ModelListKey};
 use tokio::sync::watch;
 
 use super::super::{Hub, observations};
 use super::catalog::ModelSource;
+use super::model_lists::LookupState;
 use crate::store::{Scan, SessionLogin};
 
 impl Hub {
@@ -75,10 +76,11 @@ impl Hub {
                 expires = expires.into_iter().chain(account.held_login.as_ref().and_then(|l| l.ends_at_ms)).min();
             }
             let previous = self.observation_value::<observations::ModelCatalog>(key);
-            let choices = match &held.list.borrow().lookup {
-                ModelLookup::Asking => Choices::Refreshing { previous },
-                ModelLookup::Failed { message } => Choices::Failed { previous, message: message.clone() },
-                ModelLookup::Answered | ModelLookup::Unknown => match previous {
+            let choices = match &held.entry.borrow().state {
+                LookupState::Asking => Choices::Refreshing { previous },
+                LookupState::Unavailable(reason) => Choices::Unavailable { reason: reason.clone() },
+                LookupState::Failed(message) => Choices::Failed { previous, message: message.clone() },
+                LookupState::Answered => match previous {
                     Some(catalog) => Choices::Ready(catalog),
                     None => Choices::Failed { previous: None, message: "Models unavailable".into() },
                 },
@@ -118,7 +120,7 @@ impl Hub {
             for provider in &connected {
                 if let Some(reason) = self.preflight_unavailable_reason(agent, provider, None).await {
                     let key = self.preflight_key(agent, provider.clone(), None).await?;
-                    entries.push(Entry { key, choices: Choices::Unavailable { reason: reason.into() } });
+                    entries.push(Entry { key, choices: Choices::Unavailable { reason } });
                 }
             }
         }

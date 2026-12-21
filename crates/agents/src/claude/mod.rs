@@ -21,7 +21,7 @@ mod typed;
 mod usage;
 
 pub use account::account;
-pub use catalog::{models_for, models_for_until};
+pub use catalog::{preflight, preflight_until};
 pub use context::{ModelWindows, context_usage};
 pub use description::description;
 pub use effort::applied_effort;
