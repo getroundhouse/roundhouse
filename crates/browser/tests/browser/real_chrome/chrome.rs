@@ -49,6 +49,17 @@ impl Chrome {
         tab
     }
 
+    /// Windows can keep Chrome's databases locked until it exits. Read those before `stop` removes the profile.
+    pub(super) async fn stop_and_finish<const N: usize>(mut self, searches: [Search<'_>; N]) -> [Vec<PathBuf>; N] {
+        if searches.iter().any(|search| !search.locked.is_empty()) {
+            self.browser.client().send("Browser.close", json!({}), None, LIMIT).await.unwrap();
+            tokio::time::timeout(LIMIT, self.browser.exited()).await.unwrap();
+        }
+        let found = searches.map(Search::finish);
+        self.stop().await;
+        found
+    }
+
     /// Stops it, and finds none of its processes left, nor its profile.
     pub(super) async fn stop(self) {
         let Self { browser, dir, .. } = self;
@@ -114,28 +125,63 @@ fn helpers_left(_profile: &Path) -> Vec<String> {
     Vec::new()
 }
 
-/// The files under `dir` whose bytes hold `text`.
-pub(super) fn files_holding(dir: &Path, text: &str) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    search(dir, text.as_bytes(), &mut found).unwrap_or_else(|e| panic!("Couldn't search {dir:?}: {e}"));
+/// Search while Chrome is running. [`Chrome::stop_and_finish`] reads any files Windows has locked.
+pub(super) fn files_holding<'a>(dir: &Path, text: &'a str) -> Search<'a> {
+    let mut search = Search { root: dir.to_path_buf(), text: text.as_bytes(), found: Vec::new(), locked: Vec::new() };
+    search.visit(dir).unwrap_or_else(|e| panic!("Couldn't search {dir:?}: {e}"));
     assert!(dir.is_dir(), "Lost the directory being searched: {dir:?}");
-    found
+    search
 }
 
-fn search(path: &Path, text: &[u8], found: &mut Vec<PathBuf>) -> io::Result<()> {
-    let metadata = path.metadata()?;
-    if metadata.is_dir() {
-        for entry in fs::read_dir(path)? {
-            let child = entry.unwrap().path();
-            // Chrome can remove an entry between listing the directory and opening the entry.
-            match search(&child, text, found) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => panic!("Couldn't search {child:?}: {e}"),
+pub(super) struct Search<'a> {
+    root: PathBuf,
+    text: &'a [u8],
+    found: Vec<PathBuf>,
+    locked: Vec<PathBuf>,
+}
+
+impl Search<'_> {
+    fn visit(&mut self, path: &Path) -> io::Result<()> {
+        let metadata = path.metadata()?;
+        if metadata.is_dir() {
+            for entry in fs::read_dir(path)? {
+                let child = entry.unwrap().path();
+                // Chrome can remove an entry between listing the directory and opening the entry.
+                match self.visit(&child) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => panic!("Couldn't search {child:?}: {e}"),
+                }
+            }
+        } else if metadata.is_file() {
+            match self.read(path) {
+                // ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION.
+                Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => {
+                    self.locked.push(path.to_path_buf());
+                }
+                read => read?,
             }
         }
-    } else if metadata.is_file() && fs::read(path)?.windows(text.len()).any(|at| at == text) {
-        found.push(path.to_path_buf());
+        Ok(())
     }
-    Ok(())
+
+    fn read(&mut self, path: &Path) -> io::Result<()> {
+        if fs::read(path)?.windows(self.text.len()).any(|at| at == self.text) {
+            self.found.push(path.to_path_buf());
+        }
+        Ok(())
+    }
+
+    fn finish(mut self) -> Vec<PathBuf> {
+        for path in std::mem::take(&mut self.locked) {
+            match self.read(&path) {
+                Ok(()) => {}
+                // Chrome removes temporary files as it closes.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => panic!("Couldn't read {path:?} after Chrome exited: {e}"),
+            }
+        }
+        assert!(self.root.is_dir(), "Lost the directory being searched: {:?}", self.root);
+        self.found
+    }
 }
