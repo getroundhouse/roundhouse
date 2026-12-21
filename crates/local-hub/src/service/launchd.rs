@@ -11,6 +11,8 @@ pub const TARGET: &str = "system/dev.getroundhouse.hub";
 pub const PLIST: &str = "/Library/LaunchDaemons/dev.getroundhouse.hub.plist";
 
 /// Restarts the hub only after a failure, so `roundhouse hub stop` keeps it stopped until the next boot.
+/// `ProcessType` is `Interactive`, since launchd's default clamps the hub and every process it starts to
+/// `THREAD_QOS_UTILITY` and `THROTTLE_LEVEL_TIER1`, as `docs/reference/launchd.md` says.
 pub fn launch_daemon(service: &Service) -> String {
     let mut environment = String::new();
     for (name, value) in &service.environment {
@@ -24,6 +26,7 @@ pub fn launch_daemon(service: &Service) -> String {
 <dict>
   <key>Label</key>{label}
   <key>UserName</key>{user}
+  <key>ProcessType</key><string>Interactive</string>
   <key>ProgramArguments</key>
   <array>{program}{arguments}</array>
   <key>WorkingDirectory</key>{dir}
@@ -83,6 +86,7 @@ mod tests {
 
         assert!(plist.contains("<key>Label</key><string>dev.getroundhouse.hub</string>"), "{plist}");
         assert!(plist.contains("<key>UserName</key><string>agent</string>"), "{plist}");
+        assert!(plist.contains("<key>ProcessType</key><string>Interactive</string>"), "{plist}");
         let program =
             "<string>/Users/a &amp; b/Library/Application Support/roundhouse/service/current/roundhoused</string>";
         assert!(
