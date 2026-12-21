@@ -22,7 +22,7 @@ impl Ui<'_> {
     /// listed in the order they were made.
     pub(crate) fn new_chat(&mut self) -> SessionId {
         let before = self.open_chats();
-        self.pick_item("new-tab", "New Claude Code chat");
+        self.pick_item("new-tab", "New chat");
         self.wait("the new chat", |ui| ui.open_chats().len() > before.len() && ui.transcript().is_some());
         let newest = self.open_chats().into_iter().find(|id| !before.contains(id)).unwrap();
         self.wait("the new chat to show", |ui| ui.active_chat() == newest);

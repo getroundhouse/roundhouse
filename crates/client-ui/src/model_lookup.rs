@@ -52,9 +52,15 @@ impl FollowedModels {
         .detach();
     }
 
+    /// Last complete catalog received from this hub, including during a same-device reconnect.
+    fn latest_catalog(&self) -> Option<Arc<Catalog>> {
+        let (watch, _) = self.watching.as_ref()?;
+        watch.current().ok()?.map(|list| list.value)
+    }
+
     /// Agents configured for `provider`, falling back to `fallback.named()` on hubs without `AgentCatalog`.
     pub fn available_agents(&self, provider: &ProviderName, fallback: &Agents) -> Vec<AgentDescription> {
-        if let Ok(Some(catalog)) = self.catalog() {
+        if let Some(catalog) = self.latest_catalog() {
             catalog.available_agents(provider).into_iter().cloned().collect()
         } else {
             fallback.named().cloned().collect()
@@ -74,7 +80,7 @@ impl FollowedModels {
 
     /// Whether `agent` is available on `provider`, treating older hubs without `AgentCatalog` as available.
     pub fn is_agent_available(&self, agent: AgentKind, provider: &ProviderName) -> bool {
-        self.catalog().ok().flatten().is_none_or(|catalog| catalog.is_agent_available(agent, provider))
+        self.latest_catalog().is_none_or(|catalog| catalog.is_agent_available(agent, provider))
     }
 
     pub fn status_for_new_chat<T: 'static>(
