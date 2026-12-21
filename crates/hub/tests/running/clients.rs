@@ -279,19 +279,20 @@ async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_outline_is_snapshot_only_and_reports_a_missing_chat() {
+async fn an_outline_reports_a_missing_chat_on_both_a_watch_and_a_snapshot() {
     use protocol::client::transcripts::{OutlineCursor, OutlineOutcome, TranscriptsClient};
-    use protocol::model::SessionId;
+    use protocol::model::{Seq, SessionId};
 
     let running = Running::start().await;
-    let link = running.local.application_client().unwrap().clone();
+    let client = TranscriptsClient::new(running.local.application_client().unwrap().clone());
     let id = SessionId::from("absent");
-    let input = rrpc::encode((&id, None::<OutlineCursor>)).unwrap();
-    let request = link.request("Transcripts.outline", input, None);
-    let raw = rrpc::Read::<OutlineOutcome, ()>::new(link.clone(), request);
-    assert_eq!(raw.watch().await.err(), Some(rrpc::Error::Unsupported));
-    let client = TranscriptsClient::new(link);
-    assert_eq!(client.outline(id, None).snapshot().await, Ok(OutlineOutcome::TranscriptMissing));
+    let watch = client.outline(id.clone(), None).watch().await.unwrap();
+    assert_eq!(watch.initial, OutlineOutcome::TranscriptMissing);
+    assert_eq!(watch.through(), 0);
+    assert_eq!(client.outline(id.clone(), None).snapshot().await, Ok(OutlineOutcome::TranscriptMissing));
+
+    let cursor = OutlineCursor { through: Seq::new(4), from: Seq::new(2) };
+    assert_eq!(client.outline(id, Some(cursor)).watch().await.err(), Some(rrpc::Error::Malformed));
 }
 
 #[tokio::test(flavor = "multi_thread")]
