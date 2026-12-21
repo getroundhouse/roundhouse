@@ -56,6 +56,7 @@ async fn every_record_a_reply_or_a_frame_carries_has_a_revision() {
         path: "a.rs".into(),
         side: DiffSide::New,
         line: 1,
+        range: None,
         text: "why".into(),
         client_request_id: None,
     };

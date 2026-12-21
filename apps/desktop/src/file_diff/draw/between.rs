@@ -13,7 +13,6 @@ const BETWEEN_ARROWS: look::Space = look::Space::XSmall;
 pub(in super::super) fn between(
     band: Option<&Band>,
     gutter: Pixels,
-    leading: Option<AnyElement>,
     view: WeakEntity<FileDiff>,
     window: &Window,
     cx: &App,
@@ -23,11 +22,19 @@ pub(in super::super) fn between(
     let card = match band {
         Some(Band::Fold(fold)) => return fold_row(fold, gutter, &view, window, cx),
         Some(Band::Comment(id)) => match diff.review.read(cx).comments.iter().find(|comment| &comment.id == id) {
-            Some(comment) => comment_card(comment.clone(), leading, view, window, cx),
+            Some(comment) => comment_card(comment.clone(), label(comment.range, window, cx), view, window, cx),
             None => return div().into_any_element(),
         },
         Some(Band::Draft) => match &diff.draft {
-            Some(draft) => draft_card(&draft.editor, &diff.links, draft.editing.is_some(), leading, view, window, cx),
+            Some(draft) => draft_card(
+                &draft.editor,
+                &diff.links,
+                draft.editing.is_some(),
+                label(draft.position.range, window, cx),
+                view,
+                window,
+                cx,
+            ),
             None => return div().into_any_element(),
         },
         None => return div().into_any_element(),
@@ -86,4 +93,17 @@ fn fold_row(fold: &Fold, gutter: Pixels, view: &WeakEntity<FileDiff>, window: &W
 /// least as wide as both of them, apart.
 pub(in super::super) fn gutter(window: &Window) -> Pixels {
     look::ControlSize::Small.height(window) * 2.0 + BETWEEN_ARROWS.size()
+}
+
+fn label(range: Option<protocol::model::CommentRange>, window: &Window, cx: &App) -> Option<AnyElement> {
+    Some(
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .typeset(look::Type::Detail, window)
+            .text_color(look::colors(cx).text_muted)
+            .child(range?.label())
+            .into_any_element(),
+    )
 }

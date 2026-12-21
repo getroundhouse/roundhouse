@@ -112,6 +112,8 @@ pub struct CommentDraft {
     pub side: DiffSide,
     pub line: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<crate::model::CommentRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editing: Option<CommentId>,
     #[serde(default)]
     pub text: String,

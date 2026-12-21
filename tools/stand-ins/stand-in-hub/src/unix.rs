@@ -117,6 +117,7 @@ fn serve(writer: &UnixStream, args: &Args, paths: &Paths) {
         match request.request {
             ClientRequest::Hello(hello) if args.speaks_this_protocol => {
                 let answer = ClientResponse::Hello(HelloReply {
+                    comment_ranges: false,
                     client_7_companion: hello.client_7_companion,
                     durable_retries_v1: false,
                     streams: false,

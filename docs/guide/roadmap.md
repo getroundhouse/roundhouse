@@ -33,7 +33,6 @@ These are part of the design, and the app is built to take them. None is built.
 
 ## Smaller things that aren't built
 
-- **Multi-line comments on desktop.** Drag from a diff’s add button to comment on several lines.
 - **A workspace from another branch or a pull request,** and linking one to an issue.
 - **A page of what each update changes.**
 - **A sound on Windows and Linux,** when an agent needs you.

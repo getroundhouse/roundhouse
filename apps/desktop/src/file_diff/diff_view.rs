@@ -59,6 +59,7 @@ pub struct FileDiff {
     /// The lines, once they've been fed to it.
     pub(super) viewer: Option<Entity<CodeView>>,
     pub(super) between: Shared,
+    pub(super) drag: Option<super::gesture::Drag>,
     /// Making the lines for the rows laid out last, off the main thread. Laying them out again drops it.
     pub(super) feeding: Option<Task<()>>,
     /// Whether the next lines are another file's, which starts at its top.
@@ -144,6 +145,7 @@ impl FileDiff {
             between: Shared::default(),
             feeding: None,
             fresh: false,
+            drag: None,
             near: None,
             focus: cx.focus_handle(),
             _subscriptions: [observing, loading, choosing, unfolding, previewing, drafting],
@@ -152,6 +154,7 @@ impl FileDiff {
 
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path != path {
+            self.drag = None;
             self.path = path;
             self.near = None;
             self.rows = Arc::from([]);

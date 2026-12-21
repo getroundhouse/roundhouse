@@ -2,6 +2,8 @@ use std::ops::RangeInclusive;
 
 use desktop::file_diff::LineAt;
 use desktop::workspace_pane::WorkspacePane;
+use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
+use gpui_kit::{ElementId, MouseButton};
 use protocol::model::DiffSide;
 
 use super::{Driver, selected_pane};
@@ -19,13 +21,26 @@ impl Driver {
 
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
     pub(super) fn comment_lines(&mut self, from: (DiffSide, u32), to: (DiffSide, u32), dragging: bool) {
-        self.wait("the diff and its comments", |view, cx| {
-            let Some(pane) = selected_pane(view) else { return false };
-            pane.read(cx).diff.as_ref().is_some_and(|d| d.file.read(cx).is_ready())
-        });
-        self.update_pane(|pane, cx| {
-            pane.diff.as_ref().unwrap().file.update(cx, |file, cx| file.preview_comment_range(from, to, dragging, cx));
-        });
+        let id = |(side, line)| {
+            let name = if side == DiffSide::Old { "old" } else { "new" };
+            ElementId::Name(format!("add-comment-{name}-{line}").into())
+        };
+        self.wait_for(&id(from));
+        self.wait_for(&id(to));
+        self.cx
+            .update_window(self.handle, |_, window, cx| {
+                let start = window.find(id(from)).bounds().center();
+                let end = window.find(id(to)).bounds().center();
+                window.pointer_move(start, None, cx);
+                if from != to {
+                    window.pointer_down(start, MouseButton::Left, cx);
+                    window.pointer_move(end, Some(MouseButton::Left), cx);
+                    if !dragging {
+                        window.pointer_up(end, MouseButton::Left, cx);
+                    }
+                }
+            })
+            .unwrap();
         self.frame();
     }
 
@@ -84,7 +99,7 @@ impl Driver {
             .update_window(self.handle, |_, window, cx| {
                 file.unwrap().update(cx, |f, cx| {
                     let path = f.path.clone().unwrap();
-                    f.start_comment(LineAt { path, side: DiffSide::New, line }, window, cx);
+                    f.start_comment(LineAt { path, side: DiffSide::New, line, range: None }, window, cx);
                 });
             })
             .unwrap();

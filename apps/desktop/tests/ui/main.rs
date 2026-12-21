@@ -29,6 +29,7 @@ mod core_loop;
 mod diagnostics;
 mod dictation;
 mod diff_lines;
+mod diff_ranges;
 mod diff_read_again;
 mod diff_reading;
 mod directed;

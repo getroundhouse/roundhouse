@@ -54,6 +54,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Inspect repeated tool calls](guides/inspect-repeated-calls.md) to see what the agent sent and what came back each time
 - [Inspect an edit](guides/inspect-an-edit.md) in the chat and switch between a file and its workspace diff
 - [Review its changes](guides/review-its-changes.md): read the diff, and comment on it for the agent
+- [Review a range of lines](guides/comment-on-lines.md) to follow a link or comment on a block of code
 - [Take a pull request to merge](guides/take-a-pull-request-to-merge.md): the one thing in the way, and what to do about it
 - [Watch context and limits](guides/watch-context-and-limits.md): how full a chat is, and what's left of your plan
 - [Switch workspaces on iPhone](guides/switch-workspaces-on-iphone.md) and return to your place in a chat

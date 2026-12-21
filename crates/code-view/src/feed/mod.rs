@@ -10,5 +10,5 @@ mod numbers;
 pub use beside::{At, Between, Change, Feed, Height, Rows, Tint};
 pub(crate) use between::{Beside, Heights, Spacers};
 pub(crate) use marks::{Tints, words};
-pub(crate) use numbers::Labels;
+pub(crate) use numbers::{Covered, Labels};
 pub use numbers::{Gutter, Numbers};

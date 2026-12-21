@@ -4,12 +4,13 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use super::super::made::{Made, inserted, made_by};
 use super::super::workspaces::workspace_on;
 use super::super::{
-    ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, current_rev, lock, rev_of, text_at, text_of,
+    ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, current_rev, json_from, lock, rev_of, text_at,
+    text_of,
 };
 
 columns! {
     pub(in super::super) struct CommentColumns {
-        id, workspace_id, path, side, line, text, created_at_ms,
+        id, workspace_id, path, side, line, line_range, text, created_at_ms,
     } then {
         rev,
     }
@@ -24,6 +25,7 @@ pub(in super::super) fn comment_from_row(row: &Row) -> rusqlite::Result<DiffComm
         path: row.at(c.path)?,
         side: text_at(row, c.side)?,
         line: row.at(c.line)?,
+        range: row.at::<Option<String>>(c.line_range)?.map(|json| json_from(c.line_range, &json)).transpose()?,
         text: row.at(c.text)?,
         created_at_ms: row.at(c.created_at_ms)?,
         rev: rev_of(row, c.rev)?,
@@ -58,6 +60,7 @@ impl Store {
             path: &comment.path,
             side: &text_of(&comment.side),
             line: &comment.line,
+            line_range: &comment.range.map(|range| serde_json::to_string(&range)).transpose()?,
             text: &comment.text,
             created_at_ms: &comment.created_at_ms,
             client_request_id: &client_request_id.map(ClientRequestId::as_str),
@@ -66,8 +69,8 @@ impl Store {
         let made = inserted(&tx, comment.id.as_str())?;
         let saves = |writing: &CommentDraft| {
             writing.editing.is_none()
-                && (&writing.path, writing.side, writing.line, &writing.text)
-                    == (&comment.path, comment.side, comment.line, &comment.text)
+                && (&writing.path, writing.side, writing.line, writing.range, &writing.text)
+                    == (&comment.path, comment.side, comment.line, comment.range, &comment.text)
         };
         let workspace = change_writing(&tx, &comment.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
         self.commit_rpc(tx, || Saved::Comment(comment.id.clone()))?;

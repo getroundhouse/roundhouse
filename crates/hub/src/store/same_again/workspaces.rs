@@ -41,6 +41,7 @@ pub(super) fn commented(store: &Store) {
         path: "src/lib.rs".into(),
         side: DiffSide::New,
         line: 12,
+        range: None,
         text: "why?".into(),
         created_at_ms: 1,
         rev: Rev::default(),

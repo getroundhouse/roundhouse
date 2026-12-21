@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use protocol::model::{CommentId, CommitId, DiffSide};
+use protocol::model::{CommentId, CommentRange, CommitId, DiffSide, LineSpan};
 
 use super::super::opened::Opened;
 use crate::patch::{FilePatch, Hunk, LineKind, Unchanged};
@@ -44,6 +44,7 @@ pub struct Fold {
 pub struct Note {
     pub side: DiffSide,
     pub line: u32,
+    pub range: Option<CommentRange>,
     pub row: Band,
 }
 
@@ -111,6 +112,14 @@ fn is_old(side: DiffSide) -> bool {
     }
 }
 
+/// Intersect a comment with an unchanged gap and express the result in old line numbers.
+fn within(gap: &Unchanged, lines: LineSpan, start: u32) -> Option<Range<u32>> {
+    let first = gap.old.start.saturating_add(lines.first.saturating_sub(start));
+    let last = gap.old.start.saturating_add(lines.last.checked_sub(start)?);
+    let end = gap.old.end.min(last.saturating_add(1));
+    (first < end).then_some(first..end)
+}
+
 impl<'a> Rows<'a> {
     pub(super) fn new(shape: &'a Shape<'a>) -> Self {
         let mut notes: HashMap<(bool, u32), Vec<usize>> = HashMap::new();
@@ -151,12 +160,19 @@ impl<'a> Rows<'a> {
             return;
         }
         let mut wanted = self.shape.opened.within(self.shape.commit, old.clone());
-        let noted = self
-            .shape
-            .notes
-            .iter()
-            .filter_map(|note| if is_old(note.side) { Some(note.line) } else { gap.to_old(note.line) });
-        wanted.extend(noted.filter(|line| old.contains(line)).map(|line| line..line + 1));
+        for note in self.shape.notes {
+            if let Some(range) = note.range {
+                if let Some(lines) = range.old {
+                    wanted.extend(within(gap, lines, gap.old.start));
+                }
+                if let Some(lines) = range.new {
+                    wanted.extend(within(gap, lines, gap.new_start));
+                }
+            } else {
+                let start = if is_old(note.side) { gap.old.start } else { gap.new_start };
+                wanted.extend(within(gap, LineSpan { first: note.line, last: note.line }, start));
+            }
+        }
         let mut shown = if self.shape.everything { vec![old.clone()] } else { wanted.clone() };
         if let Old::InPart { known, .. } = self.shape.old {
             self.missing.extend(wanted.into_iter().flat_map(|lines| outside(lines, known)));
@@ -241,6 +257,16 @@ impl<'a> Rows<'a> {
                 self.notes_on(true, old);
             }
             if let Some(new) = new {
+                // A replacement can have more removals than additions. Keep its comment below both.
+                if let Some(rest) = removed.get(ix + 1..).filter(|rest| !rest.is_empty())
+                    && let Some(notes) = self.notes.remove(&(false, new))
+                {
+                    for index in notes {
+                        let old_end = self.shape.notes[index].range.and_then(|r| r.old).map(|old| old.last);
+                        let key = old_end.filter(|old| rest.contains(old)).map_or((false, new), |old| (true, old));
+                        self.notes.entry(key).or_default().push(index);
+                    }
+                }
                 self.notes_on(false, new);
             }
         }

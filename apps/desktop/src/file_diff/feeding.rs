@@ -44,7 +44,8 @@ impl FileDiff {
         let fed_for = FedFor { path, view: self.view(cx), whole: chosen(cx) };
         let format = if fed_for.view.split() { Format::Split } else { Format::Unified };
         let written = self.draft.as_ref().filter(|draft| self.path.as_ref() == Some(&draft.position.path));
-        let marked = written.map(|draft| (draft.position.side, draft.position.line));
+        let marked =
+            written.filter(|d| d.position.range.is_none()).map(|draft| (draft.position.side, draft.position.line));
         // The base can finish loading while these lines are being built. Only a layout made with it can tell
         // whether a link to a line outside the patch needs to settle for a nearby line.
         let settled = self.comparison.is_ready();
@@ -69,10 +70,16 @@ impl FileDiff {
         let editing = self.draft.as_ref().and_then(|draft| draft.editing.as_ref());
         let comments =
             self.review.read(cx).comments.iter().filter(|c| c.path == path.as_ref() && editing != Some(&c.id));
-        let mut notes: Vec<Note> =
-            comments.map(|c| Note { side: c.side, line: c.line, row: Band::Comment(c.id.clone()) }).collect();
+        let mut notes: Vec<Note> = comments
+            .map(|c| Note { side: c.side, line: c.line, range: c.range, row: Band::Comment(c.id.clone()) })
+            .collect();
         if let Some(draft) = self.draft.as_ref().filter(|draft| &draft.position.path == path) {
-            notes.push(Note { side: draft.position.side, line: draft.position.line, row: Band::Draft });
+            notes.push(Note {
+                side: draft.position.side,
+                line: draft.position.line,
+                range: draft.position.range,
+                row: Band::Draft,
+            });
         }
         notes
     }
@@ -95,6 +102,8 @@ impl FileDiff {
         // Named, so a test can scroll it.
         div()
             .id("diff-lines")
+            .capture_key_down(cx.listener(Self::cancel_drag))
+            .child(Self::observe_drag(cx))
             .test_support()
             .size_full()
             // A file shown afresh shows none of the one before while its lines are made.

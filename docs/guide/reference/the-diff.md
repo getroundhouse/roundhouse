@@ -100,14 +100,14 @@ A file opened from All files can be typed in, as in an editor, with a caret. A d
 
 ## Comments
 
-- **Hover a line and click its add button** to comment on it. `Enter` saves the comment.
+- **Click the `+` beside a line** to comment on it. Drag from the `+` to [comment on several lines](../guides/comment-on-lines.md#comment-on-a-block). `Enter` saves the comment.
 - **To dictate, focus the comment and hold Space or `Option-Space`.** Finish dictation keeps the words in the box; `Enter` finishes them and saves. See [Dictate a prompt](../guides/dictate-a-prompt.md).
 - **A saved comment shows where it was written,** with `Edit`, `Delete` and `Add to chat`.
 - **A file with comments is marked in the sidebar,** with a comment's icon and how many, and so is a closed folder holding one.
 - **`Add to chat` puts one comment in the composer,** after what's typed there.
-- **The agent reads every comment with Roundhouse's tools** when you ask it to, each with its file and line.
+- **The agent reads every comment with Roundhouse's tools** when you ask it to, each with its file and line numbers.
 - **A comment stays on the diff until it's deleted.**
-- **A line with a comment always shows,** rather than folding away.
+- **Lines with a comment stay visible** when you collapse unchanged lines.
 - **A comment being written is kept by the hub,** so it's there when the app opens again.
 
 ## Changed images

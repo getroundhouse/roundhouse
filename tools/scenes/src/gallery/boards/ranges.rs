@@ -3,7 +3,8 @@
 use gpui_kit::px;
 use protocol::event::EventBody;
 use protocol::model::{
-    CommentId, CommitId, DiffComment, DiffSide, FileContents, GitDiff, Rev, SessionStatus, WorktreeFiles,
+    CommentId, CommentRange, CommitId, DiffComment, DiffSide, FileContents, GitDiff, LineSpan, Rev, SessionStatus,
+    WorktreeFiles,
 };
 use test_hub::TestHub;
 use test_hub::events::text;
@@ -21,7 +22,6 @@ const SHOWN: Step = Step::FileShown(PATH);
 const SPLIT: Step = Step::Click("diff-split");
 const WIDE: Step = Step::WindowWidth(px(1620.0));
 const AWAY: Step = Step::MoveAway;
-const DRAFT: Step = Step::StartComment(27);
 const TYPE: Step = Step::Type(QUESTION);
 const READY: Step = Step::WaitFor("comment-draft");
 const START: (DiffSide, u32) = (DiffSide::New, 23);
@@ -33,11 +33,11 @@ const fn tab(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -
     Screen { name, hub: Some(hub), frame: FILE, steps }
 }
 
-pub(crate) const RANGE_SCREENS: &[Screen] =
-    &[tab("range-link", linked, &[SELECT, Step::FollowFile(PATH), SHOWN, AWAY])];
+pub(super) const EXAMPLES: &[Screen] =
+    &[tab("range-selection", example, &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SelectSource(23..=27)])];
 
-pub(super) const EXAMPLES: &[Screen] = &[
-    tab("range-selection", example, &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SelectSource(23..=27)]),
+pub(crate) const RANGE_SCREENS: &[Screen] = &[
+    tab("range-link", linked, &[SELECT, Step::FollowFile(PATH), SHOWN, AWAY]),
     tab("range-hover", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: START, dragging: true }]),
     tab("range-drag", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: END, dragging: true }]),
     tab(
@@ -52,39 +52,25 @@ pub(super) const EXAMPLES: &[Screen] = &[
             SELECT,
             OPEN,
             AWAY,
-            DRAFT,
+            Step::CommentLines { from: END, to: OLD_START, dragging: false },
             READY,
             Step::Type("Can we keep first() for the morning display?"),
-            Step::CommentLines { from: END, to: OLD_START, dragging: false },
+            AWAY,
         ],
     ),
-    tab("range-draft", example, &[SELECT, OPEN, AWAY, DRAFT, READY, TYPE, MARK]),
-    tab("range-split", example, &[SELECT, WIDE, OPEN, SPLIT, AWAY, DRAFT, READY, TYPE, MARK]),
-    tab("range-saved", saved, &[SELECT, OPEN, AWAY, MARK]),
+    tab("range-draft", example, &[SELECT, OPEN, AWAY, MARK, READY, TYPE, AWAY]),
+    tab("range-split", example, &[SELECT, WIDE, OPEN, SPLIT, AWAY, MARK, READY, TYPE, AWAY]),
+    tab("range-saved", saved, &[SELECT, OPEN, AWAY]),
     tab(
         "range-removed",
         removed,
-        &[
-            SELECT,
-            WIDE,
-            OPEN,
-            SPLIT,
-            Step::WaitFor("edit-timetable"),
-            Step::Click("edit-timetable"),
-            READY,
-            AWAY,
-            Step::CommentLines { from: OLD_START, to: (DiffSide::Old, 25), dragging: false },
-        ],
+        &[SELECT, WIDE, OPEN, SPLIT, Step::WaitFor("edit-timetable"), Step::Click("edit-timetable"), READY, AWAY],
     ),
     Screen {
         name: "range-chat",
-        hub: Some(example),
+        hub: Some(saved),
         frame: COMPOSER,
-        steps: &[
-            SELECT,
-            Step::Type("`src/model.rs:23-27`: If two trains leave at the same time, which one do we show?"),
-            AWAY,
-        ],
+        steps: &[SELECT, OPEN, Step::Click("add-to-chat-timetable"), AWAY],
     },
 ];
 
@@ -125,6 +111,11 @@ fn timetable(events: Vec<EventBody>, comment: Option<(DiffSide, u32, &str)>) -> 
             path: PATH.into(),
             side,
             line,
+            range: Some(CommentRange {
+                old: (side == DiffSide::Old).then_some(LineSpan { first: 23, last: line }),
+                new: (side == DiffSide::New).then_some(LineSpan { first: 23, last: line }),
+                context: false,
+            }),
             text: text.into(),
             created_at_ms: 0,
             rev: Rev::default(),

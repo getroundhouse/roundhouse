@@ -43,6 +43,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
         path: "a.rs".into(),
         side: DiffSide::New,
         line: 1,
+        range: None,
         text: "why".into(),
         created_at_ms: 0,
         rev: Rev::new(3),

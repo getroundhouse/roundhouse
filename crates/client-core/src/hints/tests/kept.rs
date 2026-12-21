@@ -26,6 +26,7 @@ fn workspace() -> InWorkspace {
         path: path.into(),
         side: DiffSide::New,
         line: 1,
+        range: None,
         text: String::new(),
         created_at_ms,
         rev: Rev::new(1),

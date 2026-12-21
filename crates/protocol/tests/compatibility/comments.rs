@@ -11,6 +11,7 @@ fn reading_the_diffs_comments_keeps_its_form() {
         path: "a.rs".into(),
         side: DiffSide::Old,
         line: 3,
+        range: None,
         text: "why?".into(),
         created_at_ms: 1,
         rev: Rev::new(2),

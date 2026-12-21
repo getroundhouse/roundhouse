@@ -15,6 +15,7 @@ fn comment(key: &str, text: &str) -> ClientRequest {
         path: "example.rs".to_string(),
         side: DiffSide::New,
         line: 1,
+        range: None,
         text: text.to_string(),
         client_request_id: Some(key.into()),
     })

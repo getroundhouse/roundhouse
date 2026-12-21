@@ -6,6 +6,6 @@ mod fed;
 #[cfg(test)]
 mod tests;
 
-pub use column::CommentAt;
+pub use column::{Before, CommentAt, CommentLine};
 pub use fed::{Fed, Format, key_of};
 pub(super) use fed::{feed, highest};

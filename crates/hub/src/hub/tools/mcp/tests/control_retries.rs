@@ -29,7 +29,7 @@ async fn interrupted(w: Working, name: &str, args: &Value, matches: fn(&WorkerRe
         Some(Answer::Later(later))
     });
     tokio::select! {
-        result = w.call("lost", name, args) => panic!("{name} answered before the worker: {result}"),
+        result = Box::pin(w.call("lost", name, args)) => panic!("{name} answered before the worker: {result}"),
         result = tokio::time::timeout(TIMEOUT, seen) => result.unwrap().unwrap(),
     }
     finish.send(Ok(WorkerResponse::Ok)).unwrap();

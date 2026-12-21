@@ -34,6 +34,7 @@ pub struct HubRefusing {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "each offer in the client greeting is independent")]
 pub struct HelloReply {
     /// The newest both sides speak.
     pub protocol_version: u32,
@@ -46,5 +47,8 @@ pub struct HelloReply {
     /// Goes at client protocol 8. This Client 6 connection belongs to a client counted on 7.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub client_7_companion: bool,
+    /// Goes at client protocol 8. Older JSON hubs silently ignore a comment's range.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub comment_ranges: bool,
     pub hub_version: String,
 }

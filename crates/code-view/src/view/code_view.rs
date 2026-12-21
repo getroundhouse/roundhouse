@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use super::linked_line::LinkedLines;
 use super::side::Side;
-use crate::feed::Heights;
+use crate::feed::{Covered, Heights, Labels};
 use crate::finding::Finder;
 use crate::layered::{DrawRows, Layer, Layered, LineControl};
 
@@ -40,6 +40,7 @@ pub struct CodeView {
     pub(crate) room: usize,
     pub(crate) rows: Option<DrawRows>,
     pub(crate) control: Option<LineControl>,
+    covered: Option<Covered>,
     pub(crate) layer: Rc<RefCell<Layer>>,
     /// Working out what changed in the text shown last. Showing another drops it.
     pub(super) changing: Option<Task<()>>,
@@ -61,6 +62,7 @@ impl CodeView {
             room: 0,
             rows: None,
             control: None,
+            covered: None,
             layer: Rc::default(),
             changing: None,
             finding: None,
@@ -81,6 +83,32 @@ impl CodeView {
     pub fn control_lines_with(&mut self, control: LineControl, cx: &mut Context<Self>) {
         self.control = Some(control);
         cx.notify();
+    }
+
+    /// Suppress a sign where the host draws over it, without replacing the feed on every pointer move.
+    pub fn cover_signs(&mut self, covers: impl Fn(usize, usize, &App) -> bool + 'static, cx: &mut Context<Self>) {
+        self.covered = Some(Rc::new(covers));
+        cx.notify();
+    }
+
+    /// The whole line including wraps, in window coordinates.
+    pub fn row_bounds(&self, side: usize, row: usize, cx: &App) -> Option<gpui_kit::Bounds<Pixels>> {
+        self.sides.get(side)?.editor.read(cx).row_bounds(row)
+    }
+
+    /// Follow a vertical drag in its original gutter, even after scrolling the starting line out of view.
+    pub fn row_at_height(&self, side: usize, y: Pixels, cx: &App) -> Option<usize> {
+        let editor = self.sides.get(side)?.editor.read(cx);
+        let visible = editor.visible_row_range()?;
+        let first = editor.row_bounds(visible.start)?;
+        if y < first.top() {
+            return Some(visible.start);
+        }
+        let last = visible.last()?;
+        if y >= editor.row_bounds(last)?.bottom() {
+            return Some(last);
+        }
+        editor.hit_test(gpui_kit::point(first.left() + look::EDGE, y))?.row
     }
 
     /// Measures the row the host draws with `key` again, at its content's height, as what's in it changed.
@@ -159,7 +187,8 @@ impl Render for CodeView {
         // The lines are in code's type, and the find bar and the rows the host draws over them in the app's.
         let drawn = self.sides.iter().enumerate().map(|(ix, side)| {
             let control = self.linked.as_ref().map(|link| link.bar(side)).or_else(|| self.control.clone());
-            side.drawn(ix > 0, &self.heights, control, window, cx)
+            let labels = Labels { feed: side.feed.clone(), side: ix, covered: self.covered.clone() };
+            side.drawn(labels, &self.heights, control, window, cx)
         });
         let height = look::CodeLines::File.height(window);
         let lines =

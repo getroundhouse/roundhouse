@@ -13,6 +13,7 @@ pub struct LineAt {
     pub path: SharedString,
     pub side: DiffSide,
     pub line: u32,
+    pub range: Option<protocol::model::CommentRange>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,7 +38,8 @@ impl FileDiff {
 
     pub fn edit_comment(&mut self, id: &CommentId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(comment) = self.review.read(cx).comment(id).cloned() else { return };
-        let position = LineAt { path: comment.path.into(), side: comment.side, line: comment.line };
+        let position =
+            LineAt { path: comment.path.into(), side: comment.side, line: comment.line, range: comment.range };
         self.write(position, Some(comment.id), comment.text, window, cx);
         window.focus(&self.draft_focus(cx), cx);
         cx.emit(FileDiffEvent::Writing { at_once: true });
@@ -50,6 +52,7 @@ impl FileDiff {
             path: at.path.to_string(),
             side: at.side,
             line: at.line,
+            range: at.range,
             editing: draft.editing.clone(),
             text: draft.editor.text(cx),
         })
@@ -61,7 +64,7 @@ impl FileDiff {
             self.put_away_draft(Away::Taken, window, cx);
             return;
         };
-        let position = LineAt { path: kept.path.clone().into(), side: kept.side, line: kept.line };
+        let position = LineAt { path: kept.path.clone().into(), side: kept.side, line: kept.line, range: kept.range };
         let Some(draft) = self.draft.as_mut() else {
             self.write(position, kept.editing.clone(), kept.text.clone(), window, cx);
             return;
@@ -142,7 +145,7 @@ impl FileDiff {
             return;
         }
         let refocus = self.focus.contains_focused(window, cx);
-        let position = LineAt { path: saving.path.into(), side: saving.side, line: saving.line };
+        let position = LineAt { path: saving.path.into(), side: saving.side, line: saving.line, range: saving.range };
         self.write(position, saving.editing, saving.text, window, cx);
         if refocus {
             window.focus(&self.draft_focus(cx), cx);

@@ -48,7 +48,7 @@ fn one_column_has_each_line_once_with_both_numbers_its_tint_and_where_a_comment_
     assert!(matches!(fold, Rows::Drawn { height: Height::Lines(1), .. }), "one line tall: {fold:?}");
     assert_eq!(fed.bands.len(), 2);
     let ats = [Some((DiffSide::New, 1)), Some((DiffSide::Old, 2)), Some((DiffSide::New, 2)), Some((DiffSide::New, 3))];
-    assert_eq!(at, &ats);
+    assert_eq!(at.iter().map(|line| line.at()).collect::<Vec<_>>(), ats);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn side_by_side_a_side_with_no_line_beside_the_other_s_has_filler_rows_and_share
     let filler = Between { at: At::Below(1), rows: Rows::Filler(1) };
     assert_eq!(old.feed().between[0], filler, "beside line 3, which only the new side has");
     assert_eq!(old.feed().between[1].rows, new.feed().between[0].rows, "the draft across both");
-    assert_eq!(old_at[0], Some((DiffSide::New, 1)), "a comment on a line both have goes on the new side's");
+    assert_eq!(old_at[0].at(), Some((DiffSide::New, 1)), "a comment on a line both have goes on the new side's");
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn a_side_with_no_lines_stands_its_one_empty_line_in_for_the_first_filler_row() 
     assert_eq!(old.text(), "");
     assert_eq!(old.feed().tints, [(0, Tint::Filler)]);
     assert_eq!(old.feed().between, [Between { at: At::Below(0), rows: Rows::Filler(2) }], "with the rest below it");
-    assert_eq!(at, &[None]);
+    assert_eq!(at.iter().map(|line| line.at()).collect::<Vec<_>>(), [None]);
 }
 
 fn digits(numbers: &Numbers) -> usize {

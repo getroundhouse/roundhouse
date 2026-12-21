@@ -40,7 +40,7 @@ A web client isn't a target, since nothing depends on one, but nothing rules one
 
 - **One task, one workspace.** Each workspace gets a git worktree, a branch and ten ports. [Agents working together](docs/guide/concepts/orchestration.md) in the same workspace share files. You describe the task as you create the workspace, and the agent starts on it at once. A prompt sent while the workspace is setting up waits, then sends.
 - **Quiet until it needs you.** Every workspace has a mark: a light while its agent works, red when it stopped short, and its pull request's colour. A name turns bright when there's a reply you haven't read, or an agent is waiting on you. Nothing else moves.
-- **From the prompt to the merge.** [Preview an edit](docs/guide/guides/inspect-an-edit.md) in the chat or open the workspace diff from its filename. Switch to the file to edit it yourself, or comment on a changed line and have the agent read the comments. A bar above the changes says the first thing in the way of merging the pull request, and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. Every row in the sidebar shows where its pull request stands.
+- **From the prompt to the merge.** [Preview an edit](docs/guide/guides/inspect-an-edit.md) in the chat or open the workspace diff from its filename. Switch to the file to edit it yourself. A bar above the changes says the first thing in the way of merging the pull request, and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. Every row in the sidebar shows where its pull request stands.
 - **Hand over the work.** Agents have full access, so one doesn't stall on a question while you're with another. When you'd rather see the route first, plan mode has an agent work out a plan, and ask before it changes anything. You can answer questions in the chat while the agent works. A tool that needs permission waits for you.
 - [**Set a goal.**](docs/guide/guides/set-a-goal.md) In a Codex chat, use `/goal` to give Codex an outcome to work toward across turns. You can pause and resume it along the way.
 - **Steer or queue.** `Enter` while the agent works sends a prompt it reads at its next chance. `Cmd-Enter` queues one for when it finishes. Stopping the agent holds the queue until you say go.
@@ -78,7 +78,7 @@ Then:
 1. [Download Roundhouse](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-Portable.zip), unzip it, and move it to Applications. It's signed and notarized, and it updates itself as changes land on `main`.
 2. Click `Add project` at the top of the sidebar, choose or create one or more repositories, then click `Add project` to confirm.
 3. Click the `+` beside the project, or press `Cmd-N`, choose Claude, Codex or Antigravity, say what to work on, and press Return.
-4. To review the changes, click a file in the sidebar on the right. If it's hidden, press `Cmd-Shift-B` to open it. To comment, hover a changed line and click its add button.
+4. To review the changes, click a file in the sidebar on the right. If the sidebar is hidden, press `Cmd-Shift-B` to open it.
 5. `Cmd-Shift-P` asks the agent for a pull request. From then on, the top of that sidebar says where it stands, and offers the next thing to do about it.
 
 > [!WARNING]

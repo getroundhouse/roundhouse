@@ -180,6 +180,7 @@ fn a_comment_that_couldnt_be_saved_comes_back_in_its_box(
         path: "a.txt".to_string(),
         side: DiffSide::New,
         line: 2,
+        range: None,
         editing: Some("gone".into()),
         text: "Why?".to_string(),
     };
@@ -216,6 +217,7 @@ fn a_diff_opened_after_a_comment_was_written_elsewhere_opens_its_box(
         path: "a.txt".to_string(),
         side: DiffSide::New,
         line: 2,
+        range: None,
         editing: None,
         text: "Why?".to_string(),
     };

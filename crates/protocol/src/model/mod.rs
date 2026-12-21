@@ -142,7 +142,7 @@ pub use project::{Project, Repository, by_id_or_name};
 mod repo;
 pub use repo::{AddressForm, Linking, RepoLink, RepoOrigin, RepoUrl, RepoUrlError, Unlinked};
 mod comment;
-pub use comment::{DiffComment, DiffSide};
+pub use comment::{CommentRange, DiffComment, DiffSide, LineSpan};
 mod workspace;
 pub use pr_watch::{
     GitHubRepository, PullRequestNumber, PullRequestSelection, PullRequestWaitResult, PullRequestWatch,

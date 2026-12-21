@@ -98,8 +98,18 @@ fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_
     let client = daemon.client();
     let feed = RecordsFeed::start(&daemon.client());
     let (workspace, session) = daemon.workspace(&client);
-    let comment =
-        CommentDraft { path: "README.md".into(), side: DiffSide::New, line: 1, editing: None, text: "why?".into() };
+    let comment = CommentDraft {
+        path: "README.md".into(),
+        side: DiffSide::New,
+        line: 2,
+        range: Some(protocol::model::CommentRange {
+            old: Some(protocol::model::LineSpan { first: 1, last: 3 }),
+            new: Some(protocol::model::LineSpan { first: 1, last: 2 }),
+            context: false,
+        }),
+        editing: None,
+        text: "why?".into(),
+    };
     let so_far = AnswerSoFar { picked: vec![0], typed: "the other one".into(), other: true };
     let answer = DecisionDraft { approval_id: "q".into(), so_far: SoFar::Answers { answers: vec![so_far] } };
     // So only the notices of what's kept can bring it, rather than the feed's first list, or the notice that setup

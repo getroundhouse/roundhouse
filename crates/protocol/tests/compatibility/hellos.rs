@@ -40,6 +40,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(
         reply,
         ClientResponse::Hello(client::HelloReply {
+            comment_ranges: false,
             client_7_companion: false,
             durable_retries_v1: false,
             streams: false,

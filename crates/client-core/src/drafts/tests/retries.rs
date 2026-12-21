@@ -62,6 +62,7 @@ fn connect(durable: bool) -> (Connection, flume::Receiver<Attempt>) {
         let offer = control.rx.recv_timeout(TIMEOUT).unwrap();
         let hello = frame::read_call::<ClientRequest>(&offer).unwrap();
         let answer = HelloReply {
+            comment_ranges: false,
             protocol_version: CLIENT_PROTOCOL_VERSION,
             hub_version: "test".into(),
             streams: true,
