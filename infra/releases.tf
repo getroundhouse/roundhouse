@@ -36,7 +36,7 @@ resource "b2_application_key" "cdn" {
 resource "b2_application_key" "publisher" {
   key_name     = "roundhouse-publisher"
   bucket_ids   = [b2_bucket.builds.bucket_id]
-  capabilities = ["listFiles", "readFiles", "writeFiles", "deleteFiles"]
+  capabilities = ["listBuckets", "listFiles", "readFiles", "writeFiles", "deleteFiles"]
 }
 
 # The publisher uploads directly to B2. Bunny can only fetch objects from this bucket.
