@@ -33,8 +33,6 @@ resource "b2_application_key" "cdn" {
   capabilities = ["readFiles"]
 }
 
-# Without listBuckets, B2 can return AccessDenied for an unpublished feed.
-# The publisher needs NoSuchKey to distinguish a first release from a failed read.
 resource "b2_application_key" "publisher" {
   key_name     = "roundhouse-publisher"
   bucket_ids   = [b2_bucket.builds.bucket_id]
