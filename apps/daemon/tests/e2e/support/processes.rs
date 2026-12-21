@@ -68,14 +68,14 @@ pub(crate) fn a_sleep_unique_to_this_run() -> String {
 }
 
 #[cfg(unix)]
-fn ask_to_stop(hub: &Hub, _paths: &Paths) {
+fn ask_to_stop(hub: &Hub, _runtime: &tokio::runtime::Handle, _paths: &Paths) {
     terminate(hub.id());
 }
 
 /// Windows sends Ctrl-Break, its nearest to SIGTERM, only to a process on the sender's own console.
 #[cfg(windows)]
-fn ask_to_stop(_hub: &Hub, paths: &Paths) {
-    let _ = local_hub::stop_hub(paths);
+fn ask_to_stop(_hub: &Hub, runtime: &tokio::runtime::Handle, paths: &Paths) {
+    let _ = local_hub::stop_hub(runtime, paths);
 }
 
 /// Dropped while it's still running, it's killed and waited for, so it's never left behind.
@@ -182,7 +182,7 @@ impl TestDaemon {
     /// Kills it, as dropping it does, if it takes too long to exit.
     pub(crate) fn stop_hub(&mut self) {
         let Some(mut hub) = self.hub.take() else { return };
-        ask_to_stop(&hub, &self.paths());
+        ask_to_stop(&hub, self.runtime.handle(), &self.paths());
         waiting::thread::up_to(Duration::from_secs(10), || !matches!(hub.try_wait(), Ok(None)));
     }
 

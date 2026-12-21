@@ -27,7 +27,7 @@ pub fn install_a_service(paths: &Paths, at: &Path) -> Definition {
 /// A daemon that doesn't exist, so the app can't start a real hub in its place. Its path is the same every run, since
 /// the app shows it when it can't start one.
 #[expect(clippy::unwrap_used, reason = "a broken fixture must fail the test")]
-pub fn hub_source(dir: &Path, version: &'static str, number: u64) -> HubSource {
+pub fn hub_source(runtime: &tokio::runtime::Handle, dir: &Path, version: &'static str, number: u64) -> HubSource {
     let paths = protocol::paths::resolve(|name| match name {
         protocol::paths::ENV_HOME => Some(dir.join("home").to_string_lossy().into_owned()),
         protocol::paths::ENV_WORKSPACES => Some(dir.join("workspaces").to_string_lossy().into_owned()),
@@ -37,7 +37,7 @@ pub fn hub_source(dir: &Path, version: &'static str, number: u64) -> HubSource {
     // A service in its own directory, which a test writes there, rather than where launchd keeps one.
     let service = Definition { manager: Manager::Launchd, path: dir.join(SERVICE) };
     let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(service);
-    let mut source = HubSource::local(paths, daemon, protocol::Build::UNSTAMPED);
+    let mut source = HubSource::local(runtime.clone(), paths, daemon, protocol::Build::UNSTAMPED);
     source.build_number = Some(number);
     source.build_version = version;
     source

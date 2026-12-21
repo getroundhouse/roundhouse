@@ -45,17 +45,17 @@ impl AppView {
     fn stop_this_hub_now(&mut self, pid: u32, cx: &mut Context<Self>) {
         let stopped = self.hub.stopped.clone();
         stopped.hold();
-        self.stop_then_connect(cx, move |paths| {
+        self.stop_then_connect(cx, move |runtime, paths| {
             // A hub that didn't stop is still running, and the app shows why rather than that it's stopped.
-            local_hub::stop_hub_if_still(paths, pid).inspect_err(|_| stopped.release())
+            local_hub::stop_hub_if_still(runtime, paths, pid).inspect_err(|_| stopped.release())
         });
     }
 
     pub(crate) fn restart_this_hub(&mut self, cx: &mut Context<Self>) {
         self.read_the_hub(cx, |t, status, cx| {
             if status.is_some_and(|s| s.start() == HubStart::OnDemand && s.keeps_workers) {
-                t.stop_then_connect(cx, |paths| {
-                    client_core::restart_hub(&local_hub::connect_running(paths, "desktop")?).map(drop)
+                t.stop_then_connect(cx, |runtime, paths| {
+                    client_core::restart_hub(&local_hub::connect_running(runtime, paths, "desktop")?).map(drop)
                 });
             }
         });

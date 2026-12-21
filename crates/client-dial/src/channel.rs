@@ -3,30 +3,32 @@ use std::time::Instant;
 use client_core::{ClientError, Connection, ControlConnection, Introduction, Result, Transport};
 use client_endpoint::{Closer, Negotiated, Selected, not_listed};
 use rrpc_runtime::Compression;
+use tokio::runtime::Handle;
 
 use crate::paired::{not_paired, refused_by_key, refused_or_unreached};
-use crate::wire::{block_on, schedule};
-use crate::{v7, wire};
+use crate::wire::scheduler;
+use crate::{block_on, v7, wire};
 
 /// Keep the connection and its endpoint together until the selected protocol takes ownership.
 pub struct Channel {
     negotiated: Selected,
     endpoint: Closer,
+    runtime: Handle,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl Channel {
-    pub fn new(negotiated: Negotiated, hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>) -> Self {
+    pub fn new(negotiated: Negotiated, runtime: Handle, hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>) -> Self {
         let (negotiated, endpoint) = negotiated.into_parts();
-        Self { negotiated, endpoint, hub_runs }
+        Self { negotiated, endpoint, runtime, hub_runs }
     }
 
     /// Admit 7 with a status read before opening any required control stream.
     pub fn connect(self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
         // Admission can fail before a Link owns the endpoint. Give the last endpoint time to
         // deliver the close, even when nothing else holds it after this dial.
-        let endpoint = self.endpoint.clone();
-        self.open(introduction, deadline).inspect_err(|_| wire::close(endpoint))
+        let (endpoint, runtime) = (self.endpoint.clone(), self.runtime.clone());
+        self.open(introduction, deadline).inspect_err(|_| wire::close(&runtime, endpoint))
     }
 
     fn open(self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
@@ -34,10 +36,14 @@ impl Channel {
             return Err(rrpc::Error::Incompatible.into());
         };
         let send = if self.hub_runs.is_some() { Compression::Plain } else { Compression::Zstd };
-        let app = v7::Application::start(wire.clone(), send)?;
+        let app = v7::Application::start(&self.runtime, wire.clone(), send)?;
         let client = app.client()?;
-        let version = block_on(v7::admit(&client, deadline))?.map_err(|error| {
-            if error == rrpc::Error::Disconnected && refused_by_key(&wire) { not_paired() } else { error.into() }
+        let version = block_on(&self.runtime, v7::admit(&client, deadline))?.map_err(|error| {
+            if error == rrpc::Error::Disconnected && refused_by_key(&self.runtime, &wire) {
+                not_paired()
+            } else {
+                error.into()
+            }
         })?;
 
         if introduction.control == ControlConnection::Omit {
@@ -49,7 +55,7 @@ impl Channel {
         }
 
         // The records feed uses the JSON companion, which shares this dial's deadline.
-        let companion = block_on(async {
+        let companion = block_on(&self.runtime, async {
             tokio::select! {
                 biased;
                 reason = wire.closed() => Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected }),
@@ -62,9 +68,10 @@ impl Channel {
         if control.remote_id() != wire.remote_id() {
             return Err(not_paired());
         }
-        let transport = wire::with_application(companion, self.endpoint, self.hub_runs, Some(app.clone()));
-        let (connection, ended) = Connection::with_control(client, transport, schedule)?;
-        app.watch(None, ended)?;
+        let transport =
+            wire::with_application(&self.runtime, companion, self.endpoint, self.hub_runs, Some(app.clone()));
+        let (connection, ended) = Connection::with_control(client, transport, scheduler(self.runtime.clone()))?;
+        app.watch(None, ended);
         let hello = connection.hello_until(introduction, Some(deadline));
         let primary = wire.close_reason();
         let secondary = control.close_reason();
@@ -85,7 +92,7 @@ impl Channel {
     pub fn control(self) -> Result<Transport> {
         match self.negotiated {
             Selected::Application { .. } => Err(rrpc::Error::Incompatible.into()),
-            Selected::Client(dialed) => Ok(wire::wire(dialed, self.endpoint, self.hub_runs)),
+            Selected::Client(dialed) => Ok(wire::wire(&self.runtime, dialed, self.endpoint, self.hub_runs)),
         }
     }
 }

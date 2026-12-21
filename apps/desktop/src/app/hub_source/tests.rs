@@ -101,7 +101,8 @@ fn a_stopped_service_is_tried_again_by_itself() {
     };
     std::fs::write(&definition.path, launch_daemon(&service)).unwrap();
     let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(definition);
-    let mut source = HubSource::local(paths, daemon, Build::UNSTAMPED);
+    let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+    let mut source = HubSource::local(runtime.handle().clone(), paths, daemon, Build::UNSTAMPED);
     source.build_version = "1.0.0";
 
     let Err(refused) = source.connect() else { panic!("connected with no hub running") };
@@ -123,7 +124,8 @@ fn the_outgoing_app_retires_only_a_local_hub_that_can_leave_workers_running() {
         _ => None,
     })
     .unwrap();
-    let mut source = HubSource::local(paths, Daemon::in_place("unused"), Build::UNSTAMPED);
+    let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+    let mut source = HubSource::local(runtime.handle().clone(), paths, Daemon::in_place("unused"), Build::UNSTAMPED);
     source.build_number = Some(1);
     source.remote = Some(crate::app::hubs::tests::remote("another"));
     assert!(!source.retire_for_update().unwrap(), "no local hub");

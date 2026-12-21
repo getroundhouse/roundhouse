@@ -6,10 +6,9 @@ use client_core::this_device::Preferences;
 use desktop::app::HubSource;
 use gpui_kit::TestAppContext;
 use protocol::model::{WorkspaceId, WorkspaceStatus};
-use tempfile::TempDir;
 use test_hub::TestHub;
 
-use crate::support::{TIMEOUT, Ui, direct_source, project_row, sidebar_row, two_projects_hub, with_a_chat};
+use crate::support::{ClientDir, TIMEOUT, Ui, direct_source, project_row, sidebar_row, two_projects_hub, with_a_chat};
 
 /// Each test app has its own memory, so the second has only what the first saved.
 #[gpui_kit::test]
@@ -61,7 +60,7 @@ fn a_window_left_on_a_workspace_archived_since_opens_on_the_first_of_its_project
     opens_on(none_left, source, &below);
 }
 
-fn left_on(workspace: &WorkspaceId, hub: &TestHub) -> (TempDir, HubSource) {
+fn left_on(workspace: &WorkspaceId, hub: &TestHub) -> (ClientDir, HubSource) {
     let (dir, source) = direct_source(hub);
     let mut preferences = Preferences::in_dir(&source.paths.data_dir, |failure| panic!("{failure}"));
     preferences.left_on(None, Some(workspace));

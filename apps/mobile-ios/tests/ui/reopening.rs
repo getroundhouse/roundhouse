@@ -182,7 +182,9 @@ fn an_offline_recording_reaches_its_paired_hub_once_even_if_the_phone_loses_the_
         let phone = tempfile::tempdir().unwrap();
         let queue = "delivery-v1.sqlite";
         std::fs::copy(saved.path().join(queue), phone.path().join(queue)).unwrap();
-        let connection = client_dial::connect(&paired, &key, client_endpoint::Route::Any, "roundhouse-ios").unwrap();
+        let connection =
+            client_dial::connect(daemon.runtime(), &paired, &key, client_endpoint::Route::Any, "roundhouse-ios")
+                .unwrap();
         let sender = Delivery::new(vec![hub.clone()]);
         sender.start(phone.path().into());
         sender.attach(hub.clone(), Hub::caught_up_on(&connection));

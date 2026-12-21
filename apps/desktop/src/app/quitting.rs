@@ -5,12 +5,13 @@
 use std::time::Instant;
 
 use client_core::{Commands, Drafts, Hub};
-use gpui_kit::{App, AppContext as _, Context, FutureExt as _, Global, WeakEntity, Window};
+use gpui_kit::{App, Context, Global, WeakEntity, Window};
 use protocol::client::HubStatus;
 
 use super::AppView;
 use super::quit_question::{Answers, Asked};
 use crate::menu_bar::Closing;
+use crate::runtime::wait_all_on;
 use crate::timers::Timers;
 use crate::window_place;
 use crate::workspace_pane::WorkspacePane;
@@ -59,9 +60,9 @@ pub(super) fn ask_first(window: &Window, cx: &mut Context<AppView>) {
 }
 
 /// The drafts and the commands on their way to each hub.
-fn on_their_way(cx: &App) -> Vec<(flume::Receiver<()>, flume::Receiver<()>)> {
+fn on_their_way(cx: &App) -> Vec<flume::Receiver<()>> {
     cx.try_global::<Started>().map_or_else(Vec::new, |started| {
-        started.0.values().map(|(commands, drafts)| (drafts.flushed(), commands.finished())).collect()
+        started.0.values().flat_map(|(commands, drafts)| [drafts.flushed(), commands.finished()]).collect()
     })
 }
 
@@ -123,28 +124,21 @@ impl AppView {
         self.quitting = waiting;
         let typed = self.finish_typing(cx);
         let wait = Timers::of(cx).keeping;
-        let by = Instant::now() + wait;
+        let by = crate::runtime::begin_shutdown_deadline(wait, cx);
+        let runtime = self.hub.runtime().clone();
+        let tasks = crate::runtime::tasks(cx);
         cx.spawn(async move |this, cx| {
             // On the main thread, which each save's reply is taken on, and the save waiting behind it made.
-            let saved = async move {
-                for finished in typed {
-                    let _ = finished.recv_async().await;
-                }
-            };
-            let _ = saved.with_timeout(wait, cx.background_executor()).await;
-            let Ok((pending, saved)) = this.update(cx, |_, cx| (on_their_way(cx), crate::saving::all_saved(cx))) else {
+            // Wait on the app's Tokio runtime so the deadline uses the real system clock even in tests.
+            wait_all_on(&runtime, typed, None, by).await;
+            let Ok(pending) = this.update(cx, |_, cx| {
+                let mut pending = on_their_way(cx);
+                pending.extend(crate::saving::all_saved(cx));
+                pending
+            }) else {
                 return;
             };
-            // On one of the executor's threads rather than racing a timer, since a test's timers only move when the
-            // test moves its clock.
-            cx.background_spawn(async move {
-                for (flushed, finished) in pending {
-                    let _ = flushed.recv_deadline(by);
-                    let _ = finished.recv_deadline(by);
-                }
-                crate::saving::wait_until_saved(saved, by);
-            })
-            .await;
+            wait_all_on(&runtime, pending, tasks.as_ref(), by).await;
             let _ = this.update(cx, |t, cx| {
                 t.quitting = Quitting::No;
                 let unsent = t.all_unsent(cx);
@@ -182,9 +176,10 @@ impl AppView {
             stop_hub: Box::new(move |pid, cx| drop(stopping.update(cx, |t, cx| t.stop_hub_and_quit(pid, cx)))),
             // However it's answered, after quitting if it was, so keeping working lets quitting ask again.
             closed: Box::new(move |cx| {
-                drop(kept.update(cx, |t, _| {
+                drop(kept.update(cx, |t, cx| {
                     if t.quitting == Quitting::Waiting {
                         t.quitting = Quitting::No;
+                        crate::runtime::clear_shutdown_deadline(cx);
                     }
                 }));
             }),
@@ -192,6 +187,8 @@ impl AppView {
         let asking = self.window.update(cx, |_, window, cx| super::quit_question::ask(asked, answers, window, cx));
         if asking.is_ok() {
             self.quitting = Quitting::Waiting;
+        } else {
+            crate::runtime::clear_shutdown_deadline(cx);
         }
     }
 
@@ -225,13 +222,15 @@ pub(super) fn wait_for(hub: &Hub, cx: &mut Context<AppView>) {
             if let Some(view) = cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
                 drop(view.update(cx, AppView::finish_typing));
             }
-            let started: Vec<_> = cx.try_global::<Started>().map_or_else(Vec::new, |started| {
-                started.0.values().map(|(commands, drafts)| (commands.finished(), drafts.flushed())).collect()
-            });
+            let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
+            let started = on_their_way(cx);
+            let tasks = crate::runtime::tasks(cx);
+            let executor = cx.background_executor().clone();
             async move {
-                for (finished, flushed) in started {
-                    let _ = flushed.recv_async().await;
-                    let _ = finished.recv_async().await;
+                if let Some(tasks) = tasks {
+                    wait_all_on(tasks.handle(), started, Some(&tasks), by).await;
+                } else if by > Instant::now() {
+                    executor.spawn(async move { crate::saving::wait_until_saved(started, by) }).await;
                 }
             }
         })

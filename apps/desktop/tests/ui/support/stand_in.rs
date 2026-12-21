@@ -58,7 +58,7 @@ impl TestDaemon {
         let mut hub = StandInHub(hub, self.hub.paths.data_dir.clone());
         waiting::thread::until(TIMEOUT, "timed out waiting for it to listen", || {
             assert!(hub.0.try_wait().unwrap().is_none(), "the stand-in hub exited before it listened");
-            local_hub::open_local(&self.hub.paths).is_ok()
+            local_hub::open_local(self.runtime.handle(), &self.hub.paths).is_ok()
         });
         hub
     }

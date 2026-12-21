@@ -50,6 +50,7 @@ impl AppView {
         if updates::installs(cx).is_none() {
             // A card can outlive the download it advertised. Report that before touching the hub.
             updates::install(Relaunch::Desktop, cx);
+            crate::runtime::clear_shutdown_deadline(cx);
             self.restart_failed(cx);
             return;
         }
@@ -77,6 +78,7 @@ impl AppView {
                     }
                 }
                 // A second Quit should work even if the hub or updater is unavailable.
+                crate::runtime::clear_shutdown_deadline(cx);
                 updates::clear_ready(cx);
                 t.quitting = Quitting::No;
                 if !held {

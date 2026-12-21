@@ -48,13 +48,14 @@ impl MobileApp {
     fn start_pairing(&mut self, link: PairingLink, window: &mut Window, cx: &mut Context<Self>) {
         let hub = link.hub_name.clone().into();
         let device = device_name();
+        let runtime = self.runtime.clone();
         let vault = self.vault.clone();
         let pairing = self.pairings.current(&link.hub_key.clone().into());
         let task = cx.spawn_in(window, async move |this, cx| {
             let paired = cx
                 .background_spawn(async move {
                     let key = vault.key().map_err(|e| client_core::ClientError::Unexpected(e.to_string()))?;
-                    client_dial::pair(&link, &key.for_pairing(pairing), Route::Any, &device)
+                    client_dial::pair(&runtime, &link, &key.for_pairing(pairing), Route::Any, &device)
                 })
                 .await;
             let _ = this.update_in(cx, |app, window, cx| {

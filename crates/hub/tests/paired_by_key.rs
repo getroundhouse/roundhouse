@@ -166,7 +166,9 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
     assert!(matches!(asking.ask(ClientRequest::HubStatus).await, ReplyOutcome::Response(_)));
 
     let wire = device.endpoint.negotiate(&device.hub, client_endpoint::Offer::Application).await.unwrap();
-    let app = client_dial::Channel::new(wire, None).connect("desktop".into(), Instant::now() + WITHIN).unwrap();
+    let app = client_dial::Channel::new(wire, running.runtime.clone(), None)
+        .connect("desktop".into(), Instant::now() + WITHIN)
+        .unwrap();
     let pairing = PairingClient::new(app.application_client().unwrap().clone());
     let StartOutcome::Created(invitation) = pairing.start().await.unwrap() else { panic!("no invitation") };
     let rrpc::Admission::Accepted(mut status) = pairing.status(invitation.id).watch().await.unwrap() else {
@@ -251,6 +253,7 @@ async fn the_device_a_request_is_from_is_the_key_it_proved_on_either_endpoint() 
 
 /// Connects as a paired device, as an app does, with what pairing gave it.
 struct Paired {
+    runtime: tokio::runtime::Handle,
     hub: Option<client_dial::PairedHub>,
     key: ClientKey,
 }
@@ -263,7 +266,7 @@ impl client_core::link::Connect for Paired {
         let Some(hub) = &self.hub else {
             return Err(client_core::link::Refused::for_a_person("offline".into()));
         };
-        client_dial::connect(hub, &self.key, Route::Any, "test")
+        client_dial::connect(&self.runtime, hub, &self.key, Route::Any, "test")
             .map(|client| (client, ()))
             .map_err(|e| client_core::link::Refused::by(&e, e.to_string()))
     }
@@ -280,12 +283,12 @@ async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect
     let running = Running::start().await;
     let key = ClientKey::make();
     let pairing = running.local.pairing_start().unwrap();
-    let first = client_dial::pair(&pairing.link, &key, Route::Any, "Desktop").unwrap();
-    let connection = client_dial::connect(&first, &key, Route::Any, "test").unwrap();
+    let first = client_dial::pair(&running.runtime, &pairing.link, &key, Route::Any, "Desktop").unwrap();
+    let connection = client_dial::connect(&running.runtime, &first, &key, Route::Any, "test").unwrap();
     let live = client_core::Hub::caught_up_on(&connection);
     let live_names = live.watch_projects();
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
-    let device = |hub| Paired { hub, key: key.clone() };
+    let device = |hub| Paired { runtime: running.runtime.clone(), hub, key: key.clone() };
     let link = Link::start_waiting(device(Some(first.clone())), waits);
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
@@ -318,12 +321,15 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
 
     let running = Running::start().await;
     let key = ClientKey::make();
+    let runtime = running.runtime.clone();
     let pair = |link: PairingLink, key: ClientKey| {
-        tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, Route::Any, "Desktop").unwrap())
+        let runtime = runtime.clone();
+        tokio::task::spawn_blocking(move || client_dial::pair(&runtime, &link, &key, Route::Any, "Desktop").unwrap())
     };
     let first = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
-    let link = Link::start_waiting(Paired { hub: Some(first.clone()), key: key.clone() }, waits);
+    let link =
+        Link::start_waiting(Paired { runtime: runtime.clone(), hub: Some(first.clone()), key: key.clone() }, waits);
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
     let drafts = hub.drafts();
@@ -341,7 +347,7 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
 
     let second = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
     assert_eq!(first, second, "the same hub, the same device");
-    link.connect_with(Paired { hub: Some(second), key });
+    link.connect_with(Paired { runtime, hub: Some(second), key });
     waiting::thread::until(WITHIN, "never caught up again", || hub.caught_up());
     names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
     waiting::thread::until(WITHIN, "the draft to be kept", || !drafts.unkept(&DraftKey::NewWorkspace));

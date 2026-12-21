@@ -1,26 +1,28 @@
 use anyhow::Context;
 use client_core::{Connection, ControlConnection, Introduction};
+use client_dial::ClientRuntime;
 use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::client::{HubStart, HubStatus};
 use protocol::paths::Paths;
+use tokio::runtime::Handle;
 
 use crate::args::{Acts, Args, Cmd, HubCmd};
 use crate::hubs_build;
 use crate::whose_hub::{self, Typed};
 
 /// Before starting a missing hub, check whether this machine's service belongs to someone else.
-fn connect(paths: &Paths) -> anyhow::Result<Connection> {
+fn connect(runtime: &Handle, paths: &Paths) -> anyhow::Result<Connection> {
     let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
     let daemon = Daemon::find(crate::BUILD).context("finding the daemon next to this binary")?;
-    match local_hub::connect(paths, &daemon, cli.clone(), Starting::Never) {
+    match local_hub::connect(runtime, paths, &daemon, cli.clone(), Starting::Never) {
         Err(ConnectError::NoneStarted) => {}
         connected => return connected.context("connecting to the hub"),
     }
     if let Some(served) = whose_hub::anothers_service(paths)? {
         anyhow::bail!(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref()));
     }
-    local_hub::connect_or_start(paths, &daemon, cli).context("connecting to the hub")
+    local_hub::connect_or_start(runtime, paths, &daemon, cli).context("connecting to the hub")
 }
 
 /// `typed` is what was typed as this build takes it. What it can't take, the build its caller's hub is on may, as a
@@ -48,10 +50,14 @@ pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
             Ok(paths)
         }),
     };
+    let runtime = ClientRuntime::new("roundhouse-cli").context("starting the client runtime")?;
     match args.command {
         // Don't start a hub just to report that none is running, or to stop it.
-        Cmd::Hub(command) => hub_command(own, &command),
-        Cmd::Device(command) => crate::device::device_command(&connect(&own?)?, command),
+        Cmd::Hub(command) => hub_command(runtime.handle(), own, &command),
+        Cmd::Device(command) => {
+            let connection = connect(runtime.handle(), &own?)?;
+            crate::device::device_command(runtime.handle(), &connection, command)
+        }
     }
 }
 
@@ -61,16 +67,16 @@ fn owned(paths: Paths) -> anyhow::Result<Paths> {
 }
 
 /// `own` is the caller's paths, or why they have none, for each command that acts on their hub to ask for.
-fn hub_command(own: anyhow::Result<Paths>, command: &HubCmd) -> anyhow::Result<()> {
+fn hub_command(runtime: &Handle, own: anyhow::Result<Paths>, command: &HubCmd) -> anyhow::Result<()> {
     match command {
-        HubCmd::Status => running_hub(&own?, Running::Status),
-        HubCmd::Stop => running_hub(&own?, Running::Stop),
-        HubCmd::Update => running_hub(&own?, Running::Update),
+        HubCmd::Status => running_hub(runtime, &own?, Running::Status),
+        HubCmd::Stop => running_hub(runtime, &own?, Running::Stop),
+        HubCmd::Update => running_hub(runtime, &own?, Running::Update),
         HubCmd::Install { user, auto_update } => crate::service::install(user.as_deref(), *auto_update),
         HubCmd::Uninstall => crate::service::uninstall(),
         HubCmd::Place => crate::service::place(&own?),
-        HubCmd::Running => crate::service::print_running(&own?),
-        HubCmd::AutoUpdate { on } => crate::service::print_auto_update(&own?, *on),
+        HubCmd::Running => crate::service::print_running(runtime, &own?),
+        HubCmd::AutoUpdate { on } => crate::service::print_auto_update(runtime, &own?, *on),
     }
 }
 
@@ -81,8 +87,8 @@ enum Running {
     Update,
 }
 
-fn running_hub(paths: &Paths, command: Running) -> anyhow::Result<()> {
-    let connected = local_hub::connect_running(paths, "cli");
+fn running_hub(runtime: &Handle, paths: &Paths, command: Running) -> anyhow::Result<()> {
+    let connected = local_hub::connect_running(runtime, paths, "cli");
     let hub = match connected {
         Ok(hub) => hub,
         Err(client_core::ClientError::Io(e))

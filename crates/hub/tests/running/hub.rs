@@ -19,6 +19,8 @@ pub(crate) struct Running {
     pub(crate) paths: Paths,
     pub(crate) _relay: Option<iroh_relay::server::Server>,
     pub(crate) dir: tempfile::TempDir,
+    // Reuses the test's multi-threaded Tokio runtime so dropping `Running` inside an async test does not block.
+    pub(crate) runtime: tokio::runtime::Handle,
 }
 
 /// So the tests' connections on the hub's machine use a key apart from the command line's.
@@ -31,7 +33,12 @@ fn keep_this_processs_client_key_apart() {
     });
 }
 
-fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::JoinHandle<()>, Connection) {
+fn launch(
+    runtime: &tokio::runtime::Handle,
+    url: &str,
+    root: &std::path::Path,
+    paths: &Paths,
+) -> (std::thread::JoinHandle<()>, Connection) {
     let config = hub::HubConfig {
         build: protocol::Build::UNSTAMPED,
         relays: Relays::Named(hub_endpoint::RelayUrls::parse(url).unwrap()),
@@ -57,7 +64,7 @@ fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::Joi
     });
     keep_this_processs_client_key_apart();
     let local = waiting::thread::until_ok(WITHIN, || {
-        local_hub::connect_local(paths, "paired-test").map_err(|error| format!("hub did not start: {error}"))
+        local_hub::connect_local(runtime, paths, "paired-test").map_err(|error| format!("hub did not start: {error}"))
     });
     (task, local)
 }
@@ -84,8 +91,9 @@ impl Running {
             _ => None,
         })
         .unwrap();
-        let (task, local) = launch(&url, dir.path(), &paths);
-        Self { local, task: Some(task), url, paths, _relay: relay, dir }
+        let runtime = tokio::runtime::Handle::current();
+        let (task, local) = launch(&runtime, &url, dir.path(), &paths);
+        Self { local, task: Some(task), url, paths, _relay: relay, dir, runtime }
     }
 
     /// This hub's worker executable is a stand-in path. Give it a project for tests of the client connection.
@@ -103,7 +111,7 @@ impl Running {
     }
 
     pub(crate) fn start_again(&mut self) {
-        let (task, local) = launch(&self.url, self.dir.path(), &self.paths);
+        let (task, local) = launch(&self.runtime, &self.url, self.dir.path(), &self.paths);
         self.task = Some(task);
         self.local = local;
     }

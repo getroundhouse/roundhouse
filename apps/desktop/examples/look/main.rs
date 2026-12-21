@@ -32,66 +32,74 @@ const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let checkout = Checkout::of_this_build(BUILT_FROM, desktop::checkout::take_note(&mut args));
+    let runtime = client_dial::ClientRuntime::new("roundhouse-client").expect("start client runtime");
+    let handle = runtime.handle().clone();
     gpui_kit::application().with_assets(desktop::Assets).run(move |cx| {
         gpui_kit::init(cx);
         cx.activate(true);
         // In its usual place, so one picture is the same size as the next.
         desktop::why_quit::say(checkout.as_ref(), cx);
-        let hub = HubSource::paths().map(|paths| HubSource::local(paths, daemon(), BUILD)).expect("find the hub");
+        let hub =
+            HubSource::paths().map(|paths| HubSource::local(handle, paths, daemon(), BUILD)).expect("find the hub");
         let (hub, preview_providers) = providers::connect(hub, &args, cx);
         let opening = desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx);
         let args = args.clone();
-        cx.spawn(async move |cx| {
-            let (handle, view) = opening.await.expect("open a window");
-            let wanted = args.first().cloned();
-            loop {
-                cx.background_executor().timer(Duration::from_millis(100)).await;
-                let ready = view.update(cx, |v: &mut AppView, cx| {
-                    if !matches!(v.linking(), Linking::Ready) {
-                        return false;
-                    }
-                    if let Some(name) = &wanted
-                        && let Some(id) =
-                            v.records().workspaces().iter().find(|w| &w.name == name).map(|w| w.id.clone())
-                        && v.selected() != Some(&id)
-                    {
-                        v.select(id, cx);
-                    }
-                    v.selected().is_some_and(|id| v.panes.contains_key(id))
-                });
-                if ready {
-                    break;
-                }
-            }
-            if preview_providers {
-                providers::open(handle, cx).await;
-                return;
-            }
-            if let Some(probe) = args.get(1).and_then(|arg| probes::Probe::parse(arg)) {
-                probe.run(&handle, &view, cx).await;
-                cx.update(|cx| desktop::why_quit::done("its probe finished", cx));
-                return;
-            }
-            // Each once it's drawn, since what a click opens can take a moment to load.
-            let clicks: Vec<SharedString> = args
-                .iter()
-                .skip(1)
-                .filter_map(|arg| arg.strip_prefix("click:"))
-                .map(|target| SharedString::from(target.to_string()))
-                .collect();
-            if !clicks.is_empty() {
-                click_each(handle, clicks, cx).await;
-                return;
-            }
-            if args.get(1).map(String::as_str) != Some("diff") {
-                return;
-            }
-            if let Some(text) = args.get(2) {
-                comment_on_the_first_change(&view, text, cx).await;
-            }
-        })
-        .detach();
+        cx.spawn(async move |cx| run_after_open(opening, args, preview_providers, cx).await).detach();
     });
+}
+
+async fn run_after_open(
+    opening: gpui_kit::Task<anyhow::Result<(gpui_kit::AnyWindowHandle, gpui_kit::Entity<AppView>)>>,
+    args: Vec<String>,
+    preview_providers: bool,
+    cx: &mut gpui_kit::AsyncApp,
+) {
+    let (handle, view) = opening.await.expect("open a window");
+    let wanted = args.first().cloned();
+    loop {
+        cx.background_executor().timer(Duration::from_millis(100)).await;
+        let ready = view.update(cx, |v: &mut AppView, cx| {
+            if !matches!(v.linking(), Linking::Ready) {
+                return false;
+            }
+            if let Some(name) = &wanted
+                && let Some(id) = v.records().workspaces().iter().find(|w| &w.name == name).map(|w| w.id.clone())
+                && v.selected() != Some(&id)
+            {
+                v.select(id, cx);
+            }
+            v.selected().is_some_and(|id| v.panes.contains_key(id))
+        });
+        if ready {
+            break;
+        }
+    }
+    if preview_providers {
+        providers::open(handle, cx).await;
+        return;
+    }
+    if let Some(probe) = args.get(1).and_then(|arg| probes::Probe::parse(arg)) {
+        probe.run(&handle, &view, cx).await;
+        cx.update(|cx| desktop::why_quit::done("its probe finished", cx));
+        return;
+    }
+    // Each once it's drawn, since what a click opens can take a moment to load.
+    let clicks: Vec<SharedString> = args
+        .iter()
+        .skip(1)
+        .filter_map(|arg| arg.strip_prefix("click:"))
+        .map(|arg| SharedString::from(arg.to_string()))
+        .collect();
+    if !clicks.is_empty() {
+        click_each(handle, clicks, cx).await;
+        return;
+    }
+    if args.get(1).map(String::as_str) != Some("diff") {
+        return;
+    }
+    if let Some(text) = args.get(2) {
+        comment_on_the_first_change(&view, text, cx).await;
+    }
 }
 
 /// The checkout's daemon, which Cargo builds a folder above an example.

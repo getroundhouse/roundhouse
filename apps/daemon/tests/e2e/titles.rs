@@ -91,9 +91,10 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
     let pids: Vec<u32> =
         std::fs::read_to_string(state.join("title-pids")).unwrap().split(' ').map(|pid| pid.parse().unwrap()).collect();
 
-    let (paths, id, (archived, archiving)) = (daemon.paths(), made.id.clone(), std::sync::mpsc::channel());
+    let (paths, id, runtime, (archived, archiving)) =
+        (daemon.paths(), made.id.clone(), daemon.runtime().clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || {
-        let answer = local_hub::connect_local(&paths, "test").unwrap().workspace_archive(&id, true);
+        let answer = local_hub::connect_local(&runtime, &paths, "test").unwrap().workspace_archive(&id, true);
         archived.send(answer.map(drop).map_err(|e| e.to_string()))
     });
 

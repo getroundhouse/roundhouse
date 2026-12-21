@@ -1,6 +1,7 @@
 use gpui_kit::{App, Context};
 use protocol::client::HubStatus;
 use protocol::paths::Paths;
+use tokio::runtime::Handle;
 
 use super::super::{AppView, ConnectionFailure, Linking, Quitting, Unconnected, hub_source};
 use super::{asking, said};
@@ -33,7 +34,7 @@ impl UpdateQuestion {
 impl AppView {
     /// A confirmed full stop applies only to the process the person was asked about.
     pub fn restart_hub(&mut self, pid: u32, cx: &mut Context<Self>) {
-        self.stop_then_connect(cx, move |paths| local_hub::stop_hub_if_still(paths, pid));
+        self.stop_then_connect(cx, move |runtime, paths| local_hub::stop_hub_if_still(runtime, paths, pid));
     }
 
     /// A workspace already on screen stays there, holding what it would send until the hub is back.
@@ -50,7 +51,7 @@ impl AppView {
     pub(in super::super) fn stop_then_connect(
         &mut self,
         cx: &mut Context<Self>,
-        stop: impl FnOnce(&Paths) -> client_core::Result<()> + Send + 'static,
+        stop: impl FnOnce(&Handle, &Paths) -> client_core::Result<()> + Send + 'static,
     ) {
         // Whatever was being asked about this hub is settled, including when stopping it fails.
         self.drop_restart_question(cx);
@@ -58,7 +59,7 @@ impl AppView {
         self.show_connecting(cx);
         // On the link's thread, so it tries nothing until the hub has stopped.
         self.link.connect_after(move |hub| {
-            stop(&hub.paths).map_err(|e| Unconnected::Failed(ConnectionFailure::Local(e.to_string())))
+            stop(hub.runtime(), &hub.paths).map_err(|e| Unconnected::Failed(ConnectionFailure::Local(e.to_string())))
         });
     }
 
@@ -159,6 +160,7 @@ impl AppView {
         cx.notify();
         self.once_kept(Quitting::Restarting, cx, move |t, (chats, comments), cx| {
             if chats > said_chats || comments > said_comments {
+                crate::runtime::clear_shutdown_deadline(cx);
                 return t.ask(UpdateQuestion::Restart { chats, comments }, cx);
             }
             t.install_update(true, cx);
@@ -166,6 +168,7 @@ impl AppView {
     }
 
     pub fn dismiss_update_question(&mut self, cx: &mut Context<Self>) {
+        crate::runtime::clear_shutdown_deadline(cx);
         self.update_question = None;
         cx.notify();
     }

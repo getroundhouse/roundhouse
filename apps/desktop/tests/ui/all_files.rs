@@ -310,13 +310,13 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
 
     ui.click_and_leave("all-folder-build");
     ui.click_and_leave("all-file-src/lib.rs");
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
+    local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
 
     assert_eq!(ui.view().error.as_deref(), None);
     assert!(ui.cx.read_entity(&all_files, |a, _| a.is_open("build")), "the folder stays open");
     assert_eq!(ui.cx.read_entity(&viewer(&ui), |v, _| v.unshown_reason()), None);
-    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("what's in the folder", |ui| ui.has("all-folder-build/out"));
     ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));

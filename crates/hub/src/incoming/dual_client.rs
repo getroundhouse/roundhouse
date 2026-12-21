@@ -49,9 +49,10 @@ impl Listener {
 
     pub(super) fn window(&self) -> (OnHub, mpsc::UnboundedReceiver<Connection>) {
         let (address, key) = (self.address.clone(), self.key.clone());
+        let runtime = tokio::runtime::Handle::current();
         let (opened, connections) = mpsc::unbounded_channel();
         let link = OnHub::connect(move || {
-            let connection = client_dial::connect(&address, &key, Route::Any, "desktop")?;
+            let connection = client_dial::connect(&runtime, &address, &key, Route::Any, "desktop")?;
             let _ = opened.send(connection.clone());
             Ok(connection)
         });
@@ -60,7 +61,8 @@ impl Listener {
 
     pub(super) fn dial(&self) -> tokio::task::JoinHandle<client_core::Result<Connection>> {
         let (address, key) = (self.address.clone(), self.key.clone());
-        tokio::task::spawn_blocking(move || client_dial::connect(&address, &key, Route::Any, "phone"))
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || client_dial::connect(&runtime, &address, &key, Route::Any, "phone"))
     }
 
     async fn accept(&self, expected: ClientProtocol) -> Wire {
@@ -132,7 +134,7 @@ pub(super) async fn ready(window: &OnHub, connections: &mut mpsc::UnboundedRecei
     connection
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn slow_recovery_retries_the_opening_status_within_the_dial_budget() {
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
@@ -155,7 +157,7 @@ async fn report_idle(window: &OnHub, hub: &Hub) {
     waiting::task::until(WITHIN, "the hub to count no client in use", || hub.updates.clients.none()).await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pair() {
     let dir = tempfile::tempdir().unwrap();
     let mut listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
@@ -205,7 +207,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     listener.empty().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropping_either_wire_during_hello_fails_the_dial_and_leaves_another_window_alone() {
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
@@ -228,7 +230,7 @@ async fn dropping_either_wire_during_hello_fails_the_dial_and_leaves_another_win
     listener.empty().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn refusing_the_opening_read_ends_only_that_dial_without_trying_six() {
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
@@ -261,7 +263,7 @@ async fn refusing_the_opening_read_ends_only_that_dial_without_trying_six() {
     listener.empty().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes() {
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
@@ -288,7 +290,7 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
     listener.empty().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_window_tests_the_provider_from_its_records_on_one_binding() {
     use std::fs;
 

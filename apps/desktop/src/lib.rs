@@ -53,6 +53,7 @@ pub mod reading_aloud;
 mod rename;
 mod reorder;
 pub use client_ui::review;
+mod runtime;
 mod saving;
 mod says_more;
 mod settings;
@@ -85,6 +86,8 @@ pub use window_place::Opens;
 #[cfg(any(test, feature = "testing"))]
 pub const ORDER_HOLDS_FOR: std::time::Duration = reorder::HOLDS_FOR;
 
+#[cfg(any(test, feature = "testing"))]
+pub use runtime::{app_tasks, shutdown_deadline};
 #[cfg(any(test, feature = "testing"))]
 pub use saving::quitting_waits_for;
 
@@ -168,6 +171,7 @@ pub fn open_main_window(
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<app::AppView>)>> {
     // Before any notification, which Windows shows only for an app that has said what it's called.
+    runtime::ensure_for_window(hub.runtime().clone(), cx);
     cx.set_app_identity(notifications::APP_ID, "Roundhouse");
     gpui_kit::component::notification::on_application_response(cx, |response, cx| {
         app::notification_clicked(&response, cx);
@@ -227,6 +231,33 @@ pub fn start_hub_only(build: protocol::Build) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn start_client_runtime() -> client_dial::ClientRuntime {
+    match client_dial::ClientRuntime::new("roundhouse-client") {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(name: "app.runtime_failed", %error, "Couldn't start the client runtime");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn install_platform_globals(installed: Option<String>, cx: &mut App) {
+    // Only the app as it runs plays sounds, shows a badge on the Dock, opens a file in another app, and asks the
+    // system for permissions and about the keyboard, so a test or a picture of the app is quiet, leaves the Dock
+    // alone and keeps to itself.
+    if let Some(version) = installed {
+        cx.set_global(app::Installed(version));
+    }
+    cx.set_global(sounds::Speaker);
+    cx.set_global(dock::Tile);
+    cx.set_global(file_view::SystemOpens);
+    cx.set_global(permissions::System::THIS_MACHINES);
+    dictation_ui::watch_keyboard(cx);
+    dictation_ui::watch_other_apps(cx);
+    cx.set_global(machine::Machine::this_one());
+    cx.set_global(Timers::DEFAULT);
+}
+
 pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option<String>) {
     let paths = app::HubSource::paths();
     log::start(paths.as_ref().ok());
@@ -240,25 +271,18 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
         }
         return;
     }
+    let client_runtime = start_client_runtime();
+    let runtime_handle = client_runtime.handle().clone();
+    let app_runtime_handle = runtime_handle.clone();
+    let shutdown_deadline = runtime::ShutdownDeadline::default();
+    let app_shutdown_deadline = shutdown_deadline.clone();
     let app = gpui_kit::application().with_assets(Assets);
     // Opening the app while it runs in the menu bar, such as from the Finder, brings its window back.
     app.on_reopen(menu_bar::come_back);
     app.run(move |cx| {
         gpui_kit::init(cx);
-        // Only the app as it runs plays sounds, shows a badge on the Dock, opens a file in another app, and asks the
-        // system for permissions and about the keyboard, so a test or a picture of the app is quiet, leaves the Dock
-        // alone and keeps to itself.
-        if let Some(version) = installed {
-            cx.set_global(app::Installed(version));
-        }
-        cx.set_global(sounds::Speaker);
-        cx.set_global(dock::Tile);
-        cx.set_global(file_view::SystemOpens);
-        cx.set_global(permissions::System::THIS_MACHINES);
-        dictation_ui::watch_keyboard(cx);
-        dictation_ui::watch_other_apps(cx);
-        cx.set_global(machine::Machine::this_one());
-        cx.set_global(Timers::DEFAULT);
+        runtime::install(app_runtime_handle, app_shutdown_deadline, cx);
+        install_platform_globals(installed, cx);
         cx.activate(true);
         main_window::quit_once_it_closes(|cx| cx.quit(), cx);
         why_quit::say(checkout.as_ref(), cx);
@@ -267,7 +291,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
         }
         let hub = paths.and_then(|paths| {
             let daemon = local_hub::Daemon::find(build).context("finding the daemon next to this binary")?;
-            Ok(app::HubSource::local(paths, daemon, build))
+            Ok(app::HubSource::local(runtime_handle, paths, daemon, build))
         });
         let opening = hub.map(|hub| {
             let data_dir = hub.paths.data_dir.clone();
@@ -294,6 +318,8 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
         })
         .detach();
     });
+    let deadline = shutdown_deadline.take().unwrap_or_else(|| std::time::Instant::now() + Timers::DEFAULT.keeping);
+    client_runtime.shutdown_until(deadline);
 }
 
 pub use settings::screens as settings_pages;

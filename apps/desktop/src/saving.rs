@@ -25,10 +25,15 @@ pub(crate) fn saving_before_quitting(saved: impl Fn(&mut App) -> Option<flume::R
     if !cx.has_global::<Savers>() {
         cx.set_global(Savers::default());
         cx.on_app_quit(|cx| {
+            let by = crate::runtime::begin_shutdown_deadline(crate::timers::Timers::of(cx).keeping, cx);
             let all_saved = all_saved(cx);
+            let runtime = crate::runtime::try_handle(cx);
+            let executor = cx.background_executor().clone();
             async move {
-                for saved in all_saved {
-                    let _ = saved.recv_async().await;
+                if let Some(runtime) = runtime {
+                    crate::runtime::wait_all_on(&runtime, all_saved, None, by).await;
+                } else if by > Instant::now() {
+                    executor.spawn(async move { wait_until_saved(all_saved, by) }).await;
                 }
             }
         })

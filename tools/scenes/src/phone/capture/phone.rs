@@ -49,6 +49,7 @@ pub(super) struct Phone {
     reachable: Arc<AtomicBool>,
     network: mobile::Told,
     _hub: Option<TestHub>,
+    _runtime: client_dial::ClientRuntime,
     dir: tempfile::TempDir,
 }
 
@@ -60,6 +61,18 @@ fn window_on(device: Device) -> WindowOptions {
         focus: false,
         show: false,
         ..Default::default()
+    }
+}
+
+fn startup(runtime: &client_dial::ClientRuntime, vault: Arc<MemoryVault>) -> mobile::Startup {
+    // No app opens a link here.
+    let (_, links) = flume::unbounded();
+    mobile::Startup {
+        runtime: runtime.handle().clone(),
+        hubs: vault.load(),
+        vault,
+        preferences: Preferences::in_memory(),
+        links,
     }
 }
 
@@ -111,13 +124,12 @@ impl Phone {
         });
         // The app loads the highlighter on a separate thread, and draws code plain until it has.
         look::preload_highlighting();
-        // No app opens a link here.
-        let (_, opened) = flume::unbounded();
         let connector = live_hub.as_ref().map(|hub| Arc::new(hub.connector_with_seven()) as DirectConnect);
         let connect = connecting_to(connector, reachable.clone(), fails);
         let options = window_on(device);
-        let opening = cx
-            .update(|cx| mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx));
+        let runtime = client_dial::ClientRuntime::new("gallery-phone").unwrap();
+        let startup = startup(&runtime, vault);
+        let opening = cx.update(|cx| mobile::open_window_connecting(startup, connect, options, cx));
         let (handle, app) = cx.foreground_executor().block_test(opening).unwrap();
         // Scrollbars hold visible for 2 s by the wall clock after a scroll; zeroing the idle hold keeps still captures
         // free of transient scrollbars regardless of machine speed.
@@ -127,7 +139,7 @@ impl Phone {
             *scrollbar = scrollbar.clone().with_motion(motion);
         });
         let network = mobile::Told::on_wifi();
-        let mut phone = Phone { cx, handle, app, reachable, network, _hub: live_hub, dir };
+        let mut phone = Phone { cx, handle, app, reachable, network, _hub: live_hub, _runtime: runtime, dir };
         phone.wait_for_hub(hub);
         phone
     }

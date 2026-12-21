@@ -140,7 +140,7 @@ fn a_missing_agent_binary_is_reported_in_the_log_rather_than_hanging() {
     let mut command = daemon.command();
     command.env("ROUNDHOUSE_CLAUDE_BIN", "/nonexistent/claude");
     daemon.hub = Some(command.spawn().unwrap().into());
-    wait_until("the hub", || local_hub::connect_local(&daemon.paths(), "test").is_ok());
+    wait_until("the hub", || local_hub::connect_local(daemon.runtime(), &daemon.paths(), "test").is_ok());
 
     let client = daemon.client();
     let (prompt, _) = client.session_prompt(&session.id, "say:hi", None).unwrap();

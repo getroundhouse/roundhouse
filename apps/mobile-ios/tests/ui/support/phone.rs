@@ -33,6 +33,7 @@ pub(crate) struct Phone<'a> {
     pub(crate) app: Entity<MobileApp>,
     pub(crate) vault: Arc<MemoryVault>,
     pub(crate) links: flume::Sender<String>,
+    pub(super) _runtime: client_dial::ClientRuntime,
     seen_approval: Seq,
 }
 
@@ -45,7 +46,10 @@ pub(crate) fn paired_vault(daemon: &TestDaemon) -> Arc<MemoryVault> {
 /// Pairs with the test daemon's hub as the vault's key, and keeps the hub beside any kept already, shown.
 fn pair_in(vault: &MemoryVault, daemon: &TestDaemon) {
     let link = PairingLink::parse(&daemon.pairing_link()).unwrap();
-    vault.keep(client_dial::pair(&link, &vault.key().unwrap(), client_endpoint::Route::Any, "phone").unwrap());
+    vault.keep(
+        client_dial::pair(daemon.runtime(), &link, &vault.key().unwrap(), client_endpoint::Route::Any, "phone")
+            .unwrap(),
+    );
 }
 
 /// A hub the phone paired with that it never reaches, as one whose computer is asleep.
@@ -68,31 +72,39 @@ impl<'a> Phone<'a> {
     }
 
     pub(crate) fn open(cx: &'a mut TestAppContext, vault: Arc<MemoryVault>, preferences: Preferences) -> Phone<'a> {
-        Phone::opening(cx, vault, |vault, opened, options, cx| {
-            let hubs = vault.load();
-            mobile::open_window(vault, hubs, preferences, mobile::Settings::in_memory(), opened, options, cx)
+        Phone::opening(cx, vault, preferences, |startup, options, cx| {
+            mobile::open_window(startup, mobile::Settings::in_memory(), options, cx)
         })
     }
 
     pub(super) fn opening(
         cx: &'a mut TestAppContext,
         vault: Arc<MemoryVault>,
-        open: impl FnOnce(Arc<MemoryVault>, flume::Receiver<String>, WindowOptions, &mut App) -> Opened,
+        preferences: Preferences,
+        open: impl FnOnce(mobile::Startup, WindowOptions, &mut App) -> Opened,
     ) -> Phone<'a> {
         // A hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
         cx.update(|cx| cx.set_reduce_motion(true));
         cx.update(|cx| mobile::the_retry_waits_are(RETRY_WAITS, cx));
+        let runtime = client_dial::ClientRuntime::new("test-phone").unwrap();
         let (links, opened) = flume::unbounded();
         // An iPhone's screen, in points.
         let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(402.0), px(874.0)));
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(screen)), ..Default::default() };
-        let opening = cx.update(|cx| open(vault.clone(), opened, options, cx));
+        let startup = mobile::Startup {
+            runtime: runtime.handle().clone(),
+            vault: vault.clone(),
+            hubs: vault.load(),
+            preferences,
+            links: opened,
+        };
+        let opening = cx.update(|cx| open(startup, options, cx));
         let (handle, app) = cx.foreground_executor().block_test(opening).unwrap();
         // In front, as an app the person just opened is.
         cx.update_window(handle, |_, window, _| window.activate_window()).unwrap();
-        Phone { cx, handle, app, vault, links, seen_approval: Seq::default() }
+        Phone { cx, handle, app, vault, links, _runtime: runtime, seen_approval: Seq::default() }
     }
 
     pub(crate) fn is_connected(&self) -> bool {

@@ -131,7 +131,10 @@ fn pairing_waiting() -> TestHub {
 
 #[expect(clippy::unwrap_used, reason = "a failed pairing invalidates the scene")]
 fn pair_device(hub: &TestHub) {
-    client_dial::block_on(hub.hub().pair_device(&PAIRING_CODE.into(), "Ada’s MacBook Air", "dev-1")).unwrap().unwrap();
+    let runtime = client_dial::ClientRuntime::new("gallery-client").unwrap();
+    client_dial::block_on(runtime.handle(), hub.hub().pair_device(&PAIRING_CODE.into(), "Ada’s MacBook Air", "dev-1"))
+        .unwrap()
+        .unwrap();
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]

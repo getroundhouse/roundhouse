@@ -194,7 +194,7 @@ fn restarting_to_update_has_velopack_install_it_and_open_the_app_again(cx: &mut 
 
 #[gpui_kit::test]
 fn quitting_relaunches_only_the_hub(cx: &mut TestAppContext) {
-    let (_home, _, host) = crate::app::hubs::tests::host(cx);
+    let (_home, _runtime, _, host) = crate::app::hubs::tests::host(cx);
     let view = cx.read(|cx| host.read(cx).active());
     let hub = test_hub::TestHub::builder().build_info(test_hub::HubBuild::on_demand()).build();
     let asked = hub.asked();

@@ -10,12 +10,14 @@ use protocol::Build;
 use protocol::client::{HubStart, HubStatus};
 use protocol::model::HubKey;
 use protocol::paths::Paths;
+use tokio::runtime::Handle;
 
 use super::super::device_name::DeviceName;
 use super::super::{ConnectionFailure, StoppedHub, Unconnected};
 
 #[derive(Clone, Debug)]
 pub struct HubSource {
+    runtime: Handle,
     pub paths: Paths,
     /// A paired hub, or this machine when absent.
     pub remote: Option<PairedHub>,
@@ -67,9 +69,9 @@ impl Stopped {
 }
 
 /// Connects to a paired hub by this app's key.
-fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
+fn connect_remote(runtime: &Handle, hub: &PairedHub) -> Result<Connection, ClientError> {
     let key = local_hub::paired_key()?;
-    client_dial::connect(hub, &key, Route::Any, "desktop")
+    client_dial::connect(runtime, hub, &key, Route::Any, "desktop")
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
@@ -101,6 +103,10 @@ pub(in super::super) fn runs_older_workers(hub: &HubStatus) -> bool {
 }
 
 impl HubSource {
+    pub fn runtime(&self) -> &Handle {
+        &self.runtime
+    }
+
     /// The paired hub's key, or `None` for this machine's hub.
     pub(crate) fn hub_key(&self) -> Option<&HubKey> {
         self.remote.as_ref().map(|hub| &hub.hub_key)
@@ -111,9 +117,10 @@ impl HubSource {
     }
 
     /// This machine's hub, started from `daemon` where none runs.
-    pub fn local(paths: Paths, daemon: Daemon, build: Build) -> Self {
+    pub fn local(runtime: Handle, paths: Paths, daemon: Daemon, build: Build) -> Self {
         let (build_number, build_version) = (build.number(), build.version());
         Self {
+            runtime,
             paths,
             remote: None,
             local: LocalTransport::Daemon(daemon),
@@ -127,12 +134,14 @@ impl HubSource {
 
     /// Connects directly through `connect` (such as an in-process `TestHub` pipe) instead of dialing a local daemon.
     pub fn direct(
+        runtime: Handle,
         paths: Paths,
         build: Build,
         connect: impl Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync + 'static,
     ) -> Self {
         let (build_number, build_version) = (build.number(), build.version());
         Self {
+            runtime,
             paths,
             remote: None,
             local: LocalTransport::Direct(Arc::new(connect)),
@@ -173,7 +182,7 @@ impl HubSource {
     pub(in super::super) fn retire_for_update(&self) -> client_core::Result<bool> {
         let client = match &self.local {
             LocalTransport::Daemon(_) if !local_hub::is_running(&self.paths) => return Ok(false),
-            LocalTransport::Daemon(_) => local_hub::connect_running(&self.paths, "desktop")?,
+            LocalTransport::Daemon(_) => local_hub::connect_running(&self.runtime, &self.paths, "desktop")?,
             LocalTransport::Direct(connect) => connect(&"desktop".into())?,
         };
         let status = client.hub_status()?;
@@ -192,7 +201,7 @@ impl HubSource {
     /// Stay connected while the hub finishes a setup script, a request or a prompt handoff.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
-            return Ok((connect_remote(remote)?, None));
+            return Ok((connect_remote(&self.runtime, remote)?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;
@@ -211,11 +220,12 @@ impl HubSource {
             LocalTransport::Direct(connect) => connect(&introduction).map_err(ConnectError::Client),
             LocalTransport::Daemon(daemon) => {
                 let starting = if self.stopped.is_held() { Starting::Never } else { Starting::IfNoneRuns };
-                let result = local_hub::connect_with_start(&self.paths, daemon, introduction, starting, || {
-                    if let Some(changed) = &self.starting {
-                        let _ = changed.send(true);
-                    }
-                });
+                let result =
+                    local_hub::connect_with_start(&self.runtime, &self.paths, daemon, introduction, starting, || {
+                        if let Some(changed) = &self.starting {
+                            let _ = changed.send(true);
+                        }
+                    });
                 if let Some(changed) = &self.starting {
                     let _ = changed.send(false);
                 }

@@ -162,8 +162,10 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
     let device = listed(dir.path()).await;
     let id = device.key().into();
     let wire = device.negotiate(&address, Offer::Application).await.unwrap();
+    let dialer = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+    let handle = dialer.handle().clone();
     let connection = tokio::task::spawn_blocking(move || {
-        let local = client_dial::Channel::new(wire, Some(Box::new(|| true)));
+        let local = client_dial::Channel::new(wire, handle, Some(Box::new(|| true)));
         let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
         local.connect(cli, Instant::now() + WITHIN)
     })
@@ -180,12 +182,12 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
     assert!(connection.start(client_core::Connection::device_list).recv().await.unwrap().is_empty());
 
     // An end callback can drop the last owner on the dialer's only worker.
-    let dialer = client_dial::block_on(async { tokio::runtime::Handle::current() }).unwrap();
     timeout(WITHIN, dialer.spawn(async move { drop(connection) })).await.unwrap().unwrap();
     waiting::task::until(WITHIN, "the CLI still held the hub in use", || {
         hub.updates.clients.none() && hub.status().clients == 0 && hub.remote.connection_count(&id) == 0
     })
     .await;
+    tokio::task::spawn_blocking(move || dialer.shutdown_timeout(Duration::from_secs(1))).await.unwrap();
 
     serving.abort();
     endpoints.close().await;

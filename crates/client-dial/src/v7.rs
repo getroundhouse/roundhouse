@@ -3,16 +3,18 @@ use std::time::Instant;
 
 use client_core::Result;
 use client_core::diagnostics::Network;
+use client_core::runtime::spawn_owned;
 use client_endpoint::{ClientKey, Closer, Route, not_listed};
 use protocol::client::hub::{HubClient, Nearby};
 use protocol::client::v7::{ClientToHub, ClientV7};
 use rrpc::Error;
 use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, Connection};
+use tokio::runtime::Handle;
 
 use crate::discovery::Discovery;
 use crate::paired::{PairedHub, WITHIN, reach};
-use crate::wire::{Link, network, runtime, schedule};
+use crate::wire::{Link, network, scheduler};
 
 /// Recovery can queue an authenticated connection for longer than one subscription open.
 /// Repeat only the opening snapshot on this wire, and only within the original dial budget.
@@ -30,11 +32,12 @@ pub(super) async fn admit(client: &rrpc::Client, deadline: Instant) -> rrpc::Res
 
 /// Start one negotiated connection without opening a stream. Redial creates a fresh session.
 pub fn start_v7(
+    runtime: &Handle,
     wire: connection_iroh::Connection,
     endpoint: Closer,
     send: Compression,
 ) -> client_core::Result<client_core::Connection> {
-    let app = Application::start(wire, send)?;
+    let app = Application::start(runtime, wire, send)?;
     app.standalone(app.client()?, endpoint, None, None)
 }
 
@@ -42,14 +45,19 @@ pub fn start_v7(
 pub(super) struct Application {
     rpc: Arc<Connection<ClientV7>>,
     wire: connection_iroh::Connection,
+    runtime: Handle,
 }
 
 impl Application {
-    pub(super) fn start(wire: connection_iroh::Connection, send: Compression) -> client_core::Result<Self> {
+    pub(super) fn start(
+        runtime: &Handle,
+        wire: connection_iroh::Connection,
+        send: Compression,
+    ) -> client_core::Result<Self> {
         let rpc = Connection::<ClientV7>::builder(Iroh::new(wire.clone()))
             .with_compression(send)
-            .start_on(runtime()?.handle().clone())?;
-        Ok(Self { rpc: Arc::new(rpc), wire })
+            .start_on(runtime.clone())?;
+        Ok(Self { rpc: Arc::new(rpc), wire, runtime: runtime.clone() })
     }
 
     pub(super) fn standalone(
@@ -59,9 +67,10 @@ impl Application {
         hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
         version: Option<String>,
     ) -> Result<client_core::Connection> {
-        let owner = Link::new(self.wire.clone(), endpoint, hub_runs, Some(self.clone()));
-        let (connection, ended) = client_core::Connection::application(client, version, owner, schedule)?;
-        self.watch(None, ended)?;
+        let owner = Link::new(self.runtime.clone(), self.wire.clone(), endpoint, hub_runs, Some(self.clone()));
+        let (connection, ended) =
+            client_core::Connection::application(client, version, owner, scheduler(self.runtime.clone()))?;
+        self.watch(None, ended);
         Ok(connection)
     }
 
@@ -69,14 +78,11 @@ impl Application {
         self.rpc.client::<ClientToHub>()
     }
 
-    pub(super) fn watch(
-        &self,
-        close_endpoint: Option<Closer>,
-        ended: impl FnOnce(Error) + Send + 'static,
-    ) -> std::io::Result<()> {
+    pub(super) fn watch(&self, close_endpoint: Option<Closer>, ended: impl FnOnce(Error) + Send + 'static) {
         let owner = Arc::downgrade(&self.rpc);
         let wire = self.wire.clone();
-        runtime()?.spawn(async move {
+        // The watcher must report the disconnect even after the last client lets go.
+        spawn_owned(&self.runtime, async move {
             let reason = wire.closed().await;
             let error = if not_listed(&reason) { Error::Unauthorized } else { Error::Disconnected };
             if let Some(rpc) = owner.upgrade() {
@@ -86,8 +92,8 @@ impl Application {
             if let Some(endpoint) = close_endpoint {
                 endpoint.close().await;
             }
-        });
-        Ok(())
+        })
+        .detach();
     }
 
     pub(super) fn end(&self) {
@@ -107,17 +113,17 @@ pub struct PairedV7 {
 }
 
 /// Explicit Client 7 dial without a control stream.
-pub fn connect_v7(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<PairedV7> {
+pub fn connect_v7(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Route) -> Result<PairedV7> {
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
-    let dialed = reach(hub, key, route, WITHIN, saved.clone())?;
+    let dialed = reach(runtime, hub, key, route, WITHIN, saved.clone())?;
     let wire = dialed.connection().clone();
     let (_, endpoint) = dialed.into_parts();
     discovery.check_current()?;
-    let app = Application::start(wire.clone(), Compression::Zstd)?;
-    app.watch(Some(endpoint), |_| {})?;
+    let app = Application::start(runtime, wire.clone(), Compression::Zstd)?;
+    app.watch(Some(endpoint), |_| {});
     let rpc = app.rpc;
-    let nearby = runtime()?.spawn(discovery.nearby(rpc.client::<ClientToHub>()?, wire, saved));
+    let nearby = runtime.spawn(discovery.nearby(rpc.client::<ClientToHub>()?, wire, saved));
     Ok(PairedV7 { rpc, nearby })
 }
 

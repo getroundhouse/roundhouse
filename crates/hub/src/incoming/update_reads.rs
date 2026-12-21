@@ -7,7 +7,7 @@ use tokio::time::timeout;
 
 use super::dual_client::{Listener, WITHIN};
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authorized_connection() {
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;

@@ -22,6 +22,7 @@ clap.workspace = true
 serde_json.workspace = true
 private-files.workspace = true
 process.workspace = true
+tokio.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
@@ -36,7 +37,6 @@ process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 test-hub.workspace = true
-tokio.workspace = true
 waiting.workspace = true
 
 [lints]

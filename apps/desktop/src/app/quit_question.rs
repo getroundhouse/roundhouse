@@ -54,10 +54,9 @@ pub(super) fn ask(asked: Asked, answers: Answers, window: &mut Window, cx: &mut 
             let answers = answers.clone();
             let stop = look::button("quit-stop-hub", look::ButtonKind::Edged, large, "Stop Hub and Quit").on_click(
                 move |_, window, cx| {
-                    // Closed by the app, which runs no close handler, so what's done as it closes is run first, and
-                    // stopping the hub then has quitting wait for it.
+                    // Closed by the app, which runs no close handler. Keep the existing quit state and deadline while
+                    // stopping the hub; a failure clears both.
                     look::close_dialog(window, cx);
-                    (answers.closed)(cx);
                     (answers.stop_hub)(pid, cx);
                 },
             );
@@ -80,9 +79,10 @@ impl AppView {
     pub(super) fn stop_hub_and_quit(&mut self, pid: u32, cx: &mut Context<Self>) {
         self.quitting = Quitting::Waiting;
         self.hub.stopped.hold();
-        let paths = self.hub.paths.clone();
+        let (runtime, paths) = (self.hub.runtime().clone(), self.hub.paths.clone());
         cx.spawn(async move |this, cx| {
-            let stopping = cx.background_spawn(async move { local_hub::stop_hub_if_still(&paths, pid) }).await;
+            let stopping =
+                cx.background_spawn(async move { local_hub::stop_hub_if_still(&runtime, &paths, pid) }).await;
             let _ = this.update(cx, |t, cx| match stopping {
                 Ok(()) => {
                     if crate::updates::installs(cx).is_some() {
@@ -91,6 +91,7 @@ impl AppView {
                     t.finish_quit(cx);
                 }
                 Err(e) => {
+                    crate::runtime::clear_shutdown_deadline(cx);
                     t.quitting = Quitting::No;
                     t.hub.stopped.release();
                     t.show_error(client_core::refusals::couldnt("stop the hub", &e), cx);

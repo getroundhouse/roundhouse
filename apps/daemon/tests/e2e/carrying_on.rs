@@ -61,7 +61,7 @@ pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection,
     assert!(client.hub_status().unwrap().keeps_workers, "so the app knows it can restart this hub at once");
     drop(client);
 
-    let desktop = local_hub::connect_running(&daemon.paths(), "desktop").unwrap();
+    let desktop = local_hub::connect_running(daemon.runtime(), &daemon.paths(), "desktop").unwrap();
     desktop.restart_and_wait().unwrap();
     assert!(!local_hub::is_running(&daemon.paths()), "the old hub still holds the process lock");
     wait_for_the_hub_to_go(daemon);
@@ -288,7 +288,7 @@ fn a_stop_while_a_restart_waits_for_a_setup_script_stops_the_agents() {
     let mut daemon = TestDaemon::start();
     let agent = an_agent_at_work_while_a_restart_waits(&daemon);
 
-    local_hub::stop_hub(&daemon.paths()).unwrap();
+    local_hub::stop_hub(daemon.runtime(), &daemon.paths()).unwrap();
 
     daemon.hub.take().unwrap().wait().unwrap();
     wait_until("the agent to stop with the hub", || !is_alive(agent));

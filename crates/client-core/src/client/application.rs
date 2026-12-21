@@ -16,9 +16,10 @@ use super::lists::Watches;
 use super::transport::Closer;
 use super::{Connection, Ends};
 
-/// The dialer runs these futures on its existing runtime. Dropping the handle cancels the wait.
+/// Runs futures submitted by a connection on the client's runtime. Dropping the handle cancels the wait.
 pub type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub type Scheduled = Box<dyn Send + Sync>;
+type Schedule = Arc<dyn Fn(Work) -> std::io::Result<Scheduled> + Send + Sync>;
 
 /// Only keys proved by the transport identify which cached lists can survive a reconnect.
 #[derive(PartialEq, Eq)]
@@ -32,7 +33,7 @@ pub(super) struct Application {
     pub(super) scope: Arc<Scope>,
     pub(super) watches: Watches,
     client: Client,
-    start: fn(Work) -> std::io::Result<Scheduled>,
+    start: Schedule,
     // In-memory generated services close through their control pipe.
     lifetime: Option<Lifetime>,
 }
@@ -45,7 +46,7 @@ struct Lifetime {
 }
 
 impl Application {
-    fn new(scope: Scope, client: Client, start: fn(Work) -> std::io::Result<Scheduled>) -> Self {
+    fn new(scope: Scope, client: Client, start: Schedule) -> Self {
         Self { scope: Arc::new(scope), watches: Watches::default(), client, start, lifetime: None }
     }
 
@@ -79,24 +80,24 @@ impl Connection {
         client: Client,
         hub_version: Option<String>,
         ends: impl Ends + 'static,
-        schedule: fn(Work) -> std::io::Result<Scheduled>,
+        schedule: impl Fn(Work) -> std::io::Result<Scheduled> + Send + Sync + 'static,
     ) -> Result<(Self, impl FnOnce(Error) + Send)> {
         let inner = Inner::new();
         if let Some(version) = hub_version {
             let _ = inner.hub_version.set(version);
         }
-        Self::on_application(client, Closer(Box::new(ends)), schedule, inner)
+        Self::on_application(client, Closer(Box::new(ends)), Arc::new(schedule), inner)
     }
 
     // Goes at client protocol 7. Both transports have one owner, one set of readers and one lifetime.
     pub fn with_control(
         client: Client,
         control: super::Transport,
-        schedule: fn(Work) -> std::io::Result<Scheduled>,
+        schedule: impl Fn(Work) -> std::io::Result<Scheduled> + Send + Sync + 'static,
     ) -> super::Result<(Self, impl FnOnce(Error) + Send)> {
         let super::Transport { reader, writer, closer } = control;
         let inner = Inner { writer: Some(parking_lot::Mutex::new(writer)), ..Inner::new() };
-        let (connection, ended) = Self::on_application(client, closer, schedule, inner)?;
+        let (connection, ended) = Self::on_application(client, closer, Arc::new(schedule), inner)?;
         connection.read_control(reader)?;
         Ok((connection, ended))
     }
@@ -104,7 +105,7 @@ impl Connection {
     fn on_application(
         client: Client,
         closer: Closer,
-        schedule: fn(Work) -> std::io::Result<Scheduled>,
+        schedule: Schedule,
         inner: Inner,
     ) -> Result<(Self, impl FnOnce(Error) + Send)> {
         let closer = Arc::new(closer);
@@ -154,9 +155,13 @@ impl Connection {
 
     /// In-memory hubs attach their generated services after greeting the control pipe.
     #[cfg(any(test, feature = "testing"))]
-    pub fn use_client_seven(&self, client: Client, schedule: fn(Work) -> std::io::Result<Scheduled>) -> Result<()> {
+    pub fn use_client_seven(
+        &self,
+        client: Client,
+        schedule: impl Fn(Work) -> std::io::Result<Scheduled> + Send + Sync + 'static,
+    ) -> Result<()> {
         let device = self.closer.client_key().ok_or(Error::Unauthorized)?.into();
-        let application = Application::new(Scope { hub: "in-memory".into(), device }, client, schedule);
+        let application = Application::new(Scope { hub: "in-memory".into(), device }, client, Arc::new(schedule));
         self.inner.application.set(application).map_err(|_| Error::Conflict)
     }
 

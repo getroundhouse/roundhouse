@@ -14,7 +14,8 @@ use super::{TestDaemon, Ui, click};
 impl TestDaemon {
     /// Kills the hub with no chance to tidy up. Returns the pid it had.
     pub(crate) fn crash_hub(&self) -> u32 {
-        let pid = local_hub::connect_local(&self.hub.paths, "test").unwrap().hub_status().unwrap().pid;
+        let pid =
+            local_hub::connect_local(self.runtime.handle(), &self.hub.paths, "test").unwrap().hub_status().unwrap().pid;
         assert!(Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap().success());
         pid
     }
@@ -44,7 +45,7 @@ impl Ui<'_> {
     }
 
     pub(crate) fn lose_the_hub(&mut self, daemon: &TestDaemon) {
-        local_hub::stop_hub(&daemon.hub.paths).unwrap();
+        local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
         self.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     }
 
@@ -61,8 +62,9 @@ impl Ui<'_> {
                     Linking::Failed(failure) => format!("Failed({failure:?})"),
                     Linking::Stopped(stopped) => format!("Stopped({stopped:?})"),
                 };
-                let probe =
-                    local_hub::connect_local(&daemon.hub.paths, "test").and_then(|c| c.hub_status()).map(|s| s.pid);
+                let probe = local_hub::connect_local(daemon.runtime(), &daemon.hub.paths, "test")
+                    .and_then(|c| c.hub_status())
+                    .map(|s| s.pid);
                 let log = std::fs::read_to_string(&daemon.hub.paths.log).unwrap_or_else(|e| format!("<{e}>"));
                 format!("linking={linking}, old_pid={pid}, probe={probe:?}, hub.log:\n{log}")
             },

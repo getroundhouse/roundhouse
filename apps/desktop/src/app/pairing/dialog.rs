@@ -73,6 +73,7 @@ impl ConnectHub {
         let intent = hubs::begin_selection(cx);
         let ready_name = self.device_name.clone();
         let lookup_name = ready_name.is_none().then(|| device_name::read_in_background(cx));
+        let Some(runtime) = crate::runtime::try_handle(cx) else { return };
         let link = parsed.clone();
         let handle = window.window_handle();
         self.error = None;
@@ -87,7 +88,7 @@ impl ConnectHub {
             let paired = cx
                 .background_spawn(async move {
                     let key = local_hub::paired_key()?;
-                    client_dial::pair(&link, &key, Route::Any, &device)
+                    client_dial::pair(&runtime, &link, &key, Route::Any, &device)
                 })
                 .await;
             match paired {

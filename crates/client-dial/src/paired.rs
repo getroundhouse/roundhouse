@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+use client_core::runtime::spawn_owned;
 use client_core::{ClientError, Connection, Introduction, Result};
 use client_endpoint::{ClientKey, DialError, DiscoveryKey, Negotiated, Offer, PairedEndpoint, Route, not_listed};
 use connection_iroh::TransportError;
@@ -11,6 +12,7 @@ use protocol::dialing::{HubAddress, PairRequest};
 use protocol::model::HubKey;
 use protocol::pairing::PairingLink;
 use serde::{Deserialize, Serialize};
+use tokio::runtime::Handle;
 
 use crate::discovery::Discovery;
 use crate::{Channel, block_on};
@@ -48,7 +50,13 @@ pub fn where_it_is(key: &str, relay: Option<&str>) -> Vec<String> {
 
 /// Pairs with the hub `link` is to, as the device `key` called `device_name`, by `route`, and returns what to dial it
 /// again with. A code works once, so a failure after reaching the hub needs a new link.
-pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str) -> Result<PairedHub> {
+pub fn pair(
+    runtime: &Handle,
+    link: &PairingLink,
+    key: &ClientKey,
+    route: Route,
+    device_name: &str,
+) -> Result<PairedHub> {
     let hub = PairedHub {
         hub_name: link.hub_name.clone(),
         hub_key: HubKey::from(link.hub_key.clone()),
@@ -59,7 +67,7 @@ pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str
     let request =
         PairRequest { discovery: discovery.enabled(), code: link.code.clone(), device_name: device_name.to_string() };
     let (address, dialing_as) = (hub.address(), key.clone());
-    let paired = block_on(async move {
+    let paired = block_on(runtime, async move {
         with_paired_endpoint(&dialing_as, route, &address, WITHIN, "no answer", async |endpoint| {
             endpoint.pair_with_discovery(&address, &request).await
         })
@@ -73,11 +81,12 @@ pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str
 /// Connects to the hub as the device `key`, by `route`, and says hello as the client `client`, such as `desktop`. The
 /// hello names the device by its key, as the hub's records do. The dial and the hello share [`WITHIN`], so a silent hub
 /// can't hold the connection.
-pub fn connect(hub: &PairedHub, key: &ClientKey, route: Route, client: &str) -> Result<Connection> {
-    connect_within(hub, key, route, client, WITHIN)
+pub fn connect(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Route, client: &str) -> Result<Connection> {
+    connect_within(runtime, hub, key, route, client, WITHIN)
 }
 
 fn connect_within(
+    runtime: &Handle,
     hub: &PairedHub,
     key: &ClientKey,
     route: Route,
@@ -87,9 +96,9 @@ fn connect_within(
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
     let deadline = Instant::now() + within;
-    let dialed = reach(hub, key, route, within, saved.clone())?;
+    let dialed = reach(runtime, hub, key, route, within, saved.clone())?;
     let wire = dialed.connection().clone();
-    let channel = Channel::new(dialed, None);
+    let channel = Channel::new(dialed, runtime.clone(), None);
     discovery.check_current()?;
     let connection = channel.connect(Introduction::on(client, client), deadline)?;
     discovery.check_current()?;
@@ -98,17 +107,20 @@ fn connect_within(
     {
         let check = discovery.nearby(client.clone(), wire, saved);
         let failed = connection.application_failed();
-        crate::wire::runtime()?.spawn(async move {
+        // Discovery can finish after connect returns and reports errors on the connection.
+        spawn_owned(runtime, async move {
             // A lost reply leaves repair for the next connection. A store error needs a person.
             if let Err(error @ ClientError::NoKey(_)) = check.await {
                 failed(error);
             }
-        });
+        })
+        .detach();
     }
     Ok(connection)
 }
 
 pub(super) fn reach(
+    runtime: &Handle,
     hub: &PairedHub,
     key: &ClientKey,
     route: Route,
@@ -116,7 +128,7 @@ pub(super) fn reach(
     nearby: Option<DiscoveryKey>,
 ) -> Result<Negotiated> {
     let (address, dialing_as) = (hub.address(), key.clone());
-    block_on(async move {
+    block_on(runtime, async move {
         with_paired_endpoint(&dialing_as, route, &address, within, "no handshake", async |endpoint| {
             endpoint.negotiate_with_discovery(&address, Offer::Application, nearby).await
         })
@@ -154,9 +166,9 @@ async fn with_paired_endpoint<T>(
 }
 
 /// The close can reach the client just after the stream failed, so a closing connection is given a moment to say so.
-pub(crate) fn refused_by_key(dialed: &connection_iroh::Connection) -> bool {
+pub(crate) fn refused_by_key(runtime: &Handle, dialed: &connection_iroh::Connection) -> bool {
     const SAYS_WITHIN: Duration = Duration::from_secs(1);
-    let closed = block_on(async { tokio::time::timeout(SAYS_WITHIN, dialed.closed()).await });
+    let closed = block_on(runtime, async { tokio::time::timeout(SAYS_WITHIN, dialed.closed()).await });
     closed.ok().and_then(std::result::Result::ok).is_some_and(|reason| not_listed(&reason))
 }
 
@@ -201,13 +213,14 @@ mod tests {
         (paired, hub)
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_paired_application_dial_reports_an_older_hub_without_opening_a_control_connection() {
         let check = |protocols: &'static [ClientProtocol]| async move {
             let dir = tempfile::tempdir().unwrap();
             let key = ClientKey::make();
             let (paired, hub) = offering(dir.path(), Some(&key), protocols).await;
-            let dialing = tokio::task::spawn_blocking(move || connect(&paired, &key, Route::Any, "test"));
+            let runtime = Handle::current();
+            let dialing = tokio::task::spawn_blocking(move || connect(&runtime, &paired, &key, Route::Any, "test"));
             let reject = async {
                 assert!(hub.accept().await.unwrap().await.is_err(), "the application dialed an old ALPN");
             };
@@ -234,13 +247,14 @@ mod tests {
         (paired, holding)
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_dial_deadline_closes_an_unanswered_opening_read_on_the_last_connection() {
         let dir = tempfile::tempdir().unwrap();
         let key = ClientKey::make();
         let (address, hub) = offering(dir.path(), Some(&key), ClientProtocol::SUPPORTED).await;
+        let runtime = Handle::current();
         let dialing = tokio::task::spawn_blocking(move || {
-            connect_within(&address, &key, Route::Any, "desktop", Duration::from_secs(2))
+            connect_within(&runtime, &address, &key, Route::Any, "desktop", Duration::from_secs(2))
         });
         let peer = tokio::time::timeout(WITHIN, hub.accept()).await.unwrap().unwrap().await.unwrap();
         assert_eq!(peer.alpn(), ClientProtocol::V7.alpn());
@@ -253,12 +267,15 @@ mod tests {
     /// A hub that completes the handshake without serving a stream is retried under the dial's deadline.
     #[test]
     fn a_hub_that_never_serves_its_first_stream_is_given_up_on_when_the_dial_runs_out() {
+        let runtime = crate::ClientRuntime::new("test-client").unwrap();
         let dir = tempfile::tempdir().unwrap();
         let key = ClientKey::make();
-        let (hub, holding) = block_on(silent_hub(dir.path(), Some(&key))).unwrap();
+        let (hub, holding) = block_on(runtime.handle(), silent_hub(dir.path(), Some(&key))).unwrap();
 
         let started = Instant::now();
-        let error = connect_within(&hub, &key, Route::Any, "test", Duration::from_secs(2)).map(drop).unwrap_err();
+        let error = connect_within(runtime.handle(), &hub, &key, Route::Any, "test", Duration::from_secs(2))
+            .map(drop)
+            .unwrap_err();
 
         assert!(started.elapsed() < Duration::from_secs(10), "waited {:?}", started.elapsed());
         assert!(matches!(&error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut), "{error:?}");
@@ -270,11 +287,14 @@ mod tests {
     /// only a person can fix, and not a hub that can't be reached, which would be tried again for ever.
     #[test]
     fn a_hub_that_doesnt_list_the_key_refuses_the_device_as_unauthorized_not_as_unreachable() {
+        let runtime = crate::ClientRuntime::new("test-client").unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let (hub, holding) = block_on(silent_hub(dir.path(), None)).unwrap();
+        let (hub, holding) = block_on(runtime.handle(), silent_hub(dir.path(), None)).unwrap();
 
         let error =
-            connect_within(&hub, &ClientKey::make(), Route::Any, "test", Duration::from_secs(5)).map(drop).unwrap_err();
+            connect_within(runtime.handle(), &hub, &ClientKey::make(), Route::Any, "test", Duration::from_secs(5))
+                .map(drop)
+                .unwrap_err();
 
         assert!(error.is_unauthorized() && error.needs_a_person(), "{error:?}");
         holding.abort();

@@ -19,7 +19,7 @@ Each direction explicitly composes the services it offers. Handlers live in the 
 
 ## Clients
 
-**Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input. Blocking calls and channels keep the core independent of GPUI and async runtimes.
+**Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input. Apps create and own the Tokio runtime and pass a handle in. `client-core` may use Tokio with that handle without creating a runtime or depending on GPUI.
 
 Only desktop and the CLI build `local-hub` to start a local hub. Neither `client-core` nor the iPhone app starts processes or depends on `local-hub`, `process` or `private-files`.
 
@@ -49,7 +49,7 @@ Keep these crates independent of UI and async runtimes so any client can use the
 | `sound` | `now-playing` |
 | `fetching`, `now-playing` | None |
 
-`client-core` decides which replies to read, reports playback progress and controls the conversation bar. Keep audio out of it so the CLI builds no voice. `conversation` connects this logic to `speaking` and fetches Phonon's files on first use. It depends only on those two crates and their dependencies. *Unconfirmed.*
+`client-core` decides which replies to read, reports playback progress and controls the conversation bar. Keep audio out of it so the CLI builds no voice. `conversation` connects this logic to `speaking` and fetches Phonon's files on first use. It depends only on those two crates and their dependencies, and brings in no separate async runtime (only Tokio transitively through `client-core`). *Unconfirmed.*
 
 `video` has no runtime dependency on another workspace crate. Only its build script uses `libvpx-build` to compile libvpx. *Unconfirmed.*
 

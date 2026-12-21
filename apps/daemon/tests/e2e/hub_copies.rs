@@ -42,8 +42,8 @@ fn starting_a_hub_removes_the_copies_nothing_runs_from_but_not_a_worker_s() {
     let mut launcher = daemon.daemon_at(shipped.whole());
     launcher.build = Some(build(4));
 
-    let hub = StartedHub(paths.clone());
-    let started = local_hub::connect_or_start(&paths, &launcher, "test");
+    let hub = StartedHub(paths.clone(), daemon.runtime().clone());
+    let started = local_hub::connect_or_start(daemon.runtime(), &paths, &launcher, "test");
     drop(hub);
     // The old worker still needs its executable each time Git asks for credentials.
     let helper = daemon.env.command(active.worker()).arg("git-credential").arg(&state_dir).arg("erase").output();
@@ -69,8 +69,8 @@ fn a_build_that_ships_a_bundle_runs_its_hub_and_its_workers_from_its_copy_of_the
     launcher.build = Some(build);
     let copy = daemon.paths().hub_copy_of(&build, &shipped);
 
-    let _hub = StartedHub(daemon.paths());
-    let client = local_hub::connect_or_start(&daemon.paths(), &launcher, "test").unwrap();
+    let _hub = StartedHub(daemon.paths(), daemon.runtime().clone());
+    let client = local_hub::connect_or_start(daemon.runtime(), &daemon.paths(), &launcher, "test").unwrap();
     let hub = command_line(client.hub_status().unwrap().pid);
     assert!(hub.starts_with(&format!("{} hub", copy.program().display())), "{hub}");
 
@@ -108,8 +108,8 @@ fn starting_a_hub_removes_the_bundles_nothing_runs_from_but_not_a_worker_s() {
     let mut launcher = daemon.daemon_at(shipped.whole());
     launcher.build = Some(build(4));
 
-    let hub = StartedHub(paths.clone());
-    let started = local_hub::connect_or_start(&paths, &launcher, "test");
+    let hub = StartedHub(paths.clone(), daemon.runtime().clone());
+    let started = local_hub::connect_or_start(daemon.runtime(), &paths, &launcher, "test");
     drop(hub);
     // The old worker still needs its executable each time Git asks for credentials.
     let helper = daemon.env.command(active.worker()).arg("git-credential").arg(&state_dir).arg("erase").output();
@@ -124,11 +124,11 @@ fn starting_a_hub_removes_the_bundles_nothing_runs_from_but_not_a_worker_s() {
 }
 
 /// Stops a detached hub `connect_or_start` started, even if an assertion fails.
-struct StartedHub(Paths);
+struct StartedHub(Paths, tokio::runtime::Handle);
 
 impl Drop for StartedHub {
     fn drop(&mut self) {
-        let _ = local_hub::stop_hub(&self.0);
+        let _ = local_hub::stop_hub(&self.1, &self.0);
     }
 }
 

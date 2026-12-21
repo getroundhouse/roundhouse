@@ -186,7 +186,7 @@ fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart
 
     let pid = client.hub_status().unwrap().pid;
     drop(client);
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
+    local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
     ui.wait_for_new_hub(&daemon, pid);
     for _ in 0..50 {
         ui.frame();
@@ -215,9 +215,9 @@ fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut T
     mark_unread_from_its_tab(&mut ui, &workspace, &chat);
 
     drop(client);
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
+    local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
-    let client = local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    let client = local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("the hub to be back", |ui| matches!(ui.view().linking(), Linking::Ready));
     for _ in 0..50 {

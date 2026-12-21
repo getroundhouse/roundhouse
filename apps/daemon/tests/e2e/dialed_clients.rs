@@ -11,7 +11,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     let mut daemon = TestDaemon::start();
     let paths = daemon.paths();
 
-    let client = local_hub::connect_local(&paths, "test").unwrap();
+    let client = local_hub::connect_local(daemon.runtime(), &paths, "test").unwrap();
 
     assert_eq!(client.hub_version(), protocol::this_build!().version());
     assert_eq!(client.hub_status().unwrap().pid, daemon.hub_pid());
@@ -22,7 +22,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     // A hub that comes up again, where its address file says, serves the same client by the key it listed.
     drop(client);
     daemon.restart_hub();
-    let again = local_hub::connect_local(&paths, "test").unwrap();
+    let again = local_hub::connect_local(daemon.runtime(), &paths, "test").unwrap();
     assert_eq!(again.hub_status().unwrap().pid, daemon.hub_pid());
 }
 
@@ -53,8 +53,8 @@ fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh_and_is_
     let daemon = TestDaemon::start();
     let paths = daemon.paths();
 
-    let cli = local_hub::connect_running(&paths, "cli").unwrap();
-    let client = local_hub::connect_local(&paths, "onthismachine").unwrap();
+    let cli = local_hub::connect_running(daemon.runtime(), &paths, "cli").unwrap();
+    let client = local_hub::connect_local(daemon.runtime(), &paths, "onthismachine").unwrap();
 
     assert_eq!(cli.hub_status().unwrap().pid, daemon.hub_pid());
     assert_eq!(client.hub_status().unwrap().pid, daemon.hub_pid());
@@ -68,7 +68,7 @@ fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh_and_is_
 #[test]
 fn a_client_over_iroh_learns_at_once_that_a_killed_hub_has_gone() {
     let mut daemon = TestDaemon::start();
-    let client = local_hub::connect_local(&daemon.paths(), "test").unwrap();
+    let client = local_hub::connect_local(daemon.runtime(), &daemon.paths(), "test").unwrap();
     assert!(!client.is_disconnected());
 
     daemon.kill_hub();
@@ -117,7 +117,7 @@ fn restart_exits_for_the_service_manager_and_releases_the_lock() {
     let mut daemon = TestDaemon::start();
     daemon.stop_hub();
     daemon.start_hub_with(&["--service"]);
-    let cli = local_hub::connect_running(&daemon.paths(), "cli").unwrap();
+    let cli = local_hub::connect_running(daemon.runtime(), &daemon.paths(), "cli").unwrap();
     let status = cli.hub_status().unwrap();
     assert!(status.keeps_workers);
     assert_eq!(status.pid, daemon.hub_pid());

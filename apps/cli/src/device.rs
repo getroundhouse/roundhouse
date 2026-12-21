@@ -7,12 +7,13 @@ use protocol::client::ErrorCode;
 use protocol::pairing::Device;
 use qrcode::QrCode;
 use qrcode::render::unicode::Dense1x2;
+use tokio::runtime::Handle;
 
 use crate::args::DeviceCmd;
 
-pub(crate) fn device_command(client: &Connection, command: DeviceCmd) -> anyhow::Result<()> {
+pub(crate) fn device_command(runtime: &Handle, client: &Connection, command: DeviceCmd) -> anyhow::Result<()> {
     match command {
-        DeviceCmd::Pair => pair(client),
+        DeviceCmd::Pair => pair(runtime, client),
         DeviceCmd::List => {
             let devices = client.device_list()?;
             if devices.is_empty() {
@@ -45,7 +46,7 @@ fn selected<'a>(devices: &'a [Device], named: &str) -> Option<&'a Device> {
     matches.next().is_none().then_some(device)
 }
 
-fn pair(client: &Connection) -> anyhow::Result<()> {
+fn pair(runtime: &Handle, client: &Connection) -> anyhow::Result<()> {
     let pairing = client.pairing_start()?;
     println!("Scan this on a phone, or paste the link into another desktop's hub switcher:\n");
     println!("{}\n", qr_code(&pairing.link.to_string())?);
@@ -53,7 +54,7 @@ fn pair(client: &Connection) -> anyhow::Result<()> {
     let minutes =
         Duration::from_millis(u64::try_from(pairing.expires_at_ms - now_ms()).unwrap_or(0)).as_secs().div_ceil(60);
     println!("The code works once, for the next {minutes} minutes. Waiting for a device...");
-    match client_dial::block_on(client.pairing_wait(&pairing))? {
+    match client_dial::block_on(runtime, client.pairing_wait(&pairing))? {
         Ok(device) => {
             println!("Paired with {}", device.name);
             Ok(())

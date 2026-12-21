@@ -23,8 +23,8 @@ impl<'a> Phone<'a> {
         vault.keep(paired());
         let connector = hub.connector_with_seven();
         let connect = move |_: &PairedHub| connector(&Introduction::from("roundhouse-ios"));
-        Phone::opening(cx, vault, |vault, opened, options, cx| {
-            mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx)
+        Phone::opening(cx, vault, Preferences::in_memory(), |startup, options, cx| {
+            mobile::open_window_connecting(startup, connect, options, cx)
         })
     }
 
@@ -61,8 +61,8 @@ impl<'a> Phone<'a> {
             }
             connector(&Introduction::from("roundhouse-ios"))
         };
-        Phone::opening(cx, vault, |vault, opened, options, cx| {
-            mobile::open_window_connecting(vault, preferences, opened, connect, options, cx)
+        Phone::opening(cx, vault, preferences, |startup, options, cx| {
+            mobile::open_window_connecting(startup, connect, options, cx)
         })
     }
 }

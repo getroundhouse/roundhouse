@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use client_core::Connection;
+use client_dial::ClientRuntime;
 use desktop::app::HubSource;
 use gpui_kit::TestAppContext;
 use local_hub::{Daemon, StartedHubs};
@@ -18,6 +19,8 @@ pub(crate) struct TestDaemon {
     pub(crate) hub: HubSource,
     /// Whoever asks the daemon to start them, so the test daemon stops them as it goes.
     pub(super) started: StartedHubs,
+    /// Kept last so `Drop` stops the hubs on this runtime before shutting the runtime down.
+    pub(super) runtime: ClientRuntime,
 }
 
 impl TestDaemon {
@@ -53,12 +56,18 @@ impl TestDaemon {
         // nothing, which no test here is about.
         hub::store::give_a_migrated_database(&paths);
         let started = StartedHubs::default();
+        let runtime = ClientRuntime::new("test-desktop-daemon").unwrap();
         let daemon = Daemon::in_place(daemon_for_tests()).in_environment(environment.vars());
-        let mut hub = HubSource::local(paths, daemon.recording(&started), protocol::Build::UNSTAMPED);
+        let mut hub =
+            HubSource::local(runtime.handle().clone(), paths, daemon.recording(&started), protocol::Build::UNSTAMPED);
         hub.build_number = None;
         // The daemon's, which was compiled with the same stamp as this test.
         hub.build_version = protocol::this_build!().version();
-        Self { dir, hub, started }
+        Self { dir, hub, started, runtime }
+    }
+
+    pub(crate) fn runtime(&self) -> &tokio::runtime::Handle {
+        self.runtime.handle()
     }
 
     pub(crate) fn repo(&self) -> PathBuf {
@@ -67,7 +76,7 @@ impl TestDaemon {
 
     /// A connection to the hub, for setting things up and checking them from outside the app.
     pub(crate) fn client(&self) -> Connection {
-        local_hub::connect_or_start(&self.hub.paths, self.hub.daemon().unwrap(), "test").unwrap()
+        local_hub::connect_or_start(self.runtime.handle(), &self.hub.paths, self.hub.daemon().unwrap(), "test").unwrap()
     }
 
     pub(crate) fn settings_file(&self) -> PathBuf {

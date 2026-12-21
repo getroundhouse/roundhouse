@@ -15,8 +15,13 @@ use crate::support::hub_source;
 pub(crate) const THIS_MAC: &str = "this-mac";
 
 #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
-fn connect(dir: &Path, build_hub: Option<fn() -> TestHub>, steps: &[Step]) -> (HubSource, Option<TestHub>) {
-    let hub = hub_source(dir, test_hub::BUILD, test_hub::BUILD_NUMBER);
+fn connect(
+    runtime: &tokio::runtime::Handle,
+    dir: &Path,
+    build_hub: Option<fn() -> TestHub>,
+    steps: &[Step],
+) -> (HubSource, Option<TestHub>) {
+    let hub = hub_source(runtime, dir, test_hub::BUILD, test_hub::BUILD_NUMBER);
     let Some(build) = build_hub else { return (hub, None) };
     std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
     this_mac(&hub.paths.data_dir);
@@ -46,7 +51,8 @@ pub(super) fn open(
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (tempfile::TempDir, Driver) {
     let dir = tempfile::Builder::new().prefix("gallery-").tempdir().unwrap();
-    let (hub, live_hub) = connect(dir.path(), build_hub, steps);
+    let runtime = client_dial::ClientRuntime::new("gallery-client").unwrap();
+    let (hub, live_hub) = connect(runtime.handle(), dir.path(), build_hub, steps);
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
         Arc::new(desktop::Assets),
@@ -78,7 +84,7 @@ pub(super) fn open(
         let motion = scrollbar.motion().with_idle(Duration::ZERO);
         *scrollbar = scrollbar.clone().with_motion(motion);
     });
-    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, live_hub };
+    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, live_hub, _runtime: runtime };
     if wide {
         app.set_width(px(frame::WIDE));
     }

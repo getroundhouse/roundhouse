@@ -14,16 +14,19 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
 async fn paired(running: &Running, key: &ClientKey) -> client_dial::PairedHub {
     let (link, key) = (running.local.pairing_start().unwrap().link, key.clone());
-    tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, Route::RelaysOnly, "Desktop").unwrap())
+    let runtime = running.runtime.clone();
+    tokio::task::spawn_blocking(move || client_dial::pair(&runtime, &link, &key, Route::RelaysOnly, "Desktop").unwrap())
         .await
         .unwrap()
 }
 
-async fn connected(hub: &client_dial::PairedHub, key: &ClientKey) -> Connection {
-    let (hub, key) = (hub.clone(), key.clone());
-    tokio::task::spawn_blocking(move || client_dial::connect(&hub, &key, Route::RelaysOnly, "desktop").unwrap())
-        .await
-        .unwrap()
+async fn connected(runtime: &tokio::runtime::Handle, hub: &client_dial::PairedHub, key: &ClientKey) -> Connection {
+    let (runtime, hub, key) = (runtime.clone(), hub.clone(), key.clone());
+    tokio::task::spawn_blocking(move || {
+        client_dial::connect(&runtime, &hub, &key, Route::RelaysOnly, "desktop").unwrap()
+    })
+    .await
+    .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -66,7 +69,7 @@ async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
     peer.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let dialed = peer.endpoint.negotiate(&peer.hub, client_endpoint::Offer::Application).await.unwrap();
     let traffic = dialed.connection().clone();
-    let channel = client_dial::Channel::new(dialed, None);
+    let channel = client_dial::Channel::new(dialed, running.runtime.clone(), None);
     let device = channel
         .connect(client_core::Introduction::on("desktop", "desktop"), std::time::Instant::now() + WITHIN)
         .unwrap();
@@ -106,7 +109,9 @@ async fn a_paired_app_can_list_mcp_oauth_clients_for_a_project_in_its_records() 
     let project = running.seed_project(&path);
     let key = ClientKey::make();
     let saved = paired(&running, &key).await;
-    let app = client_core::OnHub::connect(move || client_dial::connect(&saved, &key, Route::RelaysOnly, "desktop"));
+    let runtime = running.runtime.clone();
+    let app =
+        client_core::OnHub::connect(move || client_dial::connect(&runtime, &saved, &key, Route::RelaysOnly, "desktop"));
     let hub = app.hub();
     waiting::task::until(WITHIN, "the app to catch up on records", || hub.caught_up()).await;
     let round = hub.round();
@@ -124,7 +129,7 @@ async fn a_paired_app_can_list_mcp_oauth_clients_for_a_project_in_its_records() 
 async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
     let mut running = Running::start().await;
     let key = ClientKey::make();
-    let device = connected(&paired(&running, &key).await, &key).await;
+    let device = connected(&running.runtime, &paired(&running, &key).await, &key).await;
 
     let other = ClientKey::make();
     paired(&running, &other).await;
@@ -157,9 +162,9 @@ async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_a
         let first = Running::start().await;
         let second = if same_relay { first.beside() } else { Running::start().await };
         let key = ClientKey::make();
-        let on_first = connected(&paired(&first, &key).await, &key).await;
+        let on_first = connected(&first.runtime, &paired(&first, &key).await, &key).await;
 
-        let on_second = connected(&paired(&second, &key).await, &key).await;
+        let on_second = connected(&second.runtime, &paired(&second, &key).await, &key).await;
 
         assert!(answers(&on_first), "the first hub stopped answering, on the same relay: {same_relay}");
         assert!(answers(&on_second), "the second hub didn't answer, on the same relay: {same_relay}");
@@ -185,15 +190,15 @@ async fn a_durable_draft_retry_on_a_second_connection_preserves_the_newer_draft(
     let draft = |text: &str| NewWorkspaceDraftKeep {
         draft: NewWorkspaceDraftToKeep { text: text.into(), ..Default::default() },
     };
-    let first = connected(&hub, &key).await;
+    let first = connected(&running.runtime, &hub, &key).await;
     let operation = first.prepare(draft("before")).unwrap();
     assert_eq!(first.call_prepared(&operation).unwrap().text, "before");
     drop(first);
     let other = Running::start().await;
-    let elsewhere = connected(&paired(&other, &key).await, &key).await;
+    let elsewhere = connected(&other.runtime, &paired(&other, &key).await, &key).await;
     assert!(matches!(elsewhere.call_prepared(&operation), Err(client_core::ClientError::Api(error))
         if error.code == protocol::client::ErrorCode::Unavailable));
-    let second = connected(&hub, &key).await;
+    let second = connected(&running.runtime, &hub, &key).await;
     let after = second.call(draft("after")).unwrap();
     assert_eq!(second.call_prepared(&operation).unwrap(), after);
     assert_eq!(after.text, "after");
@@ -205,7 +210,7 @@ async fn a_paired_client_can_inspect_and_stop_the_hub_through_a_relay() {
     let key = ClientKey::make();
     let hub = paired(&running, &key).await;
     let pid = running.local.hub_status().unwrap().pid;
-    let device = connected(&hub, &key).await;
+    let device = connected(&running.runtime, &hub, &key).await;
     assert_eq!(device.hub_status().unwrap().pid, pid);
     device.stop_hub().unwrap();
     running.stopped();
@@ -217,7 +222,7 @@ async fn revocation_cannot_be_mistaken_for_a_successful_shutdown() {
     let key = ClientKey::make();
     let hub = paired(&running, &key).await;
     let id = key.public().into();
-    let device = connected(&hub, &key).await;
+    let device = connected(&running.runtime, &hub, &key).await;
     let pid = device.hub_status().unwrap().pid;
     running.local.device_revoke(&id).unwrap();
     let refused = device.stop_hub().unwrap_err();
@@ -229,7 +234,7 @@ async fn revocation_cannot_be_mistaken_for_a_successful_shutdown() {
 async fn a_paired_client_recovers_the_only_winner_even_without_either_join_reply() {
     let running = Running::start().await;
     let key = ClientKey::make();
-    let desktop = connected(&paired(&running, &key).await, &key).await;
+    let desktop = connected(&running.runtime, &paired(&running, &key).await, &key).await;
     assert!(desktop.application_client().is_some());
     let invitation = desktop.pairing_start().unwrap();
     let first = crate::Device::of(&invitation.link).await;
@@ -246,9 +251,10 @@ async fn a_paired_client_recovers_the_only_winner_even_without_either_join_reply
     assert!(matches!(other.pair(code, "Again").await, Err(client_endpoint::DialError::Refused(_))));
 
     // The CLI runs on a plain thread. It can still recover a result completed before it started waiting.
+    let runtime = running.runtime.clone();
     let reread = std::thread::spawn(move || {
         assert!(tokio::runtime::Handle::try_current().is_err());
-        client_dial::block_on(desktop.pairing_wait(&invitation)).unwrap().unwrap()
+        client_dial::block_on(&runtime, desktop.pairing_wait(&invitation)).unwrap().unwrap()
     });
     waiting::task::until(WITHIN, "the late watch never finished", || reread.is_finished()).await;
     assert_eq!(reread.join().unwrap(), received);

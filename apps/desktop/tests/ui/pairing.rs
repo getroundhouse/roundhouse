@@ -37,9 +37,10 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
     let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
     let link = PairingLink::parse(&copied).unwrap();
 
+    let runtime = daemon.runtime().clone();
     let claimed = std::thread::spawn(move || {
         let key = client_endpoint::ClientKey::make();
-        client_dial::pair(&link, &key, client_endpoint::Route::Any, "Ada’s iPhone").unwrap()
+        client_dial::pair(&runtime, &link, &key, client_endpoint::Route::Any, "Ada’s iPhone").unwrap()
     });
     wait_until("the dialog to confirm the paired device", || ui.has("paired-device-card") && ui.has("done-share-hub"));
     assert!(ui.shows_label("share-hub-dialog", "Ada’s iPhone, Connected"));
@@ -212,11 +213,12 @@ fn closing_share_hub_on_client_seven_drops_only_its_watch(cx: &mut TestAppContex
     ui.click("copy-pairing-link");
     let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
     let link = PairingLink::parse(&copied).unwrap();
-    assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
+    let runtime = ui.cx.read(desktop::app_tasks).unwrap().handle().clone();
+    assert!(client_dial::block_on(&runtime, app.status().unwrap().snapshot()).unwrap().is_ok());
     ui.click("cancel-share-hub");
     ui.wait("the pairing watch to close", |ui| !ui.has_dialog() && hub.hub().pairing_watchers() == 0);
 
-    client_dial::block_on(hub.hub().pair_device(&link.code, "Phone", "phone")).unwrap().unwrap();
-    assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
+    client_dial::block_on(&runtime, hub.hub().pair_device(&link.code, "Phone", "phone")).unwrap().unwrap();
+    assert!(client_dial::block_on(&runtime, app.status().unwrap().snapshot()).unwrap().is_ok());
     assert_eq!((app.round(), dials.load(Ordering::SeqCst)), before);
 }

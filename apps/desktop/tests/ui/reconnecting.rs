@@ -82,7 +82,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     ui.frame();
     ui.press("secondary-shift-b");
     assert!(ui.changes_open());
-    let client = local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    let client = local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     client.workspace_archive(&archived, false).unwrap();
     for id in [&hidden, &shown] {
         std::fs::write(ui.worktree(id).join("a.txt"), "one\nchanged while away\n").unwrap();
@@ -117,14 +117,14 @@ fn a_startup_failure_hides_the_workspace_list_until_the_hub_comes_back(cx: &mut 
     assert!(!ui.has("add-project"));
     assert!(!ui.has("toggle-sidebar"));
     assert!(!ui.has(SharedString::from(format!("workspace-{behind}"))));
-    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("the hub to come back", |ui| matches!(ui.view().linking(), Linking::Ready));
     assert!(ui.has("toggle-sidebar"));
     ui.lose_the_hub(&daemon);
     std::fs::write(ui.worktree(&behind).join("a.txt"), "one\nchanged while away\n").unwrap();
 
-    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("the list to return", |ui| ui.has(SharedString::from(format!("workspace-{behind}"))));
     ui.click(SharedString::from(format!("workspace-{behind}")));
@@ -148,7 +148,7 @@ fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open_without_waiting(cx, &daemon);
     ui.wait("the failure", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
-    let _hub = local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    let _hub = local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
 
     ui.click("try-hub-again");
 
@@ -273,6 +273,7 @@ fn a_test_that_ends_with_its_app_open_leaves_no_hub_running(cx: &mut TestAppCont
     drop(daemon);
 
     ui.wait("the app to be refused a hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
-    assert!(local_hub::connect_local(&paths, "test").is_err(), "no hub is running there");
+    let runtime = client_dial::ClientRuntime::new("reconnecting-test").unwrap();
+    assert!(local_hub::connect_local(runtime.handle(), &paths, "test").is_err(), "no hub is running there");
     assert!(!dir.exists(), "nothing made its directory again");
 }

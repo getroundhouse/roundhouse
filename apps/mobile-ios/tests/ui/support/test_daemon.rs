@@ -19,6 +19,7 @@ pub(crate) struct TestDaemon {
     dir: TempDir,
     paths: Paths,
     hub: Option<Child>,
+    runtime: client_dial::ClientRuntime,
 }
 
 impl TestDaemon {
@@ -32,9 +33,14 @@ impl TestDaemon {
             other => std::env::var(other).ok(),
         })
         .unwrap();
-        let mut daemon = TestDaemon { dir, paths, hub: None };
+        let runtime = client_dial::ClientRuntime::new("test-phone-daemon").unwrap();
+        let mut daemon = TestDaemon { dir, paths, hub: None, runtime };
         daemon.start_hub();
         daemon
+    }
+
+    pub(crate) fn runtime(&self) -> &tokio::runtime::Handle {
+        self.runtime.handle()
     }
 
     pub(crate) fn telemetry_path(&self) -> std::path::PathBuf {
@@ -67,13 +73,13 @@ impl TestDaemon {
         self.hub = Some(hub);
         keep_this_processs_client_key_apart();
         waiting::thread::until(TIMEOUT, "timed out waiting for the hub to start", || {
-            local_hub::connect_local(&self.paths, "test").is_ok()
+            local_hub::connect_local(self.runtime.handle(), &self.paths, "test").is_ok()
         });
     }
 
     pub(crate) fn stop_hub(&mut self) {
         let Some(mut hub) = self.hub.take() else { return };
-        let stopped = local_hub::stop_hub(&self.paths);
+        let stopped = local_hub::stop_hub(self.runtime.handle(), &self.paths);
         // Not again in a test that failed, since a panic as it unwinds would end the run without saying why.
         assert!(stopped.is_ok() || std::thread::panicking(), "the hub didn't stop: {stopped:?}");
         waiting::thread::up_to(Duration::from_secs(5), || !matches!(hub.try_wait(), Ok(None)));
@@ -82,7 +88,7 @@ impl TestDaemon {
     }
 
     pub(crate) fn client(&self) -> Connection {
-        local_hub::connect_local(&self.paths, "test").unwrap()
+        local_hub::connect_local(self.runtime.handle(), &self.paths, "test").unwrap()
     }
 
     /// The link in the hub's QR code, which names where the hub is on loopback, since it has no relay.
