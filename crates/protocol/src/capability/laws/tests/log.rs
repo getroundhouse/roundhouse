@@ -12,6 +12,10 @@ pub(super) fn call(id: &str) -> ContentBlock {
     typed_call(id, Call::Command(typed_command("ls")))
 }
 
+pub(super) fn launch(id: &str) -> ContentBlock {
+    typed_call(id, Call::Subagent(crate::fixtures::typed_subagent("Review")))
+}
+
 pub(super) fn result(id: &str) -> ContentBlock {
     typed_result(id, CallOutput::Words { text: "a.rs".into() }, false)
 }

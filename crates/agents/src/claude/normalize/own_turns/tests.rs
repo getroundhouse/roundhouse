@@ -1,8 +1,8 @@
 use protocol::capability::turns::OwnTurn;
-use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome, TaskTool};
+use protocol::event::{AgentTask, EndedTask, EventBody, TaskChange, TaskKind, TaskOutcome, TaskTool};
 use serde_json::json;
 
-use super::super::Normalizer;
+use super::super::{Normalizer, Parsed};
 
 fn listed(tasks: &[(&str, &str, &str)]) -> String {
     let tasks: Vec<_> = tasks
@@ -172,4 +172,40 @@ fn a_task_a_subagents_call_started_is_not_named() {
 
     let review = task("a1", TaskKind::Subagent, "Review the change", "c1", TaskOutcome::Finished);
     assert_eq!(started.after, Some(own_turn(vec![review])), "only the agent's tasks");
+}
+
+#[test]
+fn a_task_keeps_its_outcome_when_the_next_request_takes_it_in() {
+    for (status, outcome) in [("completed", TaskOutcome::Finished), ("failed", TaskOutcome::Failed)] {
+        let mut normalizer = Normalizer::default();
+        normalizer.line(&listed(&[("b", "local_bash", "Test")]));
+        let notification = normalizer.line(&ended("b", "c", status));
+        assert_eq!(
+            notification.parsed,
+            Parsed::Event(EventBody::TaskChanged {
+                task: "b".into(),
+                change: TaskChange::Ended,
+                call: Some("c".into()),
+                outcome: Some(outcome)
+            })
+        );
+        assert_eq!(notification.after, None);
+        normalizer.line(&requesting());
+        normalizer.line(&turn_ended());
+        assert_eq!(normalizer.line(&init()).after, None);
+    }
+}
+
+#[test]
+fn an_unlisted_task_can_end_without_a_known_status_or_call() {
+    let mut line = json!({"type":"system","subtype":"task_notification","task_id":"t"});
+    for outcome in [None, Some(TaskOutcome::Unknown)] {
+        let mut normalizer = Normalizer::default();
+        assert_eq!(
+            normalizer.line(&line.to_string()).parsed,
+            Parsed::Event(EventBody::TaskChanged { task: "t".into(), change: TaskChange::Ended, call: None, outcome })
+        );
+        assert_eq!(normalizer.line(&init()).after, None);
+        line["status"] = json!("newer");
+    }
 }

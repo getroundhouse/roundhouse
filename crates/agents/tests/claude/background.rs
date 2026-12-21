@@ -5,7 +5,9 @@
 #![cfg(test)]
 
 use agents::claude::{Normalizer, Parsed};
-use protocol::event::{AgentRunState, EventBody, TaskKind, TaskOutcome};
+use protocol::capability::calls::CallOutput;
+use protocol::capability::calls::output::Ended;
+use protocol::event::{AgentRunState, ContentBlock, EventBody, TaskChange, TaskKind, TaskOutcome};
 
 const BACKGROUND: &str = include_str!("../fixtures/claude_background.jsonl");
 
@@ -82,4 +84,31 @@ fn the_turn_the_cli_takes_by_itself_names_the_command_that_started_it() {
 
     let finished = Some(vec![("byixe0hg3".to_string(), TaskKind::Command, TaskOutcome::Finished)]);
     assert_eq!(turns[..2], [None, finished]);
+}
+
+#[test]
+fn each_command_returns_once_with_the_task_that_later_finishes_or_stops() {
+    let log = events();
+    let mut returns = Vec::new();
+    let mut endings = Vec::new();
+    for body in &log {
+        if let EventBody::AgentUser { blocks, .. } = body {
+            for block in blocks {
+                if let ContentBlock::CallResult { tool_use_id, output: CallOutput::Command(command), .. } = block {
+                    let Ended::Backgrounded { task } = &command.ended else { panic!("{command:?}") };
+                    assert_eq!(command.exit_code, None);
+                    assert!(command.output.contains(task.as_str()));
+                    returns.push((tool_use_id, task));
+                }
+            }
+        }
+        if let EventBody::TaskChanged { task, change: TaskChange::Ended, call: Some(call), outcome: Some(outcome) } =
+            body
+        {
+            assert_eq!(returns.last(), Some(&(call, task)));
+            endings.push(*outcome);
+        }
+    }
+    assert_eq!(returns.len(), 2);
+    assert_eq!(endings, [TaskOutcome::Finished, TaskOutcome::Stopped]);
 }

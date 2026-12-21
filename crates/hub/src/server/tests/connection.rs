@@ -132,6 +132,7 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
 pub(in crate::server) fn revocable_service(hub: Arc<Hub>, client: &InUse) -> (Service, watch::Sender<bool>) {
     let (access, revoke) = ClientAccess::for_test("phone");
     let service = Service {
+        readers: Arc::default(),
         hub,
         access,
         limits: Limits::default(),

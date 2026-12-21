@@ -9,29 +9,42 @@ use crate::model::{ProposalId, Rev, SessionId, ToolUseId, WorkspaceId};
 /// Only the newest revision can be answered. A list carries only that revision in full.
 /// Read earlier bodies with `Proposals.revisions` on Client 7 or
 /// [`ProposalRevisionsRead`](crate::client::proposals::ProposalRevisionsRead) on Client 6.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
+    #[n(1)]
     pub id: ProposalId,
+    #[n(2)]
     pub workspace_id: WorkspaceId,
+    #[n(3)]
     pub session_id: SessionId,
     /// Its number says how many revisions there are.
+    #[n(4)]
     pub current: ProposalRevision,
     /// Each revision in short, oldest first, the newest too, so a chat draws each revision's line from the record
     /// rather than asking for them again whenever it changes. Empty draws no revision's line.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(5)]
     pub revisions: Vec<RevisionSummary>,
     /// On the proposal and not a revision, since it's the agent's act on the whole proposal. *Unconfirmed.*
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub withdrawn: Option<Withdrawal>,
+    #[n(7)]
     pub created_at_ms: i64,
+    #[n(8)]
     pub rev: Rev,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Withdrawal {
+    #[n(1)]
     pub why: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub call: Option<ToolUseId>,
+    #[n(3)]
     pub at_ms: i64,
 }
 

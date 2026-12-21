@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
-use protocol::model::{Seq, SessionStatus, SettledAt};
+use protocol::model::SessionStatus;
 use test_hub::events::{finished_turn, text, user_prompt};
 
 use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
@@ -219,26 +219,27 @@ pub(super) fn wait_out_the_list(ui: &mut Ui<'_>) {
 /// The row of the last event that took or dropped it, which is where the agent read it.
 pub(super) fn prompt_rows(ui: &Ui<'_>) -> Vec<usize> {
     let Some(transcript) = ui.transcript() else { return Vec::new() };
-    let rows: Vec<(usize, SessionEvent)> = ui.cx.read_entity(&transcript, |t, _| {
-        (0..t.row_count()).filter_map(|row| t.event_at(row).map(|e| (row, e))).collect()
-    });
-    let settled = |seq: Seq| {
-        let settles = |e: &SessionEvent| SettledAt::of(e).is_some_and(|(prompt, _)| prompt == seq);
-        rows.iter().rev().find(|(_, e)| settles(e)).map(|(row, _)| *row)
-    };
-    let prompts = rows.iter().filter(|(_, e)| matches!(e.body, EventBody::UserPrompt { .. }));
-    prompts.map(|(row, e)| settled(e.seq).unwrap_or(*row)).collect()
+    ui.cx.read_entity(&transcript, |t, _| {
+        t.log()
+            .items()
+            .iter()
+            .filter(|i| matches!(i.body, protocol::client::reader::Body::UserPrompt { .. }))
+            .map(|i| t.log().item_row(i.order.id).unwrap())
+            .collect()
+    })
 }
 
-/// The outline shows as soon as it has a prompt, which can be before the rest of the chat has loaded.
 pub(super) fn loaded_prompt_rows(ui: &mut Ui<'_>, log: &[SessionEvent]) -> Vec<usize> {
     let transcript = ui.transcript().unwrap();
-    let loaded = |ui: &mut Ui<'_>| {
-        ui.cx.read_entity(&transcript, |t, _| {
-            log.iter().all(|event| t.event_row(event).is_none_or(|row| t.event_at(row).is_some()))
-        })
-    };
-    ui.wait("the outline and every event of the chat", |ui| ui.has("outline") && loaded(ui));
+    let through = log.last().unwrap().seq;
+    let count = log.iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).count();
+    ui.wait("the outline and the saved prompts", |ui| {
+        ui.has("outline")
+            && ui.cx.read_entity(&transcript, |t, _| {
+                t.window_ready() && t.log().through() >= through && t.log().outline_ready()
+            })
+            && prompt_rows(ui).len() == count
+    });
     prompt_rows(ui)
 }
 

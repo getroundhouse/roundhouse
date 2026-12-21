@@ -25,6 +25,6 @@ fn the_first_turn_keeps_its_agent_after_a_switch() {
     log.apply_event(event(Seq::new(2), switch()));
     log.apply_event(event(Seq::new(3), user_prompt("implement")));
     log.apply_event(event(Seq::new(4), replied("done", 1, 0.0)));
-    assert_eq!(log.answered_by(Seq::new(1)), Some(AgentKind::Claude));
-    assert_eq!(log.answered_by(Seq::new(4)), None);
+    assert_eq!(log.item_of(Seq::new(1)).unwrap().agent, Some(AgentKind::Claude));
+    assert_eq!(log.item_of(Seq::new(4)).unwrap().agent, None);
 }

@@ -26,7 +26,7 @@ impl Ui<'_> {
     /// They can be behind the session's log by what the transcript hasn't caught up with yet.
     pub(crate) fn events(&self) -> Vec<SessionEvent> {
         let Some(transcript) = self.transcript() else { return Vec::new() };
-        self.cx.read_entity(&transcript, |t, _| (0..t.row_count()).filter_map(|row| t.drawn_event_at(row)).collect())
+        self.cx.read_entity(&transcript, |t, _| t.loaded_test_events())
     }
 
     /// A page changes the session's height in three goes: as its rows in the window are measured, as the rest are, a
@@ -36,7 +36,9 @@ impl Ui<'_> {
         let Some(transcript) = self.transcript() else { return };
         let settled = |ui: &mut Self| {
             ui.settle(super::motion::A_FRAME);
-            ui.cx.read_entity(&transcript, |t, _| t.list().rows_to_measure() == 0 && t.long_texts_parsed())
+            ui.cx.read_entity(&transcript, |t, _| {
+                t.window_ready() && t.list().rows_to_measure() == 0 && t.long_texts_parsed()
+            })
         };
         let loading = |ui: &mut Self| ui.cx.read_entity(&transcript, |t, _| t.loading());
         self.wait_saying("the chat to settle", settled, loading);

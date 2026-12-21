@@ -1,7 +1,6 @@
-//! A call's result arrives as a separate event, often with other calls in between, so it's found in the log by
-//! [`super::around`].
+//! Draws the calls and results linked to each transcript item.
 
-use super::around::{Answer, Outcome, Reply, Subagent};
+use super::around::{Answer, Reply, Subagent};
 
 mod advisor;
 pub(super) mod agent;
@@ -31,4 +30,4 @@ pub use preview::{EditPreview, edit_preview};
 use super::line;
 
 mod calls;
-pub(super) use calls::{Toggle, amount, call, result, shown, shown_result};
+pub(super) use calls::{Toggle, amount, call, result};

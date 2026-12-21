@@ -7,8 +7,8 @@ use protocol::capability::Capabilities;
 use protocol::capability::approvals::{Decision, DecisionPart};
 use protocol::capability::asking::{Question, QuestionAnswer};
 use protocol::capability::setup::ServerName;
-use protocol::event::EventBody;
-use protocol::model::{AnswerSoFar, SoFar, SubagentId};
+use protocol::client::reader::Body;
+use protocol::model::{AnswerSoFar, SoFar};
 
 use super::tool_use::{self, ToolUse};
 
@@ -18,14 +18,13 @@ pub(crate) enum Asks {
 }
 
 impl Asks {
-    /// `None` for a plan, whose card is in the transcript, for what this build can't ask, and for any other event.
-    /// Claims that aren't known at all, as of a kind newer than this build, or before the hub has described its agents,
-    /// are taken to take words, as Claude's runs do.
-    pub(crate) fn of(body: &EventBody, claims: Option<&Capabilities>) -> Option<Self> {
+    /// A plan or image request has controls in the transcript. With no claims yet,
+    /// assume the run takes words, as Claude’s runs do.
+    pub(crate) fn of(body: &Body, claims: Option<&Capabilities>) -> Option<Self> {
         if crate::rows::image_request(body) {
             return None;
         }
-        let approval = Approval::of(body)?.into_owned();
+        let approval = Approval::of_item(body)?.into_owned();
         if approval.questions().is_some() {
             return Some(Asks::Questions(approval));
         }
@@ -34,11 +33,6 @@ impl Asks {
             requests.is_some_and(|requests| requests.parts.contains(&DecisionPart::Words))
         });
         ToolUse::read(body, approval, words).map(Asks::ToolUse)
-    }
-
-    pub(crate) fn asked_by(body: &EventBody) -> Option<&SubagentId> {
-        let EventBody::ApprovalRequested { asked_by, .. } = body else { return None };
-        asked_by.as_ref()
     }
 
     /// The server that asks, as its agent calls it.
@@ -142,7 +136,6 @@ impl Asks {
 mod tests {
     use protocol::capability::Capabilities;
     use protocol::capability::approvals::{DecisionPart, Requests};
-    use protocol::event::EventBody;
     use protocol::fixtures::{approval_request, to_run};
     use protocol::model::{AnswerSoFar, SoFar, UseChoice};
 
@@ -150,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_call_only_offers_a_written_denial_when_the_run_claims_it_or_nothing_says() {
-        let body: EventBody = approval_request("q", to_run("ls")).into();
+        let body = crate::fixtures::approval(approval_request("q", to_run("ls")));
         assert!(Asks::of(&body, None).unwrap().can_type(0), "a run nothing says the claims of takes words");
         let mut claims = Capabilities::default();
         claims.approvals.requests = Some(Requests { parts: Vec::new(), kept: Vec::new() });
@@ -161,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_draft_keeps_a_tools_use_by_the_answer_chosen_and_the_words_being_written() {
-        let body: EventBody = approval_request("q", to_run("ls")).into();
+        let body = crate::fixtures::approval(approval_request("q", to_run("ls")));
         let asks = Asks::of(&body, None).unwrap();
         let deny = AnswerSoFar { picked: vec![1], typed: "Use -l".into(), other: true };
 

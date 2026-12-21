@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use client_core::session_log::SessionLog;
 use gpui_kit::assets::IconName;
-use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{Ending, MessageId, ReplyHeard, ReplyPlace, Seq, SpokenThrough};
+use protocol::client::reader::{Body, Item};
+use protocol::event::ContentBlock;
+use protocol::model::{Ending, MessageId, ReplyHeard, ReplyPlace, SpokenThrough};
 
 use super::{NEAR, nearby};
 use crate::item_key::in_message;
@@ -80,32 +81,33 @@ impl Heard {
     }
 }
 
-/// How the reply in the event `seq` was heard, or for a turn's end, how the reply it ended on was, which its line says.
-pub(super) fn read(log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) -> Option<Heard> {
-    let message = if matches!(body, EventBody::TurnEnded { .. }) { ended_on(log, seq)? } else { own_message(body)? };
+pub(super) fn read(log: &SessionLog, m: &Model, item: &Item) -> Option<Heard> {
+    if m.alone.is_some() {
+        return None;
+    }
+    let message = if matches!(item.body, Body::TurnEnded { .. }) {
+        ended_on(log, item)?
+    } else if let Body::Assistant { message_id, .. } = &item.body {
+        message_id.as_ref()?
+    } else {
+        return None;
+    };
     Heard::in_chat(log, m, message)
 }
 
-pub(super) fn unheard_in(heard: Heard, body: &EventBody, position: usize, block: &ContentBlock) -> Option<usize> {
-    let (EventBody::Assistant { first_index, .. }, ContentBlock::Text { text, .. }) = (body, block) else {
+pub(super) fn unheard_in(heard: Heard, body: &Body, position: usize, block: &ContentBlock) -> Option<usize> {
+    let (Body::Assistant { first_index, .. }, ContentBlock::Text { text, .. }) = (body, block) else {
         return None;
     };
     heard.unheard_from(in_message(position, *first_index)?, text)
 }
 
-/// Only the agent's messages are read out, not a subagent's.
-fn own_message(body: &EventBody) -> Option<&MessageId> {
-    let EventBody::Assistant { message_id, subagent: None, .. } = body else { return None };
-    message_id.as_ref()
-}
-
-/// Its last before it, unless the turn before ended first.
-fn ended_on(log: &SessionLog, seq: Seq) -> Option<&MessageId> {
-    for event in nearby::events_before(log, seq, NEAR) {
-        if matches!(event.body, EventBody::TurnEnded { .. }) {
+fn ended_on<'a>(log: &'a SessionLog, ended: &Item) -> Option<&'a MessageId> {
+    for item in nearby::before(log, ended, NEAR) {
+        if matches!(item.body, Body::TurnEnded { .. }) {
             return None;
         }
-        if let EventBody::Assistant { subagent: None, message_id, .. } = &event.body {
+        if let Body::Assistant { message_id, .. } = &item.body {
             return message_id.as_ref();
         }
     }
@@ -116,9 +118,9 @@ fn ended_on(log: &SessionLog, seq: Seq) -> Option<&MessageId> {
 mod tests {
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
-    use protocol::event::TurnOutcome;
+    use protocol::event::{EventBody, TurnOutcome};
     use protocol::fixtures::turn_ended;
-    use protocol::model::{Rev, SettledBy};
+    use protocol::model::{Rev, Seq, SettledBy};
 
     use super::super::Around;
     use super::*;
@@ -185,18 +187,18 @@ mod tests {
         let bodies = [
             prompt("Can you sort out the sidebar?"),
             reply("m1", None, &["On it."]),
-            within("call-1", reply("sub", None, &["The subagent's own words."])),
+            prompt("Go ahead."),
             reply("m2", Some(1), &["Keep the badge,", "then drop it."]),
             turn_ended(TurnOutcome::Success),
             prompt("And narrow windows?"),
             turn_ended(TurnOutcome::Success),
         ];
-        let log = log(bodies.iter().cloned().zip(1..).map(|(body, seq)| event(Seq::new(seq), body)));
+        let log = log(bodies.into_iter().zip(1..).map(|(body, seq)| event(Seq::new(seq), body)));
         let mut m = Model::default();
         for heard in [ended("m1", Ending::NotReadOut), ended("m2", Ending::TalkedOver { through: place(2, 5) })] {
             m.heard.insert(heard.message.clone(), Arc::new(heard));
         }
-        let around = |seq: u64| Around::read(&log, &m, Seq::new(seq), &bodies[usize::try_from(seq).unwrap() - 1]);
+        let around = |seq: u64| Around::at(&log, &m, Seq::new(seq));
         let unheard = |seq| around(seq).blocks.iter().map(|block| block.unheard_from).collect::<Vec<_>>();
 
         assert_eq!(
@@ -207,7 +209,14 @@ mod tests {
         assert_eq!(around(7).heard, None, "a turn that ended on no reply says nothing");
         assert_eq!(unheard(4), [None, Some(5)], "blocks numbered from where the deltas numbered the first");
         assert_eq!(unheard(2), [Some(0)], "one never read out is dimmed whole");
-        assert_eq!(unheard(3), [None], "a subagent's words aren't read out");
+        let child =
+            crate::fixtures::log([event(Seq::FIRST, within("call-1", reply("m1", None, &["The subagent's words."])))]);
+        m.alone = Some("call-1".into());
+        assert_eq!(
+            Around::at(&child, &m, Seq::FIRST).blocks[0].unheard_from,
+            None,
+            "a subagent's words aren't read out"
+        );
     }
 
     proptest! {

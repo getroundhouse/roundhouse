@@ -5,7 +5,6 @@ use protocol::capability::settings::Settings;
 use protocol::client::ApiError;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, Title};
-use protocol::tail::Tail;
 use tracing::error;
 
 use super::conversation::{left_conversation, set_interaction};
@@ -135,8 +134,7 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Those following the log are told once for each run of events from the agent or the same subagent, at the newest,
-    /// so they read them together.
+    /// Publish one log position for everything saved together.
     async fn after_commit(&self, hub: &Arc<Hub>, recorded: Vec<(Origin, &Appended, Next)>, made: Made) {
         for (_, item, _) in &recorded {
             super::diagnostics::log_diagnostic(&item.event, Some(self));
@@ -320,25 +318,15 @@ fn note_recorded(origin: Origin, change: &mut SessionChange) {
     }
 }
 
-/// Tells subscribers once for each run of events from the agent or the same subagent, at the newest, as
-/// [`LiveSession::after_commit`] says.
 fn take_all(state: &mut LiveState, recorded: Vec<(Origin, &Appended, Next)>) {
-    let mut ended_others = false;
-    let mut recorded = recorded.into_iter().peekable();
-    while let Some((origin, appended, next)) = recorded.next() {
-        ended_others |= take(state, origin, appended, next);
-        let subagent = &appended.event.subagent;
-        if recorded.peek().is_none_or(|(_, after, _)| after.event.subagent != *subagent) {
-            let seq = appended.event.seq;
-            publish(state, LiveItem::Appended { seq, subagent: subagent.clone(), ended_others });
-            ended_others = false;
-        }
+    for (origin, appended, next) in recorded {
+        take(state, origin, appended, next);
     }
+    publish(state, LiveItem::Appended { seq: state.last_seq });
 }
 
-/// Says whether the event ended streamed messages of the agent or of subagents other than the one it came from.
-fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) -> bool {
-    let (seq, body, subagent) = (appended.event.seq, &appended.event.body, &appended.event.subagent);
+fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) {
+    let (seq, body) = (appended.event.seq, &appended.event.body);
     state.last_seq = seq;
     // Once the event changed it, the record holds the mode the event was recorded under: on, from the rule that turns
     // it on, with the device that rule names, and off, from a prompt typed while it was on.
@@ -363,10 +351,6 @@ fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) 
             state.capabilities = Some(claims);
         }
     }
-    let others = |tail: &Tail| tail.messages.iter().filter(|message| message.subagent != *subagent).count();
-    let others_before = others(&state.tail);
     state.tail.on_event(seq, origin.run(), body);
-    let ended_others = others(&state.tail) < others_before;
     state.progress.take(next, seq, appended.event.ts_ms, appended.untaken.clone());
-    ended_others
 }

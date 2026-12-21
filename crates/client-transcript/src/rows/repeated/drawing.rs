@@ -1,4 +1,4 @@
-use client_core::calls::{self, typed};
+use ::transcript::calls::{self, typed};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::{

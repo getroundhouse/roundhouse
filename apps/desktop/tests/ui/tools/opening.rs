@@ -26,6 +26,30 @@ pub(crate) const COMMAND_LINE: &str = "Run";
 const ADVISOR_LINE: &str = "Ask the advisor";
 
 #[gpui_kit::test]
+fn opening_a_background_command_shows_both_the_launch_and_the_later_failure(cx: &mut TestAppContext) {
+    use protocol::capability::calls::output::Ended;
+    use protocol::event::{TaskChange, TaskOutcome};
+
+    let output = protocol::fixtures::command_output("Started", None, Ended::Backgrounded { task: "job".into() });
+    let did = vec![
+        events::command("m", "c", "check", None),
+        typed_result("c", output, false),
+        EventBody::TaskChanged {
+            task: "job".into(),
+            call: None,
+            change: TaskChange::Ended,
+            outcome: Some(TaskOutcome::Failed),
+        },
+    ];
+    let (_hub, mut ui) = open_on_a_turn(cx, did);
+    assert_eq!(command_open(&mut ui, 0), Some(false));
+    ui.click_labelled(COMMAND_LINE, 0);
+    ui.wait("the command's details", |ui| !ui.shown("background/").is_empty());
+    assert_eq!(ui.shown("output/").len(), 1);
+    assert_eq!(ui.labelled("Run, Failed").len(), 1);
+}
+
+#[gpui_kit::test]
 fn a_call_opens_to_what_it_did_and_closes_again(cx: &mut TestAppContext) {
     // The hub records nothing for what `true` printed, where the CLI sends a sentence saying it printed nothing.
     let (_fake, mut ui) =

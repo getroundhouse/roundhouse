@@ -16,6 +16,7 @@ use crate::incoming::{AdmittedClient, ClientAccess, Endpoint};
 #[derive(Clone)]
 pub(super) struct Service {
     pub(super) hub: Arc<Hub>,
+    pub(super) readers: Arc<super::readers::Readers>,
     pub(super) access: ClientAccess,
     pub(super) limits: Limits,
     /// Only a paired Client 7 connection can derive discovery keys.
@@ -82,6 +83,7 @@ pub(super) async fn client(
     };
     let in_use = hub.updates.clients.connection();
     let service = Service {
+        readers: Arc::default(),
         hub: hub.clone(),
         access: client.access(),
         limits: Limits::default(),

@@ -68,19 +68,27 @@ pub struct IssueSummary {
     pub state: IssueState,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct About {
+    #[n(1)]
     pub url: String,
+    #[n(2)]
     pub title: String,
     /// `None` for an account that's gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub author: Option<String>,
+    #[n(4)]
     pub opened_at_ms: i64,
+    #[n(5)]
     pub comments: u32,
     #[serde(default)]
+    #[n(6)]
     pub labels: Vec<ReferenceLabel>,
     /// The start, as plain text, cut at [`REFERENCE_BODY_CHARS`].
     #[serde(default)]
+    #[n(7)]
     pub body: String,
 }
 
@@ -99,10 +107,13 @@ pub enum IssueState {
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ReferenceLabel {
+    #[n(1)]
     pub name: String,
     /// Six hex digits, such as `d876e3`.
+    #[n(2)]
     pub color: String,
 }
 

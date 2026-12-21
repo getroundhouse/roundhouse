@@ -2,8 +2,7 @@
 //! doesn't record its subagents' work, as Antigravity's doesn't, opened, it shows what it was asked, then what its call
 //! sent back, under a rule.
 
-use client_core::calls::agent::{self, Agent};
-use client_core::calls::count;
+use ::transcript::calls::{agent, count};
 use client_core::tasks::Says;
 use client_core::tool_servers::ToolServerNames;
 use gpui_kit::assets::IconName;
@@ -14,16 +13,15 @@ use gpui_kit::{
     WeakEntity, Window, div,
 };
 use look::{Lined as _, Typeset as _};
+use protocol::capability::calls::call::StartSubagent;
 use protocol::event::{AgentTask, TaskKind};
 use protocol::model::{SubagentId, SubagentStatus, ToolUseId};
 
 use super::line::{CallLine, call_line, open_button};
 use super::{Answer, Subagent, Toggle, block, line};
 use crate::find::{FindLook, Part as Text};
-use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::model_names::model_name;
-use crate::rows::shown::Gather;
 use crate::rows::{render_block, written};
 use crate::selection::Selection;
 use crate::transcript::Transcript;
@@ -31,30 +29,33 @@ use crate::transcript::Transcript;
 pub(in crate::rows) const ICON: IconName = IconName::Bot;
 
 pub(super) fn draw(
-    call: &Agent,
+    call: &StartSubagent,
     answer: Option<&Answer>,
     subagent: Option<&Subagent>,
     toggle: &Toggle,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let mut line =
-        call_line(toggle.line_id(), ICON, call.title()).copies(call.prompt.unwrap_or_else(|| call.title()).to_string());
-    let chip = agent::shown_kind(call.kind)
+    let mut line = call_line(toggle.line_id(), ICON, agent::title(call))
+        .copies(agent::prompt(call).unwrap_or_else(|| agent::title(call)).to_string());
+    let chip = agent::shown_kind(agent::kind(call))
         .map(|kind| look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, kind.to_string()));
     // Only a hub that keeps work apart can open it, even before the record comes.
     if let Some(subagent) = subagent.filter(|s| s.apart) {
         let id = ElementId::Name(format!("open-subagent/{}", subagent.call).into());
-        let opens = Opens::StartedBy(subagent.call.clone());
+        let opens = match subagent.invocation {
+            Some(invocation) => Opens::Subagent(invocation.child.clone()),
+            None => Opens::StartedBy(subagent.call.clone()),
+        };
         line = match chip {
-            Some(chip) => line.chip(chip.on_click(id, show_tab(opens, call.title(), &toggle.shared.this))),
-            None => line.action(open_tab(id, opens, call.title(), &toggle.shared.this)),
+            Some(chip) => line.chip(chip.on_click(id, show_tab(opens, agent::title(call), &toggle.shared.this))),
+            None => line.action(open_tab(id, opens, agent::title(call), &toggle.shared.this)),
         };
     } else if let Some(chip) = chip {
         line = line.chip(chip);
     }
     line = line.when_some(standing(subagent), CallLine::note);
-    if call.described().is_some() {
+    if agent::description(call).is_some() {
         line = line.found(toggle);
     }
     let opened = || {
@@ -66,37 +67,16 @@ pub(super) fn draw(
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
-/// While its work is kept apart, what it's done lately, which changes as it works, isn't found.
-pub(super) fn shown(
-    call: &Agent,
-    answer: Option<&Answer>,
-    subagent: Option<&Subagent>,
-    key: &ItemKey,
-    gather: &mut Gather,
-) {
-    if let Some(title) = call.described() {
-        gather.plain(key, Text::Title, title);
-    }
-    line::shown_failure(answer, false, key, gather);
-    gather.inside(key, Fold::Output, |gather| {
-        if let Some(prompt) = call.prompt {
-            gather.written(key, Text::Asked, prompt);
-        }
-        let report = match subagent {
-            Some(subagent) if subagent.apart => apart_report(answer, subagent),
-            Some(_) | None => answered(answer),
-        };
-        if let Some(report) = report {
-            gather.written(key, Text::Report, report);
-        }
-    });
-}
-
 fn standing(subagent: Option<&Subagent>) -> Option<String> {
     let subagent = subagent?;
     let calls = (subagent.calls > 0).then(|| count(subagent.calls, "call", "calls"));
     let record = subagent.record.as_deref();
-    let ended = record.and_then(|record| match record.status {
+    let status = subagent
+        .invocation
+        .and_then(|link| link.outcome)
+        .map(SubagentStatus::ended)
+        .or_else(|| record.map(|record| record.status));
+    let ended = status.and_then(|status| match status {
         SubagentStatus::Failed => Some("Failed"),
         SubagentStatus::Stopped => Some("Stopped"),
         SubagentStatus::Working | SubagentStatus::Finished | SubagentStatus::Unknown => None,
@@ -160,7 +140,7 @@ pub(in crate::rows) fn prompt_block(
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let id = Text::Asked.element(key);
+    let id = key.element(&Text::Asked.name());
     let text = div()
         .id(id.clone())
         .typeset(look::Type::Body, window)
@@ -178,8 +158,8 @@ pub(in crate::rows) fn prompt_block(
 }
 
 /// First of what the call draws.
-fn asked(call: &Agent, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
-    let prompt = call.prompt?;
+fn asked(call: &StartSubagent, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
+    let prompt = agent::prompt(call)?;
     let text = |area| written(toggle, Text::Asked, prompt, Some(area), crate::texts::Draws::default());
     Some(prompt_block(toggle.key, text, &toggle.shared.selection, window, cx))
 }
@@ -199,24 +179,18 @@ pub(in crate::rows) fn report_block(key: &ItemKey, text: impl IntoElement, windo
 
 /// A subagent run in the foreground reports in its call's result too, which is all there is until its record comes.
 fn apart_report<'a>(answer: Option<&'a Answer>, subagent: &'a Subagent) -> Option<&'a str> {
+    if subagent.invocation.is_some() {
+        return agent::report(subagent.invocation, answer);
+    }
     match &subagent.record {
         Some(record) if record.status == SubagentStatus::Working => None,
         Some(record) => record.report.as_deref(),
-        None => answered(answer),
+        None => answer.and_then(Answer::prose),
     }
 }
 
-fn answered(answer: Option<&Answer>) -> Option<&str> {
-    answer.and_then(Answer::success).filter(|text| says_something(text))
-}
-
-/// Whether `text` holds more than space. A subagent started in the background sends back nothing.
-fn says_something(text: &str) -> bool {
-    !text.trim().is_empty()
-}
-
 fn page(
-    call: &Agent,
+    call: &StartSubagent,
     answer: Option<&Answer>,
     subagent: &Subagent,
     toggle: &Toggle,
@@ -259,7 +233,7 @@ fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
     written(toggle, Text::Report, report, None, draws)
 }
 
-fn unrecorded(call: &Agent, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
+fn unrecorded(call: &StartSubagent, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     // Made in the order they're shown, which is the order a call nested in another's row has its texts placed in.
     let asked = asked(call, toggle, window, cx);
     // The rule is on the column's left edge, like everything else, and what's drawn sits in from it to show it's
@@ -272,7 +246,7 @@ fn unrecorded(call: &Agent, answer: Option<&Answer>, toggle: &Toggle, window: &W
         .line_left(cx)
         .children(asked)
         // A call's result names no images, so only one written into the report is drawn.
-        .when_some(answered(answer), |d, report| d.child(report_text(report, toggle)))
+        .when_some(answer.and_then(Answer::prose), |d, report| d.child(report_text(report, toggle)))
         .into_any_element()
 }
 
@@ -286,9 +260,16 @@ mod tests {
     use super::{Opens, Subagent, standing};
     use crate::fixtures::record;
 
-    fn kept(record: Record) -> Subagent {
+    fn kept(record: Record) -> Subagent<'static> {
         let calls = usize::try_from(record.calls).unwrap();
-        Subagent { call: record.call.clone(), calls, apart: true, record: Some(Arc::new(record)), lately: Vec::new() }
+        Subagent {
+            call: record.call.clone(),
+            invocation: None,
+            calls,
+            apart: true,
+            record: Some(Arc::new(record)),
+            lately: Vec::new(),
+        }
     }
 
     #[test]

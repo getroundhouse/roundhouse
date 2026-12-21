@@ -67,7 +67,12 @@ fn the_agents_own_undescribed_command_says_what_it_runs_and_a_described_one_what
     let of_the_described = line(started("b2", "c2"));
     let list = event(line(started("b1", "c1")));
 
-    let named = Parsed::Event(EventBody::TaskChanged { task: "b2".into(), change: TaskChange::Started });
+    let named = Parsed::Event(EventBody::TaskChanged {
+        task: "b2".into(),
+        change: TaskChange::Started,
+        call: Some("c2".into()),
+        outcome: None,
+    });
     assert_eq!(of_the_described, named, "its call changes nothing shown, so the list isn't said again");
     let command = |id: &str, call: &str| AgentTask { call: Some(call.into()), ..AgentTask::new(id, TaskKind::Command) };
     let undescribed = AgentTask { command: Some("ls".into()), ..command("b1", "c1") };

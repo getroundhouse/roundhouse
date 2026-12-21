@@ -5,15 +5,15 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ::transcript::markdown::images_apart;
 use at::{Among, Of, Place, TextAt};
-use client_core::session_log::{Row, SessionLog};
+use client_core::session_log::SessionLog;
 use element::ProseElement;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement, Task};
 use moves::Places;
 use parse::{Leaf, Parsed};
 
 use super::{Draws, PlainText, Written, at, dimming, element, moves, parse};
-use crate::images_apart::images_apart;
 use crate::selection::Selection;
 
 /// Parsing takes about 0.1 ms a KB of prose on the main thread, and 0.35 ms a KB of a list, so this takes under 1.5 ms.
@@ -43,6 +43,7 @@ pub(super) struct Store {
     pub(super) hidden: HashSet<TextKey>,
     pub(super) frame: u64,
     pub(super) parses: u32,
+    awaiting_parse: bool,
     pub(super) in_row: Option<Drawing>,
     pub(super) dims: dimming::Dims,
 }
@@ -159,6 +160,7 @@ impl Texts {
             hidden: HashSet::new(),
             frame: 0,
             parses: 0,
+            awaiting_parse: false,
             in_row: None,
             dims: dimming::Dims::default(),
         })))
@@ -195,6 +197,12 @@ impl Texts {
         drawn
     }
 
+    pub(crate) fn measuring<T>(&self, draw: impl FnOnce() -> T) -> (T, bool) {
+        self.0.borrow_mut().awaiting_parse = false;
+        let row = draw();
+        (row, self.0.borrow().awaiting_parse)
+    }
+
     /// Until a long text is parsed, it's what it was parsed as before, or nothing.
     pub(crate) fn draw(&self, selection: &Selection, written: &Written<'_>, draws: Draws) -> AnyElement {
         let known = TextKey(written.element.clone());
@@ -207,6 +215,9 @@ impl Texts {
         };
         let taken = draws.taken(selection.file_links.is_some());
         let (parsed, apart) = self.parsed(&known, &source, at.of, taken, shown);
+        if parsed.is_none() {
+            self.0.borrow_mut().awaiting_parse = true;
+        }
         let marks = (parsed.as_ref().zip(written.found))
             .map_or_default(|(parsed, (id, find))| find.marks_in_leaves(id, &parsed.leaves));
         let dimmed = (written.dimmed_from.zip(parsed.as_ref()))
@@ -258,7 +269,7 @@ impl Texts {
     /// recently, as `moves` says.
     pub(crate) fn let_go(&self, log: &SessionLog, selected: Option<&RangeInclusive<TextAt>>) {
         let loaded = |at: &TextAt| match at.of {
-            Of::Event(seq) => log.row_of(seq).is_some_and(|row| matches!(log.row(row), Row::Event(_))),
+            Of::Event(seq) => log.row_of(seq).is_some(),
             Of::Head | Of::Tail | Of::Foot | Of::Document(_) => true,
         };
         let held = |at: &TextAt| selected.is_some_and(|selected| selected.contains(at));

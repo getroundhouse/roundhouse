@@ -1,0 +1,195 @@
+//! Tests and dictation evaluations can supply a stretch of recorded events without opening a hub.
+//! Use the hub's item builder for those inputs. Real readers only accept items.
+
+use std::borrow::Borrow;
+use std::sync::Arc;
+
+use hub_transcript::reader::{Input, Link, apply, full_item, member_count};
+use hub_transcript::{Role, placement};
+use protocol::client::reader::{Body, Delivery, Item, ItemId, Order, Request};
+use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::model::{PromptFrom, Seq, SettledAt, Settlement, ToolUseId};
+
+use super::{Position, SessionLog};
+
+pub const MAX_LOADED_EVENTS: usize = 2000;
+
+impl SessionLog {
+    /// Supply the events of one document, in recording order.
+    pub fn apply_event(&mut self, event: impl Borrow<SessionEvent>) {
+        let event = event.borrow();
+        let position = Position::of_place(event.place);
+        let Some(row) = position.row() else { return };
+        let seq = event.seq;
+        if seq <= self.through && self.item_of(seq).is_some() {
+            return;
+        }
+        self.through = self.through.max(seq);
+        self.last = self.last.max(position);
+        self.touched(row..self.row_count() + 1);
+        Arc::make_mut(&mut self.tail).on_event(seq, event.run, &event.body);
+        if matches!(event.body, EventBody::TurnEnded { .. }) {
+            self.changes.turns_ended += 1;
+        }
+        let settlement = SettledAt::of(event);
+        if let Some((prompt, at)) = settlement {
+            self.settle_fixture(prompt, at);
+        }
+        if settlement.is_none_or(|(prompt, _)| self.item_of(prompt).is_none()) {
+            for member in 0..member_count(&event.body) {
+                let Some(mut item) = recorded(event, member) else { continue };
+                self.recorded(&item);
+                self.outline.saw(&item);
+                self.link_fixture(&event.body, &mut item);
+                let items = Arc::make_mut(&mut self.items).edit();
+                let index = items.partition_point(|prior| prior.order < item.order);
+                let item = Arc::new(item);
+                self.apart.keep_if_waiting(&item);
+                items.insert(index, item);
+            }
+        }
+        if self.outline.newest_settled.is_some() {
+            self.place_prompts();
+        }
+        let items = Arc::make_mut(&mut self.items).edit();
+        items.drain(..items.len().saturating_sub(MAX_LOADED_EVENTS));
+    }
+
+    fn settle_fixture(&mut self, seq: Seq, at: SettledAt) {
+        if let Some(previous) = self.outline.settled(seq) {
+            let row = Self::row_at(previous.place);
+            self.touched(row..row + 1);
+        }
+        self.outline.settle(seq, at);
+        let Some(item) = self.item_of(seq) else { return };
+        let row = Self::row_at(item.order.position.min(item.place));
+        self.touched(row..row + 1);
+    }
+
+    fn place_prompts(&mut self) {
+        let newest = self.outline.newest_settled;
+        let items = Arc::make_mut(&mut self.items).edit();
+        for item in &mut *items {
+            let Body::UserPrompt { from, .. } = &item.body else { continue };
+            let seq = item.order.id.seq;
+            let at = self.outline.settled(seq).filter(|at| at.seq <= self.through);
+            let delivery = placement::delivery(seq, at.map(|at| (at.seq, at.how == Some(Settlement::Taken))), newest);
+            let position = if let PromptFrom::QuestionReply { asked_at, .. } = from {
+                *asked_at
+            } else if let Some(at) = at {
+                at.place
+            } else if delivery == Delivery::Waiting {
+                self.last.next().place()
+            } else {
+                item.place
+            };
+            if item.order.position != position || item.delivery != delivery {
+                let item = Arc::make_mut(item);
+                item.order.position = position;
+                item.delivery = delivery;
+                self.outline.rows_moved();
+            }
+        }
+        items.sort_by_key(|item| item.order);
+    }
+
+    fn link_fixture(&mut self, body: &EventBody, item: &mut Item) {
+        let source = item.order.id;
+        let link =
+            |role| Link { role, source, event: body, task: None, child: None, preview: None, delivery: item.delivery };
+        let mut changed = None;
+        let items = Arc::make_mut(&mut self.items).edit();
+        if let Body::ApprovalResolved { approval_id, .. } = &item.body
+            && let Some(asked) = items.iter_mut().find(|i| {
+                matches!(&i.body,
+                Body::ApprovalRequested { approval_id: id, .. } if approval_id == id)
+            })
+            && let Body::ApprovalRequested { request, asked_by, .. } = &asked.body
+        {
+            item.request =
+                Some(Box::new(Request { asks: request.asks.clone(), asked_by: asked_by.clone(), denial_shown: false }));
+            changed = Some(asked.order.position);
+            apply(Arc::make_mut(asked), &[link(Role::Resolution)]);
+        }
+        if let Some(ContentBlock::CallResult { tool_use_id, denied, .. }) = item.block() {
+            if denied.is_some() {
+                denial(items, tool_use_id, link(Role::Denial));
+            }
+            if let Some(call) = call(items, tool_use_id) {
+                changed = Some(call.order.position);
+                apply(call, &[link(Role::Result)]);
+                item.paired = Some(call.order.id);
+            }
+        }
+        if let Body::ToolCallDropped { tool_use_id } = &item.body
+            && let Some(call) = call(items, tool_use_id)
+        {
+            changed = Some(call.order.position);
+            apply(call, &[link(Role::Dropped)]);
+        }
+        if let Some(position) = changed {
+            let row = Self::row_at(position);
+            self.touched(row..row + 1);
+            return;
+        }
+        let (target, role) = if let Body::GoalResolved { blocked, .. } = item.body {
+            (blocked, Role::Goal)
+        } else if let Body::QuestionWithdrawn { asked, .. }
+        | Body::UserPrompt { from: PromptFrom::QuestionReply { asked, .. }, .. } = item.body
+        {
+            (asked, Role::Answer)
+        } else if let Body::RequestFailed { again: Some(again), .. } = item.body {
+            (again.previous, Role::Repeat)
+        } else {
+            return;
+        };
+        if let Some(prior) = Arc::make_mut(&mut self.items).edit().iter_mut().find(|i| i.order.id.seq == target) {
+            let row = Self::row_at(prior.order.position);
+            apply(Arc::make_mut(prior), &[link(role)]);
+            self.touched(row..row + 1);
+        }
+    }
+}
+
+pub(super) fn recorded(event: &SessionEvent, member: usize) -> Option<Item> {
+    let id = ItemId { seq: event.seq, member: u32::try_from(member).ok()? };
+    let position = if let Some(placement::Fact::Prompt(Some(asked))) = placement::Fact::of(&event.body) {
+        asked
+    } else {
+        event.place
+    };
+    let input = Input {
+        event: &event.body,
+        order: Order { position, id },
+        run: event.run,
+        recorded_at_ms: event.ts_ms,
+        timing: event.timing,
+        interaction: event.interaction,
+        agent: event.answered_by,
+        place: event.place,
+        delivery: Delivery::Unreported,
+        preview: None,
+        paired: None,
+    };
+    full_item(input, &[])
+}
+
+fn call<'a>(items: &'a mut [Arc<Item>], tool: &ToolUseId) -> Option<&'a mut Item> {
+    items
+        .iter_mut()
+        .rev()
+        .find(|i| matches!(i.block(), Some(ContentBlock::Call { id, .. }) if id == tool))
+        .map(Arc::make_mut)
+}
+
+fn denial(items: &mut [Arc<Item>], tool: &ToolUseId, link: Link<'_>) {
+    let Some(source) = items.iter().find_map(|item| {
+        let Body::ApprovalRequested { tool_use_id: Some(id), .. } = &item.body else { return None };
+        (id == tool).then_some(item.approval.as_ref()?.source)
+    }) else {
+        return;
+    };
+    if let Some(closed) = items.iter_mut().find(|item| item.order.id == source) {
+        apply(Arc::make_mut(closed), &[link]);
+    }
+}

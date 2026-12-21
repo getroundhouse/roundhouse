@@ -51,7 +51,7 @@ fn init() -> EventBody {
 }
 
 fn notified() -> EventBody {
-    EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Ended }
+    EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Ended, call: None, outcome: None }
 }
 
 fn after(from: SessionStatus, events: &[(EventBody, Open)]) -> SessionStatus {

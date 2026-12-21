@@ -7,12 +7,11 @@ use protocol::capability::setup::ServerName;
 use protocol::client::agent::PromptSent;
 use protocol::client::listed::SessionRecords;
 use protocol::client::log::ReadLimit;
-use protocol::client::{ApiError, ErrorCode, HubNotice, log};
+use protocol::client::{ApiError, HubNotice, log};
 use protocol::event::SessionEvent;
-use protocol::find::{Found, Needle};
 use protocol::model::{
     ApprovalId, AttachmentId, ClientDevice, ClientMessageId, DecisionDraft, DraftToKeep, Ending, Level, MessageId,
-    Place, RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
+    RecordKey, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use tokio::sync::oneshot;
@@ -21,7 +20,7 @@ use super::super::Hub;
 use crate::error::internal;
 use crate::hub::SessionKey;
 use crate::session::{Command, LiveSession, ReadingOn, Unready};
-use crate::store::{Places, Reading, Store, StoreError};
+use crate::store::{Reading, Store, StoreError};
 
 #[derive(Default)]
 pub(in super::super) struct Sessions {
@@ -76,21 +75,6 @@ impl Hub {
         .await
     }
 
-    pub(crate) async fn session_find(
-        &self,
-        id: SessionId,
-        subagent: Option<SubagentId>,
-        query: &str,
-    ) -> Result<Found, ApiError> {
-        let needle = Needle::new(query).map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
-        self.blocking(move |store| {
-            store.get_session(&id)?;
-            let subagent = subagent.map(|named| store.subagent_named(&id, &named)).transpose()?;
-            store.find_events(&id, subagent.as_ref(), &needle)
-        })
-        .await
-    }
-
     pub(crate) async fn recorded_subagent(
         &self,
         id: SessionId,
@@ -109,42 +93,6 @@ impl Hub {
         let limit = u32::try_from(through.get() - from_seq.get() + 1)
             .map_or(crate::server::PUMP_PAGE_EVENTS, |n| n.min(crate::server::PUMP_PAGE_EVENTS));
         self.blocking(move |store| store.read_events(&id, from_seq, limit, ReadLimit::BYTES, false)).await
-    }
-
-    pub(crate) async fn session_read_places(
-        &self,
-        id: SessionId,
-        subagent: Option<SubagentId>,
-        from_place: Place,
-        limit: u32,
-        max_bytes: Option<u64>,
-        include_raw: bool,
-    ) -> Result<log::PlacedEvents, ApiError> {
-        let read = ReadLimit::asked(limit, max_bytes);
-        self.blocking(move |store| {
-            store.get_session(&id)?;
-            let subagent = subagent.map(|named| store.subagent_named(&id, &named)).transpose()?;
-            let places = Places { subagent: subagent.as_ref(), from: from_place, through: None };
-            let (events, last_place) = store.read_places(&id, places, read.events, read.bytes, include_raw)?;
-            Ok(log::PlacedEvents { events, last_place })
-        })
-        .await
-    }
-
-    /// Never past `through`.
-    pub(crate) async fn read_places_page(
-        &self,
-        id: SessionId,
-        subagent: Option<SubagentId>,
-        from: Place,
-        through: Seq,
-    ) -> Result<Vec<SessionEvent>, ApiError> {
-        self.blocking(move |store| {
-            let places = Places { subagent: subagent.as_ref(), from, through: Some(through) };
-            let limit = crate::server::PUMP_PAGE_EVENTS;
-            Ok(store.read_places(&id, places, limit, ReadLimit::BYTES, false)?.0)
-        })
-        .await
     }
 
     /// Read under the lock a change to one takes, so the list's revision takes in none it lacks.

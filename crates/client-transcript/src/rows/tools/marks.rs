@@ -6,8 +6,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
 
-use crate::calls::diff;
-use crate::calls::lines::{Mark, NumberedLine, Section};
+use ::transcript::calls::lines::{Mark, NumberedLine, Section};
 
 const KEPT: usize = 128;
 
@@ -32,7 +31,7 @@ pub(super) fn marked(sections: &Rc<Vec<Section>>) -> Rc<Vec<Section>> {
         if let Some(found) = kept.get(&key).filter(|found| same_lines(found, sections)) {
             return found.clone();
         }
-        let marked: Rc<Vec<Section>> = Rc::new(sections.iter().cloned().map(diff::mark_changes).collect());
+        let marked: Rc<Vec<Section>> = Rc::new(sections.iter().cloned().map(mark_changes).collect());
         if kept.len() >= KEPT {
             kept.clear();
         }
@@ -50,10 +49,31 @@ fn same(a: &NumberedLine, b: &NumberedLine) -> bool {
     (a.mark, a.number, &a.text) == (b.mark, b.number, &b.text)
 }
 
+fn mark_changes(mut section: Section) -> Section {
+    let lines: Vec<(look::LineChange, &str)> = (section.iter())
+        .map(|line| {
+            let change = match line.mark {
+                Mark::Same => look::LineChange::Same,
+                Mark::Removed => look::LineChange::Removed,
+                Mark::Added => look::LineChange::Added,
+            };
+            (change, line.text.as_str())
+        })
+        .collect();
+    let marks = look::word_changes(&lines);
+    for (line, changed) in section.iter_mut().zip(marks) {
+        line.changed = changed;
+    }
+    section
+}
+
 #[cfg(test)]
 mod tests {
+    use ::transcript::calls::diff::{counts, from_hunks, from_text};
+    use ::transcript::calls::lines::Counts;
+    use protocol::event::{Hunk, HunkLine, LineMark};
+
     use super::*;
-    use crate::calls::diff::from_text;
 
     fn marked_on_added(sections: &[Section]) -> Vec<&str> {
         let line = &sections[0][1];
@@ -77,5 +97,62 @@ mod tests {
         let sections = Rc::new(vec![from_text("", "new\nlines")]);
 
         assert!(Rc::ptr_eq(&marked(&sections), &sections));
+    }
+    #[test]
+    fn the_words_that_changed_are_marked_in_runs_of_any_length() {
+        let section = mark_changes(from_text("# one two\n# three", "# one three"));
+
+        let marked =
+            |line: &NumberedLine| line.changed.iter().map(|range| line.text[range.clone()].to_string()).collect();
+        let marks: Vec<Vec<String>> = section.iter().map(marked).collect();
+        assert_eq!(marks, [vec!["two".to_string()], vec![], vec![]], "`three` only moved");
+    }
+    #[test]
+    fn a_patch_s_lines_are_numbered_as_in_the_file() {
+        let line = |mark, text: &str| HunkLine { mark, text: text.to_owned() };
+        let hunks = [Hunk {
+            old_start: 29,
+            new_start: 30,
+            lines: vec![
+                line(LineMark::Same, "Self::Clear => \"clear\","),
+                line(LineMark::Removed, "Self::Caution => \"caution\","),
+                line(LineMark::Added, "Self::Caution => \"approach with caution\","),
+                line(LineMark::Unknown, "a line this build can't place"),
+                line(LineMark::Same, "Self::Stop => \"stop\","),
+            ],
+        }];
+
+        let sections = from_hunks(&hunks);
+        let marked = mark_changes(sections[0].clone());
+
+        let numbers: Vec<_> = sections[0].iter().map(|line| (line.mark, line.number)).collect();
+        assert_eq!(
+            numbers,
+            [(Mark::Same, Some(30)), (Mark::Removed, Some(30)), (Mark::Added, Some(31)), (Mark::Same, Some(32))]
+        );
+        let added = &marked[2];
+        assert_eq!(added.changed.iter().map(|range| &added.text[range.clone()]).collect::<Vec<_>>(), ["approach with"]);
+        assert!(marked[1].changed.is_empty(), "nothing was taken out of the old line");
+        assert_eq!(counts(&sections), Counts { added: 1, removed: 1 });
+    }
+
+    #[test]
+    fn a_change_worked_out_from_text_keeps_what_both_sides_share() {
+        let section = from_text("a\nb\nc\nd", "a\nB\nc\nnew\nd");
+
+        let marks: Vec<_> = section.iter().map(|line| (line.mark, line.text.as_str())).collect();
+        assert_eq!(
+            marks,
+            [
+                (Mark::Same, "a"),
+                (Mark::Removed, "b"),
+                (Mark::Added, "B"),
+                (Mark::Same, "c"),
+                (Mark::Added, "new"),
+                (Mark::Same, "d"),
+            ]
+        );
+        assert!(section.iter().all(|line| line.number.is_none()), "the file's numbers aren't known");
+        assert!(mark_changes(section)[1].changed.is_empty(), "lines with nothing in common changed whole");
     }
 }

@@ -42,11 +42,22 @@ impl Store {
         ts_ms: i64,
         body: &EventBody,
     ) -> Result<(), StoreError> {
-        let encoded = serde_json::to_string(body)?;
-        lock(&self.writer).execute(
-            "UPDATE events SET ts_ms = ?1, body = ?2 WHERE session_id = ?3 AND seq = ?4",
-            params![ts_ms, encoded, session_id.as_str(), seq_column(seq)],
-        )?;
+        let encoded = super::super::events::output::Encoded::new(body)?;
+        {
+            let mut conn = lock(&self.writer);
+            let tx = conn.transaction()?;
+            tx.execute(
+                "DELETE FROM command_output WHERE session_id=? AND result_seq=?",
+                params![session_id.as_str(), seq_column(seq)],
+            )?;
+            tx.execute(
+                "UPDATE events SET ts_ms=?, kind=?, body=?, original_bytes=? WHERE session_id=? AND seq=?",
+                params![ts_ms, body.kind(), encoded.body, encoded.original_bytes, session_id.as_str(), seq_column(seq)],
+            )?;
+            encoded.write(&tx, session_id, seq)?;
+            super::super::events::backfill::rebuild(&tx, session_id)?;
+            tx.commit()?;
+        }
         // Searches keep what they read of an event, which nothing else changes.
         lock(&self.finder).forget();
         Ok(())

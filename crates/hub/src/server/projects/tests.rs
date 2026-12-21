@@ -17,6 +17,7 @@ use crate::store::tests::project_summaries;
 fn service(hub: &Arc<Hub>) -> (Service, AdmittedClient) {
     let client = AdmittedClient::for_test(hub);
     let service = Service {
+        readers: Arc::default(),
         hub: hub.clone(),
         paired: None,
         activity: hub.updates.clients.connection().reports.clone(),

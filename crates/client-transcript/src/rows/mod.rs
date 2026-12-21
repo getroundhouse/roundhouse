@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 mod agent_change;
 mod alone;
 pub(crate) mod answered;
@@ -20,6 +23,8 @@ mod plan_card;
 mod project_change;
 pub(crate) use project_change::image_request;
 mod prompt;
+mod recorded;
+pub(crate) use recorded::key_of;
 pub(crate) mod repeated;
 mod reroute;
 mod retry;
@@ -35,7 +40,7 @@ mod update_rule;
 pub use agent_change::agent_change;
 pub(crate) use alone::rows_repeating_report;
 pub use alone::subagent_standing;
-pub(crate) use around::{NEAR, Outputs, blocks_of, redrawn_with, retry_at};
+pub(crate) use around::{Outputs, redrawn_with, retry_at};
 use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
@@ -45,13 +50,14 @@ pub use line::{CallLine, Incoming, call_line, incoming, open_button};
 pub(crate) use line::{denied_line, failed_line};
 pub(in crate::rows) use message::InRow;
 use message::render_block;
-use notices::exit_output;
 use plan_card::plan_card;
 pub(crate) use prompt::{bubble, narrowed, outlined, prompt_row, sent_by};
 pub(crate) use reroute::line as reroute_line;
 pub(crate) use retry::RESTARTED;
 pub use retry::{RetryContext, RetryControls, fresh_context, retry_controls};
-pub(crate) use shown::{Found, in_message as found_in_message, of_row as found_in_row, rows_drawing, rows_to_count};
+#[cfg(any(test, feature = "testing"))]
+pub(crate) use shown::of_row as found_in_row;
+pub(crate) use shown::{Found, in_message as found_in_message};
 pub(crate) use tail::{BackgroundLine, BackgroundRow, FollowChip, Preview, grouped_rows, mark, said, working_line_of};
 pub use tail::{FollowLine, follow_line};
 use text::{from_blocks, reply, written};
@@ -63,4 +69,4 @@ pub(crate) use turn_end::{Times, TurnCard};
 
 mod rendering;
 pub(crate) use rendering::{Item, RULE_ICON, Shared, list_row_of, render_row};
-use rendering::{colored_line, empty, marked_line, muted_line, render_event, row, rule_across, rule_middle, rule_row};
+use rendering::{colored_line, empty, marked_line, muted_line, render_item, row, rule_across, rule_middle, rule_row};

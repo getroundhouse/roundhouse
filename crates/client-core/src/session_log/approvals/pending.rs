@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use protocol::event::{ApprovalChange, EventBody, SessionEvent};
+use protocol::client::reader::{Body, Item};
 use protocol::model::{ApprovalId, OpenApproval, Seq, Session};
 
 use super::super::SessionLog;
@@ -19,108 +19,109 @@ impl RecordedApprovals {
     }
 }
 
-/// Requests a record says are waiting that no page loaded here holds. An open approval is usually near the end, which
-/// is always loaded, but a subagent in the background can have asked long before.
+/// Only the requests the session says are still open can outlive the window.
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Apart {
-    pub(super) wanted: Vec<Seq>,
-    pub(super) fetched: BTreeMap<Seq, Arc<SessionEvent>>,
-    pub(super) in_flight: BTreeSet<Seq>,
-    pub(super) failed: BTreeSet<Seq>,
-    /// Fetched, to be fetched again, and drawn until then.
-    pub(super) stale: BTreeSet<Seq>,
+    wanted: BTreeMap<Seq, Request>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Request {
+    item: Option<Arc<Item>>,
+    fetch: Fetch,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Fetch {
+    #[default]
+    IfMissing,
+    Again,
+    Asked,
 }
 
 impl Apart {
-    pub(in super::super) fn unfetched(&mut self) -> Self {
-        Self { wanted: std::mem::take(&mut self.wanted), ..Self::default() }
-    }
-
-    pub(in super::super) fn fetch_failed(&mut self) {
-        self.failed.append(&mut self.in_flight);
-    }
-
-    pub(in super::super) fn retry_failed(&mut self) {
-        self.failed.clear();
-    }
-
-    /// `event`'s page is letting go of it, and `stale` says whether the page was to be fetched again.
-    pub(in super::super) fn keep_if_waiting(&mut self, event: Arc<SessionEvent>, stale: bool) {
-        if self.wanted.contains(&event.seq) {
-            if stale {
-                self.stale.insert(event.seq);
-            }
-            self.fetched.insert(event.seq, event);
+    pub(in super::super) fn keep_if_waiting(&mut self, item: &Arc<Item>) {
+        if let Some(request) = self.wanted.get_mut(&item.order.id.seq) {
+            request.item = Some(item.clone());
         }
-    }
-
-    pub(in super::super) fn read_again(&mut self) {
-        self.stale = self.fetched.keys().copied().collect();
     }
 }
 
 impl SessionLog {
     /// Oldest first: those `recorded` says are open, with the requests and answers loaded since.
-    pub fn open_approvals(&self, recorded: &RecordedApprovals) -> Vec<&SessionEvent> {
-        let request = |seq: Seq| self.event_of(seq).or_else(|| self.apart.fetched.get(&seq).map(Arc::as_ref));
-        let mut open: Vec<&SessionEvent> = recorded.open.iter().filter_map(|approval| request(approval.seq)).collect();
-        let since: Vec<&SessionEvent> =
-            self.events.values().map(Arc::as_ref).rev().take_while(|event| event.seq > recorded.through).collect();
-        for event in since.into_iter().rev() {
-            follow(&mut open, event);
+    pub fn open_approvals(&self, recorded: &RecordedApprovals) -> Vec<&Item> {
+        let mut open: Vec<&Item> = recorded
+            .open
+            .iter()
+            .filter_map(|approval| {
+                let seq = approval.seq;
+                let item = self.item_of(seq).or_else(|| self.apart.wanted.get(&seq)?.item.as_deref())?;
+                (item.approval.is_none() && asks(item, &approval.approval_id)).then_some(item)
+            })
+            .collect();
+        // Prompts can move in display order. Requests and decisions stay in order.
+        for item in self.items().iter().filter(|item| item.order.id.seq > recorded.through) {
+            if let Body::ApprovalRequested { approval_id, .. } = &item.body
+                && item.approval.is_none()
+                && !open.iter().any(|request| asks(request, approval_id))
+            {
+                open.push(item);
+            } else if let Body::ApprovalResolved { approval_id, .. } = &item.body {
+                open.retain(|request| !asks(request, approval_id));
+            }
         }
         open
     }
 
     pub(crate) fn waiting_on(&mut self, recorded: &RecordedApprovals) {
-        let wanted: Vec<Seq> = recorded.open.iter().map(|open| open.seq).collect();
-        self.apart.fetched.retain(|seq, _| wanted.contains(seq));
-        self.apart.stale.retain(|seq| wanted.contains(seq));
-        self.apart.wanted = wanted;
+        self.apart.wanted.retain(|seq, _| recorded.open.iter().any(|open| open.seq == *seq));
+        for approval in &recorded.open {
+            let request = self.apart.wanted.entry(approval.seq).or_default();
+            if let Some(item) = self.items.first(approval.seq) {
+                request.item = Some(item.clone());
+            }
+        }
+    }
+
+    pub(crate) fn has_requests(&self) -> bool {
+        !self.apart.wanted.is_empty()
+    }
+
+    pub(crate) fn reconnected(&mut self) {
+        for request in self.apart.wanted.values_mut() {
+            request.fetch = Fetch::Again;
+        }
     }
 
     /// Marks those it returns as on their way.
     pub(crate) fn requests_to_fetch(&mut self) -> Vec<Seq> {
-        let wanted = self.apart.wanted.clone();
-        let held = |seq: &Seq| self.event_of(*seq).is_some() || self.apart.fetched.contains_key(seq);
-        let missing = |seq: &Seq| !held(seq) || self.apart.stale.contains(seq);
-        let to_fetch: Vec<Seq> = wanted
-            .into_iter()
-            .filter(missing)
-            .filter(|seq| !self.apart.in_flight.contains(seq) && !self.apart.failed.contains(seq))
-            .collect();
-        self.apart.in_flight.extend(&to_fetch);
-        to_fetch
+        let mut missing = Vec::new();
+        for (&seq, request) in &mut self.apart.wanted {
+            if request.fetch == Fetch::Again || (request.fetch == Fetch::IfMissing && request.item.is_none()) {
+                request.fetch = Fetch::Asked;
+                missing.push(seq);
+            }
+        }
+        missing
     }
 
-    /// `None` notes that it couldn't be fetched, so it isn't asked for again until [`SessionLog::retry_failed`].
-    pub(crate) fn install_request(&mut self, seq: Seq, event: Option<SessionEvent>) {
-        self.apart.in_flight.remove(&seq);
-        if !self.apart.wanted.contains(&seq) {
-            return;
-        }
-        let Some(event) = event.filter(|event| event.seq == seq) else {
-            self.apart.failed.insert(seq);
+    /// A missing request waits for the next subscription. A visible request may already carry a linked decision.
+    pub(crate) fn install_request(&mut self, seq: Seq, item: Option<Item>) {
+        let Some(request) = self.apart.wanted.get_mut(&seq) else { return };
+        let Some(item) =
+            item.filter(|item| item.order.id.seq == seq && matches!(item.body, Body::ApprovalRequested { .. }))
+        else {
+            request.fetch = Fetch::Asked;
             return;
         };
-        self.apart.stale.remove(&seq);
-        self.apart.fetched.insert(seq, Arc::new(event));
+        request.fetch = Fetch::IfMissing;
+        if self.items.first(seq).is_none() && request.item.as_ref().is_none_or(|item| item.approval.is_none()) {
+            request.item = Some(Arc::new(item));
+        }
         self.changes.requests_fetched = true;
     }
 }
 
-fn follow<'a>(open: &mut Vec<&'a SessionEvent>, event: &'a SessionEvent) {
-    match event.body.approval_change() {
-        Some(ApprovalChange::Opens { approval_id, .. }) => {
-            if !open.iter().any(|request| asks(request, approval_id)) {
-                open.push(event);
-            }
-        }
-        Some(ApprovalChange::Closes(approval_id)) => open.retain(|request| !asks(request, approval_id)),
-        None => {}
-    }
-}
-
-fn asks(request: &SessionEvent, id: &ApprovalId) -> bool {
-    matches!(&request.body, EventBody::ApprovalRequested { approval_id, .. } if approval_id == id)
+fn asks(request: &Item, id: &ApprovalId) -> bool {
+    matches!(&request.body, Body::ApprovalRequested { approval_id, .. } if approval_id == id)
 }

@@ -1,23 +1,21 @@
-use std::collections::BTreeSet;
-use std::sync::Arc;
-
-use client_core::session_log::{Position, SessionLog};
+use client_core::session_log::SessionLog;
 use protocol::capability::calls::call::{
     CellEdit, Command, CommandPart, Fetch, FilePatch, FindFiles, NotebookEdit, Patch, PatchChange, PatchHunk, Read,
     Search, Shows, WebSearch,
 };
 use protocol::capability::calls::output::{Ended, FileOutcome, Found, FoundLine, Lines, Paths, WebResult};
 use protocol::capability::calls::{Call, CallOutput};
+use protocol::client::reader::{Body, Delivery, Document, Invocation, Item, ItemId, Reply};
 use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark, SessionEvent};
 use protocol::find::Needle;
-use protocol::model::{Place, Rev, Seq, Subagent, SubagentStatus};
+use protocol::model::{Place, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::count::{At, Counts};
-use super::stretch::{Known, counted_in};
-use super::{changed_to_count, count_held, first_match, held_to_count};
-use crate::fixtures::{event, log, record, subagents};
-use crate::transcript::{Model, SubagentRecords};
+use super::first_match;
+use super::query::Query;
+use crate::fixtures::{event, log};
+use crate::transcript::Model;
 
 fn needle(query: &str) -> Needle {
     Needle::new(query).unwrap()
@@ -44,36 +42,10 @@ fn placed(place: u64, body: EventBody) -> SessionEvent {
     SessionEvent { place: Place::new(place), ..event(Seq::new(place * 3), body) }
 }
 
-fn reported(call: &str, report: &str) -> SubagentRecords {
-    let record = Subagent {
-        ended_at_ms: Some(1),
-        calls: 1,
-        report: Some(report.into()),
-        rev: Rev::default(),
-        ..record(call, SubagentStatus::Finished)
-    };
-    let mut records = SubagentRecords::default();
-    records.insert(Arc::new(record));
-    records
-}
-
-fn count(log: &SessionLog, m: &Model, needle: &Needle, rows: BTreeSet<usize>, counts: &mut Counts) {
-    for (row, count) in count_held(log, m, needle, rows) {
-        counts.set(row, count);
-    }
-}
-
-fn follow(
-    log: &SessionLog,
-    m: &Model,
-    needle: &Needle,
-    candidates: &mut BTreeSet<Position>,
-    counts: &mut Counts,
-    changed: std::ops::Range<usize>,
-) {
-    let (found, rows) = changed_to_count(log, (needle, candidates, counts), changed);
-    candidates.extend(found);
-    count(log, m, needle, rows, counts);
+fn local(log: &SessionLog, text: &str) -> Counts {
+    let mut query = Query::new(needle(text), log.through());
+    query.count_held(log, &Model::default(), 0..log.row_count());
+    query.counts
 }
 
 #[test]
@@ -84,108 +56,127 @@ fn what_the_log_holds_is_counted_by_the_rows_that_draw_it() {
         placed(3, runs("run", "cargo test")),
     ]);
 
-    let (found, rows) = held_to_count(&log, &needle("parser"));
-
-    assert_eq!(found, [Position::of_row(1)], "in its place's row, not its seq's");
-    assert_eq!(rows.into_iter().collect::<Vec<_>>(), [1], "only the rows of what holds it");
+    assert_eq!(local(&log, "parser").rows(), [(1, 1)], "the row, even when its sequence is different");
 }
 
 #[test]
 fn a_result_that_comes_after_its_call_is_counted_in_the_call_s_row() {
-    let needle = needle("failed");
-    let m = Model::default();
-    let (mut candidates, mut counts) = (BTreeSet::new(), Counts::default());
-    let before = log([event(Seq::new(1), runs("run", "cargo test"))]);
-    follow(&before, &m, &needle, &mut candidates, &mut counts, 0..1);
-    assert_eq!(counts.total(), 0);
+    let mut query = Query::new(needle("failed"), Seq::FIRST);
+    let before = log([event(Seq::FIRST, runs("run", "cargo test"))]);
+    query.count_held(&before, &Model::default(), 0..1);
+    assert_eq!(query.counts.total(), 0);
 
     let after = log([
         event(Seq::new(1), runs("run", "cargo test")),
         event(Seq::new(2), printed("run", "test parser ... FAILED")),
     ]);
-    follow(&after, &m, &needle, &mut candidates, &mut counts, 1..2);
+    query.count_held(&after, &Model::default(), 0..2);
 
-    assert_eq!(counts.of(0), 1, "the call draws what came back");
-    assert_eq!(counts.total(), 1);
+    assert_eq!(query.counts.rows(), [(0, 1)], "only the call draws what came back");
 }
 
 #[test]
-fn a_subagent_s_call_counts_the_report_its_record_has_as_it_draws_it() {
-    let needle = needle("parser");
-    let call = || placed(1, subagents(&["helper"]));
+fn a_subagent_s_call_counts_the_report_from_that_invocation() {
+    let call = Call::Subagent(protocol::fixtures::typed_subagent("Look around"));
+    let mut item = assistant(3, 0, protocol::fixtures::typed_call("helper", call));
+    assert_eq!(counted(vec![item.clone()]).total(), 0);
+    item.invocations.push(Invocation {
+        start: ItemId { seq: Seq::new(4), member: 0 },
+        child: "child".into(),
+        cause: false,
+        end: Some(ItemId { seq: Seq::new(40), member: 0 }),
+        outcome: Some(protocol::event::TaskOutcome::Finished),
+        report: Some("The parser is fixed".into()),
+    });
 
-    let known = Known { records: reported("helper", "The parser is fixed"), ..Known::default() };
-    let read = counted_in(vec![call()], &[Position::of_row(0)], &needle, known);
-    let subagents = reported("helper", "The parser is fixed");
-    let m = Model { subagents, ..Model::default() };
-    let mut counts = Counts::default();
-    count(&log([call()]), &m, &needle, [0].into(), &mut counts);
-
-    assert_eq!(read, [(0, 1)], "read in a stretch");
-    assert_eq!(counts.of(0), 1, "and held");
-    let unreported = counted_in(vec![call()], &[Position::of_row(0)], &needle, Known::default());
-    assert!(unreported.iter().all(|(_, n)| *n == 0), "with no report");
+    assert_eq!(counted(vec![item]).rows(), [(2, 1)]);
 }
 
 #[test]
 fn a_row_the_log_lets_go_of_keeps_what_it_was_counted_as() {
-    let needle = needle("parser");
-    let mut counts = Counts::default();
-    counts.set(4, 2);
-    let held = log([event(Seq::new(1), agent_says("the parser"))]);
+    let mut query = Query::new(needle("parser"), Seq::FIRST);
+    let first = log([event(Seq::new(5), agent_says("parser and parser"))]);
+    query.count_held(&first, &Model::default(), 4..5);
+    let held = log([event(Seq::FIRST, agent_says("the parser"))]);
 
-    follow(&held, &Model::default(), &needle, &mut BTreeSet::new(), &mut counts, 0..10);
+    query.count_held(&held, &Model::default(), 0..10);
 
-    assert_eq!((counts.of(0), counts.of(4)), (1, 2));
+    assert_eq!(query.counts.rows(), [(0, 1), (4, 2)]);
+}
+
+fn assistant(seq: u64, member: u32, block: ContentBlock) -> Item {
+    let body = Body::Assistant { message_id: None, model: None, first_index: None, block: Some(block) };
+    let mut item = protocol::fixtures::item(Seq::new(seq), body);
+    item.order.id.member = member;
+    item
+}
+
+fn counted(items: Vec<Item>) -> Counts {
+    let document = Document { chat: "chat".into(), child: None };
+    local(&SessionLog::from_items(&document, items), "parser")
 }
 
 #[test]
-fn a_stretch_counts_what_came_back_in_its_call_s_row_by_place() {
-    let events = vec![placed(1, runs("run", "cargo test")), placed(2, printed("run", "test parser ... FAILED"))];
-
-    let counted = counted_in(events, &[Position::of_row(1)], &needle("failed"), Known::default());
-
-    assert_eq!(counted, [(0, 1), (1, 0)]);
+fn the_call_counts_its_distant_result_in_its_display_row() {
+    let command = Call::Command(protocol::fixtures::typed_command("cargo test"));
+    let mut item = assistant(2, 0, protocol::fixtures::typed_call("run", command));
+    let output = protocol::fixtures::command_output("parser failed", Some(1), Ended::Exited);
+    item.reply = Some(Box::new(Reply {
+        source: ItemId { seq: Seq::new(1200), member: 1 },
+        output,
+        is_error: true,
+        denied: None,
+        images: vec![],
+    }));
+    let results = counted(vec![item]);
+    assert_eq!(results.rows(), [(1, 1)]);
+    assert_eq!(results.next(None).unwrap().order.id.seq, Seq::new(2));
 }
 
 #[test]
-fn a_stretch_counts_a_prompt_where_the_chat_draws_it() {
-    let prompt = |place| {
-        let body =
-            EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("the parser"), from: PromptFrom::Person };
-        placed(place, body)
-    };
-    // A prompt's `seq` is three times its place.
-    let taken = |place, prompt_place: u64| placed(place, EventBody::PromptTaken { prompt: Seq::new(prompt_place * 3) });
-    let says = |place, text| placed(place, agent_says(text));
-    let chat = log([prompt(1), taken(2, 1), says(3, "first"), prompt(4), says(5, "second"), taken(6, 4)]);
-    let known = || Known { settled: chat.settled_prompts(), ..Known::default() };
+fn a_prompt_counts_where_it_was_taken() {
+    let mut item = assistant(4, 0, ContentBlock::text(""));
+    item.body = Body::UserPrompt { client_msg_id: None, prompt: Prompt::new("the parser"), from: PromptFrom::Person };
+    item.delivery = Delivery::Taken(Seq::new(6));
+    item.order.position = Place::new(6);
+    let results = counted(vec![item]);
+    assert_eq!(results.rows(), [(5, 1)]);
+    assert_eq!(results.next(None).unwrap().order.id.seq, Seq::new(4));
+}
 
-    let fourth = [Position::of_row(3)];
-    let within = counted_in(vec![prompt(4), says(5, "second"), taken(6, 4)], &fourth, &needle("parser"), known());
-    let past_its_end = counted_in(vec![prompt(4), says(5, "second")], &fourth, &needle("parser"), known());
+#[test]
+fn a_window_starting_between_members_counts_only_visible_markdown() {
+    let counts = counted(vec![
+        assistant(9, 1, ContentBlock::text("[link](https://example.org/parser)")),
+        assistant(9, 3, ContentBlock::text("the **parser** and parser")),
+    ]);
+    assert_eq!(counts.rows(), [(8, 2)]);
+    assert_eq!(counts.next(None).unwrap().order.id.member, 3);
+}
 
-    assert_eq!(within, [(3, 0), (5, 1)], "in the row that took it, not the prompt's row");
-    assert_eq!(past_its_end, [(3, 0)], "nowhere it holds");
+#[test]
+fn a_single_character_search_stays_local() {
+    for short in ["z", "   é ", "  "] {
+        assert!(!super::query::long_enough(&needle(short)));
+    }
+    assert!(super::query::long_enough(&needle("éé")));
 }
 
 #[test]
 fn the_first_match_is_shown_once_nothing_above_it_can_hold_another() {
     let mut counts = Counts::default();
-    counts.set(10, 1);
-    counts.set(50, 1);
+    let order = assistant(11, 0, ContentBlock::text("hit")).order;
+    let first = At { order, nth: 0 };
+    counts.set(order, 1);
+    counts.set(assistant(51, 0, ContentBlock::text("hit")).order, 1);
     let around_it = log((6..=11).map(|seq| event(Seq::new(seq), agent_says("nothing to see"))));
     let only_it = log([event(Seq::new(11), agent_says("nothing to see"))]);
 
-    assert_eq!(first_match(&counts, 5, false, &around_it), Some(At { row: 10, nth: 0 }), "every row above it is held");
+    assert_eq!(first_match(&counts, 5, false, &around_it), Some(first), "every row above it is held");
     assert_eq!(first_match(&counts, 5, false, &only_it), None, "one above it may hold another");
-    assert_eq!(first_match(&counts, 5, true, &only_it), Some(At { row: 10, nth: 0 }), "until every match is counted");
+    assert_eq!(first_match(&counts, 5, true, &only_it), Some(first), "until every match is counted");
     assert_eq!(first_match(&counts, 60, false, &around_it), None);
-    assert_eq!(
-        first_match(&counts, 60, true, &around_it),
-        Some(At { row: 10, nth: 0 }),
-        "none below: the first of all"
-    );
+    assert_eq!(first_match(&counts, 60, true, &around_it), Some(first), "none below: the first of all");
 }
 
 fn typed(id: &str, call: Call) -> EventBody {
@@ -249,10 +240,7 @@ fn a_typed_file_call_is_found_as_its_row_draws_it() {
         placed(8, typed("tail", tail)),
         placed(9, came_back("tail", tailing)),
     ]);
-    let counted = |query| {
-        let counts = count_held(&log, &Model::default(), &needle(query), (0..9).collect());
-        counts.into_iter().filter(|(_, count)| *count > 0).collect::<Vec<_>>()
-    };
+    let counted = |query| local(&log, query).rows();
 
     assert_eq!(counted("may_pass"), [(0, 1), (2, 2), (4, 1), (6, 1)]);
     assert_eq!(counted("worked out"), [], "what came back says what the patch did");
@@ -299,10 +287,7 @@ fn a_typed_search_or_call_of_the_web_is_found_as_its_row_draws_it() {
         placed(13, typed("failed", failed)),
         placed(14, failed_back("failed", missing)),
     ]);
-    let counted = |query| {
-        let counts = count_held(&log, &Model::default(), &needle(query), (0..14).collect());
-        counts.into_iter().filter(|(_, count)| *count > 0).collect::<Vec<_>>()
-    };
+    let counted = |query| local(&log, query).rows();
 
     assert_eq!(counted("may_pass"), [(0, 2), (2, 2), (4, 2), (6, 3), (8, 2), (10, 1), (12, 1)]);
     assert_eq!(counted("No such file"), [(12, 1)], "what went wrong, under a search that failed");

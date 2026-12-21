@@ -1,8 +1,12 @@
-use protocol::event::NoticeLevel;
+use protocol::client::reader::{Approval, Document, Item, ItemId};
+use protocol::client::window::{Change, Delta, Window};
+use protocol::event::{EventBody, NoticeLevel, SessionEvent};
 use protocol::fixtures::{self, allow_once, decided, event};
-use protocol::model::Place;
+use protocol::model::{ApprovalId, OpenApproval, Place, Seq};
 
-use super::*;
+use super::RecordedApprovals;
+use crate::session_log::SessionLog;
+use crate::session_log::fixtures::recorded as member;
 
 fn asked(seq: Seq, id: &str) -> SessionEvent {
     event(seq, fixtures::approval_request(id, fixtures::to_run("ls")).into())
@@ -21,8 +25,8 @@ fn recorded(open: &[(Seq, &str)], through: Seq) -> RecordedApprovals {
     RecordedApprovals { open, through }
 }
 
-fn seqs(open: &[&SessionEvent]) -> Vec<Seq> {
-    open.iter().map(|event| event.seq).collect()
+fn seqs(open: &[&Item]) -> Vec<Seq> {
+    open.iter().map(|item| item.order.id.seq).collect()
 }
 
 #[test]
@@ -66,7 +70,7 @@ fn a_waiting_request_no_page_holds_is_fetched_on_its_own_once_and_let_go_once_an
 
     assert_eq!(log.requests_to_fetch(), [z]);
     assert_eq!(log.requests_to_fetch(), [] as [Seq; 0], "it's on its way");
-    log.install_request(z, Some(asked(z, "z")));
+    log.install_request(z, member(&asked(z, "z"), 0));
     assert_eq!(seqs(&log.open_approvals(&waiting)), [z]);
     let changes = log.take_changes();
     assert!(changes.requests_fetched && changes.rows.is_none(), "a view asks again, and no row changed");
@@ -78,45 +82,75 @@ fn a_waiting_request_no_page_holds_is_fetched_on_its_own_once_and_let_go_once_an
 }
 
 #[test]
-fn a_waiting_request_that_couldnt_be_fetched_waits_for_the_next_connection() {
+fn a_missing_request_is_asked_for_once_per_subscription() {
     let (z, y, last) = (Seq::new(9), Seq::new(10), Seq::new(600));
     let mut log = SessionLog::new(Place::default());
     log.apply_event(later(last));
     log.waiting_on(&recorded(&[(z, "z"), (y, "y")], last));
 
     assert_eq!(log.requests_to_fetch(), [z, y]);
-    log.fetch_failed();
     assert_eq!(log.requests_to_fetch(), [] as [Seq; 0]);
-    log.retry_failed();
+    log.reconnected();
     assert_eq!(log.requests_to_fetch(), [z, y]);
     log.install_request(z, None);
-    log.install_request(y, Some(asked(z, "z")));
+    log.install_request(y, member(&asked(z, "z"), 0));
     assert!(log.open_approvals(&recorded(&[(z, "z"), (y, "y")], last)).is_empty(), "nor is one not asked for");
-    assert_eq!(log.requests_to_fetch(), [] as [Seq; 0], "until the next connection");
-    log.retry_failed();
+    assert_eq!(log.requests_to_fetch(), [] as [Seq; 0], "until the next subscription");
+    log.reconnected();
     assert_eq!(log.requests_to_fetch(), [z, y]);
 
     // One fetched after it no longer waits is let go of, and fetched again if it waits again.
     log.waiting_on(&recorded(&[], last.next()));
-    log.install_request(z, Some(asked(z, "z")));
+    log.install_request(z, member(&asked(z, "z"), 0));
     log.waiting_on(&recorded(&[(z, "z")], last.next()));
     assert_eq!(log.requests_to_fetch(), [z]);
 }
 
+fn replace(log: &mut SessionLog, newest: Vec<Item>) {
+    let doc = Document { chat: "s".into(), child: None };
+    let delta = Delta {
+        window: Window::LATEST,
+        generation: 0,
+        through: Seq::new(600),
+        last: Place::new(600),
+        earlier: true,
+        later: false,
+        change: Change::Replace { newest, complete: true, writing: None },
+    };
+    log.deliver(&doc, delta).unwrap();
+}
+
 #[test]
 fn a_waiting_request_whose_page_is_let_go_of_is_kept() {
-    let last = 15_000;
-    let mut log = SessionLog::new(Place::new(last));
-    let waiting = recorded(&[(Seq::FIRST, "a")], Seq::new(last));
+    let mut log = SessionLog::default();
+    let waiting = recorded(&[(Seq::FIRST, "a")], Seq::new(600));
+    replace(&mut log, vec![member(&asked(Seq::FIRST, "a"), 0).unwrap()]);
     log.waiting_on(&waiting);
-    for start in (1..last).step_by(250) {
-        let at = |seq| if seq == 1 { asked(Seq::FIRST, "a") } else { later(Seq::new(seq)) };
-        let position = Position::of_place(Place::new(start));
-        log.focus_on(position.row().unwrap()..position.row().unwrap() + 1, Some(position.row().unwrap()));
-        log.install_page(position, (start..start + 250).map(at).collect());
-    }
-
-    assert_eq!(log.row(0), crate::session_log::Row::Unloaded, "its page went");
+    replace(&mut log, vec![member(&later(Seq::new(600)), 0).unwrap()]);
+    assert_eq!(log.item_at(0), None, "its page went");
     assert_eq!(seqs(&log.open_approvals(&waiting)), [Seq::FIRST]);
     assert_eq!(log.requests_to_fetch(), [] as [Seq; 0], "and it isn't fetched again");
+}
+
+#[test]
+fn a_linked_decision_supersedes_a_fetched_request_even_if_its_own_row_is_missing() {
+    let mut log = SessionLog::default();
+    let waiting = recorded(&[(Seq::FIRST, "a")], Seq::FIRST);
+    log.waiting_on(&waiting);
+    let request = member(&asked(Seq::FIRST, "a"), 0).unwrap();
+    log.install_request(Seq::FIRST, Some(request.clone()));
+    assert_eq!(seqs(&log.open_approvals(&waiting)), [Seq::FIRST]);
+
+    let mut answered = request.clone();
+    answered.approval = Some(Box::new(Approval {
+        source: ItemId { seq: Seq::new(500), member: 0 },
+        decision: Some(Box::new(allow_once())),
+        by_setting: false,
+    }));
+    replace(&mut log, vec![answered]);
+    assert!(log.open_approvals(&waiting).is_empty());
+    assert!(log.open_approvals(&RecordedApprovals::default()).is_empty());
+    replace(&mut log, vec![member(&later(Seq::new(600)), 0).unwrap()]);
+    log.install_request(Seq::FIRST, Some(request));
+    assert!(log.open_approvals(&waiting).is_empty());
 }

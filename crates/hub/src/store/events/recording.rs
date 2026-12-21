@@ -117,7 +117,7 @@ fn insert_event(
     let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
     let seq = next_seq(tx, session_id)?;
     let body = &recorded;
-    let encoded = serde_json::to_string(body)?;
+    let encoded = super::output::Encoded::new(body)?;
     let subagent = body.subagent();
     let place = last_place(tx, session_id, subagent)?.next();
     let timing = change.as_ref().and_then(|change| change.timing).unwrap_or_else(|| EventTiming::hub(ts_ms));
@@ -126,8 +126,8 @@ fn insert_event(
     let interaction = interaction_of(tx, session_id)?;
     tx.execute(
         "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw,
-                                 occurred_at_ms, worker_clock, replayed)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                 occurred_at_ms, worker_clock, replayed, original_bytes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             session_id.as_str(),
             seq_column(seq),
@@ -138,13 +138,16 @@ fn insert_event(
             subagent.map(SubagentId::as_str),
             place_column(place),
             interaction_column(interaction),
-            encoded,
+            encoded.body,
             raw,
             timing.occurred_at_ms,
             timing.clock == EventClock::Worker,
             timing.replayed,
+            encoded.original_bytes,
         ],
     )?;
+    encoded.write(tx, session_id, seq)?;
+    super::positions::index(tx, session_id, seq, place, subagent, body)?;
     Ok(SessionEvent {
         answered_by: None,
         session_id: session_id.clone(),
@@ -277,7 +280,7 @@ impl Store {
             EventColumns::ROW
         ))?;
         let rows = statement.query(params![session_id.as_str(), seq_column(from_seq), limit])?;
-        let mut events = events_in(session_id, rows, limit, max_bytes)?;
+        let mut events = events_in(&conn, session_id, rows, limit, max_bytes)?;
         super::history::show_agents(&conn, session_id, &mut events)?;
         Ok(events)
     }
@@ -312,7 +315,7 @@ impl Store {
                 through,
                 limit
             ])?;
-            events_in(session_id, rows, limit, max_bytes)?
+            events_in(&tx, session_id, rows, limit, max_bytes)?
         };
         super::history::show_agents(&tx, session_id, &mut events)?;
         super::goals::show_resolutions(&tx, session_id, &mut events, through)?;
@@ -328,7 +331,7 @@ impl Store {
         let mut statement = conn.prepare_cached(&newest_own_failure())?;
         let mut rows = statement.query(params![session_id.as_str()])?;
         let Some(row) = rows.next()? else { return Ok(None) };
-        Ok(Some(event_in(session_id, row)?.0))
+        Ok(Some(event_in(&conn, session_id, row)?.0))
     }
 
     /// Taken before the launch and never handed out again, so a run is unique even if it never records anything.
@@ -369,18 +372,19 @@ fn recorded_with(
     ))?;
     let mut rows = statement.query(params![session_id.as_str(), client_msg_id.as_str()])?;
     let Some(row) = rows.next()? else { return Ok(None) };
-    Ok(Some(event_in(session_id, row)?.0))
+    Ok(Some(event_in(tx, session_id, row)?.0))
 }
 
 /// The session's events in `rows`, as far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`]
 /// says.
 fn events_in(
+    conn: &Connection,
     session_id: &SessionId,
     rows: rusqlite::Rows<'_>,
     limit: u32,
     max_bytes: u64,
 ) -> Result<Vec<SessionEvent>, StoreError> {
-    ReadLimit { events: limit, bytes: max_bytes }.cut(rows.and_then(|row| event_in(session_id, row)))
+    ReadLimit { events: limit, bytes: max_bytes }.cut(rows.and_then(|row| event_in(conn, session_id, row)))
 }
 
 pub(super) fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {

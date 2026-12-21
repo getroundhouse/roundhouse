@@ -10,12 +10,16 @@ use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ServerIcon {
+    #[n(1)]
     pub src: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub theme: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub sizes: Vec<String>,
 }
 

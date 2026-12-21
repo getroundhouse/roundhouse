@@ -1,16 +1,17 @@
-use std::ops::Range;
 use std::sync::Arc;
+use std::time::Duration;
 
-use protocol::find::Needle;
-use protocol::model::{ClientMessageId, Place, QueuedPrompt, Session, SessionId, SubagentId};
-use search::{Search, Searched, Searches};
+use parking_lot::Mutex;
+use protocol::client::reader::{Document, Part};
+use protocol::client::window::Window;
+use protocol::model::{ClientMessageId, Place, QueuedPrompt, Seq, Session, SessionId, SubagentId};
 
 use super::super::follow::{Carried, FollowError, Following};
 use super::super::{Connection, RecordsFeed};
-use super::search;
+use super::reader::{Choice, Reader};
 use super::source::SessionSource;
 use crate::Hub;
-use crate::session_log::{Changes, RecordedApprovals, SessionLog};
+use crate::session_log::{Changes, ChatRetry, RecordedApprovals, SessionLog};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {
@@ -20,7 +21,7 @@ pub enum View {
 }
 
 impl View {
-    pub(super) fn subagent(&self) -> Option<&SubagentId> {
+    fn into_child(self) -> Option<SubagentId> {
         match self {
             View::Subagent(subagent) => Some(subagent),
             View::Own => None,
@@ -33,13 +34,11 @@ impl View {
 pub struct OpenSession {
     pub(super) follow: Following<Arc<SessionLog>>,
     pub(crate) hub: Hub,
-    pub(super) session_id: SessionId,
-    pub(super) view: View,
-    pub(super) searches: Arc<Searches>,
+    document: Document,
+    choice: Arc<Mutex<Choice>>,
 }
 
 impl OpenSession {
-    /// Subscribe before reading the outline so every later change reaches the same log.
     /// `records` holds the session's own records until every clone of this has gone.
     pub(crate) fn start(
         hub: &Hub,
@@ -48,26 +47,78 @@ impl OpenSession {
         session: &Session,
         view: View,
     ) -> OpenSession {
+        Self::with_retries(hub, connection, records, session, view, [1, 2, 4].map(Duration::from_secs))
+    }
+
+    pub(super) fn with_retries(
+        hub: &Hub,
+        connection: Option<&Connection>,
+        records: &RecordsFeed,
+        session: &Session,
+        view: View,
+        delays: [Duration; 3],
+    ) -> OpenSession {
         // It doesn't know how far it goes until the hub says.
         let mut log = SessionLog::new(Place::default());
         // What waits is asked about wherever it was asked, from the start. A subagent's view asks nothing.
         if !matches!(view, View::Subagent(_)) {
             log.waiting_on(&RecordedApprovals::of(session));
         }
-        let source = SessionSource {
-            session_id: session.id.clone(),
-            view: view.clone(),
-            placed: false,
-            read_from: connection.map(|connection| connection.hub_version().to_string()),
-            records: records.reach(),
-        };
-        source.records.change(|records| {
-            records.want_session(&session.id);
-            false
+        let document = Document { chat: session.id.clone(), child: view.into_child() };
+        let choice = Arc::default();
+        let pending = Following::unstarted(Arc::new(log));
+        let reader = Reader::new(document.clone(), Arc::clone(&choice), pending.wake_handle());
+        let source = SessionSource::new(reader, records.reach());
+        let follow = pending.start_thread(connection, move |connection, shared, woken| {
+            source.run(connection, &shared, &woken, delays);
         });
-        let follow = Following::start(connection, Arc::new(log), move || source);
-        follow.wake();
-        OpenSession { follow, hub: hub.clone(), session_id: session.id.clone(), view, searches: Arc::default() }
+        OpenSession { follow, hub: hub.clone(), document, choice }
+    }
+
+    /// Retry only the reads for this chat. A second click while reconnecting does nothing.
+    pub fn retry(&self) {
+        let requested = self.follow.quietly(|log| {
+            if log.retry != Some(ChatRetry::Available) {
+                return false;
+            }
+            Arc::make_mut(log).retry = Some(ChatRetry::Reconnecting);
+            true
+        });
+        if requested {
+            self.follow.teller().tell();
+            self.follow.wake();
+        }
+    }
+
+    pub fn document(&self) -> Document {
+        self.document.clone()
+    }
+
+    pub fn hub(&self) -> &Hub {
+        &self.hub
+    }
+
+    pub fn requested(&self) -> Window {
+        self.choice.lock().window
+    }
+
+    /// The old rows stay visible until the replacement arrives.
+    pub fn move_window(&self, window: Window) {
+        if self.choice.lock().request(window) {
+            self.follow.wake();
+        }
+    }
+
+    /// A read may finish after the item changed or left the window.
+    pub fn restore(&self, part: &Part, text: String) -> bool {
+        if part.document != self.document {
+            return false;
+        }
+        let restored = self.follow.quietly(|log| Arc::make_mut(log).restore(part, text));
+        if restored {
+            self.follow.teller().tell();
+        }
+        restored
     }
 
     /// It holds one signal at a time, so a slow view never falls behind. Each signal goes to one receiver, so one view
@@ -94,22 +145,6 @@ impl OpenSession {
         })
     }
 
-    /// `unfetched` is the lowest row the frame couldn't draw, which is fetched around. Without it, only pages a hub
-    /// update made stale are fetched. Called even when every row is loaded, so a later fetch or live event can't evict
-    /// something still on screen.
-    pub fn want(&self, rows: Range<usize>, unfetched: Option<usize>) {
-        let (evicted, fetch) = self.follow.quietly(|log| {
-            let evicted = !log.focused_on(&rows, unfetched) && Arc::make_mut(log).focus_on(rows, unfetched);
-            (evicted, log.wants_pages())
-        });
-        if evicted {
-            self.follow.teller().tell();
-        }
-        if fetch {
-            self.follow.wake();
-        }
-    }
-
     /// Fetches each request `recorded` says is waiting that isn't loaded.
     pub fn waiting_on(&self, recorded: &RecordedApprovals) {
         self.follow.quietly(|log| Arc::make_mut(log).waiting_on(recorded));
@@ -120,36 +155,20 @@ impl OpenSession {
         self.follow.update(|log| Arc::make_mut(log).add_pending(prompt));
     }
 
+    pub(crate) fn recorded_at(&self, id: &ClientMessageId, seq: Seq) {
+        self.follow.update(|log| Arc::make_mut(log).recorded_at(id, seq));
+    }
+
     pub(crate) fn remove_pending(&self, client_msg_id: &ClientMessageId) -> Option<QueuedPrompt> {
         self.follow.update(|log| Arc::make_mut(log).remove_pending(client_msg_id))
     }
 
     pub(crate) fn session_id(&self) -> &SessionId {
-        &self.session_id
+        &self.document.chat
     }
 
     pub(crate) fn carried(&self) -> Box<dyn Carried> {
         Box::new(self.follow.giver())
-    }
-
-    /// Looks through the events the log doesn't hold, on a background thread. Those it holds, and those it's given from
-    /// now on, a view looks through itself. Each event found is read with what's within `around` places of it.
-    pub fn search(&self, needle: Needle, around: usize) -> Search {
-        if self.follow.read(|log| log.holds_every_event()) {
-            return Search::finished(Searched::Done);
-        }
-        if needle.query().trim().chars().count() < Search::SHORTEST {
-            return Search::finished(Searched::TooShort);
-        }
-        let asking = search::Asking { session_id: self.session_id.clone(), view: self.view.clone(), needle, around };
-        match self.hub.ready() {
-            Ok(connection) => search::Job::start(&connection, asking, &self.searches, self.follow.teller()),
-            Err(e) => {
-                // As a search that fails on its thread says so, so a view hears of it.
-                self.follow.teller().tell();
-                Search::failed(e)
-            }
-        }
     }
 
     pub fn take_errors(&self) -> Vec<FollowError> {

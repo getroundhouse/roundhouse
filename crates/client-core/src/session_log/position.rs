@@ -1,6 +1,5 @@
 use std::ops::Range;
 
-use protocol::event::SessionEvent;
 use protocol::model::Place;
 
 /// Its place among the events from one agent or subagent. The first is 1, with no gaps, and 0 is before the
@@ -13,11 +12,7 @@ impl Position {
         Self(place.get())
     }
 
-    pub fn of(event: &SessionEvent) -> Self {
-        Self::of_place(event.place)
-    }
-
-    pub(crate) const fn place(self) -> Place {
+    pub const fn place(self) -> Place {
         Place::new(self.0)
     }
 

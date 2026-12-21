@@ -4,7 +4,7 @@
 
 use agents::claude::{Normalizer, Parsed};
 use protocol::capability::turns::OwnTurn;
-use protocol::event::{EventBody, TaskKind, TaskOutcome};
+use protocol::event::{ContentBlock, EventBody, TaskChange, TaskKind, TaskOutcome};
 
 const STOPPED: &str = include_str!("../../fixtures/claude_mcp_task.jsonl");
 const RESUMED: &str = include_str!("../../fixtures/claude_mcp_task_resumed.jsonl");
@@ -98,4 +98,36 @@ fn each_turn_the_cli_takes_by_itself_names_the_wait_that_started_it() {
     assert_eq!(own_turns(STOPPED), [None, wait("krcm4d0sb", TaskOutcome::Finished), None]);
     let called_off = wait("kztvhoebo", TaskOutcome::Failed);
     assert_eq!(own_turns(RESUMED), [wait("kp98x6sln", TaskOutcome::Finished), None, called_off]);
+}
+
+#[test]
+fn a_resumed_wait_names_the_call_that_already_returned_in_the_first_process() {
+    let first = events(STOPPED);
+    let resumed = events(RESUMED);
+    let call = resumed
+        .iter()
+        .find_map(|body| {
+            let EventBody::TaskChanged { task, change: TaskChange::Ended, call, outcome: Some(TaskOutcome::Finished) } =
+                body
+            else {
+                return None;
+            };
+            assert_eq!(task.as_str(), "kp98x6sln");
+            call.as_ref()
+        })
+        .unwrap();
+    let mut pair = Vec::new();
+    for (process, body) in first.iter().map(|b| (1, b)).chain(resumed.iter().map(|b| (2, b))) {
+        if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = body {
+            for block in blocks {
+                if matches!(block, ContentBlock::Call { id, .. } if id == call) {
+                    pair.push((process, "call"));
+                }
+                if matches!(block, ContentBlock::CallResult { tool_use_id, .. } if tool_use_id == call) {
+                    pair.push((process, "return"));
+                }
+            }
+        }
+    }
+    assert_eq!(pair, [(1, "call"), (1, "return")]);
 }

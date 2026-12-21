@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use task::{AgentTask, TaskChange};
 use tokens::TokenUsage;
 
-use super::{compaction, content, ending, failure, task, tokens};
+use super::{EventTiming, ModelReroute, compaction, content, ending, failure, task, tokens};
 use crate::attachment::Attachment;
 use crate::capability::approvals::{ApprovalMode, Decision, Request};
 use crate::model::{
@@ -14,42 +14,6 @@ use crate::model::{
     SubagentId, TaskId, ToolUseId, UsageLimit,
 };
 use crate::prompt::{Prompt, PromptFrom};
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ModelReroute {
-    pub from: ModelName,
-    pub to: ModelName,
-    /// How many entries in `TurnEnded.models` precede this report. Its target can be among them.
-    #[serde(default, skip_serializing_if = "crate::skipped::is_zero")]
-    pub after_models: u64,
-    /// From the start of the turn until the hub heard the report. Absent without a known start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after_ms: Option<u64>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum EventClock {
-    Hub,
-    Worker,
-    #[serde(other)]
-    Unknown,
-}
-
-/// The first observation, on the reporting machine's clock. Only the hub sequence orders events.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EventTiming {
-    pub occurred_at_ms: i64,
-    pub clock: EventClock,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub replayed: bool,
-}
-
-impl EventTiming {
-    pub fn hub(occurred_at_ms: i64) -> Self {
-        Self { occurred_at_ms, clock: EventClock::Hub, replayed: false }
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionEvent {
@@ -155,6 +119,12 @@ pub enum EventBody {
     TaskChanged {
         task: TaskId,
         change: TaskChange,
+        /// Only when this update names the call, which may belong to an earlier run.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call: Option<ToolUseId>,
+        /// Reported at the end even when the agent continues its current turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<TaskOutcome>,
     },
     /// The agent started a turn with no prompt. Recorded before anything the turn does.
     OwnTurn(crate::capability::turns::OwnTurn),
@@ -369,22 +339,32 @@ pub enum EventBody {
     Unknown,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentRunState {
+    #[n(1)]
     Idle,
+    #[n(2)]
     Running,
+    #[n(3)]
     RequiresAction,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum NoticeLevel {
+    #[n(1)]
     Info,
+    #[n(2)]
     Warning,
+    #[n(3)]
     Error,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }

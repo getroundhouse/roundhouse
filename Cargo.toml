@@ -34,6 +34,8 @@ members = [
     "crates/tool-server-http",
     "crates/hub",
     "crates/hub-telemetry",
+    "crates/hub-transcript",
+    "crates/transcript",
     "crates/client-core",
     "crates/client-signals",
     "crates/client-telemetry",
@@ -140,6 +142,8 @@ default-members = [
     "crates/tool-server-http",
     "crates/hub",
     "crates/hub-telemetry",
+    "crates/hub-transcript",
+    "crates/transcript",
     "crates/client-core",
     "crates/client-signals",
     "crates/client-telemetry",
@@ -245,6 +249,8 @@ tool-sign-in = { path = "crates/tool-sign-in" }
 tool-server-http = { path = "crates/tool-server-http" }
 hub = { path = "crates/hub" }
 hub-telemetry = { path = "crates/hub-telemetry" }
+hub-transcript = { path = "crates/hub-transcript" }
+transcript = { path = "crates/transcript", default-features = false }
 daemon = { path = "apps/daemon" }
 worker-app = { path = "apps/worker" }
 worker-binary = { package = "worker-app", path = "apps/worker", artifact = "bin" }
@@ -399,6 +405,8 @@ usvg = { version = "0.49.0", default-features = false, features = ["text"] }
 # 1.0.0 panics on some texts, as wooorm/markdown-rs#275 says, so each call into it, directly or through the kit's
 # `parse_markdown`, catches a panic.
 markdown = "1.0.0"
+# Parse the text of HTML blocks with the same parser as gpui-kit.
+html5ever = "0.27.0"
 matroska-demuxer = "0.8.2"
 mdns-sd = { version = "0.22.1", default-features = false, features = ["async"] }
 # Only the kinds of diagram the transcript draws, since each adds to the build.

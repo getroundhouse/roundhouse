@@ -160,19 +160,20 @@ pub(crate) fn open_on_the_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub, ch
 
 // Goes at client protocol 7.
 pub(crate) fn open_on_the_chat_six<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
-    show_chat(Ui::open_on_six(cx, hub), hub, chat)
+    let mut ui = Ui::open_on_six(cx, hub);
+    ui.wait("the chat", |ui| ui.transcript().is_some());
+    ui.activate_chat(chat);
+    ui
 }
 
 fn show_chat<'a>(mut ui: Ui<'a>, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
     let events = hub.events_from(chat, Seq::default());
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(chat);
-    // Its events reach the transcript's log before the rows it draws, so a test waits for the newest it follows.
-    let transcript = ui.transcript().unwrap();
-    let newest = ui.cx.read_entity(&transcript, |t, _| events.iter().rev().find_map(|event| t.event_row(event)));
-    if let Some(row) = newest {
-        ui.wait("the chat's newest event, drawn", |ui| {
-            ui.cx.read_entity(&transcript, |t, _| t.drawn_event_at(row).is_some())
+    if let Some(newest) = events.last() {
+        let transcript = ui.transcript().unwrap();
+        ui.wait("the chat's newest saved window, drawn", |ui| {
+            ui.cx.read_entity(&transcript, |t, _| t.log().through() >= newest.seq && t.window_ready())
         });
     }
     ui

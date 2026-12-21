@@ -5,8 +5,7 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{
     Command, Edit, Fetch, FilePatch, Patch, PatchChange, Replace, Replaces, Write,
 };
-use protocol::event::EventBody;
-use protocol::fixtures::{allow_once, approval_request, deny, typed_command, typed_request};
+use protocol::fixtures::{allow_once, approval_request, deny, typed_command};
 use serde_json::json;
 
 use super::{Shown, ToolUse};
@@ -21,8 +20,8 @@ fn given(asked: &ToolUse) -> Option<&str> {
 fn asked(call: Call, reason: Option<&str>) -> ToolUse {
     let mut request = approval_request("a", Asks::Call { call });
     request.request.why = reason.map(str::to_string);
-    let body: EventBody = request.into();
-    ToolUse::read(&body, Approval::of(&body).unwrap().into_owned(), true).unwrap()
+    let body = crate::fixtures::approval(request);
+    ToolUse::read(&body, Approval::of_item(&body).unwrap().into_owned(), true).unwrap()
 }
 
 fn command(description: Option<&str>) -> ToolUse {
@@ -70,10 +69,7 @@ fn what_nobody_described_still_asks_something() {
 #[test]
 fn a_patch_is_asked_about_as_the_edits_it_would_make() {
     let file = |path: &str, change| FilePatch { path: path.into(), change };
-    let read = |files| {
-        let body = typed_request("a", "patch-1", Call::Patch(Patch { files }));
-        ToolUse::read(&body, Approval::of(&body).unwrap().into_owned(), true).unwrap()
-    };
+    let read = |files| asked(Call::Patch(Patch { files }), None);
     let added = || file("src/signal.rs", PatchChange::Add { content: "fn may_pass() {}".into() });
 
     let one = read(vec![added()]);

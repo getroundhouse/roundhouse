@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use client_core::session_log::Row;
 use client_core::{Hub, OpenSession, RecordsFeed, View};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, Ending, Level, LineCounts, MessageId, Observation, Observed,
@@ -109,14 +108,14 @@ fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
         "first hub ({first_rev:?}) must have higher revisions than second ({second_rev:?})"
     );
 
-    let first = first_hub.connect("test").unwrap();
-    let second = second_hub.connect("test").unwrap();
+    let first = first_hub.connector_with_seven()(&"test".into()).unwrap();
+    let second = second_hub.connector_with_seven()(&"test".into()).unwrap();
     let hub = Hub::caught_up_on(&first);
     let feed = hub.records().unwrap();
     waiting::thread::until(TIMEOUT, "the first hub's records", || feed.connected());
     let _followed = feed.follow_workspace(&elm);
     let session = feed.snapshot().session(&chat).unwrap().clone();
-    let _open = hub.open_session(&session, View::Own);
+    let _open = hub.open_transcript(&session, View::Own);
     let twelve = protocol::fixtures::issue("example/project", 12, "").asked().unwrap();
     let view = feed.chips().view();
     view.show(vec![client_core::ChipKey::Github(twelve.clone())]);
@@ -135,7 +134,7 @@ fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
     let (elm, oak) = (test_hub.workspace(&project, "elm"), test_hub.workspace(&project, "oak"));
     test_hub.observe(changes_observation(&elm, vec![changed_file("a.rs", ChangeStatus::Modified)]));
     let following = test_hub.following();
-    let client = test_hub.connect("test").unwrap();
+    let client = test_hub.connector_with_seven()(&"test".into()).unwrap();
     let feed = RecordsFeed::start(&client);
     let elm_followed = |level: &Level| *level == Level::Workspace { id: elm.clone() };
 
@@ -170,7 +169,7 @@ fn a_workspace_the_hub_refuses_to_follow_holds_none_of_what_was_held_before() {
     first_hub.observe(changes_observation(&elm, vec![changed_file("a.rs", ChangeStatus::Modified)]));
     let gone_hub = TestHub::new();
     let following = gone_hub.following();
-    let client = first_hub.connect("test").unwrap();
+    let client = first_hub.connector_with_seven()(&"test".into()).unwrap();
     let without_it = gone_hub.connect("test").unwrap();
     let hub = Hub::caught_up_on(&client);
     let feed = hub.records().unwrap();
@@ -192,11 +191,11 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
     let chat =
         test_hub.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let session = test_hub.session(&chat).unwrap();
-    let elsewhere = test_hub.connect("test").unwrap();
+    let elsewhere = test_hub.connector_with_seven()(&"test".into()).unwrap();
     let hub = Hub::caught_up_on(&elsewhere);
     let feed = hub.records().unwrap();
 
-    let _open = hub.open_session(&session, View::Own);
+    let _open = hub.open_transcript(&session, View::Own);
 
     let held = || feed.snapshot().subagents(&chat).len();
     waiting::thread::until(TIMEOUT, "the chat's subagent to be held", || held() == 1);
@@ -217,9 +216,9 @@ fn finished_subagent(report: &str) -> (TestHub, SessionId) {
 fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
     let (first_hub, chat) = finished_subagent("A README.");
     let (second_hub, _) = finished_subagent("A README and a licence.");
-    let hub = Hub::caught_up_on(&first_hub.connect("test").unwrap());
+    let hub = Hub::caught_up_on(&first_hub.connector_with_seven()(&"test".into()).unwrap());
     let feed = hub.records().unwrap();
-    let _open = hub.open_session(&first_hub.session(&chat).unwrap(), View::Own);
+    let _open = hub.open_transcript(&first_hub.session(&chat).unwrap(), View::Own);
     let report = || {
         let snapshot = feed.snapshot();
         let subagent = snapshot.subagent(&chat, &SubagentId::from("toolu_1"))?;
@@ -227,7 +226,7 @@ fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
     };
     waiting::thread::until(TIMEOUT, "the first hub's report", || report().as_deref() == Some("A README."));
 
-    hub.carry_on_to(&second_hub.connect("test").unwrap());
+    hub.carry_on_to(&second_hub.connector_with_seven()(&"test".into()).unwrap());
 
     waiting::thread::until(TIMEOUT, "the second hub's report", || {
         report().as_deref() == Some("A README and a licence.")
@@ -246,24 +245,20 @@ fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
         test_hub.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let session = test_hub.session(&chat).unwrap();
     let following = test_hub.following();
-    let client = test_hub.connect("test").unwrap();
+    let client = test_hub.connector_with_seven()(&"test".into()).unwrap();
     let hub = Hub::caught_up_on(&client);
     let feed = hub.records().unwrap();
     let held = |feed: &RecordsFeed| feed.snapshot().subagents(&chat).len();
-    let (chat_open, subagent_tab) = (hub.open_session(&session, View::Own), hub.open_session(&session, View::Own));
+    let (chat_open, subagent_tab) =
+        (hub.open_transcript(&session, View::Own), hub.open_transcript(&session, View::Own));
     waiting::thread::until(TIMEOUT, "the chat's subagent to be held", || held(&feed) == 1);
-    // Each keeps the records once the hub has counted its follow, and takes them in before the session's one event.
-    // So once each has the event, the tab still holds them after the chat lets go.
-    let has_the_event = |open: &OpenSession| open.read(|log| matches!(log.row(0), Row::Event(_)));
+    let followed = |following: &Following| following.count(|level| *level == Level::Session { id: chat.clone() });
+    let has_the_event = |open: &OpenSession| open.read(client_core::session_log::SessionLog::complete);
     waiting::thread::until(TIMEOUT, "both to have taken in the session", || {
-        has_the_event(&chat_open) && has_the_event(&subagent_tab)
+        followed(&following) == 2 && has_the_event(&chat_open) && has_the_event(&subagent_tab)
     });
 
-    let followed = |following: &Following| following.count(|level| *level == Level::Session { id: chat.clone() });
-
     drop(chat_open);
-    // A follower lets go of its source before its subscription, so by the time the hub hears the chat stop following,
-    // the chat has let go of the session's records.
     waiting::thread::until(TIMEOUT, "the chat to stop following", || followed(&following) == 1);
     let while_the_tab_follows = held(&feed);
     drop(subagent_tab);

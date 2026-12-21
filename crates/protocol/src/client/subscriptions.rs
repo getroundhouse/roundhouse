@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ApiError;
-use crate::model::{Level, Place, ProposalId, ReferenceAsk, Seq, SessionId, SubagentId, TerminalId, WorkspaceId};
+use crate::model::{Level, ProposalId, ReferenceAsk, Seq, SessionId, TerminalId, WorkspaceId};
 
 /// A connection can show more chips than fit in a window, including those on a proposal page.
 pub const MOST_PROPOSALS_SHOWN: usize = 200;
@@ -40,12 +40,10 @@ pub enum Subject {
     /// Sends a [`Listed::Workspace`](super::listed::Listed::Workspace), queued before the reply, then every notice at
     /// the workspace's level.
     Workspace { id: WorkspaceId },
-    /// Sends a [`Listed::Session`](super::listed::Listed::Session), the events from `from`, the tail, and then every
-    /// event, delta and notice at the session's level.
+    /// Sends the session records, events from `from`, the tail, then each event, delta and notice at this level.
     Session {
         id: SessionId,
-        /// The event to start from: after a reconnect, one past the last the client received. `None` starts from the
-        /// first.
+        /// `None` starts at the first event.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<LogFrom>,
     },
@@ -80,12 +78,6 @@ impl Subject {
 pub enum LogFrom {
     /// Every event.
     Seq { seq: Seq },
-    /// Only the agent's own events, or only `subagent`'s, and only what that one is writing.
-    Place {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        subagent: Option<SubagentId>,
-        place: Place,
-    },
     /// One a newer client sent, which the hub refuses as unsupported.
     #[serde(other)]
     Unknown,

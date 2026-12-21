@@ -8,24 +8,35 @@ use super::{ApprovalId, Place, QueuedPrompt, Rev, Seq, SessionId};
 use crate::capability::asking::{Choose, Question, QuestionAnswer, TypedAnswer};
 use crate::prompt::PromptFrom;
 
+#[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatQuestion {
     #[serde(flatten)]
+    #[n(1)]
     pub question: Question,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub context: Option<String>,
 }
 
 /// An answer in the queue hides its question. A dropped answer reopens it with the answer as a draft.
+#[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenQuestion {
+    #[n(1)]
     pub session_id: SessionId,
+    #[n(2)]
     pub question_id: ApprovalId,
+    #[n(3)]
     pub seq: Seq,
+    #[n(4)]
     pub place: Place,
+    #[n(5)]
     pub questions: Vec<ChatQuestion>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(6)]
     pub draft: Vec<QuestionAnswer>,
+    #[n(7)]
     pub rev: Rev,
 }
 
@@ -53,10 +64,13 @@ pub struct QuestionReply {
 }
 
 /// The original question points at the prompt so its delivery status follows the same rules as any prompt.
+#[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SentQuestionReply {
+    #[n(1)]
     pub prompt: Seq,
     #[serde(flatten)]
+    #[n(2)]
     pub reply: QuestionReply,
 }
 

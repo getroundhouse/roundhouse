@@ -6,7 +6,7 @@ use look::{LineText, Signal, Size, Type, Typeset as _};
 use protocol::capability::approvals::{Asks as Asking, Request};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::capability::calls::Call;
-use protocol::event::EventBody;
+use protocol::client::reader::Body;
 use serde_json::json;
 
 use crate::questions::{Asks, ToolUse};
@@ -24,7 +24,7 @@ pub fn allow_app(app: &'static str) -> Undecided {
     Undecided::new(move |_, cx| {
         let call = Call::Mcp { server: "computer".into(), tool: "open_app".into(), input: json!({ "app": app }) };
         let request = Request { asks: Asking::Call { call }, suggested: Vec::new(), always: false, why: None };
-        let body = EventBody::ApprovalRequested {
+        let body = Body::ApprovalRequested {
             approval_id: "allow-app".into(),
             request: Box::new(request),
             tool_use_id: None,

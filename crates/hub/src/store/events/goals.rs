@@ -18,7 +18,7 @@ impl Store {
         ))?;
         let mut rows = statement.query([id.as_str()])?;
         let Some(row) = rows.next()? else { return Ok(None) };
-        let event = event_in(id, row)?.0;
+        let event = event_in(&conn, id, row)?.0;
         let EventBody::GoalBlocked { goal, .. } = event.body else { return Ok(None) };
         if goal.target() != *target || resolution(&conn, id, event.seq, None)?.is_some() {
             return Ok(None);
@@ -49,8 +49,9 @@ fn resolution(
     through: Option<Seq>,
 ) -> Result<Option<GoalResolution>, StoreError> {
     let mut statement = conn.prepare_cached(
-        "SELECT body FROM events WHERE session_id = ?1 AND kind = 'goal_resolved'
-         AND seq > ?2 AND seq <= ?3 AND json_extract(body, '$.blocked') = ?2 ORDER BY seq LIMIT 1",
+        "SELECT e.body FROM transcript_sources s INDEXED BY sources_of_item
+         CROSS JOIN events e ON e.session_id=s.session_id AND e.seq=s.source_seq
+         WHERE s.session_id=?1 AND s.seq=?2 AND s.member=0 AND s.role='goal' AND s.source_seq<=?3",
     )?;
     let mut rows = statement.query(params![id.as_str(), seq_column(blocked), through.map_or(i64::MAX, seq_column)])?;
     let Some(row) = rows.next()? else { return Ok(None) };

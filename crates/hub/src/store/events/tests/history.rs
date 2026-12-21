@@ -295,3 +295,25 @@ fn recovering_history_keeps_the_reply_after_the_last_switch_and_excludes_dropped
         ]
     );
 }
+
+#[test]
+fn handoff_uses_only_the_recorded_return_even_when_a_later_call_reuses_the_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let id = SessionId::from("s");
+    let add = |body| store.append(&id, None, &body, None, None, None).unwrap().event.seq;
+    add(taken(add(user_prompt("check"))));
+    add(command("m", "same", "pwd", None));
+    let call = add(command("m", "linked", "ls", None));
+    let first = add(typed_result("linked", CallOutput::Words { text: "original".into() }, false));
+    add(command("m", "linked", "another", None));
+    add(typed_result("linked", CallOutput::Words { text: "duplicate".into() }, false));
+    add(command("m", "same", "ambiguous", None));
+    add(typed_result("same", CallOutput::Words { text: "unrelated".into() }, false));
+
+    assert_eq!(store.history_through(&id, Some(call)).unwrap(), [user("check")]);
+    let history = store.history_through(&id, None).unwrap();
+    assert_eq!(history, store.history_through(&id, Some(first)).unwrap());
+    assert!(matches!(history.as_slice(), [_,HistoryItem::Tool { input,output,.. }]
+        if input.contains("ls") && output.contains("original")));
+}

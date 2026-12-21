@@ -27,10 +27,9 @@ mod open_file;
 mod open_session;
 mod open_terminal;
 mod options;
-mod outline;
+mod passages;
 #[cfg(any(test, feature = "testing"))]
 mod pipe;
-mod places;
 mod projects;
 pub use application::{Scheduled, Work};
 pub(crate) use lists::Views;
@@ -67,7 +66,7 @@ pub(crate) use lines::Place;
 pub use live_log::{LiveItem, LiveLog};
 pub use older_side::OlderSide;
 pub use open_file::{OpenFile, Opening};
-pub use open_session::{OpenSession, Search, Searched, Stretch, View};
+pub use open_session::{OpenSession, View};
 pub use open_terminal::{OpenTerminal, Pointer, SelectBy};
 #[cfg(any(test, feature = "testing"))]
 pub use pipe::{PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};

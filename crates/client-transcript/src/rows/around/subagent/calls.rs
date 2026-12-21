@@ -1,39 +1,45 @@
 use std::sync::Arc;
 
-use client_core::session_log::SessionLog;
 use lately::Lately;
+use protocol::client::reader::{Invocation, Item};
 use protocol::event::ContentBlock;
 use protocol::model::{Seq, Subagent as Record, SubagentStatus, ToolUseId};
 
-use super::super::{BlockAround, Opening, Reply};
+use super::super::{BlockAround, Reply};
 use super::lately;
 use crate::transcript::Model;
 
-pub(in crate::rows) struct Subagent {
+pub(in crate::rows) struct Subagent<'a> {
     pub(in crate::rows) call: ToolUseId,
+    pub(in crate::rows) invocation: Option<&'a Invocation>,
     pub(in crate::rows) calls: usize,
     /// Its work is in the subagent tab, drawn from its record, for an agent that records its subagents' work.
     /// Antigravity's adapter can't, since its CLI doesn't send it, so its subagents have none kept apart.
     pub(in crate::rows) apart: bool,
     pub(in crate::rows) record: Option<Arc<Record>>,
     /// What it's done lately, while it works and its call is open, oldest first.
-    pub(in crate::rows) lately: Vec<(ContentBlock, BlockAround)>,
+    pub(in crate::rows) lately: Vec<(ContentBlock, BlockAround<'static>)>,
 }
 
-impl Subagent {
-    pub(in super::super) fn read(
-        log: &SessionLog,
-        m: &Model,
-        seq: Seq,
-        id: &ToolUseId,
-        open: bool,
-        opening: Opening,
-    ) -> Self {
+impl<'a> Subagent<'a> {
+    pub(in super::super) fn read(m: &Model, seq: Seq, id: &ToolUseId, open: bool, item: Option<&'a Item>) -> Self {
         // An agent that doesn't record its subagents' work has nothing of it to draw.
-        if !m.records_subagents() {
-            return Self { call: id.clone(), calls: 0, apart: false, record: None, lately: Vec::new() };
+        let invocation = item.and_then(|item| item.invocations.last());
+        if invocation.is_none() && (item.is_some() || !m.records_subagents()) {
+            return Self {
+                call: id.clone(),
+                calls: 0,
+                invocation: None,
+                apart: false,
+                record: None,
+                lately: Vec::new(),
+            };
         }
-        let record = m.subagents.started_by(id).cloned();
+        let record = match invocation {
+            Some(link) => m.subagents.get(&link.child),
+            None => m.subagents.started_by(id),
+        }
+        .cloned();
         let calls = record.as_ref().map_or(0, |record| usize::try_from(record.calls).unwrap_or(usize::MAX));
         m.subagent_rows.borrow_mut().insert(id.clone(), seq);
         let working = record.as_ref().filter(|record| record.status == SubagentStatus::Working);
@@ -42,14 +48,14 @@ impl Subagent {
             .into_iter()
             .map(|Lately { block, key, result }| {
                 // What came back is in the subagent's events, which the chat doesn't hold, so it comes from the record.
-                let mut around = BlockAround::read(log, m, seq, &block, key, opening);
+                let mut around = BlockAround::read(m, seq, &block, key, None);
                 if let Some(result) = &result {
                     around.reply = Reply::of(result, m, seq, &around.key);
                 }
                 (block, around)
             })
             .collect();
-        Self { call: id.clone(), calls, apart: true, record, lately }
+        Self { call: id.clone(), calls, invocation, apart: true, record, lately }
     }
 }
 
@@ -60,20 +66,19 @@ mod tests {
     use protocol::capability::{Capabilities, Claimed};
     use protocol::model::{RunCapabilities, RunId, Seq, SubagentId, SubagentStatus, ToolUseId};
 
-    use super::{Opening, Record, Subagent};
-    use crate::fixtures::{event, log, record, subagents};
+    use super::{Record, Subagent};
+    use crate::fixtures::record;
     use crate::transcript::Model;
 
     /// The hub names a subagent as its agent does, which needn't be its call, so its call's row finds its record by the
     /// call the record keeps.
     #[test]
     fn a_call_s_row_finds_the_record_of_the_subagent_it_started_whatever_its_agent_named_it() {
-        let log = log([event(Seq::new(1), subagents(&["agent"]))]);
         let mut m = Model::default();
         let started = Record { id: "thread-1".into(), calls: 3, ..record("agent", SubagentStatus::Working) };
         m.subagents.insert(Arc::new(started));
 
-        let row = Subagent::read(&log, &m, Seq::new(1), &"agent".into(), false, Opening::AsChosen);
+        let row = Subagent::read(&m, Seq::new(1), &"agent".into(), false, None);
 
         assert_eq!(row.record.as_deref().map(|record| record.id.clone()), Some("thread-1".into()));
         assert_eq!(row.calls, 3);
@@ -85,9 +90,8 @@ mod tests {
 
     #[test]
     fn a_call_s_row_keeps_no_work_apart_for_an_agent_that_doesn_t_record_its_subagents() {
-        let log = log([event(Seq::new(1), subagents(&["agent"]))]);
         let mut m = Model::default();
-        let read = |m: &Model| Subagent::read(&log, m, Seq::new(1), &"agent".into(), false, Opening::AsChosen).apart;
+        let read = |m: &Model| Subagent::read(m, Seq::new(1), &"agent".into(), false, None).apart;
         assert!(read(&m), "until its claims are known");
 
         let mut claims = Capabilities::default();

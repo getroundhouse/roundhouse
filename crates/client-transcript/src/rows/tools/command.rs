@@ -1,6 +1,6 @@
 //! The command is faded, since the call's title has said what it does and what it printed is what's read.
 
-use client_core::calls::Command;
+use ::transcript::calls::{command, first_line, shows_output};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -8,14 +8,12 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{RightClickMenu as _, Typeset as _};
+use protocol::capability::calls::call::Command;
 
 use super::highlight::spans;
 use super::line::call_line;
-use super::{Answer, Outcome, Toggle, block, line};
+use super::{Answer, Toggle, block, line};
 use crate::find::{self, Part as Text};
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::rows::shown::Gather;
 use crate::selection::Pieces;
 
 /// How strongly the command's text shows, so it reads as a caption to what it printed.
@@ -31,8 +29,8 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let summary = command.summary();
-    let line = call_line(toggle.line_id(), ICON, command.title())
+    let summary = first_line(&command.command);
+    let line = call_line(toggle.line_id(), ICON, command::title(command))
         .when(!toggle.open, |line| line.marked_pill(summary.to_string(), toggle.marks(Text::Summary, summary)))
         .shows_output(true)
         .copies(command.command.trim().to_string());
@@ -41,36 +39,16 @@ pub(super) fn draw(
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
-pub(super) fn shown(command: &Command, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    if let Some(title) = command.described() {
-        gather.plain(key, Text::Title, title);
-    }
-    gather.inside(key, Fold::Output, |gather| {
-        gather.plain(key, Text::Command, command.command.trim());
-        if let Some(text) = output(answer).filter(|text| !text.trim().is_empty()) {
-            gather.plain(key, Text::Output, &block::output_text(text));
-        }
-    });
-}
-
-/// One the person denied never ran, so it printed nothing, and its line says it was denied.
-fn output(answer: Option<&Answer>) -> Option<&str> {
-    match answer?.outcome() {
-        Outcome::Ran(text) => Some(text),
-        Outcome::Failed(failure) => Some(failure.output),
-        Outcome::Denied(_) => None,
-    }
-}
-
 fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> Div {
     // In the order they're shown, since a command nested in another call's row has its texts placed in the order
     // they're made.
     let command = command_part(command, toggle, window, cx);
-    let printed = output(answer);
-    let lines =
-        printed.filter(|text| !text.trim().is_empty()).map(|text| block::lines(toggle, Text::Output, text, window, cx));
-    let aside = Aside::after(printed, answer.is_some_and(Answer::in_the_background))
-        .map(|aside| aside.draw(toggle, window, cx));
+    let printed = answer.and_then(Answer::printed);
+    let lines = printed
+        .filter(|text| shows_output(text, toggle.excerpt))
+        .map(|text| block::lines(toggle, Text::Output, text, window, cx));
+    let background = toggle.background.is_some() || answer.is_some_and(Answer::in_the_background);
+    let aside = Aside::after(printed, background, toggle.excerpt).map(|aside| aside.draw(toggle, window, cx));
     block::frame(cx)
         .child(command)
         .children(lines.into_iter().chain(aside).flat_map(|part| [block::separator().into_any_element(), part]))
@@ -87,11 +65,11 @@ impl Aside {
     /// `printed` is `None` for a command still running, which says nothing. One that's done and printed nothing says
     /// so, so it doesn't look as if it's still waiting. One that went on in the background says that instead, since
     /// what it prints from then on goes to its task.
-    fn after(printed: Option<&str>, in_the_background: bool) -> Option<Self> {
+    fn after(printed: Option<&str>, in_the_background: bool, excerpt: bool) -> Option<Self> {
         if in_the_background {
             return Some(Aside::WentOn);
         }
-        printed.filter(|text| text.trim().is_empty()).map(|_| Aside::NoOutput)
+        printed.filter(|text| !shows_output(text, excerpt)).map(|_| Aside::NoOutput)
     }
 
     fn name(self) -> &'static str {
@@ -190,10 +168,11 @@ mod tests {
 
     #[test]
     fn an_opened_command_says_when_it_printed_nothing_or_went_on_in_the_background() {
-        let says = |printed, in_the_background| Aside::after(printed, in_the_background).map(Aside::says);
+        let says = |printed, in_the_background| Aside::after(printed, in_the_background, false).map(Aside::says);
 
         assert_eq!(says(Some("ok\n"), false), None, "what it printed is enough");
         assert_eq!(says(Some(" \n"), false), Some("No output"));
+        assert_eq!(Aside::after(Some("   "), false, true), None, "a Find passage shows the spaces");
         assert_eq!(says(None, false), None, "one still running shows only itself");
         assert_eq!(says(Some("Listening on 8080\n"), true), Some("Went on in the background"));
         assert_eq!(says(Some(""), true), Some("Went on in the background"), "in place of `No output`");

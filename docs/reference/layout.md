@@ -77,6 +77,8 @@ crates/
   patching/        Making, reading and applying a patch of one file, with its lines matched exactly, what a save does to the file, and keeping an edit over another's change, for the app and the worker alike
   hub/             The hub
   hub-telemetry/   Ingestion, storage and retention of worker and client telemetry in DuckDB
+  transcript/      The parts of a chat item and which words Find counts in each
+  hub-transcript/  How the hub orders items in a chat and links each call to its result
   github/          The hub's calls to GitHub
   tool-sign-in/    The hub's signing in to MCP servers, as an OAuth client, and asking one for its tools
   tool-server-http/ Sending an MCP server a request, and reading its events, refusals and redirects, by the hub and the worker alike
@@ -97,7 +99,7 @@ crates/
   telemetry-sdk/   Process setup, structured logging, OpenTelemetry instruments and exporters
   hint-words/      The words a dictation is biased toward, and what they were picked from
   kept-recordings/ The files a dictation someone chose to keep is written as
-  client-transcript/ A chat's history and live snapshot, in GPUI
+  client-transcript/ The visible part of a chat and its live writing, in GPUI
   client-ui/       What every app draws of workspaces and chats, such as their marks and a pull request's chip, in GPUI
   terminal-state/  The worker's copy of each terminal, on Ghostty's terminal core
   terminal-view/   A terminal, in GPUI
@@ -153,13 +155,28 @@ third_party/       Copies of other projects' code, as `third_party/README.md` sa
 
 Everything a hub holds or serves, which of the four kinds in `docs/principles/serving.md` it is, where it's kept and how a client gets it. Something new takes its kind by the same test: the hub owns it, so it's a record, or the hub only observes it, so it's an observation. What an agent says in an event is the log's, so what the hub works out from it is a record, and what an agent says outside the log is an observation. For example, a session's status is worked out from its events, so it's a record, and how full its agent's context is comes in a report that isn't an event, so it's an observation.
 
-A table named here is in the hub's database, except `facets`, `observed_workspace_lines`, `observed_workspace_changes`, `observed_referenced`, `observed_workspace_pull_request`, `observed_workspace_pull_request_detail`, `observed_workspace_repository_unseen`, `observed_repository_reach`, `observed_github_username`, `observed_github_app_said`, `observed_github_app_bot`, `observed_installed_on`, `observed_model_catalog`, `observed_account_identity`, `observed_account_limits`, `observed_session_context`, `observed_session_todos`, `observed_session_tool_servers`, `observed_session_cache`, `observed_wait_read` and `observed_github_profile`, which are in the cache file `github-cache.db`. Each is sent at the level its row names, to a client that follows that level through `Subscribe`: where a level that holds records or observations stands first, as a list, and then each change. On JSON connections the hub supports client versions 5 and 6. Both versions receive the same observations at each level.
+A table named here is in the hub's database, except `facets`, `observed_workspace_lines`, `observed_workspace_changes`, `observed_referenced`, `observed_workspace_pull_request`, `observed_workspace_pull_request_detail`, `observed_workspace_repository_unseen`, `observed_repository_reach`, `observed_github_username`, `observed_github_app_said`, `observed_github_app_bot`, `observed_installed_on`, `observed_model_catalog`, `observed_account_identity`, `observed_account_limits`, `observed_session_context`, `observed_session_todos`, `observed_session_tool_servers`, `observed_session_cache`, `observed_wait_read` and `observed_github_profile`, which are in the cache file `github-cache.db`. Each is sent at the level its row names. A client following a level gets a list and then each change. The transcript follows the session’s records and observations through `ChatRecords.current` on Client 7. JSON consumers use `Subscribe`. On JSON connections the hub supports client versions 5 and 6. Both versions receive the same observations at each level.
+
+### Reading a chat
+
+The [transcript reader](../../crates/client-core/src/client/open_session/source.rs) opens independent Client 7 subscriptions. [The hub](../../crates/hub/src/server/readers/stream.rs) sends live writing immediately. The first conversation window asks for 128 items and fills newest first. A move on the same reader carries a generation so a late delivery from a previous position can be discarded. The chat’s save sequence tells the reader how much of the log each delivery covers.
+
+Conversation and diagnostics select their own index before taking the window. The client keeps the original places for scrolling. A hidden range counts as zero height even after the window moves on. Showing diagnostics brings the rows back for measurement.
+
+`Transcripts.outline` follows prompt and compaction lines. Its first page fixes the cutoff while the client reads the remaining pages. The client applies later changes in order once the list is complete. A pending approval outside the window is read by its own sequence through `Transcripts.approval`. On a new connection the client requests the selected window and fresh lists. Each old subscription takes its pending deliveries with it.
+
+The protocol’s `Call` and `CallOutput` describe what the agent asked for and what came back. Grouping, Find and drawing use the same [choice of presentation](../../crates/transcript/src/calls/command.rs). A command that only reads one file can appear as a file read. It keeps its command line if it runs in the background or has output in passages. Approval always shows the command the agent asked to run.
+
+Expanding long output reads 256 KiB at a time. Each request has its own three-second timeout. Closing the output stops the download. A request already sent can finish, and reopening starts at the beginning.
+
+Find returns counts in reading order, keyed by item. For long command output it returns each matching passage’s count, byte range and source event sequence. For proposal answers it returns the revision of the title it searched. The app checks that revision against the proposal in the chat’s records. The app locates the selected occurrence with the same [text rules](../../crates/transcript/src/lib.rs) as the hub. `Transcripts.find` reads bounded batches, proposal titles and output in one SQLite transaction. The transaction ends before rRPC sends the snapshot in pages. The live window keeps updating. After a change, stepping refreshes the count from the selected item and occurrence.
 
 ### Events and live snapshots
 
 | What | Kind | Kept in | Sent by |
 |---|---|---|---|
-| A session's events, and the files and images they carry | Event | `events` and `attachments`, and the attachment files | A session's level, and the requests that read a log, such as `SessionRead` |
+| A session's events, and the files and images they carry | Event | `events`, `command_output`, `attachments` and the attachment files | A session's level and log reads such as `SessionRead` |
+| The order of a chat's items and the events that contribute to each | Derived in the event's transaction | `transcript_documents`, `transcript_items`, `transcript_calls` and `transcript_sources` | `Transcripts.follow` sends current writing first, then the window each reader chooses with `move_window` |
 | A session's tail: what its agent and subagents are writing, its compacting, its retry of a failed request, what's said for it in conversation mode, and how far a device has read a reply out loud | Live snapshot | The hub's memory | A session's level, whole and then each change |
 | What a terminal shows | Live snapshot | The worker, with the newest picture in the hub's memory | A terminal's level |
 

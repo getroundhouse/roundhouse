@@ -51,7 +51,7 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
     let hub = daemon.hub();
     let feed = hub.hub().records().unwrap();
     // The chat open, as a client that shows it has it, which follows its session, and with it the session's records.
-    let _open = hub.hub().open_session(&chat, View::Own);
+    let _open = hub.hub().open_transcript(&chat, View::Own);
     wait_until("the feed to follow", || feed.connected());
 
     let proposed = calls(&client, &chat.id, PROPOSE, 1);

@@ -53,10 +53,10 @@ pub use attachments::{FileToSend, NotAttached};
 pub use client::{
     ChipFeed, ChipKey, ChipView, ClientError, Commands, Connection, ControlConnection, Ended, Ends, FollowError,
     FollowedWorkspace, Introduction, Invitation, ListWatch, LiveItem, LiveLog, OlderSide, OpenFile, OpenSession,
-    OpenTerminal, Opening, Pointer, Prepared, ProjectWatch, RecordsFeed, Reply, Restart, Result, Scheduled, Search,
-    Searched, SelectBy, Streams, Stretch, Subscription, SubscriptionItem, ToolServerSaving, Transport, View, Work,
-    hub_is_missing, new_account_sign_in_id, new_attachment_id, new_device_id, new_github_sign_in_id, new_message_id,
-    new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, transcripts,
+    OpenTerminal, Opening, Pointer, Prepared, ProjectWatch, RecordsFeed, Reply, Restart, Result, Scheduled, SelectBy,
+    Streams, Subscription, SubscriptionItem, ToolServerSaving, Transport, View, Work, hub_is_missing,
+    new_account_sign_in_id, new_attachment_id, new_device_id, new_github_sign_in_id, new_message_id, new_request_id,
+    new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, transcripts,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use client::{Open, PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};

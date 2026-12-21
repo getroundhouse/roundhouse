@@ -1,0 +1,188 @@
+//! A move chooses the next range. Only the subscription sends its contents.
+use super::reader::{Item, ItemId, Order, Writing};
+use crate::model::{Place, Seq};
+
+// Keep the common end view small. A jump may need room to scroll in both directions.
+pub const INITIAL_ITEMS: u32 = 128;
+pub const MAX_SIDE: u32 = 256;
+pub const MAX_ITEMS: u32 = 2 * MAX_SIDE + 1;
+
+#[rrpc::message(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ReaderId(pub u64);
+
+pub struct Moves;
+impl rrpc::Domain for Moves {
+    type Key = ReaderId;
+
+    const NAME: &'static str = "reader";
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    #[n(1)]
+    Conversation,
+    #[n(2)]
+    Diagnostics,
+}
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Window {
+    #[n(1)]
+    Latest {
+        #[n(1)]
+        count: u32,
+        #[n(2)]
+        filter: Filter,
+    },
+    #[n(2)]
+    Around {
+        #[n(1)]
+        item: ItemId,
+        #[n(2)]
+        before: u32,
+        #[n(3)]
+        after: u32,
+        #[n(4)]
+        filter: Filter,
+    },
+    /// The first item at or after this position, or the last if none follows.
+    #[n(3)]
+    At {
+        #[n(1)]
+        position: Place,
+        #[n(2)]
+        before: u32,
+        #[n(3)]
+        after: u32,
+        #[n(4)]
+        filter: Filter,
+    },
+}
+
+impl Default for Window {
+    fn default() -> Self {
+        Self::LATEST
+    }
+}
+
+impl Window {
+    pub const LATEST: Self = Self::Latest { count: INITIAL_ITEMS, filter: Filter::Conversation };
+
+    pub fn filter(self) -> Filter {
+        match self {
+            Self::Latest { filter, .. } | Self::Around { filter, .. } | Self::At { filter, .. } => filter,
+        }
+    }
+
+    pub fn follows(self) -> bool {
+        matches!(self, Self::Latest { .. })
+    }
+
+    pub fn valid(self) -> bool {
+        match self {
+            Self::Latest { count, .. } => (1..=MAX_ITEMS).contains(&count),
+            Self::Around { item, before, after, .. } => {
+                item.seq >= Seq::FIRST && before <= MAX_SIDE && after <= MAX_SIDE
+            }
+            Self::At { position, before, after, .. } => {
+                position >= Place::FIRST && before <= MAX_SIDE && after <= MAX_SIDE
+            }
+        }
+    }
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    #[n(1)]
+    pub reader: ReaderId,
+    #[n(2)]
+    pub through: Seq,
+    #[n(3)]
+    pub writing: Option<Writing>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Delta {
+    #[n(1)]
+    pub through: Seq,
+    #[n(2)]
+    pub window: Window,
+    #[n(3)]
+    pub change: Change,
+    /// Zero at open. Echo the move even when two visits have the same anchor and sequence.
+    #[n(4)]
+    pub generation: u64,
+    #[n(5)]
+    pub last: Place,
+    #[n(6)]
+    pub earlier: bool,
+    #[n(7)]
+    pub later: bool,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    #[n(1)]
+    Writing(#[n(1)] Option<Writing>),
+    /// Replace all prior membership and writing, even at an unchanged save sequence.
+    #[n(2)]
+    Replace {
+        #[n(1)]
+        newest: Vec<Item>,
+        #[n(2)]
+        writing: Option<Writing>,
+        #[n(3)]
+        complete: bool,
+    },
+    #[n(4)]
+    Covered,
+    #[n(5)]
+    Missing,
+    /// Complete displayed order, including current positions. Reuse the previous body for each ID absent from changed.
+    #[n(6)]
+    Patch {
+        #[n(1)]
+        order: Vec<Order>,
+        #[n(2)]
+        changed: Vec<Item>,
+        #[n(3)]
+        writing: Option<Writing>,
+        #[n(4)]
+        complete: bool,
+    },
+}
+
+#[test]
+fn a_move_keeps_the_member_and_asymmetric_counts() {
+    let window = Window::Around {
+        filter: Filter::Diagnostics,
+        item: ItemId { seq: Seq::FIRST, member: 2 },
+        before: 0,
+        after: 3,
+    };
+    assert_eq!(rrpc::decode::<Window>(&rrpc::encode(window).unwrap()).unwrap(), window);
+}
+
+#[test]
+fn jumps_accept_real_positions_and_bound_each_side_independently() {
+    assert_eq!(Window::default().filter(), Filter::Conversation);
+    assert!(Window::LATEST.follows());
+    let latest = |count| Window::Latest { count, filter: Filter::Diagnostics };
+    assert!(!latest(0).valid());
+    assert!(latest(MAX_ITEMS).valid());
+    assert!(!latest(MAX_ITEMS + 1).valid());
+    let at = |position, before, after| Window::At { position, before, after, filter: Filter::Conversation };
+    assert!(at(Place::FIRST, MAX_SIDE, MAX_SIDE).valid());
+    assert!(!at(Place::default(), 0, 0).valid());
+    assert!(!at(Place::FIRST, MAX_SIDE + 1, 0).valid());
+    let around =
+        |seq, after| Window::Around { filter: Filter::Conversation, item: ItemId { seq, member: 0 }, before: 0, after };
+    assert!(!around(Seq::default(), 0).valid());
+    assert!(!around(Seq::FIRST, u32::MAX).valid());
+}

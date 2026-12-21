@@ -1,142 +1,61 @@
+use std::borrow::Cow;
 use std::rc::Rc;
 
-use client_core::calls::{self, Failure, McpOutput, ResultForm, Returned};
-use client_core::session_log::SessionLog;
-use protocol::capability::calls::CallOutput;
-use protocol::event::{ContentBlock, Denied, EventBody, FileChange, Hunk, SessionEvent};
-use protocol::model::{Seq, ToolUseId};
+pub(in crate::rows) use ::transcript::calls::Outcome;
+use ::transcript::calls::Prepared;
+use protocol::client::reader::Item;
+use protocol::event::ContentBlock;
+use protocol::model::Seq;
 
-use super::outputs::Prepared;
-use super::{NEAR, blocks_of, nearby};
-use crate::attachments::{self, Carried};
+use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::transcript::Model;
 
-pub(in crate::rows) enum Reply {
-    /// So far or ever: its result may be on its way, or its turn may have ended first.
+pub(in crate::rows) type Answer<'a> = ::transcript::calls::Answer<'a, Carried>;
+
+pub(in crate::rows) enum Reply<'a> {
     Nothing,
-    Result(Answer),
-    /// The call was dropped, as the log says with `ToolCallDropped`, so to the agent it was never made.
+    Result(Answer<'a>),
     Dropped,
 }
 
-impl Reply {
-    /// A result stands even after the log says the call was dropped, since what said so only saw what came next.
-    pub(super) fn to(log: &SessionLog, m: &Model, seq: Seq, id: &ToolUseId, key: &ItemKey) -> Self {
-        let mut dropped = false;
-        for event in nearby::events_after(log, seq, NEAR) {
-            if let Some(block) = answer_in(event, id) {
-                return Reply::of(block, m, event.seq, key);
-            }
-            dropped |= matches!(&event.body, EventBody::ToolCallDropped { tool_use_id } if tool_use_id == id);
+impl<'a> Reply<'a> {
+    /// A result stands even if the call was dropped before it arrived.
+    pub(super) fn linked(item: &'a Item, m: &Model, key: &ItemKey, excerpt: Option<&str>) -> Self {
+        let answer = Answer::for_item(
+            item,
+            m.folds.is_open(key, Fold::Structured),
+            |source, output| {
+                if let Some(text) = excerpt {
+                    Rc::new(Prepared::excerpt(output, Cow::Owned(text.to_owned())))
+                } else {
+                    m.outputs.of(item.order.id, source, output)
+                }
+            },
+            |image| Carried::of(m, image),
+        );
+        match answer {
+            Some(answer) => Self::Result(answer),
+            None if item.dropped.is_some() => Self::Dropped,
+            None => Self::Nothing,
         }
-        if dropped { Reply::Dropped } else { Reply::Nothing }
     }
 
-    pub(super) fn of(block: &ContentBlock, m: &Model, seq: Seq, key: &ItemKey) -> Self {
-        Answer::of(block, m, seq, key).map_or(Reply::Nothing, Reply::Result)
-    }
-
-    pub(in crate::rows) fn result(&self) -> Option<&Answer> {
+    pub(in crate::rows) fn result(&self) -> Option<&Answer<'a>> {
         if let Reply::Result(answer) = self { Some(answer) } else { None }
     }
 }
 
-pub(in crate::rows) struct Answer {
-    pub(in crate::rows) is_error: bool,
-    pub(in crate::rows) structured_open: bool,
-    prepared: Rc<Prepared>,
-    /// When its agent said.
-    pub(in crate::rows) change: Option<FileChange>,
-    pub(in crate::rows) images: Vec<Carried>,
-    /// Only for the model, so `text` holds none of it.
-    pub(in crate::rows) encrypted: bool,
-    /// The form of its text, which says how it's read if it failed.
-    form: ResultForm,
-    /// Its denial, which isn't a failure, so it's said apart.
-    denied: Option<Denied>,
-}
-
-pub(in crate::rows) enum Outcome<'a> {
-    Ran(&'a str),
-    Failed(Failure<'a>),
-    /// The person denied the call, which isn't a failure, and the tool sent back nothing.
-    Denied(&'a Denied),
-}
-
-impl Answer {
-    pub(in crate::rows) fn output(&self) -> &CallOutput {
-        &self.prepared.source
+impl Reply<'static> {
+    /// A working subagent's latest result comes from a temporary block in its record.
+    pub(super) fn of(block: &ContentBlock, m: &Model, seq: Seq, key: &ItemKey) -> Self {
+        Answer::from_block(
+            block,
+            m.folds.is_open(key, Fold::Structured),
+            |id, output| m.outputs.lately(seq, id, output),
+            |image| Carried::of(m, image),
+        )
+        .map_or(Self::Nothing, Self::Result)
     }
-
-    pub(in crate::rows) fn mcp(&self) -> Option<&McpOutput> {
-        self.prepared.mcp()
-    }
-
-    pub(in crate::rows) fn outcome(&self) -> Outcome<'_> {
-        match (&self.denied, self.is_error) {
-            (Some(denied), _) => Outcome::Denied(denied),
-            (None, true) => Outcome::Failed(Failure::read(self.prepared.text(), self.form)),
-            (None, false) => Outcome::Ran(self.prepared.text()),
-        }
-    }
-
-    pub(in crate::rows) fn failure(&self) -> Option<Failure<'_>> {
-        if let Outcome::Failed(failure) = self.outcome() { Some(failure) } else { None }
-    }
-
-    /// The text it shows, which for one that failed is without what says how, which the line under its call says, so a
-    /// result reads the same whichever form it was recorded in.
-    pub(in crate::rows) fn shown(&self) -> &str {
-        self.failure().map_or(self.prepared.text(), |failure| failure.output)
-    }
-
-    pub(in crate::rows) fn success(&self) -> Option<&str> {
-        if let Outcome::Ran(text) = self.outcome() { Some(text) } else { None }
-    }
-
-    pub(in crate::rows) fn images(&self) -> &[Carried] {
-        if self.success().is_some() { &self.images } else { &[] }
-    }
-
-    /// The text it sent back, unless that's blank and it sent back images too, which are then all there is to show.
-    pub(in crate::rows) fn text_beside_images(&self) -> Option<&str> {
-        let text = self.shown();
-        (!text.trim().is_empty() || self.images().is_empty()).then_some(text)
-    }
-
-    /// Whether the call goes on in the background, so what it sent back is only what it had by then, as
-    /// [`calls::in_the_background`] says.
-    pub(in crate::rows) fn in_the_background(&self) -> bool {
-        calls::in_the_background(self.output())
-    }
-
-    /// When its agent said which they were.
-    pub(in crate::rows) fn hunks(&self) -> Option<&[Hunk]> {
-        let Some(FileChange::Changed { hunks }) = &self.change else { return None };
-        (!hunks.is_empty()).then_some(hunks.as_slice())
-    }
-
-    fn of(block: &ContentBlock, m: &Model, seq: Seq, key: &ItemKey) -> Option<Answer> {
-        let returned = Returned::of(block)?;
-        Some(Answer {
-            is_error: returned.is_error,
-            structured_open: m.folds.is_open(key, Fold::Structured),
-            change: returned.change.cloned(),
-            images: attachments::carried(m, returned.images.iter().copied()),
-            encrypted: returned.encrypted,
-            prepared: m.outputs.of(seq, &returned),
-            form: returned.form(),
-            denied: returned.denied.cloned(),
-        })
-    }
-}
-
-/// A tool's result comes on the user's side, except one the API ran itself, such as the advisor, whose comes from the
-/// agent.
-fn answer_in<'a>(event: &'a SessionEvent, id: &ToolUseId) -> Option<&'a ContentBlock> {
-    blocks_of(&event.body)
-        .iter()
-        .find(|block| matches!(block, ContentBlock::CallResult { tool_use_id, .. } if tool_use_id == id))
 }

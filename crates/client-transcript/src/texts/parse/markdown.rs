@@ -2,17 +2,15 @@ use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
+pub(crate) use ::transcript::markdown::ATOM;
+use ::transcript::markdown::unless_it_panics;
 use gpui_kit::SharedString;
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Table, parse_markdown};
 
 use super::super::ClosedFence;
-use super::leaf::Leaf;
+use super::leaf::{Atom, Leaf};
 use super::taken::Taken;
-use crate::parser_panics::unless_it_panics;
 use crate::references;
-
-/// What anything drawn inline that isn't text is in a leaf's text, as the kit counts it.
-pub(crate) const ATOM: char = '\u{FFFC}';
 
 pub(crate) struct Parsed {
     pub(in super::super) source: String,
@@ -176,8 +174,7 @@ fn made(
     Parsed { source, blocks, leaves: leaves.into(), links, starts, whole, taken }
 }
 
-/// Parses `text` from `from` into the kit's blocks, on any thread. A text the kit's parser panics on is one it can't
-/// read, as `crate::parser_panics` says.
+/// Parses `text` from `from` into the kit's blocks, on any thread.
 pub(in super::super) fn read(
     text: &str,
     from: usize,
@@ -276,22 +273,31 @@ fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>, prompt: Option<usize>) -> 
     }
     let atom = |node: &InlineNode| node.as_image().is_some() || node.as_custom().is_some();
     let (mut shows, mut atoms) = (String::new(), Vec::new());
-    for node in children {
+    for (ix, node) in children.iter().enumerate() {
         if atom(node) {
             shows.push(ATOM);
             atoms.push(if references::named(node) || crate::file_links::is_chip(node) {
-                Box::from(node.text())
+                let label = node.as_custom().and_then(|chip| {
+                    chip.data::<references::Named>()
+                        .and_then(|data| data.label.clone())
+                        .or_else(|| chip.data::<references::Local>().and_then(|data| data.label.clone()))
+                        .or_else(|| chip.data::<crate::file_links::FileChip>().and_then(|data| data.label.clone()))
+                });
+                let code_follows = children
+                    .get(ix + 1)
+                    .is_some_and(|next| next.mark_runs().iter().any(|(range, mark)| mark.code && range.contains(&0)));
+                Atom { words: node.text().into(), label, code_follows }
             } else {
-                Box::from(ATOM.to_string())
+                Atom::plain(ATOM.to_string().into())
             });
         } else {
             let text = node.text();
-            atoms.extend(text.matches(ATOM).map(Box::from));
+            atoms.extend(text.matches(ATOM).map(|word| Atom::plain(word.into())));
             shows.push_str(text);
         }
     }
     let key = next_key(leaves);
-    leaves.push(Leaf::new(shows, atoms));
+    leaves.push(Leaf::with_atoms(shows, atoms));
     paragraph.with_leaf_key(key)
 }
 

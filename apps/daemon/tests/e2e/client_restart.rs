@@ -3,8 +3,7 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use client_core::session_log::{Row, SessionLog};
-use client_core::{SubscriptionItem, View};
+use client_core::{OpenSession, SubscriptionItem, View};
 use protocol::client::{ClientRequest, Hello, subscriptions};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
@@ -235,14 +234,20 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     assert!(tail.is_empty(), "stale partial text would stay on screen: {} message(s)", tail.messages.len());
 }
 
-/// Every event the open session holds, if it holds all of them, in order.
-fn held(log: &SessionLog) -> Option<Vec<SessionEvent>> {
-    (0..log.row_count())
-        .map(|row| match log.row(row) {
-            Row::Event(event) => Some(event.clone()),
-            Row::Unloaded => None,
-        })
-        .collect()
+fn check_turn(open: &OpenSession, saved: &[SessionEvent]) {
+    let document = open.document();
+    wait_until("the complete transcript through the turn end", || {
+        open.read(|log| log.complete() && log.through() >= saved.last().unwrap().seq)
+    });
+    let events = open.read(|log| {
+        assert!(!log.earlier() && !log.later());
+        log.items().iter().map(|item| item.event(&document)).collect::<Vec<_>>()
+    });
+    let prompts = |events: &[SessionEvent]| {
+        events.iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).map(|e| e.seq).collect::<Vec<_>>()
+    };
+    assert_eq!(prompts(&events), prompts(saved));
+    assert_eq!(assistant_text(&events), assistant_text(saved));
 }
 
 #[test]
@@ -251,9 +256,9 @@ fn an_open_session_carries_on_from_where_it_got_to_on_a_new_connection() {
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     let hub = daemon.hub();
-    let open = hub.hub().open_session(&session, View::Own);
+    let open = hub.hub().open_transcript(&session, View::Own);
     client.session_prompt(&session.id, "say:before", None).unwrap();
-    wait_until("the first turn", || open.read(held).is_some_and(|events| assistant_text(&events).contains("before")));
+    check_turn(&open, &wait_for_turn_end(&client, &session.id, 1));
 
     drop(client);
     daemon.kill_hub();
@@ -261,8 +266,7 @@ fn an_open_session_carries_on_from_where_it_got_to_on_a_new_connection() {
     let client = daemon.client();
     client.session_prompt(&session.id, "say:after", None).unwrap();
 
-    let hub_has = || client.session_read(&session.id, Seq::new(1), 1000, false).unwrap().0;
-    wait_until("the second turn", || {
-        open.read(held).is_some_and(|events| assistant_text(&events).contains("after") && events == hub_has())
-    });
+    let saved = wait_for_turn_end(&client, &session.id, 2);
+    assert_eq!(assistant_text(&saved), "beforeafter");
+    check_turn(&open, &saved);
 }

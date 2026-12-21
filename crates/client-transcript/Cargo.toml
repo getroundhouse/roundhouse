@@ -12,6 +12,7 @@ license.workspace = true
 testing = ["client-core/testing", "look/testing", "dictation-ui/testing"]
 
 [dependencies]
+transcript = { workspace = true, features = ["find"] }
 diagnostics.workspace = true
 protocol.workspace = true
 client-core.workspace = true
@@ -26,9 +27,6 @@ look.workspace = true
 # Writes a count as every client writes it, such as how many a find found.
 written-counts.workspace = true
 dictation-ui.workspace = true
-# Finds the images written one after another in the agent's text or a prompt's, to draw each at its own width, as the
-# kit parses it.
-markdown.workspace = true
 # Holds the images the agent's text points to, for the kit's drawing of a text, which takes only what can be shared
 # across threads.
 parking_lot.workspace = true
@@ -63,6 +61,7 @@ video.workspace = true
 flume.workspace = true
 
 [dev-dependencies]
+markdown.workspace = true
 # What the `testing` feature turns on in these, which the tests have without it.
 client-core = { workspace = true, features = ["testing"] }
 dictation-ui = { workspace = true, features = ["testing"] }

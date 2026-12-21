@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::messages::{Message, MessageColumns};
 use super::query::{dropped, snippet, surrounding};
-use crate::store::{ByColumn, Columns, OneValue, columns, json_from, place_of, seq_column, seq_of};
+use crate::store::{ByColumn, Columns, OneValue, columns, place_of, seq_column, seq_of};
 
 columns! { struct Location { place = "e.place" } }
 
@@ -145,7 +145,7 @@ fn reply_location(
     hit: &SearchPosition,
     result: &str,
 ) -> rusqlite::Result<Option<(Seq, Place)>> {
-    columns! { struct Text { seq, place, body } }
+    columns! { struct Text { seq, place, body, original_bytes } }
     let sql = format!(
         "SELECT {} FROM events WHERE session_id=?1 AND subagent IS NULL
         AND kind IN ('assistant','turn_ended') AND seq < ?2 ORDER BY seq DESC",
@@ -156,7 +156,14 @@ fn reply_location(
     let c = Text::at(0);
     let mut part = None;
     while let Some(row) = rows.next()? {
-        let body = json_from(c.body, row.borrowed_at(c.body)?.as_str().map_err(rusqlite::Error::from)?)?;
+        let body = super::super::events::output::decode(
+            conn,
+            &hit.chat,
+            seq_of(row, c.seq)?,
+            c.body,
+            row.borrowed_at(c.body)?.as_str().map_err(rusqlite::Error::from)?,
+            row.at::<Option<usize>>(c.original_bytes)?.is_some(),
+        )?;
         let EventBody::Assistant { blocks, .. } = body else { break };
         for block in blocks {
             let ContentBlock::Text { text, .. } = block else { continue };

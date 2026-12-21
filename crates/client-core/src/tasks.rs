@@ -1,7 +1,7 @@
 use protocol::event::AgentTask;
 use protocol::short_text::one_line;
+use transcript::calls::{UNDESCRIBED, first_line, tool_name};
 
-use crate::calls::{UNDESCRIBED, first_line, tool_name};
 use crate::tool_servers::ToolServerNames;
 
 /// More characters than a line has room for, so a long command isn't copied to be cut off.

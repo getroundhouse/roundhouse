@@ -85,7 +85,10 @@ fn a_change_to_a_task_keeps_the_form_and_the_kind_its_stored_under() {
 
     let changed: EventBody = serde_json::from_str(stored).unwrap();
 
-    assert_eq!(changed, EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started });
+    assert_eq!(
+        changed,
+        EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started, call: None, outcome: None }
+    );
     assert_eq!(changed.kind(), "task_changed");
     assert_eq!(serde_json::to_string(&changed).unwrap(), stored);
     for (change, said) in
@@ -217,4 +220,45 @@ fn earlier_readers_can_ignore_skipped_images_and_still_read_the_saved_ones() {
     let ContentBlock::Text { skipped_images, .. } = &mut block else { unreachable!() };
     skipped_images.clear();
     super::keeps_its_form(&block, before);
+}
+
+#[test]
+fn an_older_reader_still_sees_the_task_end_when_the_worker_names_the_call_and_outcome() {
+    #[derive(serde::Deserialize)]
+    #[serde(tag = "type", rename_all = "snake_case")]
+    enum Earlier {
+        TaskChanged { task: protocol::model::TaskId, change: TaskChange },
+    }
+
+    let event = EventBody::TaskChanged {
+        task: "t1".into(),
+        change: TaskChange::Ended,
+        call: Some("c1".into()),
+        outcome: Some(TaskOutcome::Failed),
+    };
+    let json = serde_json::to_string(&event).unwrap();
+    assert_eq!(serde_json::from_str::<EventBody>(&json).unwrap(), event);
+    let Earlier::TaskChanged { task, change } = serde_json::from_str(&json).unwrap();
+    assert_eq!((task.as_str(), change), ("t1", TaskChange::Ended));
+}
+
+#[test]
+fn the_hub_reads_a_task_ending_from_either_worker() {
+    use protocol::worker::WorkerFrame;
+
+    let mut frame = serde_json::json!({
+        "frame":"agent_event", "session_id":"s", "run":1,
+        "body":{"type":"task_changed","task":"t","change":"ended"}
+    });
+    for expected in [None, Some(TaskOutcome::Stopped)] {
+        let received: WorkerFrame = serde_json::from_value(frame.clone()).unwrap();
+        let WorkerFrame::AgentEvent { body: EventBody::TaskChanged { call, outcome, .. }, .. } = &received else {
+            panic!()
+        };
+        assert_eq!(*outcome, expected);
+        assert_eq!(*call, expected.map(|_| "c".into()));
+        assert_eq!(serde_json::to_value(received).unwrap(), frame);
+        frame["body"]["call"] = serde_json::json!("c");
+        frame["body"]["outcome"] = serde_json::json!("stopped");
+    }
 }

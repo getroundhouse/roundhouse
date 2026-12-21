@@ -4,6 +4,7 @@ const TALL: Pixels = px(300.0);
 
 struct Session {
     heights: Vec<f32>,
+    gap: Option<std::ops::Range<usize>>,
     known: bool,
     changed: Vec<usize>,
     /// The rows before this one haven't been fetched, and are taken to be 40 tall.
@@ -13,7 +14,14 @@ struct Session {
 
 impl Session {
     fn of(heights: &[f32]) -> Self {
-        Self { heights: heights.to_vec(), known: false, changed: Vec::new(), fetched_from: 0, drew: Vec::new() }
+        Self {
+            heights: heights.to_vec(),
+            gap: None,
+            known: false,
+            changed: Vec::new(),
+            fetched_from: 0,
+            drew: Vec::new(),
+        }
     }
 
     fn measured(heights: &[f32]) -> Self {
@@ -28,6 +36,10 @@ impl Session {
 }
 
 impl Rows<()> for Session {
+    fn gap(&self, row: usize) -> Option<std::ops::Range<usize>> {
+        self.gap.clone().filter(|gap| gap.contains(&row))
+    }
+
     fn kept(&self, row: usize) -> Option<Pixels> {
         let known = self.known && row >= self.fetched_from && !self.changed.contains(&row);
         known.then(|| px(self.heights[row]))
@@ -350,4 +362,17 @@ fn the_working_set_includes_loaded_rows_across_empty_runs_and_the_buffer() {
     assert_eq!(shown(&layout), [2400, 3000, 3600]);
     assert_eq!(layout.wanted(), 0..6001, "the 400-pixel buffer at both edges also stays loaded");
     assert!(layout.rows.iter().all(|row| row.fetched), "retention is reported even with nothing missing");
+}
+
+#[test]
+fn a_filtered_run_takes_one_place_in_layout_from_either_side_and_from_inside() {
+    for start in [Start::Latest, top(0, 0.0), top(3000, 0.0)] {
+        let session = Session { heights: vec![50.0; 6001], gap: Some(1..6000), ..Session::of(&[]) };
+        let (layout, drawn) = session.from(start);
+
+        assert_eq!(drawn, [0, 6000]);
+        assert_eq!(tops(&layout), [(0, px(0.0)), (1, px(50.0)), (6000, px(50.0))]);
+        assert_eq!(layout.wanted(), 0..6001);
+        assert!(layout.end_in_sight);
+    }
 }

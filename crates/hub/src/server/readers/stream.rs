@@ -1,0 +1,217 @@
+use std::sync::Arc;
+
+use protocol::client::reader::{Document, Order, Writing};
+use protocol::client::window::{Change, Delta, Snapshot, Window};
+use protocol::client_to_hub::INITIAL_READ;
+use protocol::model::{Place, Seq};
+use protocol::tail::Tail;
+use rrpc::Error;
+use tokio::sync::watch;
+
+use super::query::failed;
+use super::registry::{Registration, Request};
+use crate::server::lists::failure;
+use crate::server::rpc::Service;
+use crate::session::LiveSession;
+use crate::store::{Loaded, ReaderError};
+
+type Delivery = rrpc::Change<Delta>;
+
+#[derive(PartialEq)]
+enum History {
+    Pending,
+    Due,
+    Complete,
+}
+
+enum Wake {
+    Move,
+    Session,
+    Fill,
+}
+
+#[derive(Default, PartialEq)]
+struct Extent {
+    last: Place,
+    earlier: bool,
+    later: bool,
+}
+
+pub(super) struct Stream {
+    service: Service,
+    registration: Registration,
+    session: Arc<LiveSession>,
+    changes: watch::Receiver<()>,
+    document: Document,
+    resolved: bool,
+    through: Seq,
+    sent: Option<Vec<Order>>,
+    extent: Extent,
+    history: History,
+    had_writing: bool,
+}
+
+pub(super) fn snapshot(session: &LiveSession, document: &Document, window: Window) -> (Seq, Option<Writing>) {
+    let (seq, tail) = session.writing(document.child.as_ref(), window.follows());
+    (seq, (tail != Tail::default()).then(|| Writing::new(tail)))
+}
+
+impl Stream {
+    pub(super) fn new(
+        service: Service,
+        registration: Registration,
+        session: Arc<LiveSession>,
+        changes: watch::Receiver<()>,
+        document: Document,
+        resolved: bool,
+        baseline: &Snapshot,
+    ) -> Self {
+        Self {
+            service,
+            registration,
+            session,
+            changes,
+            document,
+            resolved,
+            through: baseline.through,
+            had_writing: baseline.writing.is_some(),
+            sent: None,
+            extent: Extent::default(),
+            history: History::Pending,
+        }
+    }
+
+    pub(super) async fn next(&mut self) -> rrpc::Result<Delivery> {
+        let session = self.session.clone();
+        let mut revoked = self.service.access.revoked().clone();
+        let delivery = tokio::select! {
+            biased;
+            ended = revoked.wait_for(|v| *v) => return Err(if ended.is_ok() { Error::Unauthorized } else { Error::Unavailable }),
+            () = session.until_ended() => return Err(Error::Expired),
+            delivery = self.advance() => delivery?,
+        };
+        self.service.access.authorize_registered().map_err(|e| failure(e.code))?;
+        Ok(delivery)
+    }
+
+    async fn advance(&mut self) -> rrpc::Result<Delivery> {
+        loop {
+            let desired = &mut self.registration.desired;
+            let wake = tokio::select! {
+                biased;
+                moved = desired.changed() => {
+                    moved.map_err(|_| Error::Expired)?;
+                    Wake::Move
+                }
+                changed = self.changes.changed() => {
+                    changed.map_err(|_| Error::Expired)?;
+                    Wake::Session
+                }
+                () = std::future::ready(()), if self.history != History::Complete => Wake::Fill,
+            };
+            let request = *desired.borrow();
+            if desired.has_changed().map_err(|_| Error::Expired)? {
+                continue;
+            }
+            let saved = self.session.last_seq();
+            match wake {
+                Wake::Move => self.sent = None,
+                Wake::Session if self.history != History::Due && saved == self.through => {
+                    // A writer gets one turn ahead of history. Then even continuous typing
+                    // shares the next delivery with a batch of saved items.
+                    let (seq, writing) = snapshot(&self.session, &self.document, request.window);
+                    if seq == self.through {
+                        if writing.is_some() || self.had_writing {
+                            self.had_writing = writing.is_some();
+                            if self.history == History::Pending {
+                                self.history = History::Due;
+                            }
+                            return Ok(self.delta(request, Change::Writing(writing)));
+                        }
+                        if self.history == History::Complete {
+                            continue;
+                        }
+                    }
+                }
+                Wake::Session | Wake::Fill => {}
+            }
+            let deadline = tokio::time::Instant::now().into_std() + INITIAL_READ;
+            let service = self.service.clone();
+            let loaded = service.scan_until(deadline, |_| self.load(request.window)).await;
+            if self.registration.desired.has_changed().map_err(|_| Error::Expired)? {
+                continue;
+            }
+            let Some(batch) = loaded? else {
+                self.history = History::Complete;
+                self.through = self.through.max(saved);
+                self.had_writing = false;
+                self.sent = None;
+                return Ok(self.delta(request, Change::Missing));
+            };
+            return Ok(self.deliver(request, batch));
+        }
+    }
+
+    async fn load(&mut self, window: Window) -> rrpc::Result<Option<Loaded>> {
+        let mut batch = self.read_batch(window).await?;
+        if !self.resolved {
+            // Check after the read. A launch included in this batch may have given the
+            // child its ID before the live session announced that save.
+            let named = self.document.child.clone();
+            self.resolved = self.service.resolve_child(&mut self.document).await?;
+            if named != self.document.child {
+                self.sent = None;
+                batch = self.read_batch(window).await?;
+            }
+        }
+        Ok(batch)
+    }
+
+    async fn read_batch(&self, window: Window) -> rrpc::Result<Option<Loaded>> {
+        let (document, through, sent) = (self.document.clone(), self.through, self.sent.clone());
+        let batch = self
+            .service
+            .hub
+            .blocking(move |store| Ok(store.subscription_batch(&document, window, through, sent.as_deref())))
+            .await
+            .map_err(|e| failure(e.code))?;
+        match batch {
+            Err(ReaderError::Missing) => Ok(None),
+            result => result.map(Some).map_err(|e| failed(&e)),
+        }
+    }
+
+    fn deliver(&mut self, request: Request, batch: Loaded) -> Delivery {
+        let Loaded { through, visible, items, reset, complete, last, earlier, later, .. } = batch;
+        let extent = Extent { last, earlier, later };
+        self.history = if complete { History::Complete } else { History::Pending };
+        self.through = through;
+        let same = self.sent.as_ref() == Some(&visible) && items.is_empty();
+        let old_extent = std::mem::replace(&mut self.extent, extent);
+        let previous = self.sent.replace(visible.clone());
+        // SQLite may already have a commit the session hasn't announced, or another save
+        // may have followed the read. Never attach writing from a different boundary.
+        let (seq, writing) = snapshot(&self.session, &self.document, request.window);
+        let writing = if seq == through { writing } else { None };
+        let unchanged = !self.had_writing && writing.is_none();
+        self.had_writing = writing.is_some();
+        let change = if reset || previous.is_none() {
+            Change::Replace { newest: items, writing, complete }
+        } else if unchanged && same {
+            if old_extent == self.extent {
+                return Delivery::Progress(through.get());
+            }
+            Change::Covered
+        } else {
+            Change::Patch { order: visible, changed: items, writing, complete }
+        };
+        self.delta(request, change)
+    }
+
+    fn delta(&self, request: Request, change: Change) -> Delivery {
+        let Extent { last, earlier, later } = self.extent;
+        let Request { window, generation } = request;
+        let value = Delta { window, generation, through: self.through, change, last, earlier, later };
+        Delivery::Value { through: self.through.get(), value }
+    }
+}

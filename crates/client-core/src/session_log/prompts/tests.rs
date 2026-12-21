@@ -1,10 +1,11 @@
-use protocol::event::{AgentRunState, EventBody, ExitReason, NoticeLevel, SessionEvent, TurnOutcome};
+use protocol::client::reader::Item;
+use protocol::event::{AgentRunState, EventBody, ExitReason, NoticeLevel, TurnOutcome};
 use protocol::fixtures::event;
-use protocol::model::{Place, Seq, SettledAt};
+use protocol::model::{Place, Seq, SettledAt, Settlement};
 use protocol::prompt::{Prompt, PromptFrom};
 
-use super::*;
-use crate::session_log::Position;
+use super::PromptState;
+use crate::session_log::SessionLog;
 
 fn prompt() -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("steer"), from: PromptFrom::Person }
@@ -106,32 +107,27 @@ fn turn_ended() -> EventBody {
     }
 }
 
-fn at(log: &SessionLog, seq: Seq) -> &SessionEvent {
-    log.event_of(seq).unwrap_or_else(|| panic!("{seq} isn't loaded"))
-}
-
-fn seqs(prompts: &[&SessionEvent]) -> Vec<Seq> {
-    prompts.iter().map(|prompt| prompt.seq).collect()
+fn seqs(prompts: &[&Item]) -> Vec<Seq> {
+    prompts.iter().map(|prompt| prompt.order.id.seq).collect()
 }
 
 /// The thought is recorded after the prompt, but the agent reads the prompt only after it.
 #[test]
 fn a_prompt_sent_mid_turn_is_drawn_at_the_end_and_then_where_the_agent_took_it() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt()]);
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End);
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(log.row_count()));
     assert_eq!(seqs(&log.waiting_prompts()), [Seq::new(3)]);
-    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(1), "the first prompt was taken straight away");
+    assert_eq!(log.row_drawing(Seq::new(1)), Some(1), "the first prompt was taken straight away");
 
     log.apply_event(event(Seq::new(4), thought()));
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End, "still under what the agent was writing");
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(log.row_count()), "still under what the agent was writing");
     log.apply_event(event(Seq::new(5), taken(Seq::new(3))));
 
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::Settled(4));
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(4));
     assert!(log.waiting_prompts().is_empty());
-    let drawn = |seq: Seq| log.prompt_settled_in(at(&log, seq)).map(|prompt| prompt.seq);
-    assert_eq!(drawn(Seq::new(5)), Some(Seq::new(3)), "the event that took it draws it");
-    assert_eq!(drawn(Seq::new(2)), Some(Seq::new(1)));
-    assert_eq!(drawn(Seq::new(4)), None, "nothing else does");
+    assert_eq!(log.item_at(4).unwrap().order.id.seq, Seq::new(3), "the event that took it draws it");
+    assert_eq!(log.item_at(1).unwrap().order.id.seq, Seq::FIRST);
+    assert!(log.item_at(2).is_none(), "nothing in its original row");
 }
 
 #[test]
@@ -139,15 +135,15 @@ fn a_prompt_dropped_and_then_taken_is_drawn_where_it_was_taken() {
     let log =
         log(vec![prompt(), notice(), EventBody::PromptDropped { prompt: Seq::new(1) }, notice(), taken(Seq::new(1))]);
 
-    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Settled(4));
-    assert_eq!(log.prompt_settled_in(at(&log, Seq::new(3))), None, "the drop it was taken after doesn't draw it");
+    assert_eq!(log.row_drawing(Seq::new(1)), Some(4));
+    assert_eq!(log.item_at(2), None, "the drop it was taken after doesn't draw it");
 }
 
 /// In a chat from before the hub recorded which prompts were taken, every prompt is unsettled.
 #[test]
 fn a_prompt_older_than_one_that_was_settled_stays_in_its_own_row() {
     let older = log(vec![prompt(), thought(), turn_ended(), prompt(), thought()]);
-    assert_eq!([1, 4].map(|seq| older.prompt_at(Seq::new(seq))), [PromptAt::Own; 2], "none was settled");
+    assert_eq!([1, 4].map(|seq| older.row_drawing(Seq::new(seq))), [Some(0), Some(3)], "none was settled");
     assert!(older.waiting_prompts().is_empty());
 
     let mut went_on = older;
@@ -156,19 +152,19 @@ fn a_prompt_older_than_one_that_was_settled_stays_in_its_own_row() {
     went_on.apply_event(event(Seq::new(8), taken(Seq::new(7))));
     went_on.apply_event(event(Seq::new(9), prompt()));
 
-    assert_eq!([1, 4].map(|seq| went_on.prompt_at(Seq::new(seq))), [PromptAt::Own; 2]);
-    assert_eq!(went_on.prompt_at(Seq::new(7)), PromptAt::Settled(7));
+    assert_eq!([1, 4].map(|seq| went_on.row_drawing(Seq::new(seq))), [Some(0), Some(3)]);
+    assert_eq!(went_on.row_drawing(Seq::new(7)), Some(7));
     assert_eq!(seqs(&went_on.waiting_prompts()), [Seq::new(9)], "only the one sent since");
 }
 
 #[test]
 fn a_prompt_sent_during_the_last_reply_waits_at_the_end_until_its_taken() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt(), thought(), turn_ended()]);
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End);
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(log.row_count()));
 
     log.apply_event(event(Seq::new(6), taken(Seq::new(3))));
 
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::Settled(5), "after the turn's end");
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(5), "after the turn's end");
 }
 
 #[test]
@@ -181,11 +177,11 @@ fn a_prompt_the_hub_lists_as_taken_stays_at_the_end_until_the_event_that_took_it
     });
     log.list_outline(vec![line], Vec::new());
 
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::End);
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(log.row_count()));
     assert_eq!(seqs(&log.waiting_prompts()), [Seq::new(3)]);
     log.apply_event(event(Seq::new(4), thought()));
     log.apply_event(event(Seq::new(5), taken(Seq::new(3))));
-    assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::Settled(4));
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(4));
     assert!(log.waiting_prompts().is_empty());
 }
 
@@ -208,7 +204,7 @@ fn a_prompt_far_behind_what_is_loaded_is_drawn_in_its_own_row() {
     log.apply_event(event(Seq::new(1), prompt()));
     log.apply_event(event(Seq::new(3), notice()));
 
-    assert_eq!(log.prompt_at(Seq::new(1)), PromptAt::Own, "seq 2 isn't loaded");
+    assert_eq!(log.row_drawing(Seq::new(1)), Some(0), "seq 2 isn't loaded");
     assert!(log.waiting_prompts().is_empty());
 }
 
@@ -219,33 +215,6 @@ fn a_prompt_that_moves_changes_the_rows_it_leaves_and_goes_to() {
 
     log.apply_event(event(Seq::new(5), taken(Seq::new(3))));
     assert_eq!(log.take_changes().rows, Some(2..6), "its own row, where it's drawn now, and the tail it left");
-    // By place, with the prompt far enough back not to be loaded, so its own row says nothing.
-    let mut dropped = SessionLog::new(Place::default());
-    let placed = |place, seq, body| SessionEvent { place: Place::new(place), ..event(seq, body) };
-    for (place, body) in [(1, notice()), (2, EventBody::PromptDropped { prompt: Seq::new(5) }), (3, notice())] {
-        dropped.apply_event(placed(place, Seq::new(place + 9), body));
-    }
-    let _ = dropped.take_changes();
-    dropped.apply_event(placed(4, Seq::new(13), taken(Seq::new(5))));
-    assert_eq!(dropped.take_changes().rows, Some(1..5), "the row that dropped it, which drew it until then");
-}
-
-#[test]
-fn a_page_that_brings_a_prompt_or_where_it_was_taken_changes_the_other_row_too() {
-    let mut log = SessionLog::new(Place::new(600));
-    let page = |range: std::ops::Range<u64>| range.map(|seq| event(Seq::new(seq), notice())).collect::<Vec<_>>();
-    let mut later = page(251..501);
-    later[1] = event(Seq::new(252), taken(Seq::new(250)));
-    log.focus_on(260..261, Some(260));
-    log.install_page(Position::of_place(Place::new(251)), later);
-    let _ = log.take_changes();
-    let mut earlier = page(1..251);
-    earlier[249] = event(Seq::new(250), prompt());
-
-    log.install_page(Position::of_place(Place::new(1)), earlier);
-
-    assert_eq!(log.take_changes().rows, Some(0..252), "the page, and the row that took the prompt in it");
-    assert_eq!(log.prompt_at(Seq::new(250)), PromptAt::Settled(251));
 }
 
 #[test]

@@ -9,12 +9,9 @@ use client_ui::references::References;
 use events::TranscriptEvent;
 use find::Finding;
 use gpui_kit::{
-    App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement as _, StyleRefinement, Styled as _,
-    Task, div,
+    App, Context, Entity, EventEmitter, IntoElement, ParentElement as _, StyleRefinement, Styled as _, Task, div,
 };
 use look::MovingMarks;
-use protocol::attachment::Attachment;
-use protocol::event::SessionEvent;
 use protocol::model::{Seq, Session, SessionId, SubagentId};
 use record::{AtWork, tick};
 
@@ -56,6 +53,7 @@ pub struct Transcript {
     /// The transcript draws a question once it's answered.
     pub(super) waiting: Vec<Seq>,
     pub(super) finding: Option<Finding>,
+    pub(super) passages: super::passages::Passages,
     pub(super) dictation_hints: Option<DictationHints>,
     /// The moving marks the rows leave room for, which [`Transcript::drawn`] paints, so their frames don't draw the
     /// transcript again.
@@ -111,7 +109,7 @@ impl Transcript {
             View::Subagent(call) => format!("{}-{call}", session.id),
             View::Own => session.id.to_string(),
         };
-        let open = hub.open_session(session, view);
+        let open = hub.open_transcript(session, view);
         let log = open.version();
         let this = cx.weak_entity();
         let texts = Texts::new(move |of, cx| {
@@ -121,8 +119,7 @@ impl Transcript {
         references.links.follow_records(records.clone());
         let selection = Selection::new(texts.clone(), cx.focus_handle()).with_links(&references);
         let list = TranscriptList::new(selection.clone(), cx);
-        let (rows, loaded) = rows_and_loaded(&log);
-        list.set_rows(rows, loaded);
+        list.set_rows(&log);
         let linked = LinkedImages::new(
             hub.clone(),
             ReadFrom::Chat(session.id.clone()),
@@ -159,6 +156,7 @@ impl Transcript {
             asking: None,
             waiting: Vec::new(),
             finding: None,
+            passages: super::passages::Passages::default(),
             dictation_hints: None,
             moving: MovingMarks::default(),
         }
@@ -211,23 +209,15 @@ impl Transcript {
         if std::mem::replace(&mut self.round, round) == round {
             return;
         }
-        self.find_on_new_connection();
+        self.passages = super::passages::Passages::default();
+        self.clear_output_match(cx);
+        self.restart_find(cx);
         self.model.borrow_mut().fresh_unavailable = false;
         self.model.borrow_mut().pictures.retain(|_, picture| !matches!(picture, Loaded::Unreadable));
         self.linked.caught_up_again(cx);
         // A row asks for its pictures as it's drawn, and the list keeps each row it has drawn until it's out of date.
         self.list.all_out_of_date();
         cx.notify();
-    }
-
-    /// Newest last.
-    pub fn open_approvals(&self) -> Vec<SessionEvent> {
-        let m = self.model.borrow();
-        self.log.open_approvals(&m.approvals).into_iter().cloned().collect()
-    }
-
-    pub fn loaded_events(&self) -> usize {
-        self.log.loaded_events()
     }
 
     /// Not counting the streaming tail.
@@ -257,14 +247,16 @@ impl Transcript {
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();
-        self.model.borrow_mut().update_rows(&self.log, &log, &changes, &self.list);
+        self.model.borrow_mut().update_rows(&self.log, &log, &self.list);
+        self.list.relocate(|row| log.item_row(self.log.item_at(row)?.order.id));
+        self.find_news(&log);
         self.log = log;
+        self.passages.retain(&self.log);
         let errors = self.session.take_errors();
         // What's asked opens and closes with an event, its own row rather than the tail, or is fetched separately.
         let events = self.log.row_count();
         let events_changed = changes.rows.as_ref().is_some_and(|changed| changed.start < events);
-        let (rows, loaded) = rows_and_loaded(&self.log);
-        self.list.set_rows(rows, loaded);
+        self.list.set_rows(&self.log);
         self.list.follow_prompt(|seq| self.log.outline_row(seq));
         self.follow_retry();
         self.texts.let_go(&self.log, self.selection.held().as_ref());
@@ -272,8 +264,7 @@ impl Transcript {
         if let Some(changed) = changes.rows {
             // The agent's own failure, unlike a subagent's, changes how rows around it are drawn.
             let redrawn = crate::rows::redrawn_with(&self.log, changed);
-            self.list.out_of_date(redrawn.clone());
-            self.find_in_changes(redrawn, cx);
+            self.list.out_of_date(redrawn);
         }
         if events_changed {
             self.locate_goal(cx);
@@ -281,8 +272,6 @@ impl Transcript {
         if events_changed || changes.requests_fetched {
             self.follow_question(cx);
         }
-        // What the search has read since, and a match whose row was loading, which may be here now.
-        self.find_news(cx);
         self.go_on(cx);
         for error in errors {
             cx.emit(TranscriptEvent::Error(error.to_string()));
@@ -295,6 +284,17 @@ impl Transcript {
 
     /// The row stays where it is in the window, with the fold where it was clicked, as far as the chat's end lets it.
     pub(crate) fn set_open(&mut self, seq: Seq, key: ItemKey, fold: Fold, open: bool, cx: &mut Context<Self>) {
+        if open {
+            self.passages.retry(seq);
+            if fold == Fold::Output && self.find_bar_open() {
+                self.open_output_during_find(&key, cx);
+            }
+        } else {
+            self.passages.close(&self.log, &key, fold);
+        }
+        if fold == Fold::Structured {
+            self.find_changed();
+        }
         self.model.borrow_mut().choose_fold(key, fold, open, &self.list);
         if let Some(row) = self.log.row_of(seq) {
             self.list.keep_still(row, open);
@@ -315,8 +315,6 @@ impl Transcript {
         // Not loaded, so not measured either.
         if let Some(row) = self.log.row_drawing(seq) {
             self.list.out_of_date(row..row + 1);
-            // What it draws has changed too.
-            self.find_in_changes(row..row + 1, cx);
         }
         cx.notify();
     }
@@ -341,60 +339,4 @@ impl Transcript {
         self.list.all_out_of_date();
         cx.notify();
     }
-
-    /// Swaps in a smaller copy to draw of a picture that's here already and too big to draw as one picture, once it's
-    /// decoded, which takes a while. Until then it draws nothing.
-    pub(crate) fn shrink_to_draw(id: protocol::model::AttachmentId, picture: Loaded, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            let picture = cx.background_spawn(async move { picture.shrunk_to_draw() }).await;
-            let _ = this.update(cx, |t, cx| {
-                t.model.borrow_mut().pictures.insert(id, picture);
-                t.list.all_out_of_date();
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Its shape can change the row's height: one a tool sent back is as tall as its shape makes it, and a prompt's can
-    /// take the next one onto another line.
-    pub(crate) fn load_picture(&mut self, seq: Option<Seq>, attachment: Attachment, cx: &mut Context<Self>) {
-        let (hub, session) = (self.hub.clone(), self.session_id.clone());
-        cx.spawn(async move |this, cx| {
-            let id = attachment.id.clone();
-            let (picture, round) = cx
-                .background_spawn(async move {
-                    let round = hub.round();
-                    let read = hub.read_attachment(&session, &attachment.id).ok();
-                    let picture = attachment.media_type.bitmap().zip(read);
-                    (
-                        picture
-                            .map_or(Loaded::Unreadable, |(bitmap, bytes)| Loaded::read(bitmap, bytes).shrunk_to_draw()),
-                        round,
-                    )
-                })
-                .await;
-            let _ = this.update(cx, |t, cx| {
-                // One that couldn't be read before a new connection caught up is asked for again as it's next drawn.
-                if matches!(picture, Loaded::Unreadable) && t.hub.round() != round {
-                    t.model.borrow_mut().pictures.remove(&id);
-                } else {
-                    t.model.borrow_mut().pictures.insert(id, picture);
-                }
-                match seq {
-                    Some(seq) => t.remeasure(seq, cx),
-                    None => cx.notify(),
-                }
-            });
-        })
-        .detach();
-    }
-}
-
-/// The row after the log is the streaming tail, which is always there, and always loaded.
-pub(super) fn rows_and_loaded(log: &SessionLog) -> (usize, Vec<std::ops::Range<usize>>) {
-    let rows = log.row_count() + 1;
-    let mut loaded = log.loaded_rows();
-    loaded.push(rows - 1..rows);
-    (rows, loaded)
 }

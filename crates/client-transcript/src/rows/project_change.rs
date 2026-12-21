@@ -1,6 +1,5 @@
 //! The hub supplies the target, the old script and the effect. The agent supplies only the new script and its reason.
-use client_core::Given;
-use client_core::calls::EditFile;
+use ::transcript::calls::diff;
 use client_ui::{Response, TranscriptCard};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
@@ -8,20 +7,20 @@ use gpui_kit::{AnyElement, App, ElementId, IntoElement, ParentElement as _, Styl
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember};
 use protocol::capability::calls::Call;
-use protocol::event::EventBody;
+use protocol::client::reader::Body;
 use protocol::model::Seq;
 
 use super::{ChangeAsked, Shared, empty, row};
 
-pub(crate) fn image_request(body: &EventBody) -> bool {
-    let EventBody::ApprovalRequested { approval_id, request, .. } = body else { return false };
+pub(crate) fn image_request(body: &Body) -> bool {
+    let Body::ApprovalRequested { approval_id, request, .. } = body else { return false };
     approval_id.is_project_change()
         && matches!(&request.asks, Asks::Call { call: Call::Mcp { server, tool, .. } }
             if server.as_str() == "roundhouse" && tool == "update_project")
 }
 
-pub(super) fn card(seq: Seq, body: &EventBody, open: bool, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
-    let EventBody::ApprovalRequested { approval_id, request, .. } = body else { return empty() };
+pub(super) fn card(seq: Seq, body: &Body, open: bool, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+    let Body::ApprovalRequested { approval_id, request, .. } = body else { return empty() };
     let Asks::Call { call: Call::Mcp { input, .. } } = &request.asks else { return empty() };
     let value = |key: &str| input[key].as_str().unwrap_or_default();
     if !open {
@@ -37,8 +36,7 @@ pub(super) fn card(seq: Seq, body: &EventBody, open: bool, shared: &Shared, wind
         |name: &'static str| div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(name);
     let target = [("Project", "project"), ("Machine provider", "provider"), ("Hub", "hub")]
         .map(|(name, key)| v_flex().flex_1().gap(Space::XSmall).child(label(name)).child(value(key).to_owned()));
-    let given = Given::Edit(EditFile { path: "image.sh", edits: vec![(value("before"), value("after"))] });
-    let Some(change) = ChangeAsked::of(&given) else { return empty() };
+    let change = ChangeAsked::one("image.sh", vec![diff::from_text(value("before"), value("after"))]);
     let effect = if input["current"].as_bool() == Some(true) {
         "Roundhouse saves this script and starts a rebuild. New workspaces use the current image until the build succeeds."
     } else {

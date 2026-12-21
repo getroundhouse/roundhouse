@@ -70,11 +70,14 @@ pub enum ThinkingForm {
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TodoList {
+    #[n(1)]
     pub items: Vec<Todo>,
     /// Why the list is as it is, in the agent's words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub note: Option<String>,
 }
 
@@ -84,35 +87,49 @@ impl TodoList {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Todo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub id: Option<TodoId>,
+    #[n(2)]
     pub text: String,
+    #[n(3)]
     pub status: TodoStatus,
     /// What it says while in progress, such as "Running the tests".
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub doing: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub priority: Option<Priority>,
     /// The items to be done first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(6)]
     pub after: Vec<TodoId>,
 }
 
 ids!(
     /// The agent's own ID for a todo item.
+    #[rrpc::message(transparent)]
     TodoId,
 );
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TodoStatus {
+    #[n(1)]
     Pending,
+    #[n(2)]
     InProgress,
+    #[n(3)]
     Done,
+    #[n(4)]
     Cancelled,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 
@@ -122,13 +139,18 @@ impl TodoStatus {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Priority {
+    #[n(1)]
     High,
+    #[n(2)]
     Medium,
+    #[n(3)]
     Low,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
@@ -179,16 +201,21 @@ pub struct Retrying {
 
 /// Its adapter numbers a run's waits from 1, one after another.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[rrpc::message(transparent)]
 #[serde(transparent)]
 pub struct CoverWait(pub u32);
 
 /// Says only what the agent is doing, never an answer, an opinion or anything it hasn't done. Lines are numbered from 1
 /// in their wait, so a device says each once, however often the tail is sent again. A later line takes the place of
 /// the one before, and only [`super::Report::Covered`] or the agent's exit ends one otherwise.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CoverLine {
+    #[n(1)]
     pub wait: CoverWait,
+    #[n(2)]
     pub number: u32,
+    #[n(3)]
     pub text: String,
 }
 

@@ -42,7 +42,7 @@ pub(crate) fn prompt_links(paragraph: Paragraph, from: usize) -> Paragraph {
                     || paragraph.span().map_or(0, |span| span.start) + rendered.start,
                     |source| source.start,
                 );
-            let local = Local { link: Some(link), at };
+            let local = Local { link: Some(link), at, label: None };
             let url = &text[range.clone()];
             let chip = MarkdownNode::new(REFERENCE, local).text(url);
             let mark = LinkMark { url: url.to_owned().into(), identifier: None, title: None };

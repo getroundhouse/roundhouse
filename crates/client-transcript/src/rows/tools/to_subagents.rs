@@ -1,23 +1,21 @@
 //! Opened, a message shows what it said, as what the subagent was asked, then what came back.
 
-use client_core::calls::agent::UNTITLED;
-use client_core::calls::{ToSubagents, count, first_line};
+use ::transcript::calls::agent::UNTITLED;
+use ::transcript::calls::{count, first_line, subagents, typed};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window};
+use protocol::capability::calls::Call;
 
 use super::agent::{self, Opens};
 use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line};
 use crate::find::Part as Text;
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
 use crate::rows::around::Names;
-use crate::rows::shown::Gather;
 use crate::rows::written;
 
 pub(super) fn draw(
-    to: &ToSubagents,
+    to: &Call,
     answer: Option<&Answer>,
     names: Option<&Names>,
     toggle: &Toggle,
@@ -25,11 +23,11 @@ pub(super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let mut line = heading(to, names, toggle);
-    let message = message(to);
+    let message = if let Call::MessageSubagent(to) = to { Some(to.message.as_str()) } else { None };
     if let Some(message) = message {
         line = line.summary(first_line(message).to_string());
     }
-    let output = output(answer);
+    let output = answer.and_then(Answer::details);
     let line = line.opens(message.is_some() || output.is_some());
     let opened = || {
         // In the order they're shown, since a call nested in another's row has its texts placed in the order they're
@@ -50,42 +48,29 @@ pub(super) fn draw(
 
 #[derive(Debug, PartialEq)]
 struct Said {
-    title: &'static str,
+    title: String,
     /// Such as `and 1 other`.
     others: Option<String>,
 }
 
 /// Where no record says, only what it does, such as `Wait for subagents`.
-fn said(to: &ToSubagents, called: usize) -> Said {
+fn said(to: &Call, called: usize) -> Said {
     if called == 0 {
-        return Said { title: to.title(), others: None };
+        return Said { title: typed::title(to), others: None };
     }
-    let unnamed = to.subagents().len().saturating_sub(called);
+    let unnamed = subagents::targets(to).unwrap_or_default().len().saturating_sub(called);
     let others = (unnamed > 0).then(|| format!("and {}", count(unnamed, "other", "others")));
-    Said { title: to.verb(), others }
+    let verb = if matches!(to, Call::MessageSubagent(_)) {
+        "Message"
+    } else if matches!(to, Call::WaitForSubagents(_)) {
+        "Wait for"
+    } else {
+        "Stop"
+    };
+    Said { title: verb.to_string(), others }
 }
 
-pub(super) fn shown(to: &ToSubagents, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    gather.inside(key, Fold::Output, |gather| {
-        if let Some(message) = message(to) {
-            gather.written(key, Text::Asked, message);
-        }
-        if let Some(text) = output(answer) {
-            gather.plain(key, Text::Output, &block::output_text(text));
-        }
-    });
-}
-
-fn message<'a>(to: &ToSubagents<'a>) -> Option<&'a str> {
-    if let ToSubagents::Message { message, .. } = to { Some(message) } else { None }
-}
-
-/// A failure that says nothing of what went wrong shows no more than its line.
-fn output(answer: Option<&Answer>) -> Option<&str> {
-    answer.and_then(Answer::text_beside_images).filter(|text| !text.trim().is_empty())
-}
-
-fn heading(to: &ToSubagents, names: Option<&Names>, toggle: &Toggle) -> CallLine {
+fn heading(to: &Call, names: Option<&Names>, toggle: &Toggle) -> CallLine {
     let called = names
         .into_iter()
         .flat_map(|names| &names.subagents)
@@ -110,7 +95,8 @@ fn heading(to: &ToSubagents, names: Option<&Names>, toggle: &Toggle) -> CallLine
 
 #[cfg(test)]
 mod tests {
-    use client_core::calls::ToSubagents;
+    use protocol::capability::calls::Call;
+    use protocol::capability::calls::call::{StopSubagent, WaitForSubagents};
     use protocol::model::SubagentId;
 
     use super::{Said, said};
@@ -118,12 +104,12 @@ mod tests {
     #[test]
     fn a_call_counts_the_subagents_it_cannot_name() {
         let ids: Vec<SubagentId> = ["thread-1", "thread-2", "conv-7"].map(Into::into).to_vec();
-        let wait = ToSubagents::Wait { subagents: &ids };
-        let stop = ToSubagents::Stop { subagent: &ids[0] };
+        let wait = Call::WaitForSubagents(WaitForSubagents { subagents: ids.clone(), timeout_ms: None });
+        let stop = Call::StopSubagent(StopSubagent { subagent: ids[0].clone() });
 
         let others = Some("and 2 others".to_string());
-        assert_eq!(said(&wait, 1), Said { title: "Wait for", others });
+        assert_eq!(said(&wait, 1), Said { title: "Wait for".into(), others });
         assert_eq!(said(&stop, 1).others, None, "naming all it names");
-        assert_eq!(said(&stop, 0), Said { title: "Stop a subagent", others: None });
+        assert_eq!(said(&stop, 0), Said { title: "Stop a subagent".into(), others: None });
     }
 }

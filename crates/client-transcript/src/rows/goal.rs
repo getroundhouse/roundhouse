@@ -63,13 +63,23 @@ impl Stop {
         cx: &App,
     ) -> AnyElement {
         let key = &ItemKey::Event(seq, 0);
-        let toggle = Toggle { seq, key, fold: Fold::Output, open, shared, find, in_row: InRow::Own(0) };
+        let toggle = Toggle {
+            seq,
+            excerpt: false,
+            background: None,
+            key,
+            fold: Fold::Output,
+            open,
+            shared,
+            find,
+            in_row: InRow::Own(0),
+        };
         let line = self.line(toggle.line_id());
         let show = || {
             let part = find::Part::GoalBlocked;
             let marks = toggle.marks(part, &self.objective);
             let text = find::marked(self.objective.clone(), &marks, &[], None);
-            let details = self.details(text, window, cx).id(part.element(key));
+            let details = self.details(text, window, cx).id(key.element(&part.name()));
             Some(div().pt(Space::XSmall).child(details).into_any_element())
         };
         row().child(line::drawn(line, None, show, &toggle, window, cx)).into_any_element()

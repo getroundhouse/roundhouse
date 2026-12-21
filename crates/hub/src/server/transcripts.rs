@@ -1,31 +1,102 @@
+use std::num::NonZeroU32;
 use std::time::Instant;
 
+use protocol::client::reader::{Document, Item, Matches, Part, PartRead, Span};
 use protocol::client::transcripts::{
-    OutlineCursor, OutlineOutcome, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts,
+    OutlineChange, OutlineCursor, OutlineOutcome, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts,
 };
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::client::window::{Delta, ReaderId, Snapshot, Window};
+use protocol::model::{Seq, SessionId, WorkspaceId};
 use rrpc::{Context, Error, Feed, HandlerResult};
 
 use super::lists::failure;
 use super::rpc::Service;
 use crate::hub::Counted;
-use crate::store::{Store, StoreError};
+use crate::store::{ReaderError, Store, StoreError};
 
 impl Transcripts for Service {
-    fn outline(
+    async fn follow(&self, cx: Context, document: Document, initial: Window) -> rrpc::Result<Feed<Snapshot, Delta>> {
+        self.open_reader(cx, document, initial).await
+    }
+
+    fn move_window(
+        &self,
+        cx: Context,
+        reader: ReaderId,
+        window: Window,
+        generation: u64,
+    ) -> impl Future<Output = HandlerResult<()>> {
+        let _count = Counted::request(&self.hub);
+        std::future::ready(if let Err(e) = self.access.authorize_registered() {
+            Err(failure(e.code))
+        } else if Instant::now() >= cx.deadline() {
+            Err(Error::Timeout)
+        } else {
+            self.readers.request(reader, window, generation).and_then(|()| cx.reply(()))
+        })
+    }
+
+    async fn read_part(&self, cx: Context, mut part: Part, range: Span, bytes: NonZeroU32) -> HandlerResult<PartRead> {
+        self.reader_query(cx, part.document.clone(), move |store, document| {
+            let asked = std::mem::replace(&mut part.document, document);
+            let mut value = store.read_part(&part, range, bytes)?;
+            if let PartRead::Slice { part, .. } = &mut value
+                && part.document != asked
+            {
+                part.document = asked;
+                if rrpc::encode(&value).map_err(|_| ReaderError::Incomplete)?.len() > bytes.get() as usize {
+                    return Ok(PartRead::LimitTooSmall);
+                }
+            }
+            Ok(value)
+        })
+        .await
+    }
+
+    async fn approval(&self, cx: Context, session: SessionId, seq: Seq) -> HandlerResult<Option<Item>> {
+        let item = self
+            .scan_until(cx.deadline(), |scan| async move {
+                self.hub
+                    .blocking(move |store| store.approval_item(&session, seq, &scan))
+                    .await
+                    .map_err(|e| failure(e.code))
+            })
+            .await?;
+        cx.reply(item)
+    }
+
+    fn find(
+        &self,
+        cx: Context,
+        document: Document,
+        query: String,
+    ) -> impl Future<Output = rrpc::Result<Feed<Matches, ()>>> {
+        std::future::ready(self.finite(
+            cx,
+            move |store, scan, bytes| match store.find_transcript(&document, &query, &scan, bytes) {
+                Ok(matches) => Ok(matches),
+                Err(ReaderError::Missing) => Ok(Matches::Missing),
+                Err(ReaderError::Limit) => Ok(Matches::LimitTooSmall),
+                Err(ReaderError::Database(error)) => Err(error.into()),
+                Err(ReaderError::Encoding(error)) => Err(error.into()),
+                Err(ReaderError::Incomplete | ReaderError::Changed | ReaderError::Invalid) => {
+                    Err(StoreError::SearchLimit)
+                }
+            },
+            |result| match result {
+                Matches::Found { through, .. } => through.get(),
+                Matches::Missing | Matches::Invalid(_) | Matches::LimitTooSmall => 0,
+            },
+        ))
+    }
+
+    async fn outline(
         &self,
         cx: Context,
         session: SessionId,
         cursor: Option<OutlineCursor>,
-    ) -> impl Future<Output = rrpc::Result<Feed<OutlineOutcome, ()>>> {
-        std::future::ready(self.finite(
-            cx,
-            move |store, scan, bytes| store.outline(session, cursor, scan, bytes),
-            |outcome| match outcome {
-                OutlineOutcome::Found(outline) => outline.through.get(),
-                OutlineOutcome::TranscriptMissing | OutlineOutcome::CursorExpired => 0,
-            },
-        ))
+    ) -> rrpc::Result<Feed<OutlineOutcome, Vec<OutlineChange>>> {
+        self.open_outline(cx, session, cursor).await
     }
 
     async fn search(&self, cx: Context, search: Search) -> HandlerResult<SearchOutcome> {
@@ -94,11 +165,54 @@ mod tests {
         Context::incoming(method, deadline, None, false).unwrap()
     }
 
+    #[tokio::test]
+    async fn a_subagents_approval_is_read_in_the_main_chat_while_access_lasts() {
+        use protocol::fixtures::events::{text, within};
+        use protocol::fixtures::{ApprovalRequest, approval_request, to_run};
+        use protocol::model::{ClientDevice, Interaction, RunId};
+
+        use crate::store::SessionChange;
+
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let doc = Document { chat: "s".into(), child: None };
+        hub.store().seed_events(&doc.chat, &[(1, within("child", text("m", "checking")))]).unwrap();
+        let request = ApprovalRequest {
+            asked_by: Some("child".into()),
+            tool_use_id: Some("call".into()),
+            ..approval_request("a", to_run("git status")).because("Check the changes")
+        };
+        let device = Box::new(ClientDevice { id: "d".into(), name: "Phone".into() });
+        let change =
+            SessionChange { interaction: Some(Interaction::Conversation { device }), ..SessionChange::default() };
+        let run = Some(RunId::new(9));
+        let asked = hub.store().append(&doc.chat, run, &request.into(), Some("raw"), None, Some(change)).unwrap().event;
+        let connection = hub.updates.clients.connection();
+        let (service, revoke) = revocable_service(hub, &connection);
+        let reader = TranscriptsClient::new(application_client(service.clone(), None));
+
+        let item = reader.approval(doc.chat.clone(), asked.seq).await.unwrap().unwrap();
+        assert_eq!(item.event(&doc), asked);
+        assert_eq!(item.order.position, asked.place);
+        assert_eq!(reader.approval("missing".into(), asked.seq).await.unwrap(), None);
+        let lookup = |until| service.approval(context("Transcripts.approval", until), doc.chat.clone(), asked.seq);
+        assert_eq!(lookup(Instant::now()).await.err(), Some(Error::Timeout));
+        let mut pending = std::pin::pin!(lookup(Instant::now() + WAIT));
+        let mut cx = std::task::Context::from_waker(Waker::noop());
+        {
+            let _held = hold_reader(service.hub.store());
+            assert!(pending.as_mut().poll(&mut cx).is_pending());
+            revoke.send_replace(true);
+            assert!(matches!(pending.poll(&mut cx), Poll::Ready(Err(Error::Unauthorized))));
+        }
+        assert_eq!(lookup(Instant::now() + WAIT).await.err(), Some(Error::Unauthorized));
+    }
+
     async fn read_outline(
         service: &Service,
         deadline: Instant,
         cursor: Option<OutlineCursor>,
-    ) -> rrpc::Result<Feed<OutlineOutcome, ()>> {
+    ) -> rrpc::Result<Feed<OutlineOutcome, Vec<OutlineChange>>> {
         service.outline(context("Transcripts.outline", deadline), "s".into(), cursor).await
     }
 
@@ -111,7 +225,7 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (mut service, revoke) = revocable_service(hub, &client);
         service.limits.snapshot_bytes = 1024;
-        let registered = |feed: Feed<OutlineOutcome, ()>| {
+        let registered = |feed: Feed<OutlineOutcome, Vec<OutlineChange>>| {
             let rrpc::Response::Deferred { initial, next: None } = feed.response().unwrap() else { panic!() };
             initial
         };

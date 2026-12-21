@@ -1,15 +1,11 @@
-//! Counts matches in the text the kit renders, so `**parser** is` holds `parser is`, read leaf by leaf, so a match
-//! never runs from one leaf into the next. Counting parses a text again rather than asking `crate::texts` for it, since
-//! it runs on another thread too.
+use ::transcript::markdown::visit;
 
 use super::Pattern;
-use crate::texts::leaves;
 
 pub(crate) fn count(needle: &dyn Pattern, source: &str) -> usize {
-    if !needle.may_be_in_markdown(source) {
-        return 0;
-    }
-    leaves(source).iter().map(|leaf| needle.count(&leaf.said())).sum()
+    let mut count = 0;
+    visit(source, &mut |leaf| count += needle.count(leaf));
+    count
 }
 
 #[cfg(test)]
@@ -26,10 +22,22 @@ mod tests {
     fn markdown_is_found_as_it_renders() {
         assert_eq!(count(&needle("parser is"), "The **parser** is _fixed_"), 1);
         assert_eq!(count(&needle("run cargo"), "Run `cargo test`"), 1);
+        assert_eq!(count(&needle("see the docs"), "See [the docs](https://example.com)"), 1);
+        assert_eq!(count(&needle("café"), "caf&eacute;"), 1);
+        assert_eq!(count(&needle("漢字"), "漢\n字"), 1);
         assert_eq!(count(&needle("example.com"), "See [the docs](https://example.com)"), 0, "not a link's address");
         assert_eq!(count(&needle("**"), "**bold**"), 0, "nor what marks it");
         assert_eq!(count(&needle("cell"), "| a cell | another cell |\n|---|---|\n| cell | x |"), 3);
         assert_eq!(count(&needle("item"), "- an item\n- another item\n\n```\nitem\n```"), 3);
+    }
+
+    #[test]
+    fn a_match_cannot_cross_a_paragraph_a_cell_or_a_code_block() {
+        for source in ["one\n\ntwo", "| one | two |\n|---|---|", "one\n\n```\ntwo\n```", "- one\n- two"] {
+            for query in ["onetwo", "one two", "one\ntwo"] {
+                assert_eq!(count(&needle(query), source), 0, "{query:?} in {source:?}");
+            }
+        }
     }
 
     #[test]

@@ -34,7 +34,7 @@ type Handler<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;
 /// A bar over the top right of what it finds in, with what's looked for in `field`, which its host makes and keeps,
 /// and what's `found` once something has been looked for.
 pub fn find_bar(field: &Entity<InputState>, found: Option<Found>) -> FindBar {
-    FindBar { field: field.clone(), found, clear_right: px(0.0), on_step: None, on_close: None }
+    FindBar { field: field.clone(), found, can_refresh: false, clear_right: px(0.0), on_step: None, on_close: None }
 }
 
 #[derive(IntoElement)]
@@ -42,6 +42,7 @@ pub fn find_bar(field: &Entity<InputState>, found: Option<Found>) -> FindBar {
 pub struct FindBar {
     field: Entity<InputState>,
     found: Option<Found>,
+    can_refresh: bool,
     clear_right: Pixels,
     on_step: Option<Handler<FindStep>>,
     on_close: Option<Handler<()>>,
@@ -56,6 +57,12 @@ impl FindBar {
     /// Clear of what's along the right edge of what it's over, such as a chat's outline.
     pub fn clear_right(mut self, clear: Pixels) -> Self {
         self.clear_right = clear;
+        self
+    }
+
+    /// A step can find new matches even when the previous count was zero.
+    pub fn can_refresh(mut self, yes: bool) -> Self {
+        self.can_refresh = yes;
         self
     }
 
@@ -74,7 +81,7 @@ impl FindBar {
 
 impl RenderOnce for FindBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let none = self.found.is_none_or(|found| found.total == 0);
+        let none = self.found.is_none_or(|found| found.total == 0 && !self.can_refresh);
         let says = self.found.map_or_default(|found| found.said());
         let step = |id: &'static str, icon: IconName, what: &'static str, toward: FindStep| {
             let on_step = self.on_step.clone();

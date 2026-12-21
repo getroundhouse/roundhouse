@@ -1,194 +1,338 @@
-use std::collections::BTreeSet;
-use std::ops::Range;
+use std::sync::Arc;
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
-use protocol::event::{AgentRunState, EventBody, SessionEvent};
-use protocol::fixtures::event;
-use protocol::model::{Place, Seq};
+use protocol::client::reader::{Body, Delivery, Document, Field, Item, Part, Partial, Writing};
+use protocol::client::window::{Change, Delta, Filter, INITIAL_ITEMS, Window};
+use protocol::event::{ContentBlock, NoticeLevel};
+use protocol::fixtures::item;
+use protocol::model::{Place, QueuedPrompt, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
+use protocol::tail::{DeltaChange, StreamDelta, Tail};
 
-use super::tests::page;
-use super::{MAX_LOADED_EVENTS, Position, PromptState, Row, SessionLog};
+use super::{PromptState, SessionLog};
 
-fn fetch(log: &mut SessionLog, make: impl Fn(Range<u64>) -> Vec<SessionEvent>) -> Vec<Range<Position>> {
-    let mut fetched = Vec::new();
-    let mut starts = BTreeSet::new();
-    loop {
-        // Each completed batch wakes the view, which reports its current range and lowest undrawn row again.
-        let rows = log.focus.clone();
-        let unfetched = rows.clone().rev().find(|row| log.row(*row) == Row::Unloaded);
-        log.focus_on(rows, unfetched);
-        let ranges = log.pages_to_fetch();
-        if ranges.is_empty() {
-            return fetched;
-        }
-        assert!(ranges.len() <= 3, "yield to live output between batches");
-        for range in &ranges {
-            assert!(starts.insert(range.start), "a stationary viewport fetched the same page again");
-            log.install_page(range.start, make(range.start.place().get()..range.end.place().get()));
-        }
-        fetched.extend(ranges);
+fn document() -> Document {
+    Document { chat: "s".into(), child: None }
+}
+
+fn update(change: Change, last: u64) -> Delta {
+    Delta {
+        window: Window::LATEST,
+        generation: 0,
+        through: Seq::new(last),
+        last: Place::new(last),
+        earlier: false,
+        later: false,
+        change,
     }
 }
 
-#[test]
-fn the_entire_viewport_survives_loading_and_live_updates_then_can_be_evicted() {
-    let mut log = SessionLog::new(Place::new(20_000));
-    let visible = 2000..7000;
-    log.focus_on(visible.clone(), Some(visible.start));
-    let fetched = fetch(&mut log, page);
-
-    assert!(log.holds(visible.clone()), "loading its bottom must not evict its top");
-    assert!(log.pages_to_fetch().is_empty(), "a stationary viewport must stop fetching");
-    assert_eq!(fetched.iter().map(|range| range.start).collect::<BTreeSet<_>>().len(), fetched.len());
-    for event in page(20_001..24_001) {
-        log.apply_event(event);
-        assert!(log.holds(visible.clone()), "live output must not evict the viewport");
-    }
-
-    log.focus_on(12_000..12_020, Some(12_000));
-    fetch(&mut log, page);
-    assert_eq!(log.row(2000), Row::Unloaded, "scrolling away releases the old working set");
-    assert!(log.loaded_events() <= MAX_LOADED_EVENTS);
+fn replacement(newest: Vec<Item>, last: u64) -> Delta {
+    update(Change::Replace { newest, complete: true, writing: None }, last)
 }
 
-fn sparse(range: Range<u64>) -> Vec<SessionEvent> {
-    range
-        .map(|seq| {
-            let body = if seq % 600 == 0 {
-                EventBody::AgentState { state: AgentRunState::Running }
-            } else {
-                EventBody::AgentOther { kind: "item/commandExecution/outputDelta".into(), subagent: None }
-            };
-            event(Seq::new(seq), body)
-        })
-        .collect()
+fn notice(seq: u64) -> Item {
+    item(Seq::new(seq), Body::Notice { level: NoticeLevel::Info, message: "hello".into() })
+}
+
+fn prompt(seq: u64, id: &str) -> Item {
+    let body =
+        Body::UserPrompt { client_msg_id: Some(id.into()), prompt: Prompt::new("soon"), from: PromptFrom::Person };
+    let mut prompt = item(Seq::new(seq), body);
+    prompt.delivery = Delivery::Waiting;
+    prompt.order.position = Place::new(4);
+    prompt
 }
 
 #[test]
-fn sparse_history_stays_loaded_across_the_viewport_and_releases_when_scrolled_away() {
-    let mut log = SessionLog::new(Place::new(20_000));
-    // A subagent's events come between the agent's, so each place's `seq` is further along.
-    let served = |range| {
-        let mut events = sparse(range);
-        for event in &mut events {
-            event.seq = Seq::new(event.seq.get() * 3);
-        }
-        events
-    };
-    log.focus_on(1000..9000, Some(1000));
-    fetch(&mut log, served);
-
-    assert!(log.holds(1000..9000));
-    assert!(log.pages_to_fetch().is_empty());
-    assert!(matches!(log.row(1199), Row::Event(event) if event.seq == Seq::new(3600)));
-    assert!(matches!(log.row(1200), Row::Event(event) if matches!(event.body, EventBody::AgentOther { .. })));
-    assert_eq!(log.row(0), Row::Unloaded);
-
-    for row in 20_001..24_001 {
-        log.apply_event(served(row..row + 1).pop().unwrap());
-    }
-    assert!(log.holds(1000..9000));
-    assert!(log.pages_to_fetch().is_empty());
-
-    log.focus_on(15_000..15_020, Some(15_000));
-    fetch(&mut log, served);
-    assert_eq!(log.row(1200), Row::Unloaded, "scrolling away releases sparse pages too");
-    assert!(log.loaded_events() <= MAX_LOADED_EVENTS);
-}
-
-#[test]
-fn a_hub_upgrade_rereads_stale_pages_while_keeping_snapshots_immutable() {
-    let mut log = SessionLog::new(Place::new(20_000));
-    log.focus_on(0..500, Some(0));
-    let other = |range: Range<u64>| {
-        range
-            .map(|seq| event(Seq::new(seq), EventBody::AgentOther { kind: "future/event".into(), subagent: None }))
-            .collect()
-    };
-    fetch(&mut log, other);
-    assert_eq!(log.loaded_rows(), vec![0..750]);
-    assert!(log.pages_to_fetch().is_empty());
-    let before = log.clone();
-
-    log.read_again();
-    assert!(log.wants_pages(), "a migration may have rewritten the loaded pages");
-    assert!(
-        matches!(log.row(1), Row::Event(event) if matches!(event.body, EventBody::AgentOther { .. })),
-        "loaded events stay in place until replaced"
-    );
-    fetch(&mut log, page);
-    assert!(matches!(log.row(1), Row::Event(event) if matches!(event.body, EventBody::Notice { .. })));
-    assert!(
-        matches!(before.row(1), Row::Event(event) if matches!(event.body, EventBody::AgentOther { .. })),
-        "the previous frame's snapshot stays immutable"
-    );
-}
-
-#[test]
-fn an_agent_other_event_does_not_make_an_unsettled_prompt_look_taken() {
+fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
+    let doc = document();
     let mut log = SessionLog::default();
-    log.apply_event(event(
-        Seq::FIRST,
-        EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("waiting"), from: PromptFrom::Person },
-    ));
-    log.apply_event(event(Seq::new(2), EventBody::AgentOther { kind: "future/event".into(), subagent: None }));
+    log.add_pending(QueuedPrompt {
+        client_msg_id: "first".into(),
+        intent: None,
+        prompt: Prompt::new("soon"),
+        from: PromptFrom::Person,
+        compaction: None,
+    });
+    let (mut first, mut second) = (prompt(1, "first"), prompt(2, "second"));
+    log.deliver(&doc, replacement(vec![first.clone(), second.clone()], 3)).unwrap();
+    assert!(log.pending().is_empty());
+    assert_eq!(log.waiting_prompts().len(), 2);
+    assert_eq!(log.items_at(3).len(), 2);
+    assert_eq!(log.loaded_events(), 2);
+    assert_eq!(log.prompt_lines().len(), 2);
+    assert_eq!(log.prompt_state(Seq::new(2)), PromptState::Waiting);
 
-    assert_eq!(log.prompt_state(Seq::FIRST), PromptState::Waiting);
+    let mut tail = Tail::default();
+    tail.apply(&StreamDelta {
+        message_id: "m".into(),
+        subagent: None,
+        run: None,
+        change: DeltaChange::Text { index: 0, text: "hi".into() },
+    });
+    log.deliver(&doc, update(Change::Writing(Some(Writing::new(tail))), 3)).unwrap();
+    let before = log.clone();
+    first.order.position = Place::new(5);
+    second.order.position = Place::new(5);
+    let saved = item(
+        Seq::new(4),
+        Body::Assistant {
+            message_id: Some("m".into()),
+            model: None,
+            first_index: Some(0),
+            block: Some(ContentBlock::Thinking { text: "hi".into() }),
+        },
+    );
+    let patch = Change::Patch {
+        order: vec![saved.order, first.order, second.order],
+        changed: vec![saved],
+        writing: None,
+        complete: true,
+    };
+    log.deliver(&doc, update(patch, 4)).unwrap();
+    assert!(!before.tail().is_empty());
+    assert!(log.tail().is_empty());
+    assert_eq!(log.items_at(4).len(), 2);
+    let moved = log.item_of(Seq::new(2)).unwrap();
+    assert_eq!((moved.place, moved.order.position), (Place::new(2), Place::new(5)));
+
+    first.delivery = Delivery::Taken(Seq::new(5));
+    second.order.position = Place::new(6);
+    let change =
+        Change::Patch { order: vec![first.order, second.order], changed: vec![first], writing: None, complete: true };
+    log.deliver(&doc, update(change, 5)).unwrap();
+    assert_eq!(log.drawing_seq(Seq::FIRST), Seq::new(5));
+    assert_eq!(log.row_of(Seq::new(5)), Some(4));
+    assert_eq!(log.waiting_prompts()[0].order.id.seq, Seq::new(2));
+    assert_eq!(log.prompt_state(Seq::FIRST), PromptState::Taken);
 }
 
 #[test]
-fn a_loaded_viewport_does_not_prefetch_unneeded_neighbouring_pages() {
-    let mut log = SessionLog::new(Place::new(20_000));
-    log.install_page(Position::of_row(1000), page(1001..1251));
-    log.focus_on(1000..1100, None);
+fn a_sparse_window_reuses_expanded_items_and_only_marks_new_or_changed_rows() {
+    let doc = document();
+    let mut original = notice(30);
+    let part = Part { document: doc.clone(), item: original.order.id, field: Field::Body, version: Seq::new(30) };
+    original.partials.push(Partial { field: part.field, version: part.version, bytes: 6 });
+    let mut log = SessionLog::default();
+    log.deliver(&doc, replacement(vec![notice(10), original], 30)).unwrap();
+    assert!(log.covers(15));
+    assert_eq!(log.empty_rows().collect::<Vec<_>>(), [0..9, 10..29]);
+    let stale = Part { version: Seq::new(20), ..part.clone() };
+    assert!(!log.restore(&stale, "hello!".into()));
+    assert!(log.restore(&part, "hello!".into()));
+    let old = log.item_at(29).unwrap().order;
+    log.take_changes();
 
-    assert!(!log.wants_pages(), "reporting loaded rows must not fetch more history");
-    assert!(log.pages_to_fetch().is_empty());
-    assert_eq!(log.row(999), Row::Unloaded);
+    let new = notice(31);
+    let change = Change::Patch { order: vec![old, new.order], changed: vec![new], writing: None, complete: true };
+    let delta = Delta { earlier: true, ..update(change, 31) };
+    log.deliver(&doc, delta.clone()).unwrap();
+    assert_eq!(log.take_changes().rows, Some(30..31));
+    assert_eq!(log.item_at(29).unwrap().text(Field::Body), Some("hello!"));
+    assert!(!log.covers(15));
+    assert!(log.empty_rows().next().is_none());
+    assert_eq!(log.loaded_rows(), vec![29..31]);
 
-    log.focus_on(990..1100, Some(990));
-    fetch(&mut log, page);
-    assert!(log.holds(990..1100), "scrolling into missing history fetches it");
-    log.read_again();
-    assert!(log.wants_pages(), "a new hub must reread stale bodies even while they are drawn");
-    fetch(&mut log, page);
-    assert!(!log.wants_pages());
+    log.deliver(&doc, delta).unwrap();
+    assert_eq!(log.items().len(), 2);
+    let missing = Change::Patch { order: vec![notice(9).order], changed: Vec::new(), writing: None, complete: true };
+    assert_eq!(log.deliver(&doc, update(missing, 31)), Err(rrpc::Error::Malformed));
+    assert_eq!(log.items().len(), 2);
 }
 
 #[test]
-fn a_page_reply_with_no_events_is_not_fetched_in_a_loop() {
-    let mut log = SessionLog::new(Place::new(1000));
-    log.focus_on(0..1, Some(0));
-    let asked = log.pages_to_fetch();
-    assert!(!asked.is_empty());
-    for range in asked {
-        log.install_page(range.start, Vec::new());
-    }
+fn a_partial_message_preserves_its_first_index_and_every_member() {
+    let block = |member| {
+        let body = Body::Assistant {
+            message_id: None,
+            model: None,
+            first_index: Some(12),
+            block: Some(ContentBlock::Thinking { text: format!("{member}") }),
+        };
+        let mut value = item(Seq::FIRST, body);
+        value.order.id.member = member;
+        value
+    };
+    let mut clipped = block(5);
+    let part = Part { document: document(), item: clipped.order.id, field: Field::Body, version: Seq::FIRST };
+    clipped.partials.push(Partial { field: part.field, version: part.version, bytes: 5 });
+    let mut log = SessionLog::from_items(&document(), vec![block(3), clipped.clone()]);
+    assert_eq!(log.items_at(0).len(), 2);
+    assert_eq!(log.loaded_events(), 1);
+    assert_eq!(log.item_of(Seq::FIRST).unwrap().order.id.member, 3);
+    assert!(log.item(block(4).order.id).is_none());
+    assert_eq!(log.item_row(part.item), Some(0));
+    log.take_changes();
+    let before = log.clone();
+    assert!(!log.restore(&part, "five".into()));
+    assert!(log.restore(&part, "fifth".into()));
+    assert_eq!(log.take_changes().rows, Some(0..1));
+    assert!(Arc::ptr_eq(&before.items()[0], &log.items()[0]));
+    assert_eq!(before.item(part.item), Some(&clipped));
+    assert_eq!(log.item(part.item).unwrap().text(Field::Body), Some("fifth"));
+    assert_eq!(log.item_at(0), Some(&block(3)));
+}
 
-    assert!(!log.wants_pages(), "a completed reply stays completed, even if the hub had no events there");
-    log.read_again();
-    assert!(log.wants_pages(), "a new hub build can still replace that reply");
+#[test]
+fn taking_a_dropped_prompt_changes_both_rows_and_replaces_its_settlement_alias() {
+    let mut log = SessionLog::default();
+    let doc = document();
+    let mut moved = prompt(5, "sent");
+    moved.place = Place::FIRST;
+    moved.order.position = Place::new(2);
+    moved.delivery = Delivery::Dropped(Seq::new(11));
+    let mut another = notice(12);
+    another.order.position = Place::new(3);
+    let between = another.order;
+    let dropped = Delta { through: Seq::new(12), ..replacement(vec![moved.clone(), another], 3) };
+    log.deliver(&doc, dropped).unwrap();
+    assert_eq!(log.row_of(Seq::new(11)), Some(1));
+    assert!(log.item_of(Seq::new(11)).is_none());
+    log.take_changes();
+
+    let taken = Seq::new(13);
+    moved.delivery = Delivery::Taken(taken);
+    moved.order.position = Place::new(4);
+    let mut settlement = item(taken, Body::PromptTaken { prompt: moved.order.id.seq });
+    settlement.order.position = moved.order.position;
+    let change = Change::Patch {
+        order: vec![between, moved.order, settlement.order],
+        changed: vec![moved, settlement.clone()],
+        writing: None,
+        complete: true,
+    };
+    log.deliver(&doc, Delta { through: taken, ..update(change, 4) }).unwrap();
+    assert_eq!(log.take_changes().rows, Some(1..4));
+    assert_eq!(log.row_of(Seq::new(11)), None);
+    assert_eq!(log.row_of(taken), Some(3));
+    assert_eq!(log.item_of(taken), Some(&settlement));
+    assert_eq!(log.row_drawing(Seq::new(5)), Some(3));
 }
 
 proptest! {
-    #![proptest_config(Config {
-        cases: 32, rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default()
-    })]
+    #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, cases: 32, ..Config::default() })]
 
     #[test]
-    fn every_row_in_each_viewport_is_held_after_paging_settles(
-        views in proptest::collection::vec((0usize..20_000, 1usize..5000), 1..5),
+    fn replacements_keep_only_the_new_range_and_its_global_positions(
+        starts in proptest::collection::vec(1_u64..30_000, 1..10),
+        count in 1_u32..=INITIAL_ITEMS,
     ) {
-        let mut log = SessionLog::new(Place::new(30_000));
-        for (start, len) in views {
-            let rows = start..start + len;
-            log.focus_on(rows.clone(), Some(rows.start));
-            fetch(&mut log, page);
-
-            prop_assert!(log.holds(rows));
-            prop_assert!(!log.wants_pages());
+        let mut log = SessionLog::default();
+        let doc = document();
+        for start in starts {
+            let end = start + u64::from(count);
+            let items = (start..end).map(notice).collect();
+            let delta = Delta { earlier: start > 1, ..replacement(items, end - 1) };
+            log.deliver(&doc, delta).unwrap();
+            prop_assert_eq!(log.items().len(), count as usize);
+            prop_assert_eq!(log.loaded_events(), count as usize);
+            for seq in start..end {
+                prop_assert_eq!(log.row_of(Seq::new(seq)), usize::try_from(seq - 1).ok());
+            }
         }
     }
+}
+
+#[test]
+fn a_send_stays_visible_until_the_reader_reaches_the_saved_prompt_even_after_a_reconnect() {
+    let mut log = SessionLog::default();
+    log.deliver(&document(), replacement(vec![notice(1)], 1)).unwrap();
+    let pending = QueuedPrompt {
+        client_msg_id: "later".into(),
+        intent: None,
+        prompt: Prompt::new("later"),
+        from: PromptFrom::Person,
+        compaction: None,
+    };
+    log.add_pending(pending.clone());
+    log.recorded_at(&pending.client_msg_id, Seq::new(3));
+    log.reconnected();
+    log.progress(Seq::new(2));
+    assert_eq!(log.pending(), [pending]);
+
+    let covered = Delta { later: true, ..update(Change::Covered, 3) };
+    log.deliver(&document(), covered).unwrap();
+    assert!(log.pending().is_empty());
+    assert!(log.later());
+    assert_eq!(log.row_count(), 3);
+    assert_eq!(log.items().len(), 1);
+    assert!(!log.covers(1));
+}
+
+#[test]
+fn later_batches_fill_both_sides_without_hiding_the_first_batch() {
+    let mut log = SessionLog::default();
+    let doc = document();
+    let middle = notice(3);
+    let window = Window::Around { filter: Filter::Conversation, item: middle.order.id, before: 1, after: 1 };
+    let initial = Delta {
+        window,
+        earlier: true,
+        later: true,
+        ..update(Change::Replace { newest: vec![middle.clone()], complete: false, writing: None }, 5)
+    };
+    log.deliver(&doc, initial).unwrap();
+    assert!(!log.complete());
+    assert_eq!(log.loaded_rows(), vec![2..3]);
+    let (earlier, later) = (notice(2), notice(4));
+    let order = vec![earlier.order, middle.order, later.order];
+    let change = Change::Patch { order, changed: vec![later, earlier], writing: None, complete: true };
+    log.deliver(&doc, Delta { window, earlier: true, later: true, ..update(change, 5) }).unwrap();
+    assert_eq!(log.items().iter().map(|item| item.order.id.seq.get()).collect::<Vec<_>>(), [2, 3, 4]);
+    assert_eq!(log.loaded_rows(), vec![1..4]);
+    assert!(log.complete());
+    let too_many = Delta { window, ..replacement((1..=4).map(notice).collect(), 5) };
+    assert_eq!(log.deliver(&doc, too_many), Err(rrpc::Error::Malformed));
+    assert_eq!(log.items().len(), 3);
+}
+
+#[test]
+fn a_question_on_an_older_page_redraws_when_the_answer_changes_elsewhere() {
+    use protocol::model::{ChatQuestion, QuestionReply, SentQuestionReply};
+
+    let question = |delivery, reply, withdrawn| {
+        let mut held = item(
+            Seq::FIRST,
+            Body::QuestionAsked {
+                question_id: "q".into(),
+                questions: vec![ChatQuestion {
+                    question: protocol::fixtures::question("Where?", &[], false),
+                    context: None,
+                }],
+                reply,
+                withdrawn,
+            },
+        );
+        held.delivery = delivery;
+        held
+    };
+    let mut log = SessionLog::default();
+    let doc = document();
+    let first = question(Delivery::Unreported, None, None);
+    let window = Window::Around { filter: Filter::Conversation, item: first.order.id, before: 0, after: 0 };
+    log.deliver(&doc, Delta { window, later: true, ..replacement(vec![first], 1000) }).unwrap();
+    log.take_changes();
+
+    let patch = |log: &mut SessionLog, seq, item: Item| {
+        let change =
+            Change::Patch { order: vec![item.order], changed: vec![item.clone()], writing: None, complete: true };
+        log.deliver(&doc, Delta { window, later: true, ..update(change, seq) }).unwrap();
+        assert_eq!(log.take_changes().rows, Some(0..1));
+        assert_eq!(log.item_at(0), Some(&item));
+        assert!(!log.has_prompts_waiting());
+    };
+    let reply = Some(Box::new(SentQuestionReply {
+        prompt: Seq::new(1001),
+        reply: QuestionReply {
+            by: Some("other".into()),
+            answers: vec![protocol::capability::asking::QuestionAnswer::default()],
+        },
+    }));
+    patch(&mut log, 1001, question(Delivery::Waiting, reply.clone(), None));
+    patch(&mut log, 1002, question(Delivery::Dropped(Seq::new(1002)), None, None));
+    let mut withdrawn = log.clone();
+    patch(&mut withdrawn, 1003, question(Delivery::Unreported, None, Some("Found it.".into())));
+    patch(&mut log, 1003, question(Delivery::Taken(Seq::new(1003)), reply, None));
 }

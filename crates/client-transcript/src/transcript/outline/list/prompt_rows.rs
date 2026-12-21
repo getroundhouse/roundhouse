@@ -243,7 +243,7 @@ fn told_row(
 /// What a prompt's line in the outline says: its text, or for one that only carries files, how many.
 pub(super) fn label(line: &PromptLine) -> SharedString {
     if line.text().is_empty() {
-        crate::calls::count(usize::try_from(line.files()).unwrap_or(usize::MAX), "file", "files").into()
+        ::transcript::calls::count(usize::try_from(line.files()).unwrap_or(usize::MAX), "file", "files").into()
     } else {
         line.text().to_string().into()
     }

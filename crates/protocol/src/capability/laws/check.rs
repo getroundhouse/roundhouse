@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
+use super::links::Links;
 use super::needs;
 use crate::capability::Capabilities;
-use crate::event::{ContentBlock, EventBody, SessionEvent};
-use crate::model::{ApprovalId, RunId, Seq, SubagentId, ToolUseId};
+use crate::event::{EventBody, SessionEvent};
+use crate::model::{ApprovalId, RunId, Seq, SubagentId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Law {
@@ -14,8 +15,12 @@ pub enum Law {
     ApprovalResolvesOnce,
     /// A run's turn ends with none of its requests for approval open, a cancelled turn's resolved as cancelled.
     NoRequestOpenAtTurnEnd,
-    /// A call's result comes after the call, and a call has one result at most.
+    /// A call ID occurs once in the session.
+    UniqueCall,
+    /// A result answers one earlier call in the same conversation, at most once.
     ResultFollowsCall,
+    /// A child has one launch. A later start can name the launch again or a reported follow-up.
+    SubagentLaunch,
     /// A subagent ends only after it started, once at most by each side each time it starts, since one given more work
     /// starts again.
     SubagentEndsOnce,
@@ -43,18 +48,17 @@ pub fn check<'c>(log: &[SessionEvent], claims: impl Fn(RunId) -> &'c Capabilitie
 }
 
 #[derive(Default)]
-struct Ledger {
+struct Ledger<'a> {
     prompts: Settled<Seq>,
     requests: Settled<ApprovalId>,
     asked_by: HashMap<ApprovalId, Option<RunId>>,
     subagents: Settled<SubagentId>,
-    calls: HashSet<ToolUseId>,
-    answered: HashSet<ToolUseId>,
+    links: Links<'a>,
     exited: HashSet<RunId>,
 }
 
-impl Ledger {
-    fn read<'c>(&mut self, event: &SessionEvent, claims: &impl Fn(RunId) -> &'c Capabilities) -> Vec<Law> {
+impl<'a> Ledger<'a> {
+    fn read<'c>(&mut self, event: &'a SessionEvent, claims: &impl Fn(RunId) -> &'c Capabilities) -> Vec<Law> {
         let mut broken = Vec::new();
         let body = &event.body;
         let by_agent = event.run.is_some();
@@ -88,11 +92,7 @@ impl Ledger {
         {
             broken.push(Law::NoRequestOpenAtTurnEnd);
         }
-        if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = body
-            && !self.calls_and_results(blocks)
-        {
-            broken.push(Law::ResultFollowsCall);
-        }
+        self.links.read(event, &mut broken);
         if let Some(subagent) = body.subagent_started() {
             self.subagents.record_again(subagent);
         }
@@ -105,19 +105,6 @@ impl Ledger {
             self.exited.insert(run);
         }
         broken
-    }
-
-    fn calls_and_results(&mut self, blocks: &[ContentBlock]) -> bool {
-        let mut kept = true;
-        for block in blocks {
-            if let ContentBlock::Call { id, .. } = block {
-                self.calls.insert(id.clone());
-            }
-            if let ContentBlock::CallResult { tool_use_id, .. } = block {
-                kept &= self.calls.contains(tool_use_id) && self.answered.insert(tool_use_id.clone());
-            }
-        }
-        kept
     }
 }
 

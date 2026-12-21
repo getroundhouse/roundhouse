@@ -43,9 +43,9 @@ pub enum FollowError {
 }
 
 pub(in crate::client) struct Shared<H> {
-    pub(super) held: Mutex<H>,
-    pub(super) reconnect: Mutex<Option<Connection>>,
-    pub(super) connected: AtomicBool,
+    pub(in crate::client) held: Mutex<H>,
+    pub(in crate::client) reconnect: Mutex<Option<Connection>>,
+    pub(in crate::client) connected: AtomicBool,
     errors: Mutex<Vec<FollowError>>,
     signal: flume::Sender<()>,
 }
@@ -221,6 +221,10 @@ pub(in crate::client) struct Unstarted<H> {
 }
 
 impl<H: Send + 'static> Unstarted<H> {
+    pub(in crate::client) fn wake_handle(&self) -> flume::WeakSender<()> {
+        self.follow.wake.downgrade()
+    }
+
     pub(in crate::client) fn reach(&self) -> Reach<H> {
         self.follow.reach()
     }
@@ -235,12 +239,19 @@ impl<H: Send + 'static> Unstarted<H> {
         connection: Option<&Connection>,
         source: impl FnOnce() -> S + Send + 'static,
     ) -> Following<H> {
+        self.start_thread(connection, move |connection, shared, woken| {
+            Follower { source: source(), connection, shared, woken, subscription: None, let_go: false }.run();
+        })
+    }
+
+    pub(in crate::client) fn start_thread(
+        self,
+        connection: Option<&Connection>,
+        run: impl FnOnce(Option<Connection>, Arc<Shared<H>>, flume::Receiver<()>) + Send + 'static,
+    ) -> Following<H> {
         let Unstarted { follow, woken } = self;
         let (connection, shared) = (connection.cloned(), follow.shared.clone());
-        let thread = move || {
-            let source = source();
-            Follower { source, connection, shared, woken, subscription: None, let_go: false }.run();
-        };
+        let thread = move || run(connection, shared, woken);
         if let Err(e) = std::thread::Builder::new().name("follow hub".to_string()).spawn(thread) {
             follow.shared.failed(FollowError::Following(ClientError::Io(e)));
         }
@@ -257,11 +268,11 @@ impl<H> Shared<H> {
         self.connected.store(false, Ordering::SeqCst);
     }
 
-    pub(super) fn changed(&self) {
+    pub(in crate::client) fn changed(&self) {
         let _ = self.signal.try_send(());
     }
 
-    pub(super) fn failed(&self, error: FollowError) {
+    pub(in crate::client) fn failed(&self, error: FollowError) {
         let (FollowError::Following(cause) | FollowError::Asked(cause)) = &error;
         if !matches!(cause, ClientError::Disconnected) {
             self.errors.lock().push(error);
@@ -270,7 +281,7 @@ impl<H> Shared<H> {
     }
 
     /// Says it has caught up, unless a newer connection has been handed over since. Returns whether it said so.
-    pub(super) fn caught_up_unless_newer(&self) -> bool {
+    pub(in crate::client) fn caught_up_unless_newer(&self) -> bool {
         let next = self.reconnect.lock();
         if next.is_some() {
             return false;

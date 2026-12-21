@@ -99,7 +99,7 @@ async fn root_completion_preserves_child_calls_and_approvals_until_the_child_fin
 #[tokio::test]
 async fn collaboration_waits_have_typed_calls_and_results() {
     let wait = json!({"type":"collabAgentToolCall","id":"wait","tool":"wait","status":"inProgress",
-        "receiverThreadIds":["child"],"agentsStates":{},"prompt":null});
+        "receiverThreadIds":["child","other"],"agentsStates":{},"prompt":null});
     let mut done = wait.clone();
     done["status"] = json!("completed");
     let output = play(vec![
@@ -110,7 +110,9 @@ async fn collaboration_waits_have_typed_calls_and_results() {
     ])
     .await;
     let events = bodies(&output);
-    assert!(events.iter().any(|body|matches!(body,EventBody::Assistant{blocks,..} if blocks.iter().any(|b|matches!(b,ContentBlock::Call{call:Call::WaitForSubagents(wait),..} if wait.subagents==["child".into()])))));
+    let starts: Vec<_> = events.iter().filter_map(|body| body.subagent_started()).collect();
+    assert_eq!(starts, ["child".into()]);
+    assert!(events.iter().any(|body|matches!(body,EventBody::Assistant{blocks,..} if blocks.iter().any(|b|matches!(b,ContentBlock::Call{call:Call::WaitForSubagents(wait),..} if wait.subagents==["child".into(),"other".into()])))));
     assert!(events.iter().any(|body|matches!(body,EventBody::AgentUser{blocks,..} if blocks.iter().any(|b|matches!(b,ContentBlock::CallResult{tool_use_id,is_error:false,..} if tool_use_id.as_str()=="wait")))));
 }
 

@@ -44,7 +44,7 @@ pub(super) struct Scope {
 pub(super) struct Application {
     pub(super) scope: Arc<Scope>,
     pub(super) watches: Watches,
-    client: Client,
+    pub(super) client: Client,
     start: Scheduler,
     drain: Drain,
     // In-memory generated services close through their control pipe.

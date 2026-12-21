@@ -24,6 +24,7 @@ pub trait ClientToHub:
     + crate::client::hub::Hub
     + crate::client::telemetry::Telemetry
     + crate::client::updates::HubUpdates
+    + crate::client::session_records::ChatRecords
     + crate::client::sessions::ReadMarks
     + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
@@ -136,8 +137,27 @@ mod tests {
     }
 
     #[test]
+    fn a_transcript_has_one_live_window_and_orders_only_its_moves() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("Transcripts.follow").unwrap().kind, rrpc::Kind::Live);
+        assert_eq!(spec.method("Transcripts.outline").unwrap().kind, rrpc::Kind::Live);
+        assert_eq!(spec.method("Transcripts.find").unwrap().kind, rrpc::Kind::Snapshot);
+        let movement = spec.method("Transcripts.move_window").unwrap();
+        assert_eq!(movement.kind, rrpc::Kind::Command);
+        assert!(movement.ordered);
+        assert_eq!(movement.timeout, Some(Duration::from_secs(3)));
+        assert_eq!(spec.method("Transcripts.page").unwrap_err(), rrpc::Error::Unsupported);
+    }
+
+    #[test]
     fn history_searches_and_previews_are_independent_reads() {
-        for (name, seconds) in [("Proposals.revisions", 5), ("Transcripts.search", 5), ("Transcripts.preview", 3)] {
+        for (name, seconds) in [
+            ("Proposals.revisions", 5),
+            ("Transcripts.search", 5),
+            ("Transcripts.preview", 3),
+            ("Transcripts.read_part", 3),
+            ("Transcripts.approval", 3),
+        ] {
             let method = ClientToHub::spec().method(name).unwrap();
             assert_eq!(method.kind, rrpc::Kind::Query);
             assert_eq!(method.timeout, Some(Duration::from_secs(seconds)));

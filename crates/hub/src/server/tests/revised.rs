@@ -146,8 +146,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::Events(_)
         | C::References(_)
         | C::ProposalRevisions(_)
-        | C::PlacedEvents(_)
-        | C::Found(_)
         | C::PromptRecorded(_)
         | C::PromptSent(PromptSent::Recorded { .. } | PromptSent::Unknown)
         | C::Attachment(_)

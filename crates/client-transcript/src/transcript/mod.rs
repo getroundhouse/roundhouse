@@ -2,6 +2,8 @@ pub use events::TranscriptEvent;
 
 mod answers;
 mod chat_questions;
+mod connection;
+pub use connection::chat_disconnected;
 mod diagnostics;
 mod drawing;
 mod events;
@@ -12,6 +14,8 @@ pub use goals::Headings;
 mod heard;
 mod model;
 mod outline;
+mod passages;
+mod pictures;
 mod proposals;
 mod record;
 mod sending;
@@ -24,7 +28,6 @@ mod testing;
 pub(crate) use record::{AtWork, IdleCache, OpenFollow};
 
 mod view;
-pub(crate) use model::{Did, Model, ProposalCall, SubagentRecords};
+mod window;
+pub(crate) use model::{Did, Model, ProposalCall};
 pub use view::Transcript;
-#[cfg(any(test, feature = "testing"))]
-use view::rows_and_loaded;

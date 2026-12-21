@@ -3,7 +3,7 @@ use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subs
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame};
 use protocol::frame;
 use protocol::model::{
-    GithubRepositoryName, IssueNumber, LineCounts, Observation, Observed, Place, Records, ReferenceAsk, Rev, Seq,
+    GithubRepositoryName, IssueNumber, LineCounts, Observation, Observed, Records, ReferenceAsk, Rev, Seq,
 };
 
 use super::keeps_its_form;
@@ -23,20 +23,6 @@ fn subscribing_at_every_level_keeps_its_form() {
             start(4, Subject::Workspace { id: "w".into() }),
             start(5, Subject::Session { id: "s".into(), from: None }),
             start(6, Subject::Session { id: "s".into(), from: Some(LogFrom::Seq { seq: Seq::new(12) }) }),
-            start(
-                7,
-                Subject::Session {
-                    id: "s".into(),
-                    from: Some(LogFrom::Place { subagent: Some("a".into()), place: Place::new(3) }),
-                },
-            ),
-            start(
-                8,
-                Subject::Session {
-                    id: "s".into(),
-                    from: Some(LogFrom::Place { subagent: None, place: Place::new(4) }),
-                },
-            ),
             start(9, Subject::Terminal { id: "t".into() }),
             start(10, Subject::Reference { reference }),
             start(11, Subject::Proposal { id: "p".into() }),
@@ -51,8 +37,6 @@ fn subscribing_at_every_level_keeps_its_form() {
             r#"{"subscription_id":4,"level":"workspace","id":"w"},"#,
             r#"{"subscription_id":5,"level":"session","id":"s"},"#,
             r#"{"subscription_id":6,"level":"session","id":"s","from":{"by":"seq","seq":12}},"#,
-            r#"{"subscription_id":7,"level":"session","id":"s","from":{"by":"place","subagent":"a","place":3}},"#,
-            r#"{"subscription_id":8,"level":"session","id":"s","from":{"by":"place","place":4}},"#,
             r#"{"subscription_id":9,"level":"terminal","id":"t"},"#,
             r#"{"subscription_id":10,"level":"reference","reference":{"repository":"o/r","number":41}},"#,
             r#"{"subscription_id":11,"level":"proposal","id":"p"}]}"#

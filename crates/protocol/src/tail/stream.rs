@@ -3,13 +3,18 @@ use serde::{Deserialize, Serialize};
 use crate::event::EventBody;
 use crate::model::{MessageId, RunId, Seq, SpokenThrough, SubagentId};
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum BlockKind {
+    #[n(1)]
     Text,
+    #[n(2)]
     Thinking,
+    #[n(3)]
     ToolUse,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
@@ -50,80 +55,110 @@ pub enum DeltaChange {
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Tail {
+    #[n(1)]
     pub messages: Vec<TailMessage>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(2)]
     pub in_background: Vec<InBackground>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub compacting: Option<Compacting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub retrying: Option<Retrying>,
     /// Boxed, since only conversation mode has one, and a client's subscription moves every tail by value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub covering: Option<Box<super::Covering>>,
     /// How far the device with the chat's conversation has read the agent's reply out loud. It's in no run, so it
     /// outlasts the turn and the agent. Only the hub sets it, and never in a subagent's tail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub speaking: Option<SpokenThrough>,
 }
 
 /// A compaction under way, or asked for.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Compacting {
     /// `None` for one only asked for so far.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub run: Option<RunId>,
     /// Where the request for it is recorded, until the agent says it has begun, so dropping the request ends it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub asked: Option<Seq>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub written_chars: Option<u64>,
 }
 
 /// The agent trying a request again. It's over once the agent writes again, the request fails for good, or the turn or
 /// the agent ends.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Retrying {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub run: Option<RunId>,
     /// The try that comes next, from 1.
+    #[n(2)]
     pub attempt: u32,
     /// How many tries it makes before it gives up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub of: Option<u32>,
     /// The HTTP status the last try failed with, when it got one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub status: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub delay_ms: Option<u64>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct InBackground {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub run: Option<RunId>,
     #[serde(rename = "call")]
+    #[n(2)]
     pub subagent: SubagentId,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TailMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub run: Option<RunId>,
+    #[n(2)]
     pub message_id: MessageId,
     /// `None` for the agent itself.
     #[serde(rename = "parent_tool_use_id")]
+    #[n(3)]
     pub subagent: Option<SubagentId>,
+    #[n(4)]
     pub blocks: Vec<TailBlock>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TailBlock {
+    #[n(1)]
     pub index: u32,
+    #[n(2)]
     pub kind: BlockKind,
+    #[n(3)]
     pub tool_name: Option<String>,
     /// Text, thinking text, or the partial JSON of a tool's input.
+    #[n(4)]
     pub text: String,
 }
 

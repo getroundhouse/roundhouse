@@ -25,6 +25,11 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
     chat.session.workspace_id = w.id.clone();
     chat.session.closed_at_ms = Some(4);
     store.insert_session(&chat, None).unwrap();
+    let mut answer = events::text("a", "in the sidebar");
+    let EventBody::Assistant { blocks, .. } = &mut answer else { unreachable!() };
+    let output =
+        fixtures::command_output(&"x".repeat(70000), Some(0), protocol::capability::calls::output::Ended::Exited);
+    blocks.push(fixtures::typed_result("tool", output, false));
     store
         .seed_events(
             &chat.session.id,
@@ -32,7 +37,7 @@ fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
                 (1, events::user_prompt("where?")),
                 (2, events::taken(Seq::new(1))),
                 (3, events::within("child", events::text("hidden", "in the sidebar"))),
-                (4, events::text("a", "in the sidebar")),
+                (4, answer),
                 (5, reply("in the sidebar")),
             ],
         )

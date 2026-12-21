@@ -98,11 +98,11 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
     ui.input("Seen");
     ui.cx.executor().advance_clock(PAUSE);
     ui.wait("the search to fail", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Couldn't find")));
-    let (read_then, found_then) = (asked.count("attachment_read"), asked.count("session_find"));
+    let (read_then, found_then) = (asked.count("attachment_read"), asked.count("Transcripts.find"));
     held.let_go();
 
     ui.wait("the picture, read once it has caught up", |_| asked.count("attachment_read") > read_then);
-    ui.wait("the search, asked again", |_| asked.count("session_find") > found_then);
+    ui.wait("the search, asked again", |_| asked.count("Transcripts.find") > found_then);
     ui.wait("the picture, shown", |ui| !unreadable(ui));
 }
 

@@ -128,6 +128,20 @@ impl Drop for Following {
 }
 
 impl Hub {
+    /// The test hub observes session followers on both client protocols.
+    #[cfg(feature = "testing")]
+    pub fn session_followers(&self) -> Vec<(protocol::model::Level, usize)> {
+        self.followers
+            .by
+            .lock()
+            .iter()
+            .filter_map(|(level, &count)| {
+                let Followed::Session(id) = level else { return None };
+                Some((protocol::model::Level::Session { id: id.clone() }, count))
+            })
+            .collect()
+    }
+
     #[cfg(test)]
     pub(crate) fn followed(&self, followed: &Followed) -> bool {
         self.followers.follows(followed)

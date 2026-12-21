@@ -1,40 +1,26 @@
-//! A window of one session's events, never all of them. Rows are indexed by each event's [`Position`], so an index
-//! means the same thing however much is loaded.
-
-#[cfg(test)]
-use std::ops::Range;
-
-#[cfg(test)]
-use protocol::event::{EventBody, SessionEvent};
-#[cfg(test)]
-use protocol::model::{QueuedPrompt, Seq};
-#[cfg(test)]
-use protocol::tail::StreamDelta;
+//! A reader holds the items in one window. Their positions index rows across the whole transcript.
 
 mod approvals;
+#[cfg(any(test, feature = "testing"))]
+mod fixtures;
+mod items;
+mod log;
 mod outline;
-mod pages;
 mod position;
 mod prompts;
-// Goes at client protocol 7 once each reconnect replaces the recent transcript and discards old pages.
+#[cfg(test)]
 mod restart;
-
-pub use approvals::RecordedApprovals;
-use pages::before_live;
-pub use position::Position;
-pub use prompts::{PromptAt, PromptState, Settled};
-
-#[cfg(test)]
-mod laws;
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod switching;
-
 #[cfg(test)]
 mod retention;
+#[cfg(test)]
+mod switching;
+#[cfg(test)]
+mod tests;
+mod window;
 
-mod log;
-pub use log::{Changes, MAX_LOADED_EVENTS, Row, SessionLog};
+pub use approvals::RecordedApprovals;
+#[cfg(any(test, feature = "testing"))]
+pub use fixtures::MAX_LOADED_EVENTS;
+pub use log::{Changes, ChatRetry, SessionLog};
+pub use position::Position;
+pub use prompts::PromptState;

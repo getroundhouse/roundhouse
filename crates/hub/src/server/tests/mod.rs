@@ -3,10 +3,12 @@ mod connection;
 mod greeting;
 mod in_use;
 mod logged;
+mod outline;
 mod registration;
 mod retries;
 mod revised;
 mod streams;
+mod subagents;
 mod tool_servers;
 
 pub(super) use connection::{Connection, WAIT, revocable_service, unread_connection, unread_greeting};

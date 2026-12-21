@@ -2,17 +2,15 @@
 
 use std::rc::Rc;
 
-use client_core::calls::typed;
+use ::transcript::calls::files::source;
+use ::transcript::calls::typed;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, Window};
-use protocol::capability::calls::call::{CellEdit, NotebookEdit};
+use protocol::capability::calls::call::NotebookEdit;
 
-use super::files::{Change, shown_file, shown_lines, whole};
+use super::files::{Change, shown_file};
 use super::line::call_line;
 use super::{Answer, Toggle, line, marks};
-use crate::calls::lines::Section;
-use crate::item_key::ItemKey;
-use crate::rows::shown::Gather;
 
 pub(super) fn draw(
     edit: &NotebookEdit,
@@ -27,21 +25,4 @@ pub(super) fn draw(
     let opened =
         || (!sections.is_empty()).then(|| shown_file(toggle, &edit.path, &marks::marked(&sections), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
-}
-
-pub(super) fn shown(edit: &NotebookEdit, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    let sections = source(edit);
-    if sections.is_empty() {
-        line::shown_failure(answer, false, key, gather);
-    } else {
-        shown_lines(&edit.path, &sections, answer, key, gather);
-    }
-}
-
-fn source(edit: &NotebookEdit) -> Vec<Section> {
-    match edit.does {
-        CellEdit::Delete => Vec::new(),
-        CellEdit::Replace | CellEdit::InsertAfter | CellEdit::Unknown if edit.source.is_empty() => Vec::new(),
-        CellEdit::Replace | CellEdit::InsertAfter | CellEdit::Unknown => vec![whole(&edit.source)],
-    }
 }

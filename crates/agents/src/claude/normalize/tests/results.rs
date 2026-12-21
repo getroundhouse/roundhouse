@@ -203,3 +203,24 @@ fn an_mcp_tool_s_texts_are_kept_apart_failed_or_not_and_the_browsers_first_is_it
         "a server a person added"
     );
 }
+
+#[test]
+fn one_background_task_on_a_line_cannot_identify_which_of_two_commands_returned_it() {
+    use protocol::capability::calls::output::Ended;
+
+    let mut normalizer = Normalizer::default();
+    let result = |id: &str| json!({"type":"tool_result","tool_use_id":id,"content":"ok"});
+    for id in ["a", "b"] {
+        normalizer.line(&from_the_agent(&json!({"type":"tool_use","id":id,"name":"Bash","input":{"command":"ls"}})));
+    }
+    let line = json!({"type":"user","message":{"content":[result("a"), result("b")]},
+        "tool_use_result":{"backgroundTaskId":"t"}});
+    let Parsed::Event(EventBody::AgentUser { blocks, .. }) = normalizer.line(&line.to_string()).parsed else {
+        panic!()
+    };
+    assert_eq!(blocks.len(), 2);
+    for block in blocks {
+        let ContentBlock::CallResult { output: CallOutput::Command(command), .. } = block else { panic!() };
+        assert!(!matches!(command.ended, Ended::Backgrounded { .. }));
+    }
+}

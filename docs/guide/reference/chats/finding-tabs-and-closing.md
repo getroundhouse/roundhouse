@@ -33,7 +33,8 @@ A chat scrolled away from its end also shows a button at its bottom left, which 
 - **What's typed is looked for as plain text, ignoring case.**
 - **It finds what the chat shows:** your prompts, the agent's words and thinking, what calls were given and sent back, and what went wrong.
 - Find skips [chat diagnostics](../../guides/chat-diagnostics.md), even when you show them.
-- **The count is of the whole chat, however long,** such as `2 of 41`. Until it's counted, the count ends in `…`.
+- **Find counts matches in the whole chat**, such as `2 of 41`. A single character searches only the text already loaded. The count ends in `…` while Find is counting and `+` if it covers only part of the chat.
+- **New replies leave your count and selection in place.** The chat keeps updating. Go to the next or previous match to include changes, even if the bar says `No matches`. Changing the search text starts a new count.
 - **Going to a match opens the call or the thought it's in,** and scrolls it into view.
 - **It doesn't search** the file tab, the subagent tab, the proposal tab, answered questions, or a compaction's summary.
 

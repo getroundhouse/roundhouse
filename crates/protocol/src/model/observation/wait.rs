@@ -4,17 +4,23 @@ use crate::model::{PullRequest, PullRequestNumber, PullRequestWatch, PullRequest
 
 /// What an open wait last read. The rest is in its record, as [`PullRequestWatch::recorded`] keeps it, and an ended
 /// wait's record keeps its last read too.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WaitRead {
+    #[n(1)]
     pub pull_requests: Vec<PullRequest>,
     /// When the read that found them began.
+    #[n(2)]
     pub observed_at_ms: i64,
     /// Why the last read after that one failed, if it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub read_error: Option<String>,
+    #[n(4)]
     pub last_attempt_at_ms: i64,
     /// The pull requests that ended it, or that the failed read was of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(5)]
     pub affected: Vec<PullRequestNumber>,
 }
 

@@ -165,7 +165,7 @@ impl Hub {
             })
             .await?;
         if let Some(live) = self.sessions.lock().live.get(session_id).cloned() {
-            live.note_seeded_event(event.seq, event.subagent.clone());
+            live.note_seeded_event(event.seq);
         }
         Ok(event)
     }

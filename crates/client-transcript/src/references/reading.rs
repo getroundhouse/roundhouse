@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use ::transcript::markdown::{Chip, Label};
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph};
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin};
@@ -22,6 +23,7 @@ pub(crate) fn named(node: &InlineNode) -> bool {
 pub(crate) struct Local {
     pub(crate) link: Option<Link>,
     pub(super) at: usize,
+    pub(crate) label: Option<Label>,
 }
 
 #[derive(Clone, Debug)]
@@ -31,6 +33,7 @@ pub(crate) struct Named {
     pub(crate) first: bool,
     /// In the whole text, so repeat mentions in incrementally parsed blocks never share an ID.
     pub(super) at: usize,
+    pub(crate) label: Option<Label>,
 }
 
 /// Has `extensions` read references too, with `seen` already linked in the blocks before `from`.
@@ -107,15 +110,15 @@ impl MarkdownPlugin for ReadsReferences {
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let url = cx.link_destination(node)?;
         let at = self.from + cx.offset() + node.position().map_or(0, |pos| pos.start.offset);
-        let words = node.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
-        let text = if words.is_empty() { url.to_owned() } else { words };
         if Link::uses_scheme(url) {
             let link = url.parse::<Link>().ok();
-            return Some(MarkdownNode::new(REFERENCE, Local { link, at }).text(text));
+            let Chip { words, label } = Chip::new(cx.source(), node, url);
+            return Some(MarkdownNode::new(REFERENCE, Local { link, at, label }).text(words));
         }
         let ask = addressed(url)?;
         let first = self.named.as_ref()?.lock().insert(seen_key(&ask));
-        Some(MarkdownNode::new(REFERENCE, Named { ask, first, at }).text(text))
+        let Chip { words, label } = Chip::new(cx.source(), node, url);
+        Some(MarkdownNode::new(REFERENCE, Named { ask, first, at, label }).text(words))
     }
 }
 

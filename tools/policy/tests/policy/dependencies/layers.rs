@@ -143,6 +143,8 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
         ("video", &[]),
     ];
     const CONVERSATION: &[&str] = &[
+        "transcript",
+        "hub-transcript", // Only client-core's test fixtures assemble items.
         "client-core",
         "protocol",
         "hint-words",

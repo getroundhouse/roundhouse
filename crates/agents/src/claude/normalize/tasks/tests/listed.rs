@@ -1,4 +1,4 @@
-use protocol::event::{AgentTask, EventBody, TaskChange, TaskKind, TaskTool};
+use protocol::event::{AgentTask, EventBody, TaskChange, TaskKind, TaskOutcome, TaskTool};
 use protocol::model::TaskId;
 use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
@@ -125,7 +125,12 @@ fn a_task_a_monitor_call_started_is_a_monitor_from_the_line_that_says_so() {
 
     normalizer.line(&call("Bash", "c1"));
     assert_eq!(kinds(normalizer.line(&listed(&["t1"])).parsed), [("t1".into(), command)]);
-    let other = Parsed::Event(EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started });
+    let other = Parsed::Event(EventBody::TaskChanged {
+        task: "t1".into(),
+        change: TaskChange::Started,
+        call: Some("c1".into()),
+        outcome: None,
+    });
     assert_eq!(normalizer.line(&started("t1", "c1")).parsed, other, "a command's call changes nothing shown");
 
     normalizer.line(&call("Monitor", "c2"));
@@ -160,7 +165,15 @@ fn a_monitor_that_starts_before_its_listed_is_one_in_its_first_list() {
     let start = normalizer.line(&started.to_string()).parsed;
     let list = normalizer.line(&listed.to_string()).parsed;
 
-    assert_eq!(start, Parsed::Event(EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started }));
+    assert_eq!(
+        start,
+        Parsed::Event(EventBody::TaskChanged {
+            task: "t1".into(),
+            change: TaskChange::Started,
+            call: Some("c1".into()),
+            outcome: None
+        })
+    );
     let Parsed::Event(EventBody::AgentTasks { tasks, .. }) = list else { panic!("{list:?}") };
     assert_eq!((tasks[0].kind, tasks[0].call.clone()), (TaskKind::Monitor, Some("c1".into())));
 }
@@ -189,7 +202,15 @@ fn a_monitor_call_that_was_answered_without_starting_a_task_starts_no_monitor() 
     normalizer.line(&listed.to_string());
     let start = normalizer.line(&started.to_string()).parsed;
 
-    assert_eq!(start, Parsed::Event(EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started }));
+    assert_eq!(
+        start,
+        Parsed::Event(EventBody::TaskChanged {
+            task: "t1".into(),
+            change: TaskChange::Started,
+            call: Some("c1".into()),
+            outcome: None
+        })
+    );
     let again = normalizer.line(&listed.to_string()).parsed;
     let Parsed::Event(EventBody::AgentTasks { tasks, .. }) = again else { panic!("{again:?}") };
     assert_eq!(tasks[0].kind, TaskKind::Command);
@@ -305,20 +326,40 @@ fn a_command_in_the_foreground_says_nothing_until_its_moved_to_the_background() 
     assert_eq!(parsed(ended("t1")), Parsed::Drop);
 
     assert_eq!(parsed(started("t2", false)), Parsed::Drop);
-    let moved = Parsed::Event(EventBody::TaskChanged { task: "t2".into(), change: TaskChange::Updated });
+    let moved = Parsed::Event(EventBody::TaskChanged {
+        task: "t2".into(),
+        change: TaskChange::Updated,
+        call: None,
+        outcome: None,
+    });
     assert_eq!(parsed(updated("t2", json!({"is_backgrounded":true}))), moved);
-    let kept = Parsed::Event(EventBody::TaskChanged { task: "t2".into(), change: TaskChange::Ended });
+    let kept = Parsed::Event(EventBody::TaskChanged {
+        task: "t2".into(),
+        change: TaskChange::Ended,
+        call: None,
+        outcome: Some(TaskOutcome::Finished),
+    });
     assert_eq!(parsed(ended("t2")), kept, "kept once it's in the background");
     assert_eq!(
         parsed(started("t1", true)),
-        Parsed::Event(EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started }),
+        Parsed::Event(EventBody::TaskChanged {
+            task: "t1".into(),
+            change: TaskChange::Started,
+            call: Some("c1".into()),
+            outcome: None
+        }),
         "an ended task in the foreground is forgotten"
     );
     assert_eq!(parsed(started("t3", false)), Parsed::Drop);
     parsed(started("t3", true));
     assert_eq!(
         parsed(ended("t3")),
-        Parsed::Event(EventBody::TaskChanged { task: "t3".into(), change: TaskChange::Ended }),
+        Parsed::Event(EventBody::TaskChanged {
+            task: "t3".into(),
+            change: TaskChange::Ended,
+            call: None,
+            outcome: Some(TaskOutcome::Finished)
+        }),
         "a task started again is where its new start says"
     );
 }

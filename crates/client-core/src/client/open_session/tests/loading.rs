@@ -1,16 +1,12 @@
 use std::path::Path;
-use std::time::Duration;
 
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
-use protocol::model::{Place, Seq, Session};
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, subscriptions};
+use protocol::model::{Seq, Session};
 
 use crate::stand_in_hub::{Does, StandIn};
 
-/// Far enough along that the subscription starts after the first page, so a prompt there comes only from the list.
+/// The pending approval lies well before the initial window.
 pub(in super::super) const LAST_SEQ: Seq = Seq::new(1800);
-
-/// How far the agent's own events go by place, or a subagent's: a third of the way, as if they were every third event.
-pub(in super::super) const LAST_PLACE: Place = Place::new(600);
 
 /// Answers each request but its hello as `answer` says, on each connection, and none where it says `None`.
 pub(in crate::client) fn start_hub_answering(
@@ -29,11 +25,6 @@ pub(in super::super) fn answered_simply(request: &ClientRequest) -> Option<Reply
     if let ClientRequest::Subscribe(subscribe) = request {
         let subscribed = ClientResponse::Subscribed(subscriptions::Subscribed::default());
         (!subscribe.start.is_empty()).then_some(ReplyOutcome::Response(subscribed))
-    } else if matches!(request, ClientRequest::SessionRead(_)) {
-        Some(ReplyOutcome::Response(ClientResponse::Events(log::Events { events: Vec::new(), last_seq: LAST_SEQ })))
-    } else if matches!(request, ClientRequest::SessionReadPlaces(_)) {
-        let placed = ClientResponse::PlacedEvents(log::PlacedEvents { events: Vec::new(), last_place: LAST_PLACE });
-        Some(ReplyOutcome::Response(placed))
     } else {
         Some(ReplyOutcome::Response(ClientResponse::Ok))
     }
@@ -55,30 +46,14 @@ pub(in crate::client) fn refused(code: ErrorCode, message: &str) -> ReplyOutcome
     ReplyOutcome::Error(ApiError::new(code, message))
 }
 
-pub(in super::super) fn until(what: &str, done: impl FnMut() -> bool) {
-    waiting::thread::until(Duration::from_secs(10), format!("never {what}"), done);
-}
+pub(in super::super) struct Idle;
 
-/// The hub's records have their own subscription. Only the session's stop ends its requests on this connection.
-pub(in super::super) fn requests_until_unsubscribed(
-    heard: &flume::Receiver<ClientRequest>,
-    earlier: Vec<ClientRequest>,
-) -> Vec<ClientRequest> {
-    let mut requests = Vec::new();
-    let mut session = None;
-    let next = || heard.recv_timeout(Duration::from_secs(10)).ok();
-    for request in earlier.into_iter().chain(std::iter::from_fn(next)) {
-        if let ClientRequest::Subscribe(change) = &request {
-            for start in &change.start {
-                if matches!(start.subject, subscriptions::Subject::Session { .. }) {
-                    session = Some(start.subscription_id);
-                }
-            }
-            if session.is_some_and(|id| change.stop.contains(&id)) {
-                return requests;
-            }
-        }
-        requests.push(request);
+impl rrpc::Incoming for Idle {
+    fn ready(&self) -> bool {
+        true
     }
-    panic!("the follower never let go: {requests:?}");
+
+    fn next(&mut self) -> rrpc::Task<'_, rrpc::Delivery> {
+        Box::pin(std::future::pending())
+    }
 }

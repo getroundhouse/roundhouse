@@ -81,8 +81,8 @@ mod tests {
         let recorded = first.append(&session, None, &body, None, None, None).unwrap();
         assert_eq!(recorded.event.ts_ms, 1_700_000_000_000);
         assert_eq!(first.read_events(&session, Seq::new(1), 10, u64::MAX, false).unwrap().len(), 1);
-        let needle = protocol::find::Needle::new("needle").unwrap();
-        assert_eq!(first.find_events(&session, None, &needle).unwrap().places.len(), 1);
+        let found = crate::store::find::page(&first, None, "needle").unwrap();
+        assert!(matches!(found, protocol::client::reader::Matches::Found {hits, ..} if hits.len() == 1));
         assert!(second.list_projects().unwrap().is_empty(), "separate memdb URIs stay isolated");
         // Verify lasting writes skip fullfsync pragma toggling when non-durable.
         let fullfsync: i64 =

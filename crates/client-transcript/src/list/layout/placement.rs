@@ -12,6 +12,7 @@ pub(in super::super) const OVERDRAW: Pixels = px(400.0);
 const SLIVER: Pixels = px(1.0);
 
 pub(in super::super) trait Rows<T> {
+    fn gap(&self, row: usize) -> Option<Range<usize>>;
     /// `None` for a row that has to be drawn to find out: one never measured, or not since it changed or the list did.
     fn kept(&self, row: usize) -> Option<Pixels>;
     /// `None` for a row that hasn't been fetched.
@@ -21,6 +22,7 @@ pub(in super::super) trait Rows<T> {
 
 pub(in super::super) struct LaidRow<T> {
     pub(in super::super) row: usize,
+    next: usize,
     pub(in super::super) top: Pixels,
     pub(in super::super) height: Pixels,
     /// Only for a row that shows in the window. One out of it, of no height, or not fetched has none.
@@ -84,7 +86,7 @@ impl<T> Layout<T> {
     /// The complete working set, including fetched rows and the buffer past each edge. A single missing row cannot
     /// describe it: thousands of zero-height events can separate two rows that are both on screen.
     pub(in super::super) fn wanted(&self) -> Range<usize> {
-        self.rows.front().zip(self.rows.back()).map_or(0..0, |(first, last)| first.row..last.row + 1)
+        self.rows.front().zip(self.rows.back()).map_or(0..0, |(first, last)| first.row..last.next)
     }
 }
 
@@ -94,15 +96,19 @@ pub(in super::super) fn lay_out<T>(rows: usize, start: Start, tall: Pixels, of: 
         return Layout { rows: laid, top: Place::default(), anchor: None, last_in_sight: 0, end_in_sight: true };
     };
     let mut place = |row: usize, top_of: &dyn Fn(Pixels) -> Pixels| {
+        if let Some(gap) = of.gap(row) {
+            let height = px(0.0);
+            return LaidRow { row: gap.start, next: gap.end, top: top_of(height), height, drawn: None, fetched: true };
+        }
         // A row whose height is known, and which wouldn't show at it, has its place without being drawn.
         if let Some(height) = of.kept(row).filter(|height| !shows(top_of(*height), *height, tall)) {
-            return LaidRow { row, top: top_of(height), height, drawn: None, fetched: true };
+            return LaidRow { row, next: row + 1, top: top_of(height), height, drawn: None, fetched: true };
         }
         if let Some((height, drawn)) = of.draw(row) {
-            return LaidRow { row, top: top_of(height), height, drawn: Some(drawn), fetched: true };
+            return LaidRow { row, next: row + 1, top: top_of(height), height, drawn: Some(drawn), fetched: true };
         }
         let height = of.guess(row);
-        LaidRow { row, top: top_of(height), height, drawn: None, fetched: false }
+        LaidRow { row, next: row + 1, top: top_of(height), height, drawn: None, fetched: false }
     };
     laid.push_back(match start {
         Start::Latest => place(last, &|height| tall - height),
@@ -162,8 +168,8 @@ fn fill_up<T>(laid: &mut VecDeque<LaidRow<T>>, to: Pixels, place: &mut PlaceRow<
 }
 
 fn fill_down<T>(laid: &mut VecDeque<LaidRow<T>>, last: usize, to: Pixels, place: &mut PlaceRow<'_, T>) {
-    while let Some(end) = laid.back().filter(|end| end.bottom() < to && end.row < last) {
-        let (row, top) = (end.row + 1, end.bottom());
+    while let Some(end) = laid.back().filter(|end| end.bottom() < to && end.next <= last) {
+        let (row, top) = (end.next, end.bottom());
         laid.push_back(place(row, &|_| top));
     }
 }

@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 
 use hint_words::{Asked, HintWord, PickedFrom, Proposal, Workspace};
-use protocol::event::{ContentBlock, EventBody};
+use protocol::capability::approvals::Asks;
+use protocol::capability::calls::Call;
+use protocol::client::reader::{Body, Item};
+use protocol::event::ContentBlock;
+use transcript::calls::{agent, first_line, typed};
 
 use super::english::{all_common_english, is_boilerplate};
-use crate::calls::{EditFile, ReadFile, Recorded, ToSubagents, ToolCall, WriteFile};
-use crate::session_log::{Row, SessionLog};
+use crate::session_log::SessionLog;
 
 const MAX_HINTS: usize = 160;
 const MAX_TEXT_MESSAGES: usize = 24;
@@ -164,12 +167,11 @@ impl HintCollector {
     fn add_session_log(&mut self, log: &SessionLog) {
         let mut text_messages = 0;
         let mut tool_events = 0;
-        for index in (0..log.row_count()).rev() {
+        for message in log.items().chunk_by(|a, b| a.order.id.seq == b.order.id.seq).rev() {
             if (text_messages >= MAX_TEXT_MESSAGES && tool_events >= MAX_TOOL_EVENTS) || self.out.len() >= MAX_HINTS {
                 break;
             }
-            let Row::Event(event) = log.row(index) else { continue };
-            self.add_event(&event.body, &mut text_messages, &mut tool_events);
+            self.add_message(message, &mut text_messages, &mut tool_events);
         }
     }
 
@@ -188,75 +190,78 @@ impl HintCollector {
         }
     }
 
-    fn add_event(&mut self, body: &EventBody, text_messages: &mut usize, tool_events: &mut usize) {
-        match body {
-            EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
-                self.add_blocks(blocks, text_messages, tool_events);
+    fn add_message(&mut self, message: &[std::sync::Arc<Item>], text_messages: &mut usize, tool_events: &mut usize) {
+        match &message[0].body {
+            Body::Assistant { .. } | Body::AgentUser { .. } => {
+                self.add_blocks(message.iter().rev().filter_map(|item| item.block()), text_messages, tool_events);
             }
-            EventBody::UserPrompt { prompt, from, .. } if from.is_person() && *text_messages < MAX_TEXT_MESSAGES => {
+            Body::UserPrompt { prompt, from, .. } if from.is_person() && *text_messages < MAX_TEXT_MESSAGES => {
                 self.add_paths(prompt.files.iter().map(|file| &file.name));
                 self.add_prose(&prompt.text);
                 *text_messages += 1;
             }
-            EventBody::ApprovalRequested { .. } if *tool_events < MAX_TOOL_EVENTS => {
-                let Some(call) = Recorded::asked(body) else { return };
-                self.add_call(ToolCall::read(call));
+            Body::ApprovalRequested { request, .. } if *tool_events < MAX_TOOL_EVENTS => {
+                let Asks::Call { call } = &request.asks else { return };
+                self.add_call(call);
                 *tool_events += 1;
             }
-            EventBody::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
+            Body::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
                 description.iter().chain(prompt).for_each(|text| self.add_prose(text));
                 *tool_events += 1;
             }
-            EventBody::Notice { message, .. } if *text_messages < MAX_TEXT_MESSAGES => {
+            Body::Notice { message, .. } if *text_messages < MAX_TEXT_MESSAGES => {
                 self.add_prose(message);
                 *text_messages += 1;
             }
-            EventBody::UserPrompt { .. }
-            | EventBody::ApprovalRequested { .. }
-            | EventBody::SubagentStarted { .. }
-            | EventBody::Notice { .. }
-            | EventBody::PromptTaken { .. }
-            | EventBody::PromptDropped { .. }
-            | EventBody::AgentStarted { .. }
-            | EventBody::AgentInit { .. }
-            | EventBody::AgentState { .. }
-            | EventBody::AgentTasks { .. }
-            | EventBody::OwnTurn(_)
-            | EventBody::AgentLimits { .. }
-            | EventBody::SubagentContext { .. }
-            | EventBody::SubagentEnded { .. }
-            | EventBody::ToolCallDropped { .. }
-            | EventBody::TurnEnded { .. }
-            | EventBody::RequestFailed { .. }
-            | EventBody::ApprovalResolved { .. }
-            | EventBody::AgentExited { .. }
-            | EventBody::AgentMode { .. }
-            | EventBody::TaskChanged { .. }
-            | EventBody::AgentOther { .. }
-            | EventBody::AgentCompacting { .. }
-            | EventBody::CompactionAsked { .. }
-            | EventBody::AgentCompacted { .. }
-            | EventBody::QuestionAsked { .. }
-            | EventBody::QuestionWithdrawn { .. }
-            | EventBody::GoalBlocked { .. }
-            | EventBody::GoalResolved { .. }
-            | EventBody::GoalMet(_)
-            | EventBody::ModelRerouted(_)
-            | EventBody::CacheExpired { .. }
-            | EventBody::AgentChanged { .. }
-            | EventBody::ConversationStarted { .. }
-            | EventBody::Diagnostic { .. }
-            | EventBody::Unknown => {}
+            Body::UserPrompt { .. }
+            | Body::ApprovalRequested { .. }
+            | Body::SubagentStarted { .. }
+            | Body::Notice { .. }
+            | Body::PromptTaken { .. }
+            | Body::PromptDropped { .. }
+            | Body::AgentStarted { .. }
+            | Body::AgentInit { .. }
+            | Body::AgentState { .. }
+            | Body::AgentTasks { .. }
+            | Body::OwnTurn(_)
+            | Body::SubagentContext { .. }
+            | Body::SubagentEnded { .. }
+            | Body::ToolCallDropped { .. }
+            | Body::TurnEnded { .. }
+            | Body::RequestFailed { .. }
+            | Body::ApprovalResolved { .. }
+            | Body::AgentExited { .. }
+            | Body::AgentMode { .. }
+            | Body::TaskChanged { .. }
+            | Body::AgentCompacting { .. }
+            | Body::CompactionAsked { .. }
+            | Body::AgentCompacted { .. }
+            | Body::QuestionAsked { .. }
+            | Body::QuestionWithdrawn { .. }
+            | Body::GoalBlocked { .. }
+            | Body::GoalResolved { .. }
+            | Body::GoalMet(_)
+            | Body::ModelRerouted(_)
+            | Body::CacheExpired { .. }
+            | Body::AgentChanged { .. }
+            | Body::ConversationStarted { .. }
+            | Body::Diagnostic { .. }
+            | Body::Unknown => {}
         }
     }
 
-    fn add_blocks(&mut self, blocks: &[ContentBlock], text_messages: &mut usize, tool_events: &mut usize) {
+    fn add_blocks<'a>(
+        &mut self,
+        blocks: impl Iterator<Item = &'a ContentBlock>,
+        text_messages: &mut usize,
+        tool_events: &mut usize,
+    ) {
         let mut had_text = false;
         let mut had_tool = false;
-        for block in blocks.iter().rev() {
-            if let Some(recorded) = Recorded::of(block) {
+        for block in blocks {
+            if let ContentBlock::Call { call, .. } = block {
                 if *tool_events < MAX_TOOL_EVENTS {
-                    self.add_call(ToolCall::read(recorded));
+                    self.add_call(call);
                     had_tool = true;
                 }
             } else if let ContentBlock::Text { text, .. } = block
@@ -270,41 +275,56 @@ impl HintCollector {
         *tool_events += usize::from(had_tool);
     }
 
-    fn add_call(&mut self, call: ToolCall<'_>) {
+    fn add_call(&mut self, call: &Call) {
         match call {
-            ToolCall::Read(ReadFile { path, .. })
-            | ToolCall::Write(WriteFile { path, .. })
-            | ToolCall::Edit(EditFile { path, .. }) => self.add_path(path),
-            ToolCall::NotebookEdit(edit) => self.add_path(&edit.path),
-            ToolCall::Patch(patch) => {
+            Call::Read(file) => self.add_path(&file.path),
+            Call::ViewImage(file) => self.add_path(&file.path),
+            Call::Write(file) => self.add_path(&file.path),
+            Call::Edit(file) => self.add_path(&file.path),
+            Call::NotebookEdit(edit) => self.add_path(&edit.path),
+            Call::Patch(patch) => {
                 for file in &patch.files {
                     self.add_path(&file.path);
                 }
             }
-            ToolCall::Search(search) => {
-                if let Some(path) = search.path {
-                    self.add_path(path);
-                }
-                self.add_prose(search.pattern);
-            }
-            ToolCall::Command(command) => self.add_prose(command.summary()),
-            ToolCall::Agent(agent) => {
-                if let Some(desc) = agent.described() {
+            Call::Search(search) => self.add_search(&search.pattern, search.path.as_deref()),
+            Call::FindFiles(find) => self.add_search(&find.pattern, find.path.as_deref()),
+            Call::Command(command) => self.add_prose(first_line(&command.command)),
+            Call::Subagent(start) => {
+                if let Some(desc) = agent::description(start) {
                     self.add_prose(desc);
                 }
             }
-            ToolCall::ToSubagents(ToSubagents::Message { message, .. }) => self.add_prose(message),
-            ToolCall::Typed(_) | ToolCall::Other(_) | ToolCall::MakeImage(_) | ToolCall::Browser(_) => {
-                if let Some(summary) = call.summary() {
+            Call::MessageSubagent(to) => self.add_prose(&to.message),
+            Call::Mcp { .. }
+            | Call::Other { .. }
+            | Call::GenerateImage(_)
+            | Call::WriteInput(_)
+            | Call::FindInPage(_)
+            | Call::Skill(_)
+            | Call::Lsp(_)
+            | Call::Sleep(_)
+            | Call::Monitor(_)
+            | Call::Schedule(_)
+            | Call::Workflow(_)
+            | Call::Todos(_)
+            | Call::Questions
+            | Call::Plan
+            | Call::Unknown => {
+                if let Some(summary) = typed::summary(call) {
                     self.add_prose(&summary);
                 }
             }
-            // A wait or a stop names its subagents by their IDs, which aren't anyone's words.
-            ToolCall::ToSubagents(ToSubagents::Wait { .. } | ToSubagents::Stop { .. })
-            | ToolCall::Fetch(_)
-            | ToolCall::WebSearch(_)
-            | ToolCall::Advisor => {}
+            Call::WaitForSubagents(_) | Call::StopSubagent(_) | Call::Fetch(_) | Call::WebSearch(_) | Call::Advisor => {
+            }
         }
+    }
+
+    fn add_search(&mut self, pattern: &str, path: Option<&str>) {
+        if let Some(path) = path {
+            self.add_path(path);
+        }
+        self.add_prose(pattern);
     }
 }
 

@@ -21,6 +21,7 @@ mod comments;
 mod drafts;
 mod error;
 mod events;
+#[cfg(test)]
 mod find;
 mod follows;
 mod github_accounts;
@@ -86,10 +87,10 @@ pub use attachments::AddedBy;
 pub use backup::copy;
 pub use comments::Commented;
 pub use error::{BackupError, StoreError};
-pub(crate) use events::AgentLog;
 pub use events::{
     AgentChange, FreshConversation, Initialized, Places, SessionChange, StatusChange, TurnEdge, cancelled_approval,
 };
+pub(crate) use events::{AgentLog, FindView, Loaded, ReaderError};
 #[cfg(test)]
 pub(crate) use follows::news_prompt;
 pub use follows::{FollowAsked, Judged, StackPlace, Told, ToldOf, ToldProblem};

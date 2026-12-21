@@ -1,18 +1,17 @@
 //! Agent switches, fresh retries and missing conversations use the same snapshot. Recent tools and the
 //! last words of an unfinished turn can use space left after the conversation.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
+use hub_transcript::{Occurrence, Role};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::conversation::HistoryItem;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AgentKind, Seq, SessionId, ToolUseId};
+use protocol::model::{AgentKind, Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::conversation::{Conversation, EVENT_BYTES, limited};
-use crate::store::{
-    ByColumn as _, Columns, OneValue, Store, StoreError, columns, json_from, lock, seq_column, seq_of, text_of,
-};
+use crate::store::{ByColumn as _, Columns, OneValue, Store, StoreError, columns, lock, seq_column, seq_of, text_of};
 
 const OUTPUT_BYTES: usize = 4 * 1024;
 
@@ -64,7 +63,7 @@ impl Store {
 }
 
 // The boundary keeps calls paired within their turn. Its reply can be large and was already read.
-columns! { struct Work { seq, body = "CASE WHEN kind != 'turn_ended' THEN body END" } }
+columns! { struct Work { seq, original_bytes, body = "CASE WHEN kind != 'turn_ended' THEN body END" } }
 
 impl Conversation {
     fn add_recent_work(&mut self, conn: &Connection, id: &SessionId, through: Seq) -> Result<(), StoreError> {
@@ -72,7 +71,7 @@ impl Conversation {
         let mut query = conn.prepare_cached(&format!(
             "SELECT {} FROM events WHERE session_id = ?1 AND subagent IS NULL
              AND seq BETWEEN ?2 AND ?3 AND kind IN ('assistant','agent_user','turn_ended')
-             AND (kind = 'turn_ended' OR length(CAST(body AS BLOB)) <= ?4)
+             AND (kind = 'turn_ended' OR coalesce(original_bytes, length(CAST(body AS BLOB))) <= ?4)
              ORDER BY seq DESC LIMIT 256",
             Work::LIST
         ))?;
@@ -87,16 +86,23 @@ impl Conversation {
                 tools.results.clear();
                 continue;
             };
-            let event = json_from(c.body, &body)?;
+            let event = super::output::decode(
+                conn,
+                id,
+                seq,
+                c.body,
+                &body,
+                row.at::<Option<usize>>(c.original_bytes)?.is_some(),
+            )?;
             let assistant = matches!(event, EventBody::Assistant { subagent: None, .. });
             let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = event else { continue };
-            for block in blocks.into_iter().rev() {
+            for (member, block) in blocks.into_iter().enumerate().rev() {
                 if let ContentBlock::Text { text, .. } = block {
                     if assistant && unfinished && !text.is_empty() {
                         unfinished = false;
                         self.push(seq, HistoryItem::Assistant { text })?;
                     }
-                } else if let Some(pair) = tools.pair(block)?
+                } else if let Some(pair) = tools.pair(conn, id, Occurrence { seq, member }, block)?
                     && !self.push(seq, pair)?
                 {
                     return Ok(());
@@ -109,18 +115,33 @@ impl Conversation {
 
 #[derive(Default)]
 struct Tools {
-    results: HashMap<ToolUseId, (String, bool)>,
+    results: BTreeMap<Occurrence, (String, bool)>,
 }
 
 impl Tools {
-    fn pair(&mut self, block: ContentBlock) -> Result<Option<HistoryItem>, StoreError> {
-        if let ContentBlock::CallResult { ref tool_use_id, ref output, is_error, .. } = block
+    fn pair(
+        &mut self,
+        conn: &Connection,
+        session: &SessionId,
+        at: Occurrence,
+        block: ContentBlock,
+    ) -> Result<Option<HistoryItem>, StoreError> {
+        if let ContentBlock::CallResult { ref output, is_error, .. } = block
             && !matches!(output, CallOutput::Encrypted | CallOutput::Unknown | CallOutput::Mcp { .. })
         {
-            let text = limited(serde_json::to_string(output)?, OUTPUT_BYTES);
-            self.results.insert(tool_use_id.clone(), (text, is_error));
-        } else if let ContentBlock::Call { id, call } = block
-            && let Some((output, failed)) = self.results.remove(&id)
+            columns! { struct Owner { seq, member } }
+            let c = Owner::at(0);
+            let owner = conn.prepare_cached(&format!(
+                "SELECT {} FROM transcript_sources WHERE session_id=? AND source_seq=? AND source_member=? AND role=?",
+                Owner::LIST
+            ))?.query_row(params![session.as_str(), seq_column(at.seq), at.member, super::links::name(Role::Result)],
+               |row| Ok(Occurrence { seq: seq_of(row, c.seq)?, member: row.at(c.member)? })).optional()?;
+            if let Some(owner) = owner {
+                let text = limited(serde_json::to_string(output)?, OUTPUT_BYTES);
+                self.results.insert(owner, (text, is_error));
+            }
+        } else if let ContentBlock::Call { call, .. } = block
+            && let Some((output, failed)) = self.results.remove(&at)
             && !matches!(call, Call::Questions | Call::Mcp { .. } | Call::Other { .. } | Call::Unknown)
         {
             let name = text_of(&call.kind());

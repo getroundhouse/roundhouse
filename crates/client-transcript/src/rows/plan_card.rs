@@ -6,7 +6,7 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, ClickEvent, ElementId, IntoElement, ParentElement, Styled, Window};
 use protocol::capability::approvals::Asks;
-use protocol::event::EventBody;
+use protocol::client::reader::Body;
 use protocol::model::Seq;
 
 use super::{Shared, empty, row};
@@ -14,8 +14,8 @@ use crate::item_key::ItemKey;
 use crate::texts::{Of, TextAt, Written};
 
 /// Nothing for any other request, which isn't drawn where it was asked.
-pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared) -> AnyElement {
-    let (EventBody::ApprovalRequested { approval_id, .. }, Some(approval)) = (body, Approval::of(body)) else {
+pub(super) fn plan_card(seq: Seq, body: &Body, open: bool, shared: &Shared) -> AnyElement {
+    let (Body::ApprovalRequested { approval_id, .. }, Some(approval)) = (body, Approval::of_item(body)) else {
         return empty();
     };
     let Asks::Plan { plan, .. } = approval.asks() else { return empty() };

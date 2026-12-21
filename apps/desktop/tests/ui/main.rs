@@ -41,6 +41,7 @@ mod file_editing;
 mod file_lines;
 mod file_links;
 mod finding;
+mod finding_changes;
 mod follows;
 #[cfg(target_os = "macos")]
 mod gallery;

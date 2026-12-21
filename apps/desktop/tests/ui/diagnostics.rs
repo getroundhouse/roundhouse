@@ -1,6 +1,7 @@
 #![cfg(test)]
 
-use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use gpui_kit::{AppContext as _, ScrollDelta, SharedString, TestAppContext, point, px};
+use protocol::client::window::Filter;
 use protocol::event::EventBody;
 use protocol::event::diagnostic::{Report, Route};
 use protocol::model::{Seq, SessionStatus};
@@ -8,7 +9,7 @@ use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
 
 use crate::finding::{FRAME, find, settle_with_the_match_in_view};
-use crate::support::{Ui, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 const TOGGLE: &str = "secondary-shift-d";
 
@@ -19,6 +20,17 @@ fn requested() -> EventBody {
 
 fn says(ui: &Ui<'_>) -> Option<String> {
     ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.find_says())
+}
+
+fn toggle_to(ui: &mut Ui<'_>, filter: Filter) {
+    let transcript = ui.transcript().unwrap();
+    ui.press(TOGGLE);
+    ui.wait("the selected rows", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| {
+            t.window_ready() && t.log().window().is_some_and(|window| window.filter() == filter)
+        })
+    });
+    ui.settle(FRAME);
 }
 
 #[gpui_kit::test]
@@ -40,7 +52,7 @@ fn the_shortcut_shows_the_event_in_one_chat_and_leaves_find_alone(cx: &mut TestA
     find(&mut ui, "access requested");
     ui.wait("the ordinary transcript", |ui| says(ui).as_deref() == Some("No matches"));
     ui.press(TOGGLE);
-    assert!(ui.has(line.clone()));
+    ui.wait("the diagnostic row", |ui| ui.has(line.clone()));
     assert_eq!(says(&ui).as_deref(), Some("No matches"));
     assert!(!ui.has(copy.clone()));
     ui.click(line.clone());
@@ -74,11 +86,15 @@ fn find_counts_only_the_message_when_an_older_page_also_has_a_diagnostic_with_th
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let transcript = ui.transcript().unwrap();
-    assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_none()));
+    assert!(ui.cx.read_entity(&transcript, |t, _| !t.log().covers(0)));
 
     ui.press(TOGGLE);
     find(&mut ui, "Access requested");
-    ui.wait("the first page", |ui| ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_some()));
+    ui.wait("the first page", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| {
+            t.log().covers(0) && t.log().item_of(protocol::model::Seq::FIRST).is_some()
+        })
+    });
     settle_with_the_match_in_view(&mut ui);
     assert_eq!(says(&ui).as_deref(), Some("1 of 1"));
 }
@@ -105,11 +121,38 @@ fn toggling_after_scrolling_away_from_a_match_keeps_the_same_message_at_the_top(
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
     let before = top(&ui);
     assert_eq!(before.row, 30);
-    for visible in [true, false] {
-        ui.press(TOGGLE);
-        ui.settle(FRAME);
-        assert_eq!(ui.has("hide-diagnostics"), visible);
+    for filter in [Filter::Diagnostics, Filter::Conversation] {
+        toggle_to(&mut ui, filter);
+        assert_eq!(ui.has("hide-diagnostics"), filter == Filter::Diagnostics);
         assert_eq!(top(&ui), before);
         assert_eq!(says(&ui).as_deref(), Some("1 of 1"));
     }
+}
+
+#[gpui_kit::test]
+fn turning_on_diagnostics_makes_an_earlier_hidden_stretch_scrollable(cx: &mut TestAppContext) {
+    let mut events = vec![text("first", "First reply")];
+    events.extend((0..1400).map(|_| requested()));
+    events.extend((0..700).map(|i| text(&format!("reply-{i}"), "Later reply")));
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let transcript = ui.transcript().unwrap();
+
+    // Visit the stretch while it's hidden, then leave it outside the loaded window.
+    ui.cx.update_entity(&transcript, |t, cx| {
+        t.list().go_to_row(0);
+        cx.notify();
+    });
+    ui.wait_for_the_chat_to_settle();
+    assert!(ui.cx.read_entity(&transcript, |t, _| t.log().covers(700) && t.log().item_at(700).is_none()));
+    ui.keep_to_the_end();
+    ui.wait_for_the_chat_to_settle();
+    assert!(ui.cx.read_entity(&transcript, |t, _| !t.log().covers(700)));
+
+    toggle_to(&mut ui, Filter::Diagnostics);
+    ui.wait_for_the_chat_to_settle();
+    let halfway = ui.cx.read_entity(&transcript, |t, _| t.list().scrolled() / 2.0);
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), halfway)));
+    ui.wait_for_the_chat_to_settle();
+    assert!(ui.texts_shown().contains("Access requested"));
 }

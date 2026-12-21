@@ -18,9 +18,9 @@ fn what_each_kind_of_call_draws_is_what_finding_counts() {
     let mut problems = Vec::new();
     let mut texts_counted = 0;
 
-    for capture::FoundBothWays { query, drawn, counted } in
-        capture::found_both_ways(every_kind_of_call, &queries, &text_system)
-    {
+    let samples = [tools_and_files as fn() -> TestHub, typed_and_mcp];
+    let checks = samples.into_iter().flat_map(|chat| capture::found_both_ways(chat, &queries, &text_system));
+    for capture::FoundBothWays { query, drawn, counted } in checks {
         assert!(!counted.is_empty(), "{query:?} is in some of the texts");
         texts_counted += counted.len();
         let texts: BTreeSet<&String> = drawn.keys().chain(counted.keys()).collect();
@@ -36,9 +36,9 @@ fn what_each_kind_of_call_draws_is_what_finding_counts() {
     assert!(texts_counted > 100, "with plenty to compare: {texts_counted}");
 }
 
-fn every_kind_of_call() -> TestHub {
+// Keep each sample within one conversation window so the renderer can draw every destination.
+fn tools_and_files() -> TestHub {
     let hub = TestHub::new();
-    let (looked_at, made) = codex_images(&hub);
     let chats = [
         tool_chats::commands(),
         tool_chats::any_tool(),
@@ -49,6 +49,16 @@ fn every_kind_of_call() -> TestHub {
         file_chats::searches(),
         file_chats::failures(),
         subagent_chats::subagents(false),
+    ];
+    let focus = sidebar(&hub);
+    hub.chat(&focus, SessionStatus::Idle, chats.concat());
+    hub
+}
+
+fn typed_and_mcp() -> TestHub {
+    let hub = TestHub::new();
+    let (looked_at, made) = codex_images(&hub);
+    let chats = [
         typed_chats::commands_that_ended(),
         typed_chats::files_changed(),
         typed_chats::one_file_patches(),

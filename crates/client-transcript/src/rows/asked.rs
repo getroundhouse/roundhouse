@@ -1,5 +1,6 @@
 //! Once settled, both chat questions and native requests open from a single line in the transcript.
 
+use ::transcript::calls::first_line;
 use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -17,7 +18,6 @@ use super::line::{self, CallLine, call_line};
 use super::text::place;
 use super::tools::{Toggle, block};
 use super::{InRow, Shared, empty, row};
-use crate::calls::first_line;
 use crate::find::{self, FindLook, Part as Text};
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
@@ -49,7 +49,17 @@ pub(super) fn draw(seq: Seq, around: &Around, shared: &Shared, window: &Window, 
     let find = FindLook::default();
     let key = &ItemKey::Event(seq, 0);
     let open = around.open;
-    let toggle = Toggle { seq, key, fold: Fold::Output, open, shared, find: &find, in_row: InRow::Own(0) };
+    let toggle = Toggle {
+        seq,
+        excerpt: false,
+        background: None,
+        key,
+        fold: Fold::Output,
+        open,
+        shared,
+        find: &find,
+        in_row: InRow::Own(0),
+    };
     let line = match asked {
         Asked::Native { questions, settled } => {
             let line = native_line(questions, settled, &toggle);

@@ -1,6 +1,6 @@
 //! What a turn draws under a call's line: what went wrong, a denial, and what the call opens to.
 
-use client_core::calls::{Failure, first_line};
+use ::transcript::calls::{Failure, said};
 use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
@@ -15,10 +15,7 @@ use protocol::event::Denied;
 use super::CallLine;
 use super::frame::{ICON, frame};
 use crate::find::{self, Part as Text};
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
 use crate::rows::around::{Answer, Outcome};
-use crate::rows::shown::Gather;
 use crate::rows::tools::{Toggle, block};
 
 /// The row of a prompt the hub wrote, such as an answer to a proposal or a follow's news: faint until the agent has it,
@@ -50,6 +47,10 @@ pub(in crate::rows) fn drawn(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
+    // The later turn can already announce the outcome. Keep the launch line as
+    // recorded and include that later result when inspecting the call.
+    let outcome = toggle.background.filter(|_| toggle.open).and_then(|task| task.outcome);
+    let line = line.when_some(outcome, |line, outcome| line.task_outcome(crate::rows::own_turn::how_it_ended(outcome)));
     let failed = answer.and_then(Answer::failure);
     // The line under a failed call has room for the start of what went wrong, so opened, the call shows all of it.
     let whole_text = failed.map(|failed| failed.output).filter(|text| !line.shows_output && !text.trim().is_empty());
@@ -73,14 +74,6 @@ pub(in crate::rows) fn drawn(
         .into_any_element()
 }
 
-/// All of it, under the line, when what the call opens to doesn't show it already.
-pub(in crate::rows) fn shown_failure(answer: Option<&Answer>, shows_output: bool, key: &ItemKey, gather: &mut Gather) {
-    let failed = answer.and_then(Answer::failure).map(|failed| failed.output).filter(|text| !text.trim().is_empty());
-    if let Some(text) = failed.filter(|_| !shows_output) {
-        gather.inside(key, Fold::Output, |gather| gather.plain(key, Text::Error, &block::output_text(text)));
-    }
-}
-
 fn failure(failure: &Failure, window: &Window, cx: &App) -> AnyElement {
     failed_line(failure.label(), failure.message, window, cx).into_any_element()
 }
@@ -94,18 +87,8 @@ pub(crate) fn failed_line(label: impl Into<SharedString>, message: &str, window:
         .when(!message.is_empty(), |d| d.child(look::pill(look::PillKind::Failure, message.to_string())))
 }
 
-fn denied(answer: &Answer) -> Option<&Denied> {
+fn denied<'a>(answer: &'a Answer) -> Option<&'a Denied> {
     if let Outcome::Denied(denied) = answer.outcome() { Some(denied) } else { None }
-}
-
-fn said(denied: &Denied) -> Option<&str> {
-    denied.said.as_deref().map(str::trim).filter(|said| !said.is_empty()).map(first_line)
-}
-
-pub(in crate::rows) fn shown_denial(answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
-    if let Some(said) = answer.and_then(denied).and_then(said) {
-        gather.plain(key, Text::Said, said);
-    }
 }
 
 fn denial(denied: &Denied, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {

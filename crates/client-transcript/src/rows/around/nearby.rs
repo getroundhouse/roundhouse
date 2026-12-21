@@ -1,82 +1,63 @@
-//! An event's row is the log's to say, since a log of only the agent's events, or only one subagent's, holds only
-//! some `seq`s.
+//! Local context for turn starts, spoken replies and mode changes. Distances are in rows, including filtered places.
 
-use client_core::session_log::{Row, SessionLog};
+use std::sync::Arc;
+
+use client_core::session_log::{Position, SessionLog};
 use protocol::capability::approvals::ApprovalMode;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{Seq, ToolUseId};
+use protocol::client::reader::{Body, Item};
+use protocol::model::Seq;
 
 use super::NEAR;
 
-/// A row that isn't loaded is skipped.
-pub(super) fn events_after(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {
-    let after = log.row_of(seq).map_or(log.row_count(), |row| row + 1);
-    (after..after.saturating_add(reach).min(log.row_count())).filter_map(|ix| event_in(log, ix))
+pub(super) fn after<'a>(log: &'a SessionLog, item: &Item, reach: usize) -> impl Iterator<Item = &'a Item> + use<'a> {
+    let position = item.order.position;
+    let first = log.items().partition_point(|i| i.order.position <= position);
+    let last = position.get().saturating_add(u64::try_from(reach).unwrap_or(u64::MAX));
+    log.items()[first..].iter().take_while(move |i| i.order.position.get() <= last).map(Arc::as_ref)
 }
 
-/// The hub checks the same events in `can_retry_fresh` even if this client hasn't seen them yet.
+pub(super) fn before<'a>(log: &'a SessionLog, item: &Item, reach: usize) -> impl Iterator<Item = &'a Item> + use<'a> {
+    let position = item.order.position;
+    let end = log.items().partition_point(|i| i.order.position < position);
+    let first = position.get().saturating_sub(u64::try_from(reach).unwrap_or(u64::MAX));
+    let mut next = Position::of_place(position).row().unwrap_or(0);
+    log.items()[..end].iter().rev().map_while(move |i| {
+        let row = Position::of_place(i.order.position).row()?;
+        if i.order.position.get() < first || !log.holds(row + 1..next) {
+            return None;
+        }
+        next = row;
+        Some(i.as_ref())
+    })
+}
+
+/// The hub checks the same changes in `can_retry_fresh` even if this client hasn't seen them yet.
 pub(super) fn moved_on_after(log: &SessionLog, seq: Seq) -> bool {
-    events_after(log, seq, usize::MAX).any(|event| {
-        matches!(
-            event.body,
-            EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. } | EventBody::CompactionAsked { .. }
-        )
+    let Some(item) = log.item_of(seq) else { return false };
+    after(log, item, usize::MAX).any(|item| {
+        matches!(item.body, Body::UserPrompt { .. } | Body::AgentChanged { .. } | Body::CompactionAsked { .. })
     })
 }
 
-pub(super) fn events_before(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {
-    let row = log.row_of(seq).unwrap_or(0);
-    (row.saturating_sub(reach)..row).rev().filter_map(|ix| event_in(log, ix))
-}
-
-/// The seq of the event it's in.
-pub(super) fn call_before(log: &SessionLog, seq: Seq, id: &ToolUseId, reach: usize) -> Option<Seq> {
-    events_before(log, seq, reach).find_map(|event| {
-        let EventBody::Assistant { blocks, .. } = &event.body else { return None };
-        let made = |block: &ContentBlock| matches!(block, ContentBlock::Call { id: made, .. } if made == id);
-        blocks.iter().any(made).then_some(event.seq)
-    })
-}
-
-/// Back to the start of the log or to a row that isn't loaded.
-pub(super) fn loaded_before(log: &SessionLog, seq: Seq) -> impl Iterator<Item = &SessionEvent> {
-    let row = log.row_of(seq).unwrap_or(0);
-    (0..row).rev().map_while(|ix| event_in(log, ix))
-}
-
-/// The last one it reported, as a change or at the start of a turn. `None` if that part of the log isn't loaded, so it
-/// isn't guessed past what isn't.
-pub(super) fn mode_before(log: &SessionLog, seq: Seq) -> Option<ApprovalMode> {
-    loaded_before(log, seq).find_map(|event| {
-        if let EventBody::AgentMode { mode } = &event.body {
+pub(super) fn mode_before(log: &SessionLog, item: &Item) -> Option<ApprovalMode> {
+    before(log, item, usize::MAX).find_map(|previous| {
+        if let Body::AgentMode { mode } = &previous.body {
             return Some(*mode);
         }
-        let EventBody::AgentInit { mode, .. } = &event.body else { return None };
+        let Body::AgentInit { mode, .. } = &previous.body else { return None };
         *mode
     })
 }
 
-pub(super) fn event_at(log: &SessionLog, seq: Seq) -> Option<&SessionEvent> {
-    log.row_of(seq).and_then(|row| event_in(log, row))
-}
-
-fn event_in(log: &SessionLog, ix: usize) -> Option<&SessionEvent> {
-    match log.row(ix) {
-        Row::Event(event) => Some(event),
-        Row::Unloaded => None,
-    }
-}
-
-/// The newest since the turn before it ended, or a prompt was recorded.
 pub(super) fn failed_request_ending(log: &SessionLog, end: Seq) -> Option<Seq> {
-    let ended = log.row_of(end).and_then(|row| event_in(log, row))?;
-    if !matches!(ended.body, EventBody::TurnEnded { request_failed: true, .. }) {
+    let ended = log.item_of(end)?;
+    if !matches!(ended.body, Body::TurnEnded { request_failed: true, .. }) {
         return None;
     }
-    events_before(log, end, NEAR)
-        .take_while(|event| !matches!(event.body, EventBody::TurnEnded { .. } | EventBody::UserPrompt { .. }))
-        .find(|event| matches!(event.body, EventBody::RequestFailed { subagent: None, .. }))
-        .map(|event| event.seq)
+    before(log, ended, NEAR)
+        .take_while(|item| !matches!(item.body, Body::TurnEnded { .. } | Body::UserPrompt { .. }))
+        .find(|item| matches!(item.body, Body::RequestFailed { .. }))
+        .map(|item| item.order.id.seq)
 }
 
 #[cfg(test)]
@@ -86,8 +67,12 @@ mod tests {
     use protocol::fixtures::{full_access, plan_mode};
     use protocol::model::Seq;
 
-    use super::{call_before, events_after, events_before, failed_request_ending, mode_before};
+    use super::{Item, SessionLog, after, before, failed_request_ending};
     use crate::fixtures::{calls, event, failed_request, log, prompt, result, turn_ended};
+
+    fn mode_before(log: &SessionLog, seq: Seq) -> Option<ApprovalMode> {
+        super::mode_before(log, log.item_of(seq)?)
+    }
 
     fn changed_to(mode: ApprovalMode) -> EventBody {
         EventBody::AgentMode { mode }
@@ -96,26 +81,27 @@ mod tests {
     #[test]
     fn nearby_events_go_as_far_as_their_reach() {
         let log = log((1..=5).map(|seq| event(Seq::new(seq), result("x"))));
-        let seqs =
-            |events: Vec<&protocol::event::SessionEvent>| events.iter().map(|e| e.seq.get()).collect::<Vec<u64>>();
+        let seqs = |items: Vec<&Item>| items.iter().map(|i| i.order.id.seq.get()).collect::<Vec<u64>>();
+        let at = |n| log.item_of(Seq::new(n)).unwrap();
 
-        assert_eq!(seqs(events_after(&log, Seq::new(2), 2).collect()), [3, 4]);
-        assert_eq!(seqs(events_after(&log, Seq::new(4), 10).collect()), [5], "to the end of the log");
-        assert_eq!(seqs(events_before(&log, Seq::new(4), 2).collect()), [3, 2], "nearest first");
-        assert_eq!(seqs(events_before(&log, Seq::new(2), 10).collect()), [1], "to the start of the log");
+        assert_eq!(seqs(after(&log, at(2), 2).collect()), [3, 4]);
+        assert_eq!(seqs(after(&log, at(4), 10).collect()), [5], "to the end of the log");
+        assert_eq!(seqs(before(&log, at(4), 2).collect()), [3, 2], "nearest first");
+        assert_eq!(seqs(before(&log, at(2), 10).collect()), [1], "to the start of the log");
     }
 
     #[test]
-    fn a_call_is_found_by_its_id_among_the_events_before() {
+    fn a_result_names_the_member_it_answers() {
         let log = log([
             event(Seq::new(1), calls(&["a"])),
             event(Seq::new(2), calls(&["b", "c"])),
             event(Seq::new(3), result("c")),
         ]);
 
-        assert_eq!(call_before(&log, Seq::new(3), &"c".into(), 5), Some(Seq::new(2)));
-        assert_eq!(call_before(&log, Seq::new(3), &"a".into(), 1), None, "further back than it looks");
-        assert_eq!(call_before(&log, Seq::new(3), &"d".into(), 5), None);
+        let call = log.item_of(Seq::new(3)).unwrap().paired.unwrap();
+        assert_eq!((call.seq, call.member), (Seq::new(2), 1));
+        assert!(log.item_of(Seq::FIRST).unwrap().reply.is_none());
+        assert!(log.item_of(Seq::new(2)).unwrap().reply.is_none());
     }
 
     #[test]
@@ -130,6 +116,19 @@ mod tests {
         assert_eq!(mode_before(&log, Seq::new(1)), None);
         assert_eq!(mode_before(&log, Seq::new(2)), Some(plan_mode()), "as a turn started");
         assert_eq!(mode_before(&log, Seq::new(4)), Some(full_access()));
+    }
+
+    #[test]
+    fn the_initial_mode_survives_filtered_places_between_reports() {
+        use protocol::client::reader::{Body, Document};
+        use protocol::fixtures::item;
+
+        let document = Document { chat: "chat".into(), child: None };
+        let init = Body::AgentInit { mode: Some(plan_mode()), launch_only: false, recovered: false };
+        let changed = item(Seq::new(100_000), Body::AgentMode { mode: full_access() });
+        let log = client_core::session_log::SessionLog::from_items(&document, vec![item(Seq::FIRST, init), changed]);
+
+        assert_eq!(mode_before(&log, Seq::new(100_000)), Some(plan_mode()));
     }
 
     #[test]
@@ -152,13 +151,24 @@ mod tests {
 
     #[test]
     fn the_failed_request_a_turn_ended_on_is_the_agents_newest_failure_in_that_turn() {
-        let ended = log([
+        // A chat document excludes the child's failure.
+        let chat = |events: Vec<protocol::event::SessionEvent>| {
+            log(events
+                .into_iter()
+                .filter(|e| !matches!(e.body, EventBody::RequestFailed { subagent: Some(_), .. }))
+                .zip(1..)
+                .map(|(mut event, place)| {
+                    event.place = protocol::model::Place::new(place);
+                    event
+                }))
+        };
+        let ended = chat(vec![
             event(Seq::new(1), prompt("Go on")),
             event(Seq::new(2), failed_request(None)),
             event(Seq::new(3), failed_request(Some("call-1"))),
             event(Seq::new(4), turn_ended()),
         ]);
-        let a_subagents = log([
+        let a_subagents = chat(vec![
             event(Seq::new(1), prompt("Go on")),
             event(Seq::new(2), failed_request(Some("call-1"))),
             event(Seq::new(3), turn_ended()),

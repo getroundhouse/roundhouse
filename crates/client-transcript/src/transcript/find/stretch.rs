@@ -1,73 +1,80 @@
-//! Each stretch is put in a new log, counted the way the log's own rows are, and let go, so the transcript never holds
-//! more than it would anyway.
+use gpui_kit::{AppContext as _, Context};
+use protocol::client::reader::Matches;
+use protocol::model::Seq;
 
-use std::collections::BTreeSet;
-
-use client_core::Stretch;
-use client_core::session_log::{Position, SessionLog, Settled};
-use gpui_kit::{AppContext as _, Context, Task};
-use protocol::event::SessionEvent;
-use protocol::find::Needle;
-use protocol::model::Place;
-
-use super::is_loaded;
-use crate::rows::{found_in_row, rows_to_count};
-use crate::transcript::{AtWork, Model, SubagentRecords, Transcript};
+use super::Finding;
+use super::count::Counts;
+use super::query::{long_enough, whole};
+use crate::transcript::{Transcript, TranscriptEvent};
 
 impl Transcript {
-    /// Events the log holds are counted as they're drawn, from the log. `known` is what the chat's log knows, so the
-    /// stretch draws what the chat does.
-    pub(super) fn count_stretch(stretch: Stretch, needle: Needle, known: Known, cx: &mut Context<Self>) -> Task<()> {
-        cx.spawn(async move |this, cx| {
-            let Stretch { events, holding } = stretch;
-            let (holding, counted) = cx
-                .background_spawn(async move {
-                    let counted = counted_in(events, &holding, &needle, known);
-                    (holding, counted)
-                })
-                .await;
-            let _ = this.update(cx, |t, cx| t.counted_stretch(holding, counted, cx));
-        })
-    }
-
-    fn counted_stretch(&mut self, holding: Vec<Position>, counted: Vec<(usize, usize)>, cx: &mut Context<Self>) {
-        let counted: Vec<(usize, usize)> = counted.into_iter().filter(|(row, _)| !is_loaded(&self.log, *row)).collect();
-        let Some(query) = self.query_mut() else { return };
-        query.counting = None;
-        query.candidates.extend(holding);
-        for (row, count) in counted {
-            query.counts.set(row, count);
+    pub(super) fn search_document(&mut self, cx: &mut Context<Self>) {
+        let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
+        query.changed = false;
+        let local = whole(&self.log);
+        let short = !long_enough(&query.needle);
+        if local || short || query.steps.is_none() {
+            query.through = self.log.through();
+            query.from_hub = false;
+            query.counts = Counts::default();
+            query.count_held(&self.log, &self.model.borrow(), 0..usize::MAX);
         }
-        self.find_news(cx);
-    }
-}
+        if local || short {
+            query.counted = if local { look::Counted::All } else { look::Counted::Loaded };
+            self.after_counting(None, cx);
+            return;
+        }
 
-/// Copied to go to the thread that counts.
-#[derive(Default)]
-pub(super) struct Known {
-    pub(super) records: SubagentRecords,
-    pub(super) settled: Settled,
-}
-
-/// A prompt settled past the end of the stretch is drawn in a row it doesn't hold, so it counts once that row is
-/// loaded.
-pub(super) fn counted_in(
-    events: Vec<SessionEvent>,
-    holding: &[Position],
-    needle: &Needle,
-    known: Known,
-) -> Vec<(usize, usize)> {
-    let Known { records, settled } = known;
-    let mut log = SessionLog::new(Place::default()).knowing(settled);
-    for event in events {
-        log.apply_event(event);
+        let refreshing = query.steps.is_some();
+        let reply = self.hub.find_transcript(self.session.document(), query.needle.query().to_owned());
+        query.counted = look::Counted::Counting;
+        query.counting = Some(cx.spawn(async move |this, cx| match reply.recv().await {
+            Ok(Matches::Found { through, hits }) => {
+                let counts = cx
+                    .background_spawn(async move {
+                        let mut counts = Counts::default();
+                        counts.add_page(hits);
+                        counts
+                    })
+                    .await;
+                let _ = this.update(cx, |t, cx| t.finish_search(through, counts, refreshing, cx));
+            }
+            reply @ (Ok(Matches::Invalid(_) | Matches::Missing | Matches::LimitTooSmall) | Err(_)) => {
+                let _ = this.update(cx, |t, cx| t.search_failed(reply.err(), cx));
+            }
+        }));
+        if query.steps.is_none() {
+            self.after_counting(None, cx);
+        }
+        cx.notify();
     }
-    // A new model rather than the transcript's, since what it remembers of where calls are is for the transcript's log,
-    // and the agent it names only says how a turn's card reads, which isn't found.
-    let mut m = Model::with(AtWork::default());
-    m.subagents = records;
-    let rows: BTreeSet<usize> = holding.iter().flat_map(|position| rows_to_count(&log, *position)).collect();
-    rows.into_iter()
-        .map(|row| (row, found_in_row(&log, &m, needle, row).iter().map(|found| found.matches).sum()))
-        .collect()
+
+    fn finish_search(&mut self, through: Seq, counts: Counts, refreshing: bool, cx: &mut Context<Self>) {
+        let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
+        query.counting = None;
+        query.through = through;
+        query.counted = look::Counted::All;
+        let previous = query.at.and_then(|at| query.counts.target(at));
+        query.replace_counts(counts, &self.log, &self.model.borrow());
+        if !refreshing && query.needs_refresh() && query.steps.as_ref().is_some_and(|steps| steps.refresh) {
+            self.search_document(cx);
+            return;
+        }
+        self.after_counting(previous, cx);
+    }
+
+    fn search_failed(&mut self, error: Option<client_core::ClientError>, cx: &mut Context<Self>) {
+        let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
+        query.counting = None;
+        query.counted = look::Counted::Loaded;
+        query.through = self.log.through();
+        query.changed = true;
+        query.from_hub = false;
+        query.counts = Counts::default();
+        query.count_held(&self.log, &self.model.borrow(), 0..usize::MAX);
+        if let Some(error) = error {
+            cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt("find in the whole chat", &error)));
+        }
+        self.after_counting(None, cx);
+    }
 }

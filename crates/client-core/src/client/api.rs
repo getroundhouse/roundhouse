@@ -2,11 +2,10 @@ use protocol::capability::approvals::Decision;
 use protocol::capability::setup::ServerName;
 use protocol::client::{agent, comments, conversation, log, proposals, references, sessions, waits, workspaces};
 use protocol::event::SessionEvent;
-use protocol::find::Found;
 use protocol::model::{
     AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
     DiffComment, DiffSide, Ending, FileDiff, FollowId, MessageId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq,
-    Session, SessionId, SpokenThrough, SubagentId, TerminalId, Workspace, WorkspaceId,
+    Session, SessionId, SpokenThrough, TerminalId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result};
@@ -84,10 +83,6 @@ impl Connection {
 
     pub fn session_ensure(&self, workspace_id: &WorkspaceId, agent: AgentKind) -> Result<Session> {
         self.call(sessions::SessionEnsure { workspace_id: workspace_id.clone(), agent })
-    }
-
-    pub fn session_find(&self, id: &SessionId, subagent: Option<&SubagentId>, query: &str) -> Result<Found> {
-        self.call(log::SessionFind { id: id.clone(), subagent: subagent.cloned(), query: query.to_string() })
     }
 
     /// Returns the events and the session's newest `seq`.

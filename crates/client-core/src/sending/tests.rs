@@ -78,7 +78,7 @@ fn a_prompt_being_sent_shows_in_its_chat_and_stays_once_the_hub_has_recorded_it(
         Does::Answers(Box::new(ReplyOutcome::Response(recorded())))
     });
     let hub = Hub::caught_up_on(&client);
-    let open = hub.open_session(&protocol::fixtures::session("s"), View::Own);
+    let open = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
     let written = Written::new(Prompt::new("next"));
     let shown = written.on_its_way();
 
@@ -102,7 +102,7 @@ fn a_prompt_the_hub_refuses_stops_showing_though_nothing_waits_to_hear() {
         Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Conflict, "the workspace is archived"))))
     });
     let hub = Hub::caught_up_on(&client);
-    let open = hub.open_session(&protocol::fixtures::session("s"), View::Own);
+    let open = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
 
     drop(open.start_sending(Written::new(Prompt::new("next"))));
 
@@ -123,7 +123,7 @@ fn a_prompt_the_hub_queues_stops_showing_as_on_its_way_since_the_queue_shows_it(
         }))))
     });
     let hub = Hub::caught_up_on(&client);
-    let open = hub.open_session(&protocol::fixtures::session("s"), View::Own);
+    let open = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
 
     let sent = open.start_sending(Written::new(Prompt::new("/compact"))).wait().unwrap();
 

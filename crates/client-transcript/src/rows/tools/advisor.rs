@@ -10,9 +10,6 @@ use look::Typeset as _;
 use super::line::{CallLine, call_line};
 use super::{Answer, Reply, Toggle, block, line};
 use crate::find::Part as Text;
-use crate::folds::Fold;
-use crate::item_key::ItemKey;
-use crate::rows::shown::Gather;
 
 const ENCRYPTED: &str = "The advisor's reply is encrypted, so only the agent can read it.";
 /// Whether one is still on its way or its turn ended first. A reply has taken minutes.
@@ -25,7 +22,7 @@ const EMPTY: &str = "The advisor's reply was empty.";
 
 pub(super) fn draw(reply: &Reply, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let answer = reply.result();
-    let advice = advice(answer);
+    let advice = answer.and_then(Answer::advice);
     let start = advice.and_then(|advice| line::start_while_closed(advice, toggle.open));
     let line = call_line(toggle.line_id(), IconName::Lightbulb, TITLE)
         .copies(advice.unwrap_or(TITLE).to_string())
@@ -35,18 +32,6 @@ pub(super) fn draw(reply: &Reply, toggle: &Toggle, window: &Window, cx: &App) ->
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
-pub(super) fn shown(reply: &Reply, key: &ItemKey, gather: &mut Gather) {
-    line::shown_failure(reply.result(), false, key, gather);
-    if let Some(advice) = advice(reply.result()) {
-        gather.inside(key, Fold::Output, |gather| gather.written(key, Text::Advice, advice));
-    }
-}
-
-fn advice(answer: Option<&Answer>) -> Option<&str> {
-    answer.and_then(Answer::success).map(str::trim).filter(|advice| !advice.is_empty())
-}
-
-/// A call that failed shows nothing here, since the line under it says what went wrong.
 fn said(reply: &Reply, advice: Option<&str>, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {
     if let Some(advice) = advice {
         return Some(block::prose(toggle, Text::Advice, advice, window));
@@ -55,7 +40,7 @@ fn said(reply: &Reply, advice: Option<&str>, toggle: &Toggle, window: &Window, c
         Reply::Nothing => ("no-reply", NO_REPLY),
         Reply::Dropped => ("dropped", DROPPED),
         Reply::Result(answer) if answer.is_error => return None,
-        Reply::Result(answer) if answer.encrypted => ("encrypted", ENCRYPTED),
+        Reply::Result(answer) if answer.encrypted() => ("encrypted", ENCRYPTED),
         Reply::Result(_) => ("empty-reply", EMPTY),
     };
     let (id, muted) = (toggle.key.element(name), look::colors(cx).text_muted);

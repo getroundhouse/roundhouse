@@ -1,5 +1,6 @@
 //! A chat question stays where the agent asked it. Open the line to see the answers or why it was withdrawn.
 
+use ::transcript::calls::first_line;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -9,7 +10,6 @@ use protocol::capability::asking::QuestionAnswer;
 use protocol::model::{ChatQuestion, QuestionReply};
 
 use super::{CallLine, block, call_line};
-use crate::calls::first_line;
 use crate::find::Part;
 
 const SKIPPED: &str = "Skipped";

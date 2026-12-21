@@ -5,7 +5,7 @@ use protocol::capability::settings::Effort;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
 use protocol::fixtures::plan_mode;
-use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep};
+use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::WorkerRequest;
 use test_hub::{TestHub, WorkerAnswer};
@@ -52,7 +52,7 @@ fn report_effort_and_files(hub: &TestHub) {
     });
 }
 
-fn assert_first_chat_kept_choices(ui: &mut Ui<'_>, client: &Connection, picked: &(ModelName, Effort)) {
+fn assert_first_chat_kept_choices(ui: &mut Ui<'_>, hub: &TestHub, client: &Connection, picked: &(ModelName, Effort)) {
     ui.wait("the first prompt, with the file read back", |ui| {
         let carried = ui.events().into_iter().find_map(|e| match e.body {
             EventBody::UserPrompt { prompt: Prompt { files: attachments, .. }, .. } => Some(attachments),
@@ -66,7 +66,8 @@ fn assert_first_chat_kept_choices(ui: &mut Ui<'_>, client: &Connection, picked: 
     let chat = test_hub::listed_session(client, &ui.active_chat());
     assert_eq!((chat.model, chat.effort), *picked, "the first chat's model and effort");
     assert_eq!(ui.chat_mode(), Some(plan_mode()), "the first chat plans");
-    let launched = ui.events().into_iter().find_map(|e| match e.body {
+    // The transcript keeps the launch mode. Only the recorded event also names the model.
+    let launched = hub.events_from(&chat.id, Seq::FIRST).into_iter().find_map(|e| match e.body {
         EventBody::AgentInit { model, mode, .. } => Some((model, mode)),
         _ => None,
     });
@@ -115,7 +116,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     assert!(!ui.dialog_planning(), "Create turns plan mode off in the dialog itself");
     making.release();
     ui.wait_for_a_new_workspace(before);
-    assert_first_chat_kept_choices(&mut ui, &client, &picked);
+    assert_first_chat_kept_choices(&mut ui, &hub, &client, &picked);
     ui.wait("making it to empty what the hub keeps", |_| {
         let kept = kept(&client);
         kept.text.is_empty() && kept.files.is_empty() && kept.mode.is_none()

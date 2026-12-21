@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::event::SessionEvent;
-use crate::model::{ArchiveFilter, Place, ProjectId, Seq, SessionId, SubagentId};
+use crate::model::{ArchiveFilter, Place, ProjectId, Seq, SessionId};
 
 /// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -51,34 +51,6 @@ impl ReadLimit {
         }
         Ok(sent)
     }
-}
-
-/// The agent's own events, or those of `subagent`, up to the same [`ReadLimit`] as [`SessionRead`].
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionReadPlaces {
-    pub id: SessionId,
-    pub subagent: Option<SubagentId>,
-    pub from_place: Place,
-    pub limit: u32,
-    pub max_bytes: Option<u64>,
-    #[serde(default)]
-    pub include_raw: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PlacedEvents {
-    pub events: Vec<SessionEvent>,
-    /// 0 when there are none.
-    pub last_place: Place,
-}
-
-/// Finds `query` in the log of a chat or one of its subagents, as [`crate::find::Needle::is_in_event`] matches it. An
-/// empty query, or one longer than [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionFind {
-    pub id: SessionId,
-    pub subagent: Option<SubagentId>,
-    pub query: String,
 }
 
 #[rrpc::message]

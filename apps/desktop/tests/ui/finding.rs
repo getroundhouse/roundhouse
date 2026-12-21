@@ -281,9 +281,7 @@ fn a_match_in_what_a_subagent_was_asked_opens_its_call_and_is_drawn_with_its_mar
     ui.wait("its call to open", |ui| {
         ui.labelled(SUBAGENT_LINE).first().and_then(ElementSnapshot::expanded) == Some(true)
     });
-    ui.wait("the match to be drawn with its marks", |ui| {
-        ui.cx.read_entity(&transcript, |t, _| t.match_in_view()) == Some(true)
-    });
+    ui.wait("the highlighted match", |ui| ui.cx.read_entity(&transcript, |t, _| t.match_in_view()) == Some(true));
 }
 
 #[gpui_kit::test]
@@ -324,4 +322,79 @@ fn find_reaches_the_end_of_a_long_single_line_of_original_mcp_json(cx: &mut Test
     ui.wait("the match at the end of the line", |ui| says(ui).as_deref() == Some("1 of 1"));
     settle_with_the_match_in_view(&mut ui);
     assert!(ui.visible("original/event/3/0"));
+}
+
+#[gpui_kit::test]
+fn an_offscreen_failure_is_counted_once_at_the_last_attempt(cx: &mut TestAppContext) {
+    let first = protocol::fixtures::request_failed("You've reached your limit.", None);
+    let mut second = first.clone();
+    let EventBody::RequestFailed { again, .. } = &mut second else { panic!() };
+    *again = Some(protocol::event::Again { previous: Seq::FIRST, times: 2 });
+    let mut events = vec![first, second];
+    messages(&mut events, 700);
+    let (hub, chat, _) = chat_of(events, 0);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    find(&mut ui, "limit");
+    ui.wait("the one failure", |ui| says(ui).as_deref() == Some("1 of 1"));
+    assert_eq!(found_row(&ui), Some(1));
+    ui.wait("the last attempt", |ui| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.event_at(1).is_some()));
+    settle_with_the_match_in_view(&mut ui);
+    assert_eq!(says(&ui).as_deref(), Some("1 of 1"));
+}
+
+#[gpui_kit::test]
+fn a_miss_never_downloads_the_long_replies_outside_the_window(cx: &mut TestAppContext) {
+    let mut events = Vec::new();
+    let words = "x".repeat(20 * 1024);
+    turn(&mut events, user_prompt("Hello."), (0..6).map(|i| text(&format!("big{i}"), &words)));
+    messages(&mut events, 700);
+    let (hub, chat, _) = chat_of(events, 0);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let before = hub.asked().count("Transcripts.read_part");
+    find(&mut ui, "zebracorn");
+    ui.wait("the whole chat", |ui| says(ui).as_deref() == Some("No matches"));
+    assert!(hub.asked().count("Transcripts.find") > 0);
+    assert_eq!(hub.asked().count("Transcripts.read_part"), before);
+}
+
+#[gpui_kit::test]
+fn a_command_and_its_output_each_count_once_and_only_the_selected_passage_loads(cx: &mut TestAppContext) {
+    let mut events = Vec::new();
+    let output = format!("{}parser{}", "x".repeat(65_534), "y".repeat(800_000));
+    turn(&mut events, user_prompt("Run it."), [command("echo", "c", "echo parser", None), printed("c", &output)]);
+    messages(&mut events, 700);
+    let (hub, chat, _) = chat_of(events, 0);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let before = hub.asked().count("Transcripts.read_part");
+    find(&mut ui, "parser");
+    ui.wait("the command", |ui| says(ui).as_deref() == Some("1 of 2") && command_open(ui) == Some(true));
+    settle_with_the_match_in_view(&mut ui);
+    assert_eq!(hub.asked().count("Transcripts.read_part"), before);
+    let row = found_row(&ui);
+    ui.press("enter");
+    ui.wait("its output passage", |ui| {
+        hub.asked().count("Transcripts.read_part") > before && says(ui).as_deref() == Some("2 of 2")
+    });
+    ui.wait("the passage to load", |ui| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.window_ready()));
+    assert_eq!(found_row(&ui), row);
+    settle_with_the_match_in_view(&mut ui);
+    assert_eq!(hub.asked().count("Transcripts.read_part"), before + 1);
+}
+
+#[gpui_kit::test]
+fn find_keeps_a_match_beyond_the_first_window_of_a_single_message(cx: &mut TestAppContext) {
+    let mut reply = text("one", "First signal");
+    let EventBody::Assistant { blocks, .. } = &mut reply else { panic!() };
+    blocks.extend((1..650).map(|i| protocol::event::ContentBlock::text(format!("Signal {i}"))));
+    let mut events = vec![reply];
+    messages(&mut events, 700);
+    let (hub, chat, _) = chat_of(events, 0);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    find(&mut ui, "Signal 600");
+    let transcript = ui.transcript().unwrap();
+    ui.wait("the late block", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| t.window_ready() && t.log().item_of(Seq::FIRST).is_some())
+    });
+    settle_with_the_match_in_view(&mut ui);
+    assert_eq!(says(&ui).as_deref(), Some("1 of 1"));
 }

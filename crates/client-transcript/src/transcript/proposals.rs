@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::Context;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::client::reader::{Body, Item};
+use protocol::event::ContentBlock;
 use protocol::model::{Proposal, ProposalId, RevisionSummary, ToolUseId};
 
 use super::Transcript;
@@ -25,19 +26,21 @@ impl Transcript {
         let by_call: HashMap<ToolUseId, ProposalCall> = proposals.iter().flat_map(calls_on).collect();
         let by_id: HashMap<ProposalId, Arc<Proposal>> =
             proposals.iter().map(|proposal| (proposal.id.clone(), Arc::clone(proposal))).collect();
-        let draws = |event: &SessionEvent| {
-            let made = crate::rows::blocks_of(&event.body).iter().any(|block| makes(block, &by_call, &changed));
-            let EventBody::UserPrompt { from, .. } = &event.body else { return made };
-            from.responds_to().is_some_and(|answers| changed.contains(answers))
+        let draws = |item: &Item| {
+            if let Body::UserPrompt { from, .. } = &item.body {
+                return from.responds_to().is_some_and(|answers| changed.contains(answers));
+            }
+            item.block().is_some_and(|block| makes(block, &by_call, &changed))
         };
         // Found among what's loaded, since a proposal is made rarely, and a row is measured only once it's loaded.
-        let rows: Vec<_> = self.log.loaded().filter(|event| draws(event)).map(|event| event.seq).collect();
+        let rows: Vec<_> = self.log.items().iter().filter(|item| draws(item)).map(|item| item.order.id.seq).collect();
         {
             let mut m = self.model.borrow_mut();
             m.proposals = by_call;
             m.proposals_by_id = by_id;
             m.regroup(&self.log, 0, &self.list);
         }
+        self.find_changed();
         for seq in rows {
             self.remeasure(seq, cx);
         }

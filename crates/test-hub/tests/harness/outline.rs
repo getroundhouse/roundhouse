@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use std::time::Duration;
-
 use client_core::session_log::{PromptState, SessionLog};
 use client_core::{FollowError, Hub, View};
 use protocol::attachment::{Attachment, MediaType};
@@ -10,8 +8,6 @@ use protocol::model::{Level, Place, PromptFrom, Seq, Session, SessionStatus};
 use protocol::prompt::Prompt;
 use test_hub::TestHub;
 use test_hub::events::{next_seq, subagent_started, taken, text, user_prompt};
-
-const WAIT: Duration = Duration::from_secs(5);
 
 fn long_chat(hub: &TestHub) -> Session {
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
@@ -84,11 +80,11 @@ fn offscreen_prompts_and_compactions_are_listed_after_a_denied_outline_on_reconn
     let chat = Level::Session { id: session.id.clone() };
     let (asked, outlines) = flume::unbounded();
     let connect = |allowed| {
-        let (asked, following, chat) = (asked.clone(), following.clone(), chat.clone());
+        let asked = asked.clone();
         hub.connector_allowing(move |request| {
             let outline = request.method.name == "Transcripts.outline";
             if outline {
-                let _ = asked.send(following.any(|level| *level == chat));
+                let _ = asked.send(());
             }
             std::future::ready(!outline || allowed)
         })(&"reader".into())
@@ -96,9 +92,9 @@ fn offscreen_prompts_and_compactions_are_listed_after_a_denied_outline_on_reconn
     };
     let denied = connect(false);
     let reader = Hub::caught_up_on(&denied);
-    let open = reader.open_session(&session, View::Own);
+    let open = reader.open_transcript(&session, View::Own);
     let mut errors = Vec::new();
-    waiting::thread::until(WAIT, "refusal and session events", || {
+    waiting::thread::wait("refusal and session events", || {
         errors.extend(open.take_errors());
         !errors.is_empty() && open.read(|log| log.prompt_lines().len() > 0)
     });
@@ -111,14 +107,63 @@ fn offscreen_prompts_and_compactions_are_listed_after_a_denied_outline_on_reconn
 
     let seven = connect(true);
     reader.carry_on_to(&seven);
-    waiting::thread::until(WAIT, "one complete outline on seven", || open.read(|log| log.prompt_lines().len() == 131));
+    waiting::thread::wait("one complete outline on seven", || open.read(|log| log.prompt_lines().len() == 131));
     open.read(check);
     assert!(open.take_errors().is_empty());
 
-    let child = reader.open_session(&session, View::Subagent("reader".into()));
-    waiting::thread::until(WAIT, "child's event", || child.read(|log| log.loaded_events() == 1));
+    let child = reader.open_transcript(&session, View::Subagent("reader".into()));
+    waiting::thread::wait("child's event", || child.read(|log| log.loaded_events() == 1));
     assert!(child.read(|log| log.prompt_lines().len() == 0 && log.compaction_lines().len() == 0));
+    waiting::thread::wait("two record watches", || following.count(|level| *level == chat) == 2);
     drop((child, open));
-    waiting::thread::until(WAIT, "both views to unsubscribe", || !following.any(|level| *level == chat));
-    assert_eq!(outlines.try_iter().collect::<Vec<_>>(), [true, true], "one after subscribing on each connection");
+    waiting::thread::wait("both views to unsubscribe", || !following.any(|level| *level == chat));
+    assert_eq!(outlines.len(), 2, "one main outline watch per connection");
+}
+
+#[test]
+fn writing_and_saved_items_arrive_while_the_outline_and_records_are_on_hold() {
+    use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
+
+    let hub = TestHub::new();
+    let session = long_chat(&hub);
+    hub.set_tail(
+        &session.id,
+        Tail {
+            messages: vec![TailMessage {
+                run: None,
+                message_id: "live".into(),
+                subagent: None,
+                blocks: vec![TailBlock { index: 0, kind: BlockKind::Text, text: "Writing".into(), tool_name: None }],
+            }],
+            ..Tail::default()
+        },
+    );
+    let (release, waiting) = flume::bounded::<()>(1);
+    let (asked, requests) = flume::bounded(1);
+    let connection = hub.connector_allowing(move |request| {
+        let blocked = matches!(request.method.name, "Transcripts.outline" | "ChatRecords.current")
+            .then(|| (waiting.clone(), asked.clone()));
+        async move {
+            if let Some((gate, asked)) = blocked {
+                let _ = asked.try_send(());
+                let _ = gate.recv_async().await;
+            }
+            true
+        }
+    })(&"reader".into())
+    .unwrap();
+    let reader = Hub::caught_up_on(&connection);
+    let open = reader.open_transcript(&session, View::Own);
+    requests.recv_timeout(waiting::LIMIT).expect("a transcript request");
+    waiting::thread::wait("writing and newest saved items before the outline", || {
+        open.read(|log| {
+            log.tail().messages.iter().any(|m| m.message_id.as_str() == "live")
+                && log.complete()
+                && log.items().len() == protocol::client::window::INITIAL_ITEMS as usize
+        })
+    });
+    assert!(!open.read(SessionLog::outline_ready));
+    drop(release);
+    waiting::thread::wait("the outline", || open.read(SessionLog::outline_ready));
+    open.read(check);
 }

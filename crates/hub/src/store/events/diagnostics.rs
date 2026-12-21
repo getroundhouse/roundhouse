@@ -33,7 +33,7 @@ impl Store {
             let mut rows = stmt.query(params![id.as_str(), seq_column(last), seq_column(through)])?;
             let start = last;
             while let Some(row) = rows.next()? {
-                let event = event_in(id, row)?.0;
+                let event = event_in(&conn, id, row)?.0;
                 last = event.seq;
                 if let Some(entry) = Entry::recorded(&event).and_then(|e| history.record(e))
                     && let Some(visit) = visit.as_deref_mut()

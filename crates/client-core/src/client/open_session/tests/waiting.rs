@@ -1,44 +1,26 @@
-use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, log};
 use protocol::model::{OpenApproval, Seq, Session};
 
 use super::super::View;
-use super::{LAST_SEQ, answered_simply, session, start_hub_answering, until};
+use super::session;
+use super::views::server;
+use crate::Hub;
 use crate::session_log::RecordedApprovals;
-use crate::{Hub, stand_in_hub};
 
 /// Pages before the newest two, which a view opened at the end doesn't load.
 const ASKED_AT: Seq = Seq::new(9);
 
 #[test]
 fn a_chat_opened_while_a_request_from_long_before_waits_fetches_that_request() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub.sock");
-    let heard = start_hub_answering(&socket, |request| {
-        if matches!(request, ClientRequest::SessionRead(log::SessionRead { from_seq: ASKED_AT, limit: 1, .. })) {
-            let asked = protocol::fixtures::event(
-                ASKED_AT,
-                protocol::fixtures::approval_request("z", protocol::fixtures::to_run("ls")).into(),
-            );
-            Some(ReplyOutcome::Response(ClientResponse::Events(log::Events {
-                events: vec![asked],
-                last_seq: LAST_SEQ,
-            })))
-        } else {
-            answered_simply(request)
-        }
-    });
+    let peer = server(1);
     let waiting = vec![OpenApproval { seq: ASKED_AT, approval_id: "z".into() }];
     let session = Session { open_approvals: waiting, ..session() };
     let recorded = RecordedApprovals::of(&session);
 
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
-    let hub = Hub::caught_up_on(&client);
-    let open = hub.open_session(&session, View::Own);
+    let hub = Hub::caught_up_on(&peer.connection);
+    let open = hub.open_transcript(&session, View::Own);
 
-    let asked = || open.read(|log| log.open_approvals(&recorded).iter().map(|e| e.seq).collect::<Vec<_>>());
-    until("the request is fetched", || asked() == [ASKED_AT]);
-    let read = heard
-        .try_iter()
-        .filter(|r| matches!(r, ClientRequest::SessionRead(log::SessionRead { from_seq: ASKED_AT, .. })));
-    assert_eq!(read.count(), 1, "once, by itself");
+    let asked =
+        || open.read(|log| log.open_approvals(&recorded).iter().map(|item| item.order.id.seq).collect::<Vec<_>>());
+    waiting::thread::wait("the request is fetched", || asked() == [ASKED_AT]);
+    assert_eq!(peer.approvals.try_iter().collect::<Vec<_>>(), [ASKED_AT]);
 }

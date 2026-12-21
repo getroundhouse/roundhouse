@@ -4,14 +4,18 @@ use super::ClientDevice;
 
 /// How the person is talking with a chat's agent, which every event is recorded under. It's separate from the agent's
 /// own modes, such as plan mode, which say what the agent may do.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InteractionMode {
     #[default]
+    #[n(1)]
     Typing,
     /// The person talks with the agent out loud and hears it answer.
+    #[n(2)]
     Conversation,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 

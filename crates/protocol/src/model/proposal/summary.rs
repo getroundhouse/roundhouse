@@ -9,63 +9,94 @@ use crate::model::ToolUseId;
 /// [`ProposalRevisionsRead`](crate::client::proposals::ProposalRevisionsRead) read it whole. *Unconfirmed.*
 pub const NOTE_START_CHARS: usize = 200;
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RevisionSummary {
+    #[n(1)]
     pub number: RevisionNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub call: Option<ToolUseId>,
+    #[n(3)]
     pub made_at_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub response: Option<ResponseSummary>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ResponseSummary {
+    #[n(1)]
     Chose {
+        #[n(1)]
         chosen: Vec<ChosenOption>,
         /// At most [`NOTE_START_CHARS`] of the note.
         #[serde(default, skip_serializing_if = "String::is_empty")]
+        #[n(2)]
         note: String,
+        #[n(3)]
         at_ms: i64,
     },
+    #[n(2)]
     Replied {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(1)]
         by: Option<crate::model::SessionId>,
+        #[n(2)]
         answers: Vec<NamedAnswer>,
         #[serde(default, skip_serializing_if = "String::is_empty")]
+        #[n(3)]
         note: String,
+        #[n(4)]
         at_ms: i64,
     },
+    #[n(3)]
     AnotherRound {
         /// At most [`NOTE_START_CHARS`] of the note.
+        #[n(1)]
         note: String,
+        #[n(2)]
         at_ms: i64,
     },
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChosenOption {
+    #[n(1)]
     pub header: String,
+    #[n(2)]
     pub letter: OptionLetter,
+    #[n(3)]
     pub label: String,
 }
 
 /// Includes the question’s header so earlier revisions need only their summaries.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NamedAnswer {
-    Chosen(ChosenOption),
+    #[n(1)]
+    Chosen(#[n(1)] ChosenOption),
+    #[n(2)]
     Written {
+        #[n(1)]
         header: String,
+        #[n(2)]
         text: String,
     },
+    #[n(3)]
     Undecided {
+        #[n(1)]
         header: String,
     },
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 

@@ -84,15 +84,16 @@ fn a_subagent_is_named_by_the_task_it_runs_as_which_its_lines_name_or_else_by_it
 fn a_subagent_carried_on_with_starts_again_as_the_same_subagent() {
     let mut normalizer = Normalizer::default();
     event(&mut normalizer, &started("t1", "local_agent", true));
-    event(&mut normalizer, &notification("t1", "completed"));
-    let mut again = started("t1", "local_agent", true);
-    again["tool_use_id"] = json!("send");
+    for reported in ["send", "agent"] {
+        event(&mut normalizer, &notification("t1", "completed"));
+        let mut again = started("t1", "local_agent", true);
+        again["tool_use_id"] = json!(reported);
+        let start = event(&mut normalizer, &again);
 
-    let start = event(&mut normalizer, &again);
-
-    assert!(matches!(&start, EventBody::SubagentStarted { call, .. } if call.as_str() == "send"), "{start:?}");
-    assert_eq!(start.subagent_started(), Some("t1".into()));
-    assert_eq!(subagent_of(&mut normalizer, &from("agent", None)).as_deref(), Some("t1"));
+        assert!(matches!(&start, EventBody::SubagentStarted { call, .. } if call.as_str() == reported), "{start:?}");
+        assert_eq!(start.subagent_started(), Some("t1".into()));
+        assert_eq!(subagent_of(&mut normalizer, &from("agent", None)).as_deref(), Some("t1"));
+    }
     let ended = event(&mut normalizer, &notification("t1", "completed"));
     assert!(matches!(ended, EventBody::SubagentEnded { subagent, .. } if subagent.as_str() == "t1"));
 }
@@ -171,7 +172,12 @@ fn progress_that_counts_no_tokens_or_isnt_a_subagents_is_only_a_change_to_its_ta
     let uncounted = event(&mut normalizer, &uncounted);
     let a_tools = event(&mut normalizer, &progress("t2", 0));
 
-    let progressed = |task: &str| EventBody::TaskChanged { task: task.into(), change: TaskChange::Progressed };
+    let progressed = |task: &str| EventBody::TaskChanged {
+        task: task.into(),
+        change: TaskChange::Progressed,
+        call: Some("agent".into()),
+        outcome: None,
+    };
     assert_eq!((uncounted, a_tools), (progressed("t1"), progressed("t2")));
 }
 
@@ -182,8 +188,24 @@ fn a_task_that_isnt_a_subagent_is_only_a_change_to_its_task() {
     let start = event(&mut normalizer, &started("t1", "local_bash", true));
     let end = event(&mut normalizer, &notification("t1", "completed"));
 
-    assert_eq!(start, EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Started });
-    assert_eq!(end, EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Ended });
+    assert_eq!(
+        start,
+        EventBody::TaskChanged {
+            task: "t1".into(),
+            change: TaskChange::Started,
+            call: Some("agent".into()),
+            outcome: None
+        }
+    );
+    assert_eq!(
+        end,
+        EventBody::TaskChanged {
+            task: "t1".into(),
+            change: TaskChange::Ended,
+            call: None,
+            outcome: Some(TaskOutcome::Finished)
+        }
+    );
 }
 
 #[test]

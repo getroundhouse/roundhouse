@@ -93,7 +93,7 @@ fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
 fn a_prompt_sent_on_the_connection_before_is_on_its_way_until_it_s_answered() {
     let session = protocol::fixtures::session("s");
     let send = |hub: &Hub| {
-        let chat = hub.open_session(&session, View::Own);
+        let chat = hub.open_transcript(&session, View::Own);
         (chat.start_sending(Written::new(Prompt::new("hello"))), chat)
     };
     let on = carried_on_after(answers, send, prompt);
@@ -134,7 +134,7 @@ fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
 fn a_prompt_whose_connection_goes_unanswered_is_on_its_way_no_more() {
     let session = protocol::fixtures::session("s");
     let send = |hub: &Hub| {
-        let chat = hub.open_session(&session, View::Own);
+        let chat = hub.open_transcript(&session, View::Own);
         (chat.start_sending(Written::new(Prompt::new("hello"))), chat)
     };
     let on = carried_on_after(|| Does::HangsUp, send, prompt);

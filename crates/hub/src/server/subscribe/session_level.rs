@@ -3,13 +3,13 @@ use std::sync::Arc;
 use protocol::client::ApiError;
 use protocol::client::listed::Listed;
 use protocol::client::subscriptions::LogFrom;
-use protocol::model::{Level, Place, Seq, SessionId};
+use protocol::model::{Level, Seq, SessionId};
 use tokio::sync::mpsc;
 
 use super::notices::{forward, send_listed};
 use super::starting::{Feeding, unknown};
 use crate::hub::Hub;
-use crate::server::pump::{Following, pump};
+use crate::server::pump::pump;
 use crate::server::{Closer, Outgoing};
 
 /// Refused for a session the hub doesn't have.
@@ -21,12 +21,9 @@ pub(super) async fn feeding(
     frames: mpsc::Sender<Outgoing>,
     closer: Closer,
 ) -> Result<Feeding, ApiError> {
-    let following = match from {
-        None => Following::Log { next: Seq::FIRST },
-        Some(LogFrom::Seq { seq }) => Following::Log { next: seq.max(Seq::FIRST) },
-        Some(LogFrom::Place { subagent, place }) => {
-            Following::places(hub, &id, subagent, place.max(Place::FIRST)).await?
-        }
+    let next = match from {
+        None => Seq::FIRST,
+        Some(LogFrom::Seq { seq }) => seq.max(Seq::FIRST),
         Some(LogFrom::Unknown) => return Err(unknown("a place in a log")),
     };
     let session = hub.live_session(&id).await?;
@@ -43,7 +40,7 @@ pub(super) async fn feeding(
         let list = || async { Ok(Listed::Session(hub.session_records(id.clone()).await?)) };
         let level = Level::Session { id: id.clone() };
         let records = forward(feed, &level, subscription_id, &frames, &closer, list);
-        let log = pump(hub.clone(), session, id.clone(), subscription_id, following, live, frames.clone());
+        let log = pump(hub.clone(), session, id.clone(), subscription_id, next, live, frames.clone());
         // The log's ends once its session has gone, and both once the connection has.
         tokio::select! {
             () = records => {}

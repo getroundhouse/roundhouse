@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
-use client_core::calls::Recorded;
+use client_core::Approval;
 use client_core::follows::{NewsWords, Subject, words};
 use client_core::session_log::{PromptState, SessionLog};
 use client_core::tool_servers::ToolServerNames;
-use client_core::{Approval, ToolUseAsked};
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
-use protocol::capability::approvals::{ApprovalMode, Decision};
+use protocol::capability::approvals::{ApprovalMode, Asks, Decision};
 use protocol::capability::asking::Question;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, Proposal, ProposalId, RevisionNumber, Seq, ToolUseId};
+use protocol::client::reader::{Background, Body, Delivery, Field, Item};
+use protocol::model::{Proposal, ProposalId, RevisionNumber, Seq};
 use protocol::prompt::PromptFrom;
 use reply::{Answer, Reply};
 use settled::Settled;
@@ -24,14 +23,16 @@ use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::answered::{ChatAnswers, Outcome};
+use crate::rows::recorded::Recorded;
 use crate::rows::{RetryControls, retry_controls};
-use crate::transcript::{AtWork, Directed, DirectedKind, IdleCache, Model, ProposalCall};
+use crate::transcript::{AtWork, IdleCache, Model, ProposalCall};
 
-/// A result follows its call within a few events. One further away is drawn where it is.
+/// How far a turn looks for its start and the last reply it ended on, in rows.
 pub(crate) const NEAR: usize = 64;
 
-pub(in super::super) struct Around {
-    pub(in super::super) blocks: Vec<BlockAround>,
+pub(in super::super) struct Around<'a> {
+    pub(in super::super) blocks: Vec<BlockAround<'a>>,
+    pub(in super::super) partial_body: bool,
     pub(in super::super) approval_open: bool,
     pub(in super::super) asked: Option<Asked>,
     pub(in super::super) card: Option<gpui_kit::Entity<crate::QuestionCard>>,
@@ -76,37 +77,16 @@ pub(in super::super) enum Closes {
 }
 
 impl Closes {
-    pub(super) fn read(log: &SessionLog, m: &Model, seq: Seq, id: &ApprovalId, denied: bool) -> Self {
-        let asked = |event: &&SessionEvent| {
-            let EventBody::ApprovalRequested { approval_id, .. } = &event.body else { return false };
-            approval_id == id
-        };
-        let Some(request) = nearby::events_before(log, seq, NEAR).find(asked) else { return Closes::Unsaid };
-        if asks_questions(&request.body) {
-            return Closes::SaidElsewhere;
+    fn read(m: &Model, item: &Item) -> Self {
+        let Some(request) = &item.request else { return Self::Unsaid };
+        if matches!(request.asks, Asks::Questions { .. }) {
+            return Self::SaidElsewhere;
         }
-        let Some(asked) = ToolUseAsked::of(&request.body) else { return Closes::Unsaid };
-        if let Some(subagent) = asked.asked_by {
-            return Closes::ForASubagent { tool: asked.tool, subagent: m.subagent_called(subagent) };
+        if let (Some(child), Asks::Call { call }) = (&request.asked_by, &request.asks) {
+            let tool = ::transcript::calls::typed::title(call);
+            return Self::ForASubagent { tool, subagent: m.subagent_called(child) };
         }
-        // A call's line says only that it was denied, so a request cancelled or allowed says so itself, whatever its
-        // call's result says, as one from a log an adapter wrote wrongly might.
-        let EventBody::ApprovalRequested { tool_use_id: Some(call), .. } = &request.body else { return Closes::Unsaid };
-        if !denied {
-            return Closes::Unsaid;
-        }
-        // Read from the blocks themselves, rather than through `Returned`, which would read every result nearby whole
-        // to find the one that answers the call.
-        let denied = |block: &ContentBlock| match block {
-            ContentBlock::CallResult { tool_use_id, denied, .. } => tool_use_id == call && denied.is_some(),
-            ContentBlock::Text { .. }
-            | ContentBlock::Thinking { .. }
-            | ContentBlock::Call { .. }
-            | ContentBlock::Image { .. }
-            | ContentBlock::Unknown => false,
-        };
-        let said = nearby::events_after(log, seq, NEAR).any(|event| blocks_of(&event.body).iter().any(denied));
-        if said { Closes::SaidElsewhere } else { Closes::Unsaid }
+        if denied(&item.body) && request.denial_shown { Self::SaidElsewhere } else { Self::Unsaid }
     }
 }
 
@@ -115,30 +95,25 @@ pub(in super::super) enum Asked {
     Chat { answers: ChatAnswers, by: Option<LiveChip> },
 }
 
-pub(in super::super) struct BlockAround {
+pub(in super::super) struct BlockAround<'a> {
+    pub(in super::super) position: usize,
+    pub(in super::super) excerpt: bool,
+    pub(in super::super) chunked: bool,
     pub(in super::super) key: ItemKey,
     pub(in super::super) fold: Fold,
     pub(in super::super) group: Option<(crate::rows::repeated::Member, bool)>,
     pub(in super::super) open: bool,
     /// For a result drawn on its own: itself.
-    pub(in super::super) reply: Reply,
-    pub(in super::super) subagent: Option<Subagent>,
+    pub(in super::super) reply: Reply<'a>,
+    pub(in super::super) background: Option<Background>,
+    pub(in super::super) subagent: Option<Subagent<'a>>,
     pub(in super::super) names: Option<Names>,
     /// By the person's own name for it where it's one of the hub's.
     pub(in super::super) server: Option<SharedString>,
     /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
     pub(in super::super) directed: Option<crate::transcript::Directed>,
-    pub(in super::super) with_call: bool,
     pub(in super::super) unheard_from: Option<usize>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in super::super) enum Opening {
-    /// Folds open as the person left them, or as their kind starts.
-    AsChosen,
-    /// Every fold open, as finding reads them, since it opens what a match is in.
-    All,
 }
 
 /// The one the newest turn ended on, while the record says that turn failed, no turn has started since, and nothing has
@@ -151,22 +126,24 @@ pub(crate) fn retry_at(log: &SessionLog, at_work: &AtWork) -> Option<Seq> {
     nearby::failed_request_ending(log, at_work.reply_seq)
 }
 
-impl Around {
-    pub(in super::super) fn read(log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) -> Self {
-        Self::read_as(log, m, seq, body, Opening::AsChosen)
-    }
-
-    pub(in super::super) fn read_as(log: &SessionLog, m: &Model, seq: Seq, body: &EventBody, opening: Opening) -> Self {
-        let heard = heard::read(log, m, seq, body);
-        let blocks = (blocks_of(body).iter().enumerate())
-            .map(|(position, block)| {
-                let around = BlockAround::read(log, m, seq, block, block_key(seq, body, position), opening);
+impl<'a> Around<'a> {
+    pub(in super::super) fn read(log: &SessionLog, m: &Model, message: Recorded<'a>) -> Self {
+        let item = message.first;
+        let (seq, body) = (item.order.id.seq, &item.body);
+        let heard = heard::read(log, m, item);
+        let blocks = message
+            .blocks()
+            .map(|(item, block)| {
+                let position = usize::try_from(item.order.id.member).unwrap_or(usize::MAX);
+                let key = crate::rows::key_of(item);
+                let around = BlockAround::read(m, seq, block, key, Some(item));
                 let unheard_from = heard.and_then(|heard| heard::unheard_in(heard, body, position, block));
-                BlockAround { unheard_from, ..around }
+                BlockAround { position, unheard_from, ..around }
             })
             .collect();
         let mut around = Around {
             blocks,
+            partial_body: item.partials.iter().any(|p| p.field == Field::Body),
             approval_open: false,
             asked: None,
             card: None,
@@ -177,7 +154,7 @@ impl Around {
             prompt_chip: None,
             stopped_by: None,
             news: None,
-            agent: log.answered_by(seq).map_or_else(
+            agent: item.agent.map_or_else(
                 || m.agent.clone(),
                 |kind| m.records.agents().of(kind).map(|agent| SharedString::from(agent.name.clone())),
             ),
@@ -185,48 +162,50 @@ impl Around {
             mode_before: None,
             open: false,
             retry: (m.retry_at == Some(seq)).then(|| retry_controls(seq.get()).allow_fresh(!m.fresh_unavailable)),
-            failures: Failures::read(log, &m.folds, seq, body),
+            failures: if m.alone.is_some() { Failures::Unrelated } else { Failures::read(log, &m.folds, item) },
             heard,
             tool_servers: m.tool_servers.clone(),
         };
-        if let EventBody::AgentMode { .. } = body {
-            around.mode_before = nearby::mode_before(log, seq);
+        if let Body::AgentMode { .. } = body {
+            around.mode_before = nearby::mode_before(log, item);
         }
-        if matches!(body, EventBody::AgentCompacted { .. } | EventBody::GoalBlocked { .. }) {
+        if matches!(body, Body::AgentCompacted { .. } | Body::GoalBlocked { .. }) {
             around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
         }
-        if let EventBody::UserPrompt { prompt, from, .. } = body {
+        if let Body::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);
             around.prompt = log.prompt_state(seq);
             around.read_author(m, seq, from);
         }
-        if let EventBody::ApprovalRequested { approval_id, .. } = body {
-            around.approval_open = log
-                .open_approvals(&m.approvals)
-                .iter()
-                .any(|e| matches!(&e.body, EventBody::ApprovalRequested { approval_id: id, .. } if id == approval_id));
-            let questions = Approval::of(body).and_then(|approval| approval.questions().map(<[Question]>::to_vec));
-            if let Some(questions) = questions.filter(|_| !around.approval_open) {
-                around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
-                around.asked = Some(Asked::Native { questions, settled: Settled::read(log, seq, approval_id) });
-            }
-        }
-        around.read_question(log, m, seq, body);
-        if let EventBody::ApprovalResolved { approval_id, .. } = body {
-            around.closes = Closes::read(log, m, seq, approval_id, denied(body));
+        around.read_approval(m, item);
+        around.read_question(log, m, item);
+        if let Body::ApprovalResolved { .. } = body {
+            around.closes = Closes::read(m, item);
         }
         around
     }
 
-    fn read_question(&mut self, log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) {
-        if let EventBody::QuestionAsked { questions, reply, withdrawn, .. } = body {
+    fn read_approval(&mut self, m: &Model, item: &Item) {
+        let Some(approval) = Approval::of_item(&item.body) else { return };
+        let seq = item.order.id.seq;
+        self.approval_open = item.approval.is_none()
+            && (seq > m.approvals.through || m.approvals.open.iter().any(|open| open.seq == seq));
+        if let Some(questions) = approval.questions().filter(|_| !self.approval_open) {
+            self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+            self.asked = Some(Asked::Native { questions: questions.to_vec(), settled: Settled::read(item) });
+        }
+    }
+
+    fn read_question(&mut self, log: &SessionLog, m: &Model, item: &Item) {
+        let seq = item.order.id.seq;
+        if let Body::QuestionAsked { questions, reply, withdrawn, .. } = &item.body {
             self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
             if let Some(why) = withdrawn {
                 let answers = ChatAnswers { questions: questions.clone(), outcome: Outcome::Withdrawn(why.clone()) };
                 self.asked = Some(Asked::Chat { answers, by: None });
                 return;
             }
-            let delivery = reply.as_ref().map(|sent| log.prompt_state(sent.prompt));
+            let delivery = (item.delivery != Delivery::Unreported).then(|| log.prompt_state(seq));
             let reply = if let Some(group) = m.questions.group(seq) {
                 // A queued replacement or a reopened editor takes precedence over the earlier attempt.
                 let Some(queued) = &group.queued else {
@@ -290,95 +269,23 @@ impl Around {
     }
 }
 
-impl BlockAround {
-    pub(in super::super) fn read(
-        log: &SessionLog,
-        m: &Model,
-        seq: Seq,
-        block: &ContentBlock,
-        key: ItemKey,
-        opening: Opening,
-    ) -> Self {
-        let fold = Fold::of(block);
-        let all = opening == Opening::All;
-        let group = m.groups.member(&key).map(|member| {
-            let open = all || m.folds.is_open(member.key(), Fold::Calls);
-            (member, open)
-        });
-        let open = all || m.folds.is_open(&key, fold);
-        // Drawn with its call when the call is close enough before it to have found it.
-        let with_call = matches!(block, ContentBlock::CallResult { tool_use_id, .. }
-            if drawn_with_its_call(log, seq, tool_use_id).is_some());
-        let server = Recorded::of(block).and_then(|call| call.server());
-        let server = server.map(|server| SharedString::from(m.tool_servers.shown(server).to_string()));
-        let mut directed = None;
-        let (reply, subagent, names, proposal) = match block {
-            // Finding reads every result. Drawing a closed group only needs its name and server.
-            ContentBlock::Call { .. } if matches!(group, Some((_, false))) => (Reply::Nothing, None, None, None),
-            ContentBlock::Call { id, .. } => {
-                let recorded = Recorded::of(block);
-                let reply = Reply::to(log, m, seq, id, &key);
-                let target = recorded.and_then(|call| call.directed(reply.result().and_then(Answer::success)));
-                directed = match target {
-                    Some((subject, action)) => {
-                        m.live_chip(seq, &subject).map(|chip| Directed { chip, kind: DirectedKind::Action(action) })
-                    }
-                    None => m.starts.get(id).cloned(),
-                };
-                let hands_off = recorded.is_some_and(|call| call.hands_off());
-                let subagent = hands_off.then(|| Subagent::read(log, m, seq, id, open, opening));
-                let names = recorded.and_then(|call| Names::read(m, call));
-                (reply, subagent, names, m.proposals.get(id).cloned())
-            }
-            ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m, seq, &key), None, None, None),
-            ContentBlock::CallResult { .. }
-            | ContentBlock::Text { .. }
-            | ContentBlock::Thinking { .. }
-            | ContentBlock::Image { .. }
-            | ContentBlock::Unknown => (Reply::Nothing, None, None, None),
-        };
-        Self {
-            key,
-            group,
-            fold,
-            open,
-            reply,
-            subagent,
-            names,
-            server,
-            proposal,
-            directed,
-            with_call,
-            unheard_from: None,
-        }
-    }
-}
-
-/// The call's seq, if it's close enough before the result to have found it, as [`BlockAround`] says.
-pub(crate) fn drawn_with_its_call(log: &SessionLog, seq: Seq, tool_use_id: &ToolUseId) -> Option<Seq> {
-    nearby::call_before(log, seq, tool_use_id, NEAR)
-}
-
 /// Drawn as a call's line once it's no longer waiting, rather than as a card.
-pub(in super::super) fn asks_questions(body: &EventBody) -> bool {
-    Approval::of(body).is_some_and(|approval| approval.questions().is_some())
+pub(in super::super) fn asks_questions(body: &Body) -> bool {
+    Approval::of_item(body).is_some_and(|approval| approval.questions().is_some())
 }
 
 /// Whether `body` resolves an approval with a denial, or with a plan the agent is to keep planning, which says so as a
 /// denial does.
-pub(in super::super) fn denied(body: &EventBody) -> bool {
-    let EventBody::ApprovalResolved { decision: Some(decision), .. } = body else { return false };
+pub(in super::super) fn denied(body: &Body) -> bool {
+    let Body::ApprovalResolved { decision: Some(decision), .. } = body else { return false };
     matches!(**decision, Decision::Deny { .. } | Decision::KeepPlanning { .. })
 }
 
-pub(crate) fn blocks_of(body: &EventBody) -> &[ContentBlock] {
-    if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = body { blocks } else { &[] }
-}
-
-/// One the agent wrote keeps the key it had while it streamed.
-pub(in super::super) fn block_key(seq: Seq, body: &EventBody, position: usize) -> ItemKey {
-    if let EventBody::Assistant { message_id, first_index, .. } = body {
-        return ItemKey::recorded_block(seq, position, message_id.as_ref(), *first_index);
+#[cfg(test)]
+impl<'a> Around<'a> {
+    pub(in crate::rows) fn at(log: &'a SessionLog, m: &Model, seq: Seq) -> Self {
+        let row = log.row_of(seq).unwrap();
+        let message = Recorded::in_row(log, row).find(|message| message.first.order.id.seq == seq).unwrap();
+        Self::read(log, m, message)
     }
-    ItemKey::Event(seq, position)
 }

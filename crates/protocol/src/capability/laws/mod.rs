@@ -5,6 +5,7 @@
 //! before the agent, and the agent can settle it again after, which changes nothing.
 
 mod check;
+mod links;
 mod needs;
 
 pub use check::{Breach, Law, check};

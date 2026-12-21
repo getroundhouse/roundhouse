@@ -215,8 +215,8 @@ pub(super) enum Holds<'a> {
     OnlyAnImage(&'a Image),
     /// One in a link isn't among them.
     Words(Vec<&'a Image>),
-    /// Several images and no words, which `crate::images_apart` doesn't set apart, any that's a link or refers to its
-    /// address, and any beside a tag of HTML, which only the kit can say the words of.
+    /// Several images and no words, which `transcript::markdown::images_apart` keeps together, any that's a link or
+    /// refers to its address, and any beside a tag of HTML, which only the kit can say the words of.
     TheKits,
 }
 

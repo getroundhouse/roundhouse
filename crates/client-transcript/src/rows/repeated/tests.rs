@@ -20,14 +20,13 @@ fn grouped(log: &SessionLog) -> Vec<(u64, usize, usize)> {
 
 fn heads(groups: &Groups, log: &SessionLog) -> Vec<(u64, usize, usize)> {
     let mut heads = Vec::new();
-    for event in log.loaded() {
-        for i in 0..crate::rows::blocks_of(&event.body).len() {
-            let key = crate::rows::around::block_key(event.seq, &event.body, i);
-            if let Some(member) = groups.member(&key)
-                && member.index == 0
-            {
-                heads.push((event.seq.get(), i, member.group.count));
-            }
+    for item in log.items() {
+        let key = crate::rows::key_of(item);
+        if let Some(member) = groups.member(&key)
+            && member.index == 0
+        {
+            let id = item.order.id;
+            heads.push((id.seq.get(), usize::try_from(id.member).unwrap(), member.group.count));
         }
     }
     heads
@@ -51,9 +50,10 @@ fn a_late_failure_or_denial_splits_the_run_and_keeps_the_call_visible() {
     for answer in [failed("d", "Could not read the file"), denied("d", "No", None)] {
         let mut log = chat([calls(&["a", "b", "c", "d", "e", "f", "g"])]);
         let mut groups = Groups::read(&log, |_| false);
+        let before = log.clone();
         assert_eq!(heads(&groups, &log), [(1, 0, 7)]);
         log.apply_event(event(Seq::new(2), answer));
-        groups.update(&log, 1, |_| false, |_| {});
+        groups.update(&log, Groups::unchanged_prefix(&before, &log), |_| false, |_| {});
         assert_eq!(heads(&groups, &log), [(1, 0, 3), (1, 4, 3)]);
     }
 }
@@ -62,11 +62,12 @@ fn a_late_failure_or_denial_splits_the_run_and_keeps_the_call_visible() {
 fn a_described_command_breaks_the_group_as_calls_arrive() {
     let mut log = chat([calls(&["a", "b", "c"])]);
     let mut groups = Groups::read(&log, |_| false);
+    let before = log.clone();
     log.apply_event(event(Seq::new(2), command("d", "d", "git status", Some("Check the worktree"))));
     log.apply_event(event(Seq::new(3), command("e", "e", "git log", Some("  "))));
     log.apply_event(event(Seq::new(4), calls(&["f", "g"])));
 
-    groups.update(&log, 1, |_| false, |_| {});
+    groups.update(&log, Groups::unchanged_prefix(&before, &log), |_| false, |_| {});
 
     assert_eq!(heads(&groups, &log), [(1, 0, 3), (3, 0, 3)]);
 }
@@ -141,11 +142,12 @@ fn groups_after_backgrounding(description: Option<&str>) -> Vec<(u64, usize, usi
         calls(&["d", "e"]),
     ]);
     let mut groups = Groups::read(&log, |_| false);
+    let before = log.clone();
     assert_eq!(heads(&groups, &log), [(1, 0, 3)]);
 
     let output = command_output("started", None, Ended::Backgrounded { task: "tail".into() });
     log.apply_event(event(Seq::new(5), typed_result("c", output, false)));
-    groups.update(&log, 4, |_| false, |_| {});
+    groups.update(&log, Groups::unchanged_prefix(&before, &log), |_| false, |_| {});
 
     heads(&groups, &log)
 }
@@ -182,14 +184,19 @@ fn a_reply_drawn_on_an_earlier_question_keeps_calls_together_even_at_delivery() 
     let mut chat = log([event(Seq::new(10), calls(&["a", "b"])), event(Seq::new(11), answer)]);
     chat.apply_event(event(Seq::new(12), EventBody::PromptTaken { prompt: Seq::new(11) }));
     chat.apply_event(event(Seq::new(13), calls(&["c"])));
-    assert_eq!(grouped(&chat), [(10, 0, 3)]);
+    // Both the original place and the delivery are covered by the window after the reply moves.
+    let document = protocol::client::reader::Document { chat: "chat".into(), child: None };
+    let items = chat.items().iter().map(|i| (**i).clone()).collect();
+    let covered = SessionLog::from_items(&document, items);
+
+    assert_eq!(grouped(&covered), [(10, 0, 3)]);
 }
 
 #[test]
 fn appending_visits_only_new_calls_and_redraws_the_two_ends_of_the_run() {
     let mut log = chat([calls(&["a"]), calls(&["b"]), calls(&["c"]), result("a")]);
     let mut groups = Groups::read(&log, |_| false);
-    let first = log.row_count();
+    let before = log.clone();
     log.apply_event(event(Seq::new(5), calls(&["d"])));
     log.apply_event(event(Seq::new(6), text("note", "Checking the result.")));
     log.apply_event(event(Seq::new(7), calls(&["e"])));
@@ -198,7 +205,7 @@ fn appending_visits_only_new_calls_and_redraws_the_two_ends_of_the_run() {
         assert!(matches!(id.as_str(), "d" | "e"), "reread {id}");
         false
     };
-    groups.update(&log, first, proposal, |rows| redraw.extend(rows));
+    groups.update(&log, Groups::unchanged_prefix(&before, &log), proposal, |rows| redraw.extend(rows));
     assert_eq!(redraw, [0, 2]);
     assert_eq!(heads(&groups, &log), [(1, 0, 4)]);
 }

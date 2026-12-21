@@ -77,9 +77,19 @@ impl Reach {
 }
 
 /// `owner/name`, as in GitHub's address, such as `cli/cli`. It's checked so it can go in an address as it is.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[serde(try_from = "String", into = "String")]
-pub struct GithubRepositoryName(Cow<'static, str>);
+pub struct GithubRepositoryName(#[cbor(decode_with = "validated")] Cow<'static, str>);
+
+fn validated<C>(
+    decoder: &mut rrpc::minicbor::Decoder<'_>,
+    _: &mut C,
+) -> Result<Cow<'static, str>, rrpc::minicbor::decode::Error> {
+    GithubRepositoryName::try_from(decoder.str()?.to_owned())
+        .map(|value| value.0)
+        .map_err(rrpc::minicbor::decode::Error::message)
+}
 
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubRepositoryNameError {

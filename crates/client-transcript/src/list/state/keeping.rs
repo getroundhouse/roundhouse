@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::ops::Range;
 
 use gpui_kit::{Bounds, Pixels, px};
 use look::motion::Scrolling;
+use protocol::client::window::{Filter, Window};
 use protocol::model::Seq;
 
 use super::super::heights::Heights;
@@ -16,6 +18,7 @@ pub struct Place {
 #[derive(Default)]
 pub(in super::super) struct State {
     pub(in super::super) heights: Heights,
+    filter: Option<Filter>,
     /// As the last frame laid it out or as something has since sent it to.
     pub(super) top: Place,
     /// How far to scroll from the current place. The next frame measures the rows it passes.
@@ -29,10 +32,8 @@ pub(in super::super) struct State {
     pub(in super::super) last_in_sight: usize,
     /// In order, which are the ones there's anything to measure of.
     pub(super) loaded: Vec<Range<usize>>,
-    /// The measuring each row's height is from, by [`State::measuring`], or 0 for one whose height has gone out of
-    /// date by itself. A row whose height isn't from this one keeps it as a guess, and is measured again when it's
-    /// drawn, or a few at a time between.
-    pub(super) measured_at: Vec<u32>,
+    /// Only loaded rows can have up-to-date measurements.
+    pub(super) measured_at: HashMap<usize, u32>,
     /// Counts the times every row's height has gone out of date at once, from 1: each width the list is drawn at, and
     /// each change that can alter any row.
     pub(super) measuring: u32,
@@ -54,23 +55,37 @@ impl State {
         Self { keeping: Keeping::Latest, measuring: 1, altered_at: 1, ..Self::default() }
     }
 
-    /// Rows only come and go at the end, and alter none before them. A page of history that loads, or one that's let
-    /// go, puts every row's height out of date, since an event of a call is drawn in its call's row while that's
-    /// loaded.
-    ///
-    /// The last row is the end of the chat, whose drawing goes on to the rows that come after it, so as rows come, the
-    /// row that had its place counts as a guess until it's measured.
+    pub(in super::super) fn set_log(&mut self, log: &client_core::session_log::SessionLog) {
+        // A stretch of unloaded history measured at zero can reappear under another filter.
+        let filter = log.window().map(Window::filter);
+        if self.filter != filter {
+            self.filter = filter;
+            self.heights = Heights::default();
+            self.measured_at.clear();
+        }
+        let mut loaded = log.loaded_rows();
+        loaded.push(log.row_count()..log.row_count() + 1);
+        self.set_rows(log.row_count() + 1, loaded);
+        // Row zero also draws the top inset and the subagent's heading.
+        self.heights.hide(log.empty_rows().map(|gap| gap.start.max(1)..gap.end));
+    }
+
+    /// Unloaded rows keep their heights as estimates. The final row draws the live tail,
+    /// which moves to a new row whenever the chat grows.
     pub(in super::super) fn set_rows(&mut self, rows: usize, loaded: Vec<Range<usize>>) {
         if let Some(last) = self.heights.rows().checked_sub(1).filter(|_| rows > self.heights.rows()) {
             self.heights.forget(last);
             self.out_of_date(last..last + 1);
         }
         self.heights.set_rows(rows);
-        self.measured_at.resize(rows, 0);
+
         self.anchor = self.anchor.filter(|anchor| anchor.row < rows);
         let loaded = joined(loaded);
-        if !same_pages(&self.loaded, &loaded) {
+        if same_pages(&self.loaded, &loaded) {
+            self.measured_at.retain(|row, _| loaded.iter().any(|run| run.contains(row)));
+        } else {
             self.all_out_of_date();
+            self.measured_at.clear();
         }
         self.loaded = loaded;
     }
@@ -254,14 +269,13 @@ impl State {
 
     /// Such as one that's gone since the list was told what's loaded. It's marked to measure again when it's back.
     pub(in super::super) fn up_to_date(&mut self, row: usize) {
-        if let Some(at) = self.measured_at.get_mut(row) {
-            *at = self.measuring;
+        if self.is_loaded(row) {
+            self.measured_at.insert(row, self.measuring);
         }
     }
 
     pub(in super::super) fn out_of_date(&mut self, rows: Range<usize>) {
-        let rows = rows.start.min(self.measured_at.len())..rows.end.min(self.measured_at.len());
-        self.measured_at[rows].fill(0);
+        self.measured_at.retain(|row, _| !rows.contains(row));
     }
 
     pub(in super::super) fn all_out_of_date(&mut self) {
@@ -275,14 +289,14 @@ impl State {
     }
 
     pub(super) fn is_out_of_date(&self, row: usize) -> bool {
-        self.measured_at.get(row).is_some_and(|at| *at != self.measuring)
+        self.measured_at.get(&row) != Some(&self.measuring)
     }
 
     /// `None` unless it's been measured as the list is now and hasn't changed since, and then it's drawn to find out. A
     /// row that showed nothing at another width shows nothing at this one, since most rows show nothing and a run of
     /// them in the window would otherwise be drawn on every frame of a sidebar's slide.
     pub(in super::super) fn kept(&self, row: usize) -> Option<Pixels> {
-        let measured_at = *self.measured_at.get(row)?;
+        let measured_at = *self.measured_at.get(&row)?;
         if !self.is_loaded(row) {
             return None;
         }
@@ -307,8 +321,13 @@ impl State {
     /// without holding a frame up.
     pub(in super::super) fn out_of_date_near_the_top(&self, most: usize) -> Vec<usize> {
         let far = |row: &usize| row.abs_diff(self.top.row);
-        let mut rows: Vec<usize> =
-            self.loaded.iter().flat_map(Clone::clone).filter(|row| self.is_out_of_date(*row)).collect();
+        let mut rows: Vec<usize> = self
+            .loaded
+            .iter()
+            .flat_map(|run| self.heights.visible(run.clone()))
+            .flatten()
+            .filter(|row| self.is_out_of_date(*row))
+            .collect();
         if rows.len() > most && most > 0 {
             // Only the nearest are put in order, since a new width leaves every loaded row here.
             rows.select_nth_unstable_by_key(most - 1, far);
@@ -367,9 +386,15 @@ fn joined(runs: Vec<Range<usize>>) -> Vec<Range<usize>> {
     joined
 }
 
-/// Whether they differ only in where the last run ends, which is where rows come and go as an agent works.
+/// Appending can slide the whole end window forward. Only the new rows need measuring.
+/// On a jump, measure the new window including rows that came back into memory.
 fn same_pages(was: &[Range<usize>], now: &[Range<usize>]) -> bool {
-    let starts = |runs: &[Range<usize>]| runs.iter().map(|run| run.start).collect::<Vec<_>>();
-    let ends_before_the_last = |runs: &[Range<usize>]| runs.iter().rev().skip(1).map(|run| run.end).collect::<Vec<_>>();
-    starts(was) == starts(now) && ends_before_the_last(was) == ends_before_the_last(now)
+    match (was.split_last(), now.split_last()) {
+        (Some((before, left)), Some((after, right))) if left == right => {
+            before.start == after.start
+                || (after.start > before.start && after.start < before.end && after.end > before.end)
+        }
+        (None, None) => true,
+        _ => false,
+    }
 }

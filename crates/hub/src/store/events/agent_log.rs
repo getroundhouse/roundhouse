@@ -58,7 +58,7 @@ impl Store {
         ))?;
         let mut rows = statement.query(params![id.as_str(), before.map_or(i64::MAX, seq_column)])?;
         while let Some(row) = rows.next()? {
-            let event = event_in(id, row)?.0;
+            let event = event_in(&conn, id, row)?.0;
             if matches!(log, AgentLog::Prompts { .. })
                 && let EventBody::UserPrompt { from, .. } = &event.body
                 && !queued_by_the_person(from)
@@ -91,7 +91,7 @@ impl Store {
         let mut rows = stmt.query(params![id.as_str(), seq_column(before)])?;
         let mut later_text = false;
         while let Some(row) = rows.next()? {
-            let event = event_in(id, row)?.0;
+            let event = event_in(&conn, id, row)?.0;
             #[expect(
                 clippy::wildcard_enum_match_arm,
                 reason = "only the final text and the next turn end affect the boundary"

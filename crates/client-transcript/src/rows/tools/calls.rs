@@ -1,16 +1,19 @@
-use client_core::calls::{Command, Only, ReadFile, Recorded, ToolCall, count};
+use ::transcript::calls::command::{Presentation, presentation};
+use ::transcript::calls::{Browser, Looks, Other, changed_question, count, proposal_reply, typed};
+use ::transcript::output::Output;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement, ParentElement, Window};
+use protocol::capability::calls::Call;
+use protocol::client::reader::Background;
 use protocol::model::Seq;
 
 use super::super::around::{Answer, BlockAround};
 use super::super::line::call_line;
-use super::super::shown::Gather;
 use super::super::{InRow, Shared, line};
-use super::output::Output;
 use super::{
-    advisor, agent, block, browser, command, files, image, notebook, other, patch, proposal, search, to_subagents, web,
+    advisor, agent, block, browser, command, files, image, notebook, other, output, patch, proposal, search,
+    to_subagents, web,
 };
 use crate::find::{FindLook, Marks, Part as Text};
 use crate::folds::Fold;
@@ -19,7 +22,9 @@ use crate::item_key::ItemKey;
 pub(in super::super) struct Toggle<'a> {
     pub(in super::super) seq: Seq,
     pub(in super::super) key: &'a ItemKey,
+    pub(in super::super) background: Option<&'a Background>,
     pub(in super::super) fold: Fold,
+    pub(in super::super) excerpt: bool,
     pub(in super::super) open: bool,
     pub(in super::super) shared: &'a Shared,
     pub(in super::super) find: &'a FindLook,
@@ -41,7 +46,17 @@ impl<'a> Toggle<'a> {
         shared: &'a Shared,
         find: &'a FindLook,
     ) -> Self {
-        Self { seq, key: &drawing.key, fold: drawing.fold, open: drawing.open, shared, find, in_row }
+        Self {
+            seq,
+            background: drawing.background.as_ref(),
+            key: &drawing.key,
+            fold: drawing.fold,
+            excerpt: drawing.excerpt,
+            open: drawing.open,
+            shared,
+            find,
+            in_row,
+        }
     }
 
     pub(in super::super) fn marks(&self, part: Text, text: &str) -> Marks {
@@ -53,14 +68,14 @@ impl<'a> Toggle<'a> {
 /// differently, so only it says so.
 pub(in super::super) fn call(
     toggle: &Toggle,
-    recorded: Recorded<'_>,
+    call: &Call,
     drawing: &BlockAround,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
-    let (answer, input) = (reply.result(), recorded.input());
-    if recorded.changed_question(answer.and_then(Answer::success)) {
+    let (answer, input) = (reply.result(), typed::raw_input(call));
+    if changed_question(call, answer.and_then(Answer::success)) {
         return super::super::empty();
     }
     // Drawn from its proposal's record, which says it's the call that made it, whatever the tool's called.
@@ -68,76 +83,57 @@ pub(in super::super) fn call(
         return proposal::draw(made, toggle);
     }
     if let Some(answer) = answer
-        && let Some(reply) = recorded.proposal_reply(answer.success())
+        && let Some(reply) = proposal_reply(call, answer.success())
     {
         return proposal::sent(reply, input, answer, toggle, window, cx);
     }
     if let Some(directed) = &drawing.directed {
         return other::directed(directed, input, answer, toggle, window, cx);
     }
-    match ToolCall::read(recorded) {
-        ToolCall::Command(command) => match only(&command, answer) {
-            Some(Only::Reads(path)) => files::read(&ReadFile { path, lines: None }, answer, toggle, window, cx),
-            Some(Only::Searches(search)) => search::draw(&search, answer, toggle, window, cx),
-            None => command::draw(&command, answer, toggle, window, cx),
-        },
-        ToolCall::Read(file) => files::read(&file, answer, toggle, window, cx),
-        ToolCall::Write(file) => files::write(&file, answer, toggle, window, cx),
-        ToolCall::Edit(file) => files::edit(&file, answer, toggle, window, cx),
-        ToolCall::Search(search) => search::draw(&search, answer, toggle, window, cx),
-        ToolCall::Agent(call) => agent::draw(&call, answer, subagent, toggle, window, cx),
-        ToolCall::ToSubagents(to) => to_subagents::draw(&to, answer, drawing.names.as_ref(), toggle, window, cx),
-        ToolCall::Fetch(fetch) => web::fetch(&fetch, answer, toggle, window, cx),
-        ToolCall::WebSearch(search) => web::search(&search, answer, toggle, window, cx),
-        ToolCall::Browser(browser) => browser::draw(&browser, input, answer, toggle, window, cx),
-        ToolCall::Advisor => advisor::draw(reply, toggle, window, cx),
-        ToolCall::Patch(patch) => patch::draw(patch, answer, toggle, window, cx),
-        ToolCall::NotebookEdit(edit) => notebook::draw(edit, answer, toggle, window, cx),
-        ToolCall::MakeImage(made) => image::draw(made, answer, toggle, window, cx),
-        ToolCall::Typed(call) => super::typed::draw(call, answer, toggle, window, cx),
-        ToolCall::Other(other) => other::draw(&other, drawing.server.as_ref(), input, answer, toggle, window, cx),
+    match call {
+        Call::Command(cmd) => {
+            let background = drawing.background.is_some() || answer.is_some_and(Answer::in_the_background);
+            match presentation(cmd, background, drawing.chunked) {
+                Presentation::Command => command::draw(cmd, answer, toggle, window, cx),
+                Presentation::Read(path) => files::read(path, None, answer, toggle, window, cx),
+                Presentation::Search { pattern, path } => {
+                    search::draw(Looks::InFiles, pattern, path, answer, toggle, window, cx)
+                }
+            }
+        }
+        Call::Read(file) => files::read(&file.path, file.lines.as_ref(), answer, toggle, window, cx),
+        Call::ViewImage(view) => files::read(&view.path, None, answer, toggle, window, cx),
+        Call::Write(file) => files::write(file, answer, toggle, window, cx),
+        Call::Edit(file) => files::edit(file, answer, toggle, window, cx),
+        Call::Search(s) => search::draw(Looks::InFiles, &s.pattern, s.path.as_deref(), answer, toggle, window, cx),
+        Call::FindFiles(s) => search::draw(Looks::ForNames, &s.pattern, s.path.as_deref(), answer, toggle, window, cx),
+        Call::Subagent(start) => agent::draw(start, answer, subagent, toggle, window, cx),
+        Call::MessageSubagent(_) | Call::WaitForSubagents(_) | Call::StopSubagent(_) => {
+            to_subagents::draw(call, answer, drawing.names.as_ref(), toggle, window, cx)
+        }
+        Call::Fetch(fetch) => web::fetch(fetch, answer, toggle, window, cx),
+        Call::WebSearch(search) => web::search(search, answer, toggle, window, cx),
+        Call::Mcp { .. } if let Some(browser) = Browser::of(call) => {
+            browser::draw(&browser, input, answer, toggle, window, cx)
+        }
+        Call::Advisor => advisor::draw(reply, toggle, window, cx),
+        Call::Patch(patch) => patch::draw(patch, answer, toggle, window, cx),
+        Call::NotebookEdit(edit) => notebook::draw(edit, answer, toggle, window, cx),
+        Call::GenerateImage(made) => image::draw(made, answer, toggle, window, cx),
+        Call::Mcp { tool, input, .. } | Call::Other { tool, input } => {
+            other::draw(&Other::typed(tool, input), drawing.server.as_ref(), input, answer, toggle, window, cx)
+        }
+        Call::WriteInput(_)
+        | Call::FindInPage(_)
+        | Call::Skill(_)
+        | Call::Lsp(_)
+        | Call::Sleep(_)
+        | Call::Monitor(_)
+        | Call::Schedule(_)
+        | Call::Workflow(_)
+        | Call::Unknown => super::typed::draw(call, answer, toggle, window, cx),
+        Call::Questions | Call::Plan | Call::Todos(_) => super::super::empty(),
     }
-}
-
-pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &BlockAround, gather: &mut Gather) {
-    let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
-    let (answer, input) = (reply.result(), recorded.input());
-    if recorded.changed_question(answer.and_then(Answer::success)) {
-        return;
-    }
-    if drawing.directed.is_some() {
-        other::shown_opened(input, answer, key, gather);
-        line::shown_denial(answer, key, gather);
-        return;
-    }
-    match ToolCall::read(recorded) {
-        ToolCall::Command(command) => match only(&command, answer) {
-            Some(Only::Reads(path)) => files::shown_read(&ReadFile { path, lines: None }, answer, key, gather),
-            Some(Only::Searches(search)) => search::shown(&search, answer, key, gather),
-            None => command::shown(&command, answer, key, gather),
-        },
-        ToolCall::Read(file) => files::shown_read(&file, answer, key, gather),
-        ToolCall::Write(file) => files::shown_write(&file, answer, key, gather),
-        ToolCall::Edit(file) => files::shown_edit(&file, answer, key, gather),
-        ToolCall::Search(search) => search::shown(&search, answer, key, gather),
-        ToolCall::Agent(call) => agent::shown(&call, answer, subagent, key, gather),
-        ToolCall::ToSubagents(to) => to_subagents::shown(&to, answer, key, gather),
-        ToolCall::Fetch(fetch) => web::shown_fetch(&fetch, answer, key, gather),
-        ToolCall::WebSearch(search) => web::shown_search(&search, answer, key, gather),
-        ToolCall::Browser(browser) => browser::shown(&browser, input, answer, key, gather),
-        ToolCall::Advisor => advisor::shown(reply, key, gather),
-        ToolCall::Patch(patch) => patch::shown(patch, answer, key, gather),
-        ToolCall::NotebookEdit(edit) => notebook::shown(edit, answer, key, gather),
-        ToolCall::MakeImage(made) => image::shown(made, answer, key, gather),
-        ToolCall::Typed(call) => super::typed::shown(call, answer, key, gather),
-        ToolCall::Other(other) => other::shown(&other, input, answer, key, gather),
-    }
-    line::shown_denial(answer, key, gather);
-}
-
-/// One that went on in the background is drawn as a command, since only a command's row says that.
-fn only<'a>(command: &Command<'a>, answer: Option<&Answer>) -> Option<Only<'a>> {
-    command.only.filter(|_| !answer.is_some_and(Answer::in_the_background))
 }
 
 /// Such as `10 lines`, `1 image`, or both, or `None` for nothing.
@@ -157,18 +153,12 @@ pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, window: &Window
     let line = call_line(toggle.line_id(), IconName::CornerDownRight, "Output").note(size).shows_output(true);
     let opened = || {
         let color = look::colors(cx).text_muted;
-        let frame = output.standalone(toggle, window, cx);
-        let shown = output
-            .draw(frame, toggle, color, window, cx)
+        let frame = output::standalone(&output, toggle, window, cx);
+        let shown = output::draw(&output, frame, toggle, color, window, cx)
             .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)));
         Some(shown.into_any_element())
     };
     line::drawn(line, Some(answer), opened, toggle, window, cx)
-}
-
-pub(in super::super) fn shown_result(key: &ItemKey, answer: &Answer, gather: &mut Gather) {
-    gather.inside(key, Fold::Output, |gather| Output::of(answer).shown(key, gather));
-    line::shown_denial(Some(answer), key, gather);
 }
 
 #[cfg(test)]

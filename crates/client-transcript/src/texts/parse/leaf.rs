@@ -1,9 +1,10 @@
-//! Anything drawn inline that isn't text is one [`ATOM`] in what a leaf shows, which says what it stands for to find
-//! and a copy, so a chip is found and copied as its link's words. An image's says the [`ATOM`] itself, which no needle
-//! holds, and which a copy leaves out.
+//! The kit gives each inline object one [`ATOM`]. Find expands it to the link label and maps a match
+//! back to the whole chip. Copy uses the chip's own words, which may include a fallback address.
 
 use std::borrow::Cow;
 use std::ops::Range;
+
+use ::transcript::markdown::Label;
 
 use super::markdown::ATOM;
 
@@ -11,21 +12,41 @@ use super::markdown::ATOM;
 pub(crate) struct Leaf {
     shows: String,
     /// One for each [`ATOM`] in `shows`. One the text itself has says itself.
-    atoms: Box<[Box<str>]>,
+    atoms: Box<[Atom]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Atom {
+    pub(super) words: Box<str>,
+    pub(super) label: Option<Label>,
+    pub(super) code_follows: bool,
+}
+
+impl Atom {
+    fn search(&self, trim: bool) -> &str {
+        self.label.as_ref().map_or(&self.words, |label| label.text(trim))
+    }
+
+    pub(super) fn plain(words: Box<str>) -> Self {
+        Self { words, label: None, code_follows: false }
+    }
 }
 
 impl Leaf {
     /// An [`ATOM`] past the end of `atoms` says itself.
     pub(crate) fn new(shows: String, atoms: impl IntoIterator<Item = Box<str>>) -> Self {
+        Self::with_atoms(shows, atoms.into_iter().map(Atom::plain))
+    }
+
+    pub(super) fn with_atoms(shows: String, atoms: impl IntoIterator<Item = Atom>) -> Self {
         let mut atoms = atoms.into_iter();
-        let atoms = shows.matches(ATOM).map(|atom| atoms.next().unwrap_or_else(|| Box::from(atom))).collect();
+        let atoms = shows.matches(ATOM).map(|atom| atoms.next().unwrap_or_else(|| Atom::plain(atom.into()))).collect();
         Self { shows, atoms }
     }
 
     /// An [`ATOM`] in it is one its text has, which says itself.
     pub(crate) fn text(shows: String) -> Self {
-        let atoms = shows.matches(ATOM).map(Box::from).collect();
-        Self { shows, atoms }
+        Self::new(shows, [])
     }
 
     pub(crate) fn shows(&self) -> &str {
@@ -41,7 +62,7 @@ impl Leaf {
         let mut says = String::with_capacity(shown.len());
         for (ix, piece) in shown.split(ATOM).enumerate() {
             if ix > 0 {
-                says.push_str(atoms.next().map_or("", |atom| atom));
+                says.push_str(atoms.next().map_or("", |atom| &*atom.words));
             }
             says.push_str(piece);
         }
@@ -49,7 +70,40 @@ impl Leaf {
     }
 
     pub(crate) fn said(&self) -> Cow<'_, str> {
-        self.says(0..self.shows.len()).unwrap_or_default()
+        if self.atoms.is_empty() {
+            return Cow::Borrowed(&self.shows);
+        }
+        let mut said = String::with_capacity(self.shows.len());
+        let mut from = 0;
+        for (range, label) in self.labels() {
+            said.push_str(&self.shows[from..range.start]);
+            said.push_str(label);
+            from = range.end;
+        }
+        said.push_str(&self.shows[from..]);
+        Cow::Owned(said)
+    }
+
+    /// The kit keeps spaces on both sides of a chip. When the label is empty or ends in a space,
+    /// the following space can fold away in the link's text. Include it in the bytes Find skips.
+    fn labels(&self) -> impl Iterator<Item = (Range<usize>, &str)> {
+        let mut trim = true;
+        let mut from = 0;
+        self.shows.match_indices(ATOM).zip(&self.atoms).map(move |((start, _), atom)| {
+            let before = &self.shows[from..start];
+            if !before.is_empty() {
+                trim = before.ends_with([' ', '\t', '\n']);
+            }
+            let label = atom.search(trim);
+            if !label.is_empty() {
+                trim = label.ends_with([' ', '\t']);
+            }
+            from = start + ATOM.len_utf8();
+            if trim && !atom.code_follows && self.shows[from..].starts_with(' ') {
+                from += 1;
+            }
+            (start..from, label)
+        })
     }
 
     /// What `find` finds in what it says, as the ranges of what it shows that [`Leaf::shown`] has.
@@ -68,9 +122,10 @@ impl Leaf {
     /// Where `said` falls in what it shows, as the start of a range, or its end if `end`.
     fn shown_at(&self, said: usize, end: bool) -> usize {
         let (mut shown_from, mut said_from) = (0, 0);
-        for ((shown_at, _), atom) in self.shows.match_indices(ATOM).zip(&self.atoms) {
+        for (range, label) in self.labels() {
+            let shown_at = range.start;
             let said_at = said_from + (shown_at - shown_from);
-            let said_end = said_at + atom.len();
+            let said_end = said_at + label.len();
             let inside = if end { said_at < said && said <= said_end } else { said_at <= said && said < said_end };
             if inside {
                 return if end { shown_at + ATOM.len_utf8() } else { shown_at };
@@ -78,7 +133,7 @@ impl Leaf {
             if said < said_at || (end && said == said_at) {
                 break;
             }
-            (shown_from, said_from) = (shown_at + ATOM.len_utf8(), said_end);
+            (shown_from, said_from) = (range.end, said_end);
         }
         shown_from + (said - said_from)
     }

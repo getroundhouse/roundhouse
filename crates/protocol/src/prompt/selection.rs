@@ -4,11 +4,16 @@ use crate::capability::settings::{Effort, Speed};
 use crate::model::{AgentKind, ModelName, Session};
 
 /// The concrete choice a prompt requests, independent of approval mode and when it may run.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ModelSelection {
+    #[n(1)]
     pub agent: AgentKind,
+    #[n(2)]
     pub model: ModelName,
+    #[n(3)]
     pub effort: Effort,
+    #[n(4)]
     pub speed: Speed,
 }
 

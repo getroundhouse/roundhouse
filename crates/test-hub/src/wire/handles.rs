@@ -160,11 +160,14 @@ impl Following {
     }
 
     pub fn any(&self, of: impl Fn(&Level) -> bool) -> bool {
-        self.0.levels.lock().values().any(of)
+        self.count(of) > 0
     }
 
     pub fn count(&self, of: impl Fn(&Level) -> bool) -> usize {
-        self.0.levels.lock().values().filter(|level| of(level)).count()
+        let other = self.0.levels.lock().values().filter(|level| of(level)).count();
+        let Some(hub) = self.0.hub.get() else { return other };
+        other
+            + hub.session_followers().into_iter().filter(|(level, _)| of(level)).map(|(_, count)| count).sum::<usize>()
     }
 
     /// Appends `body` one second after `last`, records it through the real hub, updates `last`, and returns it.
@@ -185,7 +188,10 @@ impl Following {
             levels.remove(&(connection, *id));
         }
         for start in &subscribe.start {
-            levels.insert((connection, start.subscription_id), start.subject.level());
+            let level = start.subject.level();
+            if !matches!(level, Level::Session { .. }) {
+                levels.insert((connection, start.subscription_id), level);
+            }
         }
     }
 

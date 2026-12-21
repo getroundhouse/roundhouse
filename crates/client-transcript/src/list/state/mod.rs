@@ -12,6 +12,7 @@ mod still;
 mod tests;
 
 mod keeping;
+mod moving;
 use keeping::Keeping;
 pub use keeping::Place;
 pub(crate) use keeping::Reading;

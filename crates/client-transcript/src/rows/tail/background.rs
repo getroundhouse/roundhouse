@@ -1,6 +1,6 @@
 //! Past what there's room for, the tasks of a group are one line, which opens to them, as `crate::task_lines` says.
 
-use client_core::calls::UNDESCRIBED;
+use ::transcript::calls::UNDESCRIBED;
 use client_core::tasks::Says;
 use client_core::tool_servers::ToolServerNames;
 use client_core::waits;

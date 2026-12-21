@@ -1,4 +1,4 @@
-use client_core::session_log::{Position, SessionLog};
+use client_core::session_log::SessionLog;
 use protocol::capability::Capabilities;
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::QuestionAnswer;
@@ -15,7 +15,7 @@ use protocol::model::{FollowNews, RunCapabilities, RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
-use super::{count, of_row, rows_drawing};
+use super::{count, of_row};
 use crate::find::Part;
 use crate::fixtures::{advised, event, from_the_agent, log};
 use crate::folds::Fold;
@@ -119,10 +119,10 @@ fn a_prompt_is_found_where_its_drawn() {
     let needle = |log: &SessionLog| Vec::from_fn(5, |row| count(log, "sidebar", row));
 
     assert_eq!(needle(&log), [0, 0, 0, 1, 0], "the thought, and not the prompt waiting at the end");
-    assert_eq!(rows_drawing(&log, Position::of_row(2)), Vec::<usize>::new());
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(log.row_count()));
     log.apply_event(event(Seq::new(5), EventBody::PromptTaken { prompt: Seq::new(3) }));
     assert_eq!(needle(&log), [0, 0, 0, 1, 1], "under the thought, in the row that took it");
-    assert_eq!(rows_drawing(&log, Position::of_row(2)), [4]);
+    assert_eq!(log.row_drawing(Seq::new(3)), Some(4));
 }
 
 #[test]
@@ -136,7 +136,8 @@ fn a_call_s_result_is_found_in_the_call_s_row_which_draws_it() {
     assert_eq!(count(&log, "cargo", 0), 1, "the command");
     assert_eq!(count(&log, "the tests", 0), 1, "what the agent said it's for");
     assert_eq!(count(&log, "failed", 1), 0, "the result draws nothing itself");
-    assert_eq!(rows_drawing(&log, Position::of_row(1)), [0, 1], "but its call's row is counted again");
+    let paired = log.item_at(1).unwrap().paired.unwrap();
+    assert_eq!(log.item_row(paired), Some(0));
 }
 
 /// The subagent's ID, which only names it, isn't found.
@@ -253,6 +254,9 @@ fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
         only_compacted: false,
         request_failed: false,
     };
+    let mut compacted = failed.clone();
+    let EventBody::TurnEnded { only_compacted, .. } = &mut compacted else { panic!() };
+    *only_compacted = true;
     let stopped = |reason| EventBody::AgentExited {
         reason,
         code: Some(1),
@@ -263,8 +267,10 @@ fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
         event(Seq::new(1), failed),
         event(Seq::new(2), stopped(ExitReason::Unexpected)),
         event(Seq::new(3), stopped(ExitReason::Requested)),
+        event(Seq::new(4), compacted),
     ]);
 
+    assert_eq!(count(&log, "parser", 3), 0, "compaction already ended the turn");
     assert_eq!(count(&log, "parser", 0), 1, "the error the line says, not the ones after it");
     assert_eq!(count(&log, "parser", 1), 1, "what the agent last printed");
     assert_eq!(count(&log, "earlier", 1), 0, "and only that");

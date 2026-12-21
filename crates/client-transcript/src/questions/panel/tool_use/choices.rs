@@ -9,7 +9,7 @@ use look::{Shaped as _, Typeset as _};
 use protocol::capability::approvals::Decision;
 use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::capability::setup::ServerName;
-use protocol::event::EventBody;
+use protocol::client::reader::Body;
 
 use super::super::heading::said;
 use crate::rows::ChangeAsked;
@@ -46,8 +46,8 @@ pub(super) enum Shown {
 }
 
 impl ToolUse {
-    pub(in super::super) fn read(body: &EventBody, approval: Approval<'static>, can_type: bool) -> Option<Self> {
-        let asked = ToolUseAsked::of(body)?;
+    pub(in super::super) fn read(body: &Body, approval: Approval<'static>, can_type: bool) -> Option<Self> {
+        let asked = ToolUseAsked::of_item(body)?;
         let runs_a_command = matches!(asked.given, Some(Given::Command(_)));
         let (text, given) = match (asked.about, asked.given) {
             (about, Some(Given::Command(command))) => {
@@ -86,8 +86,8 @@ impl ToolUse {
     }
 
     /// Asked as `question`, with nothing of the call shown, for answers that aren't built yet.
-    pub(crate) fn asking(body: &EventBody, question: Question) -> Option<Self> {
-        let asked = Self::read(body, Approval::of(body)?.into_owned(), true)?;
+    pub(crate) fn asking(body: &Body, question: Question) -> Option<Self> {
+        let asked = Self::read(body, Approval::of_item(body)?.into_owned(), true)?;
         Some(Self { question, given: None, ..asked })
     }
 

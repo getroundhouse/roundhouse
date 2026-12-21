@@ -11,113 +11,10 @@ use gpui_kit::{ElementId, HighlightStyle, Hsla};
 #[cfg(test)]
 use protocol::find::Needle;
 
-use super::Pattern;
+use super::{Part, Pattern};
 use crate::item_key::ItemKey;
 use crate::reveal::Reveal;
 use crate::texts::Leaf;
-
-/// Ordered as declared, which orders the texts a call draws itself on either side of what it nests, in
-/// `crate::texts`, so those are declared in the order it draws them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Part {
-    Prompt,
-    Text,
-    Thinking,
-    /// When it's the agent's words, such as what it said a command is for.
-    Title,
-    Pill,
-    /// The name over the lines a call opens to, such as a file's path.
-    Label,
-    Command,
-    Input,
-    Output,
-    McpText(u32),
-    Original,
-    Structured,
-    /// All of what went wrong, under a call's line.
-    Error,
-    /// What the person said as they denied a call.
-    Said,
-    File,
-    Notice,
-    /// Its matches are marked but not counted, and never the one shown, since what it sums up is counted, and shown
-    /// open.
-    Summary,
-    Asked,
-    /// A subagent's report, when its own words don't say it.
-    Report,
-    Advice,
-    Ask,
-    Answer,
-    Findings,
-    Found,
-    Link(u32),
-    FoundPath(u32),
-    FoundLines(u32),
-    GoalBlocked,
-    GoalMet,
-    TurnError,
-    FailedRequest,
-    /// What the agent last printed before it stopped unexpectedly.
-    Exit,
-    Question,
-    QuestionContext,
-    /// What was answered to the question, after `Question`, since a call's texts go in the order of their parts.
-    Answered,
-    AnswerNote,
-    WithdrawalReason,
-}
-
-impl Part {
-    pub(crate) fn nth(nth: fn(u32) -> Self, index: usize) -> Self {
-        nth(u32::try_from(index).unwrap_or(u32::MAX))
-    }
-
-    /// Where it's drawn in a part with its own ID, so it keeps its place when it scrolls.
-    pub(crate) fn element(self, key: &ItemKey) -> ElementId {
-        key.element(&self.name())
-    }
-
-    pub(crate) fn name(self) -> Cow<'static, str> {
-        Cow::Borrowed(match self {
-            Part::Prompt | Part::Asked => "prompt",
-            Part::Text => "text",
-            Part::Thinking => "thinking-text",
-            Part::Title => "title",
-            Part::Pill => "pill",
-            Part::Label => "label",
-            Part::Command => "command",
-            Part::Input => "input",
-            Part::Output | Part::McpText(0) => "output",
-            Part::Original => "original",
-            Part::McpText(n) => return Cow::Owned(format!("mcp-text-{n}")),
-            Part::Structured => "structured",
-            Part::Error => "error",
-            Part::Said => "said",
-            Part::File => "file",
-            Part::Notice => "notice",
-            Part::Summary | Part::Findings => "summary",
-            Part::Report => "report",
-            Part::Advice => "advice",
-            Part::Ask => "ask",
-            Part::Answer => "answer",
-            Part::Found => "found",
-            Part::Link(n) => return Cow::Owned(format!("link-{n}")),
-            Part::FoundPath(n) => return Cow::Owned(format!("found-path-{n}")),
-            Part::FoundLines(n) => return Cow::Owned(format!("found-lines-{n}")),
-            Part::GoalBlocked => "goal-blocked",
-            Part::GoalMet => "goal-met",
-            Part::TurnError => "turn-error",
-            Part::FailedRequest => "failed-request",
-            Part::Exit => "exit",
-            Part::Question => "question",
-            Part::QuestionContext => "question-context",
-            Part::Answered => "answered",
-            Part::AnswerNote => "answer-note",
-            Part::WithdrawalReason => "withdrawal-reason",
-        })
-    }
-}
 
 pub(crate) type TextId = (ItemKey, Part);
 
@@ -125,7 +22,7 @@ pub(crate) type TextId = (ItemKey, Part);
 /// prose in a block is an element inside the part.
 pub(crate) fn view_id((key, part): &TextId) -> ElementId {
     if matches!(part, Part::Prompt | Part::Text | Part::Thinking) {
-        part.element(key)
+        key.element(&part.name())
     } else if *part == Part::Report {
         key.element("text")
     } else {
@@ -228,7 +125,7 @@ impl FindLook {
         let Some(needle) = &self.needle else { return Marks::default() };
         let mut found = self.found.borrow_mut();
         let ranges = match found.get(id) {
-            Some((was, ranges)) if *was == len => ranges.clone(),
+            Some((was, ranges)) if *was == len && id.1 != Part::Title => ranges.clone(),
             Some(_) | None => {
                 let ranges = find(needle.as_ref());
                 found.insert(id.clone(), (len, ranges.clone()));

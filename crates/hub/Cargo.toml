@@ -18,6 +18,8 @@ testing = [
 ]
 
 [dependencies]
+transcript = { workspace = true, features = ["find"] }
+hub-transcript.workspace = true
 diagnostics.workspace = true
 hub-telemetry.workspace = true
 rrpc.workspace = true
