@@ -116,7 +116,7 @@ impl LiveSession {
         if !unsayable {
             return self.hand_over(Outgoing::Deliver { seq });
         }
-        self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+        self.drop_if_untaken(seq).await;
         let message = "The agent's machine can't be reached, and its worker can't be sent a prompt to keep for when it can, so the prompt wasn't sent.";
         self.record_or_log(
             Origin::Hub,
@@ -164,7 +164,7 @@ impl LiveSession {
                 Ok(asking) => asking,
                 Err(e) => {
                     error!(name: "session.prompt_unread", session_id = %self.id, error = %e, "Couldn't read a prompt back");
-                    self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+                    self.drop_if_untaken(seq).await;
                     continue;
                 }
             };
@@ -203,7 +203,7 @@ impl LiveSession {
         let asked_before = |seq: &Seq| through.is_none_or(|through| *seq <= through);
         let waiting: Vec<Seq> = self.state.lock().waiting_to_deliver().filter(asked_before).collect();
         for prompt in waiting {
-            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
+            self.drop_if_untaken(prompt).await;
         }
     }
 

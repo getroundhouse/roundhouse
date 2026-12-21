@@ -4,7 +4,7 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
 use protocol::client::ApiError;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, Title};
+use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Seq, Session, Title};
 use tracing::error;
 
 use super::conversation::{left_conversation, set_interaction};
@@ -224,7 +224,23 @@ impl LiveSession {
     }
 
     pub(crate) async fn record_or_log(&self, origin: Origin, body: EventBody) {
-        if let Err(e) = self.record(origin, body, None).await {
+        self.record_if(origin, body, |_| true).await;
+    }
+
+    /// Failed delivery and worker loss can both find the same prompt untaken before either records its drop.
+    pub(super) async fn drop_if_untaken(&self, prompt: Seq) {
+        self.record_if(Origin::Hub, EventBody::PromptDropped { prompt }, |state| {
+            state.progress.queue.untaken().contains(&prompt)
+        })
+        .await;
+    }
+
+    pub(super) async fn record_if(&self, origin: Origin, body: EventBody, applies: impl FnOnce(&LiveState) -> bool) {
+        let _in_order = self.recording.lock().await;
+        if !applies(&self.state.lock()) {
+            return;
+        }
+        if let Err(e) = self.record_in_order(origin, body, None, |_| Ok(Admitted::default())).await {
             error!(name: "session.event_unrecorded", session_id = %self.id, error = %e, "Couldn't record an event");
         }
     }

@@ -6,12 +6,11 @@ use protocol::attachment::AttachmentFile;
 use protocol::capability::prompts::Extras;
 use protocol::capability::{Capabilities, Control};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::event::EventBody;
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use tracing::warn;
 
-use super::super::{Command, LiveSession, LiveState, Origin};
+use super::super::{Command, LiveSession, LiveState};
 use super::requests::Sent;
 
 #[derive(Debug)]
@@ -115,7 +114,7 @@ impl LiveSession {
                 Sent::AfterTheTurn => match self.refused(prompt) {
                     Refused::Kept => return Ok(()),
                     Refused::Dropped(seq) => {
-                        self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+                        self.drop_if_untaken(seq).await;
                         return Ok(());
                     }
                     Refused::Again(again) => prompt = *again,
@@ -153,14 +152,9 @@ impl LiveSession {
     /// Records each prompt kept for the turn's end as dropped, as the turn's end does once the chat has closed. Its
     /// run refused them, so it says nothing of them, and the chat's next prompt would otherwise be kept behind them.
     pub(super) async fn take_back_what_waited_for_the_turns_end(&self) {
-        let kept: Vec<Seq> = {
-            let mut state = self.state.lock();
-            let kept = std::mem::take(&mut state.after_the_turn);
-            let untaken = state.progress.queue.untaken();
-            kept.into_iter().map(|prompt| prompt.seq).filter(|seq| untaken.contains(seq)).collect()
-        };
+        let kept = std::mem::take(&mut self.state.lock().after_the_turn);
         for prompt in kept {
-            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
+            self.drop_if_untaken(prompt.seq).await;
         }
     }
 
@@ -190,7 +184,7 @@ impl LiveSession {
         };
         if dropping {
             for prompt in kept {
-                self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: prompt.seq }).await;
+                self.drop_if_untaken(prompt.seq).await;
             }
             return;
         }

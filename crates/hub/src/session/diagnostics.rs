@@ -22,8 +22,13 @@ impl LiveSession {
     }
 
     pub(super) async fn record_diagnostic(&self, run: RunId, fact: Box<Report>, timing: Option<EventTiming>) {
-        let body = EventBody::Diagnostic { fact };
-        self.record_or_log(Origin::Run { run, current: false, numbered: None, timing }, body).await;
+        // Delivery can still see the run while its exit is ahead of the dispatch in the ingest queue.
+        let dispatch = matches!(*fact, Report::PromptDispatched { .. });
+        let origin = Origin::Run { run, current: false, numbered: None, timing };
+        self.record_if(origin, EventBody::Diagnostic { fact }, |state| {
+            !dispatch || state.agent.is_some_and(|agent| agent.run == run)
+        })
+        .await;
     }
 }
 
