@@ -18,6 +18,10 @@ How GitHub and `gh`, its command line, behave, where more than one place in the 
 
 **A successful merge also removes the pull request from the queue.** GitHub records a `RemovedFromMergeQueueEvent` with reason `merged`, which can appear before the merge itself. The [reason](https://docs.github.com/en/graphql/reference/pulls#removedfrommergequeueevent) is an optional string. Other values include `failed_checks`, `merge_conflict`, `manual` and `stack_invalidated`.
 
+## Environment secrets in reusable workflows
+
+**The caller must [pass the secrets](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow) even when the called job names the environment.** GitHub supplies an empty string for each omitted secret. Setting `required: true` under `on.workflow_call.secrets` checks that the caller passes the name. The value comes from the environment when the job enters it.
+
 ## A repository owner's picture
 
 GitHub's GraphQL field `owner { avatarUrl(size: 64) }` can return a public picture URL with a `u` parameter of 40 hexadecimal digits alongside `s` and `v`. GitHub serves the same picture without `u` or a login.

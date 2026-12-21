@@ -2,6 +2,10 @@ name: Package Linux or Windows
 
 on:
   workflow_call:
+    secrets:
+      FEED_SIGNING_KEY: { required: true }
+      B2_RELEASES_KEY_ID: { required: true }
+      B2_RELEASES_KEY: { required: true }
     inputs:
       target:
         type: string

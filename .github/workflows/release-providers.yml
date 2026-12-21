@@ -2,6 +2,12 @@ name: Build providers
 
 on:
   workflow_call:
+    secrets:
+      APPLE_DEVELOPER_ID_P12: { required: true }
+      APPLE_DEVELOPER_ID_P12_PASSWORD: { required: true }
+      APPLE_API_KEY_P8: { required: true }
+      APPLE_API_KEY_ID: { required: true }
+      APPLE_API_ISSUER_ID: { required: true }
 
 permissions:
   contents: read

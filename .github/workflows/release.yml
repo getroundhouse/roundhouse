@@ -78,8 +78,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # GitHub supplies empty strings for environment secrets unless the caller passes them too.
   macos-arm64:
     uses: ./.github/workflows/release-macos.yml
+    secrets:
+      APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+      APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_RELEASES_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
+      B2_RELEASES_KEY: ${{ secrets.B2_RELEASES_KEY }}
 
   # A matrix dependency would wait for both architectures. Each target needs just its native build and the publisher.
   build-linux-amd64:
@@ -91,6 +101,10 @@ jobs:
     needs: [build-linux-amd64, build-publisher]
     concurrency: release-publish-linux-amd64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
+    secrets: &package-secrets
+      FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+      B2_RELEASES_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
+      B2_RELEASES_KEY: ${{ secrets.B2_RELEASES_KEY }}
     with:
       target: linux-amd64
 
@@ -103,6 +117,7 @@ jobs:
     needs: [build-linux-arm64, build-publisher]
     concurrency: release-publish-linux-arm64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
+    secrets: *package-secrets
     with:
       target: linux-arm64
 
@@ -116,6 +131,7 @@ jobs:
     needs: [build-win-amd64, build-publisher]
     concurrency: release-publish-windows-amd64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
+    secrets: *package-secrets
     with:
       target: win-amd64
 
@@ -129,11 +145,18 @@ jobs:
     needs: [build-win-arm64, build-publisher]
     concurrency: release-publish-windows-arm64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
+    secrets: *package-secrets
     with:
       target: win-arm64
 
   build-providers:
     uses: ./.github/workflows/release-providers.yml
+    secrets:
+      APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+      APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
 
   # Publish whichever providers arrived, even if another platform failed or a waiting Mac job was replaced.
   publish-providers:

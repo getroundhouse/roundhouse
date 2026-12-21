@@ -2,6 +2,15 @@ name: Release Mac
 
 on:
   workflow_call:
+    secrets:
+      APPLE_DEVELOPER_ID_P12: { required: true }
+      APPLE_DEVELOPER_ID_P12_PASSWORD: { required: true }
+      APPLE_API_KEY_P8: { required: true }
+      APPLE_API_KEY_ID: { required: true }
+      APPLE_API_ISSUER_ID: { required: true }
+      FEED_SIGNING_KEY: { required: true }
+      B2_RELEASES_KEY_ID: { required: true }
+      B2_RELEASES_KEY: { required: true }
     outputs:
       sizes:
         value: ${{ jobs.release-macos.outputs.sizes || jobs.build-macos.outputs.sizes }}
