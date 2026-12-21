@@ -10,6 +10,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use super::admission::{Admission, PER_SIGNAL};
 use super::client::Client;
 use super::database::{Collection, Database, Latest, Target};
+use super::query::{Cache, QueryError};
 
 /// At most 32 batches can wait across all workers. Callers with a busy store
 /// keep unsent data in the producer's existing allowance.
@@ -21,6 +22,8 @@ pub struct Store {
     dir: Option<PathBuf>,
     admission: Mutex<Admission>,
     workers: Arc<Semaphore>,
+    pub(super) reader: Arc<Semaphore>,
+    pub(super) results: Mutex<Cache>,
     writer: Mutex<Option<mpsc::Sender<Job>>>,
 }
 
@@ -30,12 +33,15 @@ impl Default for Store {
             dir: None,
             admission: Mutex::default(),
             workers: Arc::new(Semaphore::new(WAITING)),
+            reader: Arc::new(Semaphore::new(1)),
+            results: Mutex::default(),
             writer: Mutex::default(),
         }
     }
 }
 
 enum Job {
+    Connect(oneshot::Sender<duckdb::Connection>),
     Client(Client, Batch, i64, Arc<()>, oneshot::Sender<Receipt>),
     Write(Collection, OwnedSemaphorePermit, oneshot::Sender<()>),
     Read(Target, OwnedSemaphorePermit, oneshot::Sender<Option<Latest>>),
@@ -94,6 +100,16 @@ impl Store {
         tokio::time::timeout(READ_WITHIN, result).await.ok()?.ok()?
     }
 
+    // Opening through the writer gives readers the same database even in memory
+    // or just after startup, before this process has received a batch.
+    pub(super) async fn connect(&self) -> Result<duckdb::Connection, QueryError> {
+        let (reply, result) = oneshot::channel();
+        if !self.submit(Job::Connect(reply)) {
+            return Err(QueryError::Busy);
+        }
+        result.await.map_err(|_| QueryError::Unavailable)
+    }
+
     fn submit(&self, job: Job) -> bool {
         let mut writer = self.writer.lock();
         if let Some(sender) = writer.as_ref().filter(|s| !s.is_closed()) {
@@ -122,6 +138,14 @@ fn serve(dir: Option<&Path>, mut jobs: mpsc::Receiver<Job>) {
         }
         if let Some(db) = &mut database {
             match job {
+                Job::Connect(reply) => {
+                    if !reply.is_closed()
+                        && let Ok(reader) = db.connection.try_clone()
+                    {
+                        let _ = reply.send(reader);
+                    }
+                    continue;
+                }
                 Job::Client(access, batch, now, permit, reply) => {
                     if reply.is_closed() || !(access.registered)() {
                         continue;

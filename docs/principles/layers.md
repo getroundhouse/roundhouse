@@ -31,9 +31,10 @@ Keep shared [device state](state.md) in `client-core`. When an optional subsyste
 
 ## Telemetry
 
-- `telemetry-sdk` sets up logging and OpenTelemetry, defines approved signals and exports them. It has no runtime dependencies on other workspace crates.
+- Declare client events, spans, metrics and allowed attributes in `telemetry.json` beside the code that emits them. Share one file across a crate or feature. Register each file in [`client-signals`](../../crates/client-signals/src/registry.rs) so the hub can describe signals without linking UI or audio code.
+- `telemetry-sdk` sets up logging and OpenTelemetry. It provides the signal types, filters client exports using the producer's declarations and [decodes supported OTLP structures](../../crates/telemetry-sdk/src/client/decode.rs). It has no runtime dependencies on other workspace crates.
 - `client-telemetry` selects paired hubs and owns the SQLite queue, retries and eviction. It uses `client-core` to observe reconnects and schedule calls on authenticated connections. Clients that only need `client-core` can omit the queue and SQLite.
-- `hub` authenticates peers and handles RPCs. `hub-telemetry` admits batches, converts observations to Arrow and owns the DuckDB database, summaries and retention. It can check whether a registration still holds without depending on `hub`.
+- `hub` authenticates peers and handles RPCs. `hub-telemetry` checks delivery limits and OTLP structure independently of the signal catalog. It can check whether a registration still holds without depending on `hub`. It converts observations to Arrow and owns the DuckDB database, queries, summaries and retention.
 - `protocol` defines messages, receipts and shared delivery limits. See [observability](observability.md) for routing and privacy.
 
 ## Audio and video

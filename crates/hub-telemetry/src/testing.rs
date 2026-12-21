@@ -54,9 +54,9 @@ pub fn memory_batch() -> Vec<u8> {
 
 pub fn batch(signal: Signal, sequence: u64) -> Batch {
     let otlp = match signal {
-        Signal::Logs => testing::logs(),
-        Signal::Traces => testing::traces(),
-        Signal::Metrics => testing::metrics(),
+        Signal::Logs => testing::logs("dictation.progress", "audio_ms"),
+        Signal::Traces => testing::traces("recognition.live", false),
+        Signal::Metrics => testing::metrics("dictation.audio.received", "dictation.inference.duration"),
     };
     Batch { producer: "a8d19d24-e13d-4c42-8d7b-5d458f59e9b1".into(), sequence, signal, age_ms: 30, otlp: otlp.into() }
 }

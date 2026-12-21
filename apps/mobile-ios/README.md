@@ -21,7 +21,7 @@ On an iPhone Duo the status bar can run down one side. With the phone closed and
 
 ### When dictation misses words
 
-Use the hub the phone showed when the recording started. Open its [telemetry database](../../docs/guide/reference/where-data-is-kept.md) with DuckDB after stopping the hub. Find the recording by time in `client_logs`.
+Use the hub the phone showed when the recording started. Ask an agent there to find the recording by time in `client_logs`. It can look up the events with `get_telemetry_schema` and run the following SQL with `query_telemetry` while the hub is running. To investigate offline, stop the hub and open its [telemetry database](../../docs/guide/reference/where-data-is-kept.md) with DuckDB.
 
 ```sql
 SELECT device, producer, to_timestamp(observed_ns / 1e9) AS started,

@@ -37,7 +37,9 @@ Build a diagnostic snapshot from hub state and recorded events. Reading it never
 
 Keep user and agent content out at every level, including files, dictation and hint words. The sole content exception is a panic. Log its message, location and backtrace. A panic message can quote input. Keep it in the private log.
 
-Treat hub telemetry as readable by every agent on the hub. Send only approved events and fields to that store. Exclude raw panic text, raw errors, command output and message content before sending. The [phone exporter](../../crates/telemetry-sdk/src/client/) and hub check the same fields.
+**The hub trusts Roundhouse clients to protect content and choose destinations.** Before queueing or exporting telemetry, clients check signals, fields and values against their declarations. Exclude secrets, raw panic text, raw errors, command output and user or agent content.
+
+The hub takes device identity from the authenticated connection. Service and instrumentation scope names are descriptive only.
 
 ## Where logs go
 
@@ -79,7 +81,9 @@ Match each reading to the process lifetime. For worker reports, verify the worke
 |---|---|---:|---:|
 | Metrics | Device readings at 100 ms for the first hour, then one second through hour 24. Keep one-minute summaries for 30 days. | 2 GiB including summaries | 5 MiB |
 | Logs | Debug for 24 hours, info and above for 7 days | 4 GiB | 10 MiB |
-| Traces | Routine traces for 24 hours. Keep the whole trace for 7 days if a span shows a failure, timeout or slow attempt. | 2 GiB | 5 MiB |
+| Traces | Routine traces for 24 hours. Keep the whole trace for 7 days if the producer marks any span for extended retention. | 2 GiB | 5 MiB |
+
+Producers mark errors, including timeouts. Each feature declares which span events, such as retries, and which durations warrant longer retention. The hub applies the same retention rules to every marked trace.
 
 Decide retention for each signal independently. A warning in a log can outlive its trace. Count retained fields before compression. Each signal has a separate allowance so a burst of logs leaves the other signals intact. Volume can shorten history. The writer checks for cleanup as batches arrive. Session events stay with the chat.
 
@@ -89,11 +93,13 @@ The hub records gaps it sees in each producer’s batch sequence. The phone keep
 
 ## What an agent can query
 
-**Any agent can read all telemetry its hub retains.** This includes individual log entries and traces from every project, along with hub and device metrics. Keep project labels so an agent can tell which work caused a slowdown. *Not built.*
+**Any agent can read all telemetry its hub retains across projects.** Transcript reads follow the [usual rules for agent tools](agents.md#the-workers-tools).
 
-Keep secrets out of telemetry. Exclude user and agent content even when a panic quotes it. Transcript reads follow the [usual rules for agent tools](agents.md#the-workers-tools). *Not built.*
+`get_telemetry_schema` describes signals known to this hub build before any data arrives. The hub stores structurally valid signals and fields from newer clients even when the catalog lacks their declarations. Agents can read them with `query_telemetry`.
 
-Give every query the same time and result limits. Tell agents to start near the incident, select the fields they need and aggregate longer periods before requesting individual records. Report a limit explicitly so a partial answer cannot look complete. *Not built.*
+Give every query the same time and result limits. Tell agents to start near the incident, select the fields they need and aggregate longer periods before requesting individual records. Report a limit explicitly so a partial answer cannot look complete.
+
+Keep project labels so an agent can tell which work caused a slowdown. *Not built.*
 
 ## What isn't a log
 

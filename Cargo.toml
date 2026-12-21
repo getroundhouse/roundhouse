@@ -35,6 +35,7 @@ members = [
     "crates/hub",
     "crates/hub-telemetry",
     "crates/client-core",
+    "crates/client-signals",
     "crates/client-telemetry",
     "crates/test-worker",
     "crates/test-hub",
@@ -140,6 +141,7 @@ default-members = [
     "crates/hub",
     "crates/hub-telemetry",
     "crates/client-core",
+    "crates/client-signals",
     "crates/client-telemetry",
     "crates/test-worker",
     "crates/test-hub",
@@ -247,6 +249,7 @@ daemon = { path = "apps/daemon" }
 worker-app = { path = "apps/worker" }
 worker-binary = { package = "worker-app", path = "apps/worker", artifact = "bin" }
 client-core = { path = "crates/client-core" }
+client-signals = { path = "crates/client-signals" }
 client-telemetry = { path = "crates/client-telemetry" }
 test-worker = { path = "crates/test-worker" }
 test-hub = { path = "crates/test-hub" }

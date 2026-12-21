@@ -62,11 +62,13 @@ pub(super) enum Message {
 
 impl Delivery {
     /// Install the exporter before opening the queue so startup errors reach the private log.
-    pub fn new(paired: Vec<HubKey>) -> Self {
+    pub fn new(service: client::Service, paired: Vec<HubKey>) -> Self {
         let inbox = Arc::new(Mutex::new(Inbox::default()));
         let device = inbox.clone();
         let queue = inbox.clone();
         let exporter = Exporter::new(
+            service,
+            &client_signals::SIGNALS,
             move || device.lock().paired.values().copied().collect(),
             move |ids, signal, bytes| {
                 let signal = match signal {

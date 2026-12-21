@@ -5,21 +5,18 @@ mod model;
 
 use std::time::Duration;
 
+use client_signals::SIGNALS;
 use dictation::fake::FakeEngine;
 use dictation::{AudioIn, Dictation, Ending, Hints, Language, Update};
 use opentelemetry::global;
-use opentelemetry_proto::tonic::collector::logs::v1::ExportLogsServiceRequest;
-use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
-use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
 use opentelemetry_proto::tonic::common::v1::KeyValue;
 use opentelemetry_proto::tonic::common::v1::any_value::Value;
 use opentelemetry_proto::tonic::logs::v1::LogRecord;
 use opentelemetry_proto::tonic::metrics::v1::Metric;
 use opentelemetry_proto::tonic::trace::v1::Span;
 use opentelemetry_sdk::trace::{Sampler, SdkTracerProvider};
-use prost::Message as _;
 use telemetry_sdk::Telemetry;
-use telemetry_sdk::client::{self, Exporter, Signal};
+use telemetry_sdk::client::{self, Exporter, Signal, decode};
 
 const HOME: i64 = 1;
 const WORK: i64 = 2;
@@ -29,12 +26,14 @@ fn dictation_traces_model_loads_and_recordings_and_keeps_metrics_and_logs_when_s
     let dir = tempfile::tempdir().unwrap();
     let (tx, rx) = flume::unbounded();
     let exporter = Exporter::new(
+        client::Service::IOS,
+        &SIGNALS,
         || vec![HOME, WORK],
         move |to, signal, bytes| {
             tx.send((to.to_vec(), signal, bytes)).unwrap();
         },
     );
-    Telemetry::new("roundhouse-ios", Some("off")).client(exporter.clone()).start().unwrap();
+    Telemetry::client(exporter.clone(), Some("off")).start().unwrap();
     let take = || {
         exporter.flush();
         let mut batch = Batch::default();
@@ -87,22 +86,15 @@ impl Batch {
             assert!(!exported.contains(private), "{exported}");
         }
         match signal {
-            Signal::Logs => {
-                assert!(client::approved_logs(bytes));
-                let batch = ExportLogsServiceRequest::decode(bytes).unwrap();
-                self.logs
-                    .extend(batch.resource_logs.into_iter().flat_map(|r| r.scope_logs).flat_map(|s| s.log_records));
-            }
-            Signal::Metrics => {
-                assert!(client::approved_metrics(bytes));
-                let batch = ExportMetricsServiceRequest::decode(bytes).unwrap();
-                self.metrics
-                    .extend(batch.resource_metrics.into_iter().flat_map(|r| r.scope_metrics).flat_map(|s| s.metrics));
-            }
+            Signal::Logs => self.logs.push(decode::log(bytes).unwrap()),
+            Signal::Metrics => self.metrics.extend(decode::metrics(bytes).unwrap()),
             Signal::Traces => {
-                assert!(client::approved_traces(bytes));
-                let batch = ExportTraceServiceRequest::decode(bytes).unwrap();
-                self.spans.extend(batch.resource_spans.into_iter().flat_map(|r| r.scope_spans).flat_map(|s| s.spans));
+                let decoded = decode::span(bytes).unwrap();
+                if decoded.span.name == "dictation.model.load" {
+                    let retried = attribute(&decoded.span.attributes, "dictation.retries") == &Value::IntValue(1);
+                    assert_eq!(decoded.promoted, retried);
+                }
+                self.spans.push(decoded.span);
             }
         }
     }

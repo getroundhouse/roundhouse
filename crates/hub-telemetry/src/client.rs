@@ -1,7 +1,6 @@
 use duckdb::{Connection, params};
 use protocol::client::telemetry::{Batch, Receipt, Signal};
 use protocol::model::DeviceId;
-use telemetry_sdk::client::{approved_logs, approved_metrics, approved_traces};
 
 use super::columns::Rows;
 use super::database::Database;
@@ -14,10 +13,10 @@ pub(super) struct Client {
 impl Database {
     pub(super) fn client(&mut self, access: &Client, batch: &Batch, now: i64) -> duckdb::Result<Receipt> {
         let device = access.device.as_str();
-        let (signal, approved) = match batch.signal {
-            Signal::Logs => ("logs", approved_logs as fn(&[u8]) -> bool),
-            Signal::Metrics => ("metrics", approved_metrics as fn(&[u8]) -> bool),
-            Signal::Traces => ("traces", approved_traces as fn(&[u8]) -> bool),
+        let signal = match batch.signal {
+            Signal::Logs => "logs",
+            Signal::Metrics => "metrics",
+            Signal::Traces => "traces",
         };
         let (previous, duplicate): (u64, bool) = self.connection.query_row(
             "SELECT coalesce(max(batch),0) AS previous, count(*) FILTER (WHERE ? BETWEEN first_batch AND batch) > 0 AS duplicate
@@ -27,9 +26,6 @@ impl Database {
         )?;
         if duplicate {
             return Ok(Receipt::Committed);
-        }
-        if !approved(&batch.otlp) {
-            return Ok(Receipt::Rejected);
         }
         let rows = Rows { device, batch, now };
         let db = self.connection.transaction()?;

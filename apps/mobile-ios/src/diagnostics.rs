@@ -14,7 +14,7 @@ impl Global for Diagnostics {}
 #[cfg(target_os = "ios")]
 pub fn start(dir: &std::path::Path, directives: Option<&str>, hubs: Option<&PairedHubs>) -> impl Global + use<> {
     let mut diagnostics = Diagnostics::new();
-    let setup = telemetry_sdk::Telemetry::new("roundhouse-ios", directives).client(diagnostics.delivery.exporter());
+    let setup = telemetry_sdk::Telemetry::client(diagnostics.delivery.exporter(), directives);
     let path = dir.join("app.log");
     telemetry_sdk::move_aside_if_long(&path);
     let setup = if let Ok(file) = std::fs::create_dir_all(dir).and_then(|()| open(&path)) {
@@ -35,7 +35,7 @@ pub fn start(dir: &std::path::Path, directives: Option<&str>, hubs: Option<&Pair
 impl Diagnostics {
     #[cfg(any(target_os = "ios", test))]
     fn new() -> Self {
-        Self { delivery: Delivery::new(Vec::new()), shown: None }
+        Self { delivery: Delivery::new(telemetry_sdk::client::Service::IOS, Vec::new()), shown: None }
     }
 
     #[cfg(any(target_os = "ios", test))]

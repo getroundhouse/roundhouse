@@ -7,16 +7,19 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-testing = ["telemetry-sdk/testing"]
+testing = ["telemetry-sdk/testing", "dep:prost"]
 
 [dependencies]
-duckdb.workspace = true
+client-signals.workspace = true
+duckdb = { workspace = true, features = ["json"] }
 opentelemetry-proto = { workspace = true, features = ["logs"] }
 otlp2records.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
-prost.workspace = true
+prost = { workspace = true, optional = true }
 protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 telemetry-sdk = { workspace = true, features = ["hub-export"] }
 tokio.workspace = true
 tracing.workspace = true
@@ -24,6 +27,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 telemetry-sdk = { workspace = true, features = ["testing"] }
+prost.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

@@ -1,0 +1,9 @@
+{
+  "events": [
+    {
+      "name": "process.panicked",
+      "description": "The app panicked. The hub keeps no panic text, location or backtrace.",
+      "device_wide": true
+    }
+  ]
+}

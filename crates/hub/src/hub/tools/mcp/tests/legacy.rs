@@ -37,6 +37,8 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         "get_chat",
         "get_transcript",
         "get_diagnostics",
+        "get_telemetry_schema",
+        "query_telemetry",
         "search_transcript",
         "get_model_catalog",
         "get_model_scale",

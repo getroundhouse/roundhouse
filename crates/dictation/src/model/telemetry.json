@@ -1,0 +1,42 @@
+{
+  "events": [
+    {
+      "name": "dictation.model_load_retried",
+      "description": "The speech model failed to load and loaded again.",
+      "promote_trace": true,
+      "device_wide": true
+    }
+  ],
+  "spans": [
+    {
+      "name": "dictation.model.load",
+      "description": "Loading the speech model, including a second try after a failure.",
+      "slow_ms": 10000,
+      "scope": "dictation",
+      "device_wide": true,
+      "events": ["app.visibility_changed", "dictation.model_load_retried"],
+      "attributes": [
+        {
+          "name": "dictation.retries",
+          "type": {"int_one_of": [0, 1]},
+          "description": "1 if the first load failed and it ran again."
+        },
+        {
+          "name": "dictation.started_in_front",
+          "type": "bool",
+          "description": "Whether the app was in front when loading started."
+        }
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "name": "dictation.model.time_to_ready",
+      "description": "How long the person waited, with the app in front, for the speech model to be ready.",
+      "scope": "dictation",
+      "kind": "histogram",
+      "unit": "ms",
+      "device_wide": true
+    }
+  ]
+}

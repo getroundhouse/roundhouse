@@ -4,6 +4,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod admission;
+mod catalog;
 mod client;
 #[cfg(test)]
 mod client_tests;
@@ -12,6 +13,7 @@ mod database;
 mod ingest;
 mod observations;
 mod points;
+mod query;
 mod queue;
 mod retention;
 #[cfg(test)]
@@ -22,4 +24,5 @@ pub mod testing;
 
 pub use database::{Collection, Latest, Target};
 pub use ingest::Readings;
+pub use query::{QueryError, ReadKind};
 pub use queue::Store;

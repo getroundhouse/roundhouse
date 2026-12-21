@@ -4,7 +4,8 @@ use opentelemetry::{Context, ContextGuard, global};
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 use prost::Message;
 
-use super::{Logs, metrics, traces};
+use super::definitions::Definitions;
+use super::{Logs, Service, metrics, traces};
 
 type Export = dyn Fn(&[i64], Signal, Vec<u8>) + Send + Sync;
 
@@ -24,6 +25,8 @@ pub struct Exporter {
 }
 
 pub(super) struct Destinations {
+    pub(super) service: Service,
+    pub(super) definitions: &'static Definitions,
     device: Box<dyn Fn() -> Vec<i64> + Send + Sync>,
     export: Box<Export>,
 }
@@ -40,10 +43,13 @@ impl Exporter {
     /// Capture destinations at observation time. The exporter may call
     /// `enqueue` much later, on the SDK's collection thread.
     pub fn new(
+        service: Service,
+        definitions: &'static Definitions,
         device: impl Fn() -> Vec<i64> + Send + Sync + 'static,
         enqueue: impl Fn(&[i64], Signal, Vec<u8>) + Send + Sync + 'static,
     ) -> Self {
-        let destinations = Arc::new(Destinations { device: Box::new(device), export: Box::new(enqueue) });
+        let destinations =
+            Arc::new(Destinations { service, definitions, device: Box::new(device), export: Box::new(enqueue) });
         let metrics = metrics::provider(destinations.clone());
         Self { destinations, metrics }
     }
@@ -54,6 +60,10 @@ impl Exporter {
         if self.metrics.force_flush().is_err() {
             tracing::warn!(name: "telemetry.flush_failed", "Couldn't flush pending metrics");
         }
+    }
+
+    pub(crate) fn service(&self) -> Service {
+        self.destinations.service
     }
 
     pub(crate) fn logs(&self) -> Logs {

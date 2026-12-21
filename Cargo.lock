@@ -2201,15 +2201,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "client-signals"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "telemetry-sdk",
+]
+
+[[package]]
 name = "client-telemetry"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "client-signals",
  "flume",
  "opentelemetry",
  "opentelemetry-proto",
  "parking_lot 0.12.5",
- "prost",
  "protocol",
  "rrpc",
  "rusqlite",
@@ -3657,6 +3665,7 @@ checksum = "ab03c107fafeb3ee9f5925686dbb7a73bc76e3932abb0d2b365cb64b169cf04c"
 name = "dictation"
 version = "0.1.0"
 dependencies = [
+ "client-signals",
  "dictation",
  "fetching",
  "flume",
@@ -3668,7 +3677,6 @@ dependencies = [
  "opentelemetry_sdk",
  "parking_lot 0.12.5",
  "proptest",
- "prost",
  "sound",
  "telemetry-sdk",
  "tempfile",
@@ -6784,6 +6792,7 @@ dependencies = [
 name = "hub-telemetry"
 version = "0.1.0"
 dependencies = [
+ "client-signals",
  "duckdb",
  "opentelemetry-proto",
  "otlp2records",
@@ -6791,6 +6800,8 @@ dependencies = [
  "private-files",
  "prost",
  "protocol",
+ "serde",
+ "serde_json",
  "telemetry-sdk",
  "tempfile",
  "tokio",
@@ -15376,6 +15387,7 @@ dependencies = [
  "opentelemetry_sdk",
  "parking_lot 0.12.5",
  "prost",
+ "serde",
  "serde_json",
  "telemetry-sdk",
  "tempfile",

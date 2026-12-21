@@ -1,0 +1,47 @@
+{
+  "events": [
+    {
+      "name": "microphone.interrupted",
+      "description": "The system interrupted microphone capture.",
+      "device_wide": false
+    },
+    {
+      "name": "microphone.service_lost",
+      "description": "The system audio service became unavailable.",
+      "device_wide": false
+    },
+    {
+      "name": "microphone.route_changed",
+      "description": "The system changed the audio route.",
+      "device_wide": false,
+      "attributes": [
+        {
+          "name": "reason",
+          "type": "int",
+          "description": "AVAudioSessionRouteChangeReason. For example 1 is a new device and 2 an unavailable one."
+        }
+      ]
+    },
+    {
+      "name": "microphone.session_failed",
+      "description": "The system refused the audio session.",
+      "device_wide": false,
+      "attributes": [{"name": "code", "type": "int", "description": "The error's code."}]
+    },
+    {
+      "name": "microphone.render_failed",
+      "description": "The audio system failed to deliver microphone buffers.",
+      "device_wide": false,
+      "attributes": [
+        {"name": "count", "type": "int", "description": "Number of missing buffers."},
+        {"name": "code", "type": "int", "description": "The last status code."}
+      ]
+    },
+    {
+      "name": "microphone.unit_failed",
+      "description": "The audio unit failed to start.",
+      "device_wide": false,
+      "attributes": [{"name": "code", "type": "int", "description": "The status code."}]
+    }
+  ]
+}

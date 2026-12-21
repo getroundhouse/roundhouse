@@ -1,0 +1,11 @@
+{
+  "events": [
+    {
+      "name": "dictation.unready",
+      "description": "The speech model couldn't be made ready.",
+      "device_wide": true,
+      "attributes": [{"name": "step", "type": {"one_of": ["download", "start", "prepare"]}, "description": "The step that failed."}]
+    },
+    {"name": "dictation.doesnt_run_here", "description": "Dictation can't run on this device.", "device_wide": true}
+  ]
+}

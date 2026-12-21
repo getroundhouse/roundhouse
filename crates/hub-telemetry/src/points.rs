@@ -4,10 +4,9 @@ use duckdb::Connection;
 use duckdb::arrow::array::{
     Float64Array, Float64Builder, Int64Array, ListBuilder, StringArray, UInt64Array, UInt64Builder,
 };
-use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
 use opentelemetry_proto::tonic::metrics::v1::metric::Data;
 use opentelemetry_proto::tonic::metrics::v1::number_data_point::Value;
-use prost::Message as _;
+use telemetry_sdk::client::decode;
 
 use super::columns::{Fields, Rows};
 
@@ -30,11 +29,9 @@ struct Points<'a> {
 
 impl Rows<'_> {
     pub(super) fn metrics(&self, db: &Connection) -> duckdb::Result<Option<u64>> {
-        let Ok(mut request) = ExportMetricsServiceRequest::decode(self.batch.otlp.as_slice()) else { return Ok(None) };
+        let Some(mut metrics) = decode::metrics(&self.batch.otlp) else { return Ok(None) };
         let mut points = Points::default();
-        for metric in
-            request.resource_metrics.iter_mut().flat_map(|r| &mut r.scope_metrics).flat_map(|s| &mut s.metrics)
-        {
+        for metric in &mut metrics {
             let Some(data) = metric.data.as_mut() else { return Ok(None) };
             if points.push(self, &metric.name, &metric.unit, data).is_none() {
                 return Ok(None);

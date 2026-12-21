@@ -159,7 +159,7 @@ fn an_offline_recording_reaches_its_paired_hub_once_even_if_the_phone_loses_the_
     use client_core::Hub;
     use client_telemetry::Delivery;
     use protocol::client::telemetry::Signal;
-    use telemetry_sdk::client::testing;
+    use telemetry_sdk::client::{Service, testing};
 
     let mut daemon = TestDaemon::new();
     let vault = paired_vault(&daemon);
@@ -167,11 +167,15 @@ fn an_offline_recording_reaches_its_paired_hub_once_even_if_the_phone_loses_the_
     let paired = vault.load().shown().unwrap().clone();
     let hub = paired.hub_key.clone();
     let saved = tempfile::tempdir().unwrap();
-    let offline = Delivery::new(vec![hub.clone()]);
+    let offline = Delivery::new(Service::IOS, vec![hub.clone()]);
     offline.start(saved.path().into());
-    offline.enqueue(&[&hub], Signal::Logs, testing::logs());
-    offline.enqueue(&[&hub], Signal::Metrics, testing::metrics());
-    offline.enqueue(&[&hub], Signal::Traces, testing::traces());
+    offline.enqueue(&[&hub], Signal::Logs, testing::logs("dictation.progress", "audio_ms"));
+    offline.enqueue(
+        &[&hub],
+        Signal::Metrics,
+        testing::metrics("dictation.audio.received", "dictation.inference.duration"),
+    );
+    offline.enqueue(&[&hub], Signal::Traces, testing::traces("recognition.live", false));
     offline.flush();
     drop(offline);
     assert_eq!(pending(saved.path()), 3);
@@ -185,7 +189,7 @@ fn an_offline_recording_reaches_its_paired_hub_once_even_if_the_phone_loses_the_
         let connection =
             client_dial::connect(daemon.runtime(), &paired, &key, client_endpoint::Route::Any, "roundhouse-ios")
                 .unwrap();
-        let sender = Delivery::new(vec![hub.clone()]);
+        let sender = Delivery::new(Service::IOS, vec![hub.clone()]);
         sender.start(phone.path().into());
         sender.attach(hub.clone(), Hub::caught_up_on(&connection));
         waiting::thread::until(TIMEOUT, "all three receipts", || pending(phone.path()) == 0);

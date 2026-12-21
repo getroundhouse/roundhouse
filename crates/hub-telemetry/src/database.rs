@@ -55,13 +55,19 @@ impl Database {
             .max_memory("256MB")?
             .enable_external_access(false)?
             .with("autoinstall_known_extensions", "false")?
-            .with("autoload_known_extensions", "false")?;
+            .with("autoload_known_extensions", "false")?
+            .with("allow_extension_repositories", "forbidden")?
+            .with("allow_community_extensions", "false")?
+            .with("allow_unsigned_extensions", "false")?
+            .with("allow_persistent_secrets", "false")?
+            .with("max_temp_directory_size", "0B")?;
         let connection = if let Some(dir) = dir {
             private_files::create_dir_all(dir).map_err(|_| duckdb::Error::InvalidPath(dir.into()))?;
             Connection::open_with_flags(dir.join("telemetry.duckdb"), config)?
         } else {
             Connection::open_in_memory_with_flags(config)?
         };
+        connection.execute_batch("SET lock_configuration = true")?;
         connection.execute_batch(include_str!("schema.sql"))?;
         Ok(Self { connection, retention: Retention::default(), last: HashMap::new() })
     }

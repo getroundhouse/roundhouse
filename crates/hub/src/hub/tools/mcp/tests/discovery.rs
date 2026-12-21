@@ -41,6 +41,8 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "get_chat",
         "get_transcript",
         "get_diagnostics",
+        "get_telemetry_schema",
+        "query_telemetry",
         "search_transcript",
         "get_model_catalog",
         "get_model_scale",

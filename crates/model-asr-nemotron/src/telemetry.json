@@ -1,0 +1,20 @@
+{
+  "events": [
+    {
+      "name": "dictation.live_window_chosen",
+      "description": "Recognition timed its first steps and chose a live window. A wider window means it couldn't keep up.",
+      "device_wide": false,
+      "attributes": [{"name": "step_ms", "type": "int", "unit": "ms", "description": "Median time of a recognition step."}]
+    }
+  ],
+  "metrics": [
+    {
+      "name": "dictation.inference.duration",
+      "description": "Time of each live recognition call that ran inference.",
+      "scope": "model-asr-nemotron",
+      "kind": "histogram",
+      "unit": "ms",
+      "device_wide": false
+    }
+  ]
+}

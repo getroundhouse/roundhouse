@@ -1,0 +1,264 @@
+{
+  "events": [
+    {
+      "name": "dictation.priority_failed",
+      "description": "The app couldn't raise the priority of dictation.",
+      "device_wide": true
+    },
+    {
+      "name": "dictation.stopped",
+      "description": "The recording stopped. The app is waiting for the last words.",
+      "device_wide": false
+    },
+    {
+      "name": "dictation.progress",
+      "description": "A snapshot of a recording every two seconds, and a last one when it ends. Counts are totals since the start.",
+      "device_wide": false,
+      "attributes": [
+        {"name": "elapsed_ms", "type": "int", "unit": "ms", "description": "Time since the recording started."},
+        {"name": "last", "type": "bool", "description": "True on the final snapshot, sent when the recording ends."},
+        {"name": "microphone_opened", "type": "bool", "description": "The microphone has opened."},
+        {"name": "input_closed", "type": "bool", "description": "The audio input has closed."},
+        {
+          "name": "first_audio_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "When the first audio arrived, since the start. Absent until it does."
+        },
+        {"name": "audio_ms", "type": "int", "unit": "ms", "description": "Audio received, counted as audio time."},
+        {"name": "audio_age_ms", "type": "int", "unit": "ms", "description": "Time since audio last arrived."},
+        {
+          "name": "gap_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Longest wait for audio beyond its own length since the previous snapshot."
+        },
+        {
+          "name": "peak_percent",
+          "type": "int",
+          "unit": "%",
+          "description": "Loudest input peak since the previous snapshot."
+        },
+        {
+          "name": "processed_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Audio recognition has taken in, counted as audio time."
+        },
+        {
+          "name": "processed_age_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Time since recognition last took in audio."
+        },
+        {
+          "name": "decoded_through_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "How far into the audio the decoder has reached."
+        },
+        {
+          "name": "backlog_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Audio received and not yet taken in by recognition."
+        },
+        {
+          "name": "slowest_live_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Slowest live recognition call since the previous snapshot."
+        },
+        {"name": "updates", "type": "int", "description": "Transcript updates published, including previews."},
+        {"name": "previews", "type": "int", "description": "How many of the updates were previews."},
+        {"name": "update_age_ms", "type": "int", "unit": "ms", "description": "Time since the last update."},
+        {"name": "finalizations", "type": "int", "description": "Final recognitions started."},
+        {"name": "finalized", "type": "int", "description": "Final recognitions finished."},
+        {
+          "name": "final_age_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Time since a final recognition last finished."
+        },
+        {"name": "empty_results", "type": "int", "description": "Final recognitions that produced no text."},
+        {"name": "final_ms", "type": "int", "unit": "ms", "description": "Total time spent in final recognition."},
+        {"name": "received", "type": "int", "description": "Updates the text field has received."},
+        {
+          "name": "received_age_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Time since the field last received an update."
+        },
+        {
+          "name": "applied",
+          "type": "int",
+          "description": "Updates applied to the field. It can skip older previews, so this can trail `received`."
+        },
+        {
+          "name": "applied_age_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Time since an update was last applied."
+        },
+        {"name": "inserted", "type": "int", "description": "Final texts inserted into the field."}
+      ]
+    },
+    {
+      "name": "dictation.stalled",
+      "description": "Pending work failed to advance between consecutive checks. A recording can emit several warnings.",
+      "device_wide": false,
+      "attributes": [
+        {
+          "name": "capture",
+          "type": "bool",
+          "description": "The microphone was open and no audio arrived between checks."
+        },
+        {
+          "name": "recognition",
+          "type": "bool",
+          "description": "Audio waited while recognition made no progress between checks."
+        },
+        {
+          "name": "finalizer",
+          "type": "bool",
+          "description": "Final recognition was pending and made no progress between checks."
+        },
+        {
+          "name": "field",
+          "type": "bool",
+          "description": "Transcript updates were waiting for the text field to receive them."
+        }
+      ]
+    },
+    {
+      "name": "dictation.observer_failed",
+      "description": "The app couldn't start the periodic snapshots. The recording still gets its last `dictation.progress`.",
+      "device_wide": false
+    }
+  ],
+  "spans": [
+    {
+      "name": "dictation.recording",
+      "description": "One recording from its start to its end. The root of the recording's trace.",
+      "scope": "dictation",
+      "device_wide": false,
+      "attributes": [
+        {
+          "name": "dictation.language",
+          "type": {
+            "one_of": [
+              "auto",
+              "bg",
+              "hr",
+              "cs",
+              "da",
+              "nl",
+              "en",
+              "et",
+              "fi",
+              "fr",
+              "de",
+              "el",
+              "hu",
+              "it",
+              "lv",
+              "lt",
+              "mt",
+              "pl",
+              "pt",
+              "ro",
+              "ru",
+              "sk",
+              "sl",
+              "es",
+              "sv",
+              "uk"
+            ]
+          },
+          "description": "The language recognition was asked for."
+        },
+        {
+          "name": "dictation.outcome",
+          "type": {"one_of": ["heard", "nothing_heard", "cancelled", "field_gone", "failed"]},
+          "description": "How the recording ended."
+        }
+      ]
+    },
+    {
+      "name": "dictation.finish",
+      "description": "From stopping the recording until its last words arrived.",
+      "slow_ms": 2000,
+      "scope": "dictation",
+      "device_wide": false
+    },
+    {
+      "name": "microphone.open",
+      "description": "Opening the microphone. An error status means it failed.",
+      "slow_ms": 2000,
+      "scope": "dictation",
+      "device_wide": false
+    },
+    {
+      "name": "microphone.capture",
+      "description": "The microphone open and capturing. Lasts as long as the recording.",
+      "scope": "dictation",
+      "device_wide": false
+    },
+    {
+      "name": "recognition.live",
+      "description": "Live recognition while the recording runs. Lasts as long as the recording.",
+      "scope": "dictation",
+      "device_wide": false
+    },
+    {
+      "name": "recognition.finalize",
+      "description": "Final recognition once the recording stops.",
+      "slow_ms": 2000,
+      "scope": "dictation",
+      "device_wide": false,
+      "attributes": [{"name": "dictation.empty", "type": "bool", "description": "True if it produced no text."}]
+    }
+  ],
+  "metrics": [
+    {
+      "name": "dictation.audio.received",
+      "description": "Audio received in the current recording, counted as audio time.",
+      "scope": "dictation",
+      "kind": "gauge",
+      "unit": "ms",
+      "device_wide": false
+    },
+    {
+      "name": "dictation.audio.processed",
+      "description": "Audio recognition has taken in during the current recording.",
+      "scope": "dictation",
+      "kind": "gauge",
+      "unit": "ms",
+      "device_wide": false
+    },
+    {
+      "name": "dictation.audio.backlog",
+      "description": "Audio received and not yet taken in by recognition.",
+      "scope": "dictation",
+      "kind": "gauge",
+      "unit": "ms",
+      "device_wide": false
+    },
+    {
+      "name": "dictation.transcript.age",
+      "description": "Time since the last transcript update, or since the start if none.",
+      "scope": "dictation",
+      "kind": "gauge",
+      "unit": "ms",
+      "device_wide": false
+    },
+    {
+      "name": "dictation.microphone.peak",
+      "description": "Loudest input peak since the previous reading.",
+      "scope": "dictation",
+      "kind": "gauge",
+      "unit": "%",
+      "device_wide": false
+    }
+  ]
+}

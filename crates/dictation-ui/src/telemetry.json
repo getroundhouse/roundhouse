@@ -1,0 +1,108 @@
+{
+  "events": [
+    {
+      "name": "dictation.inputs_unavailable",
+      "description": "The app couldn't list the microphones.",
+      "device_wide": true
+    },
+    {
+      "name": "dictation.started",
+      "description": "A recording started. Only this event carries the recording's ID.",
+      "device_wide": false,
+      "attributes": [
+        {"name": "recording_id", "type": "uuid", "description": "Identifies the recording."},
+        {
+          "name": "place",
+          "type": {
+            "one_of": [
+              "composer",
+              "new_workspace",
+              "queued_prompt",
+              "diff_comment",
+              "answer",
+              "proposal_note",
+              "proposal_answer"
+            ]
+          },
+          "description": "Where the person dictated."
+        },
+        {"name": "hinted", "type": "int", "description": "How many words recognition was biased toward."}
+      ]
+    },
+    {
+      "name": "dictation.microphone_opened",
+      "description": "The microphone opened for a recording.",
+      "device_wide": false,
+      "attributes": [
+        {"name": "sample_rate", "type": "int", "unit": "Hz", "description": "Sample rate of the input."},
+        {"name": "channels", "type": "int", "description": "Number of input channels."}
+      ]
+    },
+    {
+      "name": "dictation.microphone_denied",
+      "description": "The person tried to dictate without microphone permission.",
+      "device_wide": false,
+      "keep_local": true,
+      "attributes": [
+        {
+          "name": "place",
+          "type": {
+            "one_of": [
+              "composer",
+              "new_workspace",
+              "queued_prompt",
+              "diff_comment",
+              "answer",
+              "proposal_note",
+              "proposal_answer"
+            ]
+          },
+          "description": "Where the person tried to dictate."
+        }
+      ]
+    },
+    {
+      "name": "dictation.backgrounded",
+      "description": "The app went into the background during a recording.",
+      "device_wide": false
+    },
+    {
+      "name": "dictation.failed",
+      "description": "A recording failed.",
+      "device_wide": false,
+      "attributes": [
+        {
+          "name": "error",
+          "type": {
+            "one_of": ["engine", "audio_backlog", "denied", "not_asked", "missing", "disconnected", "interrupted", "microphone"]
+          },
+          "description": "What failed. `engine` is recognition. `microphone` is any microphone failure not listed."
+        }
+      ]
+    },
+    {
+      "name": "dictation.ended",
+      "description": "A recording ended, however it ended. Sent when the recording is released, so a killed app sends none.",
+      "device_wide": false,
+      "attributes": [
+        {
+          "name": "how",
+          "type": {"one_of": ["heard", "nothing_heard", "cancelled", "field_gone", "failed"]},
+          "description": "How the recording ended."
+        },
+        {
+          "name": "recorded_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Time from the start to the stop, or to the end if it never stopped."
+        },
+        {
+          "name": "final_text_ms",
+          "type": "int",
+          "unit": "ms",
+          "description": "Time from the stop to the end. Absent if it never stopped."
+        }
+      ]
+    }
+  ]
+}

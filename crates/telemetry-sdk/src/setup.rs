@@ -51,9 +51,10 @@ impl Telemetry {
     /// Send approved client events, traces and metrics to the owning hubs.
     #[cfg(feature = "hub-export")]
     #[must_use]
-    pub fn client(mut self, exporter: crate::client::Exporter) -> Self {
-        self.export = Export::Client(exporter);
-        self
+    pub fn client(exporter: crate::client::Exporter, directives: Option<&str>) -> Self {
+        let mut setup = Self::new(exporter.service().name(), directives);
+        setup.export = Export::Client(exporter);
+        setup
     }
 
     /// Call once before creating instruments. Install the log first so it can report exporter failures.
