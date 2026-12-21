@@ -22,7 +22,17 @@ A worker and its agents survive a hub restart. The worker numbers outgoing event
 - **Bound work without a hub.** After ten minutes, stop agents and terminals. Keep dialing with unacknowledged events until an outer deadline, such as a day. *Not built:* the worker currently exits at ten minutes.
 - **Stop whole process groups.** Workers, agents and setup scripts each start in a separate group. A provider's `end_worker` cleans up survivors. Even if `end_worker` never ran, the local provider stops surviving processes before starting a replacement. It identifies them by the PIDs and start times the previous worker recorded.
 - **Replace a live worker only when the workspace is idle.** Record work before requesting a worker. A turn, approval, background task, setup script, open terminal, outstanding worker call or disconnected worker all prevent replacement.
-- **On shutdown, wait only for irreversible work**, such as renewing a token whose predecessor may already be invalid. *Unconfirmed.* An explicit `roundhouse hub stop` stops workers and their agents before exiting.
+
+### Graceful shutdown
+
+**Never rely on graceful shutdown for crash recovery.** Give admitted [rRPC commands](../../crates/rrpc/README.md#draining-commands) a bounded chance to finish.
+
+- **Desktop Quit** automatically waits for outgoing commands already admitted on active connections, except activity reports. Later commands don't extend that wait. Track a larger operation in [`AppTasks`](../standards/concurrency.md#what-shutdown-waits-for) when the risk of losing work outside the drain justifies delaying Quit. The same deadline applies.
+- **The hub** closes admission across Client 7 connections and gives incoming command exchanges [one shared deadline](../decisions/rrpc-server-shutdown.md). It also waits for token renewals before releasing its lock because the old tokens may already be invalid.
+
+**A drain can finish without confirming a change.** A disconnect can end an attempt. Check the reply or the resulting state.
+
+On an explicit `roundhouse hub stop`, the hub stops workers and their agents before exiting. A successful reply confirms acceptance. Check process exit separately.
 
 ### Files
 

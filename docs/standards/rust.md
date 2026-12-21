@@ -84,13 +84,17 @@ At a limit, split by responsibility, not into halves or numbered parts. A flat `
 
 ## Async and locks
 
-- **Blocking work in async code goes through `spawn_blocking`.**
+Follow [Concurrency](concurrency.md) when choosing who owns a task, how much work to admit and what to wait for at shutdown.
+
+- **Move finite blocking work off async workers with `spawn_blocking`.** Once it starts, aborting the task can't stop it.
 - **Locks that aren't held across `.await` use `parking_lot::Mutex`.** It doesn't poison, so `.lock()` can't fail and needs no `unwrap`. The trade-off is that after a panic, other tasks see whatever state the panic left, so hold locks briefly and do no I/O under them. `clippy::await_holding_lock` catches a guard held across `.await`.
 - **`tokio::sync::Mutex` is only for a lock that must be held across `.await`.**
 
 ## Docs
 
 A doc says what the signature can't: the contract, units, order, what absence means, and why. Leave out a doc that only repeats the item's name and type.
+
+For asynchronous work, say when the operation starts, who drives it and what dropping the returned value does. Where it matters, say what survives a reconnect and what a completed wait proves.
 
 Public code that nothing calls yet names the doc whose plan will call it. Code that nothing calls and no plan names gets removed.
 

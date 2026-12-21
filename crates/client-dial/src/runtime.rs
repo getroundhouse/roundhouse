@@ -24,6 +24,7 @@ impl ClientRuntime {
     }
 
     /// Share the app's remaining shutdown budget with the blocking pool.
+    /// Running blocking tasks can continue past the deadline.
     pub fn shutdown_until(mut self, deadline: Instant) {
         self.shutdown(deadline.saturating_duration_since(Instant::now()));
     }

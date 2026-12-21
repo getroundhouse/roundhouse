@@ -9,7 +9,7 @@ use protocol::model::TextHash;
 
 use super::{ReadIn, Ticket};
 
-/// A save to make, which [`ToSave::made`] makes into the [`Save`] to send.
+/// Pass this to [`crate::Hub::save_edit`] to build and send the patch off the UI thread.
 #[derive(Clone, Debug)]
 pub struct ToSave {
     pub(super) ticket: Ticket,

@@ -63,12 +63,14 @@ pub(super) fn ask_first(window: &Window, cx: &mut Context<AppView>) {
         .on_window_should_close(cx, move |window, cx| view.update(cx, |t, cx| t.may_close(window, cx)).unwrap_or(true));
 }
 
-/// Snapshots the drafts and legacy commands for every hub.
+/// Requests a draft flush and returns receivers for the flush and each hub's tracked calls.
 pub(crate) fn on_their_way(cx: &App) -> Vec<flume::Receiver<()>> {
     let mut pending = Vec::new();
     if let Some(started) = cx.try_global::<Started>() {
         for hub in started.hubs.values() {
             pending.push(hub.drafts().flushed());
+            // A save can still be building its patch when Quit captures the rRPC drain. Remove this wait
+            // once the drain and `AppTasks` cover those operations through completion (#4290).
             pending.push(hub.commands().finished());
         }
     }

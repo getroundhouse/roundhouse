@@ -17,6 +17,8 @@ Start with [the service declarations](src/catalog.rs), [handlers](tests/consumer
 
 On a dedicated blocking thread, use `call.until(deadline).enqueue()?.wait()` as in [the provider check](../../../client-core/src/client/providers.rs). Keep `wait()` off the UI and executor threads.
 
+The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query and a command reply over Iroh and stdio. See what frees the single call slot and what each side waits for during shutdown.
+
 | Roundhouse use case | Example | What to copy |
 |---|---|---|
 | Confirm a write with no other result | [Label](tests/consumer/shop.rs) | Use `Command<()>` when success tells the caller enough. |

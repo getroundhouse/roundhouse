@@ -78,9 +78,8 @@ pub fn pair(
     Ok(hub)
 }
 
-/// Connects to the hub as the device `key`, by `route`, and says hello as the client `client`, such as `desktop`. The
-/// hello names the device by its key, as the hub's records do. The dial and the hello share [`WITHIN`], so a silent hub
-/// can't hold the connection.
+/// Connects as the device identified by `key` and introduces the client, such as `desktop`.
+/// Dialing and the hello share one deadline, so a slow dial leaves less time for the hello.
 pub fn connect(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Route, client: &str) -> Result<Connection> {
     connect_within(runtime, hub, key, route, client, WITHIN)
 }

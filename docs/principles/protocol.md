@@ -2,9 +2,16 @@
 
 The client, worker and provider protocols follow the same [version rules](versions.md).
 
+## Queries and commands
+
+**Declare each [rRPC call](../../crates/rrpc/README.md#unary-calls) by intent.** The method determines [who owns the attempt](../decisions/rrpc-call-ownership.md).
+
+- Use `Query<T>` for a read. The caller owns the query. Dropping an independent query cancels it locally.
+- Use `Command<T>` for an action. At admission the connection takes responsibility for a single attempt. Dropping the reply stops only the caller's wait.
+
 ## Mutations
 
-**Send a mutation once by default.** A lost reply doesn't tell the caller whether the change took effect. After a rename, let the subscription show the current name. Sending the old name again could overwrite a later edit. Never replay terminal input.
+**Send a mutation once by default.** After admission, a timeout or lost reply leaves the effect unknown. For a rename, let the subscription show the current name. Repeating the rename could overwrite a later edit. Never replay terminal input.
 
 **Retry only when another attempt helps and the application can make it safe.** Check whether an existing ID or revision suffices. For example, the hub uses `client_msg_id` to recognize a prompt it already queued or recorded in that session.
 
