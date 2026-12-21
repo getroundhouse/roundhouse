@@ -2,13 +2,14 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use parking_lot::{Mutex, MutexGuard};
-use rrpc_core::{Error, Request, Result};
+use rrpc_core::{Error, Kind, Request, Result};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, OwnedSemaphorePermit, oneshot};
 use tokio::time::{Instant, timeout_at};
 
 use crate::frame::{Frame, OrderedReply, Start};
 use crate::limits::within;
+use crate::session::CommandTicket;
 use crate::{Limits, Pipe, Session, Transport};
 
 type Key = Vec<u8>;
@@ -33,6 +34,7 @@ struct Signals {
 struct Slot {
     deadline: Instant,
     permit: OwnedSemaphorePermit,
+    command: Option<CommandTicket>,
     result: oneshot::Sender<Result<Vec<u8>>>,
 }
 
@@ -41,6 +43,7 @@ impl Slot {
     // Always detach the slot and release the lanes lock first.
     fn finish(self, result: Result<Vec<u8>>) {
         drop(self.permit);
+        drop(self.command);
         let _ = self.result.send(result);
     }
 }
@@ -62,7 +65,7 @@ impl Session {
         deadline: Instant,
         result: oneshot::Sender<Result<Vec<u8>>>,
     ) -> Result<()> {
-        let request = Start::ordered(request, self.limits.frame_bytes)?;
+        let ordered = Start::ordered(request, self.limits.frame_bytes)?;
         let mut lanes = self.lanes.lock();
         if deadline <= Instant::now() {
             return Err(Error::Timeout);
@@ -80,8 +83,9 @@ impl Session {
         let permit = self.reserve()?;
         let burst = lanes.0.entry(key.clone()).or_insert_with(|| Some(Burst::default()));
         let burst = burst.as_mut().ok_or(Error::Disconnected)?;
+        let command = (request.method.kind == Kind::Command).then(|| self.admit_command());
         let start = burst.queue.is_empty() && burst.sent.is_empty();
-        burst.queue.push_back((request, Slot { deadline, permit, result }));
+        burst.queue.push_back((ordered, Slot { deadline, permit, command, result }));
         let signals = burst.signals.clone();
         if start {
             let driver = Driver { lanes: self.lanes.clone(), key, signals };
@@ -157,12 +161,18 @@ impl Driver {
             let Some((mut start, slot)) = burst.queue.pop_front() else { return Ok(None) };
             let now = Instant::now();
             let deadline = slot.deadline;
-            if deadline <= now {
-                if burst.sent.is_empty() && burst.queue.is_empty() {
+            let expired = deadline <= now;
+            let abandoned = slot.command.is_none() && slot.result.is_closed();
+            if expired || abandoned {
+                let idle = burst.sent.is_empty() && burst.queue.is_empty();
+                if idle {
                     lanes.0.remove(&self.key);
                 }
                 drop(lanes);
-                slot.finish(Err(Error::Timeout));
+                slot.finish(Err(if expired { Error::Timeout } else { Error::Disconnected }));
+                if idle {
+                    self.signals.clock.notify_one();
+                }
                 continue;
             }
             start.remaining = deadline - now;

@@ -25,7 +25,7 @@ trait Orders: print_shop::Labels {}
 #[rrpc::protocol(profile = PrintShop, caller = Side::Responder)]
 trait Callbacks: print_shop::Labels {}
 
-async fn pipes<P: Profile>() -> (rrpc_stdio::Stdio, rrpc_stdio::Stdio) {
+pub(super) async fn pipes<P: Profile>() -> (rrpc_stdio::Stdio, rrpc_stdio::Stdio) {
     let (a, b) = duplex(512);
     let ((ar, aw), (br, bw)) = (split(a), split(b));
     let limits = Limits::default();

@@ -81,6 +81,11 @@ impl<P: Profile> Connection<P> {
         ended.wait_for(Option::is_some).await.ok().and_then(|reason| *reason).unwrap_or(Error::Disconnected)
     }
 
+    /// Wait for the outgoing commands already admitted, as in [`Session::drain_commands`].
+    pub fn drain_commands(&self) -> impl Future<Output = ()> + Send + 'static {
+        self.session.drain_commands()
+    }
+
     /// Only the host knows whether authority and history are continuous. Supply a freshly authorized
     /// router and sending policy. Existing watches follow the session, pending calls stay on the old link.
     pub fn replace(&mut self, next: ConnectionBuilder<P>) -> Result<()> {

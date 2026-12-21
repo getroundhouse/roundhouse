@@ -1,13 +1,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use print_shop::{PrintShop, connection};
-use rrpc::{Context, Domain, HandlerResult};
-use rrpc_runtime::{Connection, Limits};
+use print_shop::{CatalogClient, PrintShop, Storefront, connection};
+use rrpc::{Context, Domain, Error, HandlerResult};
+use rrpc_runtime::{Connection, Duplex, Limits};
 use rrpc_stdio::{Side, negotiate_profile};
 use tokio::io::{duplex, split};
 use tokio::sync::{Notify, mpsc};
+use tokio::time::timeout;
 
+use super::duplex::pipes;
+use super::shop::title;
 use super::{endpoint, peers};
 
 struct Printer;
@@ -75,7 +78,7 @@ async fn one_printer_can_pause_while_another_finishes_across_iroh_and_stdio() {
     let first = client.print(1, 1).enqueue().unwrap();
     drop(client.print(1, 2).enqueue().unwrap());
     let last = client.print(1, 3).enqueue().unwrap();
-    assert_eq!(tokio::time::timeout(Duration::from_secs(3), received.recv()).await.unwrap(), Some(1));
+    assert_eq!(timeout(Duration::from_secs(3), received.recv()).await.unwrap(), Some(1));
     assert_eq!(client.print(2, 4).await, Ok(4));
     assert_eq!(received.try_recv().unwrap(), 4);
     resume.notify_one();
@@ -85,4 +88,32 @@ async fn one_printer_can_pause_while_another_finishes_across_iroh_and_stdio() {
     assert_eq!(received.try_recv().unwrap(), 3);
     assert_eq!(client.print(1, 5).await, Ok(5));
     assert_eq!(received.try_recv().unwrap(), 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_or_replacing_a_connection_ends_the_drain_on_the_old_transport() {
+    // The old link must wake both calls well before their RPC deadlines.
+    const WITHIN: Duration = Duration::from_millis(200);
+    for replace in [false, true] {
+        let (a, peer) = pipes::<PrintShop>().await;
+        let mut link = Connection::<PrintShop>::builder(a).start().unwrap();
+        let catalog = CatalogClient::new(link.client::<Storefront>().unwrap());
+        let pages = PagesClient::new(link.client::<ToPress>().unwrap());
+        drop(catalog.rename(title("held")).enqueue().unwrap());
+        drop(pages.print(1, 1).enqueue().unwrap());
+
+        // Keep both remote pipes open. Only the local connection can release the waits.
+        let _first = timeout(WITHIN, peer.accept()).await.unwrap().unwrap();
+        let _second = timeout(WITHIN, peer.accept()).await.unwrap().unwrap();
+        let mut drain = std::pin::pin!(link.drain_commands());
+        assert!(timeout(WITHIN, &mut drain).await.is_err());
+        let (next, _next_peer) = pipes::<PrintShop>().await;
+        if replace {
+            link.replace(Connection::builder(next)).unwrap();
+        } else {
+            link.close(Error::Disconnected);
+        }
+        timeout(WITHIN, drain).await.unwrap();
+        assert!(matches!(timeout(WITHIN, peer.accept()).await, Ok(Err(Error::Disconnected))));
+    }
 }

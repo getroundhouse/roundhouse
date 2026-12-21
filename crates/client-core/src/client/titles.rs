@@ -6,7 +6,7 @@ use protocol::client::workspaces::WorkspaceRename;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{SessionId, TitleError, WorkspaceId};
-use rrpc::{Call, Error};
+use rrpc::{Command, Error};
 
 use super::{ClientError, Connection, Reply, Result};
 use crate::Hub;
@@ -42,9 +42,9 @@ impl Connection {
         self.rename::<SessionRename>(ChatsClient::new(client).rename(request))
     }
 
-    fn rename<R>(&self, call: Call<RenameOutcome>) -> Result<()> {
+    fn rename<R>(&self, call: Command<RenameOutcome>) -> Result<()> {
         let mut attempt = self.lasting().recorder.begin::<R>(false);
-        let result = call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from);
+        let result = call.enqueue().and_then(rrpc::CommandReply::wait).map_err(ClientError::from);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(error);
         }

@@ -62,7 +62,12 @@ impl Server {
         } else {
             None
         };
-        let response = within(open, self.handle(&request.name, cx, request.input)).await?;
+        // A standalone query owns this stream. A command must survive loss of its caller.
+        let response = tokio::select! {
+            biased;
+            _ = pipe.recv.read_u8(), if cx.method().kind == Kind::Query => return Ok(()),
+            response = within(open, self.handle(&request.name, cx, request.input)) => response?,
+        };
         let (initial, through, next, accept_by, ack) = match response {
             Response::Pending(result) => {
                 let data = within(deadline, result).await?;
@@ -84,18 +89,7 @@ impl Server {
                 (initial, through, next, deadline, None)
             }
         };
-        if request.minimum.is_some_and(|n| through < n) {
-            return Err(Error::Lagged);
-        }
-        if initial.len() > self.limits.snapshot_bytes || self.limits.page_bytes == 0 {
-            return Err(Error::TooLarge);
-        }
-        let accepted = Frame::Accepted { through, size: initial.len() as u64 };
-        within(accept_by, pipe.write(accepted, limit)).await?;
-        for chunk in initial.chunks(self.limits.page_bytes) {
-            within(deadline, pipe.write(Frame::Page(chunk.to_vec()), limit)).await?;
-        }
-        drop(initial);
+        self.write_baseline(pipe, request.minimum, initial, through, accept_by, deadline).await?;
         drop(permit);
         if let Some(_slot) = watch {
             let next = next.unwrap_or_else(|| Box::new(|| Box::pin(std::future::pending())));
@@ -128,6 +122,29 @@ impl Server {
             .with_open_deadline(open.into_std())
             .with_incremental(incremental);
         Ok((cx, deadline))
+    }
+
+    async fn write_baseline(
+        &self,
+        pipe: &mut Pipe,
+        minimum: Option<u64>,
+        initial: Vec<u8>,
+        through: u64,
+        accept_by: Instant,
+        deadline: Instant,
+    ) -> Result<()> {
+        if minimum.is_some_and(|n| through < n) {
+            return Err(Error::Lagged);
+        }
+        if initial.len() > self.limits.snapshot_bytes || self.limits.page_bytes == 0 {
+            return Err(Error::TooLarge);
+        }
+        let accepted = Frame::Accepted { through, size: initial.len() as u64 };
+        within(accept_by, pipe.write(accepted, self.limits.frame_bytes)).await?;
+        for chunk in initial.chunks(self.limits.page_bytes) {
+            within(deadline, pipe.write(Frame::Page(chunk.to_vec()), self.limits.frame_bytes)).await?;
+        }
+        Ok(())
     }
 
     async fn handle(&self, name: &str, cx: Context, input: Vec<u8>) -> Result<Response> {

@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod cancellation;
 mod disk;
 mod duplex;
 mod events;

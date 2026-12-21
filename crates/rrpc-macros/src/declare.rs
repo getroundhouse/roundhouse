@@ -9,6 +9,7 @@ pub(crate) struct Method {
     pub docs: Vec<syn::Attribute>,
     pub output: Type,
     pub kind: TokenStream,
+    pub call: TokenStream,
     pub timeout: TokenStream,
     pub response: TokenStream,
     pub reader: Option<TokenStream>,
@@ -67,6 +68,7 @@ impl Method {
             docs,
             output: *output,
             kind: quote!(),
+            call: quote!(),
             timeout: quote!(None),
             response: quote!(),
             reader: None,
@@ -94,6 +96,7 @@ impl Method {
         }
         let timeout = opts.timeout.ok_or_else(|| Error::new_spanned(&self.name, "missing timeout"))?;
         self.kind = quote!(::rrpc::Kind::#outer);
+        self.call = quote!(::rrpc::#outer);
         self.timeout = quote!(Some(#timeout));
         self.response = quote!(#value);
 

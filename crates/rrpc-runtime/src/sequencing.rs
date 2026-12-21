@@ -287,7 +287,7 @@ async fn a_large_envelope_is_refused_before_taking_a_ticket_or_affecting_the_fir
 
     let key = rrpc::order::<Screen>(&9).unwrap();
     let oversize = api.request("Draw.draw", vec![0; 120], Some(key));
-    assert!(matches!(rrpc::Call::<()>::new(api, oversize).enqueue(), Err(Error::TooLarge)));
+    assert!(matches!(rrpc::Command::<()>::new(api, oversize).enqueue(), Err(Error::TooLarge)));
     let next = c.clear(9, 1).enqueue().unwrap();
     let (ticket, _): (u64, Start) = pipe.read(128).await.unwrap();
     assert_eq!(ticket, 1);

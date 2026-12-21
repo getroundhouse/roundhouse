@@ -230,14 +230,26 @@ async fn an_interrupted_ordered_reply_emits_no_fallback_and_fences_the_key() {
 }
 
 /// Simulate the client adding a method, or extending a known method's arguments beyond what the server reads.
-fn newer(client: &PressClient, unknown: bool) -> rrpc::Call<String> {
+fn newer(client: &PressClient, unknown: bool) -> rrpc::Command<String> {
     let api = client.as_ref();
     let key = rrpc::order::<Page>(&A).unwrap();
     let mut request = api.request("Press.print", encode((A, 42_u64)).unwrap(), Some(key)).unwrap();
     if unknown {
         request.method.name = "Press.bind";
     }
-    rrpc::Call::new(api.clone(), Ok(request))
+    rrpc::Command::new(api.clone(), Ok(request))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_partial_router_refuses_an_unserved_ordered_method_without_losing_the_burst() {
+    let mut r = Rig::new(4, 4);
+    r.server.router = Arc::new(rrpc::Router::new(ToPress::spec()));
+    let replies = [(); 2].map(|()| r.client.print(A, "missing".into()).enqueue().unwrap());
+    let serving = r.serve().await;
+    for reply in replies {
+        assert_eq!(reply.await, Err(Error::Unsupported));
+    }
+    serving.await.unwrap().unwrap();
 }
 
 #[tokio::test(start_paused = true)]

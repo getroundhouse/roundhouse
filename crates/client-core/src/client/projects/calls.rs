@@ -3,7 +3,7 @@ use std::time::Instant;
 use protocol::client::projects::{ProjectsClient, RPC_TIMEOUT, Rename, RenameOutcome};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::ProjectId;
-use rrpc::{Pending, Result};
+use rrpc::{CommandReply, Result};
 
 use crate::{ClientError, Connection, Hub};
 
@@ -12,7 +12,7 @@ impl Connection {
         let until = Instant::now() + RPC_TIMEOUT;
         let call = ProjectsClient::new(self.ready_application()?.client(until)).rename(request);
         let mut attempt = self.inner.lasting.lock().recorder.begin::<Rename>(false);
-        let result = call.enqueue().and_then(Pending::wait);
+        let result = call.enqueue().and_then(CommandReply::wait);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(&ClientError::from(*error));
         }

@@ -38,7 +38,7 @@ impl Connection {
         }
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let call = AgentCatalogClient::new(client.clone()).refresh(key).until(deadline);
-        call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from)
+        call.enqueue().and_then(rrpc::CommandReply::wait).map_err(ClientError::from)
     }
 }
 
@@ -51,7 +51,7 @@ impl Hub {
             AgentCatalogClient::new(client.clone())
                 .save_preferences(preferences)
                 .enqueue()
-                .and_then(rrpc::Pending::wait)
+                .and_then(rrpc::CommandReply::wait)
                 .map_err(ClientError::from)
         })
     }

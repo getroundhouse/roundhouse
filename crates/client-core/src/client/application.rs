@@ -210,7 +210,7 @@ impl Connection {
     pub fn schedule_call<T: rrpc::Message>(
         &self,
         key: &HubKey,
-        call: impl FnOnce(Client) -> rrpc::Call<T>,
+        call: impl FnOnce(Client) -> rrpc::Command<T>,
     ) -> Result<(Scheduled, flume::Receiver<Result<T>>)> {
         let app = self.ready_application()?;
         if &app.scope.hub != key {
