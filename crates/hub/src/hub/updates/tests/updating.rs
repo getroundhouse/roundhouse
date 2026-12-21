@@ -257,7 +257,8 @@ async fn the_service_installs_the_versioned_hub_named_by_the_new_feed() {
     hub.updates.read_from(feed.clone(), "0.1.8", dir.path().join("service"));
     hub.look_for_update(&on(feed, "0.1.8", dir.path()), Duration::ZERO).await;
     start(&hub).await;
-    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.unwrap();
+    waiting::task::for_signal("the hub to restart after installing the versioned archive", hub.shutdown.notified())
+        .await;
     assert!(hub.restarting());
     assert_eq!(std::fs::read_to_string(placed).unwrap(), "placed\n");
 }
