@@ -54,19 +54,28 @@ impl Catalog {
         }
     }
 
+    /// Whether `agent` is configured to run on at least one provider on this hub.
+    /// Older hubs that omit `availability` (`None`) treat every supported agent as available.
+    pub fn is_agent_available_anywhere(&self, agent: AgentKind) -> bool {
+        if self.agent(agent).is_none() {
+            return false;
+        }
+        match &self.availability {
+            None => true,
+            Some(rows) => rows.iter().any(|row| row.agent == agent && row.status == AvailabilityStatus::Available),
+        }
+    }
+
     /// True while at least one supported agent is still checking ambient credentials on `provider`
     /// and no agent is known to be available there yet.
     pub fn is_checking_agents(&self, provider: &ProviderName) -> bool {
-        let Some(rows) = &self.availability else { return false };
-        let mut checking = false;
-        for row in rows.iter().filter(|row| row.provider == *provider && row.agent != AgentKind::Unknown) {
-            match row.status {
-                AvailabilityStatus::Available => return false,
-                AvailabilityStatus::Checking => checking = true,
-                AvailabilityStatus::Unconfigured | AvailabilityStatus::Unknown => {}
-            }
-        }
-        checking
+        self.availability.as_ref().is_some_and(|rows| any_checking(rows.iter().filter(|row| row.provider == *provider)))
+    }
+
+    /// True while at least one supported agent is still checking ambient credentials on some provider
+    /// and no agent is known to be available anywhere on this hub yet.
+    pub fn is_checking_agents_anywhere(&self) -> bool {
+        self.availability.as_ref().is_some_and(|rows| any_checking(rows.iter()))
     }
 
     /// Supported agents configured to run on `provider`, in hub offer order.
@@ -76,6 +85,18 @@ impl Catalog {
             .filter(|a| a.kind != AgentKind::Unknown && self.is_agent_available(a.kind, provider))
             .collect()
     }
+}
+
+fn any_checking<'a>(rows: impl Iterator<Item = &'a AgentAvailability>) -> bool {
+    let mut checking = false;
+    for row in rows.filter(|row| row.agent != AgentKind::Unknown) {
+        match row.status {
+            AvailabilityStatus::Available => return false,
+            AvailabilityStatus::Checking => checking = true,
+            AvailabilityStatus::Unconfigured | AvailabilityStatus::Unknown => {}
+        }
+    }
+    checking
 }
 
 pub(super) fn check_availability(rows: &[AgentAvailability]) -> rrpc::Result<()> {
@@ -228,5 +249,58 @@ mod tests {
         ]);
         assert!(!catalog.is_checking_agents(&local));
         assert!(catalog.available_agents(&local).is_empty());
+    }
+
+    #[test]
+    fn anywhere_availability_filters_all_models_across_providers() {
+        let (local, sandbox) = (ProviderName::from("local"), ProviderName::from("sandbox"));
+        let orchard = ModelCatalog {
+            offered: vec![crate::fixtures::offer("orchard", "Orchard", &[Effort::High], Effort::High)],
+            default_model: Some(ModelName::named("orchard")),
+        };
+        let mut catalog = Catalog {
+            through: Rev::new(1),
+            agents: vec![described(AgentKind::Codex), crate::fixtures::claude(), described(AgentKind::Unknown)],
+            entries: vec![
+                Entry { key: ModelListKey::Static { agent: AgentKind::Codex }, choices: Choices::Ready(orchard) },
+                Entry {
+                    key: ModelListKey::Static { agent: AgentKind::Claude },
+                    choices: Choices::Ready(crate::fixtures::claude_models()),
+                },
+            ],
+            defaults: vec![],
+            preferences: None,
+            availability: None,
+        };
+        assert_eq!(
+            catalog.all_models().map(|(a, _)| a.kind).collect::<Vec<_>>(),
+            [AgentKind::Codex, AgentKind::Claude]
+        );
+
+        let row =
+            |agent, provider: &ProviderName, status| AgentAvailability { agent, provider: provider.clone(), status };
+        catalog.availability = Some(vec![
+            row(AgentKind::Codex, &local, AvailabilityStatus::Checking),
+            row(AgentKind::Claude, &local, AvailabilityStatus::Unconfigured),
+        ]);
+        assert!(catalog.is_checking_agents_anywhere());
+        assert!(catalog.all_models().next().is_none());
+
+        catalog.availability = Some(vec![
+            row(AgentKind::Codex, &local, AvailabilityStatus::Checking),
+            row(AgentKind::Claude, &local, AvailabilityStatus::Unconfigured),
+            row(AgentKind::Claude, &sandbox, AvailabilityStatus::Available),
+        ]);
+        assert!(!catalog.is_checking_agents_anywhere());
+        assert!(catalog.is_agent_available_anywhere(AgentKind::Claude));
+        assert!(!catalog.is_agent_available_anywhere(AgentKind::Codex));
+        assert_eq!(catalog.all_models().map(|(a, _)| a.kind).collect::<Vec<_>>(), [AgentKind::Claude]);
+
+        catalog.availability = Some(vec![
+            row(AgentKind::Codex, &local, AvailabilityStatus::Unconfigured),
+            row(AgentKind::Claude, &local, AvailabilityStatus::Unconfigured),
+        ]);
+        assert!(!catalog.is_checking_agents_anywhere());
+        assert!(catalog.all_models().next().is_none());
     }
 }

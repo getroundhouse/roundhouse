@@ -9,7 +9,7 @@ use super::super::choices::{Choices, Ready, Source, effort_name};
 
 impl Choices {
     pub(super) fn for_settings(catalog: Arc<Catalog>) -> Self {
-        let agents = catalog
+        let agents: Vec<_> = catalog
             .all_models()
             .map(|(agent, models)| Source {
                 kind: agent.kind,
@@ -19,11 +19,23 @@ impl Choices {
                 retry: None,
             })
             .collect();
-        Self { agents, catalog: Some(catalog), current: None, empty: EmptyControl::Choose }
+        let empty = if catalog.is_checking_agents_anywhere() {
+            EmptyControl::Loading
+        } else if agents.is_empty() {
+            EmptyControl::NoAgents
+        } else {
+            EmptyControl::Choose
+        };
+        Self { agents, catalog: Some(catalog), current: None, empty }
     }
 
     pub(super) fn name(&self, agent: AgentKind) -> &str {
-        self.source(agent).map_or(agent.as_str(), |s| &s.name)
+        self.catalog
+            .as_deref()
+            .and_then(|catalog| catalog.agent(agent))
+            .map(|a| a.name.as_str())
+            .or_else(|| self.source(agent).map(|s| s.name.as_str()))
+            .unwrap_or_else(|| agent.as_str())
     }
 
     pub(super) fn model(&self, choice: &ModelChoice) -> String {

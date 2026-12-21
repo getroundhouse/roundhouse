@@ -3,22 +3,25 @@ use crate::capability::settings::{EffortOffer, ModelCatalog, ModelOffer, SpeedIn
 use crate::model::{AgentDescription, AgentKind, ModelName};
 
 impl Catalog {
-    /// Each known agent in catalog order, with the choices seen across its machines and logins.
+    /// Each configured agent in catalog order, with the choices seen across its machines and logins.
     /// Use `for_new_chat` or `for_session` to check what can run at a particular destination.
     pub fn all_models(&self) -> impl Iterator<Item = (&AgentDescription, ModelCatalog)> {
-        self.agents.iter().filter(|agent| agent.kind != AgentKind::Unknown).map(|agent| {
-            let mut models = ModelCatalog::default();
-            let offers = self
-                .entries
-                .iter()
-                .filter(|entry| entry.key.agent() == agent.kind)
-                .filter_map(|entry| entry.choices.catalog())
-                .flat_map(ModelCatalog::selectors);
-            for (id, offer) in offers {
-                merge(&mut models, id, offer);
-            }
-            (agent, models)
-        })
+        self.agents
+            .iter()
+            .filter(|agent| agent.kind != AgentKind::Unknown && self.is_agent_available_anywhere(agent.kind))
+            .map(|agent| {
+                let mut models = ModelCatalog::default();
+                let offers = self
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.key.agent() == agent.kind)
+                    .filter_map(|entry| entry.choices.catalog())
+                    .flat_map(ModelCatalog::selectors);
+                for (id, offer) in offers {
+                    merge(&mut models, id, offer);
+                }
+                (agent, models)
+            })
     }
 }
 
