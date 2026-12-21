@@ -240,7 +240,8 @@ impl CodeView {
             return self.set_coloured(ix, Coloured::default(), cx);
         }
         self.sides[ix].colouring = Some(cx.spawn(async move |this, cx| {
-            let coloured = cx.background_spawn(async move { Coloured::new(look::highlight(&language, &text)) }).await;
+            let coloured =
+                cx.background_spawn(async move { Coloured::new(look::highlight_file(&language, &text)) }).await;
             let _ = this.update(cx, |t, cx| t.set_coloured(ix, coloured, cx));
         }));
     }

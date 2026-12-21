@@ -137,11 +137,11 @@ fn a_small_file_is_in_colour_from_its_first_frame(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_big_file_shows_plain_at_once_and_in_colour_once_it_s_coloured(cx: &mut TestAppContext) {
-    let big = "fn main() {}\n".repeat(10_000);
+    let big = format!("+{}\n", "added text ".repeat(20)).repeat(5_000);
     let (view, cx) = showing_nothing(cx);
 
     view.update_in(cx, |view, window, cx| {
-        view.show(Lines::new(big.clone(), Colours::Language("rust".into())), window, cx);
+        view.show(Lines::new(big.clone(), Colours::Language("patch".into())), window, cx);
     });
     assert_eq!(cx.read_entity(&view, |view, _| view.text()), big, "shown at once");
     assert!(!in_colour(&view, cx, big.len()), "plain until its colours are worked out");
@@ -150,10 +150,11 @@ fn a_big_file_shows_plain_at_once_and_in_colour_once_it_s_coloured(cx: &mut Test
     assert!(in_colour(&view, cx, big.len()));
 }
 
-#[gpui_kit::test]
-fn a_file_over_a_megabyte_stays_plain(cx: &mut TestAppContext) {
-    let huge = "fn main() {}\n".repeat(crate::COLOURED_UP_TO / 12);
-    let (view, cx) = showing_lines(cx, Lines::new(huge.clone(), Colours::Language("rust".into())));
+#[test]
+fn a_file_over_the_size_limit_stays_plain() {
+    let huge = "x".repeat(crate::COLOURED_UP_TO + 1);
+    let lines = Lines::new(huge, Colours::Language("rust".into()));
 
-    assert!(!in_colour(&view, cx, huge.len()));
+    assert!(lines.language.is_none());
+    assert!(lines.coloured.unwrap().styles(&(0..1))[0].1.color.is_none());
 }

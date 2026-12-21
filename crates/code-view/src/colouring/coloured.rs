@@ -1,14 +1,14 @@
 use std::ops::Range;
 
-use gpui_kit::HighlightStyle;
 use gpui_kit::base::input::InputEdit;
+use gpui_kit::{HighlightStyle, Hsla};
 
 /// The spans of a text that have a colour, in order and not overlapping.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Coloured(Vec<(Range<usize>, HighlightStyle)>);
+pub(crate) struct Coloured(look::Spans<Hsla>);
 
 impl Coloured {
-    pub(crate) fn new(spans: look::Spans) -> Self {
+    pub(crate) fn new(spans: look::Spans<Hsla>) -> Self {
         Self(spans)
     }
 
@@ -21,7 +21,7 @@ impl Coloured {
         let mut spans = Vec::with_capacity(self.0.len());
         // The edits before `first` are before every span left, and changed the length by `added` less `removed`.
         let (mut first, mut added, mut removed) = (0, 0, 0);
-        for (span, style) in std::mem::take(&mut self.0) {
+        for (span, color) in std::mem::take(&mut self.0) {
             while let Some(edit) =
                 edits.get(first).filter(|e| e.old_end_byte <= span.start && e.start_byte < span.start)
             {
@@ -33,14 +33,14 @@ impl Coloured {
             let (mut at, mut added, mut removed) = (span.start, added, removed);
             for edit in edits[first..].iter().take_while(|edit| edit.start_byte < span.end) {
                 if edit.start_byte > at {
-                    spans.push((at + added - removed..edit.start_byte + added - removed, style));
+                    spans.push((at + added - removed..edit.start_byte + added - removed, color));
                 }
                 at = edit.old_end_byte;
                 let (more, less) = changed_by(edit);
                 (added, removed) = (added + more, removed + less);
             }
             if span.end > at {
-                spans.push((at + added - removed..span.end + added - removed, style));
+                spans.push((at + added - removed..span.end + added - removed, color));
             }
         }
         self.0 = spans;
@@ -51,12 +51,12 @@ impl Coloured {
         let first = self.0.partition_point(|(span, _)| span.end <= range.start);
         let mut styles = Vec::new();
         let mut at = range.start;
-        for (span, style) in self.0[first..].iter().take_while(|(span, _)| span.start < range.end) {
+        for (span, color) in self.0[first..].iter().take_while(|(span, _)| span.start < range.end) {
             let (start, end) = (span.start.max(range.start), span.end.min(range.end));
             if start > at {
                 styles.push((at..start, HighlightStyle::default()));
             }
-            styles.push((start..end, *style));
+            styles.push((start..end, HighlightStyle::from(*color)));
             at = end;
         }
         if at < range.end {

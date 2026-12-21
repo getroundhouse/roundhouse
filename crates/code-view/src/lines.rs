@@ -1,6 +1,4 @@
-use std::ops::Range;
-
-use gpui_kit::{HighlightStyle, SharedString};
+use gpui_kit::{Hsla, SharedString};
 
 use crate::colouring::Coloured;
 use crate::feed::Feed;
@@ -8,8 +6,8 @@ use crate::feed::Feed;
 /// Up to this, a language's colours are worked out before the lines show, so they show in colour from their first
 /// frame. Above it, they show plain first, since working the colours out takes a noticeable moment.
 const COLOURED_AT_ONCE_UP_TO: usize = 64 * 1024;
-/// Above this, lines stay plain, since colouring them would take seconds.
-pub const COLOURED_UP_TO: usize = 1024 * 1024;
+/// Keep a ceiling on the text a parser takes even if it can finish within the time budget.
+pub const COLOURED_UP_TO: usize = 6 * 1024 * 1024;
 
 /// How a text is coloured.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,7 +18,7 @@ pub enum Colours {
     Language(SharedString),
     /// In the colours the host worked out, by their bytes in the text, in order and apart, such as a text made of
     /// lines from two versions of a file, each coloured as its own version.
-    Given(Vec<(Range<usize>, HighlightStyle)>),
+    Given(look::Spans<Hsla>),
 }
 
 /// A text to show, how it's coloured, and what's shown beside it.
@@ -44,7 +42,9 @@ impl Lines {
             Colours::Plain => (Some(Coloured::default()), None),
             Colours::Language(_) if text.len() > COLOURED_UP_TO => (Some(Coloured::default()), None),
             Colours::Language(language) if text.len() > COLOURED_AT_ONCE_UP_TO => (None, Some(language)),
-            Colours::Language(language) => (Some(Coloured::new(look::highlight(&language, &text))), Some(language)),
+            Colours::Language(language) => {
+                (Some(Coloured::new(look::highlight_file(&language, &text))), Some(language))
+            }
             Colours::Given(spans) => (Some(Coloured::new(spans)), None),
         };
         Self { text, coloured, language, feed: Feed::default() }

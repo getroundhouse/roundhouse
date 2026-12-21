@@ -110,7 +110,7 @@ pub use file_icons::{FILE_ICON, file_icon, file_icon_asset, folder_icon};
 pub use find_bar::{Counted, FindBar, FindStep, Found, find_bar};
 pub use hand::{Hand, Off};
 pub use heights::{BarSize, RowSize};
-pub use highlight::{Spans, highlight, language, preload_highlighting, try_highlight};
+pub use highlight::{Spans, highlight, highlight_file, language, preload_highlighting, try_highlight};
 pub use hover::{HoldOpen, HoverCard, bind_hover_card_keys, hover_card, hover_card_with_a_button};
 pub use icon_sizes::{IconSize, IconSizing};
 pub use integration_icons::integration_icon;

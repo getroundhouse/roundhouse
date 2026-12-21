@@ -1,19 +1,17 @@
 //! Each line's colours are cut from the colours of the whole side, since a comment or a string can run across lines.
 
-use std::ops::Range;
-
-use gpui_kit::{HighlightStyle, SharedString};
+use gpui_kit::{Hsla, SharedString};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Line {
     pub(crate) text: SharedString,
     /// By byte range within it, in order and not overlapping.
-    pub(crate) styles: Vec<(Range<usize>, HighlightStyle)>,
+    pub(crate) styles: look::Spans<Hsla>,
 }
 
 /// Waits for the highlighter, so it's for a background thread. A line ending at the very end doesn't start another.
 pub(super) fn coloured_lines(text: &str, language: Option<&str>) -> Vec<Line> {
-    let spans = language.map_or_default(|language| look::highlight(language, text));
+    let spans = language.map_or_default(|language| look::highlight_file(language, text));
     let mut ranges = Vec::new();
     let mut start = 0;
     for line in text.split_inclusive('\n') {
@@ -33,8 +31,8 @@ pub(super) fn coloured_lines(text: &str, language: Option<&str>) -> Vec<Line> {
             let styles = spans[next.min(spans.len())..]
                 .iter()
                 .take_while(|(span, _)| span.start < range.end)
-                .map(|(span, style)| {
-                    (span.start.max(range.start) - range.start..span.end.min(range.end) - range.start, *style)
+                .map(|(span, color)| {
+                    (span.start.max(range.start) - range.start..span.end.min(range.end) - range.start, *color)
                 })
                 .filter(|(span, _)| !span.is_empty())
                 .collect();

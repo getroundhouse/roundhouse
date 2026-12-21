@@ -1,14 +1,14 @@
 use std::ops::Range;
 
 use gpui_kit::base::input::{InputEdit, Point};
-use gpui_kit::{HighlightStyle, hsla};
+use gpui_kit::{HighlightStyle, Hsla, hsla};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::Coloured;
 
-fn style(hue: f32) -> HighlightStyle {
-    HighlightStyle { color: Some(hsla(hue, 0.5, 0.5, 1.0)), ..HighlightStyle::default() }
+fn color(hue: f32) -> Hsla {
+    hsla(hue, 0.5, 0.5, 1.0)
 }
 
 fn edit(start: usize, old_end: usize, new_end: usize) -> InputEdit {
@@ -29,12 +29,12 @@ fn ranges(styles: &[(Range<usize>, HighlightStyle)]) -> Vec<Range<usize>> {
 
 #[test]
 fn what_s_asked_for_is_covered_with_plain_between_the_spans() {
-    let coloured = Coloured::new(vec![(2..4, style(0.1)), (6..9, style(0.2))]);
+    let coloured = Coloured::new(vec![(2..4, color(0.1)), (6..9, color(0.2))]);
 
     let styles = coloured.styles(&(3..8));
 
     assert_eq!(ranges(&styles), [3..4, 4..6, 6..8]);
-    assert_eq!(styles[0].1, style(0.1));
+    assert_eq!(styles[0].1, HighlightStyle::from(color(0.1)));
     assert_eq!(styles[1].1, HighlightStyle::default());
     assert_eq!(coloured.styles(&(10..12)), [(10..12, HighlightStyle::default())], "past every span, plain");
 }
@@ -42,18 +42,18 @@ fn what_s_asked_for_is_covered_with_plain_between_the_spans() {
 #[test]
 fn an_edit_moves_the_spans_after_it_and_takes_the_colour_of_what_it_replaced() {
     // `ab cd ef` with `cd` coloured and its `d` and the space after it replaced by `XYZ`.
-    let mut coloured = Coloured::new(vec![(0..2, style(0.1)), (3..5, style(0.2)), (6..8, style(0.3))]);
+    let mut coloured = Coloured::new(vec![(0..2, color(0.1)), (3..5, color(0.2)), (6..8, color(0.3))]);
 
     coloured.edited(&[edit(4, 6, 7)]);
 
     assert_eq!(ranges(&coloured.styles(&(0..9))), [0..2, 2..3, 3..4, 4..7, 7..9]);
-    assert_eq!(coloured.styles(&(7..9))[0].1, style(0.3), "after it, moved by one");
+    assert_eq!(coloured.styles(&(7..9))[0].1.color, Some(color(0.3)), "after it, moved by one");
 }
 
 #[test]
 fn edits_made_together_move_the_spans_after_each() {
     // `ab cd ef`, with `X` put before `b`, the space after `cd` taken out and `!` put at the end.
-    let mut coloured = Coloured::new(vec![(0..2, style(0.1)), (3..5, style(0.2)), (6..8, style(0.3))]);
+    let mut coloured = Coloured::new(vec![(0..2, color(0.1)), (3..5, color(0.2)), (6..8, color(0.3))]);
 
     coloured.edited(&[edit(1, 1, 2), edit(5, 6, 5), edit(8, 8, 9)]);
 
@@ -89,7 +89,7 @@ proptest! {
         length in 1usize..100,
     ) {
         let cuts: Vec<usize> = cuts.into_iter().collect();
-        let spans = cuts.as_chunks::<2>().0.iter().map(|&[start, end]| (start..end, style(0.1))).collect();
+        let spans = cuts.as_chunks::<2>().0.iter().map(|&[start, end]| (start..end, color(0.1))).collect();
         let range = start..start + length;
 
         let styles = Coloured::new(spans).styles(&range);
@@ -106,7 +106,7 @@ proptest! {
         made in edits_made_together(),
     ) {
         let cuts: Vec<usize> = cuts.into_iter().collect();
-        let spans: Vec<_> = cuts.as_chunks::<2>().0.iter().map(|&[start, end]| (start..end, style(0.1))).collect();
+        let spans: Vec<_> = cuts.as_chunks::<2>().0.iter().map(|&[start, end]| (start..end, color(0.1))).collect();
         let edits: Vec<InputEdit> = made.iter().map(|&(start, end, length)| edit(start, end, start + length)).collect();
         let mut one_at_a_time = Coloured::new(spans.clone());
         for edit in &edits {

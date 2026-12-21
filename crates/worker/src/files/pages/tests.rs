@@ -168,7 +168,7 @@ async fn a_file_too_big_to_send_whole_is_opened_and_read_a_page_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let numbered = (1..=200_000).fold(String::new(), |mut text, n| {
-        let _ = writeln!(text, "line {n:>20}");
+        let _ = writeln!(text, "line {n:>28}");
         text
     });
     assert!(u64::try_from(numbered.len()).unwrap() > MAX_TEXT_BYTES);
@@ -189,7 +189,7 @@ async fn a_file_too_big_to_send_whole_is_opened_and_read_a_page_at_a_time() {
     let line = &long.pages[0].lines[0];
     assert_eq!((line.text.len(), line.cut), (100_000, None), "a small one comes whole, its long lines too");
     let first = read.pages.first().map(|page| (page.index, page.lines[0].text.clone()));
-    assert_eq!(first, Some((586, format!("line {:>20}", 586 * PAGE_LINES + 1))));
+    assert_eq!(first, Some((586, format!("line {:>28}", 586 * PAGE_LINES + 1))));
     assert_eq!(open_at(&given(), &repo, &commit, "data.bin").await.unwrap(), FileOpened::NotText);
 }
 

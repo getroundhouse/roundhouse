@@ -58,14 +58,14 @@ fn reloading_file_on_a_hub<'a>(
     (hub, ui, diff, workspace)
 }
 
-/// A file over the 4 MB of text the hub sends at once is too big to read whole, so its lines are read as they open.
+/// A file over the limit on text the hub sends at once is too big to read whole, so its lines are read as they open.
 #[gpui_kit::test]
 fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {
-        let _ = writeln!(text, "line {n:>20}");
+        let _ = writeln!(text, "line {n:>28}");
         text
     });
-    let line = |n: u32| format!("line {n:>20}");
+    let line = |n: u32| format!("line {n:>28}");
     let head = "diff --git a/big.txt b/big.txt\nindex 1111111..2222222 100644\n--- a/big.txt\n+++ b/big.txt\n";
     let hunk_mid = format!(
         "@@ -99997,7 +99997,8 @@\n {}\n {}\n {}\n-{}\n+line one hundred thousand\n+and one\n {}\n {}\n {}\n",
@@ -89,7 +89,7 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
 
     ui.click(below);
 
-    let last = format!("line {:>20}", 100_023);
+    let last = line(100_023);
     ui.wait("the twenty lines below the change", |ui| {
         ui.cx.read_entity(&diff.file, |f, _| f.shows_line(100_024)).is_some_and(|line| line == last)
     });
