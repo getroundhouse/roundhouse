@@ -42,7 +42,7 @@ fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
     let hello = r#"{"method":"hello","client":"newer","protocol_version":9999}"#;
     let refusal = refused.ask(1, hello);
     assert!(matches!(&refusal, ReplyOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "a hello: {refusal:?}");
-    let status = local_hub::connect_running(&daemon.paths(), "cli").unwrap().hub_status().unwrap();
+    let status = local_hub::connect_running(daemon.runtime(), &daemon.paths(), "cli").unwrap().hub_status().unwrap();
     assert_eq!(status.pid, daemon.hub_pid(), "the hub, after a refused hello");
     assert!(!status.on_demand, "this test daemon starts its hub by hand");
 }
@@ -93,7 +93,7 @@ fn a_directory_the_user_pointed_us_at_keeps_its_permissions() {
         _ => None,
     })
     .unwrap();
-    wait_until("the hub", || local_hub::connect_local(&paths, "test").is_ok());
+    wait_until("the hub", || local_hub::connect_local(daemon.runtime(), &paths, "test").is_ok());
     assert_eq!(mode(&shared), 0o755);
     assert_eq!(mode(&paths.authorized_clients), 0o600);
     assert_eq!(mode(&paths.database), 0o600);

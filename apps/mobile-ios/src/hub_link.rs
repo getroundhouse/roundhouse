@@ -8,6 +8,7 @@ use client_endpoint::{Pairing, Route};
 use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
 use protocol::model::{Workspace, WorkspaceStatus};
+use tokio::runtime::Handle;
 
 use crate::vault::Vault;
 
@@ -17,10 +18,10 @@ const CLIENT_NAME: &str = "roundhouse-ios";
 pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub, &Pairing) -> Result<Connection, ClientError> + Send + Sync>;
 
 /// The vault supplies this phone's identity and private discovery keys.
-pub(crate) fn over_the_network(vault: Arc<dyn Vault>) -> ConnectTo {
+pub(crate) fn over_the_network(runtime: Handle, vault: Arc<dyn Vault>) -> ConnectTo {
     Arc::new(move |hub, pairing| {
         let key = vault.key().map_err(|e| ClientError::NoKey(e.to_string()))?;
-        client_dial::connect(hub, &key.for_pairing(pairing.clone()), Route::Any, CLIENT_NAME)
+        client_dial::connect(&runtime, hub, &key.for_pairing(pairing.clone()), Route::Any, CLIENT_NAME)
     })
 }
 

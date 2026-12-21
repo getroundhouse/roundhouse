@@ -15,7 +15,9 @@ pub(in crate::app) fn remote(link: &str) -> PairedHub {
 
 /// Each view stops listening to its link before the scheduler runs, and the model's answer to whether it runs here is
 /// known at once, so nothing done on another thread wakes the scheduler from there or changes anything here.
-pub(crate) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHandle, Entity<Hubs>) {
+pub(crate) fn host(
+    cx: &mut TestAppContext,
+) -> (tempfile::TempDir, client_dial::ClientRuntime, AnyWindowHandle, Entity<Hubs>) {
     let dir = tempfile::tempdir().unwrap();
     let paths = protocol::paths::resolve(|name| match name {
         protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),
@@ -23,14 +25,21 @@ pub(crate) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHand
         _ => None,
     })
     .unwrap();
-    let mut source =
-        HubSource::local(paths, local_hub::Daemon::in_place(dir.path().join("unused")), protocol::Build::UNSTAMPED);
+    let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+    let mut source = HubSource::local(
+        runtime.handle().clone(),
+        paths,
+        local_hub::Daemon::in_place(dir.path().join("unused")),
+        protocol::Build::UNSTAMPED,
+    );
     source.build_version = "test";
+    let handle = runtime.handle().clone();
     let opening = cx.update(|cx| {
         gpui_kit::init(cx);
         look::apply(look::Combination::COMPUTER, cx);
         dictation_ui::install(crate::dictating::source(), cx);
         crate::dictating::start_known(&source.paths.data_dir, source.build_version, cx);
+        crate::runtime::ensure_for_window(handle, cx);
         gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
             look::Combination::give_the_apps_to(window, cx);
             let host = cx.new(|cx| Hubs::new(source, None, window, cx));
@@ -39,7 +48,7 @@ pub(crate) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHand
         })
     });
     let (window, host) = cx.foreground_executor().block_test(opening).unwrap();
-    (dir, window, host)
+    (dir, runtime, window, host)
 }
 
 pub(in crate::app) fn pick(
@@ -70,7 +79,7 @@ fn in_window(
 
 #[gpui_kit::test]
 fn back_leaves_settings_on_every_hub(cx: &mut TestAppContext) {
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let local = cx.read(|cx| host.read(cx).active());
     in_window(window, cx, |window, cx| {
         local.update(cx, |view, cx| view.open_settings(window, cx));
@@ -95,7 +104,7 @@ fn back_leaves_settings_on_every_hub(cx: &mut TestAppContext) {
 fn switching_in_settings_keeps_each_hubs_page_until_back(cx: &mut TestAppContext) {
     use crate::settings::PageId;
 
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let local = cx.read(|cx| host.read(cx).active());
     in_window(window, cx, |window, cx| {
         local.update(cx, |view, cx| view.open_settings_at(Some(PageId::Git), window, cx));
@@ -119,7 +128,7 @@ fn switching_in_settings_keeps_each_hubs_page_until_back(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn re_pairing_reuses_the_view_and_replaces_what_it_dials(cx: &mut TestAppContext) {
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let first = pick(Some(remote("revoked")), window, &host, cx);
     first.update(cx, |view, _| view.error = Some("unsent work stays here".into()));
     pick(None, window, &host, cx);
@@ -135,7 +144,7 @@ fn re_pairing_reuses_the_view_and_replaces_what_it_dials(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn an_old_credential_read_cannot_override_a_later_local_choice(cx: &mut TestAppContext) {
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let intent = cx.update(begin_selection);
     pick(None, window, &host, cx);
     cx.update(|cx| window.update(cx, |_, window, cx| finish_selection(intent, remote("old"), window, cx)).unwrap());
@@ -144,7 +153,7 @@ fn an_old_credential_read_cannot_override_a_later_local_choice(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn hidden_hubs_leave_focus_and_dialogs_with_the_selected_hub(cx: &mut TestAppContext) {
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let local = cx.read(|cx| host.read(cx).active());
     let other = pick(Some(remote("other")), window, &host, cx);
     cx.update(|cx| {
@@ -175,7 +184,7 @@ fn hidden_hubs_leave_focus_and_dialogs_with_the_selected_hub(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn background_hub_changes_notify_the_selected_hubs_view(cx: &mut TestAppContext) {
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let local = cx.read(|cx| host.read(cx).active());
     let selected = pick(Some(remote("other")), window, &host, cx);
     let notified = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -197,7 +206,7 @@ fn background_hub_changes_notify_the_selected_hubs_view(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn clicking_a_notification_of_a_hub_not_showing_switches_to_it(cx: &mut TestAppContext) {
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let paired = pick(Some(remote("other")), window, &host, cx);
     let mut records = client_core::records::HubRecords::default();
     let sessions = vec![protocol::fixtures::session("a-chat")];
@@ -226,7 +235,9 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
         _ => None,
     })
     .unwrap();
-    let mut source = HubSource::direct(paths, protocol::Build::UNSTAMPED, test_hub.connector());
+    let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+    let mut source =
+        HubSource::direct(runtime.handle().clone(), paths, protocol::Build::UNSTAMPED, test_hub.connector());
 
     let Ok((client, status)) = source.connect() else {
         panic!("direct connector reaches in-process test hub");
@@ -238,7 +249,7 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
 #[gpui_kit::test]
 fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(crate::app::Installed("1.2.3".into())));
-    let (_dir, window, host) = host(cx);
+    let (_dir, _runtime, window, host) = host(cx);
     let local = cx.read(|cx| host.read(cx).active());
     assert_eq!(cx.read(|cx| local.read(cx).progress.installed.clone()).as_deref(), Some("1.2.3"));
     let other = pick(Some(remote("other")), window, &host, cx);

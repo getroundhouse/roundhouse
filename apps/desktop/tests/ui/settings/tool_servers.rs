@@ -141,7 +141,7 @@ fn a_panel_keeps_whats_typed_while_theres_no_hub_and_adds_it_once_theres_one_aga
 
     ui.wait("no hub to ask", |ui| ui.off("mcp-panel-go"));
     assert!(ui.has("mcp-panel"), "the panel stays");
-    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();
     // As Try again does, which Settings covers.
     ui.cx.update_entity(&ui.view.clone(), AppView::connect);
     ui.wait("a hub to ask", |ui| ui.on("mcp-panel-go"));
@@ -149,7 +149,7 @@ fn a_panel_keeps_whats_typed_while_theres_no_hub_and_adds_it_once_theres_one_aga
     ui.wait("it to be added", |ui| named(ui, "Runbooks").is_some() && !ui.has("mcp-panel"));
 
     // Model discovery can remove a worker's directory between listing it and opening it.
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
+    local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
     assert_eq!(files_holding(daemon.dir.path(), KEY, "").len(), 1, "with the key that was typed");
 }
 

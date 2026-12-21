@@ -10,27 +10,28 @@ use tokio::time::timeout;
 use super::client_seven::{Listener, WITHIN};
 use crate::hub::tests::hub_in;
 
-fn connect(address: &HubAddress, key: &ClientKey) -> client_core::Result<Connection> {
-    let dialed = client_dial::block_on(async {
+fn connect(runtime: &tokio::runtime::Handle, address: &HubAddress, key: &ClientKey) -> client_core::Result<Connection> {
+    let dialed = client_dial::block_on(runtime, async {
         let endpoint = PairedEndpoint::of(key, Route::Any, address).await?;
         endpoint.negotiate(address, Offer::Control).await
     })?
     .map_err(client_dial::refused_or_unreached)?;
-    let client = Connection::over(Channel::new(dialed, None).control()?)?;
+    let client = Connection::over(Channel::new(dialed, runtime.clone(), None).control()?)?;
     client.hello(client_core::Introduction::on("desktop", "desktop"))?;
     Ok(client)
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn explicit_control_serves_records_but_no_binary_projects() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let key = ClientKey::make();
     let listener = Listener::offering(dir.path(), &hub, &key, &[ClientProtocol::V6, ClientProtocol::Legacy]).await;
     let address = listener.address.clone();
+    let runtime = tokio::runtime::Handle::current();
     let (opened, mut connections) = mpsc::unbounded_channel();
     let window = OnHub::connect(move || {
-        let client = connect(&address, &key)?;
+        let client = connect(&runtime, &address, &key)?;
         let _ = opened.send(client.clone());
         Ok(client)
     });

@@ -7,7 +7,7 @@ use tokio::time::timeout;
 use super::dual_client::{Listener, WITHIN};
 use crate::hub::Hub;
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_offline_save_reaches_both_readers_and_revocation_forgets_both() {
     use protocol::client::machines::{ChangeProvider, ProviderChange};
     use protocol::model::{ProviderName, ProviderStatus};
@@ -66,7 +66,7 @@ async fn an_offline_save_reaches_both_readers_and_revocation_forgets_both() {
     listener.empty().await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_reconnect_forgets_the_offline_list_before_another_watch_can_open() {
     use protocol::client::{ApiError, ErrorCode};
 

@@ -69,7 +69,8 @@ fn open_terminal(daemon: &TestDaemon, client: &Connection, workspace: &Workspace
     client.terminal_open(workspace, &id, SIZE).unwrap();
     let hub = OnHub::connect({
         let paths = daemon.paths();
-        move || local_hub::connect_local(&paths, "test")
+        let runtime = daemon.runtime().clone();
+        move || local_hub::connect_local(&runtime, &paths, "test")
     });
     let open = hub.hub().open_terminal(&id);
     // One that can't be followed says why at once, rather than once the wait gives up.
@@ -133,7 +134,8 @@ fn a_terminal_outlasts_its_client_and_its_hub() {
     assert_eq!(terminals_open(&client), 1, "the next hub carries on with it");
     let hub = OnHub::connect({
         let paths = daemon.paths();
-        move || local_hub::connect_local(&paths, "test")
+        let runtime = daemon.runtime().clone();
+        move || local_hub::connect_local(&runtime, &paths, "test")
     });
     let open = hub.hub().open_terminal(&"t".into());
     shown_until(&open, "before-42");

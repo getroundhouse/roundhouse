@@ -121,6 +121,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
             Step::Type("Could this be an enum?"),
             Step::UpdateReady("1.0.1"),
             Step::Click("restart-to-update"),
+            Step::WaitFor("update-question"),
         ],
     },
     Screen {

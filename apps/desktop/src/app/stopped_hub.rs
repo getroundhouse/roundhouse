@@ -77,9 +77,9 @@ impl AppView {
         if self.starting_service.is_some() {
             return;
         }
-        let paths = self.hub.paths.clone();
+        let (runtime, paths) = (self.hub.runtime().clone(), self.hub.paths.clone());
         self.starting_service = Some(cx.spawn(async move |this, cx| {
-            let started = cx.background_spawn(async move { manager.start(&paths) }).await;
+            let started = cx.background_spawn(async move { manager.start(&runtime, &paths) }).await;
             let _ = this.update(cx, |t, cx| {
                 t.starting_service = None;
                 match started {

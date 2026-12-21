@@ -94,7 +94,9 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     normal.connection().close(0u32.into(), b"done");
 
     let wire = device.dial_protocol(address, ClientProtocol::V7).await.unwrap();
-    let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
+    let client =
+        client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
+            .unwrap();
     let projects = ProjectsClient::new(client.application_client().unwrap().clone());
     let mut watch = projects.summaries().watch().await.unwrap();
     let project = watch.initial.projects.first().unwrap();
@@ -152,7 +154,9 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
     let listener = Listener::start(dir.path(), &hub, &key).await;
     let device = PairedEndpoint::of(&key, Route::Any, &listener.address).await.unwrap();
     let wire = device.dial_protocol(&listener.address, ClientProtocol::V7).await.unwrap();
-    let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
+    let client =
+        client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
+            .unwrap();
     let mut watch = client.status().unwrap().watch().await.unwrap();
     assert_eq!(watch.initial.reading, hub.status());
     assert_eq!(watch.initial.reading.clients, 1);
@@ -181,7 +185,9 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
 
     // The work finished while the client was away. Its first read sees that without waiting for a tick.
     let wire = device.dial_protocol(&listener.address, ClientProtocol::V7).await.unwrap();
-    let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
+    let client =
+        client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
+            .unwrap();
     let watch = client.status().unwrap().watch().await.unwrap();
     let idle = &watch.initial;
     assert_eq!(idle.reading.requests, 0);
@@ -199,7 +205,9 @@ async fn standalone(
     address: &HubAddress,
 ) -> (connection_iroh::Connection, client_core::Connection) {
     let wire = device.dial_protocol(address, ClientProtocol::V7).await.unwrap();
-    let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
+    let client =
+        client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
+            .unwrap();
     (wire, client)
 }
 
@@ -345,7 +353,9 @@ async fn two_sign_ins_share_one_registration_over_client_seven() {
     let listener = Listener::start(dir.path(), &hub, &key).await;
     let device = PairedEndpoint::of(&key, Route::Any, &listener.address).await.unwrap();
     let wire = device.dial_protocol(&listener.address, ClientProtocol::V7).await.unwrap();
-    let connection = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
+    let connection =
+        client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
+            .unwrap();
     let client = McpOAuthClient::new(connection.application_client().unwrap().clone());
     let server = StandIn::with(Script {
         client_documents: false,

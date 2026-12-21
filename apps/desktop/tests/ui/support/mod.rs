@@ -36,7 +36,7 @@ pub(crate) use diff::{BASE_COMMIT, Diff, open_on_changes};
 #[cfg(target_os = "macos")]
 pub(crate) use direct::direct_source_as;
 pub(crate) use direct::{
-    CLAUDE_STARTS_WITH, agent_offers, direct_source, direct_source_six, one_chat, open_on_the_chat,
+    CLAUDE_STARTS_WITH, ClientDir, agent_offers, direct_source, direct_source_six, one_chat, open_on_the_chat,
     open_on_the_chat_six, scripted_workspace,
 };
 pub(crate) use drawn::scrollbar_thumb_is_painted;

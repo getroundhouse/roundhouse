@@ -21,7 +21,7 @@ pub(crate) struct RawConnection {
 
 impl RawConnection {
     pub(crate) fn open(daemon: &TestDaemon) -> Self {
-        let (reader, writer, open) = local_hub::dial(&daemon.paths()).unwrap().into_parts();
+        let (reader, writer, open) = local_hub::dial(daemon.runtime(), &daemon.paths()).unwrap().into_parts();
         Self { writer, frames: read_frames(reader), _open: open, sent: Vec::new() }
     }
 

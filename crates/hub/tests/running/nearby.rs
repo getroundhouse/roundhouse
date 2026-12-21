@@ -44,10 +44,10 @@ async fn revocation_follows_the_selected_key_across_pairing_again_and_a_change_o
     let running = Running::start().await;
     let (phone, _) = credentials();
     let file = running.paths.data_dir.join("discovery").join(phone.public());
-    let manager = local_hub::connect_running(&running.paths, "manager").unwrap();
+    let manager = local_hub::connect_running(&running.runtime, &running.paths, "manager").unwrap();
     let pair = |key: &ClientKey, name| {
         let link = manager.pairing_start().unwrap().link;
-        client_dial::pair(&link, key, Route::RelaysOnly, name).unwrap()
+        client_dial::pair(&running.runtime, &link, key, Route::RelaysOnly, name).unwrap()
     };
     pair(&phone, "Phone");
     let selected = manager.device_list().unwrap().pop().unwrap();
@@ -57,7 +57,7 @@ async fn revocation_follows_the_selected_key_across_pairing_again_and_a_change_o
     let replacement = pair(&phone, "Renamed");
     let other = ClientKey::make();
     pair(&other, "Phone");
-    let connect = || client_dial::connect(&replacement, &phone, Route::RelaysOnly, "phone");
+    let connect = || client_dial::connect(&running.runtime, &replacement, &phone, Route::RelaysOnly, "phone");
     let live = connect().unwrap();
     assert!(live.hub_status().is_ok());
     assert!(file.exists());
@@ -82,26 +82,27 @@ async fn forgetting_during_reconnect_then_pairing_again_keeps_only_the_new_disco
     let again = running.local.pairing_start().unwrap().link;
     let (client, secrets) = credentials();
     let file = running.paths.data_dir.join("discovery").join(client.public());
+    let runtime = running.runtime.clone();
     tokio::task::spawn_blocking(move || {
         let versions = Pairings::default();
         let id = HubKey::from(first.hub_key.clone());
         let for_hub = || client.clone().for_pairing(versions.current(&id));
-        let old = client_dial::pair(&first, &for_hub(), Route::RelaysOnly, "phone").unwrap();
+        let old = client_dial::pair(&runtime, &first, &for_hub(), Route::RelaysOnly, "phone").unwrap();
         let reconnect = for_hub();
         let previous = secrets.read(&id).unwrap().unwrap();
         let late = versions.current(&id);
         let deletion = versions.forget(&id);
         assert!(matches!(
-            client_dial::connect(&old, &reconnect, Route::RelaysOnly, "phone"),
+            client_dial::connect(&runtime, &old, &reconnect, Route::RelaysOnly, "phone"),
             Err(client_core::ClientError::Disconnected)
         ));
-        let new = client_dial::pair(&again, &for_hub(), Route::RelaysOnly, "phone").unwrap();
+        let new = client_dial::pair(&runtime, &again, &for_hub(), Route::RelaysOnly, "phone").unwrap();
         let replacement = secrets.read(&id).unwrap().unwrap();
         assert!(!replacement.as_bytes().eq(previous.as_bytes()));
         deletion.update(&*secrets, None).unwrap();
         late.update(&*secrets, Some(&previous)).unwrap();
         assert!(secrets.read(&id).unwrap().unwrap().as_bytes().eq(replacement.as_bytes()));
-        let live = client_dial::connect(&new, &for_hub(), Route::RelaysOnly, "phone").unwrap();
+        let live = client_dial::connect(&runtime, &new, &for_hub(), Route::RelaysOnly, "phone").unwrap();
         assert!(live.hub_status().is_ok());
         assert!(std::fs::read(file).unwrap().eq(replacement.as_bytes()));
     })
@@ -115,11 +116,12 @@ async fn a_store_error_stops_the_dial_and_the_next_try_asks_the_store_again() {
     let link = running.local.pairing_start().unwrap().link;
     let (client, secrets) = credentials();
     let file = running.paths.data_dir.join("discovery").join(client.public());
+    let runtime = running.runtime.clone();
     tokio::task::spawn_blocking(move || {
-        let paired = client_dial::pair(&link, &client, Route::RelaysOnly, "phone").unwrap();
+        let paired = client_dial::pair(&runtime, &link, &client, Route::RelaysOnly, "phone").unwrap();
         let initial = secrets.read(&paired.hub_key).unwrap().unwrap();
         let locked = client.clone().with_discovery_keys(Arc::new(Locked));
-        let connect = |key| client_dial::connect(&paired, key, Route::RelaysOnly, "phone");
+        let connect = |key| client_dial::connect(&runtime, &paired, key, Route::RelaysOnly, "phone");
         assert!(matches!(
             connect(&locked),
             Err(client_core::ClientError::NoKey(why)) if why == "the store is locked"
@@ -161,13 +163,13 @@ async fn a_discovery_write_can_wait_past_readiness_and_a_refusal_stops_only_that
     let running = Running::start().await;
     let link = running.local.pairing_start().unwrap().link;
     let device = ClientKey::make();
-    let paired = client_dial::pair(&link, &device, Route::RelaysOnly, "phone").unwrap();
+    let paired = client_dial::pair(&running.runtime, &link, &device, Route::RelaysOnly, "phone").unwrap();
     let file = running.paths.data_dir.join("discovery").join(device.public());
     let (writing, started) = std::sync::mpsc::channel();
     let (release, held) = std::sync::mpsc::channel();
     let store = Arc::new(RefuseOnce { writing, release: Mutex::new(Some(held)), saved: Secrets::default() });
     let key = device.clone().with_discovery_keys(store.clone());
-    let window = |key| Link::start(crate::Paired { hub: Some(paired.clone()), key });
+    let window = |key| Link::start(crate::Paired { runtime: running.runtime.clone(), hub: Some(paired.clone()), key });
     let other = window(device);
     let app = window(key);
     let hub = app.hub();
@@ -206,8 +208,9 @@ async fn a_cold_client_finds_the_restarted_hub_without_an_address_or_a_relay() {
     let mut running = Running::start().await;
     let (client, _) = credentials();
     let link = running.local.pairing_start().unwrap().link;
+    let runtime = running.runtime.clone();
     let (mut saved, client) = tokio::task::spawn_blocking(move || {
-        let paired = client_dial::pair(&link, &client, Route::RelaysOnly, "phone").unwrap();
+        let paired = client_dial::pair(&runtime, &link, &client, Route::RelaysOnly, "phone").unwrap();
         assert!(paired.relay.is_some() && paired.direct.is_empty());
         (paired, client)
     })
@@ -230,8 +233,9 @@ async fn a_cold_client_finds_the_restarted_hub_without_an_address_or_a_relay() {
     let mut recovery = saved.clone();
     recovery.relay = None;
     let phone = client.clone();
+    let runtime = running.runtime.clone();
     let status = tokio::task::spawn_blocking(move || {
-        client_dial::connect(&recovery, &phone, Route::Any, "phone").unwrap().hub_status().unwrap()
+        client_dial::connect(&runtime, &recovery, &phone, Route::Any, "phone").unwrap().hub_status().unwrap()
     })
     .await
     .unwrap();
@@ -239,8 +243,9 @@ async fn a_cold_client_finds_the_restarted_hub_without_an_address_or_a_relay() {
 
     saved.relay = Some(running.url.clone());
     let id = client.public().into();
+    let runtime = running.runtime.clone();
     let (peer, mut saved, client) = tokio::task::spawn_blocking(move || {
-        let peer = client_dial::connect(&saved, &client, Route::Any, "phone").unwrap();
+        let peer = client_dial::connect(&runtime, &saved, &client, Route::Any, "phone").unwrap();
         (peer, saved, client)
     })
     .await
@@ -257,7 +262,10 @@ async fn a_cold_client_finds_the_restarted_hub_without_an_address_or_a_relay() {
 
     // A revoked client cannot use a remembered address to bypass the device list.
     saved.direct = vec![std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port()))];
+    let runtime = running.runtime.clone();
     let refused =
-        tokio::task::spawn_blocking(move || client_dial::connect(&saved, &client, Route::Any, "phone")).await.unwrap();
+        tokio::task::spawn_blocking(move || client_dial::connect(&runtime, &saved, &client, Route::Any, "phone"))
+            .await
+            .unwrap();
     assert!(refused.is_err_and(|error| error.is_unauthorized()));
 }

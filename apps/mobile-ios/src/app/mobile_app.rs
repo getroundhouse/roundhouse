@@ -10,6 +10,7 @@ use gpui_kit::{
     ParentElement as _, Render, SharedString, Styled as _, Subscription, Task, Window, WindowOptions, div,
 };
 use protocol::model::{HubKey, ProjectId, WorkspaceId};
+use tokio::runtime::Handle;
 
 use super::asking::Asking;
 use super::open::Open;
@@ -25,42 +26,42 @@ use crate::vault::Vault;
 /// one.
 const AWAY_BEFORE_RECONNECT: Duration = Duration::from_secs(20);
 
+/// The phone supplies its runtime handle, saved state and incoming links when it opens the window.
+pub struct Startup {
+    pub runtime: Handle,
+    pub vault: Arc<dyn Vault>,
+    pub hubs: PairedHubs,
+    pub preferences: Preferences,
+    pub links: flume::Receiver<String>,
+}
+
 /// Call after `gpui_kit::init`. On a phone the window fills the screen whatever `options` asks. The task ends once
 /// it's open.
 pub fn open_window(
-    vault: Arc<dyn Vault>,
-    hubs: PairedHubs,
-    preferences: Preferences,
+    startup: Startup,
     settings: Settings,
-    links: flume::Receiver<String>,
     options: WindowOptions,
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(settings, cx);
-    let connect = hub_link::over_the_network(vault.clone());
-    open(vault, hubs, preferences, links, connect, options, cx)
+    let connect = hub_link::over_the_network(startup.runtime.clone(), startup.vault.clone());
+    open(startup, connect, options, cx)
 }
 
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
-    vault: Arc<crate::MemoryVault>,
-    preferences: Preferences,
-    links: flume::Receiver<String>,
+    startup: Startup,
     connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
     options: WindowOptions,
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(Settings::in_memory(), cx);
-    let hubs = vault.load();
     let connect: ConnectTo = Arc::new(move |hub, _| connect(hub));
-    open(vault, hubs, preferences, links, connect, options, cx)
+    open(startup, connect, options, cx)
 }
 
 fn open(
-    vault: Arc<dyn Vault>,
-    hubs: PairedHubs,
-    preferences: Preferences,
-    links: flume::Receiver<String>,
+    startup: Startup,
     connect: ConnectTo,
     options: WindowOptions,
     cx: &mut App,
@@ -68,7 +69,7 @@ fn open(
     look::apply(look::Combination::PHONE, cx);
     gpui_kit::open_window(options, cx, move |window, cx| {
         look::Combination::give_the_apps_to(window, cx);
-        cx.new(|cx| MobileApp::new(vault, hubs, preferences, links, connect, window, cx))
+        cx.new(|cx| MobileApp::new(startup, connect, window, cx))
     })
 }
 
@@ -94,6 +95,7 @@ pub(super) struct Creating {
 }
 
 pub struct MobileApp {
+    pub(super) runtime: Handle,
     pub(super) vault: Arc<dyn Vault>,
     pub(super) pairings: client_endpoint::Pairings,
     pub(super) preferences: Preferences,
@@ -117,15 +119,8 @@ pub struct MobileApp {
 }
 
 impl MobileApp {
-    fn new(
-        vault: Arc<dyn Vault>,
-        hubs: PairedHubs,
-        preferences: Preferences,
-        links: flume::Receiver<String>,
-        connect: ConnectTo,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn new(startup: Startup, connect: ConnectTo, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Startup { runtime, vault, hubs, preferences, links } = startup;
         let link_input = cx.new(|cx| InputState::new(window, cx).placeholder("Pairing link"));
         let opened = cx.spawn_in(window, async move |this, cx| {
             while let Ok(url) = links.recv_async().await {
@@ -146,6 +141,7 @@ impl MobileApp {
         let deleting = cx.observe_global::<crate::recordings::Deletion>(|_, cx| cx.notify());
         let redraw = [settings::redraw(cx), model, progress, waiting, recordings, deleting];
         let mut app = MobileApp {
+            runtime,
             vault,
             pairings: client_endpoint::Pairings::default(),
             preferences,

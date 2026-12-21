@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use client_core::Result;
 use protocol::paths::Paths;
+use tokio::runtime::Handle;
 
 use super::{Manager, launchd};
 use crate::connecting::once_listening;
@@ -18,7 +19,7 @@ const NOT_LOADED: i32 = 113;
 impl Manager {
     /// Waits for the hub to listen. Only a manager that [`Manager::starts_for_anyone`] can, and a running service is
     /// left as it is.
-    pub fn start(self, paths: &Paths) -> Result<()> {
+    pub fn start(self, runtime: &Handle, paths: &Paths) -> Result<()> {
         match self {
             Manager::Launchd => kickstart(STARTING)?,
             Manager::Systemd => {
@@ -26,7 +27,7 @@ impl Manager {
                 return Err(io::Error::new(io::ErrorKind::Unsupported, how).into());
             }
         }
-        once_listening(STARTING, || crate::connect_running(paths, "cli")).map(drop)
+        once_listening(STARTING, || crate::connect_running(runtime, paths, "cli")).map(drop)
     }
 }
 

@@ -4,15 +4,14 @@ use std::path::PathBuf;
 
 use desktop::app::HubSource;
 use gpui_kit::{App, AppContext as _, Pixels, Size, TestAppContext, Window, px, size};
-use tempfile::TempDir;
 use test_hub::TestHub;
 
-use crate::support::{Ui, direct_source};
+use crate::support::{ClientDir, Ui, direct_source};
 
 /// Larger than the window opens until it has been left somewhere, as when it fills a display.
 const FILLING: Size<Pixels> = size(px(1728.0), px(1079.0));
 
-fn hub() -> (TestHub, TempDir, HubSource) {
+fn hub() -> (TestHub, ClientDir, HubSource) {
     let hub = TestHub::new();
     let (dir, source) = direct_source(&hub);
     (hub, dir, source)

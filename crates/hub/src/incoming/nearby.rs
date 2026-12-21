@@ -33,7 +33,7 @@ impl DiscoveryKeys for Credentials {
 }
 
 async fn connect(hub: &PairedHub, key: &ClientKey) -> client_core::Result<Nearby> {
-    let session = connect_v7(hub, key, Route::Any)?;
+    let session = connect_v7(&tokio::runtime::Handle::current(), hub, key, Route::Any)?;
     let client = HubClient::new(session.rpc.client::<ClientToHub>()?);
     let (status, result) = tokio::join!(client.status().snapshot(), session.nearby);
     status.unwrap();
@@ -93,7 +93,7 @@ async fn a_failed_write_reaches_the_caller_and_the_next_connection_repairs_it() 
     let locked = device
         .clone()
         .with_discovery_keys(Arc::new(Credentials { refuse_write: Some(Mutex::new(wait)), ..Credentials::default() }));
-    let session = connect_v7(&paired, &locked, Route::Any).unwrap();
+    let session = connect_v7(&tokio::runtime::Handle::current(), &paired, &locked, Route::Any).unwrap();
     // Discovery opened the first stream. Reading status needn't wait for the credential prompt.
     waiting::task::until(WITHIN, "the hub did not enroll the client", || file.exists()).await;
     let client = HubClient::new(session.rpc.client::<ClientToHub>().unwrap());

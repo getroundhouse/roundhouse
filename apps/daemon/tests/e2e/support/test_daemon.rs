@@ -30,6 +30,8 @@ pub(crate) struct TestDaemon {
     pub(crate) hub: Option<Hub>,
     /// What every hub this starts runs in, and so its workers. A test about a time limit sets the timers here.
     pub(crate) env: WholeEnvironment,
+    // Dropped last so the runtime can drive connection teardown.
+    pub(crate) runtime: client_dial::ClientRuntime,
 }
 
 fn keep_this_processs_client_key_apart() {
@@ -77,9 +79,14 @@ impl TestDaemon {
         for (name, value) in env {
             hubs.set(name, value);
         }
-        let daemon = TestDaemon { dir, hub: None, env: hubs };
+        let runtime = client_dial::ClientRuntime::new("daemon-test-client").unwrap();
+        let daemon = TestDaemon { dir, hub: None, env: hubs, runtime };
         process::testing::repository_with_a_commit(&daemon.repo());
         daemon
+    }
+
+    pub(crate) fn runtime(&self) -> &tokio::runtime::Handle {
+        self.runtime.handle()
     }
 
     pub(crate) fn path(&self, name: &str) -> PathBuf {
@@ -152,19 +159,20 @@ impl TestDaemon {
                     String::from_utf8_lossy(own)
                 );
             }
-            local_hub::connect_local(&paths, "test").is_ok()
+            local_hub::connect_local(self.runtime.handle(), &paths, "test").is_ok()
         });
     }
 
     pub(crate) fn client(&self) -> Connection {
-        local_hub::connect_local(&self.paths(), "test").unwrap()
+        local_hub::connect_local(self.runtime.handle(), &self.paths(), "test").unwrap()
     }
 
     /// Connects again by itself whenever the connection goes, for as long as it's held.
     pub(crate) fn hub(&self) -> OnHub {
         let hub = OnHub::connect({
             let paths = self.paths();
-            move || local_hub::connect_local(&paths, "test")
+            let runtime = self.runtime.handle().clone();
+            move || local_hub::connect_local(&runtime, &paths, "test")
         });
         wait_until("the hub to be caught up on", || hub.hub().caught_up());
         hub

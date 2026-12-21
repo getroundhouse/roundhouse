@@ -252,10 +252,11 @@ mod tests {
         let asked = StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
         let door = Door::holding_the_lock(&paths, &stand_in).unwrap();
 
-        let client = crate::connect_local(&paths, "test").unwrap();
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+        let client = crate::connect_local(runtime.handle(), &paths, "test").unwrap();
         let hello = asked.recv_timeout(Duration::from_secs(10)).unwrap();
         drop(door);
-        let after = crate::connect_local(&paths, "test");
+        let after = crate::connect_local(runtime.handle(), &paths, "test");
 
         assert!(matches!(hello, ClientRequest::Hello(_)), "the stand-in was asked: {hello:?}");
         assert!(client.hub_on_this_machine());

@@ -13,7 +13,6 @@ use gpui_kit::{
 };
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::Seq;
-use tempfile::TempDir;
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -27,7 +26,7 @@ pub(crate) struct Ui<'a> {
     pub(crate) handle: AnyWindowHandle,
     pub(crate) view: Entity<AppView>,
     pub(crate) seen_approval: Seq,
-    pub(super) client_dir: Option<TempDir>,
+    pub(super) client_dir: Option<super::direct::ClientDir>,
     pub(super) hub_source: HubSource,
 }
 

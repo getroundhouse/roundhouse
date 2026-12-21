@@ -1,53 +1,19 @@
-use std::future::Future;
 use std::io::{self, Read, Write};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use client_core::diagnostics::{IpVersion, Network, Path, Progress};
+use client_core::runtime::spawn_owned;
 use client_core::{Ends, Transport};
 use client_endpoint::{Closer, not_listed};
 use connection_iroh::{Connection as Dialed, RecvStream, SendStream, TransportAddr};
-use tokio::runtime::{Handle, Runtime};
+use tokio::runtime::{Handle, RuntimeFlavor};
+
+use crate::block_on;
 
 /// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once
 /// the connection idles out.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
-
-pub(super) fn runtime() -> io::Result<&'static Runtime> {
-    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
-    let started = RUNTIME.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .thread_name("hub-client-iroh")
-            .enable_all()
-            .build()
-            .map_err(|e| e.to_string())
-    });
-    started.as_ref().map_err(|e| io::Error::other(format!("starting the runtime iroh runs on: {e}")))
-}
-
-/// Runs `future` on the client's runtime and waits for it, even from a task on this or another Tokio runtime.
-pub fn block_on<F: Future + Send>(future: F) -> io::Result<F::Output>
-where
-    F::Output: Send,
-{
-    let runtime = runtime()?;
-    if let Ok(current) = Handle::try_current() {
-        std::thread::scope(|scope| {
-            let wait = scope.spawn(|| runtime.block_on(future));
-            // Hand off the client's only worker when a task on that runtime waits. For example, if the
-            // disconnect watcher drops the last link, the worker must drive the close and its timeout.
-            let joined = if current.id() == runtime.handle().id() {
-                tokio::task::block_in_place(|| wait.join())
-            } else {
-                wait.join()
-            };
-            joined.map_err(|_| io::Error::other("the wait for iroh ended in a panic"))
-        })
-    } else {
-        Ok(runtime.block_on(future))
-    }
-}
 
 /// How long one write to the hub has, since a hub that stopped reading would otherwise hold it as long as the
 /// connection lasts. Over it, the connection is closed and the client connects again.
@@ -62,69 +28,70 @@ pub(crate) struct Link {
     endpoint: Option<Closer>,
     /// For a hub on this machine, whether it's still running, which its lock says.
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    runtime: Handle,
 }
 
 impl Link {
     pub(crate) fn new(
+        runtime: Handle,
         connection: Dialed,
         endpoint: Closer,
         hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
         application: Option<crate::v7::Application>,
     ) -> Self {
-        Self { calls: None, connection, endpoint: Some(endpoint), hub_runs, application }
+        Self { calls: None, connection, endpoint: Some(endpoint), hub_runs, application, runtime }
     }
 }
 
 struct Reader {
     recv: RecvStream,
     connection: Dialed,
+    runtime: Handle,
 }
 
 struct Writer {
     send: SendStream,
     connection: Dialed,
+    runtime: Handle,
 }
 
 /// The stream a dialed connection opened, as the bytes `client-core` reads and writes. `hub_runs` is given for a hub on
 /// this machine: a client that asked it to stop waits for it to be false, since the hub closes its connections before
 /// it has finished.
 pub fn wire(
+    runtime: &Handle,
     dialed: client_endpoint::Dialed,
     endpoint: Closer,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 ) -> Transport {
-    with_application(dialed, endpoint, hub_runs, None)
+    with_application(runtime, dialed, endpoint, hub_runs, None)
 }
 
 pub(super) fn with_application(
+    runtime: &Handle,
     dialed: client_endpoint::Dialed,
     endpoint: Closer,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     application: Option<crate::v7::Application>,
 ) -> Transport {
     let connection = dialed.connection;
-    let reader = Reader { recv: dialed.recv, connection: connection.clone() };
-    let writer = Writer { send: dialed.send, connection: connection.clone() };
-    let mut link = Link::new(connection, endpoint, hub_runs, application);
+    let reader = Reader { recv: dialed.recv, connection: connection.clone(), runtime: runtime.clone() };
+    let writer = Writer { send: dialed.send, connection: connection.clone(), runtime: runtime.clone() };
+    let mut link = Link::new(runtime.clone(), connection, endpoint, hub_runs, application);
     link.calls = Some(connection_rpc::Calls::new(link.connection.clone()));
     Transport::new(reader, writer, link)
 }
 
-struct Running(tokio::task::JoinHandle<()>);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-pub(super) fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
-    Ok(Box::new(Running(runtime()?.spawn(work))))
+pub(super) fn scheduler(
+    runtime: Handle,
+) -> impl Fn(client_core::Work) -> io::Result<client_core::Scheduled> + Send + Sync + 'static {
+    move |work| Ok(Box::new(spawn_owned(&runtime, work)))
 }
 
 impl client_core::Streams for Link {
     fn follow(&self, take: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> io::Result<()> {
-        runtime()?.spawn(connection_rpc::feeds::receive(self.connection.clone(), take));
+        // Feed delivery lasts until the link closes.
+        spawn_owned(&self.runtime, connection_rpc::feeds::receive(self.connection.clone(), take)).detach();
         Ok(())
     }
 
@@ -136,18 +103,21 @@ impl client_core::Streams for Link {
     ) -> Result<Vec<u8>, client_core::ClientError> {
         let calls = self.calls.as_ref().ok_or(rrpc::Error::Unsupported)?;
         let answer = if let Some(progress) = progress {
-            let result = block_on(calls.call_observed(
-                request,
-                route,
-                || progress.sending = Some(Instant::now()),
-                || progress.first_byte = Some(Instant::now()),
-            ))?;
+            let result = block_on(
+                &self.runtime,
+                calls.call_observed(
+                    request,
+                    route,
+                    || progress.sending = Some(Instant::now()),
+                    || progress.first_byte = Some(Instant::now()),
+                ),
+            )?;
             if result.is_ok() {
                 progress.received = Some(Instant::now());
             }
             result
         } else {
-            block_on(calls.call(request, route))?
+            block_on(&self.runtime, calls.call(request, route))?
         };
         match answer {
             Err(_) if self.connection.close_reason().is_some() => Err(client_core::ClientError::Disconnected),
@@ -266,15 +236,23 @@ impl Drop for Link {
     fn drop(&mut self) {
         self.end();
         if let Some(endpoint) = self.endpoint.take() {
-            close(endpoint);
+            close(&self.runtime, endpoint);
         }
     }
 }
 
-pub(super) fn close(endpoint: Closer) {
-    let _ = block_on(async move {
+pub(super) fn close(runtime: &Handle, endpoint: Closer) {
+    let closing = async move {
         let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-    });
+    };
+    if Handle::try_current()
+        .is_ok_and(|current| current.id() == runtime.id() && current.runtime_flavor() == RuntimeFlavor::CurrentThread)
+    {
+        // A single-threaded runtime cannot block on itself during drop. Let it drive the close after Drop returns.
+        spawn_owned(runtime, closing).detach();
+        return;
+    }
+    let _ = block_on(runtime, closing);
 }
 
 /// Says why a stream failed: a hub that refused this client's key, or one that has gone.
@@ -288,7 +266,7 @@ fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match block_on(self.recv.read(buf))? {
+        match block_on(&self.runtime, self.recv.read(buf))? {
             Ok(read) => Ok(read.unwrap_or(0)),
             Err(e) => Err(failed(&self.connection, &e)),
         }
@@ -297,7 +275,7 @@ impl Read for Reader {
 
 impl Write for Writer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match block_on(async { tokio::time::timeout(WRITE_WITHIN, self.send.write(buf)).await })? {
+        match block_on(&self.runtime, async { tokio::time::timeout(WRITE_WITHIN, self.send.write(buf)).await })? {
             Ok(Ok(written)) => Ok(written),
             Ok(Err(e)) => Err(failed(&self.connection, &e)),
             Err(_) => {
@@ -317,29 +295,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_client_can_close_its_endpoint_from_its_runtime() {
-        // Allow time to schedule the close and its timeout even on a busy runtime.
+    fn closing_an_endpoint_on_its_runtime_worker_does_not_deadlock() {
         const REPORT_WITHIN: Duration = CLOSE_WITHIN.saturating_mul(3);
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
         let key = client_endpoint::ClientKey::make();
-        let endpoint = block_on(client_endpoint::ClientEndpoint::bind(&key)).unwrap().unwrap();
-        let handle = endpoint.closer();
+        let endpoint = block_on(runtime.handle(), client_endpoint::ClientEndpoint::bind(&key)).unwrap().unwrap();
+        let closer = endpoint.closer();
         drop(endpoint);
-        let (done, closed) = std::sync::mpsc::channel();
-        runtime().unwrap().spawn(async move {
-            close(handle);
+        let (done, finished) = std::sync::mpsc::channel();
+        let handle = runtime.handle().clone();
+        runtime.spawn(async move {
+            close(&handle, closer);
             done.send(()).unwrap();
         });
-
-        assert_eq!(closed.recv_timeout(REPORT_WITHIN), Ok(()));
+        assert_eq!(finished.recv_timeout(REPORT_WITHIN), Ok(()));
     }
 
     #[test]
-    fn calls_from_other_runtimes_and_plain_threads_run_on_the_client_runtime() {
-        let client = runtime().unwrap().handle().id();
-        let check = || assert_eq!(block_on(async { Handle::current().id() }).unwrap(), client);
-        check();
-        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async { check() });
-        tokio::runtime::Builder::new_multi_thread().worker_threads(1).build().unwrap().block_on(async { check() });
+    fn closing_an_endpoint_from_a_current_thread_runtime_does_not_deadlock() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let key = client_endpoint::ClientKey::make();
+        runtime.block_on(async {
+            let endpoint = client_endpoint::ClientEndpoint::bind(&key).await.unwrap();
+            let closer = endpoint.closer();
+            drop(endpoint);
+            close(&Handle::current(), closer);
+        });
     }
 
     fn open_paths<'a>(paths: impl Iterator<Item = (&'a TransportAddr, bool, Duration)>) -> Network {

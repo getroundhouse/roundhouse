@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Global};
 
 use crate::timers::Timers;
@@ -16,15 +14,20 @@ pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
     cx.try_global::<MainWindow>().map(|main| main.0)
 }
 
-/// Once what the app keeps on this device is saved, waiting up to [`Timers::keeping`], since nothing else holds
-/// quitting back once the window has gone. A test, which can't quit, has `quit` say so.
+/// Once what the app keeps on this device is saved and app-owned tasks finish, waiting up to [`Timers::keeping`],
+/// since nothing else holds quitting back once the window has gone. A test, which can't quit, has `quit` say so.
 pub fn quit_once_it_closes(quit: fn(&mut App), cx: &mut App) {
     cx.on_window_closed(move |cx, closed| {
         if handle(cx).is_some_and(|main| main.window_id() == closed) {
-            let (saved, by) = (crate::saving::all_saved(cx), Instant::now() + Timers::of(cx).keeping);
+            let saved = crate::saving::all_saved(cx);
+            let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
+            let tasks = crate::runtime::tasks(cx);
             cx.spawn(async move |cx| {
-                // On one of the executor's threads, as quitting's other waits are.
-                cx.background_spawn(async move { crate::saving::wait_until_saved(saved, by) }).await;
+                if let Some(tasks) = tasks {
+                    crate::runtime::wait_all_on(tasks.handle(), saved, Some(&tasks), by).await;
+                } else if by > std::time::Instant::now() {
+                    cx.background_spawn(async move { crate::saving::wait_until_saved(saved, by) }).await;
+                }
                 cx.update(quit);
             })
             .detach();

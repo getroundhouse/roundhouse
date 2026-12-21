@@ -9,7 +9,7 @@ impl Drop for TestDaemon {
     /// as one of another build that a test killed, is what was wanted.
     fn drop(&mut self) {
         let started = self.started.close();
-        let stopped = local_hub::stop_hub(&self.hub.paths);
+        let stopped = local_hub::stop_hub(self.runtime.handle(), &self.hub.paths);
         let outlived: Vec<u32> = started.into_iter().filter_map(|mut hub| stop(&mut hub)).collect();
         // Not in a test that failed, since a panic as it unwinds would end the run without saying why.
         if std::thread::panicking() {

@@ -247,7 +247,10 @@ fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
     assert!(Command::new("mkfifo").arg(&original).status().unwrap().success());
     let connecting = std::thread::spawn({
         let (daemon, paths) = (stamped(&original, 1), paths.clone());
-        move || connect_or_start(&paths, &daemon, "test").map(drop)
+        move || {
+            let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+            connect_or_start(runtime.handle(), &paths, &daemon, "test").map(drop)
+        }
     });
     // It's copying, so it found no hub. Then another is up, and this copy doesn't turn out to be the build.
     let mut pipe = wait_for("the copy to open the original", || {

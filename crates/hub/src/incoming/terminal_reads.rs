@@ -11,7 +11,7 @@ use super::client_seven::{Listener, WITHIN};
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
 use crate::worker_link::WorkerLink;
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_application_connection_checks_the_selected_rows_before_returning_text() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
@@ -27,7 +27,9 @@ async fn the_application_connection_checks_the_selected_rows_before_returning_te
     let key = ClientKey::make();
     let listener = Listener::start(dir.path(), &hub, &key).await;
     let paired = listener.paired();
-    let window = client_core::OnHub::connect(move || client_dial::connect(&paired, &key, Route::Any, "desktop"));
+    let runtime = tokio::runtime::Handle::current();
+    let window =
+        client_core::OnHub::connect(move || client_dial::connect(&runtime, &paired, &key, Route::Any, "desktop"));
     waiting::task::until(WITHIN, "terminal records", || window.hub().caught_up()).await;
     let records = window.hub().records().unwrap().snapshot();
     assert_eq!(records.terminals(&shell.workspace_id), std::slice::from_ref(&shell));

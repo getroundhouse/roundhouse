@@ -11,6 +11,7 @@ use super::{TIMEOUT, TestDaemon, daemon_for_tests};
 pub(crate) struct HubAhead {
     hub: Child,
     paths: protocol::paths::Paths,
+    runtime: tokio::runtime::Handle,
 }
 
 impl TestDaemon {
@@ -26,11 +27,11 @@ impl TestDaemon {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let paths = self.hub.paths.clone();
+        let (paths, runtime) = (self.hub.paths.clone(), self.runtime.handle().clone());
         waiting::thread::until(TIMEOUT, "timed out waiting for the hub to listen", || {
-            local_hub::connect_local(&paths, "test").is_ok()
+            local_hub::connect_local(&runtime, &paths, "test").is_ok()
         });
-        HubAhead { hub, paths }
+        HubAhead { hub, paths, runtime }
     }
 }
 
@@ -38,7 +39,7 @@ impl Drop for HubAhead {
     /// The way the app stops a hub, so it has let go of its lock by the time the test daemon looks. Before the test
     /// daemon goes, so a stand-in the hub calls is still there as it stops.
     fn drop(&mut self) {
-        let _ = local_hub::stop_hub(&self.paths);
+        let _ = local_hub::stop_hub(&self.runtime, &self.paths);
         super::stopping::stop(&mut self.hub);
     }
 }

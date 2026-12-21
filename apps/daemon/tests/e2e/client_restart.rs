@@ -177,7 +177,7 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     let (_, session) = daemon.workspace(&client);
 
     // A client that subscribes, then doesn't read what the hub sends until everything has finished.
-    let (reader, mut writer, _open) = local_hub::dial(&daemon.paths()).unwrap().into_parts();
+    let (reader, mut writer, _open) = local_hub::dial(daemon.runtime(), &daemon.paths()).unwrap().into_parts();
     let requests = [
         ClientRequest::Hello(Hello {
             client_7_companion: false,

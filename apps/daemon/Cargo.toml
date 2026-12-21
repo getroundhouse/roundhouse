@@ -31,6 +31,7 @@ libc.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+client-dial.workspace = true
 computer.workspace = true
 connection-iroh.workspace = true
 providers.workspace = true

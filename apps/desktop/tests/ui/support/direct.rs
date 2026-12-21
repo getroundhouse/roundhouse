@@ -1,7 +1,9 @@
 #![cfg(test)]
 
+use std::ops::Deref;
 use std::path::PathBuf;
 
+use client_dial::ClientRuntime;
 use desktop::app::HubSource;
 use desktop::checkout::Checkout;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -17,22 +19,36 @@ use super::Ui;
 /// The model and effort Claude starts with, as its adapter describes them.
 pub(crate) const CLAUDE_STARTS_WITH: (ModelName, Effort) = (ModelName::named("opus"), Effort::Xhigh);
 
+/// Keeps a direct test client's temporary directory and Tokio runtime alive together.
+pub(crate) struct ClientDir {
+    dir: TempDir,
+    _runtime: ClientRuntime,
+}
+
+impl Deref for ClientDir {
+    type Target = TempDir;
+
+    fn deref(&self) -> &TempDir {
+        &self.dir
+    }
+}
+
 /// Allocates a temporary desktop client data directory wired directly to `hub` (useful when a test needs to write
 /// `settings.json` or model files before opening the window).
-pub(crate) fn direct_source(hub: &TestHub) -> (TempDir, HubSource) {
+pub(crate) fn direct_source(hub: &TestHub) -> (ClientDir, HubSource) {
     let (dir, source) = data_dir();
     (dir, source.with_direct(hub.connector_with_seven()))
 }
 
 // Goes at client protocol 7. Only tests explicitly exercising legacy Client 6 wire paths need this.
-pub(crate) fn direct_source_six(hub: &TestHub) -> (TempDir, HubSource) {
+pub(crate) fn direct_source_six(hub: &TestHub) -> (ClientDir, HubSource) {
     let (dir, source) = data_dir();
     (dir, source.with_direct(hub.connector()))
 }
 
 /// As [`direct_source`], whose app dials `hub` as `key`, so it's on the device `key` names.
 #[cfg(target_os = "macos")]
-pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (TempDir, HubSource) {
+pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (ClientDir, HubSource) {
     let (dir, source) = data_dir();
     (dir, source.with_direct(hub.connector_with_seven_as(key)))
 }
@@ -52,11 +68,12 @@ pub(crate) fn agent_offers() -> Vec<test_hub::AgentOffer> {
         .collect()
 }
 
-fn data_dir() -> (TempDir, HubSource) {
+fn data_dir() -> (ClientDir, HubSource) {
     let dir = tempfile::Builder::new().prefix("test-hub-").tempdir().unwrap();
-    let source = hub_source(dir.path(), test_hub::BUILD, test_hub::BUILD_NUMBER);
+    let runtime = ClientRuntime::new("test-desktop-ui").unwrap();
+    let source = hub_source(runtime.handle(), dir.path(), test_hub::BUILD, test_hub::BUILD_NUMBER);
     std::fs::create_dir_all(&source.paths.data_dir).unwrap();
-    (dir, source)
+    (ClientDir { dir, _runtime: runtime }, source)
 }
 
 impl<'a> Ui<'a> {

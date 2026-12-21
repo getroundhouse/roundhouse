@@ -145,7 +145,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_creation_failure_keeps_its_prompt_without_opening_over_another_hub(cx: &mut gpui_kit::TestAppContext) {
-        let (_dir, window, host) = host(cx);
+        let (_dir, _runtime, window, host) = host(cx);
         let local = cx.read(|cx| host.read(cx).active());
         let dialog = cx.update(|cx| {
             window

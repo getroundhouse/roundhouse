@@ -35,6 +35,8 @@ pub(super) struct Driver {
     pub(super) hub: HubSource,
     /// Keeps the live in-memory hub alive until the app's window has closed.
     pub(super) live_hub: Option<TestHub>,
+    /// Keeps the scene's client runtime alive until the driver drops.
+    pub(super) _runtime: client_dial::ClientRuntime,
 }
 
 /// It holds only the agent's own events, so how many there are isn't the session's last `seq`.

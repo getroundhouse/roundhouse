@@ -9,11 +9,10 @@ use desktop::app::{AppView, HubSource, Linking, Quitting, StoppedHub};
 use desktop::last_input::last_input_was;
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::VisualTestContext;
-use tempfile::TempDir;
 use test_hub::{Asked, HubBuild, TestHub};
 
 use crate::menus::{QUIT, choose};
-use crate::support::{TestDaemon, Ui, direct_source, wait_out_setup};
+use crate::support::{ClientDir, TestDaemon, Ui, direct_source, wait_out_setup};
 
 /// A test is a build from a checkout, which doesn't keep running in the menu bar until it's turned on.
 fn kept_in_the_menu_bar<'a>(cx: &'a mut gpui_kit::TestAppContext, daemon: &TestDaemon) -> Ui<'a> {
@@ -24,7 +23,7 @@ fn kept_in_the_menu_bar<'a>(cx: &'a mut gpui_kit::TestAppContext, daemon: &TestD
 }
 
 /// Opens the app, kept in the menu bar, on a hub, for tests that never stop or restart the hub.
-fn kept_in_the_menu_bar_on_a_hub(cx: &mut gpui_kit::TestAppContext) -> (TestHub, TempDir, Ui<'_>) {
+fn kept_in_the_menu_bar_on_a_hub(cx: &mut gpui_kit::TestAppContext) -> (TestHub, ClientDir, Ui<'_>) {
     let hub = TestHub::builder().build_info(HubBuild::on_demand()).build();
     hub.project("signals");
     let (dir, source) = direct_source(&hub);
@@ -58,7 +57,7 @@ fn in_the_menu_bar(ui: &mut Ui<'_>) -> bool {
 }
 
 fn hub_runs(hub: &HubSource) -> bool {
-    local_hub::connect_running(&hub.paths, "test").is_ok()
+    local_hub::connect_running(hub.runtime(), &hub.paths, "test").is_ok()
 }
 
 #[gpui_kit::test]
@@ -134,9 +133,16 @@ fn the_item_s_quit_can_stop_the_app_s_hub_too(cx: &mut gpui_kit::TestAppContext)
     open_the_item(&mut ui);
     use_the_item(&mut ui, Some(Choice::Quit));
     ui.wait("the question", |ui| ui.asked().is_some());
+    let deadline = ui.cx.read(desktop::shutdown_deadline).expect("deadline set before Stop Hub and Quit");
     ui.click("quit-stop-hub");
+    assert_eq!(
+        ui.cx.read(desktop::shutdown_deadline),
+        Some(deadline),
+        "Stop Hub and Quit cleared the shutdown deadline"
+    );
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+    assert_eq!(ui.cx.read(desktop::shutdown_deadline), Some(deadline), "finishing Stop Hub and Quit lost the deadline");
     assert!(!hub_runs(&daemon.hub), "the hub is still running");
 }
 
@@ -221,7 +227,9 @@ fn restarting_the_app_s_hub_from_the_item_connects_to_the_next(cx: &mut gpui_kit
     let daemon = TestDaemon::new();
     let mut ui = kept_in_the_menu_bar(cx, &daemon);
     let pid = |daemon: &TestDaemon| {
-        local_hub::connect_running(&daemon.hub.paths, "test").and_then(|hub| hub.hub_status()).map(|s| s.pid)
+        local_hub::connect_running(daemon.runtime(), &daemon.hub.paths, "test")
+            .and_then(|hub| hub.hub_status())
+            .map(|s| s.pid)
     };
     let before = pid(&daemon).unwrap();
 

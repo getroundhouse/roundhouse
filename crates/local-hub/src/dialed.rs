@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, ControlConnection, Introduction, Transport};
+use client_dial::block_on;
 use client_endpoint::{ClientEndpoint, DialError, Offer};
 use connection_iroh::Connection as Dialed;
 use hub_endpoint::client_list;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
+use tokio::runtime::Handle;
 
 /// The endpoint closes as its link is dropped, so the hub sees the client has gone at once, not once the connection
 /// has idled out.
@@ -36,21 +38,25 @@ impl Hub {
 
 /// Connects to the hub on this machine and says hello. The client lists its key under the name of the process it's in,
 /// `cli` or `desktop`, whatever the introduction names.
-pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
+pub fn connect_local(
+    runtime: &Handle,
+    paths: &Paths,
+    introduction: impl Into<Introduction>,
+) -> client_core::Result<Connection> {
     // Allow a starting hub to recover before it serves the first stream.
     const WITHIN: Duration = Duration::from_secs(20);
     let deadline = Instant::now() + WITHIN;
-    reach(paths, Offer::Application)?.connect(introduction.into(), deadline)
+    reach(runtime, paths, Offer::Application)?.connect(introduction.into(), deadline)
 }
 
 /// Opens a connection to the hub on this machine, which hasn't said hello.
-pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
-    Connection::over(dial(paths)?)
+pub fn open_local(runtime: &Handle, paths: &Paths) -> client_core::Result<Connection> {
+    Connection::over(dial(runtime, paths)?)
 }
 
 /// Connect without starting a missing hub or opening a companion connection on Client 7.
-pub fn connect_running(paths: &Paths, client: &str) -> client_core::Result<Connection> {
-    connect_local(paths, Introduction { control: ControlConnection::Omit, ..client.into() })
+pub fn connect_running(runtime: &Handle, paths: &Paths, client: &str) -> client_core::Result<Connection> {
+    connect_local(runtime, paths, Introduction { control: ControlConnection::Omit, ..client.into() })
 }
 
 /// A starting or stopping hub can hold the lock without answering a dial.
@@ -59,17 +65,17 @@ pub fn is_running(paths: &Paths) -> bool {
 }
 
 /// Returns once the hub has exited.
-pub fn stop_hub(paths: &Paths) -> client_core::Result<()> {
-    stop(paths, None)
+pub fn stop_hub(runtime: &Handle, paths: &Paths) -> client_core::Result<()> {
+    stop(runtime, paths, None)
 }
 
 /// Leave a replacement alone if the hub the user was asked about has gone.
-pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
-    stop(paths, Some(pid))
+pub fn stop_hub_if_still(runtime: &Handle, paths: &Paths, pid: u32) -> client_core::Result<()> {
+    stop(runtime, paths, Some(pid))
 }
 
-fn stop(paths: &Paths, pid: Option<u32>) -> client_core::Result<()> {
-    let hub = match connect_running(paths, "cli") {
+fn stop(runtime: &Handle, paths: &Paths, pid: Option<u32>) -> client_core::Result<()> {
+    let hub = match connect_running(runtime, paths, "cli") {
         Ok(hub) => hub,
         Err(e) if client_core::hub_is_missing(&e) && !is_running(paths) => return Ok(()),
         Err(e) => return Err(e),
@@ -85,11 +91,11 @@ fn stop(paths: &Paths, pid: Option<u32>) -> client_core::Result<()> {
 /// Dials the hub on this machine by its address file, and lists this client's key for it to admit. Only a hub holding
 /// its lock is dialed, since one that has gone leaves its address file behind. An error of kind
 /// [`io::ErrorKind::NotFound`] is no hub, or one that hasn't bound its endpoint, as one that's starting hasn't.
-pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
-    reach(paths, Offer::Control)?.control()
+pub fn dial(runtime: &Handle, paths: &Paths) -> Result<Transport, ClientError> {
+    reach(runtime, paths, Offer::Control)?.control()
 }
 
-fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channel> {
+fn reach(runtime: &Handle, paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channel> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
     if !hub_runs(&paths.lock) {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no hub is running").into());
@@ -100,7 +106,8 @@ fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channe
     }
     let (key, name) = crate::client_keys::client_key()?;
     let (list, lock) = (paths.authorized_clients.clone(), paths.lock.clone());
-    let transport = client_dial::block_on(async move {
+    let channel_runtime = runtime.clone();
+    let transport = block_on(runtime, async move {
         let endpoint = ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?;
         client_list::add(&list, &endpoint.key(), &name).map_err(|e| other(&e))?;
         let dialed = match endpoint.negotiate(&address_file, offer).await {
@@ -115,7 +122,7 @@ fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channe
         };
         let hub = Hub::of(&lock);
         close_when_the_hub_goes(hub.clone(), dialed.connection().clone());
-        Ok::<_, ClientError>(client_dial::Channel::new(dialed, Some(Box::new(move || hub.is_there()))))
+        Ok::<_, ClientError>(client_dial::Channel::new(dialed, channel_runtime, Some(Box::new(move || hub.is_there()))))
     })??;
     Ok(transport)
 }
@@ -197,16 +204,17 @@ mod tests {
         let (stand_in, other_stand_in) = (dir.path().join("stand-in.sock"), elsewhere.path().join("stand-in.sock"));
         stand_in_hub::listen(&stand_in, |_| Does::Nothing);
         StandIn::default().as_companion().to_every_connection().listen(&other_stand_in, |_| Does::Nothing);
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
         let _hub = crate::Door::holding_the_lock(&paths, &stand_in).unwrap();
         let _other = crate::Door::holding_the_lock(&other, &other_stand_in).unwrap();
         // The other admits this client, so only the key can tell them apart.
-        connect_local(&other, "test").unwrap();
+        connect_local(runtime.handle(), &other, "test").unwrap();
         let address_file = |paths: &Paths| paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
         let address = |paths: &Paths| connection_iroh::address_file::read(&address_file(paths)).unwrap();
         let other_place = protocol::dialing::HubAddress { direct: address(&other).direct, ..address(&paths) };
         hub_endpoint::address_file::write(&address_file(&paths), &other_place).unwrap();
 
-        let reached = connect_local(&paths, "test");
+        let reached = connect_local(runtime.handle(), &paths, "test");
 
         assert!(reached.is_err(), "it took the other for the hub");
     }
@@ -224,7 +232,8 @@ mod tests {
         stand_in_hub::listen(&stand_in, |_| Does::Nothing);
         let _door = crate::Door::open(&paths, &stand_in).unwrap();
 
-        let refused = connect_local(&paths, "test").err().unwrap();
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+        let refused = connect_local(runtime.handle(), &paths, "test").err().unwrap();
 
         assert!(
             matches!(&refused, ClientError::Io(e) if e.kind() == io::ErrorKind::NotFound),

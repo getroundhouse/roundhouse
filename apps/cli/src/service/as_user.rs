@@ -11,6 +11,7 @@ use client_core::{Connection, ControlConnection, Introduction, hub_is_missing};
 use protocol::client::HubStatus;
 use protocol::client::switches::{SetOutcome, Switch};
 use protocol::paths::Paths;
+use tokio::runtime::Handle;
 
 use super::service_user::ServiceUser;
 
@@ -57,13 +58,13 @@ impl AsUser<'_> {
 
 /// `roundhouse hub running`, which prints what [`AsUser::running`] reads: the status of the hub that has this user's
 /// data directory, or `null` where none is running.
-pub(crate) fn print_running(paths: &Paths) -> anyhow::Result<()> {
-    println!("{}", printed(running(paths)?.as_ref())?);
+pub(crate) fn print_running(runtime: &Handle, paths: &Paths) -> anyhow::Result<()> {
+    println!("{}", printed(running(runtime, paths)?.as_ref())?);
     Ok(())
 }
 
-fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
-    match local_hub::connect_running(paths, "cli") {
+fn running(runtime: &Handle, paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
+    match local_hub::connect_running(runtime, paths, "cli") {
         Ok(hub) => Ok(Some(hub.hub_status().context("reading the running hub's status")?)),
         Err(e) if hub_is_missing(&e) => Ok(None),
         Err(e) => Err(e).context("connecting to the running hub"),
@@ -71,9 +72,9 @@ fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
 }
 
 /// `roundhouse hub auto-update`, which prints what [`AsUser::auto_update`] reads.
-pub(crate) fn print_auto_update(paths: &Paths, on: bool) -> anyhow::Result<()> {
+pub(crate) fn print_auto_update(runtime: &Handle, paths: &Paths, on: bool) -> anyhow::Result<()> {
     let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
-    let hub = local_hub::connect_local(paths, cli).context("connecting to the running hub")?;
+    let hub = local_hub::connect_local(runtime, paths, cli).context("connecting to the running hub")?;
     println!("{}", auto_update(&hub, on)?);
     Ok(())
 }

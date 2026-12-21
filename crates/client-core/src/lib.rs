@@ -1,5 +1,6 @@
-//! What every client shares, with no UI and no async runtime. Calls block, so they belong on a background thread, and
-//! subscriptions deliver through a channel that threads and async tasks can both read.
+//! What every client shares, with no UI. Apps create and own the Tokio runtime and pass a handle in.
+//! Calls that still block belong on a background thread. Subscriptions deliver through a channel that threads and async
+//! tasks can both read.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
@@ -21,6 +22,7 @@ pub mod prompt_cache;
 pub mod records;
 pub mod refusals;
 pub mod restarting;
+pub mod runtime;
 pub mod session_log;
 pub mod standing;
 pub mod tasks;

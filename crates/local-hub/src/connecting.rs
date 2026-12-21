@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result, hub_is_missing};
 use protocol::paths::Paths;
+use tokio::runtime::Handle;
 
 use crate::daemon::start_hub;
 use crate::dialed::hub_runs;
@@ -28,26 +29,29 @@ pub enum Starting {
 }
 
 pub fn connect_or_start(
+    runtime: &Handle,
     paths: &Paths,
     daemon: &Daemon,
     introduction: impl Into<Introduction>,
 ) -> std::result::Result<Connection, ConnectError> {
-    connect(paths, daemon, introduction, Starting::IfNoneRuns)
+    connect(runtime, paths, daemon, introduction, Starting::IfNoneRuns)
 }
 
 /// A hub that's running is connected to whatever `starting` says, and none is started where a service is installed to
 /// run this data directory's hub.
 pub fn connect(
+    runtime: &Handle,
     paths: &Paths,
     daemon: &Daemon,
     introduction: impl Into<Introduction>,
     starting: Starting,
 ) -> std::result::Result<Connection, ConnectError> {
-    connect_with_start(paths, daemon, introduction, starting, || {})
+    connect_with_start(runtime, paths, daemon, introduction, starting, || {})
 }
 
 /// Reports when this caller starts a hub, after checking for an existing hub and a service.
 pub fn connect_with_start(
+    runtime: &Handle,
     paths: &Paths,
     daemon: &Daemon,
     introduction: impl Into<Introduction>,
@@ -55,7 +59,7 @@ pub fn connect_with_start(
     on_start: impl FnOnce(),
 ) -> std::result::Result<Connection, ConnectError> {
     let introduction = introduction.into();
-    match crate::connect_local(paths, introduction.clone()) {
+    match crate::connect_local(runtime, paths, introduction.clone()) {
         Ok(client) => return Ok(client),
         Err(e) if hub_is_missing(&e) => {}
         Err(e) => return Err(e.into()),
@@ -66,16 +70,16 @@ pub fn connect_with_start(
     if starting == Starting::Never {
         return Err(ConnectError::NoneStarted);
     }
-    if let Some(client) = wait_while_locked(paths, &introduction)? {
+    if let Some(client) = wait_while_locked(runtime, paths, &introduction)? {
         return Ok(client);
     }
     on_start();
     if let Err(couldnt) = start_hub(paths, daemon) {
         // Another client may have started one meanwhile, and removed the copy this one was about to start.
-        return crate::connect_local(paths, introduction)
+        return crate::connect_local(runtime, paths, introduction)
             .map_err(|e| if e.is_version_mismatch() { e } else { ClientError::from(couldnt) }.into());
     }
-    let client = once_listening(STARTING, || crate::connect_local(paths, introduction.clone()))?;
+    let client = once_listening(STARTING, || crate::connect_local(runtime, paths, introduction.clone()))?;
     // A copy goes out of use once its hub has gone, which is when a client starts the next hub.
     if let Some(build) = &daemon.build {
         old_copies::remove_unused(paths, build);
@@ -92,6 +96,7 @@ pub fn connect_with_start(
     reason = "the pace connecting polls while another hub holds the lock before listening or exiting"
 )]
 fn wait_while_locked(
+    runtime: &Handle,
     paths: &Paths,
     introduction: &Introduction,
 ) -> std::result::Result<Option<Connection>, ConnectError> {
@@ -101,7 +106,7 @@ fn wait_while_locked(
     let deadline = Instant::now() + STARTING;
     loop {
         std::thread::sleep(Duration::from_millis(25));
-        match crate::connect_local(paths, introduction.clone()) {
+        match crate::connect_local(runtime, paths, introduction.clone()) {
             Ok(client) => return Ok(Some(client)),
             Err(e) if !hub_is_missing(&e) => return Err(e.into()),
             Err(e) => {
@@ -161,16 +166,21 @@ mod tests {
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here"));
         let definition = dir.path().join("dev.getroundhouse.hub.plist");
 
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
         let ours = daemon.clone().with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
         ours.start_if_needed(&paths).unwrap();
         let mut starting = false;
-        let refused = connect_with_start(&paths, &ours, "test", Starting::IfNoneRuns, || starting = true).map(drop);
+        let refused =
+            connect_with_start(runtime.handle(), &paths, &ours, "test", Starting::IfNoneRuns, || starting = true)
+                .map(drop);
         assert!(!starting, "joining a service never reports starting a hub");
 
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
         assert!(!paths.data_dir.exists(), "it made nothing to start a hub in");
         let theirs = daemon.with_service_defined_at(launch_daemon_at(&definition, &dir.path().join("another")));
-        let tried = connect_with_start(&paths, &theirs, "test", Starting::IfNoneRuns, || starting = true).map(drop);
+        let tried =
+            connect_with_start(runtime.handle(), &paths, &theirs, "test", Starting::IfNoneRuns, || starting = true)
+                .map(drop);
         assert!(starting, "reports starting before the daemon answers");
         assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");
         assert!(paths.data_dir.exists(), "it made the data directory to start a hub in");
@@ -182,13 +192,14 @@ mod tests {
         let paths = crate::tests::paths_in(dir.path());
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here"));
 
-        let refused = connect(&paths, &daemon, "test", Starting::Never).map(drop);
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+        let refused = connect(runtime.handle(), &paths, &daemon, "test", Starting::Never).map(drop);
         assert!(matches!(refused, Err(ConnectError::NoneStarted)), "{refused:?}");
         assert!(!paths.data_dir.exists(), "it made nothing to start a hub in");
 
         let definition = dir.path().join("dev.getroundhouse.hub.plist");
         let service = daemon.with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
-        let refused = connect(&paths, &service, "test", Starting::Never).map(drop);
+        let refused = connect(runtime.handle(), &paths, &service, "test", Starting::Never).map(drop);
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
     }
 
@@ -210,18 +221,19 @@ mod tests {
         let definition = dir.path().join("dev.getroundhouse.hub.plist");
         let service = daemon.clone().with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
 
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
         for launcher in [&daemon, &service] {
-            let result = connect_or_start(&paths, launcher, "test").map(drop);
+            let result = connect_or_start(runtime.handle(), &paths, launcher, "test").map(drop);
             assert!(matches!(result, Err(ConnectError::Client(e)) if e.is_version_mismatch()));
         }
-        let refused = crate::stop_hub(&paths).unwrap_err();
+        let refused = crate::stop_hub(runtime.handle(), &paths).unwrap_err();
         assert!(refused.is_version_mismatch(), "{refused:?}");
         assert!(!hub_is_missing(&refused));
         assert!(crate::is_running(&paths));
         assert!(!paths.log.exists(), "a replacement was attempted");
         assert!(requests.is_empty(), "an application call reached the raw control stream");
 
-        crate::open_local(&paths).unwrap().hello("raw".into()).unwrap();
+        crate::open_local(runtime.handle(), &paths).unwrap().hello("raw".into()).unwrap();
         assert!(matches!(requests.try_recv().unwrap(), protocol::client::ClientRequest::Hello(_)));
     }
 
@@ -246,7 +258,8 @@ mod tests {
         // Starting a hub here would fail.
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
 
-        let joined = connect_or_start(&paths, &daemon, "test").map(drop);
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+        let joined = connect_or_start(runtime.handle(), &paths, &daemon, "test").map(drop);
 
         let _hub = starting.join().unwrap();
         assert!(joined.is_ok(), "{joined:?}");
@@ -273,7 +286,8 @@ mod tests {
         });
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
 
-        let tried = connect_or_start(&paths, &daemon, "test").map(drop);
+        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+        let tried = connect_or_start(runtime.handle(), &paths, &daemon, "test").map(drop);
 
         assert!(released.load(Ordering::SeqCst), "tried to start a new hub while the old one still held its lock");
         assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");

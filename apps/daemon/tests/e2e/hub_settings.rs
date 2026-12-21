@@ -10,7 +10,7 @@ use crate::support::{TestDaemon, wait_for_status, wait_until};
 fn a_change_reaches_every_client_and_outlives_the_hub() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let other = local_hub::open_local(&daemon.paths()).unwrap();
+    let other = local_hub::open_local(daemon.runtime(), &daemon.paths()).unwrap();
     other.hello("test".into()).unwrap();
     let following = RecordsFeed::start(&other);
     wait_until("the other client to hear what the hub starts out doing", || {

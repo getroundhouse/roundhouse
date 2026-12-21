@@ -88,9 +88,9 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
 
     let (answered, answers) = std::sync::mpsc::channel();
     for id in [hung.id.clone(), also_hung.id.clone()] {
-        let (paths, answered) = (daemon.paths(), answered.clone());
+        let (paths, answered, runtime) = (daemon.paths(), answered.clone(), daemon.runtime().clone());
         std::thread::spawn(move || {
-            let answer = local_hub::connect_local(&paths, "test").unwrap().workspace_files(&id).map(drop);
+            let answer = local_hub::connect_local(&runtime, &paths, "test").unwrap().workspace_files(&id).map(drop);
             let _ = answered.send((id, answer.map_err(|e| e.to_string())));
         });
     }
@@ -101,11 +101,12 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
         workers(&daemon).len() == 3
     });
 
-    let paths = daemon.paths();
-    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().hub_status().unwrap());
+    let (paths, runtime) = (daemon.paths(), daemon.runtime().clone());
+    let status = answer(move || local_hub::connect_local(&runtime, &paths, "test").unwrap().hub_status().unwrap());
     assert!(status.is_some(), "hub status waited on one workspace's worker");
-    let (paths, fine_id) = (daemon.paths(), fine.id.clone());
-    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_files(&fine_id).unwrap());
+    let (paths, fine_id, runtime) = (daemon.paths(), fine.id.clone(), daemon.runtime().clone());
+    let status =
+        answer(move || local_hub::connect_local(&runtime, &paths, "test").unwrap().workspace_files(&fine_id).unwrap());
     assert!(status.is_some(), "another workspace waited on it");
     end_stand_ins(&mut daemon);
 }
@@ -120,8 +121,9 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     let client = ready_for_stand_ins(&mut daemon, client);
 
     let instruction = misbehave(&daemon, &hung, "silent");
-    let (paths, hung_id) = (daemon.paths(), hung.id.clone());
-    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_files(&hung_id).map(drop));
+    let (paths, hung_id, runtime) = (daemon.paths(), hung.id.clone(), daemon.runtime().clone());
+    let status =
+        answer(move || local_hub::connect_local(&runtime, &paths, "test").unwrap().workspace_files(&hung_id).map(drop));
 
     let err = status.expect("its start never gave up on it").unwrap_err();
     assert!(err.to_string().contains("didn't answer within"), "{err}");

@@ -135,7 +135,8 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
     let dir = process::testing::tmp_dir("ahui-service-");
-    let mut hub = crate::support::hub_source(dir.path(), test_hub::BUILD, test_hub::BUILD_NUMBER);
+    let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+    let mut hub = crate::support::hub_source(runtime.handle(), dir.path(), test_hub::BUILD, test_hub::BUILD_NUMBER);
     let definition = install_a_service(&hub.paths, &dir.path().join(crate::support::SERVICE));
     let daemon = hub.daemon_mut().unwrap();
     *daemon = daemon.clone().with_service_defined_at(definition);
@@ -147,7 +148,7 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.shows_label("start-hub", "Start the hub"));
-    assert!(local_hub::connect_local(&paths, "test").is_err(), "no hub is running");
+    assert!(local_hub::connect_local(runtime.handle(), &paths, "test").is_err(), "no hub is running");
 }
 
 #[gpui_kit::test]
@@ -158,13 +159,13 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
     ui.new_workspace();
 
     install_a_service(&daemon.hub.paths, &service);
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
+    local_hub::stop_hub(daemon.runtime(), &daemon.hub.paths).unwrap();
 
     ui.wait("the app to see the service stopped", |ui| {
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.has("workspace-title") && ui.has("start-hub-strip") && !ui.has("start-hub"));
-    assert!(local_hub::connect_local(&daemon.hub.paths, "test").is_err(), "no hub is running");
+    assert!(local_hub::connect_local(daemon.runtime(), &daemon.hub.paths, "test").is_err(), "no hub is running");
 }
 
 #[gpui_kit::test]
