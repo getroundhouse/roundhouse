@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use std::{fs, io};
 
 use browser::testing::builds_for_tests;
 use browser::{Browser, Contexts, Openable, Reading, Tab};
@@ -116,13 +117,25 @@ fn helpers_left(_profile: &Path) -> Vec<String> {
 /// The files under `dir` whose bytes hold `text`.
 pub(super) fn files_holding(dir: &Path, text: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            found.extend(files_holding(&path, text));
-        } else if std::fs::read(&path).is_ok_and(|bytes| bytes.windows(text.len()).any(|at| at == text.as_bytes())) {
-            found.push(path);
-        }
-    }
+    search(dir, text.as_bytes(), &mut found).unwrap_or_else(|e| panic!("Couldn't search {dir:?}: {e}"));
+    assert!(dir.is_dir(), "Lost the directory being searched: {dir:?}");
     found
+}
+
+fn search(path: &Path, text: &[u8], found: &mut Vec<PathBuf>) -> io::Result<()> {
+    let metadata = path.metadata()?;
+    if metadata.is_dir() {
+        for entry in fs::read_dir(path)? {
+            let child = entry.unwrap().path();
+            // Chrome can remove an entry between listing the directory and opening the entry.
+            match search(&child, text, found) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => panic!("Couldn't search {child:?}: {e}"),
+            }
+        }
+    } else if metadata.is_file() && fs::read(path)?.windows(text.len()).any(|at| at == text) {
+        found.push(path.to_path_buf());
+    }
+    Ok(())
 }
