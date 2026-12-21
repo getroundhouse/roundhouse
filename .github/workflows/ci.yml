@@ -260,7 +260,7 @@ jobs:
       - run: tools/check-stamp.sh
       - &prune-tree
         if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+        uses: zlangbert/homelab-ci-action/prune@e4000b2f38c43ac01bb73d09be446a01473e1318 # v1.6.0
       - &save-tree
         if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -449,7 +449,7 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+        uses: zlangbert/homelab-ci-action/prune@e4000b2f38c43ac01bb73d09be446a01473e1318 # v1.6.0
         with:
           target_dirs: target/gpui-kit
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -502,7 +502,7 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean -p video -p libvpx-build
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+        uses: zlangbert/homelab-ci-action/prune@e4000b2f38c43ac01bb73d09be446a01473e1318 # v1.6.0
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -522,7 +522,7 @@ jobs:
       - homelab-macos=${{ github.run_id }}
       - cpu=12
       - ram=16
-      - sticky=cargo:80gb:work
+      - sticky=cargo:100gb:work
     timeout-minutes: 60
     env:
       # GitHub's CI=true turns off incremental compilation.
@@ -533,7 +533,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+      - uses: zlangbert/homelab-ci-action@e4000b2f38c43ac01bb73d09be446a01473e1318 # v1.6.0
         with:
           sticky_cache: |
             rustup
@@ -561,12 +561,12 @@ jobs:
           -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
       - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
-      # The tests of a chat's helper, which use TextEdit and Calculator through Cua's driver, and need Accessibility,
-      # which the VM's image allows. Opening an app takes seconds, so they run apart from the limit above, and only
-      # when what they check changes, as docs/standards/testing.md says. Built for the whole workspace, as the tests
-      # above are, so they reuse that build.
+      # Opening apps takes seconds, so run these tests outside the time limit with the default profile to keep the
+      # Mac report intact. Filter in nextest so Cargo reuses the workspace build, as docs/reference/commands.md says.
       - if: ${{ !cancelled() && needs.changes.outputs.apps == 'true' }}
-        run: cargo test --workspace --test e2e --locked -- --ignored 'computer::'
+        run: >-
+          cargo nextest run --workspace --locked --run-ignored only --no-fail-fast
+          -E 'package(daemon) & binary(e2e) & test(/^computer::/)'
       # Fails the job for each hub or worker the tests left running.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh
