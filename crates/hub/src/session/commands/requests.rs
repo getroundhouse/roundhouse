@@ -106,7 +106,7 @@ impl LiveSession {
                 let placed = self.hub()?.place_attachments(&self.id, &self.workspace_id, &prompt.files).await?;
                 // Its worker can take long enough over the files for the chat to close, which withdraws this.
                 if self.closed_since_asked() {
-                    self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+                    self.drop_if_untaken(seq).await;
                     return Ok(());
                 }
                 let mut prompt = prompt.with_files(placed);
@@ -150,7 +150,7 @@ impl LiveSession {
     /// Only the delivery task does this, once setup has ended and the worker is connected.
     pub(super) async fn deliver(&self, hub: &Hub, seq: Seq, asking: Asking) -> Handed {
         if self.closed_since_asked() {
-            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+            self.drop_if_untaken(seq).await;
             return Handed::Settled;
         }
         self.warn_if_setup_failed(hub).await;
@@ -163,7 +163,7 @@ impl LiveSession {
     }
 
     pub(super) async fn not_delivered(&self, seq: Seq, e: ApiError) {
-        self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+        self.drop_if_untaken(seq).await;
         if self.closed_since_asked() {
             return;
         }

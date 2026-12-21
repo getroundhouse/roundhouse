@@ -325,7 +325,7 @@ impl LiveSession {
             // handed is still waiting, for the next agent.
             let untaken = self.state.lock().handed_untaken();
             for prompt in untaken {
-                self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
+                self.drop_if_untaken(prompt).await;
             }
             let body = EventBody::AgentExited { reason, code: None, signal: None, stderr_tail: vec![] };
             self.record_or_log(Origin::Run { run: lost.run, current: true, numbered: None, timing: None }, body).await;
@@ -345,7 +345,7 @@ impl LiveSession {
         self.cancel_approvals(None).await;
         let untaken = self.state.lock().handed_untaken();
         for prompt in untaken {
-            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
+            self.drop_if_untaken(prompt).await;
         }
         if waiting {
             self.outlive_this_hub().await;

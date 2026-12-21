@@ -1,14 +1,18 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use protocol::capability::prompts::Extras;
 use protocol::capability::{Claimed, Control};
-use protocol::client::ErrorCode;
-use protocol::event::EventBody;
-use protocol::model::{QueuedPrompt, Seq, SessionId};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::event::diagnostic::Report;
+use protocol::event::{EventBody, ExitReason};
+use protocol::fixtures::events::user_prompt;
+use protocol::model::{QueuedPrompt, RunId, Seq, SessionId};
 use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::{AgentStarted, WorkerRequest, WorkerResponse};
+use protocol::worker::{AgentStarted, Delivery, WorkerRequest, WorkerResponse};
 
 use super::launching::{Asked, methods, worker};
-use crate::hub::tests::{claimed, hub_with_worktree, serving, taken};
+use crate::hub::tests::{carried_on, claimed, flushed, hub_with_worktree, serving, taken, taking_worker};
+use crate::session::{Item, Origin};
 use crate::worker_link::WorkerLink;
 
 /// Its run refused the prompt, so it says nothing more of the turn the prompt started. The queue waits for the person,
@@ -19,7 +23,7 @@ async fn a_chat_whose_prompt_its_running_agent_never_had_isnt_left_at_work() {
     let hub = hub_with_worktree(dir.path());
     let link = WorkerLink::answering(|request| {
         if let WorkerRequest::AgentControl(_) = request {
-            return Some(Err(protocol::client::ApiError::new(ErrorCode::Worker, "the agent refused it")));
+            return Some(Err(ApiError::new(ErrorCode::Worker, "the agent refused it")));
         }
         let WorkerRequest::AgentStart(spec) = request else { return Some(Ok(taken(&request))) };
         Some(Ok(WorkerResponse::AgentStarted(AgentStarted {
@@ -40,6 +44,69 @@ async fn a_chat_whose_prompt_its_running_agent_never_had_isnt_left_at_work() {
     assert_eq!((session.status, session.queue_held), (protocol::model::SessionStatus::Idle, true));
     let log = hub.blocking(|store| store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false)).await.unwrap();
     assert!(log.iter().any(|event| matches!(event.body, EventBody::PromptDropped { .. })), "{log:?}");
+}
+
+#[tokio::test]
+async fn a_dispatch_queued_behind_worker_loss_stays_out_of_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    let (link, _) = taking_worker(&hub);
+    let run = RunId::new(1);
+    let live = carried_on(&hub, &link, run);
+    let send = |seq| Control::Prompt { seq, prompt: Prompt::new("go"), extras: Extras::default() };
+    let (first, _) = live.record(Origin::Hub, user_prompt("go"), None).await.unwrap();
+    assert_eq!(live.control_claimed(&link, send(first.seq), &claimed()).await.unwrap(), Delivery::Delivered);
+    let (second, _) = live.record(Origin::Hub, user_prompt("go"), None).await.unwrap();
+    live.state.lock().handed_through = Some(second.seq);
+    link.close().await;
+
+    // Queue the loss and dispatch on this thread before ingest gets to run.
+    live.ingest.try_send(Item::AgentLost { link: link.id, reason: ExitReason::WorkerLost }).unwrap();
+    let error = live.control_claimed(&link, send(second.seq), &claimed()).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::Worker);
+    flushed(&live).await;
+
+    let log = hub.blocking(|store| store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false)).await.unwrap();
+    assert!(log.iter().any(|event| event.run == Some(run) && matches!(event.body, EventBody::AgentExited { .. })));
+    let dispatched = log.iter().filter_map(|event| {
+        let EventBody::Diagnostic { fact } = &event.body else { return None };
+        let Report::PromptDispatched { prompt_seq } = **fact else { return None };
+        Some((event.run, prompt_seq))
+    });
+    assert_eq!(dispatched.collect::<Vec<_>>(), [(Some(run), first.seq)]);
+}
+
+#[tokio::test]
+async fn worker_loss_and_failed_delivery_drop_only_the_handed_prompt_once() {
+    for loss_first in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_with_worktree(dir.path());
+        let (link, _) = taking_worker(&hub);
+        let live = carried_on(&hub, &link, RunId::new(1));
+        let (handed, _) = live.record(Origin::Hub, user_prompt("on its way"), None).await.unwrap();
+        let (waiting, _) = live.record(Origin::Hub, user_prompt("next"), None).await.unwrap();
+        live.state.lock().handed_through = Some(handed.seq);
+
+        // Both reach the recording lock with the same prompt still untaken. Tokio grants it in request order.
+        let recording = live.recording.lock().await;
+        let lost = live.agent_lost(link.id, ExitReason::WorkerLost);
+        let failed = live.not_delivered(handed.seq, ApiError::new(ErrorCode::Worker, "worker gone"));
+        let release = async { drop(recording) };
+        let recorded = if loss_first {
+            tokio::join!(biased; lost, failed, release).0
+        } else {
+            tokio::join!(biased; failed, lost, release).1
+        };
+
+        assert!(recorded);
+        let log = hub.blocking(|store| store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false)).await.unwrap();
+        let dropped = log.iter().filter_map(|event| {
+            let EventBody::PromptDropped { prompt } = event.body else { return None };
+            Some(prompt)
+        });
+        assert_eq!(dropped.collect::<Vec<_>>(), [handed.seq], "loss first: {loss_first}");
+        assert_eq!(live.state.lock().progress.queue.untaken(), [waiting.seq]);
+    }
 }
 
 /// The hub hasn't heard the agent go, as when what it wrote last is still on its way. Its worker says it isn't running,
@@ -67,11 +134,8 @@ async fn a_prompt_an_agent_that_has_gone_wasnt_given_goes_to_the_next_one() {
     });
     serving(&hub, &link);
     let live = hub.live_session(&"s".into()).await.unwrap();
-    let prompt = Control::Prompt {
-        seq: Seq::new(1),
-        prompt: protocol::prompt::Prompt::new("x"),
-        extras: protocol::capability::prompts::Extras::default(),
-    };
+    let prompt =
+        Control::Prompt { seq: Seq::new(1), prompt: protocol::prompt::Prompt::new("x"), extras: Extras::default() };
 
     live.send_to_agent(|_| prompt.clone()).await.unwrap();
 
