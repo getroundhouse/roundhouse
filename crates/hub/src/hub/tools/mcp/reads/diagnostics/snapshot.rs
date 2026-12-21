@@ -23,9 +23,11 @@ pub(super) fn snapshot(snapshot: &Snapshot<'_>, selection: &Selection, time: imp
 }
 
 fn section(snapshot: &Snapshot<'_>, section: Section, detail: Detail, time: &impl Fn(i64) -> String) -> Value {
+    let reading = |point| process(point, snapshot.read_at_ms, time);
     match section {
         Section::Hub => json!({
             "state":"current","release":snapshot.build.version(),"build":snapshot.build.number(),
+            "process":reading(snapshot.processes.hub.as_ref()),
         }),
         Section::Workspace => json!({
             "state":"current","local":snapshot.workspace.provider.is_local(),"lifecycle":snapshot.workspace.status,
@@ -33,10 +35,10 @@ fn section(snapshot: &Snapshot<'_>, section: Section, detail: Detail, time: &imp
         }),
         Section::Worker => json!({
             "state":"current","connection":connection(snapshot.worker.connection),"build_matches":snapshot.worker.build_matches,
-            "protocol":snapshot.worker.protocol,
+            "protocol":snapshot.worker.protocol,"process":reading(snapshot.processes.worker.as_ref()),
         }),
         Section::Resources => not_reported(),
-        Section::Run => for_chat(snapshot, |chat| run(chat, snapshot.read_at_ms, time)),
+        Section::Run => for_chat(snapshot, |chat| run(chat, &reading(snapshot.processes.agent.as_ref()), time)),
         Section::Delivery => for_chat(snapshot, |chat| delivery(chat, time)),
         Section::Model => for_chat(snapshot, |chat| model(chat, time)),
         Section::Login => for_chat(snapshot, |chat| login(chat, snapshot.read_at_ms, time)),
@@ -70,12 +72,12 @@ fn omit_missing(value: &mut Value) {
     }
 }
 
-fn run(chat: &Chat<'_>, now: i64, time: &impl Fn(i64) -> String) -> Value {
+fn run(chat: &Chat<'_>, process: &Value, time: &impl Fn(i64) -> String) -> Value {
     let started = chat.started();
     json!({
         "state":"current","agent":chat.session.agent,"id":chat.run.map(|run| format!("r{run}")),
         "turn":chat.session.status,"turn_started_at":chat.session.turn_started_at_ms.map(time),
-        "process":process(chat.process.as_ref(), now, time),"start_seq":started.map(|e|e.seq),"started_at":started.map(|e|time(e.at_ms)),
+        "process":process,"start_seq":started.map(|e|e.seq),"started_at":started.map(|e|time(e.at_ms)),
         "previous":chat.history.exited().map(|e|event(e, time)),
     })
 }
@@ -104,6 +106,8 @@ fn process(point: Option<&hub_telemetry::Latest>, now: i64, time: &impl Fn(i64) 
     });
     json!({
         "state":state, "pid":point.pid, "cli":point.cli, "resident_bytes":point.resident_bytes,
+        "cpu_percent":point.cpu_percent, "cpu_user_seconds":point.cpu_user_seconds,
+        "cpu_system_seconds":point.cpu_system_seconds,
         "observed_at":time(point.observed_ms), "received_at":time(point.received_ms),
         "queued_ms":point.age_ms, "missed_batches":point.missed_batches, "dropped":dropped,
     })
@@ -206,16 +210,35 @@ mod tests {
             missed_batches: 3,
             dropped: None,
             pid: 42,
-            cli: 1,
-            resident_bytes: 8_000,
+            cli: Some(1),
+            resident_bytes: Some(8_000),
+            cpu_percent: Some(125.5),
+            cpu_user_seconds: Some(1.25),
+            cpu_system_seconds: Some(0.0),
         };
-        let read = |point: Option<&Latest>, now| process(point, now, &|ms| ms.to_string());
+        let read = |point: Option<&Latest>, now| {
+            let mut result = process(point, now, &|ms| ms.to_string());
+            omit_missing(&mut result);
+            result
+        };
         assert_eq!(read(None, 10_500), json!({"state":"unknown","reason":"not_reported"}));
         let current = read(Some(&sample), 13_000);
         assert_eq!(current["state"], "current");
         assert_eq!(current["observed_at"], "10000");
         assert_eq!(current["received_at"], "10500");
         assert_eq!(current["missed_batches"], 3);
+        assert_eq!(current["resident_bytes"], 8_000);
+        assert_eq!(current["cpu_percent"], json!(125.5));
+        assert_eq!(current["cpu_user_seconds"], json!(1.25));
+        assert_eq!(current["cpu_system_seconds"], json!(0.0));
+        sample.cli = None;
+        sample.resident_bytes = None;
+        sample.cpu_percent = None;
+        let partial = read(Some(&sample), 13_000);
+        assert!(partial.get("cli").is_none());
+        assert!(partial.get("resident_bytes").is_none());
+        assert!(partial.get("cpu_percent").is_none());
+        assert_eq!(partial["cpu_user_seconds"], json!(1.25));
         assert_eq!(read(Some(&sample), 13_001)["state"], "stale");
         assert_eq!(read(Some(&sample), 10_499)["state"], "uncertain");
         sample.observed_ms = 20_000;

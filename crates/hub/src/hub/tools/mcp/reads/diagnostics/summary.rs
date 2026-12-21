@@ -2,6 +2,7 @@
 //! to the hub, a command runner, or any means to wake a worker or renew a login.
 
 use diagnostics::{Entry, History};
+use hub_telemetry::Latest;
 use protocol::Build;
 use protocol::capability::setup::ToolServerState;
 use protocol::event::diagnostic::LoginSource;
@@ -25,14 +26,21 @@ pub(super) struct Snapshot<'a> {
     pub(super) workspace: &'a Workspace,
     pub(super) worker: Worker,
     pub(super) chat: Option<Chat<'a>>,
+    pub(super) processes: Processes,
     pub(super) read_at_ms: i64,
+}
+
+#[derive(Default)]
+pub(super) struct Processes {
+    pub(super) hub: Option<Latest>,
+    pub(super) worker: Option<Latest>,
+    pub(super) agent: Option<Latest>,
 }
 
 pub(super) struct Chat<'a> {
     pub(super) session: &'a Session,
     pub(super) history: &'a History,
     pub(super) run: Option<RunId>,
-    pub(super) process: Option<hub_telemetry::Latest>,
     pub(super) selected_login: Option<LoginSource>,
     pub(super) servers: Option<&'a [ToolServerState]>,
 }

@@ -10,7 +10,7 @@ use crate::Config;
 /// `EX_TEMPFAIL`, a failure the service manager starts a hub again after, as it doesn't after a success.
 const RESTARTING: u8 = 75;
 
-pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
+pub(crate) fn run(start: HubStart, given: Config, metrics: hub::ProcessMetrics) -> anyhow::Result<ExitCode> {
     let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
     if let (HubStart::AsService, Some(build)) = (start, given.build.stamped()) {
         crate::service_builds::remove_unused(&paths, &build);
@@ -43,6 +43,7 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     // Only a hub installed as a service updates as a client says, so only that one reads the feed.
     let update_feed = if start == HubStart::AsService { hub::UpdateFeed::published() } else { None };
     let config = hub::HubConfig {
+        metrics: Some(metrics),
         relays,
         endpoint_ports: given.endpoint_ports,
         build: given.build,

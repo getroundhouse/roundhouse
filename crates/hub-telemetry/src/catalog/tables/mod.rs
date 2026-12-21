@@ -4,8 +4,8 @@ mod batches;
 mod list;
 mod logs;
 mod metrics;
+mod processes;
 mod shared;
 mod traces;
-mod workers;
 
 pub(super) use list::all;

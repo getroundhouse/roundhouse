@@ -41,8 +41,8 @@ fn expire(db: &Connection, now: i64) -> duckdb::Result<()> {
     let before = now - DAY;
     let oldest = now - 30 * DAY;
     db.execute(include_str!("summarize.sql"), [before])?;
-    db.execute("DELETE FROM agent_memory WHERE received_ms < ?", [before])?;
-    db.execute("DELETE FROM agent_memory_minutes WHERE received_ms < ?", [oldest])?;
+    db.execute("DELETE FROM process_metrics WHERE received_ms < ?", [before])?;
+    db.execute("DELETE FROM process_metric_minutes WHERE received_ms < ?", [oldest])?;
     db.execute("DELETE FROM metric_gaps WHERE received_ms < ?", [oldest])?;
     db.execute(
         "DELETE FROM client_batches WHERE received_ms < CASE WHEN signal = 'metrics' THEN ? ELSE ? END",
@@ -69,9 +69,9 @@ fn expire(db: &Connection, now: i64) -> duckdb::Result<()> {
     Ok(())
 }
 
-const METRICS: &str = "SELECT received_ms, weight, false AS priority FROM agent_memory UNION ALL
+const METRICS: &str = "SELECT received_ms, weight, false AS priority FROM process_metrics UNION ALL
     SELECT received_ms, weight, false FROM metric_gaps UNION ALL
-    SELECT received_ms, weight, false FROM agent_memory_minutes UNION ALL
+    SELECT received_ms, weight, false FROM process_metric_minutes UNION ALL
     SELECT received_ms, weight, false FROM client_metrics UNION ALL
     SELECT received_ms, weight, false FROM client_metric_summaries UNION ALL
     SELECT received_ms, weight, true FROM client_batches WHERE signal='metrics'";
@@ -117,7 +117,9 @@ pub(super) fn trim(db: &Connection, budget: u64) -> duckdb::Result<u64> {
         return Ok(bytes);
     }
     let (cutoff, _) = cutoffs(db, "metrics", METRICS, budget)?;
-    for table in ["agent_memory_minutes", "metric_gaps", "agent_memory", "client_metrics", "client_metric_summaries"] {
+    for table in
+        ["process_metric_minutes", "metric_gaps", "process_metrics", "client_metrics", "client_metric_summaries"]
+    {
         db.execute(&format!("DELETE FROM {table} WHERE received_ms < ?"), [cutoff])?;
     }
     total(db, METRICS)

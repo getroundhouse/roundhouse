@@ -6,7 +6,6 @@ mod dialing;
 mod given_servers;
 mod hello;
 mod holding;
-mod memory;
 mod moves;
 mod outbox;
 mod pictures;
@@ -17,6 +16,7 @@ mod temporary;
 #[cfg(test)]
 mod tests;
 mod tool_reports;
+mod usage;
 mod v7;
 mod worktrees;
 

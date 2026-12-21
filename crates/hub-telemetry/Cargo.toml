@@ -13,7 +13,6 @@ testing = ["telemetry-sdk/testing", "dep:prost"]
 client-signals.workspace = true
 duckdb = { workspace = true, features = ["json"] }
 opentelemetry-proto = { workspace = true, features = ["logs"] }
-otlp2records.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
 prost = { workspace = true, optional = true }

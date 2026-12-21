@@ -15,7 +15,7 @@ async fn discover_an_attribute_before_the_first_batch_then_query_it_by_observati
     let overview = read(&server, SCHEMA, &json!({})).await;
     assert_eq!(overview["dialect"], "DuckDB");
     let directory = overview["tables"].as_array().unwrap();
-    assert!(directory.iter().any(|t| t["name"] == "agent_memory"));
+    assert!(directory.iter().any(|t| t["name"] == "process_metrics"));
     assert!(directory.iter().all(|t| t.get("signals").is_none()));
 
     let hit = read(&server, SCHEMA, &json!({"table":"client_logs","search":"AUDIO_MS"})).await;

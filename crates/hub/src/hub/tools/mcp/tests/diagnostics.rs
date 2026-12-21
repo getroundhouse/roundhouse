@@ -105,11 +105,15 @@ async fn reading_a_connected_worker_uses_only_hub_evidence() {
         let chat = read(&server, "get_diagnostics", &input).await;
         assert_eq!(chat["worker"]["connection"], "connected");
         assert_eq!(chat["resources"], unknown);
+        assert_eq!(chat["hub"]["process"], unknown);
+        assert_eq!(chat["worker"]["process"], unknown);
         assert_eq!(chat["run"]["process"], unknown);
         assert_eq!(chat["failure"]["seq"], 1);
     }
     let workspace = read(&server, "get_diagnostics", &json!({"workspace":"roundhouse://workspace/w"})).await;
     assert_eq!(workspace["worker"]["connection"], "connected");
+    assert_eq!(workspace["hub"]["process"], unknown);
+    assert_eq!(workspace["worker"]["process"], unknown);
     assert_eq!(workspace["resources"], unknown);
     assert!(workspace.get("run").is_none());
 
@@ -254,6 +258,7 @@ async fn login_counts_come_from_the_recorded_run_even_without_worker_measurement
     start(run, started(1000));
     let input = json!({"sections":["login","resources"]});
     let complete = read(&server, "get_diagnostics", &input).await;
+    assert!(["hub", "worker", "run"].iter().all(|section| complete.get(*section).is_none()));
     assert_eq!(complete["resources"]["reason"], "not_reported");
     assert_eq!(complete["login"]["helper"]["calls"], 0);
     assert_eq!(complete["login"]["refresh_interval_ms"], 300_000);

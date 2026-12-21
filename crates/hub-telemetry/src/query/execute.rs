@@ -37,8 +37,10 @@ fn check(connection: &Connection, sql: &str) -> Result<(), QueryError> {
 fn snapshot(connection: &Connection) -> Result<(String, Vec<Value>), QueryError> {
     let sql = "SELECT strftime(now()::TIMESTAMP, '%Y-%m-%dT%H:%M:%S.%gZ') AS read_at,
         EXISTS (FROM telemetry_cutoffs WHERE routine_before_ms > 0 OR important_before_ms > 0) AS cut,
-        EXISTS (FROM metric_gaps) OR EXISTS (FROM agent_memory WHERE missed > 0)
-            OR EXISTS (FROM agent_memory_minutes WHERE missed > 0) AS worker_gap,
+        EXISTS (FROM metric_gaps) OR EXISTS (FROM process_metrics WHERE role != 'hub' AND missed > 0)
+            OR EXISTS (FROM process_metric_minutes WHERE role != 'hub' AND missed > 0) AS worker_gap,
+        EXISTS (FROM process_metrics WHERE role = 'hub' AND missed > 0)
+            OR EXISTS (FROM process_metric_minutes WHERE role = 'hub' AND missed > 0) AS hub_gap,
         EXISTS (FROM client_batches WHERE missed > 0) AS device_gap";
     connection
         .query_row(sql, [], |row| {
@@ -52,7 +54,13 @@ fn snapshot(connection: &Connection) -> Result<(String, Vec<Value>), QueryError>
             if row.get::<_, bool>("worker_gap")? {
                 warnings.push(json!({
                     "code":"worker_gap",
-                    "message":"The hub observed skipped worker batches. Check missed in agent_memory and agent_memory_minutes. A worker can report the reason in metric_gaps."
+                    "message":"The hub observed skipped worker batches. Check missed in process_metrics and process_metric_minutes. A worker can report the reason in metric_gaps."
+                }));
+            }
+            if row.get::<_, bool>("hub_gap")? {
+                warnings.push(json!({
+                    "code":"hub_gap",
+                    "message":"Some readings for the hub process are missing. Check missed in process_metrics and process_metric_minutes."
                 }));
             }
             if row.get::<_, bool>("device_gap")? {
@@ -98,6 +106,7 @@ pub(super) fn run(
         if start.elapsed() >= within || reply.is_closed() { Err(QueryError::Timeout) } else { Ok(()) }
     };
     check_time()?;
+    connection.execute_batch(include_str!("../cpu.sql")).map_err(|_| QueryError::Unavailable)?;
     connection.execute_batch(include_str!("helpers.sql")).map_err(|_| QueryError::Unavailable)?;
     // The reader owns this connection for one request. Closing it ends
     // the snapshot even when a query is interrupted or a page won't fit.
