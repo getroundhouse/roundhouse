@@ -230,21 +230,24 @@ impl Picker {
             .child(detail("Effort", window, cx))
             .child(grow())
             .when(ranked, |v| v.child(detail("Level", window, cx)));
-        let speeds = self.speed_control(selection, offer, window, cx);
-        v_flex()
+
+        let pane = v_flex()
             .w(px(if self.narrow() { 150.0 } else { 208.0 }))
             .flex_none()
             .gap(Space::XSmall)
-            .when(!offer.efforts.is_empty(), |v| v.child(title).child(efforts))
-            .child(grow())
-            .child(
-                v_flex()
-                    .flex_none()
-                    .pt(Space::XSmall)
-                    .gap(Space::XSmall)
-                    .child(detail("Speed", window, cx).pl(Space::Small))
-                    .child(speeds),
-            )
+            .when(!offer.efforts.is_empty(), |v| v.child(title).child(efforts));
+        if self.assignment.is_some() {
+            return pane;
+        }
+        let speeds = self.speed_control(selection, offer, window, cx);
+        pane.child(grow()).child(
+            v_flex()
+                .flex_none()
+                .pt(Space::XSmall)
+                .gap(Space::XSmall)
+                .child(detail("Speed", window, cx).pl(Space::Small))
+                .child(speeds),
+        )
     }
 
     fn speed_control(

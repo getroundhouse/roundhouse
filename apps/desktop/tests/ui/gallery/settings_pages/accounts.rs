@@ -46,6 +46,7 @@ fn the_account_list_and_its_settings_at_each_width() {
         ("accounts", 1032.0, AgentPage::List, None),
         ("accounts-medium", 764.0, AgentPage::List, None),
         ("accounts-small", 560.0, AgentPage::List, None),
+        ("accounts-min", 480.0, AgentPage::List, None),
         ("account-renew", 560.0, personal.clone(), Some(Edit::Token)),
         ("account-reserve", 1032.0, personal, Some(Edit::Reserve)),
         ("account-connect", 1032.0, AgentPage::Connect, Some(Edit::Token)),

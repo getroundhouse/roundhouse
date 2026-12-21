@@ -23,6 +23,7 @@ mod list_rows;
 mod mark_states;
 mod menu_rows;
 mod model_selection;
+mod model_settings;
 mod places;
 mod pull_requests;
 mod screens_approved;

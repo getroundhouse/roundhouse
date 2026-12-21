@@ -1,6 +1,7 @@
 // One model picker for new workspaces and chats, with a separate way to change one turn.
 use board::prelude::*;
-use client_ui::on_boards::{CatalogStudy as Catalog, LevelStudy, ModelLayout as Choice, ModelScene, ModelSettings, QueueStudy as Queue};
+use client_ui::on_boards::{CatalogStudy as Catalog, LevelStudy, ModelLayout as Choice, ModelScene, QueueStudy as Queue};
+use client_ui::model_selection::settings::Example as ModelSettings;
 
 fn workspace(id: &'static str, layout: Choice) -> Part {
     holder(id, client_ui::on_boards::model_selection(ModelScene::Dialog(layout))).of([scene("new-workspace-written").cut(300, 86, 720, 184)])
@@ -209,6 +210,7 @@ fn speeds() -> Part {
         grid(2).gap(Space::XLarge).align(Align::Start).of([
             part("Open Model speeds").of([settings("speed-table", ModelSettings::Speed)]),
             part("Use Fast for Sol Medium and Sol High in Codex").of([settings("speed-fast", ModelSettings::SpeedFast)]),
+            part("Set speeds in a narrow pane").of([settings("narrow-speeds", ModelSettings::NarrowSpeeds)]),
             part("Find the two faster choices").of([settings("faster-only", ModelSettings::FasterOnly)]),
         ]),
     ])
@@ -219,7 +221,9 @@ fn starting_choice() -> Part {
         says("New workspaces use the first available choice at the saved level. Both composers can still use any available model, including one outside the scale. A manual choice leaves the starting level alone."),
         grid(2).gap(Space::XLarge).align(Align::Start).of([
             part("Start new workspaces at 4").of([settings("start-row", ModelSettings::StartRow)]),
-            part("Choose a level from the settings row").of([settings("start-row-menu", ModelSettings::StartRowMenu)]),
+            part("Preview new workspaces on a Mac with only Claude Code").of([settings("start-row-menu", ModelSettings::StartRowMenu)]),
+            part("With no destination, show the saved first choices").of([settings("global-menu", ModelSettings::GlobalMenu)]),
+            part("No available choice at a level").of([settings("unavailable-start", ModelSettings::UnavailableStart)]),
             part("Start with Sol High at 4").of([workspace("workspace-first", Choice::Five)]),
             part("After changing the default at 4, start with Opus High").of([workspace("workspace-after", Choice::FiveApplied)]),
         ]),
@@ -228,30 +232,29 @@ fn starting_choice() -> Part {
 
 fn defaults() -> Part {
     section("Changing a default").id("defaults").of([
-        says("Drag to set priority within a level. The first row is the default. Make default moves a choice to the top. Skip unavailable choices without moving them."),
+        says("The editor always shows the saved order. The starting level menu previews the destination when known. Drag to set priority within a level. The first row is the default. Make default moves a choice to the top. Skip unavailable choices without moving them."),
         grid(2).gap(Space::XLarge).align(Align::Start).of([
-            part("Move Sonnet above Opus, keeping Sol first").of([settings("reordered", ModelSettings::Reordered)]),
-            part("Keep Sol first while it’s unavailable").of([settings("unavailable", ModelSettings::Unavailable)]),
-            part("Make Opus High the default").of([settings("make-default", ModelSettings::ModelMenu)]),
-            part("Opus moves to the top of the custom copy").of([settings("applied", ModelSettings::Applied)]),
+            part("Move Neon above Fable, keeping Astra first").of([settings("reordered", ModelSettings::Reordered)]),
+            part("Keep Astra first while it’s unavailable").of([settings("unavailable", ModelSettings::Unavailable)]),
+            part("Make Fable Medium the default").of([settings("make-default", ModelSettings::ModelMenu)]),
+            part("Fable moves to the top of the custom copy").of([settings("saved", ModelSettings::Saved)]),
         ]),
-        part("Offer one action to update eligible chats").of([says("Save the order immediately. Direct choices, queued prompts and work in progress keep their models.")]),
-        grid(2).gap(Space::XLarge).align(Align::Start).of([
-            part("Leave all six chats as they are").of([settings("saved", ModelSettings::Saved)]),
-            part("Apply the new default to all six").of([settings("updated", ModelSettings::Updated)]),
-            part("Return to Roundhouse and discard the custom scale").of([settings("restore", ModelSettings::Restore)]),
-        ]),
+        says("Existing chats keep their models. Choose the level again in a chat to use the new order."),
+        part("Return to Roundhouse and discard the custom scale").of([settings("restore", ModelSettings::Restore)]),
     ])
 }
 
 fn scale_settings() -> Part {
     section("Managing the scale").id("manage-scale").of([
-        says("Open Manage models from the picker to edit that level. Choose any combination from the catalog. A combination can belong to one level at a time."),
+        part("Open Models from Agents").of([scene("settings-agents")]),
+        says("Open Models from Agents to see your saved choices across the hub. Open Manage models from the picker to edit that level. Choose any combination from the catalog. A combination can belong to one level at a time."),
         grid(2).gap(Space::XLarge).align(Align::Start).of([
             part("One choice per level").of([settings("solo", ModelSettings::Solo)]),
             part("Edit 4 while new workspaces follow 3").of([settings("crowded", ModelSettings::Crowded)]),
-            part("Add Opus Medium at 4").of([settings("add-to-level", ModelSettings::Add)]),
-            part("Show which model moves into first place at 6").of([settings("move-default", ModelSettings::Move)]),
+            part("Add Opus Max at 4").of([settings("add-to-level", ModelSettings::Add)]),
+            part("Show which model moves into first place at 2").of([settings("move-default", ModelSettings::Move)]),
+            part("No matching models").of([settings("no-match", ModelSettings::NoMatch)]),
+            part("Keep saved choices while discovery is unavailable").of([settings("no-catalog", ModelSettings::Empty)]),
             part("Insert, move or remove a level").of([settings("manage-level", ModelSettings::Organize)]),
             part("Insert a new 4 and follow the old 4 to 5").of([settings("insert", ModelSettings::Insert)]),
             part("Choose another starting level before removing 4").of([settings("remove", ModelSettings::Remove)]),
@@ -305,7 +308,7 @@ fn context() -> Part {
         part("Open Manage speeds").of([settings_window("speeds-window", ModelSettings::Speed)]),
         part("Choose Fast for Sol").of([settings_window("fast-window", ModelSettings::SpeedFast)]),
         part("Show faster choices").of([settings_window("faster-window", ModelSettings::FasterOnly)]),
-        part("Switch the default to Opus High").of([settings_window("applied-window", ModelSettings::Applied)]),
+        part("Switch the default to Fable Medium").of([settings_window("saved-window", ModelSettings::Saved)]),
     ])
 }
 
@@ -412,8 +415,8 @@ pub fn model_selection() -> Board {
         )
         .name("Model priority within a level"),
         decided(
-            "2026-12-17, in chat",
-            "One optional action applies a changed default to all eligible chats. Leaving it alone changes none.",
+            "2026-12-20, in chat",
+            "Keep each chat’s selection when the order changes. Choosing the level again takes one click and lets people decide when to switch.",
         )
         .name("Existing chats"),
         decided(

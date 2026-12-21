@@ -4,9 +4,9 @@ use gpui_kit::{App, Context, KeyBinding, KeyBindingContextPredicate, actions};
 use protocol::model_scale::ModelPreferences;
 use protocol::prompt::ModelSelection;
 
-use super::Picker;
 use super::models::speeds;
 use super::picker::Column;
+use super::{Decision, Picker};
 
 #[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
 #[action(namespace = model_picker, no_json)]
@@ -48,6 +48,15 @@ pub fn bind_picker_keys(prompt_context: &str, cx: &mut App) {
 }
 
 impl Picker {
+    pub(super) fn manage(&self) -> Decision {
+        let level = if self.levels() {
+            self.choices.levels().get(self.level_index).map(|level| level.id)
+        } else {
+            self.choices.preferences().and_then(|p| p.matching(self.choices.current.as_ref()?))
+        };
+        Decision::Manage(level)
+    }
+
     pub(super) fn across(&mut self, delta: isize, cx: &mut Context<Self>) {
         if !self.levels() {
             return;
@@ -76,7 +85,7 @@ impl Picker {
             if !offer.efforts.is_empty() {
                 columns.push(Column::Effort);
             }
-            if speeds(offer).len() > 1 {
+            if self.assignment.is_none() && speeds(offer).len() > 1 {
                 columns.push(Column::Speed);
             }
         }

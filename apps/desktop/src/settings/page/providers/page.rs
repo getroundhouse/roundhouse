@@ -85,12 +85,4 @@ impl Within {
         });
         self.show_page(PageId::Providers, window, cx);
     }
-
-    pub(super) fn show_page(&self, page: PageId, window: &mut Window, cx: &mut App) {
-        self.search.update(cx, |input, cx| input.set_value("", window, cx));
-        self.chosen.update(cx, |target, cx| {
-            *target = Some(page);
-            cx.notify();
-        });
-    }
 }

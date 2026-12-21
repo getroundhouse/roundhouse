@@ -103,6 +103,7 @@ fn composer(cx: &App) -> Section {
     section.action("Search models", &ChooseModel::Search, cx);
     section.action("Lower model level", &ChooseModel::Lower, cx);
     section.action("Raise model level", &ChooseModel::Higher, cx);
+    section.action("Reset model selection", &crate::ResetModel, cx);
     for index in 0..protocol::model_scale::ModelPreferences::MAX_LEVELS {
         section.action(&format!("Choose level {}", index + 1), &ChooseModel::At(index), cx);
     }

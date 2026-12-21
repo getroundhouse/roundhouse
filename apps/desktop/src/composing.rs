@@ -67,6 +67,7 @@ impl<V: ModelHost> Composer<'_, V> {
         attached::takes_drops(surface, cx, move |t, paths, cx| attach(t, attached::from_paths(paths), cx))
             .key_context(KEY_CONTEXT)
             .on_action(cx.listener(V::select_model))
+            .on_action(cx.listener(|t, _: &crate::ResetModel, _, cx| t.reset_model(cx)))
             .children(host.picker().map(|picker| Picker::popup(picker, cx)))
             .relative()
             .corners(look::Corner::Card)
@@ -189,7 +190,8 @@ pub(crate) trait ModelHost: Sized + 'static {
     fn choices(&self, cx: &App) -> Choices;
     fn field(&self) -> &MessageEditor;
     fn apply(&mut self, pick: Pick, cx: &mut Context<Self>);
-    fn manage(&self, cx: &mut Context<Self>);
+    fn reset_model(&mut self, cx: &mut Context<Self>);
+    fn manage(&self, level: Option<protocol::model_scale::ScaleLevelId>, cx: &mut Context<Self>);
     fn models_hub(&self) -> &client_core::Hub;
 
     fn reveal_levels(&mut self, _cx: &mut Context<Self>) {}
@@ -237,7 +239,7 @@ pub(crate) trait ModelHost: Sized + 'static {
         self.field().input.focus_handle(cx).focus(window, cx);
         match decision {
             Decision::Apply(pick) => self.apply(pick, cx),
-            Decision::Manage => self.manage(cx),
+            Decision::Manage(level) => self.manage(level, cx),
             Decision::Cancel | Decision::Retry(_) => {}
         }
         cx.notify();

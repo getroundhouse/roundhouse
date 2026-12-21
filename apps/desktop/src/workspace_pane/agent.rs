@@ -99,8 +99,10 @@ impl ModelHost for WorkspacePane {
         &self.linked
     }
 
-    fn manage(&self, cx: &mut Context<Self>) {
-        cx.emit(super::PaneEvent::ManageModels);
+    fn manage(&self, level: Option<protocol::model_scale::ScaleLevelId>, cx: &mut Context<Self>) {
+        if let Some(chat) = self.session() {
+            cx.emit(super::PaneEvent::ManageModels(chat.id.clone(), level));
+        }
     }
 
     fn picker_width(&self, window: &Window, cx: &App) -> Pixels {
@@ -135,15 +137,33 @@ impl ModelHost for WorkspacePane {
 
     fn choices(&self, cx: &App) -> Choices {
         let Some(s) = self.session() else { return Choices::waiting(None) };
-        let current = Some(s.composer_selection());
-        let Ok(Some(catalog)) = self.model_lookup.catalog() else { return Choices::waiting(current) };
-        let records = self.records.snapshot();
-        let signed_out = records.agents_needing_login(look::now_ms(cx));
-        Choices::new(catalog, &self.workspace().provider, Some(s), current, |kind| {
-            records.agents().of(kind).is_some_and(|a| {
-                kind == s.agent || (a.capabilities.conversation.handoff.is_some() && !signed_out.contains(&kind))
-            })
-        })
+        let Ok(Some(catalog)) = self.model_lookup.catalog() else {
+            return Choices::waiting(Some(s.composer_selection()));
+        };
+        Choices::for_chat(catalog, &self.workspace().provider, s, &self.records.snapshot(), look::now_ms(cx))
+    }
+
+    fn reset_model(&mut self, cx: &mut Context<Self>) {
+        let Some(chat) = self.session() else { return };
+        if self.hub == super::composer::Hub::Away
+            || self.selecting_model()
+            || chat.composer_selection() == ModelSelection::execution(chat)
+        {
+            return;
+        }
+        // An empty choice for the running agent restores its exact settings, even during discovery.
+        self.choose(
+            SessionSelect {
+                id: chat.id.clone(),
+                agent: chat.agent,
+                model: None,
+                effort: None,
+                speed: None,
+                level_id: None,
+            },
+            cx,
+        );
+        self.reveal_levels(cx);
     }
 
     fn apply(&mut self, pick: Pick, cx: &mut Context<Self>) {

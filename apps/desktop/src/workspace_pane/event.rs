@@ -17,7 +17,7 @@ pub enum PaneEvent {
     Showing,
     Present(Presentation),
     OpenGit,
-    ManageModels,
+    ManageModels(protocol::model::SessionId, Option<protocol::model_scale::ScaleLevelId>),
     GoTo(client_ui::Destination),
 }
 

@@ -60,12 +60,16 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     ui.hover(id("queued", &queued_review));
     assert!(ui.off(id("send-queued", &queued_review)));
     assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
-    ui.choose_model("model-picker", "Opus");
-    ui.wait("Opus in the picker and the hub", |ui| {
+    ui.input("still writing");
+    ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
+    ui.wait("back to the running model", |ui| {
+        let session = hub.session(&chat).unwrap();
         ui.label("model-picker").as_deref() == Some("Opus Extra high")
-            && hub.session(&chat).unwrap().composer_selection().model == original
+            && session.composer_selection() == protocol::prompt::ModelSelection::execution(&session)
     });
     assert!(!ui.has("composer-warning"));
+    assert_eq!(ui.composer_text(), "still writing");
+    assert_eq!(model(), original);
     assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
     done.open();
     ui.wait("the review on Sonnet", |ui| model().as_str() == "sonnet" && queued(ui).is_empty());

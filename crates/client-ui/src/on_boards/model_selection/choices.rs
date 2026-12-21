@@ -1,6 +1,6 @@
 use gpui_kit::assets::IconName as Glyph;
 use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{Anchor, App, Div, ParentElement as _, SharedString, Styled as _, Window, div, px};
+use gpui_kit::{Anchor, App, Div, ParentElement as _, SharedString, Styled as _, Window, div};
 use look::{
     ButtonKind, ControlSize, Corner, IconSize, IconSizing as _, Shaped as _, Space, Strength, Type, Typeset as _,
 };
@@ -26,14 +26,12 @@ pub(super) const EDIT: Choice = claude(Some(2), "Sonnet", "Medium");
 pub(super) const BUILD: Choice = sol(3, "Medium");
 pub(super) const USUAL: Choice = sol(4, "High");
 pub(super) const OTHER: Choice = claude(Some(4), "Opus", "High");
-pub(super) const TOP: Choice = claude(Some(5), "Opus", "Max");
 pub(super) const ACTIVE: Choice = Choice { level: Some(5), model: "Astra", effort: "Extra high", agent: "Codex" };
 pub(super) const AFTER_ONCE: Choice = claude(Some(3), "Opus", "High");
 pub(super) const START: Choice = claude(Some(4), "Opus", "Extra high");
 pub(super) const COPY: Choice = claude(None, "Sonnet", "Low");
 pub(super) const HIGHEST: Choice = claude(Some(7), "Opus", "Max");
 pub(super) const SIX: Choice = claude(Some(6), "Opus", "Extra high");
-pub(super) const SCALE: [Choice; 5] = [LIGHT, EDIT, BUILD, USUAL, TOP];
 
 pub(super) const EXTENDED: [Choice; 7] = [LIGHT, EDIT, BUILD, USUAL, sol(5, "Extra high"), SIX, HIGHEST];
 
@@ -55,12 +53,6 @@ pub(super) fn grow() -> Div {
 
 pub(super) fn pick(id: &'static str, title: impl Into<SharedString>) -> look::MenuButton {
     look::button(id, ButtonKind::Borderless, ControlSize::Small, title).menu(Anchor::TopLeft, |m, _, _| m)
-}
-
-pub(super) fn select(id: &'static str, label: &'static str, width: f32) -> look::MenuButton {
-    look::button(id, ButtonKind::Outlined, ControlSize::Regular, label)
-        .width(px(width))
-        .menu(Anchor::TopLeft, |m, _, _| m)
 }
 
 pub(super) fn small(id: &'static str, label: &'static str) -> look::Button {

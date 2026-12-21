@@ -15,7 +15,7 @@ mod tests;
 
 #[cfg(test)]
 use client_core::workspace_order::Sort;
-pub(crate) use page::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, PageId, ProjectAction, page};
+pub(crate) use page::{Asking, FIND_KEY, KEY_CONTEXT, ModelPage, OfHub, PageId, ProjectAction, page};
 
 #[cfg(test)]
 use crate::sounds::Sound;

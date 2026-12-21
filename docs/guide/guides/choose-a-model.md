@@ -4,7 +4,7 @@ On desktop, choose a level for the work ahead or pick an agent, model, effort an
 
 ## Start a workspace
 
-A new workspace starts at **level 4**. Write your prompt and press Return to use the model shown. If no model is available at 4, pick another level or a model before creating the workspace. The first chat keeps your choice. The next workspace starts at 4 again.
+A new workspace starts at **level 4** unless you [choose a different starting level](customize-model-levels.md#choose-a-starting-level). Write your prompt and press Return to use the model shown. If none is available, pick another level or model before creating the workspace. The first chat keeps your choice. The next workspace returns to your starting level.
 
 ## Choose by level
 
@@ -15,6 +15,8 @@ Choose a lower level for a straightforward edit. For a change where a mistake wo
 Press `Cmd-Option-Left` or `Cmd-Option-Right` on Mac to move down or up one available level. On Windows or Linux, use `Ctrl-Alt-Left` or `Ctrl-Alt-Right`. The scale opens briefly as you move. The shortcuts skip unavailable levels and stop at either end.
 
 The button beside the numbers shows the model and effort. It also shows the speed when it differs from Standard.
+
+To undo a model change before sending, press `Cmd-Escape` on Mac or `Ctrl-0` on Windows or Linux. In a chat, this restores the agent, model, effort and speed the chat is using. In a new workspace, it returns to your starting level. Your draft and queued prompts stay as they are.
 
 ## Use another model at the same level
 

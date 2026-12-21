@@ -28,7 +28,7 @@ On desktop, [choose a level or a specific model](../../guides/choose-a-model.md)
 | **Effort** | How hard the model thinks, where the model offers a choice |
 | **Speed** | Standard and any other speeds offered for this model and account |
 
-- **A new desktop workspace starts at level 4.** Roundhouse checks the selected provider’s model lists and connected accounts. It tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
+- **A new desktop workspace uses your [starting level](../../guides/customize-model-levels.md).** Roundhouse checks the selected provider’s model lists and connected accounts. The recommended scale starts at level 4 and tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
 - **A machine’s CLI can list models while signed out.** If the agent asks you to sign in, connect the account or choose another agent.
 - **Each level has an order.** Click a number to select the first available choice. Click it again to check availability again. Choosing an alternative in **Levels** leaves the order alone.
 - **Claude Code can choose the version.** For example, **Opus** follows Claude Code’s configuration. **Opus 5.5** stays on that version. The version it reports can differ between accounts and change while a prompt waits in the queue.

@@ -14,7 +14,7 @@ use protocol::model::AgentKind;
 use super::super::machine_info::Machine;
 use super::super::panel::Closes;
 use super::super::screens::{AccountForm, AgentAction, AgentPage, Agents, Login, MachineLogin, ProviderPage};
-use super::super::{Asking, Body, OfHub, Page, PageId, Within};
+use super::super::{Asking, Body, ModelPage, OfHub, Page, PageId, Within};
 use super::choosing::Choice;
 use super::kept::{Form, Kept, To};
 use super::{row, words};
@@ -40,6 +40,9 @@ struct AgentsPage {
 
 impl RenderOnce for AgentsPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if let Some(PageId::Models(page)) = self.within.chosen.read(cx).clone() {
+            return page.draw(&self.within, &self.records, self.asking.as_ref(), window, cx);
+        }
         let key = format!("agents-{}", self.within.chosen.entity_id());
         let machine = Machine::read(&key, self.asking.as_ref().map(|a| &a.hub), window, cx);
         let kept = window.use_keyed_state(key, cx, |_, _| Kept::default());
@@ -87,6 +90,7 @@ impl RenderOnce for AgentsPage {
                 .children(error.map(|why| super::super::panel::refusal(area, why, window, cx)))
                 .child(view.draw(self.within.width, form, window, cx))
         })
+        .into_any_element()
     }
 }
 
@@ -194,6 +198,13 @@ impl Kept {
     ) {
         let agent = self.agent.unwrap_or_else(|| records.agents().for_new_chat());
         let sign_in = records.agents().of(agent).and_then(|a| a.sign_in);
+        let set_switch = |kind, switch, enabled| {
+            if agent == kind
+                && let Some((asking, round)) = self.asking.as_ref().zip(round)
+            {
+                drop(asking.hub.set_switch(round, switch, enabled));
+            }
+        };
         match action {
             AgentAction::Select(kind) => {
                 self.cancel(window, cx);
@@ -208,25 +219,14 @@ impl Kept {
                 }
                 self.page = page;
             }
+            AgentAction::Models => within.show_page(PageId::Models(ModelPage::All), window, cx),
             AgentAction::Installation(kind) => {
                 within.open_provider(ProviderPage::Installations(Some(kind)), window, cx);
             }
             AgentAction::ChooseDefault(id) => self.choose_default(agent, Choice::Account(id), cx),
             AgentAction::Automatic => self.choose_default(agent, Choice::Automatic, cx),
-            AgentAction::SkipChecks(enabled) => {
-                if agent == AgentKind::Claude
-                    && let Some((asking, round)) = self.asking.as_ref().zip(round)
-                {
-                    drop(asking.hub.set_switch(round, Switch::AllowAskedInFullAccess, enabled));
-                }
-            }
-            AgentAction::CodexApps(enabled) => {
-                if agent == AgentKind::Codex
-                    && let Some((asking, round)) = self.asking.as_ref().zip(round)
-                {
-                    drop(asking.hub.set_switch(round, Switch::CodexApps, enabled));
-                }
-            }
+            AgentAction::SkipChecks(enabled) => set_switch(AgentKind::Claude, Switch::AllowAskedInFullAccess, enabled),
+            AgentAction::CodexApps(enabled) => set_switch(AgentKind::Codex, Switch::CodexApps, enabled),
             AgentAction::Renew(id) => {
                 if let Some(account) = records.account(&id) {
                     let name = crate::names::called(records, account);

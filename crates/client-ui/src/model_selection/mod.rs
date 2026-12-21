@@ -6,6 +6,7 @@ mod models;
 mod navigation;
 mod picker;
 mod search;
+pub mod settings;
 #[cfg(test)]
 mod tests;
 

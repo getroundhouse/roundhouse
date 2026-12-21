@@ -310,6 +310,9 @@ fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut 
     ui.press("secondary-1");
     ui.press("alt-secondary-left");
     assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::High));
+    ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
+    assert_eq!(chosen(&ui), (ModelName::named("fable"), Effort::Medium));
+    assert_eq!(ui.dialog_text(), "Check");
     ui.press("secondary-j");
     ui.input("medium opus");
     ui.press("enter");
@@ -318,10 +321,17 @@ fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut 
     assert_eq!(ui.dialog_text(), "Check these changes");
     ui.click("new-workspace-model");
     ui.click("manage-models");
-    ui.wait("Agents in Settings", |ui| ui.has("accounts-connect"));
+    ui.wait("Models in Settings", |ui| ui.has("model-start"));
+    ui.click("model-start");
+    assert_eq!(ui.label(("start-at-level", 3usize)).as_deref(), Some("Level 4, Fable Medium"));
+    ui.click(("start-at-level", 0usize));
+    ui.wait("the saved starting level", |ui| ui.label("model-start").as_deref() == Some("New workspaces, Level 1"));
     ui.click("settings-back");
-    ui.open_new_workspace();
+    open_with_models(&mut ui);
     ui.wait("the kept prompt", |ui| ui.dialog_text() == "Check these changes");
     assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::Medium));
+    ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
+    ui.wait("the new starting level", |ui| chosen(ui) == (ModelName::named("sonnet"), Effort::High));
+    assert_eq!(ui.dialog_text(), "Check these changes");
     assert!(ui.view().records().workspaces().is_empty());
 }

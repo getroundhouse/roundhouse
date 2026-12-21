@@ -1,9 +1,8 @@
 use std::time::Instant;
 
-use protocol::capability::settings::Effort;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentKind, ModelName, Rev};
-use protocol::model_scale::{ModelChoice, ModelPreferences, ModelSpeed, ScaleLevel, ScaleLevelId};
+use protocol::model::Rev;
+use protocol::model_scale::{ModelPreferences, ModelSpeed, START_LEVEL, ScaleLevel, ScaleLevelId, recommended};
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::{Deserialize, Serialize};
 
@@ -16,25 +15,6 @@ struct Saved {
     #[serde(rename = "start")]
     start_level_id: ScaleLevelId,
     speeds: Vec<ModelSpeed>,
-}
-
-fn recommended() -> Vec<ScaleLevel> {
-    use Effort::{High, Medium, Xhigh};
-    let choice = |agent, id, effort| ModelChoice { agent, model: ModelName::named(id), effort };
-    let sol = |effort| choice(AgentKind::Codex, "gpt-6.2-sol", effort);
-    let astra = |effort| choice(AgentKind::Codex, "gpt-6.3-astra", effort);
-    let opus = |effort| choice(AgentKind::Claude, "opus", effort);
-    let fable = |effort| choice(AgentKind::Claude, "fable", effort);
-    let sonnet = |effort| choice(AgentKind::Claude, "sonnet", effort);
-    let helium = |effort| choice(AgentKind::Antigravity, "gemini-helium", effort);
-    let neon = |effort| choice(AgentKind::Antigravity, "gemini-4-neon", effort);
-    vec![
-        ScaleLevel { id: ScaleLevelId(1), choices: vec![sol(Medium), helium(Medium), sonnet(High)] },
-        ScaleLevel { id: ScaleLevelId(2), choices: vec![sol(Xhigh), opus(Medium), neon(Medium)] },
-        ScaleLevel { id: ScaleLevelId(3), choices: vec![astra(Medium), opus(High), helium(Xhigh)] },
-        ScaleLevel { id: ScaleLevelId(4), choices: vec![astra(High), fable(Medium), neon(High), opus(Xhigh)] },
-        ScaleLevel { id: ScaleLevelId(5), choices: vec![astra(Xhigh), neon(Xhigh), fable(High)] },
-    ]
 }
 
 impl Saved {
@@ -52,7 +32,7 @@ pub(in crate::store) fn preferences(conn: &Connection) -> Result<ModelPreference
     let row = conn.query_row(&query, [], |row| Ok((row.at::<String>(c.settings)?, rev_of(row, c.rev)?))).optional()?;
     Ok(match row {
         Some((text, rev)) => serde_json::from_str::<Saved>(&text)?.effective(rev),
-        None => Saved { custom: None, start_level_id: ScaleLevelId(4), speeds: Vec::new() }.effective(Rev::default()),
+        None => Saved { custom: None, start_level_id: START_LEVEL, speeds: Vec::new() }.effective(Rev::default()),
     })
 }
 
