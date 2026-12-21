@@ -103,11 +103,7 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     let inserted = kept.inserted.as_ref().unwrap();
     assert_eq!((inserted.text.as_str(), inserted.by), ("Fix the test.", InsertedBy::Accessibility));
     assert_eq!(kept.ended.as_ref().unwrap().how, How::Heard);
-    assert!(close(&mut ui), "with nothing to lose, the app's own window closes");
-    // As the system closes it once it says it may.
-    ui.handle.update(ui.cx, |_, window, _| window.remove_window()).unwrap();
-    ui.cx.run_until_parked();
-    assert_eq!(ui.quits(), 1, "its own window closing quits it");
+    ui.close_to_quit();
 }
 
 fn close(ui: &mut Ui) -> bool {
