@@ -52,12 +52,12 @@ pub struct Archives {
 }
 
 impl HubRecord<'_> {
-    /// Beside the feed.
+    /// Signed separately from the channel so workers stay available after an update leaves it.
     pub fn name(&self) -> String {
-        format!("{}.json", self.stem())
+        crate::build_key(self.channel, self.version, "hub.json")
     }
 
-    /// Of the archive it's of, beside the feed.
+    /// The basename signed in the feed and record.
     pub fn archive_name(&self) -> String {
         format!("{}.tar.gz", self.stem())
     }
@@ -105,7 +105,8 @@ mod tests {
     fn published() -> (Vec<u8>, Vec<u8>) {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixture");
         let read = |name: String| std::fs::read(fixture.join(&name)).unwrap_or_else(|e| panic!("{name}: {e}"));
-        (read(OF.name()), read(format!("{}.sig", OF.name())))
+        let name = "Roundhouse-0.1.1-macos-arm64-hub.json";
+        (read(name.to_owned()), read(format!("{name}.sig")))
     }
 
     #[test]

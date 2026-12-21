@@ -70,7 +70,7 @@ enum Publishes {
 
 #[derive(Subcommand)]
 enum ReleaseStep {
-    /// Read the published feed, once its signature matches, and print `published` or `new`.
+    /// Read the published feed, once its signature matches, and print `published`, `built` or `new`.
     Prepare {
         #[command(flatten)]
         run: Run,
@@ -117,7 +117,7 @@ enum ReleaseStep {
 
 #[derive(Subcommand)]
 enum ProvidersStep {
-    /// Keep the published list in the run's folder, once its signature matches.
+    /// Verify the provider list and finish any interrupted publication before preparing the next list.
     Read {
         #[command(flatten)]
         run: Run,
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn every_command_uses_the_same_set_of_release_targets() {
-        for name in ["linux-arm64", "osx", "canary", "linux-x64"] {
+        for name in ["linux-arm64", "osx", "edge", "beta", "stable", "linux-x64"] {
             let valid = Target::named(name).is_some();
             for args in [
                 vec!["plan", "--version", "0.1.42"],

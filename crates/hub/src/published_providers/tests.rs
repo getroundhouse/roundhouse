@@ -13,11 +13,11 @@ use super::keeping::{NoProvider, PublishedProviders};
 use crate::published_workers::ReleasedHubs;
 
 const CHANNEL: &str = "linux-arm64";
-const LIST: &str = "providers.linux-arm64.json";
+const LIST: &str = "channels/current/providers/linux-arm64.json";
 
 /// Releases nothing can be read from, since a connection there is refused.
 pub(crate) fn nowhere() -> ReleasedHubs {
-    ReleasedHubs { sources: update_feed::Sources::flat(NOWHERE), key: update_feed::KEY }
+    ReleasedHubs { sources: update_feed::Sources::new(NOWHERE), key: update_feed::KEY }
 }
 
 /// A stand-in for a provider, which only a Unix runs: asked to describe itself it says `says`, and asked anything else
@@ -45,7 +45,7 @@ fn archive(path: &str, holds: &[u8]) -> Vec<u8> {
     tar.into_inner().unwrap().finish().unwrap()
 }
 
-/// What a platform has published: a list signed with a key made here, and each provider's archive beside it.
+/// A signed provider list and the archives it names.
 pub(crate) struct Publishing {
     pair: Ed25519KeyPair,
     listed: Vec<PublishedProvider>,
@@ -72,14 +72,14 @@ impl Publishing {
         self.listing(name, version, 2, &held, Vec::new())
     }
 
-    /// Lists a provider as its archive `listed`, and serves `served` under the archive's name.
     fn listing(mut self, name: &str, version: &str, provider_version: u32, listed: &[u8], served: Vec<u8>) -> Self {
         let file_name = format!("Roundhouse-{version}-{CHANNEL}-provider-{name}.tar.gz");
         let sha256: [u8; 32] = digest(&SHA256, listed).as_ref().try_into().unwrap();
         let sha256 = Sha256::from(sha256).to_string();
-        let archive = Archive { file_name: file_name.clone(), size: listed.len() as u64, sha256 };
+        let archive = Archive { file_name, size: listed.len() as u64, sha256 };
         self.listed.push(PublishedProvider { name: name.into(), version: version.into(), provider_version, archive });
-        self.served.push((file_name, vec![Reply::file(served)]));
+        let path = format!("providers/{name}/{version}/{CHANNEL}/provider.tar.gz");
+        self.served.push((path, vec![Reply::file(served)]));
         self
     }
 
@@ -95,7 +95,7 @@ impl Publishing {
         self.served.push((format!("{LIST}.sig"), vec![Reply::file(signature)]));
         let key = self.key();
         let server = serve(self.served).unwrap();
-        let released = ReleasedHubs { sources: update_feed::Sources::flat(&server.base), key };
+        let released = ReleasedHubs { sources: update_feed::Sources::new(&server.base), key };
         (server, released)
     }
 
@@ -121,8 +121,8 @@ pub(crate) fn install_two(dir: &Path, binary: impl AsRef<[u8]>) {
     let signature = published.pair.sign(&list);
     let verified = Providers::read(&list, signature.as_ref(), &key).unwrap();
     let (_opening, lookup) = super::keeping::Lookup::start();
-    super::keeping::install(&verified, &update_feed::Layout::Flat("offline".into()), LIST, dir, name, 2, &lookup)
-        .unwrap();
+    let sources = update_feed::Sources::new(NOWHERE);
+    super::keeping::install(&verified, &sources.target(CHANNEL), dir, name, 2, &lookup).unwrap();
 }
 
 #[tokio::test]
@@ -166,7 +166,7 @@ mod fetching_one {
     }
 
     fn archive_of(version: &str) -> String {
-        format!("Roundhouse-{version}-{CHANNEL}-provider-vm.tar.gz")
+        format!("providers/vm/{version}/{CHANNEL}/provider.tar.gz")
     }
 
     fn says(version: &str) -> String {
@@ -178,41 +178,6 @@ mod fetching_one {
             .provider("vm", OLDER, PROVIDER_PROTOCOL_VERSION, &says(OLDER))
             .provider("other", NEWER, PROVIDER_PROTOCOL_VERSION, &says("other"))
             .provider("vm", "0.1.9", PROVIDER_PROTOCOL_VERSION + 1, &says("0.1.9"))
-    }
-
-    #[tokio::test]
-    async fn the_provider_channel_replaces_the_old_list_independently_of_app_updates() {
-        let dir = tempfile::tempdir().unwrap();
-        let channel = "channels/current/providers/linux-arm64.json";
-        let archive = "providers/vm/0.1.5/linux-arm64/provider.tar.gz";
-        let publishing = published();
-        let list = Providers { listed: publishing.listed }.to_json().unwrap();
-        let signature = publishing.pair.sign(&list).as_ref().to_vec();
-        let (_, bytes) = publishing.served.into_iter().find(|(name, _)| *name == archive_of(OLDER)).unwrap();
-        let missing = Reply::page_with("403 Forbidden", "");
-        let current = serve(vec![
-            (channel.into(), vec![missing.clone(), Reply::file(list), missing]),
-            (format!("{channel}.sig"), vec![Reply::file(signature)]),
-            (archive.into(), bytes),
-        ])
-        .unwrap();
-        let (legacy, mut released) = Publishing { pair: publishing.pair, listed: vec![], served: vec![] }
-            .provider("vm", "0.1.4", PROVIDER_PROTOCOL_VERSION, &says("0.1.4"))
-            .serve();
-        released.sources.current = Some(current.base.clone());
-        let providers = kept_in(released, dir.path());
-
-        let program = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
-        assert_eq!(std::fs::read_to_string(&program).unwrap(), says("0.1.4"));
-        let old_requests = legacy.asked();
-        let program = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
-        assert_eq!(std::fs::read_to_string(program).unwrap(), says(OLDER));
-        assert_eq!(legacy.asked(), old_requests);
-        assert_eq!(current.asked(), [channel.into(), channel.into(), format!("{channel}.sig"), archive.into()]);
-
-        let program = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
-        assert_eq!(std::fs::read_to_string(program).unwrap(), says(OLDER), "the flat list cannot downgrade a provider");
-        assert_eq!(legacy.asked().last().unwrap(), &format!("{LIST}.sig"));
     }
 
     #[tokio::test]
@@ -235,16 +200,20 @@ mod fetching_one {
     }
 
     #[tokio::test]
-    async fn a_newer_provider_takes_the_place_of_the_one_kept() {
+    async fn a_newer_provider_replaces_the_one_kept_even_if_an_older_list_reappears() {
         let dir = tempfile::tempdir().unwrap();
-        let (_older, released) = published().serve();
-        kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
+        let (older, released) = published().serve();
+        let first = kept_in(released, dir.path());
+        first.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
         let newer = Publishing::new().provider("vm", NEWER, PROVIDER_PROTOCOL_VERSION, &says(NEWER));
         let (_newer, released) = newer.serve();
 
         let program = kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
 
+        assert_eq!(std::fs::read_to_string(&program).unwrap(), says(NEWER));
+        first.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
         assert_eq!(std::fs::read_to_string(program).unwrap(), says(NEWER));
+        assert_eq!(older.asked().last().unwrap(), &format!("{LIST}.sig"));
     }
 
     #[tokio::test]

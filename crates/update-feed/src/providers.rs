@@ -51,7 +51,7 @@ impl PublishedProvider {
         self.name == other.name && self.provider_version == other.provider_version
     }
 
-    /// A temporary return to the flat list must not roll back a compatible provider already installed.
+    /// A stale list must not roll back a compatible provider already installed.
     pub fn newer_than(&self, other: &Self) -> bool {
         self.replaces(other)
             && matches!((order_of(&self.version), order_of(&other.version)), (Ok(kept), Ok(listed)) if kept > listed)
@@ -60,8 +60,8 @@ impl PublishedProvider {
 
 impl Providers {
     /// Where a channel's list is published, beside its feed.
-    pub fn name(channel: &str) -> String {
-        format!("providers.{channel}.json")
+    pub fn name(target: &str) -> String {
+        format!("channels/current/providers/{target}.json")
     }
 
     /// What `list` says, once `signature` is `key`'s of exactly `list`.
@@ -223,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn a_channel_s_list_is_beside_its_feed_under_the_channel_s_name() {
-        assert_eq!(Providers::name("macos-arm64"), "providers.macos-arm64.json");
+    fn the_current_channel_has_a_separate_provider_list_per_target() {
+        assert_eq!(Providers::name("macos-arm64"), "channels/current/providers/macos-arm64.json");
     }
 }

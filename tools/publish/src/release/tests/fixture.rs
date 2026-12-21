@@ -73,19 +73,20 @@ fn the_feed_the_app_and_a_hub_read_lists_the_hub_s_archive_as_this_writes_it() {
 fn the_record_a_hub_reads_is_the_one_this_writes_of_the_fixture_s_release() {
     let dir = tempfile::tempdir().unwrap();
     let run = Run { dir: dir.path().to_owned(), target: mac(), key: fixture::KEY };
-    write(&run.feed().join(FEED), fixture::FEED).unwrap();
+    write(&run.feed().join(mac().selection()), fixture::FEED).unwrap();
 
     let written = record(&run, "0.1.1").unwrap().unwrap();
 
     // By the name a hub builds, and signed as the fixture's is, since Ed25519 signs the same bytes the same way.
     let of = HubRecord { version: "0.1.1", channel: "macos-arm64" };
-    assert_eq!(written, run.feed().join(of.name()));
-    assert_eq!(of.name(), RECORD);
+    let key = "builds/0.1.1/macos-arm64/hub.json";
+    assert_eq!(written, run.feed().join(key));
+    assert_eq!(of.name(), key);
     assert_eq!(fs::read(&written).unwrap(), fixture_s(RECORD));
     let signature = fixture_s(&format!("{RECORD}.sig"));
-    write(&run.feed().join(format!("{RECORD}.sig")), &signature).unwrap();
+    write(&run.feed().join(format!("{key}.sig")), &signature).unwrap();
     let (name, signed) = signed_record(&run, "0.1.1", fixture::FEED).unwrap().unwrap();
-    assert_eq!(name, RECORD);
+    assert_eq!(name, key);
     let archive = of.read(&signed.file, &signed.signature, &fixture::KEY).unwrap();
     assert_eq!(archive.hub.file_name, mac().plan("0.1.1").hub.unwrap().archive.file);
 }

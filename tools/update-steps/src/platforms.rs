@@ -2,24 +2,18 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use distributions::Target;
-use fetching::Fetcher;
-use update_feed::{Feed, Floors, Stranded};
-
-const UPDATE_URL: &str = include_str!("../../../crates/update-feed/update-feed.url");
+use fetching::{FetchError, Fetcher};
+use update_feed::{Feed, Floors, KEY, RELEASES_URL, Stranded};
 
 /// As `FEED_LIMIT_BYTES` in the app's `updates::source` has it.
 const FEED_LIMIT_BYTES: u64 = 1024 * 1024;
 
-/// The feed's signature isn't checked, since this only holds a change back, and what's published still has to check
-/// it.
 pub(crate) fn leave_a_step(floors: Floors) -> anyhow::Result<()> {
     let fetcher = Fetcher::new(Duration::from_secs(60));
     let mut stranded = Vec::new();
     for target in Target::ALL {
-        let url = format!("{}/{}", UPDATE_URL.trim_ascii(), target.feed());
-        let feed = fetcher.bytes(&url, FEED_LIMIT_BYTES)?;
-        let feed: Feed = serde_json::from_slice(&feed).with_context(|| format!("reading {url}"))?;
-        if let Some(why) = feed.stranded_by(floors)? {
+        let (feed, check) = published(&fetcher, target, floors)?;
+        if let Some(why) = feed.stranded_by(check)? {
             stranded.push(format!("{}: {}", target.name(), said(why, floors)));
         }
     }
@@ -36,6 +30,38 @@ pub(crate) fn leave_a_step(floors: Floors) -> anyhow::Result<()> {
         Target::ALL.map(Target::name).join(", ")
     );
     Ok(())
+}
+
+/// An empty private origin returns 403 or 404. In that case check the original signed feed, including
+/// all its database steps. Never switch hosts after receiving a channel document.
+fn published(fetcher: &Fetcher, target: Target, floors: Floors) -> anyhow::Result<(Feed, Floors)> {
+    let url = format!("{RELEASES_URL}/{}", target.selection());
+    let (url, bytes, current) = match fetcher.bytes(&url, FEED_LIMIT_BYTES) {
+        Ok(bytes) => (url, bytes, true),
+        Err(FetchError::Status { status: 403 | 404, .. }) => {
+            let url = format!("https://f001.backblazeb2.com/file/getroundhouse-releases/{}", target.feed());
+            let bytes = fetcher.bytes(&url, FEED_LIMIT_BYTES)?;
+            (url, bytes, false)
+        }
+        Err(error) => return Err(error.into()),
+    };
+    KEY.verify(&bytes, &fetcher.bytes(&format!("{url}.sig"), 64)?)?;
+    let feed: Feed = serde_json::from_slice(&bytes).with_context(|| format!("reading {url}"))?;
+    anyhow::ensure!(feed.releases().next().is_some(), "no full release at {url}");
+    if !current {
+        return Ok((feed, floors));
+    }
+    let channel: serde_json::Value = serde_json::from_slice(&bytes)?;
+    anyhow::ensure!(channel["target"] == target.name(), "wrong target at {url}");
+    Ok((feed, channel_floors(floors)))
+}
+
+/// A channel only contains upgrades after the bridge. Always check workers against its newest release.
+fn channel_floors(mut floors: Floors) -> Floors {
+    if floors.release.is_some_and(|floor| distributions::covered_by_bridge(floor, u64::from(floors.workers.oldest))) {
+        floors.release = None;
+    }
+    floors
 }
 
 fn said(why: Stranded<'_>, floors: Floors) -> String {
@@ -57,5 +83,31 @@ fn said(why: Stranded<'_>, floors: Floors) -> String {
                 speaks.oldest
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_database_step_already_on_the_original_host_is_satisfied() {
+        let feed: Feed = serde_json::from_str(
+            r#"{"Assets":[
+            {"Type":"Full","Version":"0.1.2355","WorkerVersions":{"oldest":5,"newest":6},"UpdatesFrom":"0.1.870"}
+        ]}"#,
+        )
+        .unwrap();
+        let mut floors = update_feed::FLOORS;
+        floors.workers.oldest = 5;
+        floors.workers.newest = 6;
+        floors.release = Some("0.1.870");
+        assert_eq!(feed.stranded_by(channel_floors(floors)).unwrap(), None);
+        floors.release = Some("0.1.2354");
+        assert_eq!(feed.stranded_by(channel_floors(floors)).unwrap(), Some(Stranded::NotKept));
+        floors.release = Some("0.1.870");
+        floors.workers.oldest = 7;
+        floors.workers.newest = 8;
+        assert!(matches!(feed.stranded_by(channel_floors(floors)).unwrap(), Some(Stranded::Workers(_))));
     }
 }

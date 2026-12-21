@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use protocol::Build;
 use protocol::model::WorkerTarget;
 use providers::{PublishedWorker, WorkerBinary};
-use update_feed::{BadChecksum, BadRecord, HubRecord, UpdateFeedKey, hub_channel_for};
+use update_feed::{BadChecksum, BadRecord, Document, HubRecord, UpdateFeedKey, hub_channel_for};
 
 /// As a read of the update feed has.
 const RECORD_TIMEOUT: Duration = Duration::from_secs(30);
@@ -131,22 +131,23 @@ fn read(
 ) -> Result<PublishedWorker, NoPublishedWorker> {
     let record = HubRecord { version, channel };
     let fetcher = Fetcher::new(RECORD_TIMEOUT);
-    let document = match released.sources.record(&fetcher, record, RECORD_LIMIT_BYTES) {
+    let layout = released.sources.target(channel);
+    let url = layout.record(version);
+    let document = match Document::read(&fetcher, &url, RECORD_LIMIT_BYTES) {
         Ok(document) => document,
-        // Only the flat record itself can be absent after both lookups. A missing signature fails the read.
-        Err(FetchError::Status { status: 404, url }) if url.ends_with(&record.name()) => {
+        // A private origin can return 403 for an unpublished build. A missing signature still fails the check.
+        Err(FetchError::Status { status: 403 | 404, url: missing }) if missing == url => {
             return Err(NoPublishedWorker::NotPublished { version: version.to_owned(), target, url });
         }
         Err(why) => {
             return Err(NoPublishedWorker::Unread { version: version.to_owned(), target, why: Box::new(why) });
         }
     };
-    let url = document.url;
     let archive = match record.read(&document.bytes, &document.signature, &released.key) {
         Ok(update_feed::Archives { worker: Some(archive), .. }) => archive,
         Ok(_) => return Err(NoPublishedWorker::NotPublished { version: version.to_owned(), target, url }),
         Err(why) => return Err(NoPublishedWorker::Refused { url, version: version.to_owned(), target, why }),
     };
     let sha256 = archive.sha256_bytes()?.into();
-    Ok(PublishedWorker { target, url: document.layout.worker(version, &archive.file_name), sha256 })
+    Ok(PublishedWorker { target, url: layout.worker(version), sha256 })
 }

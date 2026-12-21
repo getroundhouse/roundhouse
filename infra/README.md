@@ -73,7 +73,9 @@ The build's VM fetches that commit from GitHub, so it has to be pushed.
 
 ## Release downloads
 
-[`releases.tf`](releases.tf) sets up `releases.getroundhouse.dev` alongside the existing release bucket. The release workflow keeps using `RELEASES_BUCKET` and `B2_RELEASES_KEY`. The new bucket has a different name, `BUILDS_BUCKET`, and the `release` environment gets `B2_BUILDS_KEY_ID` and `B2_BUILDS_KEY`. Terraform stores the generated keys in its protected state. Bunny gets a separate key that can only read files in the new bucket.
+[`releases.tf`](releases.tf) sets up `releases.getroundhouse.dev`. The release workflow writes to `BUILDS_BUCKET` with `B2_BUILDS_KEY_ID` and `B2_BUILDS_KEY` from the `release` environment. Terraform stores the generated keys in its protected state. Bunny gets a separate key that can only read files in this bucket.
+
+Keep the original `getroundhouse-releases` bucket readable. Older installations use its final signed feeds, required intermediate updates and exact archives to reach a release that knows the new domain.
 
 Before planning, set `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` in the operator’s environment for the Backblaze account in `us-west-001`. Creating the bucket and keys needs the ability to manage both. Backblaze’s [writeKeys permission](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities) grants full account access. Use a temporary provisioning key and revoke it after setup. Keep it out of GitHub and Terraform state.
 
@@ -81,7 +83,7 @@ Set the Bunny account API key as `bunnynet_api_key` in SOPS or supply `BUNNYNET_
 
 The CNAME target combines the pull zone name with the provider’s `cdn_domain` suffix. Bunny numbers edge rules from one. Set each priority explicitly because the provider defaults to zero and treats the number Bunny assigns as an error.
 
-Before switching clients, check a test download through HTTPS without following redirects. Compare its length and checksum with the original. Check that anonymous access to B2 and requests to `/staging/` through Bunny fail. Confirm that replacing an app or provider selection and its signature under `/channels/` takes effect immediately. Only `/builds/` and `/providers/` have a one-day edge cache. B2 removes hidden versions and cancels unfinished uploads after one day. The publisher controls how long current files stay.
+After an infrastructure change, check a download through HTTPS without following redirects. Compare its length and checksum with the original. Check that anonymous access to B2 and requests to `/staging/` through Bunny fail. Confirm that replacing an app or provider selection and its signature under `/channels/` takes effect immediately. Only `/builds/` and `/providers/` have a one-day edge cache. B2 removes hidden versions and cancels unfinished uploads after one day. The publisher controls how long current files stay.
 
 ## Planning and applying
 

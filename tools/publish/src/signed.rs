@@ -22,7 +22,7 @@ impl Signed {
     }
 
     /// An incomplete pair must fail verification. Only two missing objects mean nothing was published.
-    fn get(store: &dyn Store, name: &str) -> anyhow::Result<Option<Self>> {
+    pub(crate) fn get(store: &dyn Store, name: &str) -> anyhow::Result<Option<Self>> {
         let (file, signature) = rayon::join(|| store.get(name), || store.get(&format!("{name}.sig")));
         match (file?, signature?) {
             (None, None) => Ok(None),

@@ -98,7 +98,7 @@ impl Store for Bucket {
     }
 
     fn put(&self, key: &str, data: Vec<u8>, content_type: &'static str) -> anyhow::Result<()> {
-        // A retry can replace a package, and feeds and provider lists change in place.
+        // Feeds, public downloads and provider lists change in place.
         let attributes =
             Attributes::from_iter([(Attribute::ContentType, content_type), (Attribute::CacheControl, "no-cache")]);
         self.transfer("PUT", key, async {
@@ -236,7 +236,7 @@ mod tests {
         let serving = std::thread::spawn(move || {
             let mut stream = BufReader::new(listener.accept().unwrap().0);
             drop(listener);
-            let upload = request(&mut stream, "PUT /releases/archive");
+            let upload = request(&mut stream, "PUT /releases/builds/0.1.42/linux-arm64/hub.tar.gz");
             assert!(upload.contains("content-type: application/gzip"));
             assert!(upload.contains("cache-control: no-cache"));
             let mut body = [0; 3];
@@ -244,7 +244,7 @@ mod tests {
             assert_eq!(&body, b"hub");
             answer(&mut stream, "");
             let copy = request(&mut stream, "PUT /releases/latest");
-            assert!(copy.contains("x-amz-copy-source: releases/archive"));
+            assert!(copy.contains("x-amz-copy-source: releases/builds/0.1.42/linux-arm64/hub.tar.gz"));
             assert!(!copy.contains("transfer-encoding:"));
             assert!(!copy.contains("content-length:") || copy.contains("content-length: 0"));
             answer(&mut stream, "<CopyObjectResult><ETag>abc</ETag></CopyObjectResult>");
@@ -256,8 +256,8 @@ mod tests {
             answer(&mut stream, "");
         });
 
-        store.put("archive", b"hub".to_vec(), "application/gzip").unwrap();
-        store.copy("archive", "latest").unwrap();
+        store.put("builds/0.1.42/linux-arm64/hub.tar.gz", b"hub".to_vec(), "application/gzip").unwrap();
+        store.copy("builds/0.1.42/linux-arm64/hub.tar.gz", "latest").unwrap();
         assert_eq!(store.size("latest").unwrap(), Some(0));
         assert_eq!(store.get("latest").unwrap().unwrap(), b"hub");
         store.delete("latest").unwrap();

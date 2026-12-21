@@ -5,7 +5,7 @@ use crate::plan::{Download, DownloadFormat};
 pub(crate) const PACK_ID: &str = "Roundhouse";
 
 /// A target identifies the machine that runs the programs. Velopack calls its feed key a channel.
-/// An audience such as stable or canary doesn't change the target or its files.
+/// A release channel such as Edge or Stable doesn't change the target or its files.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Target {
     MacosArm64,
@@ -77,25 +77,30 @@ impl Target {
         format!("releases.{}.json", self.name())
     }
 
-    /// A Mac and amd64 Windows still sign a second feed for clients on Velopack's original defaults.
-    pub fn older_feed(self) -> Option<String> {
-        match self {
-            Self::MacosArm64 => Some("releases.osx.json".into()),
-            Self::WinAmd64 => Some("releases.win.json".into()),
-            Self::WinArm64 | Self::LinuxArm64 | Self::LinuxAmd64 => None,
-        }
+    pub fn selection(self) -> String {
+        update_feed::app_selection(self.name())
+    }
+
+    pub(crate) fn build_key(self, version: &str, file: &str) -> String {
+        update_feed::build_key(self.name(), version, file)
     }
 
     /// Velopack replaces these downloads on every release. Its full and optional delta packages are versioned
     /// separately and named by its feed.
-    pub fn downloads(self) -> Vec<Download> {
+    pub fn downloads(self, version: &str) -> Vec<Download> {
         let named = |format| {
-            let (ending, content_type) = match format {
-                DownloadFormat::Portable => ("-Portable.zip", "application/zip"),
-                DownloadFormat::Setup => ("-Setup.exe", "application/octet-stream"),
-                DownloadFormat::AppImage => (".AppImage", "application/octet-stream"),
+            let (ending, stored, content_type) = match format {
+                DownloadFormat::Portable => ("-Portable.zip", "portable.zip", "application/zip"),
+                DownloadFormat::Setup => ("-Setup.exe", "setup.exe", "application/octet-stream"),
+                DownloadFormat::AppImage => (".AppImage", "desktop.AppImage", "application/octet-stream"),
             };
-            Download { file: format!("{PACK_ID}-{}{ending}", self.name()), format, content_type }
+            Download {
+                versioned: self.build_key(version, stored),
+                download: format!("channels/current/{PACK_ID}-{}{ending}", self.name()),
+                file: format!("{PACK_ID}-{}{ending}", self.name()),
+                format,
+                content_type,
+            }
         };
         match self.system() {
             System::Mac => vec![named(DownloadFormat::Portable)],

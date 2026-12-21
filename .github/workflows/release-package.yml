@@ -4,8 +4,8 @@ on:
   workflow_call:
     secrets:
       FEED_SIGNING_KEY: { required: true }
-      B2_RELEASES_KEY_ID: { required: true }
-      B2_RELEASES_KEY: { required: true }
+      B2_BUILDS_KEY_ID: { required: true }
+      B2_BUILDS_KEY: { required: true }
     inputs:
       target:
         type: string
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 30
     env:
       TARGET: ${{ inputs.target }}
-      STORE: s3://${{ vars.RELEASES_BUCKET }}
+      STORE: s3://${{ vars.BUILDS_BUCKET }}
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
     steps:
@@ -67,8 +67,8 @@ jobs:
         id: feed
         if: github.ref == 'refs/heads/main'
         env: &store-credentials
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
         run: |
           state="$("$PUBLISH" release prepare --target "$TARGET" --store "$STORE" --version "$VERSION" \
             --work "$PACKAGE")"
@@ -84,14 +84,14 @@ jobs:
           "$PUBLISH" release merge --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
             --floors "$RUNNER_TEMP/binaries/floors.json"
       - name: Write and sign the release metadata
-        if: steps.feed.outputs.state == 'new'
+        if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
         env:
           FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
         run: |
           "$PUBLISH" release merge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
             --floors "$RUNNER_TEMP/binaries/floors.json"
       - name: Publish
-        if: steps.feed.outputs.state == 'new'
+        if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
         env: *store-credentials
         run: |
           "$PUBLISH" release upload --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"

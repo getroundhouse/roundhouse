@@ -219,7 +219,8 @@ async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches()
     assert!(!set.leaves_github_to_machine(&"vms".into()));
     assert_eq!(set.github_credentials(&"vms".into()), Some(GithubCredentials::Supplied));
     assert!(set.leaves_github_to_machine(&"local".into()));
-    assert!(server.asked().iter().any(|asked| asked.ends_with("-provider-vm.tar.gz")), "{:?}", server.asked());
+    let asked = server.asked();
+    assert!(asked.iter().any(|path| path == "providers/vm/0.1.5/linux-arm64/provider.tar.gz"), "{asked:?}");
     set.shut_down().await;
     assert_eq!(set.github_credentials(&"vms".into()), None);
 }

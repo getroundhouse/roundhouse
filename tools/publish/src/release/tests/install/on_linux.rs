@@ -8,9 +8,10 @@ use std::process::Child;
 
 use distributions::Target;
 use process::{Signal, signal_group};
+use serde_json::Value;
 
 use super::installer::{Installer, NO_TERMINAL, RAN, archive, finished, hub, release};
-use crate::release::feed::{HUB, assets_of, described, feed_of, is_full, newest_full, version_of};
+use crate::release::feed::{HUB, compact, described, is_full, version_of};
 use crate::release::tests::bench::Bench;
 
 const UNSIGNED: &str = "isn't signed with Roundhouse's key";
@@ -19,16 +20,22 @@ fn nothing() -> Vec<PathBuf> {
     Vec::new()
 }
 
+fn published_hub(bench: &Bench, version: &str) -> PathBuf {
+    bench.in_bucket(&bench.target.plan(version).hub.unwrap().archive.key)
+}
+
 /// Lists the newest hub as the archive now in the bucket, as whoever could write there would, and signs the feed as
 /// `signer`'s runs do, which is with the releases' key only where it's the bench.
 fn list_what_the_bucket_holds(bench: &Bench, signer: &Bench) {
     let feed = bench.in_bucket(&bench.feed());
-    let mut assets = assets_of(&fs::read(&feed).unwrap()).unwrap();
-    let version = version_of(newest_full(&assets).unwrap().unwrap()).unwrap().to_owned();
-    let held = described(&bench.in_bucket(&bench.hub_name(&version))).unwrap();
+    let mut channel: Value = serde_json::from_slice(&fs::read(&feed).unwrap()).unwrap();
+    let version = channel["version"].as_str().unwrap().to_owned();
+    let mut held = described(&published_hub(bench, &version)).unwrap();
+    held["FileName"] = bench.hub_name(&version).into();
+    let assets = channel["Assets"].as_array_mut().unwrap();
     let newest = assets.iter_mut().find(|asset| is_full(asset).unwrap() && version_of(asset).unwrap() == version);
     newest.unwrap()[HUB] = held;
-    fs::write(&feed, feed_of(assets).unwrap()).unwrap();
+    fs::write(&feed, compact(&channel).unwrap()).unwrap();
     signer.sign_file(&feed);
 }
 
@@ -76,7 +83,7 @@ fn it_ends_as_the_install_did_or_as_a_sudo_that_wouldnt_run_it() {
     let installer = Installer::new("linux-amd64");
     let bench = &installer.bench;
     release(bench, "0.1.1");
-    fs::write(bench.in_bucket(&bench.hub_name("0.1.1")), archive(&[("roundhouse", "#!/bin/sh\nexit 7\n")])).unwrap();
+    fs::write(published_hub(bench, "0.1.1"), archive(&[("roundhouse", "#!/bin/sh\nexit 7\n")])).unwrap();
     list_what_the_bucket_holds(bench, bench);
 
     for (sudo, ends_with) in [("exec \"$@\"", 7), ("exit 3", 3)] {
@@ -98,7 +105,7 @@ fn a_feed_or_a_hub_that_isnt_what_the_release_signed_is_refused_and_nothing_of_i
     let published = bench.held();
     let signature = bench.in_bucket(&bench.signature());
     let another_hub = || {
-        fs::write(bench.in_bucket(&bench.hub_name("0.1.2")), hub(bench.target, "0.1.2", "someone else's hub")).unwrap();
+        fs::write(published_hub(bench, "0.1.2"), hub(bench.target, "0.1.2", "someone else's hub")).unwrap();
     };
     let a_feed_listing_it = || {
         another_hub();

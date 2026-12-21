@@ -7,12 +7,14 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Context as _;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::feed::{Order, UPDATES_FROM, WORKER_VERSIONS, is_full, newest_full, order_of, parse_version, version_of};
 
 /// A build's floors, as `roundhoused floors` said them.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Floors {
     /// The oldest version of the worker protocol the build's hub speaks.
     pub(crate) oldest: u64,
@@ -125,10 +127,18 @@ pub(crate) fn kept(assets: Vec<Value>, keep: usize) -> anyhow::Result<Vec<Value>
 /// `tools/update-steps` holds such a change back in the merge queue, so this only catches one that got past it. A
 /// release from before releases said what they speak says nothing to check.
 pub(crate) fn steps_from(assets: &[Value], version: &str, floors: &Floors) -> anyhow::Result<()> {
-    let Some(latest) = newest_full(assets)? else { return Ok(()) };
-    if let Some(floor) = &floors.updates_from {
+    if let Some(floor) = &floors.updates_from
+        && !distributions::covered_by_bridge(floor, floors.oldest)
+    {
         floor_is_a_step(assets, version, floors.oldest, floor)?;
     }
+    let Some(latest) = newest_full(assets)? else {
+        anyhow::ensure!(
+            floors.oldest <= distributions::BRIDGE_WORKER,
+            "{version}'s hub cannot run the bridge release's workers"
+        );
+        return Ok(());
+    };
     let Some((_, newest)) = speaks(latest)? else { return Ok(()) };
     anyhow::ensure!(
         floors.oldest <= newest,

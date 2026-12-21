@@ -1,57 +1,55 @@
-//! The last step: reads what the run published where apps read it, which can be a host with a cache in front of the
-//! bucket.
+//! Read the published result through the same host as installed clients, including any cache in front of the bucket.
 
-use anyhow::Context as _;
+use std::collections::BTreeMap;
+
+use anyhow::{Context as _, ensure};
 use rayon::prelude::*;
-use serde_json::Value;
 
-use super::bridge::written;
-use super::feed::{archives_of, assets_of, file_name, files_of, full_of, size_of, text, version_of};
-use super::record::{record_name, recorded, signed_record};
+use super::feed::{
+    archives_of, assets_of, file_name, full_of, newest_of, of_version, order_of, size_of, text, version_of,
+};
+use super::manifest::Manifest;
+use super::record::signed_record;
 use super::run::Run;
 use crate::checking::Host;
 use crate::signed::read_pair;
 
-/// Checks the published feed, full package, archives and signed record where clients read them. Also checks
-/// the older channel's feed and files if this run published one. Returns a line for each file in the feed.
+/// Check the exact signed metadata and the lengths of the files it offers. Old versions can still
+/// be listed after the public download names have moved on.
 pub(crate) fn check(host: &Host<'_>, run: &Run, version: &str) -> anyhow::Result<Vec<String>> {
-    let feed = run.target.feed();
+    let feed = run.target.selection();
     let pair = read_pair(&run.feed(), &feed)?
         .with_context(|| format!("{} has no feed, so this run published nothing to check", run.feed().display()))?;
     host.serves(&feed, &pair.file, &pair.signature, "feed")?;
-    anyhow::ensure!(run.matches(&pair), "the published feed doesn't match the app's key");
-    // Only once this run uploaded it. One that found its version published already has none to check.
-    let older = written(run)?;
-    if let Some((name, older)) = &older {
-        host.serves(name, &older.file, &older.signature, name)?;
-    }
+    ensure!(run.matches(&pair), "the published feed doesn't match the app's key");
     let assets = assets_of(&pair.file)?;
     let fulls = full_of(&assets, version)?;
     let full = *fulls.first().with_context(|| format!("the published feed doesn't list {version}"))?;
-    // Only once this run uploaded it, as with the older channel's feed.
-    if let Some(said) = recorded(&pair.file, version)?
-        && run.feed().join(record_name(file_name(&said)?)).exists()
-        && let Some((name, record)) = signed_record(run, version, &pair.file)?
-    {
+    let mut sizes = BTreeMap::new();
+    let listed = of_version(&assets, version)?;
+    let plan = run.target.plan(version);
+    let signed = read_pair(&run.feed(), &plan.manifest)?.context("missing published manifest")?;
+    let build = Manifest::signed(run, &plan, &signed)?;
+    host.serves(&plan.manifest, &signed.file, &signed.signature, "build manifest")?;
+    if let Some((name, record)) = signed_record(run, version, &pair.file)? {
         host.serves(&name, &record.file, &record.signature, "record of the hub's archive")?;
     }
-    // And each release the older channel's feed offers, which can be one this channel's first release took over.
-    let on_older = match &older {
-        Some((_, older)) => assets_of(&older.file)?,
-        None => Vec::new(),
-    };
-    let mut offered: Vec<&Value> = Vec::new();
-    for file in std::iter::once(full).chain(&on_older).flat_map(files_of) {
-        let name = file_name(file)?;
-        if !offered.iter().any(|other| file_name(other).is_ok_and(|other| other == name)) {
-            offered.push(file);
+    for file in build.files(&plan, &listed) {
+        sizes.insert(file.key.to_owned(), size_of(file.description)?);
+    }
+    if Some(order_of(full)?) == newest_of(&assets)? {
+        super::channel::verify(&plan, &signed.file, &pair.file)?;
+        for item in plan.desktop.downloads {
+            sizes.insert(item.download, sizes[&item.versioned]);
+        }
+        if let Some(hub) = plan.hub {
+            sizes.insert(hub.download, sizes[&hub.archive.key]);
         }
     }
-    offered.into_par_iter().try_for_each(|file| -> anyhow::Result<()> {
-        let (name, size) = (file_name(file)?, size_of(file)?);
-        let found = host.size(name);
+    sizes.into_par_iter().try_for_each(|(name, size)| -> anyhow::Result<()> {
+        let found = host.size(&name);
         let shown = found.map_or_else(|| "missing".to_owned(), |found| format!("{found} bytes"));
-        anyhow::ensure!(found == Some(size), "{name} is {shown} at {}, not {size} bytes", host.url);
+        ensure!(found == Some(size), "{name} is {shown} at {}, not {size} bytes", host.url);
         Ok(())
     })?;
     let mut lines = Vec::new();

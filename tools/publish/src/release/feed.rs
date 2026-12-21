@@ -5,7 +5,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 /// On a release's full package in the feed, as `{"oldest": 3, "newest": 4}`. Velopack ignores fields it doesn't know.
 pub(crate) const WORKER_VERSIONS: &str = "WorkerVersions";
@@ -16,6 +16,8 @@ pub(crate) const UPDATES_FROM: &str = "UpdatesFrom";
 /// signature covers it, so a hub can check what it downloads.
 pub(crate) const HUB: &str = "Hub";
 pub(crate) const WORKER: &str = "Worker";
+/// The signed build manifest behind a full package.
+pub(crate) const BUILD: &str = "Build";
 
 /// A release's version as three numbers, which order as releases do.
 pub(crate) type Order = [u64; 3];
@@ -38,10 +40,9 @@ pub(crate) fn assets_of(feed: &[u8]) -> anyhow::Result<Vec<Value>> {
     }
 }
 
-/// The feed that lists `assets`, as it's published.
+#[cfg(test)]
 pub(crate) fn feed_of(assets: Vec<Value>) -> anyhow::Result<Vec<u8>> {
-    let feed: Map<String, Value> = [("Assets".to_owned(), Value::Array(assets))].into_iter().collect();
-    compact(&Value::Object(feed))
+    compact(&Value::Object([("Assets".to_owned(), Value::Array(assets))].into_iter().collect()))
 }
 
 /// With nothing between its parts, as a feed is published, and each object's fields in the order they were read or
@@ -125,6 +126,7 @@ pub(crate) fn archives_of(asset: &Value) -> impl Iterator<Item = (&str, &Value)>
     [HUB, WORKER].into_iter().filter_map(|kind| Some((kind, asset.get(kind)?)))
 }
 
+#[cfg(test)]
 pub(crate) fn files_of(asset: &Value) -> Vec<&Value> {
     std::iter::once(asset).chain(archives_of(asset).map(|(_, file)| file)).collect()
 }
@@ -134,6 +136,10 @@ fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
     let digits = |byte: &u8| [DIGITS[usize::from(byte >> 4)], DIGITS[usize::from(byte & 15)]];
     bytes.iter().flat_map(digits).map(char::from).collect()
+}
+
+pub(crate) fn sha256(data: &[u8]) -> String {
+    hex(digest(&SHA256, data).as_ref())
 }
 
 /// A file as the feed describes a package: its name, size and checksums, the checksums in capitals as vpk writes
@@ -147,7 +153,7 @@ pub(crate) fn described(path: &Path) -> anyhow::Result<Value> {
         "FileName": name,
         "Size": data.len(),
         "SHA1": hex(digest(&SHA1_FOR_LEGACY_USE_ONLY, &data).as_ref()),
-        "SHA256": hex(digest(&SHA256, &data).as_ref()),
+        "SHA256": sha256(&data),
     }))
 }
 

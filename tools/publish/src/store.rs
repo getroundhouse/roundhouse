@@ -61,6 +61,9 @@ impl Store for Folder {
     }
 
     fn copy(&self, from: &str, to: &str) -> anyhow::Result<()> {
+        if let Some(folder) = self.0.join(to).parent() {
+            fs::create_dir_all(folder).with_context(|| format!("making {}", folder.display()))?;
+        }
         fs::copy(self.0.join(from), self.0.join(to)).with_context(|| format!("copying {from} to {to}"))?;
         Ok(())
     }

@@ -7,9 +7,11 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::feed::{
-    assets_of, file_name, files_of, matches_bytes, newest_full, newest_of, of_version, parse_version, size_of,
+    BUILD, assets_of, file_name, matches_bytes, newest_full, newest_of, of_version, parse_version, size_of, version_of,
 };
-use super::run::{Run, published};
+use super::manifest::stored;
+use super::record::signed_record;
+use super::run::{Run, Source, published};
 use crate::signed::{Signed, write, write_pair};
 use crate::store::Store;
 
@@ -18,6 +20,8 @@ use crate::store::Store;
 pub(crate) enum Found {
     /// A run published it already, and apps get that feed.
     Published,
+    /// The signed build is complete. Only the feeds and download aliases remain.
+    Built,
     /// It's newer than every published release, and the run's folder is ready for vpk.
     New,
 }
@@ -27,14 +31,12 @@ impl fmt::Display for Found {
         formatter.write_str(match self {
             Found::Published => "published",
             Found::New => "new",
+            Found::Built => "built",
         })
     }
 }
 
-/// Reads the published feed and checks its signature. If it lists `version`, a run already published it, and this
-/// makes sure apps get that feed. Otherwise it refuses a `version` that isn't newer than every published release,
-/// which no app would take, and puts the feed in the run's `base`, and in `releases` with its newest full package,
-/// checked against it, for vpk to make a delta from.
+/// Resume from the newest verified feed or a completed build. Only new builds need Velopack’s delta base.
 pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Result<Found> {
     let this = parse_version(version)?;
     anyhow::ensure!(
@@ -42,19 +44,24 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
         "{} has files from an earlier run, so start from an empty directory",
         run.dir.display()
     );
-    let feed = run.target.feed();
-    let (base, seeded) = base_of(store, run)?;
+    let feed = run.target.selection();
+    let (base, source) = base_of(store, run)?;
     let assets = match &base {
         Some(base) => assets_of(&base.file)?,
         None => Vec::new(),
     };
-    if let Some(base) = &base
-        && !seeded
-    {
+    if let Some(base) = &base {
+        let latest = newest_of(&assets)? == Some(this);
+        if source == Source::Staged && !latest {
+            // Finish the interrupted job before a different version can overwrite its only complete pair.
+            let previous = newest_full(&assets)?.context("no full package in staged feed")?;
+            let recovery = Run { dir: run.dir.join("recovery"), ..*run };
+            let listed = of_version(&assets, version_of(previous)?)?;
+            already_published(store, &recovery, base, &listed, true, Source::Staged)?;
+        }
         let listed = of_version(&assets, version)?;
         if !listed.is_empty() {
-            // A run published it and stopped before it finished, maybe with the feed only under staging/.
-            return already_published(store, run, base, &listed);
+            return already_published(store, run, base, &listed, latest, source);
         }
     }
     // Before the job builds anything, where vpk checks only after a build.
@@ -62,52 +69,79 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
         assets.is_empty() || Some(this) > newest_of(&assets)?,
         "{version} isn't newer than every published release, so no app would take it"
     );
+    if let Some(base) = &base {
+        write_pair(&run.base(), &feed, base)?;
+    }
+    let plan = run.target.plan(version);
+    if let Some((pair, _)) = stored(store, run, &plan)? {
+        write_pair(&run.base(), &plan.manifest, &pair)?;
+        return Ok(Found::Built);
+    }
     fs::create_dir_all(run.releases()).with_context(|| format!("making {}", run.releases().display()))?;
     let Some(base) = base else { return Ok(Found::New) };
-    write_pair(&run.base(), &feed, &base)?;
-    // vpk would make a delta from the older channel's newest package, which an app on it never takes, since the older
-    // channel's feed lists only full packages, and an app on this one is past it.
-    if seeded {
-        return Ok(Found::New);
-    }
-    write(&run.releases().join(&feed), &base.file)?;
+    write(&run.releases().join(run.target.feed()), &base.file)?;
     if let Some(latest) = newest_full(&assets)? {
-        let name = file_name(latest)?;
-        let package =
-            store.get(name)?.with_context(|| format!("the newest full package, {name}, isn't in the bucket"))?;
-        anyhow::ensure!(matches_bytes(&package, latest)?, "{name} in the bucket doesn't match the feed");
-        write(&run.releases().join(name), &package)?;
+        download_base(store, run, latest)?;
     }
     Ok(Found::New)
 }
 
-/// The feed to build on, and whether it's the feed of the channel this one took over from. A channel that took over
-/// from another starts from that one's feed, so the releases it keeps for apps to step to carry over. Only once
-/// nothing is published, so a feed that doesn't match its signature is still refused.
-fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, bool)> {
-    if let Some(base) = published(store, run, &run.target.feed())? {
-        return Ok((Some(base), false));
-    }
-    let Some(older) = run.target.older_feed() else { return Ok((None, false)) };
-    let base = published(store, run, &older)?;
-    let seeded = base.is_some();
-    Ok((base, seeded))
+/// Velopack needs the public package name even when the bytes come from a versioned build.
+fn download_base(store: &dyn Store, run: &Run, latest: &Value) -> anyhow::Result<()> {
+    let name = file_name(latest)?;
+    let plan = run.target.plan(version_of(latest)?);
+    anyhow::ensure!(latest.get(BUILD) == Some(&Value::from(plan.manifest)), "wrong build reference for {name}");
+    let key = &plan.desktop.full;
+    let package = store.get(key)?.with_context(|| format!("the newest full package, {key}, isn't in the bucket"))?;
+    anyhow::ensure!(matches_bytes(&package, latest)?, "{key} in the bucket doesn't match the feed");
+    write(&run.releases().join(name), &package)
+}
+
+pub(crate) fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, Source)> {
+    Ok(match published(store, run, &run.target.selection())? {
+        Some((base, source)) => (Some(base), source),
+        None => (None, Source::Live),
+    })
 }
 
 /// Makes sure apps get the feed that lists this run's release, and that the bucket has each file it lists for it.
-fn already_published(store: &dyn Store, run: &Run, base: &Signed, this_release_s: &[&Value]) -> anyhow::Result<Found> {
-    let feed = run.target.feed();
+fn already_published(
+    store: &dyn Store,
+    run: &Run,
+    base: &Signed,
+    this_release_s: &[&Value],
+    latest: bool,
+    source: Source,
+) -> anyhow::Result<Found> {
+    let feed = run.target.selection();
     write_pair(&run.feed(), &feed, base)?;
-    this_release_s.par_iter().copied().flat_map(files_of).try_for_each(|file| -> anyhow::Result<()> {
-        let name = file_name(file)?;
-        anyhow::ensure!(
-            store.size(name)? == Some(size_of(file)?),
-            "{name} is published in the feed but missing from the bucket"
-        );
-        Ok(())
-    })?;
-    if !base.reads_back(store, &feed)? {
+    let full = this_release_s.iter().find(|a| a.get(BUILD).is_some()).context("missing full package")?;
+    let version = version_of(full)?;
+    let plan = run.target.plan(version);
+    let (signed, build) = stored(store, run, &plan)?.context("missing published manifest")?;
+    anyhow::ensure!(build.assets(&plan.manifest, None).first() == Some(*full), "manifest disagrees with feed");
+    if latest {
+        super::channel::verify(&plan, &signed.file, &base.file)?;
+    }
+    write_pair(&run.feed(), &plan.manifest, &signed)?;
+    if let Some(hub) = &plan.hub {
+        let name = &hub.archive.signed_record;
+        let record = Signed::get(store, name)?.with_context(|| format!("missing {name}"))?;
+        write_pair(&run.feed(), name, &record)?;
+        signed_record(run, version, &base.file)?;
+    }
+    if latest && source == Source::Staged {
+        build.verify_files(store, &plan, this_release_s)?;
         base.put(store, &feed)?;
+    } else {
+        build.files(&plan, this_release_s).par_iter().try_for_each(|file| -> anyhow::Result<()> {
+            anyhow::ensure!(
+                store.size(file.key)? == Some(size_of(file.description)?),
+                "{} is published in the feed but missing from the bucket",
+                file.key
+            );
+            Ok(())
+        })?;
     }
     Ok(Found::Published)
 }

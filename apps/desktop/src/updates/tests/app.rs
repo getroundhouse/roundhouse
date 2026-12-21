@@ -301,7 +301,7 @@ fn workers_to_keep_that_change_during_a_look_are_looked_for_again_at_once(cx: &m
     );
     let _state = app_keeping(&server.base, public(&pair), &installed, ToKeep::oldest_at(Some(3)), cx);
     waiting::thread::until(LOOK_TIMEOUT, "the first look never downloaded 0.1.6", || {
-        server.asked().contains(&package_name("0.1.6"))
+        server.asked().contains(&package_path("0.1.6"))
     });
 
     cx.update(|cx| keep(on_the_app_s_release(Some(4)), cx));
