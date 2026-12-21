@@ -1,7 +1,7 @@
 // One model picker for new workspaces and chats, with a separate way to change one turn.
 use board::prelude::*;
-use client_ui::on_boards::{CatalogStudy as Catalog, LevelStudy, ModelLayout as Choice, ModelScene, QueueStudy as Queue};
 use client_ui::model_selection::settings::Example as ModelSettings;
+use client_ui::on_boards::{CatalogStudy as Catalog, LevelStudy, ModelLayout as Choice, ModelScene, QueueStudy as Queue};
 
 fn workspace(id: &'static str, layout: Choice) -> Part {
     holder(id, client_ui::on_boards::model_selection(ModelScene::Dialog(layout))).of([scene("new-workspace-written").cut(300, 86, 720, 184)])
