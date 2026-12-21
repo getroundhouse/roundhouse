@@ -1,12 +1,13 @@
 use std::sync::LazyLock;
 
+use hub_telemetry::ReadKind;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::reads::{ApprovalRead, ReadChat, ReadWorkspace};
 use serde_json::{Map, Value, json};
 
 use super::super::Caller;
 use super::input::{Input, Transcript};
-use super::{chats, diagnostics, files, projects, schemas, search, transcript, workspaces};
+use super::{chats, diagnostics, files, projects, schemas, search, telemetry, transcript, workspaces};
 use crate::hub::tools::mcp::Called;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -24,12 +25,13 @@ enum Kind {
     Chat,
     Transcript,
     Diagnostics,
+    Telemetry(ReadKind),
     Search,
     ModelCatalog,
     ModelScale,
 }
 
-static READS: LazyLock<[Read; 10]> = LazyLock::new(|| {
+static READS: LazyLock<[Read; 12]> = LazyLock::new(|| {
     [
         Read { kind: Kind::Projects, definition: schemas::projects() },
         Read { kind: Kind::List, definition: schemas::list() },
@@ -38,6 +40,8 @@ static READS: LazyLock<[Read; 10]> = LazyLock::new(|| {
         Read { kind: Kind::Chat, definition: schemas::chat() },
         Read { kind: Kind::Transcript, definition: schemas::transcript() },
         Read { kind: Kind::Diagnostics, definition: schemas::diagnostics() },
+        Read { kind: Kind::Telemetry(ReadKind::Schema), definition: schemas::catalog() },
+        Read { kind: Kind::Telemetry(ReadKind::Query), definition: schemas::query() },
         Read { kind: Kind::Search, definition: schemas::search() },
         Read { kind: Kind::ModelCatalog, definition: schemas::model_catalog() },
         Read { kind: Kind::ModelScale, definition: schemas::model_scale() },
@@ -60,8 +64,17 @@ impl Read {
         }
     }
 
+    fn input<'a>(&self, params: &'a Map<String, Value>) -> Result<Input<'a>, Value> {
+        Input::read(params, &self.definition["inputSchema"]).map_err(|mut error| {
+            if matches!(self.kind, Kind::Telemetry(_)) {
+                error["code"] = json!("invalid_input");
+            }
+            error
+        })
+    }
+
     async fn run(&self, caller: &Caller<'_>, params: &Map<String, Value>) -> Result<Value, Value> {
-        let input = Input::read(params, &self.definition["inputSchema"])?;
+        let input = self.input(params)?;
         let (hub, session) = (caller.hub, caller.session);
         let project_id = input.project_link("project")?;
         if let Some(id) = project_id.clone()
@@ -97,6 +110,7 @@ impl Read {
                     && hub.ready_workspace(&chat.workspace).await.is_ok();
                 Ok(chats::chat(&chat, can_answer))
             }
+            Kind::Telemetry(kind) => telemetry::read(caller, &input, kind).await,
             Kind::Diagnostics => diagnostics::current(caller, &input).await,
             Kind::Transcript => {
                 let read = match input.transcript(&session.id)? {

@@ -19,4 +19,5 @@ mod proposing;
 mod reads;
 mod review;
 mod support;
+mod telemetry;
 use support::{Server, answered};

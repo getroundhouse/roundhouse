@@ -29,3 +29,9 @@ For example, a request can fail just after the agent's access expires. Ask wheth
 The time beside each line is when the hub recorded it. Open the line to see when the worker or hub first observed it. The two clocks can differ. **Replayed** means the worker sent a buffered event on reconnect. A replayed success could have happened before the failure you’re investigating.
 
 Some agents can report a request for access but can’t confirm delivery. A missing report leaves the answer unknown. Roundhouse can report zero requests only when the agent tracked them throughout the run.
+
+## Look back across the hub
+
+An agent can query [measurements and device events](../reference/where-data-is-kept.md) from every project on the same hub. Give it a time and time zone. For example, ask which agents used the most memory when a chat slowed down, or whether speech recognition stalled during a recording on your phone.
+
+The agent can look up what Roundhouse measures even before the hub receives a reading. An empty result can mean the device hasn’t sent the data yet, the hub has already removed it or the event never happened. Ask the agent to check for gaps.

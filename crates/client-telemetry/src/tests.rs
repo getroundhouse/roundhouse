@@ -1,6 +1,7 @@
 use protocol::client::telemetry::{KEEP_MS, Receipt, Signal};
 use protocol::model::HubKey;
 use protocol::telemetry::MAX_BATCH_BYTES;
+use telemetry_sdk::client::Service;
 
 use super::Delivery;
 use super::delivery::{Overflow, Target, now_ms};
@@ -99,7 +100,7 @@ fn flushing_keeps_the_original_destinations_and_purges_work_for_a_forgotten_hub(
     let dir = tempfile::tempdir().unwrap();
     let a = HubKey::from("a");
     let b = HubKey::from("b");
-    let delivery = Delivery::new(vec![a.clone(), b.clone()]);
+    let delivery = Delivery::new(Service::DESKTOP, vec![a.clone(), b.clone()]);
     delivery.start(dir.path().into());
     delivery.enqueue(&[&a, &b], Signal::Logs, vec![1]);
     delivery.set_paired(vec![a.clone()]);
@@ -124,7 +125,7 @@ fn flushing_keeps_the_original_destinations_and_purges_work_for_a_forgotten_hub(
 #[test]
 fn a_directory_that_cannot_open_does_not_hold_up_flush() {
     let file = tempfile::NamedTempFile::new().unwrap();
-    let delivery = Delivery::new(vec!["hub".into()]);
+    let delivery = Delivery::new(Service::DESKTOP, vec!["hub".into()]);
     delivery.start(file.path().into());
     delivery.enqueue(&[&"hub".into()], Signal::Logs, vec![1]);
     delivery.flush();
@@ -141,7 +142,7 @@ impl client_core::Ends for Device {
     }
 
     fn client_key(&self) -> Option<String> {
-        Some("phone".into())
+        Some("device".into())
     }
 
     fn on_this_machine(&self) -> bool {
@@ -212,7 +213,7 @@ fn a_stalled_or_older_hub_replays_on_reconnect_without_delaying_another_hub_or_f
         let dir = tempfile::tempdir().unwrap();
         let a = HubKey::from("a");
         let b = HubKey::from("b");
-        let delivery = Delivery::new(vec![a.clone(), b.clone()]);
+        let delivery = Delivery::new(Service::DESKTOP, vec![a.clone(), b.clone()]);
         delivery.start(dir.path().into());
         let (slow, held) = connect("a", reply);
         let hub = client_core::Hub::caught_up_on(&slow);

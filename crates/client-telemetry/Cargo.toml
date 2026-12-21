@@ -11,6 +11,7 @@ testing = []
 
 [dependencies]
 client-core.workspace = true
+client-signals.workspace = true
 flume.workspace = true
 parking_lot.workspace = true
 protocol.workspace = true
@@ -24,7 +25,6 @@ uuid.workspace = true
 client-core = { workspace = true, features = ["testing"] }
 opentelemetry.workspace = true
 opentelemetry-proto = { workspace = true, features = ["logs"] }
-prost.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 

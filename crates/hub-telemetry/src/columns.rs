@@ -54,7 +54,7 @@ impl Rows<'_> {
     }
 }
 
-/// Only the approved scalar attributes reach these columns. Sort keys so
+/// Sort scalar attributes by key so
 /// equivalent dimensions compare equal when summarizing metric points.
 #[derive(Default)]
 pub(super) struct Fields<'a> {

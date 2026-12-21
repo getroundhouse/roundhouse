@@ -2,30 +2,27 @@
 #![cfg(test)]
 
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use client_telemetry::Delivery;
 use opentelemetry::context::FutureExt as _;
 use opentelemetry::trace::{Span as _, Status, TraceContextExt as _, Tracer as _};
 use opentelemetry::{KeyValue, global};
-use opentelemetry_proto::tonic::collector::logs::v1::ExportLogsServiceRequest;
-use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
-use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
+use opentelemetry_proto::tonic::common::v1::KeyValue as Field;
 use opentelemetry_proto::tonic::metrics::v1::metric::Data;
 use opentelemetry_proto::tonic::metrics::v1::number_data_point;
-use prost::Message as _;
 use protocol::client::telemetry::Signal;
 use telemetry_sdk::Telemetry;
-use telemetry_sdk::client::{approved_logs, approved_metrics, approved_traces};
+use telemetry_sdk::client::{Service, decode};
 
 type Batch = (Vec<String>, Signal, Vec<u8>);
 
 #[test]
-fn phone_exports_only_safe_fields_to_the_original_hubs_and_keeps_an_independent_log() {
+fn client_exports_only_safe_fields_to_the_original_hubs_and_keeps_an_independent_log() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("app.log");
-    let delivery = Delivery::new(vec!["first".into(), "second".into()]);
-    Telemetry::new("roundhouse-ios", Some("info"))
-        .client(delivery.exporter())
+    let delivery = Delivery::new(Service::DESKTOP, vec!["first".into(), "second".into()]);
+    Telemetry::client(delivery.exporter(), Some("info"))
         .json_to(Arc::new(std::fs::File::create(&file).unwrap()))
         .start()
         .unwrap();
@@ -48,16 +45,28 @@ fn phone_exports_only_safe_fields_to_the_original_hubs_and_keeps_an_independent_
         let recording_id = uuid::Uuid::new_v4();
         tracing::info!(name: "dictation.started", recording_id = %recording_id, place = "composer", "A recording started");
         across_threads();
+        tracing::warn!(name: "dictation.failed", error = "private engine message", "A recording failed");
+        tracing::warn!(name: "dictation.failed", error = "engine", "A recording failed");
     }
     let log = std::fs::read_to_string(&file).unwrap();
     for name in ["app.started", "app.connection_failed", "app.connected", "telemetry.queue_failed", "private message"] {
         assert!(log.contains(name), "{log}");
     }
+    assert!(log.contains("roundhouse-desktop"), "{log}");
     assert!(!log.contains("dictation."), "{log}");
     tracing::warn!(name: "dictation.microphone_denied", place = "composer", "The microphone isn't allowed");
     assert!(std::fs::read_to_string(file).unwrap().contains("dictation.microphone_denied"));
     check_recording(take());
+    slow_spans(&delivery, &mut take);
 
+    {
+        let _owner = delivery.for_hub(&"first".into());
+        global::tracer("other").start("dictation.recording").end();
+        global::tracer("dictation").start("private.operation").end();
+        global::meter("other").u64_gauge("dictation.audio.received").with_unit("ms").build().record(2, &[]);
+        global::meter("dictation").u64_gauge("private.count").build().record(3, &[]);
+    }
+    assert!(take().is_empty(), "the producer filters undeclared instruments and scopes");
     metrics(&delivery, &mut take);
     forget(&delivery);
     assert!(take().is_empty());
@@ -113,11 +122,10 @@ fn check_recording(batches: Vec<Batch>) {
     let mut spans = Vec::new();
     for (targets, signal, bytes) in batches {
         assert!(!String::from_utf8_lossy(&bytes).contains("private"));
+        assert!(String::from_utf8_lossy(&bytes).contains("roundhouse-desktop"));
         match signal {
             Signal::Logs => {
-                assert!(approved_logs(&bytes));
-                let mut request = ExportLogsServiceRequest::decode(&*bytes).unwrap();
-                let log = request.resource_logs[0].scope_logs[0].log_records.pop().unwrap();
+                let log = decode::log(&bytes).unwrap();
                 if matches!(log.event_name.as_str(), "app.started" | "process.panicked") {
                     assert_eq!(targets, ["first", "second"]);
                     assert!(log.attributes.is_empty());
@@ -128,9 +136,9 @@ fn check_recording(batches: Vec<Batch>) {
             }
             Signal::Traces => {
                 assert_eq!(targets, ["first"]);
-                assert!(approved_traces(&bytes));
-                let mut request = ExportTraceServiceRequest::decode(&*bytes).unwrap();
-                spans.push(request.resource_spans[0].scope_spans[0].spans.pop().unwrap());
+                let decoded = decode::span(&bytes).unwrap();
+                assert_eq!(decoded.promoted, decoded.span.name == "recognition.live");
+                spans.push(decoded.span);
             }
             Signal::Metrics => panic!("no metrics yet"),
         }
@@ -138,17 +146,52 @@ fn check_recording(batches: Vec<Batch>) {
     let names: Vec<_> = logs.iter().map(|l| l.event_name.as_str()).collect();
     assert_eq!(
         names,
-        ["app.started", "process.panicked", "app.connected", "dictation.started", "dictation.microphone_opened"]
+        [
+            "app.started",
+            "process.panicked",
+            "app.connected",
+            "dictation.started",
+            "dictation.microphone_opened",
+            "dictation.failed",
+            "dictation.failed"
+        ]
     );
     assert!(logs[3].attributes.iter().any(|a| a.key == "recording_id"));
     assert_eq!(logs[4].attributes.len(), 1);
     assert_eq!(logs[4].attributes[0].key, "channels");
+    assert!(logs[5].attributes.is_empty());
+    assert_eq!(logs[6].attributes.as_slice(), &[Field::from(&KeyValue::new("error", "engine"))]);
     let root = spans.iter().find(|s| s.name == "dictation.recording").unwrap();
     let child = spans.iter().find(|s| s.name == "recognition.live").unwrap();
     assert_eq!(root.span_id, child.parent_span_id);
     assert_eq!(logs[4].trace_id, root.trace_id);
     assert_eq!(logs[4].span_id, child.span_id);
     assert_eq!(child.status.as_ref().unwrap().code, 2);
+}
+
+fn slow_spans(delivery: &Delivery, take: &mut impl FnMut() -> Vec<Batch>) {
+    let _first = delivery.for_hub(&"first".into());
+    let tracer = global::tracer("dictation");
+    let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+    for (name, ms, expected) in [
+        ("dictation.finish", 1_999, false),
+        ("dictation.finish", 2_000, true),
+        ("microphone.open", 2_000, true),
+        ("recognition.finalize", 2_000, true),
+        ("dictation.model.load", 9_999, false),
+        ("dictation.model.load", 10_000, true),
+        ("dictation.recording", 60_000, false),
+        ("microphone.capture", 60_000, false),
+        ("recognition.live", 60_000, false),
+    ] {
+        let mut span = tracer.span_builder(name).with_start_time(start).start(&tracer);
+        span.end_with_timestamp(start + Duration::from_millis(ms));
+        let batches = take();
+        let [(_, Signal::Traces, bytes)] = &batches[..] else { panic!("{name}: {batches:?}") };
+        let decoded = decode::span(bytes).unwrap();
+        assert_eq!(decoded.promoted, expected, "{name} at {ms} ms");
+        assert!(decoded.span.attributes.is_empty());
+    }
 }
 
 fn metrics(delivery: &Delivery, take: &mut impl FnMut() -> Vec<Batch>) {
@@ -169,15 +212,15 @@ fn metrics(delivery: &Delivery, take: &mut impl FnMut() -> Vec<Batch>) {
     let mut counts = [0, 0];
     for (to, signal, bytes) in take() {
         assert_eq!(signal, Signal::Metrics);
-        assert!(approved_metrics(&bytes));
+        assert!(String::from_utf8_lossy(&bytes).contains("roundhouse-desktop"));
         let [hub] = to.as_slice() else { panic!("{to:?}") };
         let (index, value, duration) = match hub.as_str() {
             "first" => (0, 1, 10.0),
             "second" => (1, 2, 20.0),
             _ => panic!("wrong hub {hub}"),
         };
-        let batch = ExportMetricsServiceRequest::decode(&*bytes).unwrap();
-        for metric in batch.resource_metrics.into_iter().flat_map(|r| r.scope_metrics).flat_map(|s| s.metrics) {
+        assert!(!String::from_utf8_lossy(&bytes).contains("private"));
+        for metric in decode::metrics(&bytes).unwrap() {
             counts[index] += 1;
             match (metric.name.as_str(), metric.data) {
                 ("dictation.audio.received", Some(Data::Gauge(gauge))) => {

@@ -24,11 +24,11 @@ tracing.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
+client-signals.workspace = true
 dictation = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 opentelemetry_sdk.workspace = true
 opentelemetry-proto = { workspace = true, features = ["logs"] }
-prost.workspace = true
 telemetry-sdk = { workspace = true, features = ["testing", "hub-export"] }
 proptest.workspace = true
 tempfile.workspace = true

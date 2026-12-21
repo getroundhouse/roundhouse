@@ -14,6 +14,7 @@ async fn either_mcp_version_gives_both_representations_of_the_same_complete_obje
         "get_workspace",
         "get_transcript",
         "get_diagnostics",
+        "get_telemetry_schema",
         "get_project",
         "get_diff_comments",
     ] {

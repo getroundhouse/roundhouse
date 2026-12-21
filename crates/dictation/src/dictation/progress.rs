@@ -235,6 +235,27 @@ mod tests {
     use crate::dictation::recording::Input;
 
     #[test]
+    fn a_snapshot_with_every_age_set_has_exactly_the_declared_progress_fields() {
+        let logs = Logs::capture();
+        let progress = Progress::start(Language::Auto);
+        progress.audio(Samples::SECOND.0, 25);
+        progress.processed(Samples::SECOND.0, Samples::SECOND, Duration::ZERO);
+        progress.published(false);
+        progress.finalized(Duration::ZERO, false);
+        progress.received();
+        progress.applied();
+        progress.snapshot(None);
+
+        let snapshot = logs.events().pop().unwrap();
+        let event = client_signals::SIGNALS.event(snapshot["event"].as_str().unwrap()).unwrap();
+        let fields = snapshot["fields"].as_object().unwrap();
+        for attribute in &event.attributes {
+            assert!(fields.contains_key(&attribute.name), "missing {}", attribute.name);
+        }
+        assert_eq!(fields.len(), event.attributes.len(), "{fields:?}");
+    }
+
+    #[test]
     fn snapshots_distinguish_silence_a_stuck_model_a_late_field_and_a_lost_microphone() {
         let logs = Logs::capture();
         let p = Progress::start(Language::Auto);

@@ -191,7 +191,7 @@ async fn a_client_can_retry_after_the_database_becomes_writable() {
 }
 
 #[test]
-fn a_model_retry_promotes_visibility_events_and_preserves_their_nanoseconds() {
+fn a_producer_can_promote_an_unknown_span_and_its_events_keep_their_nanoseconds() {
     use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
     use opentelemetry_proto::tonic::common::v1::{AnyValue, KeyValue, any_value};
     use opentelemetry_proto::tonic::trace::v1::span::Event;
@@ -200,9 +200,20 @@ fn a_model_retry_promotes_visibility_events_and_preserves_their_nanoseconds() {
     let phone = registered("phone");
     let mut db = Database::open(None).unwrap();
     let mut trace = batch(Signal::Traces, 1);
-    let mut request = ExportTraceServiceRequest::decode(trace.otlp.as_slice()).unwrap();
+    let mut routine = ExportTraceServiceRequest::decode(trace.otlp.as_slice()).unwrap();
+    let unmarked = &mut routine.resource_spans[0].scope_spans[0].spans[0];
+    unmarked.name = "dictation.model.load".into();
+    unmarked.end_time_unix_nano += 30_000_000_000;
+    unmarked.status.as_mut().unwrap().code = 2;
+    trace.otlp = routine.encode_to_vec().into();
+    assert_eq!(db.client(&phone, &trace, DAY).unwrap(), Receipt::Committed);
+    assert_eq!(count(&db, "client_spans WHERE NOT promoted"), 1);
+
+    trace.sequence = 2;
+    let bytes = telemetry_sdk::client::testing::traces("future.operation", true);
+    let mut request = ExportTraceServiceRequest::decode(bytes.as_slice()).unwrap();
     let span = &mut request.resource_spans[0].scope_spans[0].spans[0];
-    span.name = "dictation.model.load".into();
+    span.span_id = vec![3; 8];
     span.parent_span_id.clear();
     let at = span.start_time_unix_nano + 123;
     span.events = vec![
@@ -216,12 +227,13 @@ fn a_model_retry_promotes_visibility_events_and_preserves_their_nanoseconds() {
             }],
             ..Default::default()
         },
-        Event { name: "dictation.model_load_retried".into(), time_unix_nano: at + 1, ..Default::default() },
+        Event { name: "future.step".into(), time_unix_nano: at + 1, ..Default::default() },
     ];
     trace.otlp = request.encode_to_vec().into();
     assert_eq!(db.client(&phone, &trace, DAY).unwrap(), Receipt::Committed);
     db.client(&phone, &batch(Signal::Metrics, 1), DAY * 3).unwrap();
-    assert_eq!(count(&db, "client_spans WHERE promoted"), 1);
+    assert_eq!(count(&db, "client_spans WHERE promoted AND len(attributes)=0"), 1);
+    assert_eq!(count(&db, "client_spans WHERE NOT promoted"), 1);
     assert_eq!(
         count(
             &db,

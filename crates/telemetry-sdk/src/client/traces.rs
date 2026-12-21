@@ -4,13 +4,15 @@ use std::time::Duration;
 use opentelemetry::trace::Span as _;
 use opentelemetry::{Array, Context, KeyValue, Value};
 use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest as Request;
-use opentelemetry_proto::tonic::common::v1::any_value::Value as Field;
+use opentelemetry_proto::tonic::trace::v1::status::StatusCode;
 use opentelemetry_proto::tonic::trace::v1::{ResourceSpans, ScopeSpans, Span, Status, span};
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::trace::{SdkTracerProvider, SpanData, SpanProcessor};
 
+use super::Service;
+use super::definitions::{self, Definitions};
 use super::routes::{Destinations, ROUTE, Signal};
-use super::wire::{decode, fields, resource, scope, timestamp};
+use super::wire::{PROMOTED, fields, resource, scope, timestamp};
 
 pub(super) fn provider(destinations: Arc<Destinations>) -> SdkTracerProvider {
     SdkTracerProvider::builder().with_span_processor(Spans(destinations)).build()
@@ -27,15 +29,17 @@ impl std::fmt::Debug for Spans {
 impl SpanProcessor for Spans {
     fn on_start(&self, span: &mut opentelemetry_sdk::trace::Span, cx: &Context) {
         let Some(data) = span.exported_data() else { return };
-        if data.instrumentation_scope.name() != "dictation" {
+        let Some(known) = self.0.definitions.span(&data.name) else { return };
+        if data.instrumentation_scope.name() != known.scope {
             return;
         }
-        let targets = self.0.targets(cx, data.name == "dictation.model.load");
+        let targets = self.0.targets(cx, known.device_wide);
         span.set_attribute(KeyValue::new(ROUTE, Value::Array(Array::I64(targets))));
     }
 
     fn on_end(&self, mut data: SpanData) {
-        if data.instrumentation_scope.name() != "dictation" || !data.span_context.is_sampled() {
+        let Some(known) = self.0.definitions.span(&data.name) else { return };
+        if data.instrumentation_scope.name() != known.scope || !data.span_context.is_sampled() {
             return;
         }
         let Some(index) = data.attributes.iter().position(|a| a.key.as_str() == ROUTE) else { return };
@@ -43,8 +47,9 @@ impl SpanProcessor for Spans {
         if targets.is_empty() {
             return;
         }
-        let Some(span) = clean(data.into()) else { return };
-        self.0.send(&targets, Signal::Traces, &request(span));
+        let Some(span) = clean(self.0.definitions, data.into(), known) else { return };
+        let promoted = promote(self.0.definitions, known, &span);
+        self.0.send(&targets, Signal::Traces, &request(self.0.service, &known.scope, span, promoted));
     }
 
     fn force_flush(&self) -> OTelSdkResult {
@@ -56,49 +61,32 @@ impl SpanProcessor for Spans {
     }
 }
 
-pub(super) fn request(span: Span) -> Request {
-    let spans = ScopeSpans { scope: Some(scope("dictation")), spans: vec![span], ..Default::default() };
-    let group = ResourceSpans { resource: Some(resource()), scope_spans: vec![spans], ..Default::default() };
-    Request { resource_spans: vec![group] }
+fn promote(definitions: &Definitions, known: &definitions::Span, span: &Span) -> bool {
+    let elapsed = Duration::from_nanos(span.end_time_unix_nano - span.start_time_unix_nano);
+    span.status.as_ref().is_some_and(|status| status.code == i32::from(StatusCode::Error))
+        || known.slow_ms.is_some_and(|ms| elapsed >= Duration::from_millis(ms.get()))
+        || span.events.iter().any(|e| definitions.event(&e.name).is_some_and(|event| event.promote_trace))
 }
 
-pub fn approved_traces(bytes: &[u8]) -> bool {
-    let Some(batch) = decode::<Request>(bytes) else { return false };
-    let span = batch.resource_spans.first().and_then(|r| r.scope_spans.first()).and_then(|s| s.spans.first());
-    span.cloned().and_then(clean).is_some_and(|span| batch == request(span))
+pub(super) fn request(service: Service, instrument: &str, mut span: Span, promoted: bool) -> Request {
+    if promoted {
+        span.attributes.push((&KeyValue::new(PROMOTED, true)).into());
+    }
+    let spans = ScopeSpans { scope: Some(scope(instrument)), spans: vec![span], ..Default::default() };
+    let group = ResourceSpans { resource: Some(resource(service)), scope_spans: vec![spans], ..Default::default() };
+    Request { resource_spans: vec![group] }
 }
 
 // Rebuild the wire representation from the safe parts of a span. In particular
 // the SDK's status message, trace state, links and arbitrary events are private.
-fn clean(mut span: Span) -> Option<Span> {
-    if !matches!(
-        span.name.as_str(),
-        "dictation.recording"
-            | "dictation.finish"
-            | "dictation.model.load"
-            | "microphone.open"
-            | "microphone.capture"
-            | "recognition.live"
-            | "recognition.finalize"
-    ) || span.trace_id.len() != 16
-        || span.span_id.len() != 8
-        || !matches!(span.parent_span_id.len(), 0 | 8)
-        || !timestamp(span.start_time_unix_nano)
-        || !timestamp(span.end_time_unix_nano)
-        || span.end_time_unix_nano < span.start_time_unix_nano
-    {
-        return None;
-    }
-    span.attributes.retain(|field| fields(std::slice::from_ref(field), |key, value| approved(&span.name, key, value)));
-    if !fields(&span.attributes, |_, _| true) {
-        return None;
-    }
-    span.events.retain(|e| span.name == "dictation.model.load" && event(e));
+fn clean(definitions: &Definitions, mut span: Span, known: &definitions::Span) -> Option<Span> {
+    span.attributes.retain(|field| {
+        field.key != PROMOTED
+            && fields(std::slice::from_ref(field), |key, value| definitions::admits(&known.attributes, key, value))
+    });
+    span.events.retain(|e| known.events.contains(&e.name) && event(definitions, e));
     let code = span.status.as_ref().map_or(0, |s| s.code);
-    if !(0..=2).contains(&code) {
-        return None;
-    }
-    Some(Span {
+    let clean = Span {
         trace_id: span.trace_id,
         span_id: span.span_id,
         parent_span_id: span.parent_span_id,
@@ -110,55 +98,13 @@ fn clean(mut span: Span) -> Option<Span> {
         attributes: span.attributes,
         events: span.events,
         ..Default::default()
-    })
+    };
+    super::decode::valid_span(&clean).then_some(clean)
 }
 
-fn event(e: &span::Event) -> bool {
+fn event(definitions: &Definitions, e: &span::Event) -> bool {
     timestamp(e.time_unix_nano)
-        && match e.name.as_str() {
-            "app.visibility_changed" => {
-                fields(&e.attributes, |key, value| key == "in_front" && matches!(value, Field::BoolValue(_)))
-            }
-            "dictation.model_load_retried" => e.attributes.is_empty(),
-            _ => false,
-        }
-}
-
-fn approved(span: &str, key: &str, value: &Field) -> bool {
-    match (span, key, value) {
-        ("dictation.recording", "dictation.outcome", Field::StringValue(how)) => super::wire::outcome(how),
-        ("dictation.recording", "dictation.language", Field::StringValue(lang)) => matches!(
-            lang.as_str(),
-            "auto"
-                | "bg"
-                | "hr"
-                | "cs"
-                | "da"
-                | "nl"
-                | "en"
-                | "et"
-                | "fi"
-                | "fr"
-                | "de"
-                | "el"
-                | "hu"
-                | "it"
-                | "lv"
-                | "lt"
-                | "mt"
-                | "pl"
-                | "pt"
-                | "ro"
-                | "ru"
-                | "sk"
-                | "sl"
-                | "es"
-                | "sv"
-                | "uk"
-        ),
-        ("dictation.model.load", "dictation.retries", Field::IntValue(0 | 1))
-        | ("dictation.model.load", "dictation.started_in_front", Field::BoolValue(_))
-        | ("recognition.finalize", "dictation.empty", Field::BoolValue(_)) => true,
-        _ => false,
-    }
+        && definitions
+            .event(&e.name)
+            .is_some_and(|known| fields(&e.attributes, |key, value| definitions::admits(&known.attributes, key, value)))
 }

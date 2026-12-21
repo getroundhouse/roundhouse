@@ -1,0 +1,22 @@
+{
+  "events": [
+    {"name": "app.started", "description": "The app launched.", "device_wide": true},
+    {
+      "name": "app.visibility_changed",
+      "description": "The app moved to the front or left it.",
+      "device_wide": true,
+      "attributes": [
+        {
+          "name": "in_front",
+          "type": "bool",
+          "description": "True when the app came to the front, false when it left."
+        }
+      ]
+    },
+    {"name": "app.preferences_failed", "description": "The app couldn't keep its preferences.", "device_wide": true},
+    {"name": "app.settings_failed", "description": "The app couldn't keep its settings.", "device_wide": true},
+    {"name": "app.window_failed", "description": "The app couldn't open its window.", "device_wide": true},
+    {"name": "app.connected", "description": "The connection to this hub became ready.", "device_wide": false},
+    {"name": "app.disconnected", "description": "The connection to this hub was lost.", "device_wide": false}
+  ]
+}

@@ -16,7 +16,7 @@ fn readings(resource_metrics: Vec<ResourceMetrics>) -> Option<Readings> {
     Readings::from_otlp(&request.encode_to_vec())
 }
 
-fn sample(sequence: u64, received_ms: i64, bytes: i64) -> Collection {
+pub(super) fn sample(sequence: u64, received_ms: i64, bytes: i64) -> Collection {
     Collection {
         worker: "worker-a".into(),
         instance: "i".into(),

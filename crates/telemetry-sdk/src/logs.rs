@@ -23,15 +23,16 @@ pub(crate) fn start(
     if let Some(client) = client {
         use tracing_subscriber::Layer as _;
         use tracing_subscriber::filter::filter_fn;
+        let definitions = client.definitions();
         let local = tracing_subscriber::Layer::and_then(
             json.map(|to| JsonLines::to(service, to)),
             text.map(|to| tracing_subscriber::fmt::layer().with_writer(to).with_ansi(false).log_internal_errors(false)),
         )
         .with_filter(levels.filter())
-        .with_filter(filter_fn(crate::client::keep_local));
+        .with_filter(filter_fn(move |meta| definitions.keep_local(meta)));
         tracing_subscriber::registry()
             .with(local)
-            .with(client.with_filter(filter_fn(crate::client::export_log)))
+            .with(client.with_filter(filter_fn(move |meta| definitions.export_log(meta))))
             .try_init()
             .map_err(|_| AlreadyStarted)?;
         started(unread);

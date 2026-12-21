@@ -1,8 +1,7 @@
-//! The rules for what's logged, in `docs/principles/observability.md`: an event has a name, a fixed message and its
-//! values as fields.
+//! Check log events and telemetry registration against the observability and layer rules in `docs/principles/`.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
@@ -126,12 +125,8 @@ fn is_a_test(path: &Path) -> bool {
 #[test]
 fn every_crate_that_logs_is_one_of_ours() {
     let metadata = workspace();
-    let ours: BTreeSet<String> = ours(
-        &std::fs::read_to_string(
-            Path::new(metadata["workspace_root"].as_str().unwrap()).join("crates/telemetry-sdk/src/levels.rs"),
-        )
-        .unwrap(),
-    );
+    let root = Path::new(metadata["workspace_root"].as_str().unwrap());
+    let ours: BTreeSet<_> = string_list(&root.join("crates/telemetry-sdk/src/levels.rs"), "OURS").into_iter().collect();
     let logs = |package: &&serde_json::Value| {
         package["dependencies"].as_array().unwrap().iter().any(|on| on["name"] == "tracing" && on["kind"].is_null())
     };
@@ -156,14 +151,50 @@ fn every_crate_that_logs_is_one_of_ours() {
     assert_eq!(ours, from, "`telemetry_sdk::levels::OURS` has each crate that logs, and no other");
 }
 
-/// `levels` is the text of the file that has `OURS`.
-fn ours(levels: &str) -> BTreeSet<String> {
-    let tokens: Vec<TokenTree> = levels.parse::<TokenStream>().unwrap().into_iter().collect();
-    let named = tokens.iter().position(|token| matches!(token, TokenTree::Ident(name) if name == "OURS")).unwrap();
+#[test]
+fn every_telemetry_file_is_registered_exactly_once() {
+    let metadata = workspace();
+    let root = Path::new(metadata["workspace_root"].as_str().unwrap());
+    let registry = "crates/client-signals/src/registry.rs";
+    let mut registered = BTreeSet::new();
+    for path in string_list(&root.join(registry), "DECLARATIONS") {
+        assert!(registered.insert(PathBuf::from(&path)), "duplicate {path} in {registry}");
+    }
+
+    let mut found = BTreeSet::new();
+    for package in covered_crates(metadata) {
+        let package = package.strip_prefix(root).unwrap();
+        let src = package.join("src");
+        if (package.starts_with("apps") || package.starts_with("crates")) && root.join(&src).is_dir() {
+            find_declarations(root, &src, &mut found);
+        }
+    }
+    let missing: Vec<_> = found.difference(&registered).collect();
+    let stale: Vec<_> = registered.difference(&found).collect();
+    assert!(missing.is_empty() && stale.is_empty(), "in {registry}, add {missing:?} and remove {stale:?}");
+}
+
+fn find_declarations(root: &Path, dir: &Path, found: &mut BTreeSet<PathBuf>) {
+    for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+        let entry = entry.unwrap();
+        let kind = entry.file_type().unwrap();
+        let path = dir.join(entry.file_name());
+        if kind.is_dir() {
+            find_declarations(root, &path, found);
+        } else if kind.is_file() && entry.file_name() == "telemetry.json" {
+            found.insert(path);
+        }
+    }
+}
+
+fn string_list(path: &Path, constant: &str) -> Vec<String> {
+    let source = std::fs::read_to_string(path).unwrap();
+    let tokens: Vec<TokenTree> = source.parse::<TokenStream>().unwrap().into_iter().collect();
+    let named = tokens.iter().position(|token| matches!(token, TokenTree::Ident(name) if name == constant)).unwrap();
     let list = tokens[named..].iter().find_map(|token| match token {
         // After the type, which is in brackets too.
         TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket => {
-            let strings: BTreeSet<String> = group
+            let strings: Vec<String> = group
                 .stream()
                 .into_iter()
                 .filter_map(|token| match token {
