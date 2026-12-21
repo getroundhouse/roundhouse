@@ -147,7 +147,7 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
 
     let log = dir.path().join("logs/i.log");
     let opening = WorkerLink::open(hub, provider, a_workspace(), instance_id, Some(&log), Opening::Started);
-    let opened = tokio::time::timeout(Duration::from_secs(10), opening).await.expect("it waited for the time limit");
+    let opened = waiting::task::for_signal("it waited for the time limit", opening).await;
 
     let Err(e) = opened else { panic!("the hello's reply was read") };
     assert_eq!(e.code, ErrorCode::Worker, "{e:?}");
@@ -313,7 +313,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
     let credential = GithubCredential::MachineLogin;
     let log = dir.join("logs/i.log");
     let opening = WorkerLink::open(hub, provider, a_workspace(), "w".into(), Some(&log), Opening::Started);
-    let opened = tokio::time::timeout(Duration::from_secs(5), opening).await.expect("the link to open");
+    let opened = waiting::task::for_signal("the link to open", opening).await;
     (opened.unwrap(), credential)
 }
 
@@ -352,6 +352,6 @@ fn answer_to_file(dir: &Path) -> String {
 
 async fn answered(dir: &Path) -> AskAnswer {
     let answered = dir.join("answered");
-    waiting::task::until(Duration::from_secs(10), "no answer came", || answered.exists()).await;
+    waiting::task::wait("no answer came", || answered.exists()).await;
     frame::decode(&std::fs::read(&answered).unwrap()).unwrap()
 }

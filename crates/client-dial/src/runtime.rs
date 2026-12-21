@@ -77,7 +77,6 @@ mod tests {
 
     #[test]
     fn shutdown_bounds_the_wait_for_running_blocking_work() {
-        const WITHIN: Duration = Duration::from_secs(3);
         for budget in [None, Some(Duration::ZERO), Some(Duration::from_millis(50))] {
             let runtime = ClientRuntime::new("test-client").unwrap();
             assert_eq!(runtime.handle().runtime_flavor(), RuntimeFlavor::MultiThread);
@@ -88,7 +87,7 @@ mod tests {
                 started.send(()).unwrap();
                 let _ = wait.recv();
             });
-            ready.recv_timeout(WITHIN).unwrap();
+            ready.recv_timeout(waiting::LIMIT).expect("blocking task to start");
             let shutdown = thread::spawn(move || {
                 let start = Instant::now();
                 match budget {
@@ -97,7 +96,7 @@ mod tests {
                 }
                 done.send(start.elapsed()).unwrap();
             });
-            let elapsed = finished.recv_timeout(WITHIN).unwrap();
+            let elapsed = finished.recv_timeout(waiting::LIMIT).expect("runtime shutdown to return");
             drop(release);
             shutdown.join().unwrap();
             if let Some(time) = budget {

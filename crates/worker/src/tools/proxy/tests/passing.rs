@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use http_body_util::{BodyExt, Either, Full};
 use hyper::body::Bytes;
@@ -7,7 +6,6 @@ use hyper::{Method, Response, StatusCode};
 use parking_lot::Mutex;
 use protocol::worker::ProxiedServer;
 use tokio::sync::mpsc;
-use tokio::time::timeout;
 
 use super::{Agent, Answer, Events, KEY, Reply, StandIn, as_set};
 
@@ -107,19 +105,19 @@ async fn events_arrive_as_they_are_sent_and_the_stream_ends_with_the_agents() {
     })
     .await;
     let agent = Agent::with(vec![as_set(&server)]).await;
-    let within = Duration::from_secs(10);
 
     let path = agent.path().await;
-    let mut stream = timeout(within, agent.request(Method::GET, &path, &[], "")).await.expect("the stream's headers");
+    let mut stream =
+        waiting::task::for_signal("the stream's headers", agent.request(Method::GET, &path, &[], "")).await;
     for event in ["data: 1\n\n", "data: 2\n\n"] {
         events.send(Bytes::from_static(event.as_bytes())).await.unwrap();
-        let frame = timeout(within, stream.frame()).await.expect("the event, while the stream is open").unwrap();
+        let frame = waiting::task::for_signal("the event, while the stream is open", stream.frame()).await.unwrap();
         assert_eq!(frame.unwrap().into_data().unwrap(), event);
     }
     assert_eq!(stream.headers()["content-type"], "text/event-stream");
     drop(stream);
 
-    timeout(within, events.closed()).await.expect("the server's end of the stream to end");
+    waiting::task::for_signal("the server's end of the stream to end", events.closed()).await;
 }
 
 /// Every status but a refusal or a redirect is for the server to say, such as 404 for a session it has ended.

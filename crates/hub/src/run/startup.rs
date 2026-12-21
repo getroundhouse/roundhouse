@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use github::{Github, GithubConfig};
 use process::Environment;
@@ -130,7 +130,7 @@ pub(super) async fn take_lock_at(lock_path: &Path) -> Result<std::fs::File, HubE
         .write(true)
         .open(lock_path)
         .map_err(|e| HubError::io("opening the hub lock", e))?;
-    let deadline = Instant::now() + LOCK_LOOK_AGAIN_FOR;
+    let deadline = tokio::time::Instant::now() + LOCK_LOOK_AGAIN_FOR;
     loop {
         match lock_file.try_lock() {
             Ok(()) => {
@@ -140,7 +140,7 @@ pub(super) async fn take_lock_at(lock_path: &Path) -> Result<std::fs::File, HubE
                     .map_err(|e| HubError::io("writing the hub lock", e))?;
                 return Ok(lock_file);
             }
-            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+            Err(std::fs::TryLockError::WouldBlock) if tokio::time::Instant::now() < deadline => {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             Err(std::fs::TryLockError::WouldBlock) => {

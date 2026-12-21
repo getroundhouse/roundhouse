@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
@@ -12,13 +11,9 @@ use tokio::sync::oneshot;
 use crate::hub::Hub;
 use crate::hub::setup::SetupGate;
 use crate::hub::stand_in_workers::{
-    Asked, TIMEOUT, a_chat, a_turn, answering_first, answering_first_in_time, hub_with_stand_in_workers,
+    Asked, a_chat, a_turn, answering_first, answering_first_in_time, hub_with_stand_in_workers,
 };
 use crate::worker_link::Answer;
-
-/// How long a test gives the hub to launch an agent it mustn't yet, which with a stand-in for the worker it would do
-/// in a few milliseconds.
-const NOT_LAUNCHED_WITHIN: Duration = Duration::from_millis(300);
 
 /// Holds the next `SetupWorkspace` call until the caller resolves the returned sender, without blocking later calls
 /// (such as `TitleFor`) on the same stand-in worker.
@@ -27,7 +22,7 @@ async fn setup_held(
     asked: &Arc<Asked>,
     workspace: &Workspace,
 ) -> oneshot::Sender<Result<WorkerResponse, ApiError>> {
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     let (end, ended) = oneshot::channel();
     let ended = Mutex::new(Some(ended));
     answering_first_in_time(hub, &workspace.id, asked, move |request| {
@@ -36,7 +31,7 @@ async fn setup_held(
     });
     hub.workspace_rerun_setup(workspace.id.clone()).await.unwrap();
     let setups = || asked.requests(|request| matches!(request, WorkerRequest::SetupWorkspace(_)).then_some(())).len();
-    waiting::task::until(TIMEOUT, "the stand-in to take the setup", || setups() == 2).await;
+    waiting::task::wait("the stand-in to take the setup", || setups() == 2).await;
     answering_first(hub, &workspace.id, asked, |_| None);
     end
 }
@@ -54,13 +49,17 @@ async fn a_prompt_sent_during_setup_is_recorded_at_once_and_given_once_setup_has
     let end = setup_held(&hub, &asked, &workspace).await;
 
     let prompting = hub.session_prompt(chat.id.clone(), None, Prompt::new("go"), None);
-    let (seq, _) = tokio::time::timeout(TIMEOUT, prompting).await.expect("the prompt waited for setup").unwrap();
+    let (seq, _) = waiting::task::for_signal("the prompt waited for setup", prompting).await.unwrap();
     let recorded = log(&hub, &chat.id);
-    let launched = waiting::task::up_to(NOT_LAUNCHED_WITHIN, || !asked.launches(&chat.id).is_empty()).await;
+    waiting::task::wait("the prompt's delivery never reached setup", || {
+        hub.setup_gate_waiters(&workspace.id) == 1 || !asked.launches(&chat.id).is_empty()
+    })
+    .await;
+    let launched = !asked.launches(&chat.id).is_empty();
     let setup_meanwhile = hub.store.get_workspace(&workspace.id).unwrap().setup;
     end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
     let given = || asked.prompts_given(&chat.id).contains(&seq);
-    waiting::task::until(TIMEOUT, "the prompt to be given once setup had finished", given).await;
+    waiting::task::wait("the prompt to be given once setup had finished", given).await;
 
     assert_eq!(seq, Seq::new(1));
     assert!(matches!(recorded.as_slice(), [EventBody::UserPrompt { .. }]), "recorded at once: {recorded:?}");
@@ -80,7 +79,7 @@ async fn a_hub_reports_a_setup_for_as_long_as_it_runs() {
     end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
 
     assert_eq!(running, 1, "reported while it runs");
-    waiting::task::until(TIMEOUT, "the hub to stop reporting it", || hub.status().running_setups == 0).await;
+    waiting::task::wait("the hub to stop reporting it", || hub.status().running_setups == 0).await;
 }
 
 /// Nothing is asked of a worker for the prompt, but its title, which every first prompt asks for.
@@ -103,9 +102,9 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
         // a worker if the workspace has none, as it would for any title, so it's asked before the worker goes.
         let titled =
             || !asked.requests(|request| matches!(request, WorkerRequest::TitleFor(_)).then_some(())).is_empty();
-        waiting::task::until(TIMEOUT, "the title to be asked for", titled).await;
+        waiting::task::wait("the title to be asked for", titled).await;
 
-        tokio::time::timeout(TIMEOUT, hub.session_close(chat.id.clone())).await.expect("closing waited").unwrap();
+        waiting::task::for_signal("closing waited", hub.session_close(chat.id.clone())).await.unwrap();
         let starts_before = asked.workers_started();
         if worker_went {
             hub.workers.lock().remove(&workspace.id);
@@ -114,7 +113,7 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
 
         let dropped = || log(&hub, &chat.id).contains(&EventBody::PromptDropped { prompt: seq });
         let launched = || !asked.launches(&chat.id).is_empty();
-        waiting::task::until(TIMEOUT, "the prompt to be dropped, or given", || dropped() || launched()).await;
+        waiting::task::wait("the prompt to be dropped, or given", || dropped() || launched()).await;
         let written = asked.requests(|request| matches!(request, WorkerRequest::AttachmentWrite(_)).then_some(()));
         let too_late = hub.session_prompt(chat.id.clone(), None, Prompt::new("too late"), None).await;
         let case = if worker_went { "with its worker gone" } else { "with its worker there" };
@@ -139,12 +138,12 @@ async fn a_prompt_waiting_on_setup_as_its_chat_closes_stays_withdrawn_once_the_c
     let end = setup_held(&hub, &asked, &workspace).await;
     let (first, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("go"), None).await.unwrap();
 
-    tokio::time::timeout(TIMEOUT, hub.session_close(chat.id.clone())).await.expect("closing waited").unwrap();
+    waiting::task::for_signal("closing waited", hub.session_close(chat.id.clone())).await.unwrap();
     hub.session_reopen(chat.id.clone()).await.unwrap();
     let (later, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("and this"), None).await.unwrap();
     end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
     let given = || asked.prompts_given(&chat.id).contains(&later);
-    waiting::task::until(TIMEOUT, "the prompt sent since to be given", given).await;
+    waiting::task::wait("the prompt sent since to be given", given).await;
 
     assert_eq!(asked.prompts_given(&chat.id), [later]);
     let dropped = |body: &&EventBody| matches!(body, EventBody::PromptDropped { .. });
@@ -160,14 +159,14 @@ async fn a_failed_setup_is_recorded_with_its_code_and_a_chat_is_warned_once() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     answering_first(&hub, &workspace.id, &asked, |request| {
         let WorkerRequest::SetupWorkspace(_) = request else { return None };
         Some(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(7) })))
     });
 
     hub.workspace_rerun_setup(workspace.id.clone()).await.unwrap();
-    waiting::task::until(TIMEOUT, "setup to fail", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("setup to fail", || hub.setup_gates.lock().is_empty()).await;
     a_turn(&hub, &asked, &chat.id, Prompt::new("one"), None).await;
     a_turn(&hub, &asked, &chat.id, Prompt::new("two"), None).await;
 
@@ -182,13 +181,13 @@ async fn restoring_runs_setup_again_once_the_worktree_is_back() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, _) = a_chat(&hub).await;
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
 
     hub.workspace_archive(workspace.id.clone(), false).await.unwrap();
     // Archiving closed its worker, and a stand-in has no command to start another by, so one takes its place.
     answering_first(&hub, &workspace.id, &asked, |_| None);
     hub.workspace_restore(workspace.id.clone()).await.unwrap();
-    waiting::task::until(TIMEOUT, "setup to run again", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("setup to run again", || hub.setup_gates.lock().is_empty()).await;
 
     let moves = asked.requests(|request| {
         let named = [
@@ -214,7 +213,7 @@ async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording
     assert_eq!(while_running.err().map(|e| e.code), Some(ErrorCode::Conflict), "refused while running");
 
     end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(7) }))).unwrap();
-    tokio::time::timeout(TIMEOUT, async {
+    waiting::task::for_signal("setup failure notice", async {
         loop {
             if let Ok(notice) = feed.recv().await
                 && let HubNotice::Workspace(w) = notice.as_ref()
@@ -225,11 +224,10 @@ async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording
             }
         }
     })
-    .await
-    .expect("setup failure notice");
+    .await;
     assert!(hub.setup_gates.lock().is_empty(), "gate released before announcing completion");
     hub.workspace_rerun_setup(workspace.id.clone()).await.expect("rerun right after notice succeeds");
-    waiting::task::until(TIMEOUT, "the rerun to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the rerun to finish", || hub.setup_gates.lock().is_empty()).await;
 
     let (finishing, done) = SetupGate::finishing();
     hub.setup_gates.lock().insert(workspace.id.clone(), finishing);
@@ -237,10 +235,14 @@ async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording
         let (hub, id) = (Arc::clone(&hub), workspace.id.clone());
         async move { hub.workspace_rerun_setup(id).await }
     });
-    tokio::task::yield_now().await;
+    waiting::task::wait("rerun to wait on the finishing gate", || {
+        hub.setup_gate_waiters(&workspace.id) == 1 || rerun.is_finished()
+    })
+    .await;
+    assert!(!rerun.is_finished(), "rerun didn't wait for recording");
     hub.setup_gates.lock().remove(&workspace.id);
     done.send_replace(true);
-    let restarted = tokio::time::timeout(TIMEOUT, rerun).await.expect("waited for recording").unwrap();
+    let restarted = waiting::task::for_signal("waited for recording", rerun).await.unwrap();
     assert_eq!(restarted.unwrap().setup, SetupStatus::Running);
-    waiting::task::until(TIMEOUT, "setup after finishing gate", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("setup after finishing gate", || hub.setup_gates.lock().is_empty()).await;
 }

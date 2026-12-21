@@ -119,7 +119,7 @@ async fn as_many_as_may_be(
     let checks = (1..MOST_CHECKING).map(begin).collect();
     let saving = saving_docs(hub, "s", held);
     let all_asked = || held.asked().len() == MOST_CHECKING;
-    waiting::task::until(Duration::from_secs(10), "they weren't asked", all_asked).await;
+    waiting::task::wait("they weren't asked", all_asked).await;
     (checks, saving)
 }
 
@@ -159,10 +159,10 @@ async fn a_server_that_doesnt_answer_in_15_seconds_is_given_up_on_and_makes_room
 
     let timed_out = NoToolList::TimedOut;
     for given_up in checks {
-        let given_up = tokio::time::timeout(Duration::from_secs(10), given_up).await.expect("it wasn't given up on");
+        let given_up = waiting::task::for_signal("it wasn't given up on", given_up).await;
         assert_eq!(given_up.unwrap().unwrap(), ToolServerChecked::NotListed { why: timed_out });
     }
-    let given_up = tokio::time::timeout(Duration::from_secs(10), saving.saved).await.expect("it wasn't given up on");
+    let given_up = waiting::task::for_signal("it wasn't given up on", saving.saved).await;
     assert_eq!(given_up.unwrap().unwrap(), ToolServerSaved::NotListed { why: timed_out });
     assert_eq!(servers(&hub), []);
     assert_eq!(hub.tool_server_check(open_to_add(&free)).await.unwrap(), ToolServerChecked::Listed { tools: 2 });

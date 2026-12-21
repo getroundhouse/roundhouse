@@ -1,5 +1,4 @@
 use std::sync::{Arc, OnceLock, Weak};
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::terminals::{TerminalClose, TerminalOpen};
@@ -7,7 +6,6 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{RecordKey, Records};
 use protocol::terminal::{TerminalExit, TerminalUpdate};
 use protocol::worker::{self, RunningTerminal, TerminalStart, WorkerRequest, WorkerResponse};
-use tokio::time::timeout;
 
 use crate::hub::Hub;
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w as open};
@@ -38,7 +36,7 @@ fn exited() -> TerminalUpdate {
 }
 
 async fn next(feed: &mut crate::hub::Notices) -> HubNotice {
-    std::sync::Arc::unwrap_or_clone(timeout(Duration::from_secs(10), feed.recv()).await.expect("a notice").unwrap())
+    std::sync::Arc::unwrap_or_clone(waiting::task::for_signal("a notice", feed.recv()).await.unwrap())
 }
 
 async fn listed(hub: &Hub) -> Records {
@@ -162,7 +160,8 @@ async fn an_update_from_a_worker_before_rows_leaves_the_terminal_open() {
 
     hub.terminal_update(&link, "t".into(), &TerminalUpdate::Unknown);
 
-    assert!(timeout(Duration::from_millis(50), feed.recv()).await.is_err(), "the terminal changed");
+    waiting::task::wait("any spawned terminal end to settle", || hub.terminals.pending_ends() == 0).await;
+    assert!(feed.try_recv().is_err(), "the terminal changed");
     assert_eq!(listed(&hub).await.terminals.len(), 1);
 }
 
@@ -181,7 +180,8 @@ async fn what_another_worker_says_doesnt_reach_a_terminal() {
     // Only once its own worker says its shell ended.
     let HubNotice::Removed { record, .. } = next(&mut feed).await else { panic!("the terminal wasn't removed") };
     assert_eq!(record, RecordKey::Terminal { id: "t".into() });
-    assert!(timeout(Duration::from_millis(50), feed.recv()).await.is_err(), "removed twice");
+    waiting::task::wait("both terminal updates to settle", || hub.terminals.pending_ends() == 0).await;
+    assert!(feed.try_recv().is_err(), "removed twice");
 }
 
 #[tokio::test]
@@ -203,7 +203,7 @@ async fn a_shell_that_ends_as_its_terminal_opens_leaves_no_record() {
     let _ = hub.terminal_open(open("t")).await;
 
     let hub = &hub;
-    waiting::task::until_ok_async(Duration::from_secs(10), || async move {
+    waiting::task::wait_ok_async(|| async move {
         let gone = listed(hub).await.terminals.is_empty() && !hub.terminals.open_in(&"w".into());
         if gone { Ok(()) } else { Err("the terminal never went") }
     })
@@ -221,7 +221,7 @@ async fn closing_a_terminal_ends_its_shell_which_removes_it() {
     let meanwhile = listed(&hub).await.terminals;
     // The close is answered without waiting for the worker, so the stand-in may not have read the stop yet.
     let stop = WorkerRequest::TerminalStop(worker::TerminalStop { terminal: "t".into() });
-    waiting::task::until(Duration::from_secs(10), "the shell wasn't ended", || asked.lock().contains(&stop)).await;
+    waiting::task::wait("the shell wasn't ended", || asked.lock().contains(&stop)).await;
     hub.terminal_update(&link, "t".into(), &exited());
 
     assert_eq!(closed, opened);

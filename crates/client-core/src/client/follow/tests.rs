@@ -12,8 +12,6 @@ use crate::client::{Connection, Result, Subscription, SubscriptionItem};
 use crate::stand_in_hub;
 use crate::stand_in_hub::{Does, listen, subscribed};
 
-const WAIT: Duration = Duration::from_secs(10);
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Seen {
     Resumed,
@@ -77,7 +75,7 @@ fn starts(request: &ClientRequest) -> bool {
 }
 
 fn next(asked: &flume::Receiver<ClientRequest>, what: &str) -> ClientRequest {
-    asked.recv_timeout(WAIT).unwrap_or_else(|_| panic!("{what} never came"))
+    asked.recv_timeout(waiting::LIMIT).unwrap_or_else(|_| panic!("{what} never came"))
 }
 
 fn want_until(follow: &Following<Wanted>, until: Option<Instant>) {
@@ -96,10 +94,12 @@ fn a_source_not_wanted_is_let_go_until_it_is_wanted_again_on_the_connection_it_t
         Following::start(Some(&stand_in_hub::connect_at(&first, "test").unwrap()), Wanted::default(), move || made);
     assert!(starts(&next(&first_asked, "the first watch")));
 
+    // `Following` expires `wanted_until` via `flume::Selector::wait_deadline`, which takes `std::time::Instant` with no
+    // injectable clock.
     want_until(&follow, Some(Instant::now() + Duration::from_millis(50)));
     let let_go = next(&first_asked, "letting go once it wasn't wanted");
     follow.reconnect(&stand_in_hub::connect_at(&second, "test").unwrap());
-    waiting::thread::until(WAIT, "the new connection was never asked on", || {
+    waiting::thread::wait("the new connection was never asked on", || {
         seen.lock().ends_with(&[Seen::Reconnected, Seen::Asked { connected: true }])
     });
     let after_reconnecting = seen.lock().clone();
@@ -148,14 +148,14 @@ fn a_follow_says_it_has_caught_up_only_on_the_newest_connection() {
     let gated = Gated { entered, gate };
     let follow =
         Following::start(Some(&stand_in_hub::connect_at(&first, "test").unwrap()), Wanted::default(), move || gated);
-    resuming.recv_timeout(WAIT).expect("it never resumed on the first");
+    resuming.recv_timeout(waiting::LIMIT).expect("it never resumed on the first");
 
     follow.reconnect(&stand_in_hub::connect_at(&second, "test").unwrap());
     open.send(()).unwrap();
-    resuming.recv_timeout(WAIT).expect("it never resumed on the second");
+    resuming.recv_timeout(waiting::LIMIT).expect("it never resumed on the second");
     let while_the_second_catches_up = follow.connected();
     open.send(()).unwrap();
 
     assert!(!while_the_second_catches_up, "caught up, as the first said, while the second catches up");
-    waiting::thread::until(WAIT, "it never caught up on the second", || follow.connected());
+    waiting::thread::wait("it never caught up on the second", || follow.connected());
 }

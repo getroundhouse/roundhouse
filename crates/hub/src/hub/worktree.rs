@@ -199,14 +199,19 @@ mod tests {
         assert_eq!(patching.code, ErrorCode::Worker);
         assert_eq!(patching.message, "the worker didn't answer within 30s");
         assert_eq!(asked_at.elapsed(), SAVE_ANSWERED_WITHIN);
-        read_times_out(hub.workspace_file_read("w".into(), "a.txt".into())).await;
-        read_times_out(hub.workspace_folder_read("w".into(), "docs".into())).await;
-        read_times_out(hub.workspace_file_diff(diff)).await;
-        read_times_out(hub.workspace_file_open_at("w".into(), "base".into(), "a.txt".into())).await;
-        read_times_out(hub.workspace_file_pages(pages)).await;
+        assert_eq!(read_times_out(hub.workspace_file_read("w".into(), "a.txt".into())).await, READ_ANSWERED_WITHIN);
+        assert_eq!(read_times_out(hub.workspace_folder_read("w".into(), "docs".into())).await, READ_ANSWERED_WITHIN);
+        assert_eq!(read_times_out(hub.workspace_file_diff(diff)).await, READ_ANSWERED_WITHIN);
+        assert_eq!(
+            read_times_out(hub.workspace_file_open_at("w".into(), "base".into(), "a.txt".into())).await,
+            READ_ANSWERED_WITHIN
+        );
+        assert_eq!(read_times_out(hub.workspace_file_pages(pages)).await, READ_ANSWERED_WITHIN);
     }
 
-    async fn read_times_out<T: std::fmt::Debug>(read: impl Future<Output = Result<T, ApiError>>) {
+    async fn read_times_out<T: std::fmt::Debug>(
+        read: impl Future<Output = Result<T, ApiError>>,
+    ) -> std::time::Duration {
         let asked_at = tokio::time::Instant::now();
 
         let error =
@@ -214,7 +219,7 @@ mod tests {
 
         assert_eq!(error.code, ErrorCode::Worker);
         assert_eq!(error.message, "the worker didn't answer within 120s");
-        assert_eq!(asked_at.elapsed(), READ_ANSWERED_WITHIN);
+        asked_at.elapsed()
     }
 
     #[tokio::test]

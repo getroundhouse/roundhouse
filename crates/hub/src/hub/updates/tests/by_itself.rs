@@ -1,5 +1,6 @@
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::task::{Context, Waker};
 use std::time::Duration;
 
@@ -48,14 +49,18 @@ async fn a_hub_nobody_is_using_updates_itself_as_its_turned_back_on() {
     let keeping = waiting(&hub);
     hub.look_for_update(&source, Duration::ZERO).await;
     let keeping = tokio::spawn(keeping);
-    let while_off = tokio::time::timeout(Duration::from_millis(300), told(&hub, started)).await;
+    waiting::task::wait("the update check never ran after the look", || {
+        hub.updates.clients.checks.load(Ordering::SeqCst) >= 2
+    })
+    .await;
+    let while_off = hub.updates.current().attempt;
 
     hub.hub_configure(updating_itself(true)).await.unwrap();
 
     told(&hub, started).await;
     release.now();
     keeping.abort();
-    assert!(while_off.is_err(), "it updated while it was off");
+    assert_eq!(while_off, None, "it updated while it was off");
 }
 
 /// A client connected says nothing at first, as the command line never does, so it's in use until it says otherwise.
@@ -91,16 +96,21 @@ async fn a_hub_updates_itself_as_the_last_client_in_use_stops_being() {
     let (held, release) = Reply::file(archive.clone()).held_after(1);
     let (hub, _) = found_update(dir.path(), &archive, held).await;
     let (said_not, went) = (hub.updates.clients.connection(), hub.updates.clients.connection());
-    let keeping = tokio::spawn(Arc::clone(&hub).keep_updating_by_itself());
+    let keeping = waiting(&hub);
+    let keeping = tokio::spawn(keeping);
 
     said_not.set(false);
-    let while_one_is = tokio::time::timeout(Duration::from_millis(300), told(&hub, started)).await;
+    waiting::task::wait("the update check never ran after one client stopped being in use", || {
+        hub.updates.clients.checks.load(Ordering::SeqCst) >= 2
+    })
+    .await;
+    let while_one_is = hub.updates.current().attempt;
     went.end();
 
     let updating = told(&hub, started).await;
     release.now();
     keeping.abort();
-    assert!(while_one_is.is_err(), "it updated with a client in use");
+    assert_eq!(while_one_is, None, "it updated with a client in use");
     assert_eq!(updating.attempt, Some(under_way()));
 }
 

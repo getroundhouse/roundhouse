@@ -1,15 +1,17 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use protocol::client::ErrorCode;
 use protocol::frame;
 use protocol::model::TerminalId;
 use protocol::paths::AGENTS_DIR;
-use protocol::terminal::{Numbering, RowNumber, TerminalPicture, TerminalSize, TerminalUpdate, Typed};
+use protocol::terminal::{
+    Numbering, RowNumber, TerminalPicture, TerminalPoint, TerminalRange, TerminalRowsReply, TerminalSize,
+    TerminalTextReply, TerminalUpdate, Typed,
+};
 use protocol::worker::{
-    RunningTerminalsReply, TerminalStart, TerminalTyped, TerminalWatch, WorkerCall, WorkerFrame, WorkerOutcome,
-    WorkerRequest, WorkerResponse,
+    RunningTerminalsReply, TerminalRows, TerminalStart, TerminalText, TerminalTyped, TerminalWatch, WorkerCall,
+    WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, WriteHalf};
 use tokio::sync::mpsc;
@@ -20,8 +22,6 @@ use super::super::{config, hello, start_worker};
 
 pub(super) const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
 pub(super) const OPENED_AT_MS: i64 = 5;
-/// Long enough for a shell to start on a busy machine.
-pub(super) const WAIT: Duration = Duration::from_secs(20);
 
 pub(super) struct Hub {
     write: WriteHalf<DuplexStream>,
@@ -169,29 +169,53 @@ impl Hub {
     /// Every update, including those the worker sent as it stopped.
     pub(super) async fn finish(mut self) -> Vec<TerminalUpdate> {
         self.write.shutdown().await.unwrap();
-        let rest = timeout(WAIT, async {
+        waiting::task::for_signal("the worker to close its stream", async {
             while let Some(frame) = self.frames.recv().await {
                 self.keep(frame);
             }
-        });
-        rest.await.expect("the worker to close its stream");
-        timeout(WAIT, self.running).await.expect("the worker to exit").unwrap();
+        })
+        .await;
+        waiting::task::for_signal("the worker to exit", self.running).await.unwrap();
         self.updates
     }
 
-    /// Keeps what comes for `long`, for what mustn't come.
-    pub(super) async fn keep_for(&mut self, long: Duration) {
-        let waited = waiting::task::for_what_mustnt_happen(long);
-        tokio::pin!(waited);
-        loop {
-            tokio::select! {
-                () = &mut waited => return,
-                frame = self.frames.recv() => match frame {
-                    Some(frame) => self.keep(frame),
-                    None => return,
-                },
+    /// Reads the active screen text straight from `terminal`'s mirror, even while unwatched.
+    pub(super) async fn screen_text(&mut self, terminal: &str) -> String {
+        let probe = WorkerRequest::TerminalRows(TerminalRows {
+            terminal: terminal.into(),
+            numbering: Numbering::new(u64::MAX),
+            from: RowNumber::new(0),
+            count: 1,
+        });
+        let WorkerOutcome::Response(WorkerResponse::TerminalRows(TerminalRowsReply { numbering, top, .. })) =
+            self.call(probe).await
+        else {
+            panic!("the worker didn't answer numbering for {terminal}")
+        };
+        let range = TerminalRange {
+            from: TerminalPoint { row: top, col: 0 },
+            to: TerminalPoint { row: RowNumber::new(top.get() + u64::from(SIZE.rows) - 1), col: SIZE.cols - 1 },
+        };
+        let ask =
+            WorkerRequest::TerminalText(TerminalText { terminal: terminal.into(), numbering, range, rectangle: false });
+        let WorkerOutcome::Response(WorkerResponse::TerminalText(TerminalTextReply { text, .. })) =
+            self.call(ask).await
+        else {
+            panic!("the worker didn't answer screen text for {terminal}")
+        };
+        text
+    }
+
+    pub(super) async fn until_mirror_has(&mut self, terminal: &str, needle: &str) {
+        waiting::task::for_signal(format!("mirror of {terminal} to contain {needle:?}"), async {
+            loop {
+                if self.screen_text(terminal).await.contains(needle) {
+                    return;
+                }
+                tokio::task::yield_now().await;
             }
-        }
+        })
+        .await;
     }
 
     pub(super) async fn until_pictures(&mut self, mut found: impl FnMut(&[(TerminalPicture, Instant)]) -> bool) {
@@ -199,7 +223,7 @@ impl Hub {
     }
 
     async fn until<T>(&mut self, mut found: impl FnMut(&mut Self) -> Option<T>) -> T {
-        timeout(WAIT, async {
+        timeout(waiting::LIMIT, async {
             loop {
                 if let Some(found) = found(self) {
                     return found;

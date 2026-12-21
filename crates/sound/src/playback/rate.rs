@@ -38,8 +38,6 @@ mod tests {
 
     use super::wait;
 
-    const LIMIT: Duration = Duration::from_secs(5);
-
     #[test]
     fn playback_waits_through_voice_rates_until_music_returns_or_the_output_changes() {
         for last in [Some(44_100.0), Some(48_000.0), None] {
@@ -50,7 +48,7 @@ mod tests {
             notify.send(()).unwrap();
             drop(notify);
 
-            assert_eq!(wait(&jobs, &changed, || rates.next().unwrap(), Instant::now() + LIMIT), None);
+            assert_eq!(wait(&jobs, &changed, || rates.next().unwrap(), Instant::now() + waiting::LIMIT), None);
             assert_eq!(rates.len(), 0);
         }
     }
@@ -58,12 +56,12 @@ mod tests {
     #[test]
     fn only_a_voice_rate_with_time_left_waits_for_a_change_or_another_job() {
         for (hz, limit, takes_job) in [
-            (8_000.0, LIMIT, true),
-            (24_000.0, LIMIT, true),
+            (8_000.0, waiting::LIMIT, true),
+            (24_000.0, waiting::LIMIT, true),
             (24_000.0, Duration::ZERO, false),
-            (44_100.0, LIMIT, false),
-            (48_000.0, LIMIT, false),
-            (0.0, LIMIT, false),
+            (44_100.0, waiting::LIMIT, false),
+            (48_000.0, waiting::LIMIT, false),
+            (0.0, waiting::LIMIT, false),
         ] {
             let (send, jobs) = flume::unbounded();
             let (_notify, changed) = flume::bounded(1);

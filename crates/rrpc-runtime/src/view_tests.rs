@@ -66,7 +66,7 @@ fn meter() -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
 }
 
 async fn request(peer: &mut mpsc::Receiver<Pipe>, minimum: Option<u64>) -> Pipe {
-    let mut pipe = timeout(WAIT, peer.recv()).await.unwrap().unwrap();
+    let mut pipe = waiting::task::for_signal("watch request", peer.recv()).await.unwrap();
     let start: Start = pipe.read(LIMIT).await.unwrap();
     assert!(start.watching);
     assert_eq!(start.minimum, minimum);
@@ -94,7 +94,7 @@ async fn opened(
 }
 
 async fn changed(view: &View<Gauge>) {
-    timeout(WAIT, view.changed().recv_async()).await.unwrap().unwrap();
+    waiting::task::for_signal("view change", view.changed().recv_async()).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]

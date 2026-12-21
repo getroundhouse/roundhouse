@@ -1,7 +1,6 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use process::Environment;
 use protocol::client::ErrorCode;
@@ -14,9 +13,6 @@ use super::{Clones, clone_repository};
 use crate::git::tests::{new_repo, prepare, run};
 use crate::git::worktrees::tests::until_logged;
 use crate::testing::given;
-
-/// Long enough for git on a busy machine.
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// An address nothing answers at, which git fails to reach at once, since the name is reserved never to be one.
 const UNREACHABLE: &str = "https://roundhouse.invalid/ada/rails.git";
@@ -111,7 +107,7 @@ async fn a_worker_waits_for_another_making_the_clone_and_takes_the_one_it_made()
     }
     run(dir.path(), &["clone", "-q", "--bare", &remote.url(), clones.of(UNREACHABLE).to_str().unwrap()]);
     drop(other);
-    let taken = tokio::time::timeout(TIMEOUT, wanting).await.expect("it never took its turn").unwrap();
+    let taken = waiting::task::for_signal("worker to take its turn", wanting).await.unwrap();
 
     assert_eq!(taken, clones.of(UNREACHABLE));
     assert!(!making.exists(), "it made another clone");
@@ -131,7 +127,7 @@ async fn a_clone_cut_short_is_made_again_rather_than_taken_for_whole() {
         let given = given();
         cloning.made_for(&given, &clone_of(&cut_url)).await
     });
-    let accepted = tokio::time::timeout(TIMEOUT, silent.accept()).await.expect("git never asked the remote");
+    let accepted = waiting::task::for_signal("git to ask the remote", silent.accept()).await;
 
     cut_short.abort();
     assert!(cut_short.await.unwrap_err().is_cancelled());

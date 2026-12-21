@@ -43,6 +43,38 @@ pub(super) struct Wakes {
     /// The last read, which says which refs' files matter.
     pub(super) last: Mutex<Option<Read>>,
     pub(super) wake: Notify,
+    #[cfg(test)]
+    pub(super) seen: Mutex<Vec<PathBuf>>,
+    #[cfg(test)]
+    pub(super) woken: Mutex<Vec<PathBuf>>,
+}
+
+impl Wakes {
+    pub(super) fn new(places: Places, last: Option<Read>) -> Self {
+        Self {
+            places,
+            last: Mutex::new(last),
+            wake: Notify::new(),
+            #[cfg(test)]
+            seen: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            woken: Mutex::new(Vec::new()),
+        }
+    }
+
+    #[cfg(test)]
+    fn note_for_test(&self, event: &notify::Result<Event>, woke: bool) {
+        if let Ok(event) = event {
+            self.seen.lock().extend(event.paths.iter().cloned());
+            if woke {
+                self.woken.lock().extend(event.paths.iter().cloned());
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    #[expect(clippy::unused_self, reason = "a test's version keeps it on `self`")]
+    fn note_for_test(&self, _event: &notify::Result<Event>, _woke: bool) {}
 }
 
 /// Runs until the worker stops or another watch replaces this one. `first` is told once the first read is sent, or
@@ -57,7 +89,7 @@ pub(crate) async fn watch(
 ) {
     let mut first = Some(first);
     let Some(places) = repository(&given, &worktree, &mut stopping, &mut first).await else { return };
-    let wakes = Arc::new(Wakes { places, last: Mutex::new(None), wake: Notify::new() });
+    let wakes = Arc::new(Wakes::new(places, None));
     // Watching before the first read, so a change made while it reads is heard.
     let _watching = start(&wakes);
     loop {
@@ -113,7 +145,9 @@ pub(super) fn start(wakes: &Arc<Wakes>) -> Option<Box<dyn Watcher + Send>> {
     let heard = {
         let wakes = wakes.clone();
         move |event: notify::Result<Event>| {
-            if mattered(&wakes, &event) {
+            let woke = mattered(&wakes, &event);
+            wakes.note_for_test(&event, woke);
+            if woke {
                 wakes.wake.notify_one();
             }
         }

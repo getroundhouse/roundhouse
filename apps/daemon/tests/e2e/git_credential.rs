@@ -202,7 +202,5 @@ fn sets_reach_git_in_a_process_started_before_them_in_the_order_sent() {
 }
 
 fn wait_for(path: &Path) {
-    waiting::thread::until(std::time::Duration::from_secs(10), format!("{} never came", path.display()), || {
-        path.exists()
-    });
+    waiting::thread::wait(format!("{} never came", path.display()), || path.exists());
 }

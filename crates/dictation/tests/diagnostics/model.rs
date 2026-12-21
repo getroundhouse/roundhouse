@@ -2,16 +2,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use dictation::fake::FakeEngine;
 use dictation::{EngineError, Model, Readiness, RunsHere, Setup};
 use opentelemetry_proto::tonic::metrics::v1::metric::Data;
 
 use super::{LogRecord, Metric, Span, Value, attribute};
-
-// Long enough for the loader and the thread that publishes readiness to exchange messages.
-const LIMIT: Duration = Duration::from_secs(5);
 
 pub(super) fn prepare(dir: &Path) {
     let (started, attempt) = flume::unbounded();
@@ -24,36 +20,36 @@ pub(super) fn prepare(dir: &Path) {
         runs_here: RunsHere::Known(Ok(())),
         load: Arc::new(move |_| {
             started.send(()).unwrap();
-            result.recv_timeout(LIMIT).unwrap()?;
+            result.recv_timeout(waiting::LIMIT).expect("loader result")?;
             Ok(Box::new(FakeEngine::new(&[])))
         }),
     });
     let fail = || Err(EngineError("private loader detail".into()));
     model.visibility_changed(true);
     model.turn_on();
-    attempt.recv_timeout(LIMIT).unwrap();
+    attempt.recv_timeout(waiting::LIMIT).expect("loader attempt");
     finish.send(fail()).unwrap();
-    attempt.recv_timeout(LIMIT).unwrap();
+    attempt.recv_timeout(waiting::LIMIT).expect("loader attempt");
     finish.send(fail()).unwrap();
-    waiting::thread::until(LIMIT, "the load to fail", || matches!(model.readiness(), Readiness::Failed(_)));
+    waiting::thread::wait("the load to fail", || matches!(model.readiness(), Readiness::Failed(_)));
 
     model.retry();
-    attempt.recv_timeout(LIMIT).unwrap();
+    attempt.recv_timeout(waiting::LIMIT).expect("loader attempt");
     model.visibility_changed(false);
     model.turn_off();
     model.visibility_changed(true);
     model.turn_on();
     finish.send(fail()).unwrap();
-    attempt.recv_timeout(LIMIT).unwrap();
+    attempt.recv_timeout(waiting::LIMIT).expect("loader attempt");
     finish.send(Ok(())).unwrap();
-    waiting::thread::until(LIMIT, "the resumed load to succeed", || model.is_ready());
+    waiting::thread::wait("the resumed load to succeed", || model.is_ready());
 
     model.turn_off();
     model.turn_on();
-    attempt.recv_timeout(LIMIT).unwrap();
+    attempt.recv_timeout(waiting::LIMIT).expect("loader attempt");
     model.visibility_changed(false);
     finish.send(Ok(())).unwrap();
-    waiting::thread::until(LIMIT, "the model to be ready while hidden", || model.is_ready());
+    waiting::thread::wait("the model to be ready while hidden", || model.is_ready());
 }
 
 pub(super) fn assert_loads(spans: &[Span], log: &[LogRecord]) {

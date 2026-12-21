@@ -1,16 +1,12 @@
 use std::fmt::Debug;
 use std::fs::{OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use telemetry_sdk::testing::Logs;
 
 use super::locking::{Changing, Hold, WAITING, Worktrees};
 use crate::git::tests::{new_repo, prepare, run};
 use crate::testing::given;
-
-/// Long enough for git on a busy machine.
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// An entry as `git worktree add` leaves it for a moment, with `commondir` made but empty, and the worktrees held alone
 /// as a worker making one holds them.
@@ -55,12 +51,12 @@ pub(crate) fn while_one_is_made<T: Debug>(repo: &Path, work: impl Future<Output 
             ended = &mut work => panic!("it never waited for the worktree being made, and ended with {ended:?}"),
         }
         being_made.done();
-        tokio::time::timeout(TIMEOUT, work).await.expect("it never finished once the worktree was made")
+        waiting::task::for_signal("work to finish once the worktree was made", work).await
     }
 }
 
 pub(crate) async fn until_logged(logs: &Logs, message: &str) {
-    waiting::task::until(TIMEOUT, format!("nothing logged {message:?}"), || logs.text().contains(message)).await;
+    waiting::task::wait(format!("log message {message:?}"), || logs.text().contains(message)).await;
 }
 
 #[tokio::test]
@@ -70,7 +66,7 @@ async fn previewing_a_folder_ignores_other_worktrees_still_being_made() {
     let making = BeingMade::in_repo(&repo).await;
     let env = given();
     let read = crate::git::inspect_repository(&env, repo.to_str().unwrap());
-    let preview = tokio::time::timeout(TIMEOUT, read).await.expect("preview waited for another worktree").unwrap();
+    let preview = waiting::task::for_signal("preview not to wait for another worktree", read).await.unwrap();
     making.done();
     assert!(!preview.empty);
 }
@@ -91,7 +87,7 @@ fn free(worktrees: &Worktrees, how: Hold) -> bool {
 /// Waits, since a process another test starts while this one holds the lock has a copy of its file until it runs its
 /// program.
 fn comes_free(worktrees: &Worktrees) {
-    waiting::thread::until(TIMEOUT, "the lock was kept after it went", || free(worktrees, Hold::Alone));
+    waiting::thread::wait("the lock to come free after it went", || free(worktrees, Hold::Alone));
 }
 
 #[tokio::test]

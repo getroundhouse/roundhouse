@@ -120,9 +120,11 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
     let finish = |ui: &mut Ui<'_>| {
         held.let_go();
         ui.wait("the lookup released", |_| held.held() == 0);
-        crate::catching_up::throughout(ui, "the late lookup leaves the file tab alone", |ui| {
-            ui.cx.read_entity(&pane, |pane, _| pane.file_tab()).is_none()
-        });
+        ui.wait_for_hub_work();
+        assert!(
+            ui.cx.read_entity(&pane, |pane, _| pane.file_tab()).is_none(),
+            "the late lookup leaves the file tab alone"
+        );
     };
 
     click(&mut ui);
@@ -162,7 +164,8 @@ fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx
     ui.wait("why the file can't open", |ui| ui.view().error.as_deref() == Some(why));
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     click_only_attachment(&mut ui);
-    crate::catching_up::throughout(&mut ui, "the card stays off", |_| hub.asked().count("Attachments.location") == 1);
+    ui.wait_for_hub_work();
+    assert_eq!(hub.asked().count("Attachments.location"), 1, "the card stays off");
 
     let before = ui.view().hub().round();
     crate::catching_up::connect_again(&mut ui);

@@ -78,7 +78,7 @@ async fn one_printer_can_pause_while_another_finishes_across_iroh_and_stdio() {
     let first = client.print(1, 1).enqueue().unwrap();
     drop(client.print(1, 2).enqueue().unwrap());
     let last = client.print(1, 3).enqueue().unwrap();
-    assert_eq!(timeout(Duration::from_secs(3), received.recv()).await.unwrap(), Some(1));
+    assert_eq!(waiting::task::for_signal("first page to reach press", received.recv()).await, Some(1));
     assert_eq!(client.print(2, 4).await, Ok(4));
     assert_eq!(received.try_recv().unwrap(), 4);
     resume.notify_one();

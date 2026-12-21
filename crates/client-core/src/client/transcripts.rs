@@ -101,8 +101,6 @@ fn invalid(error: NeedleError) -> ClientError {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use protocol::client::v7::ClientToHub;
     use protocol::model::{Place, Seq};
 
@@ -139,7 +137,7 @@ mod tests {
         let (send, requests) = flume::unbounded();
         let first = open(&send);
         let hub = Hub::caught_up_on(&first);
-        let next = || requests.recv_timeout(Duration::from_secs(5)).unwrap();
+        let next = || requests.recv_timeout(waiting::LIMIT).unwrap();
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
         let mode = Spelling::AsTyped;
         let start = Instant::now();
@@ -191,7 +189,7 @@ mod tests {
         let (send, requests) = flume::unbounded();
         let first = open(&send);
         let hub = Hub::caught_up_on(&first);
-        let next = || requests.recv_timeout(Duration::from_secs(5)).unwrap();
+        let next = || requests.recv_timeout(waiting::LIMIT).unwrap();
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
         let result = hub.search_transcripts(search);
         let found = SearchOutcome::Found { mode: Spelling::AsTyped, groups: vec![group("oak", 1)] };
@@ -226,7 +224,7 @@ mod tests {
         let first = open(&send);
         let hub = Hub::caught_up_on(&first);
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
-        let next = || requests.recv_timeout(Duration::from_secs(5)).unwrap().respond;
+        let next = || requests.recv_timeout(waiting::LIMIT).unwrap().respond;
         let denied = hub.search_transcripts(search.clone());
         next().send(Err(Error::Unauthorized)).unwrap();
         assert!(denied.wait().unwrap_err().is_unauthorized());

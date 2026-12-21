@@ -1,13 +1,13 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::client::connection::{Activity, ActivityOutcome};
 use protocol::client::v7::ClientToHub;
 use protocol::client::{ClientRequest, ErrorCode};
 use rrpc::{Error, Link, Pending, Result};
 
-use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
+use super::stand_ins::{NEVER, Tries, doesnt_know, listing};
 use crate::link::{Link as HubLink, LinkState, Waits};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, Hub};
@@ -42,7 +42,7 @@ impl Window {
     }
 
     fn next(&self, expected: Activity) -> Report {
-        let report = self.reports.recv_timeout(TIMEOUT).unwrap();
+        let report = self.reports.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(report.activity, expected);
         report
     }
@@ -159,7 +159,7 @@ fn late_json_records_cannot_make_the_new_connection_ready_while_it_reports_activ
     let tries = Tries::of(vec![Ok(first), Ok(window.connection.clone()), Ok(next.connection.clone())]);
     let link = HubLink::start_waiting(tries, Waits::retrying(NEVER, NEVER));
     let hub = link.hub();
-    waiting::thread::until(TIMEOUT, "the first link never subscribed", || {
+    waiting::thread::wait("the first link never subscribed", || {
         hub.records().is_some() && heard.try_iter().any(|r| matches!(r, ClientRequest::Subscribe(_)))
     });
     let old = hub.records().unwrap();
@@ -169,8 +169,10 @@ fn late_json_records_cannot_make_the_new_connection_ready_while_it_reports_activ
     link.connect_after(|_| Ok(()));
     window.next(Activity::Idle).applied();
     release.send(()).unwrap();
-    waiting::thread::until(TIMEOUT, "the old feed never caught up", || old.connected());
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+    waiting::thread::wait("the old feed never caught up", || {
+        old.connected() && (!old.changed().is_empty() || hub.caught_up())
+    });
+    link.sync_for_test();
     assert!(matches!(link.state(), LinkState::CatchingUp));
     assert!(!hub.caught_up());
     assert!(hub.records().is_none());
@@ -178,7 +180,7 @@ fn late_json_records_cannot_make_the_new_connection_ready_while_it_reports_activ
     // The records feed can't tell the link about a failed report on this connection.
     hub.set_in_use(true);
     drop(window.next(Activity::InUse));
-    waiting::thread::until(TIMEOUT, "activity never disconnected the link", || window.connection.is_disconnected());
+    waiting::thread::wait("activity never disconnected the link", || window.connection.is_disconnected());
     hub.set_in_use(false);
     next.next(Activity::Idle).applied();
     assert!(!next.connection.is_disconnected());
@@ -187,6 +189,6 @@ fn late_json_records_cannot_make_the_new_connection_ready_while_it_reports_activ
     let held = next.next(Activity::InUse);
     let closed = next.connection.application_closed().unwrap().clone();
     drop((next, link));
-    assert_eq!(closed.recv_timeout(TIMEOUT), Err(flume::RecvTimeoutError::Disconnected));
+    assert_eq!(closed.recv_timeout(waiting::LIMIT), Err(flume::RecvTimeoutError::Disconnected));
     held.applied();
 }

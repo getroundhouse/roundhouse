@@ -51,7 +51,24 @@ impl Hub {
         // On a spawned task, since this is called as the worker's frames are read, and taking the record away waits
         // for `changing`, which a list of the hub's records holds while it reads the database.
         let (hub, link) = (self.clone(), link.id);
-        tokio::spawn(async move { hub.terminal_ended(&id, link).await }.in_current_span());
+        #[cfg(test)]
+        hub.terminals.pending_ends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        tokio::spawn(
+            async move {
+                #[cfg(test)]
+                struct EndGuard(Arc<Hub>);
+                #[cfg(test)]
+                impl Drop for EndGuard {
+                    fn drop(&mut self) {
+                        self.0.terminals.pending_ends.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+                #[cfg(test)]
+                let _guard = EndGuard(Arc::clone(&hub));
+                hub.terminal_ended(&id, link).await;
+            }
+            .in_current_span(),
+        );
     }
 
     /// One still being opened is marked, for the open to refuse, and so is one the hub is carrying on with, for it to

@@ -1,5 +1,4 @@
 use std::num::NonZeroU32;
-use std::time::Duration;
 
 use client_core::{ClientError, Connection, Hub, Introduction, Subscription, SubscriptionItem};
 use protocol::attachment::{Attachment, MediaType};
@@ -16,7 +15,6 @@ use protocol::model::{
 };
 use test_hub::TestHub;
 
-const WAIT: Duration = Duration::from_secs(5);
 const ONE: PageLimit = PageLimit { items: NonZeroU32::MIN, bytes: NonZeroU32::MAX };
 
 #[test]
@@ -25,7 +23,7 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
     let (proposal, first) = seed(&hub);
     let observer = hub.connect("observer").unwrap();
     let feed = observer.follow_session(&proposal.session_id, Seq::default()).unwrap();
-    let SubscriptionItem::Listed(listed) = feed.items.recv_timeout(WAIT).unwrap() else { panic!() };
+    let SubscriptionItem::Listed(listed) = feed.items.recv_timeout(waiting::LIMIT).unwrap() else { panic!() };
     let Listed::Session(listed) = *listed else { panic!() };
     assert_eq!(listed.proposals, std::slice::from_ref(&proposal));
     let original = &listed.proposals[0];
@@ -158,7 +156,7 @@ fn reply(hub: &TestHub, observer: &Connection, feed: &Subscription, at: &Proposa
 
 fn changed(feed: &Subscription) -> Proposal {
     loop {
-        if let SubscriptionItem::Notice(notice) = feed.items.recv_timeout(WAIT).unwrap()
+        if let SubscriptionItem::Notice(notice) = feed.items.recv_timeout(waiting::LIMIT).unwrap()
             && let HubNotice::Proposal(proposal) = *notice
         {
             return proposal;

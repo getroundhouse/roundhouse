@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use connection_iroh::{
     BindEndpoint, BindSockets, Endpoint, EndpointBinder, EndpointSpec, Incoming, LiveEndpoint, OnListenerRebound,
@@ -15,7 +15,7 @@ use tracing::{info, warn};
 use crate::announcements::Announcement;
 use crate::{EndpointError, Relays, address_file, announcements, client_list, key_file};
 
-const ONLINE_WITHIN: Duration = Duration::from_secs(5);
+pub(super) const ONLINE_WITHIN: Duration = Duration::from_secs(5);
 
 const BOUND_AGAIN_WITHIN: Duration = Duration::from_secs(2);
 
@@ -198,10 +198,10 @@ impl HubEndpoint {
     }
 
     pub(crate) async fn address_within(&self, within: Duration) -> Result<HubAddress, EndpointError> {
-        let deadline = Instant::now() + within;
+        let deadline = tokio::time::Instant::now() + within;
         let relays_any = self.listener.hooks().relays.any();
         loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             let endpoint = match self.listener.live_endpoint_within(remaining).await {
                 LiveEndpoint::Ready(endpoint) => endpoint,
                 LiveEndpoint::Unavailable => {
@@ -225,7 +225,7 @@ impl HubEndpoint {
             if self.listener.is_closed() {
                 return Err(EndpointError::Unavailable("the endpoint is closed".into()));
             }
-            if Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 return Err(EndpointError::Unavailable("the endpoint is rebinding".into()));
             }
         }

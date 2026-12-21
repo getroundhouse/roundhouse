@@ -8,7 +8,6 @@ use super::{Failed, Helper, Limits};
 use crate::lines::Action;
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
-const WAIT: Duration = Duration::from_secs(10);
 
 fn command(dir: &Path, mode: &[&str]) -> std::process::Command {
     let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(STAND_IN);
@@ -47,7 +46,7 @@ async fn a_helper_that_doesnt_answer_is_ended_at_its_limit_and_another_chats_car
 
     assert_eq!(opened.unwrap().summary, "Opened TextEdit");
     assert!(matches!(hung, Err(Failed::Unanswered(limit)) if limit == limits.action), "{hung:?}");
-    waiting::task::until(WAIT, "the helper held up went", || held_up.is_gone() && !record.is_running()).await;
+    waiting::task::wait("the helper held up to exit", || held_up.is_gone() && !record.is_running()).await;
     assert!(matches!(held_up.act(open("TextEdit")).await, Err(Failed::Gone)));
     assert!(!dir.path().join("held-up.pid").exists(), "its record outlived it");
 }
@@ -59,12 +58,12 @@ async fn a_helper_that_doesnt_start_is_ended_at_its_limit() {
     let path = dir.path().join("helper.pid");
 
     let starting = tokio::spawn(Helper::start(command(dir.path(), &["silent"]), limits, Some(path.clone())));
-    waiting::task::until(WAIT, "the helper was recorded", || path.exists()).await;
+    waiting::task::wait("the helper to be recorded", || path.exists()).await;
     let record = ProcessRecord::read(&path).unwrap();
     let started = starting.await.unwrap();
 
     assert!(matches!(&started, Err(Failed::Unanswered(limit)) if *limit == limits.start), "{:?}", started.err());
-    waiting::task::until(WAIT, "the helper went", || !record.is_running()).await;
+    waiting::task::wait("the helper to exit", || !record.is_running()).await;
     assert!(!path.exists(), "its record outlived it");
 }
 
@@ -78,7 +77,7 @@ async fn an_abandoned_action_leaves_the_next_its_own_answer() {
         let helper = helper.clone();
         async move { helper.act(held).await }
     });
-    waiting::task::until(WAIT, "the helper was asked to open", || dir.path().join("asked").exists()).await;
+    waiting::task::wait("the helper to be asked to open", || dir.path().join("asked").exists()).await;
     asking.abort();
     std::fs::write(dir.path().join("answer"), "").unwrap();
     let listed = helper.act(Action::Windows { app: None }).await;
@@ -102,9 +101,13 @@ async fn an_action_given_up_on_before_its_turn_is_never_asked() {
         let helper = helper.clone();
         async move { helper.act(held).await }
     });
-    waiting::task::until(WAIT, "the helper was asked the first", || dir.path().join("first/asked").exists()).await;
-    // Asked once, so it's waiting its turn, then given up on.
-    let given_up = tokio::time::timeout(Duration::ZERO, helper.act(held_in(&second))).await;
+    waiting::task::wait("the helper to be asked the first", || dir.path().join("first/asked").exists()).await;
+    // Polled once so it is queued behind the first, then dropped before its turn.
+    {
+        let mut given_up = std::pin::pin!(helper.act(held_in(&second)));
+        let polled = given_up.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
+        assert!(polled.is_pending(), "the second was answered before the first: {polled:?}");
+    }
     let ready = first.join("answer");
     let withdrawn = helper.enqueue(held_in(&second), move || !ready.exists());
     std::fs::write(dir.path().join("first/answer"), "").unwrap();
@@ -112,7 +115,6 @@ async fn an_action_given_up_on_before_its_turn_is_never_asked() {
     let listed = helper.act(Action::Windows { app: None }).await;
 
     assert!(matches!(withdrawn.await, Err(Failed::Withdrawn)));
-    assert!(given_up.is_err(), "the second was answered before the first: {given_up:?}");
     assert_eq!(first_answer.unwrap().summary, format!("Opened held {}", first.display()));
     assert_eq!(listed.unwrap().summary, "Listed the windows");
     assert!(!second.join("asked").exists(), "the helper was asked what its caller gave up on");
@@ -136,7 +138,7 @@ async fn a_helper_that_exits_fails_the_action_it_had_and_each_after() {
     let crashed = helper.act(open("exit")).await;
 
     assert!(matches!(crashed, Err(Failed::Gone)), "{crashed:?}");
-    waiting::task::until(WAIT, "the helper went", || helper.is_gone()).await;
+    waiting::task::wait("the helper to exit", || helper.is_gone()).await;
     assert!(matches!(helper.act(open("TextEdit")).await, Err(Failed::Gone)));
 }
 
@@ -144,12 +146,12 @@ async fn a_helper_that_exits_fails_the_action_it_had_and_each_after() {
 async fn a_helper_dropped_exits_as_its_input_closes() {
     let dir = tempfile::tempdir().unwrap();
     // Far past the wait below, so a helper that goes only when it's killed at its limit fails the test.
-    let limits = Limits { end: WAIT * 10, ..Limits::PRODUCT };
+    let limits = Limits { end: waiting::LIMIT * 10, ..Limits::PRODUCT };
     let helper = start(dir.path(), "helper", &["ready"], limits).await.unwrap();
     let record = ProcessRecord::read(&dir.path().join("helper.pid")).unwrap();
 
     drop(helper);
 
-    waiting::task::until(WAIT, "the helper exited", || !record.is_running()).await;
-    waiting::task::until(WAIT, "its record went", || !dir.path().join("helper.pid").exists()).await;
+    waiting::task::wait("the helper to exit", || !record.is_running()).await;
+    waiting::task::wait("its record to be removed", || !dir.path().join("helper.pid").exists()).await;
 }

@@ -158,9 +158,8 @@ fn backing_out_while_a_message_loads_cancels_the_jump(cx: &mut TestAppContext) {
     ui.press("escape");
     held.let_go();
     ui.wait("the preview released", |_| held.held() == 0);
-    crate::catching_up::throughout(&mut ui, "the late preview leaves the results open", |ui| {
-        ui.has("transcript-results")
-    });
+    ui.wait_for_hub_work();
+    assert!(ui.has("transcript-results"), "the late preview leaves the results open");
     ui.press("enter");
     ui.wait("the prompt", |ui| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row() == Some(1)));
 }

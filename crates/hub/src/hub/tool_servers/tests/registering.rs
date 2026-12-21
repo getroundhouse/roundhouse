@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::client::ErrorCode;
 use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun, ToolSignInStart, ToolSignInTo, redirect};
@@ -245,7 +244,7 @@ async fn one_cancelled_as_its_server_is_asked_registers_nothing() {
     let (asked, its) = (new("i", &stand_in), Arc::clone(&hub));
     let starting = tokio::spawn(async move { its.tool_sign_in_start(asked).await });
     let metadata = || !stand_in.asked_for("GET /metadata").is_empty();
-    waiting::task::until(Duration::from_secs(10), "its metadata wasn't asked for", metadata).await;
+    waiting::task::wait("its metadata wasn't asked for", metadata).await;
 
     hub.tool_sign_in_cancel(&"i".into());
     gate.open();

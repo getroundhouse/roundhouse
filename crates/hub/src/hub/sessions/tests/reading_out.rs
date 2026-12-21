@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::client::ErrorCode;
 use protocol::event::{AgentRunState, ContentBlock, EventBody, TurnOutcome};
@@ -9,7 +8,7 @@ use protocol::prompt::Prompt;
 use tokio::sync::{broadcast, watch};
 
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{Asked, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
 use crate::session::{Live, LiveItem, ReadingOn};
 
 fn device(id: &str, name: &str) -> ClientDevice {
@@ -113,7 +112,7 @@ async fn a_closed_connection_settles_its_reply_as_stopped_and_the_device_can_put
     on(&first, at("m1", 0, 12)).await.unwrap();
 
     first.closed.send_replace(true);
-    waiting::task::until(TIMEOUT, "the reply settled", || heard(&hub, &chat.id, "m1").is_some()).await;
+    waiting::task::wait("the reply settled", || heard(&hub, &chat.id, "m1").is_some()).await;
 
     let settled = heard(&hub, &chat.id, "m1").unwrap();
     assert_eq!((settled.ending, settled.settled_by), (Ending::Stopped { through: place(0, 12) }, SettledBy::Hub));
@@ -129,12 +128,12 @@ async fn a_closed_connection_settles_its_reply_as_stopped_and_the_device_can_put
     on(&second, at("m2", 0, 5)).await.unwrap();
     on(&third, at("m2", 0, 9)).await.unwrap();
     second.closed.send_replace(true);
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+    waiting::task::for_signal("second connection watcher to finish", second.closed.closed()).await;
     assert_eq!(heard(&hub, &chat.id, "m2"), None, "still read on the third");
     assert_eq!(speaking(&hub, &chat.id).await, Some(at("m2", 0, 9)));
 
     third.closed.send_replace(true);
-    waiting::task::until(TIMEOUT, "the reply settled", || heard(&hub, &chat.id, "m2").is_some()).await;
+    waiting::task::wait("the reply settled", || heard(&hub, &chat.id, "m2").is_some()).await;
     assert_eq!(heard(&hub, &chat.id, "m2").unwrap().ending, Ending::Stopped { through: place(0, 9) });
 }
 
@@ -153,7 +152,7 @@ async fn three_replies_in_the_mode(hub: &Arc<Hub>, asked: &Asked) -> (SessionId,
     hub.session_conversation_start(chat.id.clone(), studio()).await.unwrap();
     let said = Prompt::new("what did you find?").said_out_loud();
     let (said, _) = hub.session_prompt(chat.id.clone(), None, said, Some(studio())).await.unwrap();
-    waiting::task::until(TIMEOUT, "the agent was given it", || asked.prompts_given(&chat.id).contains(&said)).await;
+    waiting::task::wait("the agent was given it", || asked.prompts_given(&chat.id).contains(&said)).await;
     let answered = [
         EventBody::PromptTaken { prompt: said },
         reply("m1", true),

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::client::transcripts::{OutlineCursor, OutlineOutcome};
 use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody};
@@ -13,7 +13,7 @@ use crate::store::tests::{idle_session, notice, store_with_session, workspace_w}
 use crate::store::{Scan, Store};
 
 fn outline(store: &Store) -> protocol::client::transcripts::Outline {
-    let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
     let OutlineOutcome::Found(page) = store.outline("s".into(), None, Scan::new(&deadline), 64 * 1024).unwrap() else {
         panic!()
     };
@@ -174,7 +174,7 @@ fn a_listed_line_is_the_line_its_event_makes() {
 fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
     let read = || outline(&store);
     assert_eq!(read().through, Seq::new(0));
     assert_eq!(
@@ -208,7 +208,7 @@ fn later_pages_keep_the_original_settlements_even_when_a_prompt_moves_between_re
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let append = |body: EventBody| store.append(&"s".into(), None, &body, None, None, None).unwrap();
-    let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+    let deadline = Arc::new(Instant::now() + waiting::LIMIT);
     // Each label needs a separate page, even after shortening it to one line.
     let read = |cursor| store.outline("s".into(), cursor, Scan::new(&deadline), 1024).unwrap();
     append(compaction(CompactedBy::Asked, None));

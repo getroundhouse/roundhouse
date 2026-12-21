@@ -66,7 +66,7 @@ async fn a_full_meter_stream_refuses_the_next_reading_until_the_desk_acknowledge
         .watch()
         .await
         .unwrap();
-    tokio::time::timeout(WAIT, rpc.flush()).await.unwrap().unwrap();
+    waiting::task::for_signal("meter flush", rpc.flush()).await.unwrap();
     assert_eq!(copies.load(Ordering::Relaxed), 42);
     rpc.publish(SensorsService::meter(), 43).unwrap();
 }

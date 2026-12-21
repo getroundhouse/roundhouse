@@ -12,7 +12,6 @@ use protocol::client::updates::{HubUpdatesClient, UpdateAttempt, UpdateOutcome, 
 use protocol::model::HubSettingsChange;
 
 use super::looking::{archive_name, on, served_beside};
-use crate::hub::stand_in_workers::TIMEOUT;
 use crate::hub::tests::hub_in;
 use crate::hub::updates::looking::Source;
 use crate::hub::updates::release_archive::{TAKEN_HERE, archive};
@@ -52,7 +51,7 @@ pub(super) async fn found_update(
 
 pub(super) async fn told(hub: &crate::hub::Hub, wanted: impl Fn(&UpdateStatus) -> bool) -> UpdateStatus {
     let mut changes = hub.updates.changes();
-    tokio::time::timeout(TIMEOUT, async {
+    waiting::task::for_signal("the expected update status", async {
         loop {
             let update = hub.updates.current();
             if wanted(&update) {
@@ -62,7 +61,6 @@ pub(super) async fn told(hub: &crate::hub::Hub, wanted: impl Fn(&UpdateStatus) -
         }
     })
     .await
-    .unwrap()
 }
 
 pub(super) async fn request(hub: &Arc<crate::hub::Hub>) -> UpdateOutcome {
@@ -94,8 +92,8 @@ async fn a_hub_asked_to_update_places_the_release_and_restarts() {
 
         let updating = hub.updates.current();
         assert_eq!(updating.attempt, Some(under_way()), "{shipped:?}");
-        let restarting = tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await;
-        assert!(restarting.is_ok() && hub.restarting(), "{shipped:?}: the hub never went to restart");
+        waiting::task::for_signal(format!("{shipped:?}: the hub never went to restart"), hub.shutdown.notified()).await;
+        assert!(hub.restarting(), "{shipped:?}: the hub never went to restart");
         assert_eq!(std::fs::read_to_string(&placed).unwrap(), "placed\n", "{shipped:?}: the release placed itself");
         assert!(!dir.path().join("service/.update").exists(), "{shipped:?}: what it downloaded is gone");
     }
@@ -111,12 +109,17 @@ async fn an_update_restarts_only_once_no_request_is_under_way() {
     hub.requests.store(1, Ordering::SeqCst);
 
     start(&hub).await;
-    waiting::task::until(TIMEOUT, "the hub never placed the release", || hub.restarting()).await;
-    let while_one_is = tokio::time::timeout(Duration::from_millis(300), hub.shutdown.notified()).await;
+    waiting::task::wait("the hub never placed the release", || hub.restarting()).await;
+    tokio::select! {
+        biased;
+        () = hub.shutdown.notified() => panic!("it went with a request under way"),
+        () = waiting::task::wait("the restart loop never checked requests", || {
+            hub.restart_waits.load(Ordering::SeqCst) >= 1
+        }) => {}
+    }
     hub.requests.store(0, Ordering::SeqCst);
 
-    assert!(while_one_is.is_err(), "it went with a request under way");
-    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
+    waiting::task::for_signal("the hub never went to restart", hub.shutdown.notified()).await;
 }
 
 #[tokio::test]
@@ -210,7 +213,7 @@ async fn seven_takes_the_latest_offer_and_keeps_the_selected_download_when_the_f
     assert_eq!(hub.updates.current(), newer);
 
     finish.now();
-    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.unwrap();
+    waiting::task::for_signal("the hub never went to restart", hub.shutdown.notified()).await;
     assert_eq!(std::fs::read_to_string(placed).unwrap(), "placed\n");
 }
 

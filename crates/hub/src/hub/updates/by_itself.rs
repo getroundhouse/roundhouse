@@ -2,6 +2,8 @@
 //! as `docs/decisions/hub-updates-itself-while-no-client-is-in-use.md` says.
 
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
 use tokio::sync::{Notify, watch};
@@ -15,6 +17,8 @@ pub(crate) struct ClientsInUse {
     count: Arc<watch::Sender<u32>>,
     /// A look at the feed, or the setting turned on.
     pub(super) look_again: Notify,
+    #[cfg(test)]
+    pub(super) checks: AtomicUsize,
 }
 
 impl ClientsInUse {
@@ -91,6 +95,8 @@ impl Hub {
         let mut count = self.updates.clients.count.subscribe();
         loop {
             self.update_if_unused();
+            #[cfg(test)]
+            self.updates.clients.checks.fetch_add(1, Ordering::SeqCst);
             tokio::select! {
                 changed = count.changed() => {
                     if changed.is_err() {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use sound::{InputDevice, MicrophoneError};
 
-use super::support::{KEEP, SCRIPT, TIMEOUT, finals, the_rest};
+use super::support::{KEEP, SCRIPT, finals, the_rest};
 use super::watched::{Gate, Watch, Watched};
 use crate::dictation::buffer::{Buffer, MAX_SAMPLES};
 use crate::dictation::capture::{Capture, Open, Opened};
@@ -44,10 +44,10 @@ fn a_recording_says_which_device_it_hears_first() {
     let dictation =
         Dictation::with_capture(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP, capture).unwrap();
     let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-    audio.recv_timeout(TIMEOUT).unwrap().audio(words);
+    audio.recv_timeout(waiting::LIMIT).unwrap().audio(words);
 
     // The fake can feed audio before opening returns. Stopping then would cancel the device announcement.
-    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), Update::Opened(device()));
+    assert_eq!(updates.recv_timeout(waiting::LIMIT).unwrap(), Update::Opened(device()));
     recording.stop();
 
     let rest = the_rest(&updates);
@@ -63,7 +63,7 @@ fn a_microphone_that_stops_by_itself_has_what_was_said_into_it_heard_before_the_
     let dictation =
         Dictation::with_capture(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP, capture).unwrap();
     let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-    let audio = audio.recv_timeout(TIMEOUT).unwrap();
+    let audio = audio.recv_timeout(waiting::LIMIT).unwrap();
     audio.audio(words.clone());
 
     audio.end(Input::Lost(MicrophoneError::Interrupted));
@@ -72,7 +72,7 @@ fn a_microphone_that_stops_by_itself_has_what_was_said_into_it_heard_before_the_
     let updates = the_rest(&updates);
     assert_eq!(finals(&updates), ["Fix the test.", "Run it."]);
     assert_eq!(updates.last(), Some(&Update::Failed(DictationError::Microphone(MicrophoneError::Interrupted))));
-    gone.recv_timeout(TIMEOUT).expect("a microphone that stopped is let go of");
+    gone.recv_timeout(waiting::LIMIT).expect("a microphone that stopped is let go of");
 }
 
 #[test]
@@ -92,8 +92,8 @@ fn stop_and_drop_release_capture_while_the_model_is_loading() {
         )
         .unwrap();
         let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-        let audio = audio.recv_timeout(TIMEOUT).unwrap();
-        reached.recv_timeout(TIMEOUT).unwrap();
+        let audio = audio.recv_timeout(waiting::LIMIT).unwrap();
+        reached.recv_timeout(waiting::LIMIT).unwrap();
         audio.audio(words.clone());
 
         if stop {
@@ -102,7 +102,7 @@ fn stop_and_drop_release_capture_while_the_model_is_loading() {
             drop(recording);
         }
 
-        gone.recv_timeout(TIMEOUT).expect("capture ends before loading resumes");
+        gone.recv_timeout(waiting::LIMIT).expect("capture ends before loading resumes");
         audio.audio(words);
         drop(release);
         let updates = the_rest(&updates);
@@ -133,9 +133,9 @@ fn stop_and_cancel_release_capture_while_inference_is_blocked() {
         )
         .unwrap();
         let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-        let audio = audio.recv_timeout(TIMEOUT).unwrap();
+        let audio = audio.recv_timeout(waiting::LIMIT).unwrap();
         audio.audio(words);
-        reached.recv_timeout(TIMEOUT).unwrap();
+        reached.recv_timeout(waiting::LIMIT).unwrap();
 
         if stop {
             recording.stop();
@@ -143,7 +143,7 @@ fn stop_and_cancel_release_capture_while_inference_is_blocked() {
             recording.cancel();
         }
 
-        gone.recv_timeout(TIMEOUT).expect("capture ends before inference resumes");
+        gone.recv_timeout(waiting::LIMIT).expect("capture ends before inference resumes");
         drop(release);
         let updates = the_rest(&updates);
         if stop {
@@ -173,8 +173,8 @@ fn overflow_and_device_failure_release_capture_while_the_model_is_blocked() {
         )
         .unwrap();
         let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-        let audio = audio.recv_timeout(TIMEOUT).unwrap();
-        reached.recv_timeout(TIMEOUT).unwrap();
+        let audio = audio.recv_timeout(waiting::LIMIT).unwrap();
+        reached.recv_timeout(waiting::LIMIT).unwrap();
 
         let expected = if overflow {
             audio.audio(vec![0.0; MAX_SAMPLES]);
@@ -185,7 +185,7 @@ fn overflow_and_device_failure_release_capture_while_the_model_is_blocked() {
             DictationError::Microphone(MicrophoneError::Missing)
         };
 
-        gone.recv_timeout(TIMEOUT).expect("failed capture doesn't wait for the model");
+        gone.recv_timeout(waiting::LIMIT).expect("failed capture doesn't wait for the model");
         drop(release);
         assert_eq!(the_rest(&updates), [Update::Opened(device()), Update::Failed(expected)]);
     }
@@ -210,12 +210,12 @@ fn a_model_error_releases_capture_without_the_recording_handle_being_dropped() {
         )
         .unwrap();
         let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-        let audio = audio.recv_timeout(TIMEOUT).unwrap();
+        let audio = audio.recv_timeout(waiting::LIMIT).unwrap();
 
         audio.audio(words);
 
         assert!(matches!(the_rest(&updates).last(), Some(Update::Failed(DictationError::Engine(_)))));
-        gone.recv_timeout(TIMEOUT).expect("a failed model releases its microphone");
+        gone.recv_timeout(waiting::LIMIT).expect("a failed model releases its microphone");
         assert!(!audio.accepting());
     }
 }
@@ -265,8 +265,8 @@ fn recording_and_keeping_a_copy_pass_the_current_choice_to_capture() {
     let dictation = Dictation::with_capture(|| Ok(Box::new(FakeEngine::new(SCRIPT))), KEEP, capture).unwrap();
 
     let copy = dictation.record_copying(AudioIn::Microphone(options.clone()), Hints::default(), crate::Language::Auto);
-    assert_eq!(requests.recv_timeout(TIMEOUT).unwrap(), options);
+    assert_eq!(requests.recv_timeout(waiting::LIMIT).unwrap(), options);
     copy.recording.stop();
     let (_recording, _updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
-    assert_eq!(requests.recv_timeout(TIMEOUT).unwrap(), sound::MicrophoneOptions::default());
+    assert_eq!(requests.recv_timeout(waiting::LIMIT).unwrap(), sound::MicrophoneOptions::default());
 }

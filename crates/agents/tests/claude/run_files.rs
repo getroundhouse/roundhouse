@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use std::path::Path;
-use std::time::Duration;
 
 use agents::claude::spawn_at;
 use agents::{AgentError, AgentOptions, HubToolServer, Instructions, ToolServers};
@@ -59,7 +58,7 @@ fn keeps_the_file_given_with(flag: &str) -> String {
 
 async fn given(dir: &Path) -> Vec<u8> {
     let given = dir.join("given");
-    waiting::task::until(Duration::from_secs(10), "the CLI to be given the file", || given.exists()).await;
+    waiting::task::wait("the CLI to be given the file", || given.exists()).await;
     std::fs::read(given).unwrap()
 }
 

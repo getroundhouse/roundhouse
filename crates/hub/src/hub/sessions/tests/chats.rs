@@ -12,8 +12,6 @@ use crate::store::cancelled_approval;
 
 const FROM_AGENT: Origin = Origin::Run { run: RunId::new(1), current: true, numbered: None, timing: None };
 
-const TIMEOUT: Duration = Duration::from_secs(10);
-
 #[tokio::test]
 async fn closing_an_unused_chat_lets_go_of_it_and_of_everyone_following_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -29,9 +27,9 @@ async fn closing_an_unused_chat_lets_go_of_it_and_of_everyone_following_it() {
 
     hub.session_close("s".into()).await.unwrap();
 
-    let heard = tokio::time::timeout(TIMEOUT, follower).await.expect("the follower was never let go").unwrap();
+    let heard = waiting::task::for_signal("the follower was never let go", follower).await.unwrap();
     assert!(matches!(heard, Err(RecvError::Closed)), "{heard:?}");
-    waiting::task::until(TIMEOUT, "something still holds the chat", || held.upgrade().is_none()).await;
+    waiting::task::wait("something still holds the chat", || held.upgrade().is_none()).await;
     assert!(hub.sessions.lock().live.is_empty());
 }
 
@@ -58,14 +56,14 @@ async fn a_question_answered_takes_what_was_typed_in_answer_and_the_feed_tells_o
 
     live.record(Origin::Hub, cancelled_approval("q".into()), None).await.unwrap();
 
-    let told = tokio::time::timeout(TIMEOUT, async {
+    let session = waiting::task::for_signal("the feed never told of the chat", async {
         loop {
             if let Ok(HubNotice::Session(session)) = feed.recv().await.map(std::sync::Arc::unwrap_or_clone) {
                 return session;
             }
         }
-    });
-    let session = told.await.expect("the feed never told of the chat");
+    })
+    .await;
     assert_eq!(session.decision_draft, None);
 }
 
@@ -257,7 +255,7 @@ async fn a_chats_status_is_already_current_when_a_follower_is_told_of_the_event_
     for _ in 0..TURNS {
         for body in [picked_up(), turn_ended()] {
             let (recorded, _) = live.record(FROM_AGENT, body, None).await.unwrap();
-            let (seq, status) = tokio::time::timeout(TIMEOUT, reads.recv()).await.expect("never told").unwrap();
+            let (seq, status) = waiting::task::for_signal("never told", reads.recv()).await.unwrap();
             assert_eq!(seq, recorded.seq, "told of each as it's recorded");
             heard.push(status);
         }

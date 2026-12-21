@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use agents::claude::spawn_at;
 use agents::testing::Asking;
@@ -15,7 +14,6 @@ use protocol::model::{AgentKind, RunId, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
-use tokio::time::timeout;
 
 pub(crate) fn script(dir: &Path, body: &str) -> PathBuf {
     let script = dir.join("fake-cli");
@@ -47,7 +45,7 @@ pub(crate) fn spec(dir: &Path) -> AgentSpec {
 pub(crate) async fn until_exit(output: &mut mpsc::Receiver<AgentOutput>) -> Vec<AgentOutput> {
     let mut seen = Vec::new();
     loop {
-        let item = timeout(Duration::from_secs(20), output.recv()).await.expect("the agent to exit").expect("output");
+        let item = waiting::task::for_signal("the agent to exit", output.recv()).await.expect("output");
         let done = matches!(item, AgentOutput::Exited { .. });
         seen.push(item);
         if done {
@@ -62,7 +60,7 @@ async fn stopping_an_agent_that_has_already_exited_returns_at_once() {
     let (tx, mut rx) = mpsc::channel(16);
     let agent = spawn_at(script(dir.path(), "exit 3"), spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
     until_exit(&mut rx).await;
-    timeout(Duration::from_secs(5), agent.stop()).await.expect("stop must not wait on a process that's gone");
+    waiting::task::for_signal("stop not to wait on a process that's gone", agent.stop()).await;
 }
 
 #[tokio::test]
@@ -71,7 +69,7 @@ async fn stopping_an_agent_ends_it_and_reports_that_it_was_asked_to() {
     let (tx, mut rx) = mpsc::channel(16);
     let agent =
         spawn_at(script(dir.path(), "exec sleep 100"), spec(dir.path()), tx, AgentOptions::default()).await.unwrap();
-    timeout(Duration::from_secs(5), agent.stop()).await.expect("stop to finish");
+    waiting::task::for_signal("stop to finish", agent.stop()).await;
     let last = until_exit(&mut rx).await.pop().unwrap();
     assert!(matches!(last, AgentOutput::Exited { requested: true, signal: Some(15), .. }), "{last:?}");
 }
@@ -116,7 +114,7 @@ exec sleep 100"#;
 
     let mut said = Vec::new();
     while said.len() < 3 {
-        let item = timeout(Duration::from_secs(10), rx.recv()).await.expect("what the CLI said").expect("output");
+        let item = waiting::task::for_signal("what the CLI said", rx.recv()).await.expect("output");
         let AgentOutput::Event { body, .. } = item else { panic!("{item:?}") };
         said.push(body);
     }
@@ -135,7 +133,7 @@ pub(crate) const READS_TWO_LINES: &str = "read -r first; read -r second; printf 
 
 pub(crate) async fn lines_read(dir: &Path) -> Vec<serde_json::Value> {
     let read = dir.join("lines");
-    waiting::task::until(Duration::from_secs(10), "the script to read its lines", || read.exists()).await;
+    waiting::task::wait("the script to read its lines", || read.exists()).await;
     let text = std::fs::read_to_string(&read).unwrap();
     text.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }

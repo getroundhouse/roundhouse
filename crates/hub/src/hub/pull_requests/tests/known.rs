@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use github::PullRequestState;
 use protocol::client::ErrorCode;
 use protocol::model::{GithubLoginKind, PrState, PullRequestLinked};
@@ -57,8 +55,7 @@ async fn reads_of_three_asks_while_one_is_held(timers: &Timers) -> usize {
     };
 
     let first = ask();
-    waiting::task::until(Duration::from_secs(30), "the first to reach GitHub", || queries(&github).len() > a_read)
-        .await;
+    waiting::task::wait("the first to reach GitHub", || queries(&github).len() > a_read).await;
     let (second, third) = (ask(), ask());
     // Each asks before this test goes on, on a runtime of one thread, and waits for the first.
     tokio::task::yield_now().await;
@@ -131,8 +128,7 @@ async fn a_denial_that_arrives_after_switching_accounts_doesnt_name_the_new_acco
         let hub = hub.clone();
         async move { hub.workspace_pull_request("w".into()).await }
     });
-    waiting::task::until(Duration::from_secs(10), "the first account to ask GitHub", || !queries(&github).is_empty())
-        .await;
+    waiting::task::wait("the first account to ask GitHub", || !queries(&github).is_empty()).await;
     super::project_reads_as_grace(&hub).await;
     pull_requests.release();
     assert_eq!(reading.await.unwrap().unwrap_err().code, ErrorCode::Unavailable);

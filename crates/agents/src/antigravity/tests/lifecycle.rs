@@ -1,6 +1,5 @@
 #![cfg(test)]
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
@@ -229,17 +228,14 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
     let hold_options = AgentOptions { pid_file: Some(pid_path.clone()), ..options };
     let call_room = room.path().to_owned();
     let call = tokio::spawn(async move { crate::antigravity::account(&hold_options, &call_room).await });
-    waiting::task::until(Duration::from_secs(10), "the models to be ready", || {
-        room.path().join("models-ready").exists()
-    })
-    .await;
+    waiting::task::wait("the models to be ready", || room.path().join("models-ready").exists()).await;
     let record = process::ProcessRecord::read(&pid_path).unwrap();
     let child: u32 = std::fs::read_to_string(room.path().join("descendant")).unwrap().trim().parse().unwrap();
     assert!(record.is_running());
     assert!(process::start_time(child).is_some());
     call.abort();
     let _ = call.await;
-    waiting::task::until(Duration::from_secs(10), "the account call's process and its descendant to go", || {
+    waiting::task::wait("the account call's process and its descendant to go", || {
         !pid_path.exists() && !record.is_running() && process::start_time(child).is_none()
     })
     .await;

@@ -16,7 +16,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 // Includes starting the command and releasing the last connection on a busy runner.
-pub(super) const WITHIN: Duration = Duration::from_secs(5);
+pub(super) const WITHIN: Duration = waiting::LIMIT;
 
 pub(super) struct Local {
     pub(super) hub: TestHub,

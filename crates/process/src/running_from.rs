@@ -32,8 +32,6 @@ pub fn claim_unused(path: &Path) -> io::Result<Option<Claimed>> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
 
     #[test]
@@ -53,7 +51,7 @@ mod tests {
     /// program.
     fn claimed_once_free(path: &Path) -> Option<Claimed> {
         let mut claimed = None;
-        waiting::thread::up_to(Duration::from_secs(10), || {
+        waiting::thread::up_to(waiting::LIMIT, || {
             claimed = claim_unused(path).unwrap();
             claimed.is_some()
         });

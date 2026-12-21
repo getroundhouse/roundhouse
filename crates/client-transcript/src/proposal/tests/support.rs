@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use client_core::stand_in_hub::Does;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
@@ -24,12 +23,13 @@ impl Heard {
     }
 }
 
-#[derive(Clone, Copy)]
 pub(super) enum Hub {
     /// Refuses each request, as a hub that went away mid-request would.
     Refuses,
     /// Never answers, so what was sent stays on its way.
     Waits,
+    /// Holds the first request until signalled, then answers it; any further request is answered at once.
+    HoldsFirst(flume::Receiver<()>),
     Keeps,
 }
 
@@ -54,17 +54,22 @@ pub(super) fn stand_in(hub: Hub, cx: &mut TestAppContext) -> (client_core::Hub, 
         } else {
             return Does::Nothing;
         };
-        hearing.lock().push(sent);
-        match hub {
+        let count = {
+            let mut requests = hearing.lock();
+            requests.push(sent);
+            requests.len()
+        };
+        let kept = || {
+            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Proposal(protocol::fixtures::proposal("p")))))
+        };
+        match &hub {
             Hub::Refuses => {
                 let refused = ApiError::new(ErrorCode::Internal, "the hub went away");
                 Does::Answers(Box::new(ReplyOutcome::Error(refused)))
             }
             Hub::Waits => Does::Nothing,
-            Hub::Keeps => {
-                let kept = ClientResponse::Proposal(protocol::fixtures::proposal("p"));
-                Does::Answers(Box::new(ReplyOutcome::Response(kept)))
-            }
+            Hub::HoldsFirst(release) if count == 1 => Does::After(release.clone(), Box::new(kept())),
+            Hub::HoldsFirst(_) | Hub::Keeps => kept(),
         }
     });
     (client_core::Hub::caught_up_on(&client), Heard { requests, _dir: Arc::new(dir) })
@@ -79,11 +84,11 @@ pub(super) fn view(cx: &mut TestAppContext) -> (Entity<ProposalView>, Heard) {
 }
 
 pub(super) fn until_heard(count: usize, view: &Entity<ProposalView>, heard: &Heard, cx: &mut TestAppContext) {
-    waiting::thread::until(Duration::from_secs(10), format!("the hub to hear {count}"), || {
+    waiting::thread::wait(format_args!("the hub to hear {count}"), || {
         cx.run_until_parked();
         heard.len() >= count
     });
-    waiting::thread::until(Duration::from_secs(10), "the view to hear how it went", || {
+    waiting::thread::wait("the view to hear how it went", || {
         cx.run_until_parked();
         view.read_with(cx, |view, _| !matches!(view.answering.sending, Sending::Going))
     });

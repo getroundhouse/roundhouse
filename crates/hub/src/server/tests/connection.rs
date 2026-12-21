@@ -16,7 +16,7 @@ use crate::incoming::{AdmittedClient, ClientAccess};
 use crate::server::rpc::Service;
 
 /// Long enough for anything here on a busy machine.
-pub(in crate::server) const WAIT: Duration = Duration::from_secs(10);
+pub(in crate::server) const WAIT: Duration = waiting::LIMIT;
 
 pub(in crate::server) struct Connection {
     replies: Lines<BufReader<ReadHalf<DuplexStream>>>,

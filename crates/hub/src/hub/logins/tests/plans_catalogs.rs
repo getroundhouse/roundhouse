@@ -105,7 +105,7 @@ async fn a_connected_plan_can_answer_before_the_first_checkout() {
 
     let key = ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: account.id };
     assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
-    waiting::task::until(std::time::Duration::from_secs(5), "an empty answer", || {
+    waiting::task::wait("an empty answer", || {
         hub.model_list_held(&key).is_some_and(|list| list.lookup == ModelLookup::Answered)
     })
     .await;

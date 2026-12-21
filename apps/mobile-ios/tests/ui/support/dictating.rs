@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use client_ui::recordings::Recordings;
 use dictation::empty_model::{self, MODEL};
@@ -51,6 +50,6 @@ pub(crate) fn say(phone: &Phone<'_>, engine: &FakeEngine, said: &str) {
 
 pub(crate) fn written(phone: &Phone<'_>) {
     let saved = phone.cx.update(|cx| cx.global::<Recordings>().written());
-    let result = saved.recv_timeout(Duration::from_secs(10));
+    let result = saved.recv_timeout(waiting::LIMIT);
     assert!(!matches!(result, Err(flume::RecvTimeoutError::Timeout)), "still writing");
 }

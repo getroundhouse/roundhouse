@@ -86,7 +86,7 @@ impl Hub {
         of: K::Of,
         again: impl FnOnce(&mut K::Value),
     ) -> Keeping {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         let kept = K::table(&mut self.observations.tables.lock()).said(&of).cloned();
         let Some(Said { mut value, read_at_ms, .. }) = kept else { return Ok(()).into() };
         again(&mut value);
@@ -100,13 +100,13 @@ impl Hub {
 
     /// What was read before isn't current, so each stays as of when it was read until its next read.
     pub(crate) async fn observations_kept_current<K: Kind>(&self) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         K::table(&mut self.observations.tables.lock()).all_kept_current = true;
     }
 
     pub(crate) async fn observations_no_longer_kept<K: Kind>(&self) {
         {
-            let _changing = self.observations.changing.lock().await;
+            let _changing = self.observations.lock_changing().await;
             K::table(&mut self.observations.tables.lock()).all_kept_current = false;
         }
         for of in self.observations.kept_of::<K>() {
@@ -116,7 +116,7 @@ impl Hub {
     }
 
     pub(crate) async fn holding_observations(&self) -> Changing<'_> {
-        Changing { hub: self, _guard: self.observations.changing.lock().await }
+        Changing { hub: self, _guard: self.observations.lock_changing().await }
     }
 
     pub(crate) async fn observation_gone<K: Kind>(&self, of: K::Of) -> Keeping {
@@ -129,7 +129,7 @@ impl Hub {
         of: K::Of,
         gone: impl FnOnce(&K::Value) -> bool,
     ) -> Keeping {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if !self.observations.value_of::<K>(&of).as_ref().is_some_and(gone) {
             return Ok(()).into();
         }
@@ -139,7 +139,7 @@ impl Hub {
     /// Forgets the observations `gone` picks out, under the lock every change takes from before it picks them out, so a
     /// read kept while it was still wanted is forgotten, and one that asks after finds it isn't wanted.
     pub(crate) async fn observations_gone_where<K: Kind>(&self, gone: impl Fn(&K::Of) -> bool) -> Keeping {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         for of in self.observations.kept_of::<K>().into_iter().filter(|of| gone(of)) {
             if let Err(e) = self.changed_observation_held::<K>(of, |_| Change::Gone).await {
                 return Err(e).into();
@@ -151,7 +151,7 @@ impl Hub {
     /// One operation, so no kind is left out. Called once the workspace's record is discarded, so a read that lands
     /// after is never kept.
     pub(crate) async fn workspace_observations_gone(&self, id: &WorkspaceId) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with.workspace() == Some(id)).await {
             warn!(
                 name: "observation.workspace_unforgotten",
@@ -165,7 +165,7 @@ impl Hub {
     /// Called once its record says it's archived, so a read that lands after is never kept. What a failure leaves is
     /// forgotten as the hub next starts.
     pub(crate) async fn worktree_observations_gone(&self, id: &WorkspaceId) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::Worktree(id)).await {
             warn!(
                 name: "observation.worktree_unforgotten",
@@ -178,7 +178,7 @@ impl Hub {
 
     /// Called once the account's record is removed, so a read of its username that lands after is never kept.
     pub(crate) async fn github_account_observations_gone(&self, id: &GithubAccountId) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::GithubAccount(id)).await {
             warn!(
                 name: "observation.account_unforgotten",
@@ -190,7 +190,7 @@ impl Hub {
     }
 
     pub(crate) async fn app_observations_gone(&self, id: GithubAppId) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::App(&id)).await {
             warn!(
                 name: "observation.app_unforgotten",
@@ -202,7 +202,7 @@ impl Hub {
     }
 
     pub(crate) async fn observations_of_no_github_account_gone(&self) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         let have = match self.blocking(Store::github_account_ids).await {
             Ok(have) => have,
             Err(e) => {
@@ -226,7 +226,7 @@ impl Hub {
     /// What a hub that stopped between removing a workspace and forgetting its observations left. The workspaces are
     /// listed under the lock every change takes, so none made since has one yet.
     pub(crate) async fn observations_of_no_workspace_gone(&self) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         let workspaces = match self.workspace_list(true).await {
             Ok(workspaces) => workspaces,
             Err(e) => {
@@ -249,7 +249,7 @@ impl Hub {
     }
 
     pub(crate) async fn session_observations_gone(&self, key: &SessionKey) {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::Session(key)).await {
             warn!(
                 name: "observation.session_unforgotten",
@@ -280,6 +280,11 @@ impl Hub {
         self.observations.writer.written().await;
     }
 
+    #[cfg(test)]
+    pub(crate) fn pending_observation_writes(&self) -> usize {
+        self.observations.writer.pending()
+    }
+
     /// Changes an observation under the lock every change takes, from before it takes a revision until clients are
     /// told, so a list of records has every change its revision takes in. Its write to the file is queued under the
     /// lock, so the file is written in order, and made after, so no list waits on the file.
@@ -297,7 +302,7 @@ impl Hub {
         wanted: impl FnOnce() -> bool,
         change: impl FnOnce(&Table<K>) -> Change<K::Value>,
     ) -> Keeping {
-        let _changing = self.observations.changing.lock().await;
+        let _changing = self.observations.lock_changing().await;
         if !wanted() {
             return Ok(()).into();
         }

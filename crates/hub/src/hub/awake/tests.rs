@@ -4,7 +4,6 @@ use process::testing::is_running;
 
 use super::*;
 
-const TIMEOUT: Duration = Duration::from_secs(10);
 const NEVER: Delays = Delays { linger: Duration::from_secs(3600), retry: Duration::from_secs(3600) };
 const AT_ONCE: Delays = Delays { linger: Duration::ZERO, retry: Duration::ZERO };
 
@@ -15,7 +14,7 @@ fn stand_in(pid_file: &Path) -> Stimulant {
 }
 
 async fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
-    waiting::task::until_ok(TIMEOUT, || found().ok_or_else(|| format!("timed out waiting for {what}"))).await
+    waiting::task::wait_ok(|| found().ok_or_else(|| format!("timed out waiting for {what}"))).await
 }
 
 struct Kept {

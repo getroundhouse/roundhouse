@@ -3,7 +3,6 @@ use std::path::Path;
 use std::process::Child;
 #[cfg(unix)]
 use std::process::Command;
-use std::time::Duration;
 
 use process::ProcessRecord;
 use protocol::model::Workspace;
@@ -183,7 +182,7 @@ impl TestDaemon {
     pub(crate) fn stop_hub(&mut self) {
         let Some(mut hub) = self.hub.take() else { return };
         ask_to_stop(&hub, self.runtime.handle(), &self.paths());
-        waiting::thread::up_to(Duration::from_secs(10), || !matches!(hub.try_wait(), Ok(None)));
+        waiting::thread::up_to(waiting::LIMIT, || !matches!(hub.try_wait(), Ok(None)));
     }
 
     fn kill_what_hubs_left_running(&self) {

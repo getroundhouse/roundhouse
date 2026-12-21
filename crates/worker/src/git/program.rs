@@ -79,7 +79,7 @@ mod tests {
         let path = std::env::join_paths([dir.path(), Path::new("/usr/bin")]).unwrap();
 
         start_lookup(Arc::new(apple.clone()));
-        waiting::task::until(Duration::from_secs(5), "the worker to find git at startup", || APPLE.initialized()).await;
+        waiting::task::wait("the worker to find git at startup", || APPLE.initialized()).await;
         let git = command(&apple, dir.path(), &[]).await;
         let preferred = command(&apple.with("PATH", path), dir.path(), &[]).await;
 

@@ -29,16 +29,15 @@ fn telling(ends: &mpsc::UnboundedSender<Ended>) -> impl FnOnce(Ended) -> std::fu
 }
 
 async fn next(ended: &mut mpsc::UnboundedReceiver<Ended>) -> Ended {
-    tokio::time::timeout(Duration::from_secs(600), ended.recv()).await.unwrap().unwrap()
+    waiting::task::for_signal("job ended", ended.recv()).await.unwrap()
 }
 
 async fn reached(said: tokio::sync::oneshot::Receiver<()>, what: &str) {
-    let reached = tokio::time::timeout(Duration::from_secs(600), said).await;
-    assert!(matches!(reached, Ok(Ok(()))), "{what}");
+    assert!(waiting::task::for_signal(what, said).await.is_ok(), "{what}");
 }
 
 async fn until(done: impl Fn() -> bool) {
-    waiting::task::until(Duration::from_secs(600), "timed out waiting for the jobs", done).await;
+    waiting::task::wait("timed out waiting for the jobs", done).await;
 }
 
 #[tokio::test(start_paused = true)]

@@ -153,7 +153,7 @@ async fn cancellation_stops_and_reaps_the_cli_process_group() {
     let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
     let pid_path = pid_file.clone();
     let trigger = tokio::spawn(async move {
-        waiting::task::until(std::time::Duration::from_secs(5), "fake claude pid", || pid_path.exists()).await;
+        waiting::task::wait("fake claude pid", || pid_path.exists()).await;
         let _ = cancel_tx.send(());
     });
     let outcome = preflight_until(&options_for(script, None), dir.path(), async {

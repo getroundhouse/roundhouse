@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Instant;
 
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
@@ -17,7 +16,6 @@ use crate::session::{Item, LiveSession, Origin};
 use crate::versions;
 
 const RUN: RunId = RunId::new(7);
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn w() -> WorkspaceId {
     "w".into()
@@ -71,7 +69,7 @@ async fn a_worker_whose_workspace_has_a_session_at_work_isnt_replaced() {
 
     live.record(Origin::Hub, prompt(), None).await.unwrap();
     // A prompt from the person has the hub read their account through the worker, which isn't what's at work here.
-    waiting::task::until(TIMEOUT, "a call to the stand-in never ended", || link.calls_under_way() == 0).await;
+    waiting::task::wait("a call to the stand-in never ended", || link.calls_under_way() == 0).await;
 
     assert!(!hub.replace_if_idle(&w(), &link).await, "it was replaced");
     assert!(hub.existing_worker(&w()).is_some());
@@ -100,7 +98,7 @@ async fn a_worker_with_a_call_under_way_isnt_replaced() {
     hub.workers.lock().insert(w(), link.clone());
     let calling = link.clone();
     tokio::spawn(async move { calling.call(GitStatus { path: "/w".into(), archive_checkout: None }).await });
-    waiting::task::until(TIMEOUT, "the call never went", || link.calls_under_way() > 0).await;
+    waiting::task::wait("the call never went", || link.calls_under_way() > 0).await;
 
     assert!(!hub.replace_if_idle(&w(), &link).await, "it was replaced");
     assert!(hub.existing_worker(&w()).is_some());
@@ -121,7 +119,7 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
     let halfway_after = |look: u32| start + every * look + every / 2;
     let current = |hub: &Hub| hub.workers.lock().get(&w()).is_some_and(|current| Arc::ptr_eq(current, &link));
 
-    hub.replace_once_idle(w(), link.clone()).await;
+    let replacing = hub.start_replacing_once_idle(w(), link.clone()).await.unwrap();
     assert!(hub.observations.keeps::<WorkspaceWorkerBuild>(&w()), "which build it is, kept before the looks start");
     let mut feed = hub.subscribe_feed();
     sleep_until(halfway_after(1)).await;
@@ -133,13 +131,15 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
     assert!(current(&hub), "replaced after a look that found a setup script running and one that didn't");
     sleep_until(halfway_after(4)).await;
 
-    // Replacing it reads the workspace, which paused time could run on past. Yielding rather than sleeping holds it
-    // still, so the look that replaces it is the fourth.
-    let deadline = Instant::now() + TIMEOUT;
-    while current(&hub) {
-        assert!(Instant::now() < deadline, "not replaced after two looks in a row that found nothing at work");
-        tokio::task::yield_now().await;
-    }
+    // Resuming the clock lets the shared wait use real time while `replace_if_idle` reads the workspace off-thread;
+    // the returned look count proves the fourth look replaced it.
+    tokio::time::resume();
+    let looks =
+        waiting::task::for_signal("not replaced after two looks in a row that found nothing at work", replacing)
+            .await
+            .unwrap();
+    assert_eq!(looks, 4, "replaced at the fourth look, not a later one");
+    assert!(!current(&hub));
     let workspace = hub.workspace(&w()).await.unwrap();
     let provider = hub.provider(&workspace.provider).unwrap();
     hub.worker_gone(&w(), &link, provider.as_ref(), &workspace.instance_id).await;
@@ -148,9 +148,8 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
         match feed.try_recv().map(std::sync::Arc::unwrap_or_clone) {
             Ok(HubNotice::ObservationRemoved { observation, .. }) if observation == gone => break,
             Ok(_) | Err(TryRecvError::Lagged(_)) => {}
-            Err(e) => assert!(Instant::now() < deadline, "no client heard the workspace move to the hub's build: {e}"),
+            Err(e) => panic!("no client heard the workspace move to the hub's build: {e}"),
         }
-        tokio::task::yield_now().await;
     }
     assert!(!hub.observations.keeps::<WorkspaceWorkerBuild>(&w()));
 }

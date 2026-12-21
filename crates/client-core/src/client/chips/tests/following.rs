@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::listed::{Listed, ReferenceObservations};
@@ -16,8 +15,6 @@ use crate::client::follow::{Following, Source as _};
 use crate::records::HubRecords;
 use crate::stand_in_hub::{self, Does, refusing_every_start, starts, subscribed};
 use crate::{RecordsFeed, SubscriptionItem};
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn ask(n: u64) -> ReferenceAsk {
     ReferenceAsk { repository: GithubRepositoryName::named("o/r"), number: IssueNumber::try_from(n).unwrap() }
@@ -90,26 +87,24 @@ fn what_views_show_is_followed_together_and_what_the_hub_sends_reaches_them() {
     let dir = tempfile::tempdir().unwrap();
     let (client, asked) = hub_that_says_missing(&dir.path().join("hub.sock"));
     let records = RecordsFeed::start(&client);
-    waiting::thread::until(TIMEOUT, "the hub's records", || records.connected());
+    waiting::thread::wait("the hub's records", || records.connected());
     let feed = records.chips();
     let (first, second) = (feed.view(), feed.view());
     while records.changed().try_recv().is_ok() {}
 
     first.show(chips(&[1, 2]));
-    records.changed().recv_timeout(TIMEOUT).expect("the records' readers hear of what the chips' level sent");
-    waiting::thread::until(TIMEOUT, "what the hub sent", || said(&records, &ask(2)) != Observed::NotKnown);
+    records.changed().recv_timeout(waiting::LIMIT).expect("the records' readers hear of what the chips' level sent");
+    waiting::thread::wait("what the hub sent", || said(&records, &ask(2)) != Observed::NotKnown);
     let before_third = records.snapshot();
     second.show(chips(&[2, 3]));
-    waiting::thread::until(TIMEOUT, "the third", || said(&records, &ask(3)) != Observed::NotKnown);
+    waiting::thread::wait("the third", || said(&records, &ask(3)) != Observed::NotKnown);
     assert_eq!(feed.unsaid(&before_third), ["o/r#3"]);
     assert!(feed.unsaid(&records.snapshot()).is_empty());
     let both = asked.follows();
     drop(first);
-    waiting::thread::until(TIMEOUT, "the first view to go", || !asked.follows().contains(&chip(1)));
+    waiting::thread::wait("the first view to go", || !asked.follows().contains(&chip(1)));
     // The copy lets go of it once the hub has answered, which is after the hub heard.
-    waiting::thread::until(TIMEOUT, "what no view shows now to be let go of", || {
-        said(&records, &ask(1)) == Observed::NotKnown
-    });
+    waiting::thread::wait("what no view shows now to be let go of", || said(&records, &ask(1)) == Observed::NotKnown);
 
     assert_eq!(both, [Level::Hub, chip(1), chip(2), chip(3)], "both views' together, each once");
     assert_eq!(asked.follows(), [Level::Hub, chip(2), chip(3)]);

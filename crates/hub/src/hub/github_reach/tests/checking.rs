@@ -1,13 +1,15 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use github::{Answer, Gate, Script, StandIn};
+use protocol::client::HubNotice;
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::model::{GithubToken, InstalledApp, Observation, Observed, Reach, RepoUrl, Unlinked};
 use tokio::sync::watch;
 
 use super::super::CHECKED_AGAIN_EVERY;
-use super::support::{CLI, account, checking, reads, told, told_within};
+use super::support::{CLI, account, checking, checking_counted, reads, told, told_within};
 use crate::github_logins::DefaultCredential;
 use crate::hub::tests::hub_calling_github;
 use crate::hub::{Hub, RepositoryReach, RepositoryUnlinked};
@@ -39,9 +41,9 @@ fn left_by_the_last_run(hub: &Hub, reach: &Reach, answered_at_ms: i64) {
     hub.observations.keep_as_read::<RepositoryReach>("repo-r".into(), reach.clone(), answered_at_ms);
 }
 
-/// Whether `feed` tells of no reach within half a second, in which a check of a GitHub that can't be reached ends.
-async fn tells_no_reach(feed: &mut crate::hub::Notices) -> bool {
-    tokio::time::timeout(std::time::Duration::from_millis(500), told(feed)).await.is_err()
+fn told_any_reach(feed: &mut crate::hub::Notices) -> bool {
+    std::iter::from_fn(|| feed.try_recv().ok())
+        .any(|notice| matches!(&*notice, HubNotice::Observation(Observation::RepositoryReach { .. })))
 }
 
 /// The address is still to be read, so the last run's record names which repository on GitHub to check.
@@ -75,9 +77,10 @@ async fn a_check_github_doesnt_answer_keeps_what_it_last_answered_for_the_login(
     let mut feed = hub.subscribe_feed();
     let (credential, following) =
         watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
-    let _checking = checking(&hub, following);
+    let (_checking, completed) = checking_counted(&hub, following);
 
-    let told_nothing = tells_no_reach(&mut feed).await;
+    waiting::task::wait("the check never finished", || completed.load(Ordering::SeqCst) >= 1).await;
+    let told_nothing = !told_any_reach(&mut feed);
     let kept = listed(&hub).await;
     credential.send_replace(crate::github_logins::ProjectCredentials::new(account("grace", "g-token")));
     let unknown = told(&mut feed).await;

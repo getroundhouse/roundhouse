@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaved};
@@ -75,7 +74,7 @@ pub(super) fn told(feed: &mut Notices) -> Vec<ToolServer> {
 
 pub(super) async fn until_asked_for_tokens(stand_in: &StandIn, times: usize) {
     let asked = || stand_in.asked_for("POST /token").len() == times;
-    waiting::task::until(Duration::from_secs(10), "its tokens weren't asked for", asked).await;
+    waiting::task::wait("its tokens weren't asked for", asked).await;
 }
 
 pub(super) struct Saving {

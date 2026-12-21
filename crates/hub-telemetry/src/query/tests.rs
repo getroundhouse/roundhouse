@@ -210,7 +210,7 @@ async fn the_deadline_interrupts_only_the_reader_and_releases_its_slot() {
     let (query, receipt) = tokio::join!(biased; expensive, other);
     assert_eq!(query, Err(QueryError::Timeout));
     assert_eq!(receipt, Receipt::Committed);
-    let slot = tokio::time::timeout(Duration::from_secs(10), store.reader.acquire()).await.unwrap().unwrap();
+    let slot = waiting::task::for_signal("the reader slot to be released", store.reader.acquire()).await.unwrap();
     drop(slot);
     let page = read(&store, "SELECT count(*) FROM client_logs").await.unwrap();
     assert_eq!(page["rows"], json!([[1]]));

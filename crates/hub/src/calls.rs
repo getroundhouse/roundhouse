@@ -132,8 +132,6 @@ async fn write_lines(mut writer: Box<dyn AsyncWrite + Send + Unpin>, mut lines: 
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use serde_json::{Value, json};
 
     use super::*;
@@ -188,7 +186,7 @@ mod tests {
 
         // Each call taken before then is given up on at once, as nothing will answer it.
         let calls = &calls;
-        waiting::task::until_ok_async(Duration::from_secs(10), || async move {
+        waiting::task::wait_ok_async(|| async move {
             match calls.send(|id| json!({"id": id})).await {
                 Ok(given_up) => {
                     drop(given_up);

@@ -159,13 +159,15 @@ mod tests {
         std::thread::scope(|threads| {
             let held = lock(&store.finder);
             threads.spawn(|| {
+                // Transcript search waits on `parking_lot::Mutex::try_lock_until`, which takes `std::time::Instant`
+                // with no injectable clock.
                 let deadline = Instant::now() + Duration::from_millis(50);
                 let listed = store.search_groups(&search, deadline, 4096).map(|_| ());
                 let target = (&"w".into(), 1);
                 let shown = store.preview_match(&search, Spelling::AsTyped, target, 0, deadline).map(|_| ());
                 send.send([listed, shown]).unwrap();
             });
-            let results = recv.recv_timeout(Duration::from_secs(5));
+            let results = recv.recv_timeout(waiting::LIMIT);
             drop(held);
             assert!(matches!(results, Ok([Err(StoreError::SearchLimit), Err(StoreError::SearchLimit)])));
         });
@@ -173,7 +175,7 @@ mod tests {
         let query = TranscriptQuery::new("plan").unwrap();
         let mut finder = lock(&store.finder);
         let Finder { conn, corpus, .. } = &mut *finder;
-        let later = Instant::now() + Duration::from_secs(5);
+        let later = Instant::now() + waiting::LIMIT;
         let exhausted = Read { deadline: later, remaining: 1 };
         for read in [Read::until(Instant::now()), exhausted] {
             assert!(matches!(groups(conn, corpus, &query, &scope, read), Err(StoreError::SearchLimit)));

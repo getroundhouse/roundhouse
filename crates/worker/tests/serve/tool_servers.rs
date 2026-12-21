@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
-use std::time::Duration;
 
 use protocol::capability::Report;
 use protocol::model::{ToolServerHeader, ToolServerName, ToolServerUrl};
@@ -11,7 +10,6 @@ use protocol::worker::{
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::time::timeout;
 
 use super::{
     KEEPS_ITS_MCP_CONFIG, Worker, agent_start, cli, config, given, hello, next_frame, reply, send, start_worker,
@@ -74,7 +72,7 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
         format!("POST /{path} HTTP/1.1\r\nHost: {at}\r\nAuthorization: {authorization}\r\nConnection: close\r\n");
     stream.write_all(format!("{call}Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
     let mut answer = String::new();
-    timeout(Duration::from_secs(10), stream.read_to_string(&mut answer)).await.expect("an answer").unwrap();
+    waiting::task::for_signal("tool server answer", stream.read_to_string(&mut answer)).await.unwrap();
 
     assert_eq!(applied, WorkerOutcome::Response(WorkerResponse::Ok));
     let hubs: Vec<_> = said.iter().map(|server| (server.name.as_str(), server.hubs.clone())).collect();
@@ -95,7 +93,7 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     assert!(asked.contains("x-key: made-up-key\r\n") && !asked.contains("token-s"), "{asked}");
     assert_key_not_saved(dir.path(), &config_file);
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }
 
 async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Report {
@@ -110,7 +108,7 @@ async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) ->
             }
         }
     };
-    timeout(Duration::from_secs(10), said).await.expect("a report")
+    waiting::task::for_signal("tool servers report", said).await
 }
 
 #[tokio::test]
@@ -137,7 +135,7 @@ async fn an_agent_is_given_each_server_whether_or_not_its_signed_in_to() {
     let names: BTreeSet<_> = told["mcpServers"].as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(names, BTreeSet::from(["docs", "linear", "roundhouse"]));
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }
 
 /// Each at its own path of the worker's, so the agent sees each as a separate server.
@@ -157,7 +155,7 @@ async fn an_agent_is_given_the_browsers_and_the_computers_servers_beside_roundho
         let told: Value = serde_json::from_str(&given(dir.path()).await.1).unwrap();
         given_servers.push(told["mcpServers"].clone());
         hub_write.shutdown().await.unwrap();
-        timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+        waiting::task::for_signal("the worker to exit", running).await.unwrap();
     }
 
     let [browsers, computers, neither] = &given_servers[..] else { unreachable!() };

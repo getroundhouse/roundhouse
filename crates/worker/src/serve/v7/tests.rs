@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use agents_managed::AgentClis;
 use protocol::model::{AgentKind, AgentLogin, CliSource, LoginToken, ModelName};
@@ -9,11 +8,8 @@ use protocol::worker::preflight::{
 };
 use rrpc::{Admission, Delivery, Response};
 use rrpc_jobs::{Cancellation, Job, Phase, Refusal, Report, Status};
-use tokio::time::timeout;
 
 use super::preflight::PreflightJobs;
-
-const WITHIN: Duration = Duration::from_secs(10);
 
 #[cfg(unix)]
 fn fake_codex(dir: &Path, body: &str) -> AgentClis {
@@ -40,7 +36,7 @@ async fn finish_phase(feed: super::preflight::StatusFeed) -> Phase<ModelDiscover
     let mut last = decode_report(&initial);
     while last.phase.active() {
         let source = next.as_mut().expect("active job should follow");
-        let delivery = timeout(WITHIN, source()).await.unwrap().unwrap();
+        let delivery = waiting::task::for_signal("next preflight status update", source()).await.unwrap();
         let Delivery::Value(bytes, _) = delivery else { panic!("unexpected delivery") };
         last = decode_report(&bytes);
     }
@@ -222,7 +218,7 @@ async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
     };
     assert_eq!(joined.run(), started.run());
 
-    waiting::task::until(WITHIN, "fake codex to record its pid", || {
+    waiting::task::wait("fake codex to record its pid", || {
         std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()).is_some()
     })
     .await;

@@ -1,12 +1,11 @@
 #![cfg(test)]
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use client_core::{OpenSession, SubscriptionItem, View};
 use protocol::client::{ClientRequest, Hello, subscriptions};
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionStatus};
+use protocol::model::{ClientDevice, Seq, SessionStatus};
 use protocol::tail::Tail;
 
 use crate::support::{
@@ -84,15 +83,6 @@ fn every_chunk_reaches_the_tail_exactly_once_while_streaming() {
     assert_eq!(follower.tail_text(), every_chunk);
 }
 
-/// Sets a flag even if the test is panicking, so a scoped thread watching it still finishes.
-struct SetOnDrop<'a>(&'a AtomicBool);
-
-impl Drop for SetOnDrop<'_> {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-}
-
 #[test]
 fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
     // Each attach is one chance to catch a race, and the attaches go up with the chunks rather than with time.
@@ -101,58 +91,22 @@ fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     let expected: String = (0..CHUNKS).map(|i| i.to_string() + " ").collect();
+    let clients = Vec::from_fn(4, |_| daemon.client());
 
     // A chunk could land both in a client's snapshot and in the live stream after it, or in neither, so a client's
     // tail must always be an exact prefix of the text being written.
-    let done = AtomicBool::new(false);
-    // The most text any attacher has held, so the wait for the turn goes on for as long as it grows.
     let furthest = AtomicUsize::new(0);
+    let (stop, stopped) = flume::bounded::<()>(0);
     let (snapshots_mid_stream, attaches) = std::thread::scope(|scope| {
-        let attachers = Vec::from_fn(4, |_| {
-            scope.spawn(|| {
-                let mut snapshots_mid_stream = 0u32;
-                let mut attaches = 0u32;
-                while !done.load(Ordering::Relaxed) {
-                    let client = daemon.client();
-                    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-                    attaches += 1;
-                    let mut tail = Tail::default();
-                    for _ in 0..50 {
-                        let item = match subscription.items.recv_timeout(Duration::from_millis(50)) {
-                            Ok(item) => item,
-                            Err(flume::RecvTimeoutError::Timeout) => break,
-                            Err(flume::RecvTimeoutError::Disconnected) => panic!("lost the hub"),
-                        };
-                        match item {
-                            SubscriptionItem::Delta(delta) => tail.apply(&delta),
-                            SubscriptionItem::Tail(snapshot) => {
-                                snapshots_mid_stream += u32::from(!snapshot.is_empty());
-                                tail = snapshot;
-                            }
-                            SubscriptionItem::Event(event) => tail.on_event(event.seq, event.run, &event.body),
-                            SubscriptionItem::Notice(_)
-                            | SubscriptionItem::Listed(_)
-                            | SubscriptionItem::Terminal(_)
-                            | SubscriptionItem::TerminalPicture(_) => {}
-                        }
-                    }
-                    let held: String = tail.messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect();
-                    assert!(
-                        expected.starts_with(&held),
-                        "tail diverged after {} of {} bytes",
-                        common_prefix(&expected, &held),
-                        held.len()
-                    );
-                    furthest.fetch_max(held.len(), Ordering::Relaxed);
-                }
-                (snapshots_mid_stream, attaches)
-            })
-        });
-        let finish = SetOnDrop(&done);
+        let stop = stop;
+        let attachers: Vec<_> = clients
+            .iter()
+            .map(|attacher| scope.spawn(|| attach_during_burst(attacher, &session.id, &expected, &furthest, &stopped)))
+            .collect();
         client.session_prompt(&session.id, &format!("burst:{CHUNKS}"), None).unwrap();
         let events = wait_for_turn_end_while_progressing(&client, &session.id, 1, || furthest.load(Ordering::Relaxed));
         assert_eq!(assistant_text(&events), expected, "the durable message is the whole text");
-        drop(finish);
+        drop(stop);
         attachers
             .into_iter()
             .map(|attacher| attacher.join().unwrap())
@@ -160,6 +114,59 @@ fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
     });
     // Otherwise this test proved nothing.
     assert!(snapshots_mid_stream >= 10, "only {snapshots_mid_stream} of {attaches} attaches landed mid-stream");
+}
+
+fn attach_during_burst(
+    client: &client_core::Connection,
+    session_id: &protocol::model::SessionId,
+    expected: &str,
+    furthest: &AtomicUsize,
+    stopped: &flume::Receiver<()>,
+) -> (u32, u32) {
+    let mut snapshots_mid_stream = 0u32;
+    let mut attaches = 0u32;
+    while !stopped.is_disconnected() {
+        let subscription = client.follow_session(session_id, Seq::new(1)).unwrap();
+        attaches += 1;
+        let mut tail = Tail::default();
+        for _ in 0..50 {
+            let next = flume::Selector::new()
+                .recv(&subscription.items, Some)
+                .recv(stopped, |_| None)
+                .wait_timeout(waiting::LIMIT)
+                .expect("timed out waiting for streaming item or turn end");
+            let Some(item) = next else { break };
+            let item = item.expect("lost the hub");
+            let turn_ended = matches!(
+                &item,
+                SubscriptionItem::Event(event) if matches!(event.body, EventBody::TurnEnded { .. })
+            );
+            match item {
+                SubscriptionItem::Delta(delta) => tail.apply(&delta),
+                SubscriptionItem::Tail(snapshot) => {
+                    snapshots_mid_stream += u32::from(!snapshot.is_empty());
+                    tail = snapshot;
+                }
+                SubscriptionItem::Event(event) => tail.on_event(event.seq, event.run, &event.body),
+                SubscriptionItem::Notice(_)
+                | SubscriptionItem::Listed(_)
+                | SubscriptionItem::Terminal(_)
+                | SubscriptionItem::TerminalPicture(_) => {}
+            }
+            if turn_ended {
+                break;
+            }
+        }
+        let held: String = tail.messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect();
+        assert!(
+            expected.starts_with(&held),
+            "tail diverged after {} of {} bytes",
+            common_prefix(expected, &held),
+            held.len()
+        );
+        furthest.fetch_max(held.len(), Ordering::Relaxed);
+    }
+    (snapshots_mid_stream, attaches)
 }
 
 fn common_prefix(a: &str, b: &str) -> usize {
@@ -170,7 +177,7 @@ fn common_prefix(a: &str, b: &str) -> usize {
 fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     use std::io::Write;
 
-    use protocol::client::{ClientFrame, HubFrame};
+    use protocol::client::ClientFrame;
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
@@ -185,7 +192,7 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
             protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
             client: "stalled".into(),
             oldest_protocol_version: None,
-            device: None,
+            device: Some(ClientDevice { id: "stalled".into(), name: "stalled".into() }),
         }),
         ClientRequest::Subscribe(subscriptions::Subscribe {
             stop: Vec::new(),
@@ -211,14 +218,39 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     client.session_prompt(&session.id, &script.join("; "), None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
 
-    // Read only now, until the hub has sent nothing for a second.
-    let frames = crate::support::read_frames(reader);
+    // Read through the agent's exit first, then append a harmless event (which leaves `tail` untouched) as a causal
+    // fence: once `AgentExited` has been sent, `pump` has advanced past every earlier `Appended` seq, so the fence
+    // event cannot be sent ahead of any buggy late deltas still queued in `live`.
+    let (ended, tail) = read_until_fence(&crate::support::read_frames(reader), &mut writer, &session.id);
+    assert!(ended, "the client should have read through the agent's exit");
+    assert!(tail.is_empty(), "stale partial text would stay on screen: {} message(s)", tail.messages.len());
+}
+
+fn read_until_fence(
+    frames: &std::sync::mpsc::Receiver<protocol::client::HubFrame>,
+    writer: &mut impl std::io::Write,
+    session_id: &protocol::model::SessionId,
+) -> (bool, Tail) {
+    use protocol::client::{ClientFrame, HubFrame};
+
     let mut tail = Tail::default();
     let mut ended = false;
-    while let Ok(frame) = frames.recv_timeout(Duration::from_secs(1)) {
+    loop {
+        let frame = frames.recv_timeout(waiting::LIMIT).expect("the stalled client never reached the fence event");
         match frame {
             HubFrame::Event { event, .. } => {
-                ended |= matches!(event.body, EventBody::AgentExited { .. });
+                if matches!(event.body, EventBody::ConversationStarted { .. }) {
+                    return (ended, tail);
+                }
+                if matches!(event.body, EventBody::AgentExited { .. }) && !ended {
+                    ended = true;
+                    let fence = ClientRequest::SessionConversationStart(
+                        protocol::client::conversation::SessionConversationStart { id: session_id.clone() },
+                    );
+                    writer
+                        .write_all(&protocol::frame::encode(&ClientFrame { id: 2, request: fence }).unwrap())
+                        .unwrap();
+                }
                 tail.on_event(event.seq, event.run, &event.body);
             }
             HubFrame::Delta { delta, .. } => tail.apply(&delta),
@@ -230,8 +262,6 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
             | HubFrame::Listed { .. } => {}
         }
     }
-    assert!(ended, "the client should have read through the agent's exit");
-    assert!(tail.is_empty(), "stale partial text would stay on screen: {} message(s)", tail.messages.len());
 }
 
 fn check_turn(open: &OpenSession, saved: &[SessionEvent]) {

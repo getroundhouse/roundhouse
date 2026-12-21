@@ -6,7 +6,6 @@ use std::any::Any;
 use std::io::Write as _;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::client::ClientRequest;
 use protocol::client::subscriptions::Subject;
@@ -15,7 +14,6 @@ use protocol::terminal::TerminalSize;
 use protocol::worker::WorkerRequest;
 use test_hub::{GithubAnswer, GithubScript, TestHub, live_tasks};
 
-const WAIT: Duration = Duration::from_secs(10);
 const ROUNDS: usize = 7;
 
 /// How far the hub has got with a turn when it goes.
@@ -58,7 +56,7 @@ fn busy_hub(stage: Stage) -> Busy {
     let github: SocketAddr = stand_in.api().trim_start_matches("http://").parse().unwrap();
     let mut asked = TcpStream::connect(github).unwrap();
     asked.write_all(b"GET /user HTTP/1.1\r\nauthorization: Bearer held\r\n\r\n").unwrap();
-    waiting::thread::until(WAIT, "GitHub to be asked", || !stand_in.asked().is_empty());
+    waiting::thread::wait("GitHub to be asked", || !stand_in.asked().is_empty());
 
     hub.hold_turn();
     if matches!(stage, Stage::ChatGreeting) {
@@ -75,12 +73,12 @@ fn busy_hub(stage: Stage) -> Busy {
         Stage::Prompted => {}
         Stage::Greeting | Stage::ChatGreeting => {
             let greeting = greeting.unwrap();
-            waiting::thread::until(WAIT, "the worker's hello to be held", || greeting.runs() > 0);
+            waiting::thread::wait("the worker's hello to be held", || greeting.runs() > 0);
             return Busy { hub, github, worker: Some(Box::new(greeting)), held };
         }
         Stage::AtWork => {
             let workers = hub.agent();
-            waiting::thread::until(WAIT, "the turn to start", || !workers.started_specs().is_empty());
+            waiting::thread::wait("the turn to start", || !workers.started_specs().is_empty());
             let terminal = hub.terminal(&workspace, TerminalSize { cols: 80, rows: 24 }, b"shown");
             for subject in [
                 Subject::Session { id: chat, from: None },
@@ -93,10 +91,10 @@ fn busy_hub(stage: Stage) -> Busy {
             let (asking, listing) = (hub.connect("held").unwrap(), hub.connect("held").unwrap());
             let request = hub.wire().hold(|asked| matches!(asked, ClientRequest::WorkspaceFiles(_)));
             held.push(Box::new(std::thread::spawn(move || listing.workspace_files(&"w".into()).is_err())));
-            waiting::thread::until(WAIT, "a request to be held", || request.held() > 0);
+            waiting::thread::wait("a request to be held", || request.held() > 0);
             hub.wire().held_replies.hold();
             held.push(Box::new(std::thread::spawn(move || asking.hub_status().is_err())));
-            waiting::thread::until(WAIT, "a reply to be held", || hub.wire().held_replies.held() > 0);
+            waiting::thread::wait("a reply to be held", || hub.wire().held_replies.held() > 0);
         }
     }
     Busy { hub, github, worker: None, held }
@@ -120,15 +118,15 @@ fn dropping_a_hub_ends_every_task_it_started_and_frees_github_s_port() {
             // The worker the test held answers into a link that's gone, and ends.
             drop(worker);
 
-            waiting::thread::until_ok(WAIT, || match live_tasks() {
+            waiting::thread::wait_ok(|| match live_tasks() {
                 live if live == before => Ok(()),
                 live => Err(format!(
                     "{live} tasks alive after a hub {stage:?} in round {round} went, where {before} were before it"
                 )),
             });
-            waiting::thread::until(WAIT, "GitHub's port to be free", || TcpListener::bind(github).is_ok());
+            waiting::thread::wait("GitHub's port to be free", || TcpListener::bind(github).is_ok());
             // With it go the threads it started, such as the one that writes its cache file.
-            waiting::thread::until(WAIT, "nothing to hold the hub", || gone.strong_count() == 0);
+            waiting::thread::wait("nothing to hold the hub", || gone.strong_count() == 0);
             drop(held);
         }
     }

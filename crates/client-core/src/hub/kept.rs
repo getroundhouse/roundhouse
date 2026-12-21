@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
@@ -27,6 +29,8 @@ pub(crate) struct Kept {
     round: AtomicU64,
     opened: Mutex<Opened>,
     in_use: InUse,
+    #[cfg(test)]
+    waiting_for_drafts: AtomicUsize,
     #[cfg(any(test, feature = "testing"))]
     pub(super) asks_held: (Mutex<bool>, parking_lot::Condvar),
 }
@@ -71,6 +75,8 @@ impl Kept {
             round: AtomicU64::new(0),
             opened: Mutex::default(),
             in_use: InUse::new(),
+            #[cfg(test)]
+            waiting_for_drafts: AtomicUsize::new(0),
             #[cfg(any(test, feature = "testing"))]
             asks_held: (Mutex::new(false), parking_lot::Condvar::new()),
         }
@@ -116,6 +122,23 @@ impl Kept {
 
     pub(crate) fn in_use(&self) -> &InUse {
         &self.in_use
+    }
+
+    #[cfg(test)]
+    pub(super) fn waiting_on_kept(&self) -> usize {
+        self.waiting_for_drafts.load(Ordering::SeqCst)
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_for_kept(hub: &Self, kept: &flume::Receiver<()>) {
+        hub.waiting_for_drafts.fetch_add(1, Ordering::SeqCst);
+        let _ = kept.recv();
+        hub.waiting_for_drafts.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn wait_for_kept(_hub: &Self, kept: &flume::Receiver<()>) {
+        let _ = kept.recv();
     }
 
     pub(crate) fn rounds(&self) -> flume::Receiver<()> {

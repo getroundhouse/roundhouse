@@ -139,7 +139,7 @@ fn a_fetch_stopped_while_hashing_what_was_there_asks_for_nothing_and_keeps_it() 
 }
 
 fn wait_for(what: &str, done: impl Fn() -> bool) {
-    waiting::thread::until(Duration::from_secs(10), format!("timed out waiting for {what}"), done);
+    waiting::thread::wait(what, done);
 }
 
 #[derive(Default)]

@@ -2,7 +2,6 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::conversation::Start;
@@ -148,15 +147,15 @@ impl Harness {
     }
 
     pub(super) async fn next(&mut self) -> AgentOutput {
-        tokio::time::timeout(Duration::from_secs(10), self.rx.recv()).await.unwrap().unwrap()
+        waiting::task::for_signal("next agent output", self.rx.recv()).await.unwrap()
     }
 
     pub(super) async fn started(&mut self) -> Arc<AntigravityProcess> {
-        tokio::time::timeout(Duration::from_secs(10), &mut self.launch).await.unwrap().unwrap().unwrap()
+        waiting::task::for_signal("antigravity launch to start", &mut self.launch).await.unwrap().unwrap()
     }
 
     pub(super) async fn refused(&mut self) -> AgentError {
-        let launched = tokio::time::timeout(Duration::from_secs(10), &mut self.launch).await.unwrap().unwrap();
+        let launched = waiting::task::for_signal("antigravity launch to fail", &mut self.launch).await.unwrap();
         launched.err().expect("the launch failed")
     }
 }

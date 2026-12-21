@@ -83,8 +83,8 @@ async fn a_replacement_has_credit_for_every_chat_and_their_attachment_reads() {
                 .unwrap()
         });
     }
-    let watches = tokio::time::timeout(WAIT, openings.join_all()).await.unwrap();
-    tokio::time::timeout(WAIT, rpc.flush()).await.unwrap().unwrap();
+    let watches = waiting::task::for_signal("all chat watches to open", openings.join_all()).await;
+    waiting::task::for_signal("initial events to flush", rpc.flush()).await.unwrap();
     let (a, b) = peers(&caller, &owner).await;
     let _replacement = serve(b);
     link.replace(connection(a)).unwrap();
@@ -92,7 +92,7 @@ async fn a_replacement_has_credit_for_every_chat_and_their_attachment_reads() {
     for chat in 1..=CHATS as u64 {
         rpc.publish(RunsService::events(chat), chat).unwrap();
     }
-    tokio::time::timeout(WAIT, rpc.flush()).await.unwrap().unwrap();
+    waiting::task::for_signal("replacement events to flush", rpc.flush()).await.unwrap();
     assert_eq!(client.attachment(7).await.unwrap(), 7);
     drop(watches);
 }

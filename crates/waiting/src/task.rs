@@ -13,6 +13,20 @@ pub async fn wait(what: impl Display, done: impl FnMut() -> bool) {
     until(crate::LIMIT, format!("timed out waiting for {what}"), done).await;
 }
 
+/// Panics with the last `Err` it gave once [`crate::LIMIT`] has passed.
+pub async fn wait_ok<T, E: Display>(found: impl FnMut() -> Result<T, E>) -> T {
+    until_ok(crate::LIMIT, found).await
+}
+
+/// `found` is called again for each look, so the future it gives can't borrow what the closure holds, and moves in
+/// what it needs: `|| async move { connect(socket).await }`.
+pub async fn wait_ok_async<T, E: Display, F>(found: impl FnMut() -> F) -> T
+where
+    F: Future<Output = Result<T, E>>,
+{
+    until_ok_async(crate::LIMIT, found).await
+}
+
 /// Bounds the whole future, including a receive that never completes.
 pub async fn for_signal<F: Future>(what: impl Display, signal: F) -> F::Output {
     tokio::time::timeout(crate::LIMIT, signal).await.unwrap_or_else(|_| panic!("timed out waiting for {what}"))

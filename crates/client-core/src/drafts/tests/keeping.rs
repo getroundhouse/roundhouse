@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::attachment::{Attachment, MediaType};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, attachments, drafts};
@@ -8,8 +7,6 @@ use protocol::model::{CommentDraft, NewWorkspaceDraft, SoFar, Workspace};
 use super::super::*;
 use crate::stand_in_hub;
 use crate::stand_in_hub::Does;
-
-pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy)]
 pub(super) enum Answer {
@@ -111,7 +108,7 @@ pub(super) fn file(id: &str) -> FileToSend {
 }
 
 pub(super) fn kept(drafts: &Drafts, heard: &Heard) -> Vec<(String, String)> {
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     heard.try_iter().collect()
 }
 
@@ -154,7 +151,7 @@ fn typing_that_goes_on_is_still_kept_every_so_often() {
         }
     });
 
-    let during = heard.recv_timeout(TIMEOUT);
+    let during = heard.recv_timeout(waiting::LIMIT);
 
     stop.send(()).unwrap();
     typing.join().unwrap();
@@ -170,7 +167,7 @@ fn a_change_kept_at_once_takes_the_place_of_one_still_waiting() {
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("sent, and more")));
     drafts.set(DraftChange::Composer(chat("a"), DraftToKeep::default()));
 
-    assert_eq!(heard.recv_timeout(TIMEOUT).unwrap(), ("a".to_string(), String::new()));
+    assert_eq!(heard.recv_timeout(waiting::LIMIT).unwrap(), ("a".to_string(), String::new()));
     assert_eq!(kept(&drafts, &heard), [], "what it replaced is never kept, so it can't outlive it");
 }
 
@@ -183,7 +180,7 @@ fn what_hasnt_reached_the_hub_is_counted_until_it_has() {
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed as the hub went")));
 
     assert!(drafts.unkept(&DraftKey::Composer(chat("a"))), "from the moment it's handed over");
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(drafts.unkept(&DraftKey::Composer(chat("a"))), "and while there's no hub to take it");
     assert!(!drafts.unkept(&DraftKey::Composer(chat("b"))));
     let (client, heard) = hub(&dir.path().join("hub.sock"), Answer::Answered);
@@ -198,7 +195,7 @@ fn a_draft_the_connection_couldnt_take_is_kept_on_the_next() {
     let (gone, _) = hub(&dir.path().join("gone.sock"), Answer::HangsUp);
     let drafts = Drafts::start(&gone);
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed while the hub went")));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     let (client, heard) = hub(&dir.path().join("hub.sock"), Answer::Answered);
 
     drafts.reconnect(&client);
@@ -213,7 +210,7 @@ fn flushed_answers_at_once_with_nothing_to_keep() {
 
     let drafts = Drafts::start(&client);
 
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 }
 
 #[test]
@@ -222,7 +219,7 @@ fn a_file_reaches_the_hub_before_the_draft_that_names_it() {
     let (gone, _) = hub(&dir.path().join("gone.sock"), Answer::HangsUp);
     let drafts = Drafts::start(&gone);
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("first")));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     // Given while the hub was gone, so the next connection has both to keep at once.
     let notes = file("f1");
     drafts.set(DraftChange::Composer(
@@ -243,7 +240,7 @@ fn a_file_let_go_of_waits_for_the_draft_that_stopped_naming_it() {
     let (client, heard) = hub(&dir.path().join("hub.sock"), Answer::Answered);
     let drafts = Drafts::start(&client);
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("h")));
-    heard.recv_timeout(TIMEOUT).unwrap();
+    heard.recv_timeout(waiting::LIMIT).unwrap();
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("without it")));
 
     drafts.detach(FilesFor::Chat(chat("a")), &"f1".into());
@@ -257,7 +254,7 @@ fn a_file_this_connection_has_given_the_hub_isnt_added_again() {
     let (client, heard) = hub(&dir.path().join("hub.sock"), Answer::Answered);
     let drafts = Drafts::start(&client);
     drafts.attach(FilesFor::Chat(chat("a")), file("f1"));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     // As a composer does with the files of a prompt that comes back because it couldn't be sent.
     drafts.attach(FilesFor::Chat(chat("a")), file("f1"));

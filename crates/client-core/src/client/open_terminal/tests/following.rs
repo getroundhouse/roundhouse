@@ -16,7 +16,6 @@ use crate::stand_in_hub;
 use crate::stand_in_hub::stops;
 
 pub(super) const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
-const WAIT: Duration = Duration::from_secs(10);
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
 const BLUE: Rgb = Rgb { r: 0, g: 0, b: 255 };
 
@@ -52,7 +51,7 @@ fn text(frame: &Frame) -> Vec<String> {
 }
 
 fn frame_when(open: &OpenTerminal, what: &str, shows: impl Fn(&Frame) -> bool) -> Arc<Frame> {
-    let deadline = Instant::now() + WAIT;
+    let deadline = Instant::now() + waiting::LIMIT;
     loop {
         if let Some(frame) = open.take_frame()
             && shows(&frame)
@@ -65,7 +64,7 @@ fn frame_when(open: &OpenTerminal, what: &str, shows: impl Fn(&Frame) -> bool) -
 }
 
 fn until_ended(open: &OpenTerminal) {
-    let deadline = Instant::now() + WAIT;
+    let deadline = Instant::now() + waiting::LIMIT;
     while !open.ended() {
         let left = deadline.saturating_duration_since(Instant::now());
         assert!(open.changed().recv_timeout(left).is_ok(), "it never ended");
@@ -90,9 +89,9 @@ fn an_open_terminal_keeps_what_it_shows_for_a_view_to_draw() {
 
     assert_eq!(text(&frame)[0], "$ ls");
     assert_eq!((frame.foreground, frame.background), (RED, BLUE));
-    assert!(watches(&asked.recv_timeout(WAIT).unwrap()));
-    assert_eq!(asked.recv_timeout(WAIT).unwrap(), typed('x'));
-    let ClientRequest::TerminalFit(TerminalFit { size, .. }) = asked.recv_timeout(WAIT).unwrap() else {
+    assert!(watches(&asked.recv_timeout(waiting::LIMIT).unwrap()));
+    assert_eq!(asked.recv_timeout(waiting::LIMIT).unwrap(), typed('x'));
+    let ClientRequest::TerminalFit(TerminalFit { size, .. }) = asked.recv_timeout(waiting::LIMIT).unwrap() else {
         panic!("the view's room wasn't asked for")
     };
     assert_eq!((size.cols, size.rows), (room.cols, room.rows));
@@ -147,11 +146,11 @@ fn a_lost_or_late_signal_never_closes_the_shell() {
     let finished = hub.commands().finished();
     assert!(finished.try_recv().is_err());
     open.follow.quietly(|held| drop(held.given.take()));
-    finished.recv_timeout(WAIT).unwrap();
+    finished.recv_timeout(waiting::LIMIT).unwrap();
     assert!(matches!(lost.wait(), Err(crate::ClientError::Disconnected)));
 
     let late = open.close_shell_until(&hub, Instant::now());
-    hub.commands().finished().recv_timeout(WAIT).unwrap();
+    hub.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
     assert!(matches!(late.wait(), Err(crate::ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
 
     release.send(()).unwrap();
@@ -182,8 +181,8 @@ fn a_terminal_carries_on_on_a_new_connection() {
     open.key(key('x'));
 
     let on_the_first = asked_until(&first_asked, "stopping the old watch", stops);
-    assert!(watches(&second_asked.recv_timeout(WAIT).unwrap()));
-    assert_eq!(second_asked.recv_timeout(WAIT).unwrap(), typed('x'), "not what was typed as it came");
+    assert!(watches(&second_asked.recv_timeout(waiting::LIMIT).unwrap()));
+    assert_eq!(second_asked.recv_timeout(waiting::LIMIT).unwrap(), typed('x'), "not what was typed as it came");
     assert!(on_the_first.iter().all(|asked| !matches!(asked, ClientRequest::TerminalTyped(_))), "{on_the_first:?}");
 }
 
@@ -204,7 +203,7 @@ fn an_old_picture_does_not_send_input_queued_at_the_handoff() {
     let open = OpenTerminal::start(Some(&client), &"t".into());
 
     // Applying the old picture drains the input queue after submitting the history request.
-    history.recv_timeout(WAIT).unwrap();
+    history.recv_timeout(waiting::LIMIT).unwrap();
     open.key(key('w'));
     open.follow.reconnect(&next);
     resume.send(()).unwrap();
@@ -232,7 +231,7 @@ fn without_a_connection_the_held_history_scrolls_and_what_is_typed_is_dropped() 
     frame_when(&open, "the screen", |frame| text(frame)[0] == "line 17");
 
     open.key(key('a'));
-    waiting::thread::until(WAIT, "the hub never went", || !open.connected());
+    waiting::thread::wait("the hub never went", || !open.connected());
     open.wheel(-3);
     frame_when(&open, "the history", |frame| text(frame)[0] == "line 14");
     open.key(key('b'));
@@ -247,8 +246,12 @@ fn without_a_connection_the_held_history_scrolls_and_what_is_typed_is_dropped() 
     frame_when(&open, "the second screen", |frame| text(frame)[0] == "after");
     open.key(key('c'));
 
-    assert!(watches(&second_asked.recv_timeout(WAIT).unwrap()));
-    assert_eq!(second_asked.recv_timeout(WAIT).unwrap(), typed('c'), "not what was typed while there was no hub");
+    assert!(watches(&second_asked.recv_timeout(waiting::LIMIT).unwrap()));
+    assert_eq!(
+        second_asked.recv_timeout(waiting::LIMIT).unwrap(),
+        typed('c'),
+        "not what was typed while there was no hub"
+    );
 }
 
 /// The record goes as it does when the shell ended while there was no connection to hear it.
@@ -273,7 +276,7 @@ fn asked_until(
 ) -> Vec<ClientRequest> {
     let mut requests = Vec::new();
     loop {
-        let request = asked.recv_timeout(WAIT).unwrap_or_else(|_| panic!("{what} never came"));
+        let request = asked.recv_timeout(waiting::LIMIT).unwrap_or_else(|_| panic!("{what} never came"));
         let done = last(&request);
         requests.push(request);
         if done {
@@ -317,12 +320,12 @@ fn only_a_new_connection_asks_for_the_views_size_again() {
     let client = stand_in_hub::connect_at(&first, "test").unwrap();
 
     let open = OpenTerminal::start(Some(&client), &"t".into());
-    heard_watched.recv_timeout(WAIT).unwrap();
+    heard_watched.recv_timeout(waiting::LIMIT).unwrap();
     // The view is held, as a view that doesn't keep up is, until the buffer has filled.
     open.follow.quietly(|held| {
         held.given.give(Given::Fit(SIZE));
         go.send(()).unwrap();
-        waiting::thread::until(WAIT, "the buffer never filled", || !client.inner.lagged.lock().is_empty());
+        waiting::thread::wait("the buffer never filled", || !client.inner.lagged.lock().is_empty());
     });
     frame_when(&open, "the picture on watching again", |frame| text(frame)[0] == "resized elsewhere");
     open.key(key('x'));

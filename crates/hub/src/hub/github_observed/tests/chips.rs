@@ -11,8 +11,6 @@ use protocol::model::{
 use crate::hub::tests::hub_on_github_with;
 use crate::hub::{Followed, Hub};
 
-const WAIT: Duration = Duration::from_secs(10);
-
 /// Older than any read of a chip is kept fresh for, so the next ask reads it again.
 const STALE: Duration = Duration::from_mins(5);
 
@@ -78,7 +76,7 @@ async fn next(feed: &mut crate::hub::Notices) -> ObservationNotice {
             }
         }
     };
-    tokio::time::timeout(WAIT, next).await.expect("the feed told of an observation")
+    waiting::task::for_signal("the feed told of an observation", next).await
 }
 
 async fn next_of(feed: &mut crate::hub::Notices, ask: &ReferenceAsk) -> (Observed<ReferenceSaid>, u64) {

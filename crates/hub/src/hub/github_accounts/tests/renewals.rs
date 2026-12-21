@@ -123,14 +123,14 @@ async fn every_client_is_told_of_the_settings_as_what_workers_are_sent_changes_a
     hub.check_github_logins(now_ms()).await;
     let renewed = (hub.store.hub_settings().unwrap(), sent(&hub));
     hub.check_github_logins(now_ms() + 9 * HOUR_MS).await;
-    let told = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    let told = waiting::task::for_signal("the settings were told of", async {
         loop {
             if let HubNotice::HubSettings(settings) = std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap()) {
                 return settings;
             }
         }
-    });
-    let told = told.await.expect("the settings were told of");
+    })
+    .await;
     telling.abort();
 
     assert_eq!(renewed, (before.clone(), as_ada("a-renewed-token")), "a renewal changes only the token");

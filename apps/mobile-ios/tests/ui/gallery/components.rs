@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
@@ -203,12 +202,12 @@ pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> 
         cx.run_until_parked();
         cx.capture_screenshot(handle.into()).unwrap()
     };
-    let deadline = Instant::now() + Duration::from_secs(20);
     let (mut last, mut same) = (picture(), 1);
-    while same < 3 && Instant::now() < deadline {
+    let settled = waiting::thread::up_to(waiting::LIMIT, || {
         let next = picture();
         same = if next == last { same + 1 } else { 1 };
         last = next;
-    }
-    Picture { image: last, settled: same >= 3 }
+        same >= 3
+    });
+    Picture { image: last, settled }
 }

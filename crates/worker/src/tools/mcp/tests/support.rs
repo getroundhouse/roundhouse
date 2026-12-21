@@ -23,8 +23,8 @@ pub(super) async fn hub_answers(
     reply: Result<AskReply, ApiError>,
 ) -> WorkerAsk {
     // Within a time, so a request answered without asking fails the test rather than holding it.
-    let asked = tokio::time::timeout(std::time::Duration::from_secs(5), sent.recv()).await;
-    let Ok(Some(WorkerFrame::Ask { id, session_id, ask, .. })) = asked.map(|ask| ask.map(|queued| queued.frame)) else {
+    let asked = waiting::task::for_signal("the hub to be asked", sent.recv()).await;
+    let Some(WorkerFrame::Ask { id, session_id, ask, .. }) = asked.map(|queued| queued.frame) else {
         panic!("the hub wasn't asked")
     };
     assert_eq!(session_id.as_str(), "s");

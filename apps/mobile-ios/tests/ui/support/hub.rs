@@ -65,6 +65,14 @@ impl<'a> Phone<'a> {
             mobile::open_window_connecting(startup, connect, options, cx)
         })
     }
+
+    /// Waits for all in-flight hub commands started on the phone's active hub to complete.
+    pub(crate) fn wait_for_commands(&mut self) {
+        self.frame();
+        let Some(finished) = self.cx.update(|cx| self.app.read(cx).commands_finished(cx)) else { return };
+        self.wait("the pending commands to finish", |_| finished.try_recv().is_ok());
+        self.frame();
+    }
 }
 
 /// A repository with one ready workspace in it.

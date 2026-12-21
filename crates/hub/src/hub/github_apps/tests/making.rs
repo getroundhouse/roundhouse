@@ -172,8 +172,7 @@ async fn an_app_uninstalled_where_it_was_is_forgotten_by_the_next_check_which_te
 /// The app is installed while the look from making it is still waiting for GitHub's empty list.
 #[tokio::test]
 async fn an_empty_list_cannot_disconnect_an_installation_connected_by_a_later_look() {
-    // The stand-in should see the list request well before the hub gives up on its reply.
-    const LOOK_WITHIN: Duration = Duration::from_secs(5);
+    // Wait for the manifest, bot and empty list requests so the clock's check gets the installed app.
     let gate = Gate::closed();
     let empty = Answer::After(gate.clone(), Box::new(Answer::installations(&[])));
     let github = github(vec![empty, on_adalabs()], vec![token_ending("ghs_first", 60 * MINUTE_MS)]).await;
@@ -183,8 +182,7 @@ async fn an_empty_list_cannot_disconnect_an_installation_connected_by_a_later_lo
         let hub = Arc::clone(&hub);
         async move { made(&hub).await }
     });
-    // Wait for the manifest, bot and empty list requests so the clock's check gets the installed app.
-    tokio::time::timeout(LOOK_WITHIN, github.until_asked(3)).await.unwrap();
+    waiting::task::for_signal("the empty list request to reach GitHub", github.until_asked(3)).await;
     assert!(github.asked()[2].starts_with("get /app/installations?"));
 
     hub.check_github_logins(now_ms()).await;
@@ -225,9 +223,11 @@ async fn removing_an_app_forgets_it_and_its_installations_logins_and_tells_every
     assert!(blocked(&hub).contains("was disconnected"));
 }
 
-/// A stop that waited would wait for the call's 15 s, so each wait here fails after 5 s rather than wait on.
-#[tokio::test]
+/// Pauses tokio's clock right before stopping so a stop that waited for GitHub's 15 s request timeout would advance
+/// virtual time instead of finishing immediately.
+#[tokio::test(start_paused = true)]
 async fn a_stop_while_the_check_looks_for_where_an_app_is_installed_waits_for_no_answer() {
+    tokio::time::resume();
     let gate = Gate::closed();
     let held_back = Answer::After(gate.clone(), Box::new(on_adalabs()));
     let github = github(vec![on_adalabs(), held_back], vec![token_ending("ghs", 60 * MINUTE_MS)]).await;
@@ -235,11 +235,14 @@ async fn a_stop_while_the_check_looks_for_where_an_app_is_installed_waits_for_no
     let hub = hub_calling_github(dir.path(), github.api());
     made(&hub).await;
     let watching = tokio::spawn(Arc::clone(&hub).watch_github_logins());
-    let looking = tokio::time::timeout(Duration::from_secs(5), github.until_asked(5)).await;
+    waiting::task::for_signal("the check to ask GitHub where the app is installed", github.until_asked(5)).await;
 
-    let stopping = tokio::time::timeout(Duration::from_secs(5), hub.stop_checking_github_logins(watching)).await;
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    hub.stop_checking_github_logins(watching).await;
+    let waited = started.elapsed();
+    tokio::time::resume();
 
-    assert!(looking.is_ok(), "the check asked GitHub {} times, not where the app is installed", github.asked().len());
-    assert!(stopping.is_ok(), "the stop waited for GitHub");
+    assert_eq!(waited, Duration::ZERO, "the stop waited for GitHub");
     gate.open();
 }

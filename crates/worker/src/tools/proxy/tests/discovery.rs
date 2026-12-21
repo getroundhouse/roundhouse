@@ -1,12 +1,9 @@
-use std::time::Duration;
-
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::{Method, Response};
 use parking_lot::Mutex;
 use serde_json::json;
 use tokio::sync::mpsc;
-use tokio::time::timeout;
 
 use super::{Agent, Events, StandIn, as_set};
 use crate::tools::{Listing, Source};
@@ -55,7 +52,7 @@ async fn only_the_answer_to_the_listing_is_read_across_frames_while_the_stream_s
         "up\"}],\"nextCursor\":\"b\"}}\n\n",
     ] {
         events.send(Bytes::from_static(part.as_bytes())).await.unwrap();
-        let frame = timeout(Duration::from_secs(10), stream.frame()).await.unwrap().unwrap();
+        let frame = waiting::task::for_signal("SSE stream frame", stream.frame()).await.unwrap();
         assert_eq!(frame.unwrap().into_data().unwrap(), part);
     }
 

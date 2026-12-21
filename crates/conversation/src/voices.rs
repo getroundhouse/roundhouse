@@ -214,8 +214,6 @@ impl Voice for Spoken {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use client_core::conversation::Readiness;
     use fetching::serving::serve;
 
@@ -227,7 +225,7 @@ mod tests {
         let server = serve(Vec::new()).unwrap();
         let voices = Voices::fetched_from(dir.path().join("phonon"), "this Mac", server.base.clone());
         let failed = |voices: &Voices| loop {
-            voices.changed().recv_timeout(Duration::from_secs(10)).unwrap();
+            voices.changed().recv_timeout(waiting::LIMIT).expect("voices readiness change");
             if let Readiness::Failed(why) = voices.ready() {
                 return why;
             }

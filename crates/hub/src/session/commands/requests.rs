@@ -91,6 +91,8 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             Command::TellTheMode => session.hand_over(Outgoing::TellTheMode),
             Command::ReconnectToolServers => session.hand_over(Outgoing::ReconnectToolServers),
             Command::SendAfterTheTurn => session.hand_over(Outgoing::AfterTheTurn),
+            #[cfg(test)]
+            Command::Flush(done) => drop(done.send(())),
             Command::End => break,
         }
     }

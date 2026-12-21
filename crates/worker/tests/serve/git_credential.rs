@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use protocol::client::ErrorCode;
 use protocol::frame;
@@ -9,7 +8,6 @@ use protocol::worker::{
     WorkerRequest, WorkerResponse,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::time::timeout;
 
 use super::{Worker, agent_start, cli, config, hello, next_frame, reply, send, start_worker};
 
@@ -31,7 +29,7 @@ fn files(dir: &Path) -> std::path::PathBuf {
 
 async fn started(dir: &Path, times: usize) -> Vec<String> {
     let ran = dir.join("ran");
-    waiting::task::until_ok(Duration::from_secs(10), || {
+    waiting::task::wait_ok(|| {
         let mut lines: Vec<String> =
             std::fs::read_to_string(&ran).unwrap_or_default().lines().map(str::to_string).collect();
         if lines.len() < times {
@@ -105,7 +103,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     expected.sort();
     assert_eq!(all, expected);
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }
 
 /// They're removed, so no snapshot of the machine keeps a token, and a worker that was killed leaves none for long.
@@ -124,7 +122,7 @@ async fn a_worker_removes_what_the_last_left_as_it_starts_and_its_files_as_it_ex
     let applied = reply(&mut frames, 1).await;
     let wrote_its_files = files(dir.path()).join("credential.json").exists();
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 
     assert!(matches!(greeted, WorkerOutcome::Response(WorkerResponse::Hello(_))), "{greeted:?}");
     assert!(!left_by_the_last, "what the last worker left was still there once this one had said hello");
@@ -145,7 +143,7 @@ async fn a_worker_refused_the_instance_leaves_the_files_of_the_one_serving_it() 
     send(&mut hub_write, [hello(), set(GithubCredential::MachineLogin)]).await;
     let answered = reply(&mut frames, 1).await;
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 
     assert!(matches!(&answered, WorkerOutcome::Error(e) if e.code == ErrorCode::Conflict), "{answered:?}");
     assert!(files(dir.path()).join("credential.json").exists());
@@ -208,5 +206,5 @@ exec sleep 100"#
     assert_eq!(under_the_machine_s_login, std::slice::from_ref(&in_own));
     assert_eq!(all, [in_own.clone(), in_own], "under an account too");
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }

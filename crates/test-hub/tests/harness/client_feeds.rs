@@ -1,8 +1,6 @@
 //! Multi-level [`RecordsFeed`] and [`Hub`] integration tests running against the real in-memory `hub::Hub` via
 //! [`TestHub`].
 
-use std::time::Duration;
-
 use client_core::{Hub, OpenSession, RecordsFeed, View};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, Ending, Level, LineCounts, MessageId, Observation, Observed,
@@ -10,8 +8,6 @@ use protocol::model::{
 };
 use test_hub::events::{subagent_ended, subagent_started};
 use test_hub::{Following, TestHub};
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Each level that has a list says `n`. Passing `extra_repos` advances SQLite's monotonic revision before the
 /// workspace, session, replies, and observations are seeded, without changing `elm` or `chat`'s IDs.
@@ -112,7 +108,7 @@ fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
     let second = second_hub.connector_with_seven()(&"test".into()).unwrap();
     let hub = Hub::caught_up_on(&first);
     let feed = hub.records().unwrap();
-    waiting::thread::until(TIMEOUT, "the first hub's records", || feed.connected());
+    waiting::thread::wait("the first hub's records", || feed.connected());
     let _followed = feed.follow_workspace(&elm);
     let session = feed.snapshot().session(&chat).unwrap().clone();
     let _open = hub.open_transcript(&session, View::Own);
@@ -120,11 +116,11 @@ fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
     let view = feed.chips().view();
     view.show(vec![client_core::ChipKey::Github(twelve.clone())]);
     let read = || Read::of(&feed, &elm, &chat, &twelve);
-    waiting::thread::until(TIMEOUT, "what the first hub says at every level", || read() == Read::said_by(1));
+    waiting::thread::wait("what the first hub says at every level", || read() == Read::said_by(1));
 
     hub.carry_on_to(&second);
 
-    waiting::thread::until(TIMEOUT, "what the second hub says at every level", || read() == Read::said_by(2));
+    waiting::thread::wait("what the second hub says at every level", || read() == Read::said_by(2));
 }
 
 #[test]
@@ -139,25 +135,23 @@ fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
     let elm_followed = |level: &Level| *level == Level::Workspace { id: elm.clone() };
 
     let (pane, another) = (feed.follow_workspace(&elm), feed.follow_workspace(&elm));
-    waiting::thread::until(TIMEOUT, "the initial files of elm", || {
-        changed_paths(&feed, &elm) == Some(vec!["a.rs".to_string()])
-    });
+    waiting::thread::wait("the initial files of elm", || changed_paths(&feed, &elm) == Some(vec!["a.rs".to_string()]));
     test_hub.observe(changes_observation(&elm, vec![changed_file("b.rs", ChangeStatus::Added)]));
 
     let told = || changed_paths(&feed, &elm) == Some(vec!["b.rs".to_string()]);
-    waiting::thread::until(TIMEOUT, "the feed's copy of elm's files", told);
+    waiting::thread::wait("the feed's copy of elm's files", told);
     assert_eq!(changed_paths(&feed, &oak), None, "a workspace nothing follows");
     assert_eq!(following.count(elm_followed), 1, "followed once, however many handles are kept on it");
     drop(pane);
     // Followed after the first handle has gone, so once it is, what's followed is what's wanted without that one.
     let oak_followed = feed.follow_workspace(&oak);
-    waiting::thread::until(TIMEOUT, "oak to be followed", || {
+    waiting::thread::wait("oak to be followed", || {
         following.any(|level| *level == Level::Workspace { id: oak.clone() })
     });
     assert_eq!(following.count(elm_followed), 1, "still followed through the other handle");
     assert!(told());
     drop((another, oak_followed));
-    waiting::thread::until(TIMEOUT, "elm's files to be let go of", || changed_paths(&feed, &elm).is_none());
+    waiting::thread::wait("elm's files to be let go of", || changed_paths(&feed, &elm).is_none());
 }
 
 /// Followed on one hub, then on another that doesn't have it.
@@ -174,12 +168,12 @@ fn a_workspace_the_hub_refuses_to_follow_holds_none_of_what_was_held_before() {
     let hub = Hub::caught_up_on(&client);
     let feed = hub.records().unwrap();
     let _followed = feed.follow_workspace(&elm);
-    waiting::thread::until(TIMEOUT, "elm's files", || changed_paths(&feed, &elm).is_some());
+    waiting::thread::wait("elm's files", || changed_paths(&feed, &elm).is_some());
 
     hub.carry_on_to(&without_it);
 
-    waiting::thread::until(TIMEOUT, "the hub to be followed", || following.any(|level| *level == Level::Hub));
-    waiting::thread::until(TIMEOUT, "elm's files to be let go of", || changed_paths(&feed, &elm).is_none());
+    waiting::thread::wait("the hub to be followed", || following.any(|level| *level == Level::Hub));
+    waiting::thread::wait("elm's files to be let go of", || changed_paths(&feed, &elm).is_none());
 }
 
 /// The copy is on another connection, which no reply on the session's reaches.
@@ -198,7 +192,7 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
     let _open = hub.open_transcript(&session, View::Own);
 
     let held = || feed.snapshot().subagents(&chat).len();
-    waiting::thread::until(TIMEOUT, "the chat's subagent to be held", || held() == 1);
+    waiting::thread::wait("the chat's subagent to be held", || held() == 1);
 }
 
 /// A hub with one chat, whose subagent has finished with `report`. Each such hub gives its records the same IDs.
@@ -224,13 +218,11 @@ fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
         let subagent = snapshot.subagent(&chat, &SubagentId::from("toolu_1"))?;
         (subagent.status == SubagentStatus::Finished).then(|| subagent.report.clone()).flatten()
     };
-    waiting::thread::until(TIMEOUT, "the first hub's report", || report().as_deref() == Some("A README."));
+    waiting::thread::wait("the first hub's report", || report().as_deref() == Some("A README."));
 
     hub.carry_on_to(&second_hub.connector_with_seven()(&"test".into()).unwrap());
 
-    waiting::thread::until(TIMEOUT, "the second hub's report", || {
-        report().as_deref() == Some("A README and a licence.")
-    });
+    waiting::thread::wait("the second hub's report", || report().as_deref() == Some("A README and a licence."));
     let errors = feed.take_errors();
     assert!(errors.is_empty(), "{errors:?}");
 }
@@ -251,19 +243,19 @@ fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     let held = |feed: &RecordsFeed| feed.snapshot().subagents(&chat).len();
     let (chat_open, subagent_tab) =
         (hub.open_transcript(&session, View::Own), hub.open_transcript(&session, View::Own));
-    waiting::thread::until(TIMEOUT, "the chat's subagent to be held", || held(&feed) == 1);
+    waiting::thread::wait("the chat's subagent to be held", || held(&feed) == 1);
     let followed = |following: &Following| following.count(|level| *level == Level::Session { id: chat.clone() });
     let has_the_event = |open: &OpenSession| open.read(client_core::session_log::SessionLog::complete);
-    waiting::thread::until(TIMEOUT, "both to have taken in the session", || {
+    waiting::thread::wait("both to have taken in the session", || {
         followed(&following) == 2 && has_the_event(&chat_open) && has_the_event(&subagent_tab)
     });
 
     drop(chat_open);
-    waiting::thread::until(TIMEOUT, "the chat to stop following", || followed(&following) == 1);
+    waiting::thread::wait("the chat to stop following", || followed(&following) == 1);
     let while_the_tab_follows = held(&feed);
     drop(subagent_tab);
 
-    waiting::thread::until(TIMEOUT, "the subagent to be let go of", || held(&feed) == 0);
+    waiting::thread::wait("the subagent to be let go of", || held(&feed) == 0);
     assert_eq!(while_the_tab_follows, 1);
 }
 
@@ -293,7 +285,7 @@ fn the_app_gets_the_catalog_on_seven_even_when_six_refuses_it() {
 
     let connect = hub.connector_with_seven();
     let window = OnHub::connect(move || connect(&"desktop".into()));
-    waiting::thread::until(TIMEOUT, "the app to be ready", || window.hub().caught_up());
+    waiting::thread::wait("the app to be ready", || window.hub().caught_up());
 
     let snapshot = window.hub().records().unwrap().snapshot();
     assert!(snapshot.project(&project).is_some());
@@ -315,17 +307,17 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let round = hub.round();
     let general = hub.watch_switches();
     let agents = hub.watch_switches();
-    let before = general.wait_through(service.hub_settings().rev, Instant::now() + TIMEOUT).unwrap();
+    let before = general.wait_through(service.hub_settings().rev, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!(before.auto_update, Some(true));
     assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
     let applied = hub.set_switch(round, Switch::KeepAwake, true).unwrap();
-    hub.commands().finished().recv_timeout(TIMEOUT).unwrap();
+    hub.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
     while agents.changed().try_recv().is_ok() {}
     drop(service);
-    waiting::thread::until(TIMEOUT, "the listener to become stale", || {
+    waiting::thread::wait("the listener to become stale", || {
         agents.current().unwrap().is_some_and(|state| !state.fresh)
     });
-    agents.changed().recv_timeout(TIMEOUT).unwrap();
+    agents.changed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(general.wait_through(before.through, Instant::now()).is_err());
     let records = hub.records().unwrap();
     assert_eq!(hub.switches(&general), Some((None, *before)));
@@ -335,21 +327,21 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let refuse = manual.connector_allowing(|request| std::future::ready(request.method.name != "HubSwitches.current"));
     let denied = refuse(&"desktop".into()).unwrap();
     hub.carry_on_to(&denied);
-    waiting::thread::until(TIMEOUT, "a refused switch read beside a working control feed", || {
+    waiting::thread::wait("a refused switch read beside a working control feed", || {
         general.current().is_err() && records.snapshot().hub_settings().is_some()
     });
     assert!(hub.switches(&general).is_none());
 
     let second = manual.connector_with_seven()(&"desktop".into()).unwrap();
     hub.carry_on_to(&second);
-    let after = agents.wait_through(before.through, Instant::now() + TIMEOUT).unwrap();
+    let after = agents.wait_through(before.through, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!((after.browser_on, after.auto_update), (None, None));
     assert_eq!(applied.wait().unwrap(), SetOutcome::Applied);
     assert!(hub.set_switch(round, Switch::KeepAwake, false).is_none());
     assert!(manual.hub_settings().keep_awake);
     let applied = hub.set_switch(hub.round(), Switch::KeepAwake, false).unwrap();
     assert_eq!(applied.wait().unwrap(), SetOutcome::Applied);
-    waiting::thread::until(TIMEOUT, "the listener to show Keep awake off", || {
+    waiting::thread::wait("the listener to show Keep awake off", || {
         hub.switches(&general).is_some_and(|(_, switches)| !switches.keep_awake)
     });
 }
@@ -369,7 +361,7 @@ fn a_clients_limits_follow_what_the_hub_hears() {
     let week = |used_percent| share(A_WEEK, used_percent, resets_at_ms);
 
     service.hear_limits(work.clone(), vec![week(40)]);
-    waiting::thread::until(TIMEOUT, "the week as it was first heard", || left() == Some(60));
+    waiting::thread::wait("the week as it was first heard", || left() == Some(60));
     service.hear_limits(work.clone(), vec![week(75)]);
-    waiting::thread::until(TIMEOUT, "the week as it was heard again", || left() == Some(25));
+    waiting::thread::wait("the week as it was heard again", || left() == Some(25));
 }

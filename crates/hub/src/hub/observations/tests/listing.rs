@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::Ordering;
 
 use protocol::client::HubNotice;
 use protocol::model::{Observation, ObservationKey, Observed, Rev};
@@ -11,9 +11,6 @@ use super::seen::{as_of, changes, lines, listed, of_w, told, told_copy};
 use crate::hub::Hub;
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::tests::another_workspace;
-
-/// How long a test gives a change, or a list, to finish while what it waits for is held, which it mustn't.
-const HELD_FOR: Duration = Duration::from_millis(200);
 
 /// The change is told under a newer revision than the list's, so a client keeps the new copy.
 #[tokio::test]
@@ -37,12 +34,16 @@ async fn a_change_made_while_the_records_are_listed_is_told_after_the_list() {
     });
     began.await.unwrap();
 
-    let mut making = tokio::spawn({
+    let making = tokio::spawn({
         let hub = hub.clone();
         async move { hub.observation_read::<WorkspaceLines>("w".into(), lines(4, 0), 2_000).await }
     });
 
-    assert!(tokio::time::timeout(HELD_FOR, &mut making).await.is_err(), "the change waits for the list");
+    waiting::task::wait("the change never waited for the list", || {
+        hub.observations.changing_waiters() == 1 || making.is_finished()
+    })
+    .await;
+    assert!(!making.is_finished(), "the change waits for the list");
     go.send(()).unwrap();
     let (rev, observations) = asking.await.unwrap();
     making.await.unwrap().result().unwrap();
@@ -87,11 +88,15 @@ async fn a_list_waits_for_a_change_made<K: Kind, F: Future<Output = (Vec<Observa
         async move { hub.observation_read::<K>("w".into(), after, 2_000).await }
     });
     let changing = || hub.observations.changing.try_lock().is_err();
-    waiting::task::until(Duration::from_secs(5), "the change didn't take the lock", changing).await;
+    waiting::task::wait("the change didn't take the lock", changing).await;
 
-    let mut asking = tokio::spawn(list(hub.clone()));
+    let asking = tokio::spawn(list(hub.clone()));
 
-    assert!(tokio::time::timeout(HELD_FOR, &mut asking).await.is_err(), "the list waits for the change");
+    waiting::task::wait("the list never waited for the change", || {
+        hub.observations.changing_waiters() == 1 || asking.is_finished()
+    })
+    .await;
+    assert!(!asking.is_finished(), "the list waits for the change");
     drop(writes);
     making.await.unwrap().result().unwrap();
     let (observations, rev) = asking.await.unwrap();
@@ -116,15 +121,19 @@ async fn a_list_waits_for_no_write_to_the_cache_file() {
         hub.observation_read::<WorkspaceLines>("w".into(), lines(4, 0), 2_000).await.result().unwrap();
         listed(&hub).await
     };
-    // Well inside the 5 s a write waits for the file, so a change that waited for its write would fail this.
-    let quickly = Duration::from_secs(2);
-    let (observations, _) = tokio::time::timeout(quickly, changing).await.expect("nothing waits on the file");
+    let (observations, _) = waiting::task::for_signal("nothing waits on the file", changing).await;
+    assert!(hub.observations.writer.pending() > 0, "the cache writes were still held up while the list finished");
 
     let changed = told(&mut feed);
     let [.., HubNotice::Observation(last)] = changed.as_slice() else { panic!("told of no change: {changed:?}") };
     assert_eq!(observations, std::slice::from_ref(last), "the new copy");
-    let mut dropping = tokio::task::spawn_blocking(move || drop(hub));
-    assert!(tokio::time::timeout(HELD_FOR, &mut dropping).await.is_err(), "dropping the hub waits for its writes");
+    let joining = hub.observations.writer.joining();
+    let dropping = tokio::task::spawn_blocking(move || drop(hub));
+    waiting::task::wait("dropping the hub never waited for its writes", || {
+        joining.load(Ordering::SeqCst) || dropping.is_finished()
+    })
+    .await;
+    assert!(!dropping.is_finished(), "dropping the hub waits for its writes");
     writer.execute_batch("ROLLBACK;").unwrap();
     dropping.await.unwrap();
     let (observations, _) = listed(&hub_in_again(dir.path())).await;

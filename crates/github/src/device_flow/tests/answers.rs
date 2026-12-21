@@ -23,11 +23,12 @@ async fn a_code_is_asked_for_through_the_app_for_every_scope_and_says_what_to_ty
     let asked_at = Instant::now();
 
     let code = calling(&github).device_code().await.unwrap();
+    let answered_at = Instant::now();
 
     let lasts = Duration::from_mins(15);
     assert_eq!((code.user_code.as_str(), code.address.as_str()), ("WDJB-MJHT", "https://github.com/login/device"));
     assert_eq!((code.device.as_str(), code.lasts, code.interval), ("a-device-code", lasts, Duration::from_secs(7)));
-    assert!((asked_at + lasts..=Instant::now() + lasts).contains(&code.ends), "it ends 900 s from when it came");
+    assert!((asked_at + lasts..=answered_at + lasts).contains(&code.ends), "it ends 900 s from when it came");
     let head = &github.asked()[0];
     assert!(head.starts_with("post /login/device/code http/1.1\r\n"), "{head}");
     assert!(head.contains("accept: application/json\r\n"), "{head}");

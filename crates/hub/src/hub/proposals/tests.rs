@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::client::proposals::{ProposalRevisions, ProposalRevisionsRead};
 use protocol::client::{ErrorCode, HubNotice};
@@ -12,9 +10,6 @@ use crate::attachment_files::FileFor;
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
-
-/// Long enough for the feed to hear of a change already made, on a loaded machine.
-pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(super) fn asking(key: &str) -> Propose {
     Propose {
@@ -63,14 +58,14 @@ async fn a_proposal_is_made_once_for_its_ask_and_the_feed_is_told() {
 
     assert_eq!(again, made);
     assert_eq!((made.session_id.as_str(), made.current.call.as_ref().map(ToolUseId::as_str)), ("s", Some("toolu_1")));
-    let told = tokio::time::timeout(TIMEOUT, async {
+    let told = waiting::task::for_signal("proposal notice", async {
         loop {
             if let Ok(HubNotice::Proposal(proposal)) = feed.recv().await.map(std::sync::Arc::unwrap_or_clone) {
                 return proposal;
             }
         }
     });
-    assert_eq!(told.await.unwrap(), made);
+    assert_eq!(told.await, made);
     let listed = hub.session_records("s".into()).await.unwrap();
     assert_eq!(listed.proposals, [made]);
 }

@@ -296,7 +296,7 @@ mod tests {
     fn a_read_sees_committed_values_and_closing_the_queue_saves_the_rest() {
         let (send, jobs) = mpsc::sync_channel(4);
         let (first, saved) = write(sample(1, 1000, 10), Instant::now().checked_sub(BATCH_WITHIN).unwrap());
-        let (second, final_receipt) = write(sample(2, 2000, 20), Instant::now() + Duration::from_mins(1));
+        let (second, final_receipt) = write(sample(2, 2000, 20), Instant::now() + waiting::LIMIT);
         let (reply, reading) = oneshot::channel();
         let (connection, reader) = oneshot::channel();
         let permit = Arc::new(Semaphore::new(1)).try_acquire_owned().unwrap();

@@ -16,10 +16,7 @@ use protocol::{Build, frame};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
 use worker::{Config, CredentialHelper, Deleter, DialFailed, serve_dialing};
-
-const WAIT: Duration = Duration::from_secs(10);
 
 /// Plenty for any frame these send.
 const STREAM_BYTES: usize = 1 << 20;
@@ -108,7 +105,7 @@ impl Dialing {
     }
 
     async fn stopped(self) {
-        timeout(WAIT, self.running).await.expect("the worker to stop").unwrap().unwrap();
+        waiting::task::for_signal("the worker to stop", self.running).await.unwrap().unwrap();
     }
 }
 
@@ -154,7 +151,7 @@ impl Hub {
     }
 
     async fn next(&mut self) -> Option<WorkerFrame> {
-        let line = timeout(WAIT, self.frames.next_line()).await.expect("a frame from the worker").unwrap()?;
+        let line = waiting::task::for_signal("a frame from the worker", self.frames.next_line()).await.unwrap()?;
         Some(frame::decode(line.as_bytes()).unwrap())
     }
 
@@ -186,7 +183,7 @@ fn exited(frames: &[WorkerFrame]) -> Vec<Option<u64>> {
 
 #[tokio::test]
 async fn a_worker_asked_to_keep_running_carries_on_without_its_hub_and_sends_the_next_what_it_missed() {
-    let worker = Dialing::start(WAIT);
+    let worker = Dialing::start(waiting::LIMIT);
     let (mut first, _, _) = worker.hub().greet(true).await;
     let (started, _) = first.call(worker.start_spec()).await;
     assert!(matches!(started, WorkerOutcome::Response(WorkerResponse::AgentStarted(_))), "{started:?}");
@@ -218,7 +215,7 @@ async fn a_worker_asked_to_keep_running_carries_on_without_its_hub_and_sends_the
 
 #[tokio::test]
 async fn a_hub_that_didnt_ask_the_worker_to_keep_running_stops_it_by_going() {
-    let worker = Dialing::start(WAIT);
+    let worker = Dialing::start(waiting::LIMIT);
     let (mut hub, _, _) = worker.hub().greet(false).await;
     hub.call(worker.start_spec()).await;
 

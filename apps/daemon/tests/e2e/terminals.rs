@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use std::time::{Duration, Instant};
-
 use client_core::{Connection, OnHub, OpenTerminal};
 use process::ProcessRecord;
 use protocol::model::{TerminalId, WorkspaceId};
@@ -24,16 +22,18 @@ fn shown_until(open: &OpenTerminal, wanted: &str) -> String {
 }
 
 fn shown_when(open: &OpenTerminal, what: &str, done: impl Fn(&str) -> bool) -> String {
-    let deadline = Instant::now() + Duration::from_secs(20);
     let mut shown = String::new();
-    while !done(&shown) {
-        if let Some(frame) = open.take_frame() {
-            shown = frame.rows.iter().map(|row| row.text()).collect::<Vec<_>>().join("\n");
-            continue;
-        }
-        let left = deadline.saturating_duration_since(Instant::now());
-        assert!(open.changed().recv_timeout(left).is_ok(), "{what} never came, after {shown:?}");
-    }
+    waiting::thread::wait_or_say(
+        what,
+        &mut shown,
+        |shown| {
+            if let Some(frame) = open.take_frame() {
+                *shown = frame.rows.iter().map(|row| row.text()).collect::<Vec<_>>().join("\n");
+            }
+            done(shown)
+        },
+        |shown| format!("after {shown:?}"),
+    );
     shown
 }
 

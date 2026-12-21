@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
 use browser::{TABS_AT_ONCE, Tab};
 use fetching::serving::{Reply, Server, serve};
@@ -90,17 +89,25 @@ async fn a_page_opens_tabs_in_its_own_context_up_to_the_limit_and_one_past_it_ne
         }
     }
     let full = || chrome.contexts.tabs(opener.context()).len() == TABS_AT_ONCE;
-    waiting::task::until(LIMIT, "the page's tabs never filled its context", full).await;
-    // As long as a tab within the limit takes to load, for one past it.
+    waiting::task::wait("the page's tabs never filled its context", full).await;
     let loaded = || site.asked().iter().filter(|asked| *asked == "opened").count() >= TABS_AT_ONCE - 1;
-    waiting::task::until(LIMIT, "the page's tabs never loaded", loaded).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(500)).await;
+    waiting::task::wait("the page's tabs never loaded", loaded).await;
+    // The loop opens `TABS_AT_ONCE + 2` popups while 1 opener tab already occupies a slot, leaving 3 excess tabs.
+    // Waiting for all 3 closes to be answered establishes the causal boundary before checking no excess tab loaded.
+    let expected_excess = 3;
+    waiting::task::wait("the excess tabs were never closed", || {
+        chrome.contexts.excess_tabs_closed() >= expected_excess
+            || site.asked().iter().filter(|asked| *asked == "opened").count() > TABS_AT_ONCE - 1
+    })
+    .await;
+    let excess_closed = chrome.contexts.excess_tabs_closed();
     let (tabs, others) = (chrome.contexts.tabs(opener.context()), chrome.contexts.tabs(&other));
     let loads = site.asked().iter().filter(|asked| *asked == "opened").count();
     chrome.stop().await;
 
     let by_page: Vec<_> = tabs.iter().map(Tab::opened_by_page).collect();
     assert_eq!(by_page, [vec![false], vec![true; TABS_AT_ONCE - 1]].concat());
+    assert_eq!(excess_closed, expected_excess, "each excess tab should have been closed before running");
     assert_eq!(loads, TABS_AT_ONCE - 1, "a tab past the limit loaded");
     assert_eq!(others, [elsewhere]);
 }
@@ -160,7 +167,7 @@ async fn chromes_helpers_go_once_chrome_alone_is_killed() {
     let with_helpers = in_group(group);
 
     let killed = std::process::Command::new("kill").args(["-KILL", &group.to_string()]).status().unwrap();
-    let gone = waiting::task::up_to(Duration::from_secs(3), || !process::group_running(group)).await;
+    let gone = waiting::task::up_to(waiting::LIMIT, || !process::group_running(group)).await;
     let left = in_group(group);
     process::signal_group(group, process::Signal::Kill);
     chrome.stop().await;

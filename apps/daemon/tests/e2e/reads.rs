@@ -1,6 +1,5 @@
 //! A second worktree has its own worker. Its agent is still waiting while the caller reads it.
 use std::path::Path;
-use std::time::Duration;
 
 use client_core::Connection;
 use protocol::link::Link;
@@ -244,9 +243,6 @@ fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() 
     assert_eq!(process["pid"], pid);
 }
 
-// Allow two one-second collections and time for delivery on a busy runner.
-const COLLECT_WITHIN: Duration = Duration::from_secs(5);
-
 #[test]
 fn the_hub_worker_and_agent_report_memory_and_cpu_before_the_first_diagnostics_read() {
     let daemon = TestDaemon::start();
@@ -274,7 +270,7 @@ fn the_hub_worker_and_agent_report_memory_and_cpu_before_the_first_diagnostics_r
         }),
     );
     let expected = json!([["agent", agent], ["hub", hub], ["worker", worker]]);
-    waiting::thread::until_ok(COLLECT_WITHIN, || {
+    waiting::thread::wait_ok(|| {
         let result = ask(&query);
         let [page] = result.as_slice() else { panic!("{result:?}") };
         if page["rows"] == expected { Ok(()) } else { Err(format!("expected {expected}, got {page}")) }
@@ -313,7 +309,7 @@ fn assert_current_process(process: &Value, pid: u32) {
 
 fn current_process(client: &Connection, chat: &SessionId, mut turn: usize) -> Value {
     let script = call("get_diagnostics", &json!({"sections":["run"]}));
-    let process = waiting::thread::until_ok(COLLECT_WITHIN, || {
+    let process = waiting::thread::wait_ok(|| {
         turn += 1;
         let result = answers(calls::run(client, chat, &script, turn));
         let [current] = result.as_slice() else { panic!("{result:?}") };

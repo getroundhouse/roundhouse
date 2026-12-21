@@ -5,9 +5,8 @@ use browser::{
 };
 use fetching::serving::{Reply, serve};
 use serde_json::{Value, json};
-use tokio::time::Instant;
 
-use super::acting::{LOADS, PATIENT, STAYS, by, not_acted, numbers};
+use super::acting::{LOADS, NEVER_WAIT, PATIENT, STAYS, by, not_acted, numbers};
 use super::chrome::{Chrome, run, show};
 
 /// The value of the element `name` names, in whichever frame it's in.
@@ -179,9 +178,9 @@ async fn a_dialog_a_choice_or_a_click_on_a_field_opens_is_said_as_soon_as_it_ope
     let numbered = numbers(&tab).await;
     let fields = [(numbered["Plan"], "Paid".to_string()), (numbered["Name"], "Ada".to_string())];
 
-    let started = Instant::now();
-    let filled = tab.fill(&fields, STAYS, by(PATIENT)).await.unwrap();
-    let took = started.elapsed();
+    let filled = waiting::task::for_signal("fill waited behind the dialog", tab.fill(&fields, STAYS, by(NEVER_WAIT)))
+        .await
+        .unwrap();
     tab.answer_dialog(true, None, STAYS, by(PATIENT)).await.unwrap();
     let typed = tab.type_text(numbered["Name"], "Ada", false, STAYS, by(PATIENT)).await;
     chrome.stop().await;
@@ -190,7 +189,6 @@ async fn a_dialog_a_choice_or_a_click_on_a_field_opens_is_said_as_soon_as_it_ope
     assert_eq!(filled.fields, [(numbered["Plan"], Ok(()))]);
     let dialog = filled.acted.dialog.unwrap();
     assert_eq!((dialog.kind, dialog.message.as_str()), (DialogKind::Confirm, "Change your plan?"));
-    assert!(took < PATIENT / 2, "it took {took:?}");
 }
 
 async fn scroll(tab: &Tab, direction: Direction) -> (Scrolled, Acted) {

@@ -1,6 +1,6 @@
 use std::num::NonZeroU16;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use client_endpoint::{ClientEndpoint, ClientKey, DialError as ClientDialError, not_listed};
 use connection_iroh::nearby::{DiscoveryKey, PairedKeys};
@@ -9,9 +9,8 @@ use protocol::dialing::ClientProtocol;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::announcements::Publisher;
+use crate::hub_endpoint::ONLINE_WITHIN;
 use crate::{Clients, EndpointError, HubEndpoint, LOOPBACK_PORTS, RelayUrls, Relays, client_list, key_file};
-
-const WITHIN: Duration = Duration::from_secs(5);
 
 struct SignalOnDrop(Option<oneshot::Sender<()>>);
 
@@ -54,40 +53,32 @@ async fn a_hub_endpoint_recovers_proactively_preserving_key_admission_and_addres
 
     let before = hub.listener.current_endpoint().unwrap();
     hub.simulate_driver_stop().await;
-    tokio::time::timeout(WITHIN, async {
-        loop {
-            if let Some(now) = hub.listener.current_endpoint()
-                && !now.same_instance(&before)
-            {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
+    waiting::task::wait("hub endpoint to rebind after driver stop", || {
+        hub.listener.current_endpoint().is_some_and(|now| !now.same_instance(&before))
     })
-    .await
-    .expect("hub endpoint did not rebind after driver stop");
+    .await;
 
     let after = hub.address().await.unwrap();
     assert_eq!(after.key, initial_address.key);
     assert_eq!(connection_iroh::address_file::read(&address_path).unwrap(), after);
 
     let listed = ClientEndpoint::bind(&listed_key).await.unwrap();
-    let dialed = tokio::time::timeout(WITHIN, listed.dial(&address_path)).await.unwrap().unwrap();
+    let dialed = waiting::task::for_signal("listed client to dial", listed.dial(&address_path)).await.unwrap();
     drop(dialed);
     listed.close().await;
 
     let unlisted = ClientEndpoint::bind(&unlisted_key).await.unwrap();
-    let refused = match tokio::time::timeout(WITHIN, unlisted.dial(&address_path)).await.unwrap() {
+    let refused = match waiting::task::for_signal("unlisted client dial", unlisted.dial(&address_path)).await {
         Err(error) => matches!(error, ClientDialError::NotListed),
         Ok(dialed) => {
-            tokio::time::timeout(WITHIN, dialed.connection.closed()).await.is_ok_and(|closed| not_listed(&closed))
+            not_listed(&waiting::task::for_signal("unlisted connection to close", dialed.connection.closed()).await)
         }
     };
     assert!(refused, "unlisted client must stay refused");
     unlisted.close().await;
 
     hub.close().await;
-    tokio::time::timeout(WITHIN, accepting).await.expect("accept loop did not stop after close").unwrap();
+    waiting::task::for_signal("accept loop to stop after close", accepting).await.unwrap();
 }
 
 #[tokio::test]
@@ -117,7 +108,7 @@ async fn a_relayed_hub_endpoint_restarts_announcement_when_rebound_without_waiti
     hub.announce_with(rx, publisher);
 
     let (first_port, first_len, first_has_device, first_dropped) =
-        tokio::time::timeout(WITHIN, started_rx.recv()).await.expect("initial publish timed out").unwrap();
+        waiting::task::for_signal("initial publish", started_rx.recv()).await.unwrap();
     assert_eq!(first_port, hub.announcement_port().unwrap());
     assert_eq!(first_len, 1);
     assert!(first_has_device);
@@ -129,29 +120,26 @@ async fn a_relayed_hub_endpoint_restarts_announcement_when_rebound_without_waiti
 
     // Force a new port so the test observes the replacement port being published rather than a stale one.
     *hub.listener.binder().last_port.lock() = None;
-    let started = Instant::now();
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
     hub.simulate_driver_stop().await;
 
-    tokio::time::timeout(Duration::from_secs(2), first_dropped)
-        .await
-        .expect("old announcement was not cancelled on driver stop")
-        .unwrap();
-    let (second_port, second_len, second_has_device, second_dropped) =
-        tokio::time::timeout(Duration::from_secs(2), started_rx.recv())
-            .await
-            .expect("replacement announcement did not start promptly without waiting for relay online")
-            .unwrap();
-    assert!(started.elapsed() < Duration::from_secs(3), "rebound stalled waiting on unreachable relay");
+    waiting::task::for_signal("old announcement to cancel on driver stop", first_dropped).await.unwrap();
+    let (second_port, second_len, second_has_device, second_dropped) = waiting::task::for_signal(
+        "replacement announcement to start without waiting for relay online",
+        started_rx.recv(),
+    )
+    .await
+    .unwrap();
+    assert!(started.elapsed() < ONLINE_WITHIN, "rebound stalled waiting on unreachable relay: {:?}", started.elapsed());
+    tokio::time::resume();
     assert_eq!(second_port, hub.announcement_port().unwrap());
     assert_eq!(second_len, 1);
     assert!(second_has_device);
 
     hub.close().await;
-    tokio::time::timeout(WITHIN, second_dropped)
-        .await
-        .expect("replacement announcement was not cancelled on close")
-        .unwrap();
-    tokio::time::timeout(WITHIN, accepting).await.expect("accept loop did not stop after close").unwrap();
+    waiting::task::for_signal("replacement announcement to cancel on close", second_dropped).await.unwrap();
+    waiting::task::for_signal("accept loop to stop after close", accepting).await.unwrap();
 }
 
 #[tokio::test]
@@ -174,14 +162,22 @@ async fn prolonged_rebind_failures_bound_address_reads_and_preserve_last_port_un
 
     hub.simulate_driver_stop().await;
 
-    let started = Instant::now();
-    let unavailable = hub.address_within(Duration::from_millis(80)).await;
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    let bound = Duration::from_millis(80);
+    let unavailable =
+        waiting::task::for_signal("address_within to fail during prolonged rebinds", hub.address_within(bound)).await;
     assert!(matches!(unavailable, Err(EndpointError::Unavailable(_))), "{unavailable:?}");
-    assert!(started.elapsed() < Duration::from_secs(1), "address_within hung during failed rebinds");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed >= bound && elapsed <= bound + Duration::from_millis(2),
+        "address_within did not respect its bound: {elapsed:?}"
+    );
+    tokio::time::resume();
     assert!(hub.listener.binder().last_port.lock().is_none(), "last_port mutated despite failed key_file::write");
 
     std::fs::remove_dir(&key_path).unwrap();
-    let recovered = tokio::time::timeout(WITHIN, hub.address()).await.unwrap().unwrap();
+    let recovered = waiting::task::for_signal("hub address to recover", hub.address()).await.unwrap();
     assert_eq!(recovered.key, initial.key);
     assert!(!recovered.direct.is_empty());
     let persisted = key_file::read_or_make(&key_path).unwrap().1;
@@ -190,5 +186,5 @@ async fn prolonged_rebind_failures_bound_address_reads_and_preserve_last_port_un
 
     hub.close().await;
     assert!(matches!(hub.address().await, Err(EndpointError::Unavailable(_))));
-    tokio::time::timeout(WITHIN, accepting).await.expect("accept loop did not stop after close").unwrap();
+    waiting::task::for_signal("accept loop to stop after close", accepting).await.unwrap();
 }

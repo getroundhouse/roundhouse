@@ -36,6 +36,7 @@ windows = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }
 # What the `testing` feature turns on in it, which the tests have without it.
 dictation = { workspace = true, features = ["testing"] }
 telemetry-sdk = { workspace = true, features = ["testing"] }
+waiting.workspace = true
 
 [lints]
 workspace = true

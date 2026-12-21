@@ -23,6 +23,12 @@ pub(super) fn neighbor(was_open: &[SessionId], gone: &SessionId, open: &[Session
 }
 
 impl WorkspacePane {
+    /// Whether an initial or user-requested chat creation is still awaiting the hub's reply.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn creating_chat(&self) -> bool {
+        self.creating_chat
+    }
+
     /// Another client, or whoever is making this workspace, may be about to give it a chat, so this joins that rather
     /// than making a second.
     pub(super) fn ensure_chat(&mut self, cx: &mut Context<Self>) {

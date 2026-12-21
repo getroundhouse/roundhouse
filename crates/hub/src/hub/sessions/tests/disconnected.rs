@@ -1,12 +1,10 @@
-use std::time::Duration;
-
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
 use crate::hub::carrying_on::Cause;
-use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 
 fn log(hub: &Hub, chat: &SessionId) -> Vec<protocol::event::SessionEvent> {
     hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
@@ -20,11 +18,14 @@ async fn a_prompt_sent_while_the_worker_is_disconnected_is_recorded_and_given_to
     hub.disconnected.mark(&workspace.id, &workspace.instance_id, Cause::ConnectionDropped, true, None);
 
     let (seq, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("while you were away"), None).await.unwrap();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    waiting::task::wait("delivery to wait for reconnect or launch early", || {
+        hub.disconnected.waiters() == 1 || !asked.launches(&chat.id).is_empty()
+    })
+    .await;
     let waiting_events = log(&hub, &chat.id);
     let launched_while_away = asked.launches(&chat.id).len();
     hub.disconnected.clear(&workspace.id);
-    waiting::task::until(TIMEOUT, "the prompt to be given", || asked.prompts_given(&chat.id).contains(&seq)).await;
+    waiting::task::wait("the prompt to be given", || asked.prompts_given(&chat.id).contains(&seq)).await;
 
     assert!(
         waiting_events.iter().any(|e| matches!(e.body, EventBody::UserPrompt { .. })),
@@ -66,15 +67,17 @@ async fn a_prompt_waiting_for_setup_holds_up_neither_the_next_prompt_nor_a_queue
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     hub.setup_gates.lock().insert(workspace.id.clone(), SetupGate::running());
     let sent = |text: &'static str| hub.session_prompt(chat.id.clone(), None, Prompt::new(text), None);
 
-    let quickly = Duration::from_secs(2);
-    let first = tokio::time::timeout(quickly, sent("first")).await.expect("the first prompt was answered");
-    let second = tokio::time::timeout(quickly, sent("second")).await.expect("the second prompt was answered");
-    let queued =
-        tokio::time::timeout(quickly, hub.session_queue(chat.id.clone(), "q".into(), Prompt::new("later"), None)).await;
+    let first = waiting::task::for_signal("the first prompt was answered", sent("first")).await;
+    let second = waiting::task::for_signal("the second prompt was answered", sent("second")).await;
+    let queued = waiting::task::for_signal(
+        "a queued prompt was answered",
+        hub.session_queue(chat.id.clone(), "q".into(), Prompt::new("later"), None),
+    )
+    .await;
 
     let (first, second) = (first.unwrap().0, second.unwrap().0);
     assert!(queued.is_ok(), "a queued prompt was answered");
@@ -82,7 +85,7 @@ async fn a_prompt_waiting_for_setup_holds_up_neither_the_next_prompt_nor_a_queue
     assert_eq!(recorded, 2);
     assert!(asked.prompts_given(&chat.id).is_empty(), "nothing is given while setup runs");
     hub.setup_gates.lock().remove(&workspace.id);
-    waiting::task::until(TIMEOUT, "both prompts to be given", || asked.prompts_given(&chat.id).len() == 2).await;
+    waiting::task::wait("both prompts to be given", || asked.prompts_given(&chat.id).len() == 2).await;
     assert_eq!(asked.prompts_given(&chat.id), [first, second], "in the order they were sent");
 }
 
@@ -91,17 +94,16 @@ async fn prompts_sent_while_the_worker_is_disconnected_are_each_recorded_at_once
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     hub.disconnected.mark(&workspace.id, &workspace.instance_id, Cause::ConnectionDropped, true, None);
     let sent = |text: &'static str| hub.session_prompt(chat.id.clone(), None, Prompt::new(text), None);
 
-    let quickly = Duration::from_secs(2);
-    let first = tokio::time::timeout(quickly, sent("first")).await.expect("the first prompt was answered");
-    let second = tokio::time::timeout(quickly, sent("second")).await.expect("the second prompt was answered");
+    let first = waiting::task::for_signal("the first prompt was answered", sent("first")).await;
+    let second = waiting::task::for_signal("the second prompt was answered", sent("second")).await;
 
     let (first, second) = (first.unwrap().0, second.unwrap().0);
     assert!(asked.prompts_given(&chat.id).is_empty());
     hub.disconnected.clear(&workspace.id);
-    waiting::task::until(TIMEOUT, "both prompts to be given", || asked.prompts_given(&chat.id).len() == 2).await;
+    waiting::task::wait("both prompts to be given", || asked.prompts_given(&chat.id).len() == 2).await;
     assert_eq!(asked.prompts_given(&chat.id), [first, second]);
 }

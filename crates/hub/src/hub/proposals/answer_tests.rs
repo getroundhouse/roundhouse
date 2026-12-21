@@ -3,7 +3,7 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{OptionPlace, Proposal, RevisionNumber};
 
 use super::answers::told;
-use super::tests::{TIMEOUT, asking};
+use super::tests::asking;
 use crate::hub::tests::hub_in;
 
 fn answer(request: &str, chosen: u8, note: &str) -> ProposalAnswer {
@@ -33,14 +33,14 @@ async fn an_answer_is_kept_once_and_the_feed_is_told() {
     assert_eq!((kept.chosen, kept.note.as_str()), (vec![OptionPlace(1)], "Keep it small"));
     assert_eq!(again, answered, "the same request reads it back");
     assert_eq!(otherwise.code, ErrorCode::Conflict, "another answer is refused");
-    let told = tokio::time::timeout(TIMEOUT, async {
+    let told = waiting::task::for_signal("proposal answer notice", async {
         loop {
             if let Ok(HubNotice::Proposal(proposal)) = feed.recv().await.map(std::sync::Arc::unwrap_or_clone) {
                 return proposal;
             }
         }
     });
-    assert_eq!(told.await.unwrap(), answered);
+    assert_eq!(told.await, answered);
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [answered]);
 }
 

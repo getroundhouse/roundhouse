@@ -1,6 +1,8 @@
 //! Whether someone could be working in this client. Each connection starts in use.
 
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -16,6 +18,10 @@ struct Shared {
     now: Mutex<Now>,
     // Goes at client protocol 7. JSON calls on 6 take turns through the reply.
     sending: Mutex<()>,
+    #[cfg(test)]
+    waiting_to_send: AtomicUsize,
+    #[cfg(test)]
+    in_flight: AtomicUsize,
 }
 
 struct Now {
@@ -28,7 +34,24 @@ struct Now {
 impl InUse {
     pub(crate) fn new() -> InUse {
         let now = Now { in_use: true, connection: None, current: None };
-        InUse(Arc::new(Shared { now: Mutex::new(now), sending: Mutex::new(()) }))
+        InUse(Arc::new(Shared {
+            now: Mutex::new(now),
+            sending: Mutex::new(()),
+            #[cfg(test)]
+            waiting_to_send: AtomicUsize::new(0),
+            #[cfg(test)]
+            in_flight: AtomicUsize::new(0),
+        }))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn waiting_to_send(&self) -> usize {
+        self.0.waiting_to_send.load(Ordering::SeqCst)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn in_flight(&self) -> usize {
+        self.0.in_flight.load(Ordering::SeqCst)
     }
 
     pub(crate) fn connected(&self, connection: &Connection) {
@@ -107,10 +130,62 @@ impl InUse {
     fn send_json(&self, connection: &Connection) -> Reply<()> {
         let connection = connection.clone();
         let shared = self.0.clone();
+        let in_flight = Shared::note_in_flight(&shared);
         Reply::without_exit_wait(move || {
-            let _in_turn = shared.sending.lock();
+            let _in_turn = shared.lock_sending();
             let in_use = shared.now.lock().in_use;
-            connection.call(ClientInUse { in_use })
+            let reply = connection.call(ClientInUse { in_use });
+            InFlightGuard::finish(in_flight);
+            reply
         })
+    }
+}
+
+#[cfg(test)]
+struct InFlightGuard(Arc<Shared>);
+
+#[cfg(test)]
+impl InFlightGuard {
+    fn finish(_guard: Self) {}
+}
+
+#[cfg(test)]
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        self.0.in_flight.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+#[cfg(not(test))]
+struct InFlightGuard;
+
+#[cfg(not(test))]
+impl InFlightGuard {
+    fn finish(_guard: Self) {}
+}
+
+impl Shared {
+    #[cfg(test)]
+    fn note_in_flight(shared: &Arc<Self>) -> InFlightGuard {
+        shared.in_flight.fetch_add(1, Ordering::SeqCst);
+        InFlightGuard(Arc::clone(shared))
+    }
+
+    #[cfg(not(test))]
+    fn note_in_flight(_shared: &Arc<Self>) -> InFlightGuard {
+        InFlightGuard
+    }
+
+    #[cfg(test)]
+    fn lock_sending(&self) -> parking_lot::MutexGuard<'_, ()> {
+        self.waiting_to_send.fetch_add(1, Ordering::SeqCst);
+        let guard = self.sending.lock();
+        self.waiting_to_send.fetch_sub(1, Ordering::SeqCst);
+        guard
+    }
+
+    #[cfg(not(test))]
+    fn lock_sending(&self) -> parking_lot::MutexGuard<'_, ()> {
+        self.sending.lock()
     }
 }

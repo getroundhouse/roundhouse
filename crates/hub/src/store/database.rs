@@ -46,6 +46,11 @@ impl Scan {
         self.until().is_some()
     }
 
+    #[cfg(test)]
+    pub(crate) fn owner_dropped(&self) -> bool {
+        self.0.strong_count() == 0
+    }
+
     pub(super) fn until(&self) -> Option<Instant> {
         self.0.upgrade().map(|t| *t).filter(|t| *t > Instant::now())
     }

@@ -58,7 +58,18 @@ pub fn connect_with_start(
     starting: Starting,
     on_start: impl FnOnce(),
 ) -> std::result::Result<Connection, ConnectError> {
-    let introduction = introduction.into();
+    connect_inner(runtime, paths, daemon, introduction.into(), starting, on_start, || {})
+}
+
+fn connect_inner(
+    runtime: &Handle,
+    paths: &Paths,
+    daemon: &Daemon,
+    introduction: Introduction,
+    starting: Starting,
+    on_start: impl FnOnce(),
+    on_wait: impl FnMut(),
+) -> std::result::Result<Connection, ConnectError> {
     match crate::connect_local(runtime, paths, introduction.clone()) {
         Ok(client) => return Ok(client),
         Err(e) if hub_is_missing(&e) => {}
@@ -70,7 +81,7 @@ pub fn connect_with_start(
     if starting == Starting::Never {
         return Err(ConnectError::NoneStarted);
     }
-    if let Some(client) = wait_while_locked(runtime, paths, &introduction)? {
+    if let Some(client) = wait_while_locked(runtime, paths, &introduction, on_wait)? {
         return Ok(client);
     }
     on_start();
@@ -99,12 +110,14 @@ fn wait_while_locked(
     runtime: &Handle,
     paths: &Paths,
     introduction: &Introduction,
+    mut on_wait: impl FnMut(),
 ) -> std::result::Result<Option<Connection>, ConnectError> {
     if !hub_runs(&paths.lock) {
         return Ok(None);
     }
     let deadline = Instant::now() + STARTING;
     loop {
+        on_wait();
         std::thread::sleep(Duration::from_millis(25));
         match crate::connect_local(runtime, paths, introduction.clone()) {
             Ok(client) => return Ok(Some(client)),
@@ -239,6 +252,8 @@ mod tests {
 
     #[test]
     fn a_client_joins_a_starting_hub_holding_the_lock_without_starting_another() {
+        use std::sync::mpsc;
+
         use client_core::stand_in_hub::{Does, StandIn};
 
         crate::tests::use_test_keys();
@@ -247,28 +262,43 @@ mod tests {
         std::fs::create_dir_all(&paths.data_dir).unwrap();
         let lock = std::fs::File::create(&paths.lock).unwrap();
         lock.try_lock().unwrap();
-        let starting = std::thread::spawn({
-            let (paths, stand_in) = (paths.clone(), dir.path().join("stand-in.sock"));
-            move || {
-                waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-                StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
-                (lock, crate::Door::open(&paths, &stand_in).unwrap())
-            }
-        });
+        let (waiting_tx, waiting_rx) = mpsc::channel();
         // Starting a hub here would fail.
         let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
+        let connecting = std::thread::spawn({
+            let paths = paths.clone();
+            move || {
+                let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+                connect_inner(
+                    runtime.handle(),
+                    &paths,
+                    &daemon,
+                    "test".into(),
+                    Starting::IfNoneRuns,
+                    || {},
+                    || {
+                        let _ = waiting_tx.send(());
+                    },
+                )
+                .map(drop)
+            }
+        });
 
-        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
-        let joined = connect_or_start(runtime.handle(), &paths, &daemon, "test").map(drop);
+        // Two polls confirm `wait_while_locked` saw the held lock, polled once, and kept waiting.
+        waiting_rx.recv_timeout(waiting::LIMIT).expect("connect to enter wait_while_locked");
+        waiting_rx.recv_timeout(waiting::LIMIT).expect("connect to keep waiting while lock is held");
+        let stand_in = dir.path().join("stand-in.sock");
+        StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
+        let _hub = (lock, crate::Door::open(&paths, &stand_in).unwrap());
 
-        let _hub = starting.join().unwrap();
+        let joined = connecting.join().unwrap();
         assert!(joined.is_ok(), "{joined:?}");
     }
 
     #[test]
     fn a_client_waits_for_a_stopping_hub_to_let_go_of_its_lock_before_starting_another() {
-        use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, mpsc};
 
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::tests::paths_in(dir.path());
@@ -276,21 +306,44 @@ mod tests {
         let lock = std::fs::File::create(&paths.lock).unwrap();
         lock.try_lock().unwrap();
         let released = Arc::new(AtomicBool::new(false));
-        let releasing = std::thread::spawn({
-            let released = released.clone();
+        let started_while_locked = Arc::new(AtomicBool::new(false));
+        let (waiting_tx, waiting_rx) = mpsc::channel();
+        let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
+        let connecting = std::thread::spawn({
+            let (paths, released, started_while_locked) =
+                (paths.clone(), released.clone(), started_while_locked.clone());
             move || {
-                waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-                released.store(true, Ordering::SeqCst);
-                drop(lock);
+                let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
+                connect_inner(
+                    runtime.handle(),
+                    &paths,
+                    &daemon,
+                    "test".into(),
+                    Starting::IfNoneRuns,
+                    || {
+                        if !released.load(Ordering::SeqCst) {
+                            started_while_locked.store(true, Ordering::SeqCst);
+                        }
+                    },
+                    || {
+                        let _ = waiting_tx.send(());
+                    },
+                )
+                .map(drop)
             }
         });
-        let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
 
-        let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
-        let tried = connect_or_start(runtime.handle(), &paths, &daemon, "test").map(drop);
+        waiting_rx.recv_timeout(waiting::LIMIT).expect("connect to enter wait_while_locked");
+        waiting_rx.recv_timeout(waiting::LIMIT).expect("connect to keep waiting while lock is held");
+        assert!(!started_while_locked.load(Ordering::SeqCst), "started while lock was still held");
+        released.store(true, Ordering::SeqCst);
+        drop(lock);
 
-        assert!(released.load(Ordering::SeqCst), "tried to start a new hub while the old one still held its lock");
+        let tried = connecting.join().unwrap();
+        assert!(
+            !started_while_locked.load(Ordering::SeqCst),
+            "tried to start a new hub while the old one still held its lock"
+        );
         assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");
-        releasing.join().unwrap();
     }
 }

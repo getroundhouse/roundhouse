@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use gpui_kit::{Entity, TestAppContext};
 use protocol::model::{OptionLetter, OptionPlace, Response, RevisionNumber};
 
@@ -113,7 +111,8 @@ fn an_answer_is_unsent_while_anything_is_chosen_and_not_once_its_answered(cx: &m
 
 #[gpui_kit::test]
 fn an_answer_on_its_way_isnt_sent_again(cx: &mut TestAppContext) {
-    let (view, asked) = view_on(Hub::Waits, cx);
+    let (release, held) = flume::bounded(1);
+    let (view, asked) = view_on(Hub::HoldsFirst(held), cx);
 
     view.update(cx, |view, cx| {
         view.choose(0, Some(OptionPlace(1)), cx);
@@ -121,9 +120,13 @@ fn an_answer_on_its_way_isnt_sent_again(cx: &mut TestAppContext) {
         view.send(cx);
     });
 
-    waiting::thread::until(Duration::from_secs(10), "the hub to hear the answer", || asked.len() > 0);
-    // The client sends requests side by side, so a second would reach the hub while the first waits.
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(200));
+    waiting::thread::wait("the hub to hear the answer", || asked.len() > 0);
+    // Every command started by `view.send` is counted before `view.update` returns, so waiting for all commands to
+    // finish after releasing the first proves no second request was started.
+    let finished = view.read_with(cx, |view, _| view.hub.commands().finished());
+    assert!(finished.try_recv().is_err(), "the first answer is still in flight");
+    release.send(()).unwrap();
+    finished.recv_timeout(waiting::LIMIT).expect("all in-flight commands to finish");
     assert_eq!(asked.len(), 1);
 }
 

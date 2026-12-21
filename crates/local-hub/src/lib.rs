@@ -12,8 +12,6 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
-#[cfg(test)]
-use std::time::Duration;
 
 #[cfg(test)]
 use protocol::paths::{DAEMON_NAME, Paths};

@@ -136,6 +136,14 @@ impl LiveSession {
     }
 
     #[cfg(test)]
+    pub(crate) async fn commands_flushed(&self) {
+        let (done, flushed) = oneshot::channel();
+        if self.commands.send(crate::session::Command::Flush(done)).await.is_ok() {
+            let _ = flushed.await;
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) async fn delivered(&self) {
         let (done, delivered) = oneshot::channel();
         self.hand_over(Outgoing::Flush(done));

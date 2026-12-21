@@ -55,12 +55,11 @@ async fn steering_crosses_completion_in_either_order_without_losing_or_duplicati
         }
         agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
         let mut done = agent.shared.turn_done.subscribe();
-        tokio::time::timeout(
-            std::time::Duration::from_secs(10),
+        waiting::task::for_signal(
+            "second turn completion",
             done.wait_for(|id| id.as_ref().is_some_and(|id| id.0 == "second")),
         )
         .await
-        .unwrap()
         .unwrap();
         agent.stop().await;
         let mut taken = Vec::new();

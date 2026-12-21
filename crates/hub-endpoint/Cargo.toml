@@ -27,6 +27,7 @@ tracing.workspace = true
 client-endpoint.workspace = true
 connection-iroh = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

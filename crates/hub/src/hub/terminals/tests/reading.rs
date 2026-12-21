@@ -107,7 +107,7 @@ async fn a_history_page_is_bounded_and_cannot_follow_a_reused_id() {
     assert_eq!(hub.terminal_rows(request.clone()).await.unwrap_err().code, ErrorCode::InvalidRequest);
     request.from = AT.row;
     let (result, ()) = tokio::join!(hub.terminal_rows(request), async {
-        let (rows, reply) = timeout(Duration::from_secs(5), asked.recv()).await.unwrap().unwrap();
+        let (rows, reply) = waiting::task::for_signal("terminal rows request", asked.recv()).await.unwrap();
         assert_eq!(rows.count, MOST_ROWS);
         hub.terminal_ended(&shell.id, link.id).await;
         let replacement = hub.terminal_open(terminal_in_w("t")).await.unwrap();

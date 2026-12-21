@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use client_core::Connection;
 use client_endpoint::{ClientKey, Route};
 
@@ -8,9 +6,6 @@ use super::{Running, WITHIN};
 // A device connected to several hubs at once, and pairing with one while connected to another, only through their
 // relays, as `Route::RelaysOnly` says why. A relay passes a key's packets to the one endpoint that last took the key's
 // place there, so a device dials every hub from one endpoint.
-
-/// Well past an answer through a relay on this machine, which takes a few milliseconds.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
 async fn paired(running: &Running, key: &ClientKey) -> client_dial::PairedHub {
     let (link, key) = (running.local.pairing_start().unwrap().link, key.clone());
@@ -92,12 +87,12 @@ async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
     assert!((1..size).contains(&received), "received {received} bytes for a {size}-byte name");
 }
 
-/// Whether the hub answers on `connection` in [`ANSWERS_WITHIN`]. Another thread asks, which is left behind if the
+/// Whether the hub answers on `connection` within [`waiting::LIMIT`]. Another thread asks, which is left behind if the
 /// hub never answers, since a runtime waits for its blocking tasks as it ends.
 fn answers(connection: &Connection) -> bool {
     let (connection, (answered, answer)) = (connection.clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || answered.send(connection.hub_status().is_ok()));
-    answer.recv_timeout(ANSWERS_WITHIN).unwrap_or(false)
+    answer.recv_timeout(waiting::LIMIT).unwrap_or(false)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -243,7 +238,7 @@ async fn a_paired_client_recovers_the_only_winner_even_without_either_join_reply
     // Discard both outcomes. Only the later watch knows which key the hub granted access to.
     let _ = tokio::join!(first.pair(code, "Phone"), second.pair(code, "Tablet"));
 
-    let received = tokio::time::timeout(ANSWERS_WITHIN, desktop.pairing_wait(&invitation)).await.unwrap().unwrap();
+    let received = waiting::task::for_signal("pairing wait reply", desktop.pairing_wait(&invitation)).await.unwrap();
     let (winner, other) = if received.id.as_str() == first.key.public() { (first, second) } else { (second, first) };
     assert_eq!(received.id.as_str(), winner.key.public());
     let _admitted = crate::dialed(&winner).await;

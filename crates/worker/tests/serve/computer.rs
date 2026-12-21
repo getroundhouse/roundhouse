@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::frame;
 use protocol::model::RunId;
@@ -9,7 +8,6 @@ use protocol::worker::{
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};
-use tokio::time::timeout;
 
 use super::{
     KEEPS_ITS_MCP_CONFIG, Worker, agent_start, call_tool_at, cli, config, given, hello, hub_answers, reply, send,
@@ -52,7 +50,7 @@ fn token(servers: &Value) -> &str {
 
 async fn open(port: u16, token: &str) -> String {
     let calling = call_tool_at(port, token, "/computer", "open_app", r#"{"app":"TextEdit"}"#);
-    timeout(Duration::from_secs(10), calling).await.expect("the call was never answered")
+    waiting::task::for_signal("computer tool call answer", calling).await
 }
 
 fn allowed() -> AskReply {
@@ -84,7 +82,7 @@ async fn a_chats_first_call_starts_its_helper_and_restarting_its_agent_changes_o
     let stop = WorkerCall { id: 3, request: WorkerRequest::AgentStop(AgentStop { session_id: "s".into() }) };
     write.write_all(&frame::encode(&stop).unwrap()).await.unwrap();
     assert_eq!(reply(&mut frames, 3).await, WorkerOutcome::Response(WorkerResponse::Ok));
-    waiting::task::until(Duration::from_secs(10), "the chat's helper to end", || helpers(&agents).is_empty()).await;
+    waiting::task::wait("the chat's helper to end", || helpers(&agents).is_empty()).await;
 
     let new = launch(dir.path(), &mut frames, &mut write, 4, 2).await;
     assert_eq!(old["roundhouse"], new["roundhouse"]);
@@ -96,5 +94,5 @@ async fn a_chats_first_call_starts_its_helper_and_restarting_its_agent_changes_o
     assert_eq!(current.len(), 1);
     assert_ne!(current, while_running);
     write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }

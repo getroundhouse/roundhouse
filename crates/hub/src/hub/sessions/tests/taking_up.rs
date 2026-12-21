@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::capability::approvals::Requests;
@@ -14,7 +13,7 @@ use protocol::worker::{WorkerRequest, WorkerResponse};
 
 use super::outbox::{Cut, is_decision, log, told};
 use crate::hub::carrying_on::Cause;
-use crate::hub::stand_in_workers::{TIMEOUT, answering_first, the_agent_says};
+use crate::hub::stand_in_workers::{answering_first, the_agent_says};
 
 #[tokio::test]
 async fn a_worker_that_holds_some_of_the_untaken_prompts_is_handed_only_the_rest_in_order() {
@@ -30,11 +29,7 @@ async fn a_worker_that_holds_some_of_the_untaken_prompts_is_handed_only_the_rest
     // The worker was handed the first before the hub went, and holds it.
     live.take_up_line(Some(vec![sent[0]]), None).await;
     cut.reached_again();
-    waiting::task::until(TIMEOUT, "the rest to be handed over", || {
-        cut.asked.prompts_given(&cut.chat).len() >= given + 2
-    })
-    .await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    waiting::task::for_signal("the rest to be handed over", live.delivered()).await;
 
     assert_eq!(cut.asked.prompts_given(&cut.chat)[given..], [sent[1], sent[2]], "once, and in order");
 }
@@ -48,7 +43,7 @@ async fn a_worker_that_says_nothing_of_what_it_holds_is_given_none_of_what_was_w
 
     live.take_up_line(None, None).await;
     cut.reached_again();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    waiting::task::for_signal("delivery to settle", live.delivered()).await;
 
     let dropped =
         |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::PromptDropped { prompt } if prompt == waiting);
@@ -121,11 +116,10 @@ async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_w
         (sent.len() == 2).then_some(Ok(WorkerResponse::AfterTheTurn))
     });
     let (work, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("work"), None).await.unwrap();
-    waiting::task::until(TIMEOUT, "work to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[work])).await;
+    waiting::task::wait("work to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[work])).await;
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, [EventBody::PromptTaken { prompt: work }]).await;
     let (kept, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("kept"), None).await.unwrap();
-    waiting::task::until(TIMEOUT, "kept to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[work, kept]))
-        .await;
+    waiting::task::wait("kept to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[work, kept])).await;
     let given = cut.asked.prompts_given(&cut.chat).len();
 
     // The connection drops and comes back, and the worker holds nothing: the agent took one, and the run refused the
@@ -134,14 +128,13 @@ async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_w
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
     live.take_up_line(Some(Vec::new()), None).await;
     cut.reached_again();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    waiting::task::for_signal("delivery to settle while turn runs", live.delivered()).await;
     assert_eq!(cut.asked.prompts_given(&cut.chat).len(), given, "not handed over while its turn runs");
 
     let idle = EventBody::AgentState { state: AgentRunState::Idle };
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, [turn_ended(TurnOutcome::Success), idle]).await;
-    waiting::task::until(TIMEOUT, "it to go at the turn's end", || cut.asked.prompts_given(&cut.chat).len() > given)
-        .await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    waiting::task::for_signal("turn end command to run", live.commands_flushed()).await;
+    waiting::task::for_signal("it to go at the turn's end", live.delivered()).await;
 
     let after = cut.asked.prompts_given(&cut.chat);
     assert_eq!(after[given..], [kept], "once: {after:?}");
@@ -187,15 +180,16 @@ async fn saying_what_becomes_of_the_next_prompt() -> (Cut, Arc<Mutex<Next>>, tem
 
 async fn given_and_taken(cut: &Cut, text: &str) -> Seq {
     let (sent, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new(text), None).await.unwrap();
-    waiting::task::until(TIMEOUT, "the prompt to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[sent]))
-        .await;
+    waiting::task::wait("the prompt to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[sent])).await;
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, [EventBody::PromptTaken { prompt: sent }]).await;
     sent
 }
 
 async fn dropped_once_given(cut: &Cut, times: usize, prompt: Seq) -> bool {
-    waiting::task::until(TIMEOUT, "the prompt to go", || cut.asked.prompts_given(&cut.chat).len() >= times).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    let live = cut.hub.live_session(&cut.chat).await.unwrap();
+    waiting::task::for_signal("session commands to settle", live.commands_flushed()).await;
+    waiting::task::for_signal("delivery to settle", live.delivered()).await;
+    waiting::task::for_signal("ingested events to settle", crate::hub::tests::flushed(&live)).await;
     assert_eq!(cut.asked.prompts_given(&cut.chat).len(), times, "{:?}", cut.asked.prompts_given(&cut.chat));
     log(&cut.hub, &cut.chat)
         .iter()
@@ -271,12 +265,10 @@ async fn a_prompt_for_a_worker_that_says_nothing_of_what_it_holds_is_recorded_as
 
     let dropped =
         |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::PromptDropped { prompt } if prompt == sent);
-    waiting::task::until(TIMEOUT, "the prompt to be recorded as dropped", || {
-        log(&cut.hub, &cut.chat).iter().any(dropped)
-    })
-    .await;
+    waiting::task::wait("the prompt to be recorded as dropped", || log(&cut.hub, &cut.chat).iter().any(dropped)).await;
     cut.reached_again();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    let live = cut.hub.live_session(&cut.chat).await.unwrap();
+    waiting::task::for_signal("delivery to settle", live.delivered()).await;
     assert_eq!(cut.asked.prompts_given(&cut.chat).len(), given, "never given to the agent");
 }
 
@@ -305,7 +297,7 @@ async fn a_secret_question_asked_again_after_a_restart_can_be_answered_and_the_a
         }],
     };
     cut.hub.session_decide(cut.chat.clone(), "q".into(), again).await.unwrap();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    waiting::task::for_signal("delivery to settle", live.delivered()).await;
 
     let typed = typed_to_agent();
     assert_eq!(typed, [Some("an answer".to_string()), Some("the answer again".to_string())], "once, with the secret");
@@ -337,6 +329,7 @@ async fn an_answer_for_a_worker_that_says_nothing_of_what_it_holds_is_refused_an
     let resolved = |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::ApprovalResolved { .. });
     assert!(!log(&cut.hub, &cut.chat).iter().any(resolved), "and nothing says it was answered");
     cut.reached_again();
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    let live = cut.hub.live_session(&cut.chat).await.unwrap();
+    waiting::task::for_signal("delivery to settle", live.delivered()).await;
     assert_eq!(told(&cut.asked, &cut.chat, is_decision), given, "the agent was given no answer");
 }

@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use std::time::Duration;
-
 use client_core::{DraftChange, DraftKey, Drafts, FileToSend, FilesFor, KeptDraft, RecordsFeed};
 use protocol::attachment::MediaType;
 use protocol::model::{
@@ -63,7 +61,7 @@ fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewher
     desk.session_draft(&session.id, &DraftToKeep::new("typed at the desk"), None).unwrap();
 
     // The hub connects again by itself, and the phone's change goes then.
-    phone.caught_up().recv_timeout(Duration::from_secs(10)).unwrap();
+    phone.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     let kept = test_hub::listed_session(&desk, &session.id);
     assert_eq!(kept.draft.text, "typed at the desk");
     assert!(phone.from_elsewhere(&KeptDraft::composer(&kept)), "so the phone shows it in place of the phone's draft");

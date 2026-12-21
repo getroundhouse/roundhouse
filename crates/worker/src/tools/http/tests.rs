@@ -218,10 +218,7 @@ async fn late_permission_and_refusal_cannot_open_or_close_windows_on_the_next_ag
         pending.push((AskAnswer { answer: id, outcome }, call));
     }
     drop(old);
-    waiting::task::until(std::time::Duration::from_secs(10), "the first helper to exit", || {
-        std::fs::read_dir(dir.path()).unwrap().next().is_none()
-    })
-    .await;
+    waiting::task::wait("the first helper to exit", || std::fs::read_dir(dir.path()).unwrap().next().is_none()).await;
     let caller = tools.admit(ToolsToken::new("token-s"), Caller::for_a_test("s"));
     let next = tools.computers.lease(caller.clone(), RunId::new(2));
     next.started(Arc::new(agents::testing::Process::default()));

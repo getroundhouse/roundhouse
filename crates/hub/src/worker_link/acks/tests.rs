@@ -48,7 +48,7 @@ async fn said(hub: &Arc<Hub>, link: &WorkerLink, seq: u64) {
 }
 
 async fn wait_for(what: &str, done: impl FnMut() -> bool) {
-    waiting::task::until(Duration::from_secs(10), format!("timed out waiting for {what}"), done).await;
+    waiting::task::wait(format!("timed out waiting for {what}"), done).await;
 }
 
 /// It tells no sooner, or a hub that crashed first would lose it.
@@ -87,7 +87,7 @@ async fn a_hub_that_leaves_while_it_tells_its_worker_what_it_recorded_waits_for_
     wait_for("the hub to take it to tell of", || link.acks.routed.lock().through.is_none()).await;
     let leaving = tokio::spawn({
         let (hub, link) = (hub.clone(), link.clone());
-        async move { link.leave(&hub, Instant::now() + LEAVING).await }
+        async move { link.leave(&hub, Instant::now() + waiting::LIMIT).await }
     });
     wait_for("the hub to start leaving", || link.left.load(Ordering::SeqCst)).await;
     drop(writes);

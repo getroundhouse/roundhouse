@@ -5,7 +5,6 @@ use tokio::sync::mpsc;
 use super::pump;
 use crate::hub::tests::{carried_on, hub_in, stand_in_worker, writing};
 use crate::server::Outgoing;
-use crate::server::tests::WAIT;
 use crate::session::Item;
 
 async fn frame(sent: &mut mpsc::Receiver<Outgoing>) -> Option<HubFrame> {
@@ -21,12 +20,12 @@ async fn a_subscriber_is_sent_the_tail_again_once_the_hub_takes_what_a_worker_ke
     let (frames, mut sent) = mpsc::channel(8);
     let live = session.subscribe();
     tokio::spawn(pump(hub.clone(), session.clone(), "s".into(), 1, Seq::FIRST, live, frames));
-    let first = tokio::time::timeout(WAIT, frame(&mut sent)).await.unwrap();
+    let first = waiting::task::for_signal("initial tail frame", frame(&mut sent)).await;
     assert!(matches!(first, Some(HubFrame::Tail { ref tail, .. }) if tail.is_empty()), "{first:?}");
 
     session.send_item(Item::Tail { run: RunId::new(1), tail: writing(RunId::new(1), "Reading the") }).await;
 
-    let next = tokio::time::timeout(WAIT, frame(&mut sent)).await.unwrap();
+    let next = waiting::task::for_signal("updated tail frame", frame(&mut sent)).await;
     let Some(HubFrame::Tail { tail, .. }) = next else { panic!("{next:?}") };
     assert_eq!(tail, writing(RunId::new(1), "Reading the"));
 }

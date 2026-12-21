@@ -117,7 +117,7 @@ mod tests {
         let (send, calls) = flume::unbounded();
         client.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected watch")).unwrap();
         let restart = std::thread::spawn(move || client.restart_and_wait());
-        let Query { request, respond } = calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        let Query { request, respond } = calls.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(request.method.name, "Hub.restart");
         respond.send(Err(Error::Timeout)).unwrap();
         assert!(matches!(restart.join().unwrap(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
@@ -152,21 +152,21 @@ mod tests {
             .use_client_seven(ClientToHub::client(StatusPeer(asked)), |_| panic!("status needs no scheduled watch"))
             .unwrap();
         let hub = Hub::caught_up_on(&client);
-        let budget = Duration::from_secs(5);
 
         let started = Instant::now();
         let read = hub.read_status();
-        let StatusRead { request, refuse } = requests.recv_timeout(budget).unwrap();
+        let StatusRead { request, refuse } = requests.recv_timeout(waiting::LIMIT).unwrap();
+        let received = Instant::now();
         assert_eq!(request.method.name, "Hub.status");
         assert_eq!(request.method.kind, Kind::State);
         assert!(!request.watching);
-        assert!((started + budget..=Instant::now() + budget).contains(&request.deadline.unwrap()));
+        assert!((started + INITIAL_READ..=received + INITIAL_READ).contains(&request.deadline.unwrap()));
         assert!(hub.commands().finished().try_recv().is_ok(), "status shouldn't hold up exit");
         refuse.send(Error::Timeout).unwrap();
         assert!(matches!(read.wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
 
         let revoked = hub.read_status();
-        let StatusRead { refuse, .. } = requests.recv_timeout(budget).unwrap();
+        let StatusRead { refuse, .. } = requests.recv_timeout(waiting::LIMIT).unwrap();
         client.disconnect();
         refuse.send(Error::Unauthorized).unwrap();
         assert!(revoked.wait().unwrap_err().is_unauthorized());

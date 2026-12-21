@@ -256,6 +256,15 @@ fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestA
     assert!(cx.read(|cx| other.read(cx).progress.installed.is_none()));
 }
 
+/// Wait for the test host's nonexistent local daemon attempt to stop before replacing its connection so the background
+/// linker's `Stopped` transition cannot clear `caught_up` after `carry_on_to`.
+fn carry_local_on_to(local: &Entity<AppView>, connection: &client_core::Connection, cx: &mut TestAppContext) {
+    waiting::thread::wait("the local host's unused daemon link to stop", || {
+        cx.read(|cx| matches!(local.read(cx).link.state(), client_core::link::LinkState::Stopped(_)))
+    });
+    local.update(cx, |view, _| view.linked.carry_on_to(connection));
+}
+
 #[gpui_kit::test]
 fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext) {
     use std::time::Duration;
@@ -272,7 +281,7 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
 
     let local = cx.read(|cx| host.read(cx).active());
     cx.update(|cx| crate::last_input::last_input_was(None, cx));
-    local.update(cx, |view, _| view.linked.carry_on_to(&local_conn));
+    carry_local_on_to(&local, &local_conn, cx);
     let activity = local_hub.wire().hold_next_seven_handler("Connection.set_activity");
     let other = pick(Some(remote("other")), window, &host, cx);
     other.update(cx, |view, _| view.linked.carry_on_to(&other_conn));
@@ -322,10 +331,8 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
     let connection = hub.connector_with_seven_control()(&"desktop".into()).unwrap();
     let local = cx.read(|cx| host.read(cx).active());
     let rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    local.update(cx, |view, _| {
-        view.linked.carry_on_to(&connection);
-        drop(view.linked.rename_workspace(workspace.clone(), "Kept".into()));
-    });
+    carry_local_on_to(&local, &connection, cx);
+    drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Kept".into())));
     waiting::thread::wait("held rename", || rename.held() == 1);
 
     // Only the app's waits run on this clock. The hub and its pending call keep their own runtime.

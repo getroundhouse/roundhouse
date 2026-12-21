@@ -17,7 +17,7 @@ use protocol::pairing::PairingLink;
 
 use super::TestDaemon;
 
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const TIMEOUT: Duration = waiting::LIMIT;
 const STEP: Duration = Duration::from_millis(10);
 const RETRY_WAITS: Waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
 
@@ -138,7 +138,7 @@ impl<'a> Phone<'a> {
         let said = |phone: &mut Self| {
             format!("the link to the hub was {}", phone.cx.read_entity(&phone.app, MobileApp::link_state))
         };
-        waiting::thread::until_or_say(TIMEOUT, what, self, look, said);
+        waiting::thread::wait_or_say(what, self, look, said);
     }
 
     pub(crate) fn frame(&mut self) {

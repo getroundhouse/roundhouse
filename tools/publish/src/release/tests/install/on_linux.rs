@@ -5,11 +5,9 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Child;
-use std::time::Duration;
 
 use distributions::Target;
 use process::{Signal, signal_group};
-use waiting::thread::up_to;
 
 use super::installer::{Installer, NO_TERMINAL, RAN, archive, finished, hub, release};
 use crate::release::feed::{HUB, assets_of, described, feed_of, is_full, newest_full, version_of};
@@ -192,8 +190,8 @@ fn ctrl_c_while_it_installs_ends_it_and_leaves_nothing_behind() {
 
     let mut running = installer.start(installer.script(&server).as_bytes(), &[], &[("WAITS", &waits)]);
     let ended = |running: &mut Child| running.try_wait().is_ok_and(|ended| ended.is_some());
-    let started = up_to(Duration::from_secs(30), || waits.exists() || ended(&mut running));
-    assert!(started && waits.exists(), "the install never started");
+    waiting::thread::wait("the install to start", || waits.exists() || ended(&mut running));
+    assert!(waits.exists(), "the install ended before starting");
     signal_group(running.id(), Signal::Interrupt);
     let ran = finished(running);
 

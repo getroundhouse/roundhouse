@@ -105,14 +105,10 @@ fn work<D>(
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-    use std::time::Duration;
 
     use parking_lot::Mutex;
 
     use super::{Changes, Job, work};
-
-    /// Long enough for anything a test waits on, which takes microseconds.
-    const TIMEOUT: Duration = Duration::from_secs(10);
 
     /// A thread doing jobs whose change gives `changed`, what it's done in order, and word of each change as it's made.
     fn thread(changed: Option<u32>) -> (flume::Sender<Job>, Arc<Mutex<Vec<String>>>, flume::Receiver<()>) {
@@ -153,7 +149,7 @@ mod tests {
         let (answer, restored) = flume::bounded(1);
         jobs.send(Job::Restored(answer)).unwrap();
 
-        restored.recv_timeout(TIMEOUT).unwrap();
+        restored.recv_timeout(waiting::LIMIT).expect("changes restored");
 
         assert_eq!(seen.try_iter().collect::<Vec<_>>(), ["pause", "waiting", "waiting", "play"]);
         drop(jobs);
@@ -167,12 +163,12 @@ mod tests {
         jobs.send(Job::Hold { released }).unwrap();
         let (answer, restored) = flume::bounded(1);
         jobs.send(Job::Restored(answer)).unwrap();
-        making.recv_timeout(TIMEOUT).unwrap();
+        making.recv_timeout(waiting::LIMIT).expect("change to be made");
         assert!(restored.is_empty(), "nothing is restored while the change is held");
 
         drop(release);
 
-        restored.recv_timeout(TIMEOUT).unwrap();
+        restored.recv_timeout(waiting::LIMIT).expect("changes restored");
         assert_eq!(*done.lock(), ["make", "undo 7"]);
     }
 
@@ -186,7 +182,7 @@ mod tests {
 
         jobs.send(Job::Restored(answer)).unwrap();
 
-        restored.recv_timeout(TIMEOUT).unwrap();
+        restored.recv_timeout(waiting::LIMIT).expect("changes restored");
         assert_eq!(*done.lock(), ["make"]);
     }
 
@@ -200,7 +196,7 @@ mod tests {
 
         drop(held);
 
-        CHANGES.restored().recv_timeout(TIMEOUT).unwrap();
+        CHANGES.restored().recv_timeout(waiting::LIMIT).expect("held change restored");
         assert_eq!(*UNDONE.lock(), [3]);
     }
 }

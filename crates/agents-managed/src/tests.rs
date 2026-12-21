@@ -65,7 +65,7 @@ fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 fn install(root: &Path, agent: AgentKind, release: &Release) -> std::io::Result<Installed> {
-    cache::install(root, agent, release, Instant::now() + Duration::from_secs(10))
+    cache::install(root, agent, release, Instant::now() + waiting::LIMIT)
 }
 
 fn only_release(root: &Path, agent: AgentKind) -> PathBuf {
@@ -215,7 +215,7 @@ fn fails_while_held(root: &Path, pin: &Release, within: Duration, release: impl 
             let result = cache::install(root, AgentKind::Claude, pin, Instant::now() + within);
             let _ = tx.send(result.err());
         });
-        let answer = rx.recv_timeout(Duration::from_secs(5));
+        let answer = rx.recv_timeout(waiting::LIMIT);
         release();
         answer.expect("the installer didn't respect its deadline").expect("the installer succeeded while blocked")
     })

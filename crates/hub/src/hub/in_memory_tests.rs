@@ -301,7 +301,7 @@ async fn a_client_served_over_a_stream_is_admitted_by_its_listed_key_and_closed_
     let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
     hub.revoke_device(&manager, DeviceId::from("the-key")).await.unwrap();
 
-    tokio::time::timeout(Duration::from_secs(10), serving).await.unwrap().unwrap();
+    waiting::task::for_signal("revoked client connection to close", serving).await.unwrap();
     assert_eq!(replies.next_line().await.unwrap(), None);
     assert_eq!(hub.remote.connection_count(&DeviceId::from("the-key")), 0);
 }
@@ -320,11 +320,10 @@ async fn revoking_a_client_interrupts_a_writer_blocked_draining_the_final_reply(
     // No hello. The hub stops reading and drains the refusal into a one-byte pipe.
     let request = ClientFrame { id: 1, request: ClientRequest::HubStatus };
     client.write_all(&protocol::frame::encode(&request).unwrap()).await.unwrap();
-    let within = Duration::from_secs(10);
-    assert_eq!(tokio::time::timeout(within, client.read_u8()).await.unwrap().unwrap(), b'{');
+    assert_eq!(waiting::task::for_signal("first byte of refusal", client.read_u8()).await.unwrap(), b'{');
     let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");
     hub.revoke_device(&manager, DeviceId::from("the-key")).await.unwrap();
-    tokio::time::timeout(within, serving).await.unwrap().unwrap();
+    waiting::task::for_signal("blocked writer to be interrupted", serving).await.unwrap();
 }
 
 #[tokio::test]
@@ -332,7 +331,7 @@ async fn a_client_served_over_a_stream_whose_key_isnt_listed_is_closed_at_once()
     let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).await.unwrap();
     let (mut replies, _requests, serving) = served(&hub, "unlisted");
 
-    tokio::time::timeout(Duration::from_secs(10), serving).await.unwrap().unwrap();
+    waiting::task::for_signal("unlisted client to close", serving).await.unwrap();
     assert_eq!(replies.next_line().await.unwrap(), None);
 }
 

@@ -149,12 +149,12 @@ async fn a_restart_waits_for_prompt_handoff_even_when_the_status_is_idle() {
     assert!(hub.restarting());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_hub_restarts_once_the_worker_has_the_prompt_even_before_the_agent_reads_it() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    waiting::task::wait("the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     hub.workers.lock().remove(&workspace.id);
     let gate = hub.worker_gate(&workspace.id);
     let held = gate.lock().await;
@@ -167,7 +167,7 @@ async fn a_hub_restarts_once_the_worker_has_the_prompt_even_before_the_agent_rea
     let early = tokio::time::timeout(Duration::from_millis(300), hub.shutdown.notified()).await;
     assert!(early.is_err(), "the hub went to restart while the prompt still needed a worker");
     drop(held);
-    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
+    waiting::task::for_signal("the hub never went to restart", hub.shutdown.notified()).await;
     assert!(hub.restarting());
     let again = send().await;
     let late = hub.session_prompt(chat.id.clone(), None, Prompt::new("too late"), None).await;

@@ -7,7 +7,6 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
 
 use computer::{Action, Answer, Element, Helper, Limits, ScrollDirection, Spot, WindowId};
 use process::testing::WholeEnvironment;
@@ -164,7 +163,7 @@ async fn done(helper: &Helper, action: Action) -> Answer {
 
 /// The window's read once it holds `holding`, since an app can list a window before its elements can be read.
 async fn read_holding(helper: &Helper, window: WindowId, holding: &str) -> Answer {
-    waiting::task::until_ok_async(Duration::from_secs(10), || async move {
+    waiting::task::wait_ok_async(|| async move {
         let read = done(helper, Action::Read { window, find: None }).await;
         if read.text.contains(holding) { Ok(read) } else { Err(format!("no {holding} in {}", read.text)) }
     })

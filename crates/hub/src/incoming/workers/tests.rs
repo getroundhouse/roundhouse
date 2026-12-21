@@ -16,7 +16,7 @@ use crate::store::tests::store_with_session;
 /// Any limit longer than a test takes, since none of these tests lets a connection go silent.
 const SILENT_WITHIN: Duration = Duration::from_secs(3);
 
-const WITHIN: Duration = Duration::from_secs(10);
+const WITHIN: Duration = waiting::LIMIT;
 
 /// Bind loopback before the worker dials. No client service has started yet.
 async fn listening(dir: &std::path::Path) -> (Arc<Endpoints>, Incoming) {
@@ -83,14 +83,15 @@ async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() 
     let _taken = incoming.workers().take(&"w".into(), WITHIN).await.unwrap();
     let id = InstanceId::from("w");
 
-    let heard_before =
-        tokio::time::timeout(Duration::from_millis(300), incoming.workers().dialed_again(&id)).await.is_ok();
+    let heard_before = {
+        let mut before = std::pin::pin!(incoming.workers().dialed_again(&id));
+        before.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_ready()
+    };
     let (_again, again) = dial_as(&worker, &ticket).await;
     admitted_as(again);
-    let heard = tokio::time::timeout(WITHIN, incoming.workers().dialed_again(&id)).await.is_ok();
+    waiting::task::for_signal("worker dialing again was not heard", incoming.workers().dialed_again(&id)).await;
 
     assert!(!heard_before, "one connection is no sign of another");
-    assert!(heard);
 }
 
 /// The older ticket admits nothing, so one handed to a provider that didn't use it is no use to anyone else.

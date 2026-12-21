@@ -44,6 +44,14 @@ pub(super) struct State {
     pub(super) on: bool,
     /// The task that looks for a newer build while the browser is on.
     pub(super) looking: Option<JoinHandle<()>>,
+    #[cfg(test)]
+    pub(super) looks_started: usize,
+    #[cfg(test)]
+    pub(super) looks_ticks: usize,
+    #[cfg(test)]
+    pub(super) looks_completed: usize,
+    #[cfg(test)]
+    pub(super) keeper_checks: usize,
 }
 
 /// The browser that runs, which its keeper stops once this is dropped.
@@ -107,6 +115,7 @@ impl BrowserSessions {
         }
         state.on = on;
         if on {
+            State::note_look_started(&mut state);
             state.looking = self.looks().map(tokio::spawn);
         } else {
             if let Some(looking) = state.looking.take() {
@@ -217,6 +226,43 @@ impl BrowserSessions {
         self.state.lock().running.is_some()
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_looking(&self) -> bool {
+        self.state.lock().looking.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn looks_started(&self) -> usize {
+        self.state.lock().looks_started
+    }
+
+    #[cfg(test)]
+    pub(crate) fn looks_ticks(&self) -> usize {
+        self.state.lock().looks_ticks
+    }
+
+    #[cfg(test)]
+    pub(crate) fn looks_completed(&self) -> usize {
+        self.state.lock().looks_completed
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn sync_keeper(&self) {
+        tokio::task::yield_now().await;
+        let (before, nudge) = {
+            let state = self.state.lock();
+            (state.keeper_checks, state.running.as_ref().map(|running| Arc::clone(&running.nudge)))
+        };
+        if let Some(nudge) = nudge {
+            nudge.notify_one();
+            waiting::task::wait("browser keeper to check timers", || {
+                let state = self.state.lock();
+                state.keeper_checks > before || state.running.is_none()
+            })
+            .await;
+        }
+    }
+
     /// The workspace's open session, counting this as a use of it.
     fn open_already(&self, workspace: &WorkspaceId) -> Option<(Contexts, browser::ContextId)> {
         let mut state = self.state.lock();
@@ -246,6 +292,40 @@ impl BrowserSessions {
         }
         Ok((contexts, context))
     }
+}
+
+impl State {
+    #[cfg(test)]
+    pub(super) fn note_look_started(state: &mut Self) {
+        state.looks_started += 1;
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn note_look_started(_state: &mut Self) {}
+
+    #[cfg(test)]
+    pub(super) fn note_look_tick(state: &mut Self) {
+        state.looks_ticks += 1;
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn note_look_tick(_state: &mut Self) {}
+
+    #[cfg(test)]
+    pub(super) fn note_look_completed(state: &mut Self) {
+        state.looks_completed += 1;
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn note_look_completed(_state: &mut Self) {}
+
+    #[cfg(test)]
+    pub(super) fn note_keeper_checked(state: &mut Self) {
+        state.keeper_checks += 1;
+    }
+
+    #[cfg(not(test))]
+    pub(super) fn note_keeper_checked(_state: &mut Self) {}
 }
 
 /// A workspace whose session is opening, so the browser isn't stopped under it, until this is dropped.

@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -55,6 +57,8 @@ struct Entry {
 pub(crate) struct Disconnected {
     entries: Mutex<HashMap<WorkspaceId, Entry>>,
     changed: Notify,
+    #[cfg(test)]
+    waiters: AtomicUsize,
 }
 
 impl Disconnected {
@@ -172,6 +176,11 @@ impl Disconnected {
         self.until(|entries| entries.get(id).is_none_or(|entry| entry.settled)).await;
     }
 
+    #[cfg(test)]
+    pub(crate) fn waiters(&self) -> usize {
+        self.waiters.load(Ordering::SeqCst)
+    }
+
     async fn until(&self, done: impl Fn(&HashMap<WorkspaceId, Entry>) -> bool) {
         loop {
             // Before looking, so a change in between is seen.
@@ -181,7 +190,43 @@ impl Disconnected {
             if done(&self.entries.lock()) {
                 return;
             }
+            let waiter = Disconnected::note_waiter(self);
             changed.await;
+            WaiterGuard::finish(waiter);
         }
     }
+
+    #[cfg(test)]
+    fn note_waiter(disconnected: &Self) -> WaiterGuard<'_> {
+        disconnected.waiters.fetch_add(1, Ordering::SeqCst);
+        WaiterGuard(disconnected)
+    }
+
+    #[cfg(not(test))]
+    fn note_waiter(_disconnected: &Self) -> WaiterGuard {
+        WaiterGuard
+    }
+}
+
+#[cfg(test)]
+struct WaiterGuard<'a>(&'a Disconnected);
+
+#[cfg(test)]
+impl WaiterGuard<'_> {
+    fn finish(_guard: Self) {}
+}
+
+#[cfg(test)]
+impl Drop for WaiterGuard<'_> {
+    fn drop(&mut self) {
+        self.0.waiters.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+#[cfg(not(test))]
+struct WaiterGuard;
+
+#[cfg(not(test))]
+impl WaiterGuard {
+    fn finish(_guard: Self) {}
 }

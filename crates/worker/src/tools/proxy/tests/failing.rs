@@ -1,5 +1,4 @@
 use std::net::Ipv4Addr;
-use std::time::Duration;
 
 use http_body_util::{Either, Full};
 use hyper::{Method, Response, StatusCode};
@@ -92,13 +91,12 @@ async fn a_server_that_never_finishes_connecting_is_given_up_on() {
     let agent = Agent::with(vec![stuck]).await;
 
     let asking = tokio::spawn(async move { agent.post(CALL).await.error().1 });
-    let within = Duration::from_secs(10);
-    let _held = tokio::time::timeout(within, listener.accept()).await.expect("a connection").unwrap();
+    let _held = waiting::task::for_signal("connection to stuck server", listener.accept()).await.unwrap();
     tokio::time::pause();
     tokio::time::advance(CONNECT_WITHIN).await;
     tokio::time::resume();
 
-    let said = tokio::time::timeout(within, asking).await.expect("an answer").unwrap();
+    let said = waiting::task::for_signal("timed out proxy answer", asking).await.unwrap();
     assert_eq!(said, "Linear (Northwind) couldn't be reached from this machine.");
 }
 
@@ -110,19 +108,18 @@ async fn an_agent_that_hangs_up_ends_its_call_to_the_server() {
     let port = listener.local_addr().unwrap().port();
     let server = as_set(&StandIn::answering(|_| refusing(StatusCode::OK)).await);
     let agent = Agent::with(vec![ProxiedServer { url: url(&format!("http://127.0.0.1:{port}/")), ..server }]).await;
-    let within = Duration::from_secs(10);
 
     let calling = agent.raw(&Method::POST, &agent.path().await, CALL).await;
-    let (mut asked, _) = tokio::time::timeout(within, listener.accept()).await.expect("the call").unwrap();
+    let (mut asked, _) = waiting::task::for_signal("the call", listener.accept()).await.unwrap();
     let mut heard = Vec::new();
     while !heard.ends_with(CALL.as_bytes()) {
-        let more = tokio::time::timeout(within, asked.read_buf(&mut heard)).await.expect("all of the call");
+        let more = waiting::task::for_signal("all of the call", asked.read_buf(&mut heard)).await;
         assert_ne!(more.unwrap(), 0, "the call ended before the agent hung up");
     }
     drop(calling);
 
     let mut rest = Vec::new();
-    tokio::time::timeout(within, asked.read_to_end(&mut rest)).await.expect("the call to end").unwrap();
+    waiting::task::for_signal("the call to end", asked.read_to_end(&mut rest)).await.unwrap();
     assert!(rest.is_empty());
 }
 

@@ -1,7 +1,6 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HelloReply, HubFrame, HubNotice, ReplyOutcome,
@@ -22,7 +21,7 @@ fn a_reply_this_client_cannot_read_fails_the_call_rather_than_hanging() {
 
     let (finished, outcome) = flume::bounded(1);
     std::thread::spawn(move || finished.send(client.hub_status()));
-    let outcome = outcome.recv_timeout(Duration::from_secs(10)).expect("the call hung");
+    let outcome = outcome.recv_timeout(waiting::LIMIT).expect("the call hung");
 
     assert!(matches!(outcome, Err(ClientError::Unexpected(_))), "{outcome:?}");
 }
@@ -58,7 +57,7 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let subscription = client.follow(subscriptions::Subject::Hub).unwrap();
 
-    let mut asked = std::iter::from_fn(|| asked.recv_timeout(Duration::from_secs(10)).ok());
+    let mut asked = std::iter::from_fn(|| asked.recv_timeout(waiting::LIMIT).ok());
     let Some(ClientRequest::Subscribe(started)) = asked.find(|request| matches!(request, ClientRequest::Subscribe(_)))
     else {
         panic!("it never subscribed")
@@ -102,7 +101,7 @@ fn a_hub_that_goes_before_its_reply_to_stop_gets_out_has_stopped() {
 
     stand_in_hub::connect_at(&socket, "test").unwrap().stop_hub().unwrap();
 
-    let next = || asked.recv_timeout(Duration::from_secs(10)).unwrap();
+    let next = || asked.recv_timeout(waiting::LIMIT).unwrap();
     assert!(matches!(next(), ClientRequest::Hello(_)));
     assert!(matches!(next(), ClientRequest::HubShutdown));
 }
@@ -186,7 +185,7 @@ fn a_start_answered_after_its_subscription_ended_is_stopped() {
     let (changing, starting) = (subscription.changing(), client.clone());
     std::thread::spawn(move || changing.follow_only(&starting, vec![subscriptions::Subject::Hub]));
     let next = |what: &str, of: &dyn Fn(&subscriptions::Subscribe) -> bool| loop {
-        let request = heard.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("never {what}"));
+        let request = heard.recv_timeout(waiting::LIMIT).unwrap_or_else(|_| panic!("never {what}"));
         if let ClientRequest::Subscribe(subscribe) = request
             && of(&subscribe)
         {
@@ -224,7 +223,7 @@ fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries
         };
         let hello = std::thread::scope(|scope| {
             scope.spawn(|| client.hello("test".into()).unwrap());
-            let hello = channels.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let hello = channels.rx.recv_timeout(waiting::LIMIT).unwrap();
             channels.tx.send(frame::encode(&answer).unwrap()).unwrap();
             hello
         });
@@ -242,7 +241,7 @@ fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries
         let answer = HubFrame::Reply { id, outcome: ReplyOutcome::Error(error) };
         let line = std::thread::scope(|scope| {
             scope.spawn(|| assert!(matches!(one.call_prepared(&prepared), Err(ClientError::Api(_)))));
-            let line = first.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let line = first.rx.recv_timeout(waiting::LIMIT).unwrap();
             first.tx.send(frame::encode(&answer).unwrap()).unwrap();
             line
         });

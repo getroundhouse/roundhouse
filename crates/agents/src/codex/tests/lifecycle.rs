@@ -31,10 +31,7 @@ async fn abandoning_initialization_kills_the_process_group_and_removes_its_recor
     }
     assert!(!pid.is_running());
     // Killed with its group, the descendant still has its PID until something reaps it, so wait for it to go.
-    waiting::task::until(std::time::Duration::from_secs(5), "the descendant outlived its process group", || {
-        !process::testing::is_running(child)
-    })
-    .await;
+    waiting::task::wait("the descendant to exit with its process group", || !process::testing::is_running(child)).await;
     assert!(!pid_path.exists());
 }
 
@@ -99,14 +96,12 @@ async fn cancelling_an_account_call_stops_its_native_process() {
     let call_room = room.clone();
     let call = tokio::spawn(async move { crate::codex::account(&options, &call_room).await });
     let ready = room.join("account-ready");
-    waiting::task::until(std::time::Duration::from_secs(10), "the account call never started Codex", || ready.exists())
-        .await;
+    waiting::task::wait("the account call to start Codex", || ready.exists()).await;
     let record = process::ProcessRecord::read(&pid_path).unwrap();
     assert!(record.is_running());
     call.abort();
     let _ = call.await;
-    let failure = "cancelling the call never took its process's record away";
-    waiting::task::until(std::time::Duration::from_secs(10), failure, || !pid_path.exists()).await;
+    waiting::task::wait("cancelling the call to remove its process record", || !pid_path.exists()).await;
     assert!(!record.is_running());
 }
 

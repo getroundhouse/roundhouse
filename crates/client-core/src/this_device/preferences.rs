@@ -137,11 +137,7 @@ impl Preferences {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
-
-    const TIMEOUT: Duration = Duration::from_secs(5);
 
     fn kept_in(dir: &Path) -> Preferences {
         Preferences::in_dir(dir, |failure| panic!("{failure}"))
@@ -161,7 +157,7 @@ mod tests {
         preferences.left_on(None, Some(&"before".into()));
         preferences.left_on(Some(&paired), Some(&there));
         preferences.left_on(None, Some(&here));
-        preferences.saved().recv_timeout(TIMEOUT).unwrap();
+        preferences.saved().recv_timeout(waiting::LIMIT).unwrap();
 
         let again = kept_in(dir.path());
         assert_eq!(again.last_workspace(None), Some(&here));
@@ -176,7 +172,7 @@ mod tests {
         assert_eq!(preferences.long_lines(), LongLines::Wrap);
 
         preferences.set_long_lines(LongLines::RunOn);
-        preferences.saved().recv_timeout(TIMEOUT).unwrap();
+        preferences.saved().recv_timeout(waiting::LIMIT).unwrap();
 
         assert_eq!(kept_in(dir.path()).long_lines(), LongLines::RunOn);
     }
@@ -189,7 +185,7 @@ mod tests {
         preferences.left_on(Some(&paired), Some(&"there".into()));
 
         preferences.left_on(Some(&paired), None);
-        preferences.saved().recv_timeout(TIMEOUT).unwrap();
+        preferences.saved().recv_timeout(waiting::LIMIT).unwrap();
 
         let again = kept_in(dir.path());
         assert_eq!(again.last_workspace(Some(&paired)), None);
@@ -218,7 +214,7 @@ mod tests {
         let mut preferences = kept_in(dir.path());
         assert_eq!(preferences.long_lines(), LongLines::Wrap, "a choice this build can't read counts as never made");
         preferences.left_on(None, Some(&"elsewhere".into()));
-        preferences.saved().recv_timeout(TIMEOUT).unwrap();
+        preferences.saved().recv_timeout(waiting::LIMIT).unwrap();
 
         let saved: Value = read_json(&path).unwrap().unwrap();
         let last_workspaces = serde_json::json!({ "this_machine": "elsewhere", "paired": {} });
@@ -234,6 +230,6 @@ mod tests {
         preferences.left_on(None, Some(&"here".into()));
 
         assert_eq!(preferences.last_workspace(None), Some(&"here".into()));
-        assert_eq!(preferences.saved().recv_timeout(TIMEOUT), Err(flume::RecvTimeoutError::Disconnected));
+        assert_eq!(preferences.saved().recv_timeout(waiting::LIMIT), Err(flume::RecvTimeoutError::Disconnected));
     }
 }

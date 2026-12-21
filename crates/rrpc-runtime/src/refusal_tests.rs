@@ -64,7 +64,7 @@ impl Rig {
     }
 
     async fn serve(&mut self) -> JoinHandle<Result<()>> {
-        let pipe = timeout(WAIT, self.peer.recv()).await.unwrap().unwrap();
+        let pipe = waiting::task::for_signal("peer pipe", self.peer.recv()).await.unwrap();
         let server = self.server.clone();
         tokio::spawn(async move { server.serve(pipe).await })
     }

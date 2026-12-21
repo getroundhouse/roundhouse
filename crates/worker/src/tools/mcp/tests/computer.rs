@@ -3,7 +3,6 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
@@ -14,9 +13,6 @@ use serde_json::{Value, json};
 use super::support::{answered_with, caller_in, code, headers, request};
 use super::*;
 use crate::tools::{Caller, Computers, Lease, Tools};
-
-/// As long as a helper takes to exit once its input closes, with room for a busy machine.
-const ENDING: Duration = Duration::from_secs(10);
 
 /// What the stand-in hub does with each ask to use the computer.
 #[derive(Clone, Copy)]
@@ -159,7 +155,7 @@ async fn a_call_the_hub_doesnt_allow_says_why_and_ends_the_chats_helper() {
     let while_on = helpers(dir.path());
     *hub.lock() = Hub::Refuses;
     let refused = open().await;
-    waiting::task::until(ENDING, "the chat's helper ended", || helpers(dir.path()).is_empty()).await;
+    waiting::task::wait("the chat's helper to end", || helpers(dir.path()).is_empty()).await;
     *hub.lock() = Hub::Allows;
     let again = open().await;
 

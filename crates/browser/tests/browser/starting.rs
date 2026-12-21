@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use browser::testing::listing;
 use browser::{Browser, Builds, Platform, Source, StartError, Updated, Version};
@@ -12,7 +11,6 @@ const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
 const OLDER: &str = "158.0.8127.107";
 const NEWER: &str = "159.0.8200.12";
-const LIMIT: Duration = Duration::from_secs(10);
 
 /// A folder of builds, with the browser's profile and log beside it.
 struct Hub {
@@ -235,5 +233,5 @@ async fn dropping_the_browser_ends_it() {
 
     drop(browser);
 
-    waiting::task::until(LIMIT, "the browser is still running", || !is_running(id)).await;
+    waiting::task::wait("the browser is still running", || !is_running(id)).await;
 }

@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::attachment::MediaType;
@@ -71,7 +70,7 @@ async fn a_title_typed_while_one_is_generated_stays() {
                 }
             }
         };
-        tokio::time::timeout(Duration::from_secs(10), told).await.expect("the other's generated title");
+        waiting::task::for_signal("the other's generated title", told).await;
         let (workspace, chat) = (named.workspace(), named.session(&chat));
         let [kept, generated] = if renaming_the_workspace {
             [(workspace.title, workspace.title_source), (chat.title, chat.title_source)]

@@ -23,7 +23,7 @@ use super::{Open, PROGRAM_GRACE};
 use crate::child_process::{ChildProcess, Stderr, spawn_in};
 use crate::provider_set::tests::{RECORDING, recording_args};
 
-const WITHIN: Duration = Duration::from_secs(10);
+const WITHIN: Duration = waiting::LIMIT;
 
 pub(super) fn recording(dir: &Path, pending: DuplexStream) -> Open {
     let args = recording_args(dir);

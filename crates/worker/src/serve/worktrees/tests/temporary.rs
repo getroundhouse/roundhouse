@@ -218,7 +218,6 @@ async fn when_the_system_clears_the_folder_the_next_start_repairs_the_link() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_stalled_git_ignore_check_doesnt_hold_up_a_start() {
-    use std::time::Duration;
     let served = served().await;
     let git = served.dir.path().join("git");
     process::testing::write_program(&git, "#!/bin/sh\n: > asked; exec /bin/sleep 30\n").unwrap();
@@ -226,7 +225,7 @@ async fn a_stalled_git_ignore_check_doesnt_hold_up_a_start() {
     let at = Path::new(&served.own);
 
     let start = served.worker.state.workspace_environment(at, &given);
-    let environment = tokio::time::timeout(Duration::from_secs(5), start).await.expect("waited for git").unwrap();
+    let environment = waiting::task::for_signal("workspace_environment not to wait for git", start).await.unwrap();
 
     assert!(at.join("asked").is_file());
     assert!(Path::new(&environment.var("TMPDIR").unwrap()).is_dir());
@@ -279,8 +278,6 @@ async fn replacing_the_real_temporary_folder_cant_grant_access_or_give_away_the_
 
 #[tokio::test]
 async fn temporary_files_wait_for_the_deleter_and_a_later_worker_retries_them() {
-    use std::time::Duration;
-
     use process::Program;
 
     use crate::Deleter;
@@ -296,7 +293,7 @@ async fn temporary_files_wait_for_the_deleter_and_a_later_worker_retries_them() 
     let worker = Worker::new(failing);
 
     let archive = remove(&worker.state, served.removing(&served.own, false));
-    let result = tokio::time::timeout(Duration::from_secs(10), archive).await;
+    let result = tokio::time::timeout(waiting::LIMIT, archive).await;
     fs::write(released, "").unwrap();
     result.expect("the archive waited for deletion").unwrap();
 
@@ -314,7 +311,7 @@ async fn temporary_files_wait_for_the_deleter_and_a_later_worker_retries_them() 
         archived: None,
     };
     restore(&again.state, restoring).await.unwrap();
-    waiting::task::until(Duration::from_secs(10), "a later worker to delete the files", || !waiting.exists()).await;
+    waiting::task::wait("a later worker to delete the files", || !waiting.exists()).await;
 }
 
 #[cfg(unix)]

@@ -94,11 +94,7 @@ impl<T: Send + 'static> Saver<T> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
-
-    const TIMEOUT: Duration = Duration::from_secs(5);
 
     #[test]
     fn saved_answers_once_everything_before_it_is_saved_in_order() {
@@ -118,7 +114,7 @@ mod tests {
         assert!(all_saved.try_recv().is_err(), "the first save is still writing");
         go.send(()).unwrap();
         go.send(()).unwrap();
-        all_saved.recv_timeout(TIMEOUT).unwrap();
+        all_saved.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(seen.try_iter().collect::<Vec<_>>(), [1, 2]);
     }
 
@@ -135,7 +131,7 @@ mod tests {
 
         saver.save(1);
         saver.save(2);
-        saver.saved().recv_timeout(TIMEOUT).unwrap();
+        saver.saved().recv_timeout(waiting::LIMIT).unwrap();
 
         assert!(failed.try_recv().is_ok());
         assert_eq!(seen.try_iter().collect::<Vec<_>>(), [1, 2]);

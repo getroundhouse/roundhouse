@@ -14,8 +14,6 @@ use protocol::model::{
 use crate::hub::tests::hub_on_github;
 use crate::hub::{Followed, Hub};
 
-const WAIT: Duration = Duration::from_secs(10);
-
 pub(super) async fn observing(dir: &std::path::Path) -> (Arc<Hub>, PullRequests, StandIn) {
     let (hub, pull_requests, github) = hub_on_github(dir).await;
     tokio::spawn(hub.clone().observe_github());
@@ -32,7 +30,7 @@ pub(super) async fn next<T>(feed: &mut crate::hub::Notices, of: impl Fn(Observat
             }
         }
     };
-    tokio::time::timeout(WAIT, next).await.expect("the feed told of it")
+    waiting::task::for_signal("the feed told of it", next).await
 }
 
 pub(super) fn summary(notice: ObservationNotice) -> Option<(Observed<OwnPullRequestSaid>, u64)> {

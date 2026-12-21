@@ -1,4 +1,4 @@
-use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, finalized, finals, hearing, the_rest, until};
+use super::support::{KEEP, SCRIPT, dictation, feed, finalized, finals, hearing, the_rest, until};
 use super::watched::{Gate, Watch, Watched};
 use crate::dictation::{Dictation, Ending, Update};
 use crate::fake::FakeEngine;
@@ -19,17 +19,17 @@ fn the_next_words_appear_while_the_previous_sentence_is_still_being_made_final()
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
 
     feed(&recording, before);
-    at_gate.recv_timeout(TIMEOUT).unwrap();
+    at_gate.recv_timeout(waiting::LIMIT).unwrap();
     let first = until(&updates, &hearing("fix the flaky test. run"));
     assert!(first.contains(&hearing("fix the")), "{first:?}");
     assert!(first.contains(&hearing("fix the flaky test")), "{first:?}");
 
     feed(&recording, after);
-    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), hearing("fix the flaky test. run it"));
+    assert_eq!(updates.recv_timeout(waiting::LIMIT).unwrap(), hearing("fix the flaky test. run it"));
 
     // The sentence turns final without waiting for any more audio. Only the next words stay live.
     drop(open);
-    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), finalized("Fix the flaky test.", "run it"));
+    assert_eq!(updates.recv_timeout(waiting::LIMIT).unwrap(), finalized("Fix the flaky test.", "run it"));
 
     recording.stop();
 
@@ -54,13 +54,13 @@ fn stopping_flushes_the_live_words_even_with_two_sentences_waiting_for_final_tex
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
 
     feed(&recording, before);
-    at_gate.recv_timeout(TIMEOUT).unwrap();
+    at_gate.recv_timeout(waiting::LIMIT).unwrap();
     until(&updates, &hearing("fix the test. run it. please"));
     feed(&recording, after);
     until(&updates, &hearing("fix the test. run it. please run it"));
 
     recording.stop();
-    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), hearing("fix the test. run it. please run it again"));
+    assert_eq!(updates.recv_timeout(waiting::LIMIT).unwrap(), hearing("fix the test. run it. please run it again"));
     assert!(at_gate.is_empty(), "only one sentence is being heard whole");
 
     drop(open);

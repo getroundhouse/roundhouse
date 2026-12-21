@@ -23,7 +23,7 @@ use tempfile::TempDir;
 use super::processes::Hub;
 use super::stand_ins;
 
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const TIMEOUT: Duration = waiting::LIMIT;
 
 pub(crate) struct TestDaemon {
     pub(crate) dir: TempDir,
@@ -257,7 +257,7 @@ pub(crate) fn wait_while_progressing<P: PartialEq>(
 ) {
     let mut last = progress();
     loop {
-        let held = waiting::thread::until_ok(TIMEOUT, || {
+        let held = waiting::thread::wait_ok(|| {
             if condition() {
                 return Ok(true);
             }

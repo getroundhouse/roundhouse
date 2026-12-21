@@ -113,7 +113,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     let (between, _) = record(&store, &started("between"));
     // So it starts again later than it ended, as it would after any time finished, and than another started since.
     let later = || now_ms() > between.ts_ms;
-    waiting::thread::until(std::time::Duration::from_secs(10), "the clock stood still", later);
+    waiting::thread::wait("the clock stood still", later);
 
     let (restart, changed) = record(&store, &start("toolu_send", true));
     assert_eq!(changed, ["task-1"]);

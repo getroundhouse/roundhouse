@@ -62,7 +62,7 @@ async fn pair(caller: &Endpoint, owner: &Endpoint, shop: Shop) -> (Connection, L
 #[tokio::test]
 async fn two_readers_share_the_applied_catalog_and_a_slow_reader_skips_intermediate_titles() {
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use rrpc_runtime::Session;
     use rrpc_views::ViewExt;
@@ -83,7 +83,7 @@ async fn two_readers_share_the_applied_catalog_and_a_slow_reader_skips_intermedi
     let running = tokio::spawn(driver);
     let applied = async |revision| {
         let reader = view.clone();
-        tokio::task::spawn_blocking(move || reader.wait_through(revision, Instant::now() + Duration::from_secs(2)))
+        tokio::task::spawn_blocking(move || reader.wait_through(revision, Instant::now() + waiting::LIMIT))
             .await
             .unwrap()
             .unwrap()
@@ -104,5 +104,5 @@ async fn two_readers_share_the_applied_catalog_and_a_slow_reader_skips_intermedi
     assert!(Arc::ptr_eq(&last.value, &view.current().unwrap().unwrap().value));
     assert!(original.value.is_none());
     drop((slow, view));
-    tokio::time::timeout(Duration::from_secs(2), running).await.unwrap().unwrap();
+    waiting::task::for_signal("view driver to stop", running).await.unwrap();
 }

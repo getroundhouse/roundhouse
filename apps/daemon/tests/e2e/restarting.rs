@@ -4,8 +4,6 @@
 #![cfg(test)]
 #![cfg(unix)]
 
-use std::time::Duration;
-
 use client_core::Connection;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{SessionId, SessionStatus};
@@ -29,7 +27,7 @@ fn user_prompts(client: &Connection, id: &SessionId) -> usize {
 }
 
 fn carried_on_after(daemon: &TestDaemon, before: usize) {
-    waiting::thread::until(Duration::from_secs(60), "the next hub to carry on with the worker", || {
+    waiting::thread::wait("the next hub to carry on with the worker", || {
         hub_logged(daemon, "recovery.worker_connected") > before
     });
 }
@@ -56,11 +54,7 @@ fn restarted(idle: bool, graceful: bool) -> Restarted {
         wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     }
     started_pid(&read_all(&client, &session.id)).unwrap();
-    let worker = daemon.worker_pid();
-    signal(worker, libc::SIGSTOP);
-    waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
-        hub_logged(&daemon, "worker.disconnected") > 0
-    });
+    let worker = crate::cut_off::cut_off(&daemon);
     let (alpha, _) = client.session_prompt(&session.id, "say:alpha", None).unwrap();
     drop(client);
     if graceful {
@@ -132,11 +126,7 @@ fn answered_then_restarted(graceful: bool) {
     let (workspace, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "tool:echo x > x.txt", None).unwrap();
     let approval = wait_for_approval(&client, &session.id);
-    let worker = daemon.worker_pid();
-    signal(worker, libc::SIGSTOP);
-    waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
-        hub_logged(&daemon, "worker.disconnected") > 0
-    });
+    let worker = crate::cut_off::cut_off(&daemon);
     client.session_decide(&session.id, &approval, protocol::fixtures::allow_once()).unwrap();
     drop(client);
     if graceful {

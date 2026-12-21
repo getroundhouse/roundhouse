@@ -53,7 +53,7 @@ fn a_file_let_go_of_before_it_reached_the_hub_never_goes_to_it() {
     let drafts = Drafts::start(&gone);
     drafts.attach(FilesFor::NewWorkspace, file("f1"));
     drafts.set(DraftChange::NewWorkspace(dialog("look", &["f1"])));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     drafts.set(DraftChange::NewWorkspace(dialog("", &[])));
     drafts.detach(FilesFor::NewWorkspace, &"f1".into());
@@ -75,7 +75,7 @@ fn the_dialog_tells_what_was_made_elsewhere_by_its_own_copy() {
     assert!(!drafts.from_elsewhere(&KeptDraft::new_workspace(&told(2, ""))), "nor anything elsewhere");
 
     drafts.set(DraftChange::NewWorkspace(dialog("fix", &[])));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     assert!(
         !drafts.from_elsewhere(&KeptDraft::new_workspace(&told(5, "fix"))),
@@ -96,14 +96,14 @@ fn another_connection_forgets_the_dialogs_copy_agreed_on() {
     let dir = tempfile::tempdir().unwrap();
     let drafts = Drafts::start(&keeping_hub(&dir.path().join("hub.sock"), 5));
     drafts.set(DraftChange::NewWorkspace(dialog("fix", &[])));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(
         !drafts.from_elsewhere(&KeptDraft::new_workspace(&told(3, "typed on another hub"))),
         "older than the one kept"
     );
 
     drafts.reconnect(&keeping_hub(&dir.path().join("another.sock"), 1));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     assert!(drafts.from_elsewhere(&KeptDraft::new_workspace(&told(3, "typed on another hub"))));
 }

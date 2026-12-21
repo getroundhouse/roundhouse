@@ -254,7 +254,6 @@ fn parents() -> Vec<(u32, u32)> {
 mod tests {
     use std::io::{BufRead as _, BufReader, Read as _};
     use std::process::Stdio;
-    use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{GetHandleInformation, WAIT_OBJECT_0};
 
@@ -292,8 +291,7 @@ mod tests {
 
         assert_eq!(leader.wait().unwrap().code(), i32::try_from(ENDED_EXIT_CODE).ok());
         assert!(ping, "no ping child after printing {line:?}");
-        waiting::thread::until_or_say(
-            Duration::from_secs(5),
+        waiting::thread::wait_or_say(
             "the leader's children to exit",
             &mut children,
             |left| {
@@ -326,7 +324,7 @@ mod tests {
 
         let (ended, end) = std::sync::mpsc::channel();
         std::thread::spawn(move || ended.send(reader.read_to_end(&mut Vec::new()).is_ok()));
-        let read = end.recv_timeout(Duration::from_secs(10));
+        let read = end.recv_timeout(waiting::LIMIT);
         signal_group(started.id(), Signal::Kill);
         started.wait().unwrap();
         assert_eq!(read, Ok(true), "what this process started still holds the pipe");

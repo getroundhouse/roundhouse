@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
 use protocol::client::ApiError;
@@ -20,6 +22,8 @@ pub(crate) struct Terminals {
     /// shells it said had ended meanwhile, which have no record to remove yet, so carrying on gives them none. Changed
     /// under `changing`, but for a link being added, which nothing else has heard of yet.
     pub(super) asked_what_runs: Mutex<HashMap<WorkerLinkId, HashSet<TerminalId>>>,
+    #[cfg(test)]
+    pub(super) pending_ends: AtomicUsize,
 }
 
 pub(super) struct Open {
@@ -64,6 +68,11 @@ impl Open {
 }
 
 impl Terminals {
+    #[cfg(test)]
+    pub(super) fn pending_ends(&self) -> usize {
+        self.pending_ends.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn count(&self) -> usize {
         self.open.lock().len()
     }

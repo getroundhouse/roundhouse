@@ -22,8 +22,6 @@ pub(super) fn claim_liveness(dir: &Path) -> WorkerLiveness {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use protocol::model::InstanceId;
 
     use super::*;
@@ -63,10 +61,7 @@ mod tests {
         // moment ago can still read as held.
         drop(claim);
         let instance = dir.path().join("instances/a");
-        waiting::task::until(Duration::from_secs(5), "the claim to be let go", || {
-            claim_liveness(&instance) == WorkerLiveness::Gone
-        })
-        .await;
+        waiting::task::wait("the claim to be let go", || claim_liveness(&instance) == WorkerLiveness::Gone).await;
         let let_go = provider.worker_state(&id).await.unwrap();
 
         assert_eq!((held, let_go), (WorkerLiveness::Running, WorkerLiveness::Gone));

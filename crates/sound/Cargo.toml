@@ -46,6 +46,7 @@ objc2-foundation = { workspace = true, features = ["NSDictionary", "NSNotificati
 
 [dev-dependencies]
 proptest.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

@@ -191,9 +191,10 @@ mod tests {
             scan = running => scan.unwrap(),
         };
         assert!(scan.active());
+        assert!(!scan.owner_dropped());
         drop(initial);
+        assert!(scan.owner_dropped());
         assert!(!scan.active());
-        assert!(Instant::now() < deadline);
         finish.send(()).unwrap();
     }
 }

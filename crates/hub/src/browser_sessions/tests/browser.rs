@@ -9,7 +9,7 @@ use process::{Signal, signal_group};
 use protocol::model::{SessionId, WorkspaceId};
 use tokio::time::Instant;
 
-use super::stand_in::{LIMIT, stopped, turned_on, with_a_stand_in};
+use super::stand_in::{stopped, turned_on, with_a_stand_in};
 use crate::browser_sessions::table::{AT_ONCE, UNUSED_FOR};
 use crate::browser_sessions::tools::CALL_LIMIT;
 use crate::browser_sessions::{BrowserCall, BrowserError, BrowserSessions, ChatTab, Closed};
@@ -87,7 +87,7 @@ async fn a_call_on_a_tab_another_call_is_acting_on_waits_for_it_and_fails_saying
     );
     let in_turn = record.lines();
 
-    let held = tab.acting(Instant::now() + LIMIT).await.unwrap();
+    let held = tab.acting(Instant::now() + waiting::LIMIT).await.unwrap();
     tokio::time::pause();
     let started = Instant::now();
     let held_out = sessions.use_tool(&w, &b, BrowserCall::TakeScreenshot, None).await;
@@ -163,7 +163,7 @@ async fn a_session_unused_for_30_minutes_closes_and_with_none_open_the_browser_s
     let browser = record.browsers()[0];
 
     later(UNUSED_FOR.saturating_sub(Duration::from_mins(1))).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+    sessions.sync_keeper().await;
     let open_before = is_running(browser) && record.closed().is_empty();
     later(Duration::from_mins(1)).await;
     stopped(browser).await;
@@ -186,7 +186,7 @@ async fn once_the_browser_exits_the_next_ask_starts_it_again_and_each_chat_is_to
     let browser = record.browsers()[0];
 
     signal_group(browser, Signal::Kill);
-    waiting::task::until(LIMIT, "the hub never heard the browser exit", || !sessions.browser_runs()).await;
+    waiting::task::wait("the hub never heard the browser exit", || !sessions.browser_runs()).await;
     let (a_again, b_again) = (chat_tab(&sessions, "w", "a").await, chat_tab(&sessions, "w", "b").await);
     let browsers = record.browsers();
     sessions.stop().await;

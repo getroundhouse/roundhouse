@@ -17,7 +17,6 @@ use super::*;
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection};
 
-const TIMEOUT: Duration = Duration::from_secs(10);
 /// Longer than any test runs, so a test that passes didn't wait.
 const NEVER: Duration = Duration::from_secs(600);
 
@@ -101,7 +100,7 @@ fn across_a_break(speaks: Option<Versions>) -> ClientError {
 }
 
 fn ready_on<C: Connect>(link: &Link<C>, which: &str) {
-    waiting::thread::until(TIMEOUT, format!("never ready on {which}"), || link.state().is_ready());
+    waiting::thread::wait(format!("never ready on {which}"), || link.state().is_ready());
 }
 
 #[test]
@@ -148,7 +147,7 @@ fn a_failure_trying_again_may_fix_is_tried_again_after_each_wait() {
 
     let link = Link::start_waiting(tries.clone(), waits);
 
-    waiting::thread::until(TIMEOUT, "it stopped trying", || tries.count() == 5);
+    waiting::thread::wait("it stopped trying", || tries.count() == 5);
     let made: Vec<Instant> = tries.made.lock().iter().map(|(at, _)| *at).collect();
     let gaps: Vec<Duration> = made.windows(2).map(|pair| pair[1] - pair[0]).collect();
     let least = [20, 40, 80, 80].map(Duration::from_millis);
@@ -161,8 +160,8 @@ fn a_failure_only_a_person_can_fix_waits_until_the_link_is_asked_to_connect() {
     let dir = tempfile::tempdir().unwrap();
     let tries = Tries::of(vec![Err(refused(ErrorCode::Unauthorized)), Ok(hub(&dir.path().join("hub.sock")))]);
     let link = Link::start_waiting(tries.clone(), Waits::retrying(Duration::ZERO, Duration::ZERO));
-    waiting::thread::until(TIMEOUT, "it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+    waiting::thread::wait("it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
+    link.sync_for_test();
     assert_eq!(tries.count(), 1, "tried again by itself");
 
     link.connect_now();
@@ -182,7 +181,7 @@ fn a_connection_that_goes_is_made_again_at_once_and_the_records_carry_on_on_the_
 
     let _ = first.hub_status();
 
-    waiting::thread::until(TIMEOUT, "never connected again", || tries.count() == 2);
+    waiting::thread::wait("never connected again", || tries.count() == 2);
     ready_on(&link, "the second");
     assert_eq!((which, link.take_connected()), (1, Some(2)));
     assert!(feed.connected(), "the same records, on the new connection");
@@ -218,7 +217,7 @@ fn what_comes_before_connecting_again_is_done_before_any_try() {
     let dir = tempfile::tempdir().unwrap();
     let tries = Tries::of(vec![Err(refused(ErrorCode::Unauthorized)), Ok(hub(&dir.path().join("hub.sock")))]);
     let link = Link::start_waiting(tries.clone(), Waits::retrying(Duration::ZERO, Duration::ZERO));
-    waiting::thread::until(TIMEOUT, "it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
+    waiting::thread::wait("it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
     let made = tries.made.clone();
 
     link.connect_after(move |_| {
@@ -235,12 +234,11 @@ fn what_comes_before_connecting_again_is_done_before_any_try() {
 fn what_comes_before_connecting_again_failing_waits_for_a_person() {
     let tries = Tries::of(vec![Err(refused(ErrorCode::Unauthorized))]);
     let link = Link::start_waiting(tries.clone(), Waits::retrying(Duration::ZERO, Duration::ZERO));
-    waiting::thread::until(TIMEOUT, "it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
+    waiting::thread::wait("it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
 
     link.connect_after(|_| Err("couldn't stop it".to_string()));
 
-    waiting::thread::until(
-        TIMEOUT,
+    waiting::thread::wait(
         "never said why",
         || matches!(link.state(), LinkState::Stopped(why) if why == "couldn't stop it"),
     );
@@ -294,18 +292,18 @@ fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_i
     let link = Link::start_waiting(Tries::of(vec![Ok(first), Ok(next)]), Waits::retrying(NEVER, NEVER));
     let hub = link.hub();
     let _terminal = hub.open_terminal(&"t".into());
-    waiting::thread::until(TIMEOUT, "the first never asked what it offers", || {
+    waiting::thread::wait("the first never asked what it offers", || {
         first_heard.try_iter().any(|request| request == ClientRequest::AgentList)
     });
 
     // Without letting the first go, as a hub that's being stopped is kept for the stopping. The terminal, carried on
     // after the records, says the next connection has been handed to them.
     link.connect_after(|_| Ok(()));
-    waiting::thread::until(TIMEOUT, "what's open was never carried on to the next", || {
+    waiting::thread::wait("what's open was never carried on to the next", || {
         next_heard.try_iter().any(|request| follows(&request, |subject| matches!(subject, Subject::Terminal { .. })))
     });
     offer.send(()).unwrap();
-    waiting::thread::until(TIMEOUT, "the records were never followed on the next", || {
+    waiting::thread::wait("the records were never followed on the next", || {
         next_heard.try_iter().any(|request| follows(&request, |subject| *subject == Subject::Hub))
     });
     let (records, caught_up) = (hub.records().unwrap().connected(), hub.caught_up());
@@ -316,5 +314,5 @@ fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_i
         "the records said they'd caught up, as on the first connection, while the next one's list was held"
     );
     assert!(!caught_up, "caught up on the next while its list was held");
-    waiting::thread::until(TIMEOUT, "never caught up once its list was in", || hub.caught_up());
+    waiting::thread::wait("never caught up once its list was in", || hub.caught_up());
 }

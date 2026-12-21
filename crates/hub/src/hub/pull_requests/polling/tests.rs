@@ -8,14 +8,13 @@ use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 use protocol::client::ObservationNotice;
 use protocol::fixtures::{pull_request_wait, pull_requests_of, workspace};
 use protocol::model::{FollowEnd, FollowId, Observation, Observed, OwnPullRequestSaid, WorkspaceId};
-use tokio::time::Instant;
 
 use crate::hub::tests::{hub_on_github, hub_reading_github, pushed};
 use crate::hub::{Followed, Hub};
 use crate::store::tests::idle_session;
 
 async fn soon(what: &str, done: impl Fn() -> bool) {
-    waiting::task::until(Duration::from_secs(30), format!("{what} never happened"), done).await;
+    waiting::task::wait(format!("{what} never happened"), done).await;
 }
 
 fn v() -> WorkspaceId {
@@ -146,8 +145,9 @@ async fn a_read_of_follows_github_fails_says_so_on_them_and_backs_off() {
     watching.abort();
 
     assert_eq!(ended(&hub, &wait), None);
-    let due_at = schedule().unwrap().due_at_soonest();
-    assert!(due_at > Instant::now() + Duration::from_mins(3), "twice the two minutes between reads that worked");
+    let schedule = schedule().unwrap();
+    assert_eq!(schedule.every, Duration::from_mins(4), "twice the two minutes between reads that worked");
+    assert_eq!(schedule.due_at_soonest(), schedule.read_at + Duration::from_mins(4));
 }
 
 async fn next_said_of_w(feed: &mut crate::hub::Notices) -> Observed<OwnPullRequestSaid> {
@@ -162,7 +162,7 @@ async fn next_said_of_w(feed: &mut crate::hub::Notices) -> Observed<OwnPullReque
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(30), next).await.expect("told of it")
+    waiting::task::for_signal("told of it", next).await
 }
 
 #[tokio::test]

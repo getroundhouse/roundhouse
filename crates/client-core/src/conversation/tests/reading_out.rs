@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use protocol::client::subscriptions::{Subject, Subscribed};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, conversation};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
@@ -12,8 +10,6 @@ use crate::Hub;
 use crate::client::Reply;
 use crate::conversation::{FromVoice, ReadingOut, ToVoice, VoiceText};
 use crate::stand_in_hub::{self, Does};
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn said(seq: u64, message: &str, words: &str) -> SessionEvent {
     said_in_block(seq, message, None, words)
@@ -103,23 +99,24 @@ fn reading_out(
 fn only_what_comes_after_the_tail_is_read_and_the_hub_is_told_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let (client, told) = hub(&dir.path().join("hub.sock"));
-    let (_hub, reading, voice_was_given, say, _changed) = reading_out(&client);
+    let (hub, reading, voice_was_given, say, _changed) = reading_out(&client);
 
     let text = VoiceText(1);
-    assert_eq!(voice_was_given.recv_timeout(TIMEOUT), Ok(ToVoice::Say { text, at: 0, more: "Yes.".into() }));
-    assert_eq!(voice_was_given.recv_timeout(TIMEOUT), Ok(ToVoice::End(text)));
-    assert_eq!(told.recv_timeout(TIMEOUT), Ok(Told::Heard("m1".into(), Ending::NotReadOut)));
+    assert_eq!(voice_was_given.recv_timeout(waiting::LIMIT), Ok(ToVoice::Say { text, at: 0, more: "Yes.".into() }));
+    assert_eq!(voice_was_given.recv_timeout(waiting::LIMIT), Ok(ToVoice::End(text)));
+    assert_eq!(told.recv_timeout(waiting::LIMIT), Ok(Told::Heard("m1".into(), Ending::NotReadOut)));
 
     say.send(FromVoice::Heard { text, through: 4 }).unwrap();
     say.send(FromVoice::Finished(text)).unwrap();
     let through = SpokenThrough { message: "m2".into(), through: ReplyPlace { block: 0, through: 4 } };
-    assert_eq!(told.recv_timeout(TIMEOUT), Ok(Told::Speaking(through)));
-    assert_eq!(told.recv_timeout(TIMEOUT), Ok(Told::Heard("m2".into(), Ending::ToTheEnd)));
+    assert_eq!(told.recv_timeout(waiting::LIMIT), Ok(Told::Speaking(through)));
+    assert_eq!(told.recv_timeout(waiting::LIMIT), Ok(Told::Heard("m2".into(), Ending::ToTheEnd)));
 
     reading.talk();
     drop(reading);
-    assert_eq!(voice_was_given.recv_timeout(TIMEOUT), Ok(ToVoice::Stop), "dropping it stops the voice");
-    assert!(told.recv_timeout(Duration::from_millis(100)).is_err(), "nothing of m0, said before: {told:?}");
+    assert_eq!(voice_was_given.recv_timeout(waiting::LIMIT), Ok(ToVoice::Stop), "dropping it stops the voice");
+    waiting::thread::wait("reading-out hub teller to finish", || hub.alone());
+    assert!(told.is_empty(), "nothing of m0, said before: {:?}", told.try_iter().collect::<Vec<_>>());
 }
 
 #[test]
@@ -128,21 +125,21 @@ fn leaving_tells_the_hub_how_the_reply_ended_before_the_mode_ends() {
     let (client, told) = hub(&dir.path().join("hub.sock"));
     let (hub, reading, voice_was_given, say, changed) = reading_out(&client);
     let text = VoiceText(1);
-    voice_was_given.recv_timeout(TIMEOUT).unwrap();
-    voice_was_given.recv_timeout(TIMEOUT).unwrap();
-    told.recv_timeout(TIMEOUT).unwrap();
+    voice_was_given.recv_timeout(waiting::LIMIT).unwrap();
+    voice_was_given.recv_timeout(waiting::LIMIT).unwrap();
+    told.recv_timeout(waiting::LIMIT).unwrap();
     say.send(FromVoice::Heard { text, through: 2 }).unwrap();
-    told.recv_timeout(TIMEOUT).unwrap();
-    changed.recv_timeout(TIMEOUT).unwrap();
+    told.recv_timeout(waiting::LIMIT).unwrap();
+    changed.recv_timeout(waiting::LIMIT).unwrap();
     assert!(reading.reading_a_reply());
 
     let (answer, ending) = Reply::channel();
     reading.leave(hub.line_up(&"s".into()), answer);
-    assert_eq!(voice_was_given.recv_timeout(TIMEOUT), Ok(ToVoice::Stop));
+    assert_eq!(voice_was_given.recv_timeout(waiting::LIMIT), Ok(ToVoice::Stop));
     say.send(FromVoice::Stopped { cut: Some((text, 2)), never_started: Vec::new() }).unwrap();
     let stopped = Ending::Stopped { through: ReplyPlace { block: 0, through: 2 } };
-    assert_eq!(told.recv_timeout(TIMEOUT), Ok(Told::Heard("m2".into(), stopped)));
-    assert_eq!(told.recv_timeout(TIMEOUT), Ok(Told::End));
+    assert_eq!(told.recv_timeout(waiting::LIMIT), Ok(Told::Heard("m2".into(), stopped)));
+    assert_eq!(told.recv_timeout(waiting::LIMIT), Ok(Told::End));
     assert!(ending.wait().is_err_and(|e| e.is_unsupported()), "this hub refuses it");
 }
 
@@ -166,10 +163,10 @@ fn how_a_reply_ended_is_told_again_on_a_new_connection() {
     });
     let (hub, _reading, voice_was_given, say, _changed) = reading_out(&first);
     let text = VoiceText(1);
-    voice_was_given.recv_timeout(TIMEOUT).unwrap();
-    voice_was_given.recv_timeout(TIMEOUT).unwrap();
+    voice_was_given.recv_timeout(waiting::LIMIT).unwrap();
+    voice_was_given.recv_timeout(waiting::LIMIT).unwrap();
     say.send(FromVoice::Finished(text)).unwrap();
-    waiting::thread::until(TIMEOUT, "the first connection to go", || first.is_disconnected());
+    waiting::thread::wait("the first connection to go", || first.is_disconnected());
 
     let (tell, told) = flume::unbounded();
     let second = stand_in_hub::connect(&dir.path().join("second.sock"), move |request| {
@@ -180,5 +177,5 @@ fn how_a_reply_ended_is_told_again_on_a_new_connection() {
     });
     hub.carry_on_to(&second);
 
-    assert_eq!(told.recv_timeout(TIMEOUT), Ok(Told::Heard("m1".into(), Ending::ToTheEnd)));
+    assert_eq!(told.recv_timeout(waiting::LIMIT), Ok(Told::Heard("m1".into(), Ending::ToTheEnd)));
 }

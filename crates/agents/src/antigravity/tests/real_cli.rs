@@ -3,7 +3,6 @@
 #![cfg(test)]
 
 use std::path::Path;
-use std::time::Duration;
 
 use hyper::StatusCode;
 use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Remember};
@@ -117,10 +116,8 @@ pub(super) async fn spawn_real_agy(
 
 pub(super) async fn recv_event(rx: &mut mpsc::Receiver<AgentOutput>) -> EventBody {
     loop {
-        let item = tokio::time::timeout(Duration::from_secs(20), rx.recv())
-            .await
-            .expect("timed out waiting for real agy event")
-            .expect("real agy channel closed unexpectedly");
+        let item =
+            waiting::task::for_signal("real agy event", rx.recv()).await.expect("real agy channel closed unexpectedly");
         if let AgentOutput::Event { body, .. } = item {
             return body;
         }
@@ -189,10 +186,7 @@ fn parallel_bg_script(readme_path: &str, req: &Value) -> Vec<Value> {
 }
 
 async fn recv_output(rx: &mut mpsc::Receiver<AgentOutput>) -> AgentOutput {
-    tokio::time::timeout(Duration::from_secs(20), rx.recv())
-        .await
-        .expect("timed out waiting for real agy event")
-        .expect("real agy channel closed unexpectedly")
+    waiting::task::for_signal("real agy output", rx.recv()).await.expect("real agy channel closed unexpectedly")
 }
 
 #[tokio::test]

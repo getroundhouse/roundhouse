@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::dialing::TicketSecret;
 use protocol::model::{InstanceId, Rev, SessionId, WorkspaceId};
@@ -50,7 +50,7 @@ fn recording_the_port_and_token_needs_an_open_chat_a_current_link_and_time_left(
     let store = store_with_session(dir.path());
     let (instance, workspace, chat) = (InstanceId::from("w"), WorkspaceId::from("w"), SessionId::from("s"));
     let secret = TicketSecret::from("once".to_owned());
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + waiting::LIMIT;
     assert!(store.instance_ticket(&instance, &secret).unwrap());
     let admitted = store.admit_worker(&secret, "key", deadline).unwrap();
     assert!(matches!(admitted, WorkerAdmission::Admitted(id) if id == instance));

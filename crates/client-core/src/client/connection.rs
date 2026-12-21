@@ -129,6 +129,8 @@ pub(super) struct Inner {
 pub(crate) struct Lasting {
     pub(crate) recorder: Arc<crate::diagnostics::Recorder>,
     pub(super) running: Arc<commands::Running>,
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) reads: Arc<commands::Running>,
     pub(super) lines: Arc<lines::Lines>,
     pub(super) marks: Arc<lines::Lines>,
     pub(super) queueing: Arc<queueing::Queueing>,

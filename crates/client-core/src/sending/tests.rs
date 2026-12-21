@@ -334,8 +334,9 @@ fn prompts_are_queued_in_the_order_they_were_written_though_the_first_is_still_a
 
     let first = client.start_queueing(&"s".into(), written("q1", vec![log()]));
     let second = client.start_queueing(&"s".into(), written("q2", Vec::new()));
-    // Long enough for the second to reach the hub, were it not waiting for the first.
-    waiting::thread::for_what_mustnt_happen(std::time::Duration::from_millis(200));
+    waiting::thread::wait("second prompt to wait behind first in line", || {
+        client.line_waiters(&"s".into()) == 1 || !heard.is_empty()
+    });
     let meanwhile: Vec<_> = heard.try_iter().collect();
     add.send(()).unwrap();
     first.wait().unwrap();

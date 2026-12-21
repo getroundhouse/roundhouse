@@ -14,7 +14,6 @@ mod tool_servers;
 mod windows;
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use hellos::hello;
 use process::Program;
@@ -30,7 +29,6 @@ use tokio::io::{
 };
 use tokio::net::TcpStream;
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
 use worker::{Config, CredentialHelper, Deleter, serve};
 
 /// The daemon in the role that starts a terminal's shell, which these tests' own program, where the worker runs, lacks.
@@ -62,10 +60,7 @@ async fn a_start_racing_the_hub_going_away_cannot_leave_the_worker_running() {
         hub_write.shutdown().await.unwrap();
         drop(hub_write);
 
-        timeout(Duration::from_secs(10), running)
-            .await
-            .unwrap_or_else(|_| panic!("attempt {attempt}: the worker didn't exit"))
-            .unwrap();
+        waiting::task::for_signal(format!("attempt {attempt}: the worker to exit"), running).await.unwrap();
     }
 }
 
@@ -97,7 +92,7 @@ async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
     hub_write.write_all(&lines).await.unwrap();
 
     let mut replies = BufReader::new(hub_read).lines();
-    let setup = timeout(Duration::from_secs(20), async {
+    let setup = waiting::task::for_signal("the script to be stopped", async {
         loop {
             let line = replies.next_line().await.unwrap().expect("a reply to the setup");
             if let WorkerFrame::Reply { id: 1, outcome } = frame::decode(line.as_bytes()).unwrap() {
@@ -105,8 +100,7 @@ async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
             }
         }
     })
-    .await
-    .expect("the script should have been stopped");
+    .await;
     assert_eq!(setup, WorkerOutcome::Response(WorkerResponse::SetupDone(SetupDone { code: None })));
 }
 
@@ -146,7 +140,7 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
         "content":[{"type":"text","text":expected.to_string()}]}});
     let answer = AskReply::Mcp(protocol::mcp::Response { status: 200, body: Some(response) });
     let (session_id, ask) = hub_answers(&mut frames, &mut hub_write, answer).await;
-    let response = timeout(Duration::from_secs(10), calling).await.expect("the call was never answered").unwrap();
+    let response = waiting::task::for_signal("tool call answer", calling).await.unwrap();
 
     assert_eq!(session_id.as_str(), "s");
     let WorkerAsk::ForwardMcp(asked) = ask else { panic!("expected one forwarded request") };
@@ -160,7 +154,7 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     assert_eq!(result["structuredContent"], expected);
     assert_eq!(result["content"], json!([{"type":"text","text":expected.to_string()}]));
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }
 
 struct Worker {
@@ -213,7 +207,7 @@ async fn replies_to(config: Config, calls: &[Vec<u8>]) -> std::collections::BTre
     let mut replies = BufReader::new(hub_read).lines();
     let mut answered = std::collections::BTreeMap::new();
     while answered.len() < calls.len() {
-        let line = timeout(Duration::from_secs(10), replies.next_line()).await.expect("a reply").unwrap().unwrap();
+        let line = waiting::task::for_signal("a reply", replies.next_line()).await.unwrap().unwrap();
         if let WorkerFrame::Reply { id, outcome } = frame::decode(line.as_bytes()).unwrap() {
             answered.insert(id, outcome);
         }
@@ -240,7 +234,7 @@ while [ $# -gt 0 ] && [ "$1" != --mcp-config ]; do shift; done
 
 async fn given(dir: &Path) -> (String, String) {
     let given = dir.join("given");
-    waiting::task::until(Duration::from_secs(10), "the CLI to start", || given.exists()).await;
+    waiting::task::wait("the CLI to start", || given.exists()).await;
     let given = std::fs::read_to_string(given).unwrap();
     let (path, told) = given.split_once('\n').unwrap();
     (path.to_string(), told.to_string())
@@ -271,7 +265,7 @@ async fn at_start(dir: &Path, serving: bool, token: bool) -> (WorkerOutcome, Opt
         None
     };
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
     (outcome, told)
 }
 
@@ -318,22 +312,21 @@ async fn hub_answers<R: AsyncRead + Unpin>(
     hub_write: &mut WriteHalf<DuplexStream>,
     answer: AskReply,
 ) -> (SessionId, WorkerAsk) {
-    let (id, session_id, ask) = timeout(Duration::from_secs(10), async {
+    let (id, session_id, ask) = waiting::task::for_signal("the hub to be asked", async {
         loop {
             if let WorkerFrame::Ask { id, session_id, ask, .. } = next_frame(frames).await {
                 return (id, session_id, ask);
             }
         }
     })
-    .await
-    .expect("the hub was never asked");
+    .await;
     let answer = AskAnswer { answer: id, outcome: AskOutcome::Response(answer) };
     hub_write.write_all(&frame::encode(&answer).unwrap()).await.unwrap();
     (session_id, ask)
 }
 
 async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) -> WorkerOutcome {
-    timeout(Duration::from_secs(10), async {
+    waiting::task::for_signal(format!("call {to} to be answered"), async {
         loop {
             if let WorkerFrame::Reply { id, outcome } = next_frame(frames).await
                 && id == to
@@ -343,7 +336,6 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
         }
     })
     .await
-    .unwrap_or_else(|_| panic!("call {to} was never answered"))
 }
 
 /// Calls a tool unknown to the worker as the Claude CLI does, offering tasks. The fake agent's

@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::time::Duration;
 
 use protocol::terminal::{RowJson, TerminalPicture};
 use tokio::time::Instant;
@@ -59,16 +58,26 @@ async fn a_terminal_is_sent_as_pictures_only_while_its_hub_watches_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut hub = Hub::start(dir.path()).await;
     hub.open_unwatched("t", dir.path()).await;
-    hub.type_in("t", "echo un''watched").await;
-    // Longer than a picture takes to come, once it's due.
-    hub.keep_for(Duration::from_millis(300)).await;
+    hub.type_in("t", "echo un''watched; touch \"$HOME/step1\"").await;
+    waiting::task::wait("first command to finish", || dir.path().join("step1").exists()).await;
+    hub.until_mirror_has("t", "unwatched").await;
+    // One more round-trip through the terminal actor and outbox flushes anything it would have sent.
+    let _ = hub.screen_text("t").await;
     let unwatched = hub.pictures.len();
     hub.watch("t", true).await;
     hub.until_shown("unwatched").await;
 
+    // A second watched terminal advances past the worker's picture pacing while `t` is unwatched.
+    hub.open("pace", dir.path()).await;
     hub.watch("t", false).await;
-    hub.type_in("t", "echo un''watched again").await;
-    hub.keep_for(Duration::from_millis(300)).await;
+    hub.type_in("t", "echo un''watched again; touch \"$HOME/step2\"").await;
+    waiting::task::wait("second command to finish", || dir.path().join("step2").exists()).await;
+    hub.until_mirror_has("t", "unwatched again").await;
+    hub.type_in("pace", "echo pa''ce1").await;
+    hub.until_shown("pace1").await;
+    hub.type_in("pace", "echo pa''ce2").await;
+    hub.until_shown("pace2").await;
+    let _ = hub.screen_text("t").await;
     let again = |(picture, _): &(TerminalPicture, Instant)| {
         picture.rows.iter().flat_map(|run| &run.rows).any(|row| text(row).contains("unwatched again"))
     };

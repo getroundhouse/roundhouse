@@ -100,6 +100,7 @@ async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration, state: A
     looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         looks.tick().await;
+        State::note_look_tick(&mut state.lock());
         let (in_dir, looking) = (dir.clone(), builds.clone());
         let looked = tokio::task::spawn_blocking(move || {
             private_files::create_dir_all(&in_dir).map_err(|source| UpdateError::Folder { path: in_dir, source })?;
@@ -114,6 +115,7 @@ async fn look_for_builds(dir: PathBuf, builds: Builds, every: Duration, state: A
             }
             Err(e) => warn!(name: "browser.not_updated", error = %e, "Looking for a newer build of Chrome stopped"),
         }
+        State::note_look_completed(&mut state.lock());
     }
 }
 

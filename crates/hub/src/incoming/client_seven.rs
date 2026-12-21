@@ -26,7 +26,7 @@ use super::{Endpoint, Incoming};
 use crate::hub::tests::hub_in;
 use crate::hub::{Counted, Hub};
 
-pub(super) const WITHIN: Duration = Duration::from_secs(10);
+pub(super) const WITHIN: Duration = waiting::LIMIT;
 
 pub(super) struct Listener {
     pub(super) address: HubAddress,

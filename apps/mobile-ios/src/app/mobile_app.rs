@@ -258,6 +258,11 @@ impl MobileApp {
     }
 
     #[cfg(feature = "testing")]
+    pub fn commands_finished(&self, cx: &App) -> Option<flume::Receiver<()>> {
+        self.hub(cx).map(|hub| hub.commands().finished())
+    }
+
+    #[cfg(feature = "testing")]
     pub fn unsaid_references(&self, cx: &App) -> Vec<String> {
         let Some(feed) = self.ready_hub(cx).and_then(|hub| hub.records()).filter(client_core::RecordsFeed::connected)
         else {

@@ -48,7 +48,7 @@ async fn a_failed_write_revokes_the_source_even_while_the_provider_keeps_stdout_
 }
 
 async fn next(feed: &mut Notices) -> Arc<HubNotice> {
-    waiting::task::until_ok(Duration::from_secs(5), || feed.try_recv()).await
+    waiting::task::wait_ok(|| feed.try_recv()).await
 }
 
 async fn status(feed: &mut Notices, expected: ProviderStatus) -> ConfiguredProvider {

@@ -68,8 +68,6 @@ pub(crate) async fn room(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use protocol::capability::approvals::{Asks, Request};
     use protocol::capability::asking::{Choose, Question, TypedAnswer};
 
@@ -98,8 +96,8 @@ mod tests {
         };
         let (tx, mut rx) = mpsc::channel(4);
         tx.send(AgentOutput::event(asked, None)).await.unwrap();
-        let read = tokio::time::timeout(Duration::from_secs(5), read_title(&mut rx)).await;
-        assert!(matches!(read, Ok(Err(AgentError::NoTitle(NoTitle::Asked)))));
+        let read = waiting::task::for_signal("title to end when model asks", read_title(&mut rx)).await;
+        assert!(matches!(read, Err(AgentError::NoTitle(NoTitle::Asked))));
         drop(tx);
     }
 }

@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use awake::Awake;
@@ -144,6 +146,8 @@ pub struct Hub {
     pub(super) activity: Mutex<super::activity::Activity>,
     pub(crate) clients: AtomicU32,
     pub(crate) requests: AtomicU32,
+    #[cfg(test)]
+    pub(crate) restart_waits: AtomicUsize,
 }
 
 impl Hub {

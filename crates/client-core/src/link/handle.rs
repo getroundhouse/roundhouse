@@ -13,6 +13,8 @@ pub struct Link<C: Connect> {
     shared: Arc<Shared<C>>,
     changed: flume::Receiver<()>,
     asks: flume::Sender<Ask<C>>,
+    #[cfg(test)]
+    sync: flume::Sender<flume::Sender<()>>,
 }
 
 pub(super) struct Shared<C: Connect> {
@@ -46,6 +48,8 @@ impl<C: Connect> Link<C> {
     pub fn start_waiting(connect: C, waits: Waits) -> Link<C> {
         let (signal, changed) = flume::bounded(1);
         let (asks, asked) = flume::unbounded();
+        #[cfg(test)]
+        let (sync, synced) = flume::unbounded();
         let shared = Arc::new(Shared {
             state: Mutex::new(LinkState::Connecting(None)),
             kept: Arc::new(Kept::new()),
@@ -60,7 +64,14 @@ impl<C: Connect> Link<C> {
                 linker.run();
             }
         });
-        let linker = Linker::new(connect, shared.clone(), asked, waits);
+        let linker = Linker::new(
+            connect,
+            shared.clone(),
+            asked,
+            waits,
+            #[cfg(test)]
+            synced,
+        );
         match spawned {
             Ok(_) => {
                 let _ = give.send(linker);
@@ -70,7 +81,13 @@ impl<C: Connect> Link<C> {
                 shared.tell();
             }
         }
-        Link { shared, changed, asks }
+        Link {
+            shared,
+            changed,
+            asks,
+            #[cfg(test)]
+            sync,
+        }
     }
 
     /// Says that something changed: how the link stands, a new connection, the records, or an error. Changes not yet
@@ -113,5 +130,13 @@ impl<C: Connect> Link<C> {
     /// If `first` fails, the link waits until it's asked to connect again.
     pub fn connect_after(&self, first: impl FnOnce(&mut C) -> Result<(), C::Failure> + Send + 'static) {
         let _ = self.asks.send(Ask::After(Box::new(first)));
+    }
+
+    /// Waits for the link thread to observe any pending feed change or elapsed deadline before replying.
+    #[cfg(test)]
+    pub(crate) fn sync_for_test(&self) {
+        let (done, waited) = flume::bounded(1);
+        self.sync.send(done).expect("link thread stopped");
+        waited.recv_timeout(waiting::LIMIT).expect("link thread did not answer sync");
     }
 }

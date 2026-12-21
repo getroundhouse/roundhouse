@@ -12,7 +12,7 @@ use crate::loopback::page::said;
 
 /// Longer than any test here waits for what it's waiting on.
 const NEVER: Duration = Duration::from_secs(600);
-const SOON: Duration = Duration::from_secs(5);
+const SOON: Duration = waiting::LIMIT;
 
 /// A manifest with what HTML would read as markup in its description.
 fn manifest(bound: &Bound) -> serde_json::Value {
@@ -31,7 +31,7 @@ fn address_of(url: &str) -> SocketAddr {
 }
 
 fn until_refused(address: SocketAddr) {
-    waiting::thread::until(SOON, format!("still listening at {address}"), || TcpStream::connect(address).is_err());
+    waiting::thread::wait(format!("still listening at {address}"), || TcpStream::connect(address).is_err());
 }
 
 #[test]

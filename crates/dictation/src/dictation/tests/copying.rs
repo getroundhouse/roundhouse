@@ -1,4 +1,4 @@
-use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, the_rest};
+use super::support::{KEEP, SCRIPT, dictation, feed, the_rest};
 use super::watched::Gate;
 use crate::dictation::buffer::{Buffer, MAX_SAMPLES};
 use crate::dictation::{Copied, Dictation};
@@ -7,10 +7,13 @@ use crate::{AudioIn, Engine, Hints, Language};
 
 fn all(audio: &flume::Receiver<Vec<f32>>) -> Vec<f32> {
     let mut all = Vec::new();
-    while let Ok(buffer) = audio.recv_timeout(TIMEOUT) {
-        all.extend(buffer);
+    loop {
+        match audio.recv_timeout(waiting::LIMIT) {
+            Ok(buffer) => all.extend(buffer),
+            Err(flume::RecvTimeoutError::Disconnected) => break,
+            Err(flume::RecvTimeoutError::Timeout) => panic!("timed out waiting for copied audio"),
+        }
     }
-    assert!(audio.is_disconnected(), "it closes once the last has come");
     all
 }
 
@@ -39,7 +42,7 @@ fn one_cancelled_before_the_engine_got_to_it_is_copied_whole() {
     };
     let dictation = Dictation::start(load, KEEP).unwrap();
     let Copied { recording, audio, .. } = dictation.record_copying(AudioIn::Fed, Hints::default(), Language::Auto);
-    at_gate.recv_timeout(TIMEOUT).unwrap();
+    at_gate.recv_timeout(waiting::LIMIT).expect("engine to reach gate");
     feed(&recording, &said);
     recording.cancel();
 

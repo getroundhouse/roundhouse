@@ -11,27 +11,37 @@ use crate::worker_link::WorkerLink;
 
 impl Hub {
     /// Replaces `link` once two looks in a row find nothing in the workspace at work.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "how often a worker of another build is looked at, to replace it once nothing in its workspace is at work"
-    )]
     pub(in super::super) async fn replace_once_idle(
         self: &Arc<Self>,
         workspace_id: WorkspaceId,
         link: Arc<WorkerLink>,
     ) {
-        let Some(word) = self.worker_word(&workspace_id, &link) else { return };
+        let _ = self.start_replacing_once_idle(workspace_id, link).await;
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "how often a worker of another build is looked at, to replace it once nothing in its workspace is at work"
+    )]
+    pub(super) async fn start_replacing_once_idle(
+        self: &Arc<Self>,
+        workspace_id: WorkspaceId,
+        link: Arc<WorkerLink>,
+    ) -> Option<tokio::task::JoinHandle<u32>> {
+        let word = self.worker_word(&workspace_id, &link)?;
         self.worker_build_heard(&workspace_id, &word).await;
         let hub = self.clone();
         let span = spans::workspace(&workspace_id);
-        tokio::spawn(
+        Some(tokio::spawn(
             async move {
                 let mut idle_before = false;
+                let mut looks = 0u32;
                 loop {
                     tokio::select! {
                         () = tokio::time::sleep(hub.timers.look_every) => {}
-                        () = link.wait_closed() => break,
+                        () = link.wait_closed() => break looks,
                     }
+                    looks += 1;
                     let idle = hub.nothing_at_work_in(&workspace_id, &link);
                     if !idle {
                         // `other_builds` in the daemon's e2e tests counts these, to know two looks have kept it.
@@ -44,13 +54,13 @@ impl Hub {
                         );
                     }
                     if idle && idle_before && hub.replace_if_idle(&workspace_id, &link).await {
-                        break;
+                        break looks;
                     }
                     idle_before = idle;
                 }
             }
             .instrument(span),
-        );
+        ))
     }
 
     pub(crate) async fn worker_build_heard(&self, workspace_id: &WorkspaceId, word: &WorkerWord<'_>) {

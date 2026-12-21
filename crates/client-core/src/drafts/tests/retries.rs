@@ -46,7 +46,7 @@ impl Streams for Link {
     fn call(&self, request: &[u8], _: Route, _: Option<&mut crate::diagnostics::Progress>) -> crate::Result<Vec<u8>> {
         let (reply, answer) = flume::bounded(1);
         self.calls.send(Attempt { bytes: request.to_vec(), reply }).unwrap();
-        answer.recv_timeout(TIMEOUT).unwrap()
+        answer.recv_timeout(waiting::LIMIT).unwrap()
     }
 }
 
@@ -59,7 +59,7 @@ fn connect(durable: bool) -> (Connection, flume::Receiver<Attempt>) {
     let client = Connection::over(Transport::new(reader, writer, link)).unwrap();
     std::thread::scope(|scope| {
         scope.spawn(|| client.hello("test".into()).unwrap());
-        let offer = control.rx.recv_timeout(TIMEOUT).unwrap();
+        let offer = control.rx.recv_timeout(waiting::LIMIT).unwrap();
         let hello = frame::read_call::<ClientRequest>(&offer).unwrap();
         let answer = HelloReply {
             comment_ranges: false,
@@ -102,18 +102,18 @@ fn a_lost_reply_repeats_the_same_save_across_connections() {
     let (one, first) = connect(true);
     let drafts = Drafts::start(&one);
     drafts.set(change("first"));
-    let sent = first.recv_timeout(TIMEOUT).unwrap();
+    let sent = first.recv_timeout(waiting::LIMIT).unwrap();
     let id = sent.id();
     sent.reply.send(Err(ClientError::Disconnected)).unwrap();
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(drafts.unkept(&DraftKey::NewWorkspace));
 
     let (two, next) = connect(true);
     drafts.reconnect(&two);
-    let retry = next.recv_timeout(TIMEOUT).unwrap();
+    let retry = next.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(sent.bytes, retry.bytes);
     let latest = retry.kept("a later edit elsewhere");
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert!(!drafts.unkept(&DraftKey::NewWorkspace));
 
     let older = NewWorkspaceDraft { text: "old".into(), rev: Rev::new(2), ..NewWorkspaceDraft::default() };
@@ -121,10 +121,10 @@ fn a_lost_reply_repeats_the_same_save_across_connections() {
     assert!(drafts.from_elsewhere(&latest), "the client should take the later text");
     drafts.took(latest);
     drafts.set(change("another edit"));
-    let fresh = next.recv_timeout(TIMEOUT).unwrap();
+    let fresh = next.recv_timeout(waiting::LIMIT).unwrap();
     assert_ne!(id, fresh.id());
     fresh.kept("another edit");
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
 }
 
 #[test]
@@ -135,13 +135,13 @@ fn a_reset_stream_retries_the_same_edit_without_a_reconnect() {
     let stats = lasting.recorder.watch();
     let drafts = Drafts::start(&client);
     drafts.set(change("one"));
-    let sent = heard.recv_timeout(TIMEOUT).unwrap();
+    let sent = heard.recv_timeout(waiting::LIMIT).unwrap();
     sent.reset();
-    let retry = heard.recv_timeout(TIMEOUT).unwrap();
+    let retry = heard.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(sent.id(), retry.id());
     assert_eq!(sent.bytes, retry.bytes);
     let same = retry.kept("one");
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert!(!drafts.from_elsewhere(&same));
     assert_eq!(stats.completed().iter().map(|c| c.retry).collect::<Vec<_>>(), [false, true]);
     assert!(!drafts.unkept(&DraftKey::NewWorkspace));
@@ -152,17 +152,17 @@ fn a_new_edit_replaces_a_pending_retry_and_gets_its_own_id() {
     let (client, heard) = connect(true);
     let drafts = Drafts::start(&client);
     drafts.set(change("first"));
-    let first = heard.recv_timeout(TIMEOUT).unwrap();
+    let first = heard.recv_timeout(waiting::LIMIT).unwrap();
     drafts.set(change("second"));
     first.reset();
 
-    let second = heard.recv_timeout(TIMEOUT).unwrap();
+    let second = heard.recv_timeout(waiting::LIMIT).unwrap();
     assert_ne!(first.id(), second.id());
     let call = frame::decode::<Invocation<ClientRequest>>(&second.bytes).unwrap();
     let ClientRequest::NewWorkspaceDraftKeep(request) = call.request else { panic!("expected a draft") };
     assert_eq!(request.draft.text, "second");
     second.kept("second");
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert!(!drafts.unkept(&DraftKey::NewWorkspace));
 }
 
@@ -171,21 +171,21 @@ fn reconnecting_to_an_older_hub_never_turns_a_prepared_save_into_a_fresh_write()
     let (one, first) = connect(true);
     let drafts = Drafts::start(&one);
     drafts.set(change("first"));
-    let sent = first.recv_timeout(TIMEOUT).unwrap();
+    let sent = first.recv_timeout(waiting::LIMIT).unwrap();
     sent.reply.send(Err(ClientError::Disconnected)).unwrap();
 
     let (older, bare) = connect(false);
     drafts.reconnect(&older);
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(bare.is_empty());
     assert!(drafts.unkept(&DraftKey::NewWorkspace));
 
     let (again, heard) = connect(true);
     drafts.reconnect(&again);
-    let retry = heard.recv_timeout(TIMEOUT).unwrap();
+    let retry = heard.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(sent.id(), retry.id());
     retry.kept("first");
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
 }
 
 #[test]
@@ -193,17 +193,17 @@ fn older_hubs_still_get_bare_saves_on_reconnect() {
     let (one, first) = connect(false);
     let drafts = Drafts::start(&one);
     drafts.set(change("first"));
-    let sent = first.recv_timeout(TIMEOUT).unwrap();
+    let sent = first.recv_timeout(waiting::LIMIT).unwrap();
     let request = frame::decode::<ClientRequest>(&sent.bytes).unwrap();
     assert!(matches!(request, ClientRequest::NewWorkspaceDraftKeep(_)));
     sent.reply.send(Err(ClientError::Disconnected)).unwrap();
 
     let (two, next) = connect(false);
     drafts.reconnect(&two);
-    let retry = next.recv_timeout(TIMEOUT).unwrap();
+    let retry = next.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(sent.bytes, retry.bytes);
     retry.kept("first");
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
 }
 
 #[test]
@@ -213,18 +213,18 @@ fn a_file_stream_retries_even_with_no_draft_waiting() {
     let upload = file("notes");
     let attachment = upload.attachment.clone();
     drafts.attach(FilesFor::NewWorkspace, upload);
-    let sent = heard.recv_timeout(TIMEOUT).unwrap();
+    let sent = heard.recv_timeout(waiting::LIMIT).unwrap();
     sent.reset();
-    let retry = heard.recv_timeout(TIMEOUT).unwrap();
+    let retry = heard.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(retry.bytes, sent.bytes);
     retry.reply.send(Ok(frame::encode(&Outcome::Response(&attachment)).unwrap())).unwrap();
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
 
     drafts.detach(FilesFor::NewWorkspace, &attachment.id);
-    let removed = heard.recv_timeout(TIMEOUT).unwrap();
+    let removed = heard.recv_timeout(waiting::LIMIT).unwrap();
     removed.reset();
-    let retry = heard.recv_timeout(TIMEOUT).unwrap();
+    let retry = heard.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(removed.bytes, retry.bytes);
     retry.reply.send(Ok(frame::encode(&Outcome::Response(())).unwrap())).unwrap();
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 }

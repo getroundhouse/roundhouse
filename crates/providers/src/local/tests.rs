@@ -40,8 +40,8 @@ fn recorded_group(dir: &Path, name: &str, script: &str) -> (u32, std::thread::Jo
     (pid, std::thread::spawn(move || leader.wait().unwrap()))
 }
 
-async fn until_there(path: &Path, never: &str) {
-    waiting::task::until(Duration::from_secs(10), never, || path.exists()).await;
+async fn until_there(path: &Path, what: &str) {
+    waiting::task::wait(what, || path.exists()).await;
 }
 
 /// Kills what's left, so a test that fails doesn't leave it running.
@@ -60,7 +60,7 @@ async fn what_a_recorded_group_leaves_once_its_leader_exits_is_stopped() {
     // The leader exits on SIGTERM, and what it started ignores it, which what that starts inherits.
     let script = format!("sh -c 'trap \"\" TERM; : > {}; while :; do sleep 0.05; done' & wait", left.display());
     let (leader, reaped) = recorded_group(dir.path(), "s.pid", &script);
-    until_there(&left, "what the leader started never ran").await;
+    until_there(&left, "what the leader started to run").await;
 
     stop_orphans(dir.path(), GRACE).await;
     let left_running = killed_if_left(leader);
@@ -85,12 +85,12 @@ async fn recorded_groups_are_all_asked_to_stop_before_any_is_waited_for() {
     let (second, second_reaped) = recorded_group(dir.path(), "b.pid", &until_both_asked("b", "a"));
     // A shell asked before it gets to its `trap` would stop when asked, rather than once both had been.
     for ready in ["a", "b"] {
-        until_there(Path::new(&at(ready)), "a group never got to waiting to be asked").await;
+        until_there(Path::new(&at(ready)), "a group to wait to be asked").await;
     }
 
     let instance = dir.path().to_owned();
     let stopping = tokio::spawn(async move { stop_orphans(&instance, PATIENT).await });
-    let stopped = waiting::task::up_to(Duration::from_secs(10), || stopping.is_finished()).await;
+    let stopped = waiting::task::up_to(waiting::LIMIT, || stopping.is_finished()).await;
     let left = [first, second].map(killed_if_left);
 
     assert!(stopped, "one was asked only once the other had gone, or neither was asked");

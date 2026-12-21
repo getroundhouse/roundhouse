@@ -315,8 +315,7 @@ mod tests {
     use super::*;
     use crate::network::Told;
 
-    /// Long enough for a thread to load a stand-in engine.
-    const LIMIT: Duration = Duration::from_secs(10);
+    const LIMIT: Duration = waiting::LIMIT;
 
     fn on(cx: &mut TestAppContext) {
         on_loading(cx, Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn Engine>)));
@@ -377,13 +376,13 @@ mod tests {
             Running(Arc::clone(&counted))
         };
         on_loading(cx, finishing(load, keep_running));
-        waiting::thread::until(LIMIT, "it to keep running while it loads", || running.load(Ordering::SeqCst) == 1);
+        waiting::thread::wait("it to keep running while it loads", || running.load(Ordering::SeqCst) == 1);
 
         cx.update(|cx| in_front(false, cx));
         assert!(matches!(readiness(cx), Readiness::Off), "let go of in the background");
         assert_eq!(running.load(Ordering::SeqCst), 1, "it keeps running until the load ends");
 
         open.send(()).unwrap();
-        waiting::thread::until(LIMIT, "the load to end, and with it the time", || running.load(Ordering::SeqCst) == 0);
+        waiting::thread::wait("the load to end, and with it the time", || running.load(Ordering::SeqCst) == 0);
     }
 }

@@ -9,7 +9,7 @@ use browser::{Builds, Platform, Source};
 use fetching::serving::{Reply, Server, serve};
 
 use super::browser::{chat_tab, later};
-use super::stand_in::{A_DAY, LIMIT, sessions, stopped, turned_on, with_a_stand_in};
+use super::stand_in::{A_DAY, sessions, stopped, turned_on, with_a_stand_in};
 use crate::browser_sessions::{BrowserError, BrowserSessions, Closed, HubChrome};
 
 const STABLE: &str = "158.0.8127.107";
@@ -57,9 +57,11 @@ async fn while_off_a_chat_is_refused_its_tab_and_nothing_is_started_downloaded_o
 
         let refused = sessions.chat_tab(&"w".into(), &"a".into()).await;
         later(A_DAY * 2).await;
-        waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+        tokio::task::yield_now().await;
 
         assert!(matches!(refused, Err(BrowserError::Off)), "{case}: {refused:?}");
+        assert!(!sessions.is_looking(), "{case}: look task started while off");
+        assert_eq!(sessions.looks_started(), 0, "{case}: look task started while off");
         let started = record.map_or_default(|record| record.lines());
         assert_eq!(started, Vec::<serde_json::Value>::new(), "{case}: Chrome was started");
         assert_eq!(google.listing.asked(), Vec::<String>::new(), "{case}");
@@ -76,12 +78,18 @@ async fn turned_on_it_downloads_stables_build_at_once_and_turned_on_again_asks_n
     let sessions = sessions(dir.path(), &google.listing.base);
 
     sessions.turn(true);
-    waiting::task::until(LIMIT, "Stable's build to download", || installed(dir.path()) == [STABLE]).await;
+    waiting::task::wait("Stable's build to download", || {
+        installed(dir.path()) == [STABLE] && sessions.looks_completed() == 1
+    })
+    .await;
     sessions.turn(true);
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+    tokio::task::yield_now().await;
     let running = sessions.browser_runs();
+    let started = sessions.looks_started();
+    let ticks = sessions.looks_ticks();
     sessions.stop().await;
 
+    assert_eq!((started, ticks), (1, 1), "turning on again started another look");
     assert_eq!(google.listing.asked(), ["listing.json"]);
     assert_eq!(google.archives.asked(), ["chrome.zip"]);
     assert!(!running, "a download starts no browser");
@@ -94,25 +102,34 @@ async fn while_on_it_looks_for_a_newer_stable_build_each_day_and_carries_on_when
     let dir = tempfile::tempdir().unwrap();
     let sessions = sessions(dir.path(), &google.listing.base);
     sessions.turn(true);
-    waiting::task::until(LIMIT, "Stable's build to download", || installed(dir.path()) == [STABLE]).await;
+    waiting::task::wait("Stable's build to download", || {
+        installed(dir.path()) == [STABLE] && sessions.looks_completed() == 1
+    })
+    .await;
 
     // An hour short, so the real time the first look took can't bring the second one into it.
     later(A_DAY.saturating_sub(Duration::from_hours(1))).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
-    let before_a_day = google.listing.asked().len();
+    tokio::task::yield_now().await;
+    let before_a_day = (google.listing.asked().len(), sessions.looks_ticks());
     later(Duration::from_hours(1)).await;
-    waiting::task::until(LIMIT, "the second look", || google.listing.asked().len() == 2).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+    waiting::task::wait("the second look to finish", || sessions.looks_completed() == 2).await;
     let unread = installed(dir.path());
     later(A_DAY).await;
-    waiting::task::until(LIMIT, "the newer build to download", || installed(dir.path()) == [NEXT, STABLE]).await;
+    waiting::task::wait("the newer build to download", || {
+        installed(dir.path()) == [NEXT, STABLE] && sessions.looks_completed() == 3
+    })
+    .await;
     sessions.turn(false);
     later(A_DAY * 2).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
+    tokio::task::yield_now().await;
+    let looking_after_off = sessions.is_looking();
+    let ticks_after_off = sessions.looks_ticks();
     sessions.stop().await;
 
-    assert_eq!(before_a_day, 1, "it looked again within a day");
+    assert_eq!(before_a_day, (1, 1), "it looked again within a day");
     assert_eq!(unread, [STABLE], "a listing it couldn't read changed nothing");
+    assert!(!looking_after_off, "look task stayed alive once turned off");
+    assert_eq!(ticks_after_off, 3, "it ticked again once it was off");
     assert_eq!(google.listing.asked().len(), 3, "it looked again once it was off");
     assert_eq!(google.archives.asked(), ["chrome.zip", "chrome.zip"]);
 }
@@ -134,22 +151,22 @@ async fn a_newer_build_downloaded_leaves_only_it_and_the_one_before_unless_a_bro
         };
         let sessions = BrowserSessions::new(Some(HubChrome { dir: dir.path().join("browser"), source }), every);
         sessions.turn(true);
-        waiting::task::until(LIMIT, "the first look", || installed(dir.path()) == [STABLE]).await;
+        waiting::task::wait("the first look", || installed(dir.path()) == [STABLE] && sessions.looks_completed() == 1)
+            .await;
         if runs {
             chat_tab(&sessions, "w", "a").await;
         }
 
         later(every).await;
-        waiting::task::until(LIMIT, "the next build to download", || installed(dir.path()).len() == 2).await;
+        waiting::task::wait("the next build to download", || {
+            installed(dir.path()).len() == 2 && sessions.looks_completed() == 2
+        })
+        .await;
         let with_two = installed(dir.path());
         later(every).await;
-        waiting::task::until(LIMIT, "the build after to download", || installed(dir.path())[0] == LATER).await;
-        // Removing them follows the download.
+        // Removing older builds runs before `looks_completed` advances.
+        waiting::task::wait("the third look to finish", || sessions.looks_completed() == 3).await;
         let all = [LATER, NEXT, STABLE].map(str::to_string);
-        if !runs {
-            waiting::task::until(LIMIT, "the oldest to be removed", || installed(dir.path()).len() == 2).await;
-        }
-        waiting::task::for_what_mustnt_happen(Duration::from_millis(200)).await;
         let running = sessions.browser_runs();
         kept.push((runs, running, with_two, installed(dir.path()), all));
         sessions.stop().await;

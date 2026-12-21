@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use std::time::Duration;
-
 use agents::claude::spawn_at;
 use agents::{AgentOptions, AgentOutput, HubToolServer, ToolServers};
 use protocol::capability::setup::{ListsTools, ServerState, ServerTool, ToolServerState};
@@ -10,7 +8,6 @@ use protocol::event::EventBody;
 use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tokio::time::timeout;
 
 use crate::process::{script, spec, until_exit};
 
@@ -97,7 +94,7 @@ async fn servers_said(output: &mut mpsc::Receiver<AgentOutput>) -> Vec<ToolServe
             }
         }
     };
-    timeout(Duration::from_secs(20), said).await.expect("a report")
+    waiting::task::for_signal("tool servers report", said).await
 }
 
 /// A CLI that lists Linear, writes each set it's given to `asked`, and answers two, as the CLI does once it has tried

@@ -135,11 +135,7 @@ mod tests {
         signal_group(leader.id(), Signal::Kill);
 
         assert_eq!(leader.wait().unwrap().signal(), Some(libc::SIGKILL));
-        waiting::thread::until(
-            std::time::Duration::from_secs(5),
-            "the child of the group leader is still running",
-            || start_time(sleeper).is_none(),
-        );
+        waiting::thread::wait("the child of the group leader to exit", || start_time(sleeper).is_none());
     }
 
     #[test]
@@ -155,11 +151,7 @@ mod tests {
 
         assert!(outlasted, "the group went with its leader");
         // The one left is init's to reap, in its own time.
-        waiting::thread::until(
-            std::time::Duration::from_secs(5),
-            "the group is still running after it was killed",
-            || !group_running(leader.id()),
-        );
+        waiting::thread::wait("the group to exit after it was killed", || !group_running(leader.id()));
         assert!(!group_running(0) && !group_running(1));
     }
 

@@ -17,8 +17,6 @@ use test_hub::events::{finished_turn, first_turn, text, turn, user_prompt};
 
 use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
 
-/// The app takes up a new connection at once.
-const LONG_ENOUGH: Duration = Duration::from_millis(300);
 /// Longer than the find bar waits for typing to pause.
 const PAUSE: Duration = Duration::from_secs(1);
 
@@ -28,12 +26,10 @@ pub(crate) fn connect_again(ui: &mut Ui<'_>) {
     ui.cx.update(|cx| view.update(cx, AppView::connect));
 }
 
-pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut Ui<'_>) -> bool) {
-    let broke = waiting::thread::up_to(LONG_ENOUGH, || {
-        ui.frame();
-        !holds(ui)
-    });
-    assert!(!broke, "{what}");
+/// Waits until the window has taken up the catching-up connection and any in-flight hub work has settled.
+pub(crate) fn wait_until_catching_up(ui: &mut Ui<'_>) {
+    ui.wait("the app to take up the catching-up connection", |ui| ui.view().is_catching_up());
+    ui.wait_for_hub_work();
 }
 
 /// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
@@ -49,7 +45,8 @@ fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppConte
 
     connect_again(&mut ui);
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
-    throughout(&mut ui, "Send stays off while the connection catches up", |ui| ui.off("send"));
+    wait_until_catching_up(&mut ui);
+    assert!(ui.off("send"), "Send stays off while the connection catches up");
     ui.press("enter");
 
     assert_eq!(ui.composer_text(), "say:after", "Enter left what's typed");
@@ -129,7 +126,8 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
 
     ui.click("all-file-notes.txt");
-    throughout(&mut ui, "nothing is read while the connection catches up", |ui| shown_text(ui).is_none());
+    wait_until_catching_up(&mut ui);
+    assert!(shown_text(&ui).is_none(), "nothing is read while the connection catches up");
 
     assert_eq!(asked.count("workspace_file_read"), 0, "nothing was asked");
     held.let_go();
@@ -163,7 +161,8 @@ fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_
     let mut ui = Ui::open_window(cx, source, None);
     ui.wait("the next connection's list to be held", |_| held.held() > 0);
 
-    throughout(&mut ui, "nothing is read back while the connection catches up", |ui| ui.attached().is_empty());
+    wait_until_catching_up(&mut ui);
+    assert!(ui.attached().is_empty(), "nothing is read back while the connection catches up");
     held.let_go();
 
     ui.wait("the file, back in the composer", |ui| ui.attached() == ["shot.png"]);
@@ -184,7 +183,8 @@ fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has
 
     ui.open_new_workspace();
     ui.wait("the next connection's list to be held", |_| held.held() > 0);
-    throughout(&mut ui, "nothing is read back while the connection catches up", |ui| ui.dialog_attached().is_empty());
+    wait_until_catching_up(&mut ui);
+    assert!(ui.dialog_attached().is_empty(), "nothing is read back while the connection catches up");
     held.let_go();
 
     ui.wait("the file, back in the dialog", |ui| ui.dialog_attached() == ["shot.png"]);

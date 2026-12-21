@@ -164,6 +164,11 @@ impl Hub {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn setup_gate_waiters(&self, workspace_id: &WorkspaceId) -> usize {
+        self.setup_gates.lock().get(workspace_id).map_or(0, |gate| gate.done.receiver_count())
+    }
+
     pub(crate) async fn workspace_setup_log(self: &Arc<Self>, id: WorkspaceId) -> Result<String, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();

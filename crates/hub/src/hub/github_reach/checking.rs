@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use protocol::model::{GithubUsername, Linking, Reach, RepositoryId};
@@ -37,6 +39,8 @@ pub(super) struct Checks {
     /// The number of each repository's newest check. Only its answer is recorded.
     newest: HashMap<RepositoryId, u64>,
     started: u64,
+    #[cfg(test)]
+    completed: Option<Arc<AtomicUsize>>,
 }
 
 struct Checked {
@@ -56,7 +60,15 @@ impl Checks {
             under_way: JoinSet::new(),
             newest: HashMap::new(),
             started: 0,
+            #[cfg(test)]
+            completed: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_completed(mut self, completed: Arc<AtomicUsize>) -> Self {
+        self.completed = Some(completed);
+        self
     }
 
     pub(super) async fn run(mut self) {
@@ -87,7 +99,13 @@ impl Checks {
                     }
                     _ = again.tick() => self.check(&credential, self.pushes_to.keys().cloned().collect()),
                     Some(checked) = self.under_way.join_next() => match checked {
-                        Ok(checked) => self.keep(checked).await,
+                        Ok(checked) => {
+                            self.keep(checked).await;
+                            #[cfg(test)]
+                            if let Some(completed) = &self.completed {
+                                completed.fetch_add(1, Ordering::SeqCst);
+                            }
+                        }
                         Err(e) if e.is_cancelled() => {}
                         Err(e) => {
                             warn!(

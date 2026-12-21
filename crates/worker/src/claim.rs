@@ -27,11 +27,15 @@ pub enum ClaimError {
 }
 
 pub fn claim_instance(state_dir: &Path) -> Result<InstanceClaim, ClaimError> {
+    claim_instance_with(state_dir, || {})
+}
+
+fn claim_instance_with(state_dir: &Path, on_would_block: impl FnMut()) -> Result<InstanceClaim, ClaimError> {
     let io = |what: String| move |source| ClaimError::Io { what, source };
     std::fs::create_dir_all(state_dir).map_err(io(format!("creating {}", state_dir.display())))?;
     let path = state_dir.join(WORKER_LOCK_FILE);
     let lock = File::create(&path).map_err(io(format!("opening {}", path.display())))?;
-    match lock_unless_held(&lock) {
+    match lock_unless_held(&lock, on_would_block) {
         Ok(true) => {}
         Ok(false) => return Err(ClaimError::Taken(state_dir.to_path_buf())),
         Err(e) => return Err(io(format!("locking {}", path.display()))(e)),
@@ -45,12 +49,13 @@ pub fn claim_instance(state_dir: &Path) -> Result<InstanceClaim, ClaimError> {
     clippy::disallowed_methods,
     reason = "the pace a claim that's held is looked at again, in case what holds it is only the provider's look"
 )]
-fn lock_unless_held(lock: &File) -> io::Result<bool> {
+fn lock_unless_held(lock: &File, mut on_would_block: impl FnMut()) -> io::Result<bool> {
     let deadline = Instant::now() + LOOK_AGAIN_FOR;
     loop {
         match lock.try_lock() {
             Ok(()) => return Ok(true),
             Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                on_would_block();
                 std::thread::sleep(Duration::from_millis(5));
             }
             Err(TryLockError::WouldBlock) => return Ok(false),
@@ -75,7 +80,7 @@ mod tests {
     /// it has started, so while other tests start processes a claim let go a moment ago can still read as taken.
     fn claim_once_let_go(state_dir: &Path) -> Result<InstanceClaim, ClaimError> {
         let mut claimed = None;
-        waiting::thread::up_to(Duration::from_secs(5), || {
+        waiting::thread::up_to(waiting::LIMIT, || {
             let tried = claim_instance(state_dir);
             let taken = matches!(tried, Err(ClaimError::Taken(_)));
             claimed = Some(tried);
@@ -107,15 +112,16 @@ mod tests {
         std::fs::write(dir.path().join(WORKER_LOCK_FILE), "").unwrap();
         let looked = File::open(dir.path().join(WORKER_LOCK_FILE)).unwrap();
         looked.try_lock_shared().unwrap();
-        let looking = std::thread::spawn(move || {
-            waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-            drop(looked);
+        let mut looked = Some(looked);
+        let mut retries = 0usize;
+
+        let claimed = claim_instance_with(dir.path(), || {
+            retries += 1;
+            looked.take();
         });
 
-        let claimed = claim_instance(dir.path());
-
-        looking.join().unwrap();
         assert!(claimed.is_ok(), "{claimed:?}");
+        assert_eq!(retries, 1, "should retry after encountering the shared lock");
     }
 
     #[test]

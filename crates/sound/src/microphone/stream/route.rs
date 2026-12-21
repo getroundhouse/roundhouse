@@ -47,7 +47,7 @@ mod tests {
         let (_stop, closed) = flume::bounded(1);
         let (notify, changes) = flume::bounded(1);
         notify.send(()).unwrap();
-        wait(&saved, || inputs.next().unwrap(), &changes, &closed, Instant::now() + Duration::from_secs(1)).unwrap();
+        wait(&saved, || inputs.next().unwrap(), &changes, &closed, Instant::now() + waiting::LIMIT).unwrap();
         assert!(changes.is_empty());
     }
 
@@ -60,7 +60,7 @@ mod tests {
             stop.try_send(()).unwrap();
             None
         };
-        let result = wait(&mic, current, &changes, &closed, Instant::now() + Duration::from_secs(1));
+        let result = wait(&mic, current, &changes, &closed, Instant::now() + waiting::LIMIT);
         assert_eq!(result, Err(MicrophoneError::Interrupted));
     }
 
@@ -69,16 +69,29 @@ mod tests {
         let saved = MicrophoneChoice { id: "original".into(), name: "Headset".into() };
         let other = MicrophoneChoice { id: "another".into(), name: saved.name.clone() };
         let (_stop, closed) = flume::bounded(1);
-        let (notify, changes) = flume::bounded(1);
         for current in [Some(other), None] {
+            let (notify, changes) = flume::bounded(1);
             notify.send(()).unwrap();
-            let until = Instant::now() + Duration::from_millis(20);
-
-            let result = wait(&saved, || current.clone(), &changes, &closed, until);
-
+            drop(notify);
+            let mut looks = 0;
+            let result = wait(
+                &saved,
+                || {
+                    looks += 1;
+                    current.clone()
+                },
+                &changes,
+                &closed,
+                Instant::now() + waiting::LIMIT,
+            );
             assert_eq!(result, Ok(()));
             assert!(changes.is_empty(), "a change to another input is read, and the wait goes on");
-            assert!(Instant::now() >= until);
+            assert_eq!(looks, 2, "it checked again after the route change before the observer closed");
         }
+        // `flume::Selector::wait_deadline` uses `std::time::Instant` directly with no injectable clock.
+        let (_notify, changes) = flume::bounded(1);
+        let until = Instant::now() + Duration::from_millis(20);
+        assert_eq!(wait(&saved, || None, &changes, &closed, until), Ok(()));
+        assert!(Instant::now() >= until);
     }
 }
