@@ -277,10 +277,10 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
     let other = pick(Some(remote("other")), window, &host, cx);
     other.update(cx, |view, _| view.linked.carry_on_to(&other_conn));
 
-    waiting::thread::until(Duration::from_secs(5), "background activity report", || activity.held() == 1);
+    waiting::thread::wait("background activity report", || activity.held() == 1);
     let rename = local_hub.wire().hold_next_seven_handler("Workspaces.rename");
     drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Background".into())));
-    waiting::thread::until(Duration::from_secs(5), "background rename", || rename.held() == 1);
+    waiting::thread::wait("background rename", || rename.held() == 1);
     assert_eq!(local_hub.workspace_record(&workspace).title, None);
     assert!(cx.read(|cx| local.read(cx).linked.commands().finished().try_recv().is_ok()));
 
@@ -289,7 +289,7 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
     assert_eq!(local_hub.asked().command_drains(), 1);
     assert_eq!(other_hub.asked().command_drains(), 1);
     let tasks = cx.read(crate::app_tasks).unwrap();
-    waiting::thread::until(Duration::from_secs(5), "Quit to wait for the app's tasks", || {
+    waiting::thread::wait("Quit to wait for the app's tasks", || {
         cx.run_until_parked();
         tasks.wait_started()
     });
@@ -301,7 +301,7 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
     );
     rename.let_go();
 
-    waiting::thread::until(Duration::from_secs(5), "quitting after background rename", || {
+    waiting::thread::wait("quitting after background rename", || {
         cx.run_until_parked();
         cx.read(|cx| other.read(cx).quitting) == Quitting::Quit
     });
@@ -326,11 +326,10 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
         view.linked.carry_on_to(&connection);
         drop(view.linked.rename_workspace(workspace.clone(), "Kept".into()));
     });
-    let within = Duration::from_secs(5);
-    waiting::thread::until(within, "held rename", || rename.held() == 1);
+    waiting::thread::wait("held rename", || rename.held() == 1);
 
     // Only the app's waits run on this clock. The hub and its pending call keep their own runtime.
-    let clock = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap();
+    let clock = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
     let quit = cx.update(|cx| {
         crate::runtime::install(clock.handle().clone(), crate::runtime::ShutdownDeadline::default(), cx);
         crate::app::native_quit(cx)
@@ -338,6 +337,8 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
     let tasks = cx.read(crate::app_tasks).unwrap();
     let deadline = cx.read(crate::shutdown_deadline).unwrap();
     clock.block_on(async {
+        tokio::time::pause();
+        let within = Duration::from_secs(5);
         let mut quit = std::pin::pin!(quit);
         assert!(timeout(Duration::ZERO, &mut quit).await.is_err());
         assert!(!tasks.is_empty());
@@ -348,7 +349,5 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
 
     assert_eq!(rename.held(), 1);
     rename.let_go();
-    waiting::thread::until(within, "the rename to commit", || {
-        hub.workspace_record(&workspace).title.as_deref() == Some("Kept")
-    });
+    waiting::thread::wait("the rename to commit", || hub.workspace_record(&workspace).title.as_deref() == Some("Kept"));
 }

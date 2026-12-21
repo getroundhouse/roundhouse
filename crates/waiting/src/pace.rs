@@ -1,5 +1,9 @@
 use std::time::Duration;
 
+/// Like a window test, give a busy runner longer than CI's 10 s budget to say what got stuck, well before
+/// nextest stops a hung test at two minutes. This also bounds a wait under `cargo test`.
+pub const LIMIT: Duration = Duration::from_secs(20);
+
 /// The longest a wait leaves between looks, so it notices what it waits for within this of its happening.
 const AT_MOST: Duration = Duration::from_millis(10);
 

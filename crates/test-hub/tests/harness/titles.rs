@@ -1,12 +1,9 @@
 #![cfg(test)]
 
 use std::task::{Context, Waker};
-use std::time::Duration;
-
-const WAIT: Duration = Duration::from_secs(5);
 
 fn wait_for_drain(mut drain: client_core::Work, what: &str) {
-    waiting::thread::until(WAIT, what, || drain.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready());
+    waiting::thread::wait(what, || drain.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready());
 }
 
 #[test]
@@ -54,7 +51,7 @@ fn a_rename_returns_while_a_records_feed_is_paused() {
     let first = hub.connector_with_seven()(&Introduction::from("desktop")).unwrap();
     let app = Hub::caught_up_on(&first);
     let feed = app.records().unwrap();
-    waiting::thread::until(WAIT, "first list", || feed.connected());
+    waiting::thread::wait("first list", || feed.connected());
     let before = hub.workspace_record(&workspace);
 
     let held = hub.wire().held_workspaces.clone();
@@ -65,15 +62,13 @@ fn a_rename_returns_while_a_records_feed_is_paused() {
     wait_for_drain(drain, "the rename to finish while the records feed is paused");
     edit.wait().unwrap();
 
-    waiting::thread::until(WAIT, "workspace notice", || held.held() > 0);
+    waiting::thread::wait("workspace notice", || held.held() > 0);
     let committed = hub.workspace_record(&workspace);
     assert_eq!(committed.title.as_deref(), Some("Saved"));
     assert!(committed.rev > before.rev);
     assert_eq!(feed.snapshot().workspace(&workspace), Some(&before));
     held.let_go();
-    waiting::thread::until(WAIT, "the feed to apply the notice", || {
-        feed.snapshot().workspace(&workspace) == Some(&committed)
-    });
+    waiting::thread::wait("the feed to apply the notice", || feed.snapshot().workspace(&workspace) == Some(&committed));
     assert_eq!(hub.asked().count("Workspaces.rename"), 1);
 }
 
@@ -89,7 +84,7 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     let first_app = Hub::caught_up_on(&first_conn);
     let first_rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
     drop(first_app.rename_workspace(workspace.clone(), "Kept".into()));
-    waiting::thread::until(WAIT, "first rename handler", || first_rename.held() == 1);
+    waiting::thread::wait("first rename handler", || first_rename.held() == 1);
     assert_eq!(hub.workspace_record(&workspace).title, None);
 
     let drain = first_app.drain_commands().expect("Client 7 connection attaches a command drain");
@@ -108,7 +103,7 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     let second_app = Hub::caught_up_on(&second_conn);
     let second_rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
     drop(second_app.rename_workspace(workspace.clone(), "Cancelled".into()));
-    waiting::thread::until(WAIT, "second rename handler", || second_rename.held() == 1);
+    waiting::thread::wait("second rename handler", || second_rename.held() == 1);
 
     let drain = second_app.drain_commands().expect("Client 7 connection attaches a command drain");
     drop(second_app);
@@ -117,7 +112,7 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     assert_eq!(second_rename.held(), 1);
     drop(drain);
     assert!(second_link.is_closed(), "dropped drain kept the connection alive");
-    waiting::thread::until(WAIT, "handler cancelled after dropping drain", || second_rename.held() == 0);
+    waiting::thread::wait("handler cancelled after dropping drain", || second_rename.held() == 0);
     assert_eq!(hub.workspace_record(&workspace).title.as_deref(), Some("Kept"));
     second_rename.let_go();
 }
