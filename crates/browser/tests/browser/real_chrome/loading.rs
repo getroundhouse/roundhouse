@@ -195,49 +195,71 @@ async fn a_dialog_a_page_opens_is_said_and_nothing_waits_behind_it() {
     assert_eq!(elements.unwrap(), None, "the accessibility tree waits behind it too");
 }
 
-/// Three requests the site never answers keep Chrome from saying the page's network is almost idle, and a request
-/// every 100 ms keeps it from going quiet, so a navigation and a click each answer once the time kept back for reading
-/// is all that's left.
-const BUSY: &str = r"<!doctype html><title>Busy</title><p>Always fetching</p><button>Nothing</button><script>
-for (const n of [1, 2, 3]) fetch('/open?' + n);
-setInterval(() => fetch('/poll', { cache: 'no-store' }), 100);
-</script>";
+/// Three held fetches keep Chrome from reporting networkAlmostIdle. The tab forgets them at the start of the
+/// click, so the button starts a separate fetch.
+const BUSY: &str = r#"<!doctype html><title>Busy</title><p>Always fetching</p>
+<button onclick="fetch('/clicked')">Nothing</button>
+<script>for (const n of [1, 2, 3]) fetch('/open?' + n);</script>"#;
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_page_whose_network_never_goes_quiet_is_said_by_the_time_its_up() {
+#[tokio::test(start_paused = true)]
+async fn a_page_with_open_requests_loads_and_accepts_a_click_that_starts_another() {
     let (open, release) = Reply::page("Never sent").held_after(0);
     let site = serve(vec![
         ("busy".to_string(), vec![Reply::page(BUSY)]),
-        ("open".to_string(), vec![open]),
-        ("poll".to_string(), vec![Reply::page("")]),
+        ("open".to_string(), vec![open.clone()]),
+        ("clicked".to_string(), vec![open]),
     ])
     .unwrap();
+    // A blocking receive keeps Tokio from advancing to the next timer while real Chrome answers over the pipe.
+    let (done, received) = std::sync::mpsc::channel();
+    let clock = tokio::task::spawn_blocking(move || received.recv_timeout(waiting::LIMIT));
     let chrome = Chrome::start().await;
     let tab = chrome.blank_tab().await;
-    // Two seconds for the page to load before what's kept back for reading, since a slow machine takes over half of
-    // one.
-    let (loads_by, clicks_by) = (Duration::from_secs(4), Duration::from_millis(2500));
+    let to = openable(&format!("{}/busy", site.base));
+    let mut events = tab.events();
 
-    let loaded = waiting::task::for_signal(
-        "busy page navigation waited past its deadline",
-        tab.navigate(&openable(&format!("{}/busy", site.base)), READ, by(loads_by)),
-    )
-    .await
-    .unwrap();
+    let loading = tab.navigate(&to, READ, by(Duration::from_secs(4)));
+    let frame = async {
+        // Fetches and visible text can precede the end of the load.
+        observe(&mut events, "Page.frameNavigated", |p| p["frame"]["url"] == to.as_str()).await;
+        observe(&mut events, "Page.frameStoppedLoading", |p| p["frameId"] == tab.target().0).await;
+        tokio::time::advance(Duration::from_secs(2)).await;
+    };
+    let loaded = tokio::join!(loading, frame).0.unwrap();
+    assert!(!tab.is_quiet());
     let numbered = numbers(&tab).await;
-    let clicked = waiting::task::for_signal(
-        "busy page click waited past its deadline",
-        tab.click(numbered["Nothing"], STAYS, by(clicks_by)),
-    )
-    .await
-    .unwrap();
-    let polled = site.asked().iter().filter(|asked| *asked == "poll").count();
+    let clicking = tab.click(numbered["Nothing"], STAYS, by(Duration::from_millis(2500)));
+    let request = async {
+        let url = format!("{}/clicked", site.base);
+        observe(&mut events, "Network.requestWillBeSent", |p| p["request"]["url"] == url).await;
+        tokio::time::advance(Duration::from_millis(500)).await;
+    };
+    let clicked = tokio::join!(clicking, request).0.unwrap();
+    done.send(()).unwrap();
+    clock.await.unwrap().unwrap();
+    tokio::time::resume();
+    waiting::task::wait("three page requests and the button's request", || {
+        let asked = site.asked();
+        asked.iter().filter(|path| *path == "open").count() == 3 && asked.iter().any(|path| path == "clicked")
+    })
+    .await;
     chrome.stop().await;
     release.now();
 
     assert_eq!((loaded.load, loaded.text.as_deref()), (Load::NewPage, Some("Always fetching\nNothing")));
     assert_eq!((clicked.load, clicked.text), (Load::SamePage, None));
-    assert!(polled > 5, "the page polled {polled} times");
+}
+
+async fn observe(events: &mut browser::TabEvents, method: &str, matches: impl Fn(&serde_json::Value) -> bool) {
+    waiting::task::for_signal(method, async {
+        while let Some(event) = events.recv().await {
+            if event.method == method && matches(&event.params) {
+                return;
+            }
+        }
+        panic!("the tab closed before {method}");
+    })
+    .await;
 }
 
 /// The page saves with a request, and goes to another page once all of the answer has come, which the site holds

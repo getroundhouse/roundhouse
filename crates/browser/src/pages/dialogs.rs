@@ -1,7 +1,8 @@
 use serde_json::json;
 use tokio::time::Instant;
 
-use super::arriving::{Acted, AfterAction, waited};
+use super::arriving::{Acted, AfterAction};
+use super::settling::waited;
 use crate::client::CommandError;
 use crate::contexts::Tab;
 

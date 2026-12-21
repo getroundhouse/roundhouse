@@ -1,28 +1,20 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::sync::watch;
 use tokio::time::Instant;
 use tracing::debug;
 
 use super::going::Navigation;
 use super::reading::{Read, Reading};
+use super::settling::{Mark, loaded, network_quiet, waited};
 use crate::client::CommandError;
 use crate::contexts::{ANSWERED_WITHIN, Dialog, PageState, Showing, Tab, TargetId, unless_dialog};
 
 /// Kept back from a call's time for reading the page once waiting ends, which takes well under a second on a large
 /// page.
 const TO_READ: Duration = Duration::from_secs(2);
-/// How long a page that has loaded is given for its network to go quiet, as one that draws its content with scripts
-/// after it loads does. A page that keeps polling never does.
-const SETTLING: Duration = Duration::from_secs(3);
 /// How often a challenge's page is read again while it waits, beside each new page it loads.
 const LOOKING_AGAIN: Duration = Duration::from_secs(1);
-/// How long a page that changed in place goes with no request beginning or ending before its network counts as quiet,
-/// as long as Chrome's `networkAlmostIdle` waits. A page that changes in place says no lifecycle event, so this is
-/// counted from `Network`'s events instead. *Unconfirmed.*
-const QUIET_FOR: Duration = Duration::from_millis(500);
-
 /// How what an action did is found out, which the caller decides, since it decides how long a call takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AfterAction {
@@ -96,25 +88,6 @@ pub(crate) struct Before {
     showing: Showing,
     /// What [`SAYS_WHETHER_IT_CHANGED`] came to, unless a dialog held the page.
     page: Option<Value>,
-}
-
-/// Where a tab's page was in its loads, the tabs it opened and its requests, so a wait can tell a new one.
-#[derive(Clone, Copy)]
-struct Mark {
-    document: u64,
-    loads: u64,
-    opened: u64,
-    network: u64,
-}
-
-impl Mark {
-    fn of(state: &PageState) -> Self {
-        Self { document: state.document, loads: state.loads, opened: state.opened, network: state.network }
-    }
-
-    fn loading_began(self, state: &PageState) -> bool {
-        state.document != self.document || state.loads != self.loads
-    }
 }
 
 /// What changes when a page shows something else in place: its address, how much text it has, or how many elements.
@@ -198,7 +171,7 @@ impl Tab {
     ) -> Result<Acted, CommandError> {
         if load == Load::SamePage {
             let read_by = until.checked_sub(TO_READ).unwrap_or(until).max(Instant::now());
-            self.network_quiet(before, (Instant::now() + SETTLING).min(read_by)).await;
+            network_quiet(&mut self.page(), before.at.network, before.when, read_by).await;
             self.as_it_is(before, reading, until).await
         } else {
             self.arrived(before, load, reading, until).await
@@ -232,37 +205,6 @@ impl Tab {
         let reading = json!({ "expression": SAYS_WHETHER_IT_CHANGED, "returnByValue": true });
         let read = unless_dialog(self.send_by("Runtime.evaluate", reading, until).await)?;
         Ok(read.is_some_and(|mut read| *was != read["result"]["value"].take()))
-    }
-
-    /// Waits until no request is open, of those begun since [`Tab::following`] began, and none has begun or ended for
-    /// [`QUIET_FOR`], counted from the action's start, by `until`. A dialog ends it. So an action that began none in a
-    /// wait as long as [`QUIET_FOR`] waits no more.
-    async fn network_quiet(&self, before: &Before, until: Instant) {
-        let mut page = self.page();
-        let (mut seen, mut since) = (before.at.network, before.when);
-        loop {
-            if !waited(&mut page, until, |state| state.dialog.is_some() || state.requests.is_empty()).await {
-                return;
-            }
-            let network = {
-                let state = page.borrow();
-                if state.dialog.is_some() {
-                    return;
-                }
-                state.network
-            };
-            if network != seen {
-                (seen, since) = (network, Instant::now());
-            }
-            let quiet_at = since + QUIET_FOR;
-            if Instant::now() >= quiet_at
-                || !waited(&mut page, quiet_at.min(until), |state| state.dialog.is_some() || state.network != seen)
-                    .await
-                || page.borrow().dialog.is_some()
-            {
-                return;
-            }
-        }
     }
 
     /// Waits for the new page an action loads, and for any challenge on it to go, and says what it did, by `until`.
@@ -353,39 +295,6 @@ impl Tab {
         let opened = opened.filter(|tab| !before.tabs.contains(tab)).collect();
         Ok(Acted { showing, load, dialog, challenge, refused, text, opened })
     }
-}
-
-/// Whether a page began loading after `at` and finished by `until`, and then waits for its network to go quiet, for a
-/// while. A load that stops on the same document, as going to a fragment of the page or a link answered with 204
-/// does, ends the wait. A dialog ends both waits, since it holds the page.
-async fn loaded(page: &mut watch::Receiver<PageState>, at: Mark, navigation: Navigation, until: Instant) -> Load {
-    let done = |state: &PageState| {
-        let stopped_in_place =
-            navigation == Navigation::MayStayInPlace && state.loads != at.loads && !state.going_through_history;
-        state.dialog.is_some() || (!state.loading && (state.document != at.document || stopped_in_place))
-    };
-    if !waited(page, until, done).await {
-        return if navigation == Navigation::NewDocument || page.borrow().document != at.document {
-            Load::StillLoading
-        } else {
-            Load::SamePage
-        };
-    }
-    if page.borrow().document == at.document {
-        return Load::SamePage;
-    }
-    let quiet = |state: &PageState| state.dialog.is_some() || state.quiet;
-    waited(page, (Instant::now() + SETTLING).min(until), quiet).await;
-    Load::NewPage
-}
-
-/// Whether the page's state came to hold `holds` by `until`.
-pub(super) async fn waited(
-    page: &mut watch::Receiver<PageState>,
-    until: Instant,
-    holds: impl FnMut(&PageState) -> bool,
-) -> bool {
-    matches!(tokio::time::timeout_at(until, page.wait_for(holds)).await, Ok(Ok(_)))
 }
 
 /// An address as a page's location gives it, up to any `#`, which names a part of the same page.
