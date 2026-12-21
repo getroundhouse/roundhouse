@@ -41,8 +41,8 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     let model = || hub.session(&chat).unwrap().model;
     let original = model();
     ui.choose_model("model-picker", "Sonnet");
-    ui.wait("the saved selection", |ui| {
-        ui.texts_shown().contains("Sonnet")
+    ui.wait("Sonnet in the picker and the hub", |ui| {
+        ui.label("model-picker").as_deref() == Some("Sonnet Extra high")
             && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
     });
     ui.wait_for_commands();
@@ -61,8 +61,9 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     assert!(ui.off(id("send-queued", &queued_review)));
     assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
     ui.choose_model("model-picker", "Opus");
-    ui.wait("the next choice", |ui| {
-        ui.texts_shown().contains("Opus") && hub.session(&chat).unwrap().composer_selection().model == original
+    ui.wait("Opus in the picker and the hub", |ui| {
+        ui.label("model-picker").as_deref() == Some("Opus Extra high")
+            && hub.session(&chat).unwrap().composer_selection().model == original
     });
     assert!(!ui.has("composer-warning"));
     assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
