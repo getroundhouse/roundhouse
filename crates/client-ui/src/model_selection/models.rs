@@ -9,7 +9,7 @@ use protocol::capability::settings::{ModelOffer, Speed};
 use protocol::prompt::ModelSelection;
 
 use super::Picker;
-use super::choices::{model_name, speed_name};
+use super::choices::{model_tip, speed_name};
 use super::picker::{Column, detail, grow, heading, number};
 use super::search::Match;
 
@@ -90,7 +90,7 @@ impl Picker {
 
     fn match_row(&self, m: &Match<'_>, index: usize, window: &Window, cx: &Context<Self>) -> look::ListRow {
         let chosen = self.preview.as_ref().is_some_and(|p| m.matches(p));
-        let name = model_name(m.model, Some(m.offer));
+        let name = m.offer.label_for(m.model);
         let label = div()
             .min_w_0()
             .typeset(Type::Body, window)
@@ -112,17 +112,11 @@ impl Picker {
                     .truncate(),
             );
         }
-        let note = self.switching.as_ref().filter(|_| !current).cloned();
-        let tip = if m.model == &m.offer.model
-            && let Some(pin) = &m.offer.resolved_model
-        {
-            Some(format!("Follows the version configured in {}. Currently {}.", m.source.name, pin.as_str()))
-        } else {
-            None
-        };
+        let note = self.switching.as_deref().filter(|_| !current);
+        let tip = model_tip(m.model, m.models, &m.source.name, note);
         let agent = m.source.kind;
         let model = m.model.clone();
-        row.when_some(note.or(tip), look::ListRow::tooltip).on_click(cx.listener(move |t, _, w, cx| {
+        row.when_some(tip, look::ListRow::tooltip).on_click(cx.listener(move |t, _, w, cx| {
             if !chosen {
                 t.preview = t
                     .choices

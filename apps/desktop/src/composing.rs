@@ -77,7 +77,7 @@ impl<V: ModelHost> Composer<'_, V> {
     pub(crate) fn body<E: ParentElement>(
         &self,
         root: E,
-        warning: Option<&'static str>,
+        warning: Option<impl Into<gpui_kit::SharedString>>,
         actions: impl FnOnce(Div, &mut Context<V>) -> AnyElement,
         window: &Window,
         cx: &mut Context<V>,
@@ -109,20 +109,22 @@ impl<V: ModelHost> Composer<'_, V> {
         } else {
             area.min_h(px(104.0)).into_any_element()
         };
-        root.children(tiles)
-            .child(area)
-            .children(warning.map(|text| {
-                div()
-                    .id("composer-warning")
-                    .test_support()
-                    .aria_label(text)
-                    .px(pad)
-                    .typeset(look::Type::Detail, window)
-                    .text_color(look::colors(cx).text_muted)
-                    .child(text)
-            }))
-            .child(self.bar(actions, window, cx))
-            .child(self.field.dictation.read(cx).edge())
+        let warning = warning.map(|text| {
+            let text = text.into();
+            div()
+                .id("composer-warning")
+                .test_support()
+                .aria_label(text.clone())
+                .px(pad)
+                .when(!dialog, |v| v.pt(pad))
+                .typeset(look::Type::Detail, window)
+                .text_color(look::colors(cx).text_muted)
+                .child(text)
+        });
+        // Keep the queue hint clear of the level track that opens above the chat toolbar.
+        let root = root.children(tiles);
+        let root = if dialog { root.child(area).children(warning) } else { root.children(warning).child(area) };
+        root.child(self.bar(actions, window, cx)).child(self.field.dictation.read(cx).edge())
     }
 
     fn bar(
@@ -190,6 +192,12 @@ pub(crate) trait ModelHost: Sized + 'static {
     fn manage(&self, cx: &mut Context<Self>);
     fn models_hub(&self) -> &client_core::Hub;
 
+    fn reveal_levels(&mut self, _cx: &mut Context<Self>) {}
+
+    fn showing_levels(&self) -> bool {
+        false
+    }
+
     fn switching_note(&self, _cx: &App) -> Option<String> {
         None
     }
@@ -200,23 +208,23 @@ pub(crate) trait ModelHost: Sized + 'static {
 
     fn select_model(&mut self, action: &ChooseModel, window: &mut Window, cx: &mut Context<Self>) {
         let choices = self.choices(cx);
-        match action {
-            ChooseModel::At(index) => {
-                if let Some(pick) = choices.at(*index) {
-                    self.finish(Decision::Apply(pick), window, cx);
-                }
-            }
-            ChooseModel::Search => {
-                let this = cx.weak_entity();
-                let width = self.picker_width(window, cx);
-                let picker = cx.new(|cx| {
-                    Picker::new(choices, Self::TARGET, width, window, cx, move |decision, window, cx| {
-                        let _ = this.update(cx, |host, cx| host.finish(decision, window, cx));
-                    })
-                });
-                self.set_picker(Some(picker));
-                cx.notify();
-            }
+        if *action == ChooseModel::Search {
+            let this = cx.weak_entity();
+            let width = self.picker_width(window, cx);
+            let picker = cx.new(|cx| {
+                Picker::new(choices, Self::TARGET, width, window, cx, move |decision, window, cx| {
+                    let _ = this.update(cx, |host, cx| host.finish(decision, window, cx));
+                })
+            });
+            self.set_picker(Some(picker));
+            cx.notify();
+            return;
+        }
+        if window.last_input_was_keyboard() {
+            self.reveal_levels(cx);
+        }
+        if let Some(pick) = choices.level_pick(action) {
+            self.finish(Decision::Apply(pick), window, cx);
         }
     }
 
@@ -237,7 +245,8 @@ pub(crate) trait ModelHost: Sized + 'static {
 
     fn model_control(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let choices = self.choices(cx);
-        let control = choices.control(Self::TARGET, self.picker().is_some());
+        let mut control = choices.control(Self::TARGET, self.picker().is_some());
+        control.preview = self.showing_levels();
         if let Some(picker) = self.picker() {
             let width = self.picker_width(window, cx);
             let switching = self.switching_note(cx);

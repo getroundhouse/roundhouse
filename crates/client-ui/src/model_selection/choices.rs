@@ -105,6 +105,19 @@ impl Choices {
         Some(Pick { selection, level_id: Some(level_id) })
     }
 
+    /// From outside the scale, Right starts at the lowest available level and Left at the highest.
+    pub fn level_pick(&self, action: &super::ChooseModel) -> Option<Pick> {
+        use super::ChooseModel;
+        let at = self.current.as_ref().and_then(|s| self.level_index(s));
+        let end = self.levels().len();
+        match action {
+            ChooseModel::At(i) => self.at(*i),
+            ChooseModel::Higher => (at.map_or(0, |i| i + 1)..end).find_map(|i| self.at(i)),
+            ChooseModel::Lower => (0..at.unwrap_or(end)).rev().find_map(|i| self.at(i)),
+            ChooseModel::Search => None,
+        }
+    }
+
     pub(super) fn alternative(&self, level_index: usize, choice: &ModelChoice) -> Option<Pick> {
         let selection = self.preferences()?.select(choice, self.models(choice.agent)?)?;
         let level_id = self.at(level_index).filter(|p| p.selection == selection).and_then(|p| p.level_id);
@@ -116,9 +129,7 @@ impl Choices {
     }
 
     pub(super) fn label(&self, selection: &ModelSelection) -> SelectionLabel {
-        let offer = self.models(selection.agent).and_then(|m| m.offer(&selection.model));
-        let name = short_name(&selection.model, offer);
-        SelectionLabel::from_offer(selection, offer, self.preferences(), name)
+        SelectionLabel::new(selection, self.models(selection.agent), self.preferences())
     }
 }
 
@@ -132,44 +143,27 @@ pub struct SelectionLabel {
 impl SelectionLabel {
     pub fn new(selection: &ModelSelection, models: Option<&ModelCatalog>, prefs: Option<&ModelPreferences>) -> Self {
         let offer = models.and_then(|m| m.offer(&selection.model));
-        Self::from_offer(selection, offer, prefs, model_name(&selection.model, offer))
-    }
-
-    fn from_offer(
-        selection: &ModelSelection,
-        offer: Option<&ModelOffer>,
-        prefs: Option<&ModelPreferences>,
-        model: String,
-    ) -> Self {
         Self {
             number: prefs
                 .and_then(|p| p.levels.iter().position(|l| l.choices.iter().any(|c| c.matches(selection))))
                 .map(|i| i + 1),
-            model,
+            model: crate::model_label(&selection.model, models),
             effort: effort_name(&selection.effort, offer),
             speed: (!selection.speed.is_standard()).then(|| speed_name(&selection.speed, offer)),
         }
     }
 }
 
-pub(super) fn model_name(id: &ModelName, offer: Option<&ModelOffer>) -> String {
-    let mut name = short_name(id, offer);
-    if follows_agent(id, offer) {
-        name.push_str(" · Default version");
+pub(super) fn model_tip(id: &ModelName, models: &ModelCatalog, agent: &str, switching: Option<&str>) -> Option<String> {
+    let Some(current) = models.resolved_label(id) else {
+        return switching.map(str::to_owned);
+    };
+    let mut tip = format!("Currently {current}. Follows the version configured in {agent}.");
+    if let Some(note) = switching {
+        tip.push(' ');
+        tip.push_str(note);
     }
-    name
-}
-
-pub(super) fn follows_agent(id: &ModelName, offer: Option<&ModelOffer>) -> bool {
-    offer.is_some_and(|o| o.model == *id && o.resolved_model.is_some())
-}
-
-pub(super) fn short_name(id: &ModelName, offer: Option<&ModelOffer>) -> String {
-    let Some(o) = offer else { return id.as_str().to_owned() };
-    if o.model != *id && o.label.eq_ignore_ascii_case(o.model.as_str()) {
-        return id.as_str().to_owned();
-    }
-    o.label.clone()
+    Some(tip)
 }
 
 pub(super) fn effort_name(effort: &Effort, offer: Option<&ModelOffer>) -> Option<String> {

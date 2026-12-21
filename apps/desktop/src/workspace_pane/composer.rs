@@ -225,14 +225,7 @@ impl WorkspacePane {
         };
         let root = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
         let root = composer.surface(root, planning, self, cx);
-        let queue = self.session().is_some_and(|s| {
-            s.status.in_turn() && s.composer_selection() != protocol::prompt::ModelSelection::execution(s)
-        });
-        let hint = queue.then_some(if cx.platform_info().is_mac() {
-            "Press Cmd-Enter to queue this choice for a new turn."
-        } else {
-            "Press Ctrl-Enter to queue this choice for a new turn."
-        });
+        let hint = self.queue_hint(cx);
         let body = composer.body(root, hint, |bar, cx| self.bar(bar, window, cx), window, cx);
         around(body.into_any_element()).flex_none().pb(look::Space::Large).pt(client_transcript::ABOVE_THE_COMPOSER)
     }

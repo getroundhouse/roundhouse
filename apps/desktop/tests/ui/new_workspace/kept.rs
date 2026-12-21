@@ -301,7 +301,12 @@ fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut 
     ui.open_new_workspace();
     ui.wait("the starting level", |ui| ui.has(("model-level", 4usize)));
     ui.input("Check");
+    ui.press("alt-secondary-left");
+    assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::High));
+    ui.press("alt-secondary-right");
+    assert_eq!(chosen(&ui), (ModelName::named("fable"), Effort::Medium));
     ui.press("secondary-1");
+    ui.press("alt-secondary-left");
     assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::High));
     ui.press("secondary-j");
     ui.input("medium opus");

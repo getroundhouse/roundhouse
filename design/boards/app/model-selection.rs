@@ -45,20 +45,20 @@ fn level_meanings() -> Part {
 
 fn toolbar() -> Part {
     section("Levels and model").id("controls").of([
-        says("Inset the level numbers on a dark track beside the model button. Each number selects the first available agent, model and effort in that level’s priority order. Click the model button to open the picker. Standard speed stays implicit."),
+        says("Put the current level to the right of the model. Hovering over the number or using a level shortcut expands the track in place. The selected number slides into its position as the track opens to the right. Use the panel motion in both directions. The model button and Send stay in place. Keep the full track in new workspaces, with the picker open and for choices outside the scale. Each number selects the first available agent, model and effort in that level’s priority order. Click the model button to open the picker. Standard speed stays implicit."),
         grid(1).id("speed-labels").fill(Color::pane()).pad(Space::Large).gap(Space::Medium).of([
             part("Standard stays implicit").of([bar("implicit", Choice::Normal)]),
             part("Fast").of([bar("faster", Choice::AtFast)]),
             part("Ultra fast").of([bar("fastest", Choice::AtUltra)]),
         ]),
         grid(2).id("pointers").fill(Color::pane()).pad(Space::Large).gap(Space::Medium).of([
-            part("Hover highlights just 7").of([bar("point-level", Choice::PointLevel)]),
+            part("Hover highlights just 7").of([composer("point-level", Choice::PointLevel)]),
             part("Hover highlights the whole model button").of([bar("point-model", Choice::PointModel)]),
         ]),
         grid(2).id("fit").fill(Color::pane()).pad(Space::Large).gap(Space::Medium).of([
-            part("Three levels").of([bar("three", Choice::Three)]),
-            part("Five levels").of([bar("short", Choice::Five)]),
-            part("Seven levels and a longer effort").of([bar("extra", Choice::Long)]),
+            part("Level 3 on a three-level scale").of([bar("three", Choice::Three)]),
+            part("Level 4 on a five-level scale").of([bar("short", Choice::Five)]),
+            part("Level 6 and a longer effort").of([bar("extra", Choice::Long)]),
             part("A longer model at Fast").of([bar("sonnet", Choice::QuickApplied)]),
         ]),
     ])
@@ -66,10 +66,10 @@ fn toolbar() -> Part {
 
 fn daily() -> Part {
     section("Two ways to change the chat").id("daily").of([
-        says("A number edits the composer. The running agent changes only when a new turn needs the submitted choice. Press Command and the number, or Command-J to open the picker. Use Control on Windows and Linux. A later release adds one-turn changes on right-click."),
+        says("A number edits the composer. If the choice differs from a running turn, name both choices above the draft and show the shortcut for queuing the prompt. Press Command and the number, or Command-J to open the picker. Command-Option-Left and Right step between available levels. Use Control and Alt on Windows and Linux. A later release adds one-turn changes on right-click."),
         grid(2).id("bar").fill(Color::pane()).pad(Space::XXLarge).gap(Space::Large).align(Align::Start).of([
-            part("Five levels").of([composer("five", Choice::Five)]),
-            part("Seven levels").of([composer("seven", Choice::Normal)]),
+            part("Current level").of([composer("five", Choice::Five)]),
+            part("Hover to see all seven levels").of([composer("seven", Choice::PointLevel)]),
             part("Choose 7 to switch to Opus Max").of([composer("picked", Choice::Picked)]),
             part("Choose Opus High and keep level 4").of([composer("chosen", Choice::Applied)]),
             part("A longer effort at Standard").of([composer("long", Choice::Long)]),
@@ -124,7 +124,7 @@ fn picker() -> Part {
 fn level_examples() -> Part {
     section("Browsing and choosing a model").id("level-order-examples").of([
         says("Click a number in the composer to select the first available model at that level. Click a level in the picker to browse its models. Click a model to use it directly."),
-        says("The check stays on the model in the composer. Return applies the highlighted row. Keep Default version in the picker so people can tell an agent’s default from a specific version. Leave it out of both composers."),
+        says("The check stays on the model in the composer. Return applies the highlighted row. Opus follows Claude Code’s configuration. Hover to see the version. Opus 5.5 keeps that exact version. Use the same names in both composers and the queue."),
         grid(2).id("priority-cases").gap(Space::Large).align(Align::Start).of([
             part("Astra is the default and Fable is checked").of([popup("levels-preference", Choice::Levels(LevelStudy::Preference))]),
             part("Gemini checked, Return selects Fable").of([popup("levels-keyboard", Choice::Levels(LevelStudy::Keyboard))]),
@@ -341,6 +341,11 @@ pub fn model_selection() -> Board {
             "C · Align numbers only when present. A prompt outside the scale keeps the space a level would take.",
         )
         .name("Q14 · Level placement in the queue"),
+        decided(
+            "2026-12-20, in Look",
+            "B · Expand the level track on the right so the model stays under the pointer and the scale stays on the same line.",
+        )
+        .name("Level placement in the composer"),
         decided(
             "2026-12-16, in Look",
             "C2 · The dark inset track keeps the levels distinct from the model button within one 28-point control.",

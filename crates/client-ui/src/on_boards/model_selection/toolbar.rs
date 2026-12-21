@@ -57,6 +57,7 @@ impl View<'_> {
             label: Some(choice.label((speed != "Standard").then_some(speed))),
             available: vec![true; count],
             open: layout.picker_open(),
+            preview: layout == Layout::PointLevel,
         };
         let button = control.button(self.window, self.cx);
         let trigger = h_flex()

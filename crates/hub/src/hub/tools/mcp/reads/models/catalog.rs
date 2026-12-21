@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use protocol::capability::settings::{ModelCatalog, ModelOffer, Speed};
+use protocol::capability::settings::{ModelOffer, Speed};
 use protocol::client::agent_catalog::Resolved;
 use protocol::model::{AgentKind, ModelName};
 use serde_json::{Value, json};
@@ -18,7 +16,7 @@ impl Models<'_> {
         for agent in AgentKind::ALL.into_iter().filter(|a| filter.is_none_or(|f| f == *a)) {
             let reason = match self.catalog.for_new_chat(agent, self.provider) {
                 Resolved::Ready { models, .. } => {
-                    offers.extend(selectors(models).map(|(name, offer)| (agent, name, offer)));
+                    offers.extend(models.selectors().map(|(name, offer)| (agent, name, offer)));
                     continue;
                 }
                 Resolved::Loading { .. } => "Models are loading.",
@@ -38,17 +36,6 @@ impl Models<'_> {
         });
         Ok(page(json!({"unavailable_agents":unavailable}), |v| &mut v["models"], groups))
     }
-}
-
-/// A pin might also have its own offer, or several aliases. Resolve it as the start will.
-fn selectors(models: &ModelCatalog) -> impl Iterator<Item = (&ModelName, &ModelOffer)> {
-    let mut seen = HashSet::new();
-    models
-        .offered
-        .iter()
-        .flat_map(|m| std::iter::once(&m.model).chain(&m.resolved_model))
-        .filter(move |&id| seen.insert(id))
-        .filter_map(|id| Some((id, models.offer(id)?)))
 }
 
 fn model(agent: AgentKind, name: &ModelName, offer: &ModelOffer, usual: &Speed) -> Value {
@@ -86,8 +73,8 @@ fn model(agent: AgentKind, name: &ModelName, offer: &ModelOffer, usual: &Speed) 
             add(Some(effort));
         }
     }
-    let mut row = optional(json!({"agent":agent, "model":name,"label":offer.label,
-        "resolves_to":offer.resolved_model.as_ref().filter(|&id| id != name),
+    let mut row = optional(json!({"agent":agent, "model":name,"label":offer.label_for(name),
+        "resolves_to":offer.resolves_to(name),
         "default_effort":offer.default_effort.as_ref().and_then(|e| e.as_str()),
         "usual_speed":usual.id()}));
     row["efforts"] = Value::Array(efforts);

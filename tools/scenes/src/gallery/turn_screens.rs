@@ -77,6 +77,17 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
+        name: "queue-another-model",
+        hub: Some(queued),
+        frame: QUEUE,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(480.0)),
+            Step::Press("secondary-1"),
+            Step::WaitFor("composer-warning"),
+        ],
+    },
+    Screen {
         name: "queued-narrow",
         hub: Some(queued),
         frame: QUEUE,

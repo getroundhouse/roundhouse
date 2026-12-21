@@ -67,7 +67,6 @@ impl View<'_> {
             LevelList { narrow: self.narrow_picker, browsing: focused.level.unwrap_or(1), current: current.level };
         let entry = |choice: Choice| LevelEntry {
             model: choice.model.to_owned(),
-            follows_agent: false,
             effort: Some(choice.effort.to_owned()),
             agent: choice.agent.to_owned(),
         };

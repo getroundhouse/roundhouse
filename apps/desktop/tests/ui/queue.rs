@@ -46,7 +46,9 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
             && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
     });
     ui.wait_for_commands();
-    assert!(ui.texts_shown().contains("queue this choice"));
+    let hint = ui.label("composer-warning").unwrap();
+    assert!(hint.starts_with("This turn is using Opus"), "{hint}");
+    assert!(hint.contains("-Enter queues your prompt with Sonnet"), "{hint}");
     ui.paste_text("review");
     ui.press("enter");
     ui.wait("the refused steer", |ui| ui.view().error.is_some() && ui.composer_text() == "review");
@@ -62,6 +64,7 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     ui.wait("the next choice", |ui| {
         ui.texts_shown().contains("Opus") && hub.session(&chat).unwrap().composer_selection().model == original
     });
+    assert!(!ui.has("composer-warning"));
     assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
     done.open();
     ui.wait("the review on Sonnet", |ui| model().as_str() == "sonnet" && queued(ui).is_empty());

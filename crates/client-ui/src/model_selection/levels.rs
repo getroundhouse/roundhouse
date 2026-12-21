@@ -8,7 +8,7 @@ use look::{BadgeKind, ControlSize, Lined as _, RowSize, Space, Type, Typeset as 
 use protocol::model_scale::ModelChoice;
 
 use super::Picker;
-use super::choices::{effort_name, follows_agent, short_name};
+use super::choices::{effort_name, model_tip};
 use super::picker::{check, detail, heading, number};
 
 impl Picker {
@@ -20,9 +20,9 @@ impl Picker {
         };
         let levels = self.choices.levels();
         let defaults = levels.iter().enumerate().filter_map(|(index, level)| {
-            let first = self.entry(level.choices.first()?);
+            let (first, tip) = self.entry(level.choices.first()?, None);
             let row = list.default_row(index + 1, &first, level.choices.len() - 1, window, cx);
-            Some(row.on_click(cx.listener(move |t, _, w, cx| {
+            Some(row.when_some(tip, look::ListRow::tooltip).on_click(cx.listener(move |t, _, w, cx| {
                 t.level_index = index;
                 t.reset();
                 t.focus(w, cx);
@@ -35,15 +35,16 @@ impl Picker {
         list.draw(defaults, alternatives, &self.scroll, window, cx)
     }
 
-    fn entry(&self, choice: &ModelChoice) -> LevelEntry {
+    fn entry(&self, choice: &ModelChoice, note: Option<&str>) -> (LevelEntry, Option<String>) {
         let source = self.choices.source(choice.agent);
-        let offer = self.choices.models(choice.agent).and_then(|m| m.offer(&choice.model));
-        LevelEntry {
-            model: short_name(&choice.model, offer),
-            follows_agent: follows_agent(&choice.model, offer),
-            effort: effort_name(&choice.effort, offer),
+        let models = self.choices.models(choice.agent);
+        let entry = LevelEntry {
+            model: crate::model_label(&choice.model, models),
+            effort: effort_name(&choice.effort, models.and_then(|m| m.offer(&choice.model))),
             agent: source.map_or(choice.agent.as_str(), |s| &s.name).to_owned(),
-        }
+        };
+        let tip = models.and_then(|m| model_tip(&choice.model, m, &entry.agent, note));
+        (entry, tip)
     }
 
     fn choice_row(&self, choice: &ModelChoice, i: usize, window: &Window, cx: &Context<Self>) -> look::ListRow {
@@ -55,11 +56,11 @@ impl Picker {
             Some(pick) if i > 0 && pick.level_id.is_some() => Availability::FirstAvailable,
             Some(_) => Availability::Available,
         };
-        let mut row = self.entry(choice).row(i, availability, preview, current, window, cx);
+        let note = self.switching.as_deref().filter(|_| !current);
+        let (entry, tip) = self.entry(choice, note);
+        let row = entry.row(i, availability, preview, current, window, cx);
         if let Some(pick) = pick {
-            if !current && let Some(note) = &self.switching {
-                row = row.tooltip(note.clone());
-            }
+            let row = row.when_some(tip, look::ListRow::tooltip);
             row.on_click(cx.listener(move |t, _, w, cx| {
                 t.preview = Some(pick.selection.clone());
                 t.apply(w, cx);
@@ -155,7 +156,6 @@ pub(crate) enum Availability {
 
 pub(crate) struct LevelEntry {
     pub model: String,
-    pub follows_agent: bool,
     pub effort: Option<String>,
     pub agent: String,
 }
@@ -187,11 +187,9 @@ impl LevelEntry {
         let effort = self.effort.as_deref().unwrap_or_default();
         let mut label = format!("{} {effort} · {}", self.model, self.agent);
         let mut description = h_flex().gap_x(Space::Small).flex_wrap().child(detail(self.agent.clone(), window, cx));
-        let notes = [self.follows_agent.then_some("· Default version"), unavailable.then_some("· Unavailable")];
-        for note in notes.into_iter().flatten() {
-            label.push(' ');
-            label.push_str(note);
-            description = description.child(detail(note, window, cx));
+        if unavailable {
+            label.push_str(" · Unavailable");
+            description = description.child(detail("· Unavailable", window, cx));
         }
         if availability == Availability::FirstAvailable {
             label.push_str(" · First available");

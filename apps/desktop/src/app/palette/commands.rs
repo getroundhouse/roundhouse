@@ -1,3 +1,4 @@
+use client_ui::model_selection::ChooseModel;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{Action, App, Window};
 
@@ -44,6 +45,8 @@ pub(super) fn commands(app: &AppView, window: &Window, cx: &App) -> Vec<Command>
     let right = app.selected_pane().is_some_and(|pane| pane.read(cx).changes_open(cx));
     add(Group::App, "New workspace…", Lucide::Plus, Box::new(crate::NewWorkspace));
     add(Group::Workspace, "New chat", Lucide::MessageSquare, Box::new(crate::NewChat));
+    add(Group::Workspace, "Lower model level", Lucide::ArrowLeft, Box::new(ChooseModel::Lower));
+    add(Group::Workspace, "Raise model level", Lucide::ArrowRight, Box::new(ChooseModel::Higher));
     add(Group::Workspace, "New terminal", Lucide::SquareTerminal, Box::new(crate::NewTerminal));
     add(
         Group::App,

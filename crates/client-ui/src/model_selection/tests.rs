@@ -119,13 +119,15 @@ fn a_large_catalog_keeps_the_last_result_and_does_not_duplicate_an_explicit_pin(
     let exact = choices.search("5.5 opus", None)[0].preview(&choices);
     assert_eq!(exact.model, pin);
     assert_eq!(choices.label(&exact).model, "Opus 5.5");
-    let follows = choices.search("opus default version", None)[0].preview(&choices);
+    let follows = choices.search("opus", None)[0].preview(&choices);
     assert_eq!(follows.model.as_str(), "opus");
-    assert_eq!(choices.label(&follows).model, "Opus 5.5");
+    assert_eq!(choices.label(&follows).model, "Opus");
+    let resolved = choices.models(follows.agent).unwrap();
     assert_eq!(
-        super::SelectionLabel::new(&follows, choices.models(follows.agent), None).model,
-        "Opus 5.5 · Default version"
+        super::choices::model_tip(&follows.model, resolved, "Claude Code", None).as_deref(),
+        Some("Currently Opus 5.5. Follows the version configured in Claude Code.")
     );
+    assert_eq!(choices.search("5.5", None).len(), 1);
     let choices = with_models(|_, claude| {
         alias(claude);
         let models = &mut claude.offered;
@@ -245,8 +247,8 @@ impl Draft {
                     })
                 }));
             }
-            ChooseModel::At(i) => {
-                if let Some(pick) = self.choices.at(*i) {
+            ChooseModel::At(_) | ChooseModel::Lower | ChooseModel::Higher => {
+                if let Some(pick) = self.choices.level_pick(action) {
                     self.choices.current = Some(pick.selection);
                 }
             }

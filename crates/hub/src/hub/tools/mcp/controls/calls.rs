@@ -179,7 +179,7 @@ fn settings(
     // As for start_chat, choose from the static catalog when there is one. For a dynamic catalog
     // configure checks the live list for this particular chat.
     if let Some(catalog) = offer.static_catalog()
-        && model.as_ref().is_some_and(|name| catalog.label(name).is_none())
+        && model.as_ref().is_some_and(|name| catalog.offer(name).is_none())
     {
         return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
     }

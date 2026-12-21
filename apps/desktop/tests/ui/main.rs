@@ -57,6 +57,7 @@ mod lost_release;
 mod marks;
 mod menu_bar;
 mod menus;
+mod model_levels;
 mod new_workspace;
 mod not_known;
 mod notifications;
