@@ -27,11 +27,12 @@ locals {
     "IOS_API_ISSUER_ID",
   ])
 
-  # The bucket updates are published to, which the app's feed address and the README's download links already name.
+  # The bridge release uses RELEASES_BUCKET. Only later versions publish to BUILDS_BUCKET.
   release_variables = {
     RELEASES_BUCKET      = "getroundhouse-releases"
-    RELEASES_S3_ENDPOINT = "https://s3.us-west-001.backblazeb2.com"
-    RELEASES_REGION      = "us-west-001"
+    BUILDS_BUCKET        = b2_bucket.builds.bucket_name
+    RELEASES_S3_ENDPOINT = "https://${local.b2_s3_host}"
+    RELEASES_REGION      = local.b2_region
   }
 }
 
@@ -90,4 +91,18 @@ resource "github_actions_environment_secret" "site_url" {
   environment = github_repository_environment.main_only["github-pages"].environment
   secret_name = "SITE_URL"
   value       = "https://${aws_route53_zone.getroundhouse.name}"
+}
+
+# The bridge still publishes with B2_RELEASES_KEY. Only the new publisher reads these bucket-scoped credentials.
+resource "github_actions_environment_secret" "builds" {
+  for_each = toset(["B2_BUILDS_KEY_ID", "B2_BUILDS_KEY"])
+
+  repository  = local.repository
+  environment = github_repository_environment_deployment_policy.main["release"].environment
+  secret_name = each.key
+  value = (
+    each.key == "B2_BUILDS_KEY_ID"
+    ? b2_application_key.publisher.application_key_id
+    : b2_application_key.publisher.application_key
+  )
 }
