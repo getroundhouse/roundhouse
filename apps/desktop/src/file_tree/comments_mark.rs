@@ -12,22 +12,26 @@ use protocol::model::DiffComment;
 use crate::review::ChangedRow;
 
 /// A comment on a file the branch no longer changes has no row, so it isn't counted.
-pub(super) fn commented(files: &[ChangedRow], comments: &[DiffComment]) -> HashMap<String, usize> {
+pub(crate) fn commented(files: &[ChangedRow], comments: &[DiffComment]) -> HashMap<String, usize> {
     let changed: HashSet<&str> = files.iter().map(|file| file.path.as_ref()).collect();
+    counts(comments.iter().filter(|comment| changed.contains(comment.path.as_str())))
+}
+
+pub(crate) fn counts<'a>(comments: impl Iterator<Item = &'a DiffComment>) -> HashMap<String, usize> {
     let mut counts = HashMap::new();
-    for comment in comments.iter().filter(|comment| changed.contains(comment.path.as_str())) {
+    for comment in comments {
         *counts.entry(comment.path.clone()).or_insert(0) += 1;
     }
     counts
 }
 
 /// How many comments are on files in `folder`, at any depth.
-pub(super) fn in_folder(commented: &HashMap<String, usize>, folder: &str) -> usize {
+pub(crate) fn in_folder(commented: &HashMap<String, usize>, folder: &str) -> usize {
     let inside = format!("{folder}/");
     commented.iter().filter(|(path, _)| path.starts_with(&inside)).map(|(_, count)| count).sum()
 }
 
-pub(super) fn mark(path: &str, count: usize, line_text: &LineText, window: &Window, cx: &App) -> Option<AnyElement> {
+pub(crate) fn mark(path: &str, count: usize, line_text: &LineText, window: &Window, cx: &App) -> Option<AnyElement> {
     let muted = look::colors(cx).text_muted;
     (count > 0).then(|| {
         h_flex()

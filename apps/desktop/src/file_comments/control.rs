@@ -7,65 +7,65 @@ use gpui_kit::{
 use look::{Hand as _, IconSizing as _, Shaped as _};
 use protocol::model::DiffSide;
 
-use super::super::FileDiff;
-use super::super::feed::Before;
+use super::Comments;
 
 /// The hit target takes the full line height, even when two neighbouring buttons leave only a short connector.
-pub(in super::super) fn add_button(
+pub(super) fn add_button(
     (column, row): (usize, usize),
     shown: bool,
-    view: WeakEntity<FileDiff>,
+    view: WeakEntity<Comments>,
     window: &Window,
     cx: &App,
 ) -> Option<AnyElement> {
-    let diff = view.upgrade()?;
-    let diff = diff.read(cx);
-    let drawn = diff.between.borrow();
-    let lines = drawn.at.get(column)?;
-    let (side, line) = lines.get(row)?.at()?;
+    let comments = view.upgrade()?;
+    let comments = comments.read(cx);
+    let drawn = comments.shown.as_ref()?;
+    let (side, line) = drawn.line(column, row)?.at()?;
     let name = match side {
         DiffSide::Old => "old",
         DiffSide::New | DiffSide::Unknown => "new",
     };
-    let marked = diff.marked(column, row);
-    let dragging = diff.drag.filter(|d| d.column == column);
+    let marked = comments.marked(column, row);
+    let dragging = comments.drag.filter(|d| d.column == column);
     let first = dragging.is_some_and(|d| row == *d.rows().start());
     let last = dragging.is_some_and(|d| row == *d.rows().end());
-    let plus = first || last || (shown && diff.drag.is_none() && !marked);
+    let plus = first || last || (shown && comments.drag.is_none() && !marked);
     let connector = if marked && !(first && last) {
-        let viewer = diff.viewer.as_ref()?.read(cx);
+        let viewer = drawn.viewer.read(cx);
         let bounds = viewer.row_bounds(column, row, cx)?;
         // A wrap on the other side can add room before the next line. Leave comment bands clear.
-        let height =
-            if lines.get(row + 1).is_some_and(|next| next.before == Before::Line) && diff.marked(column, row + 1) {
-                viewer.row_bounds(column, row + 1, cx).map_or(bounds.size.height, |next| next.top() - bounds.top())
-            } else {
-                bounds.size.height
-            };
+        let height = if drawn.connects_to_next(column, row) && comments.marked(column, row + 1) {
+            viewer.row_bounds(column, row + 1, cx).map_or(bounds.size.height, |next| next.top() - bounds.top())
+        } else {
+            bounds.size.height
+        };
         Some(bar(height, first, last, window, cx))
     } else {
         None
     };
+    // Files have just the gap between the number and the text. Diffs also have a sign.
+    let file = drawn.columns.is_none();
     let button = div()
         .id(ElementId::Name(format!("add-comment-{name}-{line}").into()))
         .test_support()
         .relative()
-        .w(look::Space::XLarge)
+        .w(if file { look::Space::Large } else { look::Space::XLarge })
         .h(look::CodeLines::File.height(window))
         .flex()
         .justify_center()
         .hand()
         .children(connector)
         .when(plus, |area| {
-            let writing = diff.drag.is_none()
-                && diff.draft.as_ref().is_some_and(|draft| {
+            let writing = !file
+                && comments.drag.is_none()
+                && comments.draft.as_ref().is_some_and(|draft| {
                     let at = &draft.position;
-                    at.range.is_none() && Some(&at.path) == diff.path.as_ref() && (at.side, at.line) == (side, line)
+                    at.range.is_none() && at.path == drawn.path && (at.side, at.line) == (side, line)
                 });
             area.child(handle(writing, window, cx))
         })
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            let _ = view.update(cx, |diff, cx| diff.press_plus((column, row), window, cx));
+            let _ = view.update(cx, |comments, cx| comments.press_plus((column, row), window, cx));
             window.prevent_default();
             cx.stop_propagation();
         });

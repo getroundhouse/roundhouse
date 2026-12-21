@@ -3,14 +3,14 @@
 
 use std::ops::RangeInclusive;
 
+use client_ui::diff::feed::{Before, CommentLine};
 use gpui_kit::{
     Context, DispatchPhase, Focusable as _, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, MouseUpEvent,
     Pixels, Styled as _, Window, canvas,
 };
 use protocol::model::{CommentRange, DiffSide, LineSpan};
 
-use super::feed::{Before, CommentLine};
-use super::{FileDiff, LineAt};
+use super::{Comments, LineAt};
 
 #[derive(Clone, Copy)]
 pub(super) struct Drag {
@@ -47,28 +47,32 @@ fn selected(lines: &[CommentLine], split: bool, column: usize) -> Option<(DiffSi
     Some((side, line, Some(CommentRange { old, new, context })))
 }
 
-impl FileDiff {
+impl Comments {
     pub(super) fn press_plus(&mut self, (column, row): (usize, usize), window: &mut Window, cx: &mut Context<Self>) {
         self.drag = Some(Drag { column, anchor: row, head: row });
-        window.focus(&self.focus_handle(cx), cx);
+        if let Some(shown) = &self.shown {
+            shown.viewer.update(cx, code_view::CodeView::clear_link);
+            // While dragging, Escape belongs to the gutter and the file mustn't take edits.
+            window.focus(&self.focus, cx);
+        }
         self.repaint_drag(cx);
     }
 
     fn repaint_drag(&self, cx: &mut Context<Self>) {
-        if let Some(viewer) = &self.viewer {
-            viewer.update(cx, |_, cx| cx.notify());
+        if let Some(shown) = &self.shown {
+            shown.viewer.update(cx, |_, cx| cx.notify());
         }
     }
 
-    pub(super) fn marked(&self, column: usize, row: usize) -> bool {
+    pub(crate) fn marked(&self, column: usize, row: usize) -> bool {
         if let Some(drag) = self.drag {
             return drag.column == column && drag.rows().contains(&row);
         }
         let Some(at) = self.draft.as_ref().map(|draft| &draft.position) else { return false };
-        let Some(range) = at.range.filter(|_| Some(&at.path) == self.path.as_ref()) else { return false };
-        let drawn = self.between.borrow();
-        let Some(line) = drawn.at.get(column).and_then(|lines| lines.get(row)) else { return false };
-        let split = drawn.at.len() == 2;
+        let Some(drawn) = &self.shown else { return false };
+        let Some(range) = at.range.filter(|_| at.path == drawn.path) else { return false };
+        let Some(line) = drawn.line(column, row) else { return false };
+        let split = drawn.columns.as_ref().is_some_and(|s| s.len() == 2);
         let old = (!split || column == 0) && range.old.zip(line.old).is_some_and(|(span, n)| span.contains(n));
         let new = (!split || column == 1) && range.new.zip(line.new).is_some_and(|(span, n)| span.contains(n));
         old || new
@@ -76,10 +80,13 @@ impl FileDiff {
 
     fn follow(&mut self, y: Pixels, cx: &mut Context<Self>) {
         let Some(drag) = self.drag else { return };
-        let Some(viewer) = &self.viewer else { return };
-        let Some(target) = viewer.read(cx).row_at_height(drag.column, y, cx) else { return };
-        let drawn = self.between.borrow();
-        let Some(lines) = drawn.at.get(drag.column) else { return };
+        let Some(shown) = &self.shown else { return };
+        let Some(target) = shown.viewer.read(cx).row_at_height(drag.column, y, cx) else { return };
+        let Some(columns) = &shown.columns else {
+            self.move_head(drag, target, cx);
+            return;
+        };
+        let Some(lines) = columns.get(drag.column) else { return };
         let mut head = drag.head;
         while head < target && lines.get(head + 1).is_some_and(|line| line.before != Before::Fold) {
             head += 1;
@@ -87,6 +94,10 @@ impl FileDiff {
         while head > target && lines[head].before != Before::Fold {
             head -= 1;
         }
+        self.move_head(drag, head, cx);
+    }
+
+    fn move_head(&mut self, drag: Drag, head: usize, cx: &mut Context<Self>) {
         if head != drag.head {
             self.drag = Some(Drag { head, ..drag });
             self.repaint_drag(cx);
@@ -97,14 +108,26 @@ impl FileDiff {
         self.follow(y, cx);
         let Some(drag) = self.drag.take() else { return };
         self.repaint_drag(cx);
-        let Some(path) = self.path.clone() else { return };
-        let at = {
-            let drawn = self.between.borrow();
-            selected(&drawn.at[drag.column][drag.rows()], drawn.at.len() == 2, drag.column)
+        let Some(shown) = &self.shown else { return };
+        let path = shown.path.clone();
+        let at = if let Some(columns) = &shown.columns {
+            columns
+                .get(drag.column)
+                .and_then(|lines| lines.get(drag.rows()))
+                .and_then(|slice| selected(slice, columns.len() == 2, drag.column))
+        } else {
+            let (first, last) = drag.rows().into_inner();
+            let (Ok(first), Ok(last)) = (u32::try_from(first + 1), u32::try_from(last + 1)) else { return };
+            let range = (last != first).then_some(CommentRange {
+                old: None,
+                new: Some(LineSpan { first, last }),
+                context: false,
+            });
+            Some((DiffSide::New, last, range))
         };
         let Some((side, line, range)) = at else { return };
         if range.is_some() && !self.review.read(cx).source().0.comment_ranges() {
-            cx.emit(super::FileDiffEvent::Error("Update the hub to comment on several lines".into()));
+            cx.emit(super::CommentsEvent::Error("Update the hub to comment on several lines".into()));
             return;
         }
         self.start_comment(LineAt { path, side, line, range }, window, cx);
@@ -113,6 +136,9 @@ impl FileDiff {
     pub(super) fn cancel_drag(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.keystroke.key == "escape" && self.drag.take().is_some() {
             self.repaint_drag(cx);
+            if let Some(shown) = &self.shown {
+                window.focus(&shown.viewer.focus_handle(cx), cx);
+            }
             window.prevent_default();
             cx.stop_propagation();
         }

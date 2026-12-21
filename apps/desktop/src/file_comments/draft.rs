@@ -1,4 +1,4 @@
-//! The hub keeps what's in the box, as [`FileDiffEvent::Writing`] asks, so a comment kept there, from before the app
+//! The hub keeps what's in the box, as [`CommentsEvent::Writing`] asks, so a comment kept there, from before the app
 //! last stopped or from another client, opens the box again where it was left.
 
 use client_ui::{MessageEditor, MessageOptions};
@@ -6,7 +6,7 @@ use gpui_kit::component::input::InputEvent;
 use gpui_kit::{App, Context, FocusHandle, Focusable as _, SharedString, Window};
 use protocol::model::{CommentDraft, CommentId, DiffComment, DiffSide};
 
-use super::{FileDiff, FileDiffEvent};
+use super::{Comments, CommentsEvent};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineAt {
@@ -29,11 +29,11 @@ pub struct Draft {
     pub editor: MessageEditor,
 }
 
-impl FileDiff {
+impl Comments {
     pub fn start_comment(&mut self, position: LineAt, window: &mut Window, cx: &mut Context<Self>) {
         self.write(position, None, String::new(), window, cx);
         window.focus(&self.draft_focus(cx), cx);
-        cx.emit(FileDiffEvent::Writing { at_once: true });
+        cx.emit(CommentsEvent::Writing { at_once: true });
     }
 
     pub fn edit_comment(&mut self, id: &CommentId, window: &mut Window, cx: &mut Context<Self>) {
@@ -42,7 +42,7 @@ impl FileDiff {
             LineAt { path: comment.path.into(), side: comment.side, line: comment.line, range: comment.range };
         self.write(position, Some(comment.id), comment.text, window, cx);
         window.focus(&self.draft_focus(cx), cx);
-        cx.emit(FileDiffEvent::Writing { at_once: true });
+        cx.emit(CommentsEvent::Writing { at_once: true });
     }
 
     pub fn writing(&self, cx: &App) -> Option<CommentDraft> {
@@ -79,8 +79,8 @@ impl FileDiff {
         if *draft.editor.input.read(cx).text() != kept.text {
             draft.editor.restore_at_end(kept.text.clone(), window, cx);
         }
-        self.set_in_sight(self.in_sight, cx);
-        self.lay_out_again(cx);
+        self.update_dictation(cx);
+        Self::relayout(cx);
     }
 
     fn draft_focus(&self, cx: &App) -> FocusHandle {
@@ -100,13 +100,13 @@ impl FileDiff {
             draft.editor.dictation.update(cx, dictation_ui::Field::end);
         }
         let options = MessageOptions::new(dictation_ui::Place::DiffComment, "Add a comment for the agent", 2..=6)
-            .dictation_enabled(self.dictation_is_shown(&position, cx));
+            .dictation_enabled(self.dictation_is_shown(&position));
         let changed =
             |this: &mut Self, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>| match event {
                 InputEvent::PressEnter { shift: false, .. } => this.save_draft(window, cx),
                 // So Comment can say whether there's anything to save, and the hub keeps it.
                 InputEvent::Change => {
-                    cx.emit(FileDiffEvent::Writing { at_once: false });
+                    cx.emit(CommentsEvent::Writing { at_once: false });
                     cx.notify();
                 }
                 InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
@@ -114,7 +114,7 @@ impl FileDiff {
         let editor = MessageEditor::new(options, Self::about, Self::dictated, changed, window, cx);
         editor.restore_at_end(text, window, cx);
         self.draft = Some(Draft { position, editing, editor });
-        self.lay_out_again(cx);
+        Self::relayout(cx);
     }
 
     pub fn cancel_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -135,34 +135,36 @@ impl FileDiff {
             draft.editor.dictation.update(cx, |field, cx| field.sent(within, saving.text.clone(), cx));
         }
         self.put_away_draft(Away::Saved, window, cx);
-        cx.emit(FileDiffEvent::Save(saving));
+        cx.emit(CommentsEvent::Save(saving));
     }
 
     /// Puts a comment that wasn't saved back in its box, unless another has opened since. It takes the focus back only
-    /// from the diff, where saving left it: the tab or its lines.
+    /// from the same file where saving left it.
     pub fn give_back_writing(&mut self, saving: CommentDraft, window: &mut Window, cx: &mut Context<Self>) {
         if self.draft.is_some() {
             return;
         }
-        let refocus = self.focus.contains_focused(window, cx);
         let position = LineAt { path: saving.path.into(), side: saving.side, line: saving.line, range: saving.range };
+        let refocus = self.shows(&position) && self.focus.contains_focused(window, cx);
         self.write(position, saving.editing, saving.text, window, cx);
         if refocus {
             window.focus(&self.draft_focus(cx), cx);
         }
     }
 
-    /// Put away here, its focus comes back to the diff so the window's keys still work.
+    /// Return the keyboard to the lines after writing a comment.
     fn put_away_draft(&mut self, away: Away, window: &mut Window, cx: &mut Context<Self>) {
         let Some(draft) = self.draft.take() else { return };
         draft.editor.dictation.update(cx, dictation_ui::Field::end);
-        if away != Away::Taken || draft.editor.input.focus_handle(cx).is_focused(window) {
-            window.focus(&self.focus, cx);
+        if let Some(shown) = &self.shown
+            && (away != Away::Taken || draft.editor.input.focus_handle(cx).is_focused(window))
+        {
+            window.focus(&shown.viewer.focus_handle(cx), cx);
         }
         if away == Away::Cancelled {
-            cx.emit(FileDiffEvent::Writing { at_once: true });
+            cx.emit(CommentsEvent::Writing { at_once: true });
         }
-        self.lay_out_again(cx);
+        Self::relayout(cx);
     }
 
     pub fn delete_comment(&self, id: CommentId, cx: &mut Context<Self>) {
@@ -171,6 +173,6 @@ impl FileDiff {
 
     pub fn add_to_chat(&self, id: &CommentId, cx: &mut Context<Self>) {
         let Some(line) = self.review.read(cx).comment(id).map(DiffComment::for_agent) else { return };
-        cx.emit(FileDiffEvent::AddToChat(line));
+        cx.emit(CommentsEvent::AddToChat(line));
     }
 }

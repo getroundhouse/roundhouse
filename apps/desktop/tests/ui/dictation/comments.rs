@@ -62,7 +62,7 @@ fn a_link_in_a_diff_comment_edits_as_one_and_saves_as_an_address(cx: &mut TestAp
     ui.paste_text(&text);
     assert!(ui.has(("prompt-link", 4usize)));
     ui.press("backspace");
-    assert_eq!(ui.cx.read_entity(&diff.file, |f, cx| f.writing(cx).unwrap().text), "See ");
+    assert_eq!(ui.cx.read_entity(&diff.comments, |f, cx| f.writing(cx).unwrap().text), "See ");
     ui.press("secondary-z");
     ui.press("enter");
     ui.wait("the comment with its address", |ui| ui.comments(&diff).iter().any(|c| c.text == text));
@@ -84,7 +84,7 @@ fn a_comment_can_be_dictated_cancelled_and_saved_with_its_last_words(cx: &mut Te
 
     ui.click(dictation_ui::CANCEL);
     let_go(&mut ui);
-    assert_eq!(ui.cx.read_entity(&diff.file, |f, cx| f.writing(cx).unwrap().text), "Please");
+    assert_eq!(ui.cx.read_entity(&diff.comments, |f, cx| f.writing(cx).unwrap().text), "Please");
     assert!(ui.has("save-comment"));
     hold_option_space(&mut ui);
     hear(&mut ui, &audio);
@@ -134,8 +134,10 @@ fn hiding_the_diff_ends_its_recording_and_keeps_only_final_text(cx: &mut TestApp
     ui.press("secondary-w");
     let_go(&mut ui);
 
-    assert!(!ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).is_dictating()));
-    assert_eq!(ui.cx.read_entity(&diff.file, |f, cx| f.writing(cx).unwrap().text), "Fix the test.");
+    assert!(
+        !ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).is_dictating())
+    );
+    assert_eq!(ui.cx.read_entity(&diff.comments, |f, cx| f.writing(cx).unwrap().text), "Fix the test.");
     ui.open_diff_of(&diff, "a.txt");
     assert!(live(&mut ui).is_none());
     assert!(ui.has("save-comment"));
@@ -186,16 +188,18 @@ fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &m
         ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_none()) && !ui.has(dictation_ui::STOP)
     });
 
-    assert!(!ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).is_dictating()));
+    assert!(
+        !ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).is_dictating())
+    );
     let_go(&mut ui);
-    assert_eq!(ui.cx.read_entity(&diff.file, |f, cx| f.writing(cx).unwrap().text), "Fix the test.");
+    assert_eq!(ui.cx.read_entity(&diff.comments, |f, cx| f.writing(cx).unwrap().text), "Fix the test.");
     hub.observe(changes_of(&workspace, vec![a_file]));
     ui.wait("the retained comment to return", |ui| {
         ui.has("save-comment") && ui.cx.read_entity(&diff.file, |f, _| f.is_ready())
     });
     assert!(live(&mut ui).is_none());
     assert!(
-        ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).can_dictate(cx)),
+        ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).can_dictate(cx)),
         "the returned comment is enabled"
     );
     let field = ui
@@ -205,13 +209,13 @@ fn a_refresh_that_removes_the_diff_ends_dictation_in_its_retained_comment(cx: &m
     assert!(
         ui.cx
             .update_window(ui.handle, |_, window, cx| {
-                diff.file.read(cx).draft.as_ref().unwrap().editor.input.focus_handle(cx).is_focused(window)
+                diff.comments.read(cx).draft.as_ref().unwrap().editor.input.focus_handle(cx).is_focused(window)
             })
             .unwrap()
     );
     hold_option_space(&mut ui);
     assert!(
-        ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).is_dictating()),
+        ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().unwrap().editor.dictation.read(cx).is_dictating()),
         "the first press after the comment returns starts recording"
     );
     hear(&mut ui, &audio);

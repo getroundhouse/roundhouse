@@ -12,8 +12,8 @@ use gpui_kit::{
 use look::{IconSizing as _, LineText, Placed, Typeset as _};
 use rows::Layout;
 
-use super::{comments_mark, rows};
-use crate::file_tree::{Folder, List, Row, chain, changes_file_frame, folder_row, split};
+use super::rows;
+use crate::file_tree::{Folder, List, Row, chain, changes_file_frame, comments_mark, folder_row, split};
 use crate::patch::FileStatus;
 use crate::review::{ChangedEntry, ChangedRow, Review};
 use crate::shared_choice::{choose, chosen};

@@ -3,7 +3,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use desktop::file_diff::{FileDiff, LineAt};
+use desktop::file_comments::{Comments, LineAt};
+use desktop::file_diff::FileDiff;
 use desktop::review::{Review, ReviewEvent};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
@@ -33,6 +34,7 @@ pub(crate) fn open_on_changes(
 pub(crate) struct Diff {
     pub(crate) review: Entity<Review>,
     pub(crate) file: Entity<FileDiff>,
+    pub(crate) comments: Entity<Comments>,
 }
 
 impl Ui<'_> {
@@ -64,7 +66,11 @@ impl Ui<'_> {
 
         self.wait("the diff", |ui| ui.cx.read_entity(&pane, |p, _| p.diff.is_some()));
         let diff = self.cx.read_entity(&pane, |p, _| {
-            p.diff.as_ref().map(|diff| Diff { review: diff.review.clone(), file: diff.file.clone() })
+            p.diff.as_ref().map(|diff| Diff {
+                review: diff.review.clone(),
+                file: diff.file.clone(),
+                comments: diff.comments.clone(),
+            })
         });
         let diff = diff.unwrap();
         // While the hub keeps the changed files current, Changes lists its summary of them, and nothing reads the whole
@@ -102,7 +108,7 @@ impl Ui<'_> {
         let position = LineAt { path: path.into(), side: DiffSide::New, line, range: None };
         self.cx
             .update_window(self.handle, |_, window, cx| {
-                diff.file.update(cx, |f, cx| f.start_comment(position, window, cx));
+                diff.comments.update(cx, |f, cx| f.start_comment(position, window, cx));
             })
             .unwrap();
         self.frame();

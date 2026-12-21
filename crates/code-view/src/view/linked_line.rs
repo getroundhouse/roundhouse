@@ -5,7 +5,7 @@ use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
 use gpui_kit::base::input::{LineDecoration, LineDecorationCollection, LineDecorationProvider, RopeExt as _};
-use gpui_kit::{App, Context, IntoElement as _, Styled as _, Subscription, div};
+use gpui_kit::{App, Context, IntoElement as _, ParentElement as _, Styled as _, Subscription, div};
 
 use super::CodeView;
 use super::side::Side;
@@ -18,6 +18,11 @@ pub(super) struct LinkedLines {
 }
 
 impl CodeView {
+    /// Includes the empty line after a final newline, where the caret can go.
+    pub fn line_count(&self, cx: &App) -> usize {
+        self.sides[self.focused].editor.read(cx).text().lines_len()
+    }
+
     /// The caret while it's on screen, or the first visible row after scrolling away.
     pub fn place(&self, cx: &App) -> usize {
         let caret = self.sides[self.focused].editor.read(cx).cursor_position().line as usize;
@@ -69,15 +74,17 @@ impl CodeView {
 }
 
 impl LinkedLines {
-    pub(super) fn bar(&self, side: &Side) -> LineControl {
+    pub(super) fn bar(&self, side: &Side, control: Option<LineControl>) -> LineControl {
         let rows = self.rows.clone();
         let editor = side.editor.clone();
-        Rc::new(move |_, row, _, _, cx| {
+        Rc::new(move |column, row, shown, window, cx| {
+            let button = control.as_ref().and_then(|draw| draw(column, row, shown, window, cx));
             if !rows.contains(&row) {
-                return None;
+                return button;
             }
             let height = editor.read(cx).row_bounds(row)?.size.height;
-            Some(div().w(look::TAB_LINE).h(height).bg(look::colors(cx).brand).into_any_element())
+            let bar = div().absolute().left_0().top_0().w(look::TAB_LINE).h(height).bg(look::colors(cx).brand);
+            Some(div().size_full().relative().child(bar).children(button).into_any_element())
         })
     }
 }

@@ -1,6 +1,5 @@
 use rows::rows;
 
-mod comments_mark;
 mod rows;
 
 mod panel;

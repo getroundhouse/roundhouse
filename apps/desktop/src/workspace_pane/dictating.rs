@@ -1,5 +1,5 @@
 //! The pane keeps only the chat being edited and what to do after transcription, so recording is the same in prompts,
-//! queued edits, question answers, proposals and diff comments.
+//! queued edits, question answers, proposals and comments on files and diffs.
 
 use client_core::hints::{Around, Field, Workspace};
 use gpui_kit::{App, Context, Window};
@@ -43,10 +43,8 @@ impl WorkspacePane {
             view.update(cx, |view, cx| view.set_in_sight(showing, cx));
         }
         if let Some(diff) = &self.diff {
-            let showing = self.drawn()
-                && self.showing() == Showing::File
-                && matches!(self.file_tab_opened(), Some(super::Opened::Diff { .. }));
-            diff.file.update(cx, |file, cx| file.set_in_sight(showing, cx));
+            let showing = self.drawn() && self.showing() == Showing::File;
+            diff.comments.update(cx, |comments, cx| comments.set_in_sight(showing, cx));
         }
         if let Some(editing) = &self.queue_edit {
             let visible = showing_chat && self.active.as_ref() == Some(&editing.session_id);

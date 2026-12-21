@@ -6,7 +6,7 @@ On desktop, give an agent a link to the workspace whose chats or changes you wan
 2. Paste the link where you want the workspace title to appear in your prompt.
 3. Tell the agent what to look for and send the prompt.
 
-You can paste the same link into a chat on an iPhone or iPad, a new workspace’s first prompt or a [queued prompt you’re editing](steer-or-queue.md#queue). It also works in answers to questions, feedback on tool requests, [proposal answers and notes](../reference/chats/what-a-chat-shows.md#proposals) and diff comments. Secret answers stay masked.
+You can paste the same link into a chat on an iPhone or iPad, a new workspace’s first prompt or a [queued prompt you’re editing](steer-or-queue.md#queue). It also works in answers to questions, feedback on tool requests, [proposal answers and notes](../reference/chats/what-a-chat-shows.md#proposals) and comments on files and diffs. Secret answers stay masked.
 
 In this example, paste the link where you see “Fix the login redirect”.
 

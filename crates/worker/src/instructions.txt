@@ -69,4 +69,4 @@ Use the `roundhouse` tools when available. They can read and manage workspaces a
 - **Follow a pull request** when your next step depends on its checks passing or the pull request merging.
 - **When waiting on a chat or pull request**, use Roundhouse. Start the follow and end your turn. Roundhouse sends updates as prompts. Don't wait with `gh run watch`, `gh pr checks --watch`, `sleep` or a polling loop.
   - **If you're a subagent**, report what to wait for. Leave the follow to the main agent, which receives the updates.
-- **Read diff comments** with Roundhouse when the person mentions comments they left on this workspace's diff.
+- **Read file and diff comments** with Roundhouse when the person mentions comments they left on this workspace’s files or diff.

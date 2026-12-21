@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+use desktop::file_comments::Comments;
 use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::TestWindowExt as _;
@@ -126,7 +127,7 @@ fn a_fold_s_arrows_reach_past_it_but_not_over_a_line_s_add_button_or_out_of_the_
     );
     // At its left, since a click lets go a pixel to the right of where it pressed.
     ui.click_at(point(both.left() + px(0.25), both.center().y));
-    let writing = ui.cx.read_entity(&diff.file, FileDiff::writing).map(|draft| (draft.side, draft.line));
+    let writing = ui.cx.read_entity(&diff.comments, Comments::writing).map(|draft| (draft.side, draft.line));
     assert_eq!(writing, Some((DiffSide::New, 33)), "the line's add button has the click");
     assert!(ui.has(down_at_the_end()), "and the fold stays shut");
 }
@@ -300,7 +301,7 @@ fn switching_views_keeps_a_fold_and_a_comment_draft(cx: &mut TestAppContext) {
     ui.click("show-workspace-diff");
     ui.wait("the diff again", |ui| ui.has("diff-lines"));
     assert!(!ui.has(down_at_the_end()));
-    let draft = ui.cx.read_entity(&diff.file, FileDiff::writing).unwrap();
+    let draft = ui.cx.read_entity(&diff.comments, Comments::writing).unwrap();
     assert_eq!(draft.line, 30);
     assert_eq!(draft.text, "Keep the number.");
 }

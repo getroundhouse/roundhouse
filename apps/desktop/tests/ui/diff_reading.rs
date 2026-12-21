@@ -5,6 +5,7 @@
 
 use std::fmt::Write as _;
 
+use desktop::file_comments::Comments;
 use desktop::file_diff::FileDiff;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{
@@ -184,7 +185,8 @@ fn a_line_s_add_button_starts_a_comment_on_it_on_either_side_scrolled_sideways_a
     ui.click("diff-split");
     // Long lines run on, so there's somewhere to scroll sideways to.
     ui.switch_wrap_lines();
-    let writing = |ui: &Ui<'_>| ui.cx.read_entity(&diff.file, FileDiff::writing).map(|draft| (draft.side, draft.line));
+    let writing =
+        |ui: &Ui<'_>| ui.cx.read_entity(&diff.comments, Comments::writing).map(|draft| (draft.side, draft.line));
     // It shows on the line the pointer is over.
     let add = |ui: &mut Ui<'_>, column: usize, side: &str, line: u32| {
         let over = ui.add_button(column, side, line).center();
@@ -363,12 +365,12 @@ fn a_comment_given_back_takes_the_keyboard_from_the_lines(cx: &mut TestAppContex
     };
 
     let giving = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
-        diff.file.update(cx, |f, cx| f.give_back_writing(saving, window, cx));
+        diff.comments.update(cx, |f, cx| f.give_back_writing(saving, window, cx));
     };
     ui.cx.update_window(ui.handle, |_, window, cx| giving(window, cx)).unwrap();
     ui.frame();
     ui.input(" Really?");
 
-    let typed = ui.cx.read_entity(&diff.file, FileDiff::writing).map(|writing| writing.text);
+    let typed = ui.cx.read_entity(&diff.comments, Comments::writing).map(|writing| writing.text);
     assert_eq!(typed.as_deref(), Some("Why? Really?"));
 }

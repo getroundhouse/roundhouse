@@ -21,10 +21,13 @@ use super::contents::Contents;
 use super::following::Following;
 use super::preview::{FilePreview, is_markdown};
 use crate::SaveFile;
+use crate::file_comments::{Comments, LayoutChanged};
 use crate::file_image::FileImage;
 use crate::shared_choice::Chosen;
 
 pub struct FileView {
+    pub(super) comments: Entity<Comments>,
+    _comment_layout: Subscription,
     pub(super) hub: Hub,
     pub(super) round: Round,
     pub(super) workspace_id: WorkspaceId,
@@ -78,6 +81,7 @@ impl FileView {
         workspace_id: WorkspaceId,
         window: AnyWindowHandle,
         links: client_transcript::FileLinks,
+        comments: Entity<Comments>,
         cx: &mut Context<Self>,
     ) -> Self {
         let releasing = cx.on_release(|t, cx| {
@@ -96,6 +100,8 @@ impl FileView {
             machine: SharedString::default(),
             source_here: false,
             contents: Contents::Loading,
+            _comment_layout: cx.subscribe(&comments, |_, _, _: &LayoutChanged, cx| cx.notify()),
+            comments,
             _zooming: cx.observe(&zoomed, |_, _, cx| cx.notify()),
             zoomed,
             focus: cx.focus_handle(),
@@ -330,6 +336,13 @@ impl FileView {
 
 impl Render for FileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let lines = self.lines_shown(cx);
+        let path = self.file.as_ref().and_then(|path| match path {
+            FilePath::Worktree(path) => Some(SharedString::from(path.clone())),
+            FilePath::Outside { .. } => None,
+        });
+        self.comments
+            .update(cx, |comments, cx| comments.show_file(path.as_ref().zip(lines.as_ref()), &self.focus, window, cx));
         let body = match &self.contents {
             Contents::Loading => look::nothing_to_show("Loading…").into_any_element(),
             Contents::Image(_) => div().flex_1().w_full().min_h_0().child(self.zoomed.clone()).into_any_element(),
@@ -342,7 +355,15 @@ impl Render for FileView {
                 .w_full()
                 .min_h_0()
                 .children(self.blocked_bar(cx))
-                .child(div().id("file-lines").flex_1().w_full().min_h_0().child(editing.lines.clone()).test_support())
+                .child(
+                    Comments::wrap(&self.comments, cx)
+                        .id("file-lines")
+                        .flex_1()
+                        .w_full()
+                        .min_h_0()
+                        .child(editing.lines.clone())
+                        .test_support(),
+                )
                 .into_any_element(),
         };
         v_flex()

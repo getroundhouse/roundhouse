@@ -2,7 +2,5 @@
 //! written, and the button in a line's gutter that adds a comment to it.
 
 mod between;
-mod control;
 
 pub(super) use between::{between, gutter};
-pub(super) use control::add_button;

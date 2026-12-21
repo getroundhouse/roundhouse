@@ -368,6 +368,7 @@ fn an_absolute_link_opens_the_worker_file_at_its_line_without_browsing_or_enabli
     ui.wait("the chip", |ui| ui.has(chip(path)));
     ui.click(chip(path));
     ui.wait("read-only source", |ui| ui.has("outside-edit") && ui.has("file-lines"));
+    assert!(!ui.has("add-comment-new-1"));
     assert_eq!(shown_text(&ui).as_deref(), Some("# title\nnotes\n"));
     assert_eq!(ui.cx.read_entity(&lines(&ui), |lines, _| lines.marked()), Some(1..2));
     assert!(!ui.cx.read_entity(&lines(&ui), |view, _| view.is_editable()));
