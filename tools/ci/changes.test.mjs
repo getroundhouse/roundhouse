@@ -129,3 +129,17 @@ test('missing history skips only the extra build', async () => {
     assert.deepEqual((await decide({ fail })).out, { ...out, macos: 'false' });
   }
 });
+
+test('shipping checks cover Rust-only PRs, dependencies, renames and incomplete diffs', async () => {
+  for (const files of [
+    [leaf], ['Cargo.toml'], ['Cargo.lock'], ['apps/worker/Cargo.toml'], ['.cargo/config.toml'],
+    [{ filename: 'README.md', previous_filename: shared }], Array(300).fill('README.md'),
+  ]) {
+    assert.equal((await decide({ eventName: 'pull_request', files })).out.shipping, 'true');
+  }
+  for (const path of ['README.md', 'site/page.rs', 'docs/spec/components.md']) {
+    assert.equal((await decide({ eventName: 'pull_request', files: [path] })).out.shipping, 'false');
+  }
+  assert.equal((await decide({ fail: 'diff' })).out.shipping, 'true');
+  assert.equal((await decide({ eventName: 'merge_group', passed: true })).out.shipping, 'false');
+});

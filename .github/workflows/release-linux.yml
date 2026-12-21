@@ -1,0 +1,140 @@
+name: Build Linux
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        type: string
+        required: true
+      providers:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+
+jobs:
+  # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
+  build:
+    runs-on: ${{ inputs.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-26.04-arm' }}
+    container: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    concurrency:
+      # Provider packages can arrive out of order. Only a waiting app build gives way to a newer merge.
+      group: release-build-linux-${{ inputs.arch }}-${{ inputs.providers && github.run_id || github.ref }}
+    timeout-minutes: ${{ inputs.providers && 60 || 90 }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # ci.yml's LINUX_PACKAGES, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
+      # unpack Zig.
+      PACKAGES: >-
+        pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
+        libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
+        libasound2-dev
+        nasm
+        build-essential ca-certificates curl git jq
+        zstd xz-utils
+      # renovate: datasource=github-tags depName=rust-lang/rustup
+      RUSTUP_VERSION: 1.29.3
+    steps:
+      # Before the checkout, which needs git for the history.
+      - name: Install what the build needs
+        run: |
+          apt-get update -qq
+          xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
+      - name: Install rustup
+        run: |
+          case "$(uname -m)" in
+            x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+            aarch64) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+          esac
+          init="$RUNNER_TEMP/rustup-init"
+          curl -sSf -o "$init" \
+            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init"
+          echo "$sum  $init" | sha256sum -c -
+          chmod +x "$init"
+          "$init" -y -q --default-toolchain none --profile minimal --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The container runs as root, and git won't read a repository another user owns until told to.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: tools/ci/pinned-mold.sh
+      - uses: ./.github/actions/zig
+      - uses: ./.github/actions/release-cache
+
+      - name: Build and package the providers
+        if: inputs.providers
+        run: |
+          cargo rh build --providers "$RUNNER_TEMP/built"
+          cargo rh package --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers"
+      - name: Check the packaged providers
+        if: inputs.providers
+        run: |
+          version="$(cargo rh version)"
+          cargo rh smoke --from providers "$RUNNER_TEMP/providers" --build "$version" --work "$RUNNER_TEMP/smoke"
+
+      - id: toolchain
+        if: ${{ !inputs.providers }}
+        run: tools/ci/linux-toolchain.sh --zig
+      - id: cache
+        if: ${{ !inputs.providers }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: release-linux-${{ inputs.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: release-linux-${{ inputs.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-
+      - name: Build
+        if: ${{ !inputs.providers }}
+        id: build
+        run: |
+          build="$(cargo rh build "$RUNNER_TEMP/binaries")"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      # The native smoke test packs and extracts both archives before launching their programs.
+      - name: Run the built CLI, hub and worker
+        if: ${{ !inputs.providers }}
+        timeout-minutes: 5
+        env:
+          BUILD: ${{ steps.build.outputs.build }}
+        run: cargo rh smoke "$RUNNER_TEMP/binaries" --build "$BUILD" --work "$RUNNER_TEMP/smoke"
+      - name: Show the hub's log
+        if: always() && !inputs.providers
+        run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
+      # A tar, since artifacts drop file modes. Its path is the one inside the container, which runner.temp isn't.
+      - id: tar
+        env:
+          DIR: ${{ inputs.providers && 'providers' || 'binaries' }}
+        run: |
+          tar -cf "$RUNNER_TEMP/$DIR.tar" -C "$RUNNER_TEMP/$DIR" .
+          echo "path=$RUNNER_TEMP/$DIR.tar" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.providers && 'providers' || 'binaries' }}-linux-${{ inputs.arch }}
+          path: ${{ steps.tar.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+      - if: ${{ !inputs.providers && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: cargo clean --workspace --release
+      - if: ${{ !inputs.providers && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+      - if: ${{ !inputs.providers && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ steps.cache.outputs.cache-primary-key }}

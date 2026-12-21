@@ -19,6 +19,8 @@ struct Cli {
 enum Publishes {
     /// Print the release version of this commit.
     Version,
+    /// Type-check each native release build with its own Cargo features.
+    Check,
     /// Build the release binaries on the target machine and print the build stamp.
     Build {
         /// Build the independent providers and write providers.json.
@@ -192,6 +194,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
             println!("{}", distributions::version(std::path::Path::new("."))?);
             Ok(())
         }
+        Publishes::Check => crate::build::check(),
         Publishes::Build { providers, allow_dirty, out } => {
             let stamp = crate::build::Stamp::read(allow_dirty)?;
             crate::build::build(&stamp, &out, providers)?;

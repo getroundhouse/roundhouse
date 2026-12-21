@@ -8,7 +8,7 @@ use anyhow::{Context as _, ensure};
 use distributions::{LIBRARY, Plan, Program, System, Target};
 use serde_json::Value;
 
-use crate::program::{copy, output, text};
+use crate::program::{copy, output, run, text};
 use crate::{built, release};
 
 pub(crate) struct Stamp {
@@ -47,24 +47,55 @@ pub(crate) fn native() -> anyhow::Result<Target> {
     Target::named(&format!("{system}-{cpu}")).with_context(|| format!("no releases for {OS} {ARCH}"))
 }
 
-pub(crate) fn build(stamp: &Stamp, dest: &Path, providers: bool) -> anyhow::Result<()> {
-    let target = native()?;
-    let plan = target.plan(&stamp.version);
+fn native_plan(version: &str) -> anyhow::Result<Plan<'_>> {
+    let plan = native()?.plan(version);
     if let Ok(triple) = std::env::var("CARGO_BUILD_TARGET") {
         ensure!(triple == plan.rust_target, "build on {} to run the binaries, not {triple}", plan.rust_target);
     }
+    Ok(plan)
+}
+
+// Each group gets a Cargo invocation so the hub and desktop can't enable features in workers or providers.
+struct Groups<'a> {
+    worker: Vec<&'a Program>,
+    app: Vec<&'a Program>,
+    providers: Vec<&'a Program>,
+}
+
+impl<'a> Groups<'a> {
+    fn for_plan(plan: &'a Plan<'_>) -> Self {
+        let (worker, app) = plan.desktop.contents.programs.iter().partition(|p| p.package == "worker-app");
+        let providers = plan.providers.iter().flat_map(|p| &p.archive.contents.programs).collect();
+        Self { worker, app, providers }
+    }
+}
+
+pub(crate) fn check() -> anyhow::Result<()> {
+    // A fixed stamp exercises the release entry points even in a shallow or dirty checkout.
+    let plan = native_plan("0.1.0")?;
+    let groups = Groups::for_plan(&plan);
+    check_worker(&plan)?;
+    for programs in [&groups.worker, &groups.app, &groups.providers] {
+        if !programs.is_empty() {
+            run(cargo("check", programs).env("ROUNDHOUSE_BUILD", plan.version).env("ROUNDHOUSE_BUILD_NUMBER", "1"))?;
+        }
+    }
+    run(cargo("check", &[]).args(["-p", env!("CARGO_PKG_NAME")]))
+}
+
+pub(crate) fn build(stamp: &Stamp, dest: &Path, providers: bool) -> anyhow::Result<()> {
+    let plan = native_plan(&stamp.version)?;
+    let groups = Groups::for_plan(&plan);
     fs::create_dir_all(dest)?;
     if providers {
-        return build_providers(stamp, &plan, dest);
+        if !groups.providers.is_empty() {
+            compile(stamp, &groups.providers, dest, false)?;
+        }
+        return describe_providers(&plan, dest);
     }
-    // Compile the worker alone so Cargo can't unify its features with the hub's or the desktop's.
-    let (worker, rest): (Vec<_>, Vec<_>) =
-        plan.desktop.contents.programs.iter().partition(|p| p.package == "worker-app");
-    if let Some(archive) = &plan.worker {
-        check_worker(archive.contents.single_program()?)?;
-    }
-    compile(stamp, &worker, dest, false)?;
-    compile(stamp, &rest, dest, target.system() == System::Mac)?;
+    check_worker(&plan)?;
+    compile(stamp, &groups.worker, dest, false)?;
+    compile(stamp, &groups.app, dest, plan.target.system() == System::Mac)?;
     let daemon = dest.join(&plan.desktop.contents.program("daemon")?.built_name);
     let path = dest.join("floors.json");
     fs::write(&path, output(Command::new(daemon).arg("floors"))?)?;
@@ -73,7 +104,9 @@ pub(crate) fn build(stamp: &Stamp, dest: &Path, providers: bool) -> anyhow::Resu
 }
 
 /// Check the normal dependencies Cargo resolved for the isolated sandbox build on this target.
-fn check_worker(worker: &Program) -> anyhow::Result<()> {
+fn check_worker(plan: &Plan<'_>) -> anyhow::Result<()> {
+    let Some(archive) = &plan.worker else { return Ok(()) };
+    let worker = archive.contents.single_program()?;
     let dependencies = text(Command::new("cargo").env("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected").args([
         "tree",
         "--locked",
@@ -94,11 +127,7 @@ fn check_worker(worker: &Program) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn build_providers(stamp: &Stamp, plan: &Plan<'_>, dest: &Path) -> anyhow::Result<()> {
-    let programs: Vec<_> = plan.providers.iter().flat_map(|p| &p.archive.contents.programs).collect();
-    if !programs.is_empty() {
-        compile(stamp, &programs, dest, false)?;
-    }
+fn describe_providers(plan: &Plan<'_>, dest: &Path) -> anyhow::Result<()> {
     let mut described = Vec::new();
     for provider in &plan.providers {
         let program = dest.join(&provider.archive.contents.single_program()?.built_name);
@@ -112,16 +141,21 @@ fn build_providers(stamp: &Stamp, plan: &Plan<'_>, dest: &Path) -> anyhow::Resul
     Ok(())
 }
 
-fn compile(stamp: &Stamp, programs: &[&Program], dest: &Path, library: bool) -> anyhow::Result<()> {
+fn cargo(action: &str, programs: &[&Program]) -> Command {
     let mut cargo = Command::new("cargo");
-    cargo
-        .args(["build", "--locked", "--release", "--message-format=json-render-diagnostics"])
-        .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected")
-        .env("ROUNDHOUSE_BUILD", &stamp.build)
-        .env("ROUNDHOUSE_BUILD_NUMBER", &stamp.number);
+    cargo.args([action, "--locked", "--release"]).env("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected");
     for program in programs {
         cargo.args(["-p", program.package, "--bin", program.binary]);
     }
+    cargo
+}
+
+fn compile(stamp: &Stamp, programs: &[&Program], dest: &Path, library: bool) -> anyhow::Result<()> {
+    let mut cargo = cargo("build", programs);
+    cargo
+        .arg("--message-format=json-render-diagnostics")
+        .env("ROUNDHOUSE_BUILD", &stamp.build)
+        .env("ROUNDHOUSE_BUILD_NUMBER", &stamp.number);
     let bytes = output(&mut cargo)?;
     let mut needed: Vec<_> = programs.iter().map(|p| p.binary).collect();
     let mut library_found = false;
@@ -157,4 +191,40 @@ pub(crate) fn target_directory() -> anyhow::Result<PathBuf> {
     ]))?)?;
     let root = Path::new(metadata["target_directory"].as_str().context("Cargo reported no target directory")?);
     Ok(root.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_worker_is_alone_and_only_targets_with_providers_build_them() {
+        for target in Target::ALL {
+            let plan = target.plan("0.1.42");
+            let groups = Groups::for_plan(&plan);
+            let packages = |programs: &[&Program]| programs.iter().map(|p| p.package).collect::<Vec<_>>();
+            assert_eq!(packages(&groups.worker), ["worker-app"]);
+            assert_eq!(packages(&groups.app), ["desktop", "daemon", "cli"]);
+            if target.system() == System::Windows {
+                assert!(groups.providers.is_empty());
+            } else {
+                assert_eq!(packages(&groups.providers), ["microsandbox-provider"]);
+            }
+            for action in ["check", "build"] {
+                let worker = cargo(action, &groups.worker);
+                assert!(worker.get_args().eq([
+                    action,
+                    "--locked",
+                    "--release",
+                    "-p",
+                    "worker-app",
+                    "--bin",
+                    "roundhouse-worker"
+                ]));
+                assert!(worker.get_envs().any(|(key, value)| {
+                    key == "CARGO_RESOLVER_FEATURE_UNIFICATION" && value == Some("selected".as_ref())
+                }));
+            }
+        }
+    }
 }

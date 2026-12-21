@@ -26,8 +26,19 @@ pub(crate) struct Report {
 
 #[derive(Deserialize)]
 pub(super) struct JobResult {
+    result: Option<String>,
     #[serde(default)]
     outputs: BTreeMap<String, String>,
+}
+
+impl JobResult {
+    fn output(&self, key: &str) -> Option<&str> {
+        self.outputs.get(key).map(String::as_str).filter(|s| !s.is_empty())
+    }
+
+    fn failure(&self) -> Option<&str> {
+        self.result.as_deref().filter(|&s| matches!(s, "failure" | "cancelled"))
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -46,7 +57,7 @@ pub(super) struct Summary {
 impl Report {
     pub(crate) fn run(self) -> anyhow::Result<()> {
         let needs = serde_json::from_slice(&fs::read(self.needs)?)?;
-        let report = Summary::collect(needs)?;
+        let report = Summary::collect(&needs)?;
         let previous = self.previous.and_then(|path| {
             let read = || -> anyhow::Result<Summary> { Ok(serde_json::from_slice(&fs::read(path)?)?) };
             read().map_err(|error| eprintln!("Can't read the previous report. {error:#}")).ok()
@@ -59,31 +70,41 @@ impl Report {
 }
 
 impl Summary {
-    pub(super) fn collect(needs: BTreeMap<String, JobResult>) -> anyhow::Result<Self> {
+    pub(super) fn collect(needs: &BTreeMap<String, JobResult>) -> anyhow::Result<Self> {
         let mut report = Self::default();
-        for (job, result) in needs {
-            for (name, value) in result.outputs {
-                if value.is_empty() {
-                    continue;
-                }
-                if let Some(target) = name.strip_prefix("state-") {
-                    crate::cli::target_named(target)?;
-                    let status = report.status.entry(target.into()).or_default();
-                    if job == "publish-providers" {
-                        status.providers = Some(value);
-                    } else {
-                        status.release = Some(value);
-                    }
-                } else if Target::named(&name).is_some() {
-                    let sizes: Sizes = serde_json::from_str(&value).with_context(|| format!("reading {job} {name}"))?;
-                    ensure!(name == sizes.target, "wrong target for {job} {name}");
-                    parse_version(&sizes.version)?;
-                    ensure!(report.version.get_or_insert(sizes.version.clone()) == &sizes.version, "mixed versions");
-                    report.sizes.entry(name).or_default().extend(sizes.files);
-                }
+        let providers = needs.get("publish-providers");
+        for name in Target::ALL.map(Target::name) {
+            let app = needs.get(name);
+            let build = needs.get(&format!("build-{name}"));
+            // A failed or replaced builder skips packaging, so there may be no step outputs.
+            let release = app
+                .and_then(|job| job.output("state"))
+                .or_else(|| build.and_then(JobResult::failure))
+                .or_else(|| app.and_then(JobResult::failure));
+            let provider = providers.and_then(|job| job.output(&format!("state-{name}")));
+            if release.is_some() || provider.is_some() {
+                report.status.insert(
+                    name.into(),
+                    Status { release: release.map(str::to_owned), providers: provider.map(str::to_owned) },
+                );
+            }
+            if let Some(value) = providers.and_then(|job| job.output(name)) {
+                report.add_sizes(name, value)?;
+            }
+            if let Some(value) = app.and_then(|job| job.output("sizes")) {
+                report.add_sizes(name, value)?;
             }
         }
         Ok(report)
+    }
+
+    fn add_sizes(&mut self, name: &str, value: &str) -> anyhow::Result<()> {
+        let sizes: Sizes = serde_json::from_str(value).with_context(|| format!("reading sizes for {name}"))?;
+        ensure!(name == sizes.target, "wrong target for {name}");
+        parse_version(&sizes.version)?;
+        ensure!(self.version.get_or_insert(sizes.version.clone()) == &sizes.version, "mixed versions");
+        self.sizes.entry(name.into()).or_default().extend(sizes.files);
+        Ok(())
     }
 
     pub(super) fn markdown(&self, previous: Option<&Self>) -> anyhow::Result<String> {

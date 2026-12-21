@@ -134,7 +134,7 @@ impl Job<'_> {
         let full = desktop::pack(self)?;
         match target.system() {
             System::Mac => mac::check(self)?,
-            System::Windows => windows::check(self, &full)?,
+            System::Windows => windows::check(self, &full, source)?,
             System::Linux => linux::check(self, &full)?,
         }
         Ok(())

@@ -95,7 +95,7 @@ fn a_provider_can_be_measured_without_an_app_or_a_feed() {
 }
 
 fn report(needs: Value) -> Summary {
-    Summary::collect(serde_json::from_value(needs).unwrap()).unwrap()
+    Summary::collect(&serde_json::from_value(needs).unwrap()).unwrap()
 }
 
 #[test]
@@ -109,15 +109,13 @@ fn changes_compare_the_same_target_and_package_across_versions() {
     };
     let make = |version: &str, mib| {
         report(json!({
-            "release-linux":{"outputs":{
-                "linux-amd64":sample("linux-amd64","Worker",version,3),
-                "linux-arm64":sample("linux-arm64","Worker",version,mib)
-            }},
+            "linux-amd64":{"outputs":{"sizes":sample("linux-amd64","Worker",version,3)}},
+            "linux-arm64":{"outputs":{"sizes":sample("linux-arm64","Worker",version,mib)}},
             "publish-providers":{"outputs":{
                 "linux-arm64":sample("linux-arm64","microsandbox",version,1),
                 "state-linux-arm64":"verified"
             }},
-            "release-macos":{"outputs":{"macos-arm64":""}}
+            "macos-arm64":{"outputs":{"sizes":""}}
         }))
     };
     let old = make("0.1.9", 2);
@@ -135,18 +133,32 @@ fn changes_compare_the_same_target_and_package_across_versions() {
 }
 
 #[test]
-fn target_results_stay_separate_when_a_retry_or_superseded_build_has_no_new_package() {
+fn target_results_survive_retries_and_skipped_packages() {
     let summary = report(json!({
-        "release-linux":{"outputs":{"state-linux-arm64":"superseded","state-linux-amd64":"failure"}},
-        "release-macos":{"outputs":{"state-macos-arm64":"reverified"}},
+        "build-linux-arm64":{"result":"cancelled"},
+        "linux-arm64":{"result":"skipped","outputs":{"state":""}},
+        "build-linux-amd64":{"result":"failure"},
+        "linux-amd64":{"result":"skipped"},
+        "macos-arm64":{"outputs":{"state":"reverified"}},
+        "win-amd64":{"result":"failure"},
+        "win-arm64":{"outputs":{"state":"packaged"}},
         "publish-providers":{"outputs":{"state-linux-arm64":"verified","state-linux-amd64":"uploaded"}},
-        "package-linux":{"result":"skipped","outputs":{}}
+        "build-publisher":{"result":"success"}
     }));
 
     let text = summary.markdown(None).unwrap();
 
     assert!(text.contains("No packages measured"));
-    assert!(text.contains("| linux-arm64 | superseded | verified |"));
+    assert!(text.contains("| linux-arm64 | cancelled | verified |"));
     assert!(text.contains("| linux-amd64 | failure | uploaded |"));
     assert!(text.contains("| macos-arm64 | reverified | — |"));
+    assert!(text.contains("| win-amd64 | failure | — |"));
+    assert!(text.contains("| win-arm64 | packaged | — |"));
+}
+
+#[test]
+fn a_target_cannot_report_another_architectures_package() {
+    let sizes = json!({"target":"win-arm64","version":VERSION,"files":[]});
+    let needs = json!({"win-amd64":{"outputs":{"sizes":sizes.to_string()}}});
+    assert!(Summary::collect(&serde_json::from_value(needs).unwrap()).is_err());
 }

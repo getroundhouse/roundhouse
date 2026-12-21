@@ -110,7 +110,7 @@ To rotate the key, generate a new one in the App's [key pairs](https://github.co
 
 ## Setting it up
 
-A new account can run only 5 vCPUs of Spot instances and 5 of on-demand ones, which is less than one `arm64-16` runner. Quotas are raised by hand. When one passes 80% or 95%, `quotas.tf` has Service Quotas raise an AWS Health event, and AWS Health emails it to the account's root address. A run of CI takes two runners, one for the tests and one for the lints. AWS counts terminated Spot instance requests against the quota for about a minute until its sweep closes them. Ask for 512 vCPUs on Spot (32 runners) to leave room for bursts, and 64 on-demand for any job that overrides `/spot=false`:
+A new account can run only 5 vCPUs of Spot instances and 5 of on-demand ones, which is less than one `arm64-16` runner. Quotas are raised by hand. When one passes 80% or 95%, `quotas.tf` has Service Quotas raise an AWS Health event, and AWS Health emails it to the account's root address. CI uses up to three of these runners in parallel for tests, lint and the advisory release check. AWS counts terminated Spot instance requests against the quota for about a minute until its sweep closes them. Ask for 512 vCPUs on Spot (32 runners) to leave room for bursts, and 64 on-demand for any job that overrides `/spot=false`:
 
 ```sh
 aws service-quotas request-service-quota-increase --region us-east-2 --service-code ec2 --quota-code L-34B43A08 --desired-value 512
