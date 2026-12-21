@@ -372,7 +372,7 @@ impl<'a> Phone<'a> {
 
     fn events(&self) -> Vec<SessionEvent> {
         let Some(transcript) = self.cx.read_entity(&self.app, MobileApp::transcript) else { return Vec::new() };
-        self.cx.read_entity(&transcript, |t, _| (0..t.row_count()).filter_map(|row| t.event_at(row)).collect())
+        self.cx.read_entity(&transcript, |t, _| t.loaded_test_events())
     }
 
     pub(crate) fn assistant_text(&self) -> String {

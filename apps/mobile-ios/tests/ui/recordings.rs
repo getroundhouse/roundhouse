@@ -54,7 +54,11 @@ fn a_dictated_prompt_can_be_replayed_and_what_was_sent_is_kept_once(cx: &mut Tes
     say(&phone, &engine, "fix the flaky test");
     phone.wait("a preview", |phone| phone.has(dictation_ui::LIVE_LINE));
     phone.tap("send");
-    phone.wait("the prompt", |phone| !phone.prompts().is_empty());
+    let mut prompts = Vec::new();
+    phone.wait("the prompt", |phone| {
+        prompts = phone.prompts();
+        !prompts.is_empty()
+    });
     written(&phone);
 
     let kept = recording(&folder, &logs, How::Heard, &engine.saying("fix the flaky test"));
@@ -71,7 +75,7 @@ fn a_dictated_prompt_can_be_replayed_and_what_was_sent_is_kept_once(cx: &mut Tes
     assert!(!logs.text().contains("flaky"));
     drop(logs);
     let sent: Sent = serde_json::from_slice(&std::fs::read(folder.join(SENT)).unwrap()).unwrap();
-    assert_eq!(sent.text, phone.prompts()[0]);
+    assert_eq!(prompts, [sent.text]);
     assert_eq!(sent.from.chat, kept.chat);
     phone.send("Only typed.");
     phone.wait("a second prompt", |phone| phone.prompts().len() == 2);

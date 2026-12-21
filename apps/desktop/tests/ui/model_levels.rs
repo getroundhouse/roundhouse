@@ -263,7 +263,8 @@ fn a_saved_speed_takes_effect_on_the_next_pick_at_any_effort(cx: &mut TestAppCon
     ui.click("settings-back");
     ui.wait("the original speed", |ui| ui.label("model-picker").as_deref() == Some("Opus Extra high"));
     ui.press("secondary-2");
-    ui.wait("fast at level 2", |ui| ui.label("model-picker").as_deref() == Some("Opus Medium Fast"));
+    // The label can change before the selection reply enables the next shortcut.
+    ui.wait("fast at level 2", |ui| ui.label("model-picker").as_deref() == Some("Opus Medium Fast") && ui.on("send"));
     ui.press("secondary-3");
     ui.wait("fast at level 3", |ui| ui.label("model-picker").as_deref() == Some("Opus High Fast"));
 }
