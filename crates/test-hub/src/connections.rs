@@ -56,7 +56,7 @@ impl TestHub {
 
     pub fn connector_allowing<F: Future<Output = bool> + Send + 'static>(
         &self,
-        allow: impl Fn(&str) -> F + Send + Sync + Clone + 'static,
+        allow: impl Fn(&rrpc::Request) -> F + Send + Sync + Clone + 'static,
     ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
         self.connector_allowing_as(CLIENT_KEY, allow)
     }
@@ -64,7 +64,7 @@ impl TestHub {
     fn connector_allowing_as<F: Future<Output = bool> + Send + 'static>(
         &self,
         key: &str,
-        allow: impl Fn(&str) -> F + Send + Sync + Clone + 'static,
+        allow: impl Fn(&rrpc::Request) -> F + Send + Sync + Clone + 'static,
     ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
         let (connect, hub, key, wire) = (self.connector_as(key), self.hub.clone(), key.to_string(), self.wire.clone());
         move |intro| {

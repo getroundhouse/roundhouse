@@ -284,8 +284,8 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     let (_dir, source) = support::direct_source(&hub);
     let gate = waiting::Gate::closed();
     let held = gate.clone();
-    let connect = hub.connector_allowing(move |name| {
-        let waiting = (name == "HubSwitches.current").then(|| held.clone());
+    let connect = hub.connector_allowing(move |request| {
+        let waiting = (request.method.name == "HubSwitches.current").then(|| held.clone());
         async move {
             if let Some(gate) = waiting {
                 gate.opened().await;

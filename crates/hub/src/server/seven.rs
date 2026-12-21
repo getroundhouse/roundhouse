@@ -50,12 +50,12 @@ impl Hub {
         self.seven_allowing(key, executor, |_| std::future::ready(true))
     }
 
-    /// Refuse individual subscriptions at the in-memory link. The other methods still run on the real server.
+    /// Refuse individual snapshots or subscriptions at the in-memory link. Other calls run on the real server.
     pub fn seven_allowing<F: Future<Output = bool> + Send + 'static>(
         self: &Arc<Self>,
         key: &str,
         executor: Handle,
-        allow: impl Fn(&str) -> F + Send + Sync + 'static,
+        allow: impl Fn(&Request) -> F + Send + Sync + 'static,
     ) -> rrpc::Client {
         self.seven_with(key, executor, allow, |_| SevenAction::Forward)
     }
@@ -65,7 +65,7 @@ impl Hub {
         self: &Arc<Self>,
         key: &str,
         executor: Handle,
-        allow: impl Fn(&str) -> F + Send + Sync + 'static,
+        allow: impl Fn(&Request) -> F + Send + Sync + 'static,
         intercept: impl Fn(&Request) -> SevenAction + Send + Sync + 'static,
     ) -> rrpc::Client {
         let limits = Limits::default();
@@ -85,7 +85,7 @@ struct Filtered<F, I> {
 
 impl<F, A, I> Link for Filtered<F, I>
 where
-    F: Fn(&str) -> A + Send + Sync + 'static,
+    F: Fn(&Request) -> A + Send + Sync + 'static,
     A: Future<Output = bool> + Send + 'static,
     I: Fn(&Request) -> SevenAction + Send + Sync + 'static,
 {
@@ -111,7 +111,7 @@ where
 
     fn exchange(&self, request: Request) -> rrpc::Task<'_, rrpc::Opening> {
         Box::pin(async move {
-            if !(self.allow)(request.method.name).await {
+            if !(self.allow)(&request).await {
                 return Err(rrpc::Error::Unauthorized);
             }
             self.session.exchange(request).await

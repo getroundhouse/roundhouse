@@ -337,7 +337,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
 
     let manual = TestHub::builder().runs_no_browser().build();
     assert_eq!(manual.hub_settings().rev, before.through);
-    let refuse = manual.connector_allowing(|method| std::future::ready(method != "HubSwitches.current"));
+    let refuse = manual.connector_allowing(|request| std::future::ready(request.method.name != "HubSwitches.current"));
     let denied = refuse(&"desktop".into()).unwrap();
     hub.carry_on_to(&denied);
     waiting::thread::until(TIMEOUT, "a refused switch read beside a working control feed", || {
