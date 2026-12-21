@@ -97,7 +97,7 @@ pub(super) struct State {
     pub(super) start_lock: tokio::sync::Mutex<()>,
     /// Serializes every patch the worker applies, so two saves of one file can't both read it before either writes.
     /// One for all files, since a patch is quick: finding a hunk takes a step for each place its rarest line is, after
-    /// steps linear in the file's length, which is at most a read's 4 MB.
+    /// steps linear in the file's length, bounded by the limit on a whole file read.
     pub(super) patch_lock: tokio::sync::Mutex<()>,
     /// Set under `start_lock` once the worker is stopping, so a start still in flight can't add an agent after the
     /// worker has decided what to stop.

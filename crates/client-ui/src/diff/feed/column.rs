@@ -2,7 +2,7 @@ use std::mem::take;
 use std::ops::Range;
 
 use code_view::{At, Between, Change, Colours, Feed, Gutter, Lines, Numbers, Rows, Tint};
-use gpui_kit::{HighlightStyle, Pixels};
+use gpui_kit::{Hsla, Pixels};
 use protocol::model::DiffSide;
 
 use super::super::layout::Band;
@@ -64,7 +64,7 @@ pub(super) struct Shown<'a> {
 /// editor's, their colours and what's shown beside them, and where a comment on each goes.
 pub(super) struct Column {
     text: String,
-    colours: Vec<(Range<usize>, HighlightStyle)>,
+    colours: look::Spans<Hsla>,
     words: Vec<(Range<usize>, Change)>,
     columns: Vec<Vec<Option<u32>>>,
     signs: Vec<Option<Change>>,
@@ -105,7 +105,7 @@ impl Column {
         if let Some(line) = shown.line {
             self.text.push_str(&line.text);
             let moved = |range: &Range<usize>| start + range.start..start + range.end;
-            self.colours.extend(line.styles.iter().map(|(range, style)| (moved(range), *style)));
+            self.colours.extend(line.styles.iter().map(|(range, color)| (moved(range), *color)));
             if let Some(change) = shown.change {
                 self.words.extend(shown.words.iter().map(|range| (moved(range), change)));
             }

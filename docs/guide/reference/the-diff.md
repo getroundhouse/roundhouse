@@ -62,7 +62,7 @@ Outside the worktree, a Markdown preview shows Mermaid diagrams and images embed
 
 The usual save rules apply. If your edits conflict with another change, **Use the version on disk** drops your edits. You're changing the file on that machine, so your edits won't appear in this workspace's diff. **All files** still lists only the worktree.
 
-A file opened from All files can be typed in, as in an editor, with a caret. A diff's lines can't, and nor can a Markdown file while it shows rendered, a picture or a file over 4 MB.
+A file opened from All files can be typed in, as in an editor, with a caret. A diff's lines can't, and nor can a Markdown file while it shows rendered, a picture or a file over 6 MB.
 
 - **What you type is saved when you press `Cmd-S`, or choose Save in the File menu,** and when you leave the lines: a click elsewhere, another file, tab or workspace, or another app in front. Until then the file's bar says `Not saved`, and `Saving…` while it's on its way.
 - **Only the lines you typed in are saved,** so what the agent changed in other lines meanwhile stays.
@@ -72,7 +72,7 @@ A file opened from All files can be typed in, as in an editor, with a caret. A d
 - **A save that fails says why on the same bar,** and what you typed stays. It may be that the file is read-only, that it kept changing through five saves in a row, or that the worker didn't answer within 30 seconds. `Try again` saves it again, as `Cmd-S` does then, and `Discard` puts back the lines as they were read, though a save that wasn't answered may still have been written. Nothing is saved until you choose.
 - **While what you typed can't be saved, the file stays in the tab.** Opening another file, a change in Changes or closing the tab leaves it where it is, so you choose first. Another file you open while a save is on its way shows once it's saved, unless you type again or bring another tab or workspace in front first.
 - **`Cmd-Z` takes back what you typed,** after the agent's change too, but never the agent's change. `Cmd-[` and `Cmd-]` still go back and forward, rather than moving the line in or out.
-- **Lines keep their endings,** such as Windows's CRLF, and a line break you type is written as the file's first line ends. A file over 1 MB isn't highlighted as you type, as it isn't as it shows.
+- **Lines keep their endings,** such as Windows's CRLF, and a line break you type is written as the file's first line ends.
 
 ![A file being typed in](../../spec/screens/file-editing.png)
 
@@ -126,13 +126,13 @@ Any other file that isn't text says so, and takes no comments.
 
 ## A file opened from All files
 
-- **Its lines are numbered and highlighted for its language.** A file over 1 MB stays plain.
+- **Its lines are numbered and highlighted for its language.** A large file can appear in plain text first. If highlighting takes too long, the text stays plain.
 - **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The code icon shows its source instead, and the choice holds for every Markdown file until the app quits.
 - **Click a file link in a worktree Markdown file to open it in the same tab.** A relative path starts in the Markdown file's folder, and a leading `/` starts at the top of the worktree. A web link opens in the browser.
 - **A Markdown file in the worktree shows the images and videos it points to there,** as they are now, and draws its Mermaid diagrams as a reply does. An address is from the file's folder, or from the top of the worktree when it starts with `/`. One on the web, or outside the worktree, doesn't show. A picture is read again as each turn ends, so one the agent changed shows as it is.
 - **An SVG shows as its picture,** with the same switch to its source. Markdown files and changed SVGs in the diff share the choice.
 - **An image opens whole, fitted to the tab,** and no bigger than a point to each of its pixels. Pinch to zoom it, or turn the wheel with `Cmd` held, and drag it or turn the wheel to move it. The bar says the zoom, and its switch goes back to Fit, or to 100%, where each of the image's pixels is on one of the screen's. [Keys](keys.md#an-image) has its keys.
-- **Text is shown up to 4 MB, and an image up to 64 MB.**
+- **Text is shown up to 6 MB, and an image up to 64 MB.**
 - **A WebM video plays in the tab,** as one in a reply does, with what kind it is, its size and how long it is above it.
 - **Any other video, such as an MP4 or a QuickTime movie, says what it is, with Open in system player,** which opens it in the app your system plays it with. When the workspace is on another machine, the file is copied to this one first.
 - **A file shown is read again within a moment of changing,** keeping where it's scrolled to, so what the agent writes shows as it writes it. A file git ignores, one reached through a link, or one past the 5,000 files Changes lists, is read again when a turn ends. An image keeps its zoom as it's read again.

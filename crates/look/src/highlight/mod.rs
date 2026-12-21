@@ -8,4 +8,4 @@ mod spans;
 
 pub use languages::language;
 pub(crate) use spans::code_block;
-pub use spans::{Spans, highlight, preload_highlighting, try_highlight};
+pub use spans::{Spans, highlight, highlight_file, preload_highlighting, try_highlight};

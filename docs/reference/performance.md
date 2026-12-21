@@ -63,6 +63,12 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 
 ## Measuring
 
+### Timing syntax highlighting
+
+Time `look::highlight_file` in a release build after `look::preload_highlighting`. Count the coloured spans to check whether the file finished within budget. Use `look::highlight` to time an unbounded pass. Start each sample in a fresh process. If the thread has kept the previous tree for that grammar, the kit skips parsing identical text.
+
+Compare grammars on the same bytes where possible, such as an array of objects valid in both JSON and JavaScript. For patches, vary the line count at a fixed byte size. Many short changed lines cost more time and space than fewer long ones.
+
 ### Performance Stats
 
 - On desktop, choose **Developer → Show Performance Stats**. The card stays 408 points wide, leaving 12 points on each side at the right sidebar's default width. Drag the heading to move the card. Near a corner, it snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right. Click **×** to close.

@@ -149,15 +149,14 @@ fn what_s_typed_is_coloured(cx: &mut TestAppContext) {
     assert!(in_colour(&view, cx, "fn main() {}".len()));
 }
 
-/// Coloured just under 1 MB, then pasted past it, as a file opened over it shows plain.
 #[gpui_kit::test]
-fn a_file_typed_past_a_megabyte_goes_plain(cx: &mut TestAppContext) {
-    let line = "fn main() {}\n";
+fn a_file_pasted_past_the_size_limit_goes_plain(cx: &mut TestAppContext) {
+    let line = format!("+{}\n", "a".repeat(1022));
     let under = line.repeat(crate::COLOURED_UP_TO / line.len());
-    let (view, cx, _) = typing_in(cx, Lines::new(under.clone(), Colours::Language("rust".into())));
+    let (view, cx, _) = typing_in(cx, Lines::new(under.clone(), Colours::Language("patch".into())));
     assert!(in_colour(&view, cx, under.len()), "coloured under it");
 
-    cx.write_to_clipboard(ClipboardItem::new_string(line.repeat(2)));
+    cx.write_to_clipboard(ClipboardItem::new_string(line));
     cx.simulate_keystrokes("secondary-v");
     cx.run_until_parked();
 
