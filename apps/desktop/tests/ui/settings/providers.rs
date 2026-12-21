@@ -120,6 +120,45 @@ fn a_lone_provider_keeps_the_list_and_opens_on_its_own_page_only_when_narrow(cx:
 }
 
 #[gpui_kit::test]
+fn adding_a_dedicated_provider_limits_the_list_and_removing_it_reaches_clients(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    let other = hub.project("timetable");
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.wait("provider list", |ui| ui.on("add-provider"));
+    ui.click("add-provider");
+    ui.pick_item("new-access", "roundhouse");
+    ui.click("confirm-add-provider");
+    ui.wait("a new connection", |ui| ui.view().records().providers().iter().any(|p| p.label() == "Microsandbox"));
+    let id = ui.view().records().providers().iter().find(|p| p.label() == "Microsandbox").unwrap().name.clone();
+    let row = || format!("provider-{id}");
+    ui.click(format!("settings-page-project-{other}"));
+    ui.click("project-providers");
+    assert!(!ui.has(row()));
+    ui.click(format!("settings-page-project-{project}"));
+    ui.click("project-providers");
+    ui.wait("only the chosen project sees it", |ui| ui.has(row()));
+    ui.click("manage-providers");
+    ui.wait("new provider in hub list", |ui| ui.has(row()));
+    ui.click(row());
+    ui.click("provider-name");
+    ui.press("secondary-a");
+    ui.input("Build farm");
+    ui.click("save-provider-name");
+    // Remove takes its revision from the provider list, which can trail the records.
+    ui.wait("renamed connection", |ui| {
+        ui.view().records().providers().iter().any(|p| p.name == id && p.label() == "Build farm")
+            && ui.label(row()).is_some_and(|label| label.starts_with("Build farm,"))
+            && ui.on("remove-provider")
+    });
+    ui.click("remove-provider");
+    ui.click("confirm-remove-provider");
+    ui.wait("the provider disappears", |ui| ui.has("add-provider") && !ui.has(row()));
+}
+
+#[gpui_kit::test]
 fn removing_a_provider_leaves_a_later_selection_open(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let project = hub.project("roundhouse");

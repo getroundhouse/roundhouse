@@ -3,7 +3,7 @@
 use client_core::{Connection, OpenSession, View};
 use protocol::capability::calls::Call;
 use protocol::client::window::{Filter, INITIAL_ITEMS, Window};
-use protocol::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
+use protocol::event::{AgentRunState, ContentBlock, EventBody, SessionEvent, TaskOutcome};
 use protocol::model::{Place, SessionId, SubagentId, ToolUseId};
 
 use crate::support::{Gate, TestDaemon, read_all, wait_for_turn_end, wait_until};
@@ -97,8 +97,14 @@ fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
     assert!(!writing(&own).contains("There's"));
     report.open();
 
-    let (agent, child): (Vec<_>, Vec<_>) =
-        wait_for_turn_end(&client, &session.id, 1).into_iter().partition(|event| event.subagent.is_none());
+    // TurnEnded makes the chat idle before the fake agent reports Idle in a separate event.
+    wait_for_turn_end(&client, &session.id, 1);
+    let mut events = Vec::new();
+    wait_until("the agent's idle event", || {
+        events = read_all(&client, &session.id);
+        events.iter().any(|e| matches!(e.body, EventBody::AgentState { state: AgentRunState::Idle }))
+    });
+    let (agent, child): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| event.subagent.is_none());
     assert_placed(&child, Some(&id));
     assert_eq!(child.len(), 3, "its call, the call's result, and its report");
     assert_placed(&agent, None);
