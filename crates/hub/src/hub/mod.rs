@@ -91,7 +91,7 @@ mod seeding;
 pub(crate) use agents::ModelContext;
 #[cfg(any(test, feature = "testing"))]
 pub use agents::PreflightStandIn;
-pub use agents::{AgentOffer, ModelSource};
+pub use agents::{AgentOffer, ModelSource, PreflightAnswer};
 pub use coordinator::Hub;
 use coordinator::new_id;
 pub(crate) use coordinator::off_thread;

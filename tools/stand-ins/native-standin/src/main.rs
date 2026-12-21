@@ -87,6 +87,15 @@ fn default_reply(method: &str, request: &Value) {
         | "session/set_config_option" => {
             say(&json!({"id":request["id"],"result":{}}));
         }
+        "account/read" => {
+            say(&json!({
+                "id": request["id"],
+                "result": {
+                    "account": {"type": "chatgpt", "email": "dev@example.com", "planType": "pro"},
+                    "requiresOpenaiAuth": true,
+                }
+            }));
+        }
         "thread/start" => {
             say(&json!({"id":request["id"],"result":{"thread":{"id":"thread"},"model":"gpt-6-luna"}}));
         }

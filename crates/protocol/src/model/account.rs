@@ -6,21 +6,28 @@ use super::{AccountId, AgentKind, Rev};
 
 /// The account an agent's CLI is logged in to on its worker's machine. Every part is `None` when the agent doesn't
 /// say. A part added from `model_provider` on is added to [`AccountIdentity`](super::AccountIdentity) too.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AgentAccount {
     /// Agents under the same account share its limits. `None` when nobody is logged in, or the agent can't tell one
     /// login from another.
+    #[n(1)]
     #[serde(default)]
     pub id: Option<AccountId>,
+    #[n(2)]
     #[serde(default)]
     pub logged_in: bool,
     /// Who serves the model, such as `Anthropic API`, rather than a provider of workers.
+    #[n(3)]
     #[serde(default)]
     pub model_provider: Option<String>,
+    #[n(4)]
     #[serde(default)]
     pub plan: Option<String>,
+    #[n(5)]
     #[serde(default)]
     pub login: Option<String>,
+    #[n(6)]
     #[serde(default)]
     pub email: Option<String>,
 }

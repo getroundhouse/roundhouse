@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use protocol::client::agent_catalog::DefaultLogin;
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, ProviderName, ProviderStatus};
+use protocol::model::{AgentKind, ModelListKey, ProviderName, ProviderStatus};
 use tokio::time::Instant;
 use tracing::warn;
 
 use super::super::Hub;
 use super::super::observations::{self, AccountLimits};
-use super::model_lists::Due;
+use super::model_lists::{Due, LookupState};
 use crate::incoming::Endpoint;
 use crate::jobs::NotStarted;
 use crate::store::Store;
@@ -87,26 +87,17 @@ impl Hub {
     /// Proactive warmup for `key`. Returns `Ok(true)` if deferred because every lookup slot of its kind is busy,
     /// leaving the entry untouched so reconciliation retries as soon as a slot opens.
     async fn warm_model_list(self: &Arc<Self>, key: ModelListKey) -> Result<bool, ApiError> {
-        let freshness = self.model_freshness(&key).await;
         let lists = &self.model_lists;
         let _changing = lists.changing.lock().await;
         let known = self.observations.keeps::<observations::ModelCatalog>(&key);
-        let due = lists.due(&key, freshness, false, known);
-        if let Due::No(_) = due {
+        if let Due::No(_) = lists.due(&key, false, known) {
             return Ok(false);
         }
         let rev = self.blocking(Store::next_rev).await?;
-        if let Due::Known = due {
-            let list = ModelList { key, lookup: ModelLookup::Answered, rev };
-            lists.set(list.clone(), freshness);
-            self.notify(HubNotice::ModelList(list));
-            return Ok(false);
-        }
         match self.start_lookup(key.clone(), rev) {
             Ok(()) => {
-                let asking = ModelList { key, lookup: ModelLookup::Asking, rev };
-                lists.set(asking.clone(), freshness);
-                self.notify(HubNotice::ModelList(asking));
+                let legacy = lists.set(key, LookupState::Asking, rev);
+                self.notify(HubNotice::ModelList(legacy));
                 Ok(false)
             }
             Err(NotStarted::KindBusy) => Ok(true),

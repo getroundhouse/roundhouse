@@ -11,6 +11,19 @@ use tokio::sync::mpsc;
 
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, antigravity, claude, codex};
 
+/// Result of probing an agent CLI's credentials and model catalog before starting a session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPreflight {
+    /// The agent has usable credentials (either the supplied hub login or the machine's ambient login).
+    Ready {
+        catalog: ModelCatalog,
+        /// The machine's ambient account identity when no hub login was supplied.
+        account: Option<AgentAccount>,
+    },
+    /// No ambient credentials are configured on the worker's machine.
+    NotLoggedIn,
+}
+
 /// How the hub obtains the model catalog for an agent kind (adapter-internal, never on the wire).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelSource {
@@ -141,27 +154,27 @@ pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path
     }
 }
 
-/// Lists the models and efforts `kind` offers, running in `cwd` (typically an empty scratch directory).
-pub async fn models_for(kind: AgentKind, options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
+/// Probes `kind`'s credentials and offered models in `cwd` (typically an empty scratch directory).
+pub async fn preflight(kind: AgentKind, options: &AgentOptions, cwd: &Path) -> Result<AgentPreflight, AgentError> {
     match kind {
-        AgentKind::Claude => claude::models_for(options, cwd).await,
-        AgentKind::Codex => codex::models_for(options, cwd).await,
-        AgentKind::Antigravity => antigravity::models_for(options, cwd).await,
+        AgentKind::Claude => claude::preflight(options, cwd).await,
+        AgentKind::Codex => codex::preflight(options, cwd).await,
+        AgentKind::Antigravity => antigravity::preflight(options, cwd).await,
         AgentKind::Unknown => Err(AgentError::UnknownKind),
     }
 }
 
-/// Like [`models_for`], stopping early when `stop` resolves and awaiting CLI process exit before returning.
-pub async fn models_for_until<T>(
+/// Like [`preflight`], stopping early when `stop` resolves and awaiting CLI process exit before returning.
+pub async fn preflight_until<T>(
     kind: AgentKind,
     options: &AgentOptions,
     cwd: &Path,
     stop: impl std::future::Future<Output = T>,
-) -> Result<Result<ModelCatalog, AgentError>, T> {
+) -> Result<Result<AgentPreflight, AgentError>, T> {
     match kind {
-        AgentKind::Claude => claude::models_for_until(options, cwd, stop).await,
-        AgentKind::Codex => codex::models_for_until(options, cwd, stop).await,
-        AgentKind::Antigravity => antigravity::models_for_until(options, cwd, stop).await,
+        AgentKind::Claude => claude::preflight_until(options, cwd, stop).await,
+        AgentKind::Codex => codex::preflight_until(options, cwd, stop).await,
+        AgentKind::Antigravity => antigravity::preflight_until(options, cwd, stop).await,
         AgentKind::Unknown => Ok(Err(AgentError::UnknownKind)),
     }
 }

@@ -4,10 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use agents::{AgentOptions, DrainGrace};
+use agents::{AgentOptions, AgentPreflight, DrainGrace};
 use agents_managed::AgentClis;
 use parking_lot::Mutex;
-use protocol::capability::settings::ModelCatalog;
 use protocol::model::{CliSource, CliVersion};
 use protocol::paths::AGENTS_DIR;
 use protocol::worker::preflight::{
@@ -51,10 +50,14 @@ pub(super) struct PreflightJobs {
     state: Mutex<LedgerState>,
 }
 
-enum RunOutcome {
-    Done(std::result::Result<(ModelCatalog, Option<CliVersion>), String>),
+enum Interrupted {
     TimedOut,
     Cancelled,
+}
+
+enum RunOutcome {
+    Done(std::result::Result<(AgentPreflight, Option<CliVersion>), String>),
+    Interrupted(Interrupted),
 }
 
 impl PreflightJobs {
@@ -213,15 +216,15 @@ impl PreflightJobs {
         }
     }
 
-    fn advance(&self, job: Job<ModelDiscovery>, step: ModelDiscoveryProgress) -> std::result::Result<(), RunOutcome> {
+    fn advance(&self, job: Job<ModelDiscovery>, step: ModelDiscoveryProgress) -> std::result::Result<(), Interrupted> {
         let mut state = self.state.lock();
         match state.ledger.progress(job, step, self.now_ms()) {
             Ok(()) => {
                 state.changes.send_replace(());
                 Ok(())
             }
-            Err(Error::Expired) => Err(RunOutcome::TimedOut),
-            Err(_) => Err(RunOutcome::Cancelled),
+            Err(Error::Expired) => Err(Interrupted::TimedOut),
+            Err(_) => Err(Interrupted::Cancelled),
         }
     }
 
@@ -244,7 +247,7 @@ impl PreflightJobs {
         cancel: &mut watch::Receiver<bool>,
     ) -> RunOutcome {
         if let Err(early) = self.advance(job, ModelDiscoveryProgress::PreparingCli) {
-            return early;
+            return RunOutcome::Interrupted(early);
         }
         let prepared = match race(
             self.runtime.clis.prepare_selected(request.agent, request.cli_source, &self.runtime.machine),
@@ -255,10 +258,10 @@ impl PreflightJobs {
         {
             Ok(Ok(cli)) => cli,
             Ok(Err(error)) => return RunOutcome::Done(Err(error.to_string())),
-            Err(early) => return early,
+            Err(early) => return RunOutcome::Interrupted(early),
         };
         if let Err(early) = self.advance(job, ModelDiscoveryProgress::QueryingAgent) {
-            return early;
+            return RunOutcome::Interrupted(early);
         }
         let room = match self.scratch_room() {
             Ok(room) => room,
@@ -272,13 +275,12 @@ impl PreflightJobs {
             drain_grace: DrainGrace(self.runtime.drain_grace),
             ..prepared.options(self.runtime.home.as_deref(), self.runtime.machine.clone())
         };
-        let result =
-            agents::models_for_until(request.agent, &options, room.path(), stop_signal(deadline, cancel)).await;
+        let result = agents::preflight_until(request.agent, &options, room.path(), stop_signal(deadline, cancel)).await;
         drop(room);
         match result {
-            Ok(Ok(catalog)) => RunOutcome::Done(Ok((catalog, cli_version))),
+            Ok(Ok(preflight)) => RunOutcome::Done(Ok((preflight, cli_version))),
             Ok(Err(error)) => RunOutcome::Done(Err(error.to_string())),
-            Err(early) => early,
+            Err(early) => RunOutcome::Interrupted(early),
         }
     }
 
@@ -298,19 +300,23 @@ impl PreflightJobs {
         let cancelling =
             matches!(state.ledger.status(job, Access::Controller), Ok(status) if status.phase == Phase::Cancelling);
         match outcome {
-            RunOutcome::Cancelled => {
+            RunOutcome::Interrupted(Interrupted::Cancelled) => {
                 let _ = state.ledger.cancel(job, Access::Controller);
                 let _ = state.ledger.cancelled(job, now_ms);
             }
             _ if cancelling => {
                 let _ = state.ledger.cancelled(job, now_ms);
             }
-            RunOutcome::TimedOut => {
+            RunOutcome::Interrupted(Interrupted::TimedOut) => {
                 let failed = ModelDiscoveryOutcome::Failed { message: "timed out discovering models".into() };
                 let _ = state.ledger.finish(job, failed, now_ms);
             }
-            RunOutcome::Done(Ok((catalog, cli_version))) => {
-                let _ = state.ledger.finish(job, ModelDiscoveryOutcome::Found { catalog, cli_version }, now_ms);
+            RunOutcome::Done(Ok((AgentPreflight::Ready { catalog, account }, cli_version))) => {
+                let found = ModelDiscoveryOutcome::Found { catalog, cli_version, account };
+                let _ = state.ledger.finish(job, found, now_ms);
+            }
+            RunOutcome::Done(Ok((AgentPreflight::NotLoggedIn, cli_version))) => {
+                let _ = state.ledger.finish(job, ModelDiscoveryOutcome::NotLoggedIn { cli_version }, now_ms);
             }
             RunOutcome::Done(Err(message)) => {
                 let _ = state.ledger.finish(job, ModelDiscoveryOutcome::Failed { message }, now_ms);
@@ -321,14 +327,14 @@ impl PreflightJobs {
 }
 
 #[expect(clippy::disallowed_methods, reason = "enforces the per-request preflight timeout deadline")]
-async fn stop_signal(deadline: Instant, cancel: &mut watch::Receiver<bool>) -> RunOutcome {
+async fn stop_signal(deadline: Instant, cancel: &mut watch::Receiver<bool>) -> Interrupted {
     if *cancel.borrow() {
-        return RunOutcome::Cancelled;
+        return Interrupted::Cancelled;
     }
     tokio::select! {
         biased;
-        _ = cancel.wait_for(|cancelled| *cancelled) => RunOutcome::Cancelled,
-        () = tokio::time::sleep_until(deadline) => RunOutcome::TimedOut,
+        _ = cancel.wait_for(|cancelled| *cancelled) => Interrupted::Cancelled,
+        () = tokio::time::sleep_until(deadline) => Interrupted::TimedOut,
     }
 }
 
@@ -337,14 +343,14 @@ async fn race<T>(
     work: impl Future<Output = T>,
     deadline: Instant,
     cancel: &mut watch::Receiver<bool>,
-) -> std::result::Result<T, RunOutcome> {
+) -> std::result::Result<T, Interrupted> {
     if *cancel.borrow() {
-        return Err(RunOutcome::Cancelled);
+        return Err(Interrupted::Cancelled);
     }
     tokio::select! {
         biased;
-        _ = cancel.wait_for(|cancelled| *cancelled) => Err(RunOutcome::Cancelled),
-        () = tokio::time::sleep_until(deadline) => Err(RunOutcome::TimedOut),
+        _ = cancel.wait_for(|cancelled| *cancelled) => Err(Interrupted::Cancelled),
+        () = tokio::time::sleep_until(deadline) => Err(Interrupted::TimedOut),
         value = work => Ok(value),
     }
 }

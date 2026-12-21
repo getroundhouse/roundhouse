@@ -2,10 +2,13 @@
 
 use std::path::Path;
 use std::process::Stdio;
+use std::time::Duration;
 
-use process::Environment;
+use process::{Environment, GroupChild, Signal};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use tracing::warn;
+
+const STOP_GRACE: Duration = Duration::from_secs(3);
 
 use crate::{AgentError, AgentOptions};
 
@@ -87,4 +90,22 @@ pub(crate) fn start_piped(
     command.args(args).envs(env.iter().map(|(key, value)| (key, value)));
     let child = start(&mut command, bin, cwd, &options.environment)?;
     Launched::new(peer, bin, child, options.pid_file.as_deref())
+}
+
+/// Stops `child`'s process group and awaits exit. With `eof_grace`, waits briefly for a clean exit before signaling.
+pub(crate) async fn stop_and_reap(child: &mut GroupChild, pid: u32, eof_grace: Option<Duration>) {
+    if let Some(grace) = eof_grace
+        && tokio::time::timeout(grace, child.wait()).await.is_ok()
+    {
+        return;
+    }
+    if pid != 0 {
+        process::signal_group(pid, Signal::Terminate);
+    }
+    if tokio::time::timeout(STOP_GRACE, child.wait()).await.is_err() {
+        if pid != 0 {
+            process::signal_group(pid, Signal::Kill);
+        }
+        let _ = child.wait().await;
+    }
 }

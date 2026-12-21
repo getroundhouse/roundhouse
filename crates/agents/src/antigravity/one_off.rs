@@ -27,16 +27,26 @@ const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
 /// Read the identity without opening a conversation. Older system installations only support the catalog probe.
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
+    let mut probe = Probe::default();
+    let mut env = Vec::new();
+    account_with_probe(&mut probe, options, scratch_dir, &mut env).await
+}
+
+/// Like [`account`], using `probe` so a cancelled caller can reap the child and keeping any fallback `env` selected.
+pub(super) async fn account_with_probe(
+    probe: &mut Probe,
+    options: &AgentOptions,
+    scratch_dir: &Path,
+    env: &mut Vec<(String, String)>,
+) -> Result<AgentAccount, AgentError> {
     if options.login.is_some() {
         return Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into()));
     }
     let bin = running::binary(options)?;
-    let mut probe = Probe::default();
-    let mut env = Vec::new();
-    if let Some(report) = select_login(&mut probe, &bin, scratch_dir, &mut env, options).await? {
+    if let Some(report) = select_login(probe, &bin, scratch_dir, env, options).await? {
         return Ok(report);
     }
-    let (status, stdout, stderr) = probe.run(&bin, scratch_dir, &env, options, &["models"]).await?;
+    let (status, stdout, stderr) = probe.run(&bin, scratch_dir, env, options, &["models"]).await?;
     Ok(parse_models_account(status.success(), &stdout, &stderr)?)
 }
 

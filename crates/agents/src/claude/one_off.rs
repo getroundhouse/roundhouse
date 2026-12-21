@@ -26,15 +26,44 @@ pub(super) struct OneOff<'a> {
 
 /// How it exited is for the caller to judge. Dropping the future stops the call and everything it started.
 pub(super) async fn run(call: OneOff<'_>) -> Result<Output, AgentError> {
-    let mut command = crate::starting::piped(call.bin, call.cwd);
-    command.args(&call.args);
-    let mut child = start(&mut command, call.bin, call.cwd, call.login, call.environment)?;
-    let running = GroupGuard::new(child.id().unwrap_or_default(), call.pid_file.clone());
-    let output = tokio::time::timeout(call.timeout, collect(&mut child, &call))
-        .await
-        .map_err(|_| CallFailed::TimedOut(call.timeout))??;
+    match run_until(call, std::future::pending::<std::convert::Infallible>()).await {
+        Ok(result) => result,
+        Err(never) => match never {},
+    }
+}
+
+/// Like [`run`], stopping early when `stop` resolves and awaiting CLI process exit before returning.
+pub(super) async fn run_until<T>(
+    call: OneOff<'_>,
+    stop: impl std::future::Future<Output = T>,
+) -> Result<Result<Output, AgentError>, T> {
+    let mut stop = std::pin::pin!(stop);
+    let mut child = tokio::select! {
+        biased;
+        stopped = &mut stop => return Err(stopped),
+        started = async {
+            let mut command = crate::starting::piped(call.bin, call.cwd);
+            command.args(&call.args);
+            start(&mut command, call.bin, call.cwd, call.login, call.environment)
+        } => match started {
+            Ok(child) => child,
+            Err(error) => return Ok(Err(error)),
+        },
+    };
+    let pid = child.id().unwrap_or_default();
+    let running = GroupGuard::new(pid, call.pid_file.clone());
+    let outcome = tokio::select! {
+        biased;
+        stopped = &mut stop => Err(stopped),
+        result = tokio::time::timeout(call.timeout, collect(&mut child, &call)) => {
+            Ok(result.map_err(|_| AgentError::from(CallFailed::TimedOut(call.timeout))).and_then(|r| r))
+        }
+    };
+    if !matches!(outcome, Ok(Ok(_))) {
+        crate::starting::stop_and_reap(&mut child, pid, None).await;
+    }
     running.finished();
-    Ok(output)
+    outcome
 }
 
 /// Drain both pipes while writing, so an early burst cannot block a prompt or its login check.

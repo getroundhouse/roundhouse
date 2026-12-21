@@ -3,7 +3,7 @@
 use rrpc_jobs::{Cancellable, Job, JobKind};
 
 use crate::capability::settings::ModelCatalog;
-use crate::model::{AgentKind, AgentLogin, CliSource, CliVersion};
+use crate::model::{AgentAccount, AgentKind, AgentLogin, CliSource, CliVersion};
 
 pub enum ModelDiscovery {}
 
@@ -37,11 +37,21 @@ pub enum ModelDiscoveryOutcome {
         /// Version of the CLI that answered, when known.
         #[n(2)]
         cli_version: Option<CliVersion>,
+        /// The machine's ambient account identity when no hub login was supplied.
+        #[n(3)]
+        account: Option<AgentAccount>,
     },
     #[n(2)]
     Failed {
         #[n(1)]
         message: String,
+    },
+    /// No ambient credentials are configured on the worker's machine.
+    #[n(3)]
+    NotLoggedIn {
+        /// Version of the CLI that answered, when known.
+        #[n(1)]
+        cli_version: Option<CliVersion>,
     },
 }
 
@@ -115,5 +125,52 @@ mod tests {
         let wire = rrpc::encode(FutureVariant::New).unwrap();
         assert_eq!(rrpc::decode::<ModelDiscoveryProgress>(&wire), Ok(ModelDiscoveryProgress::Unknown));
         assert_eq!(rrpc::decode::<CliSource>(&wire), Ok(CliSource::Unknown));
+    }
+
+    #[test]
+    fn model_discovery_outcome_carries_ambient_account_and_reads_older_found_replies() {
+        #[rrpc::message]
+        enum PreviousOutcome {
+            #[n(1)]
+            Found {
+                #[n(1)]
+                catalog: ModelCatalog,
+                #[n(2)]
+                cli_version: Option<CliVersion>,
+            },
+        }
+
+        let older = rrpc::encode(PreviousOutcome::Found {
+            catalog: ModelCatalog::default(),
+            cli_version: Some(CliVersion::new("1.0.0")),
+        })
+        .unwrap();
+        assert_eq!(
+            rrpc::decode::<ModelDiscoveryOutcome>(&older),
+            Ok(ModelDiscoveryOutcome::Found {
+                catalog: ModelCatalog::default(),
+                cli_version: Some(CliVersion::new("1.0.0")),
+                account: None,
+            })
+        );
+
+        let with_account = ModelDiscoveryOutcome::Found {
+            catalog: ModelCatalog::default(),
+            cli_version: Some(CliVersion::new("1.0.0")),
+            account: Some(AgentAccount {
+                id: Some("codex:dev@example.com".into()),
+                logged_in: true,
+                model_provider: Some("OpenAI".into()),
+                plan: Some("plus".into()),
+                login: Some("chatgpt".into()),
+                email: Some("dev@example.com".into()),
+            }),
+        };
+        let wire = rrpc::encode(with_account.clone()).unwrap();
+        assert_eq!(rrpc::decode::<ModelDiscoveryOutcome>(&wire), Ok(with_account));
+
+        let signed_out = ModelDiscoveryOutcome::NotLoggedIn { cli_version: Some(CliVersion::new("1.0.0")) };
+        let wire = rrpc::encode(signed_out.clone()).unwrap();
+        assert_eq!(rrpc::decode::<ModelDiscoveryOutcome>(&wire), Ok(signed_out));
     }
 }

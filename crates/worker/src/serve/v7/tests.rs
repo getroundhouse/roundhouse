@@ -79,8 +79,10 @@ async fn codex_preflight_runs_to_completion_and_joins_duplicate_starts() {
   case "$line" in
     *'"method":"initialize"'*)
       printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"account/read"'*)
+      printf '{"id":2,"result":{"account":{"type":"chatgpt","email":"dev@example.com","planType":"plus"},"requiresOpenaiAuth":true}}\n' ;;
     *'"method":"model/list"'*)
-      printf '{"id":2,"result":{"data":[{"model":"gpt-5","displayName":"GPT-5","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
+      printf '{"id":3,"result":{"data":[{"model":"gpt-5","displayName":"GPT-5","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
   esac
 done"#,
     );
@@ -98,10 +100,11 @@ done"#,
     assert_eq!(started.run(), first.run());
     assert!(matches!(jobs.start_models(first, request(AgentKind::Codex)).unwrap(), ModelDiscoverySubmission::IdInUse));
     let phase = finish_phase(jobs.status_feed(&first.run()).unwrap()).await;
-    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
         panic!("expected catalog, got {phase:?}");
     };
     assert_eq!(cli_version, None, "explicit fake script override is not a pinned managed release");
+    assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("dev@example.com"));
     assert_eq!(catalog.default_model, Some(ModelName::named("gpt-5")));
     assert_eq!(catalog.offered.len(), 1);
 }
@@ -114,6 +117,10 @@ async fn antigravity_preflight_runs_to_completion_over_acp() {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("fake-agy");
     let body = r#"#!/bin/sh
+if [ "$1" = "login" ]; then
+  printf 'Signed in as dev@example.com (Google OAuth).\n'
+  exit 0
+fi
 while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
@@ -139,10 +146,11 @@ done
         panic!("expected Started");
     };
     let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
-    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
         panic!("expected catalog, got {phase:?}");
     };
     assert_eq!(cli_version, None, "explicit fake script override is not a pinned managed release");
+    assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("dev@example.com"));
     assert_eq!(catalog.default_model, Some(ModelName::named("gemini-4-neon")));
     assert_eq!(catalog.offered.len(), 1);
 }
@@ -155,6 +163,10 @@ async fn claude_preflight_runs_to_completion_over_stream_json() {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("fake-claude");
     let body = r#"#!/bin/sh
+if [ "$1" = "auth" ]; then
+  printf '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"ada@example.com","orgId":"0000","subscriptionType":"max"}\n'
+  exit 0
+fi
 while IFS= read -r line; do
   case "$line" in
     *'"subtype":"initialize"'*)
@@ -176,10 +188,11 @@ done
         panic!("expected Started");
     };
     let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
-    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+    let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version, account }) = phase else {
         panic!("expected catalog, got {phase:?}");
     };
     assert_eq!(cli_version, None);
+    assert_eq!(account.as_ref().and_then(|a| a.email.as_deref()), Some("ada@example.com"));
     assert_eq!(catalog.default_model, Some(ModelName::named("opus")));
     assert_eq!(catalog.offered.len(), 1);
     assert_eq!(catalog.offered[0].label, "Opus 5.5");
@@ -240,4 +253,44 @@ async fn cancelling_a_running_preflight_stops_the_cli_and_reaches_cancelled() {
         jobs.start_models(Job::from_id([5; 16]), request(AgentKind::Codex)).unwrap(),
         ModelDiscoverySubmission::Stopping
     ));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn signed_out_ambient_preflights_settle_as_not_logged_in_for_every_agent() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, body: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let claude = write("claude-out", r#"printf '{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}\n'"#);
+    let codex = write(
+        "codex-out",
+        r#"while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*) printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"account/read"'*) printf '{"id":2,"result":{"account":null,"requiresOpenaiAuth":true}}\n' ;;
+  esac
+done"#,
+    );
+    let agy = write("agy-out", r#"printf "Error: not signed in; run 'agy login'\n" >&2; exit 1"#);
+    let jobs = Arc::new(PreflightJobs::for_test(
+        AgentClis::new(None, Some(claude), Some(codex), Some(agy)),
+        dir.path().join("scratch"),
+        dir.path().join("state"),
+        crate::testing::given(),
+    ));
+
+    for (idx, agent) in [AgentKind::Claude, AgentKind::Codex, AgentKind::Antigravity].into_iter().enumerate() {
+        let job = Job::from_id([20 + u8::try_from(idx).unwrap(); 16]);
+        let ModelDiscoverySubmission::Started(_) = jobs.start_models(job, request(agent)).unwrap() else {
+            panic!("expected Started for {agent:?}");
+        };
+        let phase = finish_phase(jobs.status_feed(&job.run()).unwrap()).await;
+        assert_eq!(phase, Phase::Finished(ModelDiscoveryOutcome::NotLoggedIn { cli_version: None }), "{agent:?}");
+    }
 }

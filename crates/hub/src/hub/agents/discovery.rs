@@ -5,8 +5,8 @@ use protocol::capability::settings::{Effort, ModelCatalog, Settings};
 use protocol::client::agent_catalog::RefreshOutcome;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    AccountId, AgentDescription, AgentKind, AgentSignIn, CliSource, CliVersion, ModelListKey, ModelName, ModelService,
-    ProjectId, ProviderName, Refusal, SessionId, WorkspaceId,
+    AccountId, AgentAccount, AgentDescription, AgentKind, AgentSignIn, CliSource, CliVersion, ModelListKey, ModelName,
+    ModelService, ProjectId, ProviderName, Refusal, SessionId, WorkspaceId,
 };
 use protocol::provider::WorkerMachines;
 use protocol::worker::preflight::ModelDiscoveryRequest;
@@ -20,25 +20,26 @@ use crate::incoming::Endpoint;
 use crate::session::ChatSettings;
 use crate::store::SessionLogin;
 
+/// Result of probing an agent's credentials and model catalog through preflight or a direct service call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PreflightAnswer {
+    Found {
+        catalog: ModelCatalog,
+        /// The worker machine's ambient account identity when no hub login was supplied.
+        account: Option<AgentAccount>,
+    },
+    /// The CLI reported that no ambient credentials are configured on the worker's machine.
+    NotLoggedIn,
+}
+
 /// Test-only stand-in for ephemeral Worker 7 preflight on an [`InMemoryHub`](crate::InMemoryHub),
 /// which has no Iroh worker endpoints.
 #[cfg(any(test, feature = "testing"))]
 pub type PreflightStandIn = Arc<
-    dyn Fn(AgentKind, &ProviderName, Option<&protocol::model::AccountId>) -> Result<ModelCatalog, ApiError>
+    dyn Fn(AgentKind, &ProviderName, Option<&protocol::model::AccountId>) -> Result<PreflightAnswer, ApiError>
         + Send
         + Sync,
 >;
-
-/// How long a dynamic model catalog stays valid before the hub asks again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Freshness {
-    /// Re-check on restart and periodically (`ASK_AGAIN_AFTER`), because server-side plans,
-    /// machine-local credentials or config, or a system CLI can change out-of-band.
-    Periodic,
-    /// Valid for the lifetime of its key: serve from SQLite across restarts with no periodic
-    /// timer until the key changes (such as a managed CLI upgrade) or the user refreshes manually.
-    UntilKeyChanges,
-}
 
 /// Where the hub is resolving a discoverable agent's model catalog.
 #[derive(Clone, Debug)]
@@ -88,7 +89,7 @@ impl Hub {
                     return Ok(Err(format!("provider {provider} cannot run preflight workers")));
                 }
                 if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
-                    return Ok(Err(reason.into()));
+                    return Ok(Err(reason));
                 }
                 if let Some(id) = account {
                     let Some(sign_in) = self.account_sign_in_for(id, *agent).await? else {
@@ -237,38 +238,35 @@ impl Hub {
         Ok(ModelListKey::Preflight { agent, provider, account, cli_version })
     }
 
-    /// Antigravity requires credentials to list models and has no hub-held login yet, so blank non-local
-    /// per-workspace sandboxes always fail authentication. Revisit once per-provider agent availability or held
-    /// Antigravity logins land.
+    /// Blank non-local per-workspace sandboxes carry no ambient machine login, so ambient preflight cannot succeed
+    /// there for any agent.
     pub(super) async fn preflight_unavailable_reason(
         &self,
         agent: AgentKind,
         provider: &ProviderName,
         account: Option<&AccountId>,
-    ) -> Option<&'static str> {
-        if agent == AgentKind::Antigravity
-            && account.is_none()
-            && !provider.is_local()
-            && self.uses_per_workspace_machines(provider).await
-        {
-            Some("Antigravity needs a login on the machine running it")
+    ) -> Option<String> {
+        if account.is_none() && !provider.is_local() && self.uses_per_workspace_machines(provider).await {
+            let offer = self.agent_offer(agent).ok();
+            let name = offer.map_or(agent.as_str(), |offer| offer.description.name.as_str());
+            let supports_hub_login =
+                offer.is_some_and(|offer| offer.description.login.is_some() || offer.description.sign_in.is_some());
+            Some(if supports_hub_login {
+                format!("{name} needs a connected account to run on {provider}")
+            } else {
+                format!("{name} needs a login on the machine running it")
+            })
         } else {
             None
         }
     }
 
-    /// Freshness policy for `key`. Only blank non-local per-workspace sandboxes with a pinned managed CLI version
-    /// stay valid across restarts without periodic re-checks.
-    pub(super) async fn model_freshness(&self, key: &ModelListKey) -> Freshness {
-        match key {
-            ModelListKey::Preflight { provider, account: None, cli_version: Some(_), .. }
-                if !provider.is_local() && self.uses_per_workspace_machines(provider).await =>
-            {
-                Freshness::UntilKeyChanges
-            }
-            ModelListKey::Direct { .. } | ModelListKey::Preflight { .. } | ModelListKey::Static { .. } => {
-                Freshness::Periodic
-            }
+    pub(super) fn not_logged_in_reason(&self, agent: AgentKind, provider: &ProviderName) -> String {
+        let name = self.agent_offer(agent).map_or(agent.as_str(), |offer| offer.description.name.as_str());
+        if provider.is_local() {
+            format!("{name} is not signed in on this machine")
+        } else {
+            format!("{name} is not signed in on {provider}")
         }
     }
 
@@ -301,14 +299,18 @@ impl Hub {
         self: &Arc<Self>,
         key: &ModelListKey,
         slot: &EphemeralSlot,
-    ) -> Result<ModelCatalog, ApiError> {
+    ) -> Result<PreflightAnswer, ApiError> {
         match key {
             ModelListKey::Static { agent } => self
                 .agent_offer(*agent)?
                 .static_catalog()
                 .cloned()
+                .map(|catalog| PreflightAnswer::Found { catalog, account: None })
                 .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "that agent has no static model list")),
-            ModelListKey::Direct { service, account, .. } => self.direct_models(*service, account.clone()).await,
+            ModelListKey::Direct { service, account, .. } => self
+                .direct_models(*service, account.clone())
+                .await
+                .map(|catalog| PreflightAnswer::Found { catalog, account: None }),
             ModelListKey::Preflight { agent, provider, account, cli_version } => {
                 if let Some(reason) = self.preflight_unavailable_reason(*agent, provider, account.as_ref()).await {
                     return Err(ApiError::new(ErrorCode::Unavailable, reason));

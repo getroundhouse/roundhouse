@@ -19,7 +19,21 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Runs in `scratch_dir`, so no project's settings are read.
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
-    let bin = resolve_binary(&options.binary).ok_or(AgentError::NotInstalled)?;
+    match account_until(options, scratch_dir, std::future::pending::<std::convert::Infallible>()).await {
+        Ok(result) => result,
+        Err(never) => match never {},
+    }
+}
+
+/// Like [`account`], stopping early when `stop` resolves and awaiting CLI process exit before returning.
+pub(super) async fn account_until<T>(
+    options: &AgentOptions,
+    scratch_dir: &Path,
+    stop: impl std::future::Future<Output = T>,
+) -> Result<Result<AgentAccount, AgentError>, T> {
+    let Some(bin) = resolve_binary(&options.binary) else {
+        return Ok(Err(AgentError::NotInstalled));
+    };
     let pid_file: Option<PathBuf> = options.pid_file.clone();
     let args = ["auth", "status", "--json"].map(String::from).to_vec();
     let login = options.login.as_ref();
@@ -34,9 +48,13 @@ pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<Agent
         verify_login: false,
         environment: &options.environment,
     };
-    let output = one_off::run(call).await?;
+    let output = match one_off::run_until(call, stop).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => return Ok(Err(error)),
+        Err(stopped) => return Err(stopped),
+    };
     // How it exited isn't looked at: what it printed says whether anyone is logged in.
-    Ok(account_from(&output.stdout, login.is_some())?)
+    Ok(account_from(&output.stdout, login.is_some()).map_err(AgentError::from))
 }
 
 /// An answer that doesn't say whether anyone is logged in is no answer, rather than nobody. With `under_a_login`, one

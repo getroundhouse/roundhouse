@@ -21,7 +21,7 @@ use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
 use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV7};
 use rrpc::{Admission, Context, Error, HandlerResult};
 use rrpc_iroh::Iroh;
-use rrpc_jobs::{Cancellation, Job, JobsClient, Refusal, StatusWatch};
+use rrpc_jobs::{Cancellation, Job, JobsClient, Refusal, Run, StatusWatch};
 use tokio::sync::watch;
 
 use super::Hub;
@@ -367,11 +367,11 @@ impl WorkerLinkV7 {
         job.status(&jobs).watch().await
     }
 
-    pub async fn cancel_models_job(&self, job: Job<ModelDiscovery>) -> rrpc::Result<Cancellation> {
+    pub async fn cancel_job(&self, run: Run) -> rrpc::Result<Cancellation> {
         let deadline = Instant::now() + RPC_TIMEOUT;
         let _ = self.peer.current(deadline, None).await?;
         let jobs = JobsClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
-        job.cancel(&jobs).await
+        jobs.cancel(run).await
     }
 
     pub(crate) async fn request_shutdown(&self) -> rrpc::Result<StopOutcome> {

@@ -18,6 +18,7 @@ use protocol::provider::{ClonePersistence, WorkerFilesystem, WorkerMachines};
 use providers::{Provider, WorkerEnvironment, WorkerReach};
 use test_worker::{ConnectWorker, InMemoryProvider, WorkerRegistry};
 
+use super::super::discovery::PreflightAnswer;
 use crate::hub::doubles::in_memory_dial;
 use crate::hub::tests::{NO_GITHUB, described, store_of};
 use crate::hub::{AgentOffer, Hub, HubDirs};
@@ -34,6 +35,10 @@ pub(super) fn catalog(model: &'static str, label: &'static str) -> ModelCatalog 
     }
 }
 
+pub(super) fn found(model: &'static str, label: &'static str) -> PreflightAnswer {
+    PreflightAnswer::Found { catalog: catalog(model, label), account: None }
+}
+
 pub(super) fn preflight(provider: &str, cli_version: Option<&str>) -> ModelListKey {
     ModelListKey::Preflight {
         agent: AgentKind::Codex,
@@ -41,10 +46,6 @@ pub(super) fn preflight(provider: &str, cli_version: Option<&str>) -> ModelListK
         account: None,
         cli_version: cli_version.map(CliVersion::new),
     }
-}
-
-pub(super) fn sandbox_hub(dir: &Path, again: bool, managed_version: Option<&str>) -> Arc<Hub> {
-    hub_with_providers(dir, again, managed_version, vec![memory_provider("sandbox", per_workspace_env())])
 }
 
 pub(super) fn per_workspace_env() -> WorkerEnvironment {
@@ -128,30 +129,24 @@ pub(super) async fn wait_answered(hub: &Hub, key: &ModelListKey) {
 }
 
 #[tokio::test]
-async fn per_workspace_ambient_keys_pin_managed_version_and_serve_across_restart_without_rerunning() {
+async fn managed_ambient_keys_pin_cli_version_and_refresh_after_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let extra = || {
-        vec![memory_provider("sandbox", per_workspace_env()), memory_provider("shared", WorkerEnvironment::HUB_MACHINE)]
-    };
+    let extra = || vec![memory_provider("shared", WorkerEnvironment::HUB_MACHINE)];
     let hub = hub_with_providers(dir.path(), false, Some("0.178.0"), extra());
-    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(catalog("m1", "Model 1")))));
+    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(found("m1", "Model 1")))));
     hub.publish_providers().await;
     hub.reconcile_model_catalogs().await;
 
-    let sandbox_key = preflight("sandbox", Some("0.178.0"));
     let local_key = preflight(ProviderName::LOCAL, Some("0.178.0"));
     let shared_key = preflight("shared", Some("0.178.0"));
-    for key in [&sandbox_key, &local_key, &shared_key] {
+    for key in [&local_key, &shared_key] {
         wait_answered(&hub, key).await;
     }
-    assert_eq!(hub.model_freshness(&sandbox_key).await, crate::hub::agents::discovery::Freshness::UntilKeyChanges);
-    assert_eq!(hub.model_freshness(&local_key).await, crate::hub::agents::discovery::Freshness::Periodic);
-    assert_eq!(hub.model_freshness(&shared_key).await, crate::hub::agents::discovery::Freshness::Periodic);
 
     // Stale or mismatched cli_version refreshes are rejected.
     for bad in [
-        preflight("sandbox", Some("0.177.0")),
-        preflight("sandbox", None),
+        preflight("shared", Some("0.177.0")),
+        preflight("shared", None),
         preflight(ProviderName::LOCAL, None),
         preflight(ProviderName::LOCAL, Some("0.177.0")),
     ] {
@@ -161,30 +156,25 @@ async fn per_workspace_ambient_keys_pin_managed_version_and_serve_across_restart
     hub.observations_written().await;
     drop(hub);
 
-    // After restart with the same managed_version, sandbox serves from SQLite with zero preflight calls while
-    // local and shared re-run preflight.
+    // After restart, local and shared serve saved choices and re-run preflight proactively.
     let again = hub_with_providers(dir.path(), true, Some("0.178.0"), extra());
-    let sandbox_calls = Arc::new(AtomicUsize::new(0));
     let local_calls = Arc::new(AtomicUsize::new(0));
     let shared_calls = Arc::new(AtomicUsize::new(0));
-    let (on_sandbox, on_local, on_shared) =
-        (Arc::clone(&sandbox_calls), Arc::clone(&local_calls), Arc::clone(&shared_calls));
+    let (on_local, on_shared) = (Arc::clone(&local_calls), Arc::clone(&shared_calls));
     again.set_preflight_stand_in(Some(Arc::new(move |_, provider, _| {
         match provider.as_str() {
-            "sandbox" => on_sandbox.fetch_add(1, Ordering::SeqCst),
             "local" => on_local.fetch_add(1, Ordering::SeqCst),
             "shared" => on_shared.fetch_add(1, Ordering::SeqCst),
             other => panic!("unexpected provider {other}"),
         };
-        Ok(catalog("m1", "Model 1"))
+        Ok(found("m1", "Model 1"))
     })));
     again.publish_providers().await;
     again.reconcile_model_catalogs().await;
 
-    for key in [&sandbox_key, &local_key, &shared_key] {
+    for key in [&local_key, &shared_key] {
         wait_answered(&again, key).await;
     }
-    assert_eq!(sandbox_calls.load(Ordering::SeqCst), 0, "pinned sandbox served from SQLite without booting");
     assert_eq!(local_calls.load(Ordering::SeqCst), 1, "local re-asked after restart");
     assert_eq!(shared_calls.load(Ordering::SeqCst), 1, "shared remote re-asked after restart");
 
@@ -195,33 +185,27 @@ async fn per_workspace_ambient_keys_pin_managed_version_and_serve_across_restart
         preflight(ProviderName::LOCAL, None)
     );
     assert_eq!(again.preflight_key(AgentKind::Codex, "shared".into(), None).await.unwrap(), shared_key);
-
-    // Only Periodic desired lists schedule hourly refreshes.
-    let only_sandbox = std::collections::HashSet::from([sandbox_key]);
-    assert!(again.model_lists.next_due_at(&again.observations, &only_sandbox).is_none());
 }
 
 #[tokio::test]
 async fn upgrading_managed_version_forgets_stale_pinned_catalog_and_warms_new_version() {
     let dir = tempfile::tempdir().unwrap();
-    let hub =
-        hub_with_providers(dir.path(), false, Some("0.178.0"), vec![memory_provider("sandbox", per_workspace_env())]);
-    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(catalog("old-model", "Old Model")))));
+    let hub = hub_with_providers(dir.path(), false, Some("0.178.0"), Vec::new());
+    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(found("old-model", "Old Model")))));
     hub.publish_providers().await;
     hub.reconcile_model_catalogs().await;
 
-    let old_key = preflight("sandbox", Some("0.178.0"));
+    let old_key = preflight(ProviderName::LOCAL, Some("0.178.0"));
     wait_answered(&hub, &old_key).await;
     hub.observations_written().await;
     drop(hub);
 
-    let again =
-        hub_with_providers(dir.path(), true, Some("0.179.0"), vec![memory_provider("sandbox", per_workspace_env())]);
-    again.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(catalog("new-model", "New Model")))));
+    let again = hub_with_providers(dir.path(), true, Some("0.179.0"), Vec::new());
+    again.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(found("new-model", "New Model")))));
     again.publish_providers().await;
     again.reconcile_model_catalogs().await;
 
-    let new_key = preflight("sandbox", Some("0.179.0"));
+    let new_key = preflight(ProviderName::LOCAL, Some("0.179.0"));
     wait_answered(&again, &new_key).await;
 
     let records = again.records_list().await.unwrap();
@@ -235,7 +219,7 @@ async fn upgrading_managed_version_forgets_stale_pinned_catalog_and_warms_new_ve
     assert!(snapshot.entry(&old_key).is_none());
     assert_eq!(snapshot.entry(&new_key).unwrap().choices, Choices::Ready(catalog("new-model", "New Model")));
     assert!(matches!(
-        snapshot.for_new_chat(AgentKind::Codex, &"sandbox".into()),
+        snapshot.for_new_chat(AgentKind::Codex, &ProviderName::LOCAL.into()),
         Resolved::Ready { models, .. } if *models == catalog("new-model", "New Model")
     ));
 
@@ -244,11 +228,11 @@ async fn upgrading_managed_version_forgets_stale_pinned_catalog_and_warms_new_ve
 }
 
 #[tokio::test]
-async fn account_preflight_on_per_workspace_provider_stays_unpinned() {
+async fn account_preflight_on_per_workspace_provider_runs_and_schedules_refresh() {
     let dir = tempfile::tempdir().unwrap();
     let hub =
         hub_with_providers(dir.path(), false, Some("0.178.0"), vec![memory_provider("sandbox", per_workspace_env())]);
-    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(catalog("acct-model", "Account Model")))));
+    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(found("acct-model", "Account Model")))));
     let connect = AccountConnect {
         agent: AgentKind::Codex,
         token: LoginToken::new("synthetic"),
@@ -268,7 +252,6 @@ async fn account_preflight_on_per_workspace_provider_stays_unpinned() {
     };
     wait_answered(&hub, &key).await;
     assert_eq!(hub.preflight_key(AgentKind::Codex, "sandbox".into(), key.account().cloned()).await.unwrap(), key);
-    assert_eq!(hub.model_freshness(&key).await, crate::hub::agents::discovery::Freshness::Periodic);
     let desired = std::collections::HashSet::from([key]);
     assert!(
         hub.model_lists.next_due_at(&hub.observations, &desired).is_some(),
@@ -281,11 +264,11 @@ async fn changing_default_or_connecting_an_account_keeps_other_and_ambient_catal
     let dir = tempfile::tempdir().unwrap();
     let hub =
         hub_with_providers(dir.path(), false, Some("0.178.0"), vec![memory_provider("sandbox", per_workspace_env())]);
-    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(catalog("m1", "Model 1")))));
+    hub.set_preflight_stand_in(Some(Arc::new(|_, _, _| Ok(found("m1", "Model 1")))));
     hub.publish_providers().await;
     hub.reconcile_model_catalogs().await;
 
-    let ambient = preflight("sandbox", Some("0.178.0"));
+    let ambient = preflight(ProviderName::LOCAL, Some("0.178.0"));
     wait_answered(&hub, &ambient).await;
 
     let connect = |name: &str, token: &str, account| AccountConnect {
@@ -330,64 +313,85 @@ async fn changing_default_or_connecting_an_account_keeps_other_and_ambient_catal
     hub.account_connect(connect("Work", "tok-1-new", Some(first.id))).await.unwrap();
     assert!(hub.model_list_held(&first_key).is_none(), "reconnected account's list cleared");
     assert!(hub.model_list_held(&second_key).is_some(), "other account's list kept");
-    assert!(hub.model_list_held(&ambient).is_some(), "ambient pinned list kept");
+    assert!(hub.model_list_held(&ambient).is_some(), "ambient list kept");
+}
+
+fn all_three_discoverable_offers() -> Vec<AgentOffer> {
+    use protocol::model::{AgentSignIn, LoginDescription};
+
+    let offer = |kind, name: &str, login, sign_in| {
+        let mut desc = described();
+        desc.kind = kind;
+        desc.name = name.into();
+        desc.managed_version = Some("1.0.0".into());
+        desc.login = login;
+        desc.sign_in = sign_in;
+        AgentOffer::discoverable(desc, None)
+    };
+    let token_login = Some(LoginDescription { made_with: "claude setup-token".into(), lasts_ms: None });
+    vec![
+        offer(AgentKind::Claude, "Claude", token_login, None),
+        offer(AgentKind::Codex, "Codex", None, Some(AgentSignIn::ChatGpt)),
+        offer(AgentKind::Antigravity, "Antigravity", None, None),
+    ]
 }
 
 #[tokio::test]
-async fn antigravity_skips_blank_per_workspace_sandboxes_and_warms_local_and_shared() {
+async fn every_agent_skips_ambient_preflight_on_blank_per_workspace_sandboxes() {
     let dir = tempfile::tempdir().unwrap();
-    let mut agy = described();
-    agy.kind = AgentKind::Antigravity;
-    agy.name = "Antigravity".into();
-    agy.managed_version = Some("1.6.1".into());
+    let offers = all_three_discoverable_offers();
     let extra = vec![
         memory_provider("sandbox", per_workspace_env()),
         memory_provider("shared", WorkerEnvironment::HUB_MACHINE),
     ];
-    let hub = hub_with_offers(dir.path(), false, vec![AgentOffer::discoverable(agy, None)], extra);
+    let hub = hub_with_offers(dir.path(), false, offers, extra);
     let sandbox_calls = Arc::new(AtomicUsize::new(0));
     let seen_sandbox = Arc::clone(&sandbox_calls);
-    hub.set_preflight_stand_in(Some(Arc::new(move |agent, provider, _| {
-        assert_eq!(agent, AgentKind::Antigravity);
+    hub.set_preflight_stand_in(Some(Arc::new(move |_, provider, _| {
         if provider.as_str() == "sandbox" {
             seen_sandbox.fetch_add(1, Ordering::SeqCst);
         }
-        Ok(catalog("gemini-4-neon", "Gemini Neon"))
+        Ok(found("m1", "Model 1"))
     })));
     hub.publish_providers().await;
-    hub.reconcile_model_catalogs().await;
+    let watcher = tokio::spawn(Arc::clone(&hub).watch_model_catalogs());
 
-    let key = |provider: &str| ModelListKey::Preflight {
-        agent: AgentKind::Antigravity,
-        provider: provider.into(),
-        account: None,
-        cli_version: Some(CliVersion::new("1.6.1")),
-    };
-    wait_answered(&hub, &key(ProviderName::LOCAL)).await;
-    wait_answered(&hub, &key("shared")).await;
+    for agent in [AgentKind::Claude, AgentKind::Codex, AgentKind::Antigravity] {
+        let key = |provider: &str| ModelListKey::Preflight {
+            agent,
+            provider: provider.into(),
+            account: None,
+            cli_version: Some(CliVersion::new("1.0.0")),
+        };
+        wait_answered(&hub, &key(ProviderName::LOCAL)).await;
+        wait_answered(&hub, &key("shared")).await;
 
-    assert_eq!(sandbox_calls.load(Ordering::SeqCst), 0, "blank per-workspace sandbox never ran Antigravity preflight");
-    assert!(matches!(hub.refresh_model_catalog(key("sandbox")).await.unwrap(), RefreshOutcome::Unavailable { .. }));
-    assert!(
-        hub.agent_for(
-            AgentKind::Antigravity,
-            crate::hub::ModelContext::Project { project: "alder".into(), provider: Some("sandbox".into()) }
-        )
-        .await
-        .is_err()
-    );
-    assert_eq!(sandbox_calls.load(Ordering::SeqCst), 0, "refresh and direct lookup did not boot sandbox");
-    assert!(hub.model_list_held(&key("sandbox")).is_none());
+        assert!(matches!(hub.refresh_model_catalog(key("sandbox")).await.unwrap(), RefreshOutcome::Unavailable { .. }));
+        assert!(
+            hub.agent_for(
+                agent,
+                crate::hub::ModelContext::Project { project: "alder".into(), provider: Some("sandbox".into()) }
+            )
+            .await
+            .is_err()
+        );
+        assert!(hub.model_list_held(&key("sandbox")).is_none(), "{agent:?}");
+    }
+    watcher.abort();
+    assert_eq!(sandbox_calls.load(Ordering::SeqCst), 0, "blank per-workspace sandbox never ran ambient preflight");
 
     let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let snapshot = client.current().snapshot().await.unwrap();
-    assert!(matches!(
-        snapshot.for_new_chat(AgentKind::Antigravity, &ProviderName::LOCAL.into()),
-        Resolved::Ready { .. }
-    ));
-    assert!(matches!(snapshot.for_new_chat(AgentKind::Antigravity, &"shared".into()), Resolved::Ready { .. }));
-    assert!(matches!(
-        snapshot.for_new_chat(AgentKind::Antigravity, &"sandbox".into()),
-        Resolved::Unavailable { reason, .. } if reason.contains("login on the machine")
-    ));
+    for (agent, expected_phrase) in [
+        (AgentKind::Claude, "connected account"),
+        (AgentKind::Codex, "connected account"),
+        (AgentKind::Antigravity, "login on the machine"),
+    ] {
+        assert!(matches!(snapshot.for_new_chat(agent, &ProviderName::LOCAL.into()), Resolved::Ready { .. }));
+        assert!(matches!(snapshot.for_new_chat(agent, &"shared".into()), Resolved::Ready { .. }));
+        assert!(
+            matches!(snapshot.for_new_chat(agent, &"sandbox".into()), Resolved::Unavailable { reason, .. } if reason.contains(expected_phrase)),
+            "expected {agent:?} on sandbox to explain '{expected_phrase}'"
+        );
+    }
 }

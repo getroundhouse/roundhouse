@@ -6,7 +6,7 @@ use protocol::model::ModelName;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{AgentError, AgentOptions};
+use crate::{AgentError, AgentOptions, AgentPreflight};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,19 +78,19 @@ impl NativeModel {
     }
 }
 
-pub async fn models_for(options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
-    match models_for_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
+pub async fn preflight(options: &AgentOptions, cwd: &Path) -> Result<AgentPreflight, AgentError> {
+    match preflight_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
         Ok(result) => result,
         Err(never) => match never {},
     }
 }
 
-/// Like [`models_for`], stopping early when `stop` resolves and awaiting full CLI process exit before returning.
-pub async fn models_for_until<T>(
+/// Like [`preflight`], stopping early when `stop` resolves and awaiting full CLI process exit before returning.
+pub async fn preflight_until<T>(
     options: &AgentOptions,
     cwd: &Path,
     stop: impl std::future::Future<Output = T>,
-) -> Result<Result<ModelCatalog, AgentError>, T> {
+) -> Result<Result<AgentPreflight, AgentError>, T> {
     let mut stop = std::pin::pin!(stop);
     let open = super::one_off::open_uninitialized(options, cwd);
     let process = tokio::select! {
@@ -103,7 +103,17 @@ pub async fn models_for_until<T>(
     };
     let query = async {
         super::launch::initialize(&process.shared).await?;
-        read(&process.shared.rpc).await
+        let account = if options.login.is_none() {
+            let account = super::one_off::read_account(&process.shared.rpc).await?;
+            if !account.logged_in {
+                return Ok(AgentPreflight::NotLoggedIn);
+            }
+            Some(account)
+        } else {
+            None
+        };
+        let catalog = read(&process.shared.rpc).await?;
+        Ok(AgentPreflight::Ready { catalog, account })
     };
     let outcome = tokio::select! {
         biased;
@@ -148,4 +158,131 @@ fn service_tiers_are_scoped_to_the_model_and_keep_new_ids_and_names() {
     assert_eq!(labels[1].id.id(), Some("new-tier"));
     assert_eq!(labels[1].name, "Express");
     assert!(models[1].speeds.is_empty());
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use protocol::model::{AgentAccount, AgentLogin, LoginToken, ModelName};
+
+    use super::*;
+    use crate::BinaryLookup;
+
+    fn write_script(dir: &Path, body: &str) -> PathBuf {
+        let script = dir.join("fake-codex");
+        process::testing::write_program(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+        script
+    }
+
+    fn options(script: PathBuf, login: Option<AgentLogin>) -> AgentOptions {
+        AgentOptions {
+            binary: BinaryLookup { explicit: Some(script), path: None, home: None },
+            login,
+            ..AgentOptions::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn ambient_preflight_returns_account_and_models_or_short_circuits_when_signed_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let signed_in = write_script(
+            dir.path(),
+            r#"while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"account/read"'*)
+      printf '{"id":2,"result":{"account":{"type":"chatgpt","email":"dev@example.com","planType":"pro"},"requiresOpenaiAuth":true}}\n' ;;
+    *'"method":"model/list"'*)
+      printf '{"id":3,"result":{"data":[{"model":"gpt-5.4","displayName":"GPT-5.4","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
+  esac
+done"#,
+        );
+        let ready = preflight(&options(signed_in, None), dir.path()).await.unwrap();
+        let AgentPreflight::Ready { catalog, account } = ready else { panic!("expected Ready, got {ready:?}") };
+        assert_eq!(catalog.default_model, Some(ModelName::named("gpt-5.4")));
+        assert_eq!(
+            account,
+            Some(AgentAccount {
+                id: Some("codex:dev@example.com".into()),
+                logged_in: true,
+                model_provider: Some("OpenAI".into()),
+                plan: Some("pro".into()),
+                login: Some("chatgpt".into()),
+                email: Some("dev@example.com".into()),
+            })
+        );
+
+        let models_called = dir.path().join("models-called");
+        let signed_out = dir.path().join("fake-codex-out");
+        process::testing::write_program(
+            &signed_out,
+            format!(
+                r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{{"id":1,"result":{{"userAgent":"codex/0.1"}}}}\n' ;;
+    *'"method":"account/read"'*)
+      printf '{{"id":2,"result":{{"account":null,"requiresOpenaiAuth":true}}}}\n' ;;
+    *'"method":"model/list"'*)
+      touch '{}' ;;
+  esac
+done"#,
+                models_called.display()
+            ),
+        )
+        .unwrap();
+        assert_eq!(preflight(&options(signed_out, None), dir.path()).await.unwrap(), AgentPreflight::NotLoggedIn);
+        assert!(!models_called.exists(), "signed-out ambient preflight should not call model/list");
+    }
+
+    #[tokio::test]
+    async fn custom_provider_without_openai_auth_and_hub_logins_still_discover_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let custom = write_script(
+            dir.path(),
+            r#"while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
+    *'"method":"account/read"'*)
+      printf '{"id":2,"result":{"account":null,"requiresOpenaiAuth":false}}\n' ;;
+    *'"method":"model/list"'*)
+      printf '{"id":3,"result":{"data":[{"model":"local-llm","displayName":"Local","supportedReasoningEfforts":[],"isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
+  esac
+done"#,
+        );
+        let ready = preflight(&options(custom, None), dir.path()).await.unwrap();
+        let AgentPreflight::Ready { catalog, account } = ready else { panic!("expected Ready, got {ready:?}") };
+        assert_eq!(catalog.default_model, Some(ModelName::named("local-llm")));
+        assert_eq!(account, Some(AgentAccount { logged_in: true, ..Default::default() }));
+
+        let account_called = dir.path().join("account-called");
+        let hub_login = dir.path().join("fake-codex-hub");
+        process::testing::write_program(
+            &hub_login,
+            format!(
+                r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{{"id":1,"result":{{"userAgent":"codex/0.1"}}}}\n' ;;
+    *'"method":"account/read"'*)
+      touch '{}' ;;
+    *'"method":"model/list"'*)
+      printf '{{"id":2,"result":{{"data":[{{"model":"gpt-5","displayName":"GPT-5","supportedReasoningEfforts":[],"isDefault":true,"hidden":false}}],"nextCursor":null}}}}\n' ;;
+  esac
+done"#,
+                account_called.display()
+            ),
+        )
+        .unwrap();
+        let login = Some(AgentLogin { token: LoginToken::new("hub-token") });
+        let ready = preflight(&options(hub_login, login), dir.path()).await.unwrap();
+        assert!(matches!(ready, AgentPreflight::Ready { account: None, .. }));
+        assert!(!account_called.exists(), "hub-held login skips ambient account/read");
+    }
 }

@@ -5,17 +5,18 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use process::{GroupGuard, Signal};
+use process::GroupGuard;
 use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
 use protocol::model::ModelName;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
 
+use super::account;
 use super::login_check::{self, Output};
 use super::process::{resolve_binary, start};
-use crate::starting::Launched;
-use crate::{AgentError, AgentOptions};
+use crate::starting::{Launched, stop_and_reap};
+use crate::{AgentError, AgentOptions, AgentPreflight};
 
 /// Avoids `--bare`, which disables OAuth and keychain reads, while still blocking user MCP servers, hooks, slash
 /// commands, and session files.
@@ -36,7 +37,6 @@ const PREFLIGHT_ARGS: &[&str] = &[
 ];
 
 const EOF_GRACE: Duration = Duration::from_millis(500);
-const STOP_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,23 +56,48 @@ struct RawModel {
     supported_effort_levels: Vec<String>,
 }
 
-pub async fn models_for(options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, AgentError> {
-    match models_for_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
+pub async fn preflight(options: &AgentOptions, cwd: &Path) -> Result<AgentPreflight, AgentError> {
+    match preflight_until(options, cwd, std::future::pending::<std::convert::Infallible>()).await {
         Ok(result) => result,
         Err(never) => match never {},
     }
 }
 
-/// Like [`models_for`], stopping early when `stop` resolves and awaiting full CLI process exit before returning.
-pub async fn models_for_until<T>(
+/// Like [`preflight`], stopping early when `stop` resolves and awaiting full CLI process exit before returning.
+pub async fn preflight_until<T>(
     options: &AgentOptions,
     cwd: &Path,
     stop: impl std::future::Future<Output = T>,
-) -> Result<Result<ModelCatalog, AgentError>, T> {
+) -> Result<Result<AgentPreflight, AgentError>, T> {
     let mut stop = std::pin::pin!(stop);
+    let account = if options.login.is_none() {
+        let account = match account::account_until(options, cwd, &mut stop).await {
+            Ok(Ok(account)) => account,
+            Ok(Err(error)) => return Ok(Err(error)),
+            Err(stopped) => return Err(stopped),
+        };
+        if !account.logged_in {
+            return Ok(Ok(AgentPreflight::NotLoggedIn));
+        }
+        Some(account)
+    } else {
+        None
+    };
+    match query_catalog_until(options, cwd, &mut stop).await {
+        Ok(Ok(catalog)) => Ok(Ok(AgentPreflight::Ready { catalog, account })),
+        Ok(Err(error)) => Ok(Err(error)),
+        Err(stopped) => Err(stopped),
+    }
+}
+
+async fn query_catalog_until<T>(
+    options: &AgentOptions,
+    cwd: &Path,
+    stop: &mut std::pin::Pin<&mut impl std::future::Future<Output = T>>,
+) -> Result<Result<ModelCatalog, AgentError>, T> {
     let launched = tokio::select! {
         biased;
-        stopped = &mut stop => return Err(stopped),
+        stopped = &mut *stop => return Err(stopped),
         started = async { open(options, cwd) } => match started {
             Ok(launched) => launched,
             Err(error) => return Ok(Err(error)),
@@ -90,11 +115,12 @@ pub async fn models_for_until<T>(
     let query = login_check::initialize_and_read(&mut stdin, &mut output, options.login.as_ref(), false);
     let outcome = tokio::select! {
         biased;
-        stopped = &mut stop => Err(stopped),
+        stopped = &mut *stop => Err(stopped),
         reply = query => Ok(reply.and_then(|value| parse_catalog(&value))),
     };
     drop(stdin);
-    stop_and_reap(&mut child, pid, matches!(outcome, Ok(Ok(_)))).await;
+    let grace = matches!(outcome, Ok(Ok(_))).then_some(EOF_GRACE);
+    stop_and_reap(&mut child, pid, grace).await;
     running.finished();
     let stderr_bytes = stderr_task.await.unwrap_or_default();
     match outcome {
@@ -110,17 +136,6 @@ fn open(options: &AgentOptions, cwd: &Path) -> Result<Launched, AgentError> {
     command.args(PREFLIGHT_ARGS);
     let child = start(&mut command, &bin, cwd, options.login.as_ref(), &options.environment)?;
     Launched::new("Claude", &bin, child, options.pid_file.as_deref())
-}
-
-async fn stop_and_reap(child: &mut process::GroupChild, pid: u32, clean_eof: bool) {
-    if clean_eof && tokio::time::timeout(EOF_GRACE, child.wait()).await.is_ok() {
-        return;
-    }
-    process::signal_group(pid, Signal::Terminate);
-    if tokio::time::timeout(STOP_GRACE, child.wait()).await.is_err() {
-        process::signal_group(pid, Signal::Kill);
-        let _ = child.wait().await;
-    }
 }
 
 fn with_stderr(error: AgentError, stderr: &[u8]) -> AgentError {

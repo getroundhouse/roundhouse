@@ -224,7 +224,7 @@ fn verify_workspace_and_chat_validation(
 fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemeral_instances() {
     let mut daemon = codex_daemon(true);
     // No native-script.json in preflight-standin yet, so the stand-in fails on startup.
-    daemon.make_through_ephemeral_provider();
+    daemon.make_through_a_provider();
 
     let on_hub = daemon.hub();
     let watch = on_hub.hub().watch_catalog();
@@ -249,8 +249,6 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
     assert_eq!(catalog.default_model.as_ref(), Some(&model));
     wait_until("recovered ephemeral instance destroyed", || live_provider_instances(&daemon).is_empty());
 
-    // After a clean restart, the per-workspace provider serves the pinned catalog from SQLite with no new VM boot.
-    let instances_before_restart = daemon.instances_made().len();
     drop(watch);
     drop(on_hub);
     daemon.stop_hub();
@@ -260,10 +258,38 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
     let watch = restarted.hub().watch_catalog();
     let cached = wait_ready(&watch, &key);
     assert_eq!(cached.default_model, Some(model));
-    assert_eq!(
-        daemon.instances_made().len(),
-        instances_before_restart,
-        "pinned per-workspace catalog served across restart without starting another ephemeral instance"
+    wait_until("post-restart ephemeral instances destroyed", || live_provider_instances(&daemon).is_empty());
+}
+
+#[test]
+fn per_workspace_provider_skips_ambient_preflight_without_booting_instances() {
+    let mut daemon = codex_daemon(true);
+    let model = ModelName::named("local-only-model");
+    offer_models(&daemon, &model);
+    daemon.make_through_ephemeral_provider();
+
+    let on_hub = daemon.hub();
+    let watch = on_hub.hub().watch_catalog();
+    let local_codex = preflight_key("local", Some(managed_version(AgentKind::Codex)));
+    let _local = wait_ready(&watch, &local_codex);
+    let _claude_local = wait_ready(&watch, &claude_preflight_key("local"));
+
+    let recording_codex = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
+    let recording_claude = claude_preflight_key("recording");
+    wait_until("per-workspace provider reports ambient preflight unavailable", || {
+        watch.current().ok().flatten().is_some_and(|published| {
+            matches!(
+                published.value.entry(&recording_codex).map(|e| &e.choices),
+                Some(Choices::Unavailable { reason }) if reason.contains("needs a connected account")
+            ) && matches!(
+                published.value.entry(&recording_claude).map(|e| &e.choices),
+                Some(Choices::Unavailable { reason }) if reason.contains("needs a connected account")
+            )
+        })
+    });
+    assert!(
+        daemon.instances_made().is_empty(),
+        "per-workspace provider should not boot ephemeral instances for ambient preflight"
     );
 }
 
