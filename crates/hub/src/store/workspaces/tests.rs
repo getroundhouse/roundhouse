@@ -211,6 +211,7 @@ fn records_are_listed_in_the_order_protocol_orders_them() {
             path: "a.rs".into(),
             side: DiffSide::New,
             line: 1,
+            range: None,
             text: "why?".into(),
             created_at_ms: at,
             rev: Rev::default(),

@@ -29,7 +29,7 @@ pub enum Numbers {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gutter {
     columns: Vec<Vec<Option<u32>>>,
-    pub(crate) signs: Vec<Option<Change>>,
+    signs: Vec<Option<Change>>,
     /// The digits of the widest number, and at least three, so a short text's gutter is as wide as a longer one's.
     digits: usize,
     least: Pixels,
@@ -50,7 +50,7 @@ impl Gutter {
     }
 
     /// What's written beside line `line`, and where in it its sign is.
-    fn label(&self, line: usize) -> (String, Option<(usize, Change)>) {
+    fn label(&self, line: usize, covered: bool) -> (String, Option<(usize, Change)>) {
         let digits = self.digits;
         let mut label = String::new();
         for (ix, column) in self.columns.iter().enumerate() {
@@ -62,7 +62,7 @@ impl Gutter {
         }
         label.push_str(BEFORE_SIGN);
         // Last, so nothing comes after it in its run.
-        let sign = self.signs.get(line).copied().flatten().map(|sign| (label.len(), sign));
+        let sign = self.signs.get(line).copied().flatten().filter(|_| !covered).map(|sign| (label.len(), sign));
         label.push(sign.map_or(' ', |(_, sign)| glyph(sign)));
         (label, sign)
     }
@@ -82,12 +82,18 @@ fn glyph(sign: Change) -> char {
 
 /// The gutter's labels for what the view shows, in the faint text's colour, right-aligned beside each line, the line
 /// with the caret no different, and a sign in its change's colour.
-pub(crate) struct Labels(pub(crate) Rc<Feed>);
+pub(crate) struct Labels {
+    pub(crate) feed: Rc<Feed>,
+    pub(crate) side: usize,
+    pub(crate) covered: Option<Covered>,
+}
+
+pub(crate) type Covered = Rc<dyn Fn(usize, usize, &App) -> bool>;
 
 impl EditorLineNumberRenderer for Labels {
     #[expect(clippy::cast_precision_loss, reason = "a line number has a handful of digits")]
     fn measure_line_numbers(&self, digits: usize, body: &TextStyle, window: &Window) -> (Pixels, Pixels) {
-        match &self.0.numbers {
+        match &self.feed.numbers {
             Numbers::Own => (DIGIT * digits as f32 + BEFORE.size(), GAP.size()),
             Numbers::Given(gutter) => {
                 let advance = advance(body, window);
@@ -108,14 +114,16 @@ impl EditorLineNumberRenderer for Labels {
             underline: None,
             strikethrough: None,
         };
-        let (label, runs) = match &self.0.numbers {
+        let (label, runs) = match &self.feed.numbers {
             Numbers::Own => {
                 let label = number.to_string();
                 let runs = vec![run(label.len(), colors.text_faint)];
                 (label, runs)
             }
             Numbers::Given(gutter) => {
-                let (label, sign) = gutter.label(number.saturating_sub(1));
+                let row = number.saturating_sub(1);
+                let covered = self.covered.as_ref().is_some_and(|covers| covers(self.side, row, cx));
+                let (label, sign) = gutter.label(row, covered);
                 let runs = match sign {
                     Some((at, sign)) => {
                         let tint = match sign {

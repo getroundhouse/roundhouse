@@ -12,6 +12,8 @@ pub struct CommentAdd {
     pub path: String,
     pub side: DiffSide,
     pub line: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<crate::model::CommentRange>,
     pub text: String,
     #[serde(default)]
     pub client_request_id: Option<ClientRequestId>,

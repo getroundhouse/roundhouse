@@ -136,6 +136,7 @@ async fn comment_on_the_first_change(view: &gpui_kit::Entity<AppView>, text: &st
                     path: file.path.clone(),
                     side: protocol::model::DiffSide::New,
                     line,
+                    range: None,
                     text: text.to_string(),
                     client_request_id: Some(client_core::new_request_id()),
                 };

@@ -5,6 +5,7 @@ use code_view::{At, Between, Change, Colours, Feed, Gutter, Lines, Numbers, Rows
 use gpui_kit::{HighlightStyle, Pixels};
 use protocol::model::DiffSide;
 
+use super::super::layout::Band;
 use super::super::sides::Line;
 
 /// The key of the line standing in for a side with none.
@@ -23,6 +24,29 @@ pub(super) fn key_of_line(old: Option<u32>, new: Option<u32>) -> u64 {
 /// Where a comment on a line goes: the side and the line's number there. A row standing in for no line has none.
 pub type CommentAt = Option<(DiffSide, u32)>;
 
+/// An unchanged line has both numbers. A click on either copy refers to the new file,
+/// but a drag down the left column needs the old numbers all the way through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CommentLine {
+    pub old: Option<u32>,
+    pub new: Option<u32>,
+    pub before: Before,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Before {
+    #[default]
+    Line,
+    Comment,
+    Fold,
+}
+
+impl CommentLine {
+    pub fn at(self) -> CommentAt {
+        self.new.map(|n| (DiffSide::New, n)).or_else(|| self.old.map(|n| (DiffSide::Old, n)))
+    }
+}
+
 /// A line of the diff, as one editor shows it.
 pub(super) struct Shown<'a> {
     pub(super) line: Option<&'a Line>,
@@ -31,7 +55,7 @@ pub(super) struct Shown<'a> {
     pub(super) change: Option<Change>,
     /// The words that changed, by byte range of its text.
     pub(super) words: &'a [Range<usize>],
-    pub(super) at: CommentAt,
+    pub(super) at: CommentLine,
     /// Which line it is, the same as lines open around it or the diff is read again.
     pub(super) key: u64,
 }
@@ -46,11 +70,12 @@ pub(super) struct Column {
     signs: Vec<Option<Change>>,
     tints: Vec<(usize, Tint)>,
     between: Vec<Between>,
-    at: Vec<CommentAt>,
+    at: Vec<CommentLine>,
     keys: Vec<u64>,
     lines: usize,
     /// The rows before its first line, which go above it once it has one.
     before: Vec<Rows>,
+    previous: Before,
 }
 
 impl Column {
@@ -67,6 +92,7 @@ impl Column {
             keys: Vec::new(),
             lines: 0,
             before: Vec::new(),
+            previous: Before::Line,
         }
     }
 
@@ -89,12 +115,12 @@ impl Column {
         }
         self.signs.push(shown.change);
         let tint = match shown.change {
-            _ if shown.at.is_some() && shown.at == marked => Some(Tint::Marked),
+            _ if marked.is_some() && shown.at.at() == marked => Some(Tint::Marked),
             Some(change) => Some(Tint::Changed(change)),
             None => None,
         };
         self.tints.extend(tint.map(|tint| (self.lines, tint)));
-        self.at.push(shown.at);
+        self.at.push(CommentLine { before: take(&mut self.previous), ..shown.at });
         self.keys.push(shown.key);
         if self.lines == 0 {
             for rows in take(&mut self.before) {
@@ -102,6 +128,15 @@ impl Column {
             }
         }
         self.lines += 1;
+    }
+
+    pub(super) fn band(&mut self, band: &Band, rows: Rows) {
+        if matches!(band, Band::Fold(_)) {
+            self.previous = Before::Fold;
+        } else if self.previous != Before::Fold {
+            self.previous = Before::Comment;
+        }
+        self.rows(rows);
     }
 
     /// Rows after the last line so far.
@@ -114,7 +149,7 @@ impl Column {
 
     /// The lines, and where a comment on each goes. The numbers' lane is as wide as `highest`, the file's highest
     /// line, and at least `least` wide, so what the diff draws in it between lines fits.
-    pub(super) fn finish(mut self, highest: u32, least: Pixels) -> (Lines, Vec<CommentAt>) {
+    pub(super) fn finish(mut self, highest: u32, least: Pixels) -> (Lines, Vec<CommentLine>) {
         if self.lines == 0 {
             self.stand_in();
         }
@@ -135,7 +170,7 @@ impl Column {
             column.push(None);
         }
         self.signs.push(None);
-        self.at.push(None);
+        self.at.push(CommentLine::default());
         self.keys.push(STAND_IN);
         let before = take(&mut self.before);
         let filler = before.iter().position(|rows| matches!(rows, Rows::Filler(_)));

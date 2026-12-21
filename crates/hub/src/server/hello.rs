@@ -115,6 +115,7 @@ fn negotiate(build: Build, request: &ClientRequest, offered: Versions) -> Result
         return Err(ApiError::versions_differ(message, hub));
     };
     let reply = HelloReply {
+        comment_ranges: true,
         client_7_companion: false,
         durable_retries_v1: false,
         streams: false,

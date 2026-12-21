@@ -55,6 +55,7 @@ mod tests {
             path: path.into(),
             side: DiffSide::New,
             line: 1,
+            range: None,
             text: "Why?".into(),
             created_at_ms: 0,
             rev: Rev::default(),

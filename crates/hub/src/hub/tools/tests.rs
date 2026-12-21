@@ -44,6 +44,7 @@ async fn a_worker_asking_for_the_diffs_comments_hears_its_own_workspaces_oldest_
             path: "a.rs".into(),
             side: DiffSide::New,
             line: 3,
+            range: None,
             text: format!("Comment {id}"),
             created_at_ms,
             rev: Rev::default(),

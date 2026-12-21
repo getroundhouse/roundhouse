@@ -357,6 +357,7 @@ fn a_comment_given_back_takes_the_keyboard_from_the_lines(cx: &mut TestAppContex
         path: "long.txt".to_string(),
         side: DiffSide::New,
         line: 31,
+        range: None,
         editing: None,
         text: "Why?".to_string(),
     };

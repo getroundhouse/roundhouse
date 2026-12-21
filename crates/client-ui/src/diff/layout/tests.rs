@@ -36,7 +36,7 @@ fn briefly(rows: &[Row]) -> Vec<String> {
 }
 
 fn note(side: DiffSide, line: u32, id: &str) -> Note {
-    Note { side, line, row: Band::Comment(CommentId::from(id)) }
+    Note { side, line, range: None, row: Band::Comment(CommentId::from(id)) }
 }
 
 #[test]
@@ -137,4 +137,32 @@ fn lines_not_read_stay_folded_and_are_missing_until_they_are() {
     assert_eq!(laid.missing, [3..4, 10..27], "the line with a note, and what was opened but not read");
     assert_eq!(briefly(&everything.rows)[..3], ["fold 1..5", "comment c1", "Same 5 5"], "only what was read");
     assert_eq!(everything.missing, laid.missing, "and not every other line");
+}
+
+#[test]
+fn a_range_in_unchanged_lines_stays_open_with_one_comment_at_the_end() {
+    use protocol::model::{CommentRange, LineSpan};
+
+    let file = changing_line_30();
+    let range = CommentRange { old: None, new: Some(LineSpan { first: 8, last: 10 }), context: true };
+    let notes = [Note { range: Some(range), ..note(DiffSide::New, 10, "block") }];
+    let rows = briefly(&laid(&shape(&file, Some(40), &Opened::default(), &notes)));
+
+    assert_eq!(rows[..6], ["fold 1..8", "Same 8 8", "Same 9 9", "Same 10 10", "comment block", "fold 11..27"]);
+}
+
+#[test]
+fn switching_to_split_puts_a_replacement_comment_below_the_longer_side() {
+    use protocol::model::{CommentRange, LineSpan};
+
+    let file = parse("--- a/f\n+++ b/f\n@@ -1,3 +1,2 @@\n-a\n-b\n-c\n+A\n+B\n").unwrap().remove(0);
+    let range = CommentRange {
+        old: Some(LineSpan { first: 1, last: 3 }),
+        new: Some(LineSpan { first: 1, last: 2 }),
+        context: false,
+    };
+    let notes = [Note { range: Some(range), ..note(DiffSide::New, 2, "both") }];
+    let rows = briefly(&laid(&Shape { split: true, ..shape(&file, Some(3), &Opened::default(), &notes) }));
+
+    assert_eq!(rows, ["pair 1 1", "pair 2 2", "pair 3 -", "comment both"]);
 }

@@ -1,12 +1,29 @@
+use protocol::client::comments::CommentAdd;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    ClientRequestId, CommentDraft, CommentId, DiffComment, DiffSide, RecordKey, Rev, Workspace, WorkspaceId,
+    CommentDraft, CommentId, CommentRange, DiffComment, DiffSide, RecordKey, Rev, Workspace, WorkspaceId,
 };
 
 use super::super::{Hub, new_id};
 use crate::store::{Commented, Made};
 
 const UNKNOWN_SIDE: &str = "this hub doesn't know that side of a diff";
+
+fn check_lines(side: DiffSide, line: u32, range: Option<CommentRange>) -> Result<(), ApiError> {
+    if side == DiffSide::Unknown {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, UNKNOWN_SIDE));
+    }
+    if let Some(range) = range {
+        let spans = [range.old, range.new].into_iter().flatten();
+        if range.on(side).is_none_or(|span| span.last != line)
+            || spans.clone().any(|span| span.first == 0 || span.first > span.last)
+            || (spans.count() == 1 && range.on(side).is_some_and(|span| span.first == line))
+        {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "invalid lines for a diff comment"));
+        }
+    }
+    Ok(())
+}
 
 impl Hub {
     pub(crate) async fn workspace_comment_draft(
@@ -15,8 +32,8 @@ impl Hub {
         draft: Option<CommentDraft>,
     ) -> Result<Workspace, ApiError> {
         // Not `Unsupported`, which says the hub doesn't keep comments being written at all.
-        if draft.as_ref().is_some_and(|draft| draft.side == DiffSide::Unknown) {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, UNKNOWN_SIDE));
+        if let Some(draft) = &draft {
+            check_lines(draft.side, draft.line, draft.range)?;
         }
         let (workspace, changed) = self.committing(move |store| store.set_comment_draft(&id, draft.as_ref())).await?;
         if changed {
@@ -25,15 +42,8 @@ impl Hub {
         Ok(workspace)
     }
 
-    pub(crate) async fn comment_add(
-        &self,
-        workspace_id: WorkspaceId,
-        path: String,
-        side: DiffSide,
-        line: u32,
-        text: String,
-        client_request_id: Option<ClientRequestId>,
-    ) -> Result<DiffComment, ApiError> {
+    pub(crate) async fn comment_add(&self, asked: CommentAdd) -> Result<DiffComment, ApiError> {
+        let CommentAdd { workspace_id, path, side, line, range, text, client_request_id } = asked;
         // Goes at client protocol 8. A durable JSON call must read even an older client's comment
         // under the writer lock so it can record the receipt before returning it.
         if crate::store::operations::Operation::current().is_none()
@@ -44,9 +54,7 @@ impl Hub {
         if text.trim().is_empty() {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "a comment can't be empty"));
         }
-        if side == DiffSide::Unknown {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, UNKNOWN_SIDE));
-        }
+        check_lines(side, line, range)?;
         self.workspace(&workspace_id).await?;
         let comment = DiffComment {
             id: new_id().into(),
@@ -54,6 +62,7 @@ impl Hub {
             path,
             side,
             line,
+            range,
             text,
             created_at_ms: self.now_ms(),
             rev: Rev::default(),

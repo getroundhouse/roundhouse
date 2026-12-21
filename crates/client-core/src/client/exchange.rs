@@ -8,12 +8,28 @@ use super::{ClientError, Connection, Result};
 use crate::diagnostics::Progress;
 
 impl Connection {
+    pub(crate) fn comment_ranges(&self) -> bool {
+        self.inner.comment_ranges.get().is_some()
+    }
+
     pub(super) fn exchange<R: Request>(
         &self,
         call: &Invocation<ClientRequest>,
         deadline: Option<Instant>,
         progress: Option<&mut Progress>,
     ) -> Result<R::Reply> {
+        // Goes at client protocol 8. A reconnect can send a pending range to an older JSON hub.
+        if !self.comment_ranges()
+            && (matches!(&call.request, ClientRequest::CommentAdd(add) if add.range.is_some())
+                || matches!(&call.request, ClientRequest::WorkspaceCommentDraft(keep)
+                    if keep.draft.as_ref().is_some_and(|d| d.range.is_some())))
+        {
+            return Err(protocol::client::ApiError::new(
+                protocol::client::ErrorCode::InvalidRequest,
+                "update the hub to comment on several lines",
+            )
+            .into());
+        }
         // Goes at client protocol 7. Clients on 6 can send bare JSON on separate streams.
         let route = call.request.route();
         let response = if self.inner.streams.get().is_some()

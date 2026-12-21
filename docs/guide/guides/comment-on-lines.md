@@ -1,6 +1,3 @@
----
-published: false
----
 # Review a range of lines
 
 On desktop, follow a link to a block of code or leave one comment on several lines of a diff. The agent gets the file and the lines you chose with your comment.

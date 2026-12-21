@@ -8,7 +8,14 @@ fn workspace() -> WorkspaceId {
 }
 
 fn writing(text: &str) -> CommentDraft {
-    CommentDraft { path: "src/lib.rs".into(), side: DiffSide::New, line: 12, editing: None, text: text.to_string() }
+    CommentDraft {
+        path: "src/lib.rs".into(),
+        side: DiffSide::New,
+        line: 12,
+        range: None,
+        editing: None,
+        text: text.to_string(),
+    }
 }
 
 fn saved(from: &CommentDraft) -> DiffComment {
@@ -18,6 +25,7 @@ fn saved(from: &CommentDraft) -> DiffComment {
         path: from.path.clone(),
         side: from.side,
         line: from.line,
+        range: from.range,
         text: from.text.clone(),
         created_at_ms: 1,
         rev: Rev::default(),
@@ -53,6 +61,14 @@ fn a_comment_being_written_that_isnt_the_one_saved_stays() {
     let elsewhere = [
         writing("why? And"),
         CommentDraft { line: 13, ..writing("why?") },
+        CommentDraft {
+            range: Some(protocol::model::CommentRange {
+                old: None,
+                new: Some(protocol::model::LineSpan { first: 9, last: 12 }),
+                context: false,
+            }),
+            ..writing("why?")
+        },
         CommentDraft { path: "src/main.rs".into(), ..writing("why?") },
         CommentDraft { side: DiffSide::Old, ..writing("why?") },
         CommentDraft { editing: Some("c0".into()), ..writing("why?") },

@@ -193,6 +193,10 @@ impl Hub {
         self.kept.lasting().queueing(session)
     }
 
+    pub fn comment_ranges(&self) -> bool {
+        self.ready().is_ok_and(|connection| connection.comment_ranges())
+    }
+
     /// As the newest connection's hello said, empty before there's been one.
     pub fn hub_version(&self) -> String {
         self.kept.hub_version()

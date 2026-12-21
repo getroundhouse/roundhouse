@@ -10,7 +10,14 @@ fn denying(typed: &str) -> DecisionDraft {
 }
 
 fn comment(text: &str) -> CommentDraft {
-    CommentDraft { path: "src/lib.rs".into(), side: DiffSide::New, line: 12, editing: None, text: text.to_string() }
+    CommentDraft {
+        path: "src/lib.rs".into(),
+        side: DiffSide::New,
+        line: 12,
+        range: None,
+        editing: None,
+        text: text.to_string(),
+    }
 }
 
 fn workspace(id: &str) -> WorkspaceId {

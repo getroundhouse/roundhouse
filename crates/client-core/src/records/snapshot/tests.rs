@@ -39,6 +39,7 @@ fn comment(id: &str, workspace: &str, rev: u64) -> DiffComment {
         path: "a.rs".into(),
         side: DiffSide::New,
         line: 1,
+        range: None,
         text: "why".into(),
         created_at_ms: 0,
         rev: Rev::new(rev),

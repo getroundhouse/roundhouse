@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::capability::settings::Settings;
+use protocol::client::comments::CommentAdd;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
     AgentKind, Branch, Branches, ClientRequestId, DiffSide, Head, ObservationKey, RecordKey, SetupStatus, Workspace,
@@ -111,7 +112,15 @@ async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_sinc
     };
     let a_comment = || {
         let request = Some(ClientRequestId::from("a comment"));
-        hub.comment_add(workspace.id.clone(), "a.txt".into(), DiffSide::New, 1, "Rename this".into(), request)
+        hub.comment_add(CommentAdd {
+            workspace_id: workspace.id.clone(),
+            path: "a.txt".into(),
+            side: DiffSide::New,
+            line: 1,
+            range: None,
+            text: "Rename this".into(),
+            client_request_id: request,
+        })
     };
     let chat = a_chat("a chat").await.unwrap();
     let comment = a_comment().await.unwrap();

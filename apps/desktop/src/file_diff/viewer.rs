@@ -12,7 +12,7 @@ use protocol::model::DiffSide;
 
 use super::FileDiff;
 use super::draw::{add_button, between};
-use super::feed::{CommentAt, Fed, key_of};
+use super::feed::{CommentLine, Fed, key_of};
 use super::layout::Band;
 
 /// What the diff draws between lines, by key, and where a comment on each side's lines goes, as last put in the
@@ -20,7 +20,7 @@ use super::layout::Band;
 #[derive(Default)]
 pub(super) struct Drawn {
     pub(super) bands: HashMap<u64, Band>,
-    pub(super) at: Vec<Vec<CommentAt>>,
+    pub(super) at: Vec<Vec<CommentLine>>,
 }
 
 pub(super) type Shared = Rc<RefCell<Drawn>>;
@@ -32,18 +32,19 @@ fn new_viewer(drawn: &Shared, window: &mut Window, cx: &mut Context<FileDiff>) -
         let (view, drawn) = (view.clone(), drawn.clone());
         Rc::new(move |key, gutter, window, cx| {
             let band = drawn.borrow().bands.get(&key).cloned();
-            between(band.as_ref(), gutter, None, view.clone(), window, cx)
+            between(band.as_ref(), gutter, view.clone(), window, cx)
         })
     };
     let control: LineControl = {
-        let drawn = drawn.clone();
-        Rc::new(move |side, line, shown, window, cx| {
-            let at = drawn.borrow().at.get(side)?.get(line).copied().flatten()?;
-            Some(add_button(at, shown, view.clone(), window, cx))
-        })
+        let view = view.clone();
+        Rc::new(move |side, line, shown, window, cx| add_button((side, line), shown, view.clone(), window, cx))
     };
     let lines = crate::long_lines::viewer(window, cx);
     lines.update(cx, |lines, cx| {
+        lines.cover_signs(
+            move |column, row, cx| view.upgrade().is_some_and(|diff| diff.read(cx).marked(column, row)),
+            cx,
+        );
         lines.draw_rows_with(rows, cx);
         lines.control_lines_with(control, cx);
     });
@@ -139,7 +140,7 @@ impl FileDiff {
     /// shown afresh starts over at its top.
     pub(super) fn put_lines(&mut self, fed: Fed, settled: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Fed { columns, bands } = fed;
-        let (lines, at): (Vec<Lines>, Vec<Vec<CommentAt>>) = columns.into_iter().unzip();
+        let (lines, at): (Vec<Lines>, Vec<Vec<CommentLine>>) = columns.into_iter().unzip();
         let target = self.near.and_then(|line| {
             let wanted = line.get();
             let (row, n) = new_lines(at.last()?).min_by_key(|(_, n)| n.abs_diff(wanted))?;
@@ -148,6 +149,9 @@ impl FileDiff {
             }
             NonZeroU32::new(u32::try_from(row + 1).ok()?)
         });
+        if self.drag.is_some() && self.between.borrow().at != at {
+            self.drag = None;
+        }
         *self.between.borrow_mut() = Drawn { bands, at };
         let fresh = std::mem::take(&mut self.fresh);
         let viewer = if let Some(viewer) = &self.viewer {
@@ -181,9 +185,9 @@ impl FileDiff {
     }
 }
 
-fn new_lines(at: &[CommentAt]) -> impl Iterator<Item = (usize, u32)> + '_ {
-    at.iter().enumerate().filter_map(|(row, line)| match line {
-        Some((DiffSide::New, n)) => Some((row, *n)),
+fn new_lines(at: &[CommentLine]) -> impl Iterator<Item = (usize, u32)> + '_ {
+    at.iter().enumerate().filter_map(|(row, line)| match line.at() {
+        Some((DiffSide::New, n)) => Some((row, n)),
         _ => None,
     })
 }

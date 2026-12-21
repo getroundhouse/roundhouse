@@ -31,6 +31,9 @@ impl FileDiff {
 
     pub fn set_in_sight(&mut self, shown: bool, cx: &mut Context<Self>) {
         self.in_sight = shown;
+        if !shown {
+            self.drag = None;
+        }
         if self.links.set_shown(shown) {
             cx.notify();
         }

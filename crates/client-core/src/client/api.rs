@@ -67,6 +67,7 @@ impl Connection {
             path: path.to_string(),
             side,
             line,
+            range: None,
             text: text.to_string(),
             client_request_id,
         })

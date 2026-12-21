@@ -162,6 +162,7 @@ fn workspace(patch: String, did: Vec<EventBody>) -> TestHub {
             path: PATH.into(),
             side: DiffSide::New,
             line: 9,
+            range: None,
             text: "Does this also change how long we wait for a connection?".into(),
             created_at_ms: 0,
             rev: Rev::default(),

@@ -320,6 +320,7 @@ pub(in super::super) fn diff() -> TestHub {
         path: "crates/protocol/src/model.rs".to_string(),
         side: DiffSide::New,
         line: patch::PULL_REQUEST_LINE,
+        range: None,
         text: "Should this say when it was last checked, so a stale state can show as stale?".to_string(),
         created_at_ms: 0,
         rev: Rev::default(),

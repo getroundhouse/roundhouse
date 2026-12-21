@@ -1,3 +1,4 @@
+use protocol::client::comments::CommentAdd;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{CommentDraft, DiffSide, RecordKey, SessionStatus, Workspace};
 use protocol::prompt::Prompt;
@@ -6,7 +7,7 @@ use crate::hub::stand_in_workers::{TIMEOUT, a_chat, a_turn, hub_with_stand_in_wo
 use crate::hub::tests::hub_in;
 
 fn writing(side: DiffSide) -> CommentDraft {
-    CommentDraft { path: "src/lib.rs".into(), side, line: 12, editing: None, text: "why?".into() }
+    CommentDraft { path: "src/lib.rs".into(), side, line: 12, range: None, editing: None, text: "why?".into() }
 }
 
 #[tokio::test]
@@ -15,7 +16,17 @@ async fn a_comment_or_one_being_written_on_a_side_of_a_diff_the_hub_doesnt_know_
     let hub = hub_in(dir.path());
 
     let being_written = hub.workspace_comment_draft("w".into(), Some(writing(DiffSide::Unknown))).await;
-    let comment = hub.comment_add("w".into(), "a.txt".into(), DiffSide::Unknown, 1, "Why?".into(), None).await;
+    let comment = hub
+        .comment_add(CommentAdd {
+            workspace_id: "w".into(),
+            path: "a.txt".into(),
+            side: DiffSide::Unknown,
+            line: 1,
+            range: None,
+            text: "Why?".into(),
+            client_request_id: None,
+        })
+        .await;
 
     assert_eq!(being_written.map_err(|e| e.code).err(), Some(ErrorCode::InvalidRequest), "one being written");
     let kept = hub.workspace_comment_draft("w".into(), None).await.unwrap();
@@ -32,7 +43,17 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     hub.workspace_comment_draft("w".into(), Some(kept.clone())).await.unwrap();
     let mut feed = hub.subscribe_feed();
 
-    hub.comment_add("w".into(), kept.path, kept.side, kept.line, kept.text, None).await.unwrap();
+    hub.comment_add(CommentAdd {
+        workspace_id: "w".into(),
+        path: kept.path,
+        side: kept.side,
+        line: kept.line,
+        range: kept.range,
+        text: kept.text,
+        client_request_id: None,
+    })
+    .await
+    .unwrap();
 
     let told = tokio::time::timeout(TIMEOUT, async {
         loop {
@@ -50,7 +71,15 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
 async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let add = hub.comment_add("w".into(), "a.txt".into(), DiffSide::New, 1, "Rename this".into(), None);
+    let add = hub.comment_add(CommentAdd {
+        workspace_id: "w".into(),
+        path: "a.txt".into(),
+        side: DiffSide::New,
+        line: 1,
+        range: None,
+        text: "Rename this".into(),
+        client_request_id: None,
+    });
     let added = add.await.unwrap();
 
     let edited = hub.comment_edit(added.id.clone(), "Rename this to `count`".into()).await.unwrap();
@@ -76,7 +105,15 @@ async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     let before = hub.records_list().await.unwrap();
 
     a_turn(&hub, &asked, &chat.id, Prompt::new("hello"), None).await;
-    let add = hub.comment_add(workspace.id.clone(), "a.txt".into(), DiffSide::New, 1, "Rename this".into(), None);
+    let add = hub.comment_add(CommentAdd {
+        workspace_id: workspace.id.clone(),
+        path: "a.txt".into(),
+        side: DiffSide::New,
+        line: 1,
+        range: None,
+        text: "Rename this".into(),
+        client_request_id: None,
+    });
     let comment = add.await.unwrap();
     hub.comment_delete(comment.id.clone()).await.unwrap();
     let notices: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect();
@@ -98,4 +135,29 @@ async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     assert_eq!(record, &RecordKey::Comment { id: comment.id.clone() });
     assert!(before.rev < comment.rev && comment.rev < *rev && *rev <= after.rev);
     assert!(after.comments.is_empty());
+}
+
+#[tokio::test]
+async fn a_range_must_end_on_the_line_where_the_box_opens() {
+    use protocol::model::{CommentRange, LineSpan};
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let mut draft = writing(DiffSide::New);
+    draft.range = Some(CommentRange { old: None, new: Some(LineSpan { first: 8, last: 11 }), context: false });
+    let keep = hub.workspace_comment_draft("w".into(), Some(draft.clone())).await;
+    let add = hub
+        .comment_add(CommentAdd {
+            workspace_id: "w".into(),
+            path: draft.path,
+            side: draft.side,
+            line: draft.line,
+            range: draft.range,
+            text: draft.text,
+            client_request_id: None,
+        })
+        .await;
+
+    assert_eq!(keep.unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(add.unwrap_err().code, ErrorCode::InvalidRequest);
 }

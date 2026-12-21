@@ -78,6 +78,7 @@ fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
     let newer = HelloReply {
+        comment_ranges: false,
         client_7_companion: false,
         durable_retries_v1: false,
         streams: false,
@@ -213,6 +214,7 @@ fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries
         let answer = HubFrame::Reply {
             id: 1,
             outcome: ReplyOutcome::Response(ClientResponse::Hello(HelloReply {
+                comment_ranges: false,
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 hub_version: "test".into(),
                 streams: false,
@@ -257,4 +259,44 @@ fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries
     assert!(older.prepare(edit()).is_none());
     assert!(older.call_prepared(&prepared).is_err());
     assert!(last.rx.try_recv().is_err());
+}
+
+#[test]
+fn a_hub_that_would_drop_the_range_receives_neither_the_draft_nor_the_comment() {
+    use protocol::client::comments::CommentAdd;
+    use protocol::client::drafts::WorkspaceCommentDraft;
+    use protocol::model::{CommentDraft, CommentRange, DiffSide, LineSpan};
+
+    let older = HelloReply {
+        protocol_version: CLIENT_PROTOCOL_VERSION,
+        hub_version: "older".into(),
+        streams: false,
+        client_7_companion: false,
+        durable_retries_v1: false,
+        comment_ranges: false,
+    };
+    let (client, heard) = StandIn::greeting(ClientResponse::Hello(older))
+        .connect_pipe("test", |_| Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok))))
+        .unwrap();
+    let draft = CommentDraft {
+        path: "src/main.rs".into(),
+        side: DiffSide::New,
+        line: 12,
+        range: Some(CommentRange { old: None, new: Some(LineSpan { first: 8, last: 12 }), context: false }),
+        text: "Why?".into(),
+        editing: None,
+    };
+    let keep = WorkspaceCommentDraft { id: "w".into(), draft: Some(draft.clone()) };
+    let save = CommentAdd {
+        workspace_id: "w".into(),
+        path: draft.path,
+        side: draft.side,
+        line: draft.line,
+        range: draft.range,
+        text: draft.text,
+        client_request_id: None,
+    };
+    assert!(client.call(keep).is_err());
+    assert!(client.call(save).is_err());
+    assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
 }

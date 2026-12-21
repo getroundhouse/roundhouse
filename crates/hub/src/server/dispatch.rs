@@ -125,9 +125,7 @@ async fn perform<T: protocol::client::Respond>(
         R::ReferencesRead(references::ReferencesRead { workspace, references }, reply) => {
             reply(references::References { references: hub.references_read(&workspace, references).await? })
         }
-        R::CommentAdd(comments::CommentAdd { workspace_id, path, side, line, text, client_request_id }, reply) => {
-            reply(hub.comment_add(workspace_id, path, side, line, text, client_request_id).await?)
-        }
+        R::CommentAdd(asked, reply) => reply(hub.comment_add(asked).await?),
         R::CommentEdit(comments::CommentEdit { id, text }, reply) => reply(hub.comment_edit(id, text).await?),
         R::CommentDelete(comments::CommentDelete { id }, reply) => {
             hub.comment_delete(id).await?;

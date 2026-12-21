@@ -66,6 +66,7 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     answered(ClientResponse::Ok, r#"{"result":"ok"}"#);
     answered(
         ClientResponse::Hello(HelloReply {
+            comment_ranges: false,
             client_7_companion: false,
             durable_retries_v1: false,
             streams: false,
@@ -153,6 +154,7 @@ fn every_reply_about_a_workspace_keeps_its_form() {
         path: "a.rs".into(),
         side: DiffSide::New,
         line: 3,
+        range: None,
         text: "why?".into(),
         created_at_ms: 1,
         rev: Rev::new(2),

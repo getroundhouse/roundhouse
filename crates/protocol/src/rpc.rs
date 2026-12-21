@@ -232,6 +232,7 @@ mod tests {
             path: "example.rs".to_string(),
             side: DiffSide::New,
             line: 1,
+            range: None,
             text: "review".to_string(),
             client_request_id: None,
         };

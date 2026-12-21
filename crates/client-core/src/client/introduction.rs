@@ -55,20 +55,26 @@ impl Connection {
         if !companion && let Some(device) = &device {
             let _ = self.inner.control_device.set(device.id.clone());
         }
-        let HelloReply { client_7_companion, durable_retries_v1, streams, protocol_version, hub_version } = self
-            .call_until(
-                Hello {
-                    client_7_companion: companion,
-                    durable_retries_v1: true,
-                    streams: self.closer.streams().is_some(),
-                    protocol_version: CLIENT_PROTOCOL_VERSION,
-                    client,
-                    // A client speaks only its own version, and a hub the one before its version as well after a break.
-                    oldest_protocol_version: Some(CLIENT_PROTOCOL_VERSION),
-                    device,
-                },
-                deadline,
-            )?;
+        let HelloReply {
+            comment_ranges,
+            client_7_companion,
+            durable_retries_v1,
+            streams,
+            protocol_version,
+            hub_version,
+        } = self.call_until(
+            Hello {
+                client_7_companion: companion,
+                durable_retries_v1: true,
+                streams: self.closer.streams().is_some(),
+                protocol_version: CLIENT_PROTOCOL_VERSION,
+                client,
+                // A client speaks only its own version, and a hub the one before its version as well after a break.
+                oldest_protocol_version: Some(CLIENT_PROTOCOL_VERSION),
+                device,
+            },
+            deadline,
+        )?;
         if protocol_version != CLIENT_PROTOCOL_VERSION {
             let message =
                 format!("the hub chose protocol {protocol_version}, and this client speaks {CLIENT_PROTOCOL_VERSION}");
@@ -77,6 +83,9 @@ impl Connection {
         }
         if companion && !client_7_companion {
             return Err(rrpc::Error::Incompatible.into());
+        }
+        if comment_ranges {
+            let _ = self.inner.comment_ranges.set(());
         }
         if durable_retries_v1 {
             let _ = self.inner.durable.set(());

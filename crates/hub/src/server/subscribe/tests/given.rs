@@ -121,6 +121,7 @@ pub(super) fn comment_made(hub: &Hub, text: &str) -> HubNotice {
         path: "a.rs".into(),
         side: DiffSide::New,
         line: 1,
+        range: None,
         text: text.into(),
         created_at_ms: 1,
         rev: crate::hub::tests::store_of(hub).next_rev().unwrap(),

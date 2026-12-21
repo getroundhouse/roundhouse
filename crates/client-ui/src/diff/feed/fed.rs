@@ -7,7 +7,7 @@ use protocol::model::DiffSide;
 
 use super::super::layout::{Band, Row};
 use super::super::sides::{Side, Sides};
-use super::column::{Column, CommentAt, Shown, key_of_line};
+use super::column::{Column, CommentAt, CommentLine, Shown, key_of_line};
 use crate::patch::{FilePatch, LineKind};
 
 /// How many lines tall a fold is: one, so it takes no more room than a line of the code it stands for.
@@ -16,7 +16,7 @@ const FOLD_LINES: usize = 1;
 /// The diff's lines for a code viewer, one column's or the old side's then the new's, each with where a comment on
 /// each of its lines goes, and the rows the diff draws between them, by their key.
 pub struct Fed {
-    pub columns: Vec<(Lines, Vec<CommentAt>)>,
+    pub columns: Vec<(Lines, Vec<CommentLine>)>,
     pub bands: HashMap<u64, Band>,
 }
 
@@ -32,7 +32,7 @@ impl Fed {
                     LineKind::Removed => (DiffSide::Old, hunk.old_start()),
                     LineKind::Same | LineKind::Added => (DiffSide::New, hunk.new_start()),
                 };
-                rows.find_map(|(row, at)| (*at == Some(first)).then_some(row))
+                rows.find_map(|(row, at)| (at.at() == Some(first)).then_some(row))
             })
             .collect()
     }
@@ -76,10 +76,10 @@ pub(in super::super) fn feed(
         match row {
             Row::Line { kind, old, new } => columns[0].line(one_column(*kind, *old, *new, sides, format), marked),
             Row::Pair { old, new, same } => {
-                let paired = new.filter(|_| *same).map(|new| (DiffSide::New, new));
+                let location = |old, new| CommentLine { old, new, ..CommentLine::default() };
                 for (column, (side, line, change, at)) in columns.iter_mut().zip([
-                    (&sides.old, *old, Change::Removed, paired.or(old.map(|old| (DiffSide::Old, old)))),
-                    (&sides.new, *new, Change::Added, new.map(|new| (DiffSide::New, new))),
+                    (&sides.old, *old, Change::Removed, location(*old, new.filter(|_| *same))),
+                    (&sides.new, *new, Change::Added, location(old.filter(|_| *same), *new)),
                 ]) {
                     // A line both sides have is the same line on both, by its old number.
                     let key = if *same {
@@ -97,7 +97,7 @@ pub(in super::super) fn feed(
                 let (key, height) = (key_of(band), height_of(band, format));
                 drawn.insert(key, band.clone());
                 for column in &mut columns {
-                    column.rows(Rows::Drawn { key, height });
+                    column.band(band, Rows::Drawn { key, height });
                 }
             }
         }
@@ -108,22 +108,22 @@ pub(in super::super) fn feed(
 /// A line both sides have is shown as the new side has it, and a comment on it goes on the new side, which is the one
 /// the agent will read.
 fn one_column(kind: LineKind, old: Option<u32>, new: Option<u32>, sides: &Sides, format: Format) -> Shown<'_> {
-    let (side, number, change, at) = match kind {
-        LineKind::Removed => (&sides.old, old, Some(Change::Removed), old.map(|old| (DiffSide::Old, old))),
-        LineKind::Added => (&sides.new, new, Some(Change::Added), new.map(|new| (DiffSide::New, new))),
-        LineKind::Same => (&sides.new, new, None, new.map(|new| (DiffSide::New, new))),
+    let (side, number, change) = match kind {
+        LineKind::Removed => (&sides.old, old, Some(Change::Removed)),
+        LineKind::Added => (&sides.new, new, Some(Change::Added)),
+        LineKind::Same => (&sides.new, new, None),
     };
     Shown {
         line: number.and_then(|number| side.line(number)),
         numbers: if format == Format::Compact { vec![number] } else { vec![old, new] },
         change,
         words: number.filter(|_| change.is_some()).map_or(&[], |number| side.changed(number)),
-        at,
+        at: CommentLine { old, new, ..CommentLine::default() },
         key: if kind == LineKind::Added { key_of_line(None, new) } else { key_of_line(old, new) },
     }
 }
 
-fn beside(side: &Side, number: u32, change: Option<Change>, at: CommentAt, key: u64) -> Shown<'_> {
+fn beside(side: &Side, number: u32, change: Option<Change>, at: CommentLine, key: u64) -> Shown<'_> {
     Shown {
         line: side.line(number),
         numbers: vec![Some(number)],

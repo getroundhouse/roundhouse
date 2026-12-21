@@ -11,6 +11,59 @@ pub enum DiffSide {
     Unknown,
 }
 
+/// Inclusive line numbers in one version of the file.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineSpan {
+    pub first: u32,
+    pub last: u32,
+}
+
+impl LineSpan {
+    pub fn contains(self, line: u32) -> bool {
+        (self.first..=self.last).contains(&line)
+    }
+}
+
+impl std::fmt::Display for LineSpan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.first == self.last { write!(f, "{}", self.first) } else { write!(f, "{}–{}", self.first, self.last) }
+    }
+}
+
+/// The lines above a comment. The comment's own side and line still place the box below
+/// the last row, even when an upward drag crossed a replacement.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommentRange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<LineSpan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new: Option<LineSpan>,
+    /// A range that includes unchanged lines can't call every line added or removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub context: bool,
+}
+
+impl CommentRange {
+    pub fn on(self, side: DiffSide) -> Option<LineSpan> {
+        match side {
+            DiffSide::Old => self.old,
+            DiffSide::New => self.new,
+            DiffSide::Unknown => None,
+        }
+    }
+
+    pub fn label(self) -> String {
+        match (self.old, self.new) {
+            (Some(old), Some(new)) if self.context => format!("Old {old} · New {new}"),
+            (Some(old), Some(new)) => format!("Removed {old} · Added {new}"),
+            (Some(old), None) if self.context => format!("Old lines {old}"),
+            (Some(old), None) => format!("Removed lines {old}"),
+            (None, Some(new)) => format!("Lines {new}"),
+            (None, None) => String::new(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DiffComment {
     pub id: CommentId,
@@ -18,6 +71,8 @@ pub struct DiffComment {
     pub path: String,
     pub side: DiffSide,
     pub line: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<CommentRange>,
     pub text: String,
     pub created_at_ms: i64,
     pub rev: Rev,
@@ -30,6 +85,12 @@ impl DiffComment {
     }
 
     pub fn for_agent(&self) -> String {
+        if let Some(range) = self.range {
+            if let (None, Some(LineSpan { first, last })) = (range.old, range.new) {
+                return format!("`{}:{first}-{last}`: {}", self.path, self.text);
+            }
+            return format!("`{}` ({}): {}", self.path, range.label(), self.text);
+        }
         let side = match self.side {
             DiffSide::Old => " (a removed line)",
             DiffSide::New | DiffSide::Unknown => "",
@@ -49,6 +110,7 @@ mod tests {
             path: path.into(),
             side,
             line,
+            range: None,
             text: text.into(),
             created_at_ms: 0,
             rev: super::Rev::default(),
@@ -62,5 +124,19 @@ mod tests {
 
         assert_eq!(added.for_agent(), "`src/a.rs:12`: Rename this");
         assert_eq!(removed.for_agent(), "`src/b.rs:3` (a removed line): Why remove this?");
+    }
+
+    #[test]
+    fn chat_links_to_current_lines_and_identifies_removed_lines() {
+        use super::{CommentRange, LineSpan};
+
+        let lines = Some(LineSpan { first: 23, last: 27 });
+        let mut added = comment("src/a.rs", DiffSide::New, 27, "Rename this");
+        added.range = Some(CommentRange { old: None, new: lines, context: false });
+        let mut removed = comment("src/a.rs", DiffSide::Old, 27, "Why remove this?");
+        removed.range = Some(CommentRange { old: lines, new: None, context: false });
+
+        assert_eq!(added.for_agent(), "`src/a.rs:23-27`: Rename this");
+        assert_eq!(removed.for_agent(), "`src/a.rs` (Removed lines 23–27): Why remove this?");
     }
 }

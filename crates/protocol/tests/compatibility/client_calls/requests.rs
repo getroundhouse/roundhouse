@@ -127,8 +127,14 @@ fn every_request_about_a_workspace_keeps_its_form() {
         ClientRequest::WorkspaceRerunSetup(workspaces::WorkspaceRerunSetup { id: "w".into() }),
         r#"{"method":"workspace_rerun_setup","id":"w"}"#,
     );
-    let comment =
-        CommentDraft { path: "a.rs".into(), side: DiffSide::New, line: 3, editing: None, text: "why?".into() };
+    let comment = CommentDraft {
+        path: "a.rs".into(),
+        side: DiffSide::New,
+        line: 3,
+        range: None,
+        editing: None,
+        text: "why?".into(),
+    };
     asked(
         ClientRequest::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id: "w".into(), draft: Some(comment) }),
         r#"{"method":"workspace_comment_draft","id":"w","draft":{"path":"a.rs","side":"new","line":3,"text":"why?"}}"#,
@@ -142,6 +148,7 @@ fn every_request_about_a_comment_keeps_its_form() {
         path: "a.rs".into(),
         side: DiffSide::Old,
         line: 3,
+        range: None,
         text: "why?".into(),
         client_request_id: None,
     });

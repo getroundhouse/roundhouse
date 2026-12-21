@@ -66,6 +66,7 @@ impl Default for StandIn {
 impl StandIn {
     pub fn of_build(build: &str) -> Self {
         let hello = HelloReply {
+            comment_ranges: true,
             client_7_companion: false,
             durable_retries_v1: false,
             streams: false,

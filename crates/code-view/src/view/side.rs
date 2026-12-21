@@ -88,13 +88,13 @@ impl Side {
     /// The editor as it's drawn, and what's drawn over it, the second of two with a line between them.
     pub(super) fn drawn(
         &self,
-        second: bool,
+        renderer: Labels,
         heights: &Rc<RefCell<Heights>>,
         control: Option<LineControl>,
         window: &Window,
         cx: &App,
     ) -> Drawn {
-        let renderer = Labels(self.feed.clone());
+        let second = renderer.side > 0;
         let drawn: AnyElement = div()
             .flex_1()
             .min_w_0()
