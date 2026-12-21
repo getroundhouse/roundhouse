@@ -64,9 +64,11 @@ pub use crate::browser_sessions::{BrowserBuilds, HubChrome};
 pub use crate::clock::Clock;
 pub use crate::error::HubError;
 pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
-pub use crate::hub::{AgentOffer, FilesInMemory, Hub, InMemoryHub, ModelSource, UpdateFeed, WorkerLinkV7};
 #[cfg(any(test, feature = "testing"))]
-pub use crate::hub::{PreflightAnswer, PreflightStandIn};
+pub use crate::hub::PreflightStandIn;
+pub use crate::hub::{
+    AgentOffer, FilesInMemory, Hub, InMemoryHub, ModelSource, PreflightAnswer, UpdateFeed, WorkerLinkV7,
+};
 pub use crate::incoming::{EndpointPorts, InMemoryDial, serve_stream};
 pub use crate::login_files::SecretsInMemory;
 pub use crate::published_workers::ReleasedHubs;

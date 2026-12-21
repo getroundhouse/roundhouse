@@ -89,9 +89,9 @@ mod parts;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
 pub(crate) use agents::ModelContext;
-pub use agents::{AgentOffer, ModelSource};
 #[cfg(any(test, feature = "testing"))]
-pub use agents::{PreflightAnswer, PreflightStandIn};
+pub use agents::PreflightStandIn;
+pub use agents::{AgentOffer, ModelSource, PreflightAnswer};
 pub use coordinator::Hub;
 use coordinator::new_id;
 pub(crate) use coordinator::off_thread;

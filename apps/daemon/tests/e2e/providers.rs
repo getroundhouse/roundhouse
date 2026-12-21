@@ -4,7 +4,7 @@ use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers,
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_repositories::GithubRepositoryList;
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
-use protocol::model::{GithubToken, Observation, Observed, WorkspaceStatus};
+use protocol::model::{AgentKind, GithubToken, LoginToken, Observation, Observed, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
@@ -183,6 +183,7 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     choose_default(&daemon, "recording");
     daemon.restart_hub();
     let client = daemon.client();
+    client.account_connect(AgentKind::Claude, "Work", LoginToken::new("a-made-up-token"), None).unwrap();
     let ws = test_hub::create_workspace(&client, &repo.id).unwrap();
     let wt = std::path::PathBuf::from(ws.path.as_deref().unwrap());
     assert_eq!(wt, daemon.path("provider-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
