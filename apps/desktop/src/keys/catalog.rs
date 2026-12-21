@@ -1,6 +1,7 @@
 //! The reference names each use of an action. The same Find action searches a chat or a file, for example.
 //! Input events and gestures without a GPUI action have their own entries here.
 
+use client_ui::model_selection::ChooseModel;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{self, Enter};
 use gpui_kit::{Action, App};
@@ -99,9 +100,11 @@ fn composer(cx: &App) -> Section {
     section.action("Queue a prompt", &Enter { secondary: true, shift: false }, cx);
     section.action("Add a line to a prompt", &LINE, cx);
     section.action("Stop the agent’s turn", &crate::StopAgent, cx);
-    section.action("Search models", &client_ui::model_selection::ChooseModel::Search, cx);
+    section.action("Search models", &ChooseModel::Search, cx);
+    section.action("Lower model level", &ChooseModel::Lower, cx);
+    section.action("Raise model level", &ChooseModel::Higher, cx);
     for index in 0..protocol::model_scale::ModelPreferences::MAX_LEVELS {
-        section.action(&format!("Choose level {}", index + 1), &client_ui::model_selection::ChooseModel::At(index), cx);
+        section.action(&format!("Choose level {}", index + 1), &ChooseModel::At(index), cx);
     }
     section.action("Toggle plan mode", &crate::TogglePlanMode, cx);
     section.action("Scroll the chat up a page", &crate::ChatPageUp, cx);

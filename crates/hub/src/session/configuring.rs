@@ -94,7 +94,7 @@ impl super::ChatSettings {
             Some((description, catalog)) => {
                 // Whoever asks, so a model the agent stopped offering can't be chosen as a full ID instead.
                 if let Some(model) = &change.model
-                    && catalog.label(model).is_none()
+                    && catalog.offer(model).is_none()
                 {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
                 }

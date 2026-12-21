@@ -10,7 +10,11 @@ A new workspace starts at **level 4**. Write your prompt and press Return to use
 
 Each level lists combinations of agent, model and effort in priority order. When you choose a level, Roundhouse uses the first available combination. The composer shows which model will answer.
 
-Choose a lower level for a straightforward edit. For a change where a mistake would be hard to spot, try a higher one. Click a number or press `Cmd` and that number on Mac. Use `Ctrl` on Windows or Linux. The button beside the numbers shows the model and effort. It also shows the speed when it differs from Standard.
+Choose a lower level for a straightforward edit. For a change where a mistake would be hard to spot, try a higher one. In a chat, point at the number to the right of the model name to expand the scale. Click a number or press `Cmd` and that number on Mac. Use `Ctrl` on Windows or Linux.
+
+Press `Cmd-Option-Left` or `Cmd-Option-Right` on Mac to move down or up one available level. On Windows or Linux, use `Ctrl-Alt-Left` or `Ctrl-Alt-Right`. The scale opens briefly as you move. The shortcuts skip unavailable levels and stop at either end.
+
+The button beside the numbers shows the model and effort. It also shows the speed when it differs from Standard.
 
 ## Use another model at the same level
 
@@ -32,12 +36,12 @@ The composer shows your current choice until you apply the new one. Press Return
 
 Select **Models** to start from your current choice. Pick a model and agent on the left. Choose the effort and speed on the right. Speeds depend on the model and account. Use **All agents** to narrow the list to one agent. Select **Use in chat** or **Use in workspace** to keep your changes.
 
-In the picker, **Default version** means the agent chooses the version. For example, Opus might resolve to Opus 5.5 today and change later. Choose the specific version to keep using it. The composer leaves out the **Default version** label.
+Choose **Opus** to follow the version Claude Code uses. Point at **Opus** in the picker to see the version Claude Code currently reports. Choose **Opus 5.5** to keep using that version.
 
-A choice outside the scale leaves the numbers unselected. Changing only speed keeps the level. If your choice has no level, the picker opens in **Models**.
+A choice outside the scale shows all the numbers with none selected. In the composer, the right arrow shortcut starts at the lowest available level and the left arrow shortcut starts at the highest. The picker opens in **Models**. Changing only speed keeps the level.
 
 ## Queue work for another model
 
-While the agent works, choose another model and press `Cmd-Enter` to [queue a prompt](steer-or-queue.md#queue) for it. The agent keeps its current settings until the new prompt runs, even if it starts another turn for a goal. Each queued prompt shows the model it will use. Choosing another model leaves earlier prompts alone.
+While the agent works, choose another model and press `Cmd-Enter` to [queue a prompt](steer-or-queue.md#queue) for it. The hint above your draft names the current model and the one you chose. The agent keeps its current settings until the new prompt runs, even if it starts another turn for a goal. Each queued prompt shows the model it will use. Choosing another model leaves earlier prompts alone.
 
 For example, ask Codex to plan a change. Choose Claude Code and queue “Implement the plan.” Choose Codex again and queue “Review the diff.” Each agent sees recent exchanges from the same chat. When you switch back, the agent starts a fresh conversation. Repeat any important details from early in a long chat.

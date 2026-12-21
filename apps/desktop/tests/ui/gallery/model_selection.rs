@@ -19,7 +19,7 @@ use spec_screens::{DESKTOP, report};
 
 use super::headless;
 
-pub(super) const NAMES: [&str; 7] = [
+pub(super) const NAMES: [&str; 8] = [
     "composer-levels",
     "composer-levels-unavailable",
     "composer-models",
@@ -27,6 +27,7 @@ pub(super) const NAMES: [&str; 7] = [
     "composer-models-empty",
     "composer-models-compact",
     "composer-workspace-speed",
+    "composer-level-preview",
 ];
 
 struct Sheet {
@@ -34,6 +35,7 @@ struct Sheet {
     width: f32,
     query: &'static str,
     current: ModelSelection,
+    preview: bool,
 }
 
 impl Render for Sheet {
@@ -46,7 +48,20 @@ impl Render for Sheet {
             Some(self.current.clone()),
             |_| true,
         );
-        let control = choices.control(target, true).draw(window, cx, |_, _, _| {}, |_, _| {});
+        let mut control = choices.control(target, !self.preview);
+        control.preview = self.preview;
+        let control = control.draw(window, cx, |_, _, _| {}, |_, _| {});
+        let sheet = v_flex()
+            .size_full()
+            .bg(look::colors(cx).pane)
+            .text_color(look::colors(cx).text)
+            .typeset(Type::Body, window)
+            .p(Space::Medium)
+            .gap(Space::Small)
+            .items_start();
+        if self.preview {
+            return sheet.justify_end().child(control);
+        }
         let picker = cx.new(|cx| {
             let mut p = Picker::new(choices, target, px(self.width), window, cx, |_, _, _| {});
             if !self.query.is_empty() {
@@ -54,18 +69,10 @@ impl Render for Sheet {
             }
             p
         });
-        v_flex()
-            .size_full()
-            .bg(look::colors(cx).pane)
-            .text_color(look::colors(cx).text)
-            .typeset(Type::Body, window)
-            .p(Space::Medium)
-            .gap(Space::Small)
-            .items_start()
-            .children(match target {
-                Target::Workspace => [control.into_any_element(), picker.into_any_element()],
-                Target::Chat => [picker.into_any_element(), control.into_any_element()],
-            })
+        sheet.children(match target {
+            Target::Workspace => [control.into_any_element(), picker.into_any_element()],
+            Target::Chat => [picker.into_any_element(), control.into_any_element()],
+        })
     }
 }
 
@@ -102,6 +109,9 @@ fn catalog() -> Catalog {
     let fable = claude.offered.iter_mut().find(|o| o.model.as_str() == "fable").unwrap();
     fable.label = "Fable 5.2".into();
     fable.resolved_model = Some(ModelName::named("claude-fable-5-2"));
+    let opus = claude.offered.iter_mut().find(|o| o.model.as_str() == "opus").unwrap();
+    opus.label = "Opus 5.5".into();
+    opus.resolved_model = Some(ModelName::named("claude-opus-5-5"));
     let mut offered = vec![sol];
     for n in 1..=96 {
         let mut model = offer("other", &format!("Model {n}"), &[], Effort::Unset);
@@ -135,19 +145,23 @@ fn the_composers_show_the_scale_and_the_search_at_both_widths() {
         (584.0, "", ModelSelection { effort: Effort::Xhigh, ..fable }),
         (584.0, "opus", usual.clone()),
         (448.0, "", fast.clone()),
-        (584.0, "opus ultra", usual),
+        (584.0, "opus ultra", usual.clone()),
         (448.0, "", manual),
         (584.0, "sol", fast),
+        (324.0, "", usual),
     ];
     let mut problems = Vec::new();
     for (name, (width, query, current)) in NAMES.into_iter().zip(cases) {
         let mut cx = headless::app(&text);
         let target = if name == "composer-workspace-speed" { Target::Workspace } else { Target::Chat };
-        let picture = headless::draw(&mut cx, size(px(width + 24.0), px(484.0)), move |_| Sheet {
+        let preview = name == "composer-level-preview";
+        let height = if preview { 52.0 } else { 484.0 };
+        let picture = headless::draw(&mut cx, size(px(width + 24.0), px(height)), move |_| Sheet {
             target,
             width,
             query,
             current,
+            preview,
         });
         problems.extend(DESKTOP.look_at(name, &picture));
     }

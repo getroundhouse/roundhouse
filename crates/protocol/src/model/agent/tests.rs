@@ -208,8 +208,25 @@ fn a_level_or_a_mode_from_a_newer_peer_is_never_taken_even_if_offered() {
 fn a_model_offered_is_called_by_its_label_and_any_other_has_none() {
     let (_, models) = described();
 
-    assert_eq!(models.label(&HAIKU), Some("Haiku"));
+    assert_eq!(models.label(&HAIKU).as_deref(), Some("Haiku"));
     assert_eq!(models.label(&ModelName::named("claude-opus-5-5")), None);
+}
+
+#[test]
+fn the_catalog_names_the_alias_and_the_pin_and_prefers_a_separate_offer_for_the_pin() {
+    let pin = ModelName::named("claude-opus-5-5");
+    let mut opus = offer("opus", "Opus", &[Effort::High], Effort::High);
+    opus.resolved_model = Some(pin.clone());
+    let mut models = ModelCatalog { offered: vec![opus], default_model: None };
+    assert_eq!(models.label(&OPUS).as_deref(), Some("Opus"));
+    assert_eq!(models.label(&pin).as_deref(), Some("Opus 5.5"));
+    assert_eq!(models.resolved_label(&OPUS), models.label(&pin));
+    assert_eq!(models.resolved_label(&pin), None);
+
+    models.offered.push(offer("claude-opus-5-5", "Claude Opus 5.5", &[Effort::Medium], Effort::Medium));
+    let choices: Vec<_> = models.selectors().map(|(id, o)| (o.label_for(id), o.default_effort.clone())).collect();
+    assert_eq!(choices, [("Opus".into(), Some(Effort::High)), ("Claude Opus 5.5".into(), Some(Effort::Medium))]);
+    assert_eq!(models.resolved_label(&OPUS).as_deref(), Some("Claude Opus 5.5"));
 }
 
 /// When the catalog names no model that's offered, a chat starts on the first one offered, at its default effort.

@@ -107,6 +107,7 @@ In a chat or new workspace, use these keys while writing a prompt to [choose a m
 |---|---|
 | `Cmd-J` | Open the picker and focus search |
 | `Cmd` and a level number | Choose the first available model at that level |
+| `Cmd-Option-Left`, `Cmd-Option-Right` | Choose the next available lower or higher level |
 | Left, Right | In **Levels**, browse the previous or next level |
 | Up, Down | Highlight a choice |
 | `Tab`, `Shift-Tab` | In **Models**, move between results, effort and speed |

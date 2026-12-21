@@ -13,6 +13,8 @@ use super::picker::Column;
 pub enum ChooseModel {
     Search,
     At(usize),
+    Lower,
+    Higher,
 }
 
 actions!(model_picker, [NextOption, PreviousOption, LeavePicker]);
@@ -28,7 +30,11 @@ pub fn bind_picker_keys(prompt_context: &str, cx: &mut App) {
             Ok(key) => key,
             Err(error) => panic!("invalid picker binding {name:?}: {error}"),
         };
-    let mut controls = vec![key("secondary-j", ChooseModel::Search)];
+    let mut controls = vec![
+        key("secondary-j", ChooseModel::Search),
+        key("alt-secondary-left", ChooseModel::Lower),
+        key("alt-secondary-right", ChooseModel::Higher),
+    ];
     for i in 0..ModelPreferences::MAX_LEVELS {
         controls.push(key(&format!("secondary-{}", i + 1), ChooseModel::At(i)));
     }

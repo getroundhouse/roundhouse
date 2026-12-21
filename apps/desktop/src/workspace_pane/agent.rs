@@ -31,6 +31,26 @@ impl WorkspacePane {
         SelectionLabel::new(selection, models, catalog.as_ref().and_then(|c| c.preferences.as_ref()))
     }
 
+    pub(super) fn queue_hint(&self, cx: &App) -> Option<String> {
+        let chat = self.session().filter(|s| s.status.in_turn())?;
+        let running = ModelSelection::execution(chat);
+        let next = chat.composer_selection();
+        if running == next {
+            return None;
+        }
+        let describe = |selection: &ModelSelection| {
+            let title = self.queued_model(selection).title();
+            if running.agent == next.agent {
+                return title;
+            }
+            let records = self.records.snapshot();
+            let agent = records.agents().of(selection.agent).map_or(selection.agent.as_str(), |a| &a.name);
+            format!("{title} in {agent}")
+        };
+        let key = if cx.platform_info().is_mac() { "Cmd-Enter" } else { "Ctrl-Enter" };
+        Some(format!("This turn is using {}. {key} queues your prompt with {}.", describe(&running), describe(&next)))
+    }
+
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         self.model_lookup.status_for_session(&self.linked, session, &self.workspace().provider, cx)
@@ -92,6 +112,21 @@ impl ModelHost for WorkspacePane {
             }
         }
         width
+    }
+
+    fn reveal_levels(&mut self, cx: &mut Context<Self>) {
+        self.level_preview = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(look::motion::REST).await;
+            let _ = this.update(cx, |pane, cx| {
+                pane.level_preview = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn showing_levels(&self) -> bool {
+        self.level_preview.is_some()
     }
 
     fn switching_note(&self, cx: &App) -> Option<String> {

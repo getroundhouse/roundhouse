@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Effort, Speed, SpeedInfo};
@@ -15,6 +17,29 @@ pub struct ModelCatalog {
 }
 
 impl ModelOffer {
+    /// Claude Code can label an alias with the version it currently resolves to. Keep that label
+    /// for the pin and give the alias a stable name, including its context option.
+    pub fn label_for(&self, id: &ModelName) -> String {
+        if self.resolved_model.is_none() {
+            return self.label.clone();
+        }
+        if id != &self.model && !self.label.eq_ignore_ascii_case(self.model.as_str()) {
+            return self.label.clone();
+        }
+        let mut label = id.family_label();
+        if let Some((_, suffix)) = id.as_str().split_once('[')
+            && !label.contains('[')
+        {
+            label.push('[');
+            label.push_str(suffix);
+        }
+        label
+    }
+
+    pub fn resolves_to(&self, id: &ModelName) -> Option<&ModelName> {
+        self.resolved_model.as_ref().filter(|&pin| pin != id)
+    }
+
     pub fn takes_effort(&self, effort: &Effort) -> bool {
         if self.efforts.is_empty() {
             *effort == Effort::Unset
@@ -37,8 +62,22 @@ impl ModelCatalog {
             .or_else(|| self.offered.iter().find(|offer| offer.resolved_model.as_ref() == Some(model)))
     }
 
-    pub fn label(&self, model: &ModelName) -> Option<&str> {
-        self.offer(model).map(|offer| offer.label.as_str())
+    pub fn label(&self, model: &ModelName) -> Option<String> {
+        self.offer(model).map(|offer| offer.label_for(model))
+    }
+
+    /// A pin can have its own offer and label.
+    pub fn resolved_label(&self, model: &ModelName) -> Option<String> {
+        self.label(self.offer(model)?.resolves_to(model)?)
+    }
+
+    /// Include each pinned version once. Its own offer takes precedence over the alias that names it.
+    pub fn selectors(&self) -> impl Iterator<Item = (&ModelName, &ModelOffer)> {
+        let mut seen: HashSet<_> = self.offered.iter().map(|o| &o.model).collect();
+        self.offered.iter().flat_map(move |offer| {
+            let pin = offer.resolved_model.as_ref().filter(|id| seen.insert(id));
+            std::iter::once(&offer.model).chain(pin).map(move |id| (id, offer))
+        })
     }
 
     /// Least first. For a model that isn't offered, every level an offered one takes, since what it takes is the

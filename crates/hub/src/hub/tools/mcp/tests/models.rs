@@ -102,6 +102,8 @@ async fn an_alias_and_its_pin_can_both_start_and_a_model_needing_no_effort_has_a
     let models = catalog["models"].as_array().unwrap();
     assert_eq!(models.len(), 4);
     assert_eq!(models[0]["resolves_to"], models[1]["model"]);
+    assert_eq!(models[0]["label"], "Opus");
+    assert_eq!(models[1]["label"], "Opus 5");
     assert_eq!(models[1]["selections"][0]["selection_id"], "claude/vendor%2Fopus%252F5/high/standard");
     assert_eq!(models[3]["efforts"], json!([]));
     for model in models {

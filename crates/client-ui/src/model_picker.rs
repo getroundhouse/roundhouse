@@ -24,8 +24,8 @@ impl Picked {
     }
 }
 
-pub fn model_label<'a>(model: &'a ModelName, catalog: Option<&'a ModelCatalog>) -> &'a str {
-    catalog.and_then(|catalog| catalog.label(model)).unwrap_or(model.as_str())
+pub fn model_label(model: &ModelName, catalog: Option<&ModelCatalog>) -> String {
+    catalog.and_then(|catalog| catalog.label(model)).unwrap_or_else(|| model.as_str().to_owned())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ impl Offered {
                 efforts: effort.as_str().is_some().then_some(effort).map(EffortOffer::Id).into_iter().collect(),
             };
         };
-        let models = catalog.offered.iter().map(|offer| (offer.model.clone(), offer.label.clone().into())).collect();
+        let models = catalog.selectors().map(|(id, offer)| (id.clone(), offer.label_for(id).into())).collect();
         Offered { models, efforts: catalog.effort_offers(model) }
     }
 }
@@ -62,7 +62,7 @@ pub fn model_picker(
 ) -> impl IntoElement {
     ModelPicker {
         id,
-        label: model_label(model, catalog).to_string(),
+        label: model_label(model, catalog),
         model: model.clone(),
         effort: effort.clone(),
         offered: Offered::to(catalog, model, effort),
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn a_model_is_called_what_its_catalog_calls_it_and_any_other_by_its_name() {
-        let named = |id, models: Option<&ModelCatalog>| model_label(&ModelName::named(id), models).to_string();
+        let named = |id, models: Option<&ModelCatalog>| model_label(&ModelName::named(id), models);
 
         assert_eq!(named("fable", Some(&catalog())), "Fable");
         assert_eq!(named("claude-opus-5-5", Some(&catalog())), "claude-opus-5-5", "a full ID not offered");

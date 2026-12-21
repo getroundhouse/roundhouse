@@ -141,7 +141,7 @@ impl LiveSession {
             ..Settings::default()
         };
         let (description, catalog) = hub.agent_for(agent, context).await?;
-        if catalog.label(&choice.model).is_none() {
+        if catalog.offer(&choice.model).is_none() {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
         }
         description

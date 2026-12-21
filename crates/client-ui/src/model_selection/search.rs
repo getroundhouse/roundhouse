@@ -1,14 +1,12 @@
-use std::collections::HashSet;
-
 use protocol::capability::settings::{Effort, ModelCatalog, ModelOffer};
 use protocol::model::{AgentKind, ModelName};
 use protocol::prompt::ModelSelection;
 
-use super::choices::{Choices, Source, model_name};
+use super::choices::{Choices, Source};
 
 pub(super) struct Match<'a> {
     pub source: &'a Source,
-    models: &'a ModelCatalog,
+    pub models: &'a ModelCatalog,
     pub offer: &'a ModelOffer,
     pub model: &'a ModelName,
     pub effort: Option<Effort>,
@@ -43,20 +41,16 @@ impl Choices {
         let mut matches = Vec::new();
         for source in self.agents.iter().filter(|s| filter.is_none_or(|kind| kind == s.kind)) {
             let Some(models) = self.models(source.kind) else { continue };
-            let mut ids: HashSet<_> = models.offered.iter().map(|o| &o.model).collect();
-            for offer in &models.offered {
-                let pin = offer.resolved_model.as_ref().filter(|id| ids.insert(id));
-                for model in std::iter::once(&offer.model).chain(pin) {
-                    let mut row = Match { source, models, offer, model, effort: None };
-                    if row.includes(&terms) {
-                        matches.push(row);
-                    }
+            for (model, offer) in models.selectors() {
+                let mut row = Match { source, models, offer, model, effort: None };
+                if row.includes(&terms) {
+                    matches.push(row);
                 }
             }
         }
         if !terms.is_empty() {
             matches.sort_by_cached_key(|row| {
-                let name = model_name(row.model, Some(row.offer)).to_lowercase();
+                let name = row.offer.label_for(row.model).to_lowercase();
                 let full_name = name.split_whitespace().all(|word| terms.contains(&word));
                 let id = row.model.as_str().to_lowercase();
                 let current = self.current.as_ref().is_some_and(|s| row.matches(s));
@@ -70,7 +64,7 @@ impl Choices {
 impl Match<'_> {
     /// Only words left over after matching the model and agent need to describe a single effort.
     fn includes(&mut self, terms: &[&str]) -> bool {
-        let name = model_name(self.model, Some(self.offer));
+        let name = self.offer.label_for(self.model);
         let title = format!("{} {} {} {}", self.source.name, self.source.kind.as_str(), name, self.model.as_str())
             .to_lowercase();
         let remaining: Vec<_> = terms.iter().copied().filter(|word| !title.contains(word)).collect();

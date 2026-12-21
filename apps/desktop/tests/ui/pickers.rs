@@ -7,7 +7,7 @@ use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use parking_lot::Mutex;
 use protocol::capability::approvals::{ApprovalMode, Asks, Decision, Request};
 use protocol::capability::calls::Call;
-use protocol::capability::settings::{Effort, Speed};
+use protocol::capability::settings::Effort;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::{full_access, plan_mode};
 use protocol::model::{ApprovalId, ModelName, Seq, SessionId, SessionStatus, ToolUseId};
@@ -253,58 +253,4 @@ fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
             && ui.turn_drawn_to_its_end()
     });
     assert!(!planning(&mut ui));
-}
-
-#[gpui_kit::test]
-fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut TestAppContext) {
-    use protocol::model_scale::ScaleLevelId;
-    use protocol::prompt::SelectionOrigin;
-
-    let mut models = protocol::fixtures::claude_models();
-    models.offered.iter_mut().find(|o| o.model.as_str() == "haiku").unwrap().speeds = vec![Speed::Fast];
-    let fable = models.offered.iter_mut().find(|o| o.model.as_str() == "fable").unwrap();
-    fable.resolved_model = Some(ModelName::named("claude-fable-5-2"));
-    let agent = test_hub::AgentOffer::static_models(protocol::fixtures::claude(), models);
-    let hub = TestHub::builder().agent_offers(vec![agent]).build();
-    let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait("the scale", |ui| ui.has(("model-level", 4usize)));
-    ui.input("Investigate");
-    ui.press("secondary-4");
-    ui.wait("the first available model at 4", |ui| {
-        ui.label("model-picker").as_deref() == Some("Fable Medium") && ui.on("send")
-    });
-    let origin = || hub.session(&chat).unwrap().composer.unwrap().origin;
-    assert_eq!(origin(), SelectionOrigin::Level(ScaleLevelId(4)));
-    ui.press("secondary-j");
-    assert!(ui.label(("level-choice", 0usize)).unwrap().contains("Unavailable"));
-    assert_eq!(
-        ui.label(("level-choice", 1usize)).as_deref(),
-        Some("Fable Medium · Claude Code · Default version · First available")
-    );
-    ui.click(("level-choice", 3usize));
-    ui.wait("the alternative at 4", |ui| {
-        ui.label("model-picker").as_deref() == Some("Opus Extra high") && ui.on("send")
-    });
-    assert_eq!(origin(), SelectionOrigin::Manual);
-    ui.click(("model-level", 4usize));
-    ui.wait("back to the first available", |ui| {
-        ui.label("model-picker").as_deref() == Some("Fable Medium") && ui.on("send")
-    });
-    ui.press("secondary-j");
-    ui.input("low haiku");
-    assert!(ui.has(("model-speed", 1usize)));
-    ui.press("shift-tab");
-    ui.press("down");
-    assert_eq!(ui.label("model-picker").as_deref(), Some("Fable Medium"));
-    ui.press("enter");
-    ui.wait("the unranked choice", |ui| ui.label("model-picker").as_deref() == Some("Haiku Low Fast") && ui.on("send"));
-    assert_eq!(hub.session(&chat).unwrap().composer_selection().speed, Speed::Fast);
-    ui.press("secondary-j");
-    assert!(ui.has("filter-agents"), "an unranked choice opens Models");
-    ui.press("escape");
-    ui.input(" this");
-    assert_eq!(ui.composer_text(), "Investigate this");
-    assert!(ui.events().is_empty());
 }

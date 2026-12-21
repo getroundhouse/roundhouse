@@ -30,7 +30,6 @@ struct Alternative {
     model: &'static str,
     effort: &'static str,
     agent: &'static str,
-    follows_agent: bool,
 }
 
 impl Alternative {
@@ -40,16 +39,16 @@ impl Alternative {
 }
 
 const LEVEL_FOUR: [Alternative; 4] = [
-    Alternative { model: ASTRA, effort: "High", agent: "Codex", follows_agent: false },
-    Alternative { model: "Fable 5.2", effort: "Medium", agent: "Claude Code", follows_agent: true },
-    Alternative { model: "Gemini Neon", effort: "High", agent: "Antigravity", follows_agent: false },
-    Alternative { model: "Opus 5.5", effort: "Extra high", agent: "Claude Code", follows_agent: true },
+    Alternative { model: ASTRA, effort: "High", agent: "Codex" },
+    Alternative { model: "Fable", effort: "Medium", agent: "Claude Code" },
+    Alternative { model: "Gemini Neon", effort: "High", agent: "Antigravity" },
+    Alternative { model: "Opus", effort: "Extra high", agent: "Claude Code" },
 ];
 
 const LEVEL_FIVE: [Alternative; 3] = [
-    Alternative { model: ASTRA, effort: "Extra high", agent: "Codex", follows_agent: false },
-    Alternative { model: "Gemini Neon", effort: "Extra high", agent: "Antigravity", follows_agent: false },
-    Alternative { model: "Fable 5.2", effort: "High", agent: "Claude Code", follows_agent: true },
+    Alternative { model: ASTRA, effort: "Extra high", agent: "Codex" },
+    Alternative { model: "Gemini Neon", effort: "Extra high", agent: "Antigravity" },
+    Alternative { model: "Fable", effort: "High", agent: "Claude Code" },
 ];
 
 impl LevelStudy {
@@ -84,12 +83,7 @@ impl View<'_> {
         let list = LevelList { narrow: self.narrow_picker, browsing: level, current: current.level };
         let scale = if study == LevelStudy::Custom { CUSTOM } else { DEFAULTS };
         let defaults = scale.into_iter().enumerate().map(|(i, (model, effort, more))| {
-            let first = LevelEntry {
-                model: model.into(),
-                effort: Some(effort.into()),
-                agent: String::new(),
-                follows_agent: false,
-            };
+            let first = LevelEntry { model: model.into(), effort: Some(effort.into()), agent: String::new() };
             list.default_row(i + 1, &first, more, self.window, self.cx)
         });
         let rows = choices.iter().enumerate().map(|(i, choice)| {
@@ -102,7 +96,6 @@ impl View<'_> {
                 model: choice.model.into(),
                 agent: choice.agent.into(),
                 effort: Some(choice.effort.into()),
-                follows_agent: choice.follows_agent,
             };
             let item = choice.at(level);
             entry.row(i, availability, item == study.preview(), item == current, self.window, self.cx)

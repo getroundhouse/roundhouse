@@ -78,11 +78,11 @@ impl AgentPicker {
             .map(|agent| OptionRow::new(&agent.name, ChatChoice::Agent(agent.kind), agent.kind == current))
             .collect();
         let mut model_rows: Vec<_> = models
-            .map_or_default(|catalog| catalog.offered.as_slice())
-            .iter()
-            .map(|offer| {
-                let choice = ChatChoice::Setting(Picked::Model(offer.model.clone()));
-                OptionRow::new(&offer.label, choice, offer.model == *model)
+            .into_iter()
+            .flat_map(ModelCatalog::selectors)
+            .map(|(id, offer)| {
+                let choice = ChatChoice::Setting(Picked::Model(id.clone()));
+                OptionRow::new(&offer.label_for(id), choice, id == model)
             })
             .collect();
         if model_rows.is_empty() {
@@ -104,7 +104,7 @@ impl AgentPicker {
             .or_else(|| effort.label().map(str::to_owned));
         Self {
             id,
-            model: model_label(model, models).to_owned(),
+            model: model_label(model, models),
             effort,
             agents,
             models: model_rows,

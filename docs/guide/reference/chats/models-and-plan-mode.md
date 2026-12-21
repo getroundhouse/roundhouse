@@ -31,7 +31,7 @@ On desktop, [choose a level or a specific model](../../guides/choose-a-model.md)
 - **A new desktop workspace starts at level 4.** Roundhouse checks the selected provider’s model lists and connected accounts. It tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
 - **A machine’s CLI can list models while signed out.** If the agent asks you to sign in, connect the account or choose another agent.
 - **Each level has an order.** Click a number to select the first available choice. Click it again to check availability again. Choosing an alternative in **Levels** leaves the order alone.
-- **Claude Code can choose the version.** **Default version** follows Claude Code’s configured version for that name. Choose the exact version to keep using it. The version it reports can differ between accounts and change while a prompt waits in the queue.
+- **Claude Code can choose the version.** For example, **Opus** follows Claude Code’s configuration. **Opus 5.5** stays on that version. The version it reports can differ between accounts and change while a prompt waits in the queue.
 - **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.
 - **Each prompt keeps its agent, model, effort and requested speed.** A different choice takes effect when the prompt starts a turn. To send it while the agent works, [queue the prompt](../../guides/steer-or-queue.md#queue).
 - **A new chat with the selected agent keeps the model and effort shown in the picker.** A new chat with another agent starts on that agent’s defaults.
