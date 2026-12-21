@@ -206,9 +206,8 @@ fn quitting_relaunches_only_the_hub(cx: &mut TestAppContext) {
     // The test executor runs the blocking wait for exit on this thread.
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            waiting::thread::until(LOOK_TIMEOUT, "the app didn't ask for a restart", || {
-                asked.count("Hub.restart") == 1
-            });
+            // The client counts Hub.restart before sending it. Dropping the hub then can make it refuse the call.
+            test_hub::block_on(waiting::task::for_signal("the hub's shutdown signal", hub.hub().shutdown_requested()));
             assert!(!noted.exists());
             drop(hub);
         });
