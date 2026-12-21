@@ -250,13 +250,14 @@ fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut Test
     ui.input("say:be");
     let pid = daemon.client().hub_status().unwrap().pid;
 
-    // Typed and sent before anything else runs, so the app is surely still connecting.
+    // Keep the old hub available so a mistaken send would succeed. Press Enter before any pending link update runs.
+    let link = ui.view().hub().hold_the_link();
     ui.cx.update(|cx| ui.view.update(cx, |view, cx| view.restart_hub(pid, cx)));
     assert!(matches!(ui.view().linking(), Linking::Connecting));
-    ui.input("fore");
-    ui.press("enter");
+    ui.press_at_once(&["f", "o", "r", "e", "enter"]);
 
     assert_eq!(ui.composer_text(), "say:before", "typed, and not sent");
+    drop(link);
     ui.wait_for_new_hub(&daemon, pid);
     assert_eq!(ui.composer_text(), "say:before");
     assert!(ui.events().is_empty(), "nothing reached either hub");
