@@ -1,10 +1,12 @@
+use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use fetching::Fetcher;
-use update_feed::{Feed, Unsigned, UpdateFeedKey};
+use parking_lot::Mutex;
+use update_feed::{Feed, Sources, UnexpectedFile, Unsigned, UpdateFeedKey};
 use velopack::bundle::Manifest;
 use velopack::sources::UpdateSource;
 use velopack::{VelopackAsset, VelopackAssetFeed};
@@ -18,7 +20,6 @@ const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 const PACKAGE_TIMEOUT: Duration = Duration::from_mins(15);
 /// Far more than a feed of the releases the workflow keeps, so a broken host can't fill memory.
 pub(super) const FEED_LIMIT_BYTES: u64 = 1024 * 1024;
-const SIGNATURE_BYTES: u64 = 64;
 /// The release workflow uploads the feed and its signature one after the other, so a check can land between them.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 
@@ -26,6 +27,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(5);
 pub(crate) enum SourceError {
     #[error(transparent)]
     Fetch(#[from] fetching::FetchError),
+    #[error(transparent)]
+    Unexpected(#[from] UnexpectedFile),
     #[error(transparent)]
     Unsigned(#[from] Unsigned),
     #[error("the update feed isn't one this app can read: {0}")]
@@ -47,45 +50,60 @@ pub(crate) fn verified(feed: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Re
 /// Neither the feed nor the packages follow a redirect, so they come from where the app was built to look. The feed it
 /// gives Velopack leaves out each release an update from this app's can't take, as `keeping` says.
 pub(crate) struct SignedSource {
-    pub(super) base: String,
-    pub(super) key: UpdateFeedKey,
-    pub(super) keeping: ToKeep,
-    pub(super) feeds: Fetcher,
-    pub(super) packages: Fetcher,
-    pub(super) retry_after: Duration,
+    sources: Sources,
+    // Velopack keeps basenames locally and asks for the bytes later, after choosing an update.
+    downloads: Mutex<HashMap<String, String>>,
+    key: UpdateFeedKey,
+    keeping: ToKeep,
+    feeds: Fetcher,
+    packages: Fetcher,
+    retry_after: Duration,
     reports: flume::Sender<Report>,
 }
 
 impl SignedSource {
-    pub(crate) fn new(base: &str, key: UpdateFeedKey, keeping: ToKeep, reports: flume::Sender<Report>) -> Self {
-        Self::waiting(base, key, keeping, RETRY_AFTER, reports)
+    pub(crate) fn new(sources: Sources, key: UpdateFeedKey, keeping: ToKeep, reports: flume::Sender<Report>) -> Self {
+        Self::waiting(sources, key, keeping, RETRY_AFTER, reports)
     }
 
     pub(crate) fn waiting(
-        base: &str,
+        sources: Sources,
         key: UpdateFeedKey,
         keeping: ToKeep,
         retry_after: Duration,
         reports: flume::Sender<Report>,
     ) -> Self {
-        let base = base.trim_end_matches('/').to_string();
         let (feeds, packages) = (Fetcher::new(FEED_TIMEOUT), Fetcher::new(PACKAGE_TIMEOUT));
-        Self { base, key, keeping, feeds, packages, retry_after, reports }
+        Self { sources, downloads: Mutex::default(), key, keeping, feeds, packages, retry_after, reports }
     }
 
-    pub(super) fn signed_feed(&self, name: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
-        let feed = self.fetch(name, FEED_LIMIT_BYTES)?;
-        let signature = self.fetch(&format!("{name}.sig"), SIGNATURE_BYTES)?;
-        let releases = verified(&feed, &signature, &self.key)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the pause before a feed whose signature didn't match is read again, as one being published can be"
+    )]
+    fn signed_feed(&self, channel: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
+        let mut document = self.sources.app(&self.feeds, channel, FEED_LIMIT_BYTES)?;
+        let releases = match verified(&document.bytes, &document.signature, &self.key) {
+            Err(SourceError::Unsigned(_)) => {
+                std::thread::sleep(self.retry_after);
+                document = document.retry(&self.feeds, FEED_LIMIT_BYTES)?;
+                verified(&document.bytes, &document.signature, &self.key)?
+            }
+            read => read?,
+        };
+        let feed = serde_json::from_slice::<Feed>(&document.bytes)?;
         let keeping = self.keeping.now();
-        Ok(only_taking_over(releases, &serde_json::from_slice::<Feed>(&feed)?, keeping.running(version)))
+        let releases = only_taking_over(releases, &feed, keeping.running(version));
+        let mut urls = HashMap::new();
+        for asset in &releases.Assets {
+            let url = document.layout.package(&asset.Version, &asset.Type, &asset.FileName)?;
+            urls.insert(asset.FileName.clone(), url);
+        }
+        *self.downloads.lock() = urls;
+        Ok(releases)
     }
 
-    pub(super) fn fetch(&self, name: &str, limit: u64) -> Result<Vec<u8>, SourceError> {
-        Ok(self.feeds.bytes(&format!("{}/{name}", self.base), limit)?)
-    }
-
-    pub(super) fn download(&self, asset: &VelopackAsset, path: &Path) -> Result<(), SourceError> {
+    fn download(&self, asset: &VelopackAsset, path: &Path) -> Result<(), SourceError> {
         // Velopack skips this call when it already has the package. Only an actual transfer takes the build line.
         let mut last = None;
         let mut progress = |bytes| {
@@ -96,26 +114,21 @@ impl SignedSource {
             }
         };
         progress(0);
-        self.packages.to_file(&format!("{}/{}", self.base, asset.FileName), path, asset.Size, progress)?;
+        let url = self
+            .downloads
+            .lock()
+            .get(&asset.FileName)
+            .cloned()
+            .ok_or_else(|| UnexpectedFile(asset.FileName.clone()))?;
+        self.packages.to_file(&url, path, asset.Size, progress)?;
         let _ = self.reports.send(Report::Download(Download::Verifying));
         Ok(())
     }
 }
 
 impl UpdateSource for SignedSource {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the pause before a feed whose signature didn't match is read again, as one being published can be"
-    )]
     fn get_release_feed(&self, channel: &str, app: &Manifest, _: &str) -> Result<VelopackAssetFeed, velopack::Error> {
-        let (name, version) = (format!("releases.{channel}.json"), app.version.to_string());
-        match self.signed_feed(&name, &version) {
-            Err(SourceError::Unsigned(_)) => {
-                std::thread::sleep(self.retry_after);
-                Ok(self.signed_feed(&name, &version)?)
-            }
-            read => Ok(read?),
-        }
+        Ok(self.signed_feed(channel, &app.version.to_string())?)
     }
 
     /// Velopack checks the package's checksum once this returns.

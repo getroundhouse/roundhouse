@@ -231,3 +231,35 @@ async fn after_a_lost_answer_an_explicit_retry_uses_the_new_offer() {
     assert_eq!(api.update().await.unwrap(), UpdateOutcome::Updating { to: "0.1.10".into() });
     told(&hub, |update| matches!(&update.attempt, Some(UpdateAttempt::Failed { to, .. }) if to == "0.1.10")).await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_service_installs_the_versioned_hub_named_by_the_new_feed() {
+    use fetching::serving::{NOWHERE, serve};
+    use ring::signature::{Ed25519KeyPair, KeyPair as _};
+
+    let dir = tempfile::tempdir().unwrap();
+    let placed = dir.path().join("placed");
+    let bytes = archive(Shipped::Program, "0.1.9", "0.1.9", &placed);
+    let body = format!(r#"{{"Assets":[{}]}}"#, release_of("0.1.9", &bytes));
+    let pair = Ed25519KeyPair::from_seed_unchecked(&[4; 32]).unwrap();
+    let signature = pair.sign(body.as_bytes()).as_ref().to_vec();
+    let key = update_feed::UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap());
+    let server = serve(vec![
+        ("channels/current/macos-arm64.json".into(), vec![Reply::file(body)]),
+        ("channels/current/macos-arm64.json.sig".into(), vec![Reply::file(signature)]),
+        ("builds/0.1.9/macos-arm64/hub.tar.gz".into(), vec![Reply::file(bytes)]),
+    ])
+    .unwrap();
+    let sources = update_feed::Sources { legacy: NOWHERE.into(), current: Some(server.base.clone()) };
+    let feed = crate::UpdateFeed { sources, key, channel: "macos-arm64" };
+    let hub = hub_in(dir.path());
+    hub.carry_out(&hub.store().hub_settings().unwrap());
+    hub.updates.read_from(feed.clone(), "0.1.8", dir.path().join("service"));
+    hub.look_for_update(&on(feed, "0.1.8", dir.path()), Duration::ZERO).await;
+    start(&hub).await;
+    waiting::task::for_signal("the hub to restart after installing the versioned archive", hub.shutdown.notified())
+        .await;
+    assert!(hub.restarting());
+    assert_eq!(std::fs::read_to_string(placed).unwrap(), "placed\n");
+}

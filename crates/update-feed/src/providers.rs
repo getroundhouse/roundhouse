@@ -50,6 +50,12 @@ impl PublishedProvider {
     pub fn replaces(&self, other: &Self) -> bool {
         self.name == other.name && self.provider_version == other.provider_version
     }
+
+    /// A temporary return to the flat list must not roll back a compatible provider already installed.
+    pub fn newer_than(&self, other: &Self) -> bool {
+        self.replaces(other)
+            && matches!((order_of(&self.version), order_of(&other.version)), (Ok(kept), Ok(listed)) if kept > listed)
+    }
 }
 
 impl Providers {
@@ -122,6 +128,15 @@ mod tests {
 
     fn list(listed: &[PublishedProvider]) -> Providers {
         Providers { listed: listed.to_vec() }
+    }
+
+    #[test]
+    fn only_a_newer_copy_of_the_same_provider_for_the_same_protocol_supersedes_a_listing() {
+        let listed = provider("vm", "0.1.9", 2);
+        assert!(provider("vm", "0.1.10", 2).newer_than(&listed));
+        assert!(!provider("vm", "0.1.10", 1).newer_than(&listed));
+        assert!(!provider("other", "0.1.10", 2).newer_than(&listed));
+        assert!(!provider("vm", "a commit", 2).newer_than(&listed));
     }
 
     #[test]

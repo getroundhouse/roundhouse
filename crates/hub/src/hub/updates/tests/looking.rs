@@ -74,7 +74,7 @@ fn served_signing(
     paths.extend(files(&pair).into_iter().map(|(name, reply)| (name, vec![reply])));
     let server = serve(paths).unwrap();
     let key = UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap());
-    UpdateFeed { base: server.base.clone(), key: signed_by.unwrap_or(key), channel: "osx" }
+    UpdateFeed { sources: update_feed::Sources::flat(&server.base), key: signed_by.unwrap_or(key), channel: "osx" }
 }
 
 #[tokio::test]

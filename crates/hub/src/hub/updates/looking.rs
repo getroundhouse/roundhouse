@@ -9,9 +9,10 @@ use providers::WorkerBinary;
 use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 use tracing::{info, warn};
+#[cfg(any(test, feature = "testing"))]
 use update_feed::Archive;
 
-use super::reading::{UpdateFeed, read};
+use super::reading::{Download, UpdateFeed, read};
 use crate::hub::Hub;
 
 /// How long the hub waits to read a feed again whose signature didn't match, as one being published can be, as the
@@ -45,12 +46,15 @@ impl Source {
         retry_after: Duration,
         targets: &[WorkerTarget],
         files: &[WorkerBinary],
-    ) -> Result<Option<(String, Archive)>, String> {
-        let read = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
+    ) -> Result<Option<(String, Download)>, String> {
+        let (read, layout) = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
         let hubs = self.feed.hubs();
         for (version, archive) in read.hub_updates(self.running, oldest).map_err(|e| e.to_string())? {
             match hubs.lacking(version, targets, files).map_err(|e| e.to_string())? {
-                None => return Ok(Some((version.to_owned(), archive.clone()))),
+                None => {
+                    let url = layout.hub(version, &archive.file_name).map_err(|e| e.to_string())?;
+                    return Ok(Some((version.to_owned(), Download { url, archive: archive.clone() })));
+                }
                 Some(target) => info!(
                     name: "update.passed_over",
                     version,
@@ -67,7 +71,7 @@ pub(super) struct Found {
     automatic: bool,
     status: UpdateStatus,
     /// The archive for the last successful reading. Only the hub needs it.
-    archive: Option<Archive>,
+    archive: Option<Download>,
 }
 
 impl Updates {
@@ -183,10 +187,9 @@ impl Hub {
         self.updates.change(|now| {
             now.status.check = check;
             // Exercise admission, then fail checksum validation before any network or placement work.
-            now.archive = now.status.check.offered().map(|_| Archive {
-                file_name: "test.tar.gz".into(),
-                size: 1,
-                sha256: "invalid".into(),
+            now.archive = now.status.check.offered().map(|_| Download {
+                url: String::new(),
+                archive: Archive { file_name: "test.tar.gz".into(), size: 1, sha256: "invalid".into() },
             });
             now.status.attempt = attempt;
         });
@@ -194,12 +197,12 @@ impl Hub {
 }
 
 pub(super) enum Starting {
-    Starts { version: String, archive: Archive },
+    Starts { version: String, archive: Download },
     Answer(UpdateOutcome),
 }
 
 impl Found {
-    fn read(&mut self, read: Result<Option<(String, Archive)>, String>, at_ms: i64) {
+    fn read(&mut self, read: Result<Option<(String, Download)>, String>, at_ms: i64) {
         self.status.check = match read {
             Ok(newer) => {
                 let (version, archive) = newer.unzip();

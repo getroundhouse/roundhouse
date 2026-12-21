@@ -54,7 +54,8 @@ pub fn start(data_dir: &Path, cx: &mut App) {
     let paths = location::paths(data_dir);
     let keeping = ToKeep::until_heard();
     let reports = flume::unbounded();
-    let source = SignedSource::new(update_feed::URL, update_feed::KEY, keeping.clone(), reports.0.clone());
+    let source =
+        SignedSource::new(update_feed::Sources::published(), update_feed::KEY, keeping.clone(), reports.0.clone());
     let manager = match UpdateManager::new(source, Some(options()), paths.clone()) {
         Ok(manager) => manager,
         Err(velopack::Error::NotInstalled(_)) => return,

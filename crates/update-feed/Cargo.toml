@@ -10,6 +10,7 @@ license.workspace = true
 testing = []
 
 [dependencies]
+fetching.workspace = true
 protocol.workspace = true
 ring.workspace = true
 serde.workspace = true
