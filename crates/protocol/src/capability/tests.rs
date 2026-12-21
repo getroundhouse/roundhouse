@@ -356,8 +356,14 @@ fn each_setting_reaches_a_running_agent_only_where_the_agent_takes_a_change_of_i
         let mut claims = every_setting();
         assert!(settings.allowed(&claims), "{settings:?} at a launch");
         assert!(!settings.allowed_live(&claims), "{settings:?} isn't taken live");
+        assert!(!settings.allowed_now(&claims));
         *takes(claims.settings.live_changes.as_mut().unwrap()) = Some(Takes::NextTurn);
         assert!(settings.allowed_live(&claims), "{settings:?} is taken live");
+        assert!(!settings.allowed_now(&claims));
+        *takes(claims.settings.live_changes.as_mut().unwrap()) = Some(Takes::Unknown);
+        assert!(!settings.allowed_now(&claims));
+        *takes(claims.settings.live_changes.as_mut().unwrap()) = Some(Takes::Now);
+        assert!(settings.allowed_now(&claims));
     }
 }
 

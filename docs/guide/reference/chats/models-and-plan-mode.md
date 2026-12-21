@@ -33,7 +33,7 @@ On desktop, [choose a level or a specific model](../../guides/choose-a-model.md)
 - **Each level has an order.** Click a number to select the first available choice. Click it again to check availability again. Choosing an alternative in **Levels** leaves the order alone.
 - **Claude Code can choose the version.** For example, **Opus** follows Claude Code’s configuration. **Opus 5.5** stays on that version. The version it reports can differ between accounts and change while a prompt waits in the queue.
 - **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.
-- **Each prompt keeps its agent, model, effort and requested speed.** A different choice takes effect when the prompt starts a turn. To send it while the agent works, [queue the prompt](../../guides/steer-or-queue.md#queue).
+- **Each prompt keeps its agent, model, effort and requested speed.** Claude Code can change effort when you [steer](../../guides/steer-or-queue.md#steer). For other changes during a turn, [queue the prompt](../../guides/steer-or-queue.md#queue).
 - **A new chat with the selected agent keeps the model and effort shown in the picker.** A new chat with another agent starts on that agent’s defaults.
 - **For Claude, sending a prompt to another model writes the conversation to the prompt cache again,** and the picker says how much before you switch. See [Context, compacting and the cache](context-compacting-and-the-cache.md).
 

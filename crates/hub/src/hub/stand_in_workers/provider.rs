@@ -220,7 +220,8 @@ fn claims() -> protocol::capability::Capabilities {
     claims.context.cache = Some(context::Cache { kind: context::CacheKind::Marked { ttls } });
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
     let (now, next_turn) = (Some(settings::Takes::Now), Some(settings::Takes::NextTurn));
-    let live = settings::LiveChanges { model: next_turn, mode: now, effort: next_turn, ..Default::default() };
+    claims.prompts.steer = Some(protocol::capability::Claimed {});
+    let live = settings::LiveChanges { model: next_turn, mode: now, effort: now, ..Default::default() };
     claims.settings.live_changes = Some(live);
     claims.account.limits = Some(protocol::capability::Claimed {});
     claims

@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::model::{FollowNews, Proposal, PullRequestNumber, QueuedCompaction, QueuedPrompt, RevisionNumber};
-use protocol::prompt::{ModelSelection, PromptFrom};
+use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
 
 use super::Editing;
@@ -68,16 +68,15 @@ impl WorkspacePane {
             Row::Queued { .. } => (colors.text, colors.text_muted, colors.inset),
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
         };
-        let changed = self.session().is_some_and(|s| {
-            s.status.in_turn()
-                && prompt.prompt.selection.as_deref().is_some_and(|pick| pick != &ModelSelection::execution(s))
+        let blocked = self.session().is_some_and(|s| {
+            s.status.in_turn() && prompt.prompt.selection.as_deref().is_some_and(|pick| !pick.can_steer(s))
         });
         client_ui::queued_prompt_row()
             .id(ElementId::Name(group.clone()))
             .group(group.clone())
             .hover(move |style| style.bg(lit))
             .child(self.queued_content(prompt, text, muted, window, cx))
-            .child(queued_buttons(prompt, row, prompt.from.is_written(), changed, group, cx))
+            .child(queued_buttons(prompt, row, prompt.from.is_written(), blocked, group, cx))
             .children(self.queue_label(prompt, window, cx))
             .test_support()
             .into_any_element()
@@ -172,7 +171,7 @@ fn queued_buttons(
     prompt: &QueuedPrompt,
     row: Row,
     written: bool,
-    changed: bool,
+    blocked: bool,
     group: SharedString,
     cx: &mut Context<WorkspacePane>,
 ) -> impl IntoElement {
@@ -198,15 +197,15 @@ fn queued_buttons(
     let (to_edit, to_remove, to_send) = (prompt.clone(), id.clone(), id.clone());
     let edit = edit.on_click(cx.listener(move |t, _, window, cx| t.edit_queued(&to_edit, window, cx)));
     let remove = remove.on_click(cx.listener(move |t, _, _, cx| t.unqueue(to_remove.clone(), cx)));
-    let hint = if changed {
-        "This model choice needs a new turn"
+    let hint = if blocked {
+        "Can’t steer with this choice yet"
     } else if working {
         "Steer"
     } else {
         "Send now"
     };
     let send = button("send", IconName::ArrowUp, hint)
-        .off(changed)
+        .off(blocked)
         .on_click(cx.listener(move |t, _, _, cx| t.send_queued_now(to_send.clone(), cx)));
     buttons.group_hover(group, Styled::visible).when(written, |b| b.child(edit)).child(remove).child(send)
 }

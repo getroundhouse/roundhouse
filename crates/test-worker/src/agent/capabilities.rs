@@ -32,7 +32,7 @@ pub fn scripted_capabilities() -> Capabilities {
     claims.settings.live_changes = Some(settings::LiveChanges {
         model: Some(settings::Takes::NextTurn),
         mode: Some(settings::Takes::Now),
-        effort: Some(settings::Takes::NextTurn),
+        effort: Some(settings::Takes::Now),
         ..Default::default()
     });
     claims.context.auto_compaction = Some(Claimed {});
