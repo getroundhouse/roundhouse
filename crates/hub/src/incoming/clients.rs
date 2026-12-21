@@ -111,8 +111,13 @@ pub async fn serve_stream(
     client.serve_local(hub, read, write).await;
 }
 
-#[cfg(any(test, feature = "testing"))]
 impl Hub {
+    // The command that requested shutdown can still be preparing its reply.
+    pub(crate) async fn drain_client_commands(&self) {
+        let _ = tokio::time::timeout(CLOSED_WITHIN, self.client_commands.begin_shutdown()).await;
+    }
+
+    #[cfg(any(test, feature = "testing"))]
     /// A test can offer just the protocols a command needs on its loopback endpoint.
     pub async fn serve_loopback(self: Arc<Self>, connection: Connection) {
         if let Some(protocol) = ClientProtocol::selected(connection.alpn()) {
@@ -138,4 +143,53 @@ pub(super) async fn serve(hub: Arc<Hub>, connection: Connection, endpoint: Endpo
     }
     let _ = tokio::time::timeout(CLOSED_WITHIN, connection.closed()).await;
     connection.close(0u32.into(), b"served");
+}
+
+#[tokio::test(start_paused = true)]
+async fn stalled_clients_share_one_shutdown_deadline_and_can_finish_after_it() {
+    use std::task::{Context, Waker};
+
+    use protocol::client::connection::{Activity, ActivityOutcome, ConnectionClient};
+    use tokio::sync::Barrier;
+    use waiting::task::for_signal;
+
+    use crate::SevenAction;
+    use crate::hub::tests::hub_in;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let held = Arc::new(Barrier::new(3));
+    let release = Arc::new(Barrier::new(3));
+    let reports = ["first", "second"].map(|key| {
+        let (held, release) = (held.clone(), release.clone());
+        let link = hub.seven_session_with(
+            key,
+            tokio::runtime::Handle::current(),
+            |_| std::future::ready(true),
+            |_| SevenAction::Forward,
+            Some(Arc::new(move |_| {
+                let (held, release) = (held.clone(), release.clone());
+                Some(Box::pin(async move {
+                    held.wait().await;
+                    release.wait().await;
+                }))
+            })),
+        );
+        ConnectionClient::new(link.client).set_activity(Activity::Idle).enqueue().unwrap()
+    });
+    for_signal("both activity handlers to start", held.wait()).await;
+
+    let mut wait = std::pin::pin!(hub.drain_client_commands());
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(wait.as_mut().poll(&mut cx).is_pending());
+    tokio::time::advance(CLOSED_WITHIN / 2).await;
+    assert!(wait.as_mut().poll(&mut cx).is_pending());
+    tokio::time::advance(CLOSED_WITHIN / 2).await;
+    assert!(wait.as_mut().poll(&mut cx).is_ready());
+
+    for_signal("both handlers to resume", release.wait()).await;
+    for report in reports {
+        assert_eq!(report.await, Ok(ActivityOutcome::Applied));
+    }
+    for_signal("both exchanges to finish", hub.client_commands.begin_shutdown()).await;
 }

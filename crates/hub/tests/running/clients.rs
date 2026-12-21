@@ -130,7 +130,7 @@ async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
     paired(&running, &other).await;
     let local = running.local.clone();
 
-    // The client accepts a disconnect during shutdown. Check separately that the hub actually exited.
+    // The reply confirms acceptance. Check separately that the hub exited.
     let requests = std::thread::spawn(move || {
         device.pairing_start().unwrap();
         let devices = device.device_list().unwrap();

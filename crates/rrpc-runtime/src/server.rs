@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use rrpc_core::{Context, Delivery, Error, Kind, Response, Result, Router, Source};
 use tokio::io::AsyncReadExt;
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::Instant;
 
 use crate::frame::{First, Frame, Start};
 use crate::limits::within;
 use crate::pipeline::Gates;
-use crate::{Limits, Pipe};
+use crate::{Limits, Pipe, ServerDrain};
 
 #[derive(Clone)]
 pub struct Server {
@@ -18,12 +18,14 @@ pub struct Server {
     watches: Arc<Semaphore>,
     pub(crate) gates: Arc<Gates>,
     pub(crate) streams: Arc<Semaphore>,
+    pub(crate) drain: Option<ServerDrain>,
 }
 
 impl Server {
     pub fn new(router: Router, limits: Limits) -> Self {
         Self {
             router: Arc::new(router),
+            drain: None,
             gates: Arc::default(),
             streams: Arc::new(Semaphore::new(limits.calls.saturating_mul(2))),
             limits,
@@ -32,10 +34,36 @@ impl Server {
         }
     }
 
+    /// Attach the host's shutdown cutoff when serving streams directly.
+    #[must_use]
+    pub fn with_server_drain(mut self, drain: ServerDrain) -> Self {
+        self.drain = Some(drain);
+        self
+    }
+
     /// Serve one already negotiated stream. Clone the same server for every stream on a connection.
     pub async fn serve(&self, mut pipe: Pipe) -> Result<()> {
-        let start = Instant::now();
-        let result = self.exchange(&mut pipe, start).await;
+        let mut command = None;
+        let result = async {
+            let start = Instant::now();
+            let permit = self.calls.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?;
+            let first = within(start + self.limits.io_timeout, pipe.read(self.limits.frame_bytes)).await?;
+            let request = match first {
+                First::Ordered(request) => return self.pipeline(&mut pipe, start, request, permit).await,
+                First::Single(request) => request,
+            };
+            let (cx, deadline) = self.context(&request, start)?;
+            if let Some(drain) = &self.drain {
+                let mut ticket = None;
+                drain.admit(cx.method().kind, &mut ticket)?;
+                if let Some(ticket) = ticket {
+                    let stream = self.streams.try_acquire().map_err(|_| Error::Overloaded)?;
+                    command = Some((ticket, stream));
+                }
+            }
+            self.single(&mut pipe, request, cx, deadline, permit).await
+        }
+        .await;
         if let Err(error) = result {
             if pipe.send.is_none() {
                 return Err(error);
@@ -43,17 +71,23 @@ impl Server {
             within(Instant::now() + self.limits.io_timeout, pipe.write(Frame::Failed(error), self.limits.frame_bytes))
                 .await?;
         }
+        // A flush can leave the reply buffered when the host closes the connection. The
+        // caller drops its writer after reading the frame or abandoning the exchange.
+        if command.is_some() {
+            let _ = tokio::time::timeout(self.limits.io_timeout, pipe.recv.read_u8()).await;
+        }
         Ok(())
     }
 
-    async fn exchange(&self, pipe: &mut Pipe, start: Instant) -> Result<()> {
-        let permit = self.calls.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?;
+    async fn single(
+        &self,
+        pipe: &mut Pipe,
+        request: Start,
+        cx: Context,
+        deadline: Instant,
+        permit: OwnedSemaphorePermit,
+    ) -> Result<()> {
         let limit = self.limits.frame_bytes;
-        let request = match within(start + self.limits.io_timeout, pipe.read(limit)).await? {
-            First::Ordered(request) => return self.pipeline(pipe, start, request, permit).await,
-            First::Single(request) => request,
-        };
-        let (cx, deadline) = self.context(&request, start)?;
         let is_call = matches!(cx.method().kind, Kind::Command | Kind::Query);
         let open = Instant::from_std(cx.open_deadline());
         let incremental = cx.incremental();

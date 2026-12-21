@@ -147,6 +147,7 @@ impl Hub {
             switch_changes: watch::Sender::new(()),
             feed: Feed::new(),
             shutdown: Notify::new(),
+            client_commands: rrpc_runtime::ServerDrain::default(),
             shutting_down: AtomicBool::new(false),
             prompts_closed: tokio::sync::RwLock::new(false),
             restarting: AtomicBool::new(false),

@@ -128,7 +128,7 @@ impl Hub {
             Service { readers: Arc::default(), hub: self.clone(), access, limits, paired: None, activity, pause };
         let (close, closed) = watch::channel(false);
         let streams = InMemory {
-            server: Server::new(ClientToHub::server(service), limits),
+            server: Server::new(ClientToHub::server(service), limits).with_server_drain(self.client_commands.clone()),
             closed,
             _revoke: revoke,
             _in_use: in_use,

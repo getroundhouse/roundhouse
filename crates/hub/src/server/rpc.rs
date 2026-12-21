@@ -96,6 +96,7 @@ pub(super) async fn client(
     let builder = rrpc_runtime::Connection::<ClientV7>::builder(transport)
         .with_limits(service.limits)
         .with_compression(compression)
+        .with_server_drain(hub.client_commands.clone())
         .serve(ClientToHub::server(service));
     let mut revoked = client.revoked();
     let rpc = match builder.start() {

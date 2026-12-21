@@ -3,6 +3,7 @@
 mod client;
 mod compression;
 mod connection;
+mod drain;
 mod frame;
 mod limits;
 mod order;
@@ -13,6 +14,7 @@ mod session;
 
 pub use compression::Compression;
 pub use connection::{Connection, ConnectionBuilder, Duplex};
+pub use drain::ServerDrain;
 pub use frame::{Pipe, Transport};
 pub use limits::Limits;
 pub use server::Server;
@@ -50,6 +52,9 @@ pub use setup::{Optional, register};
 
 #[cfg(test)]
 mod ownership_tests;
+
+#[cfg(test)]
+mod shutdown_tests;
 
 #[cfg(test)]
 mod view_tests;

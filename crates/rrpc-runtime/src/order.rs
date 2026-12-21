@@ -7,9 +7,9 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, OwnedSemaphorePermit, oneshot};
 use tokio::time::{Instant, timeout_at};
 
+use crate::drain::CommandTicket;
 use crate::frame::{Frame, OrderedReply, Start};
 use crate::limits::within;
-use crate::session::CommandTicket;
 use crate::{Limits, Pipe, Session, Transport};
 
 type Key = Vec<u8>;

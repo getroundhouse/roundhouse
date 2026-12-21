@@ -22,6 +22,7 @@ pub(super) async fn shut_down(
     mut serving: Serving,
     signalled: bool,
 ) -> Ended {
+    hub.drain_client_commands().await;
     serving.accept.abort();
     serving.tasks.abort_all();
     hub.stop_jobs();

@@ -77,6 +77,7 @@ impl Hub {
     /// Ends what the hub does by itself and stops its workers, with their agents, in the order a hub that runs does as
     /// it stops. For a hub nothing runs, such as one in memory, whose process doesn't end with it.
     pub async fn stop(self: &Arc<Self>) {
+        self.drain_client_commands().await;
         self.stop_jobs();
         self.stop_preflight_workers().await;
         self.browser.stop().await;

@@ -67,13 +67,26 @@ Create the session on its runtime or pass a handle to `Session::with_executor`. 
 
 Cancelling an independent query closes its stream once any active poll returns. On stdio, a pending chunk can delay closure until credit arrives or `io_timeout` expires. When the server sees closure it drops the async handler. Blocking work already running must check cancellation itself.
 
-`Session::drain_commands()` and `Connection::drain_commands()` capture outstanding outgoing commands when called. Each reply, failure, timeout or disconnect ends an attempt. Completion says nothing about success. The wait excludes later calls, queries and watches. Apply a timeout to the wait if needed. Dropping it cancels nothing. See [replacement](#connections) and [the Iroh and stdio tests](examples/print-shop/tests/consumer/cancellation.rs).
-
 **rRPC makes one attempt per command.** A missing reply leaves the effect uncertain. The application decides whether another attempt is useful and safe. For a rename, let the watch show the current name. Repeating the edit could overwrite a newer name.
 
 The method timeout bounds how long the original caller waits from submission. Shorten it with `.until(deadline)`. Local queueing and forwarding consume that budget. Each sender passes the remaining duration to the next peer. Carry `cx.deadline()` into nested calls and keep the same deadline across retries in one wait.
 
 Each receiver measures the remaining duration from the request's arrival. Transit time still counts against the caller's wait, so a remote handler can start after the caller times out. A command timeout neither cancels the work nor makes it safe to replay.
+
+## Draining commands
+
+**Each direction has its own cutoff.** Calling either API sets the cutoff immediately, before polling the returned future. Dropping a wait leaves the work running. Completion says nothing about success.
+
+**Outgoing commands.** `Session::drain_commands()` and `Connection::drain_commands()` capture the session’s outstanding commands. Queries and watches never count. A reply, failure, timeout or disconnect ends each attempt. Later commands can run and count toward another, overlapping wait. Use `drain_commands_except(&["Connection.set_activity"])` to skip qualified method names for one wait. See [replacement](#connections) and the [Iroh and stdio tests](examples/print-shop/tests/consumer/cancellation.rs).
+
+**Incoming commands.** Create one `rrpc_runtime::ServerDrain::default()` for the host. Attach it with `builder.with_server_drain(drain.clone())` on each connection, including replacements, or with `Server::with_server_drain` when serving streams directly.
+
+Call `drain.begin_shutdown()` in the host's shutdown task. Bound the wait with one timeout across all peers before closing the transports. A handler that signals shutdown returns `cx.reply(...)` as usual. Waiting there would include its own reply.
+
+Shutdown permanently refuses new requests with `Overloaded`. Repeated waits cover the same exchanges. A standalone query, watch or partial request never counts.
+
+- An independent command releases its call slot after replying. A flush can leave bytes buffered. The caller closes its writer after reading the reply or giving up. The server waits for that closure under the stream limit and I/O timeout.
+- An [ordered burst](#ordered-calls) counts from its first admitted command until the burst ends. A query on that stream can delay shutdown. Later requests receive numbered refusals so earlier calls can still get their replies.
 
 ## Ordered calls
 

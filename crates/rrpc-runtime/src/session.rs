@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -6,6 +5,7 @@ use rrpc_core::{Error, Link, Opening, Pending, Request, Result, Task};
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
+use crate::drain::{CommandTicket, Outgoing};
 use crate::{Limits, Transport};
 
 #[derive(Clone)]
@@ -16,38 +16,8 @@ pub struct Session {
     pub(crate) calls: Arc<Semaphore>,
     pub(crate) watches: Arc<Semaphore>,
     pub(crate) lanes: Arc<Mutex<crate::order::Lanes>>,
-    commands: Arc<Mutex<HashMap<&'static str, Commands>>>,
+    commands: Arc<Mutex<Outgoing>>,
 }
-
-// Each command holds a receiver until its attempt ends. Grouping by method lets callers drain
-// everything or skip specific methods. Only the current batch admits new commands. Earlier
-// batches stay visible to overlapping drains until their last receiver drops.
-#[derive(Default)]
-struct Commands {
-    current: watch::Sender<()>,
-    earlier: Vec<watch::Sender<()>>,
-}
-
-impl Commands {
-    fn admit(&mut self) -> CommandTicket {
-        self.current.subscribe()
-    }
-
-    fn take(&mut self) -> Vec<watch::Sender<()>> {
-        self.earlier.retain(|batch| !batch.is_closed());
-        if !self.current.is_closed() {
-            let batch = std::mem::take(&mut self.current);
-            self.earlier.push(batch);
-        }
-        self.earlier.clone()
-    }
-
-    fn is_idle(&self) -> bool {
-        self.current.is_closed() && self.earlier.is_empty()
-    }
-}
-
-pub(crate) type CommandTicket = watch::Receiver<()>;
 
 impl Session {
     pub fn new(transport: impl Transport, limits: Limits) -> Self {
@@ -72,7 +42,7 @@ impl Session {
     }
 
     pub(crate) fn admit_command(&self, method: &'static str) -> CommandTicket {
-        self.commands.lock().entry(method).or_default().admit()
+        self.commands.lock().admit(method)
     }
 
     /// Wait for the outgoing commands already admitted when this method is called.
@@ -84,24 +54,7 @@ impl Session {
     /// Wait for already-admitted outgoing commands whose qualified method name is not in `excluded`.
     /// Any terminal outcome counts. Dropping the wait leaves commands running.
     pub fn drain_commands_except(&self, excluded: &[&str]) -> impl Future<Output = ()> + Send + 'static {
-        let batches = {
-            let mut commands = self.commands.lock();
-            let mut batches = Vec::new();
-            commands.retain(|name, group| {
-                if excluded.contains(name) {
-                    group.earlier.retain(|batch| !batch.is_closed());
-                } else {
-                    batches.extend(group.take());
-                }
-                !group.is_idle()
-            });
-            batches
-        };
-        async move {
-            for batch in batches {
-                batch.closed().await;
-            }
-        }
+        self.commands.lock().snapshot(excluded)
     }
 
     pub(crate) fn reserve(&self) -> Result<OwnedSemaphorePermit> {
