@@ -1,13 +1,9 @@
-use std::time::Duration;
-
 use client_core::SubscriptionItem;
 use protocol::client::listed::Listed;
 use protocol::event::{ContentBlock, EventBody, ExitReason};
 use protocol::model::{OptionPlace, ProposalOption, ProposalQuestion, Proposed, Recommendation, Seq, SessionStatus};
 use protocol::worker::Propose;
 use test_hub::{TestHub, scripted_capabilities};
-
-const WAIT: Duration = Duration::from_secs(5);
 
 #[test]
 fn scripted_agent_runs_a_simple_turn_through_real_hub() {
@@ -22,7 +18,7 @@ fn scripted_agent_runs_a_simple_turn_through_real_hub() {
         turn.say("hello world");
     });
     client.session_prompt(&chat, "hello", None).unwrap();
-    waiting::thread::until(WAIT, "first turn completes", || {
+    waiting::thread::wait("first turn completes", || {
         hub.session(&chat).is_some_and(|s| s.status == SessionStatus::Idle && s.reply_seq.get() > 0)
     });
     let events = hub.events_from(&chat, Seq::default());
@@ -54,11 +50,11 @@ fn scripted_agent_holds_turn_on_gate_until_opened() {
         }
     });
     client.session_prompt(&chat, "wait for it", None).unwrap();
-    waiting::thread::until(WAIT, "gated turn running", || {
+    waiting::thread::wait("gated turn running", || {
         hub.session(&chat).is_some_and(|s| s.status == SessionStatus::Running)
     });
     gate.open();
-    waiting::thread::until(WAIT, "gated turn finishes", || {
+    waiting::thread::wait("gated turn finishes", || {
         hub.events_from(&chat, Seq::default()).iter().any(|e| {
             matches!(
                 &e.body,
@@ -112,7 +108,7 @@ fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
         turn.say(format!("Proposed {}", record.proposal.id));
     });
     client.session_prompt(&chat, "propose", None).unwrap();
-    waiting::thread::until(WAIT, "proposal turn completes", || {
+    waiting::thread::wait("proposal turn completes", || {
         hub.events_from(&chat, Seq::default()).iter().any(|e| matches!(
             &e.body,
             EventBody::Assistant { blocks, .. }
@@ -120,7 +116,7 @@ fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
         ))
     });
     let session_sub = client.follow_session(&chat, Seq::default()).unwrap();
-    let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(WAIT).unwrap() else {
+    let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(waiting::LIMIT).unwrap() else {
         panic!("expected Listed");
     };
     let Listed::Session(listed) = *listed else { panic!("expected Listed::Session") };
@@ -147,7 +143,7 @@ fn a_scripted_turn_no_agent_could_give_fails_its_test_as_its_hub_goes() {
         turn.say("after it exited");
     });
     client.session_prompt(&chat, "hello", None).unwrap();
-    waiting::thread::until(WAIT, "what it said after it exited", || {
+    waiting::thread::wait("what it said after it exited", || {
         hub.events_from(&chat, Seq::default()).iter().any(|e| {
             matches!(&e.body, EventBody::Assistant { blocks, .. }
                 if blocks.iter().any(|b| matches!(b, ContentBlock::Text { text, .. } if text == "after it exited")))

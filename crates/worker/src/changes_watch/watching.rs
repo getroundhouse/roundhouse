@@ -44,7 +44,19 @@ pub(crate) async fn watch(
     watched: Watched,
     outbox: Arc<Outbox>,
     hub: HubConnection,
+    stopping: watch::Receiver<bool>,
+) {
+    watch_with(given, changes, watched, outbox, hub, stopping, || {}).await;
+}
+
+pub(super) async fn watch_with(
+    given: watch::Receiver<Arc<Environment>>,
+    changes: ChangeSummaries,
+    watched: Watched,
+    outbox: Arc<Outbox>,
+    hub: HubConnection,
     mut stopping: watch::Receiver<bool>,
+    mut on_pass: impl FnMut(),
 ) {
     let Watched { worktree, base_ref, report_failures } = watched;
     let first = given.borrow().clone();
@@ -76,10 +88,13 @@ pub(crate) async fn watch(
             let Ok(written) = sending.clone().acquire_owned().await else { return };
             let frame =
                 WorkerFrame::Changes { path: worktree.to_string_lossy().into_owned(), summary: read.clone().ok() };
+            on_pass();
             if !outbox.send_to(hub, frame, written).await {
                 return;
             }
             last = Some(read);
+        } else {
+            on_pass();
         }
         let took = began.elapsed();
         match settling(os.as_deref()).wait(&heard.wake, &mut stopping).await {

@@ -287,6 +287,13 @@ impl AppView {
         matches!(self.linking, Linking::Ready)
     }
 
+    /// Whether the view has observed `LinkState::CatchingUp` on the active connection.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn is_catching_up(&self) -> bool {
+        matches!(self.link.state(), client_core::link::LinkState::CatchingUp)
+            && matches!(self.progress.stage, super::progress::ConnectionStage::Loading)
+    }
+
     pub fn hub(&self) -> &Hub {
         &self.linked
     }

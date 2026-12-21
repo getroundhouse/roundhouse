@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-use std::time::Duration;
-
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::ClientRequest;
 use protocol::event::{EventBody, TaskKind};
@@ -46,11 +44,11 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
     ui.open_new_workspace();
     ui.click("new-workspace-create");
     let workspace = ui.wait_for_a_new_workspace(before);
-    // Nothing says the app has done with opening chats for it, so this gives it a while to open a second.
-    for _ in 0..30 {
-        ui.frame();
-        waiting::thread::for_what_mustnt_happen(Duration::from_millis(10));
-    }
+    // Wait until any initial chat creation and pending hub commands have settled.
+    ui.wait("the workspace's initial chat to settle", |ui| {
+        ui.pane().is_some_and(|pane| !ui.cx.read_entity(&pane, |p, _| p.creating_chat()))
+    });
+    ui.wait_for_commands();
     assert_eq!(ui.open_chats().len(), 1, "a new workspace has one chat open");
     assert_eq!(test_hub::listed_sessions(&client, &workspace).len(), 1, "and one on the hub");
     let first = ui.active_chat();

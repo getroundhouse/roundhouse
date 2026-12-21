@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use github::{Answer, StandIn};
 use protocol::model::{GithubToken, RecordKey};
@@ -121,11 +120,10 @@ async fn a_github_that_doesnt_answer_holds_up_only_the_connect_waiting_on_it() {
     });
     github.until_asked(2).await;
 
-    // Bounded only so a disconnect that waits on the other connect fails here, rather than once GitHub's time is up.
     let disconnecting = hub.github_account_disconnect(ada.id.clone());
-    let disconnected = tokio::time::timeout(Duration::from_secs(5), disconnecting).await;
+    let disconnected = waiting::task::for_signal("the disconnect waited on the other connect", disconnecting).await;
 
-    assert_eq!(disconnected.expect("the disconnect waited on the other connect").unwrap().id, ada.id);
+    assert_eq!(disconnected.unwrap().id, ada.id);
     assert!(!waiting.is_finished(), "the other connect is still waiting on GitHub");
 }
 

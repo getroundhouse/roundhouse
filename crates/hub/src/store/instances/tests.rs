@@ -177,15 +177,16 @@ fn an_admission_that_expires_before_it_can_write_leaves_the_ticket_unused() {
     let store = crate::store::tests::store_with_session(dir.path());
     let secret = protocol::dialing::TicketSecret::from("one-use".to_owned());
     assert!(store.instance_ticket(&"w".into(), &secret).unwrap());
-    let within = Duration::from_secs(5);
     let (sent, result) = std::sync::mpsc::channel();
     let deadline = std::thread::scope(|scope| {
         let writer = store.holding_writes();
         scope.spawn(|| {
+            // `Store::admit_worker` waits on `parking_lot::Mutex::try_lock_until`, which takes `std::time::Instant`
+            // with no injectable clock.
             let deadline = Instant::now() + Duration::from_millis(50);
             sent.send((deadline, store.admit_worker(&secret, "waiting", deadline).unwrap())).unwrap();
         });
-        let expired = result.recv_timeout(within);
+        let expired = result.recv_timeout(waiting::LIMIT);
         drop(writer);
         let (deadline, admission) = expired.expect("admission must end while the writer is held");
         assert!(matches!(admission, WorkerAdmission::Cancelled));
@@ -194,6 +195,6 @@ fn an_admission_that_expires_before_it_can_write_leaves_the_ticket_unused() {
 
     // A task that starts late finds a free writer, even though it has no time left.
     assert!(matches!(store.admit_worker(&secret, "late", deadline).unwrap(), WorkerAdmission::Cancelled));
-    let fresh = store.admit_worker(&secret, "fresh", Instant::now() + within).unwrap();
+    let fresh = store.admit_worker(&secret, "fresh", Instant::now() + waiting::LIMIT).unwrap();
     assert!(matches!(fresh, WorkerAdmission::Admitted(id) if id == InstanceId::from("w")));
 }

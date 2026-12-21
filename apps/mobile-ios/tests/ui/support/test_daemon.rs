@@ -1,14 +1,11 @@
 use std::path::Path;
 use std::process::{Child, Stdio};
-use std::time::Duration;
 
 use client_core::Connection;
 use process::testing::WholeEnvironment;
 use protocol::model::{Project, Workspace};
 use protocol::paths::{ENV_HOME, ENV_WORKSPACES, Paths};
 use tempfile::TempDir;
-
-use super::phone::TIMEOUT;
 
 const DAEMON_FOR_TESTS: &str = env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_daemon_for_tests");
 const FAKE_CLAUDE: &str = env!("CARGO_BIN_FILE_FAKE_CLAUDE_fake_claude");
@@ -72,7 +69,7 @@ impl TestDaemon {
             .unwrap();
         self.hub = Some(hub);
         keep_this_processs_client_key_apart();
-        waiting::thread::until(TIMEOUT, "timed out waiting for the hub to start", || {
+        waiting::thread::wait("timed out waiting for the hub to start", || {
             local_hub::connect_local(self.runtime.handle(), &self.paths, "test").is_ok()
         });
     }
@@ -82,7 +79,7 @@ impl TestDaemon {
         let stopped = local_hub::stop_hub(self.runtime.handle(), &self.paths);
         // Not again in a test that failed, since a panic as it unwinds would end the run without saying why.
         assert!(stopped.is_ok() || std::thread::panicking(), "the hub didn't stop: {stopped:?}");
-        waiting::thread::up_to(Duration::from_secs(5), || !matches!(hub.try_wait(), Ok(None)));
+        waiting::thread::up_to(waiting::LIMIT, || !matches!(hub.try_wait(), Ok(None)));
         let _ = hub.kill();
         let _ = hub.wait();
     }

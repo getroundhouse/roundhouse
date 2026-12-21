@@ -1,7 +1,7 @@
 //! The pass that reads the index ahead of the searches, taken a step at a time where the order matters.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::client::log::TranscriptScope;
 use protocol::client::transcripts::{SEARCH_TIMEOUT, Search, SearchOutcome};
@@ -92,7 +92,7 @@ fn a_deletion_is_written_beside_a_search_which_shows_nothing_of_it_and_what_was_
         let mut searching = lock(&store.finder);
         let deleting = threads.spawn(|| store.delete_archive(&old.id, old.rev).map(|_| ()));
         let written = || store.get_workspace(&old.id).is_err();
-        waiting::thread::until(Duration::from_secs(10), "the deletion waited for the search", written);
+        waiting::thread::wait("the deletion waited for the search", written);
         reuse_a_row(&store, before);
 
         // The search still has "birch secret" for the row "cedar plans" took, under a chat that's gone.

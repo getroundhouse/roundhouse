@@ -6,7 +6,7 @@ fn a_newer_record_is_from_elsewhere_only_when_its_draft_isnt_the_one_kept_from_h
     let drafts = Drafts::start(&keeping_hub(&dir.path().join("hub.sock"), 5));
 
     drafts.set(DraftChange::Composer(chat("a"), DraftToKeep::new("typed here")));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     assert!(
         !drafts.from_elsewhere(&KeptDraft::composer(&told("a", 5, "typed here"))),
@@ -59,7 +59,7 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
     );
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed")));
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed as the hub went")));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     assert!(
         !drafts.from_elsewhere(&KeptDraft::composer(&told("a", 100, "typed elsewhere"))),
@@ -70,7 +70,7 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
     assert!(drafts.caught_up().try_recv().is_err());
     drafts.reconnect(&keeping_hub(&dir.path().join("hub.sock"), 5));
 
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert!(!drafts.unkept(&DraftKey::Composer(chat("a"))));
     assert!(
         drafts.from_elsewhere(&KeptDraft::composer(&told("a", 100, "typed elsewhere"))),
@@ -120,7 +120,7 @@ fn reopening_a_question_keeps_the_local_answer_until_the_feed_catches_up() {
         answers: answers.clone(),
     });
     drafts.typed(edit);
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(drafts.take_question(&card), answers);
 
     let mut saved = card.clone();
@@ -136,7 +136,7 @@ fn reopening_a_question_keeps_the_local_answer_until_the_feed_catches_up() {
         Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::OpenQuestion(saved.clone()))))
     });
     drafts.reconnect(&client);
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(drafts.take_question(&card), answers);
     card.rev = Rev::new(3);
     assert!(drafts.take_question(&card).is_empty());

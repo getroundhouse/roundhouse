@@ -39,8 +39,6 @@ impl Hub {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use protocol::client::ClientRequest;
     use protocol::client::v7::ClientToHub;
     use rrpc::Error;
@@ -59,7 +57,7 @@ mod tests {
                 .0
         };
         let hub = Hub::caught_up_on(&open());
-        let next = || checks.recv_timeout(Duration::from_secs(5)).unwrap();
+        let next = || checks.recv_timeout(waiting::LIMIT).unwrap();
         let key = ProviderName::from("saved-id");
         let before = Instant::now();
         let pending = hub.test_provider(key.clone());

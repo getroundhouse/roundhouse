@@ -9,7 +9,7 @@ use tokio::time::timeout;
 use crate::hub::Hub;
 
 /// Long enough for anything here on a busy machine.
-pub(super) const WAIT: Duration = Duration::from_secs(10);
+pub(super) const WAIT: Duration = waiting::LIMIT;
 
 /// On tokio's paused clock a sleep lasts until everything else is waiting, so the hub's own timers, of seconds, don't
 /// pass.

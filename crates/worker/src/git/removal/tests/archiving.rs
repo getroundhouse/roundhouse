@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use process::Program;
 use protocol::worker::{RemoveWorkspace, RepoSource};
 
@@ -7,9 +5,6 @@ use super::super::*;
 use crate::git::tests::{named, new_repo, run};
 use crate::git::{prepare_workspace, restore_workspace, worktree_there};
 use crate::testing::given;
-
-/// Long enough to delete a few files on a busy machine.
-const DELETE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Lets a held deleter go when it goes, so a test that fails leaves nothing waiting.
 struct Release(pub(super) PathBuf);
@@ -98,7 +93,7 @@ impl Archived {
 
     pub(super) async fn wait_until_deleted(&self) {
         assert!(self.deleting().is_dir(), "it was moved aside");
-        waiting::task::until_ok(DELETE_TIMEOUT, || {
+        waiting::task::wait_ok(|| {
             let waiting = self.waiting();
             if waiting.is_empty() { Ok(()) } else { Err(format!("{waiting:?} are still waiting to be deleted")) }
         })
@@ -132,10 +127,12 @@ fn archiving_returns_before_the_files_are_deleted_and_they_go_after_the_worker_h
     let held = Deleter(Program::new("/bin/sh", ["-c", script, released.to_str().unwrap()]));
     let release = Release(released);
 
-    let returned =
-        worker.block_on(async { tokio::time::timeout(DELETE_TIMEOUT, archived.remove_with(false, &held)).await });
+    let returned = worker.block_on(waiting::task::for_signal(
+        "archiving to return before files are deleted",
+        archived.remove_with(false, &held),
+    ));
 
-    returned.expect("it waited for the files to be deleted").unwrap();
+    returned.unwrap();
     assert!(!archived.path.exists());
     assert_eq!(archived.waiting().len(), 1, "its files are still waiting");
     // Its tasks go with it, the one waiting on the deleter included.
@@ -211,15 +208,21 @@ async fn nothing_is_moved_aside_while_another_archive_holds_the_lock() {
     let other = File::create(archived.deleting().join(LOCK)).unwrap();
     other.lock().unwrap();
     let (removing, repo) = (archived.removing(&archived.path, false, None), archived.repo.clone());
+    let (blocked_tx, blocked_rx) = tokio::sync::oneshot::channel();
 
-    let mut archiving = tokio::spawn(async move { remove_workspace(&given(), &repo, &removing, &deleter()).await });
+    let archiving = tokio::spawn(async move {
+        remove_workspace_with(&given(), &repo, &removing, &deleter(), move || {
+            let _ = blocked_tx.send(());
+        })
+        .await
+    });
 
-    // A bound, since what mustn't happen has no condition to wait on.
-    let early = tokio::time::timeout(Duration::from_millis(500), &mut archiving).await;
-    assert!(early.is_err(), "it went ahead while another archive held the lock");
+    waiting::task::for_signal("archive to block on the .deleting lock", blocked_rx).await.unwrap();
+    assert!(!archiving.is_finished(), "it went ahead while another archive held the lock");
     assert!(archived.path.join("a.txt").exists());
+    assert!(archived.waiting().is_empty(), "nothing should be moved aside while locked");
     drop(other);
-    archiving.await.unwrap().unwrap();
+    waiting::task::for_signal("archive to finish once lock released", archiving).await.unwrap().unwrap();
     assert!(!archived.path.exists());
     archived.wait_until_deleted().await;
 }

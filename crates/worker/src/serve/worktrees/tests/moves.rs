@@ -4,7 +4,6 @@ use protocol::worker::{RestoreWorkspace, WorktreeThere, WorktreeThereReply};
 
 use super::super::{add_child, remove, restore, there};
 use super::support::{added, served};
-use crate::serve::moves::tests::BOUND;
 
 #[tokio::test]
 async fn an_add_heard_again_waits_for_one_under_way_and_answers_with_what_it_made() {
@@ -13,10 +12,13 @@ async fn an_add_heard_again_waits_for_one_under_way_and_answers_with_what_it_mad
     let path = served.child();
     // Held as an add under way holds it, so whether the next waits doesn't turn on which git finishes first.
     let under_way = state.moves.alone(Path::new(&path)).await;
-    let heard_again = add_child(state, served.adding());
-    tokio::pin!(heard_again);
-    let early = tokio::time::timeout(BOUND, &mut heard_again).await;
-    assert!(early.is_err() && !Path::new(&path).exists(), "it didn't wait for the one under way");
+    let mut heard_again = std::pin::pin!(add_child(state, served.adding()));
+    let early = tokio::select! {
+        biased;
+        _ = &mut heard_again => true,
+        () = std::future::ready(()) => false,
+    };
+    assert!(!early && !Path::new(&path).exists(), "it didn't wait for the one under way");
     drop(under_way);
     let first = added(heard_again.await);
 

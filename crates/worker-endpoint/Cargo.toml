@@ -19,6 +19,7 @@ connection-iroh = { workspace = true, features = ["testing"] }
 hub-endpoint.workspace = true
 iroh-relay = { workspace = true, features = ["server"] }
 tempfile.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

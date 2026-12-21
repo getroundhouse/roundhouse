@@ -2,7 +2,6 @@
 //! of the chat once it's opened again, however long the worker takes over a file or the stop.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::attachment::{AttachmentBytes, MediaType};
@@ -25,10 +24,6 @@ use crate::hub::tests::flushed;
 use crate::session::Item;
 use crate::store::AddedBy;
 use crate::worker_link::Answer;
-
-/// How long a test gives the hub to ask of an agent what it mustn't yet, which with a stand-in for the worker it would
-/// do in a few milliseconds.
-const NOT_ASKED_WITHIN: Duration = Duration::from_millis(300);
 
 pub(super) type Answered = Result<WorkerResponse, ApiError>;
 
@@ -238,13 +233,22 @@ async fn a_chat_opened_again_as_its_agent_stops_starts_another_once_the_last_has
             },
         }
         let later = opened_again_and_asked(&hub, &chat.id).await;
-        let asked_more = || to_agent(&asked, &chat.id).len() > stopping.len();
-        let before_it_had_gone = waiting::task::up_to(NOT_ASKED_WITHIN, asked_more).await;
-        the_agent_went(&hub, &chat.id, run).await;
+        waiting::task::wait("the worker to be asked to stop the previous agent", || {
+            to_agent(&asked, &chat.id).len() >= stopping.len()
+        })
+        .await;
+        assert_eq!(to_agent(&asked, &chat.id), stopping, "{opened_again:?}: started while stop was held");
         stop.send(Ok(WorkerResponse::Ok)).unwrap();
+        waiting::task::for_signal("closing ended", closing).await.unwrap().unwrap();
+        let live = hub.live_session(&chat.id).await.unwrap();
+        waiting::task::wait("delivery to wait for previous exit or start early", || {
+            live.waiting_for_exit() || to_agent(&asked, &chat.id).len() > stopping.len()
+        })
+        .await;
+        let before_it_had_gone = to_agent(&asked, &chat.id).len() > stopping.len();
+        the_agent_went(&hub, &chat.id, run).await;
         let given = || asked.prompts_given(&chat.id).contains(&later);
-        waiting::task::until(TIMEOUT, "the next agent to be given the prompt", given).await;
-        timeout(TIMEOUT, closing).await.expect("closing ended").unwrap().unwrap();
+        waiting::task::wait("the next agent to be given the prompt", given).await;
 
         assert!(!before_it_had_gone, "{opened_again:?}: {:?}", to_agent(&asked, &chat.id));
         let then = [ToAgent::Start, ToAgent::Prompt(later)];

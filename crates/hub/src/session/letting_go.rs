@@ -54,10 +54,51 @@ impl LiveSession {
 
     /// Waits until the run's exit is recorded, or its worker has gone.
     pub(super) async fn until_gone(&self, run: RunId, mut live: broadcast::Receiver<Live>) {
+        let waiting = Self::note_waiting_for_exit(self);
         while self.state.lock().agent.is_some_and(|agent| agent.run == run) {
             if let Err(broadcast::error::RecvError::Closed) = live.recv().await {
                 break;
             }
         }
+        ExitWaitGuard::finish(waiting);
     }
+
+    #[cfg(test)]
+    pub(crate) fn waiting_for_exit(&self) -> bool {
+        self.state.lock().waiting_for_exit
+    }
+
+    #[cfg(test)]
+    fn note_waiting_for_exit(session: &Self) -> ExitWaitGuard<'_> {
+        session.state.lock().waiting_for_exit = true;
+        ExitWaitGuard(session)
+    }
+
+    #[cfg(not(test))]
+    fn note_waiting_for_exit(_session: &Self) -> ExitWaitGuard {
+        ExitWaitGuard
+    }
+}
+
+#[cfg(test)]
+struct ExitWaitGuard<'a>(&'a LiveSession);
+
+#[cfg(test)]
+impl ExitWaitGuard<'_> {
+    fn finish(_guard: Self) {}
+}
+
+#[cfg(test)]
+impl Drop for ExitWaitGuard<'_> {
+    fn drop(&mut self) {
+        self.0.state.lock().waiting_for_exit = false;
+    }
+}
+
+#[cfg(not(test))]
+struct ExitWaitGuard;
+
+#[cfg(not(test))]
+impl ExitWaitGuard {
+    fn finish(_guard: Self) {}
 }

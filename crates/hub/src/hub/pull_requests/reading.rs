@@ -88,6 +88,8 @@ pub(in super::super) struct Reading {
     pub(super) agent_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<()>>>>,
     pub(super) remote_read_at: Mutex<HashMap<WorkspaceId, Instant>>,
     pub(super) counted: Mutex<HashMap<WorkspaceId, Counted>>,
+    #[cfg(test)]
+    pub(super) spacing_waiters: std::sync::atomic::AtomicUsize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +107,8 @@ impl Reading {
             agent_gates: Mutex::new(HashMap::new()),
             remote_read_at: Mutex::new(HashMap::new()),
             counted: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            spacing_waiters: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -126,6 +130,19 @@ impl Reading {
         let last =
             self.schedules.lock().get(id).map(|last| last.read_at).max(self.remote_read_at.lock().get(id).copied());
         if let Some(last) = last {
+            #[cfg(test)]
+            struct Guard<'a>(&'a std::sync::atomic::AtomicUsize);
+            #[cfg(test)]
+            impl Drop for Guard<'_> {
+                fn drop(&mut self) {
+                    self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            #[cfg(test)]
+            let _guard = {
+                self.spacing_waiters.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Guard(&self.spacing_waiters)
+            };
             tokio::time::sleep_until(last + spacing).await;
         }
     }

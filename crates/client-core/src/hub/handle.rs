@@ -154,9 +154,10 @@ impl Hub {
         R::Reply: Send + 'static,
     {
         let kept = self.kept.drafts().flushed();
+        let hub = Arc::clone(&self.kept);
         self.start(move |connection| {
             // An answer, whether it's kept or as far as it could get, so a hub that's gone can't hold this forever.
-            let _ = kept.recv();
+            Kept::wait_for_kept(&hub, &kept);
             connection.call(request)
         })
     }
@@ -175,6 +176,19 @@ impl Hub {
     /// The commands started on every connection. A client about to exit waits for them with [`Commands::finished`].
     pub fn commands(&self) -> Commands {
         self.kept.lasting().commands()
+    }
+
+    /// Reads started with `start_read` on every connection, so tests can establish a causal boundary after releasing
+    /// a held read without sleeping.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn reads(&self) -> Commands {
+        self.kept.lasting().reads()
+    }
+
+    /// How many queued callers are currently blocked waiting for their turn in `session_id`'s prompt line.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn line_waiters(&self, session_id: &SessionId) -> usize {
+        self.kept.lasting().line_waiters(session_id)
     }
 
     /// Captures outgoing rRPC commands already admitted on the active connection, skipping
@@ -328,5 +342,24 @@ impl Hub {
         self.kept.set_ready(None);
         self.kept.connected(connection);
         self.kept.set_ready(Some(connection.clone()));
+    }
+}
+
+#[cfg(test)]
+impl Hub {
+    pub(crate) fn alone(&self) -> bool {
+        Arc::strong_count(&self.kept) == 1
+    }
+
+    pub(crate) fn waiting_on_kept(&self) -> usize {
+        self.kept.waiting_on_kept()
+    }
+
+    pub(crate) fn in_use_waiting(&self) -> usize {
+        self.kept.in_use().waiting_to_send()
+    }
+
+    pub(crate) fn in_use_in_flight(&self) -> usize {
+        self.kept.in_use().in_flight()
     }
 }

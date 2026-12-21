@@ -87,8 +87,6 @@ impl Conversations {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use client_core::conversation::Conversation;
     use client_core::stand_in_hub::{self, Does};
     use client_core::{Hub, Introduction};
@@ -130,7 +128,7 @@ mod tests {
 
         let closed = Session { closed_at_ms: Some(1), ..here.clone() };
         conversations.follow([&closed, &there], &voices);
-        assert_eq!(ended.recv_timeout(Duration::from_secs(10)), Ok(here.id.clone()));
+        assert_eq!(ended.recv_timeout(waiting::LIMIT), Ok(here.id.clone()));
         assert!(conversations.get(&here.id).is_some_and(|c| !c.is_here()), "not read again meanwhile");
 
         conversations.follow([&there], &voices);

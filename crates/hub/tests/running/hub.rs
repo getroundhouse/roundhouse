@@ -8,7 +8,7 @@ use protocol::dialing::HubAddress;
 use protocol::pairing::PairingLink;
 use protocol::paths::Paths;
 
-pub(crate) const WITHIN: Duration = Duration::from_secs(10);
+pub(crate) const WITHIN: Duration = waiting::LIMIT;
 
 /// A hub running in this process, reached by its loopback endpoint, with a relay that a device reaches it through: its
 /// own relay, or, for one started [`Running::beside`] another, that hub's.

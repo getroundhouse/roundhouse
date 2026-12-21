@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome};
@@ -158,7 +157,7 @@ async fn an_answer_that_lands_as_its_list_is_let_go_of_is_dropped() {
     });
     let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
     let reader = tokio::spawn(client.current().snapshot());
-    waiting::task::until(Duration::from_secs(5), "catalog read did not start", || hub.status().requests == 1).await;
+    waiting::task::wait("catalog read did not start", || hub.status().requests == 1).await;
     assert!(!answer.is_finished() && !reader.is_finished());
 
     withdrawal.forget_model_lists(|_| true).await;
@@ -187,7 +186,7 @@ async fn even_an_unrecorded_withdrawal_clears_the_saved_choices() {
     hub.holding_observations().await.forget_model_lists(|_| true).await;
     store_of(&hub).give_revisions();
 
-    let update = tokio::time::timeout(Duration::from_secs(5), watch.next()).await.unwrap().unwrap();
+    let update = waiting::task::for_signal("catalog withdrawal update", watch.next()).await.unwrap();
     assert!(
         matches!(update, rrpc::Update::Replace(list) if list.through == watch.initial.through && list.entry(&key).is_none())
     );
@@ -226,7 +225,7 @@ async fn a_list_asked_again_as_its_failed_lookup_ends_is_asked_for_once_it_has()
     drop(ending);
 
     assert_eq!(again.lookup, ModelLookup::Asking);
-    waiting::task::until(Duration::from_secs(5), "the agent asked again", || {
+    waiting::task::wait("the agent asked again", || {
         hub.model_list_held(&installed).is_some_and(|list| list.rev > again.rev)
     })
     .await;
@@ -260,7 +259,7 @@ async fn a_quiet_catalog_withdraws_an_expired_login_and_drops_its_late_answer_on
     let entry = watch.initial.entry(&key).unwrap();
     assert_eq!(entry.choices, Choices::Refreshing { previous: Some(offered()) });
     clock.set(end);
-    let update = tokio::time::timeout(Duration::from_secs(5), watch.next()).await.unwrap().unwrap();
+    let update = waiting::task::for_signal("catalog withdrawal update", watch.next()).await.unwrap();
     assert!(matches!(update, rrpc::Update::Replace(catalog) if catalog.entries.is_empty()));
 
     let renewed = AccountConnect { token: LoginToken::new("synthetic-replacement"), ..connect(Some(account.id)) };

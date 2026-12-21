@@ -70,13 +70,15 @@ impl AppTasks {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
-    use tokio::time::timeout;
-
     use super::*;
 
-    const WITHIN: Duration = Duration::from_secs(2);
+    async fn is_ready(future: impl Future<Output = ()>) -> bool {
+        tokio::select! {
+            biased;
+            () = future => true,
+            () = std::future::ready(()) => false,
+        }
+    }
 
     #[tokio::test]
     async fn dropping_an_owned_task_cancels_it_unless_detached() {
@@ -84,7 +86,7 @@ mod tests {
         let (mut send, receive) = oneshot::channel::<()>();
         let cancelled = spawn_owned(&runtime, receive);
         drop(cancelled);
-        timeout(WITHIN, send.closed()).await.unwrap();
+        waiting::task::for_signal("cancelled task receiver to close", send.closed()).await;
 
         let (release, gate) = oneshot::channel();
         let (done, finished) = oneshot::channel();
@@ -94,7 +96,7 @@ mod tests {
         });
         drop(owned.detach());
         release.send(()).unwrap();
-        assert_eq!(timeout(WITHIN, finished).await.unwrap(), Ok(7));
+        assert_eq!(waiting::task::for_signal("detached task result", finished).await, Ok(7));
     }
 
     #[tokio::test]
@@ -107,10 +109,10 @@ mod tests {
             done.send(()).unwrap();
         }));
         assert_eq!(tasks.tracker.len(), 1);
-        assert!(timeout(Duration::ZERO, tasks.wait()).await.is_err());
+        assert!(!is_ready(tasks.wait()).await);
         let next = tasks.submit(async { 7 });
         release.send(()).unwrap();
-        timeout(WITHIN, tasks.wait()).await.unwrap();
+        waiting::task::for_signal("submitted tasks to finish", tasks.wait()).await;
         assert_eq!(finished.await, Ok(()));
         assert_eq!(next.await, Ok(7));
         assert!(tasks.tracker.is_empty());
@@ -130,12 +132,12 @@ mod tests {
         });
         let failed = tasks.submit(async { panic!("task failed") });
         let mut waiting = std::pin::pin!(tasks.wait());
-        assert!(timeout(Duration::ZERO, &mut waiting).await.is_err());
+        assert!(!is_ready(&mut waiting).await);
         parent.await.unwrap();
         assert!(failed.await.is_err());
-        assert!(timeout(Duration::ZERO, &mut waiting).await.is_err());
+        assert!(!is_ready(&mut waiting).await);
         release.send(()).unwrap();
-        timeout(WITHIN, waiting).await.unwrap();
+        waiting::task::for_signal("nested tasks to finish", waiting).await;
         assert_eq!(finished.await, Ok(()));
     }
 }

@@ -21,7 +21,7 @@ use super::{Endpoint, EndpointPorts, Endpoints, Incoming};
 use crate::hub::tests::hub_in;
 use crate::store::tests::store_with_session;
 
-const WITHIN: Duration = Duration::from_secs(10);
+const WITHIN: Duration = waiting::LIMIT;
 
 #[tokio::test]
 async fn revocation_with_failed_cleanup_keeps_the_other_devices_published_without_rereading_them() {

@@ -153,12 +153,8 @@ mod tests {
 
     #[tokio::test]
     async fn publication_holds_back_the_next_switch_but_releases_the_database_writer() {
-        use std::time::Duration;
-
         use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
-        use tokio::time::timeout;
 
-        const WAIT: Duration = Duration::from_secs(10);
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let api = HubSwitchesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
@@ -170,11 +166,11 @@ mod tests {
         let reader = tokio::task::spawn_blocking(move || {
             let _reading = changes.borrow();
             held.send(()).unwrap();
-            resume.recv_timeout(WAIT).unwrap();
+            resume.recv_timeout(waiting::LIMIT).unwrap();
         });
         ready.await.unwrap();
         let saving = tokio::spawn(async move { api.set(Switch::Computer, true).await });
-        let notice = timeout(WAIT, notices.recv()).await.unwrap().unwrap();
+        let notice = waiting::task::for_signal("hub settings notice", notices.recv()).await.unwrap();
         assert!(matches!(notice.as_ref(), HubNotice::HubSettings(s) if s.computer_on == Some(true)));
         assert!(hub.computer_on());
         assert!(hub.configuring.try_lock().is_none());

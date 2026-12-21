@@ -40,6 +40,8 @@ impl Contexts {
             client: Arc::downgrade(client),
             known: Mutex::default(),
             changed: watch::channel(()).0,
+            #[cfg(feature = "testing")]
+            excess_closed: std::sync::atomic::AtomicUsize::new(0),
         });
         tokio::spawn(follow(Arc::clone(&following), events));
         let holding = json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true });
@@ -105,6 +107,11 @@ impl Contexts {
     pub fn tab(&self, target: &TargetId) -> Option<Tab> {
         let seen = self.following.known.lock().tab(target);
         seen.map(|seen| Tab::new(seen, Arc::clone(&self.following)))
+    }
+
+    #[cfg(feature = "testing")]
+    pub fn excess_tabs_closed(&self) -> usize {
+        self.following.excess_closed.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     async fn send(&self, method: &str, params: Value) -> Result<Value, CommandError> {

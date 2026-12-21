@@ -1,11 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use protocol::frame;
 use protocol::model::{AgentKind, AgentLogin, LoginToken};
 use protocol::worker::{AccountFor, AgentSpec, TitleFor, WorkerCall, WorkerOutcome, WorkerRequest, WorkerResponse};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::time::timeout;
 
 use super::{Worker, agent_start, config, hello, reply, start_worker};
 
@@ -25,7 +23,7 @@ fn login(token: &str) -> AgentLogin {
 
 async fn ran(dir: &Path, times: usize) -> Vec<String> {
     let ran = dir.join("ran");
-    waiting::task::until_ok(Duration::from_secs(10), || {
+    waiting::task::wait_ok(|| {
         let mut lines: Vec<String> =
             std::fs::read_to_string(&ran).unwrap_or_default().lines().map(str::to_string).collect();
         if lines.len() < times {
@@ -79,7 +77,7 @@ async fn an_agent_a_title_and_an_account_read_each_run_under_the_login_they_came
     let WorkerOutcome::Response(WorkerResponse::Account(account)) = &answered[2] else { panic!("{answered:?}") };
     assert_eq!((account.logged_in, account.login.as_deref(), &account.id), (true, Some("Long-lived token"), &None));
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }
 
 #[tokio::test]
@@ -108,5 +106,5 @@ async fn without_a_login_the_cli_is_given_no_token_even_after_a_call_that_had_on
     let without = format!("account {} {}", own("CLAUDE_CODE_OAUTH_TOKEN"), own("ANTHROPIC_API_KEY"));
     assert_eq!(ran(dir.path(), 2).await, ["account for-the-first none".to_string(), without]);
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }

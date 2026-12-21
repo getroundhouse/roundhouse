@@ -66,7 +66,7 @@ mod tests {
     use crate::loopback::browsing::fetch;
 
     const NEVER: Duration = Duration::from_secs(600);
-    const SOON: Duration = Duration::from_secs(5);
+    const SOON: Duration = waiting::LIMIT;
 
     fn listening(state: &str) -> (Listening<ToolSignInReturned>, SocketAddr) {
         let bound = Bound::new().unwrap();

@@ -60,7 +60,12 @@ pub(super) fn publish(rpc: &Publishers, chat: u64) -> Cursor {
 }
 
 pub(super) async fn pending(rpc: &Publishers) {
-    assert!(tokio::time::timeout(Duration::from_secs(1), rpc.flush()).await.is_err());
+    let mut flush = std::pin::pin!(rpc.flush());
+    tokio::select! {
+        biased;
+        result = &mut flush => panic!("flush finished unexpectedly: {result:?}"),
+        () = tokio::time::advance(Duration::from_secs(1)) => {}
+    }
 }
 
 #[tokio::test(start_paused = true)]

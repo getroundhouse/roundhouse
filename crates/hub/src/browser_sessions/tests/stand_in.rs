@@ -11,7 +11,6 @@ use crate::browser_sessions::{BrowserBuilds, BrowserSessions, HubChrome};
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
-pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 pub(crate) const A_DAY: Duration = Duration::from_hours(24);
 
 /// The sessions in `dir`'s browser folder, with builds listed at `listing`, a server's address.
@@ -58,5 +57,5 @@ impl Record {
 }
 
 pub(crate) async fn stopped(id: u32) {
-    waiting::task::until(LIMIT, "the browser is still running", || !is_running(id)).await;
+    waiting::task::wait("the browser is still running", || !is_running(id)).await;
 }

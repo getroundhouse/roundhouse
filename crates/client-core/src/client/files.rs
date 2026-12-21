@@ -140,8 +140,6 @@ impl Connection {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use protocol::client::v7::ClientToHub;
     use rrpc::Error;
 
@@ -160,7 +158,7 @@ mod tests {
             let before = Instant::now();
             let pending = hub.attachment_location(chat.clone(), id.clone());
             let submitted = Instant::now();
-            let Query { request, respond } = requests.recv_timeout(Duration::from_secs(5)).unwrap();
+            let Query { request, respond } = requests.recv_timeout(waiting::LIMIT).unwrap();
             assert_eq!(request.method.name, "Attachments.location");
             assert_eq!(request.input, rrpc::encode((&chat, &id)).unwrap());
             assert!((before + RPC_TIMEOUT..=submitted + RPC_TIMEOUT).contains(&request.deadline.unwrap()));

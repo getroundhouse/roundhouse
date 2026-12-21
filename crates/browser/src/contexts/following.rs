@@ -1,3 +1,5 @@
+#[cfg(feature = "testing")]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
@@ -30,6 +32,8 @@ pub(super) struct Following {
     pub(super) known: Mutex<Known>,
     /// Told whenever a tab is ready or gone, or the browser has gone.
     pub(super) changed: watch::Sender<()>,
+    #[cfg(feature = "testing")]
+    pub(super) excess_closed: AtomicUsize,
 }
 
 #[derive(Deserialize)]
@@ -79,7 +83,14 @@ fn attached(following: &Arc<Following>, event: Event) {
             // tab to run before answering Page.enable, so send both without waiting for either answer.
             Arrived::Tab => tokio::join!(watch(&client, &session), resume(&client, &session)).1,
             Arrived::Other => resume(&client, &session).await,
-            Arrived::PastTheLimit { waiting } => close_excess_tab(&client, &target, waiting.as_ref()).await,
+            Arrived::PastTheLimit { waiting } => {
+                let closed = close_excess_tab(&client, &target, waiting.as_ref()).await;
+                #[cfg(feature = "testing")]
+                if closed.is_ok() {
+                    following.excess_closed.fetch_add(1, Ordering::SeqCst);
+                }
+                closed
+            }
         };
         if let Err(error) = settled {
             debug!(name: "browser.target.unsettled", %error, "A target the browser held went before it was let go");

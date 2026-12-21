@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use protocol::client::listed::{Listed, ReferenceObservations, WorkspaceObservations};
 use protocol::client::subscriptions::Subject;
 use protocol::client::{ClientRequest, ClientResponse, HubFrame, HubNotice, ObservationNotice, ReplyOutcome};
@@ -13,8 +11,6 @@ use protocol::model::{
 use crate::records::{HubRecords, Snapshot};
 use crate::stand_in_hub::{self, Does, subscribed};
 use crate::{Connection, FollowedWorkspace, RecordsFeed};
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn twelve() -> ReferenceAsk {
     ReferenceAsk {
@@ -117,7 +113,7 @@ fn unseen() -> RepositoryUnseen {
 /// Reads the workspace `elm` once the hub has said it all, with every workspace followed at its own level.
 fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorkspace>, crate::ChipView)) {
     let records = RecordsFeed::start(client);
-    waiting::thread::until(TIMEOUT, "the hub's records", || records.connected());
+    waiting::thread::wait("the hub's records", || records.connected());
     let feed = records.chips();
     let view = feed.view();
     let workspaces = records.snapshot().workspaces().iter().map(|workspace| workspace.id.clone()).collect::<Vec<_>>();
@@ -125,7 +121,7 @@ fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorks
     let followed = workspaces.iter().map(|id| records.follow_workspace(id)).collect();
     view.show(vec![crate::ChipKey::Github(twelve())]);
     let read = || Read::of(&records.snapshot(), &elm);
-    waiting::thread::until(TIMEOUT, "the pull request with its checks, the unseen repository and the chip", || {
+    waiting::thread::wait("the pull request with its checks, the unseen repository and the chip", || {
         let read = read();
         read.checks.is_some() && read.unseen.is_some() && read.chip.is_some()
     });

@@ -214,7 +214,7 @@ mod tests {
                 run.exit(status.code(), crate::stdio::signal_of(status), Vec::new(), run.requested()).await;
             }
         });
-        waiting::task::until(Duration::from_secs(5), "the CLI ignores SIGTERM", || ready.exists()).await;
+        waiting::task::wait("the CLI ignores SIGTERM", || ready.exists()).await;
         // So the grace passes at once. Nothing else waits on the clock, which would jump past it too.
         tokio::time::pause();
 

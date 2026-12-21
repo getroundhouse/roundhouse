@@ -9,9 +9,6 @@ use sound::{Played, SpeakersError};
 use crate::speaking::parts::{Output, Speech, Voice};
 use crate::{Speaking, TextId, Update};
 
-/// Long enough for anything a test waits on, which takes milliseconds.
-const TIMEOUT: Duration = Duration::from_secs(10);
-
 /// Longer than any test, so the output is closed only when a test means it to be.
 const KEEP: Duration = Duration::from_secs(600);
 
@@ -132,13 +129,13 @@ impl Harness {
     /// Waits until the output has been given `count` more marks.
     fn marks(&self, count: usize) {
         for _ in 0..count {
-            let seen = self.seen.recv_timeout(TIMEOUT).unwrap();
+            let seen = self.seen.recv_timeout(waiting::LIMIT).expect("output mark");
             assert!(matches!(seen, Seen::Mark(_)), "{seen:?}");
         }
     }
 
     fn closed(&self) {
-        assert_eq!(self.seen.recv_timeout(TIMEOUT), Ok(Seen::Closed));
+        assert_eq!(self.seen.recv_timeout(waiting::LIMIT), Ok(Seen::Closed));
     }
 
     fn reach(&self, count: usize) {
@@ -157,7 +154,7 @@ impl Harness {
     fn until(&self, last: &str) -> Vec<String> {
         let mut seen = Vec::new();
         while seen.last().is_none_or(|update| update != last) {
-            match self.updates.recv_timeout(TIMEOUT) {
+            match self.updates.recv_timeout(waiting::LIMIT) {
                 Ok(update) => seen.push(format!("{update:?}")),
                 Err(e) => panic!("{e} waiting for {last}, after {seen:?}"),
             }
@@ -274,10 +271,10 @@ fn the_voice_speaks_at_the_speed_last_chosen() {
     harness.speaking.set_speed(Speed::Faster);
     harness.read(REPLY, "One.");
     harness.marks(1);
-    assert_eq!(harness.spoken.recv_timeout(TIMEOUT), Ok(("One.".to_string(), Speed::Faster)));
+    assert_eq!(harness.spoken.recv_timeout(waiting::LIMIT), Ok(("One.".to_string(), Speed::Faster)));
 
     harness.speaking.set_speed(Speed::Fastest);
     harness.read(NEXT, "Two.");
     harness.marks(1);
-    assert_eq!(harness.spoken.recv_timeout(TIMEOUT), Ok(("Two.".to_string(), Speed::Fastest)));
+    assert_eq!(harness.spoken.recv_timeout(waiting::LIMIT), Ok(("Two.".to_string(), Speed::Fastest)));
 }

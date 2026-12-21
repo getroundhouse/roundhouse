@@ -257,6 +257,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "waiting",
 ]
 
 [[package]]
@@ -2147,6 +2148,7 @@ dependencies = [
  "serde",
  "tempfile",
  "tokio",
+ "waiting",
 ]
 
 [[package]]
@@ -2160,6 +2162,7 @@ dependencies = [
  "protocol",
  "thiserror 2.0.21",
  "tokio",
+ "waiting",
 ]
 
 [[package]]
@@ -2188,6 +2191,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "waiting",
 ]
 
 [[package]]
@@ -2486,6 +2490,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "waiting",
 ]
 
 [[package]]
@@ -2577,6 +2582,7 @@ dependencies = [
  "protocol",
  "speaking",
  "tempfile",
+ "waiting",
 ]
 
 [[package]]
@@ -3670,6 +3676,7 @@ dependencies = [
  "telemetry-sdk",
  "tracing",
  "uuid",
+ "waiting",
  "windows 0.62.2",
 ]
 
@@ -6729,6 +6736,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "waiting",
 ]
 
 [[package]]
@@ -6749,6 +6757,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "waiting",
 ]
 
 [[package]]
@@ -12100,6 +12109,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "waiting",
 ]
 
 [[package]]
@@ -13186,6 +13196,7 @@ dependencies = [
  "rrpc-views",
  "tokio",
  "uuid",
+ "waiting",
  "zstd 0.14.5",
 ]
 
@@ -14606,6 +14617,7 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "tracing",
+ "waiting",
  "windows 0.62.2",
 ]
 
@@ -14618,6 +14630,7 @@ dependencies = [
  "phonon",
  "sound",
  "thiserror 2.0.21",
+ "waiting",
 ]
 
 [[package]]
@@ -17179,6 +17192,7 @@ dependencies = [
  "matroska-demuxer",
  "proptest",
  "thiserror 2.0.21",
+ "waiting",
 ]
 
 [[package]]
@@ -18777,6 +18791,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "waiting",
 ]
 
 [[package]]

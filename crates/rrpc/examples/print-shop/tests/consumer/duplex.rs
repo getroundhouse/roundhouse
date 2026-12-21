@@ -6,7 +6,7 @@ use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, Connection, Duplex, Limits};
 use rrpc_stdio::negotiate_profile;
 use tokio::io::{duplex, split};
-use tokio::time::timeout;
+use waiting::task::for_signal;
 
 use super::shop::{Shop, title};
 use super::{endpoint, peers};
@@ -72,7 +72,7 @@ async fn iroh_accepts_calls_in_both_directions_while_a_stream_has_only_a_partial
     let (a, b) = peers(&caller, &owner).await;
     let (mut send, _recv) = a.open_bi().await.unwrap();
     send.write_all(&[0]).await.unwrap();
-    timeout(WITHIN, exchange(Iroh::new(a), Iroh::new(b))).await.unwrap();
+    for_signal("iroh bidirectional exchange", exchange(Iroh::new(a), Iroh::new(b))).await;
 }
 
 #[tokio::test]
@@ -81,7 +81,7 @@ async fn the_host_can_still_read_the_peers_close_code_after_the_accept_loop_ends
     let (a, b) = peers(&caller, &owner).await;
     let link = Connection::<PrintShop>::builder(Iroh::new(a.clone())).start().unwrap();
     b.close(42u32.into(), b"refused");
-    assert_eq!(timeout(WITHIN, link.closed()).await.unwrap(), Error::Disconnected);
+    assert_eq!(for_signal("link closed", link.closed()).await, Error::Disconnected);
     drop(link);
     assert!(matches!(
         a.close_reason(),
@@ -92,7 +92,7 @@ async fn the_host_can_still_read_the_peers_close_code_after_the_accept_loop_ends
 #[tokio::test]
 async fn stdio_serves_the_same_profile_with_independent_send_policies() {
     let (a, b) = pipes::<PrintShop>().await;
-    timeout(WITHIN, exchange(a, b)).await.unwrap();
+    for_signal("stdio bidirectional exchange", exchange(a, b)).await;
 }
 
 #[tokio::test]
@@ -201,9 +201,9 @@ async fn clients_share_admission_and_explicit_close_ends_recovery() {
     assert!(matches!(two.title().watch().await, Err(Error::Overloaded)));
 
     drop(server);
-    assert_eq!(timeout(WITHIN, link.closed()).await.unwrap(), Error::Disconnected);
+    assert_eq!(for_signal("link closed", link.closed()).await, Error::Disconnected);
     link.close(Error::Unauthorized);
-    assert!(matches!(timeout(WITHIN, watch.next()).await, Ok(Err(Error::Unauthorized))));
+    assert!(matches!(for_signal("watch unauthorized", watch.next()).await, Err(Error::Unauthorized)));
     assert_eq!(two.current().await, Err(Error::Unauthorized));
 }
 
@@ -215,14 +215,14 @@ async fn clients_do_not_keep_the_transport_open_after_the_owner_leaves() {
     let catalog = CatalogClient::new(client.client::<Storefront>().unwrap());
     let mut watch = catalog.title().watch().await.unwrap();
     drop(client);
-    assert_eq!(timeout(WITHIN, server.closed()).await.unwrap(), Error::Disconnected);
-    assert!(matches!(timeout(WITHIN, watch.next()).await, Ok(Err(Error::Disconnected))));
+    assert_eq!(for_signal("server closed", server.closed()).await, Error::Disconnected);
+    assert!(matches!(for_signal("watch disconnected", watch.next()).await, Err(Error::Disconnected)));
     assert_eq!(catalog.current().await, Err(Error::Disconnected));
 }
 
 async fn frame_header(catalog: &CatalogClient, peer: &iroh::endpoint::Connection) -> u32 {
     let pending = catalog.rename(title(&"A".repeat(8192))).enqueue().unwrap();
-    let (_send, mut recv) = timeout(WITHIN, peer.accept_bi()).await.unwrap().unwrap();
+    let (_send, mut recv) = for_signal("accepted frame stream", peer.accept_bi()).await.unwrap();
     let mut header = [0_u8; 4];
     recv.read_exact(&mut header).await.unwrap();
     drop(pending);
@@ -269,12 +269,12 @@ async fn two_clients_share_the_call_budget_even_when_enqueued_off_the_runtime() 
     })
     .join()
     .unwrap();
-    timeout(WITHIN, committed).await.unwrap().unwrap();
+    for_signal("commit interrupted", committed).await.unwrap();
 
     let second = CatalogClient::new(link.client::<Storefront>().unwrap());
     assert!(matches!(second.current().enqueue(), Err(Error::Overloaded)));
     link.close(Error::Disconnected);
-    assert_eq!(timeout(WITHIN, pending).await.unwrap(), Err(Error::Disconnected));
+    assert_eq!(for_signal("pending call disconnected", pending).await, Err(Error::Disconnected));
 }
 
 #[tokio::test]

@@ -1,5 +1,4 @@
 use std::process::Stdio;
-use std::time::Duration;
 
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
@@ -29,7 +28,7 @@ async fn waiting_for_a_leader_releases_the_folder_its_background_command_holds()
     assert!(leader.wait().await.unwrap().success());
 
     std::fs::rename(&workspace, &archived).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), pipe.read_to_end(&mut Vec::new())).await.unwrap().unwrap();
+    waiting::task::for_signal("pipe EOF", pipe.read_to_end(&mut Vec::new())).await.unwrap();
 }
 
 #[tokio::test]
@@ -45,6 +44,6 @@ async fn dropping_a_group_leaves_another_group_running() {
 
     drop(first);
 
-    tokio::time::timeout(Duration::from_secs(5), pipe.read_to_end(&mut Vec::new())).await.unwrap().unwrap();
+    waiting::task::for_signal("pipe EOF", pipe.read_to_end(&mut Vec::new())).await.unwrap();
     assert!(second.child.try_wait().unwrap().is_none());
 }

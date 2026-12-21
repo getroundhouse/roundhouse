@@ -37,6 +37,8 @@ impl Hub {
                 || hub.requests.load(Ordering::SeqCst) != 0
                 || !hub.close_prompts_for_restart()
             {
+                #[cfg(test)]
+                hub.restart_waits.fetch_add(1, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
             hub.request_shutdown();

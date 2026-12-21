@@ -1,14 +1,12 @@
 //! What Chrome does with addresses that aren't `http` or `https`, which the hub's tools refuse, so a test of the hub's
 //! check knows where Chrome stops a page by itself and where only the check does.
 
-use std::time::Duration;
-
-use browser::{Load, Tab};
+use browser::{Load, Tab, TabEvents};
 use fetching::serving::{Reply, serve};
 use serde_json::json;
 
 use super::acting::{PATIENT, STAYS, by};
-use super::chrome::{Chrome, run, show};
+use super::chrome::{Chrome, LIMIT, run, show};
 
 /// The address of a file of the machine's, in the test's folder, as `file:` names it on each system.
 fn file_url(path: &std::path::Path) -> String {
@@ -16,9 +14,36 @@ fn file_url(path: &std::path::Path) -> String {
     format!("file:///{}", path.trim_start_matches('/'))
 }
 
-/// The address of each tab of the tab's context, once what a script started has had time to happen.
+/// Subscribes to the tab's CDP events and turns on Chrome's `Log` domain so security refusals arrive on `events`.
+async fn security_logs(tab: &Tab) -> TabEvents {
+    let events = tab.events();
+    tab.send("Log.enable", json!({}), LIMIT).await.unwrap();
+    events
+}
+
+/// Waits for Chrome to log a security error refusing navigation to `target`, without depending on English wording.
+async fn wait_for_security_refusal(events: &mut TabEvents, target: &str) {
+    let target = target.trim_end_matches('/');
+    waiting::task::for_signal(format!("Chrome security refusal for {target}"), async {
+        while let Some(event) = events.recv().await {
+            if event.method != "Log.entryAdded" {
+                continue;
+            }
+            let entry = &event.params["entry"];
+            if entry["source"] == "security"
+                && entry["level"] == "error"
+                && entry["text"].as_str().is_some_and(|text| text.contains(target))
+            {
+                return;
+            }
+        }
+        panic!("tab event stream closed before Chrome refused {target}");
+    })
+    .await;
+}
+
+/// The address of each tab of the tab's context.
 async fn shown_beside(tab: &Tab, chrome: &Chrome) -> Vec<String> {
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
     let mut shown = Vec::new();
     for each in chrome.contexts.tabs(tab.context()) {
         shown.push(each.showing().await.unwrap().address);
@@ -40,10 +65,12 @@ async fn chrome_refuses_a_page_sending_a_tab_to_a_file_or_a_chrome_page_from_a_b
 
     for start in ["about:blank", served.as_str()] {
         let tab = chrome.tab_showing(start).await;
+        let mut events = security_logs(&tab).await;
         let mut ran = Vec::new();
         for to in [file_url(&file), "chrome://version/".to_string()] {
             for script in [format!("location.href = '{to}'; 1"), format!("String(window.open('{to}'))")] {
                 ran.push((run(&tab, &script).await, script));
+                wait_for_security_refusal(&mut events, &to).await;
             }
         }
         seen.push((start, ran, shown_beside(&tab, &chrome).await));
@@ -69,15 +96,20 @@ async fn clicked_from(start: Option<&str>) -> (String, Vec<(String, Load)>, Vec<
     let file = chrome.dir.path().join("hub-file.txt");
     std::fs::write(&file, "the hub's file").unwrap();
     let start = start.map_or_else(|| format!("{}/page", site.base), str::to_string);
-    let links: String = [file_url(&file), "chrome://version/".to_string()]
+    let targets = [file_url(&file), "chrome://version/".to_string()];
+    let links: String = targets
+        .each_ref()
         .map(|to| format!(r#"<a href="{to}">{to}</a> <a href="{to}" target="_blank">{to} in a new tab</a>"#))
         .concat();
 
     let tab = chrome.tab_showing(&start).await;
+    let mut events = security_logs(&tab).await;
     run(&tab, &format!("document.body.innerHTML = '{links}'")).await.unwrap();
     let mut clicked = Vec::new();
     for element in tab.elements(by(PATIENT)).await.unwrap().unwrap() {
+        let target = targets.iter().find(|to| element.name.starts_with(to.as_str())).unwrap();
         clicked.push((element.name, tab.click(element.number, STAYS, by(PATIENT)).await.unwrap().load));
+        wait_for_security_refusal(&mut events, target).await;
     }
     let shown = shown_beside(&tab, &chrome).await;
     chrome.stop().await;

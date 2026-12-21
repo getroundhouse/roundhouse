@@ -48,20 +48,25 @@ async fn a_check_asks_github_who_an_account_is_and_clients_hear_of_its_new_usern
     assert_eq!(github.asked().len(), 1, "the check waited for GitHub's answer, and the next didn't ask again");
 }
 
-/// A stop that waited would wait for the call's 15 s, so each wait here fails after 5 s rather than wait on.
-#[tokio::test]
+/// Pauses tokio's clock right before stopping so a stop that waited for GitHub's 15 s request timeout would advance
+/// virtual time instead of finishing immediately.
+#[tokio::test(start_paused = true)]
 async fn a_stop_while_the_check_asks_github_who_an_account_is_waits_for_no_answer() {
+    tokio::time::resume();
     let gate = Gate::closed();
     let held_back = Answer::After(gate.clone(), Box::new(Answer::user(7, "ada", None)));
     let github = StandIn::start(vec![("a-token", held_back)]).await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_ada(dir.path(), &github);
     let watching = tokio::spawn(Arc::clone(&hub).watch_github_logins());
-    let asking = tokio::time::timeout(Duration::from_secs(5), github.until_asked(1)).await;
+    waiting::task::for_signal("the check didn't ask GitHub who ada is", github.until_asked(1)).await;
 
-    let stopping = tokio::time::timeout(Duration::from_secs(5), hub.stop_checking_github_logins(watching)).await;
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    hub.stop_checking_github_logins(watching).await;
+    let waited = started.elapsed();
+    tokio::time::resume();
 
-    assert!(asking.is_ok(), "the check didn't ask GitHub who ada is");
-    assert!(stopping.is_ok(), "the stop waited for GitHub");
+    assert_eq!(waited, Duration::ZERO, "the stop waited for GitHub");
     gate.open();
 }

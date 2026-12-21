@@ -1,6 +1,6 @@
 #![cfg(test)]
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::capability::Report;
 use protocol::capability::conversation::Start;
@@ -117,7 +117,7 @@ async fn an_ask_is_recorded_beside_its_conversation_while_it_runs() {
 
     agent.prompt(Seq::FIRST, &Prompt::new("Go on")).await.unwrap();
     let recorded = || process::ProcessRecord::read(&ask).is_some();
-    waiting::task::until(Duration::from_secs(10), "the ask was never recorded", recorded).await;
+    waiting::task::wait("the ask to be recorded", recorded).await;
 
     let (asking, conversing) =
         (process::ProcessRecord::read(&ask).unwrap(), process::ProcessRecord::read(&conversation));

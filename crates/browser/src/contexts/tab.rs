@@ -164,6 +164,11 @@ impl Tab {
         self.following.known.lock().listen(&self.seen.target)
     }
 
+    #[cfg(feature = "testing")]
+    pub fn is_quiet(&self) -> bool {
+        self.page().borrow().quiet
+    }
+
     pub async fn close(&self) -> Result<(), CommandError> {
         let client = self.following.client.upgrade().ok_or(CommandError::Closed)?;
         let closing = json!({ "targetId": self.seen.target });

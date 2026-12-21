@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use agents::conformance::capture::Tap;
 use agents::testing::Asking;
@@ -71,15 +70,14 @@ async fn a_prompt_and_a_later_effort_read_use_the_checked_login_without_capturin
     let high = Settings { effort: Some(Effort::High), ..Settings::default() };
     agent.control(&protocol::capability::Control::Change(high)).await.unwrap();
     agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    waiting::task::for_signal("agent init event", async {
         while let Some(item) = received.recv().await {
             if matches!(item, AgentOutput::Event { body: protocol::event::EventBody::AgentInit { .. }, .. }) {
                 break;
             }
         }
     })
-    .await
-    .unwrap();
+    .await;
     agent.stop().await;
     let entries: Vec<_> = std::iter::from_fn(|| capture.try_recv().ok()).collect();
     let captured = format!("{entries:?}");
@@ -126,7 +124,7 @@ fn scripted_spec(dir: &Path, mode: &str) -> AgentSpec {
 }
 
 async fn ready(path: &Path) {
-    waiting::task::until(Duration::from_secs(10), format!("{} never came", path.display()), || path.exists()).await;
+    waiting::task::wait(format!("{} to exist", path.display()), || path.exists()).await;
 }
 
 #[tokio::test]
@@ -139,7 +137,7 @@ async fn a_corrected_launch_is_checked_again_and_startup_output_survives_the_che
         let agent = agents::claude::spawn(spec, output, options).await.unwrap();
         agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
         let mut seen = Vec::new();
-        tokio::time::timeout(Duration::from_secs(5), async {
+        waiting::task::for_signal("agent init event", async {
             while let Some(item) = received.recv().await {
                 let initialized =
                     matches!(item, AgentOutput::Event { body: protocol::event::EventBody::AgentInit { .. }, .. });
@@ -149,8 +147,7 @@ async fn a_corrected_launch_is_checked_again_and_startup_output_survives_the_che
                 }
             }
         })
-        .await
-        .unwrap();
+        .await;
         agent.stop().await;
         let attempts = std::fs::read_to_string(dir.path().join("attempts")).unwrap();
         assert_eq!(attempts, if scenario == "retry-before" { "2" } else { "1" });
@@ -169,7 +166,7 @@ async fn stopping_during_replacement_verification_cancels_it_without_replaying_t
     let agent = agents::claude::spawn(spec, output, options).await.unwrap();
     agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
     ready(&dir.path().join("guard-ready")).await;
-    tokio::time::timeout(Duration::from_secs(5), agent.stop()).await.expect("stop reaches the unverified replacement");
+    waiting::task::for_signal("stop to reach the unverified replacement", agent.stop()).await;
     let input = std::fs::read_to_string(dir.path().join("received")).unwrap();
     let users = input.lines().filter(|line| serde_json::from_str::<Value>(line).unwrap()["type"] == "user").count();
     assert_eq!(users, 1, "nothing replays into the stopped replacement");
@@ -189,5 +186,5 @@ async fn cancelling_startup_stops_the_unverified_process_and_removes_its_record(
     starting.abort();
     assert!(starting.await.err().unwrap().is_cancelled());
     assert!(!record.exists());
-    waiting::task::until(Duration::from_secs(5), "the cancelled process is reaped", || !process.is_running()).await;
+    waiting::task::wait("the cancelled process to be reaped", || !process.is_running()).await;
 }

@@ -166,10 +166,10 @@ mod tests {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
         let reading = std::thread::spawn(move || pool.install(|| crate::signed::Signed::candidates(&store, "feed")));
 
-        let together = waiting::thread::up_to(Duration::from_secs(2), || server.asked().len() == 4);
+        let together = waiting::thread::up_to(waiting::LIMIT, || server.asked().len() == 4);
         release.now();
         let pairs = reading.join().unwrap().unwrap();
-        assert!(together);
+        assert!(together, "timed out waiting for both feeds and both signatures to be in flight together");
         for (_, pair) in pairs {
             let pair = pair.unwrap();
             assert_eq!(pair.file, b"data");

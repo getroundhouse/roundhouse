@@ -168,14 +168,13 @@ async fn shutdown_waits_for_a_catalogs_token_renewal_to_be_saved_and_refuses_ano
     let key =
         ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: account.id.clone() };
     assert_eq!(hub.refresh_model_catalog(key).await.unwrap(), RefreshOutcome::Started);
-    let limit = std::time::Duration::from_secs(5);
-    waiting::task::until(limit, "the renewal to start", || service.refreshes.load(Ordering::Relaxed) == 1).await;
+    waiting::task::wait("the renewal to start", || service.refreshes.load(Ordering::Relaxed) == 1).await;
 
     let stopping = tokio::spawn({
         let hub = Arc::clone(&hub);
         async move { hub.stop().await }
     });
-    waiting::task::until(limit, "shutdown to reach the renewal", || {
+    waiting::task::wait("shutdown to reach the renewal", || {
         stopping.is_finished() || hub.plans.renewals_stopped.try_read().is_err()
     })
     .await;
@@ -269,7 +268,7 @@ async fn a_cache_hit_needs_an_eligible_account_but_never_renews_its_access_token
     assert_eq!(description.defaults(Some(&resolved)).model, Some(ModelName::named("orchard")));
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 0);
     assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
-    waiting::task::until(std::time::Duration::from_secs(5), "the expired plan's catalog removed", || {
+    waiting::task::wait("the expired plan's catalog removed", || {
         hub.model_list_held(&key).is_none() && !hub.observations.keeps::<crate::hub::observations::ModelCatalog>(&key)
     })
     .await;
@@ -301,7 +300,7 @@ async fn the_picker_and_launch_share_the_plans_models_without_preflight_even_aft
     let wait_settled = |rev| {
         let (hub, key) = (Arc::clone(&hub), key.clone());
         async move {
-            waiting::task::until(std::time::Duration::from_secs(5), "refresh settled", || {
+            waiting::task::wait("refresh settled", || {
                 hub.model_list_held(&key).is_some_and(|list| list.rev > rev && list.lookup != ModelLookup::Asking)
             })
             .await;

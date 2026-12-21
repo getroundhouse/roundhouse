@@ -2,8 +2,6 @@
 use std::net::SocketAddr;
 #[cfg(test)]
 use std::sync::Arc;
-#[cfg(test)]
-use std::time::Duration;
 
 #[cfg(test)]
 use tokio::net::TcpSocket;

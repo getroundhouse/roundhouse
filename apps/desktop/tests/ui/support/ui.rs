@@ -14,11 +14,11 @@ use gpui_kit::{
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::Seq;
 
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const TIMEOUT: Duration = waiting::LIMIT;
 
 /// [`Ui::wait`] is for what the app has to draw first.
 pub(crate) fn wait_until(what: &str, done: impl FnMut() -> bool) {
-    waiting::thread::until(TIMEOUT, format!("timed out waiting for {what}"), done);
+    waiting::thread::wait(format!("timed out waiting for {what}"), done);
 }
 
 pub(crate) struct Ui<'a> {
@@ -98,7 +98,7 @@ impl<'a> Ui<'a> {
             ui.frame();
             done(ui)
         };
-        waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, Ui::texts_shown);
+        waiting::thread::wait_or_say(what, self, frame_then, Ui::texts_shown);
     }
 
     /// Waits as `wait` does, running one task at a time rather than all that can run, for a test of what shows
@@ -108,7 +108,7 @@ impl<'a> Ui<'a> {
             ui.cx.executor().tick();
             done(ui)
         };
-        waiting::thread::until_or_say(TIMEOUT, what, self, task_then, Ui::texts_shown);
+        waiting::thread::wait_or_say(what, self, task_then, Ui::texts_shown);
     }
 
     /// Waits as `wait` does, and says what `said` gives too if it times out, for a wait on what the window doesn't
@@ -125,7 +125,7 @@ impl<'a> Ui<'a> {
             done(ui)
         };
         let said = |ui: &mut Self| format!("{}; {}", said(ui), ui.texts_shown());
-        waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, said);
+        waiting::thread::wait_or_say(what, self, frame_then, said);
     }
 
     /// Waits for the commands the app would wait for on exit.
@@ -134,6 +134,19 @@ impl<'a> Ui<'a> {
         self.frame();
         let finished = self.view().hub().commands().finished();
         self.wait("the pending commands to finish", |_| finished.try_recv().is_ok());
+        self.frame();
+    }
+
+    /// Waits for both in-flight commands and in-flight reads to finish and for the UI to process their replies.
+    #[track_caller]
+    pub(crate) fn wait_for_hub_work(&mut self) {
+        self.frame();
+        let commands = self.view().hub().commands().finished();
+        let reads = self.view().hub().reads().finished();
+        self.wait("the pending hub commands and reads to finish", |_| {
+            commands.try_recv().is_ok() || commands.is_disconnected()
+        });
+        self.wait("the pending hub reads to finish", |_| reads.try_recv().is_ok() || reads.is_disconnected());
         self.frame();
     }
 

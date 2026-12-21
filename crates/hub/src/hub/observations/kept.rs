@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ObservationNotice};
@@ -20,6 +22,8 @@ pub(crate) struct Observations {
     /// listed. An observation and a record are in different files, so a change can't take its revision in a record's
     /// transaction.
     pub(super) changing: AsyncMutex<()>,
+    #[cfg(test)]
+    changing_waiters: AtomicUsize,
     pub(super) tables: Mutex<Tables>,
     pub(super) writer: Writer,
 }
@@ -261,7 +265,13 @@ impl Observations {
                 );
             }
         }
-        Self { changing: AsyncMutex::new(()), tables: Mutex::new(tables), writer }
+        Self {
+            changing: AsyncMutex::new(()),
+            #[cfg(test)]
+            changing_waiters: AtomicUsize::new(0),
+            tables: Mutex::new(tables),
+            writer,
+        }
     }
 
     #[cfg(test)]
@@ -270,8 +280,30 @@ impl Observations {
         Arc::new(Self::open(Arc::new(file), store))
     }
 
+    pub(super) async fn lock_changing(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        #[cfg(test)]
+        struct WaiterGuard<'a>(&'a AtomicUsize);
+        #[cfg(test)]
+        impl Drop for WaiterGuard<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        #[cfg(test)]
+        let _waiting = {
+            self.changing_waiters.fetch_add(1, Ordering::SeqCst);
+            WaiterGuard(&self.changing_waiters)
+        };
+        self.changing.lock().await
+    }
+
+    #[cfg(test)]
+    pub(super) fn changing_waiters(&self) -> usize {
+        self.changing_waiters.load(Ordering::SeqCst)
+    }
+
     pub(crate) async fn listed_with<T>(&self, level: &Level, list: impl Future<Output = T>) -> (T, Vec<Observation>) {
-        let _changing = self.changing.lock().await;
+        let _changing = self.lock_changing().await;
         let listed = list.await;
         (listed, self.tables.lock().listed(level))
     }
@@ -283,7 +315,7 @@ impl Observations {
         level: &Level,
         rev_now: impl Future<Output = Result<Rev, ApiError>>,
     ) -> Result<(Vec<Observation>, Rev), ApiError> {
-        let _changing = self.changing.lock().await;
+        let _changing = self.lock_changing().await;
         let rev = rev_now.await?;
         Ok((self.tables.lock().listed(level), rev))
     }

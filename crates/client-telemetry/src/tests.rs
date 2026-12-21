@@ -207,8 +207,6 @@ fn a_hub_cannot_receive_a_batch_intended_for_another_hub() {
 
 #[test]
 fn a_stalled_or_older_hub_replays_on_reconnect_without_delaying_another_hub_or_flush() {
-    use std::time::Duration;
-    let timeout = Duration::from_secs(2);
     for reply in [Reply::Pending, Reply::Unsupported] {
         let dir = tempfile::tempdir().unwrap();
         let a = HubKey::from("a");
@@ -225,15 +223,15 @@ fn a_stalled_or_older_hub_replays_on_reconnect_without_delaying_another_hub_or_f
             delivery.enqueue(&[&a, &b], Signal::Traces, vec![i]);
         }
         delivery.flush();
-        held.recv_timeout(timeout).unwrap();
-        received.recv_timeout(timeout).unwrap();
-        received.recv_timeout(timeout).unwrap();
+        held.recv_timeout(waiting::LIMIT).expect("slow hub batch");
+        received.recv_timeout(waiting::LIMIT).expect("fast hub first batch");
+        received.recv_timeout(waiting::LIMIT).expect("fast hub second batch");
         assert!(held.is_empty());
 
         let (replacement, replayed) = connect("a", Reply::Committed);
         hub.carry_on_to(&replacement);
-        replayed.recv_timeout(timeout).unwrap();
-        replayed.recv_timeout(timeout).unwrap();
+        replayed.recv_timeout(waiting::LIMIT).expect("replayed first batch");
+        replayed.recv_timeout(waiting::LIMIT).expect("replayed second batch");
         assert!(received.is_empty());
     }
 }

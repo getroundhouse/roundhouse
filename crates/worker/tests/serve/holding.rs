@@ -34,7 +34,7 @@ async fn a_worker_lists_the_agents_it_is_running() {
         WorkerOutcome::Response(WorkerResponse::RunningAgents(RunningAgentsReply { agents: vec![agent] }))
     );
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to stop its agent and exit").unwrap();
+    waiting::task::for_signal("the worker to stop its agent and exit", running).await.unwrap();
 }
 
 #[tokio::test]
@@ -63,7 +63,7 @@ async fn a_worker_says_which_prompts_its_agent_was_handed_and_hasnt_taken() {
     let WorkerOutcome::Response(WorkerResponse::RunningAgents(listed)) = &answered[4] else { panic!("{answered:?}") };
     assert_eq!(listed.agents[0].unread, Some(vec![Seq::new(3), Seq::new(5)]), "{answered:?}");
     hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to stop its agent and exit").unwrap();
+    waiting::task::for_signal("the worker to stop its agent and exit", running).await.unwrap();
 }
 
 #[tokio::test]
@@ -107,5 +107,5 @@ exec sleep 100"#,
     let row: Value = serde_json::from_slice(&seed).unwrap();
     assert_eq!(row["message"]["content"][0]["text"], "earlier");
     write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.unwrap().unwrap();
+    waiting::task::for_signal("the worker to exit", running).await.unwrap();
 }

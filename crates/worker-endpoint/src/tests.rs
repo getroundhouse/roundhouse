@@ -16,10 +16,7 @@ async fn dial_and_accept(
         let incoming = hub.accept().await.ok_or_else(|| TransportError::Dial("hub endpoint closed".into()))?;
         incoming.await.map_err(|e| DialError::from(TransportError::Dial(e.to_string())))
     };
-    tokio::time::timeout(SILENT_WITHIN, async { tokio::try_join!(dial, accept) })
-        .await
-        .expect("dial and accept timed out")
-        .unwrap()
+    waiting::task::for_signal("dial and accept", async { tokio::try_join!(dial, accept) }).await.unwrap()
 }
 
 #[tokio::test]

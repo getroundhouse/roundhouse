@@ -120,7 +120,7 @@ mod tests {
             second.send_async(()).await.unwrap();
             first.send_async(()).await.unwrap();
         });
-        let by = Instant::now() + Duration::from_secs(2);
+        let by = Instant::now() + waiting::LIMIT;
         wait_all_on(tasks.handle(), vec![a, b], Some(&tasks), by).await;
         assert_eq!(finished.try_recv(), Ok(()));
     }

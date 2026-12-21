@@ -1,7 +1,7 @@
 use super::*;
 
 /// Long enough for a look at a server on this Mac.
-pub(super) const LOOK_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const LOOK_TIMEOUT: Duration = waiting::LIMIT;
 
 /// What `vpk` puts in an app it packages, as this test's app at 0.1.5.
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>

@@ -9,7 +9,7 @@ use protocol::worker::{
     WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 
-use super::hub::{Hub, OPENED_AT_MS, SIZE, WAIT, input, process_records_dir, refused};
+use super::hub::{Hub, OPENED_AT_MS, SIZE, input, process_records_dir, refused};
 
 fn fit(size: TerminalSize) -> WorkerRequest {
     WorkerRequest::TerminalFit(TerminalFit { terminal: "t".into(), size, numbering: Numbering::new(0), keep: vec![] })
@@ -64,7 +64,7 @@ async fn an_agent_and_a_terminal_get_the_same_real_temporary_directory() {
 
     let directory = std::fs::read_link(worktree.join(".context/tmp")).unwrap();
     assert!(directory.is_absolute() && !directory.starts_with(&worktree));
-    waiting::task::until(WAIT, "the agent to record its temporary directory", || {
+    waiting::task::wait("the agent to record its temporary directory", || {
         std::fs::read_to_string(worktree.join("agent")).is_ok_and(|path| Path::new(&path) == directory)
     })
     .await;
@@ -291,7 +291,7 @@ async fn a_terminal_being_stopped_keeps_its_job_recorded_until_the_job_has_ended
     until_recorded(dir.path(), "terminal-t.front.pid", Some(job)).await;
     let front = process_records_dir(dir.path()).join("terminal-t.front.pid");
     let while_stopping = async {
-        waiting::task::until(WAIT, "the job was never hung up on", || hupped.exists()).await;
+        waiting::task::wait("the job to be hung up on", || hupped.exists()).await;
         process::ProcessRecord::read(&front).map(|record| record.pid)
     };
 
@@ -350,7 +350,7 @@ async fn typing_into_a_terminal_that_isnt_running_says_so() {
 async fn until_recorded(dir: &Path, name: &str, pid: Option<u32>) {
     let path = process_records_dir(dir).join(name);
     let recorded = || process::ProcessRecord::read(&path).map(|record| record.pid);
-    waiting::task::until_ok(WAIT, || match recorded() {
+    waiting::task::wait_ok(|| match recorded() {
         found if found == pid => Ok(()),
         found => Err(format!("{name} records {found:?}, not {pid:?}")),
     })
@@ -358,7 +358,7 @@ async fn until_recorded(dir: &Path, name: &str, pid: Option<u32>) {
 }
 
 async fn gone(pid: u32) {
-    if !waiting::task::up_to(WAIT, || process::start_time(pid).is_none()).await {
+    if !waiting::task::up_to(waiting::LIMIT, || process::start_time(pid).is_none()).await {
         let mut ps = std::process::Command::new("ps");
         let ps = ps.args(["-o", "pid,ppid,pgid,stat,command", "-p"]).arg(pid.to_string()).output().unwrap();
         panic!("process {pid} is still running: {}", String::from_utf8_lossy(&ps.stdout))

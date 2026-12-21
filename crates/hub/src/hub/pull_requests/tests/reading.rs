@@ -18,10 +18,6 @@ pub(super) fn queries(github: &github::StandIn) -> Vec<String> {
     github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect()
 }
 
-/// Agents' reads a second apart, many times as long as a read of the stand-in takes, so a read that waited for its turn
-/// can be told from one that's slow.
-const SPACED: Timers = Timers { agent_spacing: Duration::from_secs(1), ..Timers::FOR_TESTS };
-
 pub(super) const CLIENTS_TAKE_A_READ: Timers =
     Timers { fresh_for_clients: Timers::DEFAULT.fresh_for_clients, ..Timers::FOR_TESTS };
 
@@ -33,7 +29,7 @@ pub(super) fn numbered(own: &OwnPullRequest) -> (u64, PrState) {
     (own.pull_request.number.get(), own.pull_request.said().state)
 }
 
-fn counts(own: &OwnPullRequest) -> CheckCounts {
+pub(super) fn counts(own: &OwnPullRequest) -> CheckCounts {
     own.pull_request.checks_said().expect("its checks were read").counts()
 }
 
@@ -68,21 +64,6 @@ async fn an_agent_reads_as_the_project_even_when_the_hub_has_no_default() {
 }
 
 #[tokio::test]
-async fn an_agent_asking_again_soon_after_a_read_waits_for_its_own_read() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), &SPACED).await;
-    pull_requests.set(7, PullRequestState::Open);
-    let first_at = tokio::time::Instant::now();
-    hub.pull_request_for_agent(&"w".into()).await.unwrap();
-    pull_requests.set(7, PullRequestState::Passed);
-
-    let again = hub.pull_request_for_agent(&"w".into()).await.unwrap().unwrap();
-
-    assert_eq!(counts(&again).passed, 1, "read again, not what the first read found");
-    assert!(first_at.elapsed() >= hub.timers.agent_spacing, "after {:?}", first_at.elapsed());
-}
-
-#[tokio::test]
 async fn an_agent_hears_that_a_read_failed_where_a_client_is_shown_what_was_known() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
@@ -110,26 +91,6 @@ async fn an_agent_is_refused_the_part_of_githubs_limit_kept_for_everything_else(
 
     assert_eq!(agent.unwrap_err().code, ErrorCode::Unavailable, "not what the client's read found");
     assert_eq!(queries(&github).len(), asked, "GitHub wasn't asked");
-}
-
-#[tokio::test]
-async fn a_branch_moving_reads_again_no_sooner_than_an_agent_asking_would() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), &SPACED).await;
-    pull_requests.set(7, PullRequestState::Open);
-    let moved_at = tokio::time::Instant::now();
-    hub.workspace_pull_request("w".into()).await.unwrap();
-    pull_requests.set(7, PullRequestState::Passed);
-
-    hub.read_pull_request_after_move(&"w".into(), When::Always);
-    let hub = &hub;
-    waiting::task::until_ok_async(Duration::from_secs(30), || async move {
-        let passed = known(hub).map(|pr| counts(&pr).passed);
-        if passed == Some(1) { Ok(()) } else { Err(format!("read again, but {passed:?} checks passed")) }
-    })
-    .await;
-
-    assert!(moved_at.elapsed() >= hub.timers.agent_spacing, "after {:?}", moved_at.elapsed());
 }
 
 #[tokio::test]
@@ -363,7 +324,7 @@ async fn a_turn_ending_just_after_a_read_reads_again() {
     }
 
     let hub = &hub;
-    waiting::task::until_ok_async(Duration::from_secs(30), || async move {
+    waiting::task::wait_ok_async(|| async move {
         let passed = known(hub).map(|pr| counts(&pr).passed);
         if passed == Some(1) { Ok(()) } else { Err(format!("read again, but {passed:?} checks passed")) }
     })

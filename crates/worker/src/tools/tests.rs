@@ -20,7 +20,7 @@ async fn free_port() -> u16 {
 /// On a Mac a socket is marked not to be inherited a moment after it's made, so a process another test starts then can
 /// hold the port until it exits.
 async fn until_nothing_answers(port: u16) {
-    waiting::task::until_ok_async(Duration::from_secs(10), || async move {
+    waiting::task::wait_ok_async(|| async move {
         if answered(port).await { Err(format!("something went on answering on {port}")) } else { Ok(()) }
     })
     .await;

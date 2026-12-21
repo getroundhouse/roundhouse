@@ -14,6 +14,19 @@ fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
     log.lines().filter(|line| line.contains(&format!("\"event\":\"{event}\""))).count()
 }
 
+#[cfg(unix)]
+fn worker_logged(daemon: &TestDaemon, event: &str) -> usize {
+    let needle = format!("\"event\":\"{event}\"");
+    std::fs::read_dir(daemon.paths().worker_logs_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "log"))
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .map(|log| log.lines().filter(|line| line.contains(&needle)).count())
+        .sum()
+}
+
 /// The local provider says a killed worker is gone once the system lets go of its claim.
 #[test]
 fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_new_one() {
@@ -102,10 +115,15 @@ fn lost_agents(events: &[protocol::event::SessionEvent]) -> usize {
 #[cfg(unix)]
 #[test]
 fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_turn_finishes() {
-    use std::time::Duration;
-
     use crate::carrying_on::assert_one_agent_said_it_all_once;
     use crate::support::{Gate, signal};
+
+    struct ContinueOnDrop(u32);
+    impl Drop for ContinueOnDrop {
+        fn drop(&mut self) {
+            signal(self.0, libc::SIGCONT);
+        }
+    }
 
     let daemon = TestDaemon::start();
     let client = daemon.client();
@@ -115,10 +133,11 @@ fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     let agent = started_pid(&read_all(&client, &session.id)).unwrap();
 
-    // Neither the hub nor the worker stops: the hub is held still, and let go once the worker has given up on it.
+    // Neither the hub nor the worker stops: the hub is held still, and let go once the worker logs that it dropped it.
+    let stopped = ContinueOnDrop(daemon.hub_pid());
     signal(daemon.hub_pid(), libc::SIGSTOP);
-    waiting::thread::for_what_mustnt_happen(Duration::from_secs(5));
-    signal(daemon.hub_pid(), libc::SIGCONT);
+    wait_until("the worker to drop the silent connection to the hub", || worker_logged(&daemon, "hub.dropped") > 0);
+    drop(stopped);
 
     wait_until("the hub to have lost the connection", || hub_logged(&daemon, "worker.disconnected") > 0);
     wait_until("the worker to be carried on with", || hub_logged(&daemon, "recovery.worker_connected") > 0);

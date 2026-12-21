@@ -171,9 +171,11 @@ mod tests {
         drop(writer);
 
         // A grace far longer than the test waits, so ending that waits it out rather than for the command fails.
-        let ended = tokio::time::timeout(Duration::from_secs(10), command.end(Duration::from_mins(10))).await;
-
-        ended.expect("ending waited out its grace for a command that had exited");
+        waiting::task::for_signal(
+            "ending waited out its grace for a command that had exited",
+            command.end(Duration::from_mins(10)),
+        )
+        .await;
         drop(reader);
         let log = std::fs::read_to_string(dir.path().join("logs/worker.log")).unwrap();
         assert_eq!(log, "stopped\n", "what it writes to stderr goes to its log");
@@ -190,9 +192,6 @@ mod tests {
 
         command.end(Duration::from_millis(100)).await;
 
-        waiting::task::until(Duration::from_secs(5), "what the command started outlived it", || {
-            !process::testing::is_running(helper)
-        })
-        .await;
+        waiting::task::wait("what the command started outlived it", || !process::testing::is_running(helper)).await;
     }
 }

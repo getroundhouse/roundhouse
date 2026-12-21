@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 use protocol::client::HubNotice;
@@ -44,6 +45,15 @@ pub(super) fn checking(
     tokio::spawn(Checks::new(Arc::clone(hub), credential).run())
 }
 
+pub(super) fn checking_counted(
+    hub: &Arc<Hub>,
+    credential: watch::Receiver<crate::github_logins::ProjectCredentials>,
+) -> (JoinHandle<()>, Arc<AtomicUsize>) {
+    let completed = Arc::new(AtomicUsize::new(0));
+    let checks = Checks::new(Arc::clone(hub), credential).with_completed(Arc::clone(&completed));
+    (tokio::spawn(checks.run()), completed)
+}
+
 #[derive(Debug)]
 pub(super) struct Told {
     pub(super) repo: RepositoryId,
@@ -72,5 +82,5 @@ pub(super) async fn told_within(feed: &mut crate::hub::Notices, within: Duration
 }
 
 pub(super) async fn told(feed: &mut crate::hub::Notices) -> Told {
-    told_within(feed, Duration::from_secs(5)).await
+    told_within(feed, waiting::LIMIT).await
 }

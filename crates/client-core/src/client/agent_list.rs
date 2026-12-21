@@ -67,8 +67,6 @@ impl Hub {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use protocol::client::v7::ClientToHub;
     use protocol::model::AgentKind;
 
@@ -93,9 +91,8 @@ mod tests {
         let kept = std::sync::Arc::new(crate::hub::Kept::new());
         kept.set_ready(Some(connection.clone()));
         let hub = Hub::of(kept);
-        let wait = Duration::from_secs(5);
         let pending = hub.refresh_models(key());
-        let query = requests.recv_timeout(wait).unwrap();
+        let query = requests.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(query.request.method.name, "AgentCatalog.refresh");
         drop(pending);
         assert!(connection.commands().finished().try_recv().is_ok());

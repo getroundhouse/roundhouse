@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use desktop::workspace_pane::{
     CONVERSATION_BAR, CONVERSATION_CARD, CONVERSATION_MODE, CONVERSATION_NOT_NOW, CONVERSATION_STOP,
     CONVERSATION_TURN_ON, CONVERSATION_TYPE, LIVE_LINE, SPACE_TALKS_AFTER,
@@ -142,10 +140,12 @@ fn a_key_typed_straight_after_speaking_ends_the_mode_once_what_was_said_has_been
     ended(&mut ui);
     ui.wait("what was said to be on its way", |_| said.held() == 1);
 
+    let chat = ui.active_chat();
     type_keys(&mut ui, "a", "a");
     type_keys(&mut ui, "b", "b");
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(200));
-    ui.frame();
+    ui.wait("the end of conversation mode to wait in the chat's line", |ui| {
+        ui.view().hub().line_waiters(&chat) > 0 || asked.count("session_conversation_end") > 0
+    });
     assert_eq!(asked.count("session_conversation_end"), 0, "the mode was asked to end before what was said landed");
     assert!(on(&mut ui) && ui.has(CONVERSATION_BAR), "the mode is on until the hub says otherwise");
     said.let_go();

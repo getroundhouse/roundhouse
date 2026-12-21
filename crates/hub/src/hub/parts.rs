@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 
 use awake::Awake;
@@ -152,6 +154,8 @@ impl Hub {
             activity: Mutex::default(),
             clients: AtomicU32::new(0),
             requests: AtomicU32::new(0),
+            #[cfg(test)]
+            restart_waits: AtomicUsize::new(0),
         }
     }
 }

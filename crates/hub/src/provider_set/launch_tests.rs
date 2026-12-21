@@ -8,7 +8,7 @@ use protocol::client::machines::{ChangeProvider, ProviderChange};
 use protocol::model::ProviderStatus;
 use protocol::provider::HELLO_ANSWERED_WITHIN;
 use providers::{Provider, WorkerEnvironment};
-use tokio::time::{Instant, advance, pause, resume, timeout};
+use tokio::time::{Instant, advance, pause, resume};
 
 use super::tests::{RECORDING, assert_one_launch, load, recording_args, recording_within};
 use crate::hub::tests::hub_with_provider;
@@ -48,7 +48,7 @@ async fn one_connection_test_of_an_old_or_incompatible_command_fails_with_one_la
         let hub = Arc::new(hub_with_provider(root.path(), child.clone()));
         let test = ChangeProvider { name: "elsewhere".into(), expected: None, change: ProviderChange::Test };
 
-        let result = timeout(Duration::from_secs(2), hub.change_provider(test)).await.unwrap();
+        let result = waiting::task::for_signal("provider connection test", hub.change_provider(test)).await;
 
         assert_eq!(result.unwrap_err().code, ErrorCode::Worker);
         let state = child.state();
@@ -125,22 +125,21 @@ fn published(dir: &Path, releases: crate::published_workers::ReleasedHubs) -> (s
     (load(dir, &path, &Arc::new(kept_in(releases, &cache)), Protocol::Two), gate)
 }
 
-const WITHIN: Duration = Duration::from_secs(5);
+/// RPC deadline under test, strictly shorter than `HELLO_ANSWERED_WITHIN` so paused time can expire the client check
+/// while keeping the installer's own timeout in the future.
+const CHECK_DEADLINE: Duration = Duration::from_secs(5);
 
 async fn describing(cache: &Path) -> process::ProcessRecord {
     let path = cache.join("microsandbox.new/describing");
-    let child =
-        waiting::task::until_ok(WITHIN, || process::ProcessRecord::read(&path).ok_or("describe never ran")).await;
+    let child = waiting::task::wait_ok(|| process::ProcessRecord::read(&path).ok_or("describe never ran")).await;
     assert!(child.is_running());
     assert!(fetching::FolderLock::try_take(cache).unwrap().is_none());
     child
 }
 
 async fn released(cache: &Path, child: &process::ProcessRecord) {
-    waiting::task::until(Duration::from_secs(2), "the installer held the lock", || {
-        fetching::FolderLock::try_take(cache).unwrap().is_some()
-    })
-    .await;
+    waiting::task::wait("the installer held the lock", || fetching::FolderLock::try_take(cache).unwrap().is_some())
+        .await;
     assert!(!child.is_running(), "describe was never reaped");
 }
 
@@ -167,18 +166,29 @@ async fn a_timed_out_client_check_releases_the_installer_for_another_published_p
     let client = ProvidersClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
 
     let started = Instant::now();
-    let check = client.test("elsewhere".into()).until((started + WITHIN).into_std()).enqueue().unwrap();
+    let check = client.test("elsewhere".into()).until((started + CHECK_DEADLINE).into_std()).enqueue().unwrap();
     let child = describing(&cache).await;
     pause();
-    advance(WITHIN).await;
+    advance(CHECK_DEADLINE).await;
+    // Keep tokio's clock paused below `HELLO_ANSWERED_WITHIN` while waiting for the lock to free, so only dropping
+    // the timed-out check can interrupt `describe`; the installer's own timeout cannot fire while paused.
+    assert_eq!(check.await, Err(rrpc::Error::Timeout));
+    let lock_dir = cache.clone();
+    tokio::task::spawn_blocking(move || {
+        waiting::thread::wait("the installer held the lock", || {
+            fetching::FolderLock::try_take(&lock_dir).unwrap().is_some()
+        });
+    })
+    .await
+    .unwrap();
+    assert!(!child.is_running(), "describe was never reaped");
     resume();
-    assert_eq!(timeout(WITHIN, check).await.unwrap(), Err(rrpc::Error::Timeout));
 
-    // The installer's clock advanced too. The drop must free the lock before its own timeout could.
-    released(&cache, &child).await;
-    assert!(started.elapsed() < HELLO_ANSWERED_WITHIN);
     let other = set.program(&"second".into()).unwrap();
-    assert_eq!(timeout(WITHIN, other.environment()).await.unwrap().unwrap(), WorkerEnvironment::HUB_MACHINE);
+    assert_eq!(
+        waiting::task::for_signal("other provider environment", other.environment()).await.unwrap(),
+        WorkerEnvironment::HUB_MACHINE
+    );
     assert_eq!(other.state().borrow().status, ProviderStatus::Connected);
     assert_eq!(slow.state().borrow().status, ProviderStatus::Failed);
     assert!(slow.state().borrow().declared.is_none());
@@ -192,7 +202,10 @@ async fn a_timed_out_client_check_releases_the_installer_for_another_published_p
     let offline = Arc::new(PublishedProviders::new(nowhere(), None, cache));
     let set = load(dir, &dir.join("providers.json"), &offline, Protocol::Two);
     let kept = set.program(&"elsewhere".into()).unwrap();
-    assert_eq!(timeout(WITHIN, kept.environment()).await.unwrap().unwrap(), WorkerEnvironment::HUB_MACHINE);
+    assert_eq!(
+        waiting::task::for_signal("kept provider environment", kept.environment()).await.unwrap(),
+        WorkerEnvironment::HUB_MACHINE
+    );
     set.shut_down().await;
 }
 
@@ -211,14 +224,14 @@ async fn a_stuck_describe_ends_on_shutdown_or_at_its_limit_even_without_a_client
         let child = describing(&cache).await;
 
         if shutdown {
-            timeout(WITHIN, set.shut_down()).await.unwrap();
+            waiting::task::for_signal("provider shutdown", set.shut_down()).await;
         } else {
             pause();
             advance(HELLO_ANSWERED_WITHIN).await;
             resume();
         }
 
-        let result = timeout(WITHIN, open).await.unwrap().unwrap();
+        let result = waiting::task::for_signal("stuck describe to end", open).await.unwrap();
         assert!(matches!(result, Err(providers::ProviderError::Io { .. })), "{result:?}");
         released(&cache, &child).await;
         assert!(!cache.join("microsandbox").exists());

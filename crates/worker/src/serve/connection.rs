@@ -151,6 +151,13 @@ fn serve_streams(
         queue.start(|| super::usage::observe(&worker.state));
         calls.spawn(queue.clone().deliver(connection.clone()));
     }
+    // Lets tests observe the synchronous spawn decision rather than wait on silence when a hub omits `metrics_v1`.
+    #[cfg(any(test, feature = "testing"))]
+    tracing::info!(
+        name: "worker.metrics_delivery",
+        spawned = !calls.is_empty(),
+        "Decided whether to spawn metrics delivery for this hub"
+    );
     let _ = feeds.set(connection_rpc::feeds::Feeds::new(connection.clone()));
     calls.spawn(independent(worker.clone(), connection, frames.clone()));
 }

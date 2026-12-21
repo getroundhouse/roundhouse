@@ -1,10 +1,8 @@
-use std::time::Duration;
-
 use protocol::client::admin::ClientInUse;
 use protocol::client::records::CheckProjectFolder;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 
-use super::stand_ins::{TIMEOUT, doesnt_know, listing};
+use super::stand_ins::{doesnt_know, listing};
 use crate::stand_in_hub::{self, Does};
 use crate::{Connection, Hub};
 
@@ -35,18 +33,18 @@ fn hub_that_hears_holding(mut held: Option<flume::Receiver<()>>) -> (Connection,
 /// What `heard` says of whether its client is in use, in the order it heard them, until it has heard `count`.
 fn said(heard: &flume::Receiver<ClientRequest>, count: usize) -> Vec<bool> {
     let mut said = Vec::new();
-    waiting::thread::until(TIMEOUT, format!("never heard {count}, only {said:?}"), || {
+    waiting::thread::wait(format!("never heard {count}, only {said:?}"), || {
         said.extend(heard.try_iter().filter_map(|request| in_use_said(&request)));
         said.len() >= count
     });
     said
 }
 
-/// Everything `heard` hears of whether its client is in use, once it has heard what `hub` asks after it, and a while
-/// after, since each is sent on a separate thread.
+/// Everything `heard` hears of whether its client is in use, once any in-flight JSON report has finished and `hub` has
+/// completed a subsequent request on the same connection.
 fn said_by_now(hub: &Hub, heard: &flume::Receiver<ClientRequest>) -> Vec<bool> {
+    waiting::thread::wait("in-use reports to settle", || hub.in_use_in_flight() == 0);
     let _ = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
     heard.try_iter().filter_map(|request| in_use_said(&request)).collect()
 }
 
@@ -99,7 +97,11 @@ fn a_hub_hears_each_change_in_turn_and_each_says_whats_newest_as_it_goes() {
     for in_use in [true, false, true] {
         hub.set_in_use(in_use);
     }
-    let while_unanswered = said_by_now(&hub, &heard);
+    waiting::thread::wait("queued in-use reports to wait their turn or send early", || {
+        hub.in_use_waiting() == 3 || hub.in_use_in_flight() < 4 || !heard.is_empty()
+    });
+    let _ = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
+    let while_unanswered: Vec<bool> = heard.try_iter().filter_map(|request| in_use_said(&request)).collect();
     answer.send(()).unwrap();
     let once_answered = said(&heard, 3);
 

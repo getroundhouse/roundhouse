@@ -9,7 +9,7 @@ use browser::{Browser, Contexts, Openable, Reading, Tab};
 use process::testing::is_running;
 use serde_json::{Value, json};
 
-pub(super) const LIMIT: Duration = Duration::from_secs(10);
+pub(super) const LIMIT: Duration = waiting::LIMIT;
 /// As the hub reads a page.
 pub(super) const READ: Reading = Reading { longest_address: 100 };
 
@@ -53,7 +53,7 @@ impl Chrome {
     pub(super) async fn stop_and_finish<const N: usize>(mut self, searches: [Search<'_>; N]) -> [Vec<PathBuf>; N] {
         if searches.iter().any(|search| !search.locked.is_empty()) {
             self.browser.client().send("Browser.close", json!({}), None, LIMIT).await.unwrap();
-            tokio::time::timeout(LIMIT, self.browser.exited()).await.unwrap();
+            waiting::task::for_signal("Chrome did not exit after Browser.close", self.browser.exited()).await;
         }
         let found = searches.map(Search::finish);
         self.stop().await;
@@ -67,7 +67,7 @@ impl Chrome {
         browser.stop().await;
         // Chrome's helpers can go a moment after it.
         let gone = || !is_running(id) && helpers_left(&profile).is_empty();
-        waiting::task::until(LIMIT, "Chrome's processes are still running", gone).await;
+        waiting::task::wait("Chrome's processes are still running", gone).await;
         assert!(!profile.exists());
     }
 }
@@ -86,13 +86,13 @@ pub(super) async fn show(tab: &Tab, url: &str) {
     // Chrome can answer the script below before the tab has heard which document to number elements on.
     // A navigation within the same document has no new loader.
     if let Some(loader) = navigated["loaderId"].as_str() {
-        waiting::task::until(LIMIT, format!("the tab never saw the navigation to {url}"), || {
+        waiting::task::wait(format!("the tab never saw the navigation to {url}"), || {
             std::iter::from_fn(|| events.try_recv().ok())
                 .any(|event| event.method == "Page.frameNavigated" && event.params["frame"]["loaderId"] == loader)
         })
         .await;
     }
-    waiting::task::until_ok_async(LIMIT, || async {
+    waiting::task::wait_ok_async(|| async {
         let at = run(tab, "document.readyState + ' ' + location.href").await?;
         if at == format!("complete {url}") { Ok(()) } else { Err(format!("{url} hasn't loaded: {at}")) }
     })

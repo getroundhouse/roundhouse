@@ -106,9 +106,7 @@ pub(super) fn files_in(dir: &Path) -> Vec<String> {
 }
 
 pub(super) fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
-    waiting::thread::until_ok(Duration::from_secs(10), || {
-        found().ok_or_else(|| format!("timed out waiting for {what}"))
-    })
+    waiting::thread::wait_ok(|| found().ok_or_else(|| format!("timed out waiting for {what}")))
 }
 
 pub(super) fn started_from(paths: &Paths) -> String {

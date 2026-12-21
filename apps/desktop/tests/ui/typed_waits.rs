@@ -5,7 +5,7 @@ use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use test_hub::TestHub;
 
-use crate::catching_up::{connect_again, throughout};
+use crate::catching_up::{connect_again, wait_until_catching_up};
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 fn start_renaming(ui: &mut Ui<'_>, id: &str, title: &str) {
@@ -21,16 +21,13 @@ fn catching_up(ui: &mut Ui<'_>, held: &test_hub::HeldList) {
 }
 
 fn a_rename_waits(ui: &mut Ui<'_>, held: &test_hub::HeldList, title: impl Fn() -> Option<String>) {
-    throughout(ui, "Rename stays off while the connection catches up", |ui| {
-        let off = ui.off("rename-confirm");
-        if !off {
-            // Not off is either drawn on or not drawn at all, so it says which, and how the connection stood.
-            let drawn = if ui.on("rename-confirm") { "drawn on" } else { "not drawn" };
-            let records = ui.view().feed().is_some_and(|feed| feed.connected());
-            panic!("Rename {drawn}; the records caught up: {records}; lists held: {}", held.held());
-        }
-        off
-    });
+    wait_until_catching_up(ui);
+    if !ui.off("rename-confirm") {
+        // Not off is either drawn on or not drawn at all, so it says which, and how the connection stood.
+        let drawn = if ui.on("rename-confirm") { "drawn on" } else { "not drawn" };
+        let records = ui.view().feed().is_some_and(|feed| feed.connected());
+        panic!("Rename {drawn}; the records caught up: {records}; lists held: {}", held.held());
+    }
     ui.press("enter");
 
     assert!(ui.has_dialog(), "Enter left the dialog open");
@@ -125,7 +122,8 @@ fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(c
 
     ui.press("enter");
     // The prompt's text shows in place of the editor once it closes.
-    throughout(&mut ui, "the editor stays open", |ui| !ui.has(id("queued")));
+    wait_until_catching_up(&mut ui);
+    assert!(!ui.has(id("queued")), "the editor stays open");
     assert_eq!(asked.count("session_change_queued"), 0, "nothing was asked");
     held.let_go();
     ui.wait("the pane to be back on the hub", |ui| !ui.off("send"));

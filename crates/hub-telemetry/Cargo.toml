@@ -29,6 +29,7 @@ telemetry-sdk = { workspace = true, features = ["testing"] }
 prost.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+waiting.workspace = true
 
 [lints]
 workspace = true

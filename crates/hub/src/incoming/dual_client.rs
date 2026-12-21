@@ -21,7 +21,7 @@ use super::{Endpoint, clients};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 
-pub(super) const WITHIN: Duration = Duration::from_secs(10);
+pub(super) const WITHIN: Duration = waiting::LIMIT;
 
 pub(super) struct Listener {
     pub(super) hub: Arc<Hub>,

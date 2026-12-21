@@ -137,7 +137,7 @@ pub fn connect_v7(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Rou
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use protocol::client::v7::ClientToHub;
     use rrpc::{Error, Link, Opening, Pending, Request, Result, Task};
@@ -158,7 +158,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_opening_read_submits_the_dial_deadline() {
-        let deadline = Instant::now() + Duration::from_secs(1);
+        let deadline = Instant::now() + waiting::LIMIT;
         let client = ClientToHub::client(OpeningRead(deadline));
         assert_eq!(super::admit(&client, deadline).await, Err(Error::Unsupported));
     }

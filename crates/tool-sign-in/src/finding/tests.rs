@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use http::header::COOKIE;
 use protocol::client::tool_sign_ins::NoToolSignIn;
 use protocol::model::ToolScopes;
@@ -9,9 +7,6 @@ use url::Url;
 use super::{FIND_WITHIN, of_authorization_server, of_server};
 use crate::tests::{CLIENT, approved};
 use crate::{Asks, Failure, Found, MetadataAt, Query, Says, Script, ServerMetadataAt, StandIn, ToolSignIn, Way};
-
-/// Far longer than a stand-in takes to be asked, on a busy machine.
-const ASKED_WITHIN: Duration = Duration::from_secs(5);
 
 async fn find(stand_in: &StandIn) -> Result<Found, Failure> {
     ToolSignIn::new(CLIENT).find(&stand_in.server()).await
@@ -140,18 +135,20 @@ async fn looking_ends_at_its_time_limit_and_a_server_that_answers_anyone_is_then
         let started = Instant::now();
         let looking = tokio::spawn(async move { ToolSignIn::new(CLIENT).find(&server).await });
         let asked = || !stand_in.asked_for("GET /.well-known/oauth-authorization-server/tenant").is_empty();
-        waiting::task::until(ASKED_WITHIN, "the authorization server wasn't asked", asked).await;
+        waiting::task::wait("the authorization server to be asked", asked).await;
 
         tokio::time::pause();
+        let paused_at = Instant::now();
         let found = looking.await.unwrap();
+        let took = started.elapsed();
+        let paused_took = paused_at.elapsed();
+        assert!(took >= FIND_WITHIN && paused_took <= FIND_WITHIN, "it took {took:?} ({paused_took:?} after pause)");
         tokio::time::resume();
 
         match asks {
             Asks::SignIn => assert!(matches!(found, Err(Failure::TimedOut { .. })), "{found:?}"),
             Asks::Nothing | Asks::Answers(_) => assert!(matches!(found, Ok(Found::NoSignIn)), "{found:?}"),
         }
-        let took = started.elapsed();
-        assert!(took >= FIND_WITHIN && took < FIND_WITHIN + Duration::from_secs(10), "it took {took:?}");
     }
 }
 

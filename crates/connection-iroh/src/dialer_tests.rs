@@ -1,6 +1,6 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use iroh::{EndpointAddr, RelayMode, SecretKey};
 use tokio::sync::watch;
@@ -40,11 +40,10 @@ async fn failed_rebind_leaves_dialer_retryable_on_next_attempt() {
     let failed = dialer.dial(server.addr(), &[b"p"], DialOptions::default()).await;
     assert!(matches!(failed, Err(DialError::Bind(_))), "{:?}", failed.err());
 
-    let (connected, accepted) = tokio::time::timeout(Duration::from_secs(3), async {
+    let (connected, accepted) = waiting::task::for_signal("recovery dial and accept", async {
         tokio::join!(dialer.dial(server.addr(), &[b"p"], DialOptions::default()), accept_one(&server))
     })
-    .await
-    .unwrap();
+    .await;
     let outcome = connected.unwrap();
     assert!(outcome.rebound);
     assert_eq!(outcome.connection.remote_id(), server.id());
@@ -60,21 +59,26 @@ async fn dial_deadline_bounds_waiting_on_replace_lock_and_stays_recoverable() {
     dialer.simulate_driver_stop().await;
 
     let held = dialer.replace_lock.lock().await;
-    let started = Instant::now();
-    let options = DialOptions { silent_within: None, within: Some(Duration::from_millis(60)) };
-    let timed_out = tokio::time::timeout(Duration::from_secs(1), dialer.dial(server.addr(), &[b"p"], options))
-        .await
-        .expect("dial hung waiting on replace_lock");
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    let bound = Duration::from_millis(60);
+    let options = DialOptions { silent_within: None, within: Some(bound) };
+    let timed_out = waiting::task::for_signal(
+        "dial to time out waiting on replace_lock",
+        dialer.dial(server.addr(), &[b"p"], options),
+    )
+    .await;
     assert!(matches!(timed_out, Err(DialError::TimedOut(_))), "{:?}", timed_out.err());
-    assert!(started.elapsed() < Duration::from_secs(1));
+    let elapsed = started.elapsed();
+    assert!(elapsed >= bound && elapsed <= bound + Duration::from_millis(2), "elapsed {elapsed:?}");
+    tokio::time::resume();
     drop(held);
 
     let options = DialOptions { silent_within: None, within: Some(Duration::from_secs(3)) };
-    let (connected, accepted) = tokio::time::timeout(Duration::from_secs(3), async {
+    let (connected, accepted) = waiting::task::for_signal("recovery dial and accept", async {
         tokio::join!(dialer.dial(server.addr(), &[b"p"], options), accept_one(&server))
     })
-    .await
-    .expect("recovery dial and accept timed out");
+    .await;
     assert_eq!(connected.unwrap().connection.remote_id(), server.id());
     assert_eq!(accepted.remote_id(), dialer.id());
 
@@ -109,17 +113,9 @@ async fn cancelling_retire_still_closes_the_endpoint_in_the_background() {
     };
     assert!(cancelled, "retire completed synchronously before cancellation");
 
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while !endpoint.is_closed() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("detached close did not finish with zero waiters");
+    waiting::task::wait("detached close to finish with zero waiters", || endpoint.is_closed()).await;
 
-    tokio::time::timeout(Duration::from_secs(1), endpoint.retire())
-        .await
-        .expect("subsequent retire hung after background completion");
+    waiting::task::for_signal("subsequent retire after background completion", endpoint.retire()).await;
     let target =
         EndpointAddr::new(SecretKey::generate().public()).with_ip_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 9)));
     assert!(matches!(endpoint.connect(target, &[b"p"], DialOptions::default()).await, Err(DialError::Stopped(_))));
@@ -130,19 +126,19 @@ async fn close_within_bounds_delayed_cleanup_and_starts_shutdown_with_zero_budge
     let dialer = Dialer::bind(loopback_spec(SecretKey::generate(), Vec::new())).await.unwrap();
     let (hold_tx, stalled_rx) = watch::channel(());
     dialer.current_endpoint_for_test().unwrap().shutdown.set(stalled_rx).unwrap();
-    let started = Instant::now();
-    tokio::time::timeout(Duration::from_secs(1), dialer.close_within(Duration::from_millis(40)))
-        .await
-        .expect("close_within hung on stalled shutdown");
-    assert!(started.elapsed() < Duration::from_secs(1));
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    let bound = Duration::from_millis(40);
+    waiting::task::for_signal("close_within to give up on stalled shutdown", dialer.close_within(bound)).await;
+    let elapsed = started.elapsed();
+    assert!(elapsed >= bound && elapsed <= bound + Duration::from_millis(2), "elapsed {elapsed:?}");
+    tokio::time::resume();
     drop(hold_tx);
 
     let dialer = Dialer::bind(loopback_spec(SecretKey::generate(), Vec::new())).await.unwrap();
     let endpoint_closed = dialer.current_endpoint_for_test().unwrap().closed();
     dialer.close_within(Duration::ZERO).await;
-    tokio::time::timeout(Duration::from_secs(2), endpoint_closed)
-        .await
-        .expect("zero-budget close_within did not start detached shutdown");
+    waiting::task::for_signal("zero-budget close_within to finish detached shutdown", endpoint_closed).await;
 }
 
 #[tokio::test]
@@ -173,10 +169,7 @@ async fn cancelled_retire_keeps_next_dialer_recovery_blocked_until_shutdown_comp
 
     // Release shutdown and verify the blocked recovery now finishes and installs a fresh endpoint.
     drop(hold_tx);
-    tokio::time::timeout(Duration::from_secs(2), second)
-        .await
-        .expect("recovery did not finish after shutdown")
-        .unwrap();
+    waiting::task::for_signal("recovery to finish after shutdown", second).await.unwrap();
     let fresh = dialer.current_endpoint_for_test().unwrap();
     assert!(!fresh.same_instance(&old));
     assert!(fresh.is_usable());

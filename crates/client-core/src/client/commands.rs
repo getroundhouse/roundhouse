@@ -111,6 +111,9 @@ impl Hub {
         let (round, Some(connection)) = self.connection_round() else {
             return Reply::now(Err(ClientError::Disconnected));
         };
+        #[cfg(any(test, feature = "testing"))]
+        let mut reply = self.reads().start(move || read(&connection));
+        #[cfg(not(any(test, feature = "testing")))]
         let mut reply = Reply::without_exit_wait(move || read(&connection));
         reply.source = Some((self.clone(), round));
         reply
@@ -192,6 +195,11 @@ impl Connection {
         self.lasting().line_up(session_id)
     }
 
+    #[cfg(test)]
+    pub(crate) fn line_waiters(&self, session_id: &SessionId) -> usize {
+        self.lasting().lines.waiters(session_id)
+    }
+
     /// Whether a prompt written in the chat, to send or to queue, or the end of conversation mode, is still on its way.
     pub fn is_sending(&self, session_id: &SessionId) -> bool {
         self.lasting().is_sending(session_id)
@@ -214,19 +222,26 @@ impl Lasting {
     pub(crate) fn commands(&self) -> Commands {
         Commands(self.running.clone())
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn reads(&self) -> Commands {
+        Commands(self.reads.clone())
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn line_waiters(&self, session_id: &SessionId) -> usize {
+        self.lines.waiters(session_id)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::time::Duration;
 
     use super::*;
     use crate::client::queries::control_pipe;
     use crate::hub::Kept;
     use crate::stand_in_hub::{self, Does};
-
-    const TIMEOUT: Duration = Duration::from_secs(10);
 
     #[test]
     fn a_buffered_read_answer_is_rejected_after_reconnecting_even_if_the_replacement_is_gone() {
@@ -236,7 +251,7 @@ mod tests {
         kept.set_ready(Some(first.clone()));
         let hub = Hub::of(kept.clone());
         let buffered = |reply: Reply<i32>| {
-            waiting::thread::until(TIMEOUT, "the answer to reach the reply channel", || !reply.answer.is_empty());
+            waiting::thread::wait("the answer to reach the reply channel", || !reply.answer.is_empty());
             reply
         };
         let success = buffered(hub.start_read(|_| Ok(5)));
@@ -283,8 +298,8 @@ mod tests {
 
         assert!(finished.try_recv().is_err(), "the call is still under way");
         go.send(()).unwrap();
-        finished.recv_timeout(TIMEOUT).unwrap();
-        assert_eq!(reply.answer.recv_timeout(TIMEOUT).unwrap().unwrap(), 5);
+        finished.recv_timeout(waiting::LIMIT).unwrap();
+        assert_eq!(reply.answer.recv_timeout(waiting::LIMIT).unwrap().unwrap(), 5);
     }
 
     #[test]
@@ -294,7 +309,10 @@ mod tests {
 
         let reply = client.start(|_| -> Result<()> { panic!("a bug in the call") });
 
-        client.commands().finished().recv_timeout(TIMEOUT).unwrap();
-        assert!(reply.answer.recv_timeout(TIMEOUT).is_err(), "no reply, which `recv` reports as the connection lost");
+        client.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
+        assert!(
+            matches!(reply.answer.recv_timeout(waiting::LIMIT), Err(flume::RecvTimeoutError::Disconnected)),
+            "no reply, which `recv` reports as the connection lost"
+        );
     }
 }

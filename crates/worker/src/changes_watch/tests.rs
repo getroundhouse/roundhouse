@@ -20,11 +20,6 @@ use crate::git::tests::{new_repo, prepare, run};
 use crate::serve::{Outbox, Outgoing};
 use crate::testing::given;
 
-/// Long enough for a busy machine, and only waited out when the watch has failed to send.
-const PATIENCE: Duration = Duration::from_secs(20);
-
-const QUIET: Duration = Duration::from_millis(500);
-
 /// Each way a platform watches, tested whichever platform runs the tests.
 const WAYS: [&str; 3] = ["each folder", "from the top", "each folder at the top"];
 
@@ -68,7 +63,7 @@ struct UpToMark {
 async fn marked(heard: &Heard) -> UpToMark {
     let mark = format!("{MARK}{}", MARKS.fetch_add(1, Ordering::Relaxed));
     std::fs::create_dir(heard.root.join(&mark)).unwrap();
-    waiting::task::until(PATIENCE, format!("{mark} to be heard"), || {
+    waiting::task::wait(format!("{mark} to be heard"), || {
         heard.paths.lock().iter().any(|path| path.file_name() == Some(OsStr::new(&mark)))
     })
     .await;
@@ -76,7 +71,11 @@ async fn marked(heard: &Heard) -> UpToMark {
     let marks = |path: &PathBuf| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(MARK));
     let paths = paths.into_iter().filter(|path| !marks(path)).collect();
     // What the mark woke, which nothing waits for.
-    let _ = tokio::time::timeout(Duration::ZERO, heard.wake.notified()).await;
+    tokio::select! {
+        biased;
+        () = heard.wake.notified() => {}
+        () = std::future::ready(()) => {}
+    }
     UpToMark { paths, news: heard.take() }
 }
 
@@ -233,13 +232,14 @@ async fn a_watch_of_more_folders_than_it_may_hold_holds_none_and_reads_on_a_time
     assert!(too_few.is_none());
     assert!(os.is_none(), "it kept a watch that can't hold every folder");
     // The OS's watcher holds what it tells until it has let go.
-    waiting::task::until(PATIENCE, "the OS's watcher to let go", || Arc::strong_count(&heard) == 1).await;
+    waiting::task::wait("the OS's watcher to let go", || Arc::strong_count(&heard) == 1).await;
     assert_eq!(while_watched.at_least_every, Duration::from_mins(5));
     assert_eq!(settling(os.as_deref()).at_least_every, Duration::from_secs(10));
 }
 
 struct Watched {
     frames: mpsc::Receiver<Outgoing>,
+    passes: Arc<AtomicUsize>,
     _stopping: watch::Sender<bool>,
 }
 
@@ -252,18 +252,34 @@ impl Watched {
         let stopping = watch::Sender::new(false);
         let (_, given) = watch::channel(Arc::new(given()));
         let watched = super::Watched { worktree: worktree.to_path_buf(), base_ref: None, report_failures: true };
-        let watching = watch(given, ChangeSummaries::default(), watched, outbox.clone(), hub, stopping.subscribe());
+        let passes = Arc::new(AtomicUsize::new(0));
+        let count = passes.clone();
+        let watching = watch_with(
+            given,
+            ChangeSummaries::default(),
+            watched,
+            outbox.clone(),
+            hub,
+            stopping.subscribe(),
+            move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            },
+        );
         tokio::spawn(watching);
-        Self { frames: received, _stopping: stopping }
+        Self { frames: received, passes, _stopping: stopping }
+    }
+
+    fn passes(&self) -> usize {
+        self.passes.load(Ordering::SeqCst)
     }
 
     /// Drops the frame, so the watch can send the next.
-    async fn next(&mut self, within: Duration) -> Option<ChangeSummary> {
-        let outgoing = tokio::time::timeout(within, self.frames.recv()).await.ok()??;
+    async fn next(&mut self) -> ChangeSummary {
+        let outgoing = waiting::task::for_signal("changes summary frame", self.frames.recv()).await.unwrap();
         let WorkerFrame::Changes { summary, .. } = &*outgoing.frame else {
             panic!("not a summary: {:?}", outgoing.frame)
         };
-        Some(summary.clone().expect("a successful read"))
+        summary.clone().expect("a successful read")
     }
 }
 
@@ -278,15 +294,22 @@ async fn the_watch_sends_a_summary_at_once_and_again_only_when_it_differs() {
     let worktree = worktree(dir.path()).await;
     let mut watched = Watched::start(&worktree).await;
 
-    let first = watched.next(PATIENCE).await.expect("the first summary");
+    let first = watched.next().await;
     write(&worktree.join("a.txt"), "one\nand two\n");
-    let edited = watched.next(PATIENCE).await.expect("a summary after the edit");
+    let edited = watched.next().await;
+    let after_edit = watched.passes();
     write(&worktree.join("a.txt"), "one\nand two\n");
-    let same = watched.next(QUIET * 2).await;
+    waiting::task::wait("watch to re-read unchanged a.txt", || watched.passes() > after_edit).await;
+    write(&worktree.join("b.txt"), "new\n");
+    let after_unchanged = watched.next().await;
 
     assert_eq!(first.files, []);
     assert_eq!(status_of(&edited, "a.txt"), Some(ChangeStatus::Modified));
-    assert_eq!(same, None, "the same summary was sent again");
+    assert_eq!(
+        status_of(&after_unchanged, "b.txt"),
+        Some(ChangeStatus::Untracked),
+        "a duplicate a.txt summary was sent ahead of b.txt: {after_unchanged:?}"
+    );
 }
 
 /// The OS tells only of the folder, not of the files already in it, as in one moved into the worktree.
@@ -295,16 +318,16 @@ async fn a_file_in_a_new_folder_is_in_the_next_summary() {
     let dir = tempfile::tempdir().unwrap();
     let worktree = worktree(dir.path()).await;
     let mut watched = Watched::start(&worktree).await;
-    watched.next(PATIENCE).await.expect("the first summary");
+    watched.next().await;
     let made_elsewhere = dir.path().join("made-elsewhere");
     for n in 0..5 {
         write(&made_elsewhere.join(format!("deeper/{n}.rs")), "fn f() {}\n");
     }
 
     std::fs::rename(&made_elsewhere, worktree.join("fresh")).unwrap();
-    let summary = watched.next(PATIENCE).await.expect("a summary after the folder");
+    let summary = watched.next().await;
     write(&worktree.join("fresh/deeper/late.rs"), "fn late() {}\n");
-    let late = watched.next(PATIENCE).await.expect("a summary after a later file");
+    let late = watched.next().await;
 
     let listed: Vec<&str> = summary.files.iter().map(|file| file.path.as_str()).collect();
     let moved_in =

@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Waker};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use protocol::client::projects::{ProjectList, Summary};
 use protocol::client::v7::ClientToHub;
@@ -268,8 +268,7 @@ fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
     assert!(names.current().unwrap().unwrap().fresh);
 
     let records = crate::RecordsFeed::start(&client);
-    waiting::thread::until(
-        Duration::from_secs(5),
+    waiting::thread::wait(
         "the records refusal",
         || matches!(records.take_errors().first(), Some(crate::FollowError::Following(error)) if error.is_unauthorized()),
     );
@@ -331,15 +330,14 @@ fn a_revoked_activity_reply_clears_names_only_when_it_belongs_to_the_current_con
     let mut replacement = Driver::take();
     assert!(!replacement.poll());
     first_reply.send(Err(Error::Unauthorized)).unwrap();
-    let within = Duration::from_secs(5);
-    waiting::thread::until(within, "the revoked connection stayed open", || first.is_disconnected());
+    waiting::thread::wait("the revoked connection stayed open", || first.is_disconnected());
     let new = names.current().unwrap().unwrap();
     assert!(new.fresh);
     assert_eq!(*new.value, list("New", 1));
     assert!(!second.is_disconnected());
 
     second_reply.send(Err(Error::Unauthorized)).unwrap();
-    waiting::thread::until(within, "the revoked replacement stayed open", || second.is_disconnected());
+    waiting::thread::wait("the revoked replacement stayed open", || second.is_disconnected());
     assert_eq!(names.current(), Err(Error::Unauthorized));
     drop(updates);
 }

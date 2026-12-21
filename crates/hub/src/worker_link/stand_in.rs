@@ -154,7 +154,7 @@ async fn a_call_sent_before_its_link_goes_reaches_the_stand_in() {
     link.close().await;
     drop(link);
 
-    waiting::task::until(Duration::from_secs(10), "the stand-in to be asked to stop", || {
+    waiting::task::wait("the stand-in to be asked to stop", || {
         asked.lock().iter().any(|request| matches!(request, WorkerRequest::Stop))
     })
     .await;

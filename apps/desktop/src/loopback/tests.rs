@@ -6,7 +6,7 @@ use super::{Answer, Asked, Bound, Ended, Listening, Query, page};
 
 /// Longer than any test here waits for what it's waiting on.
 const NEVER: Duration = Duration::from_secs(600);
-const SOON: Duration = Duration::from_secs(5);
+const SOON: Duration = waiting::LIMIT;
 
 fn listening(limit: Duration) -> (Listening<String>, SocketAddr) {
     let bound = Bound::new().unwrap();
@@ -21,7 +21,7 @@ fn listening(limit: Duration) -> (Listening<String>, SocketAddr) {
 }
 
 fn until_refused(address: SocketAddr) {
-    waiting::thread::until(SOON, format!("still listening at {address}"), || TcpStream::connect(address).is_err());
+    waiting::thread::wait(format!("still listening at {address}"), || TcpStream::connect(address).is_err());
 }
 
 #[test]

@@ -198,12 +198,7 @@ async fn an_ask_waits_only_for_the_reads_of_what_it_asks_for() {
         let hub = hub.clone();
         async move { hub.references_read(&"w".into(), vec![own(2)]).await.unwrap() }
     });
-    let read_meanwhile = async {
-        while references.queries() < 2 {
-            tokio::task::yield_now().await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), read_meanwhile).await.expect("#2 read while #1 is held");
+    waiting::task::wait("#2 read while #1 is held", || references.queries() >= 2).await;
     references.release();
 
     assert_eq!(all_at_one(first.await.unwrap()), [found(&issue("example/project", 1))]);
@@ -261,14 +256,11 @@ async fn what_a_client_shows_is_read_again_once_its_stale() {
         Some(ReferenceRead::Found { reference }) => reference.about().map(|about| about.title.clone()),
         _ => None,
     };
-    waiting::task::until(Duration::from_secs(30), "the chip to be read", || title(&hub).is_some()).await;
+    waiting::task::wait("the chip to be read", || title(&hub).is_some()).await;
 
     references.set(titled("example/project", 12, "Renamed", IssueState::Open));
     hub.github_cache.age(FRESH_FOR);
-    waiting::task::until(Duration::from_secs(30), "the chip to be read again", || {
-        title(&hub).as_deref() == Some("Renamed")
-    })
-    .await;
+    waiting::task::wait("the chip to be read again", || title(&hub).as_deref() == Some("Renamed")).await;
 
     watching.abort();
     drop(showing);

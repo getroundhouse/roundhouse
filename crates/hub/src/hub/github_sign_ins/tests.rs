@@ -1,7 +1,5 @@
 //! These tests run on tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
-use std::time::Duration;
-
 use github::{Answer, Script, StandIn};
 use protocol::client::HubNotice;
 use protocol::model::{GithubLoginKind, GithubSignInId, GithubSignInStatus, RecordKey};
@@ -36,10 +34,8 @@ async fn github(device: &'static str, polls: Vec<Answer>) -> StandIn {
     .await
 }
 
-const SOON: Duration = Duration::from_secs(10);
-
 async fn soon<T>(what: &str, waited: impl Future<Output = T>) -> T {
-    tokio::time::timeout(SOON, waited).await.unwrap_or_else(|_| panic!("{what} never came"))
+    ::waiting::task::for_signal(format!("{what} never came"), waited).await
 }
 
 async fn next_sign_in(feed: &mut crate::hub::Notices) -> HubNotice {
@@ -66,7 +62,7 @@ async fn next_ended(feed: &mut crate::hub::Notices) -> protocol::model::GithubSi
 }
 
 async fn until_no_job_runs(hub: &Hub) {
-    ::waiting::task::until(SOON, "the end of every sign-in's job never came", || hub.sign_ins.busy().is_empty()).await;
+    ::waiting::task::wait("the end of every sign-in's job never came", || hub.sign_ins.busy().is_empty()).await;
 }
 
 #[tokio::test]
@@ -201,7 +197,7 @@ async fn a_github_that_never_answers_one_sign_in_holds_up_only_that_one() {
 
     assert_eq!(ended.id.as_str(), "answered");
     assert!(matches!(ended.status, GithubSignInStatus::Approved { .. }), "{ended:?}");
-    ::waiting::task::until(SOON, "the answered one's job ending never came", || {
+    ::waiting::task::wait("the answered one's job ending never came", || {
         hub.sign_ins.busy() == [GithubSignInId::from("stuck")]
     })
     .await;

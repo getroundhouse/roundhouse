@@ -10,7 +10,6 @@ use crate::link::{Connect, Lost, Refused};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection};
 
-pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 /// Longer than any test runs, so the link tries again only when it's asked to.
 pub(super) const NEVER: Duration = Duration::from_secs(600);
 

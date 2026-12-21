@@ -103,12 +103,18 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
     let waiting = hub.project_changes();
     let (release, writer) = hold_writer(&hub).await;
     let request = rename("Too late");
+    // `Store::rename` waits on `parking_lot::Mutex::try_lock_until`, which takes `std::time::Instant` with no
+    // injectable clock.
     let deadline = Instant::now() + std::time::Duration::from_millis(50);
     let cx = context_until(deadline);
-    let result = tokio::time::timeout(WAIT / 2, local_rename(&service, cx.clone(), request.clone())).await;
+    let result = waiting::task::for_signal(
+        "the deadline releases the waiting task",
+        local_rename(&service, cx.clone(), request.clone()),
+    )
+    .await;
     release.send(()).unwrap();
     writer.await.unwrap();
-    assert_eq!(result.expect("the deadline releases the waiting task"), Err(Error::Timeout));
+    assert_eq!(result, Err(Error::Timeout));
     // The blocking pool itself may have consumed the budget before the lock was even attempted.
     assert_eq!(local_rename(&service, cx, request).await, Err(Error::Timeout));
     assert_eq!(project_summaries(hub.store()), before);

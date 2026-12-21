@@ -1,7 +1,6 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::client::listed::Listed;
 use protocol::client::new_workspace::NewWorkspaceMade;
@@ -11,8 +10,6 @@ use protocol::model::{AgentDescription, AgentKind, NewWorkspaceDraftToKeep, Rev,
 use super::*;
 use crate::Connection;
 use crate::stand_in_hub::{self, Does};
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn claude() -> AgentDescription {
     protocol::fixtures::claude()
@@ -50,7 +47,7 @@ fn following_on(
 ) -> (Connection, RecordsFeed) {
     let client = stand_in(socket, agents, answers);
     let feed = RecordsFeed::start(&client);
-    waiting::thread::until(TIMEOUT, "the copy never caught up", || feed.connected());
+    waiting::thread::wait("the copy never caught up", || feed.connected());
     (client, feed)
 }
 
@@ -109,7 +106,7 @@ fn retired_update_records_leave_startup_and_later_notices_usable() {
     });
 
     let feed = RecordsFeed::start(&client);
-    waiting::thread::until(TIMEOUT, "the workspace after the retired notices", || {
+    waiting::thread::wait("the workspace after the retired notices", || {
         feed.snapshot().workspace(&"other".into()).is_some()
     });
     assert!(feed.snapshot().workspace(&"w".into()).is_some());
@@ -184,7 +181,7 @@ fn a_copy_carried_on_on_a_new_connection_takes_in_what_its_replies_carry() {
         regenerating.then(|| ReplyOutcome::Response(ClientResponse::Workspace(renamed())))
     });
     feed.reconnect(&next);
-    waiting::thread::until(TIMEOUT, "the copy never caught up again", || feed.connected());
+    waiting::thread::wait("the copy never caught up again", || feed.connected());
 
     next.workspace_regenerate_title(&"w".into()).unwrap();
 
@@ -203,7 +200,7 @@ fn a_late_notice_list_or_reply_cannot_change_the_copy_on_another_connection() {
     let next = stand_in(&dir.path().join("next.sock"), no_agents(), answer);
 
     feed.reconnect(&next);
-    waiting::thread::until(TIMEOUT, "no replacement list", || feed.connected());
+    waiting::thread::wait("no replacement list", || feed.connected());
     let records = Records { workspaces: vec![renamed()], rev: Rev::new(10), ..Records::default() };
     for item in [
         SubscriptionItem::Notice(Box::new(HubNotice::Workspace(renamed()))),

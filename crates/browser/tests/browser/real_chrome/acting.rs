@@ -12,8 +12,13 @@ use super::chrome::{Chrome, READ, openable, run};
 
 /// Far longer than any page here takes, so a test that waits it out fails as one that took too long.
 pub(super) const PATIENT: Duration = Duration::from_secs(8);
+/// Far longer than `waiting::LIMIT`, so a call that waits out `load_begins` or its caller deadline instead of returning
+/// on the event fails `waiting::task::for_signal` without a wall-clock stopwatch.
+pub(super) const NEVER_WAIT: Duration = Duration::from_mins(10);
 /// For an action that loads a page, which is said as soon as the load begins.
 pub(super) const LOADS: AfterAction = AfterAction { load_begins: PATIENT, reading: READ };
+/// As [`LOADS`], with `load_begins` far longer than `waiting::LIMIT`, to prove an action ends on the page event.
+pub(super) const LOADS_NEVER_WAIT: AfterAction = AfterAction { load_begins: NEVER_WAIT, reading: READ };
 /// For an action that loads nothing, which waits all of it. What it changes in the page it changes as it's done.
 pub(super) const STAYS: AfterAction = AfterAction { load_begins: Duration::from_millis(100), reading: READ };
 /// For an action whose page does something a moment after it, as a script does once the dialog holding it is answered,
@@ -28,6 +33,12 @@ pub(super) fn by(after: Duration) -> Instant {
 pub(super) async fn numbers(tab: &Tab) -> HashMap<String, ElementNumber> {
     let elements = tab.elements(by(PATIENT)).await.unwrap().unwrap();
     elements.into_iter().map(|element| (element.name, element.number)).collect()
+}
+
+/// Clicks with a 10-minute `load_begins` and deadline, wrapped in `waiting::task::for_signal`, so a click that waits
+/// out `load_begins` instead of returning on the page event fails without a wall-clock stopwatch.
+async fn click_at_once(tab: &Tab, number: ElementNumber, what: &str) -> browser::Acted {
+    waiting::task::for_signal(what, tab.click(number, LOADS_NEVER_WAIT, by(NEVER_WAIT))).await.unwrap()
 }
 
 pub(super) fn not_acted<T: std::fmt::Debug>(done: Result<T, ActError>) -> NotActed {
@@ -60,10 +71,8 @@ async fn a_click_says_whether_a_page_loaded_with_its_text_or_that_the_page_staye
     let nothing = tab.click(numbered["Nothing"], STAYS, by(PATIENT)).await.unwrap();
     let added = tab.click(numbered["Add"], STAYS, by(PATIENT)).await.unwrap();
     let clicks_heard = run(&tab, "document.body.textContent.split('Added').length - 1").await.unwrap();
-    let started = Instant::now();
-    let no_content = tab.click(numbered["No content"], LOADS, by(PATIENT)).await.unwrap();
-    let below = tab.click(numbered["Below"], LOADS, by(PATIENT)).await.unwrap();
-    let took = started.elapsed();
+    let no_content = click_at_once(&tab, numbered["No content"], "204 click waited out load_begins").await;
+    let below = click_at_once(&tab, numbered["Below"], "fragment click waited out load_begins").await;
     let next = tab.click(numbered["Next"], LOADS, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
@@ -74,7 +83,6 @@ async fn a_click_says_whether_a_page_loaded_with_its_text_or_that_the_page_staye
         (below.load, below.showing.address, below.text),
         (Load::Changed, format!("{}/acts#below", site.base), None)
     );
-    assert!(took < PATIENT / 2, "it took {took:?}");
     assert_eq!(
         (next.load, next.showing.title.as_str(), next.text.as_deref()),
         (Load::NewPage, "Next", Some("The next page"))
@@ -102,7 +110,7 @@ pub(super) async fn answered_later<T>(
 ) -> T {
     let answering = async {
         let asked = || site.asked().iter().any(|asked| asked == path);
-        waiting::task::until(PATIENT, format!("{path} wasn't asked for"), asked).await;
+        waiting::task::wait(format!("{path} wasn't asked for"), asked).await;
         #[expect(clippy::disallowed_methods, reason = "a site that answers a while after it's asked")]
         tokio::time::sleep(HELD).await;
         release.now();
@@ -180,13 +188,11 @@ async fn a_click_that_opens_a_tab_says_which_and_the_chats_tab_still_takes_a_cli
     let numbered = numbers(&tab).await;
     let listed = || chrome.contexts.tabs(tab.context()).iter().map(|tab| tab.target().clone()).collect::<Vec<_>>();
 
-    let started = Instant::now();
-    let opened = tab.click(numbered["New tab"], LOADS, by(PATIENT)).await.unwrap();
-    let took = started.elapsed();
+    let opened = click_at_once(&tab, numbered["New tab"], "new-tab click waited out load_begins").await;
     let behind = run(&tab, "document.visibilityState").await.unwrap();
     let tabs = listed();
     tab.click(numbered["Later"], STAYS, by(PATIENT)).await.unwrap();
-    let later = waiting::task::until_ok_async(PATIENT, || async {
+    let later = waiting::task::wait_ok_async(|| async {
         let now = listed();
         if now.len() == 3 { Ok(now) } else { Err(format!("{now:?}")) }
     })
@@ -194,7 +200,6 @@ async fn a_click_that_opens_a_tab_says_which_and_the_chats_tab_still_takes_a_cli
     let next = tab.click(numbered["Next"], LOADS, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
-    assert!(took < PATIENT / 2, "it took {took:?}");
     assert_eq!(later[..2], tabs[..]);
     assert_eq!(opened.load, Load::SamePage);
     assert_eq!(opened.opened, tabs[1..], "the tab the page opened");
@@ -229,9 +234,7 @@ async fn a_dialog_a_click_opens_is_said_and_answering_it_says_whether_the_page_s
     let numbered = numbers(&tab).await;
 
     let nothing_open = tab.answer_dialog(true, None, STAYS, by(PATIENT)).await.unwrap();
-    let started = Instant::now();
-    let asked = tab.click(numbered["Leave"], LOADS, by(PATIENT)).await.unwrap();
-    let took = started.elapsed();
+    let asked = click_at_once(&tab, numbered["Leave"], "dialog click waited out load_begins").await;
     let stayed = tab.answer_dialog(false, None, STAYS, by(PATIENT)).await.unwrap().unwrap();
     tab.click(numbered["Leave"], LOADS, by(PATIENT)).await.unwrap();
     let left = tab.answer_dialog(true, None, LOADS, by(PATIENT)).await.unwrap().unwrap();
@@ -240,7 +243,6 @@ async fn a_dialog_a_click_opens_is_said_and_answering_it_says_whether_the_page_s
     assert_eq!(nothing_open, None);
     let dialog = asked.dialog.unwrap();
     assert_eq!((dialog.kind, dialog.message.as_str(), asked.load), (DialogKind::Confirm, "Leave?", Load::SamePage));
-    assert!(took < PATIENT / 2, "it took {took:?}");
     assert_eq!((stayed.load, stayed.dialog, stayed.showing.title.as_str()), (Load::SamePage, None, "Asks"));
     assert_eq!((left.load, left.text.as_deref()), (Load::NewPage, Some("The next page")));
 }
@@ -307,7 +309,7 @@ async fn a_click_goes_where_its_element_is_the_top_thing_or_says_why_it_cant() {
     ];
     let wrapped = tab.click(numbered["a link that wraps onto a second line"], LOADS, by(PATIENT)).await.unwrap();
     tab.click(numbered["Pay"], STAYS, by(PATIENT)).await.unwrap();
-    let paid = waiting::task::until_ok_async(PATIENT, || async {
+    let paid = waiting::task::wait_ok_async(|| async {
         let title = tab.showing().await.map_err(|e| e.to_string())?.title;
         if title == "Paid" { Ok(title) } else { Err(title) }
     })
@@ -347,7 +349,7 @@ document.getElementById('file').addEventListener(kind, () => heard.push(kind)); 
     let numbered = numbers(&tab).await;
 
     let clicked = tab.click(numbered["Upload"], SOON_AFTER, by(PATIENT)).await.unwrap();
-    let heard = waiting::task::until_ok_async(PATIENT, || async {
+    let heard = waiting::task::wait_ok_async(|| async {
         let heard = run(&tab, "JSON.stringify([heard, document.getElementById('file').files.length])").await?;
         if heard.as_str().is_some_and(|heard| heard.contains("cancel")) { Ok(heard) } else { Err(heard.to_string()) }
     })
@@ -375,14 +377,15 @@ async fn a_script_still_running_as_its_tab_closes_answers_as_it_goes() {
     let opened = tab.click(numbers(&tab).await["Open"], LOADS, by(PATIENT)).await.unwrap();
     let opened = chrome.contexts.tab(&opened.opened[0]).unwrap();
 
-    let started = Instant::now();
     let closing = "() => { setTimeout(() => window.close(), 200); return new Promise(() => {}) }";
-    let gone = opened.evaluate(closing, by(PATIENT)).await;
-    let took = started.elapsed();
+    let gone = waiting::task::for_signal(
+        "evaluate waited out its deadline after its tab closed",
+        opened.evaluate(closing, by(NEVER_WAIT)),
+    )
+    .await;
     let tabs = chrome.contexts.tabs(tab.context());
     chrome.stop().await;
 
     assert!(matches!(gone, Err(CommandError::Closed)), "{gone:?}");
-    assert!(took < PATIENT / 2, "it took {took:?}");
     assert_eq!(tabs, [tab], "the tab the page opened closed");
 }

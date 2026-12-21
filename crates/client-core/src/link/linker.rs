@@ -9,6 +9,8 @@ pub(super) struct Linker<C: Connect> {
     connect: C,
     shared: Arc<Shared<C>>,
     asks: flume::Receiver<Ask<C>>,
+    #[cfg(test)]
+    sync: flume::Receiver<flume::Sender<()>>,
     waits: Waits,
     /// Listened to on the app's behalf, telling it of each change.
     feed: Option<RecordsFeed>,
@@ -27,14 +29,31 @@ enum Stand<F> {
 
 enum Woke<C: Connect> {
     Asked(Ask<C>),
+    #[cfg(test)]
+    Sync(flume::Sender<()>),
     Feed,
     Due,
     Gone,
 }
 
 impl<C: Connect> Linker<C> {
-    pub(super) fn new(connect: C, shared: Arc<Shared<C>>, asks: flume::Receiver<Ask<C>>, waits: Waits) -> Self {
-        Linker { connect, shared, asks, waits, feed: None, failures: 0 }
+    pub(super) fn new(
+        connect: C,
+        shared: Arc<Shared<C>>,
+        asks: flume::Receiver<Ask<C>>,
+        waits: Waits,
+        #[cfg(test)] sync: flume::Receiver<flume::Sender<()>>,
+    ) -> Self {
+        Linker {
+            connect,
+            shared,
+            asks,
+            #[cfg(test)]
+            sync,
+            waits,
+            feed: None,
+            failures: 0,
+        }
     }
 
     pub(super) fn lost(&self, lost: &Lost) -> C::Failure {
@@ -60,6 +79,8 @@ impl<C: Connect> Linker<C> {
                     }
                     self.asked(ask)
                 }
+                #[cfg(test)]
+                Woke::Sync(done) => self.sync_for_test(stand, deadline, &done),
                 Woke::Feed => self.feed_changed(stand),
                 Woke::Due => self.due(stand),
                 Woke::Gone => {
@@ -70,8 +91,36 @@ impl<C: Connect> Linker<C> {
         }
     }
 
+    #[cfg(test)]
+    fn sync_for_test(
+        &mut self,
+        mut stand: Stand<C::Failure>,
+        deadline: Option<Instant>,
+        done: &flume::Sender<()>,
+    ) -> Stand<C::Failure> {
+        if self.feed.as_ref().is_some_and(|feed| feed.changed().try_recv().is_ok()) {
+            stand = self.feed_changed(stand);
+        }
+        if deadline.is_some_and(|due| Instant::now() >= due) {
+            stand = self.due(stand);
+        }
+        let _ = done.send(());
+        stand
+    }
+
+    #[cfg(test)]
+    fn select_sync<'a>(linker: &'a Self, selector: flume::Selector<'a, Woke<C>>) -> flume::Selector<'a, Woke<C>> {
+        selector.recv(&linker.sync, |sync| sync.map_or(Woke::Gone, Woke::Sync))
+    }
+
+    #[cfg(not(test))]
+    fn select_sync<'a>(_linker: &'a Self, selector: flume::Selector<'a, Woke<C>>) -> flume::Selector<'a, Woke<C>> {
+        selector
+    }
+
     fn next(&self, stand: &Stand<C::Failure>, deadline: Option<Instant>) -> Woke<C> {
         let selector = flume::Selector::new().recv(&self.asks, |ask| ask.map_or(Woke::Gone, Woke::Asked));
+        let selector = Self::select_sync(self, selector);
         let selector = match &self.feed {
             Some(feed) => selector.recv(feed.changed(), |_| Woke::Feed),
             None => selector,

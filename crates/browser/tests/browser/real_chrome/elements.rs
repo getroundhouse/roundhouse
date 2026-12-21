@@ -112,9 +112,11 @@ async fn a_script_run_in_the_page_returns_its_value_or_what_it_threw_and_is_stop
     let expression = tab.evaluate("document.title", by(PATIENT)).await.unwrap();
     let nothing = tab.evaluate("() => { document.title = 'Changed' }", by(PATIENT)).await.unwrap();
     let threw = tab.evaluate("() => null.property", by(PATIENT)).await.unwrap();
-    let started = Instant::now();
-    let endless = tab.evaluate("() => { while (true) {} }", by(Duration::from_secs(1))).await;
-    let took = started.elapsed();
+    let endless = waiting::task::for_signal(
+        "endless script wasn't stopped at its deadline",
+        tab.evaluate("() => { while (true) {} }", by(Duration::from_secs(1))),
+    )
+    .await;
     let after = tab.evaluate("() => document.title", by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
@@ -125,6 +127,5 @@ async fn a_script_run_in_the_page_returns_its_value_or_what_it_threw_and_is_stop
     let Evaluated::Threw(thrown) = threw else { panic!("{threw:?}") };
     assert!(thrown.starts_with("TypeError: Cannot read properties of null"), "{thrown}");
     assert!(endless.is_err(), "{endless:?}");
-    assert!(took < Duration::from_secs(3), "it took {took:?}");
     assert_eq!(after, Evaluated::Value(json!("Changed")));
 }

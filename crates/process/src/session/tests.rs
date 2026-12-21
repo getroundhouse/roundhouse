@@ -7,13 +7,11 @@ use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::mpsc;
-use std::time::Duration;
 
 use super::OnPty;
 use crate::TakesEnvironment as _;
 
 const STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
-const LIMIT: Duration = Duration::from_secs(10);
 
 /// The only test in this crate that opens a PTY, since a Mac's `openpty` isn't safe to call from two threads at once.
 #[test]
@@ -45,12 +43,12 @@ fn leads_a_session_on_its_pty() {
     let reading = read_all(primary.try_clone().unwrap());
     primary.write_all(b"copied\n").unwrap();
     // The PTY echoes it, and then `cat` copies it.
-    until_said(&reading, "`cat` didn't copy what was typed", |said| said.matches("copied").count() == 2);
+    until_said(&reading, "`cat` to copy what was typed", |said| said.matches("copied").count() == 2);
     // SAFETY: tcgetpgrp only reads the PTY's group.
     let in_front = unsafe { libc::tcgetpgrp(primary.as_raw_fd()) };
     // Ctrl-C, which the PTY turns into SIGINT for the group in front.
     primary.write_all(b"\x03").unwrap();
-    waiting::thread::until(LIMIT, "Ctrl-C didn't end it", || cat.try_wait().unwrap().is_some());
+    waiting::thread::wait("Ctrl-C to end cat", || cat.try_wait().unwrap().is_some());
     assert_eq!(session, pid, "it didn't lead a session by the time it was started");
     assert_eq!(in_front, pid, "the PTY isn't its controlling terminal");
     assert_eq!(cat.wait().unwrap().signal(), Some(libc::SIGINT));
@@ -72,7 +70,7 @@ fn has_nothing_else_of_this_process() {
     let line =
         format!("echo \"in:$(pwd -P) mark:$MARK\"; [ -e /dev/fd/{fd} ] && echo fd:op''en || echo fd:clo''sed; exit\n");
     primary.write_all(line.as_bytes()).unwrap();
-    let said = until_said(&reading, "it didn't say whether it had the descriptor", |said| {
+    let said = until_said(&reading, "the shell to say whether it had the descriptor", |said| {
         said.contains("fd:open") || said.contains("fd:closed")
     });
     sh.wait().unwrap();
@@ -96,7 +94,7 @@ fn a_detached_program_leads_a_new_session_once_started_named_for_its_path_with_i
         String::from_utf8_lossy(&ps.stdout).trim().to_string()
     };
     // The starter runs it a moment after it leads the session.
-    let ran = waiting::thread::until_ok(LIMIT, || {
+    let ran = waiting::thread::wait_ok(|| {
         let run = run();
         if run.contains(crate::STARTS_IN_A_SESSION) { Err("the starter never ran it") } else { Ok(run) }
     });
@@ -108,9 +106,9 @@ fn a_detached_program_leads_a_new_session_once_started_named_for_its_path_with_i
 }
 
 /// All `reading` has said, once it says what `done` looks for.
-fn until_said(reading: &mpsc::Receiver<Vec<u8>>, failure: &str, done: impl Fn(&str) -> bool) -> String {
+fn until_said(reading: &mpsc::Receiver<Vec<u8>>, what: &str, done: impl Fn(&str) -> bool) -> String {
     let mut said = String::new();
-    waiting::thread::until(LIMIT, failure, || {
+    waiting::thread::wait(what, || {
         said.extend(reading.try_iter().map(|read| String::from_utf8_lossy(&read).into_owned()));
         done(&said)
     });

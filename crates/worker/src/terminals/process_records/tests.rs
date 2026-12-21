@@ -4,11 +4,9 @@
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::process::{Child, Command};
-use std::time::Duration;
 
 use super::keeping::*;
 
-const WAIT: Duration = Duration::from_secs(10);
 const SIGKILL: i32 = 9;
 
 fn a_group() -> Child {
@@ -58,7 +56,7 @@ fn a_terminal_that_lets_go_of_its_records_unfinished_kills_what_they_record() {
     assert_eq!(recorded(dir.path()), Vec::<String>::new());
 
     for child in [&mut shell, &mut front] {
-        let ended = waiting::thread::until_ok(WAIT, || child.try_wait().unwrap().ok_or("it was never killed"));
+        let ended = waiting::thread::wait_ok(|| child.try_wait().unwrap().ok_or("it was never killed"));
         assert_eq!(ended.signal(), Some(SIGKILL));
     }
 }

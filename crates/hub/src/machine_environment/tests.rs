@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use super::MachineEnvironment;
 use super::environment::merged;
 use super::login_shell::{PATH_MARKER, marked_path, read_until};
@@ -52,7 +50,7 @@ async fn reading_does_not_wait_for_a_stream_something_else_is_holding_open() {
 
     // `writer` stays open, as it would with a background process started by an rc file.
     let said = |seen: &[u8]| marked_path(seen).is_some();
-    let printed = tokio::time::timeout(Duration::from_secs(1), read_until(reader, said)).await.unwrap();
+    let printed = waiting::task::for_signal("read_until waited for open stream", read_until(reader, said)).await;
 
     assert_eq!(marked_path(&printed).as_deref(), Some("/a:/b"));
 }

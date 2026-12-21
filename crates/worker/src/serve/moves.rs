@@ -36,21 +36,14 @@ impl Drop for Alone<'_> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use std::time::Duration;
-
     use super::*;
-
-    /// Something that mustn't happen has no condition to wait on, so this is a bound. Right code never gets past it.
-    pub(crate) const BOUND: Duration = Duration::from_millis(300);
 
     #[tokio::test]
     async fn one_worktree_s_turn_holds_up_no_other() {
         let moves = Moves::default();
 
         let _held = moves.alone(Path::new("/c/a")).await;
-        let other = tokio::time::timeout(BOUND, moves.alone(Path::new("/c/b"))).await;
-
-        assert!(other.is_ok(), "another worktree waited");
+        let _other = waiting::task::for_signal("another worktree waited", moves.alone(Path::new("/c/b"))).await;
     }
 
     /// The last to leave lets go of the path, so nothing is kept for a worktree nobody is moving.
@@ -59,19 +52,25 @@ pub(super) mod tests {
         let moves = Moves::default();
         let path = Path::new("/c/a");
         let first = moves.alone(path).await;
-        let second = moves.alone(path);
-        tokio::pin!(second);
-        let early = tokio::time::timeout(BOUND, &mut second).await;
-        assert!(early.is_err(), "the second didn't wait for the first");
+        let mut second = std::pin::pin!(moves.alone(path));
+        let early = tokio::select! {
+            biased;
+            _ = &mut second => true,
+            () = std::future::ready(()) => false,
+        };
+        assert!(!early, "the second didn't wait for the first");
 
         drop(first);
-        let second = second.await;
-        let third = moves.alone(path);
-        tokio::pin!(third);
-        let beside_the_second = tokio::time::timeout(BOUND, &mut third).await;
-        assert!(beside_the_second.is_err(), "the third didn't wait for the second");
+        let second = waiting::task::for_signal("second to acquire after first drops", second).await;
+        let mut third = std::pin::pin!(moves.alone(path));
+        let beside_the_second = tokio::select! {
+            biased;
+            _ = &mut third => true,
+            () = std::future::ready(()) => false,
+        };
+        assert!(!beside_the_second, "the third didn't wait for the second");
         drop(second);
-        drop(third.await);
+        drop(waiting::task::for_signal("third to acquire after second drops", third).await);
 
         assert!(moves.0.lock().is_empty(), "the path is let go of once nobody has it");
     }

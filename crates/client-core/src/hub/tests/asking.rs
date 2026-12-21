@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::client::records::{CheckProjectFolder, ProjectFolder};
 use protocol::client::subscriptions::Subject;
@@ -7,7 +6,7 @@ use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, Reply
 use protocol::model::{ChangedFileAt, FileDiff, FileDiffBody, FileVersion};
 use protocol::prompt::Prompt;
 
-use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
+use super::stand_ins::{NEVER, Tries, doesnt_know, listing};
 use crate::link::{Link, LinkState, Waits};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, Written};
@@ -51,7 +50,7 @@ fn hub_that_goes_when_asked(socket: &Path) -> (Connection, flume::Receiver<Clien
 
 fn followed(heard: &flume::Receiver<ClientRequest>, reader: impl Fn() -> bool, on: &str) {
     let mut terminal = false;
-    waiting::thread::until(TIMEOUT, format!("the terminal and the chat were never followed on {on}"), || {
+    waiting::thread::wait(format!("the terminal and the chat were never followed on {on}"), || {
         for request in heard.try_iter() {
             let ClientRequest::Subscribe(subscribe) = request else { continue };
             assert!(!subscribe.start.iter().any(|start| matches!(start.subject, Subject::Session { .. })));
@@ -71,7 +70,7 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let link = Link::start_waiting(Tries::of(vec![Ok(client)]), Waits::retrying(NEVER, NEVER));
     let hub = link.hub();
     let catching_up = || matches!(link.state(), LinkState::CatchingUp);
-    waiting::thread::until(TIMEOUT, "never connected", catching_up);
+    waiting::thread::wait("never connected", catching_up);
     let chat = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
     let round_catching_up = hub.round();
 
@@ -79,11 +78,9 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let prompt_while_catching_up = chat.start_sending(Written::new(Prompt::new("hello"))).wait();
     let once_kept_while_catching_up = hub.ask_once_kept(CheckProjectFolder { path: "/r".into() }).wait();
     let file = hub.open_file(&"w".into(), &"c".into(), "f");
-    waiting::thread::until(TIMEOUT, "the file never failed", || {
-        file.read(|opening| matches!(opening, Opening::Failed))
-    });
+    waiting::thread::wait("the file never failed", || file.read(|opening| matches!(opening, Opening::Failed)));
     list.send(()).unwrap();
-    waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
+    waiting::thread::wait("never caught up", || hub.caught_up());
     let once_caught_up = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
 
     assert!(matches!(while_catching_up, Err(ClientError::Disconnected)), "{while_catching_up:?}");
@@ -120,14 +117,17 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let link = Link::start_waiting(Tries::of(vec![Ok(client)]), Waits::retrying(NEVER, NEVER));
     let hub = link.hub();
-    waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
+    waiting::thread::wait("never caught up", || hub.caught_up());
     hub.drafts().set(DraftChange::Comment("w".into(), None));
     let comment_draft = |request: &ClientRequest| matches!(request, ClientRequest::WorkspaceCommentDraft(_));
-    waiting::thread::until(TIMEOUT, "what's typed never went", || heard.try_iter().any(|r| comment_draft(&r)));
+    waiting::thread::wait("what's typed never went", || heard.try_iter().any(|r| comment_draft(&r)));
 
     let asked = hub.ask_once_kept(CheckProjectFolder { path: "/r".into() });
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-    let before = heard.try_iter().filter(|request| matches!(request, ClientRequest::CheckProjectFolder(_))).count();
+    let mut before = 0;
+    waiting::thread::wait("ask_once_kept to wait for what's typed or ask early", || {
+        before += heard.try_iter().filter(|request| matches!(request, ClientRequest::CheckProjectFolder(_))).count();
+        hub.waiting_on_kept() == 1 || before > 0
+    });
     keep.send(()).unwrap();
 
     assert_eq!(before, 0, "asked before what's typed was kept");
@@ -144,18 +144,18 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     let refused = ClientError::Api(ApiError::new(ErrorCode::Unauthorized, "refused"));
     let tries = Tries::of(vec![Err(refused), Ok(first), Ok(second)]);
     let link = Link::start_waiting(tries, Waits::retrying(NEVER, NEVER));
-    waiting::thread::until(TIMEOUT, "it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
+    waiting::thread::wait("it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
     let hub = link.hub();
 
     let open = hub.open_terminal(&"t".into());
     let _chat = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
     link.connect_now();
     followed(&first_heard, first_reader, "the first connection");
-    waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
+    waiting::thread::wait("never caught up", || hub.caught_up());
     drop(hub.ask(CheckProjectFolder { path: "/r".into() }));
 
     followed(&second_heard, second_reader, "the second connection");
-    waiting::thread::until(TIMEOUT, "never followed there", || open.connected());
+    waiting::thread::wait("never followed there", || open.connected());
 }
 
 #[test]
@@ -165,14 +165,14 @@ fn a_hub_is_on_this_machine_as_its_newest_connection_said_once_that_has_gone() {
     let refused = ClientError::Api(ApiError::new(ErrorCode::Unauthorized, "refused"));
     let link = Link::start_waiting(Tries::of(vec![Err(refused), Ok(first)]), Waits::retrying(NEVER, NEVER));
     let hub = link.hub();
-    waiting::thread::until(TIMEOUT, "it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
+    waiting::thread::wait("it never stopped", || matches!(link.state(), LinkState::Stopped(_)));
     let before_any = hub.on_this_machine();
     link.connect_now();
-    waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
+    waiting::thread::wait("never caught up", || hub.caught_up());
 
     drop(hub.ask(CheckProjectFolder { path: "/r".into() }));
 
-    waiting::thread::until(TIMEOUT, "the connection never went", || !hub.caught_up());
+    waiting::thread::wait("the connection never went", || !hub.caught_up());
     assert!(!before_any, "nothing says where it is before a connection");
     assert!(hub.on_this_machine(), "on this machine, as the connection that went said");
 }
@@ -212,7 +212,7 @@ fn every_page_of_a_file_s_diff_is_read_on_one_connection() {
     };
     let is_page =
         |request: &ClientRequest, line| matches!(request, ClientRequest::WorkspaceFileDiff(a) if a.first_line == line);
-    waiting::thread::until(TIMEOUT, "the second page was never asked", || {
+    waiting::thread::wait("the second page was never asked", || {
         first_heard.try_iter().any(|request| is_page(&request, 1))
     });
     hub.carry_on_to(&next);

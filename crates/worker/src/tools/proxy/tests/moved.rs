@@ -1,12 +1,9 @@
-use std::time::Duration;
-
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::{Method, Response, StatusCode};
 use parking_lot::Mutex;
 use protocol::worker::AskReply;
 use tokio::sync::mpsc;
-use tokio::time::timeout;
 
 use super::signed_in::{FIRST, answered_by, with};
 use super::{Agent, Answer, Events, StandIn, as_set};
@@ -76,7 +73,6 @@ async fn a_servers_stream_ends_as_its_moved_or_removed_and_a_calls_answer_goes_o
         let got = agent.request(Method::GET, &path, &[], "").await;
         let listened = agent.request(Method::POST, &path, &[], LISTEN).await;
         let mut answer = agent.request(Method::POST, &path, &[], CALL).await;
-        let within = Duration::from_secs(10);
 
         if removed {
             agent.tools.proxy.set(vec![]);
@@ -85,12 +81,12 @@ async fn a_servers_stream_ends_as_its_moved_or_removed_and_a_calls_answer_goes_o
         }
 
         for (mut stream, servers) in [(got, get), (listened, listening)] {
-            let ended = timeout(within, stream.frame()).await.expect("the stream to end");
+            let ended = waiting::task::for_signal("the stream to end", stream.frame()).await;
             assert!(ended.is_none(), "{ended:?}");
-            timeout(within, servers.closed()).await.expect("the server's end of it to end");
+            waiting::task::for_signal("the server's end of it to end", servers.closed()).await;
         }
         call.send(Bytes::from_static(b"data: 1\n\n")).await.unwrap();
-        let event = timeout(within, answer.frame()).await.expect("the answer").unwrap().unwrap();
+        let event = waiting::task::for_signal("the answer", answer.frame()).await.unwrap().unwrap();
         assert_eq!(event.into_data().unwrap(), "data: 1\n\n");
     }
 }

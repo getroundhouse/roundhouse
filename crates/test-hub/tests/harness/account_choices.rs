@@ -1,13 +1,10 @@
 #![cfg(test)]
 
-use std::time::Duration;
-
 use client_core::{ClientError, Hub};
 use protocol::client::accounts::Choice;
 use protocol::model::{AgentKind, LoginToken, Reserve};
 use test_hub::TestHub;
 
-const WAIT: Duration = Duration::from_secs(5);
 const DEFAULT: &str = "AgentAccounts.set_default";
 const RESERVE: &str = "AgentAccounts.set_reserve";
 
@@ -25,7 +22,7 @@ fn a_lost_reply_leaves_the_saved_choice_visible_and_reconnecting_sends_nothing_a
     let phone = Hub::caught_up_on(&hub.connector_with_seven_as("phone")(&"phone".into()).unwrap());
     let desktop = app.records().unwrap();
     let mobile = phone.records().unwrap();
-    waiting::thread::until(WAIT, "both initial lists", || desktop.connected() && mobile.connected());
+    waiting::thread::wait("both initial lists", || desktop.connected() && mobile.connected());
 
     for choice in [Choice::Automatic, Choice::Account(other.clone())] {
         hub.wire().lose_next_seven_reply(DEFAULT);
@@ -42,7 +39,7 @@ fn a_lost_reply_leaves_the_saved_choice_visible_and_reconnecting_sends_nothing_a
         assert_eq!(saved.automatic, choice == Choice::Automatic);
         assert_eq!(saved.account, if saved.automatic { work.clone() } else { other.clone() });
         for feed in [&desktop, &mobile] {
-            waiting::thread::until(WAIT, "the chosen default on both clients", || {
+            waiting::thread::wait("the chosen default on both clients", || {
                 feed.snapshot().hub_settings().is_some_and(|s| s.account_defaults == settings.account_defaults)
             });
         }
@@ -51,19 +48,19 @@ fn a_lost_reply_leaves_the_saved_choice_visible_and_reconnecting_sends_nothing_a
     hub.wire().lose_next_seven_reply(RESERVE);
     let quarter = Reserve::new(25);
     assert!(matches!(app.set_reserve(other.clone(), quarter).wait(), Err(ClientError::Disconnected)));
-    waiting::thread::until(WAIT, "the reserve on the other client", || {
+    waiting::thread::wait("the reserve on the other client", || {
         mobile.snapshot().account(&other).is_some_and(|row| row.reserve == quarter)
     });
     let next = connect(&"desktop".into()).unwrap();
     app.carry_on_to(&next);
-    waiting::thread::until(WAIT, "the current reserve on reconnect", || {
+    waiting::thread::wait("the current reserve on reconnect", || {
         desktop.connected() && desktop.snapshot().account(&other).is_some_and(|row| row.reserve == quarter)
     });
-    app.commands().finished().recv_timeout(WAIT).unwrap();
+    app.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!((hub.asked().count(DEFAULT), hub.asked().count(RESERVE)), (2, 1));
 
     app.set_reserve(other.clone(), None).wait().unwrap();
-    waiting::thread::until(WAIT, "the explicit change", || {
+    waiting::thread::wait("the explicit change", || {
         mobile.snapshot().account(&other).is_some_and(|row| row.reserve.is_none())
     });
     assert_eq!(hub.asked().count(RESERVE), 2);

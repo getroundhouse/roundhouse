@@ -269,7 +269,7 @@ async fn expiring_a_job_retires_its_output_even_with_an_open_watch() {
     assert_ne!(cursor.source.generation, fresh.source.generation);
     assert_eq!(fresh.through, 1);
     assert!(matches!(
-        tokio::time::timeout(Duration::from_secs(1), old.next()).await.unwrap(),
+        waiting::task::for_signal("old watch to report lost generation", old.next()).await,
         Err(Error::GenerationLost)
     ));
     assert!(matches!(job.output(&jobs).after(cursor).snapshot().await, Err(Error::GenerationLost)));

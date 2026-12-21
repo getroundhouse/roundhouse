@@ -1,6 +1,5 @@
 #![cfg(test)]
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::capability::settings::{Effort, EffortOffer};
 use protocol::model::ModelName;
@@ -173,7 +172,7 @@ async fn cancel_during(command: &str) {
         .await
     });
 
-    waiting::task::until(Duration::from_secs(5), "fake agy pid", || {
+    waiting::task::wait("fake agy pid", || {
         std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()).is_some()
     })
     .await;

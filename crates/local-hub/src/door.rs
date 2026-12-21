@@ -254,7 +254,7 @@ mod tests {
 
         let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
         let client = crate::connect_local(runtime.handle(), &paths, "test").unwrap();
-        let hello = asked.recv_timeout(Duration::from_secs(10)).unwrap();
+        let hello = asked.recv_timeout(waiting::LIMIT).expect("stand-in to receive hello");
         drop(door);
         let after = crate::connect_local(runtime.handle(), &paths, "test");
 

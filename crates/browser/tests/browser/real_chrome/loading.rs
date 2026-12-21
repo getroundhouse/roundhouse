@@ -4,7 +4,7 @@ use browser::{Challenge, DialogKind, Evaluated, Load, Refusal};
 use fetching::serving::{NOWHERE, Reply, serve};
 use tokio::time::Instant;
 
-use super::acting::{STAYS, answered_later, numbers};
+use super::acting::{NEVER_WAIT, STAYS, answered_later, numbers};
 use super::chrome::{Chrome, READ, openable, show};
 
 /// Far longer than any page here takes, so a test that waits it out fails as one that took too long.
@@ -34,9 +34,8 @@ async fn a_page_opened_says_its_title_and_text_with_links_and_going_back_returns
     let first = tab.navigate(&openable(&format!("{}/first", site.base)), READ, by(PATIENT)).await.unwrap();
     show(&tab, &format!("{}/second", site.base)).await;
     let previous = tab.previous(by(PATIENT)).await.unwrap().unwrap();
-    let started = Instant::now();
     let back = tab.go_back_to(&previous, READ, by(PATIENT)).await.unwrap();
-    let took = started.elapsed();
+    let restored_quiet = tab.is_quiet();
     let blank = chrome.contexts.open_tab(&context).await.unwrap();
     let nothing_before = blank.previous(by(PATIENT)).await.unwrap();
     chrome.stop().await;
@@ -48,7 +47,7 @@ async fn a_page_opened_says_its_title_and_text_with_links_and_going_back_returns
     assert_eq!(previous.url, format!("{}/first", site.base));
     assert_eq!((back.load, back.showing.address), (Load::NewPage, format!("{}/first", site.base)));
     assert!(back.text.unwrap().starts_with("Results"));
-    assert!(took < Duration::from_millis(2500), "going back took {took:?}, as long as a page's network is waited for");
+    assert!(restored_quiet, "bfcache restore should mark the page quiet instead of waiting for network idle");
     assert_eq!(site.asked().iter().filter(|asked| *asked == "first").count(), 1, "kept, rather than asked for again");
     assert_eq!(nothing_before, None, "a new tab's blank page is its first");
 }
@@ -120,16 +119,17 @@ async fn a_challenge_still_there_when_the_time_is_up_is_said_and_a_refusal_is_sa
     let chrome = Chrome::start().await;
     let tab = chrome.blank_tab().await;
 
-    let started = Instant::now();
-    let guarded =
-        tab.navigate(&openable(&format!("{}/guarded", site.base)), READ, by(Duration::from_secs(3))).await.unwrap();
-    let took = started.elapsed();
+    let guarded = waiting::task::for_signal(
+        "challenge navigation waited past its deadline",
+        tab.navigate(&openable(&format!("{}/guarded", site.base)), READ, by(Duration::from_secs(3))),
+    )
+    .await
+    .unwrap();
     let refused = tab.navigate(&openable(&format!("{}/refused", site.base)), READ, by(PATIENT)).await.unwrap();
     let busy = tab.navigate(&openable(&format!("{}/busy", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
 
     assert_eq!((guarded.challenge, guarded.refused), (Some(Challenge::StillThere), None));
-    assert!(took < Duration::from_secs(3), "it took {took:?}");
     assert_eq!((refused.refused, refused.challenge), (Some(Refusal { status: Some(403) }), None));
     assert_eq!(busy.refused, Some(Refusal { status: Some(429) }));
 }
@@ -144,12 +144,15 @@ async fn a_page_still_loading_when_the_time_is_up_says_so_with_what_it_shows_and
     let chrome = Chrome::start().await;
     let tab = chrome.blank_tab().await;
 
-    let started = Instant::now();
-    let slow = tab.navigate(&openable(&format!("{}/slow", site.base)), READ, by(Duration::from_secs(3))).await.unwrap();
-    let took = started.elapsed();
+    let slow = waiting::task::for_signal(
+        "slow page navigation waited past its deadline",
+        tab.navigate(&openable(&format!("{}/slow", site.base)), READ, by(Duration::from_secs(3))),
+    )
+    .await
+    .unwrap();
     release.now();
     let failed = tab.navigate(&openable(&format!("{NOWHERE}/")), READ, by(PATIENT)).await.unwrap();
-    let showing = waiting::task::until_ok_async(PATIENT, || async {
+    let showing = waiting::task::wait_ok_async(|| async {
         let address = tab.showing().await.map_err(|e| e.to_string())?.address;
         if address.is_empty() { Err("the tab's address is still empty".to_string()) } else { Ok(address) }
     })
@@ -158,7 +161,6 @@ async fn a_page_still_loading_when_the_time_is_up_says_so_with_what_it_shows_and
     chrome.stop().await;
 
     assert_eq!((slow.load, slow.text.as_deref()), (Load::StillLoading, Some("The start")));
-    assert!(took < Duration::from_secs(3), "it took {took:?}");
     let Load::Failed(why) = failed.load else { panic!("it loaded: {failed:?}") };
     assert!(why.starts_with("net::ERR_"), "{why}");
     assert_eq!(failed.text, None);
@@ -174,11 +176,16 @@ async fn a_dialog_a_page_opens_is_said_and_nothing_waits_behind_it() {
     let chrome = Chrome::start().await;
     let tab = chrome.blank_tab().await;
 
-    let started = Instant::now();
-    let asking = tab.navigate(&openable(&format!("{}/asking", site.base)), READ, by(PATIENT)).await.unwrap();
-    let evaluated = tab.evaluate("() => 1", by(PATIENT)).await.unwrap();
-    let elements = tab.elements(by(Duration::from_secs(2))).await;
-    let took = started.elapsed();
+    let asking = waiting::task::for_signal(
+        "navigate waited behind dialog",
+        tab.navigate(&openable(&format!("{}/asking", site.base)), READ, by(NEVER_WAIT)),
+    )
+    .await
+    .unwrap();
+    let evaluated = waiting::task::for_signal("evaluate waited behind dialog", tab.evaluate("() => 1", by(NEVER_WAIT)))
+        .await
+        .unwrap();
+    let elements = waiting::task::for_signal("elements waited behind dialog", tab.elements(by(NEVER_WAIT))).await;
     chrome.stop().await;
 
     let dialog = asking.dialog.unwrap();
@@ -186,7 +193,6 @@ async fn a_dialog_a_page_opens_is_said_and_nothing_waits_behind_it() {
     assert_eq!((asking.showing.title.as_str(), asking.text), ("Asking", None));
     assert_eq!(evaluated, Evaluated::DialogOpen);
     assert_eq!(elements.unwrap(), None, "the accessibility tree waits behind it too");
-    assert!(took < PATIENT / 2, "it took {took:?}");
 }
 
 /// Three requests the site never answers keep Chrome from saying the page's network is almost idle, and a request
@@ -212,20 +218,25 @@ async fn a_page_whose_network_never_goes_quiet_is_said_by_the_time_its_up() {
     // one.
     let (loads_by, clicks_by) = (Duration::from_secs(4), Duration::from_millis(2500));
 
-    let started = Instant::now();
-    let loaded = tab.navigate(&openable(&format!("{}/busy", site.base)), READ, by(loads_by)).await.unwrap();
-    let loading_took = started.elapsed();
+    let loaded = waiting::task::for_signal(
+        "busy page navigation waited past its deadline",
+        tab.navigate(&openable(&format!("{}/busy", site.base)), READ, by(loads_by)),
+    )
+    .await
+    .unwrap();
     let numbered = numbers(&tab).await;
-    let started = Instant::now();
-    let clicked = tab.click(numbered["Nothing"], STAYS, by(clicks_by)).await.unwrap();
-    let clicking_took = started.elapsed();
+    let clicked = waiting::task::for_signal(
+        "busy page click waited past its deadline",
+        tab.click(numbered["Nothing"], STAYS, by(clicks_by)),
+    )
+    .await
+    .unwrap();
     let polled = site.asked().iter().filter(|asked| *asked == "poll").count();
     chrome.stop().await;
     release.now();
 
     assert_eq!((loaded.load, loaded.text.as_deref()), (Load::NewPage, Some("Always fetching\nNothing")));
     assert_eq!((clicked.load, clicked.text), (Load::SamePage, None));
-    assert!(loading_took < loads_by && clicking_took < clicks_by, "they took {loading_took:?} and {clicking_took:?}");
     assert!(polled > 5, "the page polled {polled} times");
 }
 

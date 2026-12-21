@@ -6,13 +6,11 @@ use rrpc::{Context, HandlerResult, Side};
 use rrpc_iroh::Iroh;
 use rrpc_runtime::{Connection, Duplex, Limits};
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::timeout;
 
 use super::duplex::pipes;
 use super::{endpoint, peers};
 
-const WITHIN: Duration = Duration::from_secs(5);
-// Comfortably longer than WITHIN so ordinary RPC expiry cannot satisfy cancellation waits.
+// Comfortably longer than waiting::LIMIT so ordinary RPC expiry cannot satisfy cancellation waits.
 const RPC_LIMIT: Duration = Duration::from_secs(30);
 
 #[rrpc::service]
@@ -52,27 +50,27 @@ async fn check_cancellation_and_drain(a: impl Duplex, b: impl Duplex) {
 
     // Dropping an active query closes the stream, cancels the server handler and frees capacity.
     let query = client.search(1).enqueue().unwrap();
-    let (id, mut query_release) = timeout(WITHIN, seen.recv()).await.unwrap().unwrap();
+    let (id, mut query_release) = waiting::task::for_signal("query handler to start", seen.recv()).await.unwrap();
     assert_eq!(id, 1);
     assert_eq!(client.record(2).enqueue().err(), Some(rrpc::Error::Overloaded));
     drop(query);
-    timeout(WITHIN, query_release.closed()).await.unwrap();
+    waiting::task::for_signal("query handler to cancel", query_release.closed()).await;
 
     let reply = client.record(2).enqueue().unwrap();
-    let (id, cmd_release) = timeout(WITHIN, seen.recv()).await.unwrap().unwrap();
+    let (id, cmd_release) = waiting::task::for_signal("command handler to start", seen.recv()).await.unwrap();
     assert_eq!(id, 2);
     drop(reply);
     let mut drain = std::pin::pin!(conn.drain_commands());
     assert!(drain.as_mut().poll(&mut PollContext::from_waker(Waker::noop())).is_pending());
     cmd_release.send(()).unwrap();
-    timeout(WITHIN, &mut drain).await.unwrap();
+    waiting::task::for_signal("command drain to finish", &mut drain).await;
 
     // Verify the single slot is usable again.
     let follow = client.record(3).enqueue().unwrap();
-    let (id, release) = timeout(WITHIN, seen.recv()).await.unwrap().unwrap();
+    let (id, release) = waiting::task::for_signal("follow-up handler to start", seen.recv()).await.unwrap();
     assert_eq!(id, 3);
     release.send(()).unwrap();
-    assert_eq!(timeout(WITHIN, follow).await.unwrap(), Ok(3));
+    assert_eq!(waiting::task::for_signal("follow-up reply", follow).await, Ok(3));
 }
 
 #[tokio::test]

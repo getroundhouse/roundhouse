@@ -119,7 +119,7 @@ async fn reading_a_connected_worker_uses_only_hub_evidence() {
 
     // Stop comes after any request the hub sent, even one it didn't wait for.
     link.close().await;
-    let first = waiting::task::until_ok(std::time::Duration::from_secs(5), || requests.try_recv()).await;
+    let first = waiting::task::wait_ok(|| requests.try_recv()).await;
     assert!(matches!(first, WorkerRequest::Stop), "{first:?}");
 }
 

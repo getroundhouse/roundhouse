@@ -11,8 +11,6 @@ use tokio::sync::Notify;
 use super::*;
 use crate::{Capabilities, Feature, Instance, Size, WorkerBuilds, WorkerEnvironment};
 
-const TIMEOUT: Duration = Duration::from_secs(5);
-
 /// Tests can hold a start or supply each scan. Killing a worker panics.
 #[derive(Default)]
 pub(super) struct Fake {
@@ -101,7 +99,8 @@ impl Hub {
     }
 
     async fn reply(&mut self) -> Value {
-        self.reply_within(TIMEOUT).await
+        let line = waiting::task::for_signal("a provider reply", self.replies.next_line()).await.unwrap().unwrap();
+        serde_json::from_str(&line).unwrap()
     }
 
     async fn reply_within(&mut self, within: Duration) -> Value {
@@ -223,7 +222,7 @@ async fn it_returns_when_the_hub_goes() {
         serve(Box::new(move |_| Ok(made)), "test", reader, writer).await
     });
     drop(hub_end);
-    tokio::time::timeout(TIMEOUT, serving).await.unwrap().unwrap().unwrap();
+    waiting::task::for_signal("serve to return after the hub closes", serving).await.unwrap().unwrap();
 }
 
 #[tokio::test]

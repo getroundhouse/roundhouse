@@ -4,7 +4,6 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use protocol::client::files::WorkspaceFilePages;
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
@@ -47,7 +46,7 @@ fn start(socket: &Path) -> (Hub, OpenFile) {
 
 fn wait_for(open: &OpenFile, what: &str, done: impl Fn(&Opening) -> bool) {
     while !open.read(&done) {
-        open.changed().recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("waiting for {what}"));
+        open.changed().recv_timeout(waiting::LIMIT).unwrap_or_else(|_| panic!("waiting for {what}"));
     }
 }
 
@@ -61,7 +60,7 @@ fn run(lines: Range<u32>) -> [Range<u32>; 1] {
 }
 
 fn poll(what: &str, done: impl Fn() -> bool) {
-    waiting::thread::until(Duration::from_secs(10), format!("waiting for {what}"), done);
+    waiting::thread::wait(format!("waiting for {what}"), done);
 }
 
 #[test]

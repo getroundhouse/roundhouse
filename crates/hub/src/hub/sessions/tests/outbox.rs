@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::capability::approvals::Requests;
 use protocol::capability::{Capabilities, Control};
@@ -11,10 +10,8 @@ use protocol::worker::WorkerRequest;
 
 use crate::hub::Hub;
 use crate::hub::carrying_on::Cause;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{Asked, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
 use crate::worker_link::WorkerLink;
-
-const QUICKLY: Duration = Duration::from_secs(2);
 
 pub(super) fn log(hub: &Hub, chat: &SessionId) -> Vec<protocol::event::SessionEvent> {
     hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
@@ -75,13 +72,16 @@ async fn a_stop_while_disconnected_is_answered_at_once_takes_back_what_waits_and
     cut.cut(None);
     let (waiting, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("never"), None).await.unwrap();
 
-    let stopped = tokio::time::timeout(QUICKLY, cut.hub.session_cancel(cut.chat.clone())).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    let stopped = waiting::task::for_signal("stop while disconnected", cut.hub.session_cancel(cut.chat.clone())).await;
+    waiting::task::wait("delivery to wait for reconnect or cancel early", || {
+        cut.hub.disconnected.waiters() == 1 || told(&cut.asked, &cut.chat, is_cancel) > 0
+    })
+    .await;
     let told_meanwhile = told(&cut.asked, &cut.chat, is_cancel);
     cut.reached_again();
-    waiting::task::until(TIMEOUT, "the agent to be told to stop", || told(&cut.asked, &cut.chat, is_cancel) == 1).await;
+    waiting::task::wait("the agent to be told to stop", || told(&cut.asked, &cut.chat, is_cancel) == 1).await;
 
-    assert!(stopped.is_ok_and(|stopped| stopped.is_ok()), "answered at once");
+    assert!(stopped.is_ok(), "answered at once: {stopped:?}");
     assert_eq!(told_meanwhile, 0, "nothing could be told it");
     let dropped =
         |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::PromptDropped { prompt } if prompt == waiting);
@@ -98,15 +98,20 @@ async fn an_answer_to_an_approval_while_disconnected_is_recorded_and_reaches_the
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, asking).await;
     cut.cut(None);
 
-    let answered =
-        tokio::time::timeout(QUICKLY, cut.hub.session_decide(cut.chat.clone(), "a".into(), allow_once())).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    let answered = waiting::task::for_signal(
+        "answer while disconnected",
+        cut.hub.session_decide(cut.chat.clone(), "a".into(), allow_once()),
+    )
+    .await;
+    waiting::task::wait("delivery to wait for reconnect or decide early", || {
+        cut.hub.disconnected.waiters() == 1 || told(&cut.asked, &cut.chat, is_decision) > 0
+    })
+    .await;
     let told_meanwhile = told(&cut.asked, &cut.chat, is_decision);
     cut.reached_again();
-    waiting::task::until(TIMEOUT, "the agent to be given the answer", || told(&cut.asked, &cut.chat, is_decision) == 1)
-        .await;
+    waiting::task::wait("the agent to be given the answer", || told(&cut.asked, &cut.chat, is_decision) == 1).await;
 
-    assert!(answered.is_ok_and(|answered| answered.is_ok()), "answered at once");
+    assert!(answered.is_ok(), "answered at once: {answered:?}");
     assert_eq!(told_meanwhile, 0);
     let resolved = |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::ApprovalResolved { .. });
     assert!(log(&cut.hub, &cut.chat).iter().any(resolved), "recorded as it's answered");
@@ -122,8 +127,7 @@ async fn what_waited_for_an_agent_found_gone_goes_to_the_next_agent() {
     // Found gone, and recovered: a worker is there for the next agent.
     cut.hub.tell_agents_lost(&cut.workspace.id).await;
     cut.reached_again();
-    waiting::task::until(TIMEOUT, "the prompt to be given", || cut.asked.prompts_given(&cut.chat).contains(&waiting))
-        .await;
+    waiting::task::wait("the prompt to be given", || cut.asked.prompts_given(&cut.chat).contains(&waiting)).await;
 
     let dropped =
         |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::PromptDropped { prompt } if prompt == waiting);
@@ -137,10 +141,7 @@ async fn a_stop_kept_for_the_worker_holds_the_queue_though_the_turn_ends_by_itse
     use protocol::event::{AgentRunState, TurnOutcome};
     let (cut, _dir) = Cut::new().await;
     let (turn, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("a long turn"), None).await.unwrap();
-    waiting::task::until(TIMEOUT, "the turn's prompt to be given", || {
-        cut.asked.prompts_given(&cut.chat).contains(&turn)
-    })
-    .await;
+    waiting::task::wait("the turn's prompt to be given", || cut.asked.prompts_given(&cut.chat).contains(&turn)).await;
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, [EventBody::PromptTaken { prompt: turn }]).await;
     cut.hub.session_queue(cut.chat.clone(), "q".into(), Prompt::new("after the turn"), None).await.unwrap();
     cut.cut(None);
@@ -150,8 +151,11 @@ async fn a_stop_kept_for_the_worker_holds_the_queue_though_the_turn_ends_by_itse
         [protocol::fixtures::turn_ended(TurnOutcome::Success), EventBody::AgentState { state: AgentRunState::Idle }];
     the_agent_says(&cut.hub, &cut.asked, &cut.chat, ends).await;
     cut.reached_again();
-    waiting::task::until(TIMEOUT, "the agent to be told to stop", || told(&cut.asked, &cut.chat, is_cancel) == 1).await;
-    waiting::task::for_what_mustnt_happen(Duration::from_millis(500)).await;
+    let live = cut.hub.live_session(&cut.chat).await.unwrap();
+    waiting::task::wait("the agent to be told to stop", || told(&cut.asked, &cut.chat, is_cancel) == 1).await;
+    crate::hub::tests::flushed(&live).await;
+    waiting::task::for_signal("session commands to settle", live.commands_flushed()).await;
+    waiting::task::for_signal("session delivery to settle", live.delivered()).await;
 
     let session = cut.hub.store.get_session(&cut.chat).unwrap().session;
     assert!(session.queue_held, "the queue holds after a stop");

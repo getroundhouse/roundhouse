@@ -29,7 +29,7 @@ use scenes::clips::FPS;
 /// Bits a second the encoder aims for. Text has hard edges, which take more than film does to keep sharp.
 const BITS_A_SECOND: i64 = 16_000_000;
 /// Longer than the encoder takes to be ready for another frame, or to finish a clip of a few seconds, many times over.
-const FINISHING: Duration = Duration::from_secs(60);
+const FINISHING: Duration = waiting::LIMIT;
 
 pub(crate) struct Video {
     writer: Retained<AVAssetWriter>,
@@ -61,9 +61,7 @@ impl Video {
         assert_eq!(frame.dimensions(), (self.width, self.height), "a clip's frames are all the same size");
         let buffer = pixels_of(frame);
         let (writer, input) = (&self.writer, &self.input);
-        waiting::thread::until(FINISHING, "the encoder to be ready for another frame", || {
-            ready_for_more(input) || failed(writer)
-        });
+        waiting::thread::wait("the encoder to be ready for another frame", || ready_for_more(input) || failed(writer));
         append(&self.writer, &self.adaptor, &buffer, self.frames);
         self.frames += 1;
     }

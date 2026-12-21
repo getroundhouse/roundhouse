@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use github::{Github, GithubConfig};
 use protocol::Build;
@@ -122,7 +121,7 @@ pub(super) fn hub_with_providers(
 }
 
 pub(super) async fn wait_answered(hub: &Hub, key: &ModelListKey) {
-    waiting::task::until(Duration::from_secs(5), "model list settled", || {
+    waiting::task::wait("model list settled", || {
         hub.model_list_held(key).is_some_and(|list| list.lookup == ModelLookup::Answered)
     })
     .await;

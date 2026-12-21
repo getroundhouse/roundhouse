@@ -19,10 +19,11 @@ pub(super) struct Source {
 
 /// Writes what `source` hears until it has ended and the last of its audio has come. Gives how much room it takes,
 /// none if it was dropped.
-pub(super) fn write(folder: &RecordingFolder, kept: Kept, source: &Source) -> io::Result<u64> {
+pub(super) fn write(folder: &RecordingFolder, kept: Kept, source: Source) -> io::Result<u64> {
     let mut writer = Writer::create(folder, kept)?;
-    let written = writer.follow(source);
-    if matches!(written, Ok(false)) || !source.dropped.is_empty() {
+    let Source { audio, said, dropped } = source;
+    let written = writer.follow(audio, said, &dropped);
+    if matches!(written, Ok(false)) || !dropped.is_empty() {
         writer.dir.delete()?;
         return Ok(0);
     }
@@ -57,28 +58,33 @@ impl Writer {
     }
 
     /// Writes the audio and what's said of it as they come, until both end, in whichever order they end.
-    fn follow(&mut self, source: &Source) -> io::Result<bool> {
-        let (mut hearing, mut telling) = (true, true);
-        while hearing || telling {
-            if !source.dropped.is_empty() {
+    fn follow(
+        &mut self,
+        audio: Receiver<Vec<f32>>,
+        said: Receiver<(Duration, Said)>,
+        dropped: &Receiver<()>,
+    ) -> io::Result<bool> {
+        let (mut audio, mut said) = (Some(audio), Some(said));
+        while audio.is_some() || said.is_some() {
+            if !dropped.is_empty() {
                 return Ok(false);
             }
             let mut next = Selector::new();
             // Deletion must also wake a writer waiting on a silent microphone or a stalled model.
-            if !source.dropped.is_disconnected() {
-                next = next.recv(&source.dropped, |drop| drop.map_or(Next::AppGone, |()| Next::Discard));
+            if !dropped.is_disconnected() {
+                next = next.recv(dropped, |drop| drop.map_or(Next::AppGone, |()| Next::Discard));
             }
-            if hearing {
-                next = next.recv(&source.audio, |audio| audio.map_or(Next::AudioDone, Next::Audio));
+            if let Some(audio) = &audio {
+                next = next.recv(audio, |audio| audio.map_or(Next::AudioDone, Next::Audio));
             }
-            if telling {
-                next = next.recv(&source.said, |said| said.map_or(Next::SaidDone, |(at, said)| Next::Said(at, said)));
+            if let Some(said) = &said {
+                next = next.recv(said, |said| said.map_or(Next::SaidDone, |(at, said)| Next::Said(at, said)));
             }
             match next.wait() {
                 Next::Audio(samples) => self.audio(&samples)?,
-                Next::AudioDone => hearing = false,
+                Next::AudioDone => audio = None,
                 Next::Said(at, said) => self.said(at, said),
-                Next::SaidDone => telling = false,
+                Next::SaidDone => said = None,
                 Next::Discard => return Ok(false),
                 Next::AppGone => {}
             }
@@ -190,10 +196,10 @@ mod tests {
         let source = Source { audio: taken, said, dropped: flume::bounded(0).1 };
         let dir = test_folder(folder.path());
         // Never ended, as when the app's killed: the thread is left waiting, and the files read as they stand.
-        std::thread::spawn(move || write(&dir, starting(), &source));
+        std::thread::spawn(move || write(&dir, starting(), source));
         tell.send((Duration::from_millis(5), Said::Live("fix".to_string()))).unwrap();
         audio.send(vec![0.25, -0.5]).unwrap();
-        waiting::thread::until(Duration::from_secs(10), "the audio".to_string(), || {
+        waiting::thread::wait("the audio", || {
             std::fs::metadata(folder.path().join("recordings/r1").join(AUDIO))
                 .is_ok_and(|file| file.len() == HEADER_BYTES as u64 + 8)
         });
@@ -206,18 +212,19 @@ mod tests {
     #[test]
     fn audio_still_to_come_once_it_has_ended_is_written() {
         let folder = tempfile::tempdir().unwrap();
-        let (audio, taken) = flume::unbounded();
+        let (audio, taken) = flume::bounded(0);
         let (tell, said) = flume::unbounded();
-        audio.send(vec![0.1]).unwrap();
+        let said_probe = said.clone();
         tell.send((Duration::from_millis(5), Said::Ended { how: How::Cancelled, error: None })).unwrap();
+        drop(tell);
         let source = Source { audio: taken, said, dropped: flume::bounded(0).1 };
         let dir = test_folder(folder.path());
-        let writing = std::thread::spawn(move || write(&dir, starting(), &source).unwrap());
-        drop(tell);
-        // With nothing more to say of it, it goes on waiting for its audio.
-        waiting::thread::for_what_mustnt_happen(Duration::from_millis(50));
+        let writing = std::thread::spawn(move || write(&dir, starting(), source).unwrap());
+        // Once the writer drops its receiver for `said`, it has finished reading `said` and still waits for audio.
+        waiting::thread::wait("the writer to finish reading said", || said_probe.receiver_count() == 1);
         assert!(!writing.is_finished());
-        audio.send(vec![0.2]).unwrap();
+        audio.send_timeout(vec![0.1], waiting::LIMIT).expect("writer to accept first audio after said ended");
+        audio.send_timeout(vec![0.2], waiting::LIMIT).expect("writer to accept remaining audio");
         drop(audio);
 
         assert!(writing.join().unwrap() > 8);
@@ -235,11 +242,11 @@ mod tests {
         let (_tell, said) = flume::unbounded();
         let (discard, dropped) = flume::bounded(1);
         let source = Source { audio: taken, said, dropped };
-        let writing = std::thread::spawn(move || write(&folder, starting(), &source).unwrap());
-        waiting::thread::until(Duration::from_secs(10), "the recording".to_string(), || dir.join(FILE).exists());
+        let writing = std::thread::spawn(move || write(&folder, starting(), source).unwrap());
+        waiting::thread::wait("the recording", || dir.join(FILE).exists());
 
         discard.send(()).unwrap();
-        waiting::thread::until(Duration::from_secs(10), "the writer to stop".to_string(), || writing.is_finished());
+        waiting::thread::wait("the writer to stop", || writing.is_finished());
         assert_eq!(writing.join().unwrap(), 0);
         assert!(!dir.exists());
     }
@@ -253,7 +260,7 @@ mod tests {
         tell.send((Duration::ZERO, Said::Ended { how: How::NothingHeard, error: None })).unwrap();
         drop(tell);
         let source = Source { audio: taken, said, dropped: flume::bounded(0).1 };
-        write(&test_folder(folder.path()), starting(), &source).unwrap();
+        write(&test_folder(folder.path()), starting(), source).unwrap();
 
         let mode = |path: &str| {
             let at = folder.path().join(path);

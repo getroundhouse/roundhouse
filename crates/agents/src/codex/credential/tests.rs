@@ -60,7 +60,7 @@ async fn a_delayed_first_lookup_and_an_expired_cache_can_reuse_the_token() {
     ] {
         pass(minutes).await;
         let (answer, ()) = tokio::join!(command(&handle), async {
-            let next = tokio::time::timeout(Duration::from_secs(5), requests.recv()).await.unwrap().unwrap();
+            let next = waiting::task::for_signal("credential renewal request", requests.recv()).await.unwrap();
             assert_eq!(next.can_reuse, can_reuse);
             assert_eq!(next.previous.as_str(), previous);
             if let Some(value) = returned {
@@ -185,7 +185,7 @@ async fn check_delivery(stdout: impl io::Write + Send + 'static, expected: Compl
     assert_eq!(wrote.is_ok(), expected == Completion::Sent);
     let mut facts = Vec::new();
     for _ in 0..2 {
-        let event = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap();
+        let event = waiting::task::for_signal("credential delivery diagnostic", events.recv()).await.unwrap();
         let AgentOutput::Event { body: EventBody::Diagnostic { fact }, timing: Some(_), raw: None, .. } = event else {
             panic!()
         };

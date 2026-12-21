@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use fetching::serving::NOWHERE;
 use http::header::LOCATION;
@@ -10,7 +9,7 @@ use rustls::ServerConfig;
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, timeout};
+use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 use tool_server_http::Names;
 
@@ -145,7 +144,7 @@ async fn hanging(hangs: &'static str) -> (StandIn, JoinHandle<Result<u32, NoTool
     let at = server.url();
     let asking = tokio::spawn(async move { list_tools(&at, true).await });
     let asked = || server.asked().last().is_some_and(|asked| asked == hangs);
-    waiting::task::until(Duration::from_secs(10), "it wasn't asked", asked).await;
+    waiting::task::wait("the server to be asked", asked).await;
     (server, asking)
 }
 
@@ -174,7 +173,7 @@ async fn a_session_is_ended_once_its_server_is_given_up_on() {
     tokio::time::advance(CHECK_WITHIN).await;
     tokio::time::resume();
 
-    let gave_up = timeout(Duration::from_secs(10), asking).await.expect("it wasn't given up on").unwrap();
+    let gave_up = waiting::task::for_signal("the check to give up", asking).await.unwrap();
     assert_eq!(gave_up, Err(NoToolList::TimedOut));
     assert_eq!(server.asked().last().unwrap(), "DELETE");
 }

@@ -9,8 +9,6 @@ use crate::hub::observations::{WorkspacePullRequest, WorkspacePullRequestDetail}
 use crate::hub::tests::{archived, forget_github, forget_github_but_a_summary, hub_on_github_with};
 use crate::hub::{Followed, Hub};
 
-const WAIT: Duration = Duration::from_secs(10);
-
 async fn archived_with_a_merged_pull_request(
     dir: &std::path::Path,
 ) -> (Arc<Hub>, github::PullRequests, github::StandIn) {
@@ -48,7 +46,7 @@ async fn an_archived_workspaces_pull_request_the_cache_forgot_is_read_again_whil
 
     tokio::spawn(hub.clone().watch_followed_references());
 
-    waiting::task::until(WAIT, "the pull request, merged", || stands(&hub) == Some(PrState::Merged)).await;
+    waiting::task::wait("the pull request, merged", || stands(&hub) == Some(PrState::Merged)).await;
     assert_eq!(linked_to(&hub).await, Some(7), "the record keeps its link");
 }
 
@@ -62,7 +60,7 @@ async fn an_archived_workspaces_pull_request_the_cache_has_only_the_summary_of_i
     tokio::spawn(hub.clone().watch_followed_references());
 
     let whole = || stands(&hub) == Some(PrState::Merged) && has_checks(&hub);
-    waiting::task::until(WAIT, "the pull request, merged, with its checks", whole).await;
+    waiting::task::wait("the pull request, merged, with its checks", whole).await;
 }
 
 #[tokio::test]
@@ -75,10 +73,10 @@ async fn an_archived_workspaces_pull_request_that_couldnt_be_read_again_is_tried
     let _following = hub.follow([Followed::Hub]);
 
     tokio::spawn(hub.clone().watch_followed_references());
-    waiting::task::until(WAIT, "a read that fails", || github.asked().len() > asked).await;
+    waiting::task::wait("a read that fails", || github.asked().len() > asked).await;
     pull_requests.fail(false);
 
-    waiting::task::until(WAIT, "the pull request, merged", || stands(&hub) == Some(PrState::Merged)).await;
+    waiting::task::wait("the pull request, merged", || stands(&hub) == Some(PrState::Merged)).await;
     assert_eq!(linked_to(&hub).await, Some(7), "the record keeps its link");
 }
 

@@ -12,7 +12,7 @@ use protocol::worker::{
     PrepareWorkspace, RepoSource, SetupDone, WorkerRequest, WorkerResponse, WorktreeFolder, WorktreeThereReply,
 };
 
-use crate::hub::stand_in_workers::{TIMEOUT, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
 use crate::hub::tests::{described, hub_looking_often, serving};
 use crate::hub::{WorkspaceBranches, WorkspaceWorkerBuild};
 use crate::store::{Ended, Move};
@@ -84,8 +84,9 @@ async fn a_workspace_is_announced_on_its_way_then_ready_then_as_its_setup_runs_a
 
     let mut told: Vec<Workspace> = Vec::new();
     while told.last().is_none_or(|it| it.setup != Succeeded) {
-        let notice = tokio::time::timeout(TIMEOUT, feed.recv()).await;
-        let notice = notice.unwrap_or_else(|_| panic!("timed out waiting for its setup to finish, told {told:?}"));
+        let notice =
+            waiting::task::for_signal(format!("timed out waiting for its setup to finish, told {told:?}"), feed.recv())
+                .await;
         if let HubNotice::Workspace(it) = Arc::unwrap_or_clone(notice.unwrap())
             && it.id == made.id
         {
@@ -187,14 +188,16 @@ async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_
         if hub.observations.keeps::<WorkspaceWorkerBuild>(&id) != build.is_some() {
             wrong.push(format!("{name}: which build its worker is wasn't said while it's kept to be replaced"));
         }
-        if waiting::task::up_to(TIMEOUT, || *asked.lock() == dealt_with).await {
+        if waiting::task::up_to(waiting::LIMIT, || *asked.lock() == dealt_with).await {
             settled_by.push((name, dir, hub, asked, dealt_with));
         } else {
             wrong.push(format!("{name}: its worker was asked {:?}, not {dealt_with:?}", asked.lock()));
         }
     }
-    // Nothing says a worker won't be replaced, so each hub is given a few looks to replace one it mustn't.
-    waiting::task::for_what_mustnt_happen(Timers::FOR_TESTS.look_every * 5).await;
+    // Nothing says a worker won't be replaced, so advance tokio's clock past a few looks to catch any that would be.
+    tokio::time::pause();
+    tokio::time::advance(Timers::FOR_TESTS.look_every * 5).await;
+    tokio::time::resume();
     for (name, _, _, asked, dealt_with) in &settled_by {
         if *asked.lock() != *dealt_with {
             wrong.push(format!("{name}: its worker was then asked {:?}, not only {dealt_with:?}", asked.lock()));

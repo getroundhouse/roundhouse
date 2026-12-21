@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use protocol::client::accounts::AccountConnect;
 use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome, Resolved};
@@ -61,7 +60,7 @@ async fn ambient_preflight_records_machine_login_and_not_logged_in_clears_it_and
     // exposes Choices::Unavailable, and schedules an hourly re-check.
     signed_in.store(false, Ordering::SeqCst);
     assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
-    waiting::task::until(Duration::from_secs(5), "signed-out preflight settled", || {
+    waiting::task::wait("signed-out preflight settled", || {
         matches!(hub.lookup_state(&key), Some(LookupState::Unavailable(_)))
     })
     .await;

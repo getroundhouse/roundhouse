@@ -143,6 +143,9 @@ pub(crate) enum Command {
     ReconnectToolServers,
     /// Sends the prompts kept for the turn's end, which has come.
     SendAfterTheTurn,
+    /// Resolves once everything queued ahead of it has run, for tests.
+    #[cfg(test)]
+    Flush(oneshot::Sender<()>),
     /// The session is gone. What's queued ahead of this is carried out, and then the task stops.
     End,
 }

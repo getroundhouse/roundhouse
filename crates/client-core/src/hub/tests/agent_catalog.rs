@@ -4,7 +4,7 @@ use protocol::client::v7::ClientToHub;
 use protocol::model::{AgentDescription, Rev};
 use rrpc::{Error, Opening, Pending, Result, Task};
 
-use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
+use super::stand_ins::{NEVER, Tries, doesnt_know, listing};
 use crate::link::{Link, LinkState, Waits};
 use crate::stand_in_hub::StandIn;
 use crate::{Connection, Scheduled, Work};
@@ -80,19 +80,19 @@ fn a_late_catalog_cannot_populate_or_stop_a_replacement_connection() {
         let tries = Tries::of(vec![Ok(first.clone()), Ok(second)]);
         let link = Link::start_waiting(tries, Waits::retrying(NEVER, NEVER));
         let hub = link.hub();
-        let late = original.recv_timeout(TIMEOUT).unwrap();
+        let late = original.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(late.request.method.name, "AgentCatalog.current");
 
         link.connect_now();
-        waiting::thread::until(TIMEOUT, "the first connection stayed open", || first.is_disconnected());
+        waiting::thread::wait("the first connection stayed open", || first.is_disconnected());
         late.respond.send(answer).unwrap();
-        let read = replacement.recv_timeout(TIMEOUT).unwrap();
+        let read = replacement.recv_timeout(waiting::LIMIT).unwrap();
 
         let records = hub.records().unwrap();
         assert!(!hub.caught_up());
         assert!(records.snapshot().agents().described().is_empty());
         read.respond.send(unavailable).unwrap();
-        waiting::thread::until(TIMEOUT, "an unavailable catalog blocked the records", || hub.caught_up());
+        waiting::thread::wait("an unavailable catalog blocked the records", || hub.caught_up());
         assert!(records.connected());
         assert!(records.snapshot().agents().described().is_empty());
         assert!(!control.try_iter().any(|request| request == ClientRequest::AgentList));
@@ -105,13 +105,11 @@ fn a_revoked_device_cannot_become_ready_with_an_empty_catalog() {
     let (connection, queries, control) = open();
     let tries = Tries::of(vec![Ok(connection)]);
     let link = Link::start_waiting(tries, Waits::retrying(NEVER, NEVER));
-    let read = queries.recv_timeout(TIMEOUT).unwrap();
+    let read = queries.recv_timeout(waiting::LIMIT).unwrap();
 
     read.respond.send(Err(Error::Unauthorized)).unwrap();
 
-    waiting::thread::until(TIMEOUT, "revocation did not stop startup", || {
-        matches!(link.state(), LinkState::Stopped(_))
-    });
+    waiting::thread::wait("revocation did not stop startup", || matches!(link.state(), LinkState::Stopped(_)));
     assert!(!link.hub().caught_up());
     assert!(!control.try_iter().any(|request| request == ClientRequest::AgentList));
 }

@@ -138,10 +138,7 @@ async fn five_gated_cold_lookups_defer_fifth_and_warm_it_when_a_slot_frees() {
     hub.publish_providers().await;
 
     let watcher = tokio::spawn(Arc::clone(&hub).watch_model_catalogs());
-    waiting::task::until(Duration::from_secs(5), "first four cold lookups running", || {
-        started.load(Ordering::SeqCst) == 4
-    })
-    .await;
+    waiting::task::wait("first four cold lookups running", || started.load(Ordering::SeqCst) == 4).await;
 
     let keys: Vec<_> =
         [ProviderName::LOCAL, "p1", "p2", "p3", "p4"].into_iter().map(|p| preflight(p, Some("0.178.0"))).collect();
@@ -181,14 +178,14 @@ async fn model_catalog_serves_saved_answer_immediately_while_proactive_refresh_i
     assert_eq!(again.model_list_held(&key).unwrap().lookup, ModelLookup::Asking);
 
     // Must return the saved catalog immediately without blocking on the gated proactive refresh.
-    let resolved = tokio::time::timeout(
-        Duration::from_secs(2),
+    let resolved = waiting::task::for_signal(
+        "model_catalog must not block when a saved catalog exists",
         again.model_catalog(key.clone(), again.holding_observations().await),
     )
     .await
-    .expect("model_catalog must not block when a saved catalog exists")
     .unwrap();
     assert_eq!(resolved, catalog("saved", "Saved Model"));
+    assert_eq!(again.model_list_held(&key).unwrap().lookup, ModelLookup::Asking);
 
     gate.release();
     wait_answered(&again, &key).await;
@@ -219,22 +216,22 @@ async fn timed_out_lookup_settles_failed_and_allows_retry() {
     tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_mins(11)).await;
     tokio::time::resume();
-    let settled = tokio::time::timeout(
-        Duration::from_secs(5),
+    let settled = waiting::task::for_signal(
+        "timed-out lookup settled as Failed",
         watch.wait_for(|entry| matches!(entry.state, LookupState::Failed(_))),
     )
     .await
-    .expect("timed-out lookup settled as Failed")
     .unwrap();
     assert!(matches!(settled.state, LookupState::Failed(_)));
     drop(settled);
 
     assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
-    let recovered =
-        tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|entry| entry.state == LookupState::Answered))
-            .await
-            .expect("retry lookup settled as Answered")
-            .unwrap();
+    let recovered = waiting::task::for_signal(
+        "retry lookup settled as Answered",
+        watch.wait_for(|entry| entry.state == LookupState::Answered),
+    )
+    .await
+    .unwrap();
     assert_eq!(recovered.state, LookupState::Answered);
 }
 
@@ -354,7 +351,7 @@ async fn shutdown_waits_for_in_flight_create_before_destroy_and_blocks_later_pre
     assert!(events.lock().is_empty(), "destroy must wait for the in-flight create call to return");
 
     release.notify_one();
-    tokio::time::timeout(Duration::from_secs(5), stopping).await.expect("shutdown finished").unwrap();
+    waiting::task::for_signal("shutdown finished", stopping).await.unwrap();
     assert_eq!(*events.lock(), vec!["create", "destroy"]);
 
     let late_slot = super::super::ephemeral::EphemeralSlot::default();

@@ -20,7 +20,7 @@ use tokio::time::timeout;
 use worker::{ComputerHelper, HubLinkV7, TestToolsV7, Timers, WorkerToolsV7};
 use worker_endpoint::{DialError, WorkerEndpoint};
 
-pub(super) const WITHIN: Duration = Duration::from_secs(5);
+pub(super) const WITHIN: Duration = waiting::LIMIT;
 pub(super) const BUILD: Build = Build::from_stamp(Some("test-worker"), Some("123"));
 
 pub(super) fn within(test: impl Future<Output = ()>) {

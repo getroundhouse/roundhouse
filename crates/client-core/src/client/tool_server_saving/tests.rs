@@ -1,7 +1,5 @@
 #![cfg(unix)]
 
-use std::time::Duration;
-
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSaved};
@@ -15,7 +13,6 @@ use crate::stand_in_hub::{self, Does};
 use crate::tool_server_checks::Saved;
 
 const URL: &str = "https://mcp.example.com/mcp";
-const WAIT: Duration = Duration::from_secs(10);
 
 fn answers(response: ClientResponse) -> Does {
     Does::Answers(Box::new(ReplyOutcome::Response(response)))
@@ -45,7 +42,7 @@ struct Heard {
 impl Heard {
     fn until(&mut self, what: &str) {
         let Self { from, so_far } = self;
-        waiting::thread::until(WAIT, format!("{what} wasn't heard"), || {
+        waiting::thread::wait(format!("{what} wasn't heard"), || {
             so_far.extend(from.try_iter().filter_map(|request| said(&request)));
             so_far.iter().any(|heard| heard == what)
         });

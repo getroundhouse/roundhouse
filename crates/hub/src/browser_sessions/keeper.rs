@@ -20,6 +20,7 @@ pub(super) async fn keep(
 ) {
     loop {
         let due = due(&state);
+        State::note_keeper_checked(&mut state.lock());
         tokio::select! {
             () = browser.exited() => {
                 warn!(name: "browser.exited", "The browser exited, so its sessions have gone, and it starts again as one is asked for");

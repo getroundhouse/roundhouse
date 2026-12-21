@@ -1,4 +1,6 @@
+use std::ffi::OsStr;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use protocol::model::{BranchName, Branches, Head};
 use tokio::sync::mpsc;
@@ -8,10 +10,7 @@ use crate::git::tests::{new_repo, run};
 use crate::serve::Outgoing;
 use crate::testing::given;
 
-/// Long enough for a busy machine, and only waited out when the watcher has failed to send.
-pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
-
-const QUIET: Duration = Duration::from_millis(500);
+static MARKS: AtomicUsize = AtomicUsize::new(0);
 
 struct Watching {
     worktree: PathBuf,
@@ -33,12 +32,12 @@ impl Watching {
         let (first, sent) = oneshot::channel();
         let (_, given) = tokio::sync::watch::channel(Arc::new(given()));
         tokio::spawn(watch(given, worktree.to_path_buf(), whose, outbox, stopping.subscribe(), first));
-        tokio::time::timeout(PATIENCE, sent).await.expect("it never said").unwrap();
+        waiting::task::for_signal("first branches frame", sent).await.unwrap();
         Self { worktree: worktree.to_path_buf(), frames: received, _stopping: stopping }
     }
 
     async fn next(&mut self) -> Branches {
-        let frame = tokio::time::timeout(PATIENCE, self.frames.recv()).await.expect("no frame came").unwrap().frame;
+        let frame = waiting::task::for_signal("next branches frame", self.frames.recv()).await.unwrap().frame;
         let WorkerFrame::Branches { branches } = &*frame else { panic!("not the branches: {frame:?}") };
         branches.clone()
     }
@@ -48,18 +47,40 @@ impl Watching {
     }
 }
 
+/// Writes sentinel files in the watched git directories and waits for the OS watcher to report them, so every earlier
+/// filesystem event has been processed before returning what woke the watcher.
+async fn flush(wakes: &Wakes) -> Vec<PathBuf> {
+    let [git_dir, common_dir, _, _] = branches::watched(&wakes.places);
+    let mark = format!("zz-mark-{}", MARKS.fetch_add(1, Ordering::Relaxed));
+    let in_git = git_dir.directory.join(&mark);
+    let in_common = common_dir.directory.join(&mark);
+    std::fs::write(&in_git, "").unwrap();
+    if in_common != in_git {
+        std::fs::write(&in_common, "").unwrap();
+    }
+    let seen = |path: &Path| wakes.seen.lock().iter().any(|seen| seen == path);
+    waiting::task::wait(format!("{mark} to be seen by branch watcher"), || seen(&in_git) && seen(&in_common)).await;
+    let _ = std::fs::remove_file(&in_git);
+    if in_common != in_git {
+        let _ = std::fs::remove_file(&in_common);
+    }
+    wakes.seen.lock().clear();
+    tokio::select! {
+        biased;
+        () = wakes.wake.notified() => {}
+        () = std::future::ready(()) => {}
+    }
+    std::mem::take(&mut *wakes.woken.lock())
+}
+
 /// Starts watching `worktree`'s branches, and returns once anything heard before it was watching has come and gone.
 async fn listening(worktree: &Path) -> (Arc<Wakes>, Option<Box<dyn Watcher + Send>>) {
     let places = branches::places(&given(), worktree).await.unwrap();
     let read = branches::read(&given(), worktree, &places).await.unwrap();
-    let wakes = Arc::new(Wakes { places, last: Mutex::new(Some(read)), wake: Notify::new() });
+    let wakes = Arc::new(Wakes::new(places, Some(read)));
     let watcher = start(&wakes);
-    let _ = tokio::time::timeout(QUIET, wakes.wake.notified()).await;
+    let _ = flush(&wakes).await;
     (wakes, watcher)
-}
-
-async fn woke(wakes: &Wakes, within: Duration) -> bool {
-    tokio::time::timeout(within, wakes.wake.notified()).await.is_ok()
 }
 
 fn heard(kind: EventKind, file: PathBuf) -> Event {
@@ -77,12 +98,11 @@ async fn reading_the_branches_wakes_nothing_and_switching_does() {
     let (wakes, _watcher) = listening(&worktree).await;
 
     branches::read(&given(), &worktree, &wakes.places).await.unwrap();
-    let read = woke(&wakes, QUIET).await;
+    let read = flush(&wakes).await;
     run(&worktree, &["switch", "-q", "-c", "header"]);
-    let switched = woke(&wakes, PATIENCE).await;
+    waiting::task::for_signal("switch to wake branch watcher", wakes.wake.notified()).await;
 
-    assert!(!read, "woken by its own read");
-    assert!(switched, "so it was listening");
+    assert!(read.is_empty(), "woken by its own read: {read:?}");
 }
 
 #[tokio::test]
@@ -96,12 +116,17 @@ async fn another_worktrees_commit_wakes_nothing() {
     let (wakes, _watcher) = listening(&worktree).await;
 
     run(&elm, &["commit", "-q", "--allow-empty", "-m", "on elm"]);
-    let elsewhere = woke(&wakes, QUIET).await;
+    let [_, _, refs, _] = branches::watched(&wakes.places);
+    let elm_ref = refs.directory.join("heads/elm");
+    waiting::task::wait("branch watcher to see elm's commit", || {
+        wakes.seen.lock().iter().any(|seen| seen == &elm_ref || seen.file_name() == Some(OsStr::new("elm")))
+    })
+    .await;
+    let elsewhere = flush(&wakes).await;
     run(&worktree, &["commit", "-q", "--allow-empty", "-m", "on aspen"]);
-    let here = woke(&wakes, PATIENCE).await;
+    waiting::task::for_signal("own commit to wake branch watcher", wakes.wake.notified()).await;
 
-    assert!(!elsewhere, "woken by another worktree's commit");
-    assert!(here, "so it was listening");
+    assert!(elsewhere.is_empty(), "woken by another worktree's commit: {elsewhere:?}");
 }
 
 /// The events are as inotify tells of them, whatever the OS the test runs on.
@@ -110,7 +135,7 @@ async fn a_file_only_opened_or_read_doesnt_matter_and_one_written_does() {
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
     let places = branches::places(&given(), &repo).await.unwrap();
-    let wakes = Wakes { places, last: Mutex::new(None), wake: Notify::new() };
+    let wakes = Wakes::new(places, None);
     let head = repo.canonicalize().unwrap().join(".git").join("HEAD");
     let access = |kind| heard(EventKind::Access(kind), head.clone());
 
@@ -192,7 +217,7 @@ async fn another_worktree_s_branches_are_sent_naming_it() {
     let repo = new_repo(dir.path());
     let mut watching = Watching::start_as(&repo, Whose::Child).await;
 
-    let frame = tokio::time::timeout(PATIENCE, watching.frames.recv()).await.expect("no frame came").unwrap().frame;
+    let frame = waiting::task::for_signal("child branches frame", watching.frames.recv()).await.unwrap().frame;
 
     let WorkerFrame::ChildBranches { path, branches } = &*frame else { panic!("not another's: {frame:?}") };
     assert_eq!(Path::new(path), repo);

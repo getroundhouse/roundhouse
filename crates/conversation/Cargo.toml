@@ -23,6 +23,7 @@ client-core = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

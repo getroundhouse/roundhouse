@@ -2,7 +2,6 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use agents::AgentProcess;
 use computer::{Action, Failed, Limits};
@@ -12,9 +11,6 @@ use protocol::model::RunId;
 use super::chats::Unanswered;
 use super::{ComputerHelper, Computers, Lease};
 use crate::tools::Caller;
-
-/// As long as a helper takes to exit once its input closes, with room for a busy machine.
-const ENDING: Duration = Duration::from_secs(10);
 
 fn computers(records: &Path) -> Arc<Computers> {
     Arc::new(Computers::stand_in(records.to_path_buf()))
@@ -57,7 +53,7 @@ fn named(dir: &Path, part: impl Fn(&str) -> String) -> Vec<String> {
 }
 
 async fn until_records(dir: &Path, wanted: &[&str]) {
-    waiting::task::until(ENDING, format!("the helpers' records came to {wanted:?}"), || records(dir) == wanted).await;
+    waiting::task::wait(format!("the helpers' records to become {wanted:?}"), || records(dir) == wanted).await;
 }
 
 #[tokio::test]
@@ -149,8 +145,7 @@ async fn two_chats_have_a_helper_each() {
     let (one, other) = tokio::join!(computers.act(&first, open()), computers.act(&second, open()));
     let both = chats_with_helpers(dir.path());
     drop(second_lease);
-    waiting::task::until(ENDING, "the second chat's helper ended", || chats_with_helpers(dir.path()) == ["first"])
-        .await;
+    waiting::task::wait("the second chat's helper to end", || chats_with_helpers(dir.path()) == ["first"]).await;
     let after = computers.act(&first, open()).await;
 
     assert_eq!((one.unwrap().summary.as_str(), other.unwrap().summary.as_str()), (OPENED, OPENED));
@@ -171,7 +166,7 @@ async fn two_actions_at_once_start_one_helper() {
     let holding = || open_app(&format!("held {}", held.display()));
 
     let answering = async {
-        waiting::task::until(ENDING, "the helper was asked", || held.join("asked").exists()).await;
+        waiting::task::wait("the helper to be asked", || held.join("asked").exists()).await;
         let while_held = records(&records_dir);
         std::fs::write(held.join("answer"), "").unwrap();
         while_held
@@ -193,8 +188,8 @@ async fn ending_a_chats_helper_leaves_its_next_action_to_start_another() {
     let held = tempfile::tempdir().unwrap();
     let action = open_app(&format!("held {}", held.path().display()));
     let refusal = async {
-        waiting::task::until(ENDING, "the helper was asked", || held.path().join("asked").exists()).await;
-        tokio::time::timeout(ENDING, computers.end(&chat, || true)).await.expect("the refusal waited for the action");
+        waiting::task::wait("the helper to be asked", || held.path().join("asked").exists()).await;
+        waiting::task::for_signal("the refusal not to wait for the action", computers.end(&chat, || true)).await;
         std::fs::write(held.path().join("answer"), "").unwrap();
     };
     let (answer, ()) = tokio::join!(computers.act(&chat, action), refusal);
@@ -241,8 +236,7 @@ async fn a_busy_slot_does_not_retire_queued_actions_but_a_refusal_or_a_new_launc
         let action = open_app(&format!("held {}", held.path().display()));
         let first = computers.act_on(&chat, action, || true);
         let behind = async {
-            waiting::task::until(ENDING, "the first action to reach the helper", || held.path().join("asked").exists())
-                .await;
+            waiting::task::wait("the first action to reach the helper", || held.path().join("asked").exists()).await;
             let mut second = std::pin::pin!(computers.act_on(&chat, open(), || true));
             tokio::select! {
                 answer = &mut second => panic!("{answer:?}"),
@@ -257,7 +251,7 @@ async fn a_busy_slot_does_not_retire_queued_actions_but_a_refusal_or_a_new_launc
                 Change::Replaced => (None, Some(agent(&computers, "s", 2))),
             };
             std::fs::write(held.path().join("answer"), "").unwrap();
-            tokio::time::timeout(ENDING, second).await.unwrap()
+            waiting::task::for_signal("second queued action", second).await
         };
         let (first, second) = tokio::join!(first, behind);
         first.unwrap();

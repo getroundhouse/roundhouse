@@ -59,9 +59,9 @@ fn each_draft_tells_what_was_made_elsewhere_by_its_own_copy() {
     let drafts = Drafts::start(&keeping_hub(&dir.path().join("hub.sock"), 5));
 
     drafts.set(DraftChange::Decision(chat("a"), Some(denying("half"))));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     drafts.set(DraftChange::Comment(workspace("w"), Some(comment("why?"))));
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 
     assert!(
         !drafts.from_elsewhere(&KeptDraft::decision(&drafted(5, "half"))),

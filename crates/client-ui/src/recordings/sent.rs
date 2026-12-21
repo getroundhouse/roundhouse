@@ -112,7 +112,6 @@ fn write_unsent(folder: &RecordingFolder, unsent: &[SentFrom]) -> io::Result<()>
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::time::Duration;
 
     use kept_recordings::{Field, SENT, Sent, SentFrom, UNSENT};
 
@@ -129,7 +128,7 @@ mod tests {
     }
 
     fn saved(unsent: &Unsent) {
-        unsent.saved().recv_timeout(Duration::from_secs(10)).unwrap();
+        unsent.saved().recv_timeout(waiting::LIMIT).expect("unsent state to be saved");
     }
 
     fn texts(folder: &Path) -> Vec<String> {

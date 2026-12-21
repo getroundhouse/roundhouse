@@ -18,6 +18,8 @@ struct Line {
     next: u64,
     first: u64,
     left_early: BTreeSet<u64>,
+    #[cfg(any(test, feature = "testing"))]
+    waiters: usize,
 }
 
 /// Dropping a place releases it even if its job fails or never starts.
@@ -39,15 +41,32 @@ impl Lines {
     pub(super) fn holds(&self, session_id: &SessionId) -> bool {
         self.lines.lock().contains_key(session_id)
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn waiters(&self, session_id: &SessionId) -> usize {
+        self.lines.lock().get(session_id).map_or(0, |line| line.waiters)
+    }
 }
 
 impl Place {
     pub(crate) fn wait_turn(&self) {
         let mut lines = self.lines.lines.lock();
         while !Self::is_turn_in(&lines, &self.session_id, self.number) {
+            Self::note_waiter(&mut lines, &self.session_id, 1);
             self.lines.moved.wait(&mut lines);
+            Self::note_waiter(&mut lines, &self.session_id, -1);
         }
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    fn note_waiter(lines: &mut HashMap<SessionId, Line>, session_id: &SessionId, delta: isize) {
+        if let Some(line) = lines.get_mut(session_id) {
+            line.waiters = line.waiters.saturating_add_signed(delta);
+        }
+    }
+
+    #[cfg(not(any(test, feature = "testing")))]
+    fn note_waiter(_lines: &mut HashMap<SessionId, Line>, _session_id: &SessionId, _delta: isize) {}
 
     fn is_turn_in(lines: &HashMap<SessionId, Line>, session_id: &SessionId, number: u64) -> bool {
         lines.get(session_id).is_none_or(|line| line.first == number)
@@ -121,7 +140,7 @@ mod tests {
         });
         drop(first);
 
-        turn.recv_timeout(std::time::Duration::from_secs(10)).expect("the second never got its turn");
+        turn.recv_timeout(waiting::LIMIT).expect("the second never got its turn");
         waiting.join().unwrap();
     }
 }

@@ -1,7 +1,5 @@
 //! The line said for the agent while it can't answer what was said out loud.
 
-use std::time::Duration;
-
 use agents::claude::spawn_at;
 use agents::{AgentOptions, AgentOutput};
 use protocol::capability::output::{CoverLine, CoverWait};
@@ -12,13 +10,12 @@ use protocol::model::{InteractionMode, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
-use tokio::time::timeout;
 
 use super::process::{script, spec};
 
 async fn next<T>(output: &mut mpsc::Receiver<AgentOutput>, picked: impl Fn(&AgentOutput) -> Option<T>) -> T {
     loop {
-        let item = timeout(Duration::from_secs(20), output.recv()).await.expect("more output").expect("output");
+        let item = waiting::task::for_signal("more output", output.recv()).await.expect("output");
         if let Some(picked) = picked(&item) {
             return picked;
         }

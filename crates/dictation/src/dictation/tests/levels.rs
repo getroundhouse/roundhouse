@@ -1,4 +1,4 @@
-use super::support::{KEEP, TIMEOUT};
+use super::support::KEEP;
 use super::watched::Gate;
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Dictation, Hints};
@@ -16,7 +16,7 @@ fn audio_levels_arrive_while_the_model_is_blocked() {
     .unwrap();
     let (recording, _) = dictation.record(AudioIn::Fed, Hints::default(), crate::Language::Auto);
     let levels = recording.levels();
-    reached.recv_timeout(TIMEOUT).unwrap();
+    reached.recv_timeout(waiting::LIMIT).unwrap();
 
     recording.feed(vec![0.1; 480]);
     assert!(levels.try_recv().unwrap().strength() > 0.5, "capture doesn't wait for recognition");

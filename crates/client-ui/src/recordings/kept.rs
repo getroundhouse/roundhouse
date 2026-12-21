@@ -85,7 +85,7 @@ pub fn keep(keeping: Keeping, cx: &mut App) {
     let (ends, ended) = flume::bounded::<()>(0);
     let recording_id = id.clone();
     let write = move || {
-        match writer::write(&folder, kept, &source) {
+        match writer::write(&folder, kept, source) {
             Ok(room_bytes) => drop(done.send(room_bytes)),
             Err(error) => {
                 tracing::warn!(name: "dictation.not_kept", %recording_id, %error, "Couldn't keep a recording");

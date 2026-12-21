@@ -5,19 +5,15 @@
 use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::Arc;
-#[cfg(test)]
-use std::time::Duration;
 
 #[cfg(test)]
 use notify::event::{AccessKind, AccessMode};
 #[cfg(test)]
 use notify::{Event, EventKind, Watcher};
 #[cfg(test)]
-use parking_lot::Mutex;
-#[cfg(test)]
 use protocol::worker::WorkerFrame;
 #[cfg(test)]
-use tokio::sync::{Notify, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 
 #[cfg(test)]
 use crate::git::branches;

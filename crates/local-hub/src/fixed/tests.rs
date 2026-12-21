@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
 use process::RunningFrom;
 use protocol::paths::Paths;
@@ -70,7 +69,7 @@ fn a_link_left_on_the_way_goes_once_nothing_runs_from_it() {
     remove_leftovers(&paths);
     let while_running = linking(&paths);
     drop(running);
-    waiting::thread::until(Duration::from_secs(10), "the link nothing runs from now to go", || {
+    waiting::thread::wait("the link nothing runs from now to go", || {
         remove_leftovers(&paths);
         linking(&paths).is_empty()
     });

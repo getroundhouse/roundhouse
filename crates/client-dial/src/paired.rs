@@ -224,7 +224,10 @@ mod tests {
             let reject = async {
                 assert!(hub.accept().await.unwrap().await.is_err(), "the application dialed an old ALPN");
             };
-            let (result, ()) = tokio::time::timeout(WITHIN, async { tokio::join!(dialing, reject) }).await.unwrap();
+            let (result, ()) = waiting::task::for_signal("paired application dial and reject", async {
+                tokio::join!(dialing, reject)
+            })
+            .await;
             let error = result.unwrap().err().expect("the dial should fail");
             assert!(error.is_version_mismatch(), "{error:?}");
             assert!(!client_core::hub_is_missing(&error), "{error:?}");
@@ -256,12 +259,12 @@ mod tests {
         let dialing = tokio::task::spawn_blocking(move || {
             connect_within(&runtime, &address, &key, Route::Any, "desktop", Duration::from_secs(2))
         });
-        let peer = tokio::time::timeout(WITHIN, hub.accept()).await.unwrap().unwrap().await.unwrap();
+        let peer = waiting::task::for_signal("hub to accept connection", hub.accept()).await.unwrap().await.unwrap();
         assert_eq!(peer.alpn(), ClientProtocol::V7.alpn());
-        let _stream = tokio::time::timeout(WITHIN, peer.accept_bi()).await.unwrap().unwrap();
-        let error = tokio::time::timeout(WITHIN, dialing).await.unwrap().unwrap().err().unwrap();
+        let _stream = waiting::task::for_signal("opening stream", peer.accept_bi()).await.unwrap();
+        let error = waiting::task::for_signal("dial to time out", dialing).await.unwrap().err().unwrap();
         assert!(matches!(error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut));
-        tokio::time::timeout(Duration::from_secs(5), peer.closed()).await.expect("wire left open after timeout");
+        waiting::task::for_signal("wire to close after timeout", peer.closed()).await;
     }
 
     /// A hub that completes the handshake without serving a stream is retried under the dial's deadline.
@@ -272,12 +275,17 @@ mod tests {
         let key = ClientKey::make();
         let (hub, holding) = block_on(runtime.handle(), silent_hub(dir.path(), Some(&key))).unwrap();
 
-        let started = Instant::now();
-        let error = connect_within(runtime.handle(), &hub, &key, Route::Any, "test", Duration::from_secs(2))
-            .map(drop)
+        let (done, finished) = std::sync::mpsc::channel();
+        let handle = runtime.handle().clone();
+        std::thread::spawn(move || {
+            let result = connect_within(&handle, &hub, &key, Route::Any, "test", Duration::from_secs(2)).map(drop);
+            let _ = done.send(result);
+        });
+        let error = finished
+            .recv_timeout(waiting::LIMIT)
+            .expect("connect_within to time out at its dial deadline")
             .unwrap_err();
 
-        assert!(started.elapsed() < Duration::from_secs(10), "waited {:?}", started.elapsed());
         assert!(matches!(&error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut), "{error:?}");
         assert!(!error.needs_a_person(), "a hub that's slow is tried again: {error:?}");
         holding.abort();

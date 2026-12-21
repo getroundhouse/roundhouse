@@ -195,13 +195,13 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
         };
         let refused = match dialed {
             Err(e) => matches!(e, ClientDialError::NotListed),
-            Ok(dialed) => tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection().closed())
-                .await
-                .is_ok_and(|closed| not_listed(&closed)),
+            Ok(dialed) => not_listed(
+                &waiting::task::for_signal("unlisted connection to close", dialed.connection().closed()).await,
+            ),
         };
-        let saw = tokio::time::timeout(std::time::Duration::from_secs(5), hub_saw.recv()).await;
+        let saw = waiting::task::for_signal("hub to report refusal", hub_saw.recv()).await;
         assert!(refused, "the client was admitted");
-        assert!(matches!(saw, Ok(Some(Err(_)))), "the hub got a connection from the client: {saw:?}");
+        assert!(matches!(saw, Some(Err(_))), "the hub got a connection from the client: {saw:?}");
     }
     client.close().await;
     accepting.abort();

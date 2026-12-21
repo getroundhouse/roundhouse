@@ -32,13 +32,13 @@ fn a_change_says_it_was_typed_as_it_was_handed_over_rather_than_as_it_was_sent()
     let before = now_ms();
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed with no hub")));
     let typed = now_ms();
-    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
-    waiting::thread::until(TIMEOUT, "the clock to pass when it was typed", || now_ms() > typed);
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
+    waiting::thread::wait("the clock to pass when it was typed", || now_ms() > typed);
     let (client, stamps) = stamping_hub(&dir.path().join("hub.sock"));
 
     drafts.reconnect(&client);
 
-    let stamp = stamps.recv_timeout(TIMEOUT).unwrap().expect("a chat's draft says when it was typed");
+    let stamp = stamps.recv_timeout(waiting::LIMIT).unwrap().expect("a chat's draft says when it was typed");
     assert!((before..=typed).contains(&stamp), "typed between {before} and {typed}, and it says {stamp}");
 }
 
@@ -53,7 +53,7 @@ fn a_change_refused_for_one_typed_after_it_leaves_the_hubs_draft_though_this_cli
 
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed on the train")));
 
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert!(!drafts.unkept(&DraftKey::Composer(chat("a"))), "the hub answered, so nothing's on its way");
     assert!(drafts.from_elsewhere(&KeptDraft::composer(&hubs)), "the hub's draft shows, though it's what was agreed");
     assert_eq!(drafts.take_composer(&hubs).text, "typed before");
@@ -66,12 +66,12 @@ fn a_change_from_here_kept_after_one_refused_is_this_clients_again() {
     let (refusing, _) = hub(&dir.path().join("refusing.sock"), Answer::TypedLaterElsewhere);
     let drafts = Drafts::start(&refusing);
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed on the train")));
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     drafts.reconnect(&keeping_hub(&dir.path().join("hub.sock"), 5));
 
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed after")));
 
-    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
     assert!(!drafts.from_elsewhere(&KeptDraft::composer(&told("a", 5, "typed after"))), "the record it was kept in");
     assert!(!drafts.from_elsewhere(&KeptDraft::composer(&told("a", 4, "typed elsewhere"))), "nor an older one");
 }

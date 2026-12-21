@@ -10,7 +10,7 @@ use crate::client::{Client, SessionId};
 use crate::{Acted, Challenge, CommandError, Load, Openable, Reading};
 
 /// How long the played browser waits for a command, so one that never comes fails the test rather than hanging it.
-const SENT_WITHIN: Duration = Duration::from_secs(10);
+const SENT_WITHIN: Duration = waiting::LIMIT;
 
 /// The browser's ends of the pipe, played by the test.
 struct Played {
@@ -87,10 +87,7 @@ async fn navigating(limit: Duration) -> (Played, Arc<Client>, tokio::task::JoinH
     for method in ["Page.enable", "Page.setLifecycleEventsEnabled", "Runtime.runIfWaitingForDebugger"] {
         played.answer(method, &json!({}));
     }
-    let tab = waiting::task::until_ok(SENT_WITHIN, || {
-        contexts.tab(&TargetId("T1".to_owned())).ok_or("the tab hasn't started")
-    })
-    .await;
+    let tab = waiting::task::wait_ok(|| contexts.tab(&TargetId("T1".to_owned())).ok_or("the tab hasn't started")).await;
     let reading = Reading { longest_address: 100 };
     let to = Openable::parse(ADDRESS).unwrap();
     let task = tokio::spawn(async move { tab.navigate(&to, reading, tokio::time::Instant::now() + limit).await });
@@ -259,10 +256,7 @@ async fn a_tab_past_the_limit_closes_without_running_and_the_page_that_opened_it
         assert_eq!(of(&format!("S{tab}")), watched_and_run, "S{tab}");
     }
     let context = ContextId("C1".to_string());
-    waiting::task::until(SENT_WITHIN, "the tabs that ran weren't listed", || {
-        contexts.tabs(&context).len() == TABS_AT_ONCE
-    })
-    .await;
+    waiting::task::wait("the tabs that ran weren't listed", || contexts.tabs(&context).len() == TABS_AT_ONCE).await;
     let tabs = contexts.tabs(&context);
 
     played.attaches("extra", "popup", "page", Some(("T1", true)));

@@ -70,7 +70,7 @@ mod tests {
         SecretKey::from_bytes(&[7; 32]).public()
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn answers_are_for_the_requested_key_and_end_with_the_browse() {
         let (send, answers) = mpsc::channel(4);
         let (_active, ends) = watch::channel(());
@@ -106,7 +106,7 @@ mod tests {
         assert_eq!(start.elapsed(), WITHIN);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn ignore_invalid_addresses_and_bound_the_number_of_distinct_paths() {
         let (send, answers) = mpsc::channel(MAX_ANSWERS);
         for invalid in [
@@ -136,7 +136,7 @@ mod tests {
         assert!(stream.next().await.is_none());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_burst_of_duplicates_cannot_keep_a_search_open() {
         let (send, answers) = mpsc::channel(MAX_ANSWERS + 1);
         for _ in 0..MAX_ANSWERS {

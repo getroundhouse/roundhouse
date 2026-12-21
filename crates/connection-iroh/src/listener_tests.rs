@@ -55,8 +55,14 @@ async fn cancelled_accept_during_rebind_leaves_listener_recoverable() {
     listener.binder().fail_next.store(100, Ordering::SeqCst);
     listener.simulate_driver_stop().await;
 
-    // Cancel the first accept while it is backing off inside recover().
-    assert!(tokio::time::timeout(Duration::from_millis(50), listener.accept()).await.is_err());
+    // Cancel the first accept once a failed rebind attempt puts it into backoff inside recover().
+    tokio::select! {
+        biased;
+        incoming = listener.accept() => panic!("accept returned while rebind was failing: {incoming:?}"),
+        () = waiting::task::wait("rebind attempt to fail and enter backoff", || {
+            listener.current_endpoint().is_none() && listener.binder().fail_next.load(Ordering::SeqCst) < 100
+        }) => {}
+    }
 
     // A bounded live lookup must fail fast as Unavailable rather than hanging.
     assert!(matches!(listener.live_endpoint_within(Duration::from_millis(50)).await, LiveEndpoint::Unavailable));
@@ -114,16 +120,10 @@ async fn close_is_absorbing_and_cancels_in_flight_rebind_backoff() {
     };
 
     listener.simulate_driver_stop().await;
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while listener.current_endpoint().is_some() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("listener did not enter rebinding");
+    waiting::task::wait("listener to enter rebinding", || listener.current_endpoint().is_none()).await;
 
-    tokio::time::timeout(Duration::from_secs(2), listener.close()).await.expect("close blocked on backoff");
-    assert!(tokio::time::timeout(Duration::from_secs(2), accepting).await.unwrap().unwrap().is_none());
+    waiting::task::for_signal("close to cancel in-flight rebind backoff", listener.close()).await;
+    assert!(waiting::task::for_signal("accepting task to stop", accepting).await.unwrap().is_none());
     assert!(listener.is_closed());
     assert!(matches!(listener.live_endpoint_within(Duration::from_millis(50)).await, LiveEndpoint::Closed));
     assert!(listener.accept().await.is_none());
@@ -175,5 +175,5 @@ async fn cancelled_retire_keeps_next_listener_accept_blocked_until_shutdown_comp
     assert_eq!(listener.hooks().0.load(Ordering::SeqCst), 1);
 
     listener.close().await;
-    assert!(tokio::time::timeout(Duration::from_secs(2), acceptor).await.unwrap().unwrap().is_none());
+    assert!(waiting::task::for_signal("acceptor to stop after close", acceptor).await.unwrap().is_none());
 }

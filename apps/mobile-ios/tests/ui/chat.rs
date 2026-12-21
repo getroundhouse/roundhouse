@@ -315,12 +315,12 @@ fn a_reply_is_read_while_its_chat_shows_and_not_while_another_app_is_in_front(cx
     phone.send("second");
     phone.send_to_back();
     later.open();
-    // The phone decides whether it's read as its own record of the chat takes the reply, so a mark it shouldn't send
-    // goes then, and reaches the hub within the bound.
+    // The phone decides whether it's read as its own record of the chat takes the reply, so any mark it wrongly sent
+    // is already queued in `commands()` once the phone has taken the reply.
     phone.wait("the second reply, on the phone", |phone| {
         phone.shown_record().is_some_and(|chat| chat.reply_seq > first)
     });
-    waiting::thread::for_what_mustnt_happen(std::time::Duration::from_millis(300));
+    phone.wait_for_commands();
     assert!(at_the_hub().unread(), "a reply that came while another app was in front isn't read");
 
     phone.bring_to_front();

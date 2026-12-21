@@ -12,9 +12,6 @@ use crate::{
     SignedIn, StandIn, ToolSignIn, Way,
 };
 
-/// Far longer than a stand-in takes to be asked, on a busy machine.
-const ASKED_WITHIN: Duration = Duration::from_secs(10);
-
 fn registers(registers: Registers) -> Script {
     Script { client_documents: false, registers, ..Script::default() }
 }
@@ -298,7 +295,7 @@ async fn an_authorization_server_that_never_answers_whether_it_registers_fails_a
     let asking = tokio::spawn(async move {
         ToolSignIn::new(CLIENT).client_for(&way, &sent_back_to(REDIRECT), None).await.unwrap_err()
     });
-    waiting::task::until(ASKED_WITHIN, "it wasn't asked to register", || times_asked(&stand_in) == 1).await;
+    waiting::task::wait("the server to be asked to register", || times_asked(&stand_in) == 1).await;
 
     tokio::time::pause();
     let failure = tokio::time::timeout(Duration::from_mins(10), asking).await.expect("it was still waiting").unwrap();

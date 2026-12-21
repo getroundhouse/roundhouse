@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -32,6 +32,16 @@ pub async fn remove_workspace(
     asked: &RemoveWorkspace,
     deleter: &Deleter,
 ) -> Result<(), ApiError> {
+    remove_workspace_with(given, repo, asked, deleter, || {}).await
+}
+
+pub(super) async fn remove_workspace_with(
+    given: &Environment,
+    repo: &Path,
+    asked: &RemoveWorkspace,
+    deleter: &Deleter,
+    on_lock_blocked: impl FnOnce() + Send + 'static,
+) -> Result<(), ApiError> {
     let worktree = Path::new(&asked.path);
     // Another of a workspace's worktrees waits to be deleted where the workspace's worktree would, beside the
     // workspaces, since every archive in the repository clears what waits there, and nothing clears a folder of
@@ -41,7 +51,7 @@ pub async fn remove_workspace(
     if asked.source.checkout().is_none()
         || !super::missing::remove_if_missing(given, repo, worktree, asked.force, &deleting, deleter).await?
     {
-        remove(given, repo, worktree, asked.force, &deleting, deleter).await?;
+        remove(given, repo, worktree, asked.force, &deleting, deleter, on_lock_blocked).await?;
     }
     if asked.own.is_some()
         && let Some(folder) = worktree.parent()
@@ -59,6 +69,7 @@ async fn remove(
     force: bool,
     deleting: &Path,
     deleter: &Deleter,
+    on_lock_blocked: impl FnOnce() + Send + 'static,
 ) -> Result<(), ApiError> {
     let path = &*worktree.to_string_lossy();
     if !off_thread(worktree.to_path_buf(), |worktree| Ok(worktree.exists())).await.unwrap_or(true) {
@@ -106,7 +117,7 @@ async fn remove(
     if !off_thread(record.clone(), |record| Ok(record.is_dir())).await.unwrap_or(false) {
         return Err(git_error(format!("git's record of {path} isn't at {}, where git said it is", record.display())));
     }
-    let held = Deleting::lock(deleting).await.map_err(|e| couldnt_lock(deleting, &e))?;
+    let held = Deleting::lock_with(deleting, on_lock_blocked).await.map_err(|e| couldnt_lock(deleting, &e))?;
     let moved = held.move_in(worktree).await?;
     forget(given, repo, worktree, force, &record, &moved).await?;
     held.delete_waiting(given, deleter).await;
@@ -227,13 +238,24 @@ pub(super) struct Deleting {
 impl Deleting {
     /// Makes the directory if it isn't there, but not the one it's in.
     pub(super) async fn lock(dir: &Path) -> io::Result<Self> {
-        let lock = off_thread(dir.to_path_buf(), |dir| {
+        Self::lock_with(dir, || {}).await
+    }
+
+    async fn lock_with(dir: &Path, on_blocked: impl FnOnce() + Send + 'static) -> io::Result<Self> {
+        let lock = off_thread(dir.to_path_buf(), move |dir| {
             match std::fs::create_dir(&dir) {
                 Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
                 _ => {}
             }
             let file = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK))?;
-            file.lock().map(|()| file)
+            match file.try_lock() {
+                Ok(()) => Ok(file),
+                Err(TryLockError::WouldBlock) => {
+                    on_blocked();
+                    file.lock().map(|()| file)
+                }
+                Err(TryLockError::Error(e)) => Err(e),
+            }
         })
         .await?;
         Ok(Self { dir: dir.to_path_buf(), _lock: lock })

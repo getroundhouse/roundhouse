@@ -285,7 +285,7 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
     assert_eq!(follower.tail_text(), "still writing");
     let joining = client.follow_session(&session.id, Seq::new(1)).unwrap();
     let snapshot = loop {
-        if let SubscriptionItem::Tail(tail) = joining.items.recv_timeout(Duration::from_secs(30)).unwrap() {
+        if let SubscriptionItem::Tail(tail) = joining.items.recv_timeout(waiting::LIMIT).unwrap() {
             break tail;
         }
     };

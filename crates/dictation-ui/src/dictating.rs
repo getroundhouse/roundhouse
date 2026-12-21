@@ -244,9 +244,15 @@ mod tests {
         let mut field = super::Dictating { recording, logged, live: String::new(), stopping: false };
         field.recording.feed(audio);
         field.stop();
-        while let Ok(update) = updates.recv_timeout(Duration::from_secs(10)) {
-            if let Some(super::Heard::Final(_)) = field.heard(update, &updates) {
-                field.inserted_in_field();
+        loop {
+            match updates.recv_timeout(waiting::LIMIT) {
+                Ok(update) => {
+                    if let Some(super::Heard::Final(_)) = field.heard(update, &updates) {
+                        field.inserted_in_field();
+                    }
+                }
+                Err(flume::RecvTimeoutError::Disconnected) => break,
+                Err(flume::RecvTimeoutError::Timeout) => panic!("timed out waiting for dictation update"),
             }
         }
         drop(field);

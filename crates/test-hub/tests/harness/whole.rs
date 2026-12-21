@@ -2,7 +2,6 @@
 //! the stand-ins for `gh`, `ssh`, pairing and GitHub.
 
 use std::fmt::Write as _;
-use std::time::Duration;
 
 use client_core::link::{Connect, Link, Lost, Refused};
 use client_core::{Connection, Introduction, Pointer, RecordsFeed, SelectBy, SubscriptionItem};
@@ -15,8 +14,6 @@ use protocol::model::{
 use protocol::terminal::TerminalSize;
 use test_hub::events::{first_turn, replied, text, user_prompt};
 use test_hub::{GithubAnswer, GithubScript, TestHub};
-
-const WAIT: Duration = Duration::from_secs(5);
 
 struct DirectConnect<F>(F);
 
@@ -60,7 +57,7 @@ fn live_hub_serves_records_github_observations_and_live_events_through_real_hub(
 
     let client = hub.connect("test").unwrap();
     let records = RecordsFeed::start(&client);
-    waiting::thread::until(WAIT, "hub records", || records.connected());
+    waiting::thread::wait("hub records", || records.connected());
 
     let snap = records.snapshot();
     assert_eq!(snap.projects().len(), 1);
@@ -69,26 +66,23 @@ fn live_hub_serves_records_github_observations_and_live_events_through_real_hub(
     assert_eq!(snap.workspace(&ws).unwrap().user_active_at_ms, Some(test_hub::NOW_MS));
 
     let _ws_follow = records.follow_workspace(&ws);
-    waiting::thread::until(WAIT, "workspace pull request observation", || {
+    waiting::thread::wait("workspace pull request observation", || {
         matches!(records.snapshot().workspace_pull_request(&ws), Observed::Current { value: Some(_) })
     });
 
     let sub = client.follow_session(&chat, Seq::FIRST).unwrap();
-    waiting::thread::until(WAIT, "session subscribed", || {
+    waiting::thread::wait("session subscribed", || {
         following.any(|level| matches!(level, Level::Session { id } if id == &chat))
     });
     let added = following.send_after(&mut last_event, text("m2", "Follow-up"));
-    let mut saw_added = false;
-    let deadline = std::time::Instant::now() + WAIT;
-    while std::time::Instant::now() < deadline {
-        if let Ok(SubscriptionItem::Event(event)) = sub.items.recv_timeout(Duration::from_millis(200))
-            && event.seq == added.seq
-        {
-            saw_added = true;
-            break;
+    let deadline = std::time::Instant::now() + waiting::LIMIT;
+    loop {
+        match sub.items.recv_deadline(deadline) {
+            Ok(SubscriptionItem::Event(event)) if event.seq == added.seq => break,
+            Ok(_) => {}
+            Err(error) => panic!("live event never reached subscribed client: {error}"),
         }
     }
-    assert!(saw_added, "live event reached subscribed client");
 }
 
 #[test]
@@ -103,7 +97,7 @@ fn wire_holds_hub_list_records_asked_and_hangs_up_on_file_read() {
 
     let client = hub.connect("test").unwrap();
     let records = RecordsFeed::start(&client);
-    waiting::thread::until(WAIT, "hub list held", || held.held() >= 1);
+    waiting::thread::wait("hub list held", || held.held() >= 1);
     assert!(!records.connected(), "Hub list stays held until let_go");
 
     // Other RPCs complete while the Hub list is held.
@@ -114,12 +108,12 @@ fn wire_holds_hub_list_records_asked_and_hangs_up_on_file_read() {
     assert_eq!(asked.count("workspace_file_read"), 1);
 
     held.let_go();
-    waiting::thread::until(WAIT, "hub list released", || records.connected());
+    waiting::thread::wait("hub list released", || records.connected());
 
     // Arm hang-up: next file read drops the connection and re-arms held_list.
     hangs.arm();
     assert!(client.call(WorkspaceFileRead { id: ws, path: "src/lib.rs".into() }).is_err());
-    waiting::thread::until(WAIT, "connection closed after hangup", || client.is_disconnected());
+    waiting::thread::wait("connection closed after hangup", || client.is_disconnected());
 }
 
 fn row_text(frame: &client_core::drawn::Frame, index: usize) -> String {
@@ -138,10 +132,10 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
     let term_id = hub.terminal(&ws, TerminalSize { cols: 80, rows: 24 }, lines.as_bytes());
 
     let link = Link::start(DirectConnect(hub.connector_with_seven()));
-    waiting::thread::until(WAIT, "link caught up", || link.hub().caught_up());
+    waiting::thread::wait("link caught up", || link.hub().caught_up());
     let open = link.hub().open_terminal(&term_id);
     let mut latest = None;
-    waiting::thread::until(WAIT, "initial terminal screen", || {
+    waiting::thread::wait("initial terminal screen", || {
         if let Some(frame) = open.take_frame() {
             latest = Some(frame);
         }
@@ -149,7 +143,7 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
     });
 
     open.wheel(-60);
-    waiting::thread::until(WAIT, "scrolled back history", || {
+    waiting::thread::wait("scrolled back history", || {
         if let Some(frame) = open.take_frame() {
             latest = Some(frame);
         }
@@ -158,11 +152,11 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
     open.press(Pointer { col: 0.1, row: 1.5 }, SelectBy::Cells);
     open.drag(Pointer { col: 6.9, row: 2.5 });
     open.release();
-    assert_eq!(open.selected_text().recv_timeout(WAIT).as_deref(), Ok("line 18\nline 19"));
+    assert_eq!(open.selected_text().recv_timeout(waiting::LIMIT).as_deref(), Ok("line 18\nline 19"));
     // A copy asked at once after a double click, before the word's ends have come, waits for them.
     open.press(Pointer { col: 1.5, row: 3.5 }, SelectBy::Words);
     open.release();
-    assert_eq!(open.selected_text().recv_timeout(WAIT).as_deref(), Ok("line"));
+    assert_eq!(open.selected_text().recv_timeout(waiting::LIMIT).as_deref(), Ok("line"));
 
     for method in ["Terminals.rows", "Terminals.bounds", "Terminals.text"] {
         assert!(hub.asked().count(method) > 0, "{method}");
@@ -176,7 +170,7 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
         had: vec![Branch { name: BranchName::from("feat"), tip: CommitId::from("abc"), upstream: None }],
     };
     assert!(worker.emit_branches(branches));
-    waiting::thread::until(WAIT, "live branch observation", || {
+    waiting::thread::wait("live branch observation", || {
         let snap = records.snapshot();
         snap.workspace(&ws)
             .and_then(|workspace| snap.workspace_branches(workspace))
@@ -309,14 +303,14 @@ fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
 
     let client = hub.connect("test").unwrap();
     let feed = RecordsFeed::start(&client);
-    waiting::thread::until(WAIT, "hub records", || feed.connected());
+    waiting::thread::wait("hub records", || feed.connected());
 
     let snap = feed.snapshot();
     assert_eq!(snap.hub_settings().and_then(|s| s.github.as_ref()).and_then(|g| g.sent.clone()), Some(blocked));
     assert_eq!(snap.session(&chat).expect("seeded session").follows.len(), 1);
 
     let session_sub = client.follow_session(&chat, Seq::default()).unwrap();
-    let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(WAIT).unwrap() else {
+    let SubscriptionItem::Listed(listed) = session_sub.items.recv_timeout(waiting::LIMIT).unwrap() else {
         panic!("expected Listed");
     };
     let Listed::Session(listed) = *listed else { panic!("expected Listed::Session") };
@@ -364,7 +358,7 @@ fn a_lost_gh_reply_leaves_the_account_and_default_in_the_feed_without_replaying(
     let connect = hub.connector_with_seven();
     let app = client_core::Hub::caught_up_on(&connect(&"desktop".into()).unwrap());
     let feed = app.records().unwrap();
-    waiting::thread::until(WAIT, "initial records", || feed.connected());
+    waiting::thread::wait("initial records", || feed.connected());
     let method = "GithubLogins.connect_gh";
     hub.wire().lose_next_seven_reply(method);
     assert!(matches!(app.connect_gh().wait(), Err(client_core::ClientError::Disconnected)));
@@ -377,8 +371,8 @@ fn a_lost_gh_reply_leaves_the_account_and_default_in_the_feed_without_replaying(
             && records.hub_settings().and_then(|s| s.github.as_ref()).and_then(|g| g.account.as_ref())
                 == Some(&account.id)
     };
-    waiting::thread::until(WAIT, "connected account and default", connected);
+    waiting::thread::wait("connected account and default", connected);
     app.carry_on_to(&connect(&"desktop".into()).unwrap());
-    waiting::thread::until(WAIT, "reconnected", || feed.connected() && connected());
+    waiting::thread::wait("reconnected", || feed.connected() && connected());
     assert_eq!(hub.asked().count(method), 1);
 }

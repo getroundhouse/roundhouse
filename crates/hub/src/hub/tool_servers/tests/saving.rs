@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::client::ErrorCode;
 use protocol::client::tool_server_checks::{NoToolList, ToolServerCheck, ToolServerChecked, ToolServerToCheck};
@@ -44,7 +43,7 @@ fn docs(hub: &Arc<Hub>, id: &str, stand_in: &StandIn) -> Saving {
 }
 
 async fn saved(saving: Saving) -> ToolServerSaved {
-    tokio::time::timeout(Duration::from_secs(10), saving.saved).await.expect("it wasn't answered").unwrap().unwrap()
+    waiting::task::for_signal("it wasn't answered", saving.saved).await.unwrap().unwrap()
 }
 
 #[tokio::test]
@@ -80,7 +79,7 @@ async fn a_save_is_let_go_of_by_its_own_id_or_as_its_connection_closes_and_its_p
     let (hub, held, free) = (hub_in(dir.path()), open("a=1", Some(&gate)).await, open("a=1", None).await);
     let mut saves: Vec<Saving> = (0..MOST_CHECKING).map(|at| docs(&hub, &format!("s{at}"), &held)).collect();
     let all_asked = || held.asked().len() == MOST_CHECKING;
-    waiting::task::until(Duration::from_secs(10), "they weren't asked", all_asked).await;
+    waiting::task::wait("they weren't asked", all_asked).await;
     let check = || {
         let add =
             ToolServerAdd { id: "c".into(), name: "C".into(), url: url(&free), auth: ToolServerAuthGiven::Neither };
@@ -130,11 +129,11 @@ async fn a_save_whose_server_is_given_another_key_while_its_asked_is_refused_and
     .unwrap();
     let queried = ToolServerEdit { url: Some(at.replace("one", "two")), auth: None, ..keyed("unused", &at) };
     let saving = save(&hub, "s", ToolServerToCheck::Edit(queried), SaveWhen::Listed).unwrap();
-    waiting::task::until(Duration::from_secs(10), "it wasn't asked", || stand_in.asked().len() == 1).await;
+    waiting::task::wait("it wasn't asked", || stand_in.asked().len() == 1).await;
 
     hub.tool_server_edit(keyed("second", &at)).await.unwrap();
     gate.open();
-    let refused = tokio::time::timeout(Duration::from_secs(10), saving.saved).await.unwrap().unwrap().unwrap_err();
+    let refused = waiting::task::for_signal("save conflict reply", saving.saved).await.unwrap().unwrap_err();
 
     assert_eq!(refused.code, ErrorCode::Conflict);
     assert_eq!((servers(&hub)[0].url.as_str(), kept(dir.path())["key"].as_str()), (at.as_str(), Some("second")));

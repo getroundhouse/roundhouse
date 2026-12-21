@@ -13,19 +13,25 @@ use tokio::io::AsyncWriteExt as _;
 
 use crate::support::TIMEOUT;
 
+fn worker_dir_args(dir: &Path) -> Vec<std::ffi::OsString> {
+    [
+        ("--log", "worker.log"),
+        ("--workspaces-root", "workspaces"),
+        ("--state-dir", "instance"),
+        ("--clones-dir", "clones"),
+    ]
+    .into_iter()
+    .flat_map(|(flag, name)| [flag.into(), dir.join(name).into()])
+    .collect()
+}
+
 /// Give the worker a separate process group as a provider does, so ending it ends what it started too.
 pub(crate) fn worker_command(dir: &Path, ticket: &WorkerTicket) -> Command {
     let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(crate::support::test_worker());
     process::own_group(&mut command);
     command
-        .args(["worker", "--ticket", ticket.as_str(), "--log"])
-        .arg(dir.join("worker.log"))
-        .arg("--workspaces-root")
-        .arg(dir.join("workspaces"))
-        .arg("--state-dir")
-        .arg(dir.join("instance"))
-        .arg("--clones-dir")
-        .arg(dir.join("clones"))
+        .args(["worker", "--ticket", ticket.as_str()])
+        .args(worker_dir_args(dir))
         .stdin(Stdio::null())
         .stdout(Stdio::null());
     command
@@ -103,17 +109,13 @@ impl NextHub {
 
     pub(crate) fn frame_until<T>(&mut self, what: &str, wanted: impl Fn(WorkerFrame) -> Option<T>) -> T {
         let recv = &mut self.recv;
-        let found = self.runtime.block_on(async {
-            tokio::time::timeout(TIMEOUT, async {
-                loop {
-                    if let Some(found) = wanted(read_frame::<WorkerFrame>(recv).await.unwrap()) {
-                        return found;
-                    }
+        self.runtime.block_on(waiting::task::for_signal(what, async {
+            loop {
+                if let Some(found) = wanted(read_frame::<WorkerFrame>(recv).await.unwrap()) {
+                    return found;
                 }
-            })
-            .await
-        });
-        found.unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+            }
+        }))
     }
 
     pub(crate) fn close(mut self) {
@@ -133,49 +135,62 @@ fn hello() -> Hello {
     }
 }
 
+async fn assert_empty_setup_log(connection: &connection_iroh::Connection) {
+    let calls = connection_rpc::Calls::new(connection.clone());
+    let call = calls.call(br#"{"method":"setup_log"}"#, protocol::rpc::Route::Call);
+    let reply = waiting::task::for_signal("independent stream setup_log call", call).await.unwrap();
+    let decoded = protocol::frame::decode::<serde_json::Value>(&reply).unwrap();
+    assert_eq!(decoded, serde_json::json!({"response":{"text":""}}));
+}
+
 #[test]
 fn an_unacknowledged_batch_waits_for_a_hub_that_offers_metrics_again() {
     use protocol::worker::metrics::{Batch, MAX_FRAME};
 
-    use crate::support::{TestDaemon, wait_for_turn_end};
+    use crate::support::{TestDaemon, log_events, next_log_event, wait_for_turn_end};
 
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     client.session_prompt(&chat.id, "say:ready", None).unwrap();
     wait_for_turn_end(&client, &chat.id, 1);
     drop(client);
     crate::carrying_on::restart(&mut daemon);
 
+    let worker_log = protocol::paths::worker_log(&daemon.paths().worker_logs_dir, &workspace.instance_id);
+    let spawned = |seen| next_log_event(&worker_log, "worker.metrics_delivery", seen)["fields"]["spawned"].as_bool();
+    let before = log_events(&worker_log, "worker.metrics_delivery").len();
     let connect =
         |metrics_v1| NextHub::with_hello(&daemon.paths().data_dir, Hello { streams: true, metrics_v1, ..hello() });
     let read = |hub: &NextHub| -> Batch {
-        hub.runtime.block_on(async {
-            tokio::time::timeout(TIMEOUT, async {
-                let (_receipt, mut stream) = hub.connection.accept_bi().await.unwrap();
-                rrpc::decode(&stream.read_to_end(MAX_FRAME).await.unwrap()).unwrap()
-            })
-            .await
-            .unwrap()
-        })
+        hub.runtime.block_on(waiting::task::for_signal("worker metrics batch", async {
+            let (_receipt, mut stream) = hub.connection.accept_bi().await.unwrap();
+            rrpc::decode(&stream.read_to_end(MAX_FRAME).await.unwrap()).unwrap()
+        }))
     };
+
     let first = connect(true);
+    let decisions_0 = spawned(before);
     let sent = read(&first);
     first.close();
 
     let older = connect(false);
+    let decisions_1 = spawned(before + 1);
     older.runtime.block_on(async {
+        assert_empty_setup_log(&older.connection).await;
         tokio::select! {
+            biased;
             _ = older.connection.accept_bi() => panic!("the worker sent a batch without an offer"),
-            () = waiting::task::for_what_mustnt_happen(std::time::Duration::from_millis(250)) => {}
+            () = std::future::ready(()) => {}
         }
     });
     older.close();
     let mut last = connect(true);
+    let decisions_2 = spawned(before + 2);
     let replay = read(&last);
 
-    assert_eq!(replay.sequence, sent.sequence);
-    assert_eq!(replay.otlp, sent.otlp);
+    assert_eq!([decisions_0, decisions_1, decisions_2], [Some(true), Some(false), Some(true)]);
+    assert_eq!((replay.sequence, replay.otlp), (sent.sequence, sent.otlp));
     assert_eq!(last.call(2, WorkerRequest::Stop), WorkerOutcome::Response(WorkerResponse::Ok));
     last.close();
 }
@@ -202,13 +217,7 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
         assert!(matches!(&greeted, WorkerOutcome::Response(WorkerResponse::Hello(reply)) if reply.streams));
         let (mut held, _reply) = first.open_bi().await.unwrap();
         held.write_all(br#"{"method":"file_read","#).await.unwrap();
-        let calls = connection_rpc::Calls::new(first.clone());
-        let log = calls.call(br#"{"method":"setup_log"}"#, protocol::rpc::Route::Call);
-        let log = tokio::time::timeout(TIMEOUT, log).await.unwrap().unwrap();
-        assert_eq!(
-            protocol::frame::decode::<serde_json::Value>(&log).unwrap(),
-            serde_json::json!({"response":{"text":""}})
-        );
+        assert_empty_setup_log(&first).await;
         first.close(0u32.into(), b"the hub went");
         let (_again, mut send, mut recv, key_again, said_again) =
             tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
@@ -348,14 +357,7 @@ fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::C
     .args(["worker", "--ticket", ticket_arg, "--port", &port.to_string(), "--advertise"])
     .arg(format!("127.0.0.1:{port}"))
     .arg("--detach")
-    .arg("--log")
-    .arg(dir.join("worker.log"))
-    .arg("--workspaces-root")
-    .arg(dir.join("workspaces"))
-    .arg("--state-dir")
-    .arg(dir.join("instance"))
-    .arg("--clones-dir")
-    .arg(dir.join("clones"))
+    .args(worker_dir_args(dir))
     .stdin(if ticket_arg == "-" { Stdio::piped() } else { Stdio::null() })
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())

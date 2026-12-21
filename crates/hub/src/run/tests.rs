@@ -95,7 +95,7 @@ fn letting_go_of_the_lock_stops_the_store_writing() {
     assert!(store.writer_is_held());
     // Once a process another test starts has run its program, since until then it has a copy of the lock's file, and
     // the lock goes with the last copy.
-    waiting::thread::until_ok(Duration::from_secs(5), || {
+    waiting::thread::wait_ok(|| {
         std::fs::File::open(&path).unwrap().try_lock().map_err(|e| format!("the lock is still held: {e}"))
     });
 }
@@ -116,20 +116,22 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     let lines = LineCounts { added: 3, removed: 1 };
     hub.observation_read::<WorkspaceLines>("w".into(), lines, 1_000).await.result().unwrap();
 
-    let mut letting_go = tokio::spawn({
+    let letting_go = tokio::spawn({
         let hub = hub.clone();
         async move { let_go(&hub, lock).await }
     });
 
-    // Well inside the 5 s a write waits for the file, after which it's given up.
-    let held_for = Duration::from_millis(200);
-    assert!(tokio::time::timeout(held_for, &mut letting_go).await.is_err(), "it let go before the write");
+    waiting::task::wait("let_go never waited for its observations to be written", || {
+        hub.pending_observation_writes() >= 2 || letting_go.is_finished()
+    })
+    .await;
+    assert!(!letting_go.is_finished(), "it let go before the write");
     assert!(std::fs::File::open(&path).unwrap().try_lock().is_err(), "the lock went before the write");
     holder.execute_batch("ROLLBACK;").unwrap();
-    letting_go.await.unwrap();
+    waiting::task::for_signal("let_go to finish once the cache file was released", letting_go).await.unwrap();
     // Once a process another test starts has run its program, since until then it has a copy of the lock's file.
     let free = || std::fs::File::open(&path).unwrap().try_lock().is_ok();
-    waiting::task::until(Duration::from_secs(5), "the lock to be let go", free).await;
+    waiting::task::wait("the lock to be let go", free).await;
     drop(hub);
     let records = hub_in_again(dir.path()).records_list().await.unwrap();
     let [Observation::WorkspaceLines { lines: kept, .. }] = records.observations.as_slice() else {
@@ -138,22 +140,24 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     assert_eq!(*kept, Observed::AsOf { value: lines, as_of_ms: 1_000 }, "the next hub has the write");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting_one() {
     let dir = tempfile::tempdir().unwrap();
     let lock = dir.path().join("hub.lock");
     std::fs::write(&lock, "").unwrap();
     let probe = std::fs::File::open(&lock).unwrap();
     probe.try_lock_shared().unwrap();
-    let releasing = std::thread::spawn(move || {
-        waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-        drop(probe);
+    let taking = tokio::spawn({
+        let lock = lock.clone();
+        async move { startup::take_lock_at(&lock).await }
     });
 
-    let held = startup::take_lock_at(&lock).await;
+    tokio::time::advance(Duration::from_millis(100)).await;
+    assert!(!taking.is_finished(), "lock acquisition should wait while the brief shared lock is held");
+    drop(probe);
+    tokio::time::advance(Duration::from_millis(10)).await;
 
-    releasing.join().unwrap();
-    let _held = held.expect("waited out the brief shared lock");
+    let _held = taking.await.unwrap().expect("waited out the brief shared lock");
     let refused = startup::take_lock_at(&lock).await;
     assert!(matches!(refused, Err(crate::error::HubError::AlreadyRunning(_))), "{refused:?}");
 }

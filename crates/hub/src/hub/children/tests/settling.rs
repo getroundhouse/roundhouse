@@ -35,7 +35,7 @@ async fn each_record_is_settled_from_whether_its_worktree_is_there() {
 
 async fn watched(link: &WorkerLink, seen: &Mutex<Seen>) -> Vec<String> {
     let asked = || !seen.lock().watched.is_empty();
-    waiting::task::until(Duration::from_secs(20), "its other worktree was never watched", asked).await;
+    waiting::task::wait("its other worktree was never watched", asked).await;
     taken_so_far(link).await;
     std::mem::take(&mut seen.lock().watched)
 }

@@ -116,7 +116,7 @@ fn record() {
     recording.stop();
     diagnostics.stopped();
     loop {
-        match updates.recv_timeout(Duration::from_secs(5)).unwrap() {
+        match updates.recv_timeout(waiting::LIMIT).expect("dictation update") {
             Update::Transcript { .. } => diagnostics.received(),
             Update::Ended(Ending::Heard) => break,
             other => panic!("unexpected update {other:?}"),

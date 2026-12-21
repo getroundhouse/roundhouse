@@ -179,8 +179,11 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
     running.local.device_revoke(&id).unwrap();
 
     assert!(tokio::time::timeout(WITHIN, status.next()).await.unwrap().is_err());
-    let closed = tokio::time::timeout(Duration::from_secs(3), asking.dialed.connection.closed()).await;
-    assert!(closed.is_ok(), "the connection stayed open after the device was revoked");
+    waiting::task::for_signal(
+        "the connection stayed open after the device was revoked",
+        asking.dialed.connection.closed(),
+    )
+    .await;
     assert!(!running.list().contains(&device.key.public()), "{}", running.list());
     assert!(running.local.device_list().unwrap().iter().all(|listed| listed.id != id));
     assert!(refused(device.dial().await).await, "a revoked key was admitted");

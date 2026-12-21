@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use fetching::FolderLock;
 use fetching::serving::{Reply, serve};
@@ -13,9 +12,6 @@ use super::loading::retrying_once;
 use super::{Failure, Load, Model, Readiness, RunsHere, Setup};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, DoesntRunHere, Engine, EngineError, Hints, Language};
-
-/// Long enough for a thread to load a stand-in engine, or a download from a server on this computer to fail.
-const LIMIT: Duration = Duration::from_secs(10);
 
 const VOCAB: ModelFile = ModelFile { path: "coreml/vocab.json", size_bytes: 5, sha256: WORDS_SHA256 };
 const WORDS: &[u8] = b"words";
@@ -36,7 +32,7 @@ fn finding(dir: &Path, load: Load, found: Result<(), DoesntRunHere>) -> (Model, 
     let (open, gate) = flume::bounded::<()>(1);
     let find = Arc::new(move || {
         assert_eq!(std::thread::current().name(), Some(THREAD), "it's found off the thread that made the model");
-        let _ = gate.recv_timeout(LIMIT);
+        let _ = gate.recv_timeout(waiting::LIMIT);
         found.clone()
     });
     let files = ModelFiles { repository: "test", revision: "one", files: &[] };
@@ -62,7 +58,13 @@ fn counted(failures: usize) -> (Load, Arc<AtomicUsize>) {
 }
 
 fn until(model: &Model, what: &str, stands: impl Fn(&Readiness) -> bool) {
-    waiting::thread::until(LIMIT, format!("{what}, but it's {:?}", model.readiness()), || stands(&model.readiness()));
+    let mut model = model;
+    waiting::thread::wait_or_say(
+        what,
+        &mut model,
+        |model| stands(&model.readiness()),
+        |model| format!("it's {:?}", model.readiness()),
+    );
 }
 
 #[test]
@@ -88,7 +90,7 @@ fn gated() -> (Load, flume::Sender<()>, Arc<AtomicUsize>) {
     let counted = Arc::clone(&loads);
     let load: Load = Arc::new(move |_| {
         counted.fetch_add(1, Ordering::SeqCst);
-        gate.recv_timeout(LIMIT).map_err(|_| EngineError("nothing opened the gate".to_string()))?;
+        gate.recv_timeout(waiting::LIMIT).map_err(|_| EngineError("nothing opened the gate".to_string()))?;
         Ok(Box::new(FakeEngine::new(&[])) as Box<dyn Engine>)
     });
     (load, open, loads)
@@ -100,7 +102,7 @@ fn turned_off_and_on_while_it_loads_it_takes_that_load_rather_than_loading_a_sec
     let (load, open, loads) = gated();
     let model = model(dir.path(), &[], "", load);
     model.turn_on();
-    waiting::thread::until(LIMIT, "it to start loading", || loads.load(Ordering::SeqCst) == 1);
+    waiting::thread::wait("it to start loading", || loads.load(Ordering::SeqCst) == 1);
 
     model.turn_off();
     assert!(matches!(model.readiness(), Readiness::Off));
@@ -119,12 +121,10 @@ fn a_load_that_ends_while_its_off_is_let_go_of_and_turning_it_on_after_loads_it_
     let (load, open, loads) = gated();
     let model = model(dir.path(), &[], "", load);
     model.turn_on();
-    waiting::thread::until(LIMIT, "it to start loading", || loads.load(Ordering::SeqCst) == 1);
+    waiting::thread::wait("it to start loading", || loads.load(Ordering::SeqCst) == 1);
     model.turn_off();
     open.send(()).unwrap();
-    waiting::thread::until(LIMIT, "the load to end and be let go of", || {
-        model.shared.state.lock().letting_go.is_none()
-    });
+    waiting::thread::wait("the load to end and be let go of", || model.shared.state.lock().letting_go.is_none());
     assert!(matches!(model.readiness(), Readiness::Off), "it stayed off");
 
     model.turn_on();
@@ -187,7 +187,7 @@ fn turning_it_off_stops_a_download_before_its_file_is_whole_and_loads_nothing() 
     let (load, loads) = counted(0);
     let model = model(dir.path(), &[VOCAB], &server.base, load);
     model.turn_on();
-    waiting::thread::until(LIMIT, "the file to be asked for", || !server.asked().is_empty());
+    waiting::thread::wait("the file to be asked for", || !server.asked().is_empty());
 
     model.turn_off();
     release.now();
@@ -248,7 +248,7 @@ fn found_not_to_run_here_it_says_so_once_its_on_but_stays_off_if_it_was_turned_o
 
     open.send(()).unwrap();
 
-    waiting::thread::until(LIMIT, "it to be found", || model.runs_here().is_some());
+    waiting::thread::wait("it to be found", || model.runs_here().is_some());
     assert!(matches!(model.readiness(), Readiness::Off), "{:?}", model.readiness());
     model.turn_on();
     assert!(matches!(model.readiness(), Readiness::DoesntRunHere(found) if found == why), "{:?}", model.readiness());
@@ -273,7 +273,7 @@ fn deleting_the_model_lets_go_of_it_and_has_it_ready_again_once_its_gone_if_its_
     assert!(model.record(AudioIn::Fed, Hints::default(), Language::Auto).is_none());
     assert!(model.delete().is_none(), "one deletion at a time");
     drop(held);
-    deleted.recv_timeout(LIMIT).unwrap().unwrap();
+    deleted.recv_timeout(waiting::LIMIT).expect("model deletion to finish").unwrap();
     assert_eq!(model.bytes_on_disk(), 0);
     assert!(!model.is_deleting());
     until(&model, "it to be ready again", |stands| matches!(stands, Readiness::Ready));

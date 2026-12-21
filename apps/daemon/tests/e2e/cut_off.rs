@@ -4,17 +4,12 @@
 #![cfg(test)]
 #![cfg(unix)]
 
-use std::time::{Duration, Instant};
-
 use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 
 use crate::support::{
     Gate, TestDaemon, assert_gapless, assistant_text, is_alive, read_all, signal, started_pid, wait_for_approval,
     wait_for_turn_end, wait_until,
 };
-
-/// More than a request that's answered at once takes, and far less than the hub's idle timer.
-const AT_ONCE: Duration = Duration::from_secs(5);
 
 fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
     let log = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default();
@@ -26,25 +21,28 @@ fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
 pub(crate) fn cut_off(daemon: &TestDaemon) -> u32 {
     let worker = daemon.worker_pid();
     signal(worker, libc::SIGSTOP);
-    waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
-        hub_logged(daemon, "worker.disconnected") > 0
-    });
+    waiting::thread::wait("the hub to lose the worker", || hub_logged(daemon, "worker.disconnected") > 0);
     worker
 }
 
 pub(crate) fn mended(daemon: &TestDaemon, worker: u32) {
     let before = hub_logged(daemon, "recovery.worker_connected");
     signal(worker, libc::SIGCONT);
-    waiting::thread::until(Duration::from_secs(60), "the worker to be carried on with", || {
+    waiting::thread::wait("the worker to be carried on with", || {
         hub_logged(daemon, "recovery.worker_connected") > before
     });
 }
 
-fn quickly<T>(what: &str, request: impl FnOnce() -> T) -> T {
-    let began = Instant::now();
-    let answered = request();
-    assert!(began.elapsed() < AT_ONCE, "{what} took {:?}", began.elapsed());
-    answered
+/// While the worker is stopped with `SIGSTOP`, any request that waited for it would block until `mended` sends
+/// `SIGCONT`, so bounding the call by `waiting::LIMIT` proves the hub answers without the worker.
+fn quickly<T: Send>(what: &str, request: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        let (done, answer) = flume::bounded(1);
+        scope.spawn(move || {
+            let _ = done.send(request());
+        });
+        answer.recv_timeout(waiting::LIMIT).unwrap_or_else(|_| panic!("{what} waited for the cut-off worker"))
+    })
 }
 
 fn recorded(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> bool {

@@ -76,7 +76,7 @@ fn last_started(asked: &Asked, session: &SessionId) -> Option<RunId> {
 }
 
 /// Far longer than anything here takes with a stand-in, so only what never comes runs out of it.
-pub(in super::super) const TIMEOUT: Duration = Duration::from_secs(10);
+pub(in super::super) const TIMEOUT: Duration = waiting::LIMIT;
 
 /// Returns the launch whose agent took it, which is the one that ran last.
 pub(in super::super) async fn a_turn(

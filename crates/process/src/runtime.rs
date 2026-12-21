@@ -34,7 +34,7 @@ mod tests {
             done.send(()).unwrap();
         });
 
-        assert!(finished.recv_timeout(Duration::from_secs(10)).is_ok(), "it waited for the blocking thread");
+        assert!(finished.recv_timeout(waiting::LIMIT).is_ok(), "it waited for the blocking thread");
     }
 
     #[test]
@@ -54,7 +54,7 @@ mod tests {
             done.send(ran.is_err()).unwrap();
         });
 
-        let panicked = finished.recv_timeout(Duration::from_secs(10));
+        let panicked = finished.recv_timeout(waiting::LIMIT);
         assert_eq!(panicked, Ok(true), "it waited for the blocking thread, or didn't pass the panic on");
     }
 }

@@ -220,8 +220,6 @@ async fn mid_turn_steer_takes_steer_after_prior_tool_completes() {
 
 #[tokio::test]
 async fn prompt_sent_during_recording_waits_and_runs_pending_mode_swap_before_prompting() {
-    use std::time::Duration;
-
     use super::super::state::Ending;
 
     let script = json!([{
@@ -242,13 +240,13 @@ async fn prompt_sent_during_recording_waits_and_runs_pending_mode_swap_before_pr
         let agent = agent.clone();
         async move { agent.prompt(Seq::FIRST, &Prompt::new("plan now")).await }
     });
-    waiting::task::until(Duration::from_secs(5), "prompt should wait on Ending::Recording", || {
+    waiting::task::wait("prompt should wait on Ending::Recording", || {
         sending.is_finished() || agent.shared.turn_done.receiver_count() != watching
     })
     .await;
     assert!(!sending.is_finished(), "send_prompt_rpc must wait out Ending::Recording before ensure_mode_process");
     agent.shared.count_end(&mut agent.shared.state.lock(), Ending::Not);
-    tokio::time::timeout(Duration::from_secs(5), sending).await.unwrap().unwrap().unwrap();
+    waiting::task::for_signal("prompt after recording ends", sending).await.unwrap().unwrap();
 
     assert_ne!(agent.pid(), first_pid, "pending mode swap must run before sending the prompt");
     agent.stop().await;

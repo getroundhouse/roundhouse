@@ -165,7 +165,7 @@ async fn a_failed_write_ends_the_watch_and_a_fresh_desk_resumes_after_the_last_c
         [Printed::Page("Cover".into()), Printed::Page("Inside".into()), Printed::Finished,]
     );
 
-    tokio::time::timeout(WAIT, rpc.flush()).await.unwrap().unwrap();
+    waiting::task::for_signal("recovered events to flush", rpc.flush()).await.unwrap();
     drop(watch);
     rpc.retire(topic()).unwrap();
     rpc.publish(topic(), Printed::Page("New run".into())).unwrap();
@@ -200,7 +200,7 @@ async fn a_commit_survives_a_lost_acknowledgement_even_if_no_more_pages_arrive()
             .watch()
             .await
             .unwrap();
-        tokio::time::timeout(WAIT, committed.notified()).await.unwrap();
+        waiting::task::for_signal("event to commit", committed.notified()).await;
         drop(watch);
     }
     let client = connect(&rpc);
@@ -208,6 +208,6 @@ async fn a_commit_survives_a_lost_acknowledgement_even_if_no_more_pages_arrive()
     assert_eq!(client.events(order).snapshot().await.unwrap().events.len(), 1);
     let watch = follow(&client, order, log.clone()).await.unwrap();
     assert_eq!(watch.cursor(), end);
-    tokio::time::timeout(WAIT, rpc.flush()).await.unwrap().unwrap();
+    waiting::task::for_signal("recovered events to flush", rpc.flush()).await.unwrap();
     assert_eq!(log.entries(order).await, [Printed::Finished]);
 }

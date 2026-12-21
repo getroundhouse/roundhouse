@@ -6,9 +6,6 @@ use video::{Decoded, Player, WebmVideo};
 
 use super::{THREADS, VP8_KEYFRAMES};
 
-/// Far longer than decoding a fixture's frame takes, on a loaded machine.
-const LONG: Duration = Duration::from_secs(10);
-
 fn playing(bytes: &'static [u8]) -> (Player, Receiver<()>) {
     let (woke, woken) = mpsc::channel();
     let open = move || WebmVideo::open(Cursor::new(bytes), THREADS);
@@ -24,7 +21,7 @@ fn next(player: &Player, woken: &Receiver<()>) -> Decoded {
         if let Some(decoded) = player.take() {
             return decoded;
         }
-        woken.recv_timeout(LONG).expect("the player said nothing");
+        woken.recv_timeout(waiting::LIMIT).expect("the player said nothing");
     }
 }
 
@@ -65,7 +62,7 @@ fn a_player_says_why_it_can_t_play_and_stops_once_dropped() {
 
     assert!(matches!(failed, Decoded::Unopened), "{failed:?}");
     loop {
-        match woken.recv_timeout(LONG) {
+        match woken.recv_timeout(waiting::LIMIT) {
             Ok(()) => {}
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => panic!("the thread went on"),

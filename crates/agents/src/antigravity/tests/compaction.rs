@@ -1,5 +1,4 @@
 #![cfg(test)]
-use std::time::Duration;
 
 use protocol::capability::conversation::Start;
 use protocol::capability::laws;
@@ -252,13 +251,13 @@ async fn compact_waits_out_recording_and_flushes_idle_streams() {
         let agent = agent.clone();
         async move { agent.compact(asked, None).await }
     });
-    waiting::task::until(Duration::from_secs(5), "compact should wait on Ending::Recording", || {
+    waiting::task::wait("compact should wait on Ending::Recording", || {
         compacting.is_finished() || agent.shared.turn_done.receiver_count() != watching
     })
     .await;
     assert!(!compacting.is_finished(), "compact must wait for Ending::Recording rather than refusing");
     agent.shared.count_end(&mut agent.shared.state.lock(), Ending::Not);
-    tokio::time::timeout(Duration::from_secs(5), compacting).await.unwrap().unwrap().unwrap();
+    waiting::task::for_signal("compaction to finish", compacting).await.unwrap().unwrap();
 
     let (events, _, _) = collect_until_idle(&mut h).await;
     agent.stop().await;

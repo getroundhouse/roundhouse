@@ -1,11 +1,10 @@
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::client::records::{CheckProjectFolder, ProjectFolder};
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 use protocol::prompt::Prompt;
 
-use super::stand_ins::{TIMEOUT, doesnt_know, listing};
+use super::stand_ins::{doesnt_know, listing};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, Hub, View, Written};
 
@@ -57,9 +56,7 @@ fn carried_on_after<T>(
     let (next, _) = hub_holding(&dir.path().join("next.sock"), never, then);
     let hub = Hub::caught_up_on(&first);
     let asked = asks(&hub);
-    waiting::thread::until(TIMEOUT, "the first connection never heard it", || {
-        first_heard.try_iter().any(|r| heard(&r))
-    });
+    waiting::thread::wait("the first connection never heard it", || first_heard.try_iter().any(|r| heard(&r)));
     hub.carry_on_to(&next);
     CarriedOn { hub, asked, release, _dir: dir }
 }
@@ -80,12 +77,11 @@ fn queued(request: &ClientRequest) -> bool {
 fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
     let on = carried_on_after(answers, |hub| hub.ask(CheckProjectFolder { path: "/r".into() }), checking_folder);
     let finished = on.hub.commands().finished();
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
     let before = finished.try_recv().is_ok();
     on.release.send(()).unwrap();
 
     assert!(!before, "finished with the call on the connection before still under way");
-    finished.recv_timeout(TIMEOUT).expect("never finished once it was answered");
+    finished.recv_timeout(waiting::LIMIT).expect("never finished once it was answered");
     assert!(on.asked.wait().is_ok());
 }
 
@@ -126,7 +122,7 @@ fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
     let finished = on.hub.commands().finished();
     on.release.send(()).unwrap();
 
-    finished.recv_timeout(TIMEOUT).expect("still waited for once its connection went");
+    finished.recv_timeout(waiting::LIMIT).expect("still waited for once its connection went");
     assert!(matches!(on.asked.wait(), Err(ClientError::Disconnected)));
 }
 

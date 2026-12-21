@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, the_rest};
+use super::support::{KEEP, SCRIPT, dictation, feed, the_rest};
 use super::watched::{Watch, Watched};
 use crate::dictation::{Dictation, DictationError, Ending, Update};
 use crate::fake::FakeEngine;
@@ -39,9 +39,9 @@ fn the_mac_recognition_thread_requests_user_initiated_priority_before_loading_th
     )
     .unwrap();
 
-    dictation.prepare().recv_timeout(TIMEOUT).unwrap().unwrap();
+    dictation.prepare().recv_timeout(waiting::LIMIT).unwrap().unwrap();
 
-    let (status, class) = requested.recv_timeout(TIMEOUT).unwrap();
+    let (status, class) = requested.recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!(status, 0);
     assert!(matches!(class, libc::qos_class_t::QOS_CLASS_USER_INITIATED));
 }
@@ -61,7 +61,7 @@ fn the_engine_loads_once_for_every_recording_and_preparing_loads_it_ahead() {
     )
     .unwrap();
 
-    assert_eq!(dictation.prepare().recv_timeout(TIMEOUT).unwrap(), Ok(()));
+    assert_eq!(dictation.prepare().recv_timeout(waiting::LIMIT).unwrap(), Ok(()));
     for _ in 0..2 {
         let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
         feed(&recording, &audio);
@@ -81,10 +81,10 @@ fn an_engine_unused_for_a_while_is_let_go_and_loaded_again_when_needed() {
         Ok(Box::new(Watched { engine: FakeEngine::new(SCRIPT), watch: watch.clone(), gate: None }) as Box<dyn Engine>)
     };
     let dictation = Dictation::start(load, Duration::from_millis(50)).unwrap();
-    dictation.prepare().recv_timeout(TIMEOUT).unwrap().unwrap();
+    dictation.prepare().recv_timeout(waiting::LIMIT).unwrap().unwrap();
 
-    let_go.recv_timeout(TIMEOUT).expect("let go of once unused");
-    dictation.prepare().recv_timeout(TIMEOUT).unwrap().unwrap();
+    let_go.recv_timeout(waiting::LIMIT).expect("let go of once unused");
+    dictation.prepare().recv_timeout(waiting::LIMIT).unwrap().unwrap();
 
     assert_eq!(loads.load(Ordering::SeqCst), 2);
 }
@@ -106,7 +106,7 @@ fn an_engine_that_fails_to_load_fails_the_recording_and_is_tried_again_next_time
     let failed = the_rest(&updates);
 
     assert_eq!(failed, [Update::Failed(DictationError::Engine(EngineError("not downloaded".to_string())))]);
-    assert_eq!(dictation.prepare().recv_timeout(TIMEOUT).unwrap(), Ok(()));
+    assert_eq!(dictation.prepare().recv_timeout(waiting::LIMIT).unwrap(), Ok(()));
 }
 
 #[test]

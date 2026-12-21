@@ -128,6 +128,8 @@ pub(super) struct LiveState {
     transcript: watch::Sender<()>,
     /// Keep the large buffer only while someone is subscribed.
     pub(super) live: Option<broadcast::Sender<Live>>,
+    #[cfg(test)]
+    pub(super) waiting_for_exit: bool,
 }
 
 pub(crate) struct LiveSession {
@@ -264,6 +266,8 @@ impl LiveSession {
                 kept_answers: std::collections::BTreeSet::new(),
                 transcript: watch::channel(()).0,
                 live: None,
+                #[cfg(test)]
+                waiting_for_exit: false,
             }),
             recording: tokio::sync::Mutex::new(()),
             queue_lock: tokio::sync::Mutex::new(()),

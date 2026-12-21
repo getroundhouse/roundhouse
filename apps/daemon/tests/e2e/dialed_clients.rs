@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use client_endpoint::{ClientEndpoint, ClientKey, DialError, not_listed};
 
@@ -38,9 +38,9 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
 
     let refused = match client.dial(&address_file).await {
         Err(e) => matches!(e, DialError::NotListed),
-        Ok(dialed) => tokio::time::timeout(Duration::from_secs(5), dialed.connection.closed())
-            .await
-            .is_ok_and(|closed| not_listed(&closed)),
+        Ok(dialed) => {
+            not_listed(&waiting::task::for_signal("unlisted client to be closed", dialed.connection.closed()).await)
+        }
     };
 
     assert!(refused);
@@ -73,8 +73,7 @@ fn a_client_over_iroh_learns_at_once_that_a_killed_hub_has_gone() {
 
     daemon.kill_hub();
 
-    let within = std::time::Duration::from_secs(5);
-    assert!(waiting::thread::up_to(within, || client.is_disconnected()), "the client didn't find the hub gone");
+    assert!(waiting::thread::up_to(waiting::LIMIT, || client.is_disconnected()), "the client didn't find the hub gone");
 }
 
 #[test]

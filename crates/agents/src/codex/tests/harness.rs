@@ -1,7 +1,6 @@
 #![cfg(test)]
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
@@ -95,10 +94,10 @@ impl Harness {
     }
 
     pub(super) async fn next(&mut self) -> AgentOutput {
-        tokio::time::timeout(Duration::from_secs(10), self.rx.recv()).await.unwrap().unwrap()
+        waiting::task::for_signal("next codex output", self.rx.recv()).await.unwrap()
     }
 
     pub(super) async fn started(&mut self) -> Arc<CodexProcess> {
-        tokio::time::timeout(Duration::from_secs(10), &mut self.launch).await.unwrap().unwrap()
+        waiting::task::for_signal("codex launch to start", &mut self.launch).await.unwrap()
     }
 }

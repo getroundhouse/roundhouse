@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use protocol::client::ApiError;
 use protocol::model::BranchName;
@@ -8,7 +7,6 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
 use crate::branch_watch::Whose;
-use crate::branch_watch::tests::PATIENCE;
 use crate::git::tests::{new_repo, prepare, run};
 pub(super) use crate::serve::tests::config;
 use crate::serve::{Outgoing, Worker};
@@ -18,8 +16,8 @@ pub(super) fn watch() -> AbortHandle {
 }
 
 pub(super) async fn ends(watch: &AbortHandle, which: &str) {
-    let failure = format!("the watch {which} was never stopped");
-    waiting::task::until(Duration::from_secs(10), failure, || watch.is_finished()).await;
+    let failure = format!("the watch {which} to be stopped");
+    waiting::task::wait(failure, || watch.is_finished()).await;
 }
 
 pub(super) async fn next_frame<T>(
@@ -34,7 +32,7 @@ pub(super) async fn next_frame<T>(
             }
         }
     };
-    tokio::time::timeout(PATIENCE, found).await.expect("no such frame came")
+    waiting::task::for_signal("matching worker frame", found).await
 }
 
 /// A worker for the workspace `alder`, whose own worktree is made, in a repository with an ignored `.env` in its main

@@ -3,7 +3,6 @@
 use std::fs::File;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use protocol::StampedBuild;
 use protocol::capability::settings::Settings;
@@ -43,7 +42,7 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
     std::thread::spawn(move || {
         let _ = created.send(test_hub::create_workspace(&creating, &repo.id));
     });
-    let workspace = result.recv_timeout(Duration::from_secs(20)).expect("creating a workspace hung").unwrap();
+    let workspace = result.recv_timeout(waiting::LIMIT).expect("creating a workspace hung").unwrap();
     assert_eq!(workspace.status, WorkspaceStatus::Ready);
 
     let session = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();

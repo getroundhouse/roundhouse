@@ -228,7 +228,7 @@ mod tests {
     }
 
     async fn accept_one(server: &RecoveringListener<TestHubBinder, NoopRebound>) -> Connection {
-        tokio::time::timeout(Duration::from_secs(3), server.accept()).await.unwrap().unwrap().await.unwrap()
+        waiting::task::for_signal("incoming connection", server.accept()).await.unwrap().await.unwrap()
     }
 
     fn current(endpoint: &PairedEndpoint) -> Arc<Endpoint> {
@@ -249,7 +249,7 @@ mod tests {
         again.let_go().await;
         assert!(!connection.is_closed_for_test(), "closed under a connection that holds it");
         connection.close().await;
-        tokio::time::timeout(Duration::from_secs(1), closed).await.expect("left open once nothing held it");
+        waiting::task::for_signal("endpoint to close once nothing held it", closed).await;
         let next = PairedEndpoint::of(&key, Route::Any, &a_hub()).await.unwrap();
         assert!(!current(&next).is_closed());
 
@@ -301,10 +301,13 @@ mod tests {
         drop(discovery);
 
         let (negotiated, accepted) = tokio::join!(
-            tokio::time::timeout(Duration::from_secs(3), surviving_handle.negotiate(&hub, Offer::Control)),
+            waiting::task::for_signal(
+                "surviving handle to negotiate",
+                surviving_handle.negotiate(&hub, Offer::Control)
+            ),
             accept_one(&server),
         );
-        let negotiated = negotiated.unwrap().unwrap();
+        let negotiated = negotiated.unwrap();
         assert!(current(&surviving_handle).same_instance(&replacement), "handle replaced the newer generation");
         assert_eq!(accepted.remote_id(), replacement.id());
 

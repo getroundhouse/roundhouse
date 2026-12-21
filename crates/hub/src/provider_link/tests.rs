@@ -288,9 +288,11 @@ async fn shutting_down_waits_for_a_provider_that_exits_once_its_stdin_closes() {
     let provider = started(script(dir.path(), &format!("cat > /dev/null; : > {}", finished.display()))).await;
 
     // A grace far longer than the test waits, so one that waits it out rather than for the provider to exit fails.
-    let shut = tokio::time::timeout(Duration::from_secs(10), provider.shut_down(Duration::from_mins(10))).await;
-
-    shut.expect("shutting down waited out its grace for a provider that had exited");
+    waiting::task::for_signal(
+        "shutting down waited out its grace for a provider that had exited",
+        provider.shut_down(Duration::from_mins(10)),
+    )
+    .await;
     assert!(finished.exists(), "it should have finished by itself");
     assert!(!process::testing::is_running(pid(dir.path())));
 }
@@ -315,9 +317,10 @@ async fn a_provider_that_exits_leaving_its_stdout_open_isnt_waited_for() {
     let then = format!("read -r request; sleep 100 & echo $$ >> {}; exit", helpers.display());
     let provider = started(script(dir.path(), &then)).await;
 
-    let stopped = tokio::time::timeout(Duration::from_secs(10), provider.end_worker(&"i".into())).await;
+    let stopped =
+        waiting::task::for_signal("provider exit with open stdout waited", provider.end_worker(&"i".into())).await;
 
-    let Ok(Err(ProviderError::Io { source, .. })) = stopped else { panic!("{stopped:?}") };
+    let Err(ProviderError::Io { source, .. }) = stopped else { panic!("{stopped:?}") };
     assert_eq!(source.kind(), io::ErrorKind::BrokenPipe);
     for group in std::fs::read_to_string(&helpers).unwrap().lines() {
         process::signal_group(group.parse().unwrap(), process::Signal::Kill);

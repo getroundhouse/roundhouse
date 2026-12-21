@@ -19,6 +19,7 @@ proptest.workspace = true
 rrpc-views.workspace = true
 rrpc.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+waiting.workspace = true
 
 [lints]
 workspace = true

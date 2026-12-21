@@ -10,4 +10,4 @@ mod retries;
 mod typed_last;
 
 mod keeping;
-use keeping::{Answer, TIMEOUT, chat, file, hub, keeping_hub, kept, pairs, told, writing};
+use keeping::{Answer, chat, file, hub, keeping_hub, kept, pairs, told, writing};

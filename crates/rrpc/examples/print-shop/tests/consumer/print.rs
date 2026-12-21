@@ -126,7 +126,7 @@ async fn a_finished_job_yields_a_reference_and_verified_bytes_survive_the_source
     drop((local, stage));
     desk.files.lock().source = None;
 
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + waiting::LIMIT;
     let catalog = Disk(dir.path().to_owned());
     let mut source = Stored::<Paper>::reopen(&catalog, &key, deadline).await.unwrap();
     tokio::fs::write(dir.path().join("data"), b"abcdEFGH").await.unwrap();
@@ -202,7 +202,7 @@ async fn a_lost_intermediate_reply_resumes_the_same_pinned_upload_from_the_recei
     file.append(0, &bytes).await.unwrap();
     let key = file.publish(checksum).await.unwrap();
     drop(file);
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + waiting::LIMIT;
     let catalog = Disk(dir.path().to_owned());
     let mut source = Stored::<Paper>::reopen(&catalog, &key, deadline).await.unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel();

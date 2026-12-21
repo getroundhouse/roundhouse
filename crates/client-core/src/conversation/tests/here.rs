@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::fixtures::session;
 use protocol::model::{ClientDevice, Interaction, Session};
@@ -8,8 +6,6 @@ use super::voice::FakeVoice;
 use crate::conversation::{Conversation, FromVoice};
 use crate::stand_in_hub::{Does, StandIn};
 use crate::{Connection, Hub, Introduction};
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A conversation in a chat whose record says it's on this device, and a hub that says on `ended` each time it's asked
 /// to end the mode. Reading out stops once the connection or `_say` is dropped, so a test keeps both.
@@ -70,20 +66,22 @@ fn an_end_asked_while_the_person_talks_waits_until_what_they_said_has_been_answe
     let closed = Session { closed_at_ms: Some(1), ..chat.clone() };
     conversation.follow(&hub, &closed, || -> FakeVoice { unreachable!("it's read out already") }, &changed);
     let second = conversation.end(&hub);
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+    hub.commands().finished().recv_timeout(waiting::LIMIT).expect("unexpected command in flight while talking");
     assert!(ended.is_empty(), "the mode ended before what was said was sent");
     assert!(conversation.is_here(), "it's still here to hear them let go");
     let said = connection.line_up(&chat.id);
     conversation.let_go(&hub, true);
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+    waiting::thread::wait("both ends to queue behind the prompt or send early", || {
+        connection.line_waiters(&chat.id) == 2 || !ended.is_empty()
+    });
     assert!(ended.is_empty(), "the mode ended before what was said was answered");
     drop(said);
 
     for _ in 0..2 {
-        ended.recv_timeout(TIMEOUT).expect("the mode never ended");
+        ended.recv_timeout(waiting::LIMIT).expect("the mode never ended");
     }
     assert!(first.wait().is_ok() && second.wait().is_ok());
-    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+    hub.commands().finished().recv_timeout(waiting::LIMIT).expect("an extra end stayed in flight");
     assert!(ended.is_empty(), "closing the chat asked again");
 }
 
@@ -95,7 +93,7 @@ fn an_end_asked_while_the_person_talks_goes_once_what_they_said_settles_to_nothi
 
     conversation.let_go(&hub, false);
 
-    ended.recv_timeout(TIMEOUT).expect("the mode never ended");
+    ended.recv_timeout(waiting::LIMIT).expect("the mode never ended");
     assert!(ending.wait().is_ok());
 }
 
@@ -118,18 +116,20 @@ fn a_prompt_written_after_the_end_waits_until_the_hub_has_answered_it() {
             let mut conversation = if reading_out { conversation } else { Conversation::new(chat.id.clone()) };
             let ending = conversation.end(&hub);
             let later = connection.line_up(&chat.id);
-            ended.recv_timeout(TIMEOUT).expect("the hub was never asked to end the mode");
+            ended.recv_timeout(waiting::LIMIT).expect("the hub was never asked to end the mode");
             let (turned, turn) = flume::bounded(1);
             std::thread::spawn(move || {
                 later.wait_turn();
                 turned.send(()).unwrap();
             });
-            waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+            waiting::thread::wait("the prompt to queue behind the end or go early", || {
+                connection.line_waiters(&chat.id) == 1 || !turn.is_empty()
+            });
             assert!(turn.is_empty(), "the hub {how}, reading out {reading_out}: the prompt went before the answer");
 
             answer_now.send(()).unwrap();
 
-            let came = turn.recv_timeout(TIMEOUT);
+            let came = turn.recv_timeout(waiting::LIMIT);
             assert!(came.is_ok(), "the hub {how}, reading out {reading_out}: the prompt's turn never came");
             assert_eq!(ending.wait().is_ok(), ended_it, "the hub {how}, reading out {reading_out}");
         }

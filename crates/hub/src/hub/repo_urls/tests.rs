@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
@@ -43,7 +42,7 @@ async fn told(feed: &mut crate::hub::Notices) -> Project {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), repo).await.expect("the feed told of no repository")
+    waiting::task::for_signal("the feed told of no repository", repo).await
 }
 
 fn to_read(hub: &Hub) -> Vec<String> {
