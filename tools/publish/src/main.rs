@@ -26,6 +26,7 @@ mod package;
 mod program;
 mod providers;
 mod release;
+mod report;
 mod s3;
 mod sign;
 mod signed;
