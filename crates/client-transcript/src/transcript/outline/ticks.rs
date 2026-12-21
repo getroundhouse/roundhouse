@@ -1,12 +1,9 @@
-use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::Arc;
 
-use client_core::follows::{Subject, words};
 use client_core::records::Snapshot;
-use client_core::session_log::{PromptState, SessionLog};
-use gpui_kit::assets::IconName;
+use client_core::session_log::SessionLog;
+use client_ui::LiveChip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, Div, ElementId, Entity, InteractiveElement, IntoElement,
@@ -15,9 +12,10 @@ use gpui_kit::{
 };
 use hover::{Hover, Part, Showing};
 use look::{InRegion as _, LineText, Region};
-use protocol::model::{CompactionLine, PromptFrom, PromptLine, Proposal, ProposalId, Rev, RevisionNumber, Seq};
+use protocol::model::{Seq, SessionId};
 
 use super::super::Transcript;
+use super::milestones::{self, Kind, Line, PromptSender};
 use super::steps::Step;
 use super::{hover, list};
 use crate::list::Reading;
@@ -32,6 +30,8 @@ const FEWEST_TICKS_TALL: f32 = 3.0;
 /// the right of the column has a gap beside its ticks.
 const TICK_WIDTH: Pixels = px(12.0);
 const TICK_HEIGHT: Pixels = px(3.0);
+/// One pixel taller than a solid tick so the hollow center stays distinct.
+const OUTLINED_TICK_HEIGHT: Pixels = px(4.0);
 /// A different shape from a tick's, so it reads as neither a prompt nor a gap.
 const DOT: Pixels = px(4.0);
 const FADED: f32 = 0.35;
@@ -43,138 +43,30 @@ const LIST_ABOVE: Pixels = px(4.0);
 /// Over the rows and the composer, as a menu is.
 const PRIORITY: usize = 1;
 
-/// A prompt's or a compaction's line in the outline, which the log says, since the chat's rows go by the agent's own
-/// events.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Line {
-    pub(super) kind: Kind,
-    pub(super) row: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// Counting from 1. Compactions aren't counted, nor is what the hub told the agent.
-    Prompt {
-        line: PromptLine,
-        number: usize,
-    },
-    /// A prompt the hub wrote to tell the agent the person's answer to a proposal, or news of a follow, which the chat
-    /// draws as a line with `icon`.
-    Told {
-        line: PromptLine,
-        icon: IconName,
-        said: String,
-    },
-    Compaction(CompactionLine),
-}
-
-/// `Answered`, or `Replied` for another round, and the proposal's title once its record has come.
-fn answered(proposal: Option<&Proposal>, revision: RevisionNumber) -> String {
-    let line = crate::proposal_response_line(proposal, revision);
-    match line.title {
-        Some(title) => format!("{} {title}", line.verb),
-        None => "Answered a proposal".to_string(),
-    }
-}
-
-impl Line {
-    pub(super) fn seq(&self) -> Seq {
-        match &self.kind {
-            Kind::Prompt { line, .. } | Kind::Told { line, .. } => line.seq(),
-            Kind::Compaction(line) => line.seq,
-        }
-    }
-
-    pub(super) fn is_prompt(&self) -> bool {
-        matches!(self.kind, Kind::Prompt { .. })
-    }
-
-    pub(super) fn prompt(&self) -> Option<&PromptLine> {
-        match &self.kind {
-            Kind::Prompt { line, .. } => Some(line),
-            Kind::Told { .. } | Kind::Compaction(_) => None,
-        }
-    }
-}
-
 /// A frame reads them once, so the ticks and the list agree, and copies them only when the log's have changed.
 #[derive(Default)]
 pub(in super::super) struct Outline {
     pub(super) changes: u64,
-    names: Vec<Subject>,
+    senders: Vec<SessionId>,
     renamed: bool,
-    /// How many proposals there were and the newest revision, as of the last read, so an answer's line takes its
-    /// proposal's title, and what was said to it, once its record has them.
-    pub(super) proposals: (usize, Option<Rev>),
     pub(super) lines: Rc<[Line]>,
     pub(super) rows: list::Rows,
 }
 
 impl Outline {
     pub(in super::super) fn names_changed(&mut self, before: &Snapshot, now: &Snapshot) -> bool {
-        self.renamed |= self.names.iter().any(|subject| subject.live_name(before) != subject.live_name(now));
+        self.renamed |= self.senders.iter().any(|id| LiveChip::of_chat(before, id) != LiveChip::of_chat(now, id));
         self.renamed
     }
 
-    pub(super) fn read(
-        &mut self,
-        log: &SessionLog,
-        proposals: &HashMap<ProposalId, Arc<Proposal>>,
-        records: &Snapshot,
-    ) -> Rc<[Line]> {
-        let changed = {
-            let known = (proposals.len(), proposals.values().map(|proposal| proposal.rev).max());
-            let changed = self.renamed || log.outline_changes() != self.changes || known != self.proposals;
-            if changed {
-                self.names.clear();
-                self.renamed = false;
-                let mut number = 0;
-                let prompts = log.prompt_lines().filter_map(|line| {
-                    let told = |icon, said| Kind::Told { line: line.clone(), icon, said };
-                    let kind = match line.author() {
-                        PromptFrom::QuestionReply { .. } => {
-                            if log.prompt_state(line.seq()) == PromptState::Dropped {
-                                return None;
-                            }
-                            told(IconName::MessageCircleQuestionMark, "Answered".into())
-                        }
-                        PromptFrom::ProposalResponse { proposal, revision, .. } => {
-                            told(crate::PROPOSAL_ICON, answered(proposals.get(proposal).map(Arc::as_ref), *revision))
-                        }
-                        PromptFrom::Follow { news, .. } => {
-                            let said = match words(news) {
-                                Some(words) => {
-                                    let said = words.in_a_line(records);
-                                    if words.subject.is_live() {
-                                        self.names.push(words.subject);
-                                    }
-                                    said
-                                }
-                                None => line.text().trim().to_string(),
-                            };
-                            told(crate::follow_news_icon(news), said)
-                        }
-                        PromptFrom::FreshContext => told(IconName::RotateCw, crate::rows::RESTARTED.into()),
-                        PromptFrom::Person | PromptFrom::Session { .. } | PromptFrom::Unknown => {
-                            number += 1;
-                            Kind::Prompt { line: line.clone(), number }
-                        }
-                    };
-                    Some(Line { row: log.prompt_row(line), kind })
-                });
-                let compactions = log
-                    .compaction_lines()
-                    .map(|line| Line { row: log.compaction_row(line), kind: Kind::Compaction(line.clone()) });
-                let mut lines: Vec<Line> = prompts.chain(compactions).collect();
-                // Stable, so a compaction a hub without places puts in a prompt's row stays after it.
-                lines.sort_by_key(|line| line.row);
-                self.lines = lines.into();
-                self.changes = log.outline_changes();
-                self.proposals = known;
-            }
-            changed
-        };
+    pub(super) fn read(&mut self, log: &SessionLog, records: &Snapshot) -> Rc<[Line]> {
+        let changed = self.renamed || log.outline_changes() != self.changes;
         if changed {
+            self.renamed = false;
+            let (lines, senders) = milestones::collect(log, records);
+            self.lines = lines.into();
+            self.senders = senders;
+            self.changes = log.outline_changes();
             self.rows.follow(&self.lines);
         }
         self.lines.clone()
@@ -211,7 +103,7 @@ impl Transcript {
             return Rc::default();
         }
         let m = self.model.borrow();
-        self.outline.read(&self.log, &m.proposals_by_id, &m.records)
+        self.outline.read(&self.log, &m.records)
     }
 
     /// One prompt is enough, since a long turn takes it far above the screen, and the list is the way back up to it.
@@ -307,14 +199,19 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let color = if look == Tick::BeingRead { colors.text } else { colors.text_faint };
     let (id, label, mark) = match &line.kind {
-        Kind::Prompt { number, .. } => {
-            let tick = div().w_full().h(TICK_HEIGHT);
+        Kind::Prompt { number, sender: PromptSender::Person, .. } => {
+            let tick = div().w_full().h(TICK_HEIGHT).bg(color);
             ("outline-tick", format!("Prompt {number} of {prompts}"), tick)
         }
-        Kind::Compaction(compaction) => {
-            ("outline-dot", crate::rows::compaction::who(compaction.by).to_string(), div().size(DOT))
+        Kind::Prompt { number, sender: PromptSender::Chat(chip), .. } => {
+            let tick = div().w_full().h(OUTLINED_TICK_HEIGHT).border(look::EDGE).border_color(color);
+            let from = chip.as_ref().map_or("another chat", |chip| chip.name().as_str());
+            ("outline-tick", format!("Prompt {number} of {prompts}, from {from}"), tick)
         }
-        Kind::Told { said, .. } => ("outline-dot", said.clone(), div().size(DOT)),
+        Kind::Compaction(compaction) => {
+            ("outline-dot", crate::rows::compaction::who(compaction.by).to_string(), div().size(DOT).bg(color))
+        }
+        Kind::FreshContext(_) => ("outline-dot", crate::rows::RESTARTED.to_string(), div().size(DOT).bg(color)),
     };
     div()
         .id(ElementId::Name(format!("{id}/{}", line.row).into()))
@@ -326,7 +223,7 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .child(mark.rounded_full().bg(color).when(look == Tick::Faded, |d| d.opacity(FADED)))
+        .child(mark.rounded_full().when(look == Tick::Faded, |d| d.opacity(FADED)))
         .test_support()
         .into_any_element()
 }

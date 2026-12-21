@@ -238,7 +238,6 @@ fn an_answer_chosen_in_the_tab_is_sent_and_drawn_in_the_chat_as_the_proposals_li
     ui.wait("its line", |ui| ui.has(id("answered-proposal/", seq)));
     assert!(!ui.has(id("bubble/prompt/", message)), "not as the person's prompt");
     ui.wait("it says what was chosen", |ui| !ui.labelled("You answered Holding a train: B · The train").is_empty());
-    ui.wait("its mark in the outline", |ui| !ui.labelled("Answered Holding a train").is_empty());
     assert!(!ui.labelled("Prompt 1 of 1").is_empty(), "and not counted among the person's prompts");
     open_tab(&mut ui, id("open-response/", seq));
     assert_eq!(tab_shows(&ui), Some(prop_id));

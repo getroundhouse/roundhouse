@@ -2,18 +2,18 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Icon;
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ListAlignment, ListOffset, ListSizingBehavior,
     ListState, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, TestSupportExt as _,
     Window, div, list, px,
 };
-use look::{IconSizing as _, LineText};
+use look::{ChipKind, ChipSize, IconSizing as _, LineText, Type, Typeset as _};
 use protocol::model::{CompactionLine, PromptLine};
 
-use super::super::{Jumps, Kind, Line};
-use crate::rows::{RULE_ICON, compaction};
+use super::super::{Jumps, Kind, Line, PromptSender};
+use crate::rows::{RESTARTED, RULE_ICON, compaction};
 
 /// Room for two lines of most prompts: a card's regular width, as what opens over the chat is.
 const WIDTH: Pixels = px(380.0);
@@ -86,13 +86,15 @@ pub(in super::super) fn draw(
             .w(row_width())
             .when(ix + 1 < count, |d| d.pb(GAP))
             .child(match &lines[ix].kind {
-                Kind::Prompt { line, number } => {
-                    row(lines[ix].row, line, *number, ix == being_read, &jumps, &line_text, cx)
+                Kind::Prompt { line, number, sender } => {
+                    row(lines[ix].row, line, *number, sender, ix == being_read, &jumps, &line_text, window, cx)
                 }
                 Kind::Compaction(compaction) => {
                     compaction_row(lines[ix].row, compaction, &jumps, &line_text, window, cx)
                 }
-                Kind::Told { icon, said, .. } => told_row(&lines[ix], *icon, said, &jumps, &line_text, window, cx),
+                Kind::FreshContext(_) => {
+                    told_row(&lines[ix], IconName::RotateCw, RESTARTED, &jumps, &line_text, window, cx)
+                }
             })
             .into_any_element()
     })
@@ -119,30 +121,68 @@ pub(in super::super) fn draw(
         .into_any_element()
 }
 
+#[expect(clippy::too_many_arguments, reason = "draws a prompt row from its line, sender, state and fonts")]
 fn row(
     row: usize,
     prompt: &PromptLine,
     number: usize,
+    sender: &PromptSender,
     being_read: bool,
     jumps: &Jumps,
     line_text: &LineText,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let label = label(prompt);
-    let number = div().w(NUMBER_WIDTH).flex_none().text_right().text_color(colors.text_faint).child(number.to_string());
-    let number = line_text.detail.set(number);
-    let text =
-        div().flex_1().min_w_0().line_clamp(2).text_ellipsis().text_color(colors.text_muted).child(label.clone());
-    let text = line_text.body.set(text);
-    look::list_row(ElementId::Name(format!("outline-prompt/{row}").into()), ROW_SIZE)
+    let words = label(prompt);
+    let item = look::list_row(ElementId::Name(format!("outline-prompt/{row}").into()), ROW_SIZE)
         .wraps()
         .chosen(being_read)
-        .listed(label)
-        .on_click(jumps.to(prompt.seq()))
-        .child(number)
-        .child(text)
-        .into_any_element()
+        .on_click(jumps.to(prompt.seq()));
+    match sender {
+        PromptSender::Person => {
+            let number =
+                div().w(NUMBER_WIDTH).flex_none().text_right().text_color(colors.text_faint).child(number.to_string());
+            let number = line_text.detail.set(number);
+            let text = div()
+                .flex_1()
+                .min_w_0()
+                .line_clamp(2)
+                .text_ellipsis()
+                .text_color(colors.text_muted)
+                .child(words.clone());
+            let text = line_text.body.set(text);
+            item.listed(words).child(number).child(text).into_any_element()
+        }
+        PromptSender::Chat(chip) => {
+            let chip_height = ChipSize::Small.height(window);
+            let chip = match chip {
+                Some(live) => live.inline().gives_way(),
+                None => look::chip(ChipKind::WorkspaceOrChat, ChipSize::Small, "Another chat").gives_way(),
+            };
+            let from_name = chip.name();
+            let accessible = format!("From {from_name}: {words}");
+            let number = div()
+                .w(NUMBER_WIDTH)
+                .h(chip_height)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_end()
+                .typeset(Type::Detail, window)
+                .text_color(colors.text_faint)
+                .child(number.to_string());
+            let from = div().flex_none().typeset(Type::Detail, window).text_color(colors.text_faint).child("From");
+            let header =
+                h_flex().h(chip_height).min_w_0().gap(look::Space::XSmall).items_center().child(from).child(chip);
+            let text = div().min_w_0().line_clamp(2).text_ellipsis().text_color(colors.text_muted).child(words);
+            let text = line_text.body.set(text);
+            item.listed(accessible)
+                .child(number)
+                .child(v_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(header).child(text))
+                .into_any_element()
+        }
+    }
 }
 
 /// Faint and on one line, so it reads as a mark between the prompts rather than one of them.
@@ -175,8 +215,7 @@ fn compaction_row(
         .into_any_element()
 }
 
-/// Faint and on one line, as a compaction is, so an answer's row is as tall whether or not the proposal's title has
-/// come.
+/// Faint and on one line, as a compaction is.
 fn told_row(
     line: &Line,
     icon: IconName,
