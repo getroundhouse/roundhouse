@@ -85,7 +85,7 @@ impl Driver {
             Step::ScrollToTheEnd(id) => self.scroll_to_the_end(id),
             Step::WheelDown(id, down) => self.wheel_down(id, *down),
             Step::StartComment(line) => self.start_comment(*line),
-            Step::SourceLines { lines, selected } => self.source_lines(lines.clone(), *selected),
+            Step::SelectSource(lines) => self.select_source(lines.clone()),
             Step::CommentLines { from, to, dragging } => self.comment_lines(*from, *to, *dragging),
             Step::Click(id) => self.click(*id),
             Step::PickFolder(name) => self.pick_folder(name),

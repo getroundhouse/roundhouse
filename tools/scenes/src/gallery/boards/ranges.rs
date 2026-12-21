@@ -1,10 +1,12 @@
 //! A timetable changes from the first train of the day to the next one still running.
 
 use gpui_kit::px;
+use protocol::event::EventBody;
 use protocol::model::{
     CommentId, CommitId, DiffComment, DiffSide, FileContents, GitDiff, Rev, SessionStatus, WorktreeFiles,
 };
 use test_hub::TestHub;
+use test_hub::events::text;
 
 use super::super::frame::{COMPOSER, FILE};
 use super::super::patch;
@@ -31,17 +33,11 @@ const fn tab(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -
     Screen { name, hub: Some(hub), frame: FILE, steps }
 }
 
+pub(crate) const RANGE_SCREENS: &[Screen] =
+    &[tab("range-link", linked, &[SELECT, Step::FollowFile(PATH), SHOWN, AWAY])];
+
 pub(super) const EXAMPLES: &[Screen] = &[
-    tab(
-        "range-link",
-        example,
-        &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SourceLines { lines: 23..=27, selected: false }],
-    ),
-    tab(
-        "range-selection",
-        example,
-        &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SourceLines { lines: 23..=27, selected: true }],
-    ),
+    tab("range-selection", example, &[SELECT, OPEN, SOURCE, SHOWN, AWAY, Step::SelectSource(23..=27)]),
     tab("range-hover", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: START, dragging: true }]),
     tab("range-drag", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: END, dragging: true }]),
     tab(
@@ -92,22 +88,27 @@ pub(super) const EXAMPLES: &[Screen] = &[
     },
 ];
 
+fn linked() -> TestHub {
+    let reply = format!("[The next departure]({PATH}:23-27).");
+    timetable(vec![text("msg-1", &reply)], None)
+}
+
 fn example() -> TestHub {
-    timetable(None)
+    timetable(vec![], None)
 }
 
 fn saved() -> TestHub {
-    timetable(Some((DiffSide::New, 27, QUESTION)))
+    timetable(vec![], Some((DiffSide::New, 27, QUESTION)))
 }
 
 fn removed() -> TestHub {
-    timetable(Some((DiffSide::Old, 25, "Does the station display still need the first train of the day?")))
+    timetable(vec![], Some((DiffSide::Old, 25, "Does the station display still need the first train of the day?")))
 }
 
-fn timetable(comment: Option<(DiffSide, u32, &str)>) -> TestHub {
+fn timetable(events: Vec<EventBody>, comment: Option<(DiffSide, u32, &str)>) -> TestHub {
     let hub = TestHub::new();
     let focus = worlds::sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, vec![]);
+    hub.chat(&focus, SessionStatus::Idle, events);
     hub.set_worktree(WorktreeFiles { paths: vec![PATH.into()], folders: vec![], truncated: false });
     hub.set_base_file(PATH, FileContents::Text { text: format!("{BEFORE}{OLD}{AFTER}"), version: None });
     hub.update_all_files(|files| files.worktree_texts.write(PATH, &format!("{BEFORE}{NEW}{AFTER}")));

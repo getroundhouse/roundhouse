@@ -1,6 +1,7 @@
 //! Clicking another file shows that one in the same tab, so reviewing a branch never leaves a trail of tabs.
 
 use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use gpui_kit::component::{Icon, IconName};
@@ -35,7 +36,7 @@ pub(super) struct FileTab {
 /// Where the file tab goes, as asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum TabTo {
-    File(FilePath, Option<NonZeroU32>),
+    File(FilePath, Option<RangeInclusive<NonZeroU32>>),
     Diff(ChangedEntry),
     Inspect(ChangedEntry, Option<NonZeroU32>),
     /// The file an edit named, at the line it changed, where the workspace's diff has nothing of the file: it's as
@@ -111,7 +112,7 @@ impl WorkspacePane {
         let line = diff.file.read(cx).current_line(cx).filter(|line| {
             diff.viewer.read(cx).lines_shown(cx).is_none_or(|lines| lines.read(cx).place(cx) + 1 != line.get() as usize)
         });
-        self.go(TabTo::File(path.as_ref().into(), line), cx);
+        self.go(TabTo::File(path.as_ref().into(), line.map(|n| n..=n)), cx);
     }
 
     pub(super) fn inspected(&mut self, cx: &mut Context<Self>) {
@@ -159,7 +160,7 @@ impl WorkspacePane {
         {
             tab.falls_back_to = to.falls_back_to();
             match to {
-                TabTo::File(_, Some(line)) => diff.viewer.update(cx, |viewer, cx| viewer.show_linked_line(line, cx)),
+                TabTo::File(_, Some(lines)) => diff.viewer.update(cx, |viewer, cx| viewer.show_linked_lines(lines, cx)),
                 TabTo::File(FilePath::Outside { .. }, None) => diff.viewer.update(cx, FileView::refresh),
                 TabTo::Inspect(_, Some(line)) => diff.file.update(cx, |file, cx| file.near(line, cx)),
                 _ => {}
@@ -245,7 +246,7 @@ impl WorkspacePane {
                 v.show(viewed.cloned(), changes, cx);
             }
             match to {
-                TabTo::File(_, Some(line)) => v.show_linked_line(*line, cx),
+                TabTo::File(_, Some(lines)) => v.show_linked_lines(lines.clone(), cx),
                 TabTo::NoDiff(_, line) => v.show_edited_line(*line, cx),
                 _ => {}
             }

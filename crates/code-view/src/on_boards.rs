@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::base::input::{LineDecoration, LineDecorationProvider, RopeExt as _};
+use gpui_kit::base::input::RopeExt as _;
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Context, IntoElement as _, ParentElement as _, Pixels, Styled as _, Window, div};
@@ -13,27 +13,13 @@ use crate::feed::Tints;
 use crate::{CodeView, Numbers, Tint};
 
 impl CodeView {
-    pub fn preview_source(&mut self, rows: Range<usize>, selected: bool, cx: &mut Context<Self>) {
-        let side = &self.sides[0];
-        side.editor.update(cx, |editor, cx| {
+    pub fn select_source(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
+        self.sides[0].editor.update(cx, |editor, cx| {
             let start = editor.text().line_start_offset(rows.start);
-            let end = if selected { editor.text().line_end_offset(rows.end - 1) } else { start };
+            let end = editor.text().line_end_offset(rows.end - 1);
             editor.set_selected_range(start..end, cx);
             editor.scroll_to_line_at(rows.start, 0.2, cx);
         });
-        if selected {
-            return;
-        }
-        side.tints.set_provider(Rc::new(Wash(rows.clone())), cx);
-        let editor = side.editor.clone();
-        let bar = Rc::new(move |_, row, _, _: &mut Window, cx: &mut App| {
-            if !rows.contains(&row) {
-                return None;
-            }
-            let height = editor.read(cx).row_bounds(row)?.size.height;
-            Some(div().w(look::TAB_LINE).h(height).bg(look::colors(cx).brand).into_any_element())
-        });
-        self.control_lines_with(bar, cx);
     }
 
     pub fn preview_comment(&mut self, column: usize, rows: Range<usize>, dragging: bool, cx: &mut Context<Self>) {
@@ -114,15 +100,4 @@ fn gutter_mark(
             )
         });
     div().size_full().flex().justify_end().child(mark).into_any_element()
-}
-
-struct Wash(Range<usize>);
-
-impl LineDecorationProvider for Wash {
-    fn line_decorations(&self, visible: Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let tint = look::Strength::Soft.of(look::colors(cx).brand);
-        (self.0.start.max(visible.start)..self.0.end.min(visible.end))
-            .map(|row| LineDecoration::new(row).with_background(tint))
-            .collect()
-    }
 }

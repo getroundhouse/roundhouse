@@ -339,7 +339,7 @@ impl FileView {
                     Picture::AsItIs | Picture::None => Contents::Lines(editing),
                 };
                 self.set_contents(asked.read, contents, Some(hash), version, cx);
-                self.mark_linked_line(cx);
+                self.mark_linked_lines(cx);
                 self.place_the_keyboard(window, cx);
             }
             Came::New(_) => {}

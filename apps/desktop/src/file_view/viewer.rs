@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use client_core::unsaved_edit::State;
@@ -49,7 +51,7 @@ pub struct FileView {
     /// A turn ended since the pictures a Markdown file points to were read, which are read again once the tab is in
     /// front with the file rendered.
     pictures_behind: bool,
-    pub(super) linked_line: Option<std::num::NonZeroU32>,
+    pub(super) linked_lines: Option<RangeInclusive<NonZeroU32>>,
     /// If its worker is on the hub's machine, which the app's hub may be on, so a video can be opened where it is.
     pub(super) worktree_here: Option<PathBuf>,
     /// It goes once the next copy comes, or with the tab.
@@ -103,7 +105,7 @@ impl FileView {
             following: Following::default(),
             document,
             pictures_behind: false,
-            linked_line: None,
+            linked_lines: None,
             worktree_here: None,
             copy: None,
             _releasing: releasing,
@@ -209,7 +211,7 @@ impl FileView {
             self.file = path;
             self.ignored = false;
             self.source_here = false;
-            self.linked_line = None;
+            self.linked_lines = None;
             self.following.showing(self.held_in(changes));
             // Another file's pictures are read as it's drawn.
             self.pictures_behind = false;

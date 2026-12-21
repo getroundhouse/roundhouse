@@ -72,15 +72,20 @@ impl WorkspacePane {
             if folder.is_none()
                 && let Some(absolute) = link.outside_file(root)
             {
-                return self.go(TabTo::File(FilePath::Outside { absolute }, link.line), cx);
+                return self.go(TabTo::File(FilePath::Outside { absolute }, link.lines.clone()), cx);
             }
             return cx.emit(PaneEvent::Error(format!("{} isn't in this worktree", link.path)));
         };
         if link.target != FileTarget::File {
-            return self.inspect(path.into(), link.line, link.target == FileTarget::Deletion, cx);
+            return self.inspect(
+                path.into(),
+                link.lines.as_ref().map(|lines| *lines.start()),
+                link.target == FileTarget::Deletion,
+                cx,
+            );
         }
-        if link.line.is_some() {
-            return self.go(TabTo::File(FilePath::Worktree(path), link.line), cx);
+        if let Some(lines) = &link.lines {
+            return self.go(TabTo::File(FilePath::Worktree(path), Some(lines.clone())), cx);
         }
         // The worker reads no folder by an empty path, and the top is always one.
         if path.is_empty() {

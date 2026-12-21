@@ -12,6 +12,7 @@ mod providers;
 mod ranges;
 
 pub(crate) use catalog::screens;
+pub(crate) use ranges::RANGE_SCREENS;
 
 use super::frame::Frame;
 use super::steps::{Screen, Step};

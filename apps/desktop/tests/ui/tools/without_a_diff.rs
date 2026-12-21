@@ -187,7 +187,7 @@ fn shows_the_edited_line_of_what_s_there_now(ui: &mut Ui<'_>) {
     ui.wait("what the file holds now", |ui| shown_text(ui).as_deref() == Some(WRITTEN_TO));
     ui.wait("the edited line", |ui| ui.cx.read_entity(&lines(ui), CodeView::place) == 4);
     ui.frame();
-    assert_eq!(ui.cx.read_entity(&lines(ui), |lines, _| lines.marked()), Some(4));
+    assert_eq!(ui.cx.read_entity(&lines(ui), |lines, _| lines.marked()), Some(4..5));
 }
 
 /// The line is the file's as the edit left it, which what was read before the edit doesn't have there.
@@ -215,7 +215,7 @@ fn what_s_typed_while_the_file_is_read_for_a_line_stays(cx: &mut TestAppContext)
     assert_eq!(shown_text(&ui).as_deref(), Some("connection\n10\ndone\n"), "nothing has read the file since");
 
     let line = NonZeroU32::new(5).unwrap();
-    ui.cx.update_entity(&viewer(&ui), |viewer, cx| viewer.show_linked_line(line, cx));
+    ui.cx.update_entity(&viewer(&ui), |viewer, cx| viewer.show_linked_lines(line..=line, cx));
     // Before anything else runs, so before the read lands.
     ui.cx.update_window(ui.handle, |_, window, cx| window.between_frames().type_character('x', cx)).unwrap();
     ui.frame();

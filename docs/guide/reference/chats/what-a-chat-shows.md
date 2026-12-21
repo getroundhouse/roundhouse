@@ -252,7 +252,9 @@ Roundhouse asks agents to link to files by their paths from the top of the workt
 
 A full path can open a file outside the worktree, including from a tool call. The file opens [read-only until you choose Edit file](../the-diff.md#editing-a-file). Click the filename to see the current file, or the Read row to see what the agent received.
 
-A link ending in a line number, such as `src/main.rs:42`, opens the source with that line highlighted near the top of the tab. The caret is at the start of the line. You can scroll and come back to the highlight.
+A link to `src/main.rs:42` highlights line 42. A link to `src/model.rs:23-27` highlights lines 23 through 27. The file opens in source view with the first linked line near the top when there’s room below it.
+
+The caret sits at the start of that line. You can scroll away and back without losing the highlight.
 
 Press Escape to clear the highlight without losing your place. If Find is open, Escape closes it first. Clicking in the code, moving the caret or selecting text also clears the highlight.
 

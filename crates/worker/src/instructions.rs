@@ -99,6 +99,7 @@ mod tests {
             assert!(links.contains("use the links Roundhouse's tools return"), "{links}");
             assert!(links.contains("even when you mention only the number"), "{links}");
             assert!(links.contains("[the file guide](docs/guide/files.md:113)"), "{links}");
+            assert!(links.contains("[the function](src/model.rs:23-27)"), "{links}");
             assert_eq!(told.matches("[#1021](").count(), 1, "{told}");
         }
     }

@@ -17,6 +17,7 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static super::Screen> {
         .chain(super::failure_chats::SCREENS)
         .chain(super::failures_in_a_row::SCREENS)
         .chain(super::reference_screens::SCREENS)
+        .chain(super::boards::RANGE_SCREENS)
         .chain(super::restart_screens::SCREENS)
         .chain(super::cache_screens::SCREENS)
         .chain(super::terminal_screens::SCREENS)

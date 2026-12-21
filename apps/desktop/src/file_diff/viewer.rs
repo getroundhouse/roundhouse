@@ -168,7 +168,7 @@ impl FileDiff {
                 (None, _) => {}
             }
             if let Some(row) = target {
-                viewer.show_line(row, cx);
+                viewer.show_lines(row..=row, cx);
             }
         });
         // The keyboard goes from the tab to the lines as they show.
