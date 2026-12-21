@@ -307,6 +307,8 @@ fn an_open_picker_withdraws_the_previous_logins_models_even_when_the_name_stays(
 fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) {
     let hub = codex_hub();
     hub.project("signals");
+    let client = hub.connect("test").unwrap();
+    client.account_connect(AgentKind::Claude, "Work", protocol::model::LoginToken::new("tok"), None).unwrap();
     let repaired = Arc::new(AtomicBool::new(false));
     let is_repaired = Arc::clone(&repaired);
     hub.on_model_preflight(move |_agent, _provider, _account| {
@@ -316,7 +318,6 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
             Err(ApiError::new(ErrorCode::Worker, "no catalog yet"))
         }
     });
-    let client = hub.connect("test").unwrap();
     hub.wire().omit_model_records();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
@@ -324,7 +325,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.input("read the project");
     ui.click("new-workspace-model");
     ui.click("picker-models");
-    ui.pick_item("filter-agents", "Codex");
+    ui.pick_item("filter-agents", "Claude Code");
     ui.wait("a failed model lookup", |ui| ui.has("retry-agent-models"));
     assert_eq!(ui.dialog_text(), "read the project");
     assert!(client.records().unwrap().workspaces.is_empty());

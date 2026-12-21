@@ -104,6 +104,7 @@ impl Hub {
         }
         self.refresh_connections(&mut records, &name, removing, saved.rev);
         self.provider_changes.send_replace(());
+        self.model_lists.notify_catalog_changed();
         drop(records);
         if adding && let Some(program) = providers.program(&name) {
             self.watch_provider(&name, program).await;

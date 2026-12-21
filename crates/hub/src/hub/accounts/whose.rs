@@ -74,6 +74,7 @@ impl Hub {
     ) -> Result<Launched, ApiError> {
         let id = session.clone();
         let filed = under.clone();
+        let logged_in = under.logged_in;
         let mut launched = self.blocking(move |store| store.reported_login(&id, &filed, read_at_ms)).await?;
         if let Some(record) = launched.account.take() {
             self.notify(HubNotice::Account(record));
@@ -82,6 +83,9 @@ impl Hub {
             let AgentAccount { model_provider, plan, login, email, .. } = under;
             let identity = protocol::model::AccountIdentity { model_provider, plan, login, email };
             self.observation_read::<AccountIdentity>(account, identity, read_at_ms).await.result()?;
+        }
+        if let Some((agent, provider)) = &launched.ambient_reported {
+            self.ambient_login_reported(*agent, provider, logged_in).await;
         }
         Ok(launched)
     }

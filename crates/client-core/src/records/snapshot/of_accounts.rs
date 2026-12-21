@@ -1,6 +1,6 @@
 use std::fmt;
 
-use protocol::model::{Account, AgentKind, GithubAccount, GithubUserId, GithubUsername, Observation, ObservationKey};
+use protocol::model::{Account, GithubAccount, GithubUserId, GithubUsername, Observation, ObservationKey};
 
 use super::Snapshot;
 use super::observed::said;
@@ -16,19 +16,6 @@ pub struct AccountIdentity {
 }
 
 impl Snapshot {
-    /// With no default the worker uses its machine login, which only the worker can check.
-    pub fn agents_needing_login(&self, now_ms: i64) -> Vec<AgentKind> {
-        let defaults = self.hub_settings().and_then(|s| s.account_defaults.as_deref()).unwrap_or_default();
-        defaults
-            .iter()
-            .filter_map(|choice| {
-                let blocked = !choice.automatic
-                    && self.account(&choice.account).is_some_and(|account| !account.works_for(choice.agent, now_ms));
-                blocked.then_some(choice.agent)
-            })
-            .collect()
-    }
-
     pub fn account_identity(&self, account: &Account) -> AccountIdentity {
         let key = ObservationKey::AccountIdentity { account: account.id.clone() };
         let held = self.observation(&key);

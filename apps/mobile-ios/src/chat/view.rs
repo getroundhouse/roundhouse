@@ -214,10 +214,14 @@ impl ChatView {
         self.shown.as_ref().map(|shown| shown.transcript.clone())
     }
 
+    pub(super) fn default_agent(&self) -> protocol::model::AgentKind {
+        self.models.default_agent(&self.workspace.provider, &self.agents)
+    }
+
     /// Another client, or whoever made this workspace, may be about to give it a chat, so this joins that rather than
     /// making a second.
     fn ensure_chat(&mut self, cx: &mut Context<Self>) {
-        let (id, agent) = (self.workspace.id.clone(), self.agents.for_new_chat());
+        let (id, agent) = (self.workspace.id.clone(), self.default_agent());
         let found = self.hub.ask(SessionEnsure { workspace_id: id, agent });
         self.opening = Some(cx.spawn(async move |this, cx| {
             let found = found.recv().await;

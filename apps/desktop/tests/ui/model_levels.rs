@@ -5,6 +5,20 @@ use test_hub::TestHub;
 
 use crate::support::{one_chat, open_on_the_chat};
 
+fn codex_without_astra() -> test_hub::AgentOffer {
+    let mut codex = protocol::fixtures::claude();
+    codex.kind = protocol::model::AgentKind::Codex;
+    codex.name = "Codex".into();
+    let offer = protocol::fixtures::offer(
+        "meadow",
+        "Meadow",
+        &[protocol::capability::settings::Effort::High],
+        protocol::capability::settings::Effort::High,
+    );
+    let catalog = protocol::capability::settings::ModelCatalog { offered: vec![offer], default_model: None };
+    test_hub::AgentOffer::static_models(codex, catalog)
+}
+
 #[gpui_kit::test]
 fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut TestAppContext) {
     use protocol::model_scale::ScaleLevelId;
@@ -15,7 +29,7 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     let fable = models.offered.iter_mut().find(|o| o.model.as_str() == "fable").unwrap();
     fable.resolved_model = Some(ModelName::named("claude-fable-5-2"));
     let agent = test_hub::AgentOffer::static_models(protocol::fixtures::claude(), models);
-    let hub = TestHub::builder().agent_offers(vec![agent]).build();
+    let hub = TestHub::builder().agent_offers(vec![agent, codex_without_astra()]).build();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -30,7 +44,9 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     ui.press("secondary-j");
     assert!(ui.label(("level-choice", 0usize)).unwrap().contains("Unavailable"));
     assert_eq!(ui.label(("level-choice", 1usize)).as_deref(), Some("Fable Medium · Claude Code · First available"));
-    ui.click(("level-choice", 3usize));
+    // Antigravity is unconfigured on this hub, so Neon is omitted and Opus shifts to index 2.
+    assert!(!ui.has(("level-choice", 3usize)));
+    ui.click(("level-choice", 2usize));
     ui.wait("the alternative at 4", |ui| {
         ui.label("model-picker").as_deref() == Some("Opus Extra high") && ui.on("send")
     });
@@ -194,8 +210,9 @@ fn manage_opens_the_browsed_level_and_saves_without_changing_the_chat(cx: &mut T
     assert_eq!(hub.session(&chat).unwrap().composer_selection(), original);
     ui.click("model-picker");
     ui.click(("browse-level", 2usize));
+    // Only Claude is configured on this hub, so Codex and Antigravity are omitted from the picker.
     ui.wait("the saved choice in the picker", |ui| {
-        ui.label(("level-choice", 3usize)).is_some_and(|l| l.contains("Opus Max"))
+        ui.label(("level-choice", 1usize)).is_some_and(|l| l.contains("Opus Max"))
     });
     ui.click("manage-models");
     ui.wait("the custom scale again", |ui| ui.on("restore-levels"));

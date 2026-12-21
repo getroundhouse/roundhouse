@@ -4,15 +4,15 @@ Which model a chat runs, how hard it thinks, and whether it asks before changing
 
 ## Choose the agent
 
-The new-workspace dialog offers Claude, Codex and Antigravity. In an existing workspace, the `+` beside the chat tabs offers a new chat for each agent. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md), even while the current agent works.
+The new-workspace dialog and model picker show only agents configured for the workspace's provider, with either a connected account or a sign-in on that machine. In an existing workspace, the `+` beside the chat tabs offers a new chat for each configured agent. On desktop, click the model name below your draft to [choose who answers next](../../guides/switch-agents.md), even while the current agent works.
 
-On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with. In a chat, tap the workspace's name at the top for a new chat with each agent.
+On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with when more than one agent is configured for that provider. In a chat, tap the workspace's name at the top for a new chat with each configured agent.
 
-You can pick a model and effort before creating your first workspace for any agent. If a Codex chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly and shows your choices before a sandbox starts. Otherwise, the hub asks the agent’s CLI through preflight.
+You can pick a model and effort before creating your first workspace for any configured agent. If a Codex chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly and shows your choices before a sandbox starts. Otherwise, the hub asks the agent’s CLI through preflight.
 
-All projects and workspaces using the same connected plan share its list. With a machine’s login, each provider gets its own list. Antigravity requires a login on the machine running it, so it isn’t available on blank per-workspace sandboxes.
+All projects and workspaces using the same connected account share its list. With a machine’s sign-in, each local or shared provider gets its own list. Blank per-workspace sandboxes have no machine sign-in, so only agents with a connected account are available there.
 
-The hub populates each list when a provider connects or an account changes. Connected plans and local or shared machines refresh every hour, and check again after a restart while showing the saved list. Per-workspace sandboxes without a connected plan reuse their saved list per bundled CLI version until Roundhouse updates it. If a refresh fails, you can keep choosing from the saved list while the hub backs off and tries again. If there’s no list to show, choose **Retry**.
+The hub checks each provider when it connects or an account changes, and refreshes lists every hour. While checking after a restart, Roundhouse shows any saved list. If a refresh fails, you can keep choosing from the saved list while the hub backs off and tries again. If there’s no list to show, choose **Retry**.
 
 ## The model and its effort
 
@@ -29,7 +29,7 @@ On desktop, [choose a level or a specific model](../../guides/choose-a-model.md)
 | **Speed** | Standard and any other speeds offered for this model and account |
 
 - **A new desktop workspace uses your [starting level](../../guides/customize-model-levels.md).** Roundhouse checks the selected provider’s model lists and connected accounts. The recommended scale starts at level 4 and tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
-- **A machine’s CLI can list models while signed out.** If the agent asks you to sign in, connect the account or choose another agent.
+- **Unconfigured agents are hidden until you sign in.** Connect an account in **Settings → Agents**, or sign in to the agent's CLI on the hub machine, to make it available.
 - **Each level has an order.** Click a number to select the first available choice. Click it again to check availability again. Choosing an alternative in **Levels** leaves the order alone.
 - **Claude Code can choose the version.** For example, **Opus** follows Claude Code’s configuration. **Opus 5.5** stays on that version. The version it reports can differ between accounts and change while a prompt waits in the queue.
 - **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.

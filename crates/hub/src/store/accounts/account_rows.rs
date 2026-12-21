@@ -1,4 +1,4 @@
-use protocol::model::{Account, AccountId, AgentAccount, Reserve, SessionId};
+use protocol::model::{Account, AccountId, AgentAccount, AgentKind, ProviderName, Reserve, SessionId};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::logins::{IdFrom, LoginColumns, login_at};
@@ -13,6 +13,8 @@ pub struct Launched {
     pub session: bool,
     /// The session was on none, and its worker said whose login its agent runs under.
     pub ambient: bool,
+    /// `(agent, provider)` written to `machine_agent_logins` for an ambient launch.
+    pub ambient_reported: Option<(AgentKind, ProviderName)>,
 }
 
 /// Oldest first.
@@ -92,8 +94,10 @@ impl Store {
         at: i64,
     ) -> Result<Launched, StoreError> {
         self.lasting(|tx| {
-            super::super::machine_info::remember_login(tx, session, under, at)?;
-            launched_under(tx, session, under)
+            let ambient_reported = super::super::machine_info::remember_login(tx, session, under, at)?;
+            let mut launched = launched_under(tx, session, under)?;
+            launched.ambient_reported = ambient_reported;
+            Ok(launched)
         })
     }
 
@@ -127,7 +131,7 @@ fn launched_under(tx: &Connection, session: &SessionId, under: &AgentAccount) ->
         (None, Some(id)) if made => Some(account_or_missing(tx, id)?),
         (None, _) => None,
     };
-    Ok(Launched { account, session: named_another || ambient, ambient })
+    Ok(Launched { account, session: named_another || ambient, ambient, ambient_reported: None })
 }
 
 #[derive(Debug, PartialEq, Eq)]

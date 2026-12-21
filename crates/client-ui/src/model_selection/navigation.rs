@@ -61,9 +61,13 @@ impl Picker {
         if !self.levels() {
             return;
         }
-        self.level_index = self.level_index.saturating_add_signed(delta);
-        self.reset();
-        cx.notify();
+        let visible = self.choices.visible_levels();
+        let current = visible.iter().position(|&i| i == self.level_index);
+        if let Some(&next) = stepped(&visible, current, delta) {
+            self.level_index = next;
+            self.reset();
+            cx.notify();
+        }
     }
 
     pub(super) fn cycle(&mut self, backwards: bool, cx: &mut Context<Self>) {
@@ -96,10 +100,10 @@ impl Picker {
 
     pub(super) fn step(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.levels() {
-            let Some(level) = self.choices.levels().get(self.level_index) else { return };
-            let options = level
+            let options = self
                 .choices
-                .iter()
+                .level_choices(self.level_index)
+                .into_iter()
                 .enumerate()
                 .filter_map(|(i, c)| Some((i, self.choices.alternative(self.level_index, c)?.selection)))
                 .collect::<Vec<_>>();

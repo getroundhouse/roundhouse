@@ -60,6 +60,7 @@ fn with_models(edit: impl FnOnce(&mut ModelCatalog, &mut ModelCatalog)) -> Choic
         entries: vec![entry(codex, codex_models), entry(claude, claude_models)],
         preferences: Some(prefs),
         defaults: vec![],
+        availability: None,
     };
     Choices::new(Arc::new(catalog), &ProviderName::from(ProviderName::LOCAL), None, Some(current), |_| true)
 }

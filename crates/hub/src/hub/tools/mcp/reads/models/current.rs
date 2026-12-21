@@ -78,8 +78,13 @@ impl Models<'_> {
         let mut offset = 0;
         let mut rows = Vec::new();
         for (level_index, level) in levels.iter().enumerate() {
-            if offset + level.choices.len() <= after {
-                offset += level.choices.len();
+            let visible: Vec<_> =
+                level.choices.iter().filter(|c| self.catalog.is_agent_available(c.agent, self.provider)).collect();
+            if visible.is_empty() {
+                continue;
+            }
+            if offset + visible.len() <= after {
+                offset += visible.len();
                 continue;
             }
             let resolved = self.catalog.resolve_level(level.id, self.provider, None, |_| true);
@@ -88,7 +93,7 @@ impl Models<'_> {
             let mut choices = Vec::new();
             let skip = after.saturating_sub(offset);
             offset += skip;
-            for choice in &level.choices[skip..] {
+            for choice in &visible[skip..] {
                 let pick =
                     if let Resolved::Ready { models, .. } = self.catalog.for_new_chat(choice.agent, self.provider) {
                         self.prefs.select(choice, models)
@@ -116,7 +121,7 @@ impl Models<'_> {
                 break;
             }
         }
-        if rows.is_empty() {
+        if after > 0 && rows.is_empty() {
             return Err(invalid("after"));
         }
         body["levels"] = Value::Array(rows);

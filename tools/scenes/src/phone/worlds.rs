@@ -84,7 +84,9 @@ pub(super) fn hub() -> TestHub {
 
 /// A hub that runs Claude, Codex and Antigravity, with Claude's chat open.
 pub(super) fn every_agent() -> TestHub {
-    finished_chat(workspaces_in(TestHub::builder().agents(agents::descriptions()).build()))
+    let models = protocol::fixtures::claude_models();
+    let offers = agents::descriptions().into_iter().map(|a| AgentOffer::static_models(a, models.clone())).collect();
+    finished_chat(workspaces_in(TestHub::builder().agent_offers(offers).build()))
 }
 
 fn finished_chat((hub, focus): (TestHub, WorkspaceId)) -> TestHub {

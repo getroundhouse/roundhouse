@@ -10,6 +10,7 @@ extern crate gpui_kit as gpui;
 mod account_moves;
 mod add_project;
 mod add_project_creation;
+mod agent_availability;
 mod agent_restarts;
 mod agent_selection;
 mod all_files;

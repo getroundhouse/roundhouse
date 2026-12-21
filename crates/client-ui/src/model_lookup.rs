@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use client_core::{ClientError, Hub, ListWatch};
+use client_core::{Agents, ClientError, Hub, ListWatch};
 use gpui_kit::{AnyElement, Context, IntoElement as _, Task};
 use protocol::client::agent_catalog::{Catalog, Resolved};
-use protocol::model::{AgentKind, ModelListKey, ProviderName, Session};
+use protocol::model::{AgentDescription, AgentKind, ModelListKey, ProviderName, Session};
 
 #[derive(Default)]
 pub struct FollowedModels {
@@ -50,6 +50,37 @@ impl FollowedModels {
             let _ = this.update(cx, |_, cx| cx.notify());
         })
         .detach();
+    }
+
+    /// Last complete catalog received from this hub, including during a same-device reconnect.
+    fn latest_catalog(&self) -> Option<Arc<Catalog>> {
+        let (watch, _) = self.watching.as_ref()?;
+        watch.current().ok()?.map(|list| list.value)
+    }
+
+    /// Agents configured for `provider`, falling back to `fallback.named()` on hubs without `AgentCatalog`.
+    pub fn available_agents(&self, provider: &ProviderName, fallback: &Agents) -> Vec<AgentDescription> {
+        if let Some(catalog) = self.latest_catalog() {
+            catalog.available_agents(provider).into_iter().cloned().collect()
+        } else {
+            fallback.named().cloned().collect()
+        }
+    }
+
+    /// Agents to offer as separate choices when at least two are configured; empty when there is no choice to make.
+    pub fn agents_to_choose(&self, provider: &ProviderName, fallback: &Agents) -> Vec<AgentDescription> {
+        let agents = self.available_agents(provider, fallback);
+        if agents.len() < 2 { Vec::new() } else { agents }
+    }
+
+    /// First configured agent for `provider`, falling back to `fallback.for_new_chat()` when none is known.
+    pub fn default_agent(&self, provider: &ProviderName, fallback: &Agents) -> AgentKind {
+        self.available_agents(provider, fallback).first().map_or_else(|| fallback.for_new_chat(), |a| a.kind)
+    }
+
+    /// Whether `agent` is available on `provider`, treating older hubs without `AgentCatalog` as available.
+    pub fn is_agent_available(&self, agent: AgentKind, provider: &ProviderName) -> bool {
+        self.latest_catalog().is_none_or(|catalog| catalog.is_agent_available(agent, provider))
     }
 
     pub fn status_for_new_chat<T: 'static>(

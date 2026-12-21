@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use protocol::client::listed::SessionRecords;
 use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
 use protocol::model_scale::ModelPreferences;
@@ -19,13 +21,25 @@ use super::tool_servers::tool_servers;
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Scan, Store, StoreError, current_rev, lock};
 
+pub(crate) struct CatalogSnapshot {
+    pub(crate) through: Rev,
+    pub(crate) accounts: Vec<Account>,
+    pub(crate) preferences: ModelPreferences,
+    pub(crate) ambient_logins: HashMap<(ProviderName, AgentKind), bool>,
+}
+
 impl Store {
-    pub(crate) fn catalog_accounts(&self, scan: &Scan) -> Result<(Rev, Vec<Account>, ModelPreferences), StoreError> {
+    pub(crate) fn catalog_snapshot(&self, scan: &Scan) -> Result<CatalogSnapshot, StoreError> {
         let mut conn = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let tx = conn.transaction()?;
-        let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?, super::model_preferences::preferences(&tx)?);
+        let snapshot = CatalogSnapshot {
+            through: current_rev(&tx)?,
+            accounts: accounts(&tx, Some(scan))?,
+            preferences: super::model_preferences::preferences(&tx)?,
+            ambient_logins: super::machine_info::provider_ambient_logins(&tx)?,
+        };
         tx.commit()?;
-        Ok(listed)
+        Ok(snapshot)
     }
 
     /// Distinct `(agent, provider)` pairs with an open session pinned to the ambient login.

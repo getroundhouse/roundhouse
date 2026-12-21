@@ -143,7 +143,7 @@ impl MobileApp {
             .into_any_element()
     }
 
-    /// Asks which agent first, when the hub has more than one.
+    /// Asks which agent first, when the hub has more than one configured for the provider.
     fn start_workspace(
         &mut self,
         project: ProjectId,
@@ -152,14 +152,31 @@ impl MobileApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let records = self.link().and_then(|link| link.read(cx).snapshot());
-        let agents: Vec<(AgentKind, SharedString)> = records.as_ref().map_or_else(Vec::new, |records| {
-            let choices = records.agents().to_choose_from().into_iter();
-            choices.map(|agent| (agent.kind, agent.name.clone().into())).collect()
+        let Some(followed) = self.followed() else { return };
+        let records = followed.link.read(cx).snapshot();
+        let provider = followed.runs_on.clone().unwrap_or_else(|| {
+            records
+                .as_ref()
+                .and_then(|r| r.project(&project).and_then(|p| r.provider_configurations().default_for(p).cloned()))
+                .unwrap_or_else(|| ProviderName::from(ProviderName::LOCAL))
         });
-        if agents.is_empty() {
-            return self.create_workspace(project, repository, None, window, cx);
+        let empty = client_core::Agents::default();
+        let fallback = records.as_ref().map_or(&empty, |r| r.agents());
+        let catalog = followed.models.catalog().ok().flatten();
+        if catalog.as_ref().is_some_and(|c| c.is_checking_agents(&provider)) {
+            self.say("Loading models…".into(), cx);
+            return;
         }
+        let available = followed.models.available_agents(&provider, fallback);
+        if available.is_empty() && catalog.is_some() {
+            self.say("No agents configured. Connect an account in Settings.".into(), cx);
+            return;
+        }
+        if available.len() < 2 {
+            let agent = available.first().map(|a| a.kind);
+            return self.create_workspace(project, repository, agent, window, cx);
+        }
+        let agents = available.into_iter().map(|a| (a.kind, a.name.into())).collect();
         self.ask(Some(Asking::Agent { project, repository, named, agents }), cx);
     }
 

@@ -4,6 +4,7 @@ use protocol::client::agent_catalog::Catalog;
 use protocol::model::AgentKind;
 use protocol::model_scale::ModelChoice;
 
+use super::super::EmptyControl;
 use super::super::choices::{Choices, Ready, Source, effort_name};
 
 impl Choices {
@@ -18,7 +19,7 @@ impl Choices {
                 retry: None,
             })
             .collect();
-        Self { agents, catalog: Some(catalog), current: None }
+        Self { agents, catalog: Some(catalog), current: None, empty: EmptyControl::Choose }
     }
 
     pub(super) fn name(&self, agent: AgentKind) -> &str {

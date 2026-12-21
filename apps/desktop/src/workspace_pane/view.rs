@@ -106,7 +106,12 @@ impl WorkspacePane {
     /// New chat and New terminal are the app's actions, so each shows its key and does what its key does.
     fn new_tab_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let records = self.records.snapshot();
-        let agents: Vec<_> = records.agents().to_choose_from().into_iter().map(|a| (a.kind, a.name.clone())).collect();
+        let agents: Vec<_> = self
+            .model_lookup
+            .agents_to_choose(&self.workspace().provider, records.agents())
+            .into_iter()
+            .map(|a| (a.kind, a.name))
+            .collect();
         let this = cx.weak_entity();
         look::icon_button("new-tab", look::ButtonKind::Borderless, look::ControlSize::Regular, IconName::Plus)
             .accessibility_label(NEW_TAB_LABEL)

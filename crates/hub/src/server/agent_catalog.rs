@@ -26,8 +26,14 @@ impl List for Catalog {
         let defaults = (self.defaults != next.defaults).then(|| next.defaults.clone());
         let agents = (self.agents != next.agents).then(|| next.agents.clone());
         let preferences = (self.preferences != next.preferences).then(|| next.preferences.clone()).flatten();
-        (preferences.is_some() || !put.is_empty() || !remove.is_empty() || defaults.is_some() || agents.is_some())
-            .then_some(Change { preferences, put, remove, defaults, agents })
+        let availability = (self.availability != next.availability).then(|| next.availability.clone()).flatten();
+        (preferences.is_some()
+            || !put.is_empty()
+            || !remove.is_empty()
+            || defaults.is_some()
+            || agents.is_some()
+            || availability.is_some())
+        .then_some(Change { preferences, put, remove, defaults, agents, availability })
     }
 }
 

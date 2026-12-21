@@ -5,7 +5,7 @@ use look::{Corner, Shaped as _, Side, Space, Strength, Typeset as _};
 
 use super::choices::{Choice, View};
 use super::window::ModelLayout as Layout;
-use crate::model_selection::{Control, SelectionLabel, Target};
+use crate::model_selection::{Control, EmptyControl, SelectionLabel, Target};
 
 impl Layout {
     fn previews_turn(self) -> bool {
@@ -58,6 +58,7 @@ impl View<'_> {
             available: vec![true; count],
             open: layout.picker_open(),
             preview: layout == Layout::PointLevel,
+            empty: EmptyControl::Choose,
         };
         let button = control.button(self.window, self.cx);
         let trigger = h_flex()

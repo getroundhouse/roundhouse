@@ -287,3 +287,50 @@ async fn a_page_can_split_a_level_without_losing_the_preview_or_any_choices() {
         assert_eq!(Value::Array(seen), expected);
     }
 }
+
+#[tokio::test]
+async fn unconfigured_and_checking_agents_are_omitted_from_mcp_catalog_and_scale() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = described();
+    let mut codex = described();
+    codex.kind = AgentKind::Codex;
+    let mut antigravity = described();
+    antigravity.kind = AgentKind::Antigravity;
+    let offered = vec![offer("opus", "Opus", &[Effort::High], Effort::High)];
+    let hub = hub_offering(
+        dir.path(),
+        vec![
+            AgentOffer::static_models(claude, ModelCatalog { offered, default_model: None }),
+            AgentOffer::discoverable(codex, None),
+            AgentOffer::discoverable(antigravity, None),
+        ],
+    );
+    // Mark Codex explicitly signed out on local; leave Antigravity Checking.
+    let key = protocol::model::ModelListKey::Preflight {
+        agent: AgentKind::Codex,
+        provider: "local".into(),
+        account: None,
+        cli_version: None,
+    };
+    hub.model_list_not_signed_in(&key).await;
+    let mut w = hub.store.get_workspace(&"w".into()).unwrap();
+    w.path = Some("/ws".into());
+    hub.store.seed_update_workspace(&w).unwrap();
+    let server = Server { hub, dir, link: WorkerLink::unconnected() };
+
+    let catalog = read(&server, "get_model_catalog", &json!({})).await;
+    assert_eq!(catalog["unavailable_agents"], json!([]));
+    let agents: Vec<_> = catalog["models"].as_array().unwrap().iter().map(|m| m["agent"].as_str().unwrap()).collect();
+    assert_eq!(agents, ["claude"]);
+
+    let codex_only = read(&server, "get_model_catalog", &json!({"agent": "codex"})).await;
+    assert_eq!(codex_only["models"], json!([]));
+    assert_eq!(codex_only["unavailable_agents"], json!([]));
+
+    let scale = read(&server, "get_model_scale", &json!({})).await;
+    for level in scale["levels"].as_array().unwrap() {
+        for choice in level["choices"].as_array().unwrap() {
+            assert_eq!(choice["agent"], "claude", "unconfigured agents must not appear in scale: {scale}");
+        }
+    }
+}

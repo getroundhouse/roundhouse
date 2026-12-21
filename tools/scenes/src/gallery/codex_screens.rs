@@ -108,9 +108,21 @@ fn titled_with_agents() -> TestHub {
 }
 
 fn asking_models() -> TestHub {
+    use protocol::model::{Account, AccountDefault, HeldLogin, ModelService};
+
     let hub = titled_with_agents();
-    let key =
-        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None };
+    let account = Account {
+        login_agent: Some(AgentKind::Codex),
+        held_login: Some(HeldLogin { connected_at_ms: test_hub::NOW_MS - test_hub::HOUR_MS, ends_at_ms: None }),
+        ..protocol::fixtures::account("codex-login-0001")
+    };
+    hub.accounts().add(&account);
+    hub.accounts().set_default(&AccountDefault {
+        agent: AgentKind::Codex,
+        account: account.id.clone(),
+        automatic: false,
+    });
+    let key = ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: account.id };
     hub.add_model_list(ModelList { key, lookup: ModelLookup::Asking, rev: Rev::default() }, None);
     hub
 }

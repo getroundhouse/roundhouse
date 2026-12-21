@@ -54,7 +54,7 @@ impl ModelPage {
             crate::names::provider(list.as_ref().map(|v| v.value.as_ref()), provider).to_owned()
         };
         let workspace = Choices::new(catalog.clone(), provider, None, None, |kind| records.agents().of(kind).is_some());
-        let chat = session.map(|chat| Choices::for_chat(catalog.clone(), provider, chat, records, look::now_ms(cx)));
+        let chat = session.map(|chat| Choices::for_chat(catalog.clone(), provider, chat, records));
         Preview { workspace: Some((name, workspace)), chat }
     }
 

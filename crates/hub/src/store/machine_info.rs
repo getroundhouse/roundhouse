@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use protocol::client::machines::{ChooseLocalCli, MachineLogin};
 use protocol::model::{AgentAccount, AgentKind, CliSource, ProviderName, SessionId};
-use rusqlite::params;
+use rusqlite::{OptionalExtension as _, params};
 
 use super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
 
@@ -70,25 +72,55 @@ impl Store {
     }
 }
 
+columns! {struct Ambient {provider, agent, logged_in = "COALESCE(json_extract(identity,'$.logged_in'), 0)"}}
+columns! {struct Reported {agent, provider}}
+
+/// Newest observed ambient `logged_in` status per `(provider, agent)` across `machine_agent_logins`, including
+/// signed-out readings (`logged_in = 0`) so cold restarts know which agents were already checked.
+pub(super) fn provider_ambient_logins(
+    conn: &rusqlite::Connection,
+) -> Result<HashMap<(ProviderName, AgentKind), bool>, StoreError> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT {} FROM machine_agent_logins ORDER BY read_at_ms DESC, provider, instance",
+        Ambient::LIST,
+    ))?;
+    let c = Ambient::at(0);
+    let mut rows = statement.query([])?;
+    let mut logins = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let provider: String = row.at(c.provider)?;
+        let Some(agent) = AgentKind::parse(&row.at::<String>(c.agent)?) else { continue };
+        let logged_in: bool = row.at(c.logged_in)?;
+        logins.entry((ProviderName::from(provider), agent)).or_insert(logged_in);
+    }
+    Ok(logins)
+}
+
 /// Local workspaces share one login. A hub account never supplants what the machine last reported.
+/// Returns `Some((agent, provider))` when a row was inserted or updated.
 pub(super) fn remember_login(
     db: &rusqlite::Connection,
     session: &SessionId,
     identity: &AgentAccount,
     at: i64,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<Option<(AgentKind, ProviderName)>> {
     let json = serde_json::to_string(identity).map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-    db.execute(
-        "INSERT INTO machine_agent_logins(provider,instance,agent,machine,identity,read_at_ms)
-         SELECT w.provider, CASE WHEN w.provider='local' THEN 'local' ELSE w.instance_id END,
-                x.agent, w.name, ?1, ?2
-         FROM chats s JOIN chat_execution x ON x.chat_id=s.id
-         JOIN workspaces w ON s.workspace_id=w.id
-         WHERE s.id=?3 AND x.account_source IS NOT 'hub'
-         ON CONFLICT(provider,instance,agent) DO UPDATE SET machine=excluded.machine,
-             identity=excluded.identity, read_at_ms=excluded.read_at_ms
-         WHERE excluded.read_at_ms >= machine_agent_logins.read_at_ms",
-        params![json, at, session.as_str()],
-    )?;
-    Ok(())
+    let c = Reported::at(0);
+    let row: Option<(String, String)> = db
+        .query_row(
+            "INSERT INTO machine_agent_logins(provider,instance,agent,machine,identity,read_at_ms)
+             SELECT w.provider, CASE WHEN w.provider='local' THEN 'local' ELSE w.instance_id END,
+                    x.agent, w.name, ?1, ?2
+             FROM chats s JOIN chat_execution x ON x.chat_id=s.id
+             JOIN workspaces w ON s.workspace_id=w.id
+             WHERE s.id=?3 AND x.account_source IS NOT 'hub'
+             ON CONFLICT(provider,instance,agent) DO UPDATE SET machine=excluded.machine,
+                 identity=excluded.identity, read_at_ms=excluded.read_at_ms
+             WHERE excluded.read_at_ms >= machine_agent_logins.read_at_ms
+             RETURNING agent, provider",
+            params![json, at, session.as_str()],
+            |row| Ok((row.at(c.agent)?, row.at(c.provider)?)),
+        )
+        .optional()?;
+    Ok(row.and_then(|(agent, provider)| Some((AgentKind::parse(&agent)?, ProviderName::from(provider)))))
 }

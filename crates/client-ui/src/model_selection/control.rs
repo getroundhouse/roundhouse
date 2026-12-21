@@ -24,19 +24,32 @@ impl Target {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EmptyControl {
+    #[default]
+    Choose,
+    Loading,
+    NoAgents,
+}
+
 pub struct Control {
     pub target: Target,
     pub label: Option<SelectionLabel>,
     pub available: Vec<bool>,
     pub open: bool,
     pub preview: bool,
+    pub empty: EmptyControl,
 }
 
 impl super::Choices {
     pub fn control(&self, target: Target, open: bool) -> Control {
         let label = self.current.as_ref().map(|s| self.label(s));
-        let available = (0..self.levels().len()).map(|index| self.at(index).is_some()).collect();
-        Control { target, label, available, open, preview: false }
+        let available = if self.has_visible_levels() {
+            (0..self.levels().len()).map(|index| self.at(index).is_some()).collect()
+        } else {
+            Vec::new()
+        };
+        Control { target, label, available, open, preview: false, empty: self.empty_state() }
     }
 }
 
@@ -60,7 +73,12 @@ impl Control {
             Target::Workspace => ("new-workspace-model", "Choose a model for this workspace"),
         };
         let mut details = h_flex().gap(Space::XSmall).typeset(Type::Detail, window).text_color(colors.text_muted);
-        let mut title = "Choose model".to_owned();
+        let mut title = match self.empty {
+            EmptyControl::Loading => "Loading models…",
+            EmptyControl::NoAgents => "No agents configured",
+            EmptyControl::Choose => "Choose model",
+        }
+        .to_owned();
         if let Some(label) = &self.label {
             title.clone_from(&label.model);
             let dot = label.effort.is_some() && label.speed.is_some();

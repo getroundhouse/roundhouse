@@ -93,6 +93,7 @@ impl Hub {
         }
         // A hello can change display details even if recording the status fails.
         self.provider_changes.send_replace(());
+        self.model_lists.notify_catalog_changed();
     }
 
     async fn record_provider(

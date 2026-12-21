@@ -51,6 +51,7 @@ mod questions;
 mod queue;
 mod reading;
 mod records;
+pub(crate) use records::CatalogSnapshot;
 mod replies_heard;
 mod repos;
 pub(crate) use repos::Deleted;
