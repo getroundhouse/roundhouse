@@ -21,6 +21,12 @@ fn typed_elsewhere(text: &str) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep { text: text.to_string(), ..NewWorkspaceDraftToKeep::default() }
 }
 
+fn open_with_models(ui: &mut Ui<'_>) {
+    ui.open_new_workspace();
+    // The picker button appears while the catalog is loading. Its levels need the catalog.
+    ui.wait("the model levels", |ui| ui.has(("model-level", 4usize)));
+}
+
 fn chosen(ui: &Ui<'_>) -> (ModelName, Effort) {
     ui.cx.read_entity(&ui.dialog(), |d, _| d.chosen()).expect("the hub describes the agent the first chat runs")
 }
@@ -76,8 +82,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     let files = tempfile::tempdir().unwrap();
     let notes = files.path().join("notes.txt");
     std::fs::write(&notes, "the first line\n").unwrap();
-    ui.open_new_workspace();
-    ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
+    open_with_models(&mut ui);
     let starting = (ModelName::named("fable"), Effort::Medium);
     ui.wait("level 4 with only Claude available", |ui| chosen(ui) == starting);
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
@@ -94,7 +99,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     ui.open_again_on();
 
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
-    ui.open_new_workspace();
+    open_with_models(&mut ui);
     ui.wait("the file it kept", |ui| ui.dialog_attached() == ["notes.txt"]);
     assert_eq!(ui.dialog_text(), "effort; attached");
     assert!(ui.dialog_planning());
@@ -248,8 +253,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     let client = hub.connect("test").unwrap();
     fail_workspace_creation(&hub);
 
-    ui.open_new_workspace();
-    ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
+    open_with_models(&mut ui);
     ui.choose_model("new-workspace-model", "Sonnet");
     let picked = chosen(&ui);
     ui.press("shift-tab");
@@ -273,8 +277,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
 fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppContext) {
     let (hub, mut ui) = open_with_a_repo(cx);
     fail_workspace_creation(&hub);
-    ui.open_new_workspace();
-    ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
+    open_with_models(&mut ui);
     let starting = chosen(&ui);
     ui.choose_model("new-workspace-model", "Sonnet");
     ui.paste_text("first request");
@@ -298,8 +301,7 @@ fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppC
 #[gpui_kit::test]
 fn the_model_shortcuts_and_settings_leave_the_workspace_draft_in_place(cx: &mut TestAppContext) {
     let (_hub, mut ui) = open_with_a_repo(cx);
-    ui.open_new_workspace();
-    ui.wait("the starting level", |ui| ui.has(("model-level", 4usize)));
+    open_with_models(&mut ui);
     ui.input("Check");
     ui.press("alt-secondary-left");
     assert_eq!(chosen(&ui), (ModelName::named("opus"), Effort::High));
