@@ -24,6 +24,17 @@ pub(crate) fn providers(
         .ok_or_else(|| "Waiting for the hub…".into())
 }
 
+pub(crate) fn catalog(
+    hub: &Hub,
+    owner: EntityId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Result<Option<Arc<protocol::client::agent_catalog::Catalog>>, String> {
+    let watch = listen(format!("model-catalog-{owner}"), || hub.watch_catalog(), window, cx);
+    let published = watch.read(cx).0.current().map_err(|e| ClientError::from(e).to_string())?;
+    Ok(published.filter(|list| list.fresh).map(|list| list.value))
+}
+
 pub(crate) fn switches(
     hub: &Hub,
     owner: EntityId,

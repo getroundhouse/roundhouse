@@ -142,6 +142,83 @@ fn catalog_resolves_static_direct_and_preflight_entries_uniformly() {
 }
 
 #[test]
+fn all_models_combines_alias_efforts_but_keeps_each_versions_own_choices() {
+    let models = |version, effort: Effort| {
+        let mut opus = crate::fixtures::offer("opus", "Opus", std::slice::from_ref(&effort), effort.clone());
+        opus.resolved_model = Some(ModelName::named(version));
+        ModelCatalog { offered: vec![opus], default_model: None }
+    };
+    let login = |provider: &str, choices| Entry {
+        key: ModelListKey::Preflight {
+            agent: AgentKind::Claude,
+            provider: provider.into(),
+            account: None,
+            cli_version: None,
+        },
+        choices,
+    };
+    let first = models("claude-opus-5-5", Effort::Medium);
+    let second = models("claude-opus-5-6", Effort::High);
+    let catalog = Catalog {
+        through: Rev::default(),
+        preferences: None,
+        defaults: vec![],
+        agents: vec![crate::fixtures::claude(), described(AgentKind::Unknown), described(AgentKind::Codex)],
+        entries: vec![
+            login("first", Choices::Ready(first)),
+            login("second", Choices::Refreshing { previous: Some(second) }),
+            preflight_entry(&"local".into(), None, None, Choices::Ready(non_empty_catalog("opus"))),
+        ],
+    };
+
+    let all: Vec<_> = catalog.all_models().collect();
+    let [(claude, list), (codex, other)] = all.as_slice() else { panic!("{all:?}") };
+    assert_eq!((claude.kind, codex.kind), (AgentKind::Claude, AgentKind::Codex));
+    let alias = ModelName::named("opus");
+    assert_eq!(list.offered.len(), 3);
+    assert_eq!(list.resolved_label(&alias), None);
+    assert_eq!(list.efforts_for(&alias), [Effort::Medium, Effort::High]);
+    assert_eq!(list.efforts_for(&ModelName::named("claude-opus-5-5")), [Effort::Medium]);
+    assert_eq!(list.efforts_for(&ModelName::named("claude-opus-5-6")), [Effort::High]);
+    assert_eq!(other.offered, non_empty_catalog("opus").offered);
+}
+
+#[test]
+fn all_models_includes_speeds_from_other_logins_without_changing_the_default_logins_offer() {
+    use crate::capability::settings::{ServiceTier, Speed};
+
+    let fast = ServiceTier { id: Speed::from("priority".to_owned()), name: "Fast".into() };
+    let ultra = ServiceTier { id: Speed::from("ultrafast".to_owned()), name: "Ultra fast".into() };
+    let account = |name: &str, tiers| {
+        let sol = crate::fixtures::offer("sol", "Sol", &[Effort::High], Effort::High).with_codex_tiers(tiers);
+        Entry {
+            key: ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: name.into() },
+            choices: Choices::Ready(ModelCatalog { offered: vec![sol], default_model: None }),
+        }
+    };
+    let catalog = Catalog {
+        through: Rev::default(),
+        preferences: None,
+        defaults: vec![AgentDefault { agent: AgentKind::Codex, login: DefaultLogin::Account("first".into()) }],
+        agents: vec![described(AgentKind::Codex)],
+        entries: vec![account("first", vec![fast.clone()]), account("second", vec![fast.clone(), ultra.clone()])],
+    };
+
+    let (_, all) = catalog.all_models().next().unwrap();
+    let [sol] = all.offered.as_slice() else { panic!("{all:?}") };
+    assert_eq!(sol.efforts.len(), 1);
+    assert_eq!(sol.speeds, [fast.id.clone(), ultra.id.clone()]);
+    let info = sol.speed_info.as_ref().unwrap();
+    assert_eq!(info.order, [Speed::Standard, fast.id.clone(), ultra.id.clone()]);
+    assert_eq!(info.labels, [fast, ultra.clone()]);
+
+    let Resolved::Ready { models, .. } = catalog.for_new_chat(AgentKind::Codex, &"local".into()) else {
+        panic!("expected the first login's catalog");
+    };
+    assert!(!models.offer(&sol.model).unwrap().offers_speed(&ultra.id));
+}
+
+#[test]
 fn unavailable_choices_round_trip_and_resolve_as_unavailable() {
     let sandbox = ProviderName::from("sandbox");
     let antigravity = described(AgentKind::Antigravity);

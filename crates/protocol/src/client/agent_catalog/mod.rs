@@ -1,3 +1,4 @@
+mod all_models;
 mod catalog;
 mod service;
 #[cfg(test)]

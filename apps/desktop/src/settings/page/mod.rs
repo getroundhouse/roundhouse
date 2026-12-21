@@ -10,6 +10,8 @@ mod lists;
 mod login_timing;
 mod machine_info;
 mod machines;
+mod models;
+pub(crate) use models::ModelPage;
 mod navigation;
 mod notifications;
 mod panel;

@@ -139,8 +139,13 @@ pub(crate) fn set(cx: &mut App) {
 
 fn bind_composer(cx: &mut App) {
     let prompt = format!("{} > Input", composing::KEY_CONTEXT);
+    // Windows takes Ctrl-Escape for Start. Use the same number key on both Ctrl platforms.
+    let reset = if cx.platform_info().is_mac() { "secondary-escape" } else { "secondary-0" };
     // Bind after the field's own Shift-Tab, so the composer's wins over outdent.
-    cx.bind_keys([key("shift-tab", TogglePlanMode, Some(&prompt), cx)]);
+    cx.bind_keys([
+        key("shift-tab", TogglePlanMode, Some(&prompt), cx),
+        key(reset, crate::ResetModel, Some(&prompt), cx),
+    ]);
     client_ui::model_selection::bind_picker_keys(&prompt, cx);
 }
 

@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use super::settings_view::{Back, SettingsView};
 use super::sidebar::{SECONDARY_WIDTH, grouped};
-use super::{Page, PageId};
+use super::{Page, PageId, Within};
 use crate::app::TOP_STRIP;
 use crate::window_place::MIN_WIDTH;
 
@@ -155,5 +155,15 @@ impl Navigation {
             .justify_end()
             .pr(look::Space::Medium)
             .child(button)
+    }
+}
+
+impl Within {
+    pub(super) fn show_page(&self, page: PageId, window: &mut Window, cx: &mut App) {
+        self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        self.chosen.update(cx, |target, cx| {
+            *target = Some(page);
+            cx.notify();
+        });
     }
 }

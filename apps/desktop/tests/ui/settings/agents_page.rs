@@ -112,3 +112,27 @@ fn a_page_pulled_past_its_top_stretches_as_a_macs_does(cx: &mut TestAppContext) 
     let pulled_to = ui.bounds(id("account", first)).top();
     assert!(pulled_to > rests_at, "it stretches down from {rests_at:?}, to {pulled_to:?}");
 }
+
+#[gpui_kit::test]
+fn models_from_agents_shows_the_saved_order_before_the_first_workspace(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = in_agents_of(cx, TestHub::new());
+    ui.click("agent-models");
+    ui.wait("the starting level", |ui| ui.has("model-start"));
+    let first = ui.label(("edit-level", 3usize)).unwrap();
+    ui.click("model-start");
+    assert_eq!(ui.label(("start-at-level", 3usize)), Some(first));
+    ui.click(("start-at-level", 1usize));
+    ui.wait("the saved starting level", |ui| ui.label("model-start").as_deref() == Some("New workspaces, Level 2"));
+    ui.click("models-back");
+    ui.wait("Agents", |ui| ui.on("agent-models"));
+
+    ui.cx.simulate_window_resize(ui.handle, gpui_kit::size(px(480.0), px(820.0)));
+    assert_eq!(ui.label("agent-models").as_deref(), Some("Models"));
+    ui.click("agent-models");
+    ui.wait("the saved level in the narrow layout", |ui| {
+        ui.label("model-start").as_deref() == Some("New workspaces, Level 2")
+    });
+    ui.press("escape");
+    ui.wait("back to Agents", |ui| ui.on("agent-models"));
+    assert!(ui.view().records().workspaces().is_empty());
+}

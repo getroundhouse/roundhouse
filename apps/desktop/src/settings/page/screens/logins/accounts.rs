@@ -56,6 +56,7 @@ pub enum AgentPage {
 pub enum AgentAction {
     Select(AgentKind),
     Open(AgentPage),
+    Models,
     Installation(AgentKind),
     ChooseDefault(AccountId),
     Automatic,
@@ -205,9 +206,17 @@ impl Agents<'_> {
                     .on_click(click(&self.handle, AgentAction::Select(a.kind))),
             );
         }
+        let action = |id: &'static str, name: &'static str, icon, small: bool| {
+            if small {
+                look::icon_button(id, ButtonKind::Quiet, ControlSize::Regular, icon)
+                    .accessibility_label(name)
+                    .tooltip(name)
+            } else {
+                look::button(id, ButtonKind::Quiet, ControlSize::Regular, name).icon(icon)
+            }
+        };
         let install = || {
-            look::button("local-installation", ButtonKind::Quiet, ControlSize::Regular, "Local installation")
-                .icon(IconName::Server)
+            action("local-installation", "Local installation", IconName::Server, list.width < px(480.0))
                 .on_click(click(&self.handle, AgentAction::Installation(self.agent)))
         };
         if self.local && !compact {
@@ -220,9 +229,11 @@ impl Agents<'_> {
                 .off(self.disabled || editing)
                 .on_click(self.open(AgentPage::Connect))
         };
+        let models = action("agent-models", "Models", IconName::Settings2, compact);
         let heading = h_flex()
             .gap(Space::Medium)
             .child(layout::title("Agents", window))
+            .child(models.off(self.disabled || editing).on_click(click(&self.handle, AgentAction::Models)))
             .children((self.local && compact).then(install))
             .children(connect.then(button));
         v_flex().gap(Space::Large).child(heading).child(tabs)

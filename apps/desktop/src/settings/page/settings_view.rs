@@ -243,6 +243,7 @@ pub(crate) enum PageId {
     Notifications,
     Permissions,
     Agents,
+    Models(super::ModelPage),
     Git,
     Providers,
     ToolServers(protocol::model::ProjectId),
@@ -268,7 +269,7 @@ impl PageId {
             PageId::Voice => "settings-page-voice",
             PageId::Notifications => "settings-page-notifications",
             PageId::Permissions => "settings-page-permissions",
-            PageId::Agents => "settings-page-agents",
+            PageId::Agents | PageId::Models(_) => "settings-page-agents",
             PageId::Git => "settings-page-git",
             PageId::Providers => "settings-page-providers",
         }
@@ -358,6 +359,7 @@ pub(super) fn found(mut sections: Vec<Section>, search: &str) -> Vec<Section> {
 /// The first page the search leaves, if it has left nothing on the chosen one, which stays chosen.
 pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Page> {
     let pages = || sections.iter().flat_map(|section| &section.pages);
+    let chosen = chosen.map(|id| if matches!(id, PageId::Models(_)) { PageId::Agents } else { id });
     chosen.and_then(|id| pages().find(|page| page.id == id)).or_else(|| pages().next())
 }
 

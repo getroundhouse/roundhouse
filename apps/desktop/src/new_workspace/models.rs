@@ -83,6 +83,14 @@ impl NewWorkspaceDialog {
         self.chosen_agent.is_none() && self.model.is_none() && self.effort.is_none()
     }
 
+    pub(super) fn clear_model(&mut self) {
+        self.chosen_agent = None;
+        self.model = None;
+        self.effort = None;
+        self.level_id = None;
+        self.speed = None;
+    }
+
     fn starting_choice(&self) -> Option<(ScaleLevelId, ModelSelection)> {
         if !self.untouched() {
             return None;
@@ -184,14 +192,24 @@ impl ModelHost for NewWorkspaceDialog {
         self.keeping.hub()
     }
 
-    fn manage(&self, cx: &mut Context<Self>) {
-        cx.emit(super::DialogEvent::ManageModels);
+    fn manage(&self, level: Option<ScaleLevelId>, cx: &mut Context<Self>) {
+        cx.emit(super::DialogEvent::ManageModels(self.effective_provider(), level));
     }
 
     fn choices(&self, _: &App) -> Choices {
         let current = self.displayed();
         let Ok(Some(catalog)) = self.model_lookup.catalog() else { return Choices::waiting(current) };
         Choices::new(catalog, &self.effective_provider(), None, current, |a| self.offer.agents.of(a).is_some())
+    }
+
+    fn reset_model(&mut self, cx: &mut Context<Self>) {
+        if self.untouched() {
+            return;
+        }
+        self.clear_model();
+        self.plan(self.planning());
+        self.keep(true, cx);
+        cx.notify();
     }
 
     fn apply(&mut self, pick: Pick, cx: &mut Context<Self>) {

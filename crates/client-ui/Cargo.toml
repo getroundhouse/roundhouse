@@ -7,7 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-testing = []
+testing = ["look/testing", "protocol/testing"]
 
 [dependencies]
 hint-words.workspace = true

@@ -47,6 +47,7 @@ pub(super) fn commands(app: &AppView, window: &Window, cx: &App) -> Vec<Command>
     add(Group::Workspace, "New chat", Lucide::MessageSquare, Box::new(crate::NewChat));
     add(Group::Workspace, "Lower model level", Lucide::ArrowLeft, Box::new(ChooseModel::Lower));
     add(Group::Workspace, "Raise model level", Lucide::ArrowRight, Box::new(ChooseModel::Higher));
+    add(Group::Workspace, "Reset model selection", Lucide::RotateCcw, Box::new(crate::ResetModel));
     add(Group::Workspace, "New terminal", Lucide::SquareTerminal, Box::new(crate::NewTerminal));
     add(
         Group::App,

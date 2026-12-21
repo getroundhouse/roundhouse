@@ -136,6 +136,7 @@ fn every_screen_looks_as_approved() {
         ])
         .chain(super::agent_picker::NAMES)
         .chain(super::model_selection::NAMES)
+        .chain(super::model_settings::CASES.map(|(name, ..)| name))
         .chain(super::diagnostics::CASES.map(|(name, ..)| name))
         .collect();
     problems.extend(DESKTOP.without_a_screen(&names).into_iter().map(|name| format!("{name}.png has no screen")));

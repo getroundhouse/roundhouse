@@ -16,7 +16,7 @@ pub struct Pick {
 #[derive(Clone, PartialEq, Eq)]
 pub struct Choices {
     pub(super) agents: Vec<Source>,
-    catalog: Option<Arc<Catalog>>,
+    pub(super) catalog: Option<Arc<Catalog>>,
     pub(super) current: Option<ModelSelection>,
 }
 
@@ -24,14 +24,35 @@ pub struct Choices {
 pub(super) struct Source {
     pub kind: AgentKind,
     pub name: String,
-    ready: Option<ModelListKey>,
+    pub(super) ready: Option<Ready>,
     pub unavailable: Option<String>,
     pub retry: Option<ModelListKey>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Ready {
+    Entry(ModelListKey),
+    Combined(Arc<ModelCatalog>),
 }
 
 impl Choices {
     pub fn waiting(current: Option<ModelSelection>) -> Self {
         Self { agents: vec![], catalog: None, current }
+    }
+
+    pub fn for_chat(
+        catalog: Arc<Catalog>,
+        provider: &ProviderName,
+        chat: &Session,
+        records: &client_core::records::Snapshot,
+        now_ms: i64,
+    ) -> Self {
+        let signed_out = records.agents_needing_login(now_ms);
+        Self::new(catalog, provider, Some(chat), Some(chat.composer_selection()), |kind| {
+            records.agents().of(kind).is_some_and(|a| {
+                kind == chat.agent || (a.capabilities.conversation.handoff.is_some() && !signed_out.contains(&kind))
+            })
+        })
     }
 
     pub fn new(
@@ -62,7 +83,7 @@ impl Choices {
                 source.unavailable = match resolved {
                     _ if !allowed => Some(format!("{} is unavailable.", a.name)),
                     Resolved::Ready { entry, .. } => {
-                        source.ready = Some(entry.key.clone());
+                        source.ready = Some(Ready::Entry(entry.key.clone()));
                         None
                     }
                     Resolved::Loading { .. } => Some("Loading models…".into()),
@@ -83,11 +104,13 @@ impl Choices {
     // The composer redraws as the agent streams. Keep the shared snapshot and look up the
     // selected login’s offer in it, so each frame needn’t copy every model.
     pub(super) fn models(&self, kind: AgentKind) -> Option<&ModelCatalog> {
-        let key = self.source(kind)?.ready.as_ref()?;
-        self.catalog.as_ref()?.entry(key)?.choices.catalog()
+        match self.source(kind)?.ready.as_ref()? {
+            Ready::Entry(key) => self.catalog.as_ref()?.entry(key)?.choices.catalog(),
+            Ready::Combined(models) => Some(models),
+        }
     }
 
-    fn preferences(&self) -> Option<&ModelPreferences> {
+    pub(super) fn preferences(&self) -> Option<&ModelPreferences> {
         self.catalog.as_ref()?.preferences.as_ref()
     }
 

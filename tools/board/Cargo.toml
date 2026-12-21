@@ -8,7 +8,7 @@ license.workspace = true
 
 [dependencies]
 clap.workspace = true
-client-ui.workspace = true
+client-ui = { workspace = true, features = ["testing"] }
 # Finds what's laid out in a window with no screen, which GPUI has only for its tests.
 gpui-kit = { workspace = true, features = ["test-support"] }
 headless.workspace = true

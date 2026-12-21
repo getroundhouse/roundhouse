@@ -153,6 +153,7 @@ actions!(
         NextChat,
         PreviousChat,
         TogglePlanMode,
+        ResetModel,
         Find,
         ToggleChatDiagnostics,
         FindNext,

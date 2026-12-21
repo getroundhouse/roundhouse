@@ -20,7 +20,7 @@ The dialog holds everything the first prompt needs:
 
 - **The project.** Its name at the top opens a menu of the others. For a [project with several repositories](../concepts/projects.md#multi-repo-projects), choose the one to work in.
 - **Files.** Paste a screenshot, drop files on the dialog, or choose them from the `+` at its bottom left.
-- **The model.** A new workspace starts at level 4. [Choose another level or model](choose-a-model.md) to use it in the first chat. The next workspace starts at 4 again.
+- **The model.** A new workspace uses your [starting level](customize-model-levels.md#choose-a-starting-level), initially 4. [Choose another level or model](choose-a-model.md) to use it in the first chat without changing that default.
 - **Plan mode.** `Shift-Tab`, or the `+`'s menu, has the agent plan and ask before it changes anything. The dialog turns copper while it's on.
 
 ![The new-workspace dialog in plan mode](../../spec/screens/new-workspace-planning.png)

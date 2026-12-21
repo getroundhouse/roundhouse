@@ -56,33 +56,10 @@ pub enum ModelScene {
     Popover(ModelLayout),
     Composer(ModelLayout),
     Controls(ModelLayout),
-    Settings(ModelSettings),
-    Page(ModelSettings),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ModelSettings {
-    StartRow,
-    StartRowMenu,
-    ModelMenu,
-    Reordered,
-    Unavailable,
-    Restore,
-    Saved,
-    Updated,
-    Applied,
-    Crowded,
-    Solo,
-    Speed,
-    SpeedFast,
-    FasterOnly,
-    Add,
-    Move,
-    Organize,
-    Insert,
-    Remove,
-    Narrow,
-    NarrowLevel,
+    #[cfg(feature = "testing")]
+    Settings(crate::model_selection::settings::Example),
+    #[cfg(feature = "testing")]
+    Page(crate::model_selection::settings::Example),
 }
 
 /// Holds the unchanged part of the gallery window underneath the option.
@@ -107,7 +84,9 @@ impl ModelScene {
         match self {
             Self::Chat(_) | Self::Composer(_) => true,
             Self::Popover(layout) => layout.narrow_picker(),
-            Self::Dialog(_) | Self::Workspace(_) | Self::Controls(_) | Self::Settings(_) | Self::Page(_) => false,
+            Self::Dialog(_) | Self::Workspace(_) | Self::Controls(_) => false,
+            #[cfg(feature = "testing")]
+            Self::Settings(_) | Self::Page(_) => false,
         }
     }
 }
@@ -163,16 +142,18 @@ impl RenderOnce for ModelWindow {
                     .child(ui.chat(layout, 478.0));
                 canvas.w(px(800.0)).h(px(860.0)).overflow_hidden().child(image).child(controls)
             }
+            #[cfg(feature = "testing")]
             ModelScene::Settings(layout) => {
                 let content = h_flex()
                     .w(px(1170.0))
                     .h(px(860.0))
                     .items_start()
                     .child(image.w(px(290.0)).h_full())
-                    .child(ui.settings(layout));
+                    .child(layout.draw(window, cx));
                 canvas.child(content)
             }
-            ModelScene::Page(layout) => canvas.child(ui.settings(layout)),
+            #[cfg(feature = "testing")]
+            ModelScene::Page(layout) => canvas.child(layout.draw(window, cx)),
         }
     }
 }

@@ -45,7 +45,7 @@ pub(crate) enum DialogEvent {
     /// Asks to create the workspace, sent only while the app could make one. It takes the request with
     /// [`NewWorkspaceDialog::take_request`].
     Create,
-    ManageModels,
+    ManageModels(ProviderName, Option<protocol::model_scale::ScaleLevelId>),
     Error(String),
 }
 
@@ -252,11 +252,7 @@ impl NewWorkspaceDialog {
         let text = self.prompt.text(cx);
         self.prompt.dictation.update(cx, |field, cx| field.sent(dictation_ui::Within::default(), text.clone(), cx));
         self.prompt.clear(window, cx);
-        self.chosen_agent = None;
-        self.model = None;
-        self.effort = None;
-        self.level_id = None;
-        self.speed = None;
+        self.clear_model();
         self.mode = None;
         let files = self.attached.take();
         let coming_back = self.stop_bringing_back();

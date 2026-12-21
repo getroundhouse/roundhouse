@@ -21,7 +21,7 @@ use super::{Choices, Pick, Target};
 pub enum Decision {
     Apply(Pick),
     Cancel,
-    Manage,
+    Manage(Option<protocol::model_scale::ScaleLevelId>),
     Retry(protocol::model::ModelListKey),
 }
 
@@ -47,6 +47,7 @@ pub struct Picker {
     pub(super) scroll: ScrollHandle,
     pub(super) effort_scroll: ScrollHandle,
     pub(super) width: Pixels,
+    pub(super) assignment: Option<super::settings::Assignment>,
     input: Entity<InputState>,
     _changes: Subscription,
     pub(super) finish: Finish,
@@ -85,6 +86,7 @@ impl Picker {
             level_index: current_index.unwrap_or(0),
             target,
             input,
+            assignment: None,
             choices,
             width,
             switching: None,
@@ -222,6 +224,9 @@ impl Picker {
 
     pub(super) fn apply(&self, window: &mut Window, cx: &mut App) {
         let Some(selection) = self.preview.clone() else { return };
+        if self.assignment.is_some() && !self.assignment_plan().is_some_and(|p| p.allowed) {
+            return;
+        }
         let level_id = self
             .choices
             .at(self.level_index)
@@ -253,7 +258,9 @@ impl Picker {
         let field = look::field("model-search", &self.input, look::FieldKind::Boxed, ControlSize::Regular)
             .accessibility_label("Search models, agents and efforts")
             .icon(gpui_kit::component::IconName::Search);
-        let field = if self.query.is_empty() {
+        let field = if self.query.is_empty() && self.assignment.is_some() {
+            field
+        } else if self.query.is_empty() {
             field.after(look::key(KeyKind::Capped, "secondary-j"))
         } else {
             field.after(
@@ -262,6 +269,9 @@ impl Picker {
                     .on_click(cx.listener(|t, _, w, cx| t.clear(w, cx))),
             )
         };
+        if self.assignment.is_some() {
+            return h_flex().child(field);
+        }
         let mut tabs = look::switch(SwitchKind::Tracked);
         for (id, name, levels) in [("picker-levels", "Levels", true), ("picker-models", "Models", false)] {
             if levels && self.choices.levels().is_empty() {
@@ -278,7 +288,7 @@ impl Picker {
     fn footer(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let manage = look::button("manage-models", ButtonKind::Quiet, ControlSize::Small, "Manage models…")
             .icon(Glyph::Settings)
-            .on_click(cx.listener(|t, _, w, cx| (t.finish)(Decision::Manage, w, cx)));
+            .on_click(cx.listener(|t, _, w, cx| (t.finish)(t.manage(), w, cx)));
         let footer = h_flex()
             .gap(Space::Small)
             .line_over(cx)
@@ -320,12 +330,18 @@ impl Render for Picker {
         let height = Self::body_height(self.choices.levels().len(), window);
         let header = self.header(cx);
         let body = if self.levels() { self.scale(window, cx) } else { self.models(window, cx) };
-        look::over(cx)
+        let (surface, content) = if let Some(assignment) = self.assignment {
+            (div().w_full(), self.assignment_content(assignment, header, body.h(height), window, cx))
+        } else {
+            (
+                look::over(cx).w(self.width.min(px(Self::WIDTH))).p(Space::Medium),
+                v_flex().gap(Space::Small).child(header).child(body.h(height)).child(self.footer(window, cx)),
+            )
+        };
+        surface
             .region(look::Region::AgentPicker)
             .occlude()
             .key_context("ModelPicker")
-            .w(self.width.min(px(Self::WIDTH)))
-            .p(Space::Medium)
             .typeset(Type::Body, window)
             .on_action(cx.listener(|t, _: &LeavePicker, w, cx| t.escape(w, cx)))
             .on_action(cx.listener(|t, _: &NextOption, _, cx| t.cycle(false, cx)))
@@ -348,7 +364,7 @@ impl Render for Picker {
                 t.step(-1, cx);
                 cx.stop_propagation();
             }))
-            .child(v_flex().gap(Space::Small).child(header).child(body.h(height)).child(self.footer(window, cx)))
+            .child(content)
     }
 }
 
