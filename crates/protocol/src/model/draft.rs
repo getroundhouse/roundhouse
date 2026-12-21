@@ -29,8 +29,8 @@ pub struct NewWorkspaceDraft {
     pub model: Option<ModelName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<Effort>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub level: Option<crate::levels::LevelId>,
+    #[serde(rename = "level", default, skip_serializing_if = "Option::is_none")]
+    pub level_id: Option<crate::model_scale::ScaleLevelId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<crate::capability::settings::Speed>,
     /// `None` for the one the agent starts a chat in.
@@ -60,8 +60,8 @@ pub struct NewWorkspaceDraftToKeep {
     pub model: Option<ModelName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<Effort>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub level: Option<crate::levels::LevelId>,
+    #[serde(rename = "level", default, skip_serializing_if = "Option::is_none")]
+    pub level_id: Option<crate::model_scale::ScaleLevelId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<crate::capability::settings::Speed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

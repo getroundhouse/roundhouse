@@ -235,7 +235,7 @@ fn a_catalog_cannot_bypass_model_name_checks() {
 
 #[test]
 fn a_level_uses_the_current_agents_login_and_the_selected_provider() {
-    use crate::levels::{Level, LevelId, ModelChoice, ModelPreferences};
+    use crate::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 
     let local = ProviderName::from("local");
     let cloud = ProviderName::from("cloud");
@@ -246,12 +246,12 @@ fn a_level_uses_the_current_agents_login_and_the_selected_provider() {
     };
     let pick = |agent, name| ModelChoice { agent, model: ModelName::named(name), effort: Effort::High };
     let choices = vec![pick(AgentKind::Codex, "orchard"), pick(AgentKind::Claude, "opus")];
-    let start = LevelId(3);
+    let start_level_id = ScaleLevelId(3);
     let prefs = ModelPreferences {
-        levels: vec![Level { id: start, choices }],
+        levels: vec![ScaleLevel { id: start_level_id, choices }],
         rev: Rev::default(),
         custom: true,
-        start,
+        start_level_id,
         speeds: Vec::new(),
     };
     let mut catalog = Catalog {
@@ -272,11 +272,14 @@ fn a_level_uses_the_current_agents_login_and_the_selected_provider() {
     chat.agent = AgentKind::Codex;
     chat.account_source = Some(AccountSource::Hub);
     chat.account = Some("plan".into());
-    assert_eq!(catalog.resolve_level(start, &cloud, Some(&chat), |_| true).unwrap().agent, AgentKind::Codex);
-    assert_eq!(catalog.resolve_level(start, &cloud, None, |_| true).unwrap().agent, AgentKind::Claude);
-    assert_eq!(catalog.resolve_level(start, &local, None, |_| true).unwrap().agent, AgentKind::Codex);
-    assert_eq!(catalog.resolve_level(start, &local, None, |a| a != AgentKind::Codex).unwrap().agent, AgentKind::Claude);
+    assert_eq!(catalog.resolve_level(start_level_id, &cloud, Some(&chat), |_| true).unwrap().agent, AgentKind::Codex);
+    assert_eq!(catalog.resolve_level(start_level_id, &cloud, None, |_| true).unwrap().agent, AgentKind::Claude);
+    assert_eq!(catalog.resolve_level(start_level_id, &local, None, |_| true).unwrap().agent, AgentKind::Codex);
+    assert_eq!(
+        catalog.resolve_level(start_level_id, &local, None, |a| a != AgentKind::Codex).unwrap().agent,
+        AgentKind::Claude
+    );
     catalog.defaults[0].login = DefaultLogin::Unavailable("expired".into());
-    assert_eq!(catalog.resolve_level(start, &local, None, |_| true).unwrap().agent, AgentKind::Claude);
-    assert!(catalog.resolve_level(start, &local, None, |_| false).is_none());
+    assert_eq!(catalog.resolve_level(start_level_id, &local, None, |_| true).unwrap().agent, AgentKind::Claude);
+    assert!(catalog.resolve_level(start_level_id, &local, None, |_| false).is_none());
 }

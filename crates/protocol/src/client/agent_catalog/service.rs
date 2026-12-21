@@ -28,7 +28,9 @@ pub trait AgentCatalog {
 
     /// Replace the personal settings only if their revision still matches.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn save_preferences(preferences: crate::levels::ModelPreferences) -> Command<crate::levels::ModelPreferences>;
+    fn save_preferences(
+        preferences: crate::model_scale::ModelPreferences,
+    ) -> Command<crate::model_scale::ModelPreferences>;
 
     /// Every agent the hub supports, its dynamic model lists, and its default login selections.
     #[subscription]

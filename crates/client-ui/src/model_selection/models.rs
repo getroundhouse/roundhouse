@@ -204,8 +204,8 @@ impl Picker {
             e.id().as_str()?;
             let chosen = e.id() == &selection.effort;
             let next = ModelSelection { effort: e.id().clone(), ..selection.clone() };
-            let level = self.choices.position(&next);
-            ranked |= level.is_some();
+            let level_index = self.choices.level_index(&next);
+            ranked |= level_index.is_some();
             Some(
                 look::list_row(("model-effort", index), RowSize::Small)
                     .listed(label.clone())
@@ -218,7 +218,7 @@ impl Picker {
                             .when(chosen, |v| v.text_color(look::colors(cx).current))
                             .child(label),
                     )
-                    .children(level.map(|n| number(n + 1, chosen, window, cx)))
+                    .children(level_index.map(|n| number(n + 1, chosen, window, cx)))
                     .on_click(cx.listener(move |t, _, w, cx| {
                         t.preview = Some(next.clone());
                         t.focus(w, cx);

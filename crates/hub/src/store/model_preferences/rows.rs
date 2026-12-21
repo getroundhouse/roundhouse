@@ -2,8 +2,8 @@ use std::time::Instant;
 
 use protocol::capability::settings::Effort;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::levels::{Level, LevelId, ModelChoice, ModelPreferences, ModelSpeed};
 use protocol::model::{AgentKind, ModelName, Rev};
+use protocol::model_scale::{ModelChoice, ModelPreferences, ModelSpeed, ScaleLevel, ScaleLevelId};
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::{Deserialize, Serialize};
 
@@ -12,12 +12,13 @@ use super::super::{ByColumn, Columns, Store, StoreError, columns, database, lock
 /// Following Roundhouse stores no copy. An edited scale keeps its selectors and order across upgrades.
 #[derive(Serialize, Deserialize)]
 struct Saved {
-    custom: Option<Vec<Level>>,
-    start: LevelId,
+    custom: Option<Vec<ScaleLevel>>,
+    #[serde(rename = "start")]
+    start_level_id: ScaleLevelId,
     speeds: Vec<ModelSpeed>,
 }
 
-fn recommended() -> Vec<Level> {
+fn recommended() -> Vec<ScaleLevel> {
     use Effort::{High, Medium, Xhigh};
     let choice = |agent, id, effort| ModelChoice { agent, model: ModelName::named(id), effort };
     let sol = |effort| choice(AgentKind::Codex, "gpt-6.2-sol", effort);
@@ -28,11 +29,11 @@ fn recommended() -> Vec<Level> {
     let helium = |effort| choice(AgentKind::Antigravity, "gemini-helium", effort);
     let neon = |effort| choice(AgentKind::Antigravity, "gemini-4-neon", effort);
     vec![
-        Level { id: LevelId(1), choices: vec![sol(Medium), helium(Medium), sonnet(High)] },
-        Level { id: LevelId(2), choices: vec![sol(Xhigh), opus(Medium), neon(Medium)] },
-        Level { id: LevelId(3), choices: vec![astra(Medium), opus(High), helium(Xhigh)] },
-        Level { id: LevelId(4), choices: vec![astra(High), fable(Medium), neon(High), opus(Xhigh)] },
-        Level { id: LevelId(5), choices: vec![astra(Xhigh), neon(Xhigh), fable(High)] },
+        ScaleLevel { id: ScaleLevelId(1), choices: vec![sol(Medium), helium(Medium), sonnet(High)] },
+        ScaleLevel { id: ScaleLevelId(2), choices: vec![sol(Xhigh), opus(Medium), neon(Medium)] },
+        ScaleLevel { id: ScaleLevelId(3), choices: vec![astra(Medium), opus(High), helium(Xhigh)] },
+        ScaleLevel { id: ScaleLevelId(4), choices: vec![astra(High), fable(Medium), neon(High), opus(Xhigh)] },
+        ScaleLevel { id: ScaleLevelId(5), choices: vec![astra(Xhigh), neon(Xhigh), fable(High)] },
     ]
 }
 
@@ -40,7 +41,7 @@ impl Saved {
     fn effective(self, rev: Rev) -> ModelPreferences {
         let custom = self.custom.is_some();
         let levels = self.custom.unwrap_or_else(recommended);
-        ModelPreferences { rev, levels, custom, start: self.start, speeds: self.speeds }
+        ModelPreferences { rev, levels, custom, start_level_id: self.start_level_id, speeds: self.speeds }
     }
 }
 
@@ -51,7 +52,7 @@ pub(in crate::store) fn preferences(conn: &Connection) -> Result<ModelPreference
     let row = conn.query_row(&query, [], |row| Ok((row.at::<String>(c.settings)?, rev_of(row, c.rev)?))).optional()?;
     Ok(match row {
         Some((text, rev)) => serde_json::from_str::<Saved>(&text)?.effective(rev),
-        None => Saved { custom: None, start: LevelId(4), speeds: Vec::new() }.effective(Rev::default()),
+        None => Saved { custom: None, start_level_id: ScaleLevelId(4), speeds: Vec::new() }.effective(Rev::default()),
     })
 }
 
@@ -75,7 +76,7 @@ impl Store {
         }
         let saved = Saved {
             custom: requested.custom.then_some(requested.levels),
-            start: requested.start,
+            start_level_id: requested.start_level_id,
             speeds: requested.speeds,
         };
         let text = serde_json::to_string(&saved).map_err(StoreError::from)?;

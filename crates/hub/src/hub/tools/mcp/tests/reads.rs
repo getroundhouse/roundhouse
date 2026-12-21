@@ -7,9 +7,16 @@ use super::*;
 #[tokio::test]
 async fn either_mcp_version_gives_both_representations_of_the_same_complete_object() {
     let server = Server::new();
-    for name in
-        ["list_workspaces", "get_workspace", "get_transcript", "get_diagnostics", "get_project", "get_diff_comments"]
-    {
+    for name in [
+        "get_model_scale",
+        "get_model_catalog",
+        "list_workspaces",
+        "get_workspace",
+        "get_transcript",
+        "get_diagnostics",
+        "get_project",
+        "get_diff_comments",
+    ] {
         let params = json!({"name":name,"arguments":{"toolSummary":"Reading"}});
         for (head, call) in
             [(headers("tools/call", Some(name)), request("tools/call", &params)), (said(), body("tools/call", &params))]
@@ -30,6 +37,28 @@ async fn either_mcp_version_gives_both_representations_of_the_same_complete_obje
                 assert_eq!(record["chats"][0]["chat"], "roundhouse://chat/s");
             }
         }
+    }
+}
+
+#[tokio::test]
+async fn model_reads_reject_invalid_filters_destinations_and_cursors() {
+    let server = Server::new();
+    for (name, args, code) in [
+        ("get_model_catalog", json!({"agent":"unknown"}), "invalid_input"),
+        ("get_model_catalog", json!({"after":0}), "invalid_input"),
+        ("get_model_scale", json!({"after":999}), "invalid_input"),
+        ("get_model_scale", json!({"agent":"claude"}), "unexpected_input"),
+        ("get_model_scale", json!({"provider":"unknown"}), "invalid_input"),
+        ("get_model_scale", json!({"workspace":"roundhouse://workspace/w","provider":"local"}), "invalid_input"),
+        (
+            "get_model_catalog",
+            json!({"workspace":"roundhouse://workspace/w","project":"roundhouse://project/r"}),
+            "invalid_input",
+        ),
+    ] {
+        let call = body("tools/call", &json!({"name":name,"arguments":args}));
+        let result = &answered(&server, &said(), &call).await.to_json()["result"];
+        assert_eq!(support::problem(result)["code"], code, "{name} {args}");
     }
 }
 

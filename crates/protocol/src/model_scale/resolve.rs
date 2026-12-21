@@ -1,4 +1,4 @@
-use super::{LevelId, ModelChoice, ModelPreferences};
+use super::{ModelChoice, ModelPreferences, ScaleLevelId};
 use crate::capability::settings::ModelCatalog;
 use crate::client::agent_catalog::{Catalog, Resolved};
 use crate::model::{AgentKind, ProviderName, Session};
@@ -8,7 +8,7 @@ impl ModelPreferences {
     /// Preview and selection use the same ordering. Delivery only validates the captured result.
     pub fn resolve<'a>(
         &self,
-        id: LevelId,
+        id: ScaleLevelId,
         mut available: impl FnMut(AgentKind) -> Option<&'a ModelCatalog>,
     ) -> Option<ModelSelection> {
         self.level(id)?.choices.iter().find_map(|choice| self.select(choice, available(choice.agent)?))
@@ -28,7 +28,7 @@ impl Catalog {
     /// The current agent keeps its bound account. Each alternative would start with its own login.
     pub fn resolve_level(
         &self,
-        id: LevelId,
+        id: ScaleLevelId,
         provider: &ProviderName,
         chat: Option<&Session>,
         mut enabled: impl FnMut(AgentKind) -> bool,

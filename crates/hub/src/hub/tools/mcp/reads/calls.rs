@@ -25,9 +25,11 @@ enum Kind {
     Transcript,
     Diagnostics,
     Search,
+    ModelCatalog,
+    ModelScale,
 }
 
-static READS: LazyLock<[Read; 8]> = LazyLock::new(|| {
+static READS: LazyLock<[Read; 10]> = LazyLock::new(|| {
     [
         Read { kind: Kind::Projects, definition: schemas::projects() },
         Read { kind: Kind::List, definition: schemas::list() },
@@ -37,6 +39,8 @@ static READS: LazyLock<[Read; 8]> = LazyLock::new(|| {
         Read { kind: Kind::Transcript, definition: schemas::transcript() },
         Read { kind: Kind::Diagnostics, definition: schemas::diagnostics() },
         Read { kind: Kind::Search, definition: schemas::search() },
+        Read { kind: Kind::ModelCatalog, definition: schemas::model_catalog() },
+        Read { kind: Kind::ModelScale, definition: schemas::model_scale() },
     ]
 });
 
@@ -103,6 +107,9 @@ impl Read {
                 .map_err(chat_error)?;
                 transcript::transcript(read).ok_or_else(unsupported)
             }
+            Kind::ModelCatalog | Kind::ModelScale => {
+                super::models::read(caller, &input, project_id, self.kind == Kind::ModelScale).await
+            }
             Kind::Search => {
                 let query = input.search(project_id)?;
                 let target = if query.workspace.is_some() { "workspace" } else { "chat" };
@@ -113,7 +120,7 @@ impl Read {
     }
 }
 
-fn unsupported() -> Value {
+pub(super) fn unsupported() -> Value {
     json!({"code":"unsupported","message":"Update Roundhouse to use this tool."})
 }
 

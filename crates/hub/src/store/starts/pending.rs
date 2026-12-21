@@ -3,8 +3,9 @@
 
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ModeChoice;
-use protocol::capability::settings::Effort;
+use protocol::capability::settings::{Effort, Speed};
 use protocol::model::{AgentKind, ClientMessageId, FollowId, ModelName, SessionId, WorkspaceId};
+use protocol::prompt::SelectionOrigin;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,10 @@ pub struct PendingStart {
     pub model: Option<ModelName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<Effort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<Speed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<SelectionOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeChoice>,
     /// The chat made for it, once it's recorded.

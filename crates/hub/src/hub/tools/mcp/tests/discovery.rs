@@ -42,6 +42,8 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "get_transcript",
         "get_diagnostics",
         "search_transcript",
+        "get_model_catalog",
+        "get_model_scale",
         workspaces::START,
         workspaces::chat::NAME,
         "prompt_chat",

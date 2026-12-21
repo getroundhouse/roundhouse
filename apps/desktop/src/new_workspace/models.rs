@@ -2,8 +2,8 @@ use client_ui::model_selection::{Choices, Pick, Picker, Target};
 use gpui_kit::{AnyElement, App, Context, Entity};
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::agent_catalog::Resolved;
-use protocol::levels::LevelId;
 use protocol::model::{AgentDescription, ModelName, ProviderName};
+use protocol::model_scale::ScaleLevelId;
 use protocol::prompt::ModelSelection;
 
 use super::NewWorkspaceDialog;
@@ -83,23 +83,23 @@ impl NewWorkspaceDialog {
         self.chosen_agent.is_none() && self.model.is_none() && self.effort.is_none()
     }
 
-    fn starting_choice(&self) -> Option<(LevelId, ModelSelection)> {
+    fn starting_choice(&self) -> Option<(ScaleLevelId, ModelSelection)> {
         if !self.untouched() {
             return None;
         }
         let catalog = self.model_lookup.catalog().ok()??;
-        let level = catalog.preferences.as_ref()?.start;
+        let level_id = catalog.preferences.as_ref()?.start_level_id;
         let choice = catalog
-            .resolve_level(level, &self.effective_provider(), None, |kind| self.offer.agents.of(kind).is_some())?;
-        Some((level, choice))
+            .resolve_level(level_id, &self.effective_provider(), None, |kind| self.offer.agents.of(kind).is_some())?;
+        Some((level_id, choice))
     }
 
     pub(super) fn capture_selection(&mut self) {
         if !self.needs_selection_check() {
             return;
         }
-        if let Some((level, choice)) = self.starting_choice() {
-            self.level = Some(level);
+        if let Some((level_id, choice)) = self.starting_choice() {
+            self.level_id = Some(level_id);
             self.speed = Some(choice.speed);
             self.model = Some(choice.model);
             self.effort = Some(choice.effort);
@@ -196,7 +196,7 @@ impl ModelHost for NewWorkspaceDialog {
 
     fn apply(&mut self, pick: Pick, cx: &mut Context<Self>) {
         let selected = pick.selection;
-        self.level = pick.level;
+        self.level_id = pick.level_id;
         self.speed = Some(selected.speed);
         self.chosen_agent = Some(selected.agent);
         self.model = Some(selected.model);

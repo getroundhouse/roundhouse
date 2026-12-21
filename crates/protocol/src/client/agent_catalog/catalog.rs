@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use crate::capability::settings::ModelCatalog;
-use crate::levels::ModelPreferences;
 use crate::model::{AccountId, AccountSource, AgentDescription, AgentKind, ModelListKey, ProviderName, Rev, Session};
+use crate::model_scale::ModelPreferences;
 
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]

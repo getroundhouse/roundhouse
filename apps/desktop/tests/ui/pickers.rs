@@ -257,7 +257,7 @@ fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut TestAppContext) {
-    use protocol::levels::LevelId;
+    use protocol::model_scale::ScaleLevelId;
     use protocol::prompt::SelectionOrigin;
 
     let mut models = protocol::fixtures::claude_models();
@@ -276,7 +276,7 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
         ui.label("model-picker").as_deref() == Some("Fable Medium") && ui.on("send")
     });
     let origin = || hub.session(&chat).unwrap().composer.unwrap().origin;
-    assert_eq!(origin(), SelectionOrigin::Level(LevelId(4)));
+    assert_eq!(origin(), SelectionOrigin::Level(ScaleLevelId(4)));
     ui.press("secondary-j");
     assert!(ui.label(("level-choice", 0usize)).unwrap().contains("Unavailable"));
     assert_eq!(

@@ -124,7 +124,7 @@ impl ModelHost for WorkspacePane {
                 model: Some(choice.model),
                 effort: Some(choice.effort),
                 speed: Some(choice.speed),
-                level: pick.level,
+                level_id: pick.level_id,
             },
             cx,
         );

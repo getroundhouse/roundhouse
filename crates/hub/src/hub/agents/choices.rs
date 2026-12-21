@@ -98,9 +98,9 @@ impl Hub {
     pub(crate) fn save_model_preferences(
         &self,
         access: &crate::incoming::ClientAccess,
-        requested: protocol::levels::ModelPreferences,
+        requested: protocol::model_scale::ModelPreferences,
         deadline: std::time::Instant,
-    ) -> Result<Option<protocol::levels::ModelPreferences>, ApiError> {
+    ) -> Result<Option<protocol::model_scale::ModelPreferences>, ApiError> {
         let rev = requested.rev;
         let result = self.store.save_model_preferences(requested, Some(deadline), || access.authorize_registered())?;
         if result.as_ref().is_some_and(|saved| saved.rev != rev) {

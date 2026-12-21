@@ -5,7 +5,7 @@ use gpui_kit::{
     Styled as _, Window, div, px, relative,
 };
 use look::{BadgeKind, ControlSize, Lined as _, RowSize, Space, Type, Typeset as _};
-use protocol::levels::ModelChoice;
+use protocol::model_scale::ModelChoice;
 
 use super::Picker;
 use super::choices::{effort_name, follows_agent, short_name};
@@ -15,21 +15,21 @@ impl Picker {
     pub(super) fn scale(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let list = LevelList {
             narrow: self.narrow(),
-            browsing: self.level + 1,
-            current: self.choices.current.as_ref().and_then(|s| self.choices.position(s)).map(|i| i + 1),
+            browsing: self.level_index + 1,
+            current: self.choices.current.as_ref().and_then(|s| self.choices.level_index(s)).map(|i| i + 1),
         };
         let levels = self.choices.levels();
         let defaults = levels.iter().enumerate().filter_map(|(index, level)| {
             let first = self.entry(level.choices.first()?);
             let row = list.default_row(index + 1, &first, level.choices.len() - 1, window, cx);
             Some(row.on_click(cx.listener(move |t, _, w, cx| {
-                t.level = index;
+                t.level_index = index;
                 t.reset();
                 t.focus(w, cx);
                 cx.notify();
             })))
         });
-        let alternatives = levels.get(self.level).into_iter().flat_map(|level| {
+        let alternatives = levels.get(self.level_index).into_iter().flat_map(|level| {
             level.choices.iter().enumerate().map(|(i, choice)| self.choice_row(choice, i, window, cx))
         });
         list.draw(defaults, alternatives, &self.scroll, window, cx)
@@ -49,10 +49,10 @@ impl Picker {
     fn choice_row(&self, choice: &ModelChoice, i: usize, window: &Window, cx: &Context<Self>) -> look::ListRow {
         let preview = self.preview.as_ref().is_some_and(|p| choice.matches(p));
         let current = self.choices.current.as_ref().is_some_and(|p| choice.matches(p));
-        let pick = self.choices.alternative(self.level, choice);
+        let pick = self.choices.alternative(self.level_index, choice);
         let availability = match &pick {
             None => Availability::Unavailable,
-            Some(pick) if i > 0 && pick.level.is_some() => Availability::FirstAvailable,
+            Some(pick) if i > 0 && pick.level_id.is_some() => Availability::FirstAvailable,
             Some(_) => Availability::Available,
         };
         let mut row = self.entry(choice).row(i, availability, preview, current, window, cx);
@@ -119,16 +119,16 @@ impl LevelList {
 
     pub(crate) fn default_row(
         &self,
-        level: usize,
+        level_number: usize,
         first: &LevelEntry,
         extra: usize,
         window: &Window,
         cx: &App,
     ) -> look::ListRow {
-        let row = look::list_row(("browse-level", level), RowSize::Regular)
-            .listed(format!("Level {level}"))
-            .chosen(self.browsing == level)
-            .child(number(level, self.current == Some(level), window, cx));
+        let row = look::list_row(("browse-level", level_number), RowSize::Regular)
+            .listed(format!("Level {level_number}"))
+            .chosen(self.browsing == level_number)
+            .child(number(level_number, self.current == Some(level_number), window, cx));
         if self.narrow {
             return row;
         }

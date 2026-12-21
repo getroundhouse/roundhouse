@@ -2,15 +2,15 @@ use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, ModelCatalog, ModelOffer, Speed};
 use protocol::client::agent_catalog::{Catalog, Resolved};
-use protocol::levels::{Level, LevelId, ModelChoice, ModelPreferences};
 use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName, Session};
+use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 use protocol::prompt::ModelSelection;
 
 /// A manual alternative can light a number without following future changes to its default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pick {
     pub selection: ModelSelection,
-    pub level: Option<LevelId>,
+    pub level_id: Option<ScaleLevelId>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -91,24 +91,24 @@ impl Choices {
         self.catalog.as_ref()?.preferences.as_ref()
     }
 
-    pub(super) fn levels(&self) -> &[Level] {
+    pub(super) fn levels(&self) -> &[ScaleLevel] {
         self.preferences().map_or(&[], |p| &p.levels)
     }
 
-    pub(super) fn position(&self, selection: &ModelSelection) -> Option<usize> {
+    pub(super) fn level_index(&self, selection: &ModelSelection) -> Option<usize> {
         self.levels().iter().position(|level| level.choices.iter().any(|c| c.matches(selection)))
     }
 
-    pub fn at(&self, index: usize) -> Option<Pick> {
-        let id = self.levels().get(index)?.id;
-        let selection = self.preferences()?.resolve(id, |agent| self.models(agent))?;
-        Some(Pick { selection, level: Some(id) })
+    pub fn at(&self, level_index: usize) -> Option<Pick> {
+        let level_id = self.levels().get(level_index)?.id;
+        let selection = self.preferences()?.resolve(level_id, |agent| self.models(agent))?;
+        Some(Pick { selection, level_id: Some(level_id) })
     }
 
-    pub(super) fn alternative(&self, index: usize, choice: &ModelChoice) -> Option<Pick> {
+    pub(super) fn alternative(&self, level_index: usize, choice: &ModelChoice) -> Option<Pick> {
         let selection = self.preferences()?.select(choice, self.models(choice.agent)?)?;
-        let level = self.at(index).filter(|p| p.selection == selection).and_then(|p| p.level);
-        Some(Pick { selection, level })
+        let level_id = self.at(level_index).filter(|p| p.selection == selection).and_then(|p| p.level_id);
+        Some(Pick { selection, level_id })
     }
 
     pub(super) fn usual(&self, agent: AgentKind, model: &ModelName) -> &Speed {

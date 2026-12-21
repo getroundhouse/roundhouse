@@ -14,6 +14,7 @@ mod diagnostics;
 mod discovery;
 mod legacy;
 mod messages;
+mod models;
 mod proposing;
 mod reads;
 mod review;

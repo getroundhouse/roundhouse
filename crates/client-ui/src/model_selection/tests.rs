@@ -11,8 +11,8 @@ use gpui_kit::{
 use protocol::capability::settings::{Effort, ModelCatalog, Speed};
 use protocol::client::agent_catalog::{Catalog, Choices as Offered, Entry};
 use protocol::fixtures::{claude_models, offer};
-use protocol::levels::{Level, LevelId, ModelChoice, ModelPreferences};
 use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName};
+use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 use protocol::prompt::ModelSelection;
 
 use super::{Choices, ChooseModel, Decision, Picker, Target};
@@ -35,8 +35,8 @@ fn with_models(edit: impl FnOnce(&mut ModelCatalog, &mut ModelCatalog)) -> Choic
     let mut agent = protocol::fixtures::claude();
     agent.kind = codex;
     agent.name = "Codex".into();
-    let level = Level {
-        id: LevelId(81),
+    let level = ScaleLevel {
+        id: ScaleLevelId(81),
         choices: vec![
             ModelChoice { agent: codex, model: sol.clone(), effort: Effort::High },
             ModelChoice { agent: claude, model: opus, effort: Effort::High },
@@ -49,7 +49,7 @@ fn with_models(edit: impl FnOnce(&mut ModelCatalog, &mut ModelCatalog)) -> Choic
     let prefs = ModelPreferences {
         custom: true,
         rev: protocol::model::Rev::default(),
-        start: level.id,
+        start_level_id: level.id,
         levels: vec![level],
         speeds: vec![],
     };
@@ -71,10 +71,10 @@ fn a_number_is_a_position_and_only_its_first_available_choice_follows_the_level(
     assert_eq!(choices.label(current).number, Some(1));
     assert_eq!(choices.label(current).speed.as_deref(), Some("Fast"));
     let sol = choices.at(0).unwrap();
-    assert_eq!(sol.level, Some(LevelId(81)));
+    assert_eq!(sol.level_id, Some(ScaleLevelId(81)));
     assert_eq!(sol.selection.speed, Speed::Standard);
     let other = choices.alternative(0, &choices.levels()[0].choices[1]).unwrap();
-    assert_eq!(other.level, None);
+    assert_eq!(other.level_id, None);
     assert_eq!(choices.label(&other.selection).number, Some(1));
     choices.agents.remove(0);
     assert_eq!(choices.at(0).unwrap().selection, other.selection);
@@ -90,7 +90,7 @@ fn an_effort_in_the_query_takes_priority_over_the_current_level_in_any_word_orde
         assert_eq!(rows.len(), 1);
         let preview = rows[0].preview(&choices);
         assert_eq!(preview.effort, Effort::Max);
-        assert_eq!(choices.position(&preview), None);
+        assert_eq!(choices.level_index(&preview), None);
     }
     assert_eq!(choices.search("opus", None)[0].preview(&choices).effort, Effort::High);
     assert_eq!(choices.search("extra opus high", None)[0].preview(&choices).effort, Effort::Xhigh);
@@ -170,7 +170,7 @@ fn return_applies_the_highlighted_alternative_and_search_can_be_cleared_before_d
     cx.run_until_parked();
     let Decision::Apply(pick) = changes.borrow_mut().pop().unwrap() else { panic!() };
     assert_eq!(pick.selection.model.as_str(), "opus");
-    assert_eq!(pick.level, None);
+    assert_eq!(pick.level_id, None);
     cx.simulate_input("max claude opus");
     cx.run_until_parked();
     cx.update(|w, _| assert_eq!(w.find(("model-match", 0usize)).label(), Some("Opus")));
@@ -216,7 +216,7 @@ fn editing_an_effort_and_speed_is_tentative_until_applied(cx: &mut TestAppContex
     let Decision::Apply(pick) = changes.borrow_mut().pop().unwrap() else { panic!() };
     assert_eq!(pick.selection.effort, Effort::Low);
     assert_eq!(pick.selection.speed, Speed::Standard);
-    assert_eq!(pick.level, None);
+    assert_eq!(pick.level_id, None);
 }
 
 struct Draft {

@@ -90,7 +90,8 @@ async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
     let follow = left_ready(&hub, &chat, |start| start).await;
     let id = followed(&follow);
     let worker = hub.workers.lock().get(&source.id).unwrap().clone();
-    let args = json!({"workspace":format!("roundhouse://workspace/{id}"),"prompt":"Review the parser"});
+    let args =
+        json!({"workspace":format!("roundhouse://workspace/{id}"),"prompt":"Review the parser","model_scale_level":1});
     let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
     let ask = ForwardMcp {
         question_run: None,

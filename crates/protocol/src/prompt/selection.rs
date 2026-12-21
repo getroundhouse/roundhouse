@@ -23,7 +23,7 @@ impl ModelSelection {
 #[serde(from = "String", into = "String")]
 pub enum SelectionOrigin {
     Manual,
-    Level(crate::levels::LevelId),
+    Level(crate::model_scale::ScaleLevelId),
     Unknown,
 }
 
@@ -36,7 +36,7 @@ impl From<String> for SelectionOrigin {
         value
             .strip_prefix("level-")
             .and_then(|n| n.parse().ok())
-            .map_or(Self::Unknown, |id| Self::Level(crate::levels::LevelId(id)))
+            .map_or(Self::Unknown, |id| Self::Level(crate::model_scale::ScaleLevelId(id)))
     }
 }
 

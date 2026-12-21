@@ -5,10 +5,9 @@ use std::sync::Arc;
 use protocol::attachment::Attachment;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, AskKey, Follow, FollowId, FollowOf, ProjectId, Repository, SessionId, StartedBy, ToldBy, Workspace,
-    WorkspaceId,
+    AskKey, Follow, FollowId, FollowOf, Repository, SessionId, StartedBy, ToldBy, Workspace, WorkspaceId,
 };
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, SelectionOrigin};
 use protocol::worker::{StartWorkspace, WorkspaceStarted};
 use providers::Provider;
 use tracing::Instrument as _;
@@ -17,7 +16,9 @@ use super::super::super::{Hub, new_id};
 use super::super::naming::Names;
 use super::repositories;
 use crate::attachment_files::FileFor;
+use crate::hub::agents::{ChosenStart, StartModel};
 use crate::hub::attachments::checked_files;
+use crate::session::ChatSettings;
 use crate::spans;
 use crate::store::{PendingStart, StartRecorded, Store, WorkspacePlacement};
 
@@ -34,11 +35,12 @@ pub(super) struct Making {
 impl Hub {
     /// Record the workspace and the caller's follow together before starting the worker.
     /// A retry gets the same workspace even if the hub would refuse a new start.
-    pub(crate) async fn start_workspace(
+    pub(in crate::hub) async fn start_workspace(
         self: &Arc<Self>,
         asking: &WorkspaceId,
         session: SessionId,
         mut asked: StartWorkspace,
+        model: Option<StartModel>,
     ) -> Result<WorkspaceStarted, ApiError> {
         if let Some(earlier) = self.previous_start(&session, &asked.key).await? {
             return Ok(earlier);
@@ -47,10 +49,16 @@ impl Hub {
             Some(id) => id,
             None => self.workspace(asking).await?.project_id,
         };
-        let (repository, agent) = self.checked(&project_id, &asked).await?;
+        Prompt::carrying(asked.prompt.as_str(), asked.attachments.iter().collect()).check()?;
+        checked_files(&asked.attachments)?;
+        let repository =
+            repositories::named(&self.project_repositories(&project_id).await?, asked.repository.as_deref())?;
         let project = self.blocking(move |store| store.get_project(&project_id)).await?;
         let providers = self.providers();
         let (provider_name, provider) = providers.for_project(&project, asked.provider.as_ref())?;
+        let context =
+            crate::hub::ModelContext::Project { project: project.id.clone(), provider: Some(provider_name.clone()) };
+        let chosen = self.checked(context, &asked, model).await?;
         // Refused here, before anything is recorded, as the app's New workspace is.
         let (repository, placement) = self.workspace_on(&project.id, Some(&repository.id), provider.as_ref()).await?;
         let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };
@@ -65,7 +73,7 @@ impl Hub {
                 return Err(e);
             }
         };
-        let (start, kept, key) = (pending(&follow, &asked, agent, files), placement.clone(), asked.key.clone());
+        let (start, kept, key) = (pending(&follow, &asked, chosen, files), placement.clone(), asked.key.clone());
         let recording =
             move |store: &Store, record: &Workspace| store.record_start(record, &kept, &start, &follow, &key);
         let mut names = Names::new(None);
@@ -94,20 +102,20 @@ impl Hub {
         Ok(WorkspaceStarted { workspace: Some(workspace), follow })
     }
 
-    /// The repository `asked` names, and the agent its chat runs, once the agent offers what it asks for. Refused in
-    /// words the agent can act on, as `start_workspace`'s tool says them.
     async fn checked(
         self: &Arc<Self>,
-        project: &ProjectId,
+        context: crate::hub::ModelContext,
         asked: &StartWorkspace,
-    ) -> Result<(Repository, AgentKind), ApiError> {
-        Prompt::carrying(asked.prompt.as_str(), asked.attachments.iter().collect()).check()?;
-        checked_files(&asked.attachments)?;
+        model: Option<StartModel>,
+    ) -> Result<ChosenStart, ApiError> {
+        if let Some(request) = model {
+            return self.select_start(context, request, asked.mode).await;
+        }
+        // Goes at worker protocol 8. Only a worker on 6 sends the start as a direct request.
         let agent = asked.agent.unwrap_or_else(|| self.new_chat_kind());
-        let repository = repositories::named(&self.project_repositories(project).await?, asked.repository.as_deref())?;
-        let context = crate::hub::ModelContext::Project { project: project.clone(), provider: None };
-        self.settings_for_start(agent, context, asked.model.clone(), asked.effort.clone(), asked.mode).await?;
-        Ok((repository, agent))
+        let settings =
+            self.settings_for_start(agent, context, asked.model.clone(), asked.effort.clone(), asked.mode).await?;
+        Ok(ChosenStart { agent, settings: ChatSettings::named(settings)?, origin: SelectionOrigin::Unknown })
     }
 
     pub(in crate::hub) async fn previous_start(
@@ -154,15 +162,18 @@ fn follow_of_start(asking: &WorkspaceId, session: SessionId, asked: &StartWorksp
 }
 
 /// What the start `follow` follows makes and sends, with `files` kept already.
-fn pending(follow: &Follow, asked: &StartWorkspace, agent: AgentKind, files: Vec<Attachment>) -> PendingStart {
+fn pending(follow: &Follow, asked: &StartWorkspace, chosen: ChosenStart, files: Vec<Attachment>) -> PendingStart {
+    let ChosenStart { agent, settings, origin } = chosen;
     PendingStart {
         follow_chat: asked.follow_chat,
         follow: follow.id.clone(),
         prompt: asked.prompt.clone(),
         files,
         agent,
-        model: asked.model.clone(),
-        effort: asked.effort.clone(),
+        model: Some(settings.model),
+        effort: Some(settings.effort),
+        speed: Some(settings.speed),
+        origin: Some(origin),
         mode: asked.mode,
         session: None,
     }

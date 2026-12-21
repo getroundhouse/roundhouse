@@ -1,7 +1,7 @@
 use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
 use protocol::client::ErrorCode;
-use protocol::levels::{LevelId, ModelPreferences, ModelSpeed};
 use protocol::model::{AgentKind, ModelName};
+use protocol::model_scale::{ModelPreferences, ModelSpeed, ScaleLevelId};
 use protocol::prompt::ModelSelection;
 
 use crate::store::Store;
@@ -15,7 +15,7 @@ fn default_scale_agrees_with_the_review_tool_including_priority() {
     assert!(!prefs.custom);
     let reviewed: serde_json::Value =
         serde_json::from_str(include_str!("../../../../../tools/model-scale/proposal.json")).unwrap();
-    assert_eq!(reviewed["start"], prefs.start.0);
+    assert_eq!(reviewed["start"], prefs.start_level_id.0);
     let levels = reviewed["levels"].as_array().unwrap();
     assert_eq!(levels.len(), prefs.levels.len());
     for (shown, level) in levels.iter().zip(prefs.levels) {
@@ -66,7 +66,7 @@ fn the_default_resolves_in_priority_order_for_every_agent_subset() {
                 assert!(expected.unwrap().matches(&selected));
             }
         }
-        let picked = prefs.resolve(prefs.start, available);
+        let picked = prefs.resolve(prefs.start_level_id, available);
         let expected = match mask {
             1 | 3 | 5 | 7 => Some(("gpt-6.3-astra", Effort::High)),
             2 | 6 => Some(("fable", Effort::Medium)),
@@ -76,7 +76,7 @@ fn the_default_resolves_in_priority_order_for_every_agent_subset() {
         assert_eq!(picked.as_ref().map(|p| (p.model.as_str(), p.effort.clone())), expected);
     }
     let only_opus = offering(&["opus"]);
-    let last = prefs.resolve(prefs.start, |a| (a == AgentKind::Claude).then_some(&only_opus)).unwrap();
+    let last = prefs.resolve(prefs.start_level_id, |a| (a == AgentKind::Claude).then_some(&only_opus)).unwrap();
     assert_eq!((last.model.as_str(), last.effort), ("opus", Effort::Xhigh));
 }
 
@@ -91,7 +91,7 @@ fn custom_choices_survive_reopening_and_reset_preserves_independent_settings() {
     custom.custom = true;
     custom.levels.reverse();
     custom.levels[0].choices.reverse();
-    custom.start = LevelId(3);
+    custom.start_level_id = ScaleLevelId(3);
     custom.speeds.push(ModelSpeed {
         agent: AgentKind::Codex,
         model: ModelName::named("gpt-6.2-sol"),
@@ -112,7 +112,7 @@ fn custom_choices_survive_reopening_and_reset_preserves_independent_settings() {
     let next = reopened.save_model_preferences(reset, None, || Ok(())).unwrap().unwrap();
     assert!(!next.custom);
     assert_eq!(next.levels, initial.levels);
-    assert_eq!((next.start, next.speeds), (saved.start, saved.speeds));
+    assert_eq!((next.start_level_id, next.speeds), (saved.start_level_id, saved.speeds));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{App, Context, KeyBinding, KeyBindingContextPredicate, actions};
-use protocol::levels::ModelPreferences;
+use protocol::model_scale::ModelPreferences;
 use protocol::prompt::ModelSelection;
 
 use super::Picker;
@@ -46,7 +46,7 @@ impl Picker {
         if !self.levels() {
             return;
         }
-        self.level = self.level.saturating_add_signed(delta);
+        self.level_index = self.level_index.saturating_add_signed(delta);
         self.reset();
         cx.notify();
     }
@@ -81,12 +81,12 @@ impl Picker {
 
     pub(super) fn step(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.levels() {
-            let Some(level) = self.choices.levels().get(self.level) else { return };
+            let Some(level) = self.choices.levels().get(self.level_index) else { return };
             let options = level
                 .choices
                 .iter()
                 .enumerate()
-                .filter_map(|(i, c)| Some((i, self.choices.alternative(self.level, c)?.selection)))
+                .filter_map(|(i, c)| Some((i, self.choices.alternative(self.level_index, c)?.selection)))
                 .collect::<Vec<_>>();
             let current = options.iter().position(|(_, s)| {
                 self.preview.as_ref().is_some_and(|p| p.agent == s.agent && p.model == s.model && p.effort == s.effort)
@@ -125,8 +125,8 @@ impl Picker {
         let offer = self.choices.models(p.agent)?.offer(&p.model)?;
         let mut next = p.clone();
         if self.column == Column::Effort {
-            let levels: Vec<_> = offer.efforts.iter().filter(|e| e.id().as_str().is_some()).collect();
-            if let Some(e) = stepped(&levels, levels.iter().position(|e| e.id() == &p.effort), delta) {
+            let efforts: Vec<_> = offer.efforts.iter().filter(|e| e.id().as_str().is_some()).collect();
+            if let Some(e) = stepped(&efforts, efforts.iter().position(|e| e.id() == &p.effort), delta) {
                 next.effort = e.id().clone();
             }
         } else {

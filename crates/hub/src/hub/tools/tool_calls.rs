@@ -177,7 +177,7 @@ impl Hub {
             R::ReadPrompts(ask, reply) => self.agent_prompts(ask).await.map(reply),
             R::ReadWorkspaceDiff(ask, reply) => self.agent_diff(ask).await.map(reply),
             R::ReadProject(reply) => self.project_for_agent(workspace_id).await.map(reply),
-            R::StartWorkspace(asked, reply) => self.start_workspace(workspace_id, session_id, asked).await.map(reply),
+            R::StartWorkspace(ask, reply) => self.start_workspace(workspace_id, session_id, ask, None).await.map(reply),
             R::DiffComments(reply) => {
                 let comments = self.comment_list(workspace_id.clone()).await?;
                 Ok(reply(DiffComments { comments }))

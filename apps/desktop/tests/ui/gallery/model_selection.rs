@@ -12,8 +12,8 @@ use look::{Space, Type, Typeset as _};
 use protocol::capability::settings::{Effort, ModelCatalog, Speed};
 use protocol::client::agent_catalog::{Catalog, Choices as Offered, Entry};
 use protocol::fixtures::offer;
-use protocol::levels::{Level, LevelId, ModelChoice, ModelPreferences};
 use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName};
+use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevel, ScaleLevelId};
 use protocol::prompt::ModelSelection;
 use spec_screens::{DESKTOP, report};
 
@@ -85,9 +85,9 @@ fn catalog() -> Catalog {
     let preferences = ModelPreferences {
         custom: true,
         rev: protocol::model::Rev::default(),
-        start: LevelId(4),
+        start_level_id: ScaleLevelId(4),
         speeds: vec![],
-        levels: (1..).zip(levels).map(|(id, choices)| Level { id: LevelId(id), choices }).collect(),
+        levels: (1..).zip(levels).map(|(id, choices)| ScaleLevel { id: ScaleLevelId(id), choices }).collect(),
     };
     let mut sol = offer("sol", "GPT-6.2-Sol", &[Low, Medium, High, Xhigh], Medium);
     sol.speeds = vec![Speed::Fast, Speed::from("ultrafast".to_owned())];

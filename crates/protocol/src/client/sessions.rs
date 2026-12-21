@@ -11,18 +11,22 @@ pub struct SessionSelect {
     /// With no model, start with the agent's defaults or return to the running agent's selection.
     pub model: Option<crate::model::ModelName>,
     pub effort: Option<crate::capability::settings::Effort>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub level: Option<crate::levels::LevelId>,
+    #[serde(rename = "level", default, skip_serializing_if = "Option::is_none")]
+    pub level_id: Option<crate::model_scale::ScaleLevelId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<crate::capability::settings::Speed>,
 }
 
 impl SessionSelect {
     /// Send the previewed choice. A later catalog update must never choose a different model for this edit.
-    pub fn at_level(id: SessionId, level: crate::levels::LevelId, choice: crate::prompt::ModelSelection) -> Self {
+    pub fn at_level(
+        id: SessionId,
+        level_id: crate::model_scale::ScaleLevelId,
+        choice: crate::prompt::ModelSelection,
+    ) -> Self {
         Self {
             id,
-            level: Some(level),
+            level_id: Some(level_id),
             agent: choice.agent,
             model: Some(choice.model),
             effort: Some(choice.effort),
@@ -37,7 +41,7 @@ impl SessionSelect {
         Self {
             id: chat.id.clone(),
             agent: choice.agent,
-            level: None,
+            level_id: None,
             speed: change.speed,
             model: Some(change.model.unwrap_or(choice.model)),
             effort: Some(change.effort.unwrap_or(choice.effort)),

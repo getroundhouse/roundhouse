@@ -66,7 +66,7 @@ pub struct NewWorkspaceDialog {
     pub(super) chosen_agent: Option<AgentKind>,
     pub(super) model: Option<ModelName>,
     pub(super) effort: Option<Effort>,
-    pub(super) level: Option<protocol::levels::LevelId>,
+    pub(super) level_id: Option<protocol::model_scale::ScaleLevelId>,
     pub(super) speed: Option<protocol::capability::settings::Speed>,
     /// `None` is the one its agent starts a chat in, unless plan mode is turned on, and then its agent's plan mode.
     pub(super) mode: Option<ApprovalMode>,
@@ -174,7 +174,7 @@ impl NewWorkspaceDialog {
             links,
             shown: false,
             chosen_agent: None,
-            level: None,
+            level_id: None,
             speed: None,
             model,
             effort,
@@ -255,7 +255,7 @@ impl NewWorkspaceDialog {
         self.chosen_agent = None;
         self.model = None;
         self.effort = None;
-        self.level = None;
+        self.level_id = None;
         self.speed = None;
         self.mode = None;
         let files = self.attached.take();
@@ -273,7 +273,7 @@ impl NewWorkspaceDialog {
             self.chosen_agent = made_of.agent;
             self.model = made_of.model;
             self.effort = made_of.effort;
-            self.level = made_of.level;
+            self.level_id = made_of.level_id;
             self.speed = made_of.speed;
         }
         if made_of.mode.is_some_and(|mode| mode.plan) {

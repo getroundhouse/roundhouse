@@ -9,7 +9,7 @@ use crate::prompt::ModelSelection;
 /// Stable through moves. The position in the list gives the displayed number.
 #[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct LevelId(pub u32);
+pub struct ScaleLevelId(pub u32);
 
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -31,9 +31,9 @@ impl ModelChoice {
 
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Level {
+pub struct ScaleLevel {
     #[n(1)]
-    pub id: LevelId,
+    pub id: ScaleLevelId,
     #[n(2)]
     pub choices: Vec<ModelChoice>,
 }
@@ -56,11 +56,12 @@ pub struct ModelPreferences {
     #[n(1)]
     pub rev: Rev,
     #[n(2)]
-    pub levels: Vec<Level>,
+    pub levels: Vec<ScaleLevel>,
     #[n(3)]
     pub custom: bool,
     #[n(4)]
-    pub start: LevelId,
+    #[serde(rename = "start")]
+    pub start_level_id: ScaleLevelId,
     #[n(5)]
     pub speeds: Vec<ModelSpeed>,
 }
@@ -68,11 +69,11 @@ pub struct ModelPreferences {
 impl ModelPreferences {
     pub const MAX_LEVELS: usize = 7;
 
-    pub fn level(&self, id: LevelId) -> Option<&Level> {
+    pub fn level(&self, id: ScaleLevelId) -> Option<&ScaleLevel> {
         self.levels.iter().find(|l| l.id == id)
     }
 
-    pub fn matching(&self, selection: &ModelSelection) -> Option<LevelId> {
+    pub fn matching(&self, selection: &ModelSelection) -> Option<ScaleLevelId> {
         self.levels.iter().find(|l| l.choices.iter().any(|choice| choice.matches(selection))).map(|l| l.id)
     }
 
@@ -94,7 +95,7 @@ impl ModelPreferences {
                         .iter()
                         .all(|c| c.agent != AgentKind::Unknown && c.effort.known().is_some() && choices.insert(c))
             })
-            && ids.contains(&self.start)
+            && ids.contains(&self.start_level_id)
             && self
                 .speeds
                 .iter()

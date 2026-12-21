@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::brief::{self, text};
 use super::said::{refused, started};
+use crate::hub::agents::StartModel;
 use crate::hub::tools::mcp::{Called, Caller, call_of, key_of, schema};
 
 pub(in crate::hub::tools::mcp) const START: &str = "start_workspace";
@@ -28,7 +29,7 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
         json!("Use a project link from list_projects. Defaults to this workspace’s project.");
     fields["base"] = json!({"type":"string", "description":"The branch or commit to start from, if not the repository's default branch."});
     fields["provider"] = json!({"type":"string", "description":"Where the workspace runs, such as local for the hub's own computer, if not the project's provider. An unknown name is refused with the ones the project can use."});
-    let input = schema::object(&["prompt"], fields);
+    let input = brief::input(fields);
     json!({
         "name": START,
         "title": "Start a workspace",
@@ -43,7 +44,7 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
 /// Keyed by the agent's call when its CLI names it, so a hub asked again starts one workspace. The files it names are
 /// read from the caller's worktree as they are now.
 pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
-    let (mut asked, paths) = match arguments(params, &caller.key) {
+    let (mut asked, model, paths) = match arguments(params, &caller.key) {
         Ok(read) => read,
         Err(why) => return refused("invalid_input", &why),
     };
@@ -61,7 +62,7 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
             Err(_) => return refused("refused", "the worker couldn't send the files"),
         };
     }
-    match caller.hub.start_workspace(&session.workspace_id, session.id.clone(), asked).await {
+    match caller.hub.start_workspace(&session.workspace_id, session.id.clone(), asked, Some(model)).await {
         Ok(answer) => started(&answer),
         Err(error) => refused("refused", &error.message),
     }
@@ -70,7 +71,7 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
 pub(super) fn arguments(
     params: &Map<String, Value>,
     fallback: &AskKey,
-) -> Result<(StartWorkspace, Vec<String>), String> {
+) -> Result<(StartWorkspace, StartModel, Vec<String>), String> {
     let (args, brief) = brief::read(params, &["project", "repository", "base", "provider"])?;
     let call = call_of(params);
     let asked = StartWorkspace {
@@ -85,14 +86,14 @@ pub(super) fn arguments(
             },
         },
         repository: text(args, "repository")?,
-        agent: brief.agent,
-        model: brief.model,
-        effort: brief.effort,
+        agent: None,
+        model: None,
+        effort: None,
         mode: brief.mode,
         base_ref: text(args, "base")?,
         provider: text(args, "provider")?,
         key: key_of(call.as_ref(), fallback),
         call,
     };
-    Ok((asked, brief.files))
+    Ok((asked, brief.model, brief.files))
 }

@@ -121,6 +121,8 @@ pub(super) async fn left_ready(
         files: Vec::new(),
         agent: AgentKind::Claude,
         model: None,
+        speed: None,
+        origin: None,
         effort: None,
         mode: None,
         session: None,

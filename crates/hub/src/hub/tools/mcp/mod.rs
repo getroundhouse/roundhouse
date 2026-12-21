@@ -17,6 +17,7 @@ mod reads;
 mod review;
 mod roundhouse;
 mod schema;
+mod selection;
 #[cfg(test)]
 mod tests;
 mod values;

@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Refusal, Session, StartedBy, WorkspaceId};
 use tracing::{Instrument as _, error, warn};
@@ -117,10 +116,10 @@ impl Hub {
         Ok(Some(kept.session))
     }
 
-    /// Gives `chat` the model, effort and mode its start asked for, or returns why it couldn't as a clause, as when the
-    /// agent no longer offers them. A start that asked for none leaves the chat as it was made.
+    /// Setup can outlast a catalog refresh. Recheck the captured model and effort and use the
+    /// nearest available speed. Never resolve the level again for a pending start.
     async fn give_asked(self: &Arc<Self>, chat: &Session, start: &PendingStart) -> Result<(), String> {
-        if start.model.is_none() && start.effort.is_none() && start.mode.is_none() {
+        if start.model.is_none() && start.effort.is_none() && start.mode.is_none() && start.speed.is_none() {
             return Ok(());
         }
         let context = crate::hub::ModelContext::Workspace(chat.workspace_id.clone());
@@ -128,15 +127,24 @@ impl Hub {
             .agent_for(start.agent, context)
             .await
             .map_err(|e| Refusal::ModelsUnread { agent: start.agent, why: Some(e.message) }.fact())?;
-        let asked = description
+        let mut asked = description
             .settings_for(Some(&catalog), start.model.clone(), start.effort.clone(), start.mode)
             .map_err(|refusal| refusal.fact())?;
-        let change = Settings { model: asked.model, mode: asked.mode, effort: asked.effort, ..Settings::default() };
-        let now = ChatSettings::of(chat);
-        if now.clone().changed(&change) == now {
-            return Ok(());
+        if let Some(speed) = &start.speed
+            && let Some(offer) = asked.model.as_ref().and_then(|m| catalog.offer(m))
+        {
+            asked.speed = Some(offer.preferred_speed(speed));
         }
-        self.session_configure(chat.id.clone(), change).await.map(drop).map_err(|e| e.message)
+        let now = ChatSettings::of(chat);
+        let configured = if now.clone().changed(&asked) == now {
+            chat.clone()
+        } else {
+            self.session_configure(chat.id.clone(), asked).await.map_err(|e| e.message)?
+        };
+        if let Some(origin) = start.origin {
+            self.seed_origin(configured, origin).await.map_err(|e| e.message)?;
+        }
+        Ok(())
     }
 
     /// Ends the follow of the start of `workspace`, which couldn't go on for `why`, and clears it.

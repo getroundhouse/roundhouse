@@ -100,7 +100,7 @@ fn composer(cx: &App) -> Section {
     section.action("Add a line to a prompt", &LINE, cx);
     section.action("Stop the agent’s turn", &crate::StopAgent, cx);
     section.action("Search models", &client_ui::model_selection::ChooseModel::Search, cx);
-    for index in 0..protocol::levels::ModelPreferences::MAX_LEVELS {
+    for index in 0..protocol::model_scale::ModelPreferences::MAX_LEVELS {
         section.action(&format!("Choose level {}", index + 1), &client_ui::model_selection::ChooseModel::At(index), cx);
     }
     section.action("Toggle plan mode", &crate::TogglePlanMode, cx);
