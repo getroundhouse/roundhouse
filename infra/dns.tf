@@ -1,5 +1,5 @@
 # getroundhouse.dev's DNS. The domain's nameservers are this zone's, set by hand where the domain is registered, so
-# every record of the domain is here: the site's, and the relay's in relay.tf.
+# every record of the domain is here: the site's, the relay's in relay.tf and the CDN's in releases.tf.
 resource "aws_route53_zone" "getroundhouse" {
   name = "getroundhouse.dev"
 

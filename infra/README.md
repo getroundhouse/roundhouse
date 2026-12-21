@@ -2,7 +2,7 @@
 
 Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https://runs-on.com)'s stack, which launches an EC2 instance for each CI job that names one of its runners, the bucket this root's state is kept in, and the key its secrets are encrypted with. Nothing applies it but a person, by hand.
 
-[`github.tf`](github.tf) sets the repository's Actions environments, secrets and variables. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. A secret's value is in `secrets.enc.yaml`, as "Secrets" says.
+[`github.tf`](github.tf) sets the repository's Actions environments, secrets and variables. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. Terraform generates the new publisher key. Other workflow secrets come from `secrets.enc.yaml` as described under [Secrets](#secrets).
 
 One setting isn't in Terraform, since the GitHub provider has no resource for it: the repository's Actions policy that lets `.github/workflows/agent-update.yml` run on `pull_request_target`, which GitHub blocks in a public repository by default. It's under **Settings → Actions → Policies**, and allows that event for that workflow alone.
 
@@ -18,6 +18,7 @@ One setting isn't in Terraform, since the GitHub provider has no resource for it
 | `quotas.tf` | Service Quotas' notice when a quota nears its limit, and the Region notifications are stored in |
 | `secrets.tf` | The KMS key that encrypts `secrets.enc.yaml`, and the values Terraform reads from it |
 | `vultr.tf` | The provider for the relay's machines, with the API key from `secrets.enc.yaml` |
+| `releases.tf` | The private B2 bucket, its keys, Bunny CDN and the release hostname |
 | `dns.tf` | The domain's DNS zone, which its registration names as its nameservers, and the site's records |
 | `relay.tf` | The relay's machines, their firewall and their DNS records, their health checks and alarms, as `relay/README.md` says |
 | `github.tf` | The repository's environments, which only `main` can enter, and their secrets and variables |
@@ -70,9 +71,19 @@ packer build -var "commit=$(git rev-parse origin/main)" tools/ci/linux-image
 
 The build's VM fetches that commit from GitHub, so it has to be pushed.
 
+## Release downloads
+
+[`releases.tf`](releases.tf) sets up `releases.getroundhouse.dev` alongside the existing release bucket. The release workflow keeps using `RELEASES_BUCKET` and `B2_RELEASES_KEY`. The new bucket has a different name, `BUILDS_BUCKET`, and the `release` environment gets `B2_BUILDS_KEY_ID` and `B2_BUILDS_KEY`. Terraform stores the generated keys in its protected state. Bunny gets a separate key that can only read files in the new bucket.
+
+Before planning, set `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` in the operator’s environment for the Backblaze account in `us-west-001`. Creating the bucket and keys needs the ability to manage both. Backblaze’s [writeKeys permission](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities) grants full account access. Use a temporary provisioning key and revoke it after setup. Keep it out of GitHub and Terraform state.
+
+Set the Bunny account API key as `bunnynet_api_key` in SOPS or supply `BUNNYNET_API_KEY` in the environment. The [provider](https://registry.terraform.io/providers/BunnyWay/bunnynet/latest/docs) requires an account key. Terraform creates the CNAME before Bunny requests a certificate. If validation fails while DNS propagates, check the CNAME and retry the apply.
+
+Before switching clients, check a test download through HTTPS without following redirects. Compare its length and checksum with the original. Check that anonymous access to B2 and requests to `/staging/` through Bunny fail. Confirm that replacing an app or provider selection and its signature under `/channels/` takes effect immediately. Only `/builds/` and `/providers/` have a one-day edge cache. B2 removes hidden versions and cancels unfinished uploads after one day. The publisher controls how long current files stay.
+
 ## Planning and applying
 
-With `AWS_PROFILE` naming a profile for the account, and signed in, and `GITHUB_TOKEN` holding a token that can administer the repository, plan from this directory:
+Set up [release credentials](#release-downloads), sign in to the AWS profile named by `AWS_PROFILE` and use a GitHub token that can administer the repository. Plan from this directory.
 
 ```sh
 export GITHUB_TOKEN="$(gh auth token)"
@@ -90,7 +101,7 @@ terraform providers lock -platform=darwin_arm64 -platform=linux_amd64
 
 ## Secrets
 
-`secrets.enc.yaml` holds every value this root needs that the repository can't show, encrypted with SOPS, so only someone signed in to the account can read it. A workflow's secret has the key of its name in lower case, so `FEED_SIGNING_KEY` is `feed_signing_key`. A key file's text, a `.p8` or a PEM, goes in as a block, as in `apple_api_key_p8: |` followed by its lines indented, and every other value on one line, the `.p12`'s base64 included, since a block would add a newline to a password or an ID.
+`secrets.enc.yaml` holds secrets encrypted with SOPS, so only someone signed in to the account can read it. For a workflow secret supplied through SOPS, use its name in lower case, so `FEED_SIGNING_KEY` is `feed_signing_key`. A key file's text, a `.p8` or a PEM, goes in as a block, as in `apple_api_key_p8: |` followed by its lines indented, and every other value on one line, the `.p12`'s base64 included, since a block would add a newline to a password or an ID.
 
 To add a secret a workflow reads, add its name to its environment's list in `github.tf`, and its value from this directory with SOPS, which opens an editor and encrypts what's saved. Commit the file, then plan and apply:
 
