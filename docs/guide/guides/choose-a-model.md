@@ -38,7 +38,7 @@ The composer shows your current choice until you apply the new one. Press Return
 
 Select **Models** to start from your current choice. Pick a model and agent on the left. Choose the effort and speed on the right. Speeds depend on the model and account. Use **All agents** to narrow the list to one agent. Select **Use in chat** or **Use in workspace** to keep your changes.
 
-Choose **Opus** to follow the version Claude Code uses. Point at **Opus** in the picker to see the version Claude Code currently reports. Choose **Opus 5.5** to keep using that version.
+Choose **Opus** to follow the version Claude Code uses. Point at **Opus** in the picker to see the version Claude Code currently reports. Choose **Opus 5.6** to keep using that version.
 
 A choice outside the scale shows all the numbers with none selected. In the composer, the right arrow shortcut starts at the lowest available level and the left arrow shortcut starts at the highest. The picker opens in **Models**. Changing only speed keeps the level.
 

@@ -31,7 +31,7 @@ When a request fails the same way again before anything else happens, as when th
 
 ![Three failures in a row, in one card](../../spec/screens/request-failed-in-a-row.png)
 
-What the agent's CLI says itself, such as `Set model to opus (claude-opus-5-5)`, is its own muted line, so it isn't taken for the agent's words.
+What the agent's CLI says itself, such as `Set model to opus (claude-opus-5-6)`, is its own muted line, so it isn't taken for the agent's words.
 
 An agent can end a turn with work still going, such as a test run. The chat lists [what's running in the background](chats/what-a-chat-shows.md#work-in-the-background). When a Codex command finishes, the chat keeps its result. Send a prompt if you want Codex to act on it.
 
