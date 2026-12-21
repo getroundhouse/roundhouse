@@ -79,6 +79,8 @@ Before planning, set `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` in the ope
 
 Set the Bunny account API key as `bunnynet_api_key` in SOPS or supply `BUNNYNET_API_KEY` in the environment. The [provider](https://registry.terraform.io/providers/BunnyWay/bunnynet/latest/docs) requires an account key. Terraform creates the CNAME before Bunny requests a certificate. If validation fails while DNS propagates, check the CNAME and retry the apply.
 
+The CNAME target combines the pull zone name with the provider’s `cdn_domain` suffix. Bunny numbers edge rules from one. Set each priority explicitly because the provider defaults to zero and treats the number Bunny assigns as an error.
+
 Before switching clients, check a test download through HTTPS without following redirects. Compare its length and checksum with the original. Check that anonymous access to B2 and requests to `/staging/` through Bunny fail. Confirm that replacing an app or provider selection and its signature under `/channels/` takes effect immediately. Only `/builds/` and `/providers/` have a one-day edge cache. B2 removes hidden versions and cancels unfinished uploads after one day. The publisher controls how long current files stay.
 
 ## Planning and applying

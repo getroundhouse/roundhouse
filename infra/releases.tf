@@ -70,6 +70,7 @@ resource "bunnynet_pullzone" "releases" {
 
 resource "bunnynet_pullzone_edgerule" "versioned" {
   pullzone          = bunnynet_pullzone.releases.id
+  priority          = 2
   description       = "Cache versioned downloads for one day"
   enabled           = true
   action            = "OverrideCacheTime"
@@ -88,6 +89,7 @@ resource "bunnynet_pullzone_edgerule" "versioned" {
 
 resource "bunnynet_pullzone_edgerule" "staging" {
   pullzone    = bunnynet_pullzone.releases.id
+  priority    = 1
   description = "Keep publication recovery files off the CDN"
   enabled     = true
   action      = "BlockRequest"
@@ -105,7 +107,7 @@ resource "aws_route53_record" "releases" {
   name    = "releases.${aws_route53_zone.getroundhouse.name}"
   type    = "CNAME"
   ttl     = 300
-  records = [bunnynet_pullzone.releases.cdn_domain]
+  records = ["${bunnynet_pullzone.releases.name}.${bunnynet_pullzone.releases.cdn_domain}"]
 }
 
 # Bunny verifies the CNAME before issuing the certificate.
