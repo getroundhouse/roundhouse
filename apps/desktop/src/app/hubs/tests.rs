@@ -13,8 +13,8 @@ pub(in crate::app) fn remote(link: &str) -> PairedHub {
     }
 }
 
-/// Each view stops listening to its link before the scheduler runs, and the model's answer to whether it runs here is
-/// known at once, so nothing done on another thread wakes the scheduler from there or changes anything here.
+/// Each view stops listening to its link before the scheduler runs, and whether the model runs here is known at once.
+/// The link still connects on its own thread.
 pub(crate) fn host(
     cx: &mut TestAppContext,
 ) -> (tempfile::TempDir, client_dial::ClientRuntime, AnyWindowHandle, Entity<Hubs>) {
@@ -256,13 +256,15 @@ fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestA
     assert!(cx.read(|cx| other.read(cx).progress.installed.is_none()));
 }
 
-/// Wait for the test host's nonexistent local daemon attempt to stop before replacing its connection so the background
-/// linker's `Stopped` transition cannot clear `caught_up` after `carry_on_to`.
-fn carry_local_on_to(local: &Entity<AppView>, connection: &client_core::Connection, cx: &mut TestAppContext) {
-    waiting::thread::wait("the local host's unused daemon link to stop", || {
-        cx.read(|cx| matches!(local.read(cx).link.state(), client_core::link::LinkState::Stopped(_)))
+// A dial finishing on the link's thread can clear readiness set by carry_on_to. Let the link connect instead.
+fn connect_to(view: &Entity<AppView>, hub: &test_hub::TestHub, cx: &TestAppContext) {
+    cx.read(|cx| {
+        let view = view.read(cx);
+        let mut source = view.hub.clone().with_direct(hub.connector_with_seven_control());
+        source.remote = None;
+        view.link.connect_with(source);
+        waiting::thread::wait("the view's link to catch up on the test hub", || view.linked.caught_up());
     });
-    local.update(cx, |view, _| view.linked.carry_on_to(connection));
 }
 
 #[gpui_kit::test]
@@ -275,20 +277,21 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
     let (_dir, _runtime, window, host) = host(cx);
     let local_hub = test_hub::TestHub::new();
     let workspace = local_hub.workspace(&local_hub.project("signals"), "ledger");
-    let local_conn = local_hub.connector_with_seven_control()(&"desktop".into()).unwrap();
     let other_hub = test_hub::TestHub::new();
-    let other_conn = other_hub.connector_with_seven_control()(&"desktop".into()).unwrap();
 
     let local = cx.read(|cx| host.read(cx).active());
     cx.update(|cx| crate::last_input::last_input_was(None, cx));
-    carry_local_on_to(&local, &local_conn, cx);
+    connect_to(&local, &local_hub, cx);
     let activity = local_hub.wire().hold_next_seven_handler("Connection.set_activity");
-    let other = pick(Some(remote("other")), window, &host, cx);
-    other.update(cx, |view, _| view.linked.carry_on_to(&other_conn));
+    // An invalid relay makes the first dial fail before it can wait on the network.
+    let paired = PairedHub { relay: Some("invalid".into()), ..remote("other") };
+    let other = pick(Some(paired), window, &host, cx);
+    connect_to(&other, &other_hub, cx);
 
     waiting::thread::wait("background activity report", || activity.held() == 1);
     let rename = local_hub.wire().hold_next_seven_handler("Workspaces.rename");
     drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Background".into())));
+    assert_eq!(local_hub.asked().count("Workspaces.rename"), 1);
     waiting::thread::wait("background rename", || rename.held() == 1);
     assert_eq!(local_hub.workspace_record(&workspace).title, None);
     assert!(cx.read(|cx| local.read(cx).linked.commands().finished().try_recv().is_ok()));
@@ -328,11 +331,11 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
     let (_dir, _runtime, _, host) = host(cx);
     let hub = test_hub::TestHub::new();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let connection = hub.connector_with_seven_control()(&"desktop".into()).unwrap();
     let local = cx.read(|cx| host.read(cx).active());
+    connect_to(&local, &hub, cx);
     let rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    carry_local_on_to(&local, &connection, cx);
     drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Kept".into())));
+    assert_eq!(hub.asked().count("Workspaces.rename"), 1);
     waiting::thread::wait("held rename", || rename.held() == 1);
 
     // Only the app's waits run on this clock. The hub and its pending call keep their own runtime.
