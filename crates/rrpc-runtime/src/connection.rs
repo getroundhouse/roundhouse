@@ -8,7 +8,7 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-use crate::{Compression, Limits, Pipe, Server, Session, Transport};
+use crate::{Compression, Limits, Pipe, Server, ServerDrain, Session, Transport};
 
 /// A negotiated transport. Dropping an unfinished accept must leave the next stream available.
 /// Return a terminal error when the connection closes, including when there are no open streams.
@@ -23,6 +23,7 @@ pub trait Duplex: Transport {
 pub struct ConnectionBuilder<P> {
     transport: Arc<dyn Duplex>,
     router: Option<Router>,
+    drain: Option<ServerDrain>,
     limits: Limits,
     send: Compression,
     profile: PhantomData<fn() -> P>,
@@ -42,6 +43,7 @@ impl<P: Profile> Connection<P> {
         ConnectionBuilder {
             transport: Arc::new(transport),
             router: None,
+            drain: None,
             limits: Limits::default(),
             send: Compression::Plain,
             profile: PhantomData,
@@ -123,6 +125,12 @@ impl<P: Profile> ConnectionBuilder<P> {
         self
     }
 
+    /// Join this connection's incoming requests to the host's shutdown cutoff.
+    pub fn with_server_drain(mut self, drain: ServerDrain) -> Self {
+        self.drain = Some(drain);
+        self
+    }
+
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
@@ -164,7 +172,12 @@ impl<P: Profile> ConnectionBuilder<P> {
             receive: if wire.accepts_zstd() { Compression::Zstd } else { Compression::Plain },
             stopped: watch::channel(None).0,
         };
-        Ok((active, self.router.map(|router| Server::new(router, limits))))
+        let server = self.router.map(|router| {
+            let mut server = Server::new(router, limits);
+            server.drain = self.drain;
+            server
+        });
+        Ok((active, server))
     }
 
     pub fn start(self) -> Result<Connection<P>> {

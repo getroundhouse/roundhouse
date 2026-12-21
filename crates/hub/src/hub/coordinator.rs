@@ -133,6 +133,7 @@ pub struct Hub {
     pub(crate) timers: Timers,
     pub(super) started_at_ms: i64,
     pub(crate) shutdown: Notify,
+    pub(crate) client_commands: rrpc_runtime::ServerDrain,
     pub(super) shutting_down: AtomicBool,
     pub(super) prompts_closed: tokio::sync::RwLock<bool>,
     /// Asked to restart, which leaves its workers running for the next hub, rather than to stop.

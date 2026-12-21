@@ -4,7 +4,7 @@ use std::time::Duration;
 use print_shop::PrintShop;
 use rrpc::{Context, HandlerResult, Side};
 use rrpc_iroh::Iroh;
-use rrpc_runtime::{Connection, Duplex, Limits};
+use rrpc_runtime::{Connection, Duplex, Limits, ServerDrain};
 use tokio::sync::{mpsc, oneshot};
 
 use super::duplex::pipes;
@@ -43,8 +43,13 @@ impl Work for Gate {
 async fn check_cancellation_and_drain(a: impl Duplex, b: impl Duplex) {
     let limits = Limits { calls: 1, ..Limits::default() };
     let (tx, mut seen) = mpsc::channel(4);
-    let _server =
-        Connection::<PrintShop>::builder(b).with_limits(limits).serve(ToWork::server(Gate(tx))).start().unwrap();
+    let incoming = ServerDrain::default();
+    let server = Connection::<PrintShop>::builder(b)
+        .with_limits(limits)
+        .with_server_drain(incoming.clone())
+        .serve(ToWork::server(Gate(tx)))
+        .start()
+        .unwrap();
     let conn = Connection::<PrintShop>::builder(a).with_limits(limits).start().unwrap();
     let client = WorkClient::new(conn.client::<ToWork>().unwrap());
 
@@ -69,8 +74,14 @@ async fn check_cancellation_and_drain(a: impl Duplex, b: impl Duplex) {
     let follow = client.record(3).enqueue().unwrap();
     let (id, release) = waiting::task::for_signal("follow-up handler to start", seen.recv()).await.unwrap();
     assert_eq!(id, 3);
+    let mut shutdown = std::pin::pin!(incoming.begin_shutdown());
+    let mut cx = PollContext::from_waker(Waker::noop());
+    assert!(shutdown.as_mut().poll(&mut cx).is_pending());
+    assert!(std::pin::pin!(server.drain_commands()).poll(&mut cx).is_ready());
     release.send(()).unwrap();
     assert_eq!(waiting::task::for_signal("follow-up reply", follow).await, Ok(3));
+    waiting::task::for_signal("server drain", shutdown).await;
+    assert_eq!(client.record(4).await, Err(rrpc::Error::Overloaded));
 }
 
 #[tokio::test]

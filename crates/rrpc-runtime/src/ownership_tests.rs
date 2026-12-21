@@ -28,6 +28,9 @@ trait Catalog {
     #[rpc(timeout = LIMIT)]
     fn rename(id: u64) -> Command<u64>;
 
+    #[rpc(timeout = LIMIT)]
+    fn stop(id: u64) -> Command<u64>;
+
     #[rpc(timeout = LIMIT, ordering = Desk(desk))]
     fn read_desk(desk: u64, id: u64) -> Query<u64>;
 
@@ -51,12 +54,16 @@ impl Catalog for Held {
         cx.reply(id)
     }
 
+    fn stop(&self, cx: Context, id: u64) -> impl Future<Output = HandlerResult<u64>> {
+        self.search(cx, id)
+    }
+
     fn rename(&self, cx: Context, id: u64) -> impl Future<Output = HandlerResult<u64>> {
-        std::future::ready(cx.reply(id))
+        std::future::ready(if id == 0 { Err(Error::Conflict) } else { cx.reply(id) })
     }
 
     fn read_desk(&self, cx: Context, _: u64, id: u64) -> impl Future<Output = HandlerResult<u64>> {
-        std::future::ready(cx.reply(id))
+        self.search(cx, id)
     }
 
     fn edit_desk(&self, cx: Context, _: u64, id: u64) -> impl Future<Output = HandlerResult<u64>> {
@@ -66,6 +73,11 @@ impl Catalog for Held {
     fn updates(&self, _: Context) -> impl Future<Output = rrpc::Result<rrpc::Feed<u64, u64>>> {
         std::future::ready(Ok(rrpc::Feed::new(0, 0)))
     }
+}
+
+pub(super) fn held_server(limits: Limits) -> (Server, mpsc::Receiver<(u64, oneshot::Sender<()>)>) {
+    let (started, seen) = mpsc::channel(2);
+    (Server::new(ToCatalog::server(Held(started)), limits), seen)
 }
 
 fn catalog(calls: usize) -> (Session, CatalogClient, mpsc::Receiver<Pipe>) {
@@ -105,8 +117,7 @@ fn start(query: Query<u64>, enqueue: bool) -> rrpc::Task<'static, u64> {
 async fn dropping_a_query_frees_the_slot_immediately_and_stops_the_handler_if_started() {
     for enqueue in [true, false] {
         let (session, client, arrivals) = catalog(1);
-        let (started, mut seen) = mpsc::channel(2);
-        let server = Server::new(ToCatalog::server(Held(started)), session.limits);
+        let (server, mut seen) = held_server(session.limits);
         let serving = tokio::spawn(server.serve_pipes(arrivals));
 
         // No yield yet. The first two searches must never reach the handler.

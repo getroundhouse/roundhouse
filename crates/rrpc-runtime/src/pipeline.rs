@@ -7,6 +7,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+use crate::drain::CommandTicket;
 use crate::frame::{Frame, Start};
 use crate::limits::within;
 use crate::{Limits, Pipe, Server};
@@ -36,6 +37,7 @@ impl Gates {
 }
 
 struct Order {
+    command: Option<CommandTicket>,
     key: Vec<u8>,
     gate: Arc<Gate>,
 }
@@ -73,7 +75,9 @@ impl Server {
         let (requests, incoming) = mpsc::channel(self.limits.per_key());
         let (answers, outgoing) = mpsc::channel(self.limits.per_key());
         let first = (start, request, permit);
-        let read = self.read_burst(pipe, first, requests, answers.clone());
+        // Keep the ticket through queued replies even if the reader sees EOF first.
+        let mut order = None;
+        let read = self.read_burst(pipe, first, requests, answers.clone(), &mut order);
         let handle = self.dispatch_burst(incoming, answers);
         tokio::try_join!(read, handle, write_replies(&mut writer, outgoing, self.limits))?;
         Ok(())
@@ -97,7 +101,7 @@ impl Server {
         let current = match order {
             Some(current) if current.key != key => return Err(Error::Malformed),
             Some(current) => current,
-            None => order.insert(Order { gate: self.gates.get(key.clone(), self.limits), key }),
+            None => order.insert(Order { gate: self.gates.get(key.clone(), self.limits), key, command: None }),
         };
         let gate = current.gate.clone();
         let reservation = Reservation {
@@ -107,6 +111,9 @@ impl Server {
             _key: gate.slots.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?,
             gate,
         };
+        if let Some(drain) = &self.drain {
+            drain.admit(cx.method().kind, &mut current.command)?;
+        }
         Ok(Received { reservation, cx, input: request.input })
     }
 
@@ -117,15 +124,15 @@ impl Server {
         first: (Instant, Start, OwnedSemaphorePermit),
         requests: mpsc::Sender<Received>,
         answers: mpsc::Sender<Returning>,
+        order: &mut Option<Order>,
     ) -> Result<()> {
         let (mut start, mut request, permit) = first;
         let mut initial = Some(permit);
-        let mut order = None;
         let mut ticket = 0_u64;
         let mut through = start;
         loop {
             let remaining = request.remaining;
-            match self.receive(request, start, ticket, initial.take(), &mut order) {
+            match self.receive(request, start, ticket, initial.take(), order) {
                 Ok(work) => {
                     through = through.max(work.reservation.deadline);
                     // Every queued request owns one of the permits that bound this channel.
