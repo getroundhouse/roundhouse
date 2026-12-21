@@ -197,13 +197,14 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
         test_hub::listed_session(&client, &session.id).status == SessionStatus::WaitingApproval
     });
 
-    // The app opens after the question was asked, so it has to learn about it from history.
     let refused = Arc::new(AtomicBool::new(false));
     let once = refused.clone();
     let gate = waiting::Gate::closed();
     let first = gate.clone();
-    let connect = hub.connector_allowing(move |name| {
-        let deny = name == "AgentCatalog.current" && !once.swap(true, Ordering::SeqCst);
+    let connect = hub.connector_allowing(move |request| {
+        // The records feed needs a snapshot of the same catalog to connect. Either read can arrive first.
+        let watch = request.method.name == "AgentCatalog.current" && request.watching;
+        let deny = watch && !once.swap(true, Ordering::SeqCst);
         let first = first.clone();
         async move {
             if deny {

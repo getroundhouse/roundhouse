@@ -85,8 +85,8 @@ fn offscreen_prompts_and_compactions_are_listed_after_a_denied_outline_on_reconn
     let (asked, outlines) = flume::unbounded();
     let connect = |allowed| {
         let (asked, following, chat) = (asked.clone(), following.clone(), chat.clone());
-        hub.connector_allowing(move |method| {
-            let outline = method == "Transcripts.outline";
+        hub.connector_allowing(move |request| {
+            let outline = request.method.name == "Transcripts.outline";
             if outline {
                 let _ = asked.send(following.any(|level| *level == chat));
             }
