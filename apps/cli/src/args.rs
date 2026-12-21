@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "roundhouse", version = crate::BUILD.version(), about = "Install, update and stop the Roundhouse hub, and pair devices with it")]
+#[command(name = "roundhouse", version = crate::BUILD.version(), about = "Manage the Roundhouse hub and pair devices with it")]
 #[command(after_help = include_str!("../../../tools/package/minicbor.txt"))]
 pub(crate) struct Args {
     #[command(subcommand)]
@@ -13,7 +13,7 @@ pub(crate) enum Cmd {
     /// Pair and manage devices that can reach this hub over the network.
     #[command(subcommand)]
     Device(DeviceCmd),
-    /// Inspect or stop the hub. It starts by itself when a command needs it.
+    /// Inspect and manage the hub.
     #[command(subcommand)]
     Hub(HubCmd),
 }
@@ -38,7 +38,7 @@ impl Cmd {
             Self::Hub(HubCmd::Install { .. } | HubCmd::Uninstall) => Acts::ForAnother,
             // `hub stop` also runs as the hub’s user during installation.
             Self::Hub(HubCmd::Place | HubCmd::Running | HubCmd::AutoUpdate { .. } | HubCmd::Stop) => Acts::AsThisBuild,
-            Self::Hub(HubCmd::Status | HubCmd::Update) | Self::Device(_) => Acts::AsTheHubsBuild,
+            Self::Hub(HubCmd::Status | HubCmd::Restart | HubCmd::Update) | Self::Device(_) => Acts::AsTheHubsBuild,
         }
     }
 }
@@ -47,7 +47,9 @@ impl Cmd {
 pub(crate) enum HubCmd {
     Status,
     Stop,
-    /// Ask a hub installed as a service to update to the newest release it can use on its channel.
+    /// Restart a running hub installed as a service. Local agents keep working. Browser sessions close.
+    Restart,
+    /// Ask a hub installed as a service to check now and install the newest release it can use.
     /// If an update is already in progress, the hub continues with the release it started downloading.
     Update,
     /// Make this build's hub a service that starts at boot, with nobody logged in, and start it. Run it as an
@@ -110,7 +112,9 @@ mod tests {
         }
         assert_eq!(acts(&["roundhouse", "hub", "install", "--user", "agent"]), Acts::ForAnother);
         assert_eq!(acts(&["roundhouse", "hub", "uninstall"]), Acts::ForAnother);
-        for of_the_hubs in [&["hub", "status"][..], &["hub", "update"], &["device", "pair"], &["device", "list"]] {
+        for of_the_hubs in
+            [&["hub", "status"][..], &["hub", "restart"], &["hub", "update"], &["device", "pair"], &["device", "list"]]
+        {
             let typed = [&["roundhouse"][..], of_the_hubs].concat();
             assert_eq!(acts(&typed), Acts::AsTheHubsBuild, "{of_the_hubs:?}");
         }

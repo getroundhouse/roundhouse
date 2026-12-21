@@ -88,12 +88,15 @@ mod tests {
     }
 
     #[test]
-    fn service_updates_use_one_read_and_a_bounded_command() {
+    fn service_updates_allow_more_time_for_a_fresh_feed_check() {
         let spec = ClientToHub::spec();
         assert_eq!(spec.method("HubUpdates.current").unwrap().kind, rrpc::Kind::State);
         let update = spec.method("HubUpdates.update").unwrap();
         assert_eq!(update.kind, rrpc::Kind::Command);
         assert_eq!(update.timeout, Some(Duration::from_secs(3)));
+        let check = spec.method("HubUpdates.check_and_update").unwrap();
+        assert_eq!(check.kind, rrpc::Kind::Command);
+        assert_eq!(check.timeout, Some(Duration::from_mins(2)));
     }
 
     #[test]

@@ -53,7 +53,7 @@ A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-se
 
 On the hub's machine, run `roundhouse hub update` with the build that came with the running hub. [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) says when the app counts as in use, and how to have the hub wait for you instead.
 
-When you choose `Update hub` or run `roundhouse hub update`, the hub may have found a newer release since you last checked `roundhouse hub status`. Once the download starts, the hub sticks with that release even if you ask again.
+`roundhouse hub status` shows the last check. `roundhouse hub update` checks again right away, including whether the workers it needs are available. Once a download starts, both `Update hub` and the command keep that release even if you ask again.
 
 If the connection drops before you get a reply, the update may still have started. Roundhouse won’t repeat the request automatically. Run `roundhouse hub status` on the hub’s machine to check before trying again.
 

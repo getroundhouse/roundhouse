@@ -19,6 +19,8 @@ use crate::hub::Hub;
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 pub(crate) struct Updates {
+    // An older periodic check mustn't finish after a manual check and replace its result.
+    checking: tokio::sync::Mutex<()>,
     found: Mutex<Found>,
     changed: watch::Sender<()>,
     source: OnceLock<Source>,
@@ -71,6 +73,7 @@ pub(super) struct Found {
 impl Updates {
     pub(crate) fn new() -> Self {
         Self {
+            checking: tokio::sync::Mutex::new(()),
             found: Mutex::new(Found {
                 automatic: false,
                 status: UpdateStatus { check: Check::NotManaged, through: Rev::default(), attempt: None },
@@ -137,8 +140,28 @@ impl Hub {
         every.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             every.tick().await;
+            let _checking = self.updates.checking.lock().await;
             self.look_for_update(&source, RETRY_AFTER).await;
         }
+    }
+
+    /// Join an active download even if the periodic check is busy. Otherwise refresh before admission.
+    pub(crate) async fn refresh_for_update(&self) -> Option<UpdateOutcome> {
+        let source = self.updates.source()?;
+        if let Some(updating) = self.updates.found.lock().under_way() {
+            return Some(updating);
+        }
+        let _checking = self.updates.checking.lock().await;
+        if let Some(updating) = self.updates.found.lock().under_way() {
+            return Some(updating);
+        }
+        self.look_for_update(source, RETRY_AFTER).await;
+        // A failed check keeps the last offer for display. Don't start that download on a fresh check.
+        let found = self.updates.found.lock();
+        if let Check::Failed { reason, .. } = &found.status.check {
+            return Some(found.under_way().unwrap_or_else(|| UpdateOutcome::Unavailable { reason: reason.clone() }));
+        }
+        None
     }
 
     pub(crate) async fn look_for_update(&self, source: &Source, retry_after: Duration) {
@@ -190,9 +213,16 @@ impl Found {
         };
     }
 
-    pub(super) fn latest(&mut self) -> Starting {
+    fn under_way(&self) -> Option<UpdateOutcome> {
         if let Some(UpdateAttempt::UnderWay { to }) = &self.status.attempt {
-            return Starting::Answer(UpdateOutcome::Updating { to: to.clone() });
+            return Some(UpdateOutcome::Updating { to: to.clone() });
+        }
+        None
+    }
+
+    pub(super) fn latest(&mut self) -> Starting {
+        if let Some(updating) = self.under_way() {
+            return Starting::Answer(updating);
         }
         if let Some(version) = self.status.check.offered() {
             let Some(archive) = self.archive.clone() else {

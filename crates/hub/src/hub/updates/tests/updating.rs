@@ -206,6 +206,7 @@ async fn seven_takes_the_latest_offer_and_keeps_the_selected_download_when_the_f
     let newer = hub.updates.current();
     assert_eq!(newer.check.offered(), Some("0.1.10"));
     assert_eq!(api.update().await.unwrap(), updating);
+    assert_eq!(api.check_and_update().await.unwrap(), updating);
     assert_eq!(hub.updates.current(), newer);
 
     finish.now();
