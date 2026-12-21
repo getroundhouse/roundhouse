@@ -106,6 +106,7 @@ Seen on the Mac with Chrome 158, as `real_chrome/acting.rs` and `typing.rs` chec
 - **Going back to a page in the back/forward cache says `frameStartedNavigating` with `navigationType` `historyDifferentDocument`,** then `frameStartedLoading` and `frameStoppedLoading`, and only then `frameNavigated`.
 - **A new page says `networkAlmostIdle` about a second after it loads,** which each action that loads one waits for.
 - **A page with three requests left unanswered says no `networkAlmostIdle`.** With a fetch every 100 ms beside them, none came within 3 seconds of its load, on 159.0.8154.59. So waiting for it is bounded, as `real_chrome/loading.rs` checks.
+- **A page can poll and show all its text before `Page.frameStoppedLoading`.** On macOS with Chrome 159.0.8154.112, holding back the final space of the HTML response let the page poll while Chrome still reported the frame loading.
 - **Enter submits a form only with `text: "\r"` in its `keyDown`.** A form with two text fields and no submit button isn't submitted by Enter, as the HTML standard has it.
 - **A click on a `<select>` shows no list.** The page hears `mousedown` and nothing changes, so an option is chosen by setting it and sending `input` and `change`.
 - **A click on a file input chooses no file.** The page hears `click`, then `cancel`, with no files, and no tab, dialog or `Page.fileChooserOpened` follows.

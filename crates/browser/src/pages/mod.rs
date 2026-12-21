@@ -13,6 +13,7 @@ mod keys;
 mod pointing;
 mod reading;
 mod scrolling;
+mod settling;
 
 pub use acting::{ActError, NotActed, TextField, Typed};
 pub use arriving::{Acted, AfterAction, Challenge, Load, Refusal};
