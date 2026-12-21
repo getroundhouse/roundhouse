@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -50,6 +50,18 @@ impl Local {
         std::fs::copy(env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer"), daemon).unwrap();
         local.cli = cli;
         local
+    }
+
+    fn try_lock_on_startup(&self) -> bool {
+        if !self.paths.log.exists() {
+            return false;
+        }
+        // After opening the log, the CLI briefly takes a shared lock each time it checks for the hub.
+        match self.lock.try_lock() {
+            Ok(()) => true,
+            Err(TryLockError::WouldBlock) => false,
+            Err(TryLockError::Error(e)) => panic!("taking the hub lock: {e}"),
+        }
     }
 
     pub(super) async fn bind(&self, protocols: &'static [ClientProtocol]) -> HubEndpoint {
@@ -117,8 +129,7 @@ fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
     test_hub::block_on(async {
         let endpoint = local.bind(&[V7]).await;
         let starting = async {
-            waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
-            local.lock.try_lock().unwrap();
+            waiting::task::until(WITHIN, "the starting hub never took its lock", || local.try_lock_on_startup()).await;
             local.pair_once_waited_for().await;
         };
         let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), starting);
@@ -247,8 +258,7 @@ fn losing_the_first_status_read_during_startup_negotiates_again_without_forcing_
     test_hub::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
         let serve = async {
-            waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
-            local.lock.try_lock().unwrap();
+            waiting::task::until(WITHIN, "the starting hub never took its lock", || local.try_lock_on_startup()).await;
             let first = endpoint.accept().await.unwrap().await.unwrap();
             assert_eq!(first.alpn(), V7.alpn());
             let _opening = first.accept_bi().await.unwrap();
