@@ -205,13 +205,19 @@ fn deleting_the_last_image_needs_confirmation_and_keeps_its_build_log(cx: &mut T
     ui.click_menu_item("Delete image…");
     ui.click("delete-image-keep");
     assert_eq!(hub.projects()[0].images[0].state, ImageState::Current);
+
     ui.pick_item(&actions, "Delete image…");
+    hub.wire().held_replies.hold();
     ui.click("delete-image-act");
     ui.wait("deleted image", |ui| ui.view().records().projects()[0].images[0].state == ImageState::Removed);
     ui.click(actions.clone());
     assert!(ui.labelled("Delete image…").is_empty());
     assert!(ui.labelled("Roll back…").is_empty());
     ui.click_menu_item("View build log");
+    assert!(ui.off("size"));
+
+    hub.wire().held_replies.let_go();
+    ui.wait("the delete reply", |ui| ui.on("size"));
     ui.pick_item(&actions, "Close log");
     ui.pick_item(&actions, "View build log");
 }

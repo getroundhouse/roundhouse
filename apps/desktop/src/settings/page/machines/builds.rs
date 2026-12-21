@@ -22,6 +22,7 @@ pub(super) fn state(state: ImageState) -> &'static str {
 pub(super) struct OpenLog {
     image: InstanceId,
     text: Option<String>,
+    pub(super) close_on_success: bool,
     _reading: Task<()>,
 }
 
@@ -206,7 +207,7 @@ impl Machine {
                     cx.notify();
                 });
             });
-            view.log = Some(OpenLog { image: id.clone(), text: None, _reading: reading });
+            view.log = Some(OpenLog { image: id.clone(), text: None, close_on_success: false, _reading: reading });
         });
     }
 
