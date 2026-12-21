@@ -61,7 +61,7 @@ async fn a_closed_context_leaves_nothing_on_disk_that_names_its_cookie_and_one_o
     let _after = chrome.tab_showing(&format!("{}/read?after", site.base)).await;
     let closed_tab_answers = tab.send("Runtime.evaluate", json!({ "expression": "1" }), LIMIT).await;
     let listed = chrome.contexts.tabs(&first);
-    chrome.stop().await;
+    let left = chrome.stop_and_finish(left).await;
 
     assert_eq!(left, [Vec::<PathBuf>::new(), Vec::new()]);
     assert_eq!(cookie_sent_for(&site, "/read?after"), None);
@@ -129,7 +129,7 @@ async fn a_download_a_page_starts_writes_no_file() {
     let done = || std::fs::read_to_string(&written).is_ok_and(|read| read == body);
     waiting::task::until(LIMIT, "the allowed download wasn't written", done).await;
     let holding = files_holding(chrome.dir.path(), body);
-    chrome.stop().await;
+    let [holding] = chrome.stop_and_finish([holding]).await;
 
     assert_eq!(holding, [written]);
 }
