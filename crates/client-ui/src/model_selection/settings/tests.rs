@@ -3,12 +3,12 @@ use std::sync::Arc;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Context, Entity, IntoElement, Render, TestAppContext, Window, px};
 use protocol::capability::settings::{Effort, ModelCatalog, Speed};
-use protocol::client::agent_catalog::{Catalog, Choices as Offers, Entry};
+use protocol::client::agent_catalog::{AgentAvailability, AvailabilityStatus, Catalog, Choices as Offers, Entry};
 use protocol::fixtures::{claude, claude_models, offer};
-use protocol::model::{AgentKind, ModelListKey, ModelName, ProviderName, Rev};
+use protocol::model::{AgentDescription, AgentKind, ModelListKey, ModelName, ProviderName, Rev};
 use protocol::model_scale::{ModelPreferences, START_LEVEL, ScaleLevelId, recommended};
 
-use super::super::Choices;
+use super::super::{Choices, EmptyControl};
 use super::changes::{reorder, restored, speed};
 use super::editor::Length;
 use super::{Assignment, Editor, Event, Preview};
@@ -204,4 +204,38 @@ fn model_refreshes_keep_search_but_an_edit_on_another_device_ends_the_assignment
         assert!(matches!(editor.read(cx).page, super::Page::Detail));
         assert!(editor.read(cx).error.is_some());
     });
+}
+
+#[test]
+fn settings_choices_hide_unconfigured_agents_while_keeping_saved_agent_names() {
+    let local = ProviderName::from(ProviderName::LOCAL);
+    let codex = AgentDescription { kind: AgentKind::Codex, name: "Codex".into(), ..claude() };
+    let mut data = catalog();
+    data.agents.push(codex);
+    let row = |agent, status| AgentAvailability { agent, provider: local.clone(), status };
+
+    data.availability = Some(vec![
+        row(AgentKind::Claude, AvailabilityStatus::Available),
+        row(AgentKind::Codex, AvailabilityStatus::Unconfigured),
+    ]);
+    let choices = Choices::for_settings(Arc::new(data.clone()));
+    assert_eq!(choices.agents.iter().map(|s| s.kind).collect::<Vec<_>>(), [AgentKind::Claude]);
+    assert_eq!(choices.name(AgentKind::Codex), "Codex");
+    assert_eq!(choices.empty_state(), EmptyControl::Choose);
+
+    data.availability = Some(vec![
+        row(AgentKind::Claude, AvailabilityStatus::Checking),
+        row(AgentKind::Codex, AvailabilityStatus::Unconfigured),
+    ]);
+    let checking = Choices::for_settings(Arc::new(data.clone()));
+    assert!(checking.agents.is_empty());
+    assert_eq!(checking.empty_state(), EmptyControl::Loading);
+
+    data.availability = Some(vec![
+        row(AgentKind::Claude, AvailabilityStatus::Unconfigured),
+        row(AgentKind::Codex, AvailabilityStatus::Unconfigured),
+    ]);
+    let none = Choices::for_settings(Arc::new(data));
+    assert!(none.agents.is_empty());
+    assert_eq!(none.empty_state(), EmptyControl::NoAgents);
 }
