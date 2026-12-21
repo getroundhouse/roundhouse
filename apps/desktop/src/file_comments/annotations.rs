@@ -10,7 +10,7 @@ use gpui_kit::{
 use look::{Shaped as _, Typeset as _};
 use protocol::model::DiffComment;
 
-use super::FileDiff;
+use super::Comments;
 
 /// Wide enough to write a sentence or two on one line, and no wider, so a long one still reads easily.
 const WIDTH: f32 = 720.0;
@@ -43,7 +43,7 @@ pub(super) fn draft_card(
     links: &client_ui::references::Links<()>,
     editing: bool,
     leading: Option<AnyElement>,
-    view: WeakEntity<FileDiff>,
+    view: WeakEntity<Comments>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
@@ -97,7 +97,7 @@ pub(super) fn draft_card(
 pub(super) fn comment_card(
     comment: DiffComment,
     leading: Option<AnyElement>,
-    view: WeakEntity<FileDiff>,
+    view: WeakEntity<Comments>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {

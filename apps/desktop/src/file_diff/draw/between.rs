@@ -4,8 +4,8 @@ use look::Typeset as _;
 use written_counts::whole;
 
 use super::super::FileDiff;
-use super::super::annotations::{comment_card, draft_card};
 use super::super::layout::{Band, Fold, STEP};
+use crate::file_comments::Comments;
 
 const BETWEEN_ARROWS: look::Space = look::Space::XSmall;
 
@@ -13,40 +13,15 @@ const BETWEEN_ARROWS: look::Space = look::Space::XSmall;
 pub(in super::super) fn between(
     band: Option<&Band>,
     gutter: Pixels,
-    view: WeakEntity<FileDiff>,
+    view: &WeakEntity<FileDiff>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let Some(diff) = view.upgrade() else { return div().into_any_element() };
-    let diff = diff.read(cx);
-    let card = match band {
-        Some(Band::Fold(fold)) => return fold_row(fold, gutter, &view, window, cx),
-        Some(Band::Comment(id)) => match diff.review.read(cx).comments.iter().find(|comment| &comment.id == id) {
-            Some(comment) => comment_card(comment.clone(), label(comment.range, window, cx), view, window, cx),
-            None => return div().into_any_element(),
-        },
-        Some(Band::Draft) => match &diff.draft {
-            Some(draft) => draft_card(
-                &draft.editor,
-                &diff.links,
-                draft.editing.is_some(),
-                label(draft.position.range, window, cx),
-                view,
-                window,
-                cx,
-            ),
-            None => return div().into_any_element(),
-        },
-        None => return div().into_any_element(),
-    };
-    // The rows kept for a card are whole lines, so its band fills what's left of them below it. Its text has the
-    // code's line height, as it had among the lines, so a card of a line of text and its buttons is whole lines.
-    div()
-        .size_full()
-        .line_height(look::CodeLines::File.height(window))
-        .bg(look::colors(cx).raised)
-        .child(card)
-        .into_any_element()
+    match (band, view.upgrade()) {
+        (Some(Band::Fold(fold)), _) => fold_row(fold, gutter, view, window, cx),
+        (Some(band), Some(diff)) => Comments::card(band, diff.read(cx).comments.downgrade(), window, cx),
+        _ => div().into_any_element(),
+    }
 }
 
 /// The arrows in the numbers' column open [`STEP`] lines at a time, up from the change below or down from the change
@@ -93,17 +68,4 @@ fn fold_row(fold: &Fold, gutter: Pixels, view: &WeakEntity<FileDiff>, window: &W
 /// least as wide as both of them, apart.
 pub(in super::super) fn gutter(window: &Window) -> Pixels {
     look::ControlSize::Small.height(window) * 2.0 + BETWEEN_ARROWS.size()
-}
-
-fn label(range: Option<protocol::model::CommentRange>, window: &Window, cx: &App) -> Option<AnyElement> {
-    Some(
-        div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .typeset(look::Type::Detail, window)
-            .text_color(look::colors(cx).text_muted)
-            .child(range?.label())
-            .into_any_element(),
-    )
 }

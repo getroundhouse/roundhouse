@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use client_core::Connection;
+use desktop::file_comments::Comments;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::Claimed;
 use protocol::capability::approvals::Asks;
@@ -38,7 +39,7 @@ fn kept_comment(client: &Connection, id: &WorkspaceId) -> Option<CommentDraft> {
 }
 
 fn writing(ui: &Ui<'_>, diff: &Diff) -> Option<CommentDraft> {
-    ui.cx.read_entity(&diff.file, desktop::file_diff::FileDiff::writing)
+    ui.cx.read_entity(&diff.comments, Comments::writing)
 }
 
 fn open_a_diff(ui: &mut Ui<'_>) -> Diff {
@@ -85,7 +86,7 @@ fn a_comment_being_written_is_there_when_the_app_opens_again_until_its_saved(cx:
     let diff = open_a_diff(&mut ui);
     ui.wait("the comment being written", |ui| writing(ui, &diff).is_some_and(|w| w.text == "Why this word?"));
     assert_eq!(writing(&ui, &diff).unwrap().line, 2, "where it was left");
-    ui.cx.update_window(ui.handle, |_, window, cx| diff.file.update(cx, |f, cx| f.save_draft(window, cx))).unwrap();
+    ui.cx.update_window(ui.handle, |_, window, cx| diff.comments.update(cx, |f, cx| f.save_draft(window, cx))).unwrap();
     ui.wait("saving it to clear what's kept", |_| kept_comment(&client, &workspace).is_none());
 }
 
@@ -187,7 +188,7 @@ fn a_comment_that_couldnt_be_saved_comes_back_in_its_box(
     client.workspace_comment_draft(at, Some(&kept)).unwrap();
     ui.wait("the box the comment was left in", |ui| writing(ui, diff).as_ref() == Some(&kept));
 
-    ui.cx.update_window(ui.handle, |_, window, cx| diff.file.update(cx, |f, cx| f.save_draft(window, cx))).unwrap();
+    ui.cx.update_window(ui.handle, |_, window, cx| diff.comments.update(cx, |f, cx| f.save_draft(window, cx))).unwrap();
 
     ui.wait("the refusal", |ui| ui.view().error.is_some());
     assert!(ui.view().error.clone().unwrap().contains("Couldn't save that comment"));

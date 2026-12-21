@@ -249,7 +249,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     ui.click("show-file-tab");
 
     ui.click(SharedString::from(format!("edit-{}", comment.id)));
-    let editing = ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
+    let editing = ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
     assert_eq!(editing.as_deref(), Some("Why two?"), "the comment's text, to edit");
     ui.input(" And not three?");
     ui.press("enter");
@@ -283,7 +283,7 @@ fn space_is_typed_in_a_comment(cx: &mut TestAppContext) {
     ui.press("space");
     ui.input("two?");
 
-    let typed = ui.cx.read_entity(&diff.file, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
+    let typed = ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
     assert_eq!(typed.as_deref(), Some("Why two?"));
 }
 

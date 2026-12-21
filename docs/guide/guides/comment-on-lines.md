@@ -1,6 +1,6 @@
 # Review a range of lines
 
-On desktop, follow a link to a block of code or leave one comment on several lines of a diff. The agent gets the file and the lines you chose with your comment.
+On desktop, follow a link to a block of code or leave one comment on several lines of a file or its diff. Saving keeps the comment in the workspace. You decide when to share it with the agent.
 
 ## Follow a link
 
@@ -10,13 +10,17 @@ Press `Escape`, click in the code or move the caret to clear the highlight. If F
 
 ## Comment on a block
 
-1. Open a file in **Changes** and point at the first or last line you want to discuss.
-2. Drag up or down from the `+` beside the line number. That `+` stays where you started. A second `+` follows the pointer. A copper bar connects them over the diff signs. Press `Escape` to cancel the drag.
+1. Open a workspace file from **All files**, a link in chat or **Changes**. If you see a preview, choose **Source**. Point at the first or last line you want to discuss.
+2. Drag up or down from the `+` beside the line number. That `+` stays where you started. A second `+` follows the pointer. A copper bar connects them beside the line numbers. Press `Escape` to cancel the drag.
 3. Release to open the comment box below the block. Check the line numbers, write your comment and press `Enter` to save it.
 
 Saving clears the bar and leaves the line numbers beside the comment. **Edit** brings the bar back.
 
-Click the `+` for a single line. To include folded lines, expand them before you drag.
+Click the `+` for a single line. You can comment even if the file hasn’t changed. **All files** shows the comment count beside the file or its closed folder.
+
+**File** and **Diff** share comments on the current lines. A comment on removed lines alone stays in the diff. A comment keeps its line numbers, so check the code if the file changes.
+
+In a diff, click the arrows to expand folded lines before you drag.
 
 In one column, you can drag across a replacement to comment on what changed. The comment shows both ranges, such as **Removed 23–25 · Added 23–27**. Side by side, the range stays in the column where you started.
 

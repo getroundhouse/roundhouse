@@ -76,6 +76,9 @@ impl FileView {
         let typing = cx.subscribe(&viewer, |t, _, event: &CodeViewEvent, cx| t.lines_say(*event, cx));
         let edit = UnsavedEdit::new(lines.text());
         viewer.update(cx, |viewer, cx| {
+            if !self.outside() {
+                crate::file_comments::Comments::install_file(&self.comments, viewer, cx);
+            }
             viewer.set_editable(!self.outside(), window, cx);
             viewer.show(lines, window, cx);
         });

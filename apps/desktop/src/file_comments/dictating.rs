@@ -1,11 +1,11 @@
-//! Hidden or repurposed comments can't keep the microphone, even though the diff keeps their input.
+//! Hidden or repurposed comments can't keep the microphone, even though the workspace keeps their input.
 
 use client_core::hints::Field;
 use gpui_kit::{App, Context, Window};
 
-use super::{FileDiff, FileDiffEvent, LineAt};
+use super::{Comments, CommentsEvent, LineAt};
 
-impl FileDiff {
+impl Comments {
     pub(super) fn about(&self, typed: &str, cx: &App) -> dictation_ui::About {
         let Some(draft) = &self.draft else { return dictation_ui::About::default() };
         let review = self.review.read(cx);
@@ -20,7 +20,7 @@ impl FileDiff {
         match event {
             dictation_ui::Event::Ended { submit: true } => self.save_draft(window, cx),
             dictation_ui::Event::Ended { submit: false } | dictation_ui::Event::Started => {}
-            dictation_ui::Event::Error(message) => cx.emit(FileDiffEvent::Error(message.clone())),
+            dictation_ui::Event::Error(message) => cx.emit(CommentsEvent::Error(message.clone())),
         }
     }
 
@@ -33,19 +33,29 @@ impl FileDiff {
         self.in_sight = shown;
         if !shown {
             self.drag = None;
+            self.shown = None;
         }
         if self.links.set_shown(shown) {
             cx.notify();
         }
+        self.update_dictation(cx);
+    }
+
+    pub(super) fn update_dictation(&self, cx: &mut Context<Self>) {
         if let Some(draft) = &self.draft {
-            let shown = self.dictation_is_shown(&draft.position, cx);
+            let shown = self.dictation_is_shown(&draft.position);
             draft.editor.dictation.update(cx, |field, cx| field.set_enabled(shown, cx));
         }
     }
 
-    pub(super) fn dictation_is_shown(&self, position: &LineAt, cx: &App) -> bool {
-        self.in_sight
-            && self.path.as_ref() == Some(&position.path)
-            && self.file(cx).is_some_and(|file| !file.is_binary())
+    pub(super) fn dictation_is_shown(&self, position: &LineAt) -> bool {
+        self.in_sight && self.shows(position)
+    }
+
+    pub(super) fn shows(&self, position: &LineAt) -> bool {
+        self.shown.as_ref().is_some_and(|s| {
+            s.path == position.path
+                && (s.columns.is_some() || super::current_line(position.side, position.line, position.range).is_some())
+        })
     }
 }

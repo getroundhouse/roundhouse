@@ -42,6 +42,7 @@ pub struct Diff {
     pub review: Entity<Review>,
     /// A file opened from Changes.
     pub file: Entity<FileDiff>,
+    pub comments: Entity<crate::file_comments::Comments>,
     /// A file opened from All files.
     pub viewer: Entity<FileView>,
     pub changes: Entity<Changes>,
@@ -320,7 +321,7 @@ impl WorkspacePane {
         }
         self.composer_references.links.records_changed(&now, cx);
         if let Some(diff) = &self.diff {
-            diff.file.read(cx).links.clone().records_changed(&now, cx);
+            diff.comments.read(cx).links.clone().records_changed(&now, cx);
         }
         if changes.workspace(&id) {
             self.tell_review_whether_readable(cx);

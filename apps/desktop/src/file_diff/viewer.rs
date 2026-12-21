@@ -6,47 +6,50 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use code_view::{CodeView, DrawRows, LineControl, Lines};
+use code_view::{CodeView, DrawRows, Lines};
 use gpui_kit::{App, ClipboardItem, Context, Entity, Focusable as _, SharedString, Window};
 use protocol::model::DiffSide;
 
 use super::FileDiff;
-use super::draw::{add_button, between};
-use super::feed::{CommentLine, Fed, key_of};
+use super::draw::between;
+use super::feed::{CommentLine, Fed};
 use super::layout::Band;
+use crate::file_comments::Comments;
 
 /// What the diff draws between lines, by key, and where a comment on each side's lines goes, as last put in the
 /// viewer, which they change with.
 #[derive(Default)]
 pub(super) struct Drawn {
     pub(super) bands: HashMap<u64, Band>,
-    pub(super) at: Vec<Vec<CommentLine>>,
+    pub(super) at: Rc<[Vec<CommentLine>]>,
 }
 
 pub(super) type Shared = Rc<RefCell<Drawn>>;
 
 /// The viewer for the diff's lines, drawing its bands and the button that adds a comment to a line.
-fn new_viewer(drawn: &Shared, window: &mut Window, cx: &mut Context<FileDiff>) -> Entity<CodeView> {
+fn new_viewer(
+    drawn: &Shared,
+    comments: &Entity<Comments>,
+    window: &mut Window,
+    cx: &mut Context<FileDiff>,
+) -> Entity<CodeView> {
     let view = cx.weak_entity();
     let rows: DrawRows = {
         let (view, drawn) = (view.clone(), drawn.clone());
         Rc::new(move |key, gutter, window, cx| {
             let band = drawn.borrow().bands.get(&key).cloned();
-            between(band.as_ref(), gutter, view.clone(), window, cx)
+            between(band.as_ref(), gutter, &view, window, cx)
         })
     };
-    let control: LineControl = {
-        let view = view.clone();
-        Rc::new(move |side, line, shown, window, cx| add_button((side, line), shown, view.clone(), window, cx))
-    };
+    let target = comments.downgrade();
     let lines = crate::long_lines::viewer(window, cx);
     lines.update(cx, |lines, cx| {
         lines.cover_signs(
-            move |column, row, cx| view.upgrade().is_some_and(|diff| diff.read(cx).marked(column, row)),
+            move |column, row, cx| target.upgrade().is_some_and(|comments| comments.read(cx).marked(column, row)),
             cx,
         );
         lines.draw_rows_with(rows, cx);
-        lines.control_lines_with(control, cx);
+        Comments::install(comments, lines, cx);
     });
     lines
 }
@@ -67,22 +70,6 @@ impl FileDiff {
     pub(crate) fn near(&mut self, line: NonZeroU32, cx: &mut Context<Self>) {
         self.near = Some(line);
         self.lay_out_again(cx);
-    }
-
-    /// Measures `band` again, as what's in it changed, such as a comment's box as it's typed in.
-    pub(super) fn measure_again(&self, band: &Band, cx: &mut App) {
-        if let Some(viewer) = &self.viewer {
-            viewer.update(cx, |viewer, cx| viewer.measure_again(key_of(band), cx));
-        }
-    }
-
-    /// Measures every comment again, as one may have changed.
-    pub(super) fn measure_comments_again(&self, cx: &mut App) {
-        let comments: Vec<Band> =
-            self.between.borrow().bands.values().filter(|band| matches!(band, Band::Comment(_))).cloned().collect();
-        for band in &comments {
-            self.measure_again(band, cx);
-        }
     }
 
     /// Copies what's selected of the lines, as the menu's Copy does while the keyboard is elsewhere.
@@ -149,15 +136,12 @@ impl FileDiff {
             }
             NonZeroU32::new(u32::try_from(row + 1).ok()?)
         });
-        if self.drag.is_some() && self.between.borrow().at != at {
-            self.drag = None;
-        }
-        *self.between.borrow_mut() = Drawn { bands, at };
+        *self.between.borrow_mut() = Drawn { bands, at: at.into() };
         let fresh = std::mem::take(&mut self.fresh);
         let viewer = if let Some(viewer) = &self.viewer {
             viewer.clone()
         } else {
-            let viewer = new_viewer(&self.between, window, cx);
+            let viewer = new_viewer(&self.between, &self.comments, window, cx);
             self.viewer = Some(viewer.clone());
             viewer
         };
@@ -179,9 +163,7 @@ impl FileDiff {
         if self.focus.is_focused(window) && self.shows_lines(cx) {
             window.focus(&self.focus_handle(cx), cx);
         }
-        if fresh {
-            cx.notify();
-        }
+        cx.notify();
     }
 }
 

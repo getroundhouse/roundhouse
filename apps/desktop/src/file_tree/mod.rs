@@ -1,3 +1,4 @@
+pub(crate) mod comments_mark;
 mod row;
 #[cfg(test)]
 mod tests;

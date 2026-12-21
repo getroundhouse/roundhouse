@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+use desktop::file_comments::Comments;
 use desktop::file_diff::FileDiff;
 use gpui_kit::test::TestEventExt as _;
 use gpui_kit::{AppContext as _, MouseButton, Pixels, Point, SharedString, TestAppContext};
@@ -38,10 +39,10 @@ fn open(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff) {
 }
 
 fn writing(ui: &Ui<'_>, diff: &Diff) -> Option<CommentDraft> {
-    ui.cx.read_entity(&diff.file, FileDiff::writing)
+    ui.cx.read_entity(&diff.comments, Comments::writing)
 }
 
-fn drag(ui: &mut Ui<'_>, start: Point<Pixels>, end: Point<Pixels>) {
+pub(crate) fn drag(ui: &mut Ui<'_>, start: Point<Pixels>, end: Point<Pixels>) {
     ui.cx
         .update_window(ui.handle, |_, window, cx| {
             window.pointer_move(start, None, cx);
@@ -51,7 +52,7 @@ fn drag(ui: &mut Ui<'_>, start: Point<Pixels>, end: Point<Pixels>) {
         .unwrap();
 }
 
-fn release(ui: &mut Ui<'_>, end: Point<Pixels>) {
+pub(crate) fn release(ui: &mut Ui<'_>, end: Point<Pixels>) {
     ui.cx.update_window(ui.handle, |_, window, cx| window.pointer_up(end, MouseButton::Left, cx)).unwrap();
     ui.frame();
 }

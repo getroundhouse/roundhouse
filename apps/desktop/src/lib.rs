@@ -19,6 +19,7 @@ pub mod dictating;
 mod dock;
 #[cfg(test)]
 mod executor_waits;
+pub mod file_comments;
 pub mod file_diff;
 mod file_header;
 mod file_image;

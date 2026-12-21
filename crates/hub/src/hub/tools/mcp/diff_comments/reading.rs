@@ -6,12 +6,11 @@ use crate::hub::tools::mcp::schema::{choices, object, positive, text};
 
 pub(in super::super) const NAME: &str = "get_diff_comments";
 
-const DESCRIPTION: &str = "Reads the review comments the person has left on lines of this workspace's diff in \
-    Roundhouse, oldest first: each one's file, last line, side and text. A range gives inclusive first and last \
-    lines on the old or new side, or both. The context flag means it includes unchanged lines. \
-    The diff is this workspace's changes against its base. A comment stays until the person deletes it, so one you've \
-    already addressed can still be there. Use this when the person mentions their comments on the diff, or asks you to \
-    address them.";
+const DESCRIPTION: &str = "Reads the person's review comments on this workspace's files and diff, oldest first. \
+    This includes files with no changes. Each comment gives a path, last line, side and text. The new side is the \
+    current file and the old side is the base. A range gives inclusive first and last lines on either side or both. \
+    The context flag means a diff range includes unchanged lines. Comments keep their original line numbers until \
+    deleted. Check the code if it changed. Use this when the person mentions or asks you to address their comments.";
 
 pub(in super::super) fn definition() -> Value {
     let span = object(&["first", "last"], json!({"first":positive(),"last":positive()}));
@@ -23,7 +22,7 @@ pub(in super::super) fn definition() -> Value {
                 "range":object(&[],json!({"old":span,"new":span,"context":{"type":"boolean"}}))
             }))}
         })),
-        "title": "Get the diff's comments",
+        "title": "Get file and diff comments",
         "description": DESCRIPTION,
         "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
         "annotations": { "readOnlyHint": true, "openWorldHint": false },
@@ -33,7 +32,9 @@ pub(in super::super) fn definition() -> Value {
 pub(in super::super) async fn call(caller: &Caller<'_>) -> Called {
     match caller.hub.comment_list(caller.session.workspace_id.clone()).await {
         Ok(comments) => Called::record(describe(&comments)),
-        Err(e) => Called::error("read_failed", format!("Roundhouse couldn't read the diff's comments: {}", e.message)),
+        Err(e) => {
+            Called::error("read_failed", format!("Roundhouse couldn't read the workspace's comments: {}", e.message))
+        }
     }
 }
 

@@ -157,6 +157,15 @@ impl CodeView {
         }
     }
 
+    /// Replaces just the annotations of an editable file, keeping its text, undo history and caret.
+    pub fn annotate(&mut self, feed: Feed, cx: &mut Context<Self>) {
+        debug_assert_eq!(self.sides.len(), 1);
+        if self.sides[0].feed.as_ref() != &feed {
+            self.set_feed(0, feed, cx);
+            cx.notify();
+        }
+    }
+
     /// Only what's changed beside the lines is put in again.
     fn set_feed(&mut self, ix: usize, feed: Feed, cx: &mut Context<Self>) {
         let side = &mut self.sides[ix];

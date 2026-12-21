@@ -33,6 +33,22 @@ fn what_s_typed_shows_and_cmd_s_saves_only_the_lines_typed(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn commenting_saves_pending_edits_and_preserves_the_files_undo_history(cx: &mut TestAppContext) {
+    let mut e = editing(cx, &numbered(5));
+    e.type_at_the_end_of(2, "!");
+    let typed = numbered(5).replace("line 2\n", "line 2!\n");
+    e.ui.click("add-comment-new-2");
+    e.ui.input("Keep this emphasis?");
+    e.wait_for_the_save("leaving the lines for a comment saves the file", &typed);
+    e.ui.press("enter");
+    e.ui.wait("the saved comment", |ui| ui.has("comments-a.txt"));
+    assert_eq!(e.shown(), typed);
+    assert_eq!(e.saves_made(), 1);
+    e.ui.press("secondary-z");
+    assert_eq!(e.shown(), numbered(5));
+}
+
+#[gpui_kit::test]
 fn nothing_is_sent_when_nothing_changed(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
 

@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 
-use desktop::file_diff::LineAt;
+use desktop::file_comments::LineAt;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton};
@@ -92,13 +92,14 @@ impl Driver {
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
     pub(super) fn start_comment(&mut self, line: u32) {
         let view = self.view.clone();
-        let file = self.cx.update(|cx| {
-            selected_pane(view.read(cx)).and_then(|pane| pane.read(cx).diff.as_ref().map(|d| d.file.clone()))
+        let (comments, path) = self.cx.update(|cx| {
+            let pane = selected_pane(view.read(cx)).unwrap();
+            let diff = pane.read(cx).diff.as_ref().unwrap();
+            (diff.comments.clone(), diff.file.read(cx).path.clone().unwrap())
         });
         self.cx
             .update_window(self.handle, |_, window, cx| {
-                file.unwrap().update(cx, |f, cx| {
-                    let path = f.path.clone().unwrap();
+                comments.update(cx, |f, cx| {
                     f.start_comment(LineAt { path, side: DiffSide::New, line, range: None }, window, cx);
                 });
             })

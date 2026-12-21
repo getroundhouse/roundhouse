@@ -38,6 +38,17 @@ pub(super) const EXAMPLES: &[Screen] =
 
 pub(crate) const RANGE_SCREENS: &[Screen] = &[
     tab("range-link", linked, &[SELECT, Step::FollowFile(PATH), SHOWN, AWAY]),
+    tab(
+        "file-comment-drag",
+        linked,
+        &[SELECT, Step::FollowFile(PATH), SHOWN, AWAY, Step::CommentLines { from: START, to: END, dragging: true }],
+    ),
+    tab("file-comment-draft", linked, &[SELECT, Step::FollowFile(PATH), SHOWN, AWAY, MARK, READY, TYPE, AWAY]),
+    tab(
+        "file-comment-saved",
+        saved,
+        &[SELECT, OPEN, SOURCE, SHOWN, Step::WaitFor("edit-timetable"), Step::Press("escape"), AWAY],
+    ),
     tab("range-hover", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: START, dragging: true }]),
     tab("range-drag", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: END, dragging: true }]),
     tab(

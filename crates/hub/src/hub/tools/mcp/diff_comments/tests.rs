@@ -18,7 +18,7 @@ fn comment(path: &str, side: DiffSide, line: u32, text: &str) -> DiffComment {
 }
 
 #[test]
-fn an_empty_diff_has_an_empty_list_of_comments() {
+fn a_workspace_without_comments_returns_an_empty_list() {
     assert_eq!(describe(&[]), json!({"comments":[]}));
 }
 

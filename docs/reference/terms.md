@@ -47,7 +47,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Repository | A project's git repository, with a checkout on the hub's machine, an address, or both | `Repository`, `RepositoryId`, `RepoOrigin`, `RepoLink` |
 | Address, of a repository | Where a repository lives, as git names a remote's URL, such as `https://github.com/ada/roundhouse.git`, which a worker with no checkout clones and fetches from. A checkout's address is its `origin`'s. It never holds a credential | `RepoUrl`, `RepoOrigin::url`, `ReadRepoUrl` |
 | Project | One or more git repositories, the workspaces made in them and the settings they share | `Project`, `ProjectId`, `Workspace.project_id` |
-| Workspace | The unit of delegation: a name, a branch and a worktree in one repository, with its sessions and diff comments | `Workspace` |
+| Workspace | The unit of delegation: a name, a branch and a worktree in one repository, with its sessions and comments | `Workspace` |
 | Worktree | A workspace's git worktree, the files on disk | `Workspace.path` |
 | Repository source | What a worker is told to make a workspace's worktrees from: a checkout of the repository on its machine, or the repository's address, which it clones | `RepoSource` |
 | Repository's clone | A worker's own copy of a repository it's told of by its address, which it makes the repository's worktrees from, as from a checkout. On a shared machine each project has one clone per address in the directory the provider names. Workspaces created before this separation keep their original clone | `RepoSource::ProjectClone`, `RepoSource::Clone`, `worker::git::Clones`, `--clones-dir`, `worker::Config.clones_dir`, `Paths::clones_dir` |
@@ -145,7 +145,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Goal | What a chat's agent works toward across turns, starting turns by itself until it's met, blocked, paused or out of budget. [Set a goal](../guide/guides/set-a-goal.md) | `turns::Goal` |
 | Review | A turn that reviews changes rather than making them. A reviewer is something else: what decides a use in the person's place, in an approval mode that has one. Not built | `Control::Review`, `Beyond::Reviewer` |
 | Setup | What happens once a worktree exists: copying local files and running the repository's setup script | `SetupStatus`, `worker::setup` |
-| Diff comment | A comment on one line of a workspace's diff, which can be sent to the agent | `DiffComment` |
+| Diff comment | A comment on one or more lines of a workspace file or its diff, which can be sent to the agent | `DiffComment` |
 
 ## On screen
 

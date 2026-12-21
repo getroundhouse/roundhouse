@@ -8,6 +8,7 @@ use protocol::model::WorkspaceStatus;
 use super::{Diff, Opened, PaneEvent, WorkspacePane};
 use crate::all_files::{AllFiles, AllFilesEvent};
 use crate::changes::{Changes, ChangesEvent};
+use crate::file_comments::{Comments, CommentsEvent};
 use crate::file_diff::{FileDiff, FileDiffEvent};
 use crate::file_view::{FileView, FileViewEvent};
 use crate::review::{Listing, Review, ReviewEvent};
@@ -134,44 +135,17 @@ impl WorkspacePane {
         let readable = self.worktree_readable();
         let review = cx.new(|cx| Review::new(hub.clone(), id.clone(), comments, readable, cx));
         let links = Self::file_links(cx);
-        let file = cx.new(|cx| FileDiff::new(review.clone(), links.clone(), cx));
-        file.read(cx).links.follow_records(self.records.clone());
-        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, links, cx));
+        let comments = cx.new(|cx| Comments::new(review.clone(), cx));
+        let file = cx.new(|cx| FileDiff::new(review.clone(), comments.clone(), links.clone(), cx));
+        comments.read(cx).links.follow_records(self.records.clone());
+        let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, links, comments.clone(), cx));
         let changes = cx.new(|cx| Changes::new(review.clone(), cx));
-        let all_files = cx.new(|_| AllFiles::new(hub, id));
-        let review_events = cx.subscribe(&review, |this, _, event: &ReviewEvent, cx| match event {
-            ReviewEvent::Error(message) => {
-                cx.emit(PaneEvent::Error(message.clone()));
-                this.tell_tab(TabShown::read_failed, cx);
-            }
-            ReviewEvent::Counted(files) => this.tell_tab(|tab| tab.read(*files), cx),
-            ReviewEvent::Loaded => this.inspected(cx),
-            ReviewEvent::NotSaved(saving) => this.give_back_writing(saving.clone(), cx),
-        });
-        let file_events = cx.subscribe(&file, |this, _, event: &FileDiffEvent, cx| match event {
-            FileDiffEvent::File => this.switch_to_file(cx),
-            FileDiffEvent::AddToChat(text) => this.add_to_composer(text.clone(), cx),
-            FileDiffEvent::Writing { at_once } => this.keep_writing(*at_once, cx),
-            FileDiffEvent::Save(saving) => this.save_writing(saving.clone(), cx),
-            FileDiffEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
-        });
-        let changes_events = cx.subscribe(&changes, |this, _, event: &ChangesEvent, cx| match event {
-            ChangesEvent::Open(entry) => this.open_diff(entry.clone(), cx),
-        });
-        let all_files_events = cx.subscribe(&all_files, |this, _, event: &AllFilesEvent, cx| match event {
-            AllFilesEvent::Open(path) => this.open_file(path.to_string(), cx),
-            AllFilesEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
-        });
-        let viewer_events = cx.subscribe(&viewer, |this, _, event: &FileViewEvent, cx| match event {
-            FileViewEvent::Diff => this.switch_to_diff(cx),
-            FileViewEvent::Saved => this.may_leave(cx),
-            FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
-        });
-        self.subscriptions.extend([review_events, file_events, changes_events, all_files_events, viewer_events]);
+        let all_files = cx.new(|cx| AllFiles::new(hub, id, review.clone(), cx));
         let (tab, leaving_for, files_behind, sidebar_tab, following) = (None, None, false, TabShown::default(), 0);
-        self.diff = Some(Diff {
+        let diff = Diff {
             review,
             file,
+            comments,
             viewer,
             changes,
             all_files,
@@ -180,13 +154,56 @@ impl WorkspacePane {
             leaving_for,
             files_behind,
             following,
-        });
+        };
+        self.follow_file_tab(&diff, cx);
+        self.diff = Some(diff);
         // From the hub's summary, where it sends one, rather than waiting for the whole diff.
         self.take_changed_files(cx);
         if let Some(diff) = &self.diff {
             diff.review.update(cx, Review::refresh);
         }
         self.take_writing(cx);
+    }
+
+    fn follow_file_tab(&mut self, diff: &Diff, cx: &mut Context<Self>) {
+        let review_events = cx.subscribe(&diff.review, |this, _, event: &ReviewEvent, cx| match event {
+            ReviewEvent::Error(message) => {
+                cx.emit(PaneEvent::Error(message.clone()));
+                this.tell_tab(TabShown::read_failed, cx);
+            }
+            ReviewEvent::Counted(files) => this.tell_tab(|tab| tab.read(*files), cx),
+            ReviewEvent::Loaded => this.inspected(cx),
+            ReviewEvent::NotSaved(saving) => this.give_back_writing(saving.clone(), cx),
+        });
+        let file_events = cx.subscribe(&diff.file, |this, _, event: &FileDiffEvent, cx| match event {
+            FileDiffEvent::File => this.switch_to_file(cx),
+        });
+        let comment_events = cx.subscribe(&diff.comments, |this, _, event: &CommentsEvent, cx| match event {
+            CommentsEvent::AddToChat(text) => this.add_to_composer(text.clone(), cx),
+            CommentsEvent::Writing { at_once } => this.keep_writing(*at_once, cx),
+            CommentsEvent::Save(saving) => this.save_writing(saving.clone(), cx),
+            CommentsEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
+        });
+        let changes_events = cx.subscribe(&diff.changes, |this, _, event: &ChangesEvent, cx| match event {
+            ChangesEvent::Open(entry) => this.open_diff(entry.clone(), cx),
+        });
+        let all_files_events = cx.subscribe(&diff.all_files, |this, _, event: &AllFilesEvent, cx| match event {
+            AllFilesEvent::Open(path) => this.open_file(path.to_string(), cx),
+            AllFilesEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
+        });
+        let viewer_events = cx.subscribe(&diff.viewer, |this, _, event: &FileViewEvent, cx| match event {
+            FileViewEvent::Diff => this.switch_to_diff(cx),
+            FileViewEvent::Saved => this.may_leave(cx),
+            FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
+        });
+        self.subscriptions.extend([
+            review_events,
+            file_events,
+            comment_events,
+            changes_events,
+            all_files_events,
+            viewer_events,
+        ]);
     }
 
     pub(super) fn take_changed_files(&mut self, cx: &mut Context<Self>) {

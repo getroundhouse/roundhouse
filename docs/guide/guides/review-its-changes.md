@@ -43,7 +43,7 @@ Click a file to see its diff in the workspace's file tab, the leftmost tab. Clic
 
 ## Comment on a line
 
-1. Hover a line and click its `+` button. To [comment on a block](comment-on-lines.md#comment-on-a-block), drag from the `+` to the other end of the block.
+1. In **File** or **Diff**, hover a line and click its `+` button. To [comment on a block](comment-on-lines.md#comment-on-a-block), drag from the `+` to the other end of the block.
 2. Write the comment and press `Enter`.
 
 ![Writing a comment on a changed line](../../spec/screens/writing-a-comment.png)
@@ -53,9 +53,9 @@ A comment stays where you wrote it, with `Edit`, `Delete` and `Add to chat` besi
 ## Give the comments to the agent
 
 - **`Add to chat`,** on one comment, puts it in the composer after what's typed there, so you can say more with it.
-- **Or ask the agent to read them,** such as "address my comments on the diff". The agent reads every comment with Roundhouse's tools, each with its file and line numbers.
+- **Or ask the agent to read them,** such as "address my comments on this workspace’s files". The agent reads every comment with Roundhouse's tools, each with its file and line numbers.
 
-A comment stays on the diff until you delete it, so delete the ones the agent has dealt with.
+A comment stays in the workspace until you delete it, so delete the ones the agent has dealt with.
 
 ## Compare a changed image
 

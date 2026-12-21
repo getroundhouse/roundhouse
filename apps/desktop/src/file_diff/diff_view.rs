@@ -5,19 +5,18 @@ use std::sync::Arc;
 use client_transcript::Document;
 use client_ui::diff::{Comparison, Host, Opened, Versions};
 use code_view::CodeView;
-use draft::Draft;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
     ParentElement, Render, SharedString, Styled, Subscription, Task, Window, div,
 };
-use layout::{Band, Row};
-use protocol::model::CommentDraft;
+use layout::Row;
 use view::{DiffView, WholeFile};
 
 use super::viewer::Shared;
-use super::{draft, layout, view};
+use super::{layout, view};
+use crate::file_comments::{Comments, LayoutChanged};
 use crate::file_header::{self, Unchanged};
 use crate::file_view::FilePreview;
 use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
@@ -30,26 +29,13 @@ use crate::{FlipImage, image_diff};
 pub enum FileDiffEvent {
     /// Open the current file near the line being reviewed.
     File,
-    /// Put this in the chat's composer.
-    AddToChat(String),
-    /// A comment is being written, so the hub can keep it: within a moment while it's typed, or at once as it's
-    /// started or cancelled.
-    Writing {
-        at_once: bool,
-    },
-    /// Save this, the comment that was being written, whose box has gone.
-    Save(CommentDraft),
-    Error(String),
 }
 
 pub struct FileDiff {
     pub(super) review: Entity<Review>,
-    pub(crate) links: client_ui::references::Links<()>,
+    pub(super) comments: Entity<Comments>,
     pub path: Option<SharedString>,
     pub(super) comparison: Comparison,
-    /// Kept while another file shows, and shows again with its file.
-    pub draft: Option<Draft>,
-    pub(super) in_sight: bool,
     pub image: Entity<ImageDiff>,
     pub(super) document: Entity<Document>,
     pub(super) rendered: Option<Arc<Versions>>,
@@ -59,7 +45,6 @@ pub struct FileDiff {
     /// The lines, once they've been fed to it.
     pub(super) viewer: Option<Entity<CodeView>>,
     pub(super) between: Shared,
-    pub(super) drag: Option<super::gesture::Drag>,
     /// Making the lines for the rows laid out last, off the main thread. Laying them out again drops it.
     pub(super) feeding: Option<Task<()>>,
     /// Whether the next lines are another file's, which starts at its top.
@@ -69,7 +54,7 @@ pub struct FileDiff {
     /// Where keys go while the file tab shows neither lines nor a comment being written, so the window's keys reach
     /// the app.
     pub(super) focus: FocusHandle,
-    pub(super) _subscriptions: [Subscription; 6],
+    pub(super) _subscriptions: [Subscription; 5],
 }
 
 impl EventEmitter<FileDiffEvent> for FileDiff {}
@@ -92,7 +77,6 @@ impl Host for FileDiff {
 
 impl FileDiff {
     fn show_file(&mut self, cx: &mut Context<Self>) {
-        self.set_in_sight(self.in_sight, cx);
         self.comparison.show_file(&self.review, self.path.is_some(), cx);
     }
 
@@ -105,12 +89,12 @@ impl FileDiff {
         self.comparison.has_read_the_base()
     }
 
-    pub fn new(review: Entity<Review>, links: client_transcript::FileLinks, cx: &mut Context<Self>) -> Self {
-        // Comments show as they come and go, and the file again once the diff has loaded again.
-        let observing = cx.observe(&review, |t, _, cx| {
-            t.measure_comments_again(cx);
-            t.lay_out_again(cx);
-        });
+    pub fn new(
+        review: Entity<Review>,
+        comments: Entity<Comments>,
+        links: client_transcript::FileLinks,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let loading = cx.subscribe(&review, |t, _, event: &ReviewEvent, cx| {
             if matches!(event, ReviewEvent::Loaded) {
                 t.show_file(cx);
@@ -120,22 +104,13 @@ impl FileDiff {
         let choosing = cx.observe_global::<Chosen<DiffView>>(Self::lay_out_again);
         let unfolding = cx.observe_global::<Chosen<WholeFile>>(Self::lay_out_again);
         let previewing = cx.observe_global::<Chosen<FilePreview>>(Self::lay_out_again);
-        // What a comment's box shows is the diff's: its words, the words being dictated into it and the controls in
-        // place of its buttons. Each change to them says the diff changed, so the box is measured again then, however
-        // it changed.
-        let drafting = cx.observe_self(|t, cx| {
-            if t.draft.is_some() {
-                t.measure_again(&Band::Draft, cx);
-            }
-        });
+        let drafting = cx.subscribe(&comments, |t, _, _: &LayoutChanged, cx| t.lay_out_again(cx));
         let image = cx.new(|cx| ImageDiff::new(review.clone(), cx));
         Self {
             review,
-            links: client_ui::references::Links::for_editor(cx),
+            comments,
             path: None,
             comparison: Comparison::default(),
-            draft: None,
-            in_sight: false,
             image,
             document: cx.new(|cx| Document::new(cx).with_file_links(links)),
             rendered: None,
@@ -145,16 +120,14 @@ impl FileDiff {
             between: Shared::default(),
             feeding: None,
             fresh: false,
-            drag: None,
             near: None,
             focus: cx.focus_handle(),
-            _subscriptions: [observing, loading, choosing, unfolding, previewing, drafting],
+            _subscriptions: [loading, choosing, unfolding, previewing, drafting],
         }
     }
 
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path != path {
-            self.drag = None;
             self.path = path;
             self.near = None;
             self.rows = Arc::from([]);
@@ -259,20 +232,16 @@ impl FileDiff {
 
 impl Render for FileDiff {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.links.drawing(cx);
         let shows = self.drawn(cx);
         let pictured = shows.as_ref().is_ok_and(|file| shows_pictures(file, cx));
-        // A retained draft can disappear on refresh, or as an SVG shows as pictures, and the lines as the file shows
-        // pictures, renders or says why it can't show. Keeping focus on what isn't drawn would lose every shortcut,
-        // including the Space release that ends a held dictation key, so the visible file takes focus instead.
-        let draft_gone = self.draft.as_ref().is_some_and(|draft| {
-            draft.editor.input.focus_handle(cx).is_focused(window)
-                && (pictured
-                    || self.comparison.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path))
+        let showing = self.shows_lines(cx);
+        self.comments.update(cx, |comments, cx| {
+            let source = self.path.as_ref().zip(self.viewer.as_ref()).filter(|_| showing);
+            comments.show(source, Some(self.between.borrow().at.clone()), &self.focus, window, cx);
         });
         let lines_gone = !self.shows_lines(cx)
             && self.viewer.as_ref().is_some_and(|viewer| viewer.read(cx).has_the_keyboard(window, cx));
-        if draft_gone || lines_gone {
+        if lines_gone {
             window.focus(&self.focus_handle(cx), cx);
         }
         let content = match shows {

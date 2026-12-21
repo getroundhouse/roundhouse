@@ -1,6 +1,6 @@
 # Dictate a prompt
 
-Dictate a prompt, an answer to an agent’s question, a proposal answer or note, or a comment on a diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
+Dictate a prompt, an answer to an agent’s question, a proposal answer or note, or a comment on a file or its diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
 
 ## Turn it on
 
@@ -56,7 +56,7 @@ In a proposal, focus **Write your own answer** under a question or the note at t
 
 ![Dictating a note on an answer to a proposal](../../spec/screens/proposal-dictation.png)
 
-Focus a comment on a diff and use the same shortcuts. Finish dictation keeps the text in the box; `Enter` finishes the last words and saves the comment. Cancel dictation restores what you had before recording and leaves the comment open.
+Focus a comment on a file or its diff and use the same shortcuts. Finish dictation keeps the text in the box; `Enter` finishes the last words and saves the comment. Cancel dictation restores what you had before recording and leaves the comment open.
 
 ## Dictate on an iPhone or iPad
 

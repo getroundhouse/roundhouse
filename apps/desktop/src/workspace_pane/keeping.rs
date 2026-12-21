@@ -124,8 +124,10 @@ impl WorkspacePane {
     pub(super) fn take_writing(&self, cx: &mut Context<Self>) {
         let Some(diff) = &self.diff else { return };
         self.keeper.took(KeptDraft::comment(self.workspace()));
-        let (file, kept) = (diff.file.clone(), self.workspace().comment_draft.clone());
-        self.with_window(cx, move |_, window, cx| file.update(cx, |f, cx| f.take_writing(kept.as_ref(), window, cx)));
+        let (comments, kept) = (diff.comments.clone(), self.workspace().comment_draft.clone());
+        self.with_window(cx, move |_, window, cx| {
+            comments.update(cx, |f, cx| f.take_writing(kept.as_ref(), window, cx));
+        });
     }
 
     /// One kept for a question that has gone means nothing.
@@ -145,7 +147,7 @@ impl WorkspacePane {
     }
 
     pub(super) fn keep_writing(&self, at_once: bool, cx: &App) {
-        let writing = self.diff.as_ref().and_then(|diff| diff.file.read(cx).writing(cx));
+        let writing = self.diff.as_ref().and_then(|diff| diff.comments.read(cx).writing(cx));
         let writing = DraftChange::Comment(self.workspace().id.clone(), writing);
         if at_once {
             self.keeper.set(writing);
@@ -164,8 +166,8 @@ impl WorkspacePane {
 
     pub(super) fn give_back_writing(&self, saving: CommentDraft, cx: &mut Context<Self>) {
         let Some(diff) = &self.diff else { return };
-        let file = diff.file.clone();
-        self.with_window(cx, move |_, window, cx| file.update(cx, |f, cx| f.give_back_writing(saving, window, cx)));
+        let comments = diff.comments.clone();
+        self.with_window(cx, move |_, window, cx| comments.update(cx, |f, cx| f.give_back_writing(saving, window, cx)));
     }
 
     pub(super) fn keep_answer(&self, chat: &SessionId, at_once: bool, cx: &App) {
@@ -249,7 +251,7 @@ impl WorkspacePane {
 
     pub(crate) fn unsent(&self, cx: &App) -> (usize, usize) {
         let chats = self.unsent_chats(cx).filter(|unsent| unsent.lost()).count();
-        let writing = self.diff.as_ref().and_then(|diff| diff.file.read(cx).writing(cx));
+        let writing = self.diff.as_ref().and_then(|diff| diff.comments.read(cx).writing(cx));
         let comment = writing.is_some_and(|writing| says_or_carries(&writing.text, 0));
         let unkept = self.keeper.unkept(&DraftKey::Comment(self.workspace().id.clone()));
         (chats, usize::from(comment && unkept))

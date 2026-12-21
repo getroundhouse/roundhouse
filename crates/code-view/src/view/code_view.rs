@@ -186,7 +186,8 @@ impl Render for CodeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The lines are in code's type, and the find bar and the rows the host draws over them in the app's.
         let drawn = self.sides.iter().enumerate().map(|(ix, side)| {
-            let control = self.linked.as_ref().map(|link| link.bar(side)).or_else(|| self.control.clone());
+            let control =
+                self.linked.as_ref().map(|link| link.bar(side, self.control.clone())).or_else(|| self.control.clone());
             let labels = Labels { feed: side.feed.clone(), side: ix, covered: self.covered.clone() };
             side.drawn(labels, &self.heights, control, window, cx)
         });
