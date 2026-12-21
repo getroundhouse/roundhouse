@@ -5,6 +5,10 @@ use super::rpc::Service;
 use crate::hub::Counted;
 
 impl Connection for Service {
+    #[cfg_attr(
+        not(feature = "testing"),
+        expect(clippy::unused_async_trait_impl, reason = "only tests pause an activity report before applying it")
+    )]
     async fn set_activity(&self, cx: Context, activity: Activity) -> HandlerResult<ActivityOutcome> {
         let _count = Counted::request(&self.hub);
         if self.access.authorize().is_err() {
