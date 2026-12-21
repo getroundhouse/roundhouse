@@ -12,7 +12,9 @@ use protocol::provider::HELLO_ANSWERED_WITHIN;
 use protocol::versions::Versions;
 use tokio::time::Instant;
 use tracing::{info, warn};
-use update_feed::{BadChecksum, BadProviders, BadVersion, Providers, PublishedProvider, names_a_file};
+use update_feed::{
+    BadChecksum, BadProviders, BadVersion, Document, Layout, Providers, PublishedProvider, names_a_file,
+};
 
 use crate::published_workers::ReleasedHubs;
 
@@ -146,28 +148,26 @@ fn fetch(
     protocol: u32,
     lookup: &Lookup,
 ) -> Result<(), NoProvider> {
-    let document = released
-        .sources
-        .providers(&Fetcher::new(LIST_TIMEOUT), channel, LIST_LIMIT_BYTES)
+    let layout = released.sources.target(channel);
+    let url = layout.providers();
+    let document = Document::read(&Fetcher::new(LIST_TIMEOUT), &url, LIST_LIMIT_BYTES)
         .map_err(|why| NoProvider::Unread { why: Box::new(why) })?;
-    let url = document.url;
     let providers = Providers::read(&document.bytes, &document.signature, &released.key)
-        .map_err(|why| NoProvider::Refused { url: url.clone(), why })?;
-    install(&providers, &document.layout, &url, dir, name, protocol, lookup)
+        .map_err(|why| NoProvider::Refused { url, why })?;
+    install(&providers, &layout, dir, name, protocol, lookup)
 }
 
 /// Only entries from the verified list can replace the installed program.
 pub(super) fn install(
     providers: &Providers,
-    layout: &update_feed::Layout,
-    url: &str,
+    layout: &Layout<'_>,
     dir: &Path,
     name: &str,
     protocol: u32,
     lookup: &Lookup,
 ) -> Result<(), NoProvider> {
     let Some(provider) = providers.newest(name, Versions::only(protocol))? else {
-        return Err(NoProvider::NotListed { url: url.to_owned(), name: name.to_owned(), protocol });
+        return Err(NoProvider::NotListed { url: layout.providers(), name: name.to_owned(), protocol });
     };
     let from = layout.provider(name, &provider.version, &provider.archive.file_name)?;
     let expected = Expected { size_bytes: provider.archive.size, sha256: provider.archive.sha256_bytes()? };

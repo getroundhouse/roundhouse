@@ -1,5 +1,5 @@
 use serde::Serialize;
-use update_feed::{HubRecord, Providers};
+use update_feed::{HubRecord, Providers, provider_key};
 
 use crate::contents::Contents;
 use crate::target::{PACK_ID, System, Target};
@@ -11,6 +11,9 @@ pub struct Plan<'a> {
     pub target: Target,
     pub rust_target: &'static str,
     pub version: &'a str,
+    /// Signed description of this app build, independent of where it is offered.
+    pub manifest: String,
+    pub current: String,
     pub desktop: Desktop,
     pub hub: Option<Hub>,
     pub worker: Option<Archive>,
@@ -19,7 +22,9 @@ pub struct Plan<'a> {
 
 #[derive(Debug, Serialize)]
 pub struct Desktop {
-    /// Velopack writes a full update package and, when it has a predecessor, a delta. The feed gives their names.
+    /// Storage keys for the full package and optional delta. Velopack supplies their public names.
+    pub full: String,
+    pub delta: String,
     pub package_id: &'static str,
     /// Setup installs this prerequisite before the app.
     pub runtime_dependency: Option<&'static str>,
@@ -27,7 +32,6 @@ pub struct Desktop {
     pub program_directory: &'static str,
     pub runtime: &'static str,
     pub feed: String,
-    pub older_feed: Option<String>,
     pub downloads: Vec<Download>,
     pub contents: Contents,
     pub signing: Signing,
@@ -38,6 +42,9 @@ pub struct Desktop {
 pub struct Download {
     pub format: DownloadFormat,
     pub file: String,
+    /// The current download link and the immutable file it copies.
+    pub download: String,
+    pub versioned: String,
     pub content_type: &'static str,
 }
 
@@ -58,12 +65,14 @@ pub struct Hub {
 
 #[derive(Debug, Serialize)]
 pub struct Provider {
+    pub current: String,
     pub name: &'static str,
     pub archive: Archive,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Archive {
+    pub key: String,
     pub file: String,
     /// The signed document covering the archive's checksum, even after the release leaves the desktop feed.
     pub signed_record: String,
@@ -94,6 +103,8 @@ pub enum Smoke {
 impl Target {
     pub fn plan(self, version: &str) -> Plan<'_> {
         let desktop = Desktop {
+            full: self.build_key(version, "full.nupkg"),
+            delta: self.build_key(version, "delta.nupkg"),
             package_id: PACK_ID,
             program_directory: match self.system() {
                 System::Mac => "Contents/MacOS",
@@ -107,8 +118,7 @@ impl Target {
             },
             runtime: self.runtime(),
             feed: self.feed(),
-            older_feed: self.older_feed(),
-            downloads: self.downloads(),
+            downloads: self.downloads(version),
             contents: Contents::desktop(self),
             signing: match self.system() {
                 System::Mac => Signing::SignAndNotarizeApp,
@@ -118,8 +128,9 @@ impl Target {
         };
         let record = HubRecord { version, channel: self.name() };
         let hub = self.has_hub().then(|| Hub {
-            download: format!("{PACK_ID}-{}-hub.tar.gz", self.name()),
+            download: format!("channels/current/{PACK_ID}-{}-hub.tar.gz", self.name()),
             archive: Archive {
+                key: self.build_key(version, "hub.tar.gz"),
                 file: record.archive_name(),
                 signed_record: record.name(),
                 contents: Contents::local(self),
@@ -128,6 +139,7 @@ impl Target {
             },
         });
         let worker = self.worker_archive(version).map(|file| Archive {
+            key: self.build_key(version, "worker.tar.gz"),
             file,
             signed_record: record.name(),
             contents: Contents::worker(),
@@ -138,6 +150,8 @@ impl Target {
             target: self,
             version,
             rust_target: self.rust_target(),
+            manifest: self.build_key(version, "manifest.json"),
+            current: self.selection(),
             desktop,
             hub,
             worker,
@@ -154,6 +168,10 @@ impl Target {
         Some(HubRecord { version, channel }.worker_name())
     }
 
+    pub fn provider_selection(self) -> String {
+        Providers::name(self.name())
+    }
+
     fn providers(self, version: &str) -> Vec<Provider> {
         let signing = match self.system() {
             System::Windows => return vec![],
@@ -162,13 +180,14 @@ impl Target {
         };
         let name = "microsandbox";
         let archive = Archive {
+            key: provider_key(self.name(), version, name),
             file: provider_archive(self.name(), version, name),
-            signed_record: Providers::name(self.name()),
+            signed_record: self.provider_selection(),
             contents: Contents::microsandbox(),
             signing,
             smoke: Smoke::DescribeProvider,
         };
-        vec![Provider { name, archive }]
+        vec![Provider { current: self.provider_selection(), name, archive }]
     }
 }
 

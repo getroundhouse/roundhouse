@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use fetching::Fetcher;
 use parking_lot::Mutex;
-use update_feed::{Feed, Sources, UnexpectedFile, Unsigned, UpdateFeedKey};
+use update_feed::{Document, Feed, Sources, UnexpectedFile, Unsigned, UpdateFeedKey};
 use velopack::bundle::Manifest;
 use velopack::sources::UpdateSource;
 use velopack::{VelopackAsset, VelopackAssetFeed};
@@ -82,11 +82,13 @@ impl SignedSource {
         reason = "the pause before a feed whose signature didn't match is read again, as one being published can be"
     )]
     fn signed_feed(&self, channel: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
-        let mut document = self.sources.app(&self.feeds, channel, FEED_LIMIT_BYTES)?;
+        let layout = self.sources.target(channel);
+        let url = layout.app();
+        let mut document = Document::read(&self.feeds, &url, FEED_LIMIT_BYTES)?;
         let releases = match verified(&document.bytes, &document.signature, &self.key) {
             Err(SourceError::Unsigned(_)) => {
                 std::thread::sleep(self.retry_after);
-                document = document.retry(&self.feeds, FEED_LIMIT_BYTES)?;
+                document = Document::read(&self.feeds, &url, FEED_LIMIT_BYTES)?;
                 verified(&document.bytes, &document.signature, &self.key)?
             }
             read => read?,
@@ -96,7 +98,7 @@ impl SignedSource {
         let releases = only_taking_over(releases, &feed, keeping.running(version));
         let mut urls = HashMap::new();
         for asset in &releases.Assets {
-            let url = document.layout.package(&asset.Version, &asset.Type, &asset.FileName)?;
+            let url = layout.package(&asset.Version, &asset.Type, &asset.FileName)?;
             urls.insert(asset.FileName.clone(), url);
         }
         *self.downloads.lock() = urls;

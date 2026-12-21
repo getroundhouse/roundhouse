@@ -24,9 +24,18 @@ impl Work {
         self.target.name()
     }
 
-    /// Where the target's list is published.
-    pub(crate) fn list_name(&self) -> String {
-        Providers::name(self.target.name())
+    pub(crate) fn current(&self) -> String {
+        self.target.provider_selection()
+    }
+
+    pub(crate) fn archive_key(&self, provider: &update_feed::PublishedProvider) -> anyhow::Result<String> {
+        anyhow::ensure!(update_feed::names_a_file(&provider.name), "invalid provider name");
+        crate::release::parse_version(&provider.version)?;
+        anyhow::ensure!(
+            provider.archive.file_name == self.archive_name(&provider.name, &provider.version),
+            "unexpected provider archive"
+        );
+        Ok(update_feed::provider_key(self.target(), &provider.version, &provider.name))
     }
 
     /// As packaging names the archive of `version`'s provider called `name`.
@@ -41,7 +50,7 @@ impl Work {
 
     /// The list to sign, which its signature goes beside.
     pub(crate) fn to_publish(&self) -> PathBuf {
-        self.dir.join("providers").join(self.list_name())
+        self.dir.join("providers").join(self.current())
     }
 
     fn base(&self) -> PathBuf {
@@ -55,19 +64,19 @@ impl Work {
 
     /// Keeps the published list for the steps after.
     pub(crate) fn keep_published(&self, pair: &Signed) -> anyhow::Result<()> {
-        write_pair(&self.base(), &self.list_name(), pair)
+        write_pair(&self.base(), &self.current(), pair)
     }
 
     /// The published list `read` kept, which is empty where nothing was published.
     pub(crate) fn published(&self) -> anyhow::Result<Providers> {
-        let Some(pair) = read_pair(&self.base(), &self.list_name())? else { return Ok(Providers::default()) };
+        let Some(pair) = read_pair(&self.base(), &self.current())? else { return Ok(Providers::default()) };
         Providers::read(&pair.file, &pair.signature, &self.key).context("reading the published list the run kept")
     }
 
     /// The list `list` wrote, once the workflow has signed it.
     pub(crate) fn signed(&self) -> anyhow::Result<(Signed, Providers)> {
         let folder = self.dir.join("providers");
-        let pair = read_pair(&folder, &self.list_name())?
+        let pair = read_pair(&folder, &self.current())?
             .with_context(|| format!("{} has no list of providers to publish", folder.display()))?;
         let providers = Providers::read(&pair.file, &pair.signature, &self.key)
             .context("the list of providers to publish isn't signed with the feed's key")?;

@@ -1,18 +1,14 @@
-//! Publishes a packaged release as an update, so that the only feed the release workflow signs is one it computed.
+//! A signed manifest describes one build. The publisher adds its packages to the last verified feed and
+//! signs that projection separately. Only the signing job can introduce a new package into either document.
 //!
-//! The app trusts the update feed because the workflow signed it, so the workflow never signs what it reads from the
-//! bucket. A run reads the published feed, uses it only once its signature matches the app's key, adds this release's
-//! packages to it, and the workflow signs and uploads exactly that. Whoever can write to the bucket can then only
-//! offer apps a feed the workflow signed, such as an older one, and can't get a feed of theirs signed.
-//!
-//! The feed and its signature are two uploads, so a run that stops between them leaves a pair that doesn't match.
-//! Each run uploads the pair under `staging/` first, so whichever of the two matches its signature and is newer
-//! becomes the base, and running again finishes the job.
+//! The workflow serializes publication per target. A retry after the manifest was written needs no packaging
+//! or notarization. Once a signed feed reaches staging, a retry can also finish publication without signing.
 
-mod bridge;
+mod channel;
 mod check;
 pub(crate) mod feed;
 mod floors;
+mod manifest;
 mod merge;
 mod prepare;
 mod record;
@@ -21,7 +17,6 @@ mod run;
 mod tests;
 mod upload;
 
-use bridge::bridge;
 pub(crate) use check::check;
 pub(crate) use feed::parse_version;
 pub(crate) use floors::Floors;

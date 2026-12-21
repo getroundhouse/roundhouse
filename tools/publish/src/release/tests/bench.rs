@@ -20,7 +20,7 @@ use crate::release::feed::{
     HUB, assets_of, described, feed_of, file_matches, file_name, files_of, full_of, is_full, text, version_of,
 };
 use crate::release::prepare::Found;
-use crate::release::{Floors, Run, check, merge, metadata, prepare, record, upload};
+use crate::release::{Floors, Run, check, metadata, prepare, record, upload};
 use crate::signed::{read_pair, write};
 use crate::store::{Folder, Store};
 
@@ -56,8 +56,7 @@ fn public(pair: &Ed25519KeyPair) -> UpdateFeedKey {
     UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap())
 }
 
-/// Runs a test on each channel, since each has its own feed and downloads, and only some publish a hub or took over
-/// from an older channel.
+/// Runs a test on each channel, since each has its own feed and downloads, and only some publish a hub.
 pub(super) fn each(test: impl Fn(&Bench)) {
     for channel in Target::ALL {
         eprintln!("on {}", channel.name());
@@ -89,17 +88,6 @@ impl Bench {
         Self { shared: Rc::clone(&self.shared), target }
     }
 
-    /// Seed a full package in the format releases used before publishing hub archives.
-    pub(super) fn before_hubs(&self, version: &str) {
-        let name = self.package_name(version, "Full");
-        let mut full = self.asset(&name, version, "Full", "early release");
-        floors(SPEAKS, None).say_on(&mut full);
-        fs::write(self.in_bucket(&name), "early release").unwrap();
-        let feed = self.in_bucket(&self.feed());
-        fs::write(&feed, feed_of(vec![full]).unwrap()).unwrap();
-        self.sign_file(&feed);
-    }
-
     pub(super) fn key(&self) -> UpdateFeedKey {
         public(&self.shared.signer)
     }
@@ -118,21 +106,18 @@ impl Bench {
 
     /// Every file in the bucket, by the name it's published under, with what it holds.
     pub(super) fn held(&self) -> Vec<(String, Vec<u8>)> {
-        let mut held = Vec::new();
-        for under in ["", "staging/"] {
-            let entries = fs::read_dir(self.in_bucket(under)).into_iter().flatten().flatten();
-            for entry in entries.filter(|entry| entry.path().is_file()) {
-                let name = format!("{under}{}", entry.file_name().to_string_lossy());
-                held.push((name, fs::read(entry.path()).unwrap()));
-            }
-        }
-        held.sort_unstable();
-        held
+        crate::tests::bench::keys(&self.bucket())
+            .into_iter()
+            .map(|name| {
+                let bytes = fs::read(self.in_bucket(&name)).unwrap();
+                (name, bytes)
+            })
+            .collect()
     }
 
     /// The channel's feed, by the name it's published under.
     pub(super) fn feed(&self) -> String {
-        self.target.feed()
+        self.target.selection()
     }
 
     pub(super) fn signature(&self) -> String {
@@ -151,7 +136,7 @@ impl Bench {
 
     /// Where the record of a release's hub archive is published.
     pub(super) fn record_name(&self, version: &str) -> String {
-        crate::release::record::record_name(&self.hub_name(version))
+        self.target.plan(version).hub.unwrap().archive.signed_record
     }
 
     /// A run's folder, which nothing is in yet.
@@ -182,7 +167,7 @@ impl Bench {
     /// beside what people download and the archive of the hub.
     pub(super) fn pack(&self, run: &Run, version: &str) {
         let (releases, made_by) = (run.releases(), self.shared.runs.get());
-        let feed = releases.join(self.feed());
+        let feed = releases.join(self.target.feed());
         let mut assets = fs::read(&feed).map_or_default(|feed| assets_of(&feed).unwrap());
         let kinds = if assets.iter().any(|asset| is_full(asset).unwrap()) { 2 } else { 1 };
         for kind in ["Full", "Delta"].into_iter().take(kinds) {
@@ -191,7 +176,7 @@ impl Bench {
             write(&releases.join(&name), content.as_bytes()).unwrap();
             assets.push(self.asset(&name, version, kind, &content));
         }
-        for item in self.target.downloads() {
+        for item in self.target.downloads(version) {
             let download = item.file;
             write(&releases.join(&download), format!("{download} {version}").as_bytes()).unwrap();
         }
@@ -213,13 +198,27 @@ impl Bench {
         fs::write(beside, signature.as_ref()).unwrap();
     }
 
-    /// What the release job signs for `version`: the feed, and the record of its hub's archive on a channel that
-    /// publishes one.
+    /// Sign the channel, manifest and any hub record.
     pub(super) fn sign(&self, run: &Run, version: &str) {
         self.sign_file(&run.feed().join(self.feed()));
+        self.sign_file(&run.feed().join(run.target.plan(version).manifest));
         if let Some(record) = record(run, version).unwrap() {
             self.sign_file(&record);
         }
+    }
+
+    /// Finish preparing the signed metadata without writing to the bucket.
+    pub(super) fn ready(&self, version: &str) -> Run {
+        let run = self.packed(version);
+        self.sign_metadata(&run, version, 10, &floors(SPEAKS, None)).unwrap();
+        run
+    }
+
+    pub(super) fn sign_metadata(&self, run: &Run, version: &str, keep: usize, floors: &Floors) -> anyhow::Result<()> {
+        for path in metadata(run, version, keep, floors)? {
+            self.sign_file(&path);
+        }
+        Ok(())
     }
 
     /// A run up to where vpk has packaged `version`.
@@ -227,14 +226,6 @@ impl Bench {
         let run = self.work();
         prepare(&self.bucket(), &run, version).unwrap();
         self.pack(&run, version);
-        run
-    }
-
-    /// A run that stops before it uploads, with the older channel's feed not written yet.
-    pub(super) fn merged(&self, version: &str) -> Run {
-        let run = self.packed(version);
-        merge(&run, version, 10, &floors(SPEAKS, None)).unwrap();
-        self.sign(&run, version);
         run
     }
 
@@ -259,12 +250,13 @@ impl Bench {
         more: impl FnOnce(&Run),
     ) -> anyhow::Result<Run> {
         let run = self.work();
-        if prepare(store, &run, version)? == Found::New {
-            self.pack(&run, version);
-            more(&run);
-            for path in metadata(&run, version, keep, floors)? {
-                self.sign_file(&path);
+        let state = prepare(store, &run, version)?;
+        if state != Found::Published {
+            if state == Found::New {
+                self.pack(&run, version);
+                more(&run);
             }
+            self.sign_metadata(&run, version, keep, floors)?;
             upload(store, &run, version)?;
         }
         Ok(run)
@@ -301,11 +293,6 @@ impl Bench {
         published
     }
 
-    /// What the older channel's feed offers, where an app packaged before this channel was named still looks.
-    pub(super) fn offered_on_the_older_channel(&self) -> Vec<Value> {
-        self.listed_in(&self.target.older_feed().unwrap())
-    }
-
     /// The full packages the published feed lists for `version`.
     pub(super) fn full(&self, version: &str) -> Vec<Value> {
         full_of(&self.assets(), version).unwrap().into_iter().cloned().collect()
@@ -320,18 +307,26 @@ impl Bench {
         for asset in self.assets() {
             for file in files_of(&asset) {
                 let name = file_name(file).unwrap();
-                assert!(file_matches(&self.in_bucket(name), file).unwrap(), "{name}");
+                let version = version_of(&asset).unwrap();
+                let plan = self.target.plan(version);
+                let key = if name == self.hub_name(version) {
+                    plan.hub.unwrap().archive.key
+                } else if name.ends_with("-worker.tar.gz") {
+                    plan.worker.unwrap().key
+                } else if is_full(&asset).unwrap() {
+                    plan.desktop.full
+                } else {
+                    plan.desktop.delta
+                };
+                assert!(file_matches(&self.in_bucket(&key), file).unwrap(), "{name}");
             }
         }
     }
 
     /// The bucket as it is now, served the way apps read it.
     pub(super) fn serve(&self) -> Server {
-        let files = fs::read_dir(self.in_bucket("")).unwrap().flatten().filter(|entry| entry.path().is_file());
-        let served = |entry: fs::DirEntry| {
-            (entry.file_name().to_string_lossy().into_owned(), vec![Reply::file(fs::read(entry.path()).unwrap())])
-        };
-        serve(files.map(served).collect()).unwrap()
+        let files = self.held().into_iter().map(|(name, bytes)| (name, vec![Reply::file(bytes)]));
+        serve(files.collect()).unwrap()
     }
 
     /// Checks what apps would read of the bucket as it is now, from a host that gets `tries` to serve it.

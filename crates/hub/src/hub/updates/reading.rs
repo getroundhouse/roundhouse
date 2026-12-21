@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
-use update_feed::{Archive, BadChecksum, Feed, Unsigned, UpdateFeedKey};
+use update_feed::{Archive, BadChecksum, Document, Feed, Unsigned, UpdateFeedKey};
 
 use crate::published_workers::ReleasedHubs;
 
@@ -37,13 +37,12 @@ impl UpdateFeed {
     #[cfg(any(test, feature = "testing"))]
     pub fn unserved() -> Self {
         Self {
-            sources: update_feed::Sources::flat("http://127.0.0.1:9"),
+            sources: update_feed::Sources::new("http://127.0.0.1:9"),
             key: update_feed::UpdateFeedKey([0; 32]),
-            channel: "osx",
+            channel: "macos-arm64",
         }
     }
 
-    /// Every platform's hubs are published beside the feed, each with a record signed as the feed is.
     pub(super) fn hubs(&self) -> ReleasedHubs {
         ReleasedHubs { sources: self.sources.clone(), key: self.key }
     }
@@ -62,15 +61,16 @@ pub(super) enum ReadError {
 /// The release workflow uploads the feed and its signature one after the other, so a read can land between them, and
 /// one whose signature doesn't match is read again after `retry_after`.
 #[expect(clippy::disallowed_methods, reason = "the pause before a feed whose signature didn't match is read again")]
-pub(super) fn read(feed: &UpdateFeed, retry_after: Duration) -> Result<(Feed, update_feed::Layout), ReadError> {
+pub(super) fn read(feed: &UpdateFeed, retry_after: Duration) -> Result<Feed, ReadError> {
     let fetcher = Fetcher::new(FEED_TIMEOUT);
-    let mut document = feed.sources.app(&fetcher, feed.channel, FEED_LIMIT_BYTES)?;
+    let url = feed.sources.target(feed.channel).app();
+    let mut document = Document::read(&fetcher, &url, FEED_LIMIT_BYTES)?;
     if feed.key.verify(&document.bytes, &document.signature).is_err() {
         std::thread::sleep(retry_after);
-        document = document.retry(&fetcher, FEED_LIMIT_BYTES)?;
+        document = Document::read(&fetcher, &url, FEED_LIMIT_BYTES)?;
         feed.key.verify(&document.bytes, &document.signature)?;
     }
-    Ok((serde_json::from_slice(&document.bytes)?, document.layout))
+    Ok(serde_json::from_slice(&document.bytes)?)
 }
 
 #[derive(Clone)]

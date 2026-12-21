@@ -8,8 +8,8 @@ provider "github" {
 locals {
   repository = "roundhouse"
 
-  # The secrets release.yml and testflight.yml read, whose header comments say what each is. Each one's value is
-  # secrets.enc.yaml's key of the same name in lower case.
+  # These release and TestFlight secrets come from the matching lowercase keys in secrets.enc.yaml.
+  # The builds bucket supplies its own scoped credentials below.
   release_secrets = toset([
     "APPLE_DEVELOPER_ID_P12",
     "APPLE_DEVELOPER_ID_P12_PASSWORD",
@@ -17,8 +17,6 @@ locals {
     "APPLE_API_KEY_ID",
     "APPLE_API_ISSUER_ID",
     "FEED_SIGNING_KEY",
-    "B2_RELEASES_KEY_ID",
-    "B2_RELEASES_KEY",
     "IOS_TEAM_ID",
     "IOS_BUNDLE_ID",
     "IOS_TEAM_NAME",
@@ -27,9 +25,7 @@ locals {
     "IOS_API_ISSUER_ID",
   ])
 
-  # The bridge release uses RELEASES_BUCKET. Only later versions publish to BUILDS_BUCKET.
   release_variables = {
-    RELEASES_BUCKET      = "getroundhouse-releases"
     BUILDS_BUCKET        = b2_bucket.builds.bucket_name
     RELEASES_S3_ENDPOINT = "https://${local.b2_s3_host}"
     RELEASES_REGION      = local.b2_region
@@ -93,7 +89,7 @@ resource "github_actions_environment_secret" "site_url" {
   value       = "https://${aws_route53_zone.getroundhouse.name}"
 }
 
-# The bridge still publishes with B2_RELEASES_KEY. Only the new publisher reads these bucket-scoped credentials.
+# Only the publisher can write to the builds bucket.
 resource "github_actions_environment_secret" "builds" {
   for_each = toset(["B2_BUILDS_KEY_ID", "B2_BUILDS_KEY"])
 

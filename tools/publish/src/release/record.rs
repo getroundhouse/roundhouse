@@ -7,13 +7,12 @@ use std::path::PathBuf;
 use anyhow::Context as _;
 use serde_json::{Map, Value};
 
-use super::feed::{HUB, WORKER, assets_of, compact, file_name, full_of};
+use super::feed::{HUB, WORKER, assets_of, compact, full_of};
 use super::run::Run;
 use crate::signed::{Signed, read_pair, write};
 
-/// Where the record of a hub's archive is published, beside the archive.
-pub(crate) fn record_name(archive: &str) -> String {
-    format!("{}.json", archive.strip_suffix(".tar.gz").unwrap_or(archive))
+fn record_name(run: &Run, version: &str) -> anyhow::Result<String> {
+    Ok(run.target.plan(version).hub.context("unexpected hub archive")?.archive.signed_record)
 }
 
 /// The signed record names the release and describes its archives exactly as the feed does. A hub
@@ -35,10 +34,10 @@ pub(crate) fn recorded(feed: &[u8], version: &str) -> anyhow::Result<Option<Valu
 /// For a channel that publishes the hub as an archive, writes the record of `version`'s archives to sign, from the
 /// feed `merge` wrote, and returns its path. `None` for any other channel.
 pub(crate) fn record(run: &Run, version: &str) -> anyhow::Result<Option<PathBuf>> {
-    let feed = run.feed().join(run.target.feed());
+    let feed = run.feed().join(run.target.selection());
     let feed = fs::read(&feed).with_context(|| format!("reading the feed to publish, {}", feed.display()))?;
     let Some(said) = recorded(&feed, version)? else { return Ok(None) };
-    let path = run.feed().join(record_name(file_name(&said)?));
+    let path = run.feed().join(record_name(run, version)?);
     write(&path, &compact(&said)?)?;
     Ok(Some(path))
 }
@@ -47,7 +46,7 @@ pub(crate) fn record(run: &Run, version: &str) -> anyhow::Result<Option<PathBuf>
 /// what `feed` says of `version`'s archives. `None` on a channel that publishes no archive.
 pub(crate) fn signed_record(run: &Run, version: &str, feed: &[u8]) -> anyhow::Result<Option<(String, Signed)>> {
     let Some(said) = recorded(feed, version)? else { return Ok(None) };
-    let name = record_name(file_name(&said)?);
+    let name = record_name(run, version)?;
     let pair = read_pair(&run.feed(), &name)?.filter(|pair| run.matches(pair));
     let pair = pair
         .with_context(|| format!("{name}, the record of {version}'s hub archive, isn't signed with the app's key"))?;

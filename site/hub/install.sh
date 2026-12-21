@@ -18,7 +18,7 @@ set -eu
 
 # Where releases are published and the key their update feed is signed with, as `crates/update-feed` holds them.
 # The tests in `tools/publish` hold these to that.
-releases=https://f001.backblazeb2.com/file/getroundhouse-releases
+releases=https://releases.getroundhouse.dev
 key=qF43VUP56iLRGkrpvzwDStkQtj+34JyWp5SgpUeisdc=
 # The Apple Developer team that signs every release, which each one's signature names.
 team=47CDA84P9C
@@ -28,7 +28,7 @@ die() {
   exit 1
 }
 
-fetch() { # NAME FILE
+fetch() { # PATH FILE
   curl -fsS -o "$2" "$releases/$1" || die "couldn't download $releases/$1"
 }
 
@@ -36,10 +36,9 @@ unpack() {
   tar -xzf "$work/hub.tar.gz" -C "$work/hub" || die "couldn't unpack what was downloaded"
 }
 
-# The file name and SHA-256 of the newest release's hub in the update feed on stdin, which is one line of JSON as
-# `tools/publish` writes it. Fails where it lists none.
+# The update feed is one line of JSON as `tools/publish` writes it. The version identifies the build directory.
 newest_hub() {
-  awk '
+  awk -v target="$target" '
     function newer(a, b,    i, x, y) {
       split(a, x, ".")
       split(b, y, ".")
@@ -54,19 +53,18 @@ newest_hub() {
         version = substr(release, RSTART + 11, RLENGTH - 12)
         if (!match(release, /"Hub":[{][^}]*[}]/)) continue
         hub = substr(release, RSTART, RLENGTH)
-        if (!match(hub, /"FileName":"[A-Za-z0-9._-]+"/)) continue
-        name = substr(hub, RSTART + 12, RLENGTH - 13)
+        name = "Roundhouse-" version "-" target "-hub.tar.gz"
+        if (!index(hub, "\"FileName\":\"" name "\"")) continue
         if (!match(hub, /"SHA256":"[0-9A-Fa-f]+"/) || RLENGTH != 75) continue
-        sum = toupper(substr(hub, RSTART + 10, 64))
-        if (found == "" || newer(version, newest)) {
+        if (newest == "" || newer(version, newest)) {
           newest = version
-          found = name " " sum
+          sum = toupper(substr(hub, RSTART + 10, 64))
         }
       }
     }
     END {
-      if (found == "") exit 1
-      print found
+      if (newest == "") exit 1
+      print newest, sum
     }'
 }
 
@@ -78,7 +76,7 @@ download_what_the_feed_lists() {
     "OpenSSL "[3-9].* | "OpenSSL "[1-9][0-9].*) ;;
     *) die "checking the download takes OpenSSL 3 or newer, and this machine's is: $(openssl version 2>&1)" ;;
   esac
-  feed=releases.$channel.json
+  feed=channels/current/$target.json
   fetch "$feed" "$work/feed"
   fetch "$feed.sig" "$work/feed.sig"
   # The key as OpenSSL reads one: what says it's an Ed25519 public key, then the key.
@@ -88,10 +86,11 @@ download_what_the_feed_lists() {
     || die "the update feed at $releases/$feed isn't signed with Roundhouse's key, so nothing was installed. While a \
 release is being published the feed and its signature can differ for a moment, so try once more"
   listed=$(newest_hub < "$work/feed") || die "the update feed at $releases/$feed lists no hub"
-  fetch "${listed% *}" "$work/hub.tar.gz"
+  archive=builds/${listed% *}/$target/hub.tar.gz
+  fetch "$archive" "$work/hub.tar.gz"
   sum=$(openssl dgst -sha256 -r "$work/hub.tar.gz") || die "couldn't read what was downloaded"
   [ "$(printf %s "${sum%% *}" | tr a-f A-F)" = "${listed#* }" ] \
-    || die "${listed% *} isn't the file the update feed lists, so nothing was installed"
+    || die "$archive isn't the file the update feed lists, so nothing was installed"
 }
 
 # Dies unless each part of the hub unpacked in $work/hub is signed by the releases' team and notarized. Whether one is
@@ -108,9 +107,9 @@ and certificate leaf[subject.OU] = \"$team\" and notarized" "$work/hub/$part" \
 
 main() {
   case "$(uname -s) $(uname -m)" in
-    "Darwin arm64") channel=macos-arm64 ;;
-    "Linux x86_64") channel=linux-amd64 ;;
-    "Linux aarch64" | "Linux arm64") channel=linux-arm64 ;;
+    "Darwin arm64") target=macos-arm64 ;;
+    "Linux x86_64") target=linux-amd64 ;;
+    "Linux aarch64" | "Linux arm64") target=linux-arm64 ;;
     *) die "a hub runs on a Mac with Apple silicon, or on Linux on amd64 or ARM64, and this is $(uname -s) on \
 $(uname -m)" ;;
   esac
@@ -123,9 +122,9 @@ $(uname -m)" ;;
   trap 'exit 1' HUP INT TERM
   mkdir "$work/hub"
 
-  echo "downloading the hub for $channel"
-  if [ "$channel" = macos-arm64 ]; then
-    fetch "Roundhouse-$channel-hub.tar.gz" "$work/hub.tar.gz"
+  echo "downloading the hub for $target"
+  if [ "$target" = macos-arm64 ]; then
+    fetch "channels/current/Roundhouse-$target-hub.tar.gz" "$work/hub.tar.gz"
     unpack
     require_the_teams_signature
   else

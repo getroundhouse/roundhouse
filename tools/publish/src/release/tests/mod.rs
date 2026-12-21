@@ -4,6 +4,6 @@ mod fixture;
 mod floors;
 mod hubs;
 mod install;
-mod older_channel;
+mod manifests;
 mod publishing;
 mod refusing;

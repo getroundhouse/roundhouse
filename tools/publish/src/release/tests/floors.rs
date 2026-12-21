@@ -51,8 +51,17 @@ fn the_last_release_before_each_break_stays_as_its_full_package() {
             ("0.1.6", "Full"),
         ];
         assert_eq!(bench.published(), these(&kept));
-        for (version, kind) in [("0.1.1", "Full"), ("0.1.2", "Delta"), ("0.1.3", "Full"), ("0.1.4", "Delta")] {
-            assert!(!bench.in_bucket(&bench.package_name(version, kind)).exists(), "{version} {kind}");
+        for version in ["0.1.1", "0.1.2", "0.1.3", "0.1.4", "0.1.5", "0.1.6"] {
+            let plan = bench.target.plan(version);
+            let read = |name: &str| fs::read(bench.in_bucket(name)).unwrap();
+            let signature = format!("{}.sig", plan.manifest);
+            bench.key().verify(&read(&plan.manifest), &read(&signature)).unwrap();
+            assert_eq!(bench.in_bucket(&plan.desktop.full).exists(), kept.contains(&(version, "Full")));
+            assert_eq!(bench.in_bucket(&plan.desktop.delta).exists(), kept.contains(&(version, "Delta")));
+            for item in plan.desktop.downloads {
+                let retained = kept.contains(&(version, "Full"));
+                assert_eq!(bench.in_bucket(&item.versioned).exists(), retained, "{}", item.versioned);
+            }
         }
         bench.assert_packages_match();
     });
@@ -176,5 +185,20 @@ fn a_floor_newer_than_the_last_release_before_the_oldest_workers_is_refused() {
         refused(past, "past the last release whose hub doesn't speak workers of protocol 5");
         let run = bench.packed("0.1.3");
         merge(&run, "0.1.3", 10, &floors((5, 6), Some("0.1.1"))).unwrap();
+    });
+}
+
+#[test]
+fn the_first_two_builds_accept_the_original_database_floor_without_republishing_old_packages() {
+    each(|bench| {
+        let first = bench.packed("0.1.2355");
+        refused(merge(&first, "0.1.2355", 10, &floors((7, 8), Some("0.1.870"))), "bridge release");
+        refused(merge(&first, "0.1.2355", 10, &floors((5, 6), Some("0.1.871"))), "doesn't keep 0.1.871");
+        for version in ["0.1.2355", "0.1.2356"] {
+            bench.release_of(version, 10, &floors((5, 6), Some("0.1.870")));
+        }
+        assert_eq!(bench.published(), these(&[("0.1.2355", "Full"), ("0.1.2356", "Delta"), ("0.1.2356", "Full")]));
+        let next = bench.packed("0.1.2357");
+        refused(merge(&next, "0.1.2357", 10, &floors((7, 8), Some("0.1.870"))), "doesn't speak workers");
     });
 }

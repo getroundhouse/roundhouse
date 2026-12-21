@@ -16,6 +16,8 @@ use crate::store::{Folder, Store};
 use crate::work::Work;
 
 pub(super) const MAC: &str = "macos-arm64";
+pub(super) const LIST: &str = "channels/current/providers/macos-arm64.json";
+pub(super) const SIGNATURE: &str = "channels/current/providers/macos-arm64.json.sig";
 
 pub(super) struct Bench {
     dir: TempDir,
@@ -85,15 +87,7 @@ impl Bench {
 
     /// Everything in the bucket, by the name it's published under.
     pub(super) fn published(&self) -> Vec<String> {
-        let mut names = Vec::new();
-        for under in ["", "staging/"] {
-            let entries = fs::read_dir(self.in_bucket(under)).into_iter().flatten().flatten();
-            for entry in entries.filter(|entry| entry.path().is_file()) {
-                names.push(format!("{under}{}", entry.file_name().to_string_lossy()));
-            }
-        }
-        names.sort_unstable();
-        names
+        keys(&self.bucket())
     }
 
     /// A run's folder, with nothing in it but where packaging puts archives.
@@ -115,7 +109,7 @@ impl Bench {
     pub(super) fn sign(&self, work: &Work) {
         let list = work.to_publish();
         let signature = self.signer.sign(&fs::read(&list).unwrap());
-        fs::write(list.with_file_name(format!("{}.sig", work.list_name())), signature.as_ref()).unwrap();
+        fs::write(list.with_added_extension("sig"), signature.as_ref()).unwrap();
     }
 
     /// A run up to what it writes: the published list is read, and the build's providers are packaged.
@@ -151,11 +145,13 @@ impl Bench {
     /// Each provider the published list names, with its release and the provider version it speaks, once the list
     /// matches its signature and each archive is in the bucket as the list describes it.
     pub(super) fn listed(&self, channel: &str) -> Vec<(String, String, u32)> {
-        let name = Providers::name(channel);
+        let name = format!("channels/current/providers/{channel}.json");
         let read = |name: &str| fs::read(self.in_bucket(name)).unwrap();
         let providers = Providers::read(&read(&name), &read(&format!("{name}.sig")), &self.key).unwrap();
         let checked = |provider: update_feed::PublishedProvider| {
-            assert_eq!(providers::describe(&self.in_bucket(&provider.archive.file_name)).unwrap(), provider.archive);
+            let key = format!("providers/{}/{}/{channel}/provider.tar.gz", provider.name, provider.version);
+            let file = archive_name(channel, &provider.version, &provider.name);
+            assert_eq!(providers::described(&file, &read(&key)).unwrap(), provider.archive);
             (provider.name, provider.version, provider.provider_version)
         };
         providers.listed.into_iter().map(checked).collect()
@@ -165,4 +161,25 @@ impl Bench {
 /// What [`Bench::listed`] gives, as a test writes it.
 pub(super) fn these(listed: &[(&str, &str, u32)]) -> Vec<(String, String, u32)> {
     listed.iter().map(|(name, version, speaks)| ((*name).to_owned(), (*version).to_owned(), *speaks)).collect()
+}
+
+pub(crate) fn keys(folder: &Folder) -> Vec<String> {
+    fn collect(path: &std::path::Path, prefix: &str, keys: &mut Vec<String>) {
+        if !path.exists() {
+            return;
+        }
+        for entry in fs::read_dir(path).unwrap() {
+            let entry = entry.unwrap();
+            let key = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if entry.file_type().unwrap().is_dir() {
+                collect(&entry.path(), &format!("{key}/"), keys);
+            } else {
+                keys.push(key);
+            }
+        }
+    }
+    let mut keys = Vec::new();
+    collect(&folder.0, "", &mut keys);
+    keys.sort_unstable();
+    keys
 }

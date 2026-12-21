@@ -3,8 +3,8 @@
 //! `docs/decisions/providers-are-published-apart.md` says.
 //!
 //! A run's steps share a folder for each target, `WORK`, which holds `releases/`, where packaging put what it made.
-//! Each step holds only the key it needs. The bucket holds a feed named `releases.<target>.json`
-//! for each target and a separate list for each target with providers.
+//! Each step holds only the key it needs. The bucket holds a signed manifest for each app build,
+//! a signed channel for each target and a separate list for each target with providers.
 //!
 //! See the publisher README for the commands and a local release with a throwaway signing key.
 //!
@@ -15,8 +15,7 @@
 //!
 //! Each step shares one S3 client across up to four files and reports each object's transfer time on stderr.
 //! Large uploads send up to four 16 MiB parts at a time per file. Smaller files go in a single request.
-//! A release uploads the hub archive once. The bucket copies it to the name people download. Both names must be in
-//! place before the signed feed goes to staging, since a later run can recover from that feed.
+//! The bucket copies installers and hub archives to their current download URLs before the channel advances.
 
 mod build;
 mod built;

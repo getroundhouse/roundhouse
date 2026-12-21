@@ -26,38 +26,31 @@ pub(super) fn release(version: &str, archive: bool) -> String {
 
 /// `signed_by` is the key the hub checks it with, or else the one that signed it.
 pub(super) fn served(releases: &[String], signed_by: Option<UpdateFeedKey>) -> UpdateFeed {
-    served_beside(releases, signed_by, Vec::new())
+    served_signing(releases, signed_by, |_| Vec::new())
 }
 
-/// The feed is on the Mac's older channel, `osx`, which a hub built before the channel was renamed `macos-arm64`
-/// reads. The archives it lists are on the newer channel, as `bridge` in `tools/publish` lists them.
-pub(super) fn served_beside(
-    releases: &[String],
-    signed_by: Option<UpdateFeedKey>,
-    files: Vec<(String, Reply)>,
-) -> UpdateFeed {
-    served_signing(releases, signed_by, |_| files)
+pub(super) fn served_with_archive(release: String, archive: Reply) -> UpdateFeed {
+    served_signing(&[release], None, |_| vec![("builds/0.1.9/macos-arm64/hub.tar.gz".into(), archive)])
 }
 
-/// With the record of the Linux ARM64 hub of each of `published` beside the feed, as `tools/publish`
-/// writes one, signed as the feed is.
+/// Each version in `published` has a signed Linux ARM64 worker record.
 fn served_published(releases: &[String], published: &[&str]) -> UpdateFeed {
     served_signing(releases, None, |pair| {
         let record = |version: &&str| {
-            let name = format!("Roundhouse-{version}-linux-arm64-hub");
+            let path = format!("builds/{version}/linux-arm64/hub.json");
             let sha256 = "AB".repeat(32);
             let record = serde_json::json!({
-                "Version": version, "FileName": format!("{name}.tar.gz"), "Size": 9, "SHA256": sha256,
+                "Version": version,
+                "FileName": format!("Roundhouse-{version}-linux-arm64-hub.tar.gz"), "Size": 9, "SHA256": sha256,
                 "Worker": {"FileName": format!("Roundhouse-{version}-linux-arm64-worker.tar.gz"), "Size": 6, "SHA256": sha256}
             }).to_string();
             let signature = pair.sign(record.as_bytes()).as_ref().to_vec();
-            [(format!("{name}.json"), Reply::file(record)), (format!("{name}.json.sig"), Reply::file(signature))]
+            [(format!("{path}.sig"), Reply::file(signature)), (path, Reply::file(record))]
         };
         published.iter().flat_map(record).collect()
     })
 }
 
-/// `files` are served beside the feed, and can be signed with the pair that signs it.
 fn served_signing(
     releases: &[String],
     signed_by: Option<UpdateFeedKey>,
@@ -68,13 +61,17 @@ fn served_signing(
     let feed = format!(r#"{{"Assets":[{}]}}"#, releases.join(","));
     let signature = pair.sign(feed.as_bytes()).as_ref().to_vec();
     let mut paths = vec![
-        ("releases.osx.json".to_owned(), vec![Reply::file(feed)]),
-        ("releases.osx.json.sig".to_owned(), vec![Reply::file(signature)]),
+        ("channels/current/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
+        ("channels/current/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
     ];
     paths.extend(files(&pair).into_iter().map(|(name, reply)| (name, vec![reply])));
     let server = serve(paths).unwrap();
     let key = UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap());
-    UpdateFeed { sources: update_feed::Sources::flat(&server.base), key: signed_by.unwrap_or(key), channel: "osx" }
+    UpdateFeed {
+        sources: update_feed::Sources::new(&server.base),
+        key: signed_by.unwrap_or(key),
+        channel: "macos-arm64",
+    }
 }
 
 #[tokio::test]

@@ -1,55 +1,110 @@
-//! The step after the workflow signs: uploads what the run made, and the feed last, so apps only read a feed whose
-//! packages are there.
+//! Commit the build before updating the mutable downloads and feeds. The workflow serializes writers per target.
 
 use std::fs;
 
-use anyhow::Context as _;
+use anyhow::{Context as _, ensure};
+use distributions::Plan;
 use rayon::prelude::*;
 use serde_json::Value;
 
-use super::bridge::bridged;
-use super::feed::{archives_of, assets_of, file_name, is_full, matches_bytes, version_of};
+use super::feed::{assets_of, file_name, is_full, matches_bytes, version_of};
+use super::manifest::{Manifest, stored};
+use super::merge::{base, projection};
+use super::prepare::base_of;
 use super::record::signed_record;
 use super::run::Run;
-use crate::signed::read_pair;
+use crate::signed::{Signed, read_pair, write_pair};
 use crate::store::Store;
 
-/// Uploads the new packages, the archives with their signed record, and what people download, then the signed
-/// feed, reads the feed back, then the older channel's feed, if `bridge` wrote one, and then deletes the packages that
-/// left the feed. Archives and signed records stay.
 pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Result<()> {
-    let feed = run.target.feed();
-    let pair = read_pair(&run.feed(), &feed)?.filter(|pair| run.matches(pair));
+    let plan = run.target.plan(version);
+    let feed = &plan.current;
+    let pair = read_pair(&run.feed(), feed)?.filter(|pair| run.matches(pair));
     let pair = pair.context("the feed to publish isn't signed with the app's key")?;
-    let before = match read_pair(&run.base(), &feed)? {
-        Some(base) => assets_of(&base.file)?,
-        None => Vec::new(),
-    };
+    let before = base(run)?;
     let after = assets_of(&pair.file)?;
-    let added = added(&before, &after, version)?;
-    let older = bridged(run, version, &pair.file)?;
+    let signed = match read_pair(&run.base(), &plan.manifest)? {
+        Some(pair) => pair,
+        None => read_pair(&run.feed(), &plan.manifest)?.context("missing build manifest")?,
+    };
+    let build = Manifest::signed(run, &plan, &signed)?;
+    super::channel::verify(&plan, &signed.file, &pair.file)?;
+    let additions = added(&before, &after, version)?;
     let hub_record = signed_record(run, version, &pair.file)?;
-    put_files(store, run, &added)?;
-    if let Some((name, record)) = hub_record {
-        let hub = run.target.plan(version).hub.context("this target publishes no hub")?;
-        // The download inherits the uploaded archive's content type and cache policy.
-        let (download, signed) =
-            rayon::join(|| store.copy(&hub.archive.file, &hub.download), || record.put(store, &name));
-        download?;
-        signed?;
+    ensure!(
+        additions.iter().copied().eq(projection(&build, &plan.manifest, &before)?.iter()),
+        "feed disagrees with the signed build"
+    );
+    ensure!(base_of(store, run)?.0 == read_pair(&run.base(), feed)?, "feed changed since prepare, start again");
+    commit(store, run, &plan, &build, &signed, &additions)?;
+    if let Some((name, record)) = hub_record
+        && !record.reads_back(store, &name)?
+    {
+        record.put(store, &name)?;
     }
-    pair.publish(store, &feed)?;
-    // After this channel's feed, which apps on it read for the release before. A run that stops before this leaves the
-    // older channel on the release before, until the next one.
-    if let Some((name, older)) = &older {
-        older.put(store, name)?;
-        anyhow::ensure!(older.reads_back(store, name)?, "{name} doesn't read back as what was signed");
+    publish_downloads(store, &plan)?;
+    pair.publish(store, feed)?;
+    // A retry may omit a delta made against a different predecessor.
+    let candidates = before.iter().chain(build.packages()).collect::<Vec<_>>();
+    prune(store, run, &candidates, &after)
+}
+
+/// A retry after the manifest became visible uses only the committed bytes. Before that point a new
+/// packaging run can replace a partial upload, since no signed metadata points to those files yet.
+fn commit(
+    store: &dyn Store,
+    run: &Run,
+    plan: &Plan<'_>,
+    build: &Manifest,
+    signed: &Signed,
+    additions: &[&Value],
+) -> anyhow::Result<()> {
+    let name = &plan.manifest;
+    if let Some((pair, _)) = stored(store, run, plan)? {
+        ensure!(&pair == signed, "{name} already describes a different build");
+        build.verify_files(store, plan, additions)?;
+        return write_pair(&run.feed(), name, signed);
     }
-    // Only packages. Archives and signed records stay, for as long as a hub of that release may start a machine.
-    before.par_iter().try_for_each(|asset| {
+    ensure!(!run.base().join(name).exists(), "stored build disappeared");
+    build.files(plan, additions).par_iter().try_for_each(|file| {
+        let path = run.releases().join(file_name(file.description)?);
+        let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+        ensure!(
+            matches_bytes(&data, file.description)?,
+            "{} doesn't match the signed feed or manifest",
+            path.display()
+        );
+        store.put(file.key, data, file.content_type)
+    })?;
+    store.put(&format!("{name}.sig"), signed.signature.clone(), "application/octet-stream")?;
+    store.put(name, signed.file.clone(), "application/json")?;
+    ensure!(signed.reads_back(store, name)?, "{name} doesn't read back as what was signed");
+    Ok(())
+}
+
+/// Copy the current installer links within the bucket so the runner sends each file once.
+fn publish_downloads(store: &dyn Store, plan: &Plan<'_>) -> anyhow::Result<()> {
+    plan.desktop.downloads.par_iter().try_for_each(|item| store.copy(&item.versioned, &item.download))?;
+    if let Some(hub) = &plan.hub {
+        store.copy(&hub.archive.key, &hub.download)?;
+    }
+    Ok(())
+}
+
+fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: &[Value]) -> anyhow::Result<()> {
+    candidates.par_iter().try_for_each(|asset| {
         let name = file_name(asset)?;
-        if !lists(&after, name)? {
-            store.delete(name)?;
+        if !lists(after, name)? {
+            let version = version_of(asset)?;
+            let plan = run.target.plan(version);
+            if is_full(asset)? {
+                store.delete(&plan.desktop.full)?;
+                for item in plan.desktop.downloads {
+                    store.delete(&item.versioned)?;
+                }
+            } else {
+                store.delete(&plan.desktop.delta)?;
+            }
         }
         Ok(())
     })
@@ -93,26 +148,4 @@ fn added<'a>(before: &[Value], after: &'a [Value], version: &str) -> anyhow::Res
         "the feed to publish should add {version}'s packages to the published one, and change nothing else"
     );
     Ok(added)
-}
-
-/// Each file goes up once. For a file the feed lists, send the very bytes checked against it.
-fn put_files(store: &dyn Store, run: &Run, added: &[&Value]) -> anyhow::Result<()> {
-    let releases = run.releases();
-    let mut uploads = Vec::new();
-    for asset in added {
-        uploads.push((file_name(asset)?, "application/octet-stream", Some(*asset)));
-        for (_, archive) in archives_of(asset) {
-            uploads.push((file_name(archive)?, "application/gzip", Some(archive)));
-        }
-    }
-    let downloads = run.target.downloads();
-    uploads.extend(downloads.iter().map(|download| (download.file.as_str(), download.content_type, None)));
-    uploads.into_par_iter().try_for_each(|(name, kind, listed)| {
-        let path = releases.join(name);
-        let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-        if let Some(file) = listed {
-            anyhow::ensure!(matches_bytes(&data, file)?, "{} doesn't match the signed feed", path.display());
-        }
-        store.put(name, data, kind)
-    })
 }

@@ -2,10 +2,11 @@
 
 use std::path::PathBuf;
 
+use anyhow::Context as _;
 use distributions::Target;
 use update_feed::UpdateFeedKey;
 
-use super::feed::{assets_of, newest_of};
+use super::feed::{assets_of, newest_full, order_of, version_of};
 use crate::signed::Signed;
 use crate::store::Store;
 
@@ -32,32 +33,43 @@ impl Run {
         self.dir.join("releases")
     }
 
-    /// Where `bridge` writes the older channel's feed to sign.
-    pub(crate) fn bridge(&self) -> PathBuf {
-        self.dir.join("bridge")
-    }
-
     /// Whether the signature is the app's key's, of exactly the file.
     pub(crate) fn matches(&self, pair: &Signed) -> bool {
         self.key.verify(&pair.file, &pair.signature).is_ok()
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Source {
+    Live,
+    Staged,
+}
+
 /// The feed published as `name`, and its signature, once they match: the newer of the one apps read and the one
 /// under `staging/`. `None` only when nothing has been published.
-pub(crate) fn published(store: &dyn Store, run: &Run, name: &str) -> anyhow::Result<Option<Signed>> {
+pub(crate) fn published(store: &dyn Store, run: &Run, name: &str) -> anyhow::Result<Option<(Signed, Source)>> {
     let (mut found, mut newest) = (false, None);
     for (at, pair) in Signed::candidates(store, name)? {
         let Some(pair) = pair else { continue };
+        // The first release can stop halfway through staging, before there is any live feed to fall back to.
+        if !found && at != name && (pair.file.is_empty() || pair.signature.is_empty()) {
+            continue;
+        }
         found = true;
         if !run.matches(&pair) {
             eprintln!("{at} and its signature don't match, or one is missing");
             continue;
         }
-        let release = newest_of(&assets_of(&pair.file)?)?;
+        let assets = assets_of(&pair.file)?;
+        let full = newest_full(&assets)?.context("signed channel has no full package")?;
+        let version = version_of(full)?;
+        let release = order_of(full)?;
+        let plan = run.target.plan(version);
+        super::channel::check_target(&plan, &pair.file)?;
         // The first pair is the feed apps read, which wins a tie.
         if newest.as_ref().is_none_or(|(kept, _)| release > *kept) {
-            newest = Some((release, pair));
+            let source = if at == name { Source::Live } else { Source::Staged };
+            newest = Some((release, (pair, source)));
         }
     }
     anyhow::ensure!(

@@ -1,6 +1,5 @@
 //! The steps that publish a platform's list of providers, which `crates/update-feed/src/providers.rs` defines.
-//! They run apart from the release, which is whole without them, so a run that stops here publishes no providers,
-//! and the next release's take their place.
+//! Providers publish independently, and each target keeps the latest archive for each protocol it supports.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,35 +10,70 @@ use rayon::prelude::*;
 use update_feed::{Archive, Providers, PublishedProvider};
 
 use crate::built::Built;
-use crate::signed::Signed;
+use crate::signed::{self, Signed};
 use crate::store::Store;
 use crate::work::Work;
 
-/// Keeps the published list in the run's folder, and returns how many providers it lists. The list is the newer of the
-/// one hubs read and the one under `staging/`, of those that match their signatures, so a list is only ever built on
-/// one the workflow signed.
+/// Keeps the newest verified list in the run's folder and returns how many providers it lists.
 pub(crate) fn read(store: &dyn Store, work: &Work) -> anyhow::Result<usize> {
     anyhow::ensure!(work.is_new(), "the run's folder has a list from an earlier run, so start from an empty one");
-    let name = work.list_name();
-    let (mut found, mut newest): (bool, Option<(Signed, Providers)>) = (false, None);
+    let Some(Selection { at, pair, providers }) = latest(store, work)? else { return Ok(0) };
+    // A retry of the same version won't sign another list. Finish any interrupted publication here.
+    let current = work.current();
+    if at != current {
+        pair.put(store, &current)?;
+        anyhow::ensure!(pair.reads_back(store, &current)?, "{current} doesn't match the staged list");
+    }
+    work.keep_published(&pair)?;
+    Ok(providers.listed.len())
+}
+
+struct Selection {
+    at: String,
+    pair: Signed,
+    providers: Providers,
+}
+
+fn latest(store: &dyn Store, work: &Work) -> anyhow::Result<Option<Selection>> {
+    let name = work.current();
+    let mut found = false;
+    let mut newest: Option<Selection> = None;
     for (at, pair) in Signed::candidates(store, &name)? {
         let Some(pair) = pair else { continue };
+        // An interrupted first upload can leave half a pair in staging before anything goes live.
+        if !found && at != name && (pair.file.is_empty() || pair.signature.is_empty()) {
+            continue;
+        }
         found = true;
         let Ok(providers) = Providers::read(&pair.file, &pair.signature, &work.key) else {
             eprintln!("{at} and its signature don't match, or one is missing");
             continue;
         };
+        validate(work, &providers.listed)?;
         // The first is the list hubs read, which wins a tie.
-        if newest.as_ref().is_none_or(|(_, kept)| newer(&providers, kept)) {
-            newest = Some((pair, providers));
+        if newest.as_ref().is_none_or(|kept| newer(&providers, &kept.providers)) {
+            newest = Some(Selection { at, pair, providers });
         }
     }
-    let Some((pair, providers)) = newest else {
-        anyhow::ensure!(!found, "no published list of providers matches its signature, so there's none to start from");
-        return Ok(0);
-    };
-    work.keep_published(&pair)?;
-    Ok(providers.listed.len())
+    anyhow::ensure!(
+        newest.is_some() || !found,
+        "no published list of providers matches its signature, so there's none to start from"
+    );
+    Ok(newest)
+}
+
+/// Protocol versions of the same provider share an archive key if they claim the same release.
+fn validate(work: &Work, listed: &[PublishedProvider]) -> anyhow::Result<()> {
+    for (i, provider) in listed.iter().enumerate() {
+        work.archive_key(provider)?;
+        anyhow::ensure!(
+            !listed[..i].iter().any(|other| other.name == provider.name && other.version == provider.version),
+            "{} is listed twice for {}",
+            provider.name,
+            provider.version
+        );
+    }
+    Ok(())
 }
 
 /// Whether `list` has a provider from a release past every one in `other`.
@@ -55,6 +89,7 @@ pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Resul
     if built.is_empty() {
         return Ok(None);
     }
+    crate::release::parse_version(version)?;
     let published = work.published()?;
     if !published.all_older_than(version)? {
         eprintln!("{version} isn't newer than every provider listed for {}, so it has none to publish", work.target());
@@ -73,10 +108,7 @@ pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Resul
         });
     }
     let path = work.to_publish();
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).with_context(|| format!("making {}", folder.display()))?;
-    }
-    fs::write(&path, published.with(&made).to_json()?).with_context(|| format!("writing {}", path.display()))?;
+    signed::write(&path, &published.with(&made).to_json()?)?;
     Ok(Some(path))
 }
 
@@ -85,16 +117,17 @@ pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Resul
 pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::Result<()> {
     let (pair, after) = work.signed()?;
     let before = work.published()?;
-    let added: Vec<&PublishedProvider> =
-        after.listed.iter().filter(|provider| !before.listed.contains(provider)).collect();
-    let left: Vec<&PublishedProvider> =
-        before.listed.iter().filter(|provider| !after.listed.contains(provider)).collect();
+    let added: Vec<_> = after.listed.iter().filter(|provider| provider.version == version).cloned().collect();
     anyhow::ensure!(
-        only_this_release_s(work, version, &added, &left),
+        before.all_older_than(version)? && !added.is_empty() && before.with(&added) == after,
         "the list of providers to publish should put {version}'s in the place of those listed that speak the same, \
          and change nothing else"
     );
+    validate(work, &added)?;
+    let current = latest(store, work)?.map_or_default(|selection| selection.providers);
+    anyhow::ensure!(current == before, "provider list changed since read, start again");
     added.par_iter().try_for_each(|provider| {
+        let key = work.archive_key(provider)?;
         let name = &provider.archive.file_name;
         let path = work.archive(name);
         let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
@@ -103,25 +136,15 @@ pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::R
             "{} doesn't match the signed list",
             path.display()
         );
-        store.put(name, data, "application/gzip")
+        store.put(&key, data, "application/gzip")
     })?;
-    pair.publish(store, &work.list_name())?;
+    pair.publish(store, &work.current())?;
     // A hub that read the list before keeps the provider it has, and takes the new one the next time it looks.
-    left.par_iter().try_for_each(|gone| store.delete(&gone.archive.file_name))
-}
-
-/// Whether what a list adds is one of each of `version`'s providers, under the names packaging gives their archives,
-/// and what it drops is only what those replace.
-fn only_this_release_s(work: &Work, version: &str, added: &[&PublishedProvider], left: &[&PublishedProvider]) -> bool {
-    let this_release_s = |provider: &&PublishedProvider| {
-        provider.version == version && provider.archive.file_name == work.archive_name(&provider.name, version)
-    };
-    let once = |(at, provider): (usize, &&PublishedProvider)| !added[..at].iter().any(|other| other.replaces(provider));
-    let replaced = |gone: &&PublishedProvider| added.iter().any(|provider| provider.replaces(gone));
-    !added.is_empty()
-        && added.iter().all(this_release_s)
-        && added.iter().enumerate().all(once)
-        && left.iter().all(replaced)
+    before
+        .listed
+        .par_iter()
+        .filter(|provider| !after.listed.contains(provider))
+        .try_for_each(|gone| store.delete(&work.archive_key(gone)?))
 }
 
 /// A file as a list describes it.

@@ -14,15 +14,15 @@ fn signed(feed: &str) -> (Vec<u8>, Vec<u8>, UpdateFeedKey) {
 
 fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
     serve(vec![
-        ("releases.macos-arm64.json".to_string(), feed),
-        ("releases.macos-arm64.json.sig".to_string(), signature),
+        ("channels/current/macos-arm64.json".to_string(), feed),
+        ("channels/current/macos-arm64.json.sig".to_string(), signature),
     ])
     .unwrap()
 }
 
 fn read_feed(server: &Server, key: UpdateFeedKey) -> Result<VelopackAssetFeed, velopack::Error> {
     let source = SignedSource::waiting(
-        update_feed::Sources::flat(&server.base),
+        update_feed::Sources::new(&server.base),
         key,
         ToKeep::oldest_at(None),
         Duration::ZERO,
@@ -39,7 +39,7 @@ fn source_error<T: std::fmt::Debug>(result: Result<T, velopack::Error>) -> Sourc
 }
 
 fn asked_for_the_feed(server: &Server) -> usize {
-    server.asked().iter().filter(|path| *path == "releases.macos-arm64.json").count()
+    server.asked().iter().filter(|path| *path == "channels/current/macos-arm64.json").count()
 }
 
 /// Velopack reads the feed as the release workflow publishes it, whatever it says beyond what Velopack knows, such as
@@ -76,7 +76,7 @@ fn the_source_reads_a_feed_signed_with_the_key() {
     let server = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
 
     assert_eq!(read_feed(&server, key).unwrap().Assets.len(), 1);
-    assert_eq!(server.asked(), ["releases.macos-arm64.json", "releases.macos-arm64.json.sig"]);
+    assert_eq!(server.asked(), ["channels/current/macos-arm64.json", "channels/current/macos-arm64.json.sig"]);
 }
 
 #[test]
@@ -131,7 +131,8 @@ fn a_feed_longer_than_the_limit_once_decompressed_is_refused() {
 fn a_redirect_is_not_followed() {
     let (feed, signature, key) = signed(FEED);
     let elsewhere = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
-    let server = serve_feed(vec![Reply::redirect(&format!("{}/releases.macos-arm64.json", elsewhere.base))], vec![]);
+    let server =
+        serve_feed(vec![Reply::redirect(&format!("{}/channels/current/macos-arm64.json", elsewhere.base))], vec![]);
 
     assert!(matches!(
         source_error(read_feed(&server, key)),
@@ -141,17 +142,17 @@ fn a_redirect_is_not_followed() {
 }
 
 fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir, Vec<Download>) {
-    let name = "Roundhouse-0.1.50-macos-arm64-full.nupkg";
+    let name = "builds/0.1.50/macos-arm64/full.nupkg";
     let (feed, signature, key) = signed(&FEED.replace("18889777", &size.to_string()));
     let server = serve(vec![
         (name.to_owned(), vec![reply]),
-        ("releases.macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
-        ("releases.macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
+        ("channels/current/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
+        ("channels/current/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
     ])
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (reports, reported) = flume::unbounded();
-    let source = SignedSource::new(update_feed::Sources::flat(&server.base), key, ToKeep::oldest_at(None), reports);
+    let source = SignedSource::new(update_feed::Sources::new(&server.base), key, ToKeep::oldest_at(None), reports);
     let releases = source.get_release_feed("macos-arm64", &Manifest::default(), "").unwrap();
     let asset = &releases.Assets[0];
     let result = source.download_release_entry(asset, &dir.path().join("package.partial"), None);
@@ -239,9 +240,9 @@ fn the_feed_keeps_only_releases_whose_hub_speaks_the_workers_to_keep() {
 }
 
 const UPDATING_FROM: &str = r#"{"Assets":[
-    {"PackageId":"Roundhouse","Version":"0.1.6","Type":"Full","FileName":"a","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4}},
-    {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Delta","FileName":"b","SHA1":"","Size":1},
-    {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Full","FileName":"c","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4},"UpdatesFrom":"0.1.6"}
+    {"PackageId":"Roundhouse","Version":"0.1.6","Type":"Full","FileName":"Roundhouse-0.1.6-macos-arm64-full.nupkg","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4}},
+    {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Delta","FileName":"Roundhouse-0.1.7-macos-arm64-delta.nupkg","SHA1":"","Size":1},
+    {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Full","FileName":"Roundhouse-0.1.7-macos-arm64-full.nupkg","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4},"UpdatesFrom":"0.1.6"}
 ]}"#;
 
 /// An app that's further behind takes the release before first, which its hub can migrate the database of, whether or
@@ -281,7 +282,7 @@ fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
         Hub::FailedToStart => _ = keeping.failed_to_start(app),
     }
     let source = SignedSource::waiting(
-        update_feed::Sources::flat(&server.base),
+        update_feed::Sources::new(&server.base),
         key,
         keeping,
         Duration::ZERO,

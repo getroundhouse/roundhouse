@@ -49,8 +49,9 @@ impl Source {
         targets: &[WorkerTarget],
         files: &[WorkerBinary],
     ) -> Result<Option<(String, Download)>, String> {
-        let (read, layout) = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
+        let read = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
         let hubs = self.feed.hubs();
+        let layout = self.feed.sources.target(self.feed.channel);
         for (version, archive) in read.hub_updates(self.running, oldest).map_err(|e| e.to_string())? {
             match hubs.lacking(version, targets, files).map_err(|e| e.to_string())? {
                 None => {

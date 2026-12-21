@@ -47,14 +47,14 @@ fn the_check_refuses_a_feed_or_package_apps_wouldn_t_get() {
         for name in &pair {
             put(&run, "feed", name);
         }
-        let package = bench.package_name("0.1.2", "Full");
+        let package = bench.target.plan("0.1.2").desktop.full;
         fs::remove_file(bench.in_bucket(&package)).unwrap();
         refused(bench.check(&run, "0.1.2", 1), &format!("{package} is missing"));
 
         fs::write(bench.in_bucket(&package), "cut short").unwrap();
         refused(bench.check(&run, "0.1.2", 1), &format!("{package} is 9 bytes"));
 
-        put(&run, "releases", &package);
+        fs::copy(run.releases().join(bench.package_name("0.1.2", "Full")), bench.in_bucket(&package)).unwrap();
         bench.check(&run, "0.1.2", 1).unwrap();
         let with_another_key = Run { dir: run.dir.clone(), target: run.target, key: another_key() };
         refused(bench.check(&with_another_key, "0.1.2", 1), "doesn't match the app's key");
@@ -71,12 +71,13 @@ fn the_check_refuses_a_hub_archive_or_its_record_a_hub_wouldn_t_get() {
         }
         bench.release("0.1.1");
         let run = bench.release("0.1.2");
-        let (archive, record) = (bench.hub_name("0.1.2"), bench.record_name("0.1.2"));
-
-        for name in std::iter::once(archive).chain(bench.target.worker_archive("0.1.2")) {
+        let plan = bench.target.plan("0.1.2");
+        let record = bench.record_name("0.1.2");
+        for file in std::iter::once(plan.hub.unwrap().archive).chain(plan.worker) {
+            let name = file.key;
             fs::remove_file(bench.in_bucket(&name)).unwrap();
             refused(bench.check(&run, "0.1.2", 1), &format!("{name} is missing"));
-            fs::copy(run.releases().join(&name), bench.in_bucket(&name)).unwrap();
+            fs::copy(run.releases().join(file.file), bench.in_bucket(&name)).unwrap();
         }
         fs::remove_file(bench.in_bucket(&record)).unwrap();
         let unrecorded = bench.check(&run, "0.1.2", 2);

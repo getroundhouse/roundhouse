@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::json;
 
 use super::bench::{SPEAKS, another_key, each, floors, refused, these};
-use crate::release::feed::{assets_of, feed_of};
+use crate::release::feed::feed_of;
 use crate::release::{Run, merge, prepare, upload};
 
 const UNTRUSTED: &str = "no published feed matches its signature";
@@ -42,7 +42,7 @@ fn a_feed_signed_with_another_key_is_refused() {
 fn an_unsigned_feed_is_refused_unless_nothing_was_ever_published() {
     each(|bench| {
         let unsigned = feed_of(vec![bench.asset(&bench.package_name("0.1.1", "Full"), "0.1.1", "Full", "x")]).unwrap();
-        fs::write(bench.in_bucket(&bench.feed()), unsigned).unwrap();
+        crate::signed::write(&bench.in_bucket(&bench.feed()), &unsigned).unwrap();
         refused(prepare(&bench.bucket(), &bench.work(), "0.1.2"), UNTRUSTED);
 
         fs::remove_file(bench.in_bucket(&bench.feed())).unwrap();
@@ -59,7 +59,7 @@ fn an_unsigned_feed_is_refused_unless_nothing_was_ever_published() {
 fn a_newest_package_that_isn_t_the_one_in_the_feed_is_refused() {
     each(|bench| {
         bench.release("0.1.1");
-        let package = bench.in_bucket(&bench.package_name("0.1.1", "Full"));
+        let package = bench.in_bucket(&bench.target.plan("0.1.1").desktop.full);
         fs::write(&package, "changed").unwrap();
         refused(prepare(&bench.bucket(), &bench.work(), "0.1.2"), "doesn't match the feed");
 
@@ -130,9 +130,9 @@ fn only_the_feed_as_merged_and_signed_is_uploaded() {
         fs::write(&feed, longer).unwrap();
         refused(uploading(), "isn't signed");
 
-        let mut changed = assets_of(&merged).unwrap();
-        changed[0]["SHA256"] = json!("0".repeat(64));
-        fs::write(&feed, feed_of(changed).unwrap()).unwrap();
+        let mut changed: serde_json::Value = serde_json::from_slice(&merged).unwrap();
+        changed["Assets"][0]["SHA256"] = json!("0".repeat(64));
+        fs::write(&feed, serde_json::to_vec(&changed).unwrap()).unwrap();
         bench.sign(&run, "0.1.2");
         refused(uploading(), "change nothing else");
         assert_eq!(bench.published(), these(&[("0.1.1", "Full")]));
@@ -145,13 +145,29 @@ fn a_feed_that_adds_another_release_s_packages_is_refused() {
         bench.release("0.1.1");
         let run = bench.packed("0.1.2");
         let feed = merge(&run, "0.1.2", 10, &floors(SPEAKS, None)).unwrap();
-        let mut more = assets_of(&fs::read(&feed).unwrap()).unwrap();
-        more.push(bench.asset(&bench.package_name("0.1.3", "Full"), "0.1.3", "Full", "not this release's"));
-        fs::write(&feed, feed_of(more).unwrap()).unwrap();
+        let mut more: serde_json::Value = serde_json::from_slice(&fs::read(&feed).unwrap()).unwrap();
+        more["Assets"].as_array_mut().unwrap().push(bench.asset(
+            &bench.package_name("0.1.3", "Full"),
+            "0.1.3",
+            "Full",
+            "not this release's",
+        ));
+        fs::write(&feed, serde_json::to_vec(&more).unwrap()).unwrap();
         bench.sign(&run, "0.1.2");
 
         refused(upload(&bench.bucket(), &run, "0.1.2"), "change nothing else");
 
         assert_eq!(bench.published(), these(&[("0.1.1", "Full")]));
     });
+}
+
+#[test]
+fn a_signed_channel_for_another_target_cannot_seed_a_release() {
+    let bench = super::bench::Bench::new(distributions::Target::LinuxArm64);
+    let other = bench.on(distributions::Target::LinuxAmd64);
+    other.release("0.1.1");
+    for (source, dest) in [(other.feed(), bench.feed()), (other.signature(), bench.signature())] {
+        fs::copy(bench.in_bucket(&source), bench.in_bucket(&dest)).unwrap();
+    }
+    refused(prepare(&bench.bucket(), &bench.work(), "0.1.2"), "wrong signed channel selection");
 }

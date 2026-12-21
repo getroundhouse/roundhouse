@@ -65,12 +65,11 @@ pub(crate) fn check(
 ) -> anyhow::Result<Vec<String>> {
     let (pair, providers) = work.signed()?;
     let host = Host::new(url, tries, between);
-    host.serves(&work.list_name(), &pair.file, &pair.signature, "list of providers")?;
-    let url = host.url;
+    host.serves(&work.current(), &pair.file, &pair.signature, "list of providers")?;
     let big = Fetcher::for_big_files(ANSWERED_WITHIN);
     for provider in providers.listed.iter().filter(|provider| provider.version == version) {
         let archive = &provider.archive;
-        let at = format!("{url}/{}", archive.file_name);
+        let at = format!("{}/{}", host.url, work.archive_key(provider)?);
         let held = big.bytes(&at, archive.size).with_context(|| format!("{at} isn't served"))?;
         anyhow::ensure!(described(&archive.file_name, &held)? == *archive, "{at} isn't the archive the list describes");
     }
