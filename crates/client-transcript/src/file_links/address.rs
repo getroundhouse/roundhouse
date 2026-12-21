@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 
 use protocol::markdown_path::{self, drive_path, worker_file};
 
@@ -7,7 +8,7 @@ use protocol::markdown_path::{self, drive_path, worker_file};
 #[derive(Clone, Debug)]
 pub struct FileLink {
     pub path: String,
-    pub line: Option<NonZeroU32>,
+    pub lines: Option<RangeInclusive<NonZeroU32>>,
     pub target: FileTarget,
     base: Base,
 }
@@ -44,33 +45,39 @@ impl<'a> Address<'a> {
                 worker_file(rest).map_or((url, Base::OtherHost), |path| (path, Base::Worker))
             }
             // A bare filename such as README.md before a line number is also a valid URI scheme.
-            Some((name, suffix)) if name.contains('.') && line_number(suffix).is_some() => (path, Base::Markdown),
+            Some((name, suffix)) if name.contains('.') && line_numbers(suffix).is_some() => (path, Base::Markdown),
             Some(_) => return Self::External(url.into()),
             None => (path, Base::Markdown),
         };
-        let (path, line) = file_location(path);
+        let (path, lines) = file_location(path);
         if path.is_empty() {
             return Self::Fragment;
         }
-        Self::File(FileLink { path: markdown_path::decoded(path), line, target: FileTarget::File, base })
+        Self::File(FileLink { path: markdown_path::decoded(path), lines, target: FileTarget::File, base })
     }
 }
 
-/// The line in a line, line:column or line-range suffix.
-fn line_number(suffix: &str) -> Option<&str> {
+/// Recognize the suffix before parsing the numbers so even `notes.md:0` stays a path.
+fn line_numbers(suffix: &str) -> Option<(&str, Option<&str>)> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let first = match suffix.split_once([':', '-']) {
-        Some((first, end)) if digits(end) => first,
+    if let Some((first, last)) = suffix.split_once('-') {
+        return (digits(first) && digits(last)).then_some((first, Some(last)));
+    }
+    let line = match suffix.split_once(':') {
+        Some((line, column)) if digits(column) => line,
         Some(_) => return None,
         None => suffix,
     };
-    digits(first).then_some(first)
+    digits(line).then_some((line, None))
 }
 
-fn file_location(path: &str) -> (&str, Option<NonZeroU32>) {
+fn file_location(path: &str) -> (&str, Option<RangeInclusive<NonZeroU32>>) {
     for (colon, _) in path.match_indices(':') {
-        if let Some(number) = line_number(&path[colon + 1..]) {
-            return number.parse().map_or((path, None), |line| (&path[..colon], Some(line)));
+        if let Some((first, last)) = line_numbers(&path[colon + 1..]) {
+            let Ok(first) = first.parse::<NonZeroU32>() else { return (path, None) };
+            // Even with a bad end, a link still leads to its first line.
+            let last = last.and_then(|n| n.parse().ok()).unwrap_or(first).max(first);
+            return (&path[..colon], Some(first..=last));
         }
     }
     (path, None)
@@ -86,7 +93,7 @@ impl FileLink {
     pub fn from_worker(path: &str, first: Option<u32>) -> Self {
         Self {
             path: path.to_owned(),
-            line: first.and_then(NonZeroU32::new),
+            lines: first.and_then(NonZeroU32::new).map(|line| line..=line),
             target: FileTarget::File,
             base: Base::Markdown,
         }

@@ -69,7 +69,7 @@ In the file tab, once a file's lines show, or a diff's. A file's lines can be ty
 | Key | Action |
 |---|---|
 | `Cmd-F` | Find in the file. `Enter` and `Cmd-G` go to the next match, `Shift-Enter` and `Cmd-Shift-G` to the one before, and Escape closes the bar |
-| Escape | Close Find if it's open, or clear the highlight from a [link to a line](chats/what-a-chat-shows.md#links-to-files) |
+| Escape | Close Find if it's open, or clear the highlight from a [link to one or more lines](chats/what-a-chat-shows.md#links-to-files) |
 | Arrows | Move the caret a character or a line |
 | `Page Up`, `Page Down` | Move it a screen |
 | `Home`, `End` | Move it to the start of its line, and the end |

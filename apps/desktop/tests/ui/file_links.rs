@@ -17,12 +17,12 @@ const GUIDE: &str = "docs/guide/file guide.md";
 const WORKER_PATH: &str = "/workspaces/ledger/docs/guide/file guide.md";
 
 #[gpui_kit::test]
-fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from_that_file(cx: &mut TestAppContext) {
-    let reply = "[file guide][guide]\n\n[guide]: </workspaces/ledger/docs/guide/file guide.md:113>";
+fn a_reply_opens_the_workers_file_at_a_range_and_the_preview_follows_links_from_that_file(cx: &mut TestAppContext) {
+    let reply = "[file guide][guide]\n\n[guide]: </workspaces/ledger/docs/guide/file guide.md:113-117>";
     let events = vec![user_prompt("Where is it?"), text("msg-1", reply)];
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let guide = format!(
-        "[Read the notes](../notes.md#signals)\n\n[Top of source](<file guide.md:1>)\n\n{}The signal is clear.\n{}",
+        "[Read the notes](../notes.md#signals)\n\n[Top of source](<file guide.md:1-3>)\n\n{}The signal is clear.\n{}",
         "Another line.\n".repeat(108),
         "More to read.\n".repeat(100)
     );
@@ -32,6 +32,9 @@ fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from
     }
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the reply's file chip", |ui| ui.has(chip(WORKER_PATH)));
+    ui.hover(chip(WORKER_PATH));
+    ui.wait_out_a_tooltip();
+    assert_eq!(ui.label("tooltip-words"), Some(format!("{WORKER_PATH}:113-117")));
     ui.click(chip(WORKER_PATH));
 
     ui.wait("the linked file's source", |ui| shown_text(ui).as_deref() == Some(&guide) && ui.has("file-lines"));
@@ -41,8 +44,10 @@ fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from
         })
     });
     crate::file_lines::wait_for_the_keyboard_in_the_lines(&mut ui);
+    assert_eq!(ui.cx.read_entity(&lines(&ui), |lines, _| lines.marked()), Some(112..117));
     let place = ui.cx.read_entity(&lines(&ui), code_view::CodeView::scrolled);
     ui.press("escape");
+    assert_eq!(ui.cx.read_entity(&lines(&ui), |lines, _| lines.marked()), None);
     assert_eq!(ui.cx.read_entity(&lines(&ui), code_view::CodeView::scrolled), place);
     assert_eq!(ui.cx.opened_url(), None);
     ui.click("file-preview");
@@ -53,6 +58,7 @@ fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from
         ui.has("file-lines")
             && ui.cx.read_entity(&lines(ui), |lines, cx| lines.in_view(cx).is_some_and(|rows| rows.contains(&0)))
     });
+    assert_eq!(ui.cx.read_entity(&lines(&ui), |lines, _| lines.marked()), Some(0..3));
     ui.click("file-preview");
     click_words(&mut ui, "Read the notes");
     ui.wait("the linked notes rendered", |ui| rendered(ui).as_deref() == Some("Timetable\n\nMissing file"));
@@ -363,6 +369,7 @@ fn an_absolute_link_opens_the_worker_file_at_its_line_without_browsing_or_enabli
     ui.click(chip(path));
     ui.wait("read-only source", |ui| ui.has("outside-edit") && ui.has("file-lines"));
     assert_eq!(shown_text(&ui).as_deref(), Some("# title\nnotes\n"));
+    assert_eq!(ui.cx.read_entity(&lines(&ui), |lines, _| lines.marked()), Some(1..2));
     assert!(!ui.cx.read_entity(&lines(&ui), |view, _| view.is_editable()));
     assert_eq!(asked.count("workspace_folder_read"), 0);
     crate::file_lines::wait_for_the_keyboard_in_the_lines(&mut ui);

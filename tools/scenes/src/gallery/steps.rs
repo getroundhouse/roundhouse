@@ -28,10 +28,7 @@ pub enum Step {
     OpenFile(&'static str),
     /// Starts a comment on this line of the open file's new side, as the line's add button would.
     StartComment(u32),
-    SourceLines {
-        lines: std::ops::RangeInclusive<u32>,
-        selected: bool,
-    },
+    SelectSource(std::ops::RangeInclusive<u32>),
     CommentLines {
         from: (protocol::model::DiffSide, u32),
         to: (protocol::model::DiffSide, u32),

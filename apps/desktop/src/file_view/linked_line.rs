@@ -3,6 +3,7 @@
 //! read takes the place of the lines that show, unless they hold it already.
 
 use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 
 use client_core::unsaved_edit::State;
 use code_view::{CodeView, Lines};
@@ -15,9 +16,9 @@ use crate::shared_choice::chosen;
 
 impl FileView {
     /// A link to a line shows source for this visit. Choosing Preview or Source by hand still applies to every file.
-    pub fn show_linked_line(&mut self, line: NonZeroU32, cx: &mut Context<Self>) {
-        self.linked_line = Some(line);
-        if self.mark_linked_line(cx) {
+    pub fn show_linked_lines(&mut self, lines: RangeInclusive<NonZeroU32>, cx: &mut Context<Self>) {
+        self.linked_lines = Some(lines);
+        if self.mark_linked_lines(cx) {
             match self.typed() {
                 Some(State::Saved) if !self.outside() => self.read_with(None, cx),
                 // What's typed and not saved takes in what's read, as it does any other time.
@@ -33,9 +34,9 @@ impl FileView {
         let previews = self.path().is_some_and(|path| is_markdown(path) || is_drawing(path));
         let previewed = previews && chosen::<FilePreview>(cx) == FilePreview::Preview;
         if let Some(line) = line.filter(|_| !previewed) {
-            return self.show_linked_line(line, cx);
+            return self.show_linked_lines(line..=line, cx);
         }
-        self.linked_line = None;
+        self.linked_lines = None;
         if let Some(lines) = self.contents.lines().cloned() {
             lines.update(cx, CodeView::clear_link);
             self.read(cx);
@@ -43,10 +44,10 @@ impl FileView {
         cx.notify();
     }
 
-    /// Marks the linked line in the lines that show, and says whether any do.
-    pub(super) fn mark_linked_line(&self, cx: &mut Context<Self>) -> bool {
-        let (Some(line), Some(lines)) = (self.linked_line, self.contents.lines()) else { return false };
-        lines.update(cx, |lines, cx| lines.show_line(line, cx));
+    /// Marks the range if the source is already loaded.
+    pub(super) fn mark_linked_lines(&self, cx: &mut Context<Self>) -> bool {
+        let (Some(range), Some(lines)) = (&self.linked_lines, self.contents.lines()) else { return false };
+        lines.update(cx, |lines, cx| lines.show_lines(range.clone(), cx));
         true
     }
 

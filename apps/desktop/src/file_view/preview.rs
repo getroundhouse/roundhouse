@@ -51,13 +51,13 @@ pub(crate) fn is_drawing(path: &str) -> bool {
 
 impl FileView {
     pub(super) fn previewed(&self, cx: &App) -> bool {
-        self.linked_line.is_none() && !self.source_here && chosen::<FilePreview>(cx) == FilePreview::Preview
+        self.linked_lines.is_none() && !self.source_here && chosen::<FilePreview>(cx) == FilePreview::Preview
     }
 
     pub(super) fn preview_changed(&mut self, cx: &mut Context<Self>) {
         // When the rendering takes the lines' place, they may never see the keyboard leave.
         self.keyboard_left(cx);
-        self.linked_line = None;
+        self.linked_lines = None;
         self.source_here = false;
         self.in_window(cx, Self::place_the_keyboard);
         self.catch_up_pictures(cx);
@@ -65,7 +65,7 @@ impl FileView {
     }
 
     pub(super) fn preview_switch(&self, cx: &Context<Self>) -> AnyElement {
-        if self.linked_line.is_none() && !self.source_here {
+        if self.linked_lines.is_none() && !self.source_here {
             return switch::<FilePreview>(cx);
         }
         let view = cx.weak_entity();

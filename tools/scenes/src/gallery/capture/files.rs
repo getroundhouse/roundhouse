@@ -8,11 +8,11 @@ use super::{Driver, selected_pane};
 
 impl Driver {
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
-    pub(super) fn source_lines(&mut self, lines: RangeInclusive<u32>, selected: bool) {
+    pub(super) fn select_source(&mut self, lines: RangeInclusive<u32>) {
         self.update_pane(|pane, cx| {
             let file = pane.diff.as_ref().unwrap().viewer.read(cx);
             let rows = (*lines.start() as usize - 1)..*lines.end() as usize;
-            file.lines_shown(cx).unwrap().update(cx, |viewer, cx| viewer.preview_source(rows, selected, cx));
+            file.lines_shown(cx).unwrap().update(cx, |viewer, cx| viewer.select_source(rows, cx));
         });
         self.frame();
     }

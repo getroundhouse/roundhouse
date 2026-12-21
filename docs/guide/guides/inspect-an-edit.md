@@ -18,7 +18,7 @@ For example, an agent raises a timeout from 10 seconds to 20, then to 30. Open t
 
 A write or deletion also opens the workspace diff. A move opens it under the new name. If a call failed, open the row to see what the agent tried. The filename opens the current file if it’s available.
 
-A filename on a read, a search result or a link in a reply opens the current file. A link to a line takes you to that line.
+A filename on a read, a search result or a link in a reply opens the current file. A [link to one or more lines](../reference/chats/what-a-chat-shows.md#links-to-files) highlights them in the source.
 
 If the filename points outside the worktree, it opens the [current file on the workspace's machine](../reference/the-diff.md#editing-a-file). It opens read-only, even on an edit. Choose **Edit file** to make changes. They won't appear in the workspace diff.
 

@@ -16,7 +16,8 @@ Use Markdown links. Roundhouse replaces the link text for projects, workspaces, 
 - {github_links}
 - For files and folders, link to their path from the root of this worktree, as in `[the file guide](docs/guide/files.md)`.
   - For a file outside the worktree, use its absolute path on this machine. Only worktree folders can open.
-  - To link to a line, add its number after a colon, as in `[the file guide](docs/guide/files.md:113)`. Put `./` before a root-level filename with no extension, as in `./Makefile:12`.
+  - To link to a line, add its number after a colon, as in `[the file guide](docs/guide/files.md:113)`. For a block of code, include the first and last lines, as in `[the function](src/model.rs:23-27)`.
+  - Put `./` before a root-level filename with no extension, as in `./Makefile:12`.
   - End a folder's path with a slash, as in `[the screenshots](.context/screenshots/)`.
   - Enclose a path with spaces in angle brackets, as in `[the notes](<docs/meeting notes.md>)`.
 
