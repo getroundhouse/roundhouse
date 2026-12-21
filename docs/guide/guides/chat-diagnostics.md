@@ -20,7 +20,11 @@ Check the diagnostics for this chat. Did my last prompt reach the agent? What ch
 
 The agent can read the events the hub recorded, even when your desktop hides them. It can also check the worker’s connection without contacting the worker. A worker can stay connected after an agent exits.
 
-If a chat seems slow, ask how much memory its agent is using. The worker measures the running agent’s own process about once a second. A build or test the agent started runs separately. The answer includes when the worker measured memory and when the hub received the reading. The agent can tell you if the reading is old, if the clocks make its age uncertain or if there’s no reading for this run.
+If a chat seems slow, ask how much CPU and memory the agent, its workspace’s worker and the hub are using. Roundhouse measures each process separately about once a second. A build or test the agent started runs separately and won’t count toward the agent’s usage.
+
+One fully busy CPU core counts as 100%. A process using several cores can exceed 100%. CPU usage needs two readings from the same process, so you may see memory first after a restart.
+
+The agent can tell you when each reading was taken and when it reached the hub. It can flag old readings, uncertain times when clocks disagree and missing readings.
 
 Ask for the timeline around a failure to see the prompt, the steps it went through and the agent’s reply in order. If you only need the events, ask for diagnostics without the messages.
 
@@ -32,6 +36,6 @@ Some agents can report a request for access but can’t confirm delivery. A miss
 
 ## Look back across the hub
 
-An agent can query [measurements and device events](../reference/where-data-is-kept.md) from every project on the same hub. Give it a time and time zone. For example, ask which agents used the most memory when a chat slowed down, or whether speech recognition stalled during a recording on your phone.
+An agent can query [measurements and device events](../reference/where-data-is-kept.md) from every project on the same hub. Give it a time and time zone. For example, ask which processes used the most CPU or memory when a chat slowed down, or whether speech recognition stalled during a recording on your phone.
 
 The agent can look up what Roundhouse measures even before the hub receives a reading. An empty result can mean the device hasn’t sent the data yet, the hub has already removed it or the event never happened. Ask the agent to check for gaps.

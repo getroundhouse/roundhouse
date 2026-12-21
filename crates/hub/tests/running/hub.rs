@@ -40,6 +40,7 @@ fn launch(
     paths: &Paths,
 ) -> (std::thread::JoinHandle<()>, Connection) {
     let config = hub::HubConfig {
+        metrics: None,
         build: protocol::Build::UNSTAMPED,
         relays: Relays::Named(hub_endpoint::RelayUrls::parse(url).unwrap()),
         endpoint_ports: hub::EndpointPorts::PRODUCT,

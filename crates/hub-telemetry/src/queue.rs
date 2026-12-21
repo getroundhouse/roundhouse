@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, TrySendError};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use protocol::client::telemetry::{Batch, Receipt};
 use protocol::model::DeviceId;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 
 use super::admission::{Admission, PER_SIGNAL};
 use super::client::Client;
@@ -15,21 +17,27 @@ use super::query::{Cache, QueryError};
 /// At most 32 batches can wait across all workers. Callers with a busy store
 /// keep unsent data in the producer's existing allowance.
 const WAITING: usize = 32;
+/// Share one flush and commit across reports without delaying the first by more than a quarter of a sample interval.
+const BATCH_WITHIN: Duration = Duration::from_millis(250);
 /// Don't hold up the other sections of a diagnostic snapshot behind a slow disk.
 const READ_WITHIN: Duration = Duration::from_millis(250);
 
 pub struct Store {
+    hub: String,
+    sequence: AtomicU64,
     dir: Option<PathBuf>,
     admission: Mutex<Admission>,
     workers: Arc<Semaphore>,
     pub(super) reader: Arc<Semaphore>,
     pub(super) results: Mutex<Cache>,
-    writer: Mutex<Option<mpsc::Sender<Job>>>,
+    writer: Mutex<Option<mpsc::SyncSender<Job>>>,
 }
 
 impl Default for Store {
     fn default() -> Self {
         Self {
+            hub: uuid::Uuid::new_v4().to_string(),
+            sequence: AtomicU64::new(0),
             dir: None,
             admission: Mutex::default(),
             workers: Arc::new(Semaphore::new(WAITING)),
@@ -43,8 +51,31 @@ impl Default for Store {
 enum Job {
     Connect(oneshot::Sender<duckdb::Connection>),
     Client(Client, Batch, i64, Arc<()>, oneshot::Sender<Receipt>),
-    Write(Collection, OwnedSemaphorePermit, oneshot::Sender<()>),
-    Read(Target, OwnedSemaphorePermit, oneshot::Sender<Option<Latest>>),
+    Write(Write),
+    Read(Lookup, OwnedSemaphorePermit, oneshot::Sender<Option<Latest>>),
+}
+
+struct Write {
+    input: Collection,
+    deadline: Instant,
+    _slot: OwnedSemaphorePermit,
+    committed: oneshot::Sender<()>,
+}
+
+enum Lookup {
+    Hub(String),
+    Remote(Target),
+}
+
+impl Lookup {
+    fn read(&self, db: &Database) -> Option<Latest> {
+        match self {
+            Self::Hub(source) => db.latest_hub(source),
+            Self::Remote(target) => db.latest(target),
+        }
+        .ok()
+        .flatten()
+    }
 }
 
 impl Store {
@@ -82,16 +113,43 @@ impl Store {
         result.await.unwrap_or(Receipt::Retry)
     }
 
+    /// The SDK's collection thread must never wait on `DuckDB`. A skipped write
+    /// leaves a gap in this hub process's sequence.
+    pub fn record_hub(&self, bytes: &[u8], received_ms: i64) {
+        let sequence = self.sequence.fetch_add(1, Ordering::Relaxed) + 1;
+        let Some(points) = super::Readings::local(bytes) else { return };
+        let _ = self.write(Collection {
+            source: self.hub.clone(),
+            location: None,
+            sequence,
+            dropped: None,
+            received_ms,
+            age_ms: 0,
+            points,
+        });
+    }
+
     pub async fn record(&self, collection: Collection) -> bool {
-        let (reply, committed) = oneshot::channel();
-        let Ok(slot) = self.workers.clone().try_acquire_owned() else { return false };
-        if !self.submit(Job::Write(collection, slot, reply)) {
-            return false;
-        }
+        let Some(committed) = self.write(collection) else { return false };
         committed.await.is_ok()
     }
 
+    fn write(&self, collection: Collection) -> Option<oneshot::Receiver<()>> {
+        let (reply, committed) = oneshot::channel();
+        let slot = self.workers.clone().try_acquire_owned().ok()?;
+        let write = Write { input: collection, deadline: Instant::now() + BATCH_WITHIN, _slot: slot, committed: reply };
+        self.submit(Job::Write(write)).then_some(committed)
+    }
+
+    pub async fn latest_hub(&self) -> Option<Latest> {
+        self.read(Lookup::Hub(self.hub.clone())).await
+    }
+
     pub async fn latest(&self, target: Target) -> Option<Latest> {
+        self.read(Lookup::Remote(target)).await
+    }
+
+    async fn read(&self, target: Lookup) -> Option<Latest> {
         let (reply, result) = oneshot::channel();
         let slot = self.workers.clone().try_acquire_owned().ok()?;
         if !self.submit(Job::Read(target, slot, reply)) {
@@ -112,76 +170,108 @@ impl Store {
 
     fn submit(&self, job: Job) -> bool {
         let mut writer = self.writer.lock();
-        if let Some(sender) = writer.as_ref().filter(|s| !s.is_closed()) {
-            return sender.try_send(job).is_ok();
-        }
+        let job = match writer.as_ref() {
+            None => job,
+            Some(sender) => match sender.try_send(job) {
+                Ok(()) => return true,
+                Err(TrySendError::Full(_)) => return false,
+                Err(TrySendError::Disconnected(job)) => job,
+            },
+        };
         // No database or thread for hubs with no telemetry.
         if matches!(job, Job::Read(..)) {
             return false;
         }
-        let (send, receive) = mpsc::channel(WAITING + 3 * PER_SIGNAL);
+        let (send, receive) = mpsc::sync_channel(WAITING + 3 * PER_SIGNAL);
         let dir = self.dir.clone();
-        if std::thread::Builder::new().name("telemetry".into()).spawn(move || serve(dir.as_deref(), receive)).is_err() {
+        if std::thread::Builder::new().name("telemetry".into()).spawn(move || serve(dir.as_deref(), &receive)).is_err()
+        {
             return false;
         }
-        *writer = Some(send.clone());
-        send.try_send(job).is_ok()
+        let submitted = send.try_send(job).is_ok();
+        *writer = Some(send);
+        submitted
     }
 }
 
-fn serve(dir: Option<&Path>, mut jobs: mpsc::Receiver<Job>) {
+fn serve(dir: Option<&Path>, jobs: &mpsc::Receiver<Job>) {
     let mut database = None;
     let mut warned = false;
-    while let Some(job) = jobs.blocking_recv() {
-        if database.is_none() {
+    let mut pending = Vec::<Write>::new();
+    loop {
+        // Reads and client writes can run during the window. Neither moves its deadline.
+        let job = if let Some(first) = pending.first() {
+            first.deadline.checked_duration_since(Instant::now()).and_then(|wait| jobs.recv_timeout(wait).ok())
+        } else {
+            let Ok(job) = jobs.recv() else { return };
+            Some(job)
+        };
+        if database.is_none() && !matches!(job, Some(Job::Write(_))) {
             database = Database::open(dir).ok();
         }
-        if let Some(db) = &mut database {
-            match job {
-                Job::Connect(reply) => {
-                    if !reply.is_closed()
-                        && let Ok(reader) = db.connection.try_clone()
-                    {
-                        let _ = reply.send(reader);
-                    }
+        let saved = match job {
+            Some(Job::Write(write)) => {
+                pending.push(write);
+                continue;
+            }
+            None => {
+                let writes = std::mem::take(&mut pending);
+                database.as_mut().is_some_and(|db| commit(db, writes))
+            }
+            Some(Job::Connect(reply)) => {
+                if !reply.is_closed()
+                    && let Some(db) = &database
+                    && let Ok(reader) = db.connection.try_clone()
+                {
+                    let _ = reply.send(reader);
+                }
+                continue;
+            }
+            Some(Job::Read(target, _slot, reply)) => {
+                if !reply.is_closed() {
+                    let _ = reply.send(database.as_ref().and_then(|db| target.read(db)));
+                }
+                continue;
+            }
+            Some(Job::Client(access, batch, now, permit, reply)) => {
+                if reply.is_closed() || !(access.registered)() {
                     continue;
                 }
-                Job::Client(access, batch, now, permit, reply) => {
-                    if reply.is_closed() || !(access.registered)() {
-                        continue;
-                    }
-                    if let Ok(receipt) = db.client(&access, &batch, now) {
-                        drop(permit);
-                        let _ = reply.send(receipt);
-                        warned = false;
-                        continue;
-                    }
-                    database = None;
+                if let Some(db) = &mut database
+                    && let Ok(receipt) = db.client(&access, &batch, now)
+                {
+                    drop(permit);
+                    let _ = reply.send(receipt);
+                    true
+                } else {
+                    false
                 }
-                Job::Write(collection, _slot, reply) if db.record(&collection).is_ok() => {
-                    let _ = reply.send(());
-                    warned = false;
-                    continue;
-                }
-                Job::Read(target, _slot, reply) => {
-                    if !reply.is_closed() {
-                        let _ = reply.send(db.latest(&target).ok().flatten());
-                    }
-                    continue;
-                }
-                Job::Write(..) => database = None,
+            }
+        };
+        if !saved {
+            database = None;
+            if !warned {
+                tracing::warn!(name: "telemetry.store_unavailable", "Couldn't save telemetry");
             }
         }
-        if !warned {
-            tracing::warn!(name: "telemetry.store_unavailable", "Couldn't save telemetry");
-            warned = true;
-        }
+        warned = !saved;
     }
+}
+
+// Dropping the whole group on error asks every waiting worker to retry.
+fn commit(db: &mut Database, writes: Vec<Write>) -> bool {
+    if db.record_all(writes.iter().map(|w| &w.input)).is_err() {
+        return false;
+    }
+    for write in writes {
+        let _ = write.committed.send(());
+    }
+    true
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_stalled_writer_leaves_memory_unknown_after_250_ms() {
-    let (send, _unread) = mpsc::channel(1);
+    let (send, _unread) = mpsc::sync_channel(1);
     let store = Store { writer: Mutex::new(Some(send)), ..Store::default() };
     let start = tokio::time::Instant::now();
 
@@ -189,4 +279,70 @@ async fn a_stalled_writer_leaves_memory_unknown_after_250_ms() {
 
     assert_eq!(result.unwrap(), None);
     assert_eq!(start.elapsed(), Duration::from_millis(250));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{sample, target};
+
+    fn write(input: Collection, deadline: Instant) -> (Write, oneshot::Receiver<()>) {
+        let (committed, receipt) = oneshot::channel();
+        let slot = Arc::new(Semaphore::new(1)).try_acquire_owned().unwrap();
+        (Write { input, deadline, _slot: slot, committed }, receipt)
+    }
+
+    #[test]
+    fn a_read_sees_committed_values_and_closing_the_queue_saves_the_rest() {
+        let (send, jobs) = mpsc::sync_channel(4);
+        let (first, saved) = write(sample(1, 1000, 10), Instant::now().checked_sub(BATCH_WITHIN).unwrap());
+        let (second, final_receipt) = write(sample(2, 2000, 20), Instant::now() + Duration::from_mins(1));
+        let (reply, reading) = oneshot::channel();
+        let (connection, reader) = oneshot::channel();
+        let permit = Arc::new(Semaphore::new(1)).try_acquire_owned().unwrap();
+        send.try_send(Job::Write(first)).unwrap();
+        send.try_send(Job::Write(second)).unwrap();
+        send.try_send(Job::Read(Lookup::Remote(target()), permit, reply)).unwrap();
+        send.try_send(Job::Connect(connection)).unwrap();
+        drop(send);
+
+        serve(None, &jobs);
+
+        saved.blocking_recv().unwrap();
+        assert_eq!(reading.blocking_recv().unwrap().unwrap().resident_bytes, Some(10));
+        final_receipt.blocking_recv().unwrap();
+        let db = reader.blocking_recv().unwrap();
+        let count: u64 = db.query_row("SELECT count(*) AS n FROM process_metrics", [], |r| r.get("n")).unwrap();
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn failed_cleanup_rolls_back_all_sources_and_withholds_both_receipts_until_retry() {
+        let mut db = Database::open(None).unwrap();
+        // Cleanup runs after the appender flushes, inside the same transaction.
+        db.connection.execute_batch("DROP TABLE client_logs").unwrap();
+        let group = || {
+            let (a, first) = write(sample(1, 1000, 10), Instant::now());
+            let b = Collection { source: "worker-b".into(), ..sample(1, 1000, 20) };
+            let (b, second) = write(b, Instant::now());
+            (vec![a, b], [first, second])
+        };
+        let (writes, replies) = group();
+        assert!(!commit(&mut db, writes));
+        for reply in replies {
+            assert!(reply.blocking_recv().is_err());
+        }
+        let other = Target { worker: "worker-b".into(), ..target() };
+        assert!(db.latest(&target()).unwrap().is_none());
+        assert!(db.latest(&other).unwrap().is_none());
+
+        db.connection.execute_batch(include_str!("schema.sql")).unwrap();
+        let (writes, replies) = group();
+        assert!(commit(&mut db, writes));
+        for reply in replies {
+            reply.blocking_recv().unwrap();
+        }
+        assert_eq!(db.latest(&target()).unwrap().unwrap().resident_bytes, Some(10));
+        assert_eq!(db.latest(&other).unwrap().unwrap().resident_bytes, Some(20));
+    }
 }

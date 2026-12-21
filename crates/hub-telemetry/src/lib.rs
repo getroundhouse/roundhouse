@@ -22,7 +22,7 @@ mod tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
-pub use database::{Collection, Latest, Target};
+pub use database::{Collection, Latest, Location, Target};
 pub use ingest::Readings;
 pub use query::{QueryError, ReadKind};
 pub use queue::Store;

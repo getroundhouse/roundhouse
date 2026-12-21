@@ -4,7 +4,7 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use hub_telemetry::{Collection, Readings};
+use hub_telemetry::{Collection, Location, Readings};
 use protocol::model::{InstanceId, ProjectId, WorkspaceId};
 use protocol::telemetry::BatchRate;
 use protocol::worker::metrics::{Batch, MAX_FRAME, Receipt};
@@ -81,10 +81,12 @@ impl Source {
         // A replay can precede chat recovery or outlive a run. Match the run to a chat only at read time.
         let Some(points) = Readings::from_otlp(&batch.otlp) else { return Receipt::Rejected };
         let input = Collection {
-            worker: self.worker.clone(),
-            instance: self.instance.clone(),
-            workspace: self.workspace.clone(),
-            project: self.project.clone(),
+            source: self.worker.clone(),
+            location: Some(Location {
+                instance: self.instance.clone(),
+                workspace: self.workspace.clone(),
+                project: self.project.clone(),
+            }),
             sequence: batch.sequence,
             dropped: batch.dropped,
             received_ms: hub.now_ms(),
@@ -123,8 +125,8 @@ async fn a_worker_can_replay_every_run_before_the_hub_has_restored_its_chats() {
             worker: source.worker.clone(),
             instance: source.instance.clone(),
             workspace: source.workspace.clone(),
-            run: RunId::new(run),
+            run: Some(RunId::new(run)),
         };
-        assert_eq!(hub.telemetry.latest(target).await.unwrap().resident_bytes, expected);
+        assert_eq!(hub.telemetry.latest(target).await.unwrap().resident_bytes, Some(expected));
     }
 }

@@ -1,5 +1,6 @@
 //! A second worktree has its own worker. Its agent is still waiting while the caller reads it.
 use std::path::Path;
+use std::time::Duration;
 
 use client_core::Connection;
 use protocol::link::Link;
@@ -243,26 +244,76 @@ fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() 
     assert_eq!(process["pid"], pid);
 }
 
+// Allow two one-second collections and time for delivery on a busy runner.
+const COLLECT_WITHIN: Duration = Duration::from_secs(5);
+
 #[test]
-fn a_running_agent_can_read_its_own_resident_memory() {
+fn the_hub_worker_and_agent_report_memory_and_cpu_before_the_first_diagnostics_read() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     client.session_prompt(&chat.id, "say:ready", None).unwrap();
     let events = wait_for_turn_end(&client, &chat.id, 1);
-    let pid = crate::support::started_pid(&events).unwrap();
-    let database = daemon.paths().data_dir.join("telemetry/telemetry.duckdb");
-    crate::support::wait_until("a collection before any diagnostic reads", || database.exists());
-    let process = current_process(&client, &chat.id, 1);
+    let agent = crate::support::started_pid(&events).unwrap();
+    let hub = daemon.hub_pid();
+    let worker = daemon.worker_pid();
+    let mut turn = 1;
+    let mut ask = |script: &str| {
+        turn += 1;
+        answers(calls::run(&client, &chat.id, script, turn))
+    };
+
+    // CPU usage needs two observations of the same process. A new sample can arrive between the two tools.
+    let query = call(
+        "query_telemetry",
+        &json!({
+            "sql":"SELECT role, pid FROM process_metrics WHERE pid IN (?, ?, ?) AND resident_bytes > 0 \
+                   AND cpu_user_seconds >= 0 AND cpu_system_seconds >= 0 \
+                   GROUP BY role, source, run_id, cli, pid HAVING count(DISTINCT observed_ns) >= 2 ORDER BY role",
+            "parameters":[agent, hub, worker]
+        }),
+    );
+    let expected = json!([["agent", agent], ["hub", hub], ["worker", worker]]);
+    waiting::thread::until_ok(COLLECT_WITHIN, || {
+        let result = ask(&query);
+        let [page] = result.as_slice() else { panic!("{result:?}") };
+        if page["rows"] == expected { Ok(()) } else { Err(format!("expected {expected}, got {page}")) }
+    });
+
+    let script = [
+        call("get_diagnostics", &json!({"sections":["hub","worker","run"]})),
+        call("get_diagnostics", &json!({"workspace":Link::Workspace(workspace.id).to_string()})),
+    ]
+    .join(";");
+    let result = ask(&script);
+    let [current, workspace] = result.as_slice() else { panic!("{result:?}") };
+    for reading in [current, workspace] {
+        for (section, pid) in [("hub", hub), ("worker", worker)] {
+            let process = &reading[section]["process"];
+            assert_current_process(process, pid);
+            assert!(process.get("cli").is_none());
+        }
+    }
+    assert!(workspace.get("run").is_none());
+    assert_eq!(workspace["resources"]["reason"], "not_reported");
+    assert_current_process(&current["run"]["process"], agent);
+    assert_eq!(current["run"]["process"]["cli"], 1);
+}
+
+fn assert_current_process(process: &Value, pid: u32) {
+    assert_eq!(process["state"], "current", "{process}");
     assert_eq!(process["pid"], pid);
-    assert_eq!(process["cli"], 1);
     assert!(process["observed_at"].is_string() && process["received_at"].is_string());
     assert_eq!(process["missed_batches"], 0);
+    assert!(process["resident_bytes"].as_u64().is_some_and(|bytes| bytes > 0), "{process}");
+    for field in ["cpu_percent", "cpu_user_seconds", "cpu_system_seconds"] {
+        assert!(process[field].as_f64().is_some_and(|v| v >= 0.0), "{process}");
+    }
 }
 
 fn current_process(client: &Connection, chat: &SessionId, mut turn: usize) -> Value {
     let script = call("get_diagnostics", &json!({"sections":["run"]}));
-    let process = waiting::thread::until_ok(std::time::Duration::from_secs(15), || {
+    let process = waiting::thread::until_ok(COLLECT_WITHIN, || {
         turn += 1;
         let result = answers(calls::run(client, chat, &script, turn));
         let [current] = result.as_slice() else { panic!("{result:?}") };

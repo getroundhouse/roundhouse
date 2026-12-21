@@ -8,13 +8,13 @@ license.workspace = true
 
 [features]
 hub-export = ["dep:opentelemetry_sdk", "dep:opentelemetry-proto", "dep:prost", "dep:serde", "opentelemetry-proto/logs", "dep:uuid"]
-testing = ["dep:parking_lot"]
+testing = []
 
 [dependencies]
 opentelemetry.workspace = true
 opentelemetry_sdk = { workspace = true, optional = true }
 opentelemetry-proto = { workspace = true, optional = true }
-parking_lot = { workspace = true, optional = true }
+parking_lot.workspace = true
 prost = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
@@ -25,7 +25,6 @@ uuid = { workspace = true, optional = true }
 
 [dev-dependencies]
 log.workspace = true
-parking_lot.workspace = true
 telemetry-sdk = { workspace = true, features = ["hub-export"] }
 tempfile.workspace = true
 

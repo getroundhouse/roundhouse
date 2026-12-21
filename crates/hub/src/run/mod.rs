@@ -1,11 +1,13 @@
 #[cfg(test)]
 use std::sync::Arc;
 
+mod metrics;
 mod shutdown;
 #[cfg(test)]
 mod tests;
 
 mod startup;
+pub use metrics::ProcessMetrics;
 #[cfg(test)]
 use shutdown::let_go;
 pub use startup::{Ended, HubConfig, run};

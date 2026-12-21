@@ -67,11 +67,11 @@ The phone stores pending destinations by hub key. Discard pending deliveries whe
 
 Carry trace context across processes. *Not built.*
 
-Measure CPU time and resident memory for the hub, each worker and each agent process. Keep each process separate. An agent can be idle while a compiler it started uses all available CPU. *Not built.*
+**Attribute resource use to the process that incurred it.** Measure a process where it runs. Keep its readings separate from its children’s. Derive CPU use from the change in cumulative CPU time between observations of the same process lifetime. A reused PID or a continuing chat cannot establish that identity.
 
-Report these measurements continuously. The hub keeps both the latest readings and their history. Keep only collection state and bounded unsent batches on the worker. Leave routine measurements out of the transcript. *Not built.*
+**Collect independently of readers.** The hub owns current readings and history. Keep only collection state and bounded unsent batches on a producer. Keep routine measurements out of the transcript.
 
-Match each reading to the process lifetime. For worker reports, verify the worker instance and the agent run where applicable. Show when the producer observed each value and when the hub received it. A late batch can fill a gap in history without replacing a more recent reading. *Not built.*
+**Preserve evidence even when its context is missing.** Record the authenticated source and both observation and receipt times. Match the source, workspace and run before attributing a reading to a chat. A late batch can fill a gap without displacing a newer reading.
 
 ## How much telemetry to keep
 

@@ -53,11 +53,12 @@ async fn worker_readings_cover_other_projects_and_report_skips_even_without_a_lo
     let store = Store::default();
     assert!(store.record(crate::tests::sample(1, 1, 100)).await);
     let mut second = crate::tests::sample(3, 2, 200);
-    second.project = "other".into();
-    second.workspace = "other-workspace".into();
-    second.worker = "other-worker".into();
+    let location = second.location.as_mut().unwrap();
+    location.project = "other".into();
+    location.workspace = "other-workspace".into();
+    second.source = "other-worker".into();
     assert!(store.record(second).await);
-    let page = read(&store, "SELECT project, resident_bytes FROM agent_memory ORDER BY received_ms").await.unwrap();
+    let page = read(&store, "SELECT project, resident_bytes FROM process_metrics ORDER BY received_ms").await.unwrap();
     assert_eq!(page["rows"], json!([["p", 100], ["other", 200]]));
     assert_eq!(page["warnings"][0]["code"], "worker_gap");
 }
@@ -105,13 +106,13 @@ async fn the_catalog_example_finds_a_late_stall_and_distinguishes_false_from_unk
 async fn one_read_only_statement_and_no_external_access() {
     let store = Store::default();
     for sql in [
-        "DELETE FROM agent_memory",
+        "DELETE FROM process_metrics",
         "SET threads=2",
         "LOAD json",
         "COMMIT",
         "ATTACH ':memory:' AS other",
         "SELECT 1; SELECT 2",
-        "COMMIT; DELETE FROM agent_memory; SELECT 1",
+        "COMMIT; DELETE FROM process_metrics; SELECT 1",
         "COPY client_logs TO 'out.csv'",
         "CREATE TEMP TABLE temp_table (i INTEGER)",
     ] {
@@ -119,7 +120,7 @@ async fn one_read_only_statement_and_no_external_access() {
     }
     assert!(matches!(read(&store, "SELECT FROM").await, Err(QueryError::InvalidSql(_))));
     assert_eq!(read(&store, "SELECT ?").await, Err(QueryError::Parameters));
-    let page = read(&store, "SELECT ';' AS s, observed_ns FROM agent_memory").await.unwrap();
+    let page = read(&store, "SELECT ';' AS s, observed_ns FROM process_metrics").await.unwrap();
     assert_eq!(page["columns"][1]["name"], "observed_ns");
     assert_eq!(page["rows"], json!([]));
     assert_eq!(page["total_rows"], 0);

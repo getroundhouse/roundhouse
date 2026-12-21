@@ -1,7 +1,7 @@
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use diagnostics::History;
-use hub_telemetry::{Latest, Target};
+use hub_telemetry::Target;
 use protocol::event::diagnostic::LoginSource;
 use protocol::model::{AccountSource, AgentSignIn, RunId, Session, Workspace, WorkspaceId};
 use serde_json::{Value, json};
@@ -10,7 +10,9 @@ use super::super::calls::problem;
 use super::super::input::{Input, invalid};
 use super::super::pages;
 use super::super::values::time;
+use super::summary::Processes;
 use super::{Chat, Connection, Detail, Section, Selection, Snapshot, Worker};
+use crate::hub::Hub;
 use crate::hub::tools::mcp::Caller;
 use crate::session::LiveSession;
 use crate::worker_link::WorkerLink;
@@ -26,19 +28,19 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
         return Err(invalid("sections"));
     }
     let workspace = hub.target_workspace(&id).await.map_err(|e| problem("workspace", &e))?;
-    let evidence = history(caller, session.as_ref(), &selection).await?;
+    let evidence =
+        if cursor.is_none() { history(caller, session.as_ref(), &selection).await? } else { History::default() };
     let now = hub.running_worker(&id);
     let live = session.as_ref().and_then(|s| hub.sessions.lock().live.get(&s.id).cloned());
     let state = live.as_ref().and_then(|s| s.said_of_its_servers(hub, now.as_ref()?));
-    let process = match (&live, &now, &state) {
-        (Some(s), Some(link), Some((run, _)))
-            if cursor.is_none() && selection.requested(false).any(|k| k == Section::Run) =>
-        {
-            latest(caller, &workspace, s, link, *run).await
-        }
-        _ => None,
+    let active = state.as_ref().map(|(run, _)| *run);
+    let processes = if cursor.is_none() {
+        let agent = live.as_deref().zip(active);
+        latest(hub, &workspace, now.as_deref(), agent, &selection).await
+    } else {
+        Processes::default()
     };
-    let run = state.as_ref().map(|(r, _)| *r).or_else(|| {
+    let run = active.or_else(|| {
         if now.is_some() {
             return None;
         }
@@ -47,33 +49,52 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
     let chat = session.as_ref().map(|s| Chat {
         session: s,
         history: &evidence,
-        process,
         run,
         selected_login: selected(hub, s),
         servers: state.as_ref().and_then(|(_, servers)| servers.as_deref()),
     });
     let worker = worker_status(caller, &id, now.as_deref());
-    let snapshot = Snapshot { build: hub.build(), workspace: &workspace, worker, chat, read_at_ms: hub.now_ms() };
+    let snapshot =
+        Snapshot { build: hub.build(), workspace: &workspace, worker, chat, processes, read_at_ms: hub.now_ms() };
     servers(super::snapshot::snapshot(&snapshot, &selection, time), cursor, &selection, run)
 }
 
 async fn latest(
-    caller: &Caller<'_>,
+    hub: &Hub,
     workspace: &Workspace,
-    session: &LiveSession,
-    link: &WorkerLink,
-    run: RunId,
-) -> Option<Latest> {
-    let hub = caller.hub;
-    let target = Target {
-        worker: link.metric_source()?,
-        instance: workspace.instance_id.clone(),
-        workspace: workspace.id.clone(),
-        run,
+    link: Option<&WorkerLink>,
+    agent: Option<(&LiveSession, RunId)>,
+    selection: &Selection,
+) -> Processes {
+    let requested = |section| selection.requested(false).any(|s| s == section);
+    let from_worker = async |run| {
+        let target = Target {
+            worker: link?.metric_source()?,
+            instance: workspace.instance_id.clone(),
+            workspace: workspace.id.clone(),
+            run,
+        };
+        hub.telemetry.latest(target).await
     };
-    let point = hub.telemetry.latest(target).await?;
+    let (hub_process, worker, agent_process) = tokio::join!(
+        async { if requested(Section::Hub) { hub.telemetry.latest_hub().await } else { None } },
+        async { if requested(Section::Worker) { from_worker(None).await } else { None } },
+        async { if requested(Section::Run) { from_worker(Some(agent?.1)).await } else { None } },
+    );
     // A replacement can start while the database is reading.
-    (hub.running_worker(&workspace.id)?.id == link.id && session.runs_on(link.id, run)).then_some(point)
+    let mut processes = Processes { hub: hub_process, ..Processes::default() };
+    if let Some(link) = link
+        && (worker.is_some() || agent_process.is_some())
+        && hub.running_worker(&workspace.id).is_some_and(|now| now.id == link.id)
+    {
+        processes.worker = worker;
+        if let Some((session, run)) = agent
+            && session.runs_on(link.id, run)
+        {
+            processes.agent = agent_process;
+        }
+    }
+    processes
 }
 
 fn selection(input: &Input<'_>) -> Result<Selection, Value> {
@@ -130,7 +151,7 @@ fn worker_status(caller: &Caller<'_>, id: &WorkspaceId, now: Option<&WorkerLink>
     }
 }
 
-fn selected(hub: &crate::hub::Hub, session: &Session) -> Option<LoginSource> {
+fn selected(hub: &Hub, session: &Session) -> Option<LoginSource> {
     match session.account_source {
         Some(AccountSource::Ambient) => Some(LoginSource::Machine),
         Some(AccountSource::Hub) => {
@@ -187,11 +208,14 @@ mod tests {
     #[test]
     fn continuation_pages_have_every_server_once_and_reject_a_changed_reading() {
         let run = Some(RunId::new(2));
-        let selection = Selection { sections: Some(vec![Section::Tools]), detail: Detail::Full };
+        let selection = Selection { sections: None, detail: Detail::Full };
         let list = (1..=800).map(|i| json!({"server":i,"state":"connected","tools":3})).collect::<Vec<_>>();
         let mut body = json!({"workspace_link":"roundhouse://workspace/w","chat":"roundhouse://chat/c","through_seq":3,
-            "read_at":"1970-01-01T00:00:00.000Z","tools":{"state":"current","servers":list}});
+            "read_at":"1970-01-01T00:00:00.000Z","tools":{"state":"current","servers":list},
+            "hub":{"process":{"cpu_percent":2.5}},"worker":{"process":{"resident_bytes":42}},
+            "run":{"process":{"cpu_percent":0.0}}});
         let mut page = servers(body.clone(), None, &selection, run).unwrap();
+        assert_eq!(page["hub"]["process"]["cpu_percent"], json!(2.5));
         let link = page["cursor"].clone();
         assert!(link.is_object());
         let mut seen = Vec::new();
@@ -200,7 +224,11 @@ mod tests {
             seen.extend_from_slice(page["tools"]["servers"].as_array().unwrap());
             let Some(next) = page.get("cursor") else { break };
             body["through_seq"] = json!(3 + seen.len());
+            body["hub"]["process"]["cpu_percent"] = json!(0.0);
+            body["worker"]["process"]["resident_bytes"] = json!(seen.len());
+            body["run"]["process"] = json!({"state":"unknown"});
             page = servers(body.clone(), Some(next.clone()), &selection, run).unwrap();
+            assert!(["hub", "worker", "run"].iter().all(|section| page.get(*section).is_none()));
         }
         assert_eq!(seen, list);
         let rejected = |body, selection: &Selection, run| {

@@ -148,7 +148,7 @@ fn serve_streams(
     frames: &mpsc::Sender<Outgoing>,
 ) {
     if metrics && let Some(queue) = &worker.state.config.metrics {
-        queue.start(|| super::memory::observe(&worker.state));
+        queue.start(|| super::usage::observe(&worker.state));
         calls.spawn(queue.clone().deliver(connection.clone()));
     }
     let _ = feeds.set(connection_rpc::feeds::Feeds::new(connection.clone()));

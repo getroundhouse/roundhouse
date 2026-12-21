@@ -73,7 +73,7 @@ pub use crate::incoming::{EndpointPorts, InMemoryDial, serve_stream};
 pub use crate::login_files::SecretsInMemory;
 pub use crate::published_workers::ReleasedHubs;
 pub use crate::remote::{ClientListInMemory, PairingHost};
-pub use crate::run::{Ended, HubConfig, run};
+pub use crate::run::{Ended, HubConfig, ProcessMetrics, run};
 #[cfg(feature = "testing")]
 pub use crate::server::seven::SevenAction;
 pub use crate::ssh::Ssh;

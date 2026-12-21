@@ -1,17 +1,20 @@
-CREATE TABLE IF NOT EXISTS agent_memory (
-    worker VARCHAR, instance VARCHAR, workspace VARCHAR, project VARCHAR,
+CREATE TABLE IF NOT EXISTS process_metrics (
+    source VARCHAR, instance VARCHAR, workspace VARCHAR, project VARCHAR,
     run_id UBIGINT, cli UINTEGER, pid UINTEGER, batch UBIGINT, observed_ns BIGINT,
-    received_ms BIGINT, age_ms BIGINT, resident_bytes UBIGINT, missed UBIGINT, weight UBIGINT
+    received_ms BIGINT, age_ms BIGINT, resident_bytes UBIGINT, missed UBIGINT, weight UBIGINT,
+    role VARCHAR, cpu_user_seconds DOUBLE, cpu_system_seconds DOUBLE
 );
-CREATE TABLE IF NOT EXISTS agent_memory_minutes (
-    worker VARCHAR, instance VARCHAR, workspace VARCHAR, project VARCHAR,
+CREATE TABLE IF NOT EXISTS process_metric_minutes (
+    source VARCHAR, instance VARCHAR, workspace VARCHAR, project VARCHAR,
     run_id UBIGINT, cli UINTEGER, pid UINTEGER, minute_ms BIGINT, received_ms BIGINT,
     readings UBIGINT, minimum UBIGINT, maximum UBIGINT, mean_bytes DOUBLE, last_bytes UBIGINT,
-    missed UBIGINT, weight UBIGINT, last_batch UBIGINT,
-    PRIMARY KEY(worker, run_id, cli, minute_ms)
+    missed UBIGINT, weight UBIGINT, last_batch UBIGINT, role VARCHAR, memory_readings UBIGINT,
+    first_cpu_ns BIGINT, last_cpu_ns BIGINT,
+    first_user_seconds DOUBLE, last_user_seconds DOUBLE,
+    first_system_seconds DOUBLE, last_system_seconds DOUBLE
 );
 CREATE TABLE IF NOT EXISTS metric_gaps (
-    worker VARCHAR, instance VARCHAR, workspace VARCHAR, project VARCHAR, batch UBIGINT,
+    source VARCHAR, instance VARCHAR, workspace VARCHAR, project VARCHAR, batch UBIGINT,
     received_ms BIGINT, expired UBIGINT, evicted UBIGINT, rejected UBIGINT,
     dropped_bytes UBIGINT, oldest_age_ms UBIGINT, newest_age_ms UBIGINT, weight UBIGINT
 );
