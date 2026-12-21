@@ -44,9 +44,10 @@ async function decide({
       },
     },
     actions: {
-      listArtifactsForRepo: () => ({ data: { artifacts: passed ? [
-        { workflow_run: { id: 1, head_repository_id: 2 } },
-      ] : [] } }),
+      listArtifactsForRepo({ name }) {
+        assert.equal(name, 'ci-passed-tree');
+        return { data: { artifacts: passed ? [{ workflow_run: { id: 1, head_repository_id: 2 } }] : [] } };
+      },
       listWorkflowRuns({ workflow_id, event, branch, status }) {
         assert.deepEqual([workflow_id, event, branch, status], ['ci.yml', 'push', 'main', 'completed']);
         return response('runs', { workflow_runs: minutes.map(id => ({
@@ -142,4 +143,6 @@ test('shipping checks cover Rust-only PRs, dependencies, renames and incomplete 
   }
   assert.equal((await decide({ fail: 'diff' })).out.shipping, 'true');
   assert.equal((await decide({ eventName: 'merge_group', passed: true })).out.shipping, 'false');
+  assert.equal((await decide({ eventName: 'merge_group', files: [leaf] })).out.shipping, 'true');
+  assert.equal((await decide({ eventName: 'merge_group', files: ['README.md'] })).out.shipping, 'false');
 });

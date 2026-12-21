@@ -281,10 +281,9 @@ jobs:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
-  # Advisory. Keep it out of checks and off the merge queue while we measure its cost on warm trees.
   shipping:
     needs: changes
-    if: needs.changes.outputs.shipping == 'true' && github.event_name != 'merge_group'
+    if: needs.changes.outputs.shipping == 'true'
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
     timeout-minutes: 60
     steps:
@@ -571,7 +570,7 @@ jobs:
         run: .github/hubs-left-running.sh
 
   checks:
-    needs: [changes, lint, test, publish, guide, kit, steps, x86, macos]
+    needs: [changes, lint, shipping, test, publish, guide, kit, steps, x86, macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -582,6 +581,7 @@ jobs:
         if: >-
           github.event_name == 'pull_request' && needs.lint.result == 'success' && needs.test.result == 'success' &&
           needs.macos.result == 'success' &&
+          (needs.shipping.result == 'success' || needs.shipping.result == 'skipped') &&
           (needs.publish.result == 'success' || needs.publish.result == 'skipped') &&
           (needs.x86.result == 'success' || needs.x86.result == 'skipped')
         run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/passed"

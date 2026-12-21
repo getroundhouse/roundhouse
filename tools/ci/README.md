@@ -4,9 +4,9 @@ Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/
 
 ## PR checks and releases
 
-The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. Windows and the Linux `shipping` job are advisory.
+The merge queue requires `checks`. A PR that passes the required code checks leaves a record keyed by the Git tree. The queue can reuse it when the contents match exactly. Windows remains advisory.
 
-For Rust and build input changes, `shipping` runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh a separate cache for each job. The queue skips `shipping`. Compare elapsed time from workflow creation to `checks` finishing on similar PRs, including queue time. Also check how often `shipping` finishes later.
+For Rust and build input changes, `checks` requires the Linux `shipping` job. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh a separate cache for each job. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
 
 [Release](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
 
