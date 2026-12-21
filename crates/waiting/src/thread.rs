@@ -4,6 +4,11 @@ use std::time::{Duration, Instant};
 use crate::pace::Pace;
 
 #[track_caller]
+pub fn wait(what: impl Display, done: impl FnMut() -> bool) {
+    until(crate::LIMIT, format_args!("timed out waiting for {what}"), done);
+}
+
+#[track_caller]
 pub fn until(limit: Duration, failure: impl Display, mut done: impl FnMut() -> bool) {
     until_ok(limit, || if done() { Ok(()) } else { Err(&failure) });
 }
@@ -35,9 +40,7 @@ pub fn up_to(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     looking(limit, || if done() { Ok(()) } else { Err(()) }).is_ok()
 }
 
-/// Pauses for all of `bound`, before a check that something didn't happen. Use it only when nothing can be observed
-/// instead, since the check passes whenever what it checks for comes later than `bound`, and every run waits all of
-/// `bound`.
+/// Kept for existing tests. For a negative assertion, wait for evidence that the work finished first.
 pub fn for_what_mustnt_happen(bound: Duration) {
     pause(bound);
 }
@@ -66,8 +69,6 @@ mod tests {
 
     use super::*;
 
-    const LIMIT: Duration = Duration::from_secs(10);
-
     #[test]
     fn a_wait_returns_once_what_it_waits_for_holds() {
         let (done, set) = (Arc::new(AtomicBool::new(false)), Arc::new(Barrier::new(2)));
@@ -80,7 +81,7 @@ mod tests {
         });
         let mut looks = 0;
 
-        until(LIMIT, "it never held", || {
+        wait("the other thread to set the flag", || {
             looks += 1;
             // Read before it's let go, so the look that lets it go never sees it set, however soon it's set.
             let held = done.load(Ordering::SeqCst);
@@ -132,7 +133,7 @@ mod tests {
     fn a_wait_up_to_a_limit_says_whether_what_it_waited_for_held() {
         let mut looks = 0;
 
-        let held = up_to(LIMIT, || {
+        let held = up_to(crate::LIMIT, || {
             looks += 1;
             looks == 3
         });

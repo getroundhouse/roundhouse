@@ -19,4 +19,5 @@ mod shipped_binaries;
 mod stand_ins;
 mod ui_tests;
 mod waits;
+mod wall_time;
 mod workspace;

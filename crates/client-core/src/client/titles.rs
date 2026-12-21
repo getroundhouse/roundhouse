@@ -108,7 +108,6 @@ fn map_rename_outcome(result: Result<RenameOutcome>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use std::thread::ThreadId;
-    use std::time::Duration;
 
     use protocol::client::v7::ClientToHub;
     use rrpc::{Link, Pending};
@@ -228,9 +227,7 @@ mod tests {
 
         let answered = Instant::now();
         sent.reply.send(Err(Error::Timeout)).unwrap();
-        waiting::thread::until(Duration::from_secs(5), "dropped rename timeout diagnostic", || {
-            !requests.completed().is_empty()
-        });
+        waiting::thread::wait("dropped rename timeout diagnostic", || !requests.completed().is_empty());
         let completed = requests.completed();
         assert_eq!(completed.len(), 1);
         assert_eq!(completed[0].name, "WorkspaceRename");

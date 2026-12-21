@@ -9,6 +9,15 @@ use tokio::time::Instant;
 
 use crate::pace::Pace;
 
+pub async fn wait(what: impl Display, done: impl FnMut() -> bool) {
+    until(crate::LIMIT, format!("timed out waiting for {what}"), done).await;
+}
+
+/// Bounds the whole future, including a receive that never completes.
+pub async fn for_signal<F: Future>(what: impl Display, signal: F) -> F::Output {
+    tokio::time::timeout(crate::LIMIT, signal).await.unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+}
+
 pub async fn until(limit: Duration, failure: impl Display, mut done: impl FnMut() -> bool) {
     until_ok(limit, || if done() { Ok(()) } else { Err(&failure) }).await;
 }
@@ -33,6 +42,7 @@ pub async fn up_to(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     looking(limit, || ready(if done() { Ok(()) } else { Err(()) })).await.is_ok()
 }
 
+/// Kept for existing tests. To move a paused clock, use `tokio::time::advance`.
 pub async fn for_what_mustnt_happen(bound: Duration) {
     pause(bound).await;
 }
@@ -72,7 +82,7 @@ mod tests {
         let done = Arc::new(AtomicBool::new(false));
         let mut looks = 0;
 
-        until(Duration::from_secs(10), "it never held", || {
+        wait("the other task to set the flag", || {
             looks += 1;
             if looks == 2 {
                 let done = done.clone();
@@ -83,6 +93,25 @@ mod tests {
         .await;
 
         assert!(looks > 2, "it looked again after it was set, {looks} times in all");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_signal_returns_the_answer() {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        send.send(42).unwrap();
+        assert_eq!(for_signal("the answer", receive).await.unwrap(), 42);
+    }
+
+    #[tokio::test(start_paused = true)]
+    #[should_panic(expected = "timed out waiting for the gate to open")]
+    async fn a_missing_signal_names_what_never_arrived() {
+        for_signal("the gate to open", crate::Gate::closed().opened()).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    #[should_panic(expected = "timed out waiting for the flag")]
+    async fn a_condition_that_never_holds_names_what_was_missing() {
+        wait("the flag", || false).await;
     }
 
     #[tokio::test(start_paused = true)]
