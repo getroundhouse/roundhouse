@@ -36,8 +36,16 @@ pub struct Desktop {
 
 #[derive(Debug, Serialize)]
 pub struct Download {
+    pub format: DownloadFormat,
     pub file: String,
     pub content_type: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub enum DownloadFormat {
+    Portable,
+    Setup,
+    AppImage,
 }
 
 #[derive(Debug, Serialize)]

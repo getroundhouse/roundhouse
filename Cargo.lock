@@ -12433,6 +12433,7 @@ dependencies = [
  "clap",
  "distributions",
  "fetching",
+ "flate2",
  "jiff 1.1.1",
  "memchr",
  "object_store",
@@ -12443,10 +12444,12 @@ dependencies = [
  "serde",
  "serde_json",
  "session-starter",
+ "tar",
  "tempfile",
  "tokio",
  "update-feed",
  "waiting",
+ "zip",
 ]
 
 [[package]]

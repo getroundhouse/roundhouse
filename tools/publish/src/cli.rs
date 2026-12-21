@@ -42,6 +42,18 @@ enum Publishes {
         #[arg(long)]
         version: String,
     },
+    /// Print download and installed sizes for one packaged target as JSON.
+    Sizes {
+        #[command(flatten)]
+        run: Run,
+        #[arg(long)]
+        version: String,
+        /// Measure the independent provider archives.
+        #[arg(long)]
+        providers: bool,
+    },
+    /// Summarize a release workflow run and compare its packages to a previous report.
+    Report(crate::report::Report),
     /// A platform's release, as an update: its packages, its feed, and what people download.
     Release {
         #[command(subcommand)]
@@ -197,6 +209,10 @@ pub(crate) fn run() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string_pretty(&plans)?);
             Ok(())
         }
+        Publishes::Sizes { run, version, providers } => {
+            crate::report::sizes(&run.work, run.target, &version, providers)
+        }
+        Publishes::Report(args) => args.run(),
         Publishes::Release { step } => run_release(step),
         Publishes::Providers { step } => run_providers(step),
     }
@@ -274,6 +290,7 @@ mod tests {
             for args in [
                 vec!["plan", "--version", "0.1.42"],
                 vec!["package"],
+                vec!["sizes", "--work", "work", "--version", "0.1.42"],
                 vec!["release", "check", "--version", "0.1.42", "--work", "work"],
                 vec!["providers", "read", "--work", "work", "--store", "store"],
             ] {

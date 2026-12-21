@@ -64,3 +64,13 @@ unset ROUNDHOUSE_UPDATE_KEY
 ```
 
 Serve the store locally and run `release_step check --url http://127.0.0.1:PORT` in the same shell.
+
+## Read a release report
+
+The [Release workflow](../../.github/workflows/release.yml) compares download and installed sizes by package and target. Each change is relative to an earlier successful push to `main`. A dash means there is no measurement or comparison. The `release-report` artifact keeps the summary and `report.json` for 90 days.
+
+The status table separates the app and its archives from providers. A PR checks test packages, including the Mac app signed ad hoc. On `main`, a retry can verify an existing release without building another package. A newer merge can supersede one target while the others publish.
+
+Run `cargo rh sizes --target TARGET --version VERSION --work OUT` on the output of `package`. Add `--providers` for a provider package. Download size counts file bytes. Installed size sums regular file lengths in a portable app or archive, or the AppImage itself. It excludes symbolic links, Mac resource metadata, filesystem overhead, old versions and prerequisites. Setup and update packages show only their download size.
+
+Run `cargo rh report --needs needs.json --out DIR` to reproduce the summary from the report job’s `needs` context. Add `--previous PATH` with the earlier `report.json` to compare sizes.

@@ -1,6 +1,6 @@
 use serde::{Serialize, Serializer};
 
-use crate::plan::Download;
+use crate::plan::{Download, DownloadFormat};
 
 pub(crate) const PACK_ID: &str = "Roundhouse";
 
@@ -89,14 +89,18 @@ impl Target {
     /// Velopack replaces these downloads on every release. Its full and optional delta packages are versioned
     /// separately and named by its feed.
     pub fn downloads(self) -> Vec<Download> {
-        let named =
-            |ending: &str, content_type| Download { file: format!("{PACK_ID}-{}{ending}", self.name()), content_type };
+        let named = |format| {
+            let (ending, content_type) = match format {
+                DownloadFormat::Portable => ("-Portable.zip", "application/zip"),
+                DownloadFormat::Setup => ("-Setup.exe", "application/octet-stream"),
+                DownloadFormat::AppImage => (".AppImage", "application/octet-stream"),
+            };
+            Download { file: format!("{PACK_ID}-{}{ending}", self.name()), format, content_type }
+        };
         match self.system() {
-            System::Mac => vec![named("-Portable.zip", "application/zip")],
-            System::Windows => {
-                vec![named("-Setup.exe", "application/octet-stream"), named("-Portable.zip", "application/zip")]
-            }
-            System::Linux => vec![named(".AppImage", "application/octet-stream")],
+            System::Mac => vec![named(DownloadFormat::Portable)],
+            System::Windows => vec![named(DownloadFormat::Setup), named(DownloadFormat::Portable)],
+            System::Linux => vec![named(DownloadFormat::AppImage)],
         }
     }
 }
