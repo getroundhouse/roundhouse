@@ -19,6 +19,11 @@ impl Hub {
         &self.store
     }
 
+    /// An in-memory hub has no server loop to take this signal and start shutdown.
+    pub async fn shutdown_requested(&self) {
+        self.shutdown.notified().await;
+    }
+
     /// Keep an edit from replying after the store commits it.
     pub fn hold_switch_publication(&self) -> tokio::sync::watch::Ref<'_, ()> {
         self.switch_changes.borrow()
