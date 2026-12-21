@@ -71,6 +71,7 @@ fn hub_command(runtime: &Handle, own: anyhow::Result<Paths>, command: &HubCmd) -
     match command {
         HubCmd::Status => running_hub(runtime, &own?, Running::Status),
         HubCmd::Stop => running_hub(runtime, &own?, Running::Stop),
+        HubCmd::Restart => running_hub(runtime, &own?, Running::Restart),
         HubCmd::Update => running_hub(runtime, &own?, Running::Update),
         HubCmd::Install { user, auto_update } => crate::service::install(user.as_deref(), *auto_update),
         HubCmd::Uninstall => crate::service::uninstall(),
@@ -84,6 +85,7 @@ fn hub_command(runtime: &Handle, own: anyhow::Result<Paths>, command: &HubCmd) -
 enum Running {
     Status,
     Stop,
+    Restart,
     Update,
 }
 
@@ -122,6 +124,7 @@ fn running_hub(runtime: &Handle, paths: &Paths, command: Running) -> anyhow::Res
                 println!("{}", crate::updates::status(&hub)?);
             }
         }
+        Running::Restart => println!("{}", restart_hub(&hub)?),
         Running::Update => update_hub(&hub, &hub.hub_status()?)?,
         Running::Stop => {
             // Asked first, since a hub that has stopped can't say.
@@ -156,6 +159,18 @@ fn started(start: HubStart) -> &'static str {
     }
 }
 
+fn restart_hub(hub: &Connection) -> anyhow::Result<&'static str> {
+    let status = hub.hub_status()?;
+    if status.start() != HubStart::AsService {
+        anyhow::bail!(
+            "only a hub installed as a service can restart from here, and this one was {}",
+            started(status.start())
+        );
+    }
+    hub.request_restart().context("couldn't confirm whether the hub received the restart request")?;
+    Ok("hub restart requested")
+}
+
 fn update_hub(hub: &Connection, status: &HubStatus) -> anyhow::Result<()> {
     if status.start() != HubStart::AsService {
         println!("only a hub installed as a service updates from here, and this one was {}", started(status.start()));
@@ -179,7 +194,32 @@ fn stopped(agents: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::stopped;
+    use test_hub::{HubBuild, TestHub};
+
+    use super::{restart_hub, stopped};
+
+    #[test]
+    fn only_a_service_is_asked_to_restart_and_no_hub_is_stopped() {
+        for (build, lost_reply) in [
+            (HubBuild::default(), false),
+            (HubBuild::on_demand(), false),
+            (HubBuild::as_service(), false),
+            (HubBuild::as_service(), true),
+        ] {
+            let service = build.start == protocol::client::HubStart::AsService;
+            let hub = TestHub::builder().build_info(build).build();
+            let client = hub.connector_with_seven()(&"cli".into()).unwrap();
+            if lost_reply {
+                hub.wire().lose_next_seven_reply("Hub.restart");
+            }
+
+            let result = restart_hub(&client);
+
+            assert_eq!(result.is_ok(), service && !lost_reply, "{result:?}");
+            assert_eq!(hub.asked().count("Hub.restart"), usize::from(service));
+            assert_eq!(hub.asked().count("Hub.shutdown"), 0);
+        }
+    }
 
     #[test]
     fn stopping_the_hub_says_how_many_agents_it_stopped() {

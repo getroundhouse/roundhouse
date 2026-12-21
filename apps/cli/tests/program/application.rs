@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, address_file, client_list};
 use process::testing::WholeEnvironment;
+use protocol::client::updates::{Check, Reading, UpdateAttempt};
 use protocol::dialing::ClientProtocol::{self, V6, V7};
 use protocol::paths::{self, ENV_CLIENT_KEYS, ENV_HOME, LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use test_hub::{HubBuild, PAIRING_CODE, TestHub};
@@ -175,11 +176,15 @@ fn pairing_and_service_status_need_no_control_connection_on_seven() {
             "{status}"
         );
 
+        let offered = Check::Checked(Reading { at_ms: 1, version: Some("1.2.3".into()) });
+        local.hub.set_hub_update(offered, Some(UpdateAttempt::UnderWay { to: "1.2.3".into() }));
         let update = local.run(&endpoint, &["hub", "update"], &[V7]).await;
         assert_eq!(update, "the hub is updating to 1.2.3\n");
 
         let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), local.pair_once_waited_for());
         assert!(pair.contains("Pairing link:") && pair.ends_with("Paired with Phone\n"));
+        let restart = local.run(&endpoint, &["hub", "restart"], &[V7]).await;
+        assert_eq!(restart, "hub restart requested\n");
         endpoint.close().await;
     });
 }
@@ -210,7 +215,14 @@ fn application_commands_report_a_client_six_hub_as_incompatible() {
     let local = Local::with_daemon();
     test_hub::block_on(async {
         let endpoint = local.bind(&[V6]).await;
-        for args in [["hub", "status"], ["hub", "stop"], ["hub", "update"], ["hub", "running"], ["device", "list"]] {
+        for args in [
+            ["hub", "status"],
+            ["hub", "stop"],
+            ["hub", "restart"],
+            ["hub", "update"],
+            ["hub", "running"],
+            ["device", "list"],
+        ] {
             let reject = async {
                 assert!(endpoint.accept().await.unwrap().await.is_err(), "{args:?} dialed Client 6");
             };

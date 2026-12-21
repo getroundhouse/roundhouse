@@ -32,11 +32,11 @@ impl Connection {
         self.stopping(result)
     }
 
-    fn request_restart(&self) -> Result<()> {
+    /// A service manager can start the next hub before a caller sees the old one release its lock.
+    /// Return once the request is answered, without waiting for either process.
+    pub fn request_restart(&self) -> Result<()> {
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
-        let result =
-            HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into);
-        self.stopping(result)
+        HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
     }
 
     /// A local caller can check the lock if the hub exits before replying. A lost relay proves nothing.
@@ -54,7 +54,7 @@ impl Connection {
 
     /// An update can hand over to another build only after the current process releases its lock.
     pub fn restart_and_wait(&self) -> Result<()> {
-        self.request_restart()?;
+        self.stopping(self.request_restart())?;
         wait_for_exit(self)
     }
 }
@@ -93,7 +93,7 @@ pub enum Restart {
 /// [`HubStatus::keeps_workers`] knows how. Stay connected while known setup scripts or requests finish.
 pub fn restart_hub(connection: &Connection) -> Result<Restart> {
     let status = connection.hub_status()?;
-    connection.request_restart()?;
+    connection.stopping(connection.request_restart())?;
     let exited = status.running_setups == 0 && status.requests == 0 && exited_within(connection, STOP_TIMEOUT);
     Ok(if exited { Restart::Exited } else { Restart::Finishing })
 }

@@ -1,6 +1,6 @@
 # The command line
 
-The `roundhouse` command looks after the hub: it installs, updates and stops it, and pairs other devices with it. Projects, workspaces and chats are in the app.
+Use `roundhouse` to manage the hub and pair other devices with it. Projects, workspaces and chats are in the app.
 
 ## Find it
 
@@ -26,13 +26,14 @@ A command acts on the hub of whoever runs it. Two cases are refused, each with w
 
 | Command | What it does |
 |---|---|
-| `roundhouse hub status` | Says which version the hub is, how many workers, running sessions and clients it has, and whether it was started by hand, by a client that needed one, or as a service. For a service, it says which release the hub would update to |
+| `roundhouse hub status` | Says which version the hub is, how many workers, running sessions and clients it has, and whether it was started by hand, by a client that needed one, or as a service. For a service, it shows the result of the last update check |
 | `roundhouse hub stop` | Stops it, and any agents at work on it, which pick up their conversations at their next prompts |
-| `roundhouse hub update` | Asks a hub installed as a service to update to the newest release it can use on its channel. If an update is already in progress, the hub continues with the release it started downloading. |
+| `roundhouse hub restart` | Asks a running hub installed as a service to restart. Agents working on the hub's machine keep going. Browser sessions close. Run `roundhouse hub status` to check when it's back |
+| `roundhouse hub update` | Asks a hub installed as a service to check for updates now and install the newest release it can use. An update already in progress continues with the same release |
 | `sudo roundhouse hub install` | On a Mac or Linux, makes this build's hub a service that starts at boot, with nobody logged in, and starts it. The hub runs as whoever ran `sudo`, or as the user `--user <name>` names, which root running it with no `sudo` has to. It asks nothing, so a script can run it. It keeps a copy of the build in `/usr/local/lib/roundhouse` and puts `roundhouse` on the PATH for every user. Run from a newer download, it moves the service to that build. Run again from an older one, such as the command on the PATH once the hub has updated itself, it leaves the hub on its build. A hub the app started for that user is stopped first, as `hub stop` does, and the service's takes over its workspaces and chats. One started by hand has to be stopped first. `--auto-update=false` has the hub wait for you to update it, rather than [updating itself](../guides/keep-a-servers-hub-up-to-date.md) once nobody is using it, and `--auto-update=true` turns that on again. Without either, a new hub updates itself, and one already installed is left as it was |
 | `sudo roundhouse hub uninstall` | Removes the service, which stops its hub, and the `roundhouse` it put on the PATH. The hub's data stays in its user's data directory |
 
-`hub status`, `hub stop` and `hub update` need a compatible client. This build connects to hubs that support Client 7. For an incompatible hub, run the `roundhouse` that came with it on the hub's machine. Stop it with that command before using `hub install` to install a newer build by hand.
+`hub status`, `hub stop`, `hub restart` and `hub update` need a compatible client. This build connects to hubs that support Client 7. For an incompatible hub, run the `roundhouse` that came with it on the hub's machine. Stop it with that command before using `hub install` to install a newer build by hand.
 
 To stop the hub the app started, use Stop Hub in its item in the menu bar or the system tray, which keeps the app from starting another, or quit the app first, since otherwise it starts a new hub as soon as this one stops. A hub installed as a service is yours to start and stop: the app and the command line never start one in its place. It stays stopped until the machine starts again, until `hub install` runs again, or until you start it: with **Start** in the app, which says it's stopped, Start the hub in its hub switcher's menu, or Start Hub in its item in the menu bar, or from a terminal. On a Mac that's `launchctl kickstart system/dev.getroundhouse.hub`, which needs no `sudo`, and on Linux `sudo systemctl start roundhouse-hub.service`. A command that needs the hub while it's stopped says so, and how to start it.
 

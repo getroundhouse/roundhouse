@@ -1,7 +1,12 @@
 //! A service hub's latest feed check and its current or last failed update.
 
+use std::time::Duration;
+
 use crate::client_to_hub::RPC_TIMEOUT;
 use crate::model::Rev;
+
+/// Allow for the feed, its signature and worker records on a slow connection.
+pub const CHECK_TIMEOUT: Duration = Duration::from_mins(2);
 
 #[rrpc::service]
 pub trait HubUpdates {
@@ -11,6 +16,10 @@ pub trait HubUpdates {
     /// Join the running attempt or start the latest eligible release on this hub's channel.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn update() -> Command<UpdateOutcome>;
+
+    /// Join a running download or check the feed before choosing a release.
+    #[rpc(timeout = CHECK_TIMEOUT)]
+    fn check_and_update() -> Command<UpdateOutcome>;
 }
 
 /// Admission says nothing about placement or restart.

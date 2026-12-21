@@ -1,9 +1,10 @@
 //! What a hub that reads the update feed finds in it, and tells its clients.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use fetching::serving::{Reply, serve};
-use protocol::client::updates::{Check, HubUpdatesClient, Reading};
+use protocol::client::updates::{Check, HubUpdatesClient, Reading, UpdateOutcome};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use update_feed::UpdateFeedKey;
@@ -97,15 +98,22 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
 #[tokio::test]
 async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_providers_machines() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_provider(dir.path(), provider_making("elsewhere", vec![ARM.into()]));
+    let hub = Arc::new(hub_with_provider(dir.path(), provider_making("elsewhere", vec![ARM.into()])));
     let releases = [release("0.1.9", true), release("0.1.10", true)];
 
-    hub.look_for_update(&on(served_published(&releases, &["0.1.9"]), "0.1.8", dir.path()), Duration::ZERO).await;
-    let before = hub.updates.current();
-    hub.look_for_update(&on(served_published(&releases, &["0.1.9", "0.1.10"]), "0.1.8", dir.path()), Duration::ZERO)
-        .await;
+    let published = served_published(&releases, &["0.1.9", "0.1.10"]);
+    hub.updates.read_from(published, "0.1.8", dir.path().join("service"));
+    let api = HubUpdatesClient::new(hub.seven_for_test("cli", tokio::runtime::Handle::current()));
+    let earlier = on(served_published(&releases, &["0.1.9"]), "0.1.8", dir.path());
+    hub.look_for_update(&earlier, Duration::ZERO).await;
+    assert_eq!(hub.updates.current().check.offered(), Some("0.1.9"), "0.1.10 lacks a Linux ARM64 worker");
+    let missing = on(served_published(&releases, &[]), "0.1.8", dir.path());
+    hub.look_for_update(&missing, Duration::ZERO).await;
+    assert_eq!(hub.updates.current().check.offered(), None);
 
-    assert_eq!(before.check.offered(), Some("0.1.9"), "0.1.10 wasn't published for Linux on ARM64");
+    let update = api.check_and_update().await.unwrap();
+
+    assert_eq!(update, UpdateOutcome::Updating { to: "0.1.10".into() });
     assert_eq!(hub.updates.current().check.offered(), Some("0.1.10"), "once it is");
 }
 
@@ -115,9 +123,31 @@ async fn a_hub_on_the_newest_release_says_none_is_newer() {
     let hub = hub_in(dir.path());
     let feed = served(&[release("0.1.9", true)], None);
 
-    hub.look_for_update(&on(feed, "0.1.9", dir.path()), Duration::ZERO).await;
+    hub.updates.read_from(feed, "0.1.9", dir.path().join("service"));
+    let api = HubUpdatesClient::new(hub.seven_for_test("cli", tokio::runtime::Handle::current()));
 
+    let outcome = api.check_and_update().await.unwrap();
+
+    assert_eq!(outcome, UpdateOutcome::Current);
     assert!(matches!(hub.updates.current().check, Check::Checked(Reading { version: None, .. })));
+}
+
+#[tokio::test]
+async fn a_failed_manual_check_doesnt_start_the_last_offer() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    hub.updates.read_from(UpdateFeed::unserved(), "0.1.8", dir.path().join("service"));
+    let previous = on(served(&[release("0.1.9", true)], None), "0.1.8", dir.path());
+    hub.look_for_update(&previous, Duration::ZERO).await;
+    let api = HubUpdatesClient::new(hub.seven_for_test("cli", tokio::runtime::Handle::current()));
+
+    let outcome = api.check_and_update().await.unwrap();
+
+    let status = hub.updates.current();
+    assert_eq!(status.check.offered(), Some("0.1.9"));
+    let Check::Failed { reason, .. } = status.check else { panic!() };
+    assert_eq!(outcome, UpdateOutcome::Unavailable { reason });
+    assert!(status.attempt.is_none());
 }
 
 #[tokio::test]

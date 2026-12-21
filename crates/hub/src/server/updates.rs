@@ -21,6 +21,14 @@ impl HubUpdates for Service {
             cx.reply(outcome)
         }))
     }
+
+    async fn check_and_update(&self, cx: Context) -> rrpc::HandlerResult<UpdateOutcome> {
+        self.access.authorize_registered().map_err(|e| super::lists::failure(e.code))?;
+        if let Some(outcome) = self.read_until(cx.deadline(), self.hub.refresh_for_update()).await? {
+            return cx.reply(outcome);
+        }
+        self.update(cx).await
+    }
 }
 
 impl List for UpdateStatus {
@@ -138,6 +146,9 @@ async fn a_service_update_needs_the_original_registration() {
         }
         drop(registration);
         assert_eq!(caller.update(cx).await.err(), Some(error));
+        let check = ClientToHub::spec().method("HubUpdates.check_and_update").unwrap();
+        let cx = Context::incoming(check, std::time::Instant::now() + WAIT, None, false).unwrap();
+        assert_eq!(caller.check_and_update(cx).await.err(), Some(error));
         assert_eq!(hub.updates.current(), before);
     }
 }

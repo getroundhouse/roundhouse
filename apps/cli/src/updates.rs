@@ -9,7 +9,7 @@ pub(crate) fn status(client: &Connection) -> client_core::Result<String> {
 }
 
 pub(crate) fn update(client: &Connection) -> anyhow::Result<String> {
-    match client.update_hub().context("couldn't confirm whether the hub started updating")? {
+    match client.check_and_update_hub().context("couldn't confirm whether the hub started updating")? {
         UpdateOutcome::Updating { to } => Ok(format!("the hub is updating to {to}")),
         UpdateOutcome::Current => Ok("no newer release it can update to".to_owned()),
         UpdateOutcome::Unavailable { reason } => anyhow::bail!("{reason}"),
@@ -55,7 +55,8 @@ mod tests {
 
         assert_eq!(status(&client).unwrap(), "it hasn't read the update feed yet");
         assert_eq!(offer(None, None), "no newer release it can update to");
-        assert_eq!(update(&client).unwrap(), "no newer release it can update to");
+        assert!(update(&client).is_err(), "the test hub's feed is unreachable");
+        assert_eq!(hub.asked().count("HubUpdates.check_and_update"), 1);
         assert_eq!(offer(Some("0.1.9"), None), "it would update to 0.1.9");
         let previous = Some(Reading { at_ms: 1, version: Some("0.1.9".into()) });
         hub.set_hub_update(Check::Failed { at_ms: 2, reason: "offline".into(), previous }, None);
@@ -70,5 +71,7 @@ mod tests {
         let failed = Some(UpdateAttempt::Failed { to: "0.1.9".into(), why: "offline".into() });
         assert_eq!(offer(Some("0.1.10"), failed), "it would update to 0.1.10. Its update to 0.1.9 failed: offline");
         assert_eq!(hub.asked().count("subscribe"), 0);
+        hub.wire().respond_seven("HubUpdates.check_and_update", UpdateOutcome::Current);
+        assert_eq!(update(&client).unwrap(), "no newer release it can update to");
     }
 }
