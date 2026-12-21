@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
           # Keep the helper's target/ on the Studio's disk between runs.
           clean: false
-      - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+      - uses: zlangbert/homelab-ci-action@e4000b2f38c43ac01bb73d09be446a01473e1318 # v1.6.0
         with:
           # The action prunes each target directory separately. Keep the iOS build in its own
           # directory so a run that builds only the helper leaves the app's dependencies intact.

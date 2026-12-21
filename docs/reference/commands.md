@@ -98,6 +98,8 @@ cargo test --workspace --locked
 cargo nextest run --profile mac --workspace --locked -E "($(cargo run --quiet --locked -p mac-tests)) & not test(/^gallery::/)"
 ```
 
+To reuse the workspace build on a Mac, select tests with nextest's `-E`. Cargo's `--test e2e` builds `windows-resources` only as a build dependency, without the line tables it gets in the full workspace tests. That changes the hashes of the daemon and worker builds even with workspace feature unification.
+
 ## A checkout's own data
 
 Roundhouse can be developed from inside Roundhouse, so nothing run from a checkout can reach the installed app's hub. `cargo run` and `cargo test` use this checkout's own hub, in `.context/dev`, through `.cargo/config.toml`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data. Set `ROUNDHOUSE_HOME` and `ROUNDHOUSE_WORKSPACES` to choose another.
