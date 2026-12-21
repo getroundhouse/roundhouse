@@ -22,6 +22,10 @@ fn release(signatures: Option<Vec<Vec<u8>>>) -> (Server, ReleasedHubs) {
 }
 
 fn signed_release(worker: Option<&str>, signatures: Option<Vec<Vec<u8>>>) -> (Server, ReleasedHubs) {
+    serve_record(RECORD, worker, signatures)
+}
+
+fn serve_record(path: &str, worker: Option<&str>, signatures: Option<Vec<Vec<u8>>>) -> (Server, ReleasedHubs) {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
     let mut record = serde_json::json!({
@@ -33,12 +37,12 @@ fn signed_release(worker: Option<&str>, signatures: Option<Vec<Vec<u8>>>) -> (Se
     let record = record.to_string();
     let signatures = signatures.unwrap_or_else(|| vec![pair.sign(record.as_bytes()).as_ref().to_vec()]);
     let server = serve(vec![
-        (RECORD.to_owned(), vec![Reply::file(record)]),
-        (format!("{RECORD}.sig"), signatures.into_iter().map(Reply::file).collect()),
+        (path.to_owned(), vec![Reply::file(record)]),
+        (format!("{path}.sig"), signatures.into_iter().map(Reply::file).collect()),
     ])
     .unwrap();
     let key = UpdateFeedKey(pair.public_key().as_ref().try_into().unwrap());
-    let released = ReleasedHubs { base: server.base.clone(), key };
+    let released = ReleasedHubs { sources: update_feed::Sources::flat(&server.base), key };
     (server, released)
 }
 
@@ -69,7 +73,7 @@ async fn a_release_s_hub_reads_once_what_was_published_for_each_target_it_holds_
 
 #[tokio::test]
 async fn nothing_is_read_for_a_build_that_isnt_a_release_or_a_provider_with_no_linux_machines() {
-    let nowhere = ReleasedHubs { base: NOWHERE.to_owned(), key: UpdateFeedKey([0; 32]) };
+    let nowhere = ReleasedHubs { sources: update_feed::Sources::flat(NOWHERE), key: UpdateFeedKey([0; 32]) };
     let release = PublishedWorkers::of_release(nowhere, VERSION);
 
     assert!(PublishedWorkers::none().for_targets(&[ARM.into()], &[]).await.unwrap().is_empty());
@@ -110,7 +114,7 @@ fn a_release_lacks_the_first_machine_it_published_no_worker_for_of_those_that_fe
 #[test]
 fn a_record_that_cant_be_read_or_trusted_isnt_taken_for_a_release_that_lacks_a_worker() {
     let (_server, unsigned) = release(Some(vec![vec![0; 64]]));
-    let nowhere = ReleasedHubs { base: NOWHERE.to_owned(), key: UpdateFeedKey([0; 32]) };
+    let nowhere = ReleasedHubs { sources: update_feed::Sources::flat(NOWHERE), key: UpdateFeedKey([0; 32]) };
 
     let refused = unsigned.lacking(VERSION, &[ARM.into()], &[]);
     let unread = nowhere.lacking(VERSION, &[ARM.into()], &[]);
@@ -134,4 +138,38 @@ fn a_signed_hub_record_must_list_the_worker_for_the_same_release_and_target() {
             Err(NoPublishedWorker::Refused { why: update_feed::BadRecord::AnotherArchive(_), .. })
         ));
     }
+}
+
+const NESTED: &str = "builds/0.1.7/linux-arm64/hub.json";
+
+#[tokio::test]
+async fn the_exact_worker_comes_from_the_same_build_as_its_signed_record() {
+    let (current, mut released) = serve_record(NESTED, Some(ARCHIVE), None);
+    let legacy = serve(vec![]).unwrap();
+    released.sources = update_feed::Sources { current: Some(current.base.clone()), legacy: legacy.base.clone() };
+    let published = PublishedWorkers::of_release(released, VERSION);
+    let workers = published.for_targets(&[ARM.into()], &[]).await.unwrap();
+    let worker = PublishedWorker {
+        target: ARM.into(),
+        url: format!("{}/builds/0.1.7/linux-arm64/worker.tar.gz", current.base),
+        sha256: SHA256.parse().unwrap(),
+    };
+    assert_eq!(workers, [worker]);
+    assert_eq!(current.asked(), [NESTED.to_owned(), format!("{NESTED}.sig")]);
+    assert!(legacy.asked().is_empty());
+}
+
+#[tokio::test]
+async fn an_old_build_can_still_fetch_its_exact_worker_but_a_missing_signature_stops_the_lookup() {
+    let (legacy, mut released) = release(None);
+    let current = serve(vec![(NESTED.into(), vec![Reply::page_with("404 Not Found", ""), Reply::file("{}")])]).unwrap();
+    released.sources.current = Some(current.base.clone());
+    let published = PublishedWorkers::of_release(released.clone(), VERSION);
+    let workers = published.for_targets(&[ARM.into()], &[]).await.unwrap();
+    assert_eq!(workers[0].url, format!("{}/{ARCHIVE}", legacy.base));
+
+    let published = PublishedWorkers::of_release(released, VERSION);
+    let refused = published.for_targets(&[ARM.into()], &[]).await;
+    assert!(matches!(refused, Err(NoPublishedWorker::Unread { .. })), "{refused:?}");
+    assert_eq!(legacy.asked(), [RECORD.to_owned(), format!("{RECORD}.sig")]);
 }

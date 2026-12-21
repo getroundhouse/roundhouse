@@ -20,7 +20,6 @@ use crate::published_workers::ReleasedHubs;
 const LIST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Far past any list, which has a line for each provider and each version of the provider protocol.
 const LIST_LIMIT_BYTES: u64 = 1024 * 1024;
-const SIGNATURE_BYTES: u64 = 64;
 /// How long a provider's download may stall.
 const STALLED: Duration = Duration::from_secs(30);
 /// What the list said of the provider kept, beside its program.
@@ -32,8 +31,10 @@ pub(crate) enum NoProvider {
     Name(String),
     #[error("no release publishes providers for this kind of machine")]
     NoPlatform,
-    #[error("couldn't read {url}, the list of published providers: {why}")]
-    Unread { url: String, why: Box<FetchError> },
+    #[error("couldn't read the list of published providers: {why}")]
+    Unread { why: Box<FetchError> },
+    #[error(transparent)]
+    Unexpected(#[from] update_feed::UnexpectedFile),
     #[error("{url} should list the published providers, and {why}")]
     Refused { url: String, why: BadProviders },
     #[error(transparent)]
@@ -110,9 +111,7 @@ fn look(
             // Goes at provider protocol 3. Provider 1 has always accepted an offline executable alone.
             // Provider 2 requires its listing before launch and checks the profile on the pipes.
             if protocol != 1 {
-                let cached = std::fs::read(dir.join(name).join(LISTED))
-                    .ok()
-                    .and_then(|bytes| serde_json::from_slice::<PublishedProvider>(&bytes).ok());
+                let cached = cached_listing(&dir.join(name));
                 if !cached.is_some_and(|entry| entry.name == name && entry.provider_version == protocol) {
                     return Err(NoProvider::Incompatible { name: name.to_owned(), protocol, why: Box::new(why) });
                 }
@@ -129,6 +128,10 @@ fn look(
     }
 }
 
+fn cached_listing(folder: &Path) -> Option<PublishedProvider> {
+    serde_json::from_slice(&std::fs::read(folder.join(LISTED)).ok()?).ok()
+}
+
 /// As `cargo rh build` names a provider's program.
 fn program_name(name: &str) -> String {
     format!("roundhouse-{name}{}", std::env::consts::EXE_SUFFIX)
@@ -143,16 +146,20 @@ fn fetch(
     protocol: u32,
     lookup: &Lookup,
 ) -> Result<(), NoProvider> {
-    let base = released.base.trim_end_matches('/');
-    let url = format!("{base}/{}", Providers::name(channel));
-    let providers = read(released, &url)?;
-    install(&providers, base, &url, dir, name, protocol, lookup)
+    let document = released
+        .sources
+        .providers(&Fetcher::new(LIST_TIMEOUT), channel, LIST_LIMIT_BYTES)
+        .map_err(|why| NoProvider::Unread { why: Box::new(why) })?;
+    let url = document.url;
+    let providers = Providers::read(&document.bytes, &document.signature, &released.key)
+        .map_err(|why| NoProvider::Refused { url: url.clone(), why })?;
+    install(&providers, &document.layout, &url, dir, name, protocol, lookup)
 }
 
 /// Only entries from the verified list can replace the installed program.
 pub(super) fn install(
     providers: &Providers,
-    base: &str,
+    layout: &update_feed::Layout,
     url: &str,
     dir: &Path,
     name: &str,
@@ -162,18 +169,20 @@ pub(super) fn install(
     let Some(provider) = providers.newest(name, Versions::only(protocol))? else {
         return Err(NoProvider::NotListed { url: url.to_owned(), name: name.to_owned(), protocol });
     };
+    let from = layout.provider(name, &provider.version, &provider.archive.file_name)?;
     let expected = Expected { size_bytes: provider.archive.size, sha256: provider.archive.sha256_bytes()? };
     let unkept = |why: io::Error| NoProvider::Unkept { name: name.to_owned(), dir: dir.to_owned(), why };
     private_files::create_dir_all(dir).map_err(unkept)?;
     // Two entries can name one provider, and each looks for it.
     let lock = FolderLock::take(dir).map_err(unkept)?;
-    let said = serde_json::to_vec(provider).map_err(|why| unkept(why.into()))?;
     let folder = dir.join(name);
-    if std::fs::read(folder.join(LISTED)).is_ok_and(|kept| kept == said) && folder.join(program_name(name)).is_file() {
+    if folder.join(program_name(name)).is_file()
+        && cached_listing(&folder).is_some_and(|kept| &kept == provider || kept.newer_than(provider))
+    {
         return Ok(());
     }
+    let said = serde_json::to_vec(provider).map_err(|why| unkept(why.into()))?;
     let archive = PathBuf::from(format!("{name}.tar.gz"));
-    let from = format!("{base}/{}", provider.archive.file_name);
     let fetched = Fetcher::for_big_files(STALLED)
         .checked_file(&lock, &from, &archive, &expected, &mut |_| ControlFlow::Continue(()))
         .map_err(|why| NoProvider::Unfetched { name: name.to_owned(), why: Box::new(why) })?;
@@ -187,16 +196,6 @@ pub(super) fn install(
     placed.map_err(unkept)?;
     info!(name: "provider.fetched", provider = name, version = provider.version, "Fetched a provider");
     Ok(())
-}
-
-/// Trusts a list only once its signature matches the feed's key.
-fn read(released: &ReleasedHubs, url: &str) -> Result<Providers, NoProvider> {
-    let fetcher = Fetcher::new(LIST_TIMEOUT);
-    let (list, signature) = fetcher
-        .bytes(url, LIST_LIMIT_BYTES)
-        .and_then(|list| Ok((list, fetcher.bytes(&format!("{url}.sig"), SIGNATURE_BYTES)?)))
-        .map_err(|why| NoProvider::Unread { url: url.to_owned(), why: Box::new(why) })?;
-    Providers::read(&list, &signature, &released.key).map_err(|why| NoProvider::Refused { url: url.to_owned(), why })
 }
 
 /// Puts the provider in `archive` in the place of the one kept, with what the list said of it, once it runs here. A

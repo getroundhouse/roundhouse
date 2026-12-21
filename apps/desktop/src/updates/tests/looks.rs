@@ -82,7 +82,7 @@ pub(super) fn manager_keeping(
     workers: &ToKeep,
     reports: flume::Sender<Report>,
 ) -> UpdateManager {
-    let source = SignedSource::waiting(base, key, workers.clone(), Duration::ZERO, reports);
+    let source = SignedSource::waiting(update_feed::Sources::flat(base), key, workers.clone(), Duration::ZERO, reports);
     UpdateManager::new(source, Some(options()), Some(installed.clone())).unwrap()
 }
 
@@ -190,4 +190,102 @@ fn asking_looks_again_without_waiting_for_the_hour() {
 
     assert!(matches!(looked.recv_timeout(LOOK_TIMEOUT).unwrap(), Report::Finished { found: Ok(None), .. }));
     assert_eq!(feeds_read(&server), 2);
+}
+
+fn bridge(legacy: &Server, current: &Server, signer: &Ed25519KeyPair, config: &VelopackLocatorConfig) -> UpdateManager {
+    let sources = update_feed::Sources { legacy: legacy.base.clone(), current: Some(current.base.clone()) };
+    let source =
+        SignedSource::waiting(sources, public(signer), ToKeep::oldest_at(None), Duration::ZERO, flume::unbounded().0);
+    UpdateManager::new(source, Some(options()), Some(config.clone())).unwrap()
+}
+
+const CHANNEL: &str = "channels/current/macos-arm64.json";
+const FULL: &str = "builds/0.1.7/macos-arm64/full.nupkg";
+
+fn channel(signer: &Ed25519KeyPair, content: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let feed = serde_json::to_vec(&serde_json::json!({
+        "target": "macos-arm64", "version": "0.1.7",
+        "Assets": [{
+            "PackageId": "Roundhouse", "Version": "0.1.7", "Type": "Full",
+            "FileName": package_name("0.1.7"), "Size": content.len(),
+            "SHA1": hex(digest(&SHA1_FOR_LEGACY_USE_ONLY, content).as_ref()),
+            "SHA256": hex(digest(&SHA256, content).as_ref()),
+        }]
+    }))
+    .unwrap();
+    let signature = signer.sign(&feed).as_ref().to_vec();
+    (feed, signature)
+}
+
+#[test]
+fn the_bridge_updates_from_the_flat_feed_until_the_first_channel_appears() {
+    let pair = key_pair();
+    let legacy = publish(&[("0.1.6", b"old", Reply::file("old"))], &pair);
+    let (body, signature) = channel(&pair, b"new");
+    let current = serve(vec![
+        (CHANNEL.to_owned(), vec![Reply::page_with("403 Forbidden", ""), Reply::file(body)]),
+        (format!("{CHANNEL}.sig"), vec![Reply::file(signature)]),
+        (FULL.to_owned(), vec![Reply::file("new")]),
+    ])
+    .unwrap();
+    let (_dir, config) = installed();
+    let manager = bridge(&legacy, &current, &pair, &config);
+
+    assert_eq!(newest(&manager).unwrap().unwrap().TargetFullRelease.Version, "0.1.6");
+    assert_eq!(std::fs::read(config.PackagesDir.join(package_name("0.1.6"))).unwrap(), b"old");
+    let previous = legacy.asked();
+    assert_eq!(newest(&manager).unwrap().unwrap().TargetFullRelease.Version, "0.1.7");
+    assert_eq!(std::fs::read(config.PackagesDir.join(package_name("0.1.7"))).unwrap(), b"new");
+    assert_eq!(legacy.asked(), previous);
+    assert_eq!(current.asked().last().unwrap(), FULL);
+}
+
+#[test]
+fn a_bad_channel_signature_or_corrupt_package_cannot_trigger_a_legacy_download() {
+    let pair = key_pair();
+    let legacy = publish(&[("0.1.6", b"old", Reply::file("old"))], &pair);
+    let (body, signature) = channel(&pair, b"new");
+    let bad = Reply::file(vec![0; 64]);
+    let current = serve(vec![
+        (CHANNEL.to_owned(), vec![Reply::file(body)]),
+        (format!("{CHANNEL}.sig"), vec![bad.clone(), bad, Reply::file(signature)]),
+        (FULL.to_owned(), vec![Reply::file("bad")]),
+    ])
+    .unwrap();
+    let (_dir, config) = installed();
+    let manager = bridge(&legacy, &current, &pair, &config);
+
+    assert_eq!(newest(&manager).unwrap_err().kind, Kind::Refused(Refusal::Unsigned));
+    assert_eq!(newest(&manager).unwrap_err().kind, Kind::Refused(Refusal::NotAsListed));
+    assert!(legacy.asked().is_empty());
+    assert!(downloaded(&config).is_empty());
+}
+
+#[test]
+fn a_missing_signature_a_server_error_and_a_failed_retry_stay_on_the_new_host() {
+    let pair = key_pair();
+    let legacy = publish(&[("0.1.6", b"old", Reply::file("old"))], &pair);
+    let (body, _) = channel(&pair, b"new");
+    let missing = Reply::page_with("404 Not Found", "");
+    let current = serve(vec![
+        (
+            CHANNEL.into(),
+            vec![
+                Reply::file(body.clone()),
+                Reply::page_with("503 Unavailable", ""),
+                Reply::file(body),
+                missing.clone(),
+            ],
+        ),
+        (format!("{CHANNEL}.sig"), vec![missing, Reply::file(vec![0; 64])]),
+    ])
+    .unwrap();
+    let (_dir, config) = installed();
+    let manager = bridge(&legacy, &current, &pair, &config);
+
+    for _ in 0..3 {
+        assert_eq!(newest(&manager).unwrap_err().kind, Kind::Unreachable);
+    }
+    assert_eq!(current.asked().len(), 6);
+    assert!(legacy.asked().is_empty());
 }

@@ -12,18 +12,17 @@ use update_feed::{BadChecksum, BadRecord, HubRecord, UpdateFeedKey, hub_channel_
 const RECORD_TIMEOUT: Duration = Duration::from_secs(30);
 /// Far more than a record, which is a line, so a broken host can't fill memory.
 const RECORD_LIMIT_BYTES: u64 = 64 * 1024;
-const SIGNATURE_BYTES: u64 = 64;
 
 /// Where releases publish their hubs, and the key that signs what's said of each.
 #[derive(Clone, Debug)]
 pub struct ReleasedHubs {
-    pub base: String,
+    pub sources: update_feed::Sources,
     pub key: UpdateFeedKey,
 }
 
 impl ReleasedHubs {
     pub fn published() -> Self {
-        Self { base: update_feed::URL.to_owned(), key: update_feed::KEY }
+        Self { sources: update_feed::Sources::published(), key: update_feed::KEY }
     }
 
     /// The first of `targets` that release `version` published no worker for, of those a hub holding `files` would
@@ -131,26 +130,23 @@ fn read(
     target: WorkerTarget,
 ) -> Result<PublishedWorker, NoPublishedWorker> {
     let record = HubRecord { version, channel };
-    let base = released.base.trim_end_matches('/');
-    let url = format!("{base}/{}", record.name());
     let fetcher = Fetcher::new(RECORD_TIMEOUT);
-    let signed = fetcher
-        .bytes(&url, RECORD_LIMIT_BYTES)
-        .and_then(|said| Ok((said, fetcher.bytes(&format!("{url}.sig"), SIGNATURE_BYTES)?)));
-    let (said, signature) = match signed {
-        Ok(signed) => signed,
-        Err(FetchError::Status { status: 404, .. }) => {
+    let document = match released.sources.record(&fetcher, record, RECORD_LIMIT_BYTES) {
+        Ok(document) => document,
+        // Only the flat record itself can be absent after both lookups. A missing signature fails the read.
+        Err(FetchError::Status { status: 404, url }) if url.ends_with(&record.name()) => {
             return Err(NoPublishedWorker::NotPublished { version: version.to_owned(), target, url });
         }
         Err(why) => {
             return Err(NoPublishedWorker::Unread { version: version.to_owned(), target, why: Box::new(why) });
         }
     };
-    let archive = match record.read(&said, &signature, &released.key) {
+    let url = document.url;
+    let archive = match record.read(&document.bytes, &document.signature, &released.key) {
         Ok(update_feed::Archives { worker: Some(archive), .. }) => archive,
         Ok(_) => return Err(NoPublishedWorker::NotPublished { version: version.to_owned(), target, url }),
         Err(why) => return Err(NoPublishedWorker::Refused { url, version: version.to_owned(), target, why }),
     };
     let sha256 = archive.sha256_bytes()?.into();
-    Ok(PublishedWorker { target, url: format!("{base}/{}", archive.file_name), sha256 })
+    Ok(PublishedWorker { target, url: document.layout.worker(version, &archive.file_name), sha256 })
 }

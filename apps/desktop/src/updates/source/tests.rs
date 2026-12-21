@@ -21,8 +21,13 @@ fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
 }
 
 fn read_feed(server: &Server, key: UpdateFeedKey) -> Result<VelopackAssetFeed, velopack::Error> {
-    let source =
-        SignedSource::waiting(&server.base, key, ToKeep::oldest_at(None), Duration::ZERO, flume::unbounded().0);
+    let source = SignedSource::waiting(
+        update_feed::Sources::flat(&server.base),
+        key,
+        ToKeep::oldest_at(None),
+        Duration::ZERO,
+        flume::unbounded().0,
+    );
     source.get_release_feed("macos-arm64", &Manifest::default(), "")
 }
 
@@ -137,12 +142,19 @@ fn a_redirect_is_not_followed() {
 
 fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir, Vec<Download>) {
     let name = "Roundhouse-0.1.50-macos-arm64-full.nupkg";
-    let server = serve(vec![(name.to_string(), vec![reply])]).unwrap();
-    let asset = VelopackAsset { FileName: name.to_string(), Size: size, ..VelopackAsset::default() };
+    let (feed, signature, key) = signed(&FEED.replace("18889777", &size.to_string()));
+    let server = serve(vec![
+        (name.to_owned(), vec![reply]),
+        ("releases.macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
+        ("releases.macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
+    ])
+    .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (reports, reported) = flume::unbounded();
-    let source = SignedSource::new(&server.base, public(&key_pair()), ToKeep::oldest_at(None), reports);
-    let result = source.download_release_entry(&asset, &dir.path().join("package.partial"), None);
+    let source = SignedSource::new(update_feed::Sources::flat(&server.base), key, ToKeep::oldest_at(None), reports);
+    let releases = source.get_release_feed("macos-arm64", &Manifest::default(), "").unwrap();
+    let asset = &releases.Assets[0];
+    let result = source.download_release_entry(asset, &dir.path().join("package.partial"), None);
     let steps = reported
         .try_iter()
         .map(|report| match report {
@@ -268,7 +280,13 @@ fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
         Hub::Heard(hub) => _ = keeping.set(Heard { workers: None, hub: hub.to_owned() }),
         Hub::FailedToStart => _ = keeping.failed_to_start(app),
     }
-    let source = SignedSource::waiting(&server.base, key, keeping, Duration::ZERO, flume::unbounded().0);
+    let source = SignedSource::waiting(
+        update_feed::Sources::flat(&server.base),
+        key,
+        keeping,
+        Duration::ZERO,
+        flume::unbounded().0,
+    );
     let app = Manifest { version: app.parse().unwrap(), ..Manifest::default() };
     let releases = source.get_release_feed("macos-arm64", &app, "").unwrap();
     releases.Assets.iter().map(|package| format!("{} {}", package.Version, package.Type)).collect()

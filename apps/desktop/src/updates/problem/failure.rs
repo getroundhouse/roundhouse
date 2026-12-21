@@ -83,9 +83,11 @@ pub(in super::super) fn problem(step: Step, error: &velopack::Error) -> Problem 
         (None, velopack::Error::ChecksumInvalid(..) | velopack::Error::SizeInvalid(..)) => {
             Kind::Refused(Refusal::NotAsListed)
         }
-        (Some(SourceError::Unreadable(_) | SourceError::Fetch(FetchError::Save { .. })) | None, _) => {
-            Kind::Failed(step)
-        }
+        (
+            Some(SourceError::Unexpected(_) | SourceError::Unreadable(_) | SourceError::Fetch(FetchError::Save { .. }))
+            | None,
+            _,
+        ) => Kind::Failed(step),
     };
     Problem { kind, detail: source.map_or_else(|| error.to_string(), ToString::to_string) }
 }

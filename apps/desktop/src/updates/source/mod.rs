@@ -6,11 +6,11 @@
 use std::time::Duration;
 
 #[cfg(test)]
+use velopack::VelopackAssetFeed;
+#[cfg(test)]
 use velopack::bundle::Manifest;
 #[cfg(test)]
 use velopack::sources::UpdateSource;
-#[cfg(test)]
-use velopack::{VelopackAsset, VelopackAssetFeed};
 
 #[cfg(test)]
 mod tests;

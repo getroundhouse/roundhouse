@@ -17,7 +17,7 @@ const LIST: &str = "providers.linux-arm64.json";
 
 /// Releases nothing can be read from, since a connection there is refused.
 pub(crate) fn nowhere() -> ReleasedHubs {
-    ReleasedHubs { base: NOWHERE.to_owned(), key: update_feed::KEY }
+    ReleasedHubs { sources: update_feed::Sources::flat(NOWHERE), key: update_feed::KEY }
 }
 
 /// A stand-in for a provider, which only a Unix runs: asked to describe itself it says `says`, and asked anything else
@@ -95,7 +95,7 @@ impl Publishing {
         self.served.push((format!("{LIST}.sig"), vec![Reply::file(signature)]));
         let key = self.key();
         let server = serve(self.served).unwrap();
-        let released = ReleasedHubs { base: server.base.clone(), key };
+        let released = ReleasedHubs { sources: update_feed::Sources::flat(&server.base), key };
         (server, released)
     }
 
@@ -121,7 +121,8 @@ pub(crate) fn install_two(dir: &Path, binary: impl AsRef<[u8]>) {
     let signature = published.pair.sign(&list);
     let verified = Providers::read(&list, signature.as_ref(), &key).unwrap();
     let (_opening, lookup) = super::keeping::Lookup::start();
-    super::keeping::install(&verified, "offline", LIST, dir, name, 2, &lookup).unwrap();
+    super::keeping::install(&verified, &update_feed::Layout::Flat("offline".into()), LIST, dir, name, 2, &lookup)
+        .unwrap();
 }
 
 #[tokio::test]
@@ -177,6 +178,41 @@ mod fetching_one {
             .provider("vm", OLDER, PROVIDER_PROTOCOL_VERSION, &says(OLDER))
             .provider("other", NEWER, PROVIDER_PROTOCOL_VERSION, &says("other"))
             .provider("vm", "0.1.9", PROVIDER_PROTOCOL_VERSION + 1, &says("0.1.9"))
+    }
+
+    #[tokio::test]
+    async fn the_provider_channel_replaces_the_old_list_independently_of_app_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = "channels/current/providers/linux-arm64.json";
+        let archive = "providers/vm/0.1.5/linux-arm64/provider.tar.gz";
+        let publishing = published();
+        let list = Providers { listed: publishing.listed }.to_json().unwrap();
+        let signature = publishing.pair.sign(&list).as_ref().to_vec();
+        let (_, bytes) = publishing.served.into_iter().find(|(name, _)| *name == archive_of(OLDER)).unwrap();
+        let missing = Reply::page_with("403 Forbidden", "");
+        let current = serve(vec![
+            (channel.into(), vec![missing.clone(), Reply::file(list), missing]),
+            (format!("{channel}.sig"), vec![Reply::file(signature)]),
+            (archive.into(), bytes),
+        ])
+        .unwrap();
+        let (legacy, mut released) = Publishing { pair: publishing.pair, listed: vec![], served: vec![] }
+            .provider("vm", "0.1.4", PROVIDER_PROTOCOL_VERSION, &says("0.1.4"))
+            .serve();
+        released.sources.current = Some(current.base.clone());
+        let providers = kept_in(released, dir.path());
+
+        let program = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&program).unwrap(), says("0.1.4"));
+        let old_requests = legacy.asked();
+        let program = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
+        assert_eq!(std::fs::read_to_string(program).unwrap(), says(OLDER));
+        assert_eq!(legacy.asked(), old_requests);
+        assert_eq!(current.asked(), [channel.into(), channel.into(), format!("{channel}.sig"), archive.into()]);
+
+        let program = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
+        assert_eq!(std::fs::read_to_string(program).unwrap(), says(OLDER), "the flat list cannot downgrade a provider");
+        assert_eq!(legacy.asked().last().unwrap(), &format!("{LIST}.sig"));
     }
 
     #[tokio::test]

@@ -1,6 +1,7 @@
 //! The update feed, its signature, the floors a release says in it beyond what Velopack reads, the record of a hub's
-//! archive, and the list of providers. It does no IO, so the app, a hub and the tools share it.
+//! archive, and the list of providers. The app and hub share the transition between release hosts.
 
+mod distribution;
 mod feed;
 #[cfg(any(test, feature = "testing"))]
 pub mod fixture;
@@ -11,6 +12,7 @@ mod signature;
 #[cfg(test)]
 mod tests;
 
+pub use distribution::{Document, Layout, RELEASES_URL, Sources, UnexpectedFile};
 pub use feed::{Archive, BadChecksum, BadVersion, Feed, HubRelease, Release, Running, Stranded, is_release};
 pub use floor::{FLOOR, FLOORS, Floor, Floors};
 pub use hub_record::{Archives, BadRecord, HubRecord, hub_channel_for};
