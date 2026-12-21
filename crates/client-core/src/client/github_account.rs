@@ -25,15 +25,14 @@ impl Hub {
         self.start(move |connection| {
             let call = connection.github_logins(deadline)?.connect_gh();
             let mut attempt = connection.lasting().recorder.begin::<ConnectGh>(false);
-            let result =
-                call.enqueue().and_then(rrpc::Pending::wait).map_err(crate::ClientError::from).and_then(|answer| {
-                    match answer {
-                        ConnectGh::Connected => Ok(()),
-                        ConnectGh::Conflict(why) => Err(ApiError::new(ErrorCode::Conflict, why).into()),
-                        ConnectGh::Invalid(why) => Err(ApiError::new(ErrorCode::InvalidRequest, why).into()),
-                        ConnectGh::Unavailable(why) => Err(ApiError::new(ErrorCode::Unavailable, why).into()),
-                    }
-                });
+            let result = call.enqueue().and_then(rrpc::CommandReply::wait).map_err(crate::ClientError::from).and_then(
+                |answer| match answer {
+                    ConnectGh::Connected => Ok(()),
+                    ConnectGh::Conflict(why) => Err(ApiError::new(ErrorCode::Conflict, why).into()),
+                    ConnectGh::Invalid(why) => Err(ApiError::new(ErrorCode::InvalidRequest, why).into()),
+                    ConnectGh::Unavailable(why) => Err(ApiError::new(ErrorCode::Unavailable, why).into()),
+                },
+            );
             if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
                 attempt.failed(error);
             }

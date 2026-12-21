@@ -20,12 +20,12 @@ impl Connection {
         self.mark::<SessionMarkUnread>(|client| client.mark_unread(SessionMarkUnread { id: id.clone() }))
     }
 
-    fn mark<R>(&self, call: impl FnOnce(ReadMarksClient) -> rrpc::Call<MarkOutcome>) -> Result<()> {
+    fn mark<R>(&self, call: impl FnOnce(ReadMarksClient) -> rrpc::Command<MarkOutcome>) -> Result<()> {
         let client = self.ready_application()?.client(Instant::now() + RPC_TIMEOUT);
         let mut attempt = self.lasting().recorder.begin::<R>(false);
         call(ReadMarksClient::new(client))
             .enqueue()
-            .and_then(rrpc::Pending::wait)
+            .and_then(rrpc::CommandReply::wait)
             .map_err(ClientError::from)
             .and_then(|answer| match answer {
                 MarkOutcome::Applied => Ok(()),

@@ -3,13 +3,14 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::{Message, Method, Opening, Pending, Result, Spec, decode};
+use crate::{Error, Kind, Message, Method, Opening, Pending, Result, Spec};
 
 pub type Task<'a, T> = std::pin::Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
 pub trait Link: Send + Sync + 'static {
-    /// On success the link owns the exchange, including its deadline and capacity.
-    /// On error nothing was sent. Never retry on behalf of the caller.
+    /// On success the link owns admission, deadline and capacity. On error nothing was sent.
+    /// Never retry on behalf of the caller. Dropping the returned handle cancels an independent
+    /// query. Admitted commands keep running until reply, failure, timeout or disconnect.
     fn enqueue(&self, request: Request) -> Result<Pending<Vec<u8>>>;
     fn exchange(&self, request: Request) -> Task<'_, Opening>;
 }
@@ -65,17 +66,45 @@ impl AsRef<Client> for Client {
     }
 }
 
-/// Inert until enqueued or first polled. The wire always carries the full reply.
+pub enum Caller {}
+pub enum Connection {}
+
+/// Dropping an admitted independent query cancels it and releases its local call permit.
+pub type Query<T> = Call<T, Caller>;
+
+/// Admission hands the attempt to the connection. Dropping the reply ends observation.
+pub type Command<T> = Call<T, Connection>;
+
+/// Inert until enqueued or first polled. Only the two generated call kinds have constructors.
 #[must_use]
-pub struct Call<T> {
+pub struct Call<T, Owner> {
     client: Client,
     pub(crate) request: Result<Request>,
-    marker: PhantomData<fn() -> T>,
+    marker: PhantomData<fn() -> (T, Owner)>,
 }
 
-impl<T: Message> Call<T> {
+impl<T: Message> Query<T> {
     #[doc(hidden)]
     pub fn new(client: Client, request: Result<Request>) -> Self {
+        Self::checked(client, request, Kind::Query)
+    }
+}
+
+impl<T: Message> Command<T> {
+    #[doc(hidden)]
+    pub fn new(client: Client, request: Result<Request>) -> Self {
+        Self::checked(client, request, Kind::Command)
+    }
+}
+
+impl<T: Message, Owner> Call<T, Owner> {
+    fn checked(client: Client, request: Result<Request>, kind: Kind) -> Self {
+        let request = request.and_then(|request| {
+            if request.method.kind != kind {
+                return Err(Error::Unsupported);
+            }
+            Ok(request)
+        });
         Self { client, request, marker: PhantomData }
     }
 
@@ -86,17 +115,21 @@ impl<T: Message> Call<T> {
         self
     }
 
+    pub(crate) fn for_dispatch(self) -> Call<T, ()> {
+        Call { client: self.client, request: self.request, marker: PhantomData }
+    }
+
     pub(crate) fn submit(self) -> Result<Pending<Vec<u8>>> {
         self.client.link.enqueue(self.request?)
     }
 
     /// Reserve connection, budget, capacity and order now, even from a synchronous producer.
-    pub fn enqueue(self) -> Result<Pending<T>> {
-        Ok(self.submit()?.map(|bytes| decode(&bytes)))
+    pub fn enqueue(self) -> Result<Pending<T, Owner>> {
+        Ok(self.submit()?.decode())
     }
 }
 
-impl<T: Message> IntoFuture for Call<T> {
+impl<T: Message, Owner: 'static> IntoFuture for Call<T, Owner> {
     type IntoFuture = Task<'static, T>;
     type Output = Result<T>;
 

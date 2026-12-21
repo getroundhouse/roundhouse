@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use parking_lot::Mutex;
 use rrpc_core::{Delivery, Error, Generation, Incoming, Kind, Opening, Pending, Request, Result, Task};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot, watch};
+use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use crate::frame::{Frame, Start};
@@ -49,23 +51,38 @@ impl Session {
             return Err(Error::TooLarge);
         }
         let (tx, rx) = oneshot::channel();
-        if let Some(key) = request.order.take() {
+        let cancel = if let Some(key) = request.order.take() {
             self.ordered(&executor, key, &request, deadline, tx)?;
+            None
         } else {
             let permit = self.reserve()?;
             let transport = self.connection.borrow().clone()?;
             let limits = self.limits;
-            executor.spawn(async move {
-                let result = match attempt(transport, &mut request, &budget, limits).await {
-                    Ok((Opening::Reply(bytes), _)) => Ok(bytes),
-                    Ok(_) => Err(Error::Malformed),
-                    Err(e) => Err(e),
-                };
-                drop(permit);
-                let _ = tx.send(result);
-            });
-        }
-        Ok(Pending::new(deadline.into_std(), Box::pin(async move { rx.await.map_err(|_| Error::Disconnected)? })))
+            if request.method.kind == Kind::Query {
+                let permit = Arc::new(Mutex::new(Some(permit)));
+                let task_permit = permit.clone();
+                let handle = executor.spawn(async move {
+                    let result = unary(transport, &mut request, &budget, limits).await;
+                    drop(task_permit.lock().take());
+                    let _ = tx.send(result);
+                });
+                Some(CancelOnDrop { task: handle.abort_handle(), permit })
+            } else {
+                let ticket = self.admit_command();
+                executor.spawn(async move {
+                    let result = unary(transport, &mut request, &budget, limits).await;
+                    drop(permit);
+                    drop(ticket);
+                    let _ = tx.send(result);
+                });
+                None
+            }
+        };
+        let result = Box::pin(async move {
+            let _cancel = cancel;
+            rx.await.map_err(|_| Error::Disconnected)?
+        });
+        Ok(Pending::new(deadline.into_std(), result))
     }
 
     pub(crate) async fn start(&self, mut request: Request) -> Result<Opening> {
@@ -91,6 +108,32 @@ impl Session {
         }
         Ok(opening)
     }
+}
+
+// Aborting a task can take another poll on another thread. The caller can reuse the slot
+// immediately, even when the task hasn't started. A completed task releases it before replying.
+struct CancelOnDrop {
+    task: AbortHandle,
+    permit: Arc<Mutex<Option<OwnedSemaphorePermit>>>,
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.task.abort();
+        drop(self.permit.lock().take());
+    }
+}
+
+async fn unary(
+    transport: Arc<dyn Transport>,
+    request: &mut Request,
+    budget: &Budget,
+    limits: Limits,
+) -> Result<Vec<u8>> {
+    let (Opening::Reply(bytes), _) = attempt(transport, request, budget, limits).await? else {
+        return Err(Error::Malformed);
+    };
+    Ok(bytes)
 }
 
 async fn open(conn: &mut Connection, r: &mut Request, budget: &Budget, limits: Limits) -> Result<(Opening, Pipe)> {

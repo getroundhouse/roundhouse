@@ -42,7 +42,7 @@ Change the application version for an incompatible change to the service contrac
 - Iroh supplies the authenticated key and selected ALPN. Pass `rrpc_iroh::Iroh::new(raw)` for a dedicated connection. If the host accepted a stream to check access on first use, pass it unread through `.with_accepted(stream)`. Every stream starts with the first frame length.
 - For a trusted pair of pipes, use `rrpc_stdio::negotiate_profile::<Shop>` with complementary sides and a peer identity supplied by the host. Each peer sends its side, a one-byte length and the same complete identifier. Both sides check the preface before dispatch.
 
-**Lifetime.** `connection.closed().await` returns the local reason once incoming tasks have ended. After transport loss the host can supply a new builder to `connection.replace(...)` for the same authorized peer, side, profile, limits and history. Attach the new router and choose the send policy again. Existing watches can follow a replacement. Pending commands stay on the old connection. A different scope or history needs a fresh connection and baseline. Explicit `connection.close(reason)` or dropping the owner ends recovery, even if a caller keeps a client.
+**Lifetime.** `connection.closed().await` returns the local reason once incoming tasks have ended. After transport loss the host can supply a new builder to `connection.replace(...)` for the same authorized peer, side, profile, limits and history. Attach the new router and choose the send policy again. Existing watches can follow a replacement. `Connection::replace` closes the old `Duplex`, which must wake I/O so pending commands terminate. Plain `Session::replace` detaches ordered calls, but leaves independent calls on their original transport until they terminate. A different scope or history needs a fresh connection and baseline. Explicit `connection.close(reason)` or dropping the owner ends recovery, even if a caller keeps a client.
 
 **Compression.** A profile with `.zstd()` requires both peers to read plain and Zstandard frames. Sending defaults to plain. Each side can choose `.with_compression(Compression::Zstd)` independently. Keep secrets separate from peer-controlled data. The [print shop tests](examples/print-shop/tests/consumer/duplex.rs) exercise the same profile over both adapters.
 
@@ -54,17 +54,26 @@ The four-byte big-endian header holds a four-bit encoding tag followed by the by
 
 See [unconditional renames](examples/print-shop/tests/consumer/rename.rs) and [conditional queue edits](examples/print-shop/tests/consumer/orders.rs) for two uses of a revision.
 
-A generated method returns an inert `Call<T>`. Await it for `Result<T>`. Use `AtRevision<T>` wherever an input or outcome requires a revision. The application checks preconditions alongside the write. A generic function taking a future can use `.into_future()`.
+A generated RPC returns an inert `Query<T>` or `Command<T>`. Await it for `Result<T>`. Use `AtRevision<T>` wherever an input or outcome requires a revision. The application checks preconditions alongside the write. A generic function taking a future can use `.into_future()`.
 
-A synchronous producer can call `.enqueue()?` to reserve capacity, a place in order, the connection and the deadline immediately. Otherwise admission happens on first poll. Spawning independent tasks does not establish submission order. Hand each successful `Pending<T>` to its consumer before submitting the next call. An admission error sent nothing for that attempt. It leaves earlier submissions intact.
+Call `.enqueue()?` to reserve capacity, order, connection and deadline synchronously. Otherwise the first poll admits the call. Spawning independent tasks gives no submission order. An admission error sends nothing and leaves earlier submissions intact.
 
-Create the session on its runtime or supply the runtime handle once with `Session::with_executor`. The runtime drives admitted work even if the consumer drops the handle. Await it or call `.wait()` on a dedicated blocking thread.
+| Call | Admitted handle | Dropping the handle |
+|---|---|---|
+| `Query<T>` | `PendingQuery<T>` | Cancels an independent query and frees local capacity immediately. See [ordered calls](#ordered-calls) for shared streams. |
+| `Command<T>` | `CommandReply<T>` | Stops observing the reply. The connection continues the attempt. |
+
+Create the session on its runtime or pass a handle to `Session::with_executor`. Await an admitted handle or call `.wait()` on a dedicated blocking thread. Links use `Pending<T>` for `Link::enqueue` and `Response::Pending`.
+
+Cancelling an independent query closes its stream once any active poll returns. On stdio, a pending chunk can delay closure until credit arrives or `io_timeout` expires. When the server sees closure it drops the async handler. Blocking work already running must check cancellation itself.
+
+`Session::drain_commands()` and `Connection::drain_commands()` capture outstanding outgoing commands when called. Each reply, failure, timeout or disconnect ends an attempt. Completion says nothing about success. The wait excludes later calls, queries and watches. Apply a timeout to the wait if needed. Dropping it cancels nothing. See [replacement](#connections) and [the Iroh and stdio tests](examples/print-shop/tests/consumer/cancellation.rs).
 
 **rRPC makes one attempt per command.** A missing reply leaves the effect uncertain. The application decides whether another attempt is useful and safe. For a rename, let the watch show the current name. Repeating the edit could overwrite a newer name.
 
 The method timeout bounds how long the original caller waits from submission. Shorten it with `.until(deadline)`. Local queueing and forwarding consume that budget. Each sender passes the remaining duration to the next peer. Carry `cx.deadline()` into nested calls and keep the same deadline across retries in one wait.
 
-Each receiver measures the remaining duration from the request's arrival. Transit time still counts against the caller's wait, so a remote handler can start after the caller times out. A timeout neither cancels the work nor makes it safe to replay.
+Each receiver measures the remaining duration from the request's arrival. Transit time still counts against the caller's wait, so a remote handler can start after the caller times out. A command timeout neither cancels the work nor makes it safe to replay.
 
 ## Ordered calls
 
@@ -76,9 +85,9 @@ A direct relay may return `cx.forward(destination.print(id, page))` after author
 
 When authorization depends on a specific connection, keep that session fixed from the access check through downstream admission. The dispatcher admits the call after the handler returns. For example, on reconnect publish a new client with its own session and let each handler keep the client it authorized. Calling `Session::replace` on the shared session in that interval could route an authorized call to a different connection.
 
-Both peers must agree to ordered calls. Each active key uses one duplex stream. The receiver checks consecutive request numbers and dispatches in stream order. Replies carry those numbers and may return out of order. A blocked reply write can delay other replies on that key. Each key can use up to `calls - 1` slots to leave room for another. With one slot only one call can run. Dropping a handle frees no slot.
+Both peers must agree to ordered calls. Each active key uses one duplex stream. The receiver checks consecutive request numbers and dispatches in stream order. Replies carry those numbers and may return out of order. A blocked reply write can delay other replies on that key. Each key can use up to `calls - 1` slots to leave room for another. With one slot only one call can run. Already-sent ordered calls keep consuming replies and holding slots when their handle is dropped. Unsent queued ordered queries with a closed reply receiver are skipped without taking a ticket.
 
-The first request the server understands establishes the ordering key. An unknown method or unreadable arguments get a numbered `Unsupported` without running a handler. Later requests can still use that method with different arguments. A gap in the numbers or a conflicting key ends the burst.
+The first request the server understands establishes the ordering key. An unknown method, a service the router doesn't serve or unreadable arguments get a numbered `Unsupported` without running a handler. Later requests can still use that method with different arguments. A gap in the numbers or a conflicting key ends the burst.
 
 When the server lacks capacity for a numbered request, it returns `Overloaded` for that request without running its handler. Earlier calls keep their replies and the key remains usable. An initial unnumbered `Overloaded` refuses the whole burst before dispatch. If the client loses that refusal, it cannot tell whether the work ran. An unnumbered failure after a numbered reply is a protocol error.
 
@@ -226,10 +235,28 @@ trait Press {
 }
 ```
 
-An already admitted call cannot be forwarded.
+An already admitted query or command cannot be forwarded.
 
 ```compile_fail
-fn forward(cx: rrpc::Context, sent: rrpc::Pending<u64>) -> rrpc::HandlerResult<u64> {
+fn forward_query(cx: rrpc::Context, sent: rrpc::PendingQuery<u64>) -> rrpc::HandlerResult<u64> {
     cx.forward(sent)
+}
+```
+
+```compile_fail
+fn forward_command(cx: rrpc::Context, sent: rrpc::CommandReply<u64>) -> rrpc::HandlerResult<u64> {
+    cx.forward(sent)
+}
+```
+
+A command cannot be passed where a query is expected.
+
+```compile_fail,E0308
+fn need_query(call: rrpc::Query<u64>) {
+    drop(call);
+}
+
+fn pass_command(command: rrpc::Command<u64>) {
+    need_query(command);
 }
 ```

@@ -1,4 +1,5 @@
-use crate::{Call, Context, Error, Kind, Message, Response, Result, encode};
+use crate::call::Call;
+use crate::{Context, Error, Kind, Message, Response, Result, encode};
 
 /// Only the decision returned by a handler can hand off its place in the order.
 pub type HandlerResult<T> = Result<Completion<T>>;
@@ -8,7 +9,7 @@ pub struct Completion<T>(Decision<T>);
 
 enum Decision<T> {
     Local(T),
-    Forward(Box<Call<T>>),
+    Forward(Box<Call<T, ()>>),
 }
 
 impl Context {
@@ -18,8 +19,8 @@ impl Context {
 
     /// Authorize the destination before returning this instruction. The generated dispatcher
     /// checks both declarations and the actual incoming key before admitting anything.
-    pub fn forward<T: Message>(&self, call: Call<T>) -> HandlerResult<T> {
-        Ok(Completion(Decision::Forward(Box::new(call.until(self.deadline())))))
+    pub fn forward<T: Message, Owner>(&self, call: Call<T, Owner>) -> HandlerResult<T> {
+        Ok(Completion(Decision::Forward(Box::new(call.until(self.deadline()).for_dispatch()))))
     }
 }
 

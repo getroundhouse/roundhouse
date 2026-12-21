@@ -19,7 +19,7 @@ use crate::client::follow::Giver;
 use crate::client::sent_call::SentCall;
 use crate::client::{Connection, Result};
 
-type Read<T> = rrpc::Result<rrpc::Pending<ReadResult<T>>>;
+type Read<T> = rrpc::Result<rrpc::PendingQuery<ReadResult<T>>>;
 
 fn terminals(connection: &Connection, deadline: Instant) -> rrpc::Result<TerminalsClient> {
     Ok(TerminalsClient::new(connection.ready_application()?.client(deadline)))

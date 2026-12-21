@@ -130,6 +130,11 @@ impl Router {
     }
 
     pub fn order(&self, name: &str, input: &[u8]) -> Result<Option<Vec<u8>>> {
+        // A router can serve only part of its spec. Refuse the call before the pipeline
+        // mistakes a missing service for an unordered method on an ordered stream.
+        if !self.routes.contains_key(name) {
+            return Err(Error::Unsupported);
+        }
         self.ordering.get(name).map(|key| key(input)).transpose()
     }
 

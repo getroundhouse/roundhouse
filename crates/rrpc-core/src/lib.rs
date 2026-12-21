@@ -14,13 +14,13 @@ mod reply;
 mod subscription;
 
 pub use answer::{Completion, HandlerResult};
-pub use call::{Call, Client, Link, Request, Task};
+pub use call::{Client, Command, Link, Query, Request, Task};
 pub use codec::{Message, decode, encode};
 pub use dispatch::{Context, Domain, Kind, Method, Router, Spec, order};
 pub use error::{Error, Result};
 pub use events::{Cursor, Event, EventPolicy, History, Processing, SourceId, Topic};
 pub use minicbor;
-pub use pending::Pending;
+pub use pending::{CommandReply, Pending, PendingQuery};
 pub use processing::{AdmittedProcessing, ProcessedWatch, ProcessingError, ProcessingRead, Processor};
 pub use profile::{Direction, Profile, Side, Wire, protocol_id};
 pub use replay::{AdmittedEvents, EventFeed, EventRead, EventWatch};

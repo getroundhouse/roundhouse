@@ -112,7 +112,7 @@ fn register(service: &Ident, m: &Method) -> TokenStream {
 }
 
 fn caller(service: &Ident, vis: &Visibility, m: &Method) -> TokenStream {
-    let Method { name, args, inputs, response, docs, .. } = m;
+    let Method { name, args, inputs, response, docs, call, .. } = m;
     let id = format!("{service}.{name}");
     let order = m.order.as_ref().map_or_else(|| quote!(None), |key| quote!(Some(#key?)));
     let request = quote!({
@@ -128,8 +128,8 @@ fn caller(service: &Ident, vis: &Visibility, m: &Method) -> TokenStream {
         };
     }
     quote! {
-        #(#docs)* #vis fn #name(&self,#(#args:#inputs),*) -> ::rrpc::Call<#response> {
-            ::rrpc::Call::new(self.0.clone(), (|| #request)())
+        #(#docs)* #vis fn #name(&self, #(#args: #inputs),*) -> #call<#response> {
+            <#call<#response>>::new(self.0.clone(), (|| #request)())
         }
     }
 }

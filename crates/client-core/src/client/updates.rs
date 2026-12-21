@@ -15,7 +15,7 @@ impl Connection {
         let client = self.ready_application()?.client(deadline);
         let call = HubUpdatesClient::new(client).update();
         let mut attempt = self.inner.lasting.lock().recorder.begin::<UpdateOutcome>(false);
-        let result = call.enqueue().and_then(rrpc::Pending::wait).map_err(crate::ClientError::from);
+        let result = call.enqueue().and_then(rrpc::CommandReply::wait).map_err(crate::ClientError::from);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(error);
         }

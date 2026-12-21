@@ -15,7 +15,18 @@ pub struct Session {
     pub(crate) calls: Arc<Semaphore>,
     pub(crate) watches: Arc<Semaphore>,
     pub(crate) lanes: Arc<Mutex<crate::order::Lanes>>,
+    commands: Arc<Mutex<Commands>>,
 }
+
+// Each command holds a receiver until its attempt ends. Only the current batch admits new
+// commands. Earlier batches stay visible to overlapping drains until their last receiver drops.
+#[derive(Default)]
+struct Commands {
+    current: watch::Sender<()>,
+    earlier: Vec<watch::Sender<()>>,
+}
+
+pub(crate) type CommandTicket = watch::Receiver<()>;
 
 impl Session {
     pub fn new(transport: impl Transport, limits: Limits) -> Self {
@@ -35,6 +46,30 @@ impl Session {
             calls: Arc::new(Semaphore::new(limits.calls)),
             watches: Arc::new(Semaphore::new(limits.watches)),
             lanes: Arc::default(),
+            commands: Arc::default(),
+        }
+    }
+
+    pub(crate) fn admit_command(&self) -> CommandTicket {
+        self.commands.lock().current.subscribe()
+    }
+
+    /// Wait for the outgoing commands already admitted when this method is called.
+    /// Any terminal outcome counts. Dropping the wait leaves commands running.
+    pub fn drain_commands(&self) -> impl Future<Output = ()> + Send + 'static {
+        let batches = {
+            let mut commands = self.commands.lock();
+            commands.earlier.retain(|batch| !batch.is_closed());
+            if !commands.current.is_closed() {
+                let batch = std::mem::take(&mut commands.current);
+                commands.earlier.push(batch);
+            }
+            commands.earlier.clone()
+        };
+        async move {
+            for batch in batches {
+                batch.closed().await;
+            }
         }
     }
 

@@ -27,7 +27,7 @@ impl Connection {
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let mut attempt = self.inner.lasting.lock().recorder.begin::<Switch>(false);
         let call = HubSwitchesClient::new(client.clone()).set(setting, on).until(deadline);
-        call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from).inspect_err(|error| {
+        call.enqueue().and_then(rrpc::CommandReply::wait).map_err(ClientError::from).inspect_err(|error| {
             if let Some(attempt) = &mut attempt {
                 attempt.failed(error);
             }

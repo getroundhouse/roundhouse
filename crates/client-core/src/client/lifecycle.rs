@@ -25,7 +25,7 @@ impl Connection {
 
     pub fn hub_shutdown(&self) -> Result<()> {
         let result = if let Some(client) = self.application_client() {
-            HubClient::new(client.clone()).shutdown().enqueue().and_then(rrpc::Pending::wait).map_err(Into::into)
+            HubClient::new(client.clone()).shutdown().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
         } else {
             self.call(admin::HubShutdown)
         };
@@ -35,7 +35,7 @@ impl Connection {
     fn request_restart(&self) -> Result<()> {
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let result =
-            HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::Pending::wait).map_err(Into::into);
+            HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into);
         self.stopping(result)
     }
 

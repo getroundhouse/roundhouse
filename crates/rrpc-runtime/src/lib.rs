@@ -49,4 +49,7 @@ mod setup;
 pub use setup::{Optional, register};
 
 #[cfg(test)]
+mod ownership_tests;
+
+#[cfg(test)]
 mod view_tests;

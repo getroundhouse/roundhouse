@@ -1,0 +1,89 @@
+use std::task::{Context as PollContext, Waker};
+use std::time::Duration;
+
+use print_shop::PrintShop;
+use rrpc::{Context, HandlerResult, Side};
+use rrpc_iroh::Iroh;
+use rrpc_runtime::{Connection, Duplex, Limits};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::timeout;
+
+use super::duplex::pipes;
+use super::{endpoint, peers};
+
+const WITHIN: Duration = Duration::from_secs(5);
+// Comfortably longer than WITHIN so ordinary RPC expiry cannot satisfy cancellation waits.
+const RPC_LIMIT: Duration = Duration::from_secs(30);
+
+#[rrpc::service]
+trait Work {
+    #[rpc(timeout = RPC_LIMIT)]
+    fn search(id: u64) -> Query<u64>;
+
+    #[rpc(timeout = RPC_LIMIT)]
+    fn record(id: u64) -> Command<u64>;
+}
+
+#[rrpc::protocol(profile = PrintShop, caller = Side::Initiator)]
+trait ToWork: Work {}
+
+struct Gate(mpsc::Sender<(u64, oneshot::Sender<()>)>);
+
+impl Work for Gate {
+    async fn search(&self, cx: Context, id: u64) -> HandlerResult<u64> {
+        self.record(cx, id).await
+    }
+
+    async fn record(&self, cx: Context, id: u64) -> HandlerResult<u64> {
+        let (release, gate) = oneshot::channel();
+        self.0.send((id, release)).await.unwrap();
+        gate.await.unwrap();
+        cx.reply(id)
+    }
+}
+
+async fn check_cancellation_and_drain(a: impl Duplex, b: impl Duplex) {
+    let limits = Limits { calls: 1, ..Limits::default() };
+    let (tx, mut seen) = mpsc::channel(4);
+    let _server =
+        Connection::<PrintShop>::builder(b).with_limits(limits).serve(ToWork::server(Gate(tx))).start().unwrap();
+    let conn = Connection::<PrintShop>::builder(a).with_limits(limits).start().unwrap();
+    let client = WorkClient::new(conn.client::<ToWork>().unwrap());
+
+    // Dropping an active query closes the stream, cancels the server handler and frees capacity.
+    let query = client.search(1).enqueue().unwrap();
+    let (id, mut query_release) = timeout(WITHIN, seen.recv()).await.unwrap().unwrap();
+    assert_eq!(id, 1);
+    assert_eq!(client.record(2).enqueue().err(), Some(rrpc::Error::Overloaded));
+    drop(query);
+    timeout(WITHIN, query_release.closed()).await.unwrap();
+
+    let reply = client.record(2).enqueue().unwrap();
+    let (id, cmd_release) = timeout(WITHIN, seen.recv()).await.unwrap().unwrap();
+    assert_eq!(id, 2);
+    drop(reply);
+    let mut drain = std::pin::pin!(conn.drain_commands());
+    assert!(drain.as_mut().poll(&mut PollContext::from_waker(Waker::noop())).is_pending());
+    cmd_release.send(()).unwrap();
+    timeout(WITHIN, &mut drain).await.unwrap();
+
+    // Verify the single slot is usable again.
+    let follow = client.record(3).enqueue().unwrap();
+    let (id, release) = timeout(WITHIN, seen.recv()).await.unwrap().unwrap();
+    assert_eq!(id, 3);
+    release.send(()).unwrap();
+    assert_eq!(timeout(WITHIN, follow).await.unwrap(), Ok(3));
+}
+
+#[tokio::test]
+async fn iroh_propagates_query_cancellation_and_drains_commands_with_dropped_replies() {
+    let (caller, owner) = tokio::join!(endpoint(), endpoint());
+    let (a, b) = peers(&caller, &owner).await;
+    check_cancellation_and_drain(Iroh::new(a), Iroh::new(b)).await;
+}
+
+#[tokio::test]
+async fn stdio_propagates_query_cancellation_and_drains_commands_with_dropped_replies() {
+    let (a, b) = pipes::<PrintShop>().await;
+    check_cancellation_and_drain(a, b).await;
+}

@@ -36,7 +36,7 @@ impl Connection {
     fn choose<R>(
         &self,
         deadline: Instant,
-        call: impl FnOnce(AgentAccountsClient) -> rrpc::Call<ChoiceOutcome>,
+        call: impl FnOnce(AgentAccountsClient) -> rrpc::Command<ChoiceOutcome>,
     ) -> Result<()> {
         if self.is_disconnected() {
             return Err(ClientError::Disconnected);
@@ -45,7 +45,7 @@ impl Connection {
         let mut attempt = self.lasting().recorder.begin::<R>(false);
         let call = call(AgentAccountsClient::new(client.clone())).until(deadline);
         call.enqueue()
-            .and_then(rrpc::Pending::wait)
+            .and_then(rrpc::CommandReply::wait)
             .map_err(ClientError::from)
             .and_then(|answer| match answer {
                 ChoiceOutcome::Saved => Ok(()),

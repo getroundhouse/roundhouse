@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use protocol::client::admin::ClientInUse;
 use protocol::client::connection::{Activity, ConnectionClient, RPC_TIMEOUT};
-use rrpc::{Error, Pending};
+use rrpc::{CommandReply, Error};
 
 use crate::{Connection, Reply};
 
@@ -73,7 +73,7 @@ impl InUse {
         Some(Reply::without_exit_wait(move || {
             // Only overload proves there was no effect. Give unrelated calls time to release capacity.
             let mut pause = Duration::from_millis(25);
-            while let Err(error) = sent.and_then(Pending::wait) {
+            while let Err(error) = sent.and_then(CommandReply::wait) {
                 if error == Error::Unsupported {
                     // A hub without this method counts the connection as in use throughout.
                     return Err(error.into());
