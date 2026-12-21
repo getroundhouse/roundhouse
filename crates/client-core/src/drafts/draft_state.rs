@@ -195,7 +195,7 @@ impl Drafts {
         let _ = self.requests.send(Request::Reconnect(connection.clone()));
     }
 
-    /// Kept within [`PAUSE`] while typing goes on.
+    /// Replaces the pending draft without postponing its next save, even while typing continues.
     pub fn typed(&self, change: DraftChange) {
         self.change(change, false);
     }

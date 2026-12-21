@@ -68,12 +68,18 @@ The [JSON declarations](../../crates/protocol/src/rpc.rs) say which calls can be
 
 One Cargo workspace. Each crate's own doc comment says more.
 
+The desktop app, iPhone app and CLI each own a Tokio runtime wrapped in [`client_dial::ClientRuntime`](../../crates/client-dial/src/runtime.rs). They pass a handle to shared code. [`client_core::runtime`](../../crates/client-core/src/runtime.rs) provides `spawn_owned` and `AppTasks`. The hub and worker each run through [`process::run_to_end`](../../crates/process/src/runtime.rs).
+
 The worker opens the connection, then serves calls from the hub. `worker-endpoint` handles the first part. The worker executable hands the connection to `worker`, which serves the calls through `connection-rpc`. Each endpoint builds without the RPC runtime. The hub and worker build without the client crates except in tests.
 
 ```
 crates/
   protocol/        The client, worker and provider protocols' types
   protocol-macros/ The attributes that generate typed dispatch from a protocol trait and encode numbered messages
+  rrpc/            Public types and macros for typed calls and subscriptions
+  rrpc-core/       Call types, dispatch and recovery contracts
+  rrpc-macros/     Typed clients and handlers generated from service declarations
+  rrpc-runtime/    Tokio sessions, call admission and command drains
   patching/        Making, reading and applying a patch of one file, with its lines matched exactly, what a save does to the file, and keeping an edit over another's change, for the app and the worker alike
   hub/             The hub
   hub-telemetry/   Ingestion, storage and retention of worker and client telemetry in DuckDB
@@ -94,7 +100,7 @@ crates/
   private-files/   Files and directories only their user can open
   client-core/     A client's connection, its copy of each hub's state and shared device state
   client-telemetry/ Routing to paired hubs and replay from a persistent SQLite queue
-  client-dial/     A client's blocking connection to a hub over iroh, pairing with a hub on another machine, and what a device keeps of one
+  client-dial/     Client runtime wrapper, connections over iroh, pairing and paired hub details
   local-hub/       Reaching a hub on this machine over iroh, and starting one, for the desktop app and the CLI, unless a service runs it
   telemetry-sdk/   Process setup, structured logging, OpenTelemetry instruments and exporters
   hint-words/      The words a dictation is biased toward, and what they were picked from
@@ -254,7 +260,9 @@ Find returns counts in reading order, keyed by item. For long command output it 
 
 The hub reads these from a worker, or from its own machine, each time a client asks, and keeps nothing of them: one file's diff and the whole diff, the file list, a file's lines, a folder, the setup log, git's status for an archive, a terminal's rows and text, and who `gh` and the SSH key on the hub's machine are. It publishes what each kind of agent it runs offers in `AgentCatalog.current`, and answers from its memory with a code to pair a device, which it keeps only until the code expires.
 
-Client 7 reads or watches the hub's process details and activity through `Hub.status`. The hub samples while watched and sends a whole reading when it changes. A status read or watch adds no requests to its own count. Conditional shutdown checks the hub's current work, counting out its own request and refusing if a worker is disconnected.
+Client 7 reads or watches the hub's process details and activity through `Hub.status`. The hub samples while watched and sends a whole reading when it changes. A status read or watch adds no requests to its own count.
+
+[`Hub.restart`](../../crates/protocol/src/client/hub.rs) asks the hub to leave workers running. Before restarting, the hub waits for setup scripts and requests to finish and for connected workers to receive pending prompts. `Hub.shutdown` asks the hub to stop workers and their agents.
 
 ### What the hub keeps for itself, served to no client
 

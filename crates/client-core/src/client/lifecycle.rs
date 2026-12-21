@@ -23,6 +23,8 @@ impl Connection {
         Ok(rrpc::Pending::new(deadline, Box::pin(snapshot)).wait()?.reading)
     }
 
+    /// Requests shutdown without waiting for exit. Success requires a reply unless the hub is local and
+    /// the error matches [`hub_is_missing`].
     pub fn hub_shutdown(&self) -> Result<()> {
         let result = if let Some(client) = self.application_client() {
             HubClient::new(client.clone()).shutdown().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
@@ -47,12 +49,15 @@ impl Connection {
         }
     }
 
+    /// After [`Self::hub_shutdown`], waits up to 30 seconds for disconnection and any exit check by the transport.
+    /// The local dialer checks that the original hub no longer holds the lock. A remote connection can't confirm exit.
     pub fn stop_hub(&self) -> Result<()> {
         self.hub_shutdown()?;
         wait_for_exit(self)
     }
 
-    /// An update can hand over to another build only after the current process releases its lock.
+    /// Requests a restart with the same local fallback and exit checks as [`Self::stop_hub`].
+    /// Use [`Self::request_restart`] if the caller needs an acknowledgement from the hub.
     pub fn restart_and_wait(&self) -> Result<()> {
         self.stopping(self.request_restart())?;
         wait_for_exit(self)
@@ -84,13 +89,15 @@ fn exited_within(connection: &Connection, wait: Duration) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Restart {
+    /// The exit checks described by [`Connection::stop_hub`] passed.
     Exited,
-    /// It goes by itself once what it waits for is done, such as a setup script, which closes this connection.
+    /// The status showed active setup scripts or requests, or the wait for exit timed out.
     Finishing,
 }
 
-/// Stops nothing: the workers carry on with their agents, for the next hub. Only a hub whose status says
-/// [`HubStatus::keeps_workers`] knows how. Stay connected while known setup scripts or requests finish.
+/// Check [`HubStatus::keeps_workers`] first to ensure workers and agents can carry on through the restart.
+/// After reading status, the restart request uses the same local fallback as [`Connection::restart_and_wait`].
+/// Stay connected while known setup scripts or requests finish.
 pub fn restart_hub(connection: &Connection) -> Result<Restart> {
     let status = connection.hub_status()?;
     connection.stopping(connection.request_restart())?;

@@ -162,7 +162,8 @@ impl Hub {
         })
     }
 
-    /// Starts `call` as [`Hub::ask`] does, for what `client-core` asks in more than one step.
+    // Remove this wrapper with `Connection::start` (#4290). For new edits, enqueue directly as `rename_workspace` does.
+    /// Starts a blocking call on the ready connection or returns [`ClientError::Disconnected`].
     pub(crate) fn start<T: Send + 'static>(
         &self,
         call: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -173,7 +174,8 @@ impl Hub {
         }
     }
 
-    /// The commands started on every connection. A client about to exit waits for them with [`Commands::finished`].
+    /// Tracks [`Connection::start`] calls across this hub's connections. Use [`Self::drain_commands`] for
+    /// rRPC commands on the active connection.
     pub fn commands(&self) -> Commands {
         self.kept.lasting().commands()
     }

@@ -83,9 +83,8 @@ impl Drop for OnItsWay {
 }
 
 impl OpenSession {
-    /// Starts sending a prompt on the connection that has caught up, as [`crate::Hub::ask`] says, or hands it back at
-    /// once without one. The chat shows it as [`crate::SessionLog::pending`] until the hub records it or it's handed
-    /// back.
+    /// With a ready connection, marks the prompt [pending](crate::session_log::SessionLog::pending)
+    /// and reserves its place in the chat's send order before returning. Otherwise returns the prompt immediately.
     pub fn start_sending(&self, written: Written) -> Taking<PromptSent> {
         let connection = match self.hub.ready() {
             Ok(connection) => connection,

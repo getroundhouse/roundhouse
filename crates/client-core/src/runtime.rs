@@ -17,6 +17,7 @@ where
 }
 
 /// Work the app agrees to wait for even after the requesting view closes.
+/// Submit the whole operation if Quit should cover work outside the rRPC command drain.
 #[derive(Clone)]
 pub struct AppTasks {
     runtime: Handle,
@@ -60,7 +61,8 @@ impl AppTasks {
         self.tracker.is_empty()
     }
 
-    /// Wait until the group first empties. A cancelled Quit can still submit work and wait again.
+    /// Waits until the group first empties, even if some tasks failed. New tasks can join during the wait.
+    /// Cancelling the wait leaves tasks running, and the app can submit more work and wait again.
     pub async fn wait(&self) {
         // Closing lets an empty tracker finish a wait. It still accepts new tasks.
         self.tracker.close();

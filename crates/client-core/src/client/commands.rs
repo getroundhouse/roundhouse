@@ -48,18 +48,21 @@ impl Running {
     }
 }
 
-/// Can be waited on after the connection has gone.
+// Quit can start before a call reaches rRPC. Remove this counter once rRPC and `AppTasks` cover the
+// operations Quit needs to wait for (#4290).
+/// Tracks calls made with [`Connection::start`] across reconnects. [`Connection::drain_commands`] covers
+/// rRPC commands already admitted on one connection.
 #[derive(Clone)]
 pub struct Commands(Arc<Running>);
 
 impl Commands {
     pub(crate) fn start<T: Send + 'static>(&self, call: impl FnOnce() -> Result<T> + Send + 'static) -> Reply<T> {
-        // Counted before this returns, so a `finished` asked for after it always waits for it.
         self.0.begin();
         Reply::spawn(Some(Ending(self.0.clone())), call)
     }
 
-    /// Hears once no command is under way, at once if none is.
+    /// Signals the first time no calls are running, immediately if already idle. New calls can prolong
+    /// the wait, and even a call that panics counts as finished.
     pub fn finished(&self) -> flume::Receiver<()> {
         self.0.finished()
     }
@@ -74,6 +77,9 @@ impl Drop for Ending {
     }
 }
 
+/// Dropping the reply or its [`recv`](Self::recv) future requests cancellation of a scheduled read such as
+/// [`Hub::read_part`]. For a blocking read such as [`Hub::search_transcripts`] or an admitted command such as
+/// [`Hub::rename_workspace`], dropping the reply only gives up the result.
 pub struct Reply<T> {
     answer: flume::Receiver<Result<T>>,
     source: Option<(Hub, Round)>,
@@ -81,7 +87,7 @@ pub struct Reply<T> {
 }
 
 impl Hub {
-    /// Dropping the reply stops the read. A unary request already on the wire may still finish.
+    /// The reply owns the read task on the client runtime. Work already running on the hub may finish.
     pub(super) fn schedule_read<T, F>(&self, read: impl FnOnce(rrpc::Client) -> F) -> Reply<T>
     where
         T: Send + 'static,
@@ -103,7 +109,9 @@ impl Hub {
         start().unwrap_or_else(|error| Reply::now(Err(error.into())))
     }
 
-    /// A read can be left behind on exit. Its answer is useful only on the connection that asked for it.
+    // Use `schedule_read` for new rRPC reads so the reply owns the task. Remove this adapter when the
+    // last blocking read moves off it (#4290).
+    /// Runs a blocking read on a separate thread that can outlive the reply. Quit doesn't wait for this thread.
     pub(crate) fn start_read<T: Send + 'static>(
         &self,
         read: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -129,6 +137,8 @@ impl<T> Reply<T> {
         Self::spawn(None, call)
     }
 
+    // Remove this helper once callers of `Commands::start` and `Reply::without_exit_wait` no longer need
+    // a thread per call (#4290).
     fn spawn(ending: Option<Ending>, call: impl FnOnce() -> Result<T> + Send + 'static) -> Self
     where
         T: Send + 'static,
@@ -170,7 +180,8 @@ impl<T> Reply<T> {
         result
     }
 
-    /// A call that ended without a reply, which only a panic does, counts as the connection lost.
+    /// Returns [`ClientError::Disconnected`] if the sender drops without answering. Reads tied to a connection
+    /// round also reject buffered answers from earlier rounds with this error.
     pub async fn recv(self) -> Result<T> {
         self.received(self.answer.recv_async().await)
     }
@@ -182,8 +193,10 @@ impl<T> Reply<T> {
 }
 
 impl Connection {
-    /// Returns at once, so the caller never waits on the hub. The call runs to the end whatever the caller does next,
-    /// even quitting, and [`Commands::finished`] waits for it.
+    // Remove this adapter as callers migrate (#4290). Enqueue new rRPC commands before returning and use
+    // `AppTasks::submit` when Quit must also cover preparation or follow-up.
+    /// Registers `call` for [`Commands::finished`] before returning. The call runs on a separate thread even if
+    /// the caller drops the reply. The thread may submit its RPC later, and Quit can time out before it finishes.
     pub fn start<T: Send + 'static>(&self, call: impl FnOnce(&Connection) -> Result<T> + Send + 'static) -> Reply<T> {
         let connection = self.clone();
         self.commands().start(move || call(&connection))

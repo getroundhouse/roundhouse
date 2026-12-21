@@ -27,6 +27,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/standards/writing.md` | How to word what a person reads: docs, issues, pull requests, commit messages and comments |
 | `docs/standards/comments.md` | When code needs a comment, how short to keep it, and what goes in the PR instead |
 | `docs/standards/rust.md` | How Rust is written, whatever the crate |
+| `docs/standards/concurrency.md` | Task ownership, cancellation, backpressure and shutdown |
 | `docs/standards/platforms.md` | How code is written so that it runs on macOS, Windows and Linux |
 | `docs/standards/gpui.md` | How code that uses GPUI is written |
 | `docs/standards/product-development.md` | How a new feature goes from an idea to the product |
@@ -54,7 +55,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/principles/keeping-observations.md` | Where an observation comes from, where the hub keeps it, and how a client keeps its copy |
 | `docs/principles/live-snapshots.md` | What something running shows now, which the hub doesn't store, and how it reaches a client |
 | `docs/principles/sync.md` | What's common to every kind in a client's copy of a hub's state, and who allocates each ID |
-| `docs/principles/protocol.md` | How a protocol's forms change with no new version, so that peers on different builds keep working together |
+| `docs/principles/protocol.md` | What a call promises and how peers on different builds keep working together |
 | `docs/principles/versions.md` | What a break of a protocol is, how two sides agree a version, and which versions work together |
 | `docs/principles/failure.md` | What happens when a process dies, and how a slow one is kept from delaying the others |
 | `docs/principles/observability.md` | How each part logs, what a log may hold, where logs go, and what metrics and traces will use |

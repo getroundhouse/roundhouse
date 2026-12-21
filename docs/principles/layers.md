@@ -1,6 +1,6 @@
 # Crates and layers
 
-`tools/policy/tests/policy/dependencies.rs` checks the dependency graph. See [the parts](parts.md) for process boundaries.
+The [layer dependency test](../../tools/policy/tests/policy/dependencies/layers.rs) checks the dependency graph. See [the parts](parts.md) for process boundaries.
 
 ## Dependencies
 
@@ -11,15 +11,17 @@
 - `test-hub` connects `hub`, `client-core` and `test-worker`. `test-worker` implements the worker protocol in memory without depending on `hub` or `client-core`.
 - Use the harness only in tests and the Mac design tools. On macOS, `scenes` may depend directly on `test-hub`. The only tools that may reach it through `scenes` are `board` and `boards`.
 
-## rrpc services
+## rRPC services
 
 By default, group each domain's service trait, request and result types, and delivery guarantees in one shared module in `protocol`. Use a separate lightweight shared crate for independent reuse or when dependency boundaries require it. Neither peer depends on the other's implementation.
 
-Each direction explicitly composes the services it offers. Handlers live in the receiving process.
+Each direction explicitly composes the services it offers. Handlers live in the receiving process. Keep `protocol`, `rrpc` and `rrpc-core` independent of Tokio. `rrpc-runtime` runs the calls on Tokio.
 
 ## Clients
 
-**Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input. Apps create and own the Tokio runtime and pass a handle in. `client-core` may use Tokio with that handle without creating a runtime or depending on GPUI.
+**Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input.
+
+**Each client app owns its [Tokio runtime](../decisions/client-runtime.md).** The app creates it, passes a handle to shared code and controls shutdown. `client-core` uses that handle without creating a runtime or depending on GPUI.
 
 Only desktop and the CLI build `local-hub` to start a local hub. Neither `client-core` nor the iPhone app starts processes or depends on `local-hub`, `process` or `private-files`.
 
