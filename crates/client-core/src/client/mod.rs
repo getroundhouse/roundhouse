@@ -1,5 +1,4 @@
 mod account;
-mod account_choices;
 mod agent_list;
 mod api;
 mod application;
@@ -41,10 +40,10 @@ mod providers;
 #[cfg(test)]
 pub(crate) mod queries;
 mod queueing;
+mod send;
 mod sent_call;
 mod switches;
 mod terminals;
-mod titles;
 mod tool_server;
 mod tool_server_saving;
 mod tool_sign_in;

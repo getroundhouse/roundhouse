@@ -162,7 +162,7 @@ impl Hub {
         })
     }
 
-    // Remove this wrapper with `Connection::start` (#4290). For new edits, enqueue directly as `rename_workspace` does.
+    // Remove this wrapper with `Connection::start` (#4290). Use `Hub::send` for new rRPC calls.
     /// Starts a blocking call on the ready connection or returns [`rrpc::Error::Disconnected`].
     pub(crate) fn start<T: Send + 'static>(
         &self,

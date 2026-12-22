@@ -1,6 +1,7 @@
 use client_core::{ClientError, Hub};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{App, AppContext as _, ParentElement as _, Window};
+use protocol::client::titles::RenameOutcome;
 use protocol::model::{Title, TitleError};
 
 /// A title that would be empty keeps the dialog open. Without a connection to `hub` that has caught up, Rename is off,
@@ -51,8 +52,8 @@ pub(crate) enum Renaming {
 }
 
 impl Renaming {
-    pub(crate) fn failed(self, e: &ClientError) -> String {
-        client_core::refusals::couldnt(&format!("rename the {}", self.noun()), e)
+    pub(crate) fn failure(self, answer: rrpc::Result<RenameOutcome>) -> Option<String> {
+        client_core::refusals::worded(&format!("rename the {}", self.noun()), answer).err()
     }
 
     fn noun(self) -> &'static str {

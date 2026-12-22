@@ -5,11 +5,12 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Context, TestAppContext, Window};
 use protocol::attachment::{Attachment, MediaType};
+use protocol::client::titles::RenameOutcome;
 use protocol::event::EventBody;
 use protocol::model::{DraftToKeep, SessionId, SessionStatus};
 use protocol::prompt::Prompt;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, text, user_prompt};
+use test_hub::{TestHub, rename_chat};
 
 use crate::support::{Ui, pencil, sidebar_row, wait_until};
 
@@ -202,7 +203,7 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
     };
     ui.cx.update_window(ui.handle, |_, window, cx| pane.update(cx, |p, cx| composing(p, window, cx))).unwrap();
 
-    client.session_rename(&chat, "Renamed elsewhere").unwrap();
+    assert_eq!(client.send(rename_chat(&chat, "Renamed elsewhere")).wait(), Ok(RenameOutcome::Renamed));
 
     let title = |ui: &Ui<'_>| ui.cx.read_entity(&pane, |p, _| p.session().unwrap().title.clone());
     ui.wait("the pane to hear of it", |ui| title(ui).is_some_and(|title| title.as_str() == "Renamed elsewhere"));

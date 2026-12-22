@@ -12,7 +12,7 @@
 | Work useful only to this caller | Await directly. Use [`spawn_owned`](../../crates/client-core/src/runtime.rs) for a separate client task or `JoinSet` for a group. | Keep the handle or set in the parent so dropping it requests cancellation of the children. |
 | A read for a view | Let the view hold the reply, as for [`read_part`](../../crates/client-core/src/client/passages.rs). Dropping it requests cancellation. | Reject results from an old connection round [at delivery](../../crates/client-core/src/client/commands.rs). A buffered answer can survive a reconnect. |
 | A shared read or subscription | Let each observer leave independently. | Keep the producer alive while other observers need it. |
-| An edit that survives the view | Call `.enqueue()` on the command, as in [workspace rename](../../crates/client-core/src/client/titles.rs). | The connection owns one attempt from admission onward. Dropping the reply ends observation. |
+| An edit that survives the view | Call [`Hub::send`](../../crates/client-core/src/client/send.rs), which admits the command before it returns. | The connection owns one attempt from admission onward. Dropping the reply ends observation. |
 | Preparation or follow-up covered by Quit | Register the whole operation with [`AppTasks::submit`](../../crates/client-core/src/runtime.rs). | Dropping the receiver leaves the task running. The task must await the work Quit should cover. |
 | Work with a separate lifetime | Use a supervisor or explicitly detach with a reason. | Identify who handles failure and what stops the task, such as a deadline or channel closing. |
 | A command handler on a server | Await each step. The runtime [finishes a started command](../../crates/rrpc/README.md#unary-calls) without its caller. | Limit each wait on another process or service. The call's deadline won't end it. |
@@ -21,8 +21,6 @@
 **If a replacement read needs the same slot immediately, drop the independent `PendingQuery` before admitting its replacement.** That [releases the local slot](../../crates/rrpc-runtime/src/client.rs) synchronously. Dropping a [scheduled read's reply](../../crates/client-core/src/client/commands.rs) requests cancellation, but the task may still hold the query. Test replacement with [one available slot](../../crates/rrpc-runtime/src/ownership_tests.rs).
 
 **Review each spawn for ownership.** Dropping a GPUI `Task` requests cancellation. Dropping a raw Tokio `JoinHandle` detaches the task. Check what gets dropped when a timeout expires or another branch of `select!` wins.
-
-Workspace rename explicitly detaches its diagnostics task so it can record a timeout even after the view closes. The RPC deadline and connection closure bound the wait.
 
 ## When to register before returning
 

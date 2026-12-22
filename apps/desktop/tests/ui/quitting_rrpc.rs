@@ -2,8 +2,9 @@
 
 use desktop::app::Quitting;
 use gpui_kit::{App, TestAppContext};
+use protocol::client::titles::RenameOutcome;
 use protocol::model::{SessionStatus, WorkspaceId};
-use test_hub::{HeldList, TestHub};
+use test_hub::{HeldList, TestHub, rename_workspace};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{ClientDir, Ui, direct_source, wait_until};
@@ -31,7 +32,7 @@ fn hold_activity(hub: &TestHub, in_use: bool, ui: &mut Ui<'_>) -> (HeldList, cli
 
 fn start_dropped_rename(hub: &TestHub, workspace: &WorkspaceId, title: &str, ui: &mut Ui<'_>) -> HeldList {
     let rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(ui.view().hub().rename_workspace(workspace.clone(), title.into()));
+    drop(ui.view().hub().send(rename_workspace(workspace, title)));
     ui.wait("the rename to reach the hub handler", |_| rename.held() == 1);
     assert!(ui.view().hub().commands().finished().try_recv().is_ok(), "legacy counter must not cover rRPC rename");
     rename
@@ -71,7 +72,7 @@ fn quit_waits_for_dropped_rename_and_ignores_pending_activity_and_later_admissio
 
     quit_during_rename(&hub, &mut ui);
     let second = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    let later = ui.view().hub().rename_workspace(workspace.clone(), "Second".into());
+    let later = ui.view().hub().send(rename_workspace(&workspace, "Second"));
     ui.wait("the later rename to reach the hub", |_| second.held() == 1);
     assert_eq!(hub.workspace_record(&workspace).title, None);
     first.let_go();
@@ -85,7 +86,7 @@ fn quit_waits_for_dropped_rename_and_ignores_pending_activity_and_later_admissio
     assert_eq!(hub.workspace_record(&workspace).title.as_deref(), Some("First"));
     second.let_go();
     activity.let_go();
-    later.wait().expect("the later command must still be live when Quit finishes");
+    assert_eq!(later.wait(), Ok(RenameOutcome::Renamed), "the later command must still be live when Quit finishes");
 }
 
 #[gpui_kit::test]

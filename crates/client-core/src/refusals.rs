@@ -1,5 +1,48 @@
+use protocol::client::accounts::ChoiceOutcome;
+use protocol::client::titles::RenameOutcome;
+use protocol::model::TitleError;
+
 use crate::ClientError;
 use crate::client::NO_RESPONSE;
+
+/// What an rRPC call returns when the hub can refuse it.
+pub trait Refusal {
+    /// Why the hub refused, worded as [`reason`] words it, or `None` if it did what was asked.
+    fn refusal(&self) -> Option<String>;
+}
+
+impl Refusal for RenameOutcome {
+    fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Renamed => None,
+            Self::Missing => Some("The record no longer exists.".into()),
+            Self::EmptyTitle => Some(TitleError::Empty.to_string()),
+            Self::TitleTooLong { maximum } => {
+                let most = usize::try_from(*maximum).unwrap_or(usize::MAX);
+                Some(TitleError::TooLong { most }.to_string())
+            }
+        }
+    }
+}
+
+impl Refusal for ChoiceOutcome {
+    fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Saved => None,
+            Self::Invalid(why) | Self::Missing(why) | Self::Conflict(why) => Some(why.clone()),
+        }
+    }
+}
+
+/// The hub's answer, or what to tell the person if it didn't do what they asked. `what` is worded as [`couldnt`] words
+/// it.
+pub fn worded<T: Refusal>(what: &str, answer: rrpc::Result<T>) -> Result<T, String> {
+    let outcome = answer.map_err(|error| couldnt(what, &ClientError::from(error)))?;
+    match outcome.refusal() {
+        None => Ok(outcome),
+        Some(why) => Err(couldnt_because(what, &why)),
+    }
+}
 
 /// Worded to follow "Couldn't …: ". A refusal's own message is meant for a person, so it's said as it is.
 pub fn reason(e: &ClientError) -> String {
@@ -62,5 +105,23 @@ mod tests {
     #[test]
     fn what_the_hub_no_longer_has_is_named() {
         assert_eq!(gone("app"), "The hub no longer has this app.");
+    }
+
+    #[test]
+    fn a_refusal_or_an_error_is_worded_and_an_answer_that_did_it_comes_back() {
+        let said = |answer| worded("rename the chat", answer);
+        assert_eq!(said(Ok(RenameOutcome::Renamed)), Ok(RenameOutcome::Renamed));
+        for (answer, why) in [
+            (Ok(RenameOutcome::Missing), "Couldn't rename the chat: The record no longer exists."),
+            (Ok(RenameOutcome::EmptyTitle), "Couldn't rename the chat: a title can't be empty"),
+            (
+                Ok(RenameOutcome::TitleTooLong { maximum: 80 }),
+                "Couldn't rename the chat: a title can be at most 80 characters",
+            ),
+            (Err(rrpc::Error::Unsupported), "Couldn't rename the chat: this hub can't do that until it's updated"),
+            (Err(rrpc::Error::Timeout), "Tried to rename the chat, but the hub didn't respond."),
+        ] {
+            assert_eq!(said(answer), Err(why.to_string()));
+        }
     }
 }

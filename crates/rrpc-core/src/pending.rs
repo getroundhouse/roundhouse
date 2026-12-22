@@ -33,7 +33,24 @@ impl<T> Pending<T> {
 
 impl Pending<Vec<u8>> {
     pub(crate) fn decode<T: Message, Owner>(self) -> Pending<T, Owner> {
-        Pending { deadline: self.deadline, result: Box::pin(async move { decode(&self.await?) }), owner: PhantomData }
+        let Self { deadline, result, .. } = self;
+        Pending { deadline, result, owner: PhantomData }.map(|reply| decode(&reply?))
+    }
+}
+
+impl<T: 'static, Owner> Pending<T, Owner> {
+    /// The answer to a call that was never sent.
+    pub fn failed(error: Error) -> Self
+    where
+        T: Send,
+    {
+        Self { deadline: Instant::now(), result: Box::pin(std::future::ready(Err(error))), owner: PhantomData }
+    }
+
+    /// Runs `change` as the caller takes the result, and never if they drop the reply first.
+    pub fn map<U>(self, change: impl FnOnce(Result<T>) -> Result<U> + Send + 'static) -> Pending<U, Owner> {
+        let Self { deadline, result, .. } = self;
+        Pending { deadline, result: Box::pin(async move { change(result.await) }), owner: PhantomData }
     }
 }
 

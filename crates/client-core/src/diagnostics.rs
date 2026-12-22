@@ -121,6 +121,14 @@ impl Recorder {
     }
 
     pub(crate) fn begin<R>(&self, retry: bool) -> Option<Attempt> {
+        let name = std::any::type_name::<R>().rsplit("::").next().unwrap_or("Request");
+        let mut attempt = self.sent(name)?;
+        (attempt.retry, attempt.counts) = (retry, true);
+        Some(attempt)
+    }
+
+    /// Counts only once [`Attempt::answered`]. Otherwise a read dropped early would look like a fast one.
+    pub(crate) fn sent(&self, name: &'static str) -> Option<Attempt> {
         let weak = self.0.lock().clone();
         let live = weak.upgrade()?;
         let mut state = live.lock();
@@ -128,8 +136,16 @@ impl Recorder {
         state.id += 1;
         let id = state.id;
         state.pending.insert(id, start);
-        let name = std::any::type_name::<R>().rsplit("::").next().unwrap_or("Request");
-        Some(Attempt { weak, id, name, start, retry, timeout: false, progress: Progress::default() })
+        Some(Attempt {
+            weak,
+            id,
+            name,
+            start,
+            retry: false,
+            timeout: false,
+            counts: false,
+            progress: Progress::default(),
+        })
     }
 }
 
@@ -140,10 +156,16 @@ pub(crate) struct Attempt {
     start: Instant,
     retry: bool,
     timeout: bool,
+    counts: bool,
     pub(crate) progress: Progress,
 }
 
 impl Attempt {
+    pub(crate) fn answered<T>(mut self, answer: &rrpc::Result<T>) {
+        self.timeout = matches!(answer, Err(rrpc::Error::Timeout));
+        self.counts = true;
+    }
+
     pub(crate) fn failed(&mut self, error: &ClientError) {
         self.timeout = matches!(error, ClientError::Rpc(rrpc::Error::Timeout));
     }
@@ -154,6 +176,9 @@ impl Drop for Attempt {
         let Some(live) = self.weak.upgrade() else { return };
         let mut state = live.lock();
         state.pending.remove(&self.id);
+        if !self.counts {
+            return;
+        }
         let end = Instant::now();
         state.prune(end);
         let Progress { sending, first_byte, received } = self.progress;

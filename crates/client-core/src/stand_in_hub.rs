@@ -19,10 +19,8 @@ use crate::{Connection, Introduction, PipeClose, PipeEnd, PipeWriter, pipe as cl
 #[cfg(unix)]
 use crate::{Ends, Transport};
 
-#[cfg(test)]
 pub(crate) struct Device;
 
-#[cfg(test)]
 impl crate::Ends for Device {
     fn end(&self) {}
 
@@ -37,6 +35,11 @@ impl crate::Ends for Device {
     fn on_this_machine(&self) -> bool {
         false
     }
+}
+
+/// A connection that makes its rRPC calls on `client` and reads nothing.
+pub fn sending_to(client: rrpc::Client) -> Connection {
+    Connection::application_with_scheduler(client, None, Device, |_| panic!("unexpected read")).unwrap().0
 }
 
 pub enum Does {

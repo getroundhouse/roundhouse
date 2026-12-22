@@ -1,6 +1,8 @@
 //! A pending request is local UI state; the selected account comes only from the hub record.
 
+use client_core::refusals;
 use gpui_kit::{Context, Task};
+use protocol::client::accounts::AgentAccountsClient;
 pub(super) use protocol::client::accounts::Choice;
 use protocol::model::AgentKind;
 
@@ -19,14 +21,11 @@ impl Kept {
             return;
         }
         self.choosing.error = None;
-        let choosing = asking.hub.choose_default(agent, choice);
+        let choosing = asking.hub.send(|api: AgentAccountsClient| api.set_default(agent, choice));
         self.choosing.pending = Some(cx.spawn(async move |this, cx| {
-            let answer = choosing.recv().await;
+            let error = refusals::worded("change the default", choosing.await).err();
             let _ = this.update(cx, |this, cx| {
-                this.choosing.pending = None;
-                if let Err(e) = answer {
-                    this.choosing.error = Some(client_core::refusals::couldnt("change the default", &e));
-                }
+                this.choosing = Choosing { pending: None, error };
                 cx.notify();
             });
         }));

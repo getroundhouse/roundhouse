@@ -7,7 +7,7 @@ use desktop::last_input::last_input_was;
 use gpui_kit::{App, TestAppContext};
 use protocol::client::ClientRequest;
 use protocol::client::admin::ClientInUse;
-use test_hub::HeldList;
+use test_hub::{HeldList, rename_workspace};
 
 use super::editing::{Editing, editing, numbered};
 use crate::menus::{QUIT, choose};
@@ -31,7 +31,7 @@ fn quitting_waits_for_the_file_save_and_rename_with_an_activity_report_pending(c
     let commands = e.ui.view().hub().commands();
     e.ui.allow_quit_to_finish();
     let rename = e.hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(e.ui.view().hub().rename_workspace(e.showing.clone(), "Saved".into()));
+    drop(e.ui.view().hub().send(rename_workspace(&e.showing, "Saved")));
     e.ui.wait("the rename to reach the hub", |_| rename.held() == 1);
     assert_eq!(e.saves(), 0);
 

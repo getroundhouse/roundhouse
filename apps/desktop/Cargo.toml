@@ -29,6 +29,7 @@ testing = [
 
 [dependencies]
 protocol.workspace = true
+rrpc.workspace = true
 release-guard.workspace = true
 client-core.workspace = true
 client-dial.workspace = true
@@ -134,7 +135,6 @@ telemetry-sdk = { workspace = true, features = ["testing"] }
 look = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
-rrpc.workspace = true
 client-transcript = { workspace = true, features = ["testing"] }
 update-feed = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }

@@ -4,12 +4,13 @@ use gpui_kit::{BackGesturePhase, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::by_text;
 use protocol::capability::calls::Call;
+use protocol::client::titles::RenameOutcome;
 use protocol::event::EventBody;
 use protocol::fixtures::{question, typed_command};
 use protocol::model::SessionStatus;
 use spec_screens::subagent_chats;
 use test_hub::events::{command, edit, printed, said};
-use test_hub::{TestHub, ask_about_call};
+use test_hub::{TestHub, ask_about_call, rename_workspace};
 
 use crate::support::{Phone, TestDaemon, a_workspace, id};
 
@@ -81,10 +82,9 @@ fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppConte
     phone.open_chat(&workspace);
     assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 
-    hub.connector_with_seven()(&"desktop".into())
-        .unwrap()
-        .workspace_rename(&workspace.id, "Renamed on the desktop")
-        .unwrap();
+    let desktop = hub.connector_with_seven()(&"desktop".into()).unwrap();
+    let renamed = desktop.send(rename_workspace(&workspace.id, "Renamed on the desktop")).wait();
+    assert_eq!(renamed, Ok(RenameOutcome::Renamed));
 
     phone.wait("the new title", |phone| phone.chat_title().as_deref() == Some("Renamed on the desktop"));
 }
