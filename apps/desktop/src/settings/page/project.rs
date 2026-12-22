@@ -3,9 +3,11 @@
 use std::rc::Rc;
 
 use client_core::Hub;
+use client_ui::use_command;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, px};
+use protocol::client::projects::{ProjectsClient, Rename};
 use protocol::model::{Project, ProjectId};
 
 use super::account_row::{self, Columns, Picture, Row};
@@ -88,43 +90,23 @@ struct Repositories {
     columns: Option<Columns>,
 }
 
-#[derive(Default)]
-struct Saving {
-    pending: bool,
-    failure: Option<String>,
-}
-
 impl General {
     fn name(&self, window: &mut Window, cx: &mut App) -> gpui_kit::Div {
         let project = self.project.clone();
         let hub = self.hub.clone();
         let key = format!("project-name-{}-{}", project.id, project.name);
-        let state = window.use_keyed_state(format!("{key}-saving"), cx, |_, _| Saving::default());
-        let disabled = state.read(cx).pending || hub.is_none();
-        let failure = state.read(cx).failure.clone();
+        let save = use_command(format!("{key}-saving"), window, cx);
+        let status = save.status(cx).clone();
+        let disabled = status.is_waiting() || hub.is_none();
         let control = rename::field(key, "project-name", &project.name, disabled, window, cx, move |name, cx| {
             let Some(hub) = &hub else { return };
-            state.update(cx, |saving, cx| {
-                if saving.pending {
-                    return;
-                }
-                saving.pending = true;
-                saving.failure = None;
-                cx.notify();
-                let reply = hub.rename_project(project.id.clone(), name);
-                cx.spawn(async move |this, cx| {
-                    let failure = reply.recv().await.err().map(|e| e.to_string());
-                    let _ = this.update(cx, |saving, cx| {
-                        saving.pending = false;
-                        saving.failure = failure;
-                        cx.notify();
-                    });
-                })
-                .detach();
-            });
+            let request = Rename { project: project.id.clone(), name };
+            save.start("rename the project", hub, |api: ProjectsClient| api.rename(request), cx);
         });
+        let refused =
+            |why: &str| look::banner(look::BannerKind::Error).id("project-name-refused").child(why.to_owned());
         rows::setting("Project name", "What the sidebar calls this project.", control, window, cx)
-            .children(failure.map(|why| look::banner(look::BannerKind::Error).child(why)))
+            .children(status.failure().map(refused))
     }
 }
 

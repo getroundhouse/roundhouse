@@ -110,7 +110,7 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     let size = u64::try_from(name.len()).unwrap();
     let before = wire.stats();
     let rename = Rename { project: project.id.clone(), name: name.clone() };
-    let renamed = client.start(move |c| Ok(c.send_project_rename(rename)?)).recv().await.unwrap();
+    let renamed = client.send(|api: ProjectsClient| api.rename(rename)).await.unwrap();
     assert_eq!(renamed, RenameOutcome::Renamed);
     let saved = hub.store().get_project(&project.id).unwrap();
     assert!(saved.rev > watch.initial.through);

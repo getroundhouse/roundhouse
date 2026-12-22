@@ -16,6 +16,7 @@ mod mcp_oauth;
 /// Only a Mac has a Permissions page.
 #[cfg(target_os = "macos")]
 mod permissions;
+mod project_name;
 mod providers;
 mod search;
 mod tool_server_check;

@@ -146,7 +146,7 @@ async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
         client.send(test_hub::rename_workspace(&made.id, "Beta two")).wait(),
         Ok(titles::RenameOutcome::Renamed)
     );
-    assert_eq!(client.send_project_rename(project("Beta three")).unwrap(), RenameOutcome::Renamed);
+    assert_eq!(client.send(|api: ProjectsClient| api.rename(project("Beta three"))).wait(), Ok(RenameOutcome::Renamed));
     for reply in replies {
         reply.send(()).unwrap();
     }

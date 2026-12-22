@@ -30,7 +30,6 @@ mod options;
 mod passages;
 #[cfg(any(test, feature = "testing"))]
 mod pipe;
-mod projects;
 pub use application::{Scheduled, Work};
 pub(crate) use lists::Views;
 pub use lists::{ListWatch, ProjectWatch};

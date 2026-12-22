@@ -12,7 +12,7 @@ use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added};
 
 #[gpui_kit::test]
 fn disconnecting_with_no_hub_to_ask_says_so_under_that_accounts_row_alone(cx: &mut TestAppContext) {
-    let kept = cx.new(|_| Kept::default());
+    let kept = cx.new(Kept::new);
 
     kept.update(cx, |kept, cx| kept.disconnect(AccountId::from("a"), cx));
 

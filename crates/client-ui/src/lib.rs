@@ -10,6 +10,7 @@ pub mod attached;
 pub mod build_history;
 pub mod chatgpt;
 pub mod collections;
+mod command;
 mod composer_tray;
 pub mod dictation_model;
 pub mod dictation_status;
@@ -46,6 +47,7 @@ mod workspace_menu;
 mod workspace_popover;
 
 pub use agent_picker::{AgentPicker, ChatChoice};
+pub use command::{CommandHandle, use_command};
 pub use composer_tray::{
     StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_prompt_row, queued_prompts, steps_tray,
 };

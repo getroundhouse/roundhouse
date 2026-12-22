@@ -1,4 +1,5 @@
 use protocol::client::accounts::ChoiceOutcome;
+use protocol::client::projects;
 use protocol::client::titles::RenameOutcome;
 use protocol::model::TitleError;
 
@@ -21,6 +22,16 @@ impl Refusal for RenameOutcome {
                 let most = usize::try_from(*maximum).unwrap_or(usize::MAX);
                 Some(TitleError::TooLong { most }.to_string())
             }
+        }
+    }
+}
+
+impl Refusal for projects::RenameOutcome {
+    fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Renamed => None,
+            Self::ProjectMissing => Some("No such project.".into()),
+            Self::EmptyName | Self::ControlCharacter => Some("Give the project a name.".into()),
         }
     }
 }
