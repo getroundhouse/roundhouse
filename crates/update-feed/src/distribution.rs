@@ -48,7 +48,7 @@ impl Document {
 
 /// Publishers use the same object keys as the clients that resolve signed basenames.
 pub fn app_selection(target: &str) -> String {
-    format!("channels/current/{target}.json")
+    format!("channels/edge/{target}.json")
 }
 
 pub fn build_key(target: &str, version: &str, file: &str) -> String {
@@ -120,8 +120,8 @@ mod tests {
     fn an_override_keeps_its_path_for_channels_and_builds() {
         let sources = Sources::new("https://example.org/releases/");
         let layout = sources.target("linux-arm64");
-        assert_eq!(layout.app(), "https://example.org/releases/channels/current/linux-arm64.json");
-        assert_eq!(layout.providers(), "https://example.org/releases/channels/current/providers/linux-arm64.json");
+        assert_eq!(layout.app(), "https://example.org/releases/channels/edge/linux-arm64.json");
+        assert_eq!(layout.providers(), "https://example.org/releases/channels/edge/providers/linux-arm64.json");
         assert_eq!(layout.record("0.1.7"), "https://example.org/releases/builds/0.1.7/linux-arm64/hub.json");
         assert_eq!(layout.worker("0.1.7"), "https://example.org/releases/builds/0.1.7/linux-arm64/worker.tar.gz");
     }

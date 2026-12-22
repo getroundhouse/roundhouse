@@ -12,7 +12,7 @@ use super::manifest::{Manifest, stored};
 use super::merge::{base, projection};
 use super::prepare::base_of;
 use super::record::signed_record;
-use super::run::Run;
+use super::run::{Run, Source};
 use crate::signed::{Signed, read_pair, write_pair};
 use crate::store::Store;
 
@@ -35,7 +35,8 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
         additions.iter().copied().eq(projection(&build, &plan.manifest, &before)?.iter()),
         "feed disagrees with the signed build"
     );
-    ensure!(base_of(store, run)?.0 == read_pair(&run.base(), feed)?, "feed changed since prepare, start again");
+    let (published, source) = base_of(store, run)?;
+    ensure!(published == read_pair(&run.base(), feed)?, "feed changed since prepare, start again");
     commit(store, run, &plan, &build, &signed, &additions)?;
     if let Some((name, record)) = hub_record
         && !record.reads_back(store, &name)?
@@ -43,7 +44,14 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
         record.put(store, &name)?;
     }
     publish_downloads(store, &plan)?;
-    pair.publish(store, feed)?;
+    if source == Source::Legacy {
+        // Stage Edge first so a retry can finish both publications with the same signed bytes.
+        pair.put(store, &format!("staging/{feed}"))?;
+        freeze(store, &plan, &pair)?;
+        pair.activate(store, feed)?;
+    } else {
+        pair.publish(store, feed)?;
+    }
     // A retry may omit a delta made against a different predecessor.
     let candidates = before.iter().chain(build.packages()).collect::<Vec<_>>();
     prune(store, run, &candidates, &after)
@@ -91,10 +99,31 @@ fn publish_downloads(store: &dyn Store, plan: &Plan<'_>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The final update for clients that only know the old address is the first build that follows Edge.
+pub(super) fn freeze(store: &dyn Store, plan: &Plan<'_>, pair: &Signed) -> anyhow::Result<()> {
+    for item in &plan.desktop.downloads {
+        store.copy(&item.versioned, &format!("channels/current/{}", item.file))?;
+    }
+    if let Some(hub) = &plan.hub {
+        let key = format!("channels/current/Roundhouse-{}-hub.tar.gz", plan.target.name());
+        store.copy(&hub.archive.key, &key)?;
+    }
+    pair.publish(store, &plan.target.bridge_selection())
+}
+
 fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: &[Value]) -> anyhow::Result<()> {
+    // Older clients can still select any package in the frozen feed, including its deltas.
+    let bridge = Signed::get(store, &run.target.bridge_selection())?;
+    let protected = match bridge {
+        Some(pair) => {
+            ensure!(run.matches(&pair), "cannot prune with an unsigned bridge");
+            assets_of(&pair.file)?
+        }
+        None => Vec::new(),
+    };
     candidates.par_iter().try_for_each(|asset| {
         let name = file_name(asset)?;
-        if !lists(after, name)? {
+        if !lists(after, name)? && !lists(&protected, name)? {
             let version = version_of(asset)?;
             let plan = run.target.plan(version);
             if is_full(asset)? {

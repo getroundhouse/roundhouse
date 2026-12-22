@@ -1,4 +1,5 @@
 mod bench;
+mod bridge;
 mod checking;
 mod fixture;
 mod floors;

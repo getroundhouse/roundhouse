@@ -81,6 +81,11 @@ impl Target {
         update_feed::app_selection(self.name())
     }
 
+    /// The last selection older installations can read before they start following Edge.
+    pub fn bridge_selection(self) -> String {
+        format!("channels/current/{}.json", self.name())
+    }
+
     pub(crate) fn build_key(self, version: &str, file: &str) -> String {
         update_feed::build_key(self.name(), version, file)
     }
@@ -96,7 +101,7 @@ impl Target {
             };
             Download {
                 versioned: self.build_key(version, stored),
-                download: format!("channels/current/{PACK_ID}-{}{ending}", self.name()),
+                download: format!("channels/edge/{PACK_ID}-{}{ending}", self.name()),
                 file: format!("{PACK_ID}-{}{ending}", self.name()),
                 format,
                 content_type,

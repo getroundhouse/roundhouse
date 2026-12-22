@@ -128,7 +128,7 @@ impl Target {
         };
         let record = HubRecord { version, channel: self.name() };
         let hub = self.has_hub().then(|| Hub {
-            download: format!("channels/current/{PACK_ID}-{}-hub.tar.gz", self.name()),
+            download: format!("channels/edge/{PACK_ID}-{}-hub.tar.gz", self.name()),
             archive: Archive {
                 key: self.build_key(version, "hub.tar.gz"),
                 file: record.archive_name(),

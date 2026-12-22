@@ -43,6 +43,7 @@ impl Run {
 pub(crate) enum Source {
     Live,
     Staged,
+    Legacy,
 }
 
 /// The feed published as `name`, and its signature, once they match: the newer of the one apps read and the one

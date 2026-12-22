@@ -32,7 +32,7 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-const CHANNEL: &str = "channels/current/macos-arm64.json";
+const CHANNEL: &str = "channels/edge/macos-arm64.json";
 
 pub(super) fn package_path(version: &str) -> String {
     format!("builds/{version}/macos-arm64/full.nupkg")

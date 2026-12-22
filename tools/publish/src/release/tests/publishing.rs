@@ -222,8 +222,8 @@ fn no_release_writes_flat_files_or_a_second_feed() {
         for (name, _) in bench.held() {
             assert!(
                 name.starts_with("builds/")
-                    || name.starts_with("channels/current/")
-                    || name.starts_with("staging/channels/current/"),
+                    || name.starts_with("channels/edge/")
+                    || name.starts_with("staging/channels/edge/"),
                 "{name}"
             );
             assert!(!name.contains("releases."), "{name}");

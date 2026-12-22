@@ -13,7 +13,7 @@ use super::keeping::{NoProvider, PublishedProviders};
 use crate::published_workers::ReleasedHubs;
 
 const CHANNEL: &str = "linux-arm64";
-const LIST: &str = "channels/current/providers/linux-arm64.json";
+const LIST: &str = "channels/edge/providers/linux-arm64.json";
 
 /// Releases nothing can be read from, since a connection there is refused.
 pub(crate) fn nowhere() -> ReleasedHubs {
