@@ -44,9 +44,7 @@ fn changing_the_default_keeps_provider_settings_open(cx: &mut TestAppContext) {
     ui.wait("provider preferences", |ui| ui.has("preferences"));
     ui.click("preferences");
     ui.pick_item("hub-default", "remote, Build Studio");
-    ui.wait("the new hub default", |ui| {
-        ui.view().records().providers().iter().any(|p| p.is_default && p.name.as_str() == "remote")
-    });
+    ui.wait("the new hub default", |ui| ui.texts_shown().contains("Default · remote"));
     ui.wait("provider settings stay open", |ui| ui.on("hub-default"));
     assert!(!ui.has("Machine sizes"));
     ui.click("provider-remote");
