@@ -117,9 +117,9 @@ impl WireRules {
         self.once_seven(method, || hub::SevenAction::Unsupported);
     }
 
-    /// Let the real command finish, then lose its answer once.
-    pub fn lose_next_seven_reply(&self, method: &'static str) {
-        self.once_seven(method, || hub::SevenAction::LoseReply);
+    /// Lets the next call run, then fails it with `Disconnected` in place of its reply.
+    pub fn disconnect_after_next_seven(&self, method: &'static str) {
+        self.once_seven(method, || hub::SevenAction::RunThenDisconnect);
     }
 
     fn once_seven(&self, method: &'static str, action: fn() -> hub::SevenAction) {

@@ -114,7 +114,7 @@ impl Source for RecordsSource {
         {
             let mut records = held.lock();
             if !connection.inner.folding.owns(&records) {
-                return Err(ClientError::Disconnected);
+                return Err(rrpc::Error::Disconnected.into());
             }
             records.set_agents(agents);
         }
@@ -128,7 +128,7 @@ impl Source for RecordsSource {
             self.apply(connection, held, item)?;
         }
         // Its channel closed before the list came, as when the connection goes.
-        Err(ClientError::Disconnected)
+        Err(rrpc::Error::Disconnected.into())
     }
 
     fn apply(&mut self, connection: &Connection, held: &Mutex<HubRecords>, item: SubscriptionItem) -> Result<bool> {
@@ -143,7 +143,7 @@ impl Source for RecordsSource {
 
 pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: SubscriptionItem) -> Result<bool> {
     if !connection.inner.folding.owns(held) {
-        return Err(ClientError::Disconnected);
+        return Err(rrpc::Error::Disconnected.into());
     }
     Ok(match item {
         SubscriptionItem::Listed(listed) => match *listed {

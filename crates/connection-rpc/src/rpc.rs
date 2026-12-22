@@ -101,7 +101,7 @@ impl Calls {
         self.waiting.load(Ordering::Relaxed)
     }
 
-    /// Never retry on the control stream. Losing the reply doesn't say whether the request took effect.
+    /// Never retry on the control stream. A request that times out or disconnects may still take effect.
     pub async fn call(&self, request: &[u8], route: Route) -> io::Result<Vec<u8>> {
         self.call_observed(request, route, || {}, || {}).await
     }

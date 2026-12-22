@@ -205,7 +205,7 @@ fn a_save_whose_read_is_cut_off_fails_and_says_why(cx: &mut TestAppContext) {
 
     e.ui.press("secondary-s");
 
-    let said = "Couldn't save: the connection to the hub was lost";
+    let said = "Tried to save, but the hub didn't respond.";
     e.ui.wait("the failure", |ui| blocked_says(ui).as_deref() == Some(said));
     assert_eq!(e.shown(), numbered(3).replace("line 2\n", "line 2x\n"));
     e.list.let_go();

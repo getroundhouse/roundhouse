@@ -123,7 +123,7 @@ pub trait DownloadExt<T: Blob> {
 
 impl<T: Blob> DownloadExt<T> for Transfer<T> {
     /// One bounded checkpoint at a time. Stop between calls to pause a download.
-    /// A lost reply leaves the checkpoint authoritative on restart.
+    /// After a failed call, continue from the checkpoint.
     async fn download(
         &self,
         client: &rrpc::Client,

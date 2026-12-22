@@ -68,13 +68,13 @@ mod tests {
         assert_eq!(request.input, rrpc::encode((&key,)).unwrap());
         assert!((before + EXTERNAL_TIMEOUT..=submitted + EXTERNAL_TIMEOUT).contains(&request.deadline.unwrap()));
         respond.send(Err(Error::Timeout)).unwrap();
-        assert!(matches!(pending.wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(pending.wait(), Err(ClientError::Rpc(rrpc::Error::Timeout))));
 
         let late = hub.test_provider(key);
         let old = next();
         hub.carry_on_to(&open());
         old.respond.send(rrpc::encode(TestOutcome::Reachable)).unwrap();
-        assert!(matches!(late.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(late.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
         assert!(checks.is_empty());
     }
 

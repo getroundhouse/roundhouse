@@ -220,6 +220,6 @@ fn more(state: &mut AddProject, _: &mut Folders) {
 fn more_failed(state: &mut AddProject, _: &mut Folders) {
     list(state, true);
     if let Some(ask) = state.more() {
-        state.read(&ask, Err(client_core::ClientError::Disconnected));
+        state.read(&ask, Err(rrpc::Error::Disconnected.into()));
     }
 }

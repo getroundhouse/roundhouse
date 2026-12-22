@@ -12,7 +12,7 @@ use protocol::client::{ClientRequest, Request as _};
 use protocol::model::{Level, Records, Seq, SessionId};
 
 use super::connection::{Inner, subscription_channel};
-use super::{ClientError, Connection, Ended, Result, SubscriptionItem};
+use super::{Connection, Ended, Result, SubscriptionItem};
 
 /// Each channel's sender is kept while its [`Subscription`] lasts, even while it follows nothing, so its channel closes
 /// only once the subscription ends, falls behind or loses its connection.
@@ -116,7 +116,7 @@ impl Changing {
         {
             let mut channels = self.connection.subscriptions.lock();
             if !channels.senders.contains_key(&self.channel) {
-                return Err(ClientError::Disconnected);
+                return Err(rrpc::Error::Disconnected.into());
             }
             for id in &stop {
                 channels.of.remove(id);
@@ -197,7 +197,7 @@ impl Connection {
                 return Ok(*records);
             }
         }
-        Err(ClientError::Disconnected)
+        Err(rrpc::Error::Disconnected.into())
     }
 }
 

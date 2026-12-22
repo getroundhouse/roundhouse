@@ -144,7 +144,7 @@ fn a_write_that_fails_ends_the_connection() {
 
     let typed = client.terminal_typed(&"t".into(), Typed::Text { text: "x".into() });
 
-    assert!(matches!(typed, Err(ClientError::Disconnected)), "{typed:?}");
+    assert!(matches!(typed, Err(ClientError::Rpc(rrpc::Error::Disconnected))), "{typed:?}");
     assert!(client.is_disconnected());
 }
 

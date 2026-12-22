@@ -1,6 +1,6 @@
 use protocol::model::{AgentDescription, AgentKind};
 
-use crate::{ClientError, Connection, Result};
+use crate::{Connection, Result};
 
 /// Until the hub has described them, a view offers only what a chat already runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -14,9 +14,8 @@ impl Agents {
     pub fn read(connection: &Connection) -> Result<Agents> {
         match connection.agent_list() {
             Ok(described) => Ok(Agents { described }),
-            Err(error) if error.is_unauthorized() => Err(error),
-            Err(ClientError::Api(_) | ClientError::Unexpected(_)) => Ok(Agents::default()),
-            Err(error) => Err(error),
+            Err(error) if error.is_unauthorized() || error.no_response() => Err(error),
+            Err(_) => Ok(Agents::default()),
         }
     }
 

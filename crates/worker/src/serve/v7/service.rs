@@ -48,25 +48,25 @@ impl HubLinkV7 {
 
     /// Cut the connection after binding so the hub has no reply to persist.
     #[cfg(any(test, feature = "testing"))]
-    pub fn lose_listen_reply(&self) -> tokio::sync::oneshot::Receiver<u16> {
+    pub fn disconnect_before_listen_reply(&self) -> tokio::sync::oneshot::Receiver<u16> {
         let (send, served) = tokio::sync::oneshot::channel();
-        *self.stop.lose_listen.lock() = Some(send);
+        *self.stop.close_at_listen.lock() = Some(send);
         served
     }
 
     /// A caller dropping its future could race the request itself. Cut this wire at the latch instead.
     #[cfg(any(test, feature = "testing"))]
-    pub fn lose_shutdown_reply(&self) {
-        self.stop.lose_reply.store(true, Ordering::SeqCst);
+    pub fn disconnect_before_shutdown_reply(&self) {
+        self.stop.close_at_stop.store(true, Ordering::SeqCst);
     }
 }
 
 struct Shutdown {
     requested: AtomicBool,
     #[cfg(any(test, feature = "testing"))]
-    lose_reply: AtomicBool,
+    close_at_stop: AtomicBool,
     #[cfg(any(test, feature = "testing"))]
-    lose_listen: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<u16>>>,
+    close_at_listen: parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<u16>>>,
     wire: connection_iroh::Connection,
 }
 
@@ -138,8 +138,8 @@ impl Control for Service {
     async fn shutdown(&self, cx: Context) -> HandlerResult<StopOutcome> {
         self.stop.requested.store(true, Ordering::SeqCst);
         #[cfg(any(test, feature = "testing"))]
-        if self.stop.lose_reply.load(Ordering::SeqCst) {
-            self.stop.wire.close(0u32.into(), b"lost shutdown reply");
+        if self.stop.close_at_stop.load(Ordering::SeqCst) {
+            self.stop.wire.close(0u32.into(), b"disconnect before shutdown reply");
         }
         // The hub can keep this connection open after the reply. Stop accepting and reap jobs before acknowledging.
         self.preflight.stop_all().await;
@@ -159,8 +159,8 @@ impl ToolProxy for Service {
             }
         };
         #[cfg(any(test, feature = "testing"))]
-        if let (ListenOutcome::Listening(port), Some(send)) = (&answer, self.stop.lose_listen.lock().take()) {
-            self.stop.wire.close(0u32.into(), b"lost listen reply");
+        if let (ListenOutcome::Listening(port), Some(send)) = (&answer, self.stop.close_at_listen.lock().take()) {
+            self.stop.wire.close(0u32.into(), b"disconnect before listen reply");
             let _ = send.send(port.get());
         }
         cx.reply(answer)
@@ -235,9 +235,9 @@ async fn serve(
     let stop = Arc::new(Shutdown {
         requested: AtomicBool::new(false),
         #[cfg(any(test, feature = "testing"))]
-        lose_reply: AtomicBool::new(false),
+        close_at_stop: AtomicBool::new(false),
         #[cfg(any(test, feature = "testing"))]
-        lose_listen: parking_lot::Mutex::default(),
+        close_at_listen: parking_lot::Mutex::default(),
         wire: wire.clone(),
     });
     let service =

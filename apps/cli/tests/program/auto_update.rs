@@ -31,7 +31,7 @@ fn auto_update_prints_the_saved_value_and_null_without_a_feed() {
 }
 
 #[test]
-fn losing_the_auto_update_reply_after_commit_does_not_redial() {
+fn a_disconnect_after_auto_update_commits_does_not_redial() {
     let local = Local::new();
     test_hub::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
@@ -41,7 +41,7 @@ fn losing_the_auto_update_reply_after_commit_does_not_redial() {
         assert_eq!(wire.alpn(), V7.alpn());
         local.list_client();
         let hub = local.hub.hub().clone();
-        let lost = wire.clone();
+        let closing = wire.clone();
         let (held, ready) = tokio::sync::oneshot::channel();
         let disconnect = tokio::task::spawn_blocking(move || {
             let _held = hub.hold_switch_publication();
@@ -49,7 +49,7 @@ fn losing_the_auto_update_reply_after_commit_does_not_redial() {
             waiting::thread::until(WITHIN, "the stored preference to change", || {
                 hub.store().hub_settings().unwrap().auto_update == Some(false)
             });
-            lost.close(0u32.into(), b"lost switch reply");
+            closing.close(0u32.into(), b"disconnect before the reply");
         });
         ready.await.unwrap();
         let serving = tokio::spawn(local.hub.hub().clone().serve_loopback(wire));

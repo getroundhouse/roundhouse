@@ -1,7 +1,7 @@
 use protocol::client::{Request, drafts};
 
 use super::{Agreed, DraftChange, Said};
-use crate::{ClientError, Connection, Prepared, Result};
+use crate::{Connection, Prepared, Result};
 
 pub(super) enum Save {
     Composer(Edit<drafts::SessionDraft>),
@@ -100,7 +100,7 @@ impl<R: Request + Clone> Edit<R> {
             Some(call) => connection.try_call_prepared(call)?,
             // Goes at client protocol 7. Without JSON retry support, the client waits for a new connection.
             None => match connection.call(self.request.clone()) {
-                Err(ClientError::Io(_)) => return None,
+                Err(error) if error.no_response() && !error.is_disconnected() => return None,
                 answer => answer,
             },
         };

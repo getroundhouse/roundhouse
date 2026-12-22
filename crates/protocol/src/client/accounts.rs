@@ -46,7 +46,7 @@ pub enum Choice {
     Automatic,
 }
 
-/// The account and settings records carry the current values, including after a lost reply.
+/// The account and settings records carry the current values, including when no outcome arrives.
 #[must_use]
 #[rrpc::message]
 #[derive(Debug, PartialEq, Eq)]

@@ -40,7 +40,7 @@ fn a_hub_update_from_another_device_stays_in_the_sidebar_until_caught_up(cx: &mu
 }
 
 #[gpui_kit::test]
-fn losing_the_reply_to_an_update_request_only_says_reconnecting(cx: &mut TestAppContext) {
+fn disconnecting_during_an_update_request_only_says_reconnecting(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     hub.offer_hub_update("1.2.3");

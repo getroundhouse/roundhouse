@@ -1,4 +1,4 @@
-use client_core::Hub;
+use client_core::{Hub, refusals};
 use client_ui::local_storage::{FolderForm, FolderRow, action};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
@@ -28,7 +28,7 @@ impl Reading {
                 match result {
                     Ok(saved) => this.saved = Some(saved),
                     Err(e) if e.is_unsupported() => this.saved = None,
-                    Err(e) => this.failed = Some(format!("Couldn’t check the storage folder. {e}")),
+                    Err(e) => this.failed = Some(refusals::couldnt("check the storage folder", &e)),
                 }
                 cx.notify();
             });
@@ -199,7 +199,7 @@ impl Edit {
                         current.folder
                     )),
                     Ok(StorageOutcome::Refused(why)) => Some(why),
-                    Err(e) => Some(format!("Couldn’t confirm the storage folder. {e}")),
+                    Err(e) => Some(refusals::couldnt("change the storage folder", &e)),
                 };
                 cx.notify();
             });

@@ -41,16 +41,15 @@ impl Connection {
 
 impl ReadBack {
     pub(crate) fn cut_off(files: Vec<Attachment>) -> ReadBack {
-        ReadBack(files.into_iter().map(|file| (file, Err(ClientError::Disconnected))).collect())
+        ReadBack(files.into_iter().map(|file| (file, Err(rrpc::Error::Disconnected.into()))).collect())
     }
 
     /// `None` for files no longer `waiting`, such as ones a change made elsewhere stopped naming, and for a read the
     /// connection cut off, since they're read again on the next connection.
     pub fn came_back(self, waiting: &[Attachment]) -> Option<CameBack> {
         let still_waiting = waiting.iter().map(|file| &file.id).eq(self.0.iter().map(|(file, _)| &file.id));
-        let cut_off = |(_, data): &(Attachment, Result<Vec<u8>, ClientError>)| {
-            matches!(data, Err(ClientError::Io(_) | ClientError::Disconnected))
-        };
+        let cut_off =
+            |(_, data): &(Attachment, Result<Vec<u8>, ClientError>)| data.as_ref().is_err_and(ClientError::no_response);
         if !still_waiting || self.0.iter().any(cut_off) {
             return None;
         }

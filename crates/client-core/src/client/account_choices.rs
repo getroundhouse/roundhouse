@@ -39,7 +39,7 @@ impl Connection {
         call: impl FnOnce(AgentAccountsClient) -> rrpc::Command<ChoiceOutcome>,
     ) -> Result<()> {
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let mut attempt = self.lasting().recorder.begin::<R>(false);

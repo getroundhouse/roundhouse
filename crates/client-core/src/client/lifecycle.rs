@@ -117,7 +117,7 @@ mod tests {
     use crate::stand_in_hub::Does;
 
     #[test]
-    fn a_restart_with_a_lost_reply_is_sent_only_once() {
+    fn a_restart_that_times_out_is_sent_only_once() {
         use crate::client::queries::{Peer, Query};
 
         let (client, heard) = control_pipe("desktop");
@@ -127,7 +127,7 @@ mod tests {
         let Query { request, respond } = calls.recv_timeout(waiting::LIMIT).unwrap();
         assert_eq!(request.method.name, "Hub.restart");
         respond.send(Err(Error::Timeout)).unwrap();
-        assert!(matches!(restart.join().unwrap(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(restart.join().unwrap(), Err(ClientError::Rpc(rrpc::Error::Timeout))));
         assert!(calls.is_empty());
         assert!(!heard.try_iter().any(|call| matches!(call, ClientRequest::HubShutdown)));
     }
@@ -170,7 +170,7 @@ mod tests {
         assert!((started + INITIAL_READ..=received + INITIAL_READ).contains(&request.deadline.unwrap()));
         assert!(hub.commands().finished().try_recv().is_ok(), "status shouldn't hold up exit");
         refuse.send(Error::Timeout).unwrap();
-        assert!(matches!(read.wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(read.wait(), Err(ClientError::Rpc(rrpc::Error::Timeout))));
 
         let revoked = hub.read_status();
         let StatusRead { refuse, .. } = requests.recv_timeout(waiting::LIMIT).unwrap();

@@ -98,13 +98,13 @@ impl Attempt {
 }
 
 #[test]
-fn a_lost_reply_repeats_the_same_save_across_connections() {
+fn a_save_that_disconnects_is_sent_again_unchanged_on_the_next_connection() {
     let (one, first) = connect(true);
     let drafts = Drafts::start(&one);
     drafts.set(change("first"));
     let sent = first.recv_timeout(waiting::LIMIT).unwrap();
     let id = sent.id();
-    sent.reply.send(Err(ClientError::Disconnected)).unwrap();
+    sent.reply.send(Err(rrpc::Error::Disconnected.into())).unwrap();
     drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(drafts.unkept(&DraftKey::NewWorkspace));
 
@@ -172,7 +172,7 @@ fn reconnecting_to_an_older_hub_never_turns_a_prepared_save_into_a_fresh_write()
     let drafts = Drafts::start(&one);
     drafts.set(change("first"));
     let sent = first.recv_timeout(waiting::LIMIT).unwrap();
-    sent.reply.send(Err(ClientError::Disconnected)).unwrap();
+    sent.reply.send(Err(rrpc::Error::Disconnected.into())).unwrap();
 
     let (older, bare) = connect(false);
     drafts.reconnect(&older);
@@ -196,7 +196,7 @@ fn older_hubs_still_get_bare_saves_on_reconnect() {
     let sent = first.recv_timeout(waiting::LIMIT).unwrap();
     let request = frame::decode::<ClientRequest>(&sent.bytes).unwrap();
     assert!(matches!(request, ClientRequest::NewWorkspaceDraftKeep(_)));
-    sent.reply.send(Err(ClientError::Disconnected)).unwrap();
+    sent.reply.send(Err(rrpc::Error::Disconnected.into())).unwrap();
 
     let (two, next) = connect(false);
     drafts.reconnect(&two);

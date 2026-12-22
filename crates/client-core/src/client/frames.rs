@@ -4,7 +4,8 @@ use std::sync::Arc;
 use protocol::client::{HubFrame, ReplyOutcome};
 use protocol::frame;
 
-use super::connection::{ClientError, Inner, SubscriptionItem};
+use super::ClientError;
+use super::connection::{Inner, SubscriptionItem};
 use super::subscribing::fell_behind;
 
 pub(super) fn read_frames(inner: &Arc<Inner>, stream: impl std::io::Read) {
@@ -77,7 +78,7 @@ pub(super) fn end_connection(inner: &Inner) {
     }
     let pending: Vec<_> = inner.pending.lock().drain().collect();
     for (_, reply) in pending {
-        let _ = reply.send(Err(ClientError::Disconnected));
+        let _ = reply.send(Err(rrpc::Error::Disconnected.into()));
     }
     // Dropping the senders closes each channel once what's in it has been read, and `ended` says why.
     inner.subscriptions.lock().clear();

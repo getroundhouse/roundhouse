@@ -212,7 +212,7 @@ async fn a_prompt_on_its_way_as_the_connection_drops_is_left_for_the_worker_to_s
             history.delivery().unwrap().fact,
             diagnostics::Fact::Report(protocol::event::diagnostic::Report::PromptDispatched { prompt_seq }) if prompt_seq == sent
         ));
-        assert!(history.failure().is_none(), "a lost reply leaves delivery undecided");
+        assert!(history.failure().is_none(), "a disconnect leaves delivery undecided");
         let live = cut.hub.live_session(&cut.chat).await.unwrap();
         live.take_up_line(Some(if worker_holds_it { vec![sent] } else { Vec::new() }), None).await;
         cut.reached_again();

@@ -274,7 +274,7 @@ impl<H> Shared<H> {
 
     pub(in crate::client) fn failed(&self, error: FollowError) {
         let (FollowError::Following(cause) | FollowError::Asked(cause)) = &error;
-        if !matches!(cause, ClientError::Disconnected) {
+        if !cause.is_disconnected() {
             self.errors.lock().push(error);
         }
         self.changed();

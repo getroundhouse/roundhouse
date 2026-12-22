@@ -233,7 +233,7 @@ async fn two_windows_on_one_device_delay_updates_independently() {
 
     let (second, other) = standalone(&device, &listener.address).await;
     let mut dialed = Some(other.clone());
-    let link = client_core::OnHub::connect(move || dialed.take().ok_or(client_core::ClientError::Disconnected));
+    let link = client_core::OnHub::connect(move || dialed.take().ok_or_else(|| rrpc::Error::Disconnected.into()));
     let window = link.hub();
     let projects = window.watch_projects();
     let (left, right, list) = tokio::join!(

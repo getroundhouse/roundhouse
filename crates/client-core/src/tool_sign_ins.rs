@@ -183,6 +183,6 @@ mod tests {
         assert_eq!(couldnt_finish(&refused(ErrorCode::InvalidRequest)), hubs_message);
         assert_eq!(couldnt_start(&refused(ErrorCode::NotFound)), "The hub no longer has this MCP server.");
         assert_eq!(couldnt_start(&refused(ErrorCode::Unavailable)), hubs_message);
-        assert_eq!(couldnt_start(&ClientError::Disconnected), "Couldn't sign in: the connection to the hub was lost");
+        assert_eq!(couldnt_start(&rrpc::Error::Disconnected.into()), "Tried to sign in, but the hub didn't respond.");
     }
 }

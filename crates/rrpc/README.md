@@ -67,7 +67,7 @@ Create the session on its runtime or pass a handle to `Session::with_executor`. 
 
 Cancelling an independent query closes its stream once any active poll returns. On stdio, a pending chunk can delay closure until credit arrives or `io_timeout` expires. When the server sees closure it drops the async handler. Blocking work already running must check cancellation itself.
 
-**rRPC makes one attempt per command.** A missing reply leaves the effect uncertain. The application decides whether another attempt is useful and safe. For a rename, let the watch show the current name. Repeating the edit could overwrite a newer name.
+**rRPC makes one attempt per command.** After a timeout or disconnect, the command may still take effect. The application decides whether another attempt is useful and safe. For a rename, let the watch show the current name. Repeating the edit could overwrite a newer name.
 
 The method timeout bounds how long the original caller waits from submission. Shorten it with `.until(deadline)`. Local queueing and forwarding consume that budget. Each sender passes the remaining duration to the next peer. Carry `cx.deadline()` into nested calls and keep the same deadline across retries in one wait.
 
@@ -104,7 +104,7 @@ Both peers must agree to ordered calls. Each active key uses one duplex stream. 
 
 The first request the server understands establishes the ordering key. An unknown method, a service the router doesn't serve or unreadable arguments get a numbered `Unsupported` without running a handler. Later requests can still use that method with different arguments. A gap in the numbers or a conflicting key ends the burst.
 
-When the server lacks capacity for a numbered request, it returns `Overloaded` for that request without running its handler. Earlier calls keep their replies and the key remains usable. An initial unnumbered `Overloaded` refuses the whole burst before dispatch. If the client loses that refusal, it cannot tell whether the work ran. An unnumbered failure after a numbered reply is a protocol error.
+When the server lacks capacity for a numbered request, it returns `Overloaded` for that request without running its handler. Earlier calls keep their replies and the key remains usable. An initial unnumbered `Overloaded` refuses the whole burst before dispatch. If the connection drops before that refusal arrives, the client cannot tell whether the work ran. An unnumbered failure after a numbered reply is a protocol error.
 
 If a reply exceeds the frame limit before writing starts, the server sends `TooLarge` with the same number when the smaller failure fits the remaining budget and frame limit. The handler may already have taken effect. A partial write stops the sequence.
 
@@ -152,7 +152,7 @@ A state or live feed installs its receiver before capturing the baseline. Return
 
 ## Processing events
 
-[The print log](examples/print-shop/tests/consumer/recovery.rs) saves a cursor with each entry and resumes after a failed write or lost acknowledgement. [The sensors](examples/print-shop/tests/consumer/modes.rs) show which events to keep when a stream fills up.
+[The print log](examples/print-shop/tests/consumer/recovery.rs) saves a cursor with each entry and resumes after a failed write or a disconnect. [The sensors](examples/print-shop/tests/consumer/modes.rs) show which events to keep when a stream fills up.
 
 Create one `rrpc_runtime::Publishers::new(bytes_per_stream, limits)` for an authorized peer. Keep it across connections and pass a clone into each router. The [Iroh example](examples/print-shop/tests/consumer/events.rs) opens one watch per chat.
 

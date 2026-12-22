@@ -60,7 +60,7 @@ impl WorkspacePane {
             let log = reading.recv().await.map(|log| log.text);
             let _ = this.update(cx, |t, cx| {
                 if t.setup_log.is_some() {
-                    t.setup_log = Some(log.unwrap_or_else(|e| format!("Couldn't read the log: {e}")));
+                    t.setup_log = Some(log.unwrap_or_else(|e| client_core::refusals::couldnt("read the log", &e)));
                     cx.notify();
                 }
             });

@@ -39,7 +39,7 @@ pub struct WorkspaceFileRead {
 /// meanwhile to other lines leaves each hunk where it was made, and one to a hunk's own lines can make them fit a place
 /// nearby, where the hunk is applied.
 ///
-/// Safe to send again: a file that's exactly what the patch makes, from a first send whose reply was lost, is found
+/// Safe to send again: a file that's exactly what the patch makes, from an earlier send, is found
 /// applied and isn't changed. After another change too, the patch isn't applied, since a hunk found as the patch leaves
 /// it could be that change's. Two patches made from one text can't be told apart by it, so a patch that arrives after
 /// another client's patch put the file back to that text applies again.

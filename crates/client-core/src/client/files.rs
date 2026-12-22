@@ -168,9 +168,7 @@ mod tests {
 
         assert!(locate(Err(Error::Unsupported)).wait().unwrap_err().is_unsupported());
         assert!(locate(Err(Error::Unauthorized)).wait().unwrap_err().is_unauthorized());
-        assert!(
-            matches!(locate(Err(Error::Timeout)).wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut)
-        );
+        assert!(matches!(locate(Err(Error::Timeout)).wait(), Err(ClientError::Rpc(Error::Timeout))));
         let reply = rrpc::encode;
         assert!(locate(reply(Location::NotFound)).wait().unwrap_err().is_not_found());
         let failed = locate(Err(Error::Internal)).wait().unwrap_err();
@@ -178,12 +176,12 @@ mod tests {
             crate::refusals::couldnt("open build.log", &failed),
             "Couldn't open build.log: the service could not complete the exchange"
         );
-        assert!(matches!(failed, ClientError::Api(e) if e.code == ErrorCode::Internal));
+        assert!(matches!(failed, ClientError::Rpc(Error::Internal)));
         let malformed = locate(Ok(Vec::new())).wait();
-        assert!(matches!(malformed, Err(ClientError::Api(e)) if e.code == ErrorCode::Internal));
+        assert!(matches!(malformed, Err(ClientError::Rpc(Error::Malformed))));
 
         let old = locate(reply(Location::Placed("/w/old.log".into())));
         connection.disconnect();
-        assert!(matches!(old.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(old.wait(), Err(ClientError::Rpc(Error::Disconnected))));
     }
 }

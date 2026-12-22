@@ -9,7 +9,7 @@ pub const KEEP_MS: i64 = 86_400_000;
 
 #[rrpc::service]
 pub trait Telemetry {
-    /// Retry with the same producer, signal and sequence after a lost reply.
+    /// After a timeout or disconnect, retry with the same producer, signal and sequence.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn submit(batch: Batch) -> Command<Receipt>;
 }

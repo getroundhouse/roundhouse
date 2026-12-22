@@ -6,6 +6,7 @@ mod application;
 mod at_level;
 mod chips;
 mod commands;
+mod error;
 mod exchange;
 mod lifecycle;
 // Goes at client protocol 7 once views replace the records feed and the records folded in from JSON replies.
@@ -40,7 +41,6 @@ mod providers;
 #[cfg(test)]
 pub(crate) mod queries;
 mod queueing;
-mod rrpc_error;
 mod sent_call;
 mod switches;
 mod terminals;
@@ -89,7 +89,9 @@ mod subscribing;
 pub(crate) use connection::Lasting;
 #[cfg(test)]
 use connection::SUBSCRIPTION_CAPACITY;
-pub use connection::{ClientError, Connection, Ended, Prepared, Result, SubscriptionItem, hub_is_missing};
+pub use connection::{Connection, Ended, Prepared, SubscriptionItem};
+pub(crate) use error::NO_RESPONSE;
+pub use error::{ClientError, Result, hub_is_missing};
 pub use subscribing::Subscription;
 
 mod transport;

@@ -221,7 +221,10 @@ async fn revocation_cannot_be_mistaken_for_a_successful_shutdown() {
     let pid = device.hub_status().unwrap().pid;
     running.local.device_revoke(&id).unwrap();
     let refused = device.stop_hub().unwrap_err();
-    assert!(refused.is_unauthorized() || matches!(refused, client_core::ClientError::Disconnected), "{refused}");
+    assert!(
+        refused.is_unauthorized() || matches!(refused, client_core::ClientError::Rpc(rrpc::Error::Disconnected)),
+        "{refused}"
+    );
     assert_eq!(running.local.hub_status().unwrap().pid, pid);
 }
 
@@ -257,7 +260,8 @@ async fn a_paired_client_recovers_the_only_winner_even_without_either_join_reply
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
-    use client_core::ClientError::Disconnected;
+    use client_core::ClientError::Rpc;
+    use rrpc::Error::Disconnected;
 
     let first = Running::start().await;
     let second = first.beside();
@@ -267,10 +271,10 @@ async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
 
     app.carry_on_to(&second.local);
 
-    assert!(matches!(late.await, Err(Disconnected)));
+    assert!(matches!(late.await, Err(Rpc(Disconnected))));
     let wait = app.pairing_wait(&invitation);
-    assert!(matches!(wait.await, Err(Disconnected)));
-    assert!(matches!(second.local.pairing_wait(&invitation).await, Err(Disconnected)));
+    assert!(matches!(wait.await, Err(Rpc(Disconnected))));
+    assert!(matches!(second.local.pairing_wait(&invitation).await, Err(Rpc(Disconnected))));
 }
 
 #[tokio::test(flavor = "multi_thread")]

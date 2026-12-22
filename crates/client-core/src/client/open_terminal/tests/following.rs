@@ -147,11 +147,11 @@ fn a_lost_or_late_signal_never_closes_the_shell() {
     assert!(finished.try_recv().is_err());
     open.follow.quietly(|held| drop(held.given.take()));
     finished.recv_timeout(waiting::LIMIT).unwrap();
-    assert!(matches!(lost.wait(), Err(crate::ClientError::Disconnected)));
+    assert!(matches!(lost.wait(), Err(crate::ClientError::Rpc(rrpc::Error::Disconnected))));
 
     let late = open.close_shell_until(&hub, Instant::now());
     hub.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
-    assert!(matches!(late.wait(), Err(crate::ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+    assert!(matches!(late.wait(), Err(crate::ClientError::Rpc(rrpc::Error::Timeout))));
 
     release.send(()).unwrap();
     frame_when(&open, "the first screen", |_| true);

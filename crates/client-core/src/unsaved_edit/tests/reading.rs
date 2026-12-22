@@ -46,9 +46,9 @@ fn a_read_that_failed_lets_the_save_waiting_for_it_go_and_say_why() {
 
     let steps = edit.read(ticket, Read::Failed);
     let again = follow(&mut edit, steps).save();
-    assert!(edit.reply(&again, Err(crate::ClientError::Disconnected)).is_nothing());
+    assert!(edit.reply(&again, Err(rrpc::Error::Disconnected.into())).is_nothing());
 
-    assert_eq!(edit.state(), State::Blocked(Blocked::Failed("Couldn't save: the connection to the hub was lost")));
+    assert_eq!(edit.state(), State::Blocked(Blocked::Failed("Tried to save, but the hub didn't respond.")));
 }
 
 /// The read a refused save waits for finds the file isn't text, so the save says why rather than go again from the text
@@ -213,7 +213,7 @@ fn a_read_that_isn_t_text_lets_the_lines_go_only_if_nothing_typed_is_lost() {
 #[test]
 fn a_failure_stops_blocking_once_the_file_read_holds_what_was_typed() {
     let (mut edit, save) = saving_two();
-    assert!(edit.reply(&save, Err(crate::ClientError::Disconnected)).is_nothing());
+    assert!(edit.reply(&save, Err(rrpc::Error::Disconnected.into())).is_nothing());
 
     edit.read_now(&edited(READ, 1, "TWO"));
 

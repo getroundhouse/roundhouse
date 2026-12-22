@@ -1,7 +1,7 @@
 //! The hub makes the workspace from what it keeps of the dialog, files and all, once that's kept.
 
 #[cfg(test)]
-use client_core::{ClientError, FileToSend};
+use client_core::FileToSend;
 #[cfg(test)]
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 #[cfg(test)]

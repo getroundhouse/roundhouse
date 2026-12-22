@@ -1,4 +1,4 @@
-//! A retry policy says what can be sent again after losing an answer. A call that targets whatever is current,
+//! A retry policy says what can be sent again after a timeout or disconnect. A call that targets whatever is current,
 //! such as cancelling a turn or running setup again, could reach a different turn or run. Terminal input would
 //! be typed twice. None of these is replayed automatically.
 

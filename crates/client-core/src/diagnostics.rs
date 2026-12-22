@@ -145,7 +145,7 @@ pub(crate) struct Attempt {
 
 impl Attempt {
     pub(crate) fn failed(&mut self, error: &ClientError) {
-        self.timeout = matches!(error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut);
+        self.timeout = matches!(error, ClientError::Rpc(rrpc::Error::Timeout));
     }
 }
 
@@ -184,7 +184,7 @@ mod tests {
         let mut request = recorder.begin::<String>(true).unwrap();
         assert_eq!(first.pending().count, 1);
         assert!(second.pending().oldest.is_some());
-        request.failed(&ClientError::Io(std::io::ErrorKind::TimedOut.into()));
+        request.failed(&rrpc::Error::Timeout.into());
         drop(request);
 
         assert_eq!(first.pending().count, 0);

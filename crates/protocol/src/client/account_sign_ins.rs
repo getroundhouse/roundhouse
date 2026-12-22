@@ -22,7 +22,7 @@ pub struct AccountSignInBegun {
     pub page: AccountSignInPage,
 }
 
-/// The query of the callback. The hub takes a code once and remembers its answer for a lost reply.
+/// The query of the callback. The hub takes a code once and gives the same answer if it's sent again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AccountSignInFinish {
     pub id: AccountSignInId,

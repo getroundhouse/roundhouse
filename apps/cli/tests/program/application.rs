@@ -185,7 +185,7 @@ fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears
         let output = status_without_address(true).await;
         assert!(!output.status.success(), "{output:?}");
         let error = String::from_utf8(output.stderr).unwrap();
-        assert!(error.contains("the connection to the hub was lost"), "{error}");
+        assert!(error.contains("the hub didn't respond"), "{error}");
     };
     test_hub::block_on(async { timeout(WITHIN, check).await.unwrap() });
 }

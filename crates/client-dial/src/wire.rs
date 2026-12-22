@@ -114,8 +114,12 @@ impl client_core::Streams for Link {
             block_on(&self.runtime, calls.call(request, route))?
         };
         match answer {
-            Err(_) if self.connection.close_reason().is_some() => Err(client_core::ClientError::Disconnected),
-            result => result.map_err(client_core::ClientError::Io),
+            Err(_) if self.connection.close_reason().is_some() => Err(rrpc::Error::Disconnected.into()),
+            result => result.map_err(|error| match error.kind() {
+                io::ErrorKind::TimedOut => rrpc::Error::Timeout.into(),
+                io::ErrorKind::InvalidData => rrpc::Error::TooLarge.into(),
+                _ => error.into(),
+            }),
         }
     }
 }

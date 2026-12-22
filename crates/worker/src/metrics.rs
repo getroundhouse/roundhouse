@@ -157,7 +157,7 @@ mod tests {
     use super::*;
 
     #[tokio::test(start_paused = true)]
-    async fn a_lost_reply_replays_the_same_sequence_and_expiry_cannot_remove_its_successor() {
+    async fn a_batch_without_a_receipt_replays_the_same_sequence_and_expiry_cannot_remove_its_successor() {
         let queue = Metrics::default();
         queue.enqueue(vec![1]);
         let first = Instant::now();

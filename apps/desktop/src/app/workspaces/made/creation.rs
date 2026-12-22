@@ -33,8 +33,6 @@ pub(in super::super) enum Step {
     /// The prompt isn't sent without them, so a chat that's to plan doesn't start on it with full access.
     Model,
     Prompt,
-    /// The hub may have made it.
-    Answer,
 }
 
 impl Step {
@@ -43,7 +41,6 @@ impl Step {
             Step::Workspace => client_core::refusals::couldnt("create the workspace", e),
             Step::Model => client_core::refusals::couldnt("give the chat the model, effort and mode chosen", e),
             Step::Prompt => client_core::refusals::couldnt("send that", e),
-            Step::Answer => client_core::refusals::couldnt("tell whether the workspace was made", e),
         }
     }
 }
@@ -55,10 +52,7 @@ pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, C
             Made { workspace: Some(workspace), session: Some(session), unsent }
         }
         Err(error) => {
-            // A refusal comes before anything is made. Anything else, such as the connection going, may have come
-            // after.
-            let failed = if matches!(error, ClientError::Api(_)) { Step::Workspace } else { Step::Answer };
-            let unsent = Some(Unsent::of(request, failed, error));
+            let unsent = Some(Unsent::of(request, Step::Workspace, error));
             Made { workspace: None, session: None, unsent }
         }
     }

@@ -25,7 +25,7 @@ impl Kept {
             let _ = this.update(cx, |this, cx| {
                 this.choosing.pending = None;
                 if let Err(e) = answer {
-                    this.choosing.error = Some(client_core::refusals::account_choice("change the default", &e));
+                    this.choosing.error = Some(client_core::refusals::couldnt("change the default", &e));
                 }
                 cx.notify();
             });

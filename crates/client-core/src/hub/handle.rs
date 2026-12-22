@@ -11,8 +11,8 @@ use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, S
 
 use super::Kept;
 use crate::{
-    ClientError, Commands, Connection, Drafts, FilesFor, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack,
-    RecordsFeed, Reply, Result, View,
+    Commands, Connection, Drafts, FilesFor, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack, RecordsFeed, Reply,
+    Result, View,
 };
 
 /// The hub a view shows, whichever connection its [`Link`](crate::link::Link) has. Each clone is the same hub. What
@@ -116,7 +116,7 @@ impl Hub {
     }
 
     /// Returns at once. It's sent only on a connection that has caught up, so nothing acts on records the first list on
-    /// a new one is about to replace, and before that fails with [`ClientError::Disconnected`]. Once sent, it runs to
+    /// a new one is about to replace, and before that fails with [`rrpc::Error::Disconnected`]. Once sent, it runs to
     /// the end whatever the caller does, and the record its reply carries is in the records when the reply comes.
     pub fn ask<R>(&self, request: R) -> Reply<R::Reply>
     where
@@ -147,7 +147,7 @@ impl Hub {
     }
 
     /// Asks as [`Hub::ask`] does, once everything typed so far has been kept, such as for a comment saved from what's
-    /// typed of it. Fails with [`ClientError::Disconnected`] if the connection goes while it waits.
+    /// typed of it. Fails with [`rrpc::Error::Disconnected`] if the connection goes while it waits.
     pub fn ask_once_kept<R>(&self, request: R) -> Reply<R::Reply>
     where
         R: Request + Send + 'static,
@@ -163,7 +163,7 @@ impl Hub {
     }
 
     // Remove this wrapper with `Connection::start` (#4290). For new edits, enqueue directly as `rename_workspace` does.
-    /// Starts a blocking call on the ready connection or returns [`ClientError::Disconnected`].
+    /// Starts a blocking call on the ready connection or returns [`rrpc::Error::Disconnected`].
     pub(crate) fn start<T: Send + 'static>(
         &self,
         call: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -278,7 +278,7 @@ impl Hub {
     }
 
     pub(crate) fn ready(&self) -> Result<Connection> {
-        self.kept.ready().ok_or(ClientError::Disconnected)
+        self.kept.ready().ok_or_else(|| rrpc::Error::Disconnected.into())
     }
 
     /// What's asked through it is sent as [`Hub::ask`] says.

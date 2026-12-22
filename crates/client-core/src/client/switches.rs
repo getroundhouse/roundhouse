@@ -22,7 +22,7 @@ impl Connection {
 
     pub(crate) fn set_switch_until(&self, setting: Switch, on: bool, deadline: Instant) -> Result<SetOutcome> {
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let mut attempt = self.inner.lasting.lock().recorder.begin::<Switch>(false);

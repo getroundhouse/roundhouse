@@ -347,7 +347,7 @@ fn a_worktree_s_file_reads_as_ignored_only_where_a_test_says_git_ignores_it() {
 }
 
 #[test]
-fn a_lost_gh_reply_leaves_the_account_and_default_in_the_feed_without_replaying() {
+fn a_gh_connect_that_disconnects_leaves_the_account_and_default_in_the_feed_without_replaying() {
     let hub = TestHub::builder()
         .github_script(GithubScript {
             users: vec![("ada-token", GithubAnswer::user(7, "ada", None))],
@@ -360,8 +360,8 @@ fn a_lost_gh_reply_leaves_the_account_and_default_in_the_feed_without_replaying(
     let feed = app.records().unwrap();
     waiting::thread::wait("initial records", || feed.connected());
     let method = "GithubLogins.connect_gh";
-    hub.wire().lose_next_seven_reply(method);
-    assert!(matches!(app.connect_gh().wait(), Err(client_core::ClientError::Disconnected)));
+    hub.wire().disconnect_after_next_seven(method);
+    assert!(matches!(app.connect_gh().wait(), Err(client_core::ClientError::Rpc(rrpc::Error::Disconnected))));
     let connected = || {
         let records = feed.snapshot();
         let accounts = records.github_accounts();

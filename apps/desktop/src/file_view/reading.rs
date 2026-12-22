@@ -223,7 +223,7 @@ fn why_not_text(path: &str, contents: &Contents) -> String {
 
 pub(crate) fn what_it_gives(contents: Result<FileContents, ClientError>) -> Read {
     match contents {
-        Err(ClientError::Disconnected) => Read::Lost,
+        Err(e) if e.is_disconnected() => Read::Lost,
         Ok(FileContents::Text { text, .. }) => Read::Text(text),
         Ok(FileContents::Image { media_type, data, .. }) => Read::Image(media_type, data.into_vec()),
         Ok(FileContents::Video { media_type, bytes }) => Read::Video(media_type, bytes),

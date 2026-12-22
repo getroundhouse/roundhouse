@@ -257,7 +257,7 @@ async fn rejected_publications_consume_neither_capacity_nor_positions() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_lost_acknowledgement_is_repeated_after_replacement_without_repeating_the_effect() {
+async fn a_disconnect_before_an_acknowledgement_repeats_it_after_replacement_without_repeating_the_effect() {
     let rpc = Publishers::new(4096, Limits::default());
     let (transport, mut receiver) = channel();
     let session = Session::new(transport, Limits::default());

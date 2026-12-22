@@ -267,7 +267,7 @@ impl Computer for Service {
 }
 
 impl WorkerLinkV7 {
-    /// Hold the decision before sending it so a test can lose the reply or replace the agent.
+    /// Hold the decision before sending it so a test can drop the link or replace the agent.
     #[cfg(any(test, feature = "testing"))]
     pub fn pause_computer_reply(&self) -> (tokio::sync::oneshot::Receiver<bool>, tokio::sync::oneshot::Sender<()>) {
         self.peer.pause.next()
@@ -379,7 +379,7 @@ impl WorkerLinkV7 {
         client.shutdown().await
     }
 
-    /// Consume this link even if the answer is lost. A replacement must never inherit a stop.
+    /// Consume this link even without an answer. A replacement must never inherit a stop.
     pub async fn shutdown(self) -> rrpc::Result<StopOutcome> {
         self.request_shutdown().await
     }

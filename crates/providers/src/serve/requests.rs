@@ -144,7 +144,7 @@ async fn hello_outcome(
     }))
 }
 
-/// A later hello, as from a hub that lost its replies, gets the same answer.
+/// A hello sent again gets the same answer.
 fn hello(
     make: &mut Option<MakeProvider>,
     serving: &mut Option<(HubId, Arc<dyn Provider>)>,

@@ -1,6 +1,5 @@
 use client_core::{ClientError, refusals};
 use gpui_kit::App;
-use protocol::client::ErrorCode;
 use protocol::model::{Account, HeldLogin};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -86,7 +85,7 @@ pub(in super::super) fn lasting(lasts_ms: i64) -> Option<String> {
 }
 
 pub(super) fn refused(e: &ClientError, renewing: bool) -> String {
-    let conflict = matches!(e, ClientError::Api(api) if api.code == ErrorCode::Conflict);
+    let conflict = e.is_conflict();
     match e {
         _ if conflict && renewing => {
             "Another account holds this token already. Make a new one for this account.".to_string()

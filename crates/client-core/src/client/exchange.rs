@@ -37,7 +37,7 @@ impl Connection {
             && let Some(streams) = self.closer.streams()
         {
             if self.is_disconnected() {
-                return Err(ClientError::Disconnected);
+                return Err(rrpc::Error::Disconnected.into());
             }
             let unexpected = |e: serde_json::Error| {
                 ClientError::Unexpected(format!("{:?} error at line {}, column {}", e.classify(), e.line(), e.column()))
@@ -46,7 +46,7 @@ impl Connection {
                 if self.inner.durable.get().is_some() { frame::encode(call) } else { frame::encode(&call.request) }
                     .map_err(unexpected)?;
             let reply = streams.call(&bytes, route, progress).inspect_err(|error| {
-                if matches!(error, ClientError::Disconnected) {
+                if error.is_disconnected() {
                     end_connection(&self.inner);
                 }
             })?;

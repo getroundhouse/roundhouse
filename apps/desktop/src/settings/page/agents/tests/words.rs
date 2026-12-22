@@ -129,7 +129,7 @@ fn a_refusal_to_connect_a_login_says_what_the_hub_says_for_a_person() {
         "a new account isn't told to make a new one"
     );
     assert_eq!(said(api(ErrorCode::NotFound, "no such account")), "The hub no longer has this account.");
-    assert_eq!(said(ClientError::Disconnected), "Couldn't connect it: the connection to the hub was lost");
+    assert_eq!(said(rrpc::Error::Disconnected.into()), "Tried to connect it, but the hub didn't respond.");
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn why_the_hub_couldnt_disconnect_a_login_is_said_for_a_person() {
 
     assert_eq!(words::disconnect_failed(&gone), "The hub no longer has this account.");
     assert_eq!(
-        words::disconnect_failed(&ClientError::Disconnected),
-        "Couldn't disconnect it: the connection to the hub was lost"
+        words::disconnect_failed(&rrpc::Error::Disconnected.into()),
+        "Tried to disconnect it, but the hub didn't respond."
     );
 }

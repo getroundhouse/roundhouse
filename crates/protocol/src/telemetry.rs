@@ -39,7 +39,7 @@ impl BatchRate {
 #[rrpc::message]
 #[derive(Debug, PartialEq, Eq)]
 pub enum Receipt {
-    /// The batch is durable, including when an earlier reply was lost.
+    /// The batch is durable, from this attempt or an earlier one.
     #[n(1)]
     Committed,
     /// Keep the batch while the link or store is unavailable.

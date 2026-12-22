@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_admitted_edit_applies_and_publishes_even_after_revocation_and_a_lost_reply() {
+    async fn an_admitted_edit_applies_and_publishes_even_after_revocation_and_a_dropped_caller() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let (entered, release) = pause_edit(&hub, "computer_on ON hub_settings WHEN NEW.computer_on = 1");

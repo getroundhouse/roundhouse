@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn only_a_service_is_asked_to_restart_and_no_hub_is_stopped() {
-        for (build, lost_reply) in [
+        for (build, disconnects) in [
             (HubBuild::default(), false),
             (HubBuild::on_demand(), false),
             (HubBuild::as_service(), false),
@@ -209,13 +209,13 @@ mod tests {
             let service = build.start == protocol::client::HubStart::AsService;
             let hub = TestHub::builder().build_info(build).build();
             let client = hub.connector_with_seven()(&"cli".into()).unwrap();
-            if lost_reply {
-                hub.wire().lose_next_seven_reply("Hub.restart");
+            if disconnects {
+                hub.wire().disconnect_after_next_seven("Hub.restart");
             }
 
             let result = restart_hub(&client);
 
-            assert_eq!(result.is_ok(), service && !lost_reply, "{result:?}");
+            assert_eq!(result.is_ok(), service && !disconnects, "{result:?}");
             assert_eq!(hub.asked().count("Hub.restart"), usize::from(service));
             assert_eq!(hub.asked().count("Hub.shutdown"), 0);
         }

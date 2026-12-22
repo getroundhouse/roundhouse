@@ -4,7 +4,6 @@ use patching::Applied;
 use protocol::model::{FilePatched, TextHash};
 
 use super::support::{READ, applied, edited, follow, read_only, saving_two};
-use crate::ClientError;
 use crate::unsaved_edit::{Blocked, State, UnsavedEdit};
 
 #[test]
@@ -101,7 +100,7 @@ fn a_save_whose_outcome_isnt_known_is_saved_when_the_file_is_exactly_it() {
 fn a_save_that_fails_blocks_the_edit_with_why() {
     let cases = [
         (read_only(), "Couldn't save: a.txt is read-only"),
-        (Err(ClientError::Disconnected), "Couldn't save: the connection to the hub was lost"),
+        (Err(rrpc::Error::Disconnected.into()), "Tried to save, but the hub didn't respond."),
     ];
 
     for (reply, said) in cases {

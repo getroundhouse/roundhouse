@@ -37,9 +37,9 @@ fn the_worktree_s_text_chosen_in_a_clash_is_taken_once_it_lands() {
 /// in the lines, but not in the worktree, which keeps what was written, so the next read shows it again, as it would an
 /// agent's change, with nothing to save.
 #[test]
-fn a_lost_save_written_after_all_comes_back_with_the_next_read_after_discarding() {
+fn a_save_written_despite_a_disconnect_comes_back_with_the_next_read_after_discarding() {
     let (mut edit, save) = saving_two();
-    assert!(edit.reply(&save, Err(crate::ClientError::Disconnected)).is_nothing());
+    assert!(edit.reply(&save, Err(rrpc::Error::Disconnected.into())).is_nothing());
     let discarded = edit.choose(Choice::DropMine);
     assert_eq!(follow(&mut edit, discarded).put_in, [READ]);
 

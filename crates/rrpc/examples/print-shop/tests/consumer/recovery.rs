@@ -174,7 +174,7 @@ async fn a_failed_write_ends_the_watch_and_a_fresh_desk_resumes_after_the_last_c
 }
 
 #[tokio::test]
-async fn a_commit_survives_a_lost_acknowledgement_even_if_no_more_pages_arrive() {
+async fn a_commit_survives_a_disconnect_before_its_acknowledgement_even_if_no_more_pages_arrive() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("desk.db");
     let order = OrderId::new();

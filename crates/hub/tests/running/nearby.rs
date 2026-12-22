@@ -94,7 +94,7 @@ async fn forgetting_during_reconnect_then_pairing_again_keeps_only_the_new_disco
         let deletion = versions.forget(&id);
         assert!(matches!(
             client_dial::connect(&runtime, &old, &reconnect, Route::RelaysOnly, "phone"),
-            Err(client_core::ClientError::Disconnected)
+            Err(client_core::ClientError::Rpc(rrpc::Error::Disconnected))
         ));
         let new = client_dial::pair(&runtime, &again, &for_hub(), Route::RelaysOnly, "phone").unwrap();
         let replacement = secrets.read(&id).unwrap().unwrap();

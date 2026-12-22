@@ -18,7 +18,7 @@ async fn only_a_successful_rename_has_a_revision() {
 }
 
 #[tokio::test]
-async fn after_a_lost_reply_the_watch_picks_up_another_edit_without_replaying_the_rename() {
+async fn after_a_disconnect_the_watch_picks_up_another_edit_without_replaying_the_rename() {
     let (caller, owner) = tokio::join!(endpoint(), endpoint());
     let shop = Shop::default();
     let (conn, _serving) = pair(&caller, &owner, shop.clone()).await;
@@ -30,7 +30,7 @@ async fn after_a_lost_reply_the_watch_picks_up_another_edit_without_replaying_th
     let committed = shop.interrupt_after_commit();
     let (interrupted, ()) = tokio::join!(catalog.rename(title("Alpha")).into_future(), async {
         committed.await.unwrap();
-        conn.close(0u32.into(), b"drop reply");
+        conn.close(0u32.into(), b"disconnect");
     });
     assert_eq!(interrupted, Err(Error::Disconnected));
 

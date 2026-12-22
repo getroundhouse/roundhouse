@@ -29,7 +29,7 @@ pub fn new_tool_sign_in_id() -> ToolSignInId {
     ToolSignInId::from(uuid::Uuid::new_v4().to_string())
 }
 
-/// A new attempt. Retrying a lost answer or asking for consent again keeps the same ID.
+/// A new attempt. Sending a request again or asking for consent again keeps the same ID.
 pub fn new_account_sign_in_id() -> protocol::model::AccountSignInId {
     uuid::Uuid::new_v4().to_string().into()
 }

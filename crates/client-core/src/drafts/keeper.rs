@@ -150,8 +150,8 @@ impl Keeper {
             let Some(pending) = self.pending.get_mut(&key) else { continue };
             match pending.save.send(connection) {
                 None => pending.due = None,
-                Some(Err(ClientError::Disconnected)) => return,
-                Some(Err(ClientError::Io(_))) => pending.due = Some(Instant::now() + PAUSE),
+                Some(Err(error)) if error.is_disconnected() => return,
+                Some(Err(error)) if error.no_response() => pending.due = Some(Instant::now() + PAUSE),
                 // Kept, or refused for good, such as for a closed chat or a composer changed elsewhere.
                 Some(answer) => {
                     self.pending.remove(&key);
@@ -183,15 +183,13 @@ impl Keeper {
         while let Some((to, file)) = self.adding.pop_front() {
             let key = to.key();
             match Self::add(connection, &to, &file) {
-                // Added, or the hub won't take it however often it's asked, and then a draft goes without it.
-                Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {
-                    self.reached(&key, None);
-                }
-                Err(ClientError::Io(_) | ClientError::Disconnected) => {
+                Err(error) if error.no_response() => {
                     self.adding.push_front((to, file));
                     self.retry_files = Some(Instant::now() + PAUSE);
                     break;
                 }
+                // Added, or the hub won't take it however often it's asked, and then a draft goes without it.
+                Ok(()) | Err(_) => self.reached(&key, None),
             }
         }
     }
@@ -222,12 +220,12 @@ impl Keeper {
                 FilesFor::NewWorkspace => connection.new_workspace_draft_file_remove(&file),
             };
             match removed {
-                // Let go of, or the hub keeps it, such as for a prompt that carries it.
-                Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {}
-                Err(ClientError::Io(_) | ClientError::Disconnected) => {
+                Err(error) if error.no_response() => {
                     left.push((from, file));
                     self.retry_files = Some(Instant::now() + PAUSE);
                 }
+                // Let go of, or the hub keeps it, such as for a prompt that carries it.
+                Ok(()) | Err(_) => {}
             }
         }
         self.removing = left;

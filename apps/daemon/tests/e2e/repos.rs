@@ -213,7 +213,7 @@ fn after_a_disconnect_the_app_can_cancel_a_clone_and_retry_without_a_partial_che
     let _fetch = waiting::thread::until_ok(crate::support::TIMEOUT, || remote.accept());
     app.reconnect();
     wait_until("the app to reconnect", || client.caught_up() && client.round() != round);
-    assert!(matches!(reply.wait(), Err(client_core::ClientError::Disconnected)));
+    assert!(matches!(reply.wait(), Err(client_core::ClientError::Rpc(rrpc::Error::Disconnected))));
 
     let progress = ProjectProgress { client_request_id: request.client_request_id.clone(), cancel: false };
     let steps = || client.ask(progress.clone()).wait().unwrap().steps;
@@ -358,7 +358,7 @@ fn plain_and_new_folders_wait_for_all_checks_and_get_a_commit_with_the_first_wor
 }
 
 #[test]
-fn a_lost_reply_after_creation_replays_the_prepared_folder_on_a_new_connection() {
+fn sending_an_add_again_on_a_new_connection_reuses_the_prepared_folder() {
     use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice, RepositoryStep};
     use protocol::model::CloneSettings;
 

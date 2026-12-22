@@ -1,7 +1,4 @@
 #[cfg(test)]
-use crate::ClientError;
-
-#[cfg(test)]
 mod tests;
 
 mod requests;

@@ -33,7 +33,7 @@ fn a_timeout_ends_the_attempt() {
     let request = Rename { project: "a".into(), name: " Alpha ".into() };
     let stats = client.inner.lasting.lock().recorder.watch();
     let result = client.save_project_name(request.project.clone(), request.name.clone());
-    assert!(matches!(result, Err(crate::ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+    assert!(matches!(result, Err(crate::ClientError::Rpc(Error::Timeout))));
     let save = admitted.try_recv().unwrap();
     assert_eq!(save.input, rrpc::encode((&request,)).unwrap());
     assert!(admitted.is_empty());

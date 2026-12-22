@@ -94,7 +94,7 @@ async fn a_failed_stop_reports_the_committed_close_even_after_a_restart() {
 }
 
 #[tokio::test]
-async fn a_lost_close_cannot_close_a_reopened_chat_or_stop_it_again() {
+async fn an_interrupted_close_cannot_close_a_reopened_chat_or_stop_it_again() {
     let w = Working::new().await;
     let args = json!({"chat":w.chat});
     let w = interrupted(w, "close_chat", &args, |r| matches!(r, WorkerRequest::AgentStop(_))).await;

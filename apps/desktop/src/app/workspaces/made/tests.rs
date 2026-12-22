@@ -61,12 +61,12 @@ fn a_chat_the_hub_couldnt_give_what_was_chosen_says_so() {
     assert!(unchosen.error.to_string().contains("not that effort"), "{}", unchosen.error);
 }
 
-/// The hub may have made it before the connection went, so it's not said to have been refused.
 #[test]
-fn a_hub_that_goes_away_while_making_it_isnt_taken_for_one_that_refused() {
-    let made = taken(request(), Err(ClientError::Disconnected));
+fn a_hub_that_goes_away_while_making_it_isnt_said_to_have_failed_and_the_prompt_comes_back() {
+    let made = taken(request(), Err(rrpc::Error::Disconnected.into()));
 
     let unsent = made.unsent.expect("it's given back");
-    assert_eq!(unsent.failed, Step::Answer);
+    let said = unsent.failed.failed(&unsent.error);
+    assert_eq!(said, "Tried to create the workspace, but the hub didn't respond.");
     assert!(unsent.given_back.is_some_and(|given_back| given_back.prompt.text == "say:hi"));
 }

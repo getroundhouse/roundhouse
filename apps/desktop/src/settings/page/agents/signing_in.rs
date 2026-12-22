@@ -1,7 +1,7 @@
 //! The sign-in belongs to this panel. Closing it drops the listener and cancels any unfinished attempt.
-//! A callback survives a lost reply so the same finish can be sent once the hub catches up again.
+//! A callback is kept across a disconnect so the same finish can be sent once the hub catches up again.
 
-use client_core::{ClientError, Hub, Round, new_account_sign_in_id, refusals};
+use client_core::{Hub, Round, new_account_sign_in_id, refusals};
 use client_ui::chatgpt;
 use gpui_kit::{Context, Task};
 use protocol::client::account_sign_ins::{
@@ -158,7 +158,8 @@ impl Kept {
                 plan.stage = Stage::Confirm(account.name.unwrap_or_else(|| "this account".to_string()));
             }
             Ok(AccountSignInEnded::Unknown) => return self.failed_sign_in("Update Roundhouse to sign in.".into(), cx),
-            Err(ClientError::Disconnected | ClientError::Io(_)) => return,
+            // The next connection sends it again.
+            Err(error) if error.is_disconnected() => return,
             Err(error) => return self.failed_sign_in(refusals::couldnt("sign in", &error), cx),
         }
         cx.notify();

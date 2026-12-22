@@ -13,6 +13,7 @@ desktop = { workspace = true, features = ["testing"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 local-hub = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
+rrpc.workspace = true
 terminal-view = { workspace = true, features = ["testing"] }
 tokio.workspace = true
 

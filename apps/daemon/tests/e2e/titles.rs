@@ -18,7 +18,7 @@ use rrpc::Error;
 use rrpc_runtime::{Limits, Session as RpcSession};
 
 use crate::support::{
-    LoseReply, TIMEOUT, TestDaemon, is_alive, patient_with_workers, wait_for_setup, wait_until, workspace,
+    CloseBeforeReply, TIMEOUT, TestDaemon, is_alive, patient_with_workers, wait_for_setup, wait_until, workspace,
 };
 
 fn prompt_for_a_held_title(
@@ -107,7 +107,7 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
+async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (made, session) = daemon.workspace(&client);
@@ -119,11 +119,11 @@ async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
     else {
         panic!("expected Client 7")
     };
-    let (heard, mut lost) = tokio::sync::mpsc::channel(3);
-    let losing = ClientToHub::client(RpcSession::new(LoseReply(connection, heard), Limits::default()));
-    let chats = ChatsClient::new(losing.clone());
-    let workspaces = WorkspacesClient::new(losing.clone());
-    let projects = ProjectsClient::new(losing);
+    let (heard, mut held) = tokio::sync::mpsc::channel(3);
+    let closing = ClientToHub::client(RpcSession::new(CloseBeforeReply(connection, heard), Limits::default()));
+    let chats = ChatsClient::new(closing.clone());
+    let workspaces = WorkspacesClient::new(closing.clone());
+    let projects = ProjectsClient::new(closing);
     let chat = SessionRename { id: session.id.clone(), title: " Alpha\n one ".into() };
     let title = WorkspaceRename { id: made.id.clone(), title: "  Alpha\t two".into() };
     let project = |name: &str| Rename { project: made.project_id.clone(), name: name.into() };
@@ -133,7 +133,7 @@ async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
         tokio::join!(chats.rename(chat), workspaces.rename(title), projects.rename(first_project))
     });
     let replies = tokio::time::timeout(TIMEOUT, async {
-        [lost.recv().await.unwrap(), lost.recv().await.unwrap(), lost.recv().await.unwrap()]
+        [held.recv().await.unwrap(), held.recv().await.unwrap(), held.recv().await.unwrap()]
     })
     .await
     .unwrap();
@@ -148,7 +148,7 @@ async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
         reply.send(()).unwrap();
     }
     assert_eq!(pending.await.unwrap(), (Err(Error::Disconnected), Err(Error::Disconnected), Err(Error::Disconnected)));
-    assert!(lost.is_empty());
+    assert!(held.is_empty());
     daemon.restart_hub();
 
     let fresh = daemon.client();
