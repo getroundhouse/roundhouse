@@ -177,6 +177,12 @@ async fn in_memory_accounts_github_and_tool_servers_survive_tidying_without_disk
 }
 
 #[tokio::test]
+async fn an_in_memory_hub_never_says_the_real_computers_name() {
+    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).await.unwrap();
+    assert_eq!(hub.machine_info().await.unwrap().name, "Ada’s MacBook Pro");
+}
+
+#[tokio::test]
 async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
     let clock = Clock::fixed(100_000);
     let hub = Hub::in_memory(InMemoryHub {

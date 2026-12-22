@@ -27,6 +27,7 @@ use crate::login_files::SecretsInMemory;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
+use crate::remote::machine::MachineName;
 use crate::remote::{AuthorizedClients, ClientListInMemory, PairingHost};
 use crate::ssh::Ssh;
 use crate::store::{Store, StoreError};
@@ -104,6 +105,7 @@ impl Hub {
             gh: config.gh,
             ssh: config.ssh,
             machine: MachineEnvironment::only(&[]),
+            machine_name: MachineName::MadeUp("Ada’s MacBook Pro"),
             providers: {
                 let mut providers = ProviderSet::from_providers(config.provider, config.extra_providers);
                 providers.enable_edits(config.create_provider);

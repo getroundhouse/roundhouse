@@ -33,6 +33,7 @@ use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
+use crate::remote::machine::MachineName;
 use crate::remote::{AuthorizedClients, PairingHost, Remote};
 use crate::ssh::Ssh;
 use crate::store::Store;
@@ -58,6 +59,7 @@ pub(super) struct HubParts {
     pub(super) gh: Arc<dyn Gh>,
     pub(super) ssh: Arc<dyn Ssh>,
     pub(super) machine: MachineEnvironment,
+    pub(super) machine_name: MachineName,
     pub(super) providers: ProviderSet,
     pub(super) agents: Vec<AgentOffer>,
     pub(super) updates: Updates,
@@ -92,6 +94,7 @@ impl Hub {
             ssh: parts.ssh,
             gh: parts.gh,
             machine: parts.machine,
+            machine_name: parts.machine_name,
             client_attempts: crate::retries::Attempts::default(),
             chat_writes: crate::retries::Attempts::default(),
             worker_attempts: crate::retries::Attempts::default(),

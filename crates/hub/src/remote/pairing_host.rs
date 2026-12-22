@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::pairing::{PairingCode, PairingLink};
 
-use super::machine::this_machine_name;
+use super::machine::MachineName;
 use super::state::random_text;
 use crate::incoming::{Endpoint, Endpoints};
 
@@ -28,7 +28,7 @@ impl ThisMachine {
 #[async_trait]
 impl PairingHost for ThisMachine {
     async fn prepare(&self) -> Result<PairingLink, ApiError> {
-        let hub_name = this_machine_name().await;
+        let hub_name = MachineName::FromOs.read().await;
         let code = PairingCode::from(random_text::<16>()?);
         let endpoint = self.endpoints.listen(Endpoint::Relayed).await.inspect_err(|error| {
             tracing::warn!(name: "device.not_listening", %error, "Couldn't listen for a new device");

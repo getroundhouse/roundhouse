@@ -6,7 +6,7 @@ use super::Hub;
 
 impl Hub {
     pub(crate) async fn machine_info(&self) -> Result<MachineInfo, ApiError> {
-        let name = crate::remote::machine::this_machine_name().await;
+        let name = self.machine_name.read().await;
         let environment = self.machine.given();
         self.blocking(move |store| {
             let mut installations = Vec::new();

@@ -6,7 +6,7 @@ use tokio::process::Command;
 
 const NAME_TIMEOUT: Duration = Duration::from_secs(1);
 
-pub(crate) async fn this_machine_name() -> String {
+pub(super) async fn this_machine_name() -> String {
     if cfg!(target_os = "macos")
         && let Some(name) = computer_name(Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"])).await
     {
