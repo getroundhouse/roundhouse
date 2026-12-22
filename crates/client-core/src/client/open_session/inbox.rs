@@ -18,8 +18,8 @@ pub(super) struct Output<T> {
 
 impl<T> Output<T> {
     pub(super) async fn send(&self, value: Result<T>) -> Result<()> {
-        self.send.send_async(value).await.map_err(|_| ClientError::Disconnected)?;
-        let _ = self.wake.upgrade().ok_or(ClientError::Disconnected)?.try_send(());
+        self.send.send_async(value).await.map_err(|_| Error::Disconnected)?;
+        let _ = self.wake.upgrade().ok_or(Error::Disconnected)?.try_send(());
         Ok(())
     }
 }

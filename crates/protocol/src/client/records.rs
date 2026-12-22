@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{ClientRequestId, CloneSettings, GithubRepositoryId, ProjectId};
 
-/// A single add, in the order shown in the dialog. A retry carries the same ID, including after a lost reply.
+/// A single add, in the order shown in the dialog. Sending it again after a timeout or disconnect keeps the same ID.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProjectAdd {
     pub client_request_id: ClientRequestId,

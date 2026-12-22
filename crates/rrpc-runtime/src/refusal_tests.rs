@@ -164,13 +164,13 @@ async fn an_initial_refusal_covers_the_whole_burst_even_if_the_request_writer_br
 }
 
 #[tokio::test(start_paused = true)]
-async fn losing_the_initial_refusal_leaves_the_write_uncertain() {
+async fn a_disconnect_before_the_initial_refusal_leaves_the_write_uncertain() {
     let mut r = Rig::new(3, 0);
     let pending = r.client.print(A, "x".repeat(8192)).enqueue().unwrap();
     let mut pipe = r.peer.recv().await.unwrap();
-    let lost = pipe.send.replace(Box::new(tokio::io::sink())).unwrap();
+    let send = pipe.send.replace(Box::new(tokio::io::sink())).unwrap();
     r.server.serve(pipe).await.unwrap();
-    drop(lost);
+    drop(send);
     assert_eq!(pending.await, Err(Error::Disconnected));
     assert!(matches!(r.client.print(A, "next".into()).enqueue(), Err(Error::Disconnected)));
 }

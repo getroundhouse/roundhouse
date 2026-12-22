@@ -253,7 +253,7 @@ async fn refusing_the_opening_read_ends_only_that_dial_without_trying_six() {
         match reply {
             None => assert!(error.is_unauthorized(), "{error}"),
             Some(1) => {
-                assert!(matches!(error, client_core::ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut));
+                assert!(matches!(error, client_core::ClientError::Rpc(rrpc::Error::Timeout)));
             }
             Some(_) => assert!(error.is_unsupported(), "{error}"),
         }

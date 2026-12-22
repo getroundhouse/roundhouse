@@ -356,11 +356,11 @@ fn what_the_hub_answers_a_panel_that_went_lands_on_no_other(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn a_lost_reserve_reply_shows_the_uncertainty_and_allows_an_explicit_retry(cx: &mut TestAppContext) {
+fn a_reserve_change_that_disconnects_says_the_hub_didnt_respond_and_can_be_tried_again(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let work = connected(&hub, "Work", TOKEN);
     let method = "AgentAccounts.set_reserve";
-    hub.wire().lose_next_seven_reply(method);
+    hub.wire().disconnect_after_next_seven(method);
     let mut ui = in_agents(cx, &hub);
     ui.click("reserve");
     ui.click("reserve-25");
@@ -369,7 +369,7 @@ fn a_lost_reserve_reply_shows_the_uncertainty_and_allows_an_explicit_retry(cx: &
     ui.wait("the saved reserve and the warning", |ui| {
         ui.has("accounts-refused") && record(ui, &work).is_some_and(|row| row.reserve == Reserve::new(25))
     });
-    assert_eq!(refused(&mut ui), "Couldn't confirm the change. Check the current setting before trying again.");
+    assert_eq!(refused(&mut ui), "Tried to save it, but the hub didn't respond.");
     assert_eq!(hub.asked().count(method), 1);
     ui.click("submit");
     ui.wait("the panel to close", |ui| !ui.has("reserve-panel"));

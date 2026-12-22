@@ -23,6 +23,7 @@ tracing.workspace = true
 anyhow.workspace = true
 protocol.workspace = true
 release-guard.workspace = true
+rrpc.workspace = true
 client-core.workspace = true
 client-telemetry.workspace = true
 client-dial.workspace = true

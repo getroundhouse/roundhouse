@@ -150,8 +150,8 @@ impl OpenTerminal {
         self.give(Given::BeforeClose(sent));
         connection.start(move |connection| match earlier.recv_deadline(deadline) {
             Ok(()) if Instant::now() < deadline => connection.terminal_close(&id),
-            Err(flume::RecvTimeoutError::Disconnected) => Err(ClientError::Disconnected),
-            Ok(()) | Err(flume::RecvTimeoutError::Timeout) => Err(ClientError::Io(std::io::ErrorKind::TimedOut.into())),
+            Err(flume::RecvTimeoutError::Disconnected) => Err(rrpc::Error::Disconnected.into()),
+            Ok(()) | Err(flume::RecvTimeoutError::Timeout) => Err(rrpc::Error::Timeout.into()),
         })
     }
 

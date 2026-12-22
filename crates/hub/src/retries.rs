@@ -222,7 +222,9 @@ impl<R: Clone> Attempt<'_, R> {
             }
             Self::Again(take) => {
                 drop(work);
-                take.await.map_err(|_| ApiError::new(ErrorCode::Unavailable, "the original request lost its answer"))?
+                take.await.map_err(|_| {
+                    ApiError::new(ErrorCode::Unavailable, "the original request ended without an answer")
+                })?
             }
         }
     }

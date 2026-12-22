@@ -194,7 +194,7 @@ mod tests {
 
         let malformed = hub.rename_workspace(id.clone(), "Malformed".into());
         rx.try_recv().unwrap().reply.send(Err(Error::Malformed)).unwrap();
-        assert!(matches!(malformed.wait(), Err(ClientError::Api(error)) if error.code == ErrorCode::Internal));
+        assert!(matches!(malformed.wait(), Err(ClientError::Rpc(Error::Malformed))));
 
         // Disconnect and reconnect never replay; a late answer from round 1 still delivers without sending on round 2.
         let late = hub.rename_workspace(id, "Late".into());

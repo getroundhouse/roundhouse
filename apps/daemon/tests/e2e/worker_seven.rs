@@ -157,7 +157,7 @@ fn a_live_run_needs_fresh_permission_and_only_an_explicit_stop_ends_the_worker()
 }
 
 #[test]
-fn losing_the_shutdown_reply_stops_only_the_worker_that_latched_it() {
+fn a_disconnect_before_the_shutdown_reply_stops_only_the_worker_that_latched_it() {
     let dir = tempfile::tempdir().unwrap();
     let test = TestHub::new();
     let workspace = test.workspace(&test.project("project"), "birch");
@@ -167,7 +167,7 @@ fn losing_the_shutdown_reply_stops_only_the_worker_that_latched_it() {
         let listener = listen(dir.path()).await;
         let mut first = start(ticket(hub, &listener, &instance).await, dir.path(), BUILD).await;
         let original = accept(hub, &listener).await.unwrap();
-        next(&mut first.connected).await.lose_shutdown_reply();
+        next(&mut first.connected).await.disconnect_before_shutdown_reply();
 
         assert_eq!(original.shutdown().await, Err(rrpc::Error::Disconnected));
         first.task.await.unwrap().unwrap();
@@ -271,7 +271,7 @@ fn a_delayed_admission_cannot_displace_a_newer_link_or_spend_a_replacement_ticke
 }
 
 #[test]
-fn a_lost_admission_reply_recovers_only_the_same_key_and_a_new_worker_displaces_the_old_link() {
+fn a_disconnect_before_admission_recovers_only_the_same_key_and_a_new_worker_displaces_the_old_link() {
     let dir = tempfile::tempdir().unwrap();
     let test = TestHub::new();
     let project = test.project("project");

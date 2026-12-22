@@ -116,7 +116,7 @@ impl AllFiles {
                     }
                     // With no connection that has caught up. It's listed again once the pane catches up on
                     // the next connection.
-                    Err(ClientError::Disconnected) => {}
+                    Err(e) if e.is_disconnected() => {}
                     Err(e) => {
                         // An outstanding layout or folder read mustn't overwrite the failure.
                         t.builds += 1;
@@ -162,7 +162,7 @@ impl AllFiles {
                         t.read_open(&folders, cx);
                     }
                     // The folder stays as it was, and is read again once the pane catches up on the next connection.
-                    Err(ClientError::Disconnected) => {}
+                    Err(e) if e.is_disconnected() => {}
                     Err(e) => {
                         t.read.remove(&path);
                         t.open.remove(&path);

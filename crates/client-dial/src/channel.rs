@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use client_core::{ClientError, Connection, ControlConnection, Introduction, Result, Transport};
+use client_core::{Connection, ControlConnection, Introduction, Result, Transport};
 use client_endpoint::{Closer, Negotiated, Selected, not_listed};
 use rrpc_runtime::Compression;
 use tokio::runtime::Handle;
@@ -48,7 +48,7 @@ impl Channel {
         if introduction.control == ControlConnection::Omit {
             let connection = app.standalone(client, self.endpoint, self.hub_runs, Some(version))?;
             if let Some(reason) = wire.close_reason() {
-                return Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected });
+                return Err(if not_listed(&reason) { not_paired() } else { rrpc::Error::Disconnected.into() });
             }
             return Ok(connection);
         }
@@ -57,7 +57,7 @@ impl Channel {
         let companion = block_on(&self.runtime, async {
             tokio::select! {
                 biased;
-                reason = wire.closed() => Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected }),
+                reason = wire.closed() => Err(if not_listed(&reason) { not_paired() } else { rrpc::Error::Disconnected.into() }),
                 result = tokio::time::timeout_at(deadline.into(), companion.dial()) => {
                     result.map_err(|_| rrpc::Error::Timeout)?.map_err(refused_or_unreached)
                 }
@@ -83,7 +83,7 @@ impl Channel {
             || primary.is_some()
             || secondary.is_some()
         {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         Ok(connection)
     }

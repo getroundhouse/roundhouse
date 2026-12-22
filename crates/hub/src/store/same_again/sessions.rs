@@ -124,7 +124,7 @@ pub(super) fn holds(store: &Store) -> Said {
     recorded(store, &EventBody::SubagentContext { subagent: "agent".into(), tokens: 1_200 })
 }
 
-/// Keeps how a reply ended, as a device says it again after a lost reply.
+/// Keeps how a reply ended, as a device does when it reports that again.
 pub(super) fn reply_heard(store: &Store) -> Said {
     Said::Changed(
         store.keep_reply_heard(&"s".into(), &"m".into(), Ending::ToTheEnd, SettledBy::Device).unwrap().is_some(),

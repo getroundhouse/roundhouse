@@ -90,7 +90,7 @@ impl Transcript {
         }
     }
 
-    /// The hub records “Continue” together with the restart. Never send another prompt on a lost reply.
+    /// The hub records “Continue” together with the restart. If it doesn't respond, never send another prompt.
     fn retry_fresh(&mut self, card: Seq, cx: &mut Context<Self>) {
         let reply_seq = {
             let mut m = self.model.borrow_mut();

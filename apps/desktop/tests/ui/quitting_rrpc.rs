@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::ClientError;
 use desktop::app::Quitting;
 use gpui_kit::{App, TestAppContext};
 use protocol::model::{SessionStatus, WorkspaceId};
@@ -147,7 +146,7 @@ fn quit_disconnect_unblocks_rename_and_reconnect_never_replays(cx: &mut TestAppC
     let rename = start_dropped_rename(&hub, &workspace, "Lost", &mut ui);
     quit_during_rename(&hub, &mut ui);
 
-    connection.application_failed()(ClientError::Disconnected);
+    connection.application_failed()(rrpc::Error::Disconnected.into());
     ui.wait("quitting after disconnect", |ui| ui.view().quitting == Quitting::Quit);
     let next = hub.connector_with_seven_control()(&"desktop".into()).unwrap();
     let round = linked.round();

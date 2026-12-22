@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use protocol::client::ClientRequest;
 use protocol::client::connection::{Activity, ActivityOutcome};
 use protocol::client::v7::ClientToHub;
-use protocol::client::{ClientRequest, ErrorCode};
 use rrpc::{Error, Link, Pending, Result};
 
 use super::stand_ins::{NEVER, Tries, doesnt_know, listing};
@@ -87,14 +87,14 @@ fn a_slow_idle_reply_cannot_delay_in_use_and_losing_it_only_ends_the_original_li
     hub.carry_on_to(&next.connection);
 
     held.reply.send(Err(Error::Timeout)).unwrap();
-    assert!(matches!(idle.wait(), Err(ClientError::Io(error)) if error.kind() == std::io::ErrorKind::TimedOut));
+    assert!(matches!(idle.wait(), Err(ClientError::Rpc(Error::Timeout))));
     assert!(first.connection.is_disconnected());
     assert!(!next.connection.is_disconnected());
     assert!(next.reports.is_empty());
 
     let idle = hub.report_in_use(false).unwrap();
     drop(next.next(Activity::Idle));
-    assert!(matches!(idle.wait(), Err(ClientError::Disconnected)));
+    assert!(matches!(idle.wait(), Err(ClientError::Rpc(Error::Disconnected))));
     assert!(next.connection.is_disconnected());
     assert!(hub.report_in_use(true).is_none());
     let last = Window::new();
@@ -128,7 +128,7 @@ fn local_and_remote_overload_cannot_leave_an_active_window_idle() {
     window.next(Activity::InUse).applied();
     active.wait().unwrap();
     old.reply.send(Err(Error::Overloaded)).unwrap();
-    assert!(matches!(idle.wait(), Err(ClientError::Api(error)) if error.code == ErrorCode::Unavailable));
+    assert!(matches!(idle.wait(), Err(ClientError::Rpc(Error::Overloaded))));
     assert!(window.reports.is_empty());
     assert!(!window.connection.is_disconnected());
 }

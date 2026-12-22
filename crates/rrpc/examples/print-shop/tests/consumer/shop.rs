@@ -37,7 +37,7 @@ impl Catalog for Shop {
             }
             (committed, records.pause.take())
         };
-        // The lost-reply test disconnects here, after the write and before the reply.
+        // The rename test disconnects here, after the write and before the reply.
         if let Some(pause) = pause {
             pause.send(()).unwrap();
             return std::future::pending().await;

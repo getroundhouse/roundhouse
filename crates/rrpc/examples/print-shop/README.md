@@ -13,7 +13,7 @@ cargo test --locked -p print-shop --test consumer recovery::
 
 ## Commands
 
-Start with [the service declarations](src/catalog.rs), [handlers](tests/consumer/shop.rs) and [callers](tests/consumer/rename.rs). A direct `.await` makes one attempt. A missing reply leaves the effect unknown. The desk can confirm an order entered its queue. Only the press can confirm it printed a page.
+Start with [the service declarations](src/catalog.rs), [handlers](tests/consumer/shop.rs) and [callers](tests/consumer/rename.rs). A direct `.await` makes one attempt, which may still take effect after a timeout or disconnect. The desk can confirm an order entered its queue. Only the press can confirm it printed a page.
 
 On a dedicated blocking thread, use `call.until(deadline).enqueue()?.wait()` as in [the provider check](../../../client-core/src/client/providers.rs). Keep `wait()` off the UI and executor threads.
 
@@ -22,8 +22,8 @@ The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query 
 | Roundhouse use case | Example | What to copy |
 |---|---|---|
 | Confirm a write with no other result | [Label](tests/consumer/shop.rs) | Use `Command<()>` when success tells the caller enough. |
-| Rename a project | [Catalog](tests/consumer/rename.rs) | Let the latest write win. A refusal such as `Rename::Empty` is a valid answer. After a lost reply, the watch can show a newer name from another client. |
-| Create a chat with its first prompt | [Create an order](tests/consumer/orders.rs) | The desk claims the caller's ID and records the first page together. After a lost reply, a lookup can miss a write in progress. Reuse the ID if you choose to retry. |
+| Rename a project | [Catalog](tests/consumer/rename.rs) | Let the latest write win. A refusal such as `Rename::Empty` is a valid answer. After a timeout or disconnect, read the current name from the watch. Another client may have changed it since. |
+| Create a chat with its first prompt | [Create an order](tests/consumer/orders.rs) | The desk claims the caller's ID and records the first page together. After a timeout or disconnect, a lookup can miss a write in progress. Reuse the ID if you choose to retry. |
 | Append dependent prompts | [Append a page](tests/consumer/orders.rs) | Await the previous reply. Check its revision under the same lock or transaction as the edit. On `Changed`, read the queue again before deciding what to submit. |
 | Save a file through the hub | [Replace a plate](tests/consumer/plates.rs) | Carry the original checkout ID and the remaining deadline to the worker. The worker checks identity as it writes. The hub waits for the answer. |
 | Forward terminal input | [Print in order](tests/consumer/queue.rs) | Reserve submission order with `.enqueue()` when the next input can go ahead independently. Use `cx.forward` for a direct relay to the authorized press. Other printers can progress. |
@@ -47,7 +47,7 @@ The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query 
 
 1. Keep `Publishers` on the press across connections to the same authorized desk. Publish even while disconnected.
 2. Opening validates the starting cursor. Return success from `process_with` after the SQLite insert commits the event and its cursor. Await `next()` for progress or a write error, including for pages queued before opening.
-3. On a fresh desk, load the last cursor for that order and open with `.after(saved)`. This also covers a commit whose acknowledgement was lost. On `GenerationLost`, stop and report that the old run cannot resume. Starting a fresh run is an application decision.
+3. On a fresh desk, load the last cursor for that order and open with `.after(saved)`. This also covers a disconnect between a commit and its acknowledgement. On `GenerationLost`, stop and report that the old run cannot resume. Starting a fresh run is an application decision.
 4. Stop publishing before a planned shutdown and put a deadline around `flush()`. A retained topic must drain before you can retire it.
 
 An existing watch follows [transport replacement](tests/consumer/events.rs). A fresh watch needs the application's saved progress. The press keeps its history in memory. Reopening the desk exercises recovery while that press survives.

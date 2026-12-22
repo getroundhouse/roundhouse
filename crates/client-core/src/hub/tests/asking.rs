@@ -83,10 +83,16 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     waiting::thread::wait("never caught up", || hub.caught_up());
     let once_caught_up = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
 
-    assert!(matches!(while_catching_up, Err(ClientError::Disconnected)), "{while_catching_up:?}");
-    assert!(matches!(once_kept_while_catching_up, Err(ClientError::Disconnected)), "{once_kept_while_catching_up:?}");
-    assert!(matches!(file.take_errors().as_slice(), [ClientError::Disconnected]), "the file wasn't asked for");
-    let Err(NotTaken { error: ClientError::Disconnected, prompt }) = prompt_while_catching_up else {
+    assert!(matches!(while_catching_up, Err(ClientError::Rpc(rrpc::Error::Disconnected))), "{while_catching_up:?}");
+    assert!(
+        matches!(once_kept_while_catching_up, Err(ClientError::Rpc(rrpc::Error::Disconnected))),
+        "{once_kept_while_catching_up:?}"
+    );
+    assert!(
+        matches!(file.take_errors().as_slice(), [ClientError::Rpc(rrpc::Error::Disconnected)]),
+        "the file wasn't asked for"
+    );
+    let Err(NotTaken { error: ClientError::Rpc(rrpc::Error::Disconnected), prompt }) = prompt_while_catching_up else {
         panic!("the prompt wasn't handed back: {prompt_while_catching_up:?}")
     };
     assert_eq!(prompt.text, "hello");

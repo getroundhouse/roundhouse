@@ -67,7 +67,7 @@ impl Receiver {
     }
 }
 
-/// Reuse the same destination and pinned source after an uncertain acknowledgement.
+/// After a timeout or disconnect, reuse the same destination and pinned source.
 /// A duplicate first chunk recovers the receiver's durable prefix.
 pub async fn upload<T: Blob>(
     client: &rrpc::Client,

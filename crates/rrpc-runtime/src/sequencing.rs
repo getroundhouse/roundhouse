@@ -82,7 +82,7 @@ async fn a_key_orders_different_methods_without_blocking_another_key() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_lost_reply_keeps_both_ordered_calls_off_the_replacement() {
+async fn a_disconnect_keeps_both_ordered_calls_off_the_replacement() {
     let (transport, mut peer) = channel();
     let session = Session::new(transport, Limits::default());
     let c = DrawClient::new(Paint::client(session.clone()));
@@ -95,14 +95,14 @@ async fn a_lost_reply_keeps_both_ordered_calls_off_the_replacement() {
     let first = c.draw(9).enqueue().unwrap();
     let second = c.clear(9, 1).enqueue().unwrap();
     let mut pipe = peer.recv().await.unwrap();
-    let lost = pipe.send.replace(Box::new(tokio::io::sink())).unwrap();
+    let send = pipe.send.replace(Box::new(tokio::io::sink())).unwrap();
     let old = server();
     let serving = tokio::spawn(async move { old.serve(pipe).await });
-    // Both handlers may already have acted when the transport loses the replies.
+    // Both handlers act before the connection drops.
     assert_eq!(seen.recv().await, Some(9));
     assert_eq!(seen.recv().await, Some(9));
     session.replace(replacement).unwrap();
-    drop(lost);
+    drop(send);
     assert_eq!(first.await, Err(Error::Disconnected));
     assert_eq!(second.await, Err(Error::Disconnected));
     assert!(peer.is_empty() && next_peer.is_empty());

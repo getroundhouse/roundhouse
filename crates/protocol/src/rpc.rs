@@ -8,7 +8,8 @@
 //!
 //! Add a method to the [client](crate::client::ClientRequest), [worker](crate::worker::WorkerRequest),
 //! [worker asks](crate::worker::WorkerAsk) or [provider](crate::provider::ProviderRequest) declaration.
-//! Each `#[call(stream = independent, retry = safe)]` names a stream and when a lost reply permits a retry.
+//! Each `#[call(stream = independent, retry = safe)]` names a stream and whether a request can be sent again
+//! after a timeout or disconnect.
 //! Use `control` for the shared stream, `independent` for a stream per call and `transfer` for large bodies.
 //! The retry policy is independent of the stream. Use `safe` when a request can run again. With `durable`
 //! the sender keeps one operation ID across attempts. The receiver must commit its receipt with the change
@@ -213,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_child_worktree_reply_must_also_close_the_link() {
+    fn a_child_worktree_is_added_on_the_ordered_stream() {
         use crate::worker::{AddChildWorktree, ChildBranch, RepoSource};
 
         let add = AddChildWorktree {

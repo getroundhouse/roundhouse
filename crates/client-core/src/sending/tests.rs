@@ -23,7 +23,7 @@ fn a_prompt_the_hub_never_takes_comes_back_with_its_files() {
         panic!("the hub took it")
     };
 
-    assert!(matches!(error, ClientError::Disconnected | ClientError::Io(_)), "{error:?}");
+    assert!(error.no_response(), "{error:?}");
     assert_eq!(prompt.text, "why?");
     assert_eq!(
         prompt.files.iter().map(|file| (&file.attachment, &file.data)).collect::<Vec<_>>(),

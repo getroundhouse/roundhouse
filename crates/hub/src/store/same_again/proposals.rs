@@ -19,7 +19,7 @@ pub(super) fn proposed(store: &Store) {
     propose(store);
 }
 
-/// Answers `p`, as a client does again when it sends its answer after a lost reply.
+/// Answers `p`, as a client does when it sends its answer again.
 pub(super) fn answer(store: &Store) -> Said {
     let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], note: String::new(), at_ms: 5 });
     let (request, told) = (ClientRequestId::from("r"), |_: &Proposal, _: &Response| Prompt::new("I chose B"));

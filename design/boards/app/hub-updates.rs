@@ -130,7 +130,7 @@ pub fn hub_updates() -> Board {
             ]),
             part("When Studio restarts").width(1320).of([
                 says("A network failure or an error reading records can interrupt the connection."),
-                says("Keep the update visible across both kinds of retry. This includes an update the hub reports after someone starts it from another device or the command line. If a request loses its reply before the hub confirms it, use Reconnecting."),
+                says("Keep the update visible across both kinds of retry. This includes an update the hub reports after someone starts it from another device or the command line. If the connection drops before the hub confirms a request, use Reconnecting."),
             ]),
         ]),
         updating(),

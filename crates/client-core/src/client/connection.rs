@@ -13,71 +13,13 @@ use protocol::model::{AttachmentId, DeviceId, SessionId};
 use protocol::tail::{StreamDelta, Tail};
 use protocol::terminal::{TerminalPicture, TerminalUpdate};
 
+use super::error::{ClientError, Result};
 use super::feed::Folding;
 use super::frames::{end_connection, read_frames};
-use super::older_side::OlderSide;
 use super::sent_call::SentCall;
 use super::subscribing::Channels;
 use super::transport::{Closer, Transport};
 use super::{commands, lines, queueing};
-
-#[derive(Debug, thiserror::Error)]
-pub enum ClientError {
-    #[error(transparent)]
-    Api(#[from] ApiError),
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
-    #[error("the connection to the hub was lost")]
-    Disconnected,
-    #[error("unexpected reply from the hub: {0}")]
-    Unexpected(String),
-    /// This device's key, which every hub knows it by, couldn't be had, such as where the system's credential store is
-    /// locked or isn't running, so no hub can be dialed until a person fixes that.
-    #[error("this device's key can't be had: {0}")]
-    NoKey(String),
-}
-
-impl ClientError {
-    pub fn is_unsupported(&self) -> bool {
-        matches!(self, ClientError::Api(e) if e.code == ErrorCode::Unsupported)
-    }
-
-    pub fn is_not_found(&self) -> bool {
-        matches!(self, ClientError::Api(e) if e.code == ErrorCode::NotFound)
-    }
-
-    pub fn is_conflict(&self) -> bool {
-        matches!(self, ClientError::Api(e) if e.code == ErrorCode::Conflict)
-    }
-
-    pub fn is_version_mismatch(&self) -> bool {
-        matches!(self, ClientError::Api(e) if e.code == ErrorCode::VersionMismatch)
-    }
-
-    /// The hub refused our pairing code, or doesn't list our key.
-    pub fn is_unauthorized(&self) -> bool {
-        matches!(self, ClientError::Api(e) if e.code == ErrorCode::Unauthorized)
-    }
-
-    /// Trying again can't fix it, so a person has to: the hub doesn't list this device's key, the device has no key to
-    /// dial with, or the hub is across a protocol break from this client, which is the older of the two. Anything else
-    /// may be gone by the next try, such as a hub that can't be reached, a connection that went, or an older hub, which
-    /// someone may update.
-    pub fn needs_a_person(&self) -> bool {
-        self.is_unauthorized()
-            || matches!(self.older_side(), Some(OlderSide::Client { .. }))
-            || matches!(self, ClientError::NoKey(_))
-    }
-
-    /// Why the hub refused, when the only reason is that it would lose something, such as work that isn't pushed.
-    /// Asking again with force does it anyway.
-    pub fn would_lose(&self) -> Option<&str> {
-        let ClientError::Api(e) = self else { return None };
-        (e.code == ErrorCode::NeedsForce).then_some(e.message.as_str())
-    }
-}
-
-pub type Result<T> = std::result::Result<T, ClientError>;
 
 /// To carry on once a subscription ends, subscribe again from one past the last event's `seq`.
 #[derive(Debug, Clone, PartialEq)]
@@ -174,13 +116,13 @@ impl Inner {
         let request = Invocation { id: Some(id), operation_id: call.operation_id.clone(), request: &call.request };
         let line = frame::encode(&request).map_err(|e| ClientError::Unexpected(e.to_string()))?;
         if *self.disconnected.lock() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         // Writing to the hub only fails once it has gone, which the reader may not have found yet, so the connection
         // ends here.
         if writer.lock().write_all(&line).is_err() {
             end_connection(self);
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         Ok(())
     }
@@ -239,7 +181,7 @@ impl Connection {
         self.inner.application.get().map_or_else(|| self.inner.control_device.get(), |app| Some(app.device()))
     }
 
-    /// Set before any request fails with [`ClientError::Disconnected`], and every request fails that way from then on.
+    /// Set before any request fails with [`rrpc::Error::Disconnected`], and every request fails that way from then on.
     pub fn is_disconnected(&self) -> bool {
         *self.inner.disconnected.lock()
     }
@@ -270,7 +212,8 @@ impl Connection {
         result.inspect(|response| self.fold(response))
     }
 
-    /// Keep this across a lost reply. A peer without durable retries can still take an ordinary call.
+    /// Keep this to send the same request again after a timeout or disconnect. A peer without durable retries can still
+    /// take an ordinary call.
     pub fn prepare<R: Request>(&self, request: R) -> Option<Prepared<R>> {
         let call = self.inner.invocation(prepared(request));
         call.operation_id.as_ref()?;
@@ -322,9 +265,9 @@ impl Connection {
         self.inner.pending.lock().insert(id, reply_tx);
         match self.inner.send(id, request) {
             Ok(()) => Ok((id, reply_rx)),
-            Err(ClientError::Disconnected) => {
+            Err(error) if error.is_disconnected() => {
                 self.disconnect();
-                Err(ClientError::Disconnected)
+                Err(error)
             }
             // It couldn't be encoded, which leaves the connection as it was.
             Err(e) => {
@@ -342,14 +285,13 @@ impl Connection {
     ) -> Result<ClientResponse> {
         let (_, reply_rx) = self.send_waited(request)?;
         match deadline {
-            None => reply_rx.recv().map_err(|_| ClientError::Disconnected)?,
+            None => reply_rx.recv().map_err(|_| rrpc::Error::Disconnected)?,
             Some(deadline) => match reply_rx.recv_deadline(deadline) {
                 Ok(reply) => reply,
-                Err(flume::RecvTimeoutError::Disconnected) => Err(ClientError::Disconnected),
+                Err(flume::RecvTimeoutError::Disconnected) => Err(rrpc::Error::Disconnected.into()),
                 Err(flume::RecvTimeoutError::Timeout) => {
                     self.disconnect();
-                    Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the hub didn't finish connecting in time")
-                        .into())
+                    Err(rrpc::Error::Timeout.into())
                 }
             },
         }
@@ -363,22 +305,6 @@ impl Connection {
 
 pub(super) fn subscription_channel() -> (flume::Sender<SubscriptionItem>, flume::Receiver<SubscriptionItem>) {
     flume::bounded(SUBSCRIPTION_CAPACITY)
-}
-
-/// Nothing's there, or what was there went away as we connected: a hub that's exiting can accept a
-/// connection and then drop it, and so can one that loses the race with another starting at once.
-pub fn hub_is_missing(error: &ClientError) -> bool {
-    match error {
-        ClientError::Disconnected => true,
-        ClientError::Io(e) => matches!(
-            e.kind(),
-            std::io::ErrorKind::NotFound
-                | std::io::ErrorKind::ConnectionRefused
-                | std::io::ErrorKind::ConnectionReset
-                | std::io::ErrorKind::BrokenPipe
-        ),
-        ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_) => false,
-    }
 }
 
 /// One logical operation. Its ID, payload and retry deadline never change.

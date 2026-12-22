@@ -188,7 +188,7 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     let first_transcript = ui.transcript().unwrap();
     ui.show_chat(&second);
     let not_sent = |text: &str| TranscriptEvent::NotSent {
-        message: "Couldn't send that: the connection to the hub was lost".to_string(),
+        message: "Tried to send that, but the hub didn't respond.".to_string(),
         prompt: Prompt::carrying(
             text,
             vec![FileToSend::checked("build.log", MediaType::Text, b"error at line 42\n".to_vec()).unwrap()],
@@ -198,7 +198,7 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     first_transcript.update(ui.cx, |_, cx| cx.emit(not_sent("why does this fail?")));
     ui.frame();
     assert!(ui.attached().is_empty(), "the chat showing gets nothing");
-    assert_eq!(ui.view().error.as_deref(), Some("Couldn't send that: the connection to the hub was lost"));
+    assert_eq!(ui.view().error.as_deref(), Some("Tried to send that, but the hub didn't respond."));
     ui.show_chat(&first);
     ui.wait("the prompt back in its chat", |ui| ui.attached() == ["build.log"]);
     assert_eq!(ui.composer_text(), "why does this fail?");

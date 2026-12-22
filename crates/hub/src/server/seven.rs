@@ -15,7 +15,8 @@ use crate::incoming::ClientAccess;
 /// What an in-memory Client 7 test link does with a unary call or finite snapshot.
 pub enum SevenAction {
     Forward,
-    LoseReply,
+    /// Runs the real call, then returns `Disconnected` in place of its reply. The link stays up.
+    RunThenDisconnect,
     Unsupported,
     HoldForever,
     Reply(Vec<u8>),
@@ -156,7 +157,7 @@ where
         match (self.intercept)(&request) {
             SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
             SevenAction::Forward => self.session.enqueue(request),
-            SevenAction::LoseReply => {
+            SevenAction::RunThenDisconnect => {
                 let sent = self.session.enqueue(request)?;
                 Ok(rrpc::Pending::new(
                     deadline,
@@ -188,7 +189,7 @@ where
                 SevenAction::Forward => self.session.exchange(request).await,
                 SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
                 SevenAction::HoldForever => std::future::pending().await,
-                SevenAction::LoseReply => {
+                SevenAction::RunThenDisconnect => {
                     self.session.exchange(request).await?;
                     Err(rrpc::Error::Disconnected)
                 }

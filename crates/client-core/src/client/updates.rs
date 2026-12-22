@@ -48,7 +48,7 @@ mod tests {
     use crate::stand_in_hub::{Does, StandIn};
 
     #[test]
-    fn a_lost_update_reply_is_never_replayed_or_sent_on_control() {
+    fn an_update_that_disconnects_is_never_replayed_or_sent_on_control() {
         use protocol::client::updates::UpdateOutcome;
 
         use crate::client::queries::{Peer, control_pipe};
@@ -66,7 +66,7 @@ mod tests {
             reply.wait()
         };
 
-        assert!(matches!(send_once(Err(rrpc::Error::Disconnected)), Err(ClientError::Disconnected)));
+        assert!(matches!(send_once(Err(rrpc::Error::Disconnected)), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
         assert!(requests.is_empty());
         assert!(send_once(Err(rrpc::Error::Unsupported)).unwrap_err().is_unsupported());
         let retry = UpdateOutcome::Updating { to: "1.2.4".into() };

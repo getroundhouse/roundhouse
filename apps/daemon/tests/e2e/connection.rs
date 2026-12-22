@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use client_core::{ClientError, Ended};
+use client_core::Ended;
 use protocol::client::{ClientRequest, ErrorCode, ReplyOutcome, Request};
 use protocol::model::Seq;
 
@@ -141,5 +141,5 @@ fn losing_the_hub_ends_a_subscription_with_a_clear_signal() {
 
     assert_eq!(subscription.ended(), Some(Ended::Disconnected));
     assert!(client.is_disconnected());
-    assert!(matches!(client.hub_status().unwrap_err(), ClientError::Disconnected | ClientError::Io(_)));
+    assert!(client.hub_status().unwrap_err().no_response());
 }

@@ -122,7 +122,7 @@ impl Hub {
         access.authorize_registered()?;
         let key = id.as_str().to_string();
         let unlisted = self.authorized_clients.remove(key).await?;
-        // Don't keep sessions alive during cleanup. A device revoking itself can lose the reply.
+        // Don't keep sessions alive during cleanup. A device revoking itself can be disconnected before its reply.
         self.remote.close_all(&id);
         self.incoming.forget_discovery(id.as_str()).await;
         let forgetting = id.as_str().to_string();

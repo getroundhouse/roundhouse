@@ -123,7 +123,7 @@ fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
     on.release.send(()).unwrap();
 
     finished.recv_timeout(waiting::LIMIT).expect("still waited for once its connection went");
-    assert!(matches!(on.asked.wait(), Err(ClientError::Disconnected)));
+    assert!(matches!(on.asked.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
 }
 
 #[test]

@@ -196,7 +196,7 @@ fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_hel
 }
 
 #[test]
-fn losing_a_permission_reply_leaves_the_helper_and_only_a_new_call_can_use_the_new_port() {
+fn a_disconnect_before_a_permission_reply_leaves_the_helper_and_only_a_new_call_can_use_the_new_port() {
     let e = Example::new();
     within(async {
         let (mut worker, listener, link, tools) = e.dial(Program::new(STAND_IN, ["ready"])).await;

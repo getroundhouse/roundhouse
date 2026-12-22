@@ -207,7 +207,7 @@ fn a_late_notice_list_or_reply_cannot_change_the_copy_on_another_connection() {
         SubscriptionItem::Listed(Box::new(Listed::Hub(Box::new(records)))),
     ] {
         let result = feed.follow.quietly(|held| subscription::receive(&old, held, item));
-        assert!(matches!(result, Err(ClientError::Disconnected)));
+        assert!(matches!(result, Err(ClientError::Rpc(rrpc::Error::Disconnected))));
     }
     old.workspace_regenerate_title(&"w".into()).unwrap();
 

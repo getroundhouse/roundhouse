@@ -179,7 +179,7 @@ mod tests {
         ] {
             let preview = found.preview(&hub, 0, offset);
             next().respond.send(rrpc::encode(wrong)).unwrap();
-            assert!(matches!(preview.wait(), Err(ClientError::Api(e)) if e.code == ErrorCode::Internal));
+            assert!(matches!(preview.wait(), Err(ClientError::Rpc(Error::Malformed))));
         }
         assert!(requests.is_empty());
     }
@@ -202,7 +202,7 @@ mod tests {
         hub.carry_on_to(&second);
         let answer = rrpc::encode(PreviewOutcome::Found { exchange: exchange("old"), count: 1 }).unwrap();
         respond.send(Ok(answer.clone())).unwrap();
-        assert!(matches!(preview.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(preview.wait(), Err(ClientError::Rpc(Error::Disconnected))));
         let fresh = found.preview(&hub, 0, 0);
         let again = next();
         assert_eq!(again.request.input, request.input);
@@ -213,7 +213,7 @@ mod tests {
         let pending = next();
         second.disconnect();
         pending.respond.send(Ok(answer)).unwrap();
-        assert!(matches!(closing.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(closing.wait(), Err(ClientError::Rpc(Error::Disconnected))));
 
         assert!(requests.is_empty());
     }
@@ -231,10 +231,10 @@ mod tests {
 
         let mode = Spelling::AsTyped;
         let list = |count| rrpc::encode(SearchOutcome::Found { mode, groups: vec![group("oak", count)] });
-        for (refused, code) in [(Err(Error::Unavailable), ErrorCode::Unavailable), (list(0), ErrorCode::Internal)] {
+        for (refused, error) in [(Err(Error::Unavailable), Error::Unavailable), (list(0), Error::Malformed)] {
             let incomplete = hub.search_transcripts(search.clone());
             next().send(refused).unwrap();
-            assert!(matches!(incomplete.wait(), Err(ClientError::Api(e)) if e.code == code));
+            assert!(matches!(incomplete.wait(), Err(ClientError::Rpc(e)) if e == error));
         }
 
         let complete = hub.search_transcripts(search.clone());
@@ -247,13 +247,13 @@ mod tests {
         };
         assert!(failure(Error::Unauthorized).is_unauthorized());
         assert!(failure(Error::Unsupported).is_unsupported());
-        assert!(matches!(failure(Error::Timeout), ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(failure(Error::Timeout), ClientError::Rpc(Error::Timeout)));
         let slow = hub.search_transcripts(search);
         let reply = next();
         reply.send(list(1)).unwrap();
         let second = open(&send);
         hub.carry_on_to(&second);
-        assert!(matches!(slow.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(slow.wait(), Err(ClientError::Rpc(Error::Disconnected))));
         assert!(requests.is_empty());
     }
 }

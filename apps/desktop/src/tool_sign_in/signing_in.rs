@@ -1,7 +1,7 @@
 use client_core::mcp_oauth::{DECLINED, Draft, REJECTED_CLIENT, busy, problem, refusal};
 use client_core::records::Snapshot;
 use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
-use client_core::{ClientError, Hub, new_tool_sign_in_id};
+use client_core::{Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
 use protocol::client::mcp_oauth::{Finish, Finished, OAuthErrorCode, Problem, Started, Target};
 use protocol::client::tool_sign_ins::{
@@ -295,8 +295,13 @@ impl ToolSigningIn {
         }
     }
 
-    /// One the connection lost is sent again on the next connection.
-    fn finished(&mut self, id: &ToolSignInId, answer: client_core::Result<Finished>, cx: &mut Context<Self>) {
+    /// A finish cut off by a disconnect is sent again on the next connection.
+    pub(super) fn finished(
+        &mut self,
+        id: &ToolSignInId,
+        answer: client_core::Result<Finished>,
+        cx: &mut Context<Self>,
+    ) {
         match answer {
             Ok(Finished::Failed(why, None)) => self.oauth_failed(id, why, cx),
             Ok(Finished::Failed(_, Some(code))) => self.refused(id, &code, cx),
@@ -306,10 +311,8 @@ impl ToolSigningIn {
                 self.under_way.take_if(|under_way| under_way.id == *id);
                 cx.notify();
             }
-            Err(ClientError::Disconnected | ClientError::Io(_)) => {}
-            Err(e @ (ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_))) => {
-                self.failed(id, couldnt_finish(&e), cx);
-            }
+            Err(e) if e.is_disconnected() => {}
+            Err(e) => self.failed(id, couldnt_finish(&e), cx),
         }
     }
 

@@ -28,7 +28,7 @@ impl Connect for Tries {
     type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), Refused<String>> {
-        match self.0.lock().pop().unwrap_or(Err(ClientError::Disconnected)) {
+        match self.0.lock().pop().unwrap_or(Err(rrpc::Error::Disconnected.into())) {
             Ok(client) => Ok((client, ())),
             Err(error) => Err(Refused::by(&error, error.to_string())),
         }

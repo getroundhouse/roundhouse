@@ -46,7 +46,7 @@ fn mark_unread_waits_for_the_workspace_read_to_reach_the_second_chat() {
 }
 
 #[test]
-fn the_feed_shows_each_mark_even_if_its_reply_is_lost() {
+fn the_feed_shows_each_mark_even_if_its_call_disconnects() {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("maple"), "elm");
     let chat = replied(&hub, &workspace);
@@ -58,8 +58,8 @@ fn the_feed_shows_each_mark_even_if_its_reply_is_lost() {
     waiting::thread::wait("initial list", || feed.connected());
 
     for (method, mark) in [(READ, Mark::Read), (UNREAD, Mark::Unread)] {
-        hub.wire().lose_next_seven_reply(method);
-        assert!(matches!(mark.chat(&app, &chat).wait(), Err(ClientError::Disconnected)));
+        hub.wire().disconnect_after_next_seven(method);
+        assert!(matches!(mark.chat(&app, &chat).wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
         waiting::thread::wait("the change on the session feed", || {
             feed.snapshot().session(&id).is_some_and(|s| s.unread() == (mark == Mark::Unread))
         });

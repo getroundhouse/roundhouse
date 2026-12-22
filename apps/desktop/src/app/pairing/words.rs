@@ -35,17 +35,19 @@ pub(super) fn where_it_is(link: &PairingLink) -> String {
 pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (String, bool) {
     let hub = &link.hub_name;
     match error {
-        ClientError::Io(_) | ClientError::Disconnected => (
+        _ if error.no_response() => (
             format!(
                 "Couldn’t reach {hub}. Check that it’s awake and that both machines have the internet, then try again."
             ),
             false,
         ),
-        ClientError::Api(_) if error.is_unauthorized() => (
+        _ if error.is_unauthorized() => (
             format!("That pairing link has expired or was already used. Create a new link on {hub} and paste it here."),
             true,
         ),
-        ClientError::Api(api) => (format!("Couldn’t connect to {hub}: {}", api.message), false),
+        ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) => {
+            (format!("Couldn’t connect to {hub}: {error}"), false)
+        }
         ClientError::Unexpected(detail) => (format!("Couldn’t connect to {hub}: {detail}"), false),
         ClientError::NoKey(detail) => (format!("Couldn’t pair with {hub}: {detail}"), false),
     }

@@ -39,7 +39,7 @@ pub(super) fn target() -> Target {
 }
 
 #[test]
-fn reopening_after_a_lost_receipt_keeps_one_point_and_a_late_batch_cannot_replace_the_latest() {
+fn recording_a_batch_again_after_reopening_keeps_one_point_and_a_late_batch_cannot_replace_the_latest() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Database::open(Some(dir.path())).unwrap();
     store.record(&sample(1, DAY, 100)).unwrap();

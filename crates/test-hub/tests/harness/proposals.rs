@@ -50,7 +50,7 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
 
     let pending = reader.proposal_revisions(&answered, next, ONE);
     reader.carry_on_to(&connect());
-    assert!(matches!(pending.wait(), Err(ClientError::Disconnected)));
+    assert!(matches!(pending.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
     let session = hub.session(&answered.session_id).unwrap();
     let queued = session.queued[0].client_msg_id.clone();
     observer.call(SessionUnqueue { id: session.id, client_msg_id: queued }).unwrap();
@@ -134,7 +134,7 @@ fn check_image(hub: &TestHub, observer: &Connection, reader: &Hub, original: &Pr
     hub.attachments().add_from_agent(other, &first.images[0].attachment, b"<svg id='2'/>".to_vec());
     let wrong_chat = Proposal { session_id: other.clone(), ..original.clone() };
     let rejected = reader.proposal_revisions(&wrong_chat, RevisionNumber::FIRST, ONE).wait();
-    assert!(matches!(rejected, Err(ClientError::Api(_))));
+    assert!(matches!(rejected, Err(ClientError::Rpc(rrpc::Error::Malformed))));
     assert_eq!(observer.attachment_read(chat, id).unwrap(), b"<svg id='1'/>");
     assert_eq!(observer.attachment_read(other, id).unwrap(), b"<svg id='2'/>");
 }

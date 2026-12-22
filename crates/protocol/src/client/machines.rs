@@ -36,7 +36,7 @@ pub struct SaveWorkspaceScripts {
     pub scripts: crate::model::WorkspaceScripts,
 }
 
-/// A revision can be acted on once. A retry after a lost reply must first read the resulting project.
+/// A revision can be acted on once. After a timeout or disconnect, read the current project before trying again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ChangeMachine {
     pub project: ProjectId,

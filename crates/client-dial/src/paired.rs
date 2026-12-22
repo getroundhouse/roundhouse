@@ -108,7 +108,7 @@ fn connect_within(
         let failed = connection.application_failed();
         // Discovery can finish after connect returns and reports errors on the connection.
         spawn_owned(runtime, async move {
-            // A lost reply leaves repair for the next connection. A store error needs a person.
+            // The next connection checks again after other errors. A store error needs a person.
             if let Err(error @ ClientError::NoKey(_)) = check.await {
                 failed(error);
             }
@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(peer.alpn(), ClientProtocol::V7.alpn());
         let _stream = waiting::task::for_signal("opening stream", peer.accept_bi()).await.unwrap();
         let error = waiting::task::for_signal("dial to time out", dialing).await.unwrap().err().unwrap();
-        assert!(matches!(error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(error, ClientError::Rpc(rrpc::Error::Timeout)));
         waiting::task::for_signal("wire to close after timeout", peer.closed()).await;
     }
 
@@ -285,7 +285,7 @@ mod tests {
             .expect("connect_within to time out at its dial deadline")
             .unwrap_err();
 
-        assert!(matches!(&error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut), "{error:?}");
+        assert!(matches!(&error, ClientError::Rpc(rrpc::Error::Timeout)), "{error:?}");
         assert!(!error.needs_a_person(), "a hub that's slow is tried again: {error:?}");
         holding.abort();
     }

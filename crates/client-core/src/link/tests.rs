@@ -48,7 +48,7 @@ impl Connect for Tries {
     fn connect(&mut self) -> Result<(Connection, usize), Refused<String>> {
         self.made.lock().push((Instant::now(), "try"));
         let which = self.count();
-        match self.next.lock().pop().unwrap_or(Err(ClientError::Disconnected)) {
+        match self.next.lock().pop().unwrap_or(Err(rrpc::Error::Disconnected.into())) {
             Ok(client) => Ok((client, which)),
             Err(error) => Err(Refused::by(&error, error.to_string())),
         }
@@ -122,7 +122,7 @@ fn only_what_trying_again_cant_fix_needs_a_person() {
         ("a protocol break from an older hub", across_a_break(Some(older)), false),
         ("a protocol break from a hub that doesn't say what it speaks", across_a_break(None), false),
         ("unreachable", ClientError::Io(std::io::ErrorKind::ConnectionRefused.into()), false),
-        ("gone", ClientError::Disconnected, false),
+        ("gone", rrpc::Error::Disconnected.into(), false),
         ("refused otherwise", refused(ErrorCode::Internal), false),
         ("a reply it didn't expect", ClientError::Unexpected("odd".into()), false),
     ];

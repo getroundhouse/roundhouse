@@ -33,7 +33,7 @@ impl Connection {
 
     fn pairing_client(&self) -> Result<PairingClient> {
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         Ok(PairingClient::new(client.clone()))
@@ -45,7 +45,7 @@ impl Connection {
             StartOutcome::Unavailable { reason } => return Err(ApiError::new(ErrorCode::Unavailable, reason).into()),
         };
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         Ok(Invitation {
             link: invitation.link,
@@ -82,7 +82,7 @@ impl Connection {
 
     fn check_origin(&self, origin: &Weak<Inner>) -> Result<()> {
         if self.is_disconnected() || !origin.ptr_eq(&Arc::downgrade(&self.inner)) {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         Ok(())
     }
@@ -134,7 +134,7 @@ mod tests {
     use crate::stand_in_hub::{Does, StandIn};
 
     enum Peer {
-        Lost(flume::Sender<&'static str>),
+        TimesOut(flume::Sender<&'static str>),
         Expires,
         Refuses,
     }
@@ -155,7 +155,7 @@ mod tests {
         fn enqueue(&self, request: rrpc::Request) -> rrpc::Result<Pending<Vec<u8>>> {
             assert_eq!(request.method.kind, Kind::Command);
 
-            let Peer::Lost(calls) = self else { panic!("unexpected command") };
+            let Peer::TimesOut(calls) = self else { panic!("unexpected command") };
             calls.send(request.method.name).unwrap();
             let deadline = std::time::Instant::now() + request.method.timeout.unwrap();
             Ok(Pending::new(deadline, Box::pin(async { Err(Error::Timeout) })))
@@ -166,7 +166,7 @@ mod tests {
             assert!(request.watching);
             Box::pin(async move {
                 Ok(match self {
-                    Peer::Lost(_) => panic!("unexpected subscription"),
+                    Peer::TimesOut(_) => panic!("unexpected subscription"),
                     Peer::Refuses => Opening::Refused(rrpc::encode(StatusRefusal::UnknownOrExpired)?),
                     Peer::Expires => Opening::Accepted {
                         initial: rrpc::encode(Status::Waiting { expires_at_ms: 1 })?,
@@ -192,23 +192,23 @@ mod tests {
     }
 
     #[test]
-    fn neither_start_nor_revoke_repeats_a_lost_command_on_either_connection() {
+    fn neither_start_nor_revoke_is_sent_again_on_either_connection_after_a_timeout() {
         let (calls, sent) = flume::unbounded();
         let (client, control) =
             StandIn::default().dialed_as("desktop").connect_pipe("test", |_| Does::HangsUp).unwrap();
         client
-            .use_client_seven(ClientToHub::client(Peer::Lost(calls)), |_| panic!("unexpected scheduled read"))
+            .use_client_seven(ClientToHub::client(Peer::TimesOut(calls)), |_| panic!("unexpected scheduled read"))
             .unwrap();
         let hub = Hub::caught_up_on(&client);
 
-        assert!(matches!(client.pairing_start(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(client.pairing_start(), Err(ClientError::Rpc(rrpc::Error::Timeout))));
         assert_eq!(sent.try_recv().unwrap(), "Pairing.start");
         let mut start = std::pin::pin!(hub.pairing_start());
         let result = start.as_mut().poll(&mut Context::from_waker(Waker::noop()));
-        assert!(matches!(result, Poll::Ready(Err(ClientError::Io(e))) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(result, Poll::Ready(Err(ClientError::Rpc(rrpc::Error::Timeout)))));
         assert_eq!(sent.try_recv().unwrap(), "Pairing.start");
         let result = client.device_revoke(&"phone".into());
-        assert!(matches!(result, Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(result, Err(ClientError::Rpc(rrpc::Error::Timeout))));
         assert_eq!(sent.try_recv().unwrap(), "Pairing.revoke");
         assert!(sent.is_empty());
         assert!(control.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));

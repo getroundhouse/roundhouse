@@ -2,7 +2,6 @@
 
 use std::rc::Rc;
 
-use client_core::ClientError;
 use client_core::marking::{self, Mark};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::v_flex;
@@ -98,7 +97,7 @@ impl MobileApp {
     /// With no connection the sheet stays, to be tried again once the hub's back.
     pub(super) fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
         let (Some(hub), Some(key)) = (self.ready_hub(cx), self.shown_key()) else {
-            return self.say(client_core::refusals::couldnt("archive", &ClientError::Disconnected), cx);
+            return self.say(client_core::refusals::couldnt("archive", &rrpc::Error::Disconnected.into()), cx);
         };
         self.ask(None, cx);
         let Some(followed) = self.followed.get_mut(&key) else { return };
@@ -147,7 +146,8 @@ impl MobileApp {
         }
         let id = renaming.id.clone();
         let Some(hub) = self.hub(cx).filter(client_core::Hub::caught_up) else {
-            return self.say(client_core::refusals::couldnt("rename the workspace", &ClientError::Disconnected), cx);
+            return self
+                .say(client_core::refusals::couldnt("rename the workspace", &rrpc::Error::Disconnected.into()), cx);
         };
         if let Some(followed) = self.followed_mut() {
             followed.renaming = None;

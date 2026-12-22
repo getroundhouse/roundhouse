@@ -14,7 +14,7 @@ impl Discovery {
     pub(super) fn for_hub(key: &ClientKey, hub: &HubKey) -> Result<Self> {
         let Some(store) = key.discovery_keys() else { return Ok(Self(None)) };
         let Some(pairing) = key.pairing(hub).filter(|p| p.hub() == hub && p.is_current()) else {
-            return Err(ClientError::Disconnected);
+            return Err(Error::Disconnected.into());
         };
         Ok(Self(Some((store, pairing))))
     }
@@ -32,7 +32,7 @@ impl Discovery {
 
     pub(super) fn check_current(&self) -> Result<()> {
         if self.0.as_ref().is_some_and(|(_, pairing)| !pairing.is_current()) {
-            return Err(ClientError::Disconnected);
+            return Err(Error::Disconnected.into());
         }
         Ok(())
     }
@@ -41,7 +41,7 @@ impl Discovery {
         if let Some((store, pairing)) = self.0
             && !pairing.replace(&*store, key).map_err(no_key)?
         {
-            return Err(ClientError::Disconnected);
+            return Err(Error::Disconnected.into());
         }
         Ok(())
     }

@@ -90,10 +90,10 @@ mod tests {
             ProposalRef { rev: Rev::new(43), ..at.clone() },
         ] {
             let bad = History { proposal, ..page.clone() };
-            assert!(matches!(read(Ok(RevisionsOutcome::Found(bad))), Err(ClientError::Api(_))));
+            assert!(matches!(read(Ok(RevisionsOutcome::Found(bad))), Err(ClientError::Rpc(Error::Malformed))));
         }
         let wrong_chat = History { session_id: "another".into(), ..page.clone() };
-        assert!(matches!(read(Ok(RevisionsOutcome::Found(wrong_chat))), Err(ClientError::Api(_))));
+        assert!(matches!(read(Ok(RevisionsOutcome::Found(wrong_chat))), Err(ClientError::Rpc(Error::Malformed))));
         let bad = History { next: None, ..page.clone() };
         assert!(read(Ok(RevisionsOutcome::Found(bad))).is_err());
         assert!(read(Err(Error::Unsupported)).unwrap_err().is_unsupported());

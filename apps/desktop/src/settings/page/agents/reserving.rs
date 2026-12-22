@@ -58,8 +58,7 @@ impl Kept {
                     Ok(()) => this.reserving = None,
                     Err(e) => {
                         if let Some(reserving) = this.reserving.as_mut() {
-                            (reserving.saving, reserving.refused) =
-                                (None, Some(refusals::account_choice("save it", &e)));
+                            (reserving.saving, reserving.refused) = (None, Some(refusals::couldnt("save it", &e)));
                         }
                     }
                 }

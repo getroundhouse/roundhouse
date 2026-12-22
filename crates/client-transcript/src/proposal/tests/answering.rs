@@ -24,7 +24,7 @@ fn an_answer_sent_again_after_a_failure_is_the_same_request(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn an_answer_seen_after_a_lost_reply_and_then_taken_back_is_a_new_request(cx: &mut TestAppContext) {
+fn an_answer_seen_after_a_failure_and_then_taken_back_is_a_new_request(cx: &mut TestAppContext) {
     let (view, asked) = view(cx);
     view.update(cx, |view, cx| {
         view.choose(0, Some(OptionPlace(1)), cx);

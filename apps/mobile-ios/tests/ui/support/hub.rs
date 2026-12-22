@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use client_core::Introduction;
 use client_core::this_device::Preferences;
-use client_core::{ClientError, Introduction};
 use client_dial::PairedHub;
 use gpui_kit::TestAppContext;
 use mobile::MemoryVault;
@@ -57,7 +57,7 @@ impl<'a> Phone<'a> {
         let connector = hub.connector_with_seven();
         let connect = move |paired: &PairedHub| {
             if !reaches(paired) {
-                return Err(ClientError::Io(std::io::Error::from(std::io::ErrorKind::TimedOut)));
+                return Err(rrpc::Error::Timeout.into());
             }
             connector(&Introduction::from("roundhouse-ios"))
         };

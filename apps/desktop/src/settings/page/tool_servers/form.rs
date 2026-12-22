@@ -33,7 +33,7 @@ pub(super) struct Form {
 
 #[derive(Clone)]
 pub(super) enum Of {
-    /// Its ID is chosen as the dialog opens, so adding it again, as when the hub's answer was lost, is the same server.
+    /// Its ID is chosen as the dialog opens, so trying again when the hub didn't respond adds the same server.
     New(ToolServerId),
     /// A server the hub has, as it was when the dialog opened, which what's typed is held against.
     Had(Box<ToolServer>),

@@ -182,7 +182,7 @@ pub struct SessionAssignAccount {
 /// held. One only waiting on pull requests goes on waiting.
 ///
 /// Does nothing, and returns the chat as it is, when `run` isn't running, as after an earlier restart, so sending it
-/// again after a lost reply restarts the agent once. The running run is the one
+/// again restarts the agent once. The running run is the one
 /// [`crate::model::Session::agent_capabilities`] names. Refused with `Conflict` while the hub can't reach the agent's
 /// machine.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

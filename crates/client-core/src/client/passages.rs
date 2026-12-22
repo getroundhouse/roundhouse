@@ -131,7 +131,7 @@ mod tests {
         let replacement = connect(&send);
         hub.carry_on_to(&replacement);
         respond.send(rrpc::encode(PartRead::Missing)).unwrap();
-        assert!(matches!(result.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(result.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
         assert!(requests.is_empty());
     }
 
@@ -158,7 +158,7 @@ mod tests {
             .respond
             .send(Err(rrpc::Error::Timeout))
             .unwrap();
-        assert!(matches!(result.wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(matches!(result.wait(), Err(ClientError::Rpc(rrpc::Error::Timeout))));
         assert!(requests.is_empty());
     }
 
@@ -191,6 +191,6 @@ mod tests {
             .respond
             .send(rrpc::encode(PartRead::Slice { part: changed, start: 0, text: "a".into(), total_bytes: 1 }))
             .unwrap();
-        assert!(matches!(bad.wait(), Err(ClientError::Api(e)) if e.code == protocol::client::ErrorCode::Internal));
+        assert!(matches!(bad.wait(), Err(ClientError::Rpc(rrpc::Error::Malformed))));
     }
 }

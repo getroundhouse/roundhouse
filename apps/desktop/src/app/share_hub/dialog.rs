@@ -77,7 +77,7 @@ impl ShareHub {
         let pairing = match result {
             Ok(pairing) => pairing,
             Err(error) => {
-                self.state = State::Failed(format!("Couldn’t create a pairing link: {error}"));
+                self.state = State::Failed(client_core::refusals::couldnt("create a pairing link", &error));
                 cx.notify();
                 return;
             }

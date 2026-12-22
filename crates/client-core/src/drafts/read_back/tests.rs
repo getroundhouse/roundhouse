@@ -16,8 +16,10 @@ fn files_no_longer_waited_for_come_back_as_nothing() {
 
 #[test]
 fn a_read_the_connection_cut_off_comes_back_as_nothing() {
-    let cut_off =
-        ReadBack(vec![(kept("chat"), Ok(b"the chat's".to_vec())), (kept("more"), Err(ClientError::Disconnected))]);
+    let cut_off = ReadBack(vec![
+        (kept("chat"), Ok(b"the chat's".to_vec())),
+        (kept("more"), Err(rrpc::Error::Disconnected.into())),
+    ]);
 
     assert!(cut_off.came_back(&[kept("chat"), kept("more")]).is_none());
 }

@@ -280,7 +280,7 @@ impl Waiting {
 
     /// Tells again with `tell` on each connection that catches up, while the last answer says its connection was lost.
     fn again_while_lost<T>(&self, mut told: Result<T>, tell: impl Fn() -> Result<T>) -> Result<T> {
-        while matches!(told, Err(ClientError::Disconnected)) && self.next_round() {
+        while told.as_ref().is_err_and(ClientError::is_disconnected) && self.next_round() {
             told = tell();
         }
         told

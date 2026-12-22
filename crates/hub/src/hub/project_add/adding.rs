@@ -100,8 +100,9 @@ impl Hub {
             .clone()
     }
 
-    /// A lost reply mustn't turn a repository we just made into a name collision. A deliberate retry
-    /// uses the prepared choices and a fresh request ID. Plans with no creations can still retry in place.
+    /// An add sent again after a timeout or disconnect mustn't report a repository we just made as a name
+    /// collision. A deliberate retry uses the prepared choices and a fresh request ID. Plans with no creations
+    /// can still retry in place.
     async fn keep_prepared(
         &self,
         attempt: &Attempt,

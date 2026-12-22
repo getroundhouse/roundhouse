@@ -187,15 +187,15 @@ fn competing_chats_share_the_listener_and_only_the_same_chat_recovers_its_token(
 }
 
 #[test]
-fn losing_the_first_answer_keeps_the_listener_but_doesnt_write_a_port_or_issue_a_token() {
+fn a_disconnect_before_the_first_answer_keeps_the_listener_but_doesnt_write_a_port_or_issue_a_token() {
     let e = Example::new();
     within(async {
         let hub = e.test.hub();
         let listener = listen(e.dir.path()).await;
         let (mut worker, original) = e.dial(&listener).await;
-        let lost = worker.connected.borrow().as_ref().unwrap().lose_listen_reply();
+        let bound = worker.connected.borrow().as_ref().unwrap().disconnect_before_listen_reply();
         assert_eq!(original.tools_for(&e.workspace, &e.chat).await, Err(Error::Disconnected));
-        let port = lost.await.unwrap();
+        let port = bound.await.unwrap();
         assert_eq!(e.recorded(), None);
         let link = accept(hub, &listener).await.unwrap();
         next(&mut worker.connected).await;

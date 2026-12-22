@@ -94,7 +94,7 @@ impl Hub {
         F: Future<Output = rrpc::Result<T>> + Send + 'static,
     {
         let (round, Some(connection)) = self.connection_round() else {
-            return Reply::now(Err(ClientError::Disconnected));
+            return Reply::now(Err(rrpc::Error::Disconnected.into()));
         };
         let start = || {
             let application = connection.ready_application()?;
@@ -117,7 +117,7 @@ impl Hub {
         read: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> Reply<T> {
         let (round, Some(connection)) = self.connection_round() else {
-            return Reply::now(Err(ClientError::Disconnected));
+            return Reply::now(Err(rrpc::Error::Disconnected.into()));
         };
         #[cfg(any(test, feature = "testing"))]
         let mut reply = self.reads().start(move || read(&connection));
@@ -168,19 +168,19 @@ impl<T> Reply<T> {
 
     // Check on delivery, including when the answer waited in the channel across a reconnect.
     fn received(&self, result: std::result::Result<Result<T>, flume::RecvError>) -> Result<T> {
-        let result = result.unwrap_or(Err(ClientError::Disconnected));
+        let result = result.unwrap_or(Err(rrpc::Error::Disconnected.into()));
         if let Some((hub, source)) = &self.source {
             let (round, current) = hub.connection_round();
             // A revocation can close the connection before its error is delivered.
             let revoked = result.as_ref().is_err_and(ClientError::is_unauthorized);
             if round != *source || (!revoked && current.is_none_or(|connection| connection.is_disconnected())) {
-                return Err(ClientError::Disconnected);
+                return Err(rrpc::Error::Disconnected.into());
             }
         }
         result
     }
 
-    /// Returns [`ClientError::Disconnected`] if the sender drops without answering. Reads tied to a connection
+    /// Returns [`rrpc::Error::Disconnected`] if the sender drops without answering. Reads tied to a connection
     /// round also reject buffered answers from earlier rounds with this error.
     pub async fn recv(self) -> Result<T> {
         self.received(self.answer.recv_async().await)
@@ -278,11 +278,11 @@ mod tests {
 
         let (next, _) = control_pipe("phone");
         hub.carry_on_to(&next);
-        assert!(matches!(success.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(success.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
 
         next.disconnect();
         kept.set_ready(None);
-        assert!(matches!(old_round.wait(), Err(ClientError::Disconnected)));
+        assert!(matches!(old_round.wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
     }
 
     fn connected(socket: &Path) -> Connection {

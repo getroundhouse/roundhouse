@@ -218,7 +218,7 @@ async fn seven_takes_the_latest_offer_and_keeps_the_selected_download_when_the_f
 }
 
 #[tokio::test]
-async fn after_a_lost_answer_an_explicit_retry_uses_the_new_offer() {
+async fn after_a_dropped_call_an_explicit_retry_uses_the_new_offer() {
     use super::looking::{release, served};
 
     let dir = tempfile::tempdir().unwrap();

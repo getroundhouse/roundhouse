@@ -17,12 +17,12 @@ impl Connection {
             return Ok(self.call(admin::AgentList)?.agents);
         }
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         let answer = self.snapshot(|client| AgentCatalogClient::new(client).current().snapshot());
         // Neither a list nor a refusal from a retired connection belongs to its replacement.
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         answer.map(|catalog| catalog.agents).map_err(Into::into)
     }
@@ -34,7 +34,7 @@ impl Connection {
 
     pub(crate) fn refresh_models_until(&self, key: ModelListKey, deadline: Instant) -> Result<RefreshOutcome> {
         if self.is_disconnected() {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let call = AgentCatalogClient::new(client.clone()).refresh(key).until(deadline);
@@ -45,7 +45,7 @@ impl Connection {
 impl Hub {
     /// Save against the revision last seen on the catalog subscription.
     pub fn save_model_preferences(&self, preferences: ModelPreferences) -> Reply<ModelPreferences> {
-        let Ok(connection) = self.ready() else { return Reply::now(Err(ClientError::Disconnected)) };
+        let Ok(connection) = self.ready() else { return Reply::now(Err(rrpc::Error::Disconnected.into())) };
         connection.start(move |connection| {
             let client = connection.application_client().ok_or(rrpc::Error::Unsupported)?;
             AgentCatalogClient::new(client.clone())
@@ -59,7 +59,7 @@ impl Hub {
     /// On a background thread, outside the commands that must finish before exit.
     /// Triggers a refresh of one dynamic model catalog entry; updates arrive through [`Hub::watch_catalog`].
     pub fn refresh_models(&self, key: ModelListKey) -> Reply<RefreshOutcome> {
-        let Ok(connection) = self.ready() else { return Reply::now(Err(ClientError::Disconnected)) };
+        let Ok(connection) = self.ready() else { return Reply::now(Err(rrpc::Error::Disconnected.into())) };
         let deadline = Instant::now() + RPC_TIMEOUT;
         Reply::without_exit_wait(move || connection.refresh_models_until(key, deadline))
     }

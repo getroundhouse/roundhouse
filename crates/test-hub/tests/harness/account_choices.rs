@@ -9,7 +9,7 @@ const DEFAULT: &str = "AgentAccounts.set_default";
 const RESERVE: &str = "AgentAccounts.set_reserve";
 
 #[test]
-fn a_lost_reply_leaves_the_saved_choice_visible_and_reconnecting_sends_nothing_again() {
+fn a_choice_that_disconnects_is_still_saved_and_shown_and_reconnecting_sends_nothing_again() {
     let hub = TestHub::new();
     let connect = hub.connector_with_seven();
     let first = connect(&"desktop".into()).unwrap();
@@ -25,13 +25,13 @@ fn a_lost_reply_leaves_the_saved_choice_visible_and_reconnecting_sends_nothing_a
     waiting::thread::wait("both initial lists", || desktop.connected() && mobile.connected());
 
     for choice in [Choice::Automatic, Choice::Account(other.clone())] {
-        hub.wire().lose_next_seven_reply(DEFAULT);
+        hub.wire().disconnect_after_next_seven(DEFAULT);
         let answer = app.choose_default(agent, choice.clone()).wait();
         let error = answer.unwrap_err();
-        assert!(matches!(error, ClientError::Disconnected));
+        assert!(matches!(error, ClientError::Rpc(rrpc::Error::Disconnected)));
         assert_eq!(
-            client_core::refusals::account_choice("change the default", &error),
-            "Couldn't confirm the change. Check the current setting before trying again."
+            client_core::refusals::couldnt("change the default", &error),
+            "Tried to change the default, but the hub didn't respond."
         );
 
         let settings = hub.hub_settings();
@@ -45,9 +45,9 @@ fn a_lost_reply_leaves_the_saved_choice_visible_and_reconnecting_sends_nothing_a
         }
     }
 
-    hub.wire().lose_next_seven_reply(RESERVE);
+    hub.wire().disconnect_after_next_seven(RESERVE);
     let quarter = Reserve::new(25);
-    assert!(matches!(app.set_reserve(other.clone(), quarter).wait(), Err(ClientError::Disconnected)));
+    assert!(matches!(app.set_reserve(other.clone(), quarter).wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
     waiting::thread::wait("the reserve on the other client", || {
         mobile.snapshot().account(&other).is_some_and(|row| row.reserve == quarter)
     });

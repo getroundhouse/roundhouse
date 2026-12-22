@@ -68,7 +68,7 @@ impl WorkspacePane {
                 match opened {
                     // Shown once the pane's records have it, which client-core took in from the reply before it came.
                     Ok(terminal) => t.show_terminal(terminal.id, cx),
-                    Err(e) => cx.emit(PaneEvent::Error(format!("Couldn't open a terminal: {e}"))),
+                    Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt("open a terminal", &e))),
                 }
             });
         })
@@ -124,7 +124,9 @@ impl WorkspacePane {
             // Its shell ended on its own as it was closed, so it's gone either way.
             Err(e) if e.is_not_found() => {}
             Err(e) => {
-                let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Error(format!("Couldn't close the terminal: {e}"))));
+                let _ = this.update(cx, |_, cx| {
+                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt("close the terminal", &e)));
+                });
             }
         })
         .detach();

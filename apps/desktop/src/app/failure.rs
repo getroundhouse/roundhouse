@@ -73,11 +73,11 @@ impl ConnectionFailure {
             return Self::RemoteProtocolBreak(older);
         }
         match error {
-            ClientError::Io(_) | ClientError::Disconnected => Self::Unreachable,
-            ClientError::Api(_) if error.is_unauthorized() => Self::Revoked,
+            _ if error.no_response() => Self::Unreachable,
+            _ if error.is_unauthorized() => Self::Revoked,
             ClientError::NoKey(detail) => Self::NoKey(detail.clone()),
-            ClientError::Api(api) => Self::RemoteOther(api.message.clone()),
             ClientError::Unexpected(detail) => Self::RemoteOther(detail.clone()),
+            ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) => Self::RemoteOther(error.to_string()),
         }
     }
 

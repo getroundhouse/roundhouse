@@ -77,7 +77,7 @@ pub trait Hub {
     #[subscription]
     fn status() -> State<HubStatus, HubStatus>;
 
-    // A new connection makes a fresh check, even if the previous reply was lost.
+    // Each new connection makes a fresh check.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn nearby(offer: NearbyOffer) -> Command<Nearby>;
 }

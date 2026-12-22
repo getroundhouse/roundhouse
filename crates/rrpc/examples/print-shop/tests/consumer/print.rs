@@ -186,7 +186,7 @@ async fn the_original_download_deadline_also_bounds_stuck_appends_and_publicatio
 }
 
 #[tokio::test]
-async fn a_lost_intermediate_reply_resumes_the_same_pinned_upload_from_the_receivers_checkpoint() {
+async fn an_interrupted_upload_resumes_the_same_pinned_source_from_the_receivers_checkpoint() {
     use rrpc_transfer_store::{Checkpoint, MAX_CHUNK};
 
     let (desk, client, _job, mut target) = printer(true).await;

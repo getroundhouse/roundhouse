@@ -14,13 +14,13 @@ pub(crate) use stand_ins::{daemon, test_worker};
 
 mod approvals;
 pub(crate) mod calls;
+mod closing;
 mod feed;
 mod follower;
 mod gate;
 pub(crate) mod gh;
 pub(crate) mod github;
-mod losing;
-pub(crate) use losing::LoseReply;
+pub(crate) use closing::CloseBeforeReply;
 mod logs;
 mod observed;
 mod ports;

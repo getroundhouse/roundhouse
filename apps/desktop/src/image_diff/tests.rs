@@ -1,7 +1,6 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use client_core::ClientError;
 use gpui_kit::SvgRenderer;
 use image::Rgba;
 use image_view::PixelSize;
@@ -46,7 +45,7 @@ fn an_image_read_again_is_left_as_it_is_unless_it_changed() {
     assert!(side(Ok(image(&shown)), Some(hash(&shown)), None).is_none(), "the same bytes again");
     let Some(Side::Image(read)) = side(Ok(image(&changed)), Some(hash(&shown)), None) else { panic!("it changed") };
     assert_eq!((read.size.width, read.hash), (8, hash(&changed)));
-    assert!(side(Err(ClientError::Disconnected), None, None).is_none(), "lost with the connection");
+    assert!(side(Err(rrpc::Error::Disconnected.into()), None, None).is_none(), "lost with the connection");
 }
 
 /// The worker sends an SVG as its text, which only an SVG's diff draws.

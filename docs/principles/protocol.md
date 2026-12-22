@@ -11,7 +11,7 @@ The client, worker and provider protocols follow the same [version rules](versio
 
 ## Mutations
 
-**Send a mutation once by default.** After admission, a timeout or lost reply leaves the effect unknown. For a rename, let the subscription show the current name. Repeating the rename could overwrite a later edit. Never replay terminal input.
+**Send a mutation once by default.** If it times out or disconnects, it may still take effect. Show the current state and let the person decide whether to try again. For a rename, the subscription shows the current name. Repeating the rename automatically could overwrite a later edit. Never replay terminal input.
 
 **Retry only when another attempt helps and the application can make it safe.** Check whether an existing ID or revision suffices. For example, the hub uses `client_msg_id` to recognize a prompt it already queued or recorded in that session.
 

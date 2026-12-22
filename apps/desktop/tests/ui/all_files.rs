@@ -344,7 +344,7 @@ fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext)
     ui.wait("the save on its way", |ui| saying(ui) == Some("Saving…"));
     frozen.kill();
 
-    let said = "Couldn't save: the connection to the hub was lost";
+    let said = "Tried to save, but the hub didn't respond.";
     ui.wait("the failure", |ui| ui.cx.read_entity(&viewer(ui), |v, _| v.blocked_says()).as_deref() == Some(said));
     assert_eq!(ui.view().error.as_deref(), None);
     assert_eq!(shown_text(&ui).as_deref(), Some("mod app; // typed!\n"));

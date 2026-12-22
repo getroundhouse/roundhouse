@@ -87,6 +87,13 @@ fn until_waiting(cx: &mut TestAppContext, signing_in: &Entity<ToolSigningIn>) {
     });
 }
 
+fn why_it_failed(cx: &mut TestAppContext, signing_in: &Entity<ToolSigningIn>) -> String {
+    signing_in.read_with(cx, |signing_in, _| match signing_in.under_way().map(super::UnderWay::stands) {
+        Some(Stands::Failed(why)) => why.clone(),
+        _ => String::new(),
+    })
+}
+
 #[gpui_kit::test]
 fn one_put_away_before_the_hub_answers_its_start_is_cancelled_once_it_has_and_opens_nothing(cx: &mut TestAppContext) {
     let (dir, heard) = (tempfile::tempdir().unwrap(), Heard::default());
@@ -146,6 +153,26 @@ fn what_the_person_was_sent_back_with_is_sent_again_on_the_next_connection_once_
 }
 
 #[gpui_kit::test]
+fn a_finish_that_times_out_while_still_connected_says_so_and_is_cancelled(cx: &mut TestAppContext) {
+    let (dir, heard) = (tempfile::tempdir().unwrap(), Heard::default());
+    let hub = Hub::caught_up_on(&stand_in(&dir, "hub", &heard, page, || Does::Nothing));
+    let signing_in = signing_in(cx, &hub);
+    signing_in.update(cx, |signing_in, cx| signing_in.start(linear(), cx));
+    until_waiting(cx, &signing_in);
+    let back = format!("{}?code=made-up&state=made-up", heard.said("start")[0]);
+    assert_eq!(fetch(&back).status, 200);
+    until(cx, "the finish", |_| heard.what() == ["start", "finish"]);
+
+    signing_in.update(cx, |signing_in, cx| {
+        let id = signing_in.under_way().unwrap().id.clone();
+        signing_in.finished(&id, Err(rrpc::Error::Timeout.into()), cx);
+    });
+
+    assert_eq!(why_it_failed(cx, &signing_in), "Tried to sign in, but the hub didn't respond.");
+    until(cx, "the cancel", |_| heard.what() == ["start", "finish", "cancel"]);
+}
+
+#[gpui_kit::test]
 fn one_nobody_approves_in_time_says_so_and_is_cancelled(cx: &mut TestAppContext) {
     let (dir, heard) = (tempfile::tempdir().unwrap(), Heard::default());
     cx.update(|cx| cx.set_global(Timers { tool_sign_in_sends_back: Duration::from_millis(50), ..Timers::DEFAULT }));
@@ -155,10 +182,6 @@ fn one_nobody_approves_in_time_says_so_and_is_cancelled(cx: &mut TestAppContext)
     signing_in.update(cx, |signing_in, cx| signing_in.start(linear(), cx));
 
     until(cx, "the cancel", |_| heard.what() == ["start", "cancel"]);
-    let why = signing_in.read_with(cx, |signing_in, _| match signing_in.under_way().map(super::UnderWay::stands) {
-        Some(Stands::Failed(why)) => why.clone(),
-        _ => String::new(),
-    });
-    assert_eq!(why, "It wasn't approved within 15 minutes, so the sign-in ended.");
+    assert_eq!(why_it_failed(cx, &signing_in), "It wasn't approved within 15 minutes, so the sign-in ended.");
     assert_eq!(cx.opened_url().as_deref(), Some("https://auth.example.com/authorize?state=made-up"));
 }

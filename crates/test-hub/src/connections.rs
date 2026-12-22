@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use client_core::{ClientError, Connection, Introduction, PipeClose, Transport};
+use client_core::{Connection, Introduction, PipeClose, Transport};
 use parking_lot::Mutex;
 
 use crate::pipe::{AsyncPipeReader, AsyncPipeWriter, closable_pipe};
@@ -31,7 +31,7 @@ impl Connections {
     ) -> client_core::Result<(Transport, AsyncPipeReader, AsyncPipeWriter, PipeClose)> {
         let mut served = self.0.lock();
         if served.gone {
-            return Err(ClientError::Disconnected);
+            return Err(rrpc::Error::Disconnected.into());
         }
         let (transport, read, write, end) = closable_pipe(key);
         served.ends.push(end.clone());

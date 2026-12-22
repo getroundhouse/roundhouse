@@ -251,7 +251,7 @@ impl Asks {
         }
     }
 
-    /// A lost answer says nothing about what the last hub did. Only the first answer to a replay is taken.
+    /// The last hub may have acted on an ask without answering it. Only the first answer to a replay is taken.
     pub(crate) async fn ask_again(&self, connection: Option<HubConnection>, durable: bool) {
         let again = {
             let mut pending = self.pending.lock();

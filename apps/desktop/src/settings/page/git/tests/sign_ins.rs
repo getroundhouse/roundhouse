@@ -72,7 +72,7 @@ fn a_sign_in_the_hub_couldnt_start_says_why_for_a_person() {
         "Couldn't start signing in: GitHub didn't answer"
     );
     assert_eq!(
-        sign_in_words::not_started(&ClientError::Disconnected),
-        "Couldn't start signing in: the connection to the hub was lost"
+        sign_in_words::not_started(&rrpc::Error::Disconnected.into()),
+        "Tried to start signing in, but the hub didn't respond."
     );
 }

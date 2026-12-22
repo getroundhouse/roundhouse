@@ -111,7 +111,7 @@ pub(super) async fn fetched(
     let mut changing = worktrees.changing().await?;
     let mut commit = commit_of(given, cwd, &base).await?;
     if use_default && commit.is_none() {
-        // An empty clone can outlive the first push from a different checkout, or a lost push reply.
+        // An empty clone can outlive the first push from a different checkout, or a push that landed but timed out.
         if super::initial::github_origin(given, cwd).await? {
             drop(changing);
             super::initial::fetch_origin(given, cwd, worktrees).await?;

@@ -209,7 +209,7 @@ impl Database {
 }
 
 impl Collection {
-    /// An in-flight batch can expire just as its receipt is lost. Only
+    /// A batch can expire at the worker after it's stored but before its receipt arrives. Only
     /// attribute losses if the worker's report agrees with the stored gap.
     fn record_gap(&self, db: &Connection, missed: u64) -> duckdb::Result<u64> {
         let (Some(loss), Some(location)) = (self.dropped, &self.location) else { return Ok(0) };

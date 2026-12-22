@@ -32,7 +32,7 @@ fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx
     phone.send("say:after");
 
     phone.wait("the prompt back in the composer", |phone| phone.typed() == "say:after");
-    assert_eq!(phone.chat_says().as_deref(), Some("Couldn't send that: the connection to the hub was lost"));
+    assert_eq!(phone.chat_says().as_deref(), Some("Tried to send that, but the hub didn't respond."));
     assert_eq!(asked.count("session_submit"), 0, "nothing was sent");
     held.let_go();
     phone.wait("the phone to be connected again", |phone| phone.is_connected());
