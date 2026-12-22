@@ -1,73 +1,43 @@
-use client_core::{Hub, refusals};
+use client_core::{Data, Hub, refusals};
 use client_ui::local_storage::{FolderForm, FolderRow, action};
+use client_ui::{QueryHandle, use_query};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, ParentElement as _, PathPromptOptions, Task,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, ParentElement as _, PathPromptOptions,
     TestSupportExt as _, Window, div,
 };
 use look::{BannerKind, ButtonKind, ControlSize};
-use protocol::client::providers::{LocalStorage, StorageOutcome};
+use protocol::client::providers::{LocalStorage, ProvidersClient, StorageOutcome};
 
 use super::management::Editor;
-
-#[derive(Default)]
-struct Reading {
-    saved: Option<LocalStorage>,
-    failed: Option<String>,
-    pending: Option<Task<()>>,
-}
-
-impl Reading {
-    fn refresh(&mut self, hub: &Hub, cx: &mut Context<Self>) {
-        let reply = hub.local_storage();
-        self.pending = Some(cx.spawn(async move |this, cx| {
-            let result = reply.recv().await;
-            let _ = this.update(cx, |this, cx| {
-                this.pending = None;
-                this.failed = None;
-                match result {
-                    Ok(saved) => this.saved = Some(saved),
-                    Err(e) if e.is_unsupported() => this.saved = None,
-                    Err(e) => this.failed = Some(refusals::couldnt("check the storage folder", &e)),
-                }
-                cx.notify();
-            });
-        }));
-        cx.notify();
-    }
-}
 
 impl Editor {
     pub(super) fn storage(&self, window: &mut Window, cx: &mut App) -> Option<Div> {
         let hub = &self.asking.as_ref()?.hub;
         let key = format!("local-storage-{}", self.within.provider.entity_id());
-        let reading = window.use_keyed_state(key, cx, |_, cx| {
-            let mut read = Reading::default();
-            read.refresh(hub, cx);
-            read
-        });
-        let state = reading.read(cx);
-        let reread = reading.clone();
-        let check = hub.clone();
+        let saved = use_query(key, hub, |api: ProvidersClient| api.storage(), window, cx);
+        let again = saved.clone();
         let retry = look::button("retry-folder", ButtonKind::Borderless, ControlSize::Small, "Retry")
-            .waiting(state.pending.is_some())
-            .on_click(move |_, _, cx| reread.update(cx, |state, cx| state.refresh(&check, cx)));
-        let Some(storage) = &state.saved else {
-            return state
-                .failed
-                .clone()
-                .map(|why| div().child(look::banner(BannerKind::Warning).child(why).answer(retry)));
+            .waiting(saved.is_reading(cx))
+            .on_click(move |_, _, cx| again.refresh(cx));
+        let storage = match saved.read(cx) {
+            Data::Ready(storage) => storage,
+            Data::Waiting | Data::Failed(rrpc::Error::Unsupported) => return None,
+            Data::Failed(error) => {
+                let why = refusals::couldnt("check the storage folder", &(*error).into());
+                return Some(div().child(look::banner(BannerKind::Warning).child(why).answer(retry)));
+            }
         };
         let here = self.within.here;
         let machine = if here { crate::names::HERE.to_owned() } else { self.within.hub_name.clone() };
         let hub = hub.clone();
-        let target = reading.clone();
+        let target = saved.clone();
         let change = action("change-folder", ButtonKind::Outlined, "Change…")
-            .off(self.disabled(cx) || state.pending.is_some())
+            .off(self.disabled(cx) || saved.is_reading(cx))
             .on_click(move |_, window, cx| {
                 Edit::open(&target, &hub, &machine, here, window, cx);
             });
-        let warning = state.failed.clone().or_else(|| storage.problem.clone()).map(|message| (message, retry));
+        let warning = storage.problem.clone().map(|message| (message, retry));
         let row = FolderRow {
             path: storage.folder.clone(),
             default: storage.folder == storage.default_folder,
@@ -80,7 +50,7 @@ impl Editor {
 }
 
 struct Edit {
-    reading: Entity<Reading>,
+    saved: QueryHandle<LocalStorage>,
     hub: Hub,
     input: Entity<InputState>,
     checking: bool,
@@ -89,11 +59,18 @@ struct Edit {
 }
 
 impl Edit {
-    fn open(reading: &Entity<Reading>, hub: &Hub, machine: &str, here: bool, window: &mut Window, cx: &mut App) {
-        let Some(folder) = reading.read(cx).saved.as_ref().map(|s| s.folder.clone()) else { return };
+    fn open(
+        saved: &QueryHandle<LocalStorage>,
+        hub: &Hub,
+        machine: &str,
+        here: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(folder) = saved.read(cx).ready().map(|s| s.folder.clone()) else { return };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(folder));
         let edit = cx.new(|_| Edit {
-            reading: reading.clone(),
+            saved: saved.clone(),
             hub: hub.clone(),
             input: input.clone(),
             checking: false,
@@ -103,8 +80,7 @@ impl Edit {
         let machine = machine.to_owned();
         look::open_dialog(window, cx, move |window, cx| {
             let state = edit.read(cx);
-            let saved = state.reading.read(cx).saved.as_ref();
-            let original = saved.map_or_default(|s| s.default_folder.clone());
+            let original = state.saved.read(cx).ready().map_or_default(|s| s.default_folder.clone());
             let target = edit.clone();
             let browse = here.then(|| {
                 action("browse-folder", ButtonKind::Outlined, "Browse…")
@@ -168,22 +144,18 @@ impl Edit {
         if self.checking {
             return;
         }
-        let Some(saved) = &self.reading.read(cx).saved else { return };
+        let Some(saved) = self.saved.read(cx).ready() else { return };
         let folder = self.input.read(cx).value().to_string();
         let reply = self.hub.change_local_storage(folder, saved.revision);
         self.checking = true;
         cx.notify();
-        let reading = self.reading.clone();
+        let saved = self.saved.clone();
         cx.spawn_in(window, async move |this, cx| {
             let answer = reply.recv().await;
             let _ = cx.update(|_, cx| {
-                reading.update(cx, |read, cx| {
-                    if let Ok(StorageOutcome::Saved(storage) | StorageOutcome::Changed(storage)) = &answer {
-                        read.saved = Some(storage.clone());
-                        read.failed = None;
-                        cx.notify();
-                    }
-                });
+                if let Ok(StorageOutcome::Saved(storage) | StorageOutcome::Changed(storage)) = &answer {
+                    saved.set(storage.clone(), cx);
+                }
             });
             let _ = this.update_in(cx, |edit, window, cx| {
                 edit.checking = false;

@@ -94,35 +94,13 @@ impl CommandHandle {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
-    use client_core::stand_in_hub;
-    use gpui_kit::{IntoElement, Render, StyleRefinement, Styled as _, TestAppContext, VisualTestContext, div};
+    use gpui_kit::{IntoElement, Render, TestAppContext, div};
     use protocol::client::titles::{RenameOutcome, WorkspacesClient};
-    use protocol::client::v7::ClientToHub;
     use protocol::client::workspaces::WorkspaceRename;
-    use rrpc::{Error, Link, Opening, Pending, Request, Result, Task};
-    use tokio::sync::{mpsc, oneshot};
+    use rrpc::Error;
 
     use super::*;
-
-    type Answer = oneshot::Sender<Result<RenameOutcome>>;
-
-    /// Each call waits for the answer the test gives it.
-    struct Asked(mpsc::UnboundedSender<Answer>);
-
-    impl Link for Asked {
-        fn enqueue(&self, _: Request) -> Result<Pending<Vec<u8>>> {
-            let (answer, answered) = oneshot::channel();
-            self.0.send(answer).unwrap();
-            let reply = async move { rrpc::encode(answered.await.map_err(|_| Error::Disconnected)??) };
-            Ok(Pending::new(Instant::now(), Box::pin(reply)))
-        }
-
-        fn exchange(&self, _: Request) -> Task<'_, Opening> {
-            panic!("unexpected subscription")
-        }
-    }
+    use crate::stand_in;
 
     struct Panel {
         hub: Hub,
@@ -132,6 +110,10 @@ mod tests {
     }
 
     impl Panel {
+        fn new(hub: &Hub, cx: &mut Context<Self>) -> Self {
+            Self { hub: hub.clone(), save: CommandHandle::new(cx), drawn: CommandStatus::Idle, saved: 0 }
+        }
+
         fn save(&mut self, cx: &mut Context<Self>) {
             let rename = |api: WorkspacesClient| api.rename(WorkspaceRename { id: "ws".into(), title: "Alpha".into() });
             self.save.start_then("save it", &self.hub, rename, |this: &mut Self, _, _| this.saved += 1, cx);
@@ -145,30 +127,9 @@ mod tests {
         }
     }
 
-    /// GPUI draws a cached view again only when that view is told to.
-    struct Page(Entity<Panel>);
-
-    impl Render for Page {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            self.0.clone().cached(StyleRefinement::default().size_full())
-        }
-    }
-
-    fn panel(cx: &mut TestAppContext) -> (Entity<Panel>, mpsc::UnboundedReceiver<Answer>, &mut VisualTestContext) {
-        cx.update(gpui_kit::init);
-        let (asked, calls) = mpsc::unbounded_channel();
-        let (page, cx) = cx.add_window_view(|_, cx| {
-            let hub = Hub::caught_up_on(&stand_in_hub::sending_to(ClientToHub::client(Asked(asked))));
-            Page(cx.new(|cx| Panel { hub, save: CommandHandle::new(cx), drawn: CommandStatus::Idle, saved: 0 }))
-        });
-        let panel = page.read_with(cx, |page, _| page.0.clone());
-        cx.run_until_parked();
-        (panel, calls, cx)
-    }
-
     #[gpui_kit::test]
     fn one_change_goes_at_a_time_and_its_screen_draws_how_it_went(cx: &mut TestAppContext) {
-        let (panel, mut calls, cx) = panel(cx);
+        let (panel, mut calls, cx) = stand_in::open(cx, Panel::new);
         let failed = |why: &str| CommandStatus::Failed(why.into());
 
         for (answer, drawn, saved) in [
@@ -184,7 +145,7 @@ mod tests {
             let call = calls.try_recv().unwrap();
             assert!(calls.is_empty(), "the second press sent nothing");
 
-            call.send(answer).unwrap();
+            call.answer(answer);
             cx.run_until_parked();
 
             assert_eq!(panel.read_with(cx, |panel, _| (panel.drawn.clone(), panel.saved)), (drawn, saved));
@@ -193,7 +154,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn a_change_answered_after_its_panel_closed_does_nothing_to_the_next_one(cx: &mut TestAppContext) {
-        let (panel, mut calls, cx) = panel(cx);
+        let (panel, mut calls, cx) = stand_in::open(cx, Panel::new);
         panel.update(cx, Panel::save);
         panel.update(cx, |panel, cx| {
             panel.save = CommandHandle::new(cx);
@@ -201,7 +162,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        calls.try_recv().unwrap().send(Ok(RenameOutcome::Renamed)).unwrap();
+        calls.try_recv().unwrap().answer(Ok(RenameOutcome::Renamed));
         cx.run_until_parked();
 
         assert_eq!(panel.read_with(cx, |panel, _| (panel.drawn.clone(), panel.saved)), (CommandStatus::Idle, 0));

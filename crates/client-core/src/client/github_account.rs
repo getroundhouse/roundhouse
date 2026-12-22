@@ -2,19 +2,12 @@ use std::time::Instant;
 
 use protocol::client::github_accounts::{self, ConnectGh, GithubLoginsClient, LOGIN_TIMEOUT};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{
-    GhLogin, GithubAccount, GithubAccountId, GithubSignIn, GithubSignInId, GithubToken, HubSettings,
-};
+use protocol::model::{GithubAccount, GithubAccountId, GithubSignIn, GithubSignInId, GithubToken, HubSettings};
 
 use super::{Connection, Reply, Result};
 use crate::Hub;
 
 impl Hub {
-    pub fn gh_login(&self) -> Reply<GhLogin> {
-        let deadline = Instant::now() + LOGIN_TIMEOUT;
-        self.start_read(move |connection| Ok(connection.github_logins(deadline)?.gh_login().enqueue()?.wait()?))
-    }
-
     pub fn connect_gh(&self) -> Reply<()> {
         let deadline = Instant::now() + LOGIN_TIMEOUT;
         self.start(move |connection| {
@@ -77,7 +70,7 @@ pub fn new_github_sign_in_id() -> GithubSignInId {
 
 #[cfg(test)]
 #[test]
-fn github_logins_never_use_the_control_connection() {
+fn connecting_gh_never_uses_the_control_connection() {
     use protocol::client::ClientRequest;
 
     let (connection, heard) = super::queries::control_pipe("desktop");
@@ -86,7 +79,6 @@ fn github_logins_never_use_the_control_connection() {
     kept.set_ready(Some(connection));
     let hub = Hub::of(kept);
 
-    assert!(hub.gh_login().wait().unwrap_err().is_unsupported());
     assert!(hub.connect_gh().wait().unwrap_err().is_unsupported());
     assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
 }

@@ -7,7 +7,7 @@ use gpui_kit::{
 use look::{Hand as _, IconSizing as _};
 
 use super::super::field::labelled;
-use super::gh_choice::ChoosingPanel;
+use super::gh_choice::{ChoosingPanel, offered};
 use super::kept::{Kept, Panel};
 use super::panel::{Closes, Framed, button, buttons, choice, choices, framed};
 use super::token::TokenPanel;
@@ -27,7 +27,8 @@ pub(super) fn choosing(
     cx: &App,
 ) -> AnyElement {
     let off = !drawing.can_ask(cx);
-    let gh = choosing.offered(drawing.records).map(|username| {
+    let gh = choosing.gh.as_ref().and_then(|gh| gh.read(cx).ready());
+    let gh = gh.and_then(|gh| offered(gh, drawing.records)).map(|username| {
         let using = drawing.kept.clone();
         let act = button("git-use-gh", "Use current login", false, off || choosing.connecting(), move |window, cx| {
             using.update(cx, |kept, cx| kept.use_gh(window, cx));
