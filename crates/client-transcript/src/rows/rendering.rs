@@ -43,6 +43,7 @@ pub(crate) struct Item {
 pub(crate) struct Shared {
     pub(crate) this: WeakEntity<Transcript>,
     pub(crate) session: protocol::model::SessionId,
+    pub(crate) worktree: Option<SharedString>,
     pub(crate) linked: LinkedImages<Of>,
     pub(crate) references: References<Of>,
     pub(crate) line_text: LineText,

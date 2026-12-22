@@ -1,5 +1,7 @@
 use client_core::session_log::SessionLog;
-use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, Styled as _, Window};
+use gpui_kit::{
+    AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window,
+};
 use look::{LineText, Typeset as _};
 
 use super::{Transcript, find};
@@ -22,8 +24,15 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> impl Fn(usize, &Window, &mut App) -> Option<AnyElement> + 'static {
         let (model, log) = (self.model.clone(), self.log.clone());
+        let worktree = model
+            .borrow()
+            .records
+            .workspace(&self.workspace_id)
+            .and_then(|workspace| workspace.path.clone())
+            .map(SharedString::from);
         let shared = crate::rows::Shared {
             session: self.session_id.clone(),
+            worktree,
             this: cx.weak_entity(),
             linked: self.linked.clone(),
             references: self.references.clone(),

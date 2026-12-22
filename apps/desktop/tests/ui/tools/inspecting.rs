@@ -8,7 +8,7 @@ use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus};
 use test_hub::TestHub;
-use test_hub::events::{changed, edit, failed, finished_turn, first_turn, typed_call, updated, user_prompt};
+use test_hub::events::{changed, edit, failed, finished_turn, first_turn, text, typed_call, updated, user_prompt};
 
 use crate::all_files::shown_text;
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
@@ -218,4 +218,41 @@ fn a_search_match_opens_the_current_line_even_when_the_file_changed(cx: &mut Tes
     ui.click(heading);
     ui.wait("the file", |ui| ui.has("file-lines"));
     assert_eq!(ui.cx.read_entity(&lines(&ui), CodeView::place), 1);
+}
+
+#[gpui_kit::test]
+fn an_edit_preview_keeps_its_heading_on_one_line_for_long_paths(cx: &mut TestAppContext) {
+    let hunk = |line, before: &str, after: &str| Hunk {
+        old_start: line,
+        new_start: line,
+        lines: vec![
+            HunkLine { mark: LineMark::Removed, text: before.into() },
+            HunkLine { mark: LineMark::Added, text: after.into() },
+        ],
+    };
+    let in_worktree = "/workspaces/ledger/crates/signals/src/signal.rs";
+    let outside_long = "/Users/dev/roundhouse/workspaces/homelab/nakano/charts/monitoring/kube-prometheus/values.yaml";
+    let did = vec![
+        edit("short", "short", PATH, "10", "20"),
+        changed("short", PATH, FileChange::Changed { hunks: vec![hunk(2, "10", "20")] }),
+        text("between-1", "Next."),
+        edit("first", "inside", in_worktree, "10", "20"),
+        changed("inside", in_worktree, FileChange::Changed { hunks: vec![hunk(2, "10", "20"), hunk(20, "a", "b")] }),
+        text("between-2", "And another."),
+        edit("second", "outside", outside_long, "10", "20"),
+        changed("outside", outside_long, FileChange::Changed { hunks: vec![hunk(2, "10", "20"), hunk(20, "a", "b")] }),
+    ];
+    let (_hub, mut ui) = chat(cx, did, "");
+    let chips = ui.shown("call-file/");
+    let header_height = |ui: &mut Ui<'_>, chip: &gpui_kit::ElementId| {
+        ui.hover(chip.clone());
+        ui.wait_out_a_tooltip();
+        let preview = ui.bounds("edit-preview");
+        let body = ui.bounds("edit-preview-lines");
+        body.top() - preview.top()
+    };
+
+    let single_line = header_height(&mut ui, &chips[0]);
+    assert_eq!(header_height(&mut ui, &chips[1]), single_line, "worktree path with change count stays on one line");
+    assert_eq!(header_height(&mut ui, &chips[2]), single_line, "long outside path with change count stays on one line");
 }

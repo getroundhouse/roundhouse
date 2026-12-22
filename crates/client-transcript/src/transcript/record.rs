@@ -159,11 +159,13 @@ impl Transcript {
     }
 
     fn set_chips(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
-        let changed: Vec<Seq> = {
+        let (changed, worktree_changed): (Vec<Seq>, bool) = {
             let mut m = self.model.borrow_mut();
             if self.outline.names_changed(&m.records, records) {
                 cx.notify();
             }
+            let worktree_changed = m.records.workspace(&self.workspace_id).and_then(|w| w.path.as_deref())
+                != records.workspace(&self.workspace_id).and_then(|w| w.path.as_deref());
             m.records = records.clone();
             let mut drawn = m.chips_drawn.borrow_mut();
             let mut changed = Vec::new();
@@ -174,10 +176,15 @@ impl Transcript {
                     changed.push(*seq);
                 }
             }
-            changed
+            (changed, worktree_changed)
         };
-        for seq in changed {
-            self.remeasure(seq, cx);
+        if worktree_changed {
+            self.list.all_out_of_date();
+            cx.notify();
+        } else {
+            for seq in changed {
+                self.remeasure(seq, cx);
+            }
         }
     }
 

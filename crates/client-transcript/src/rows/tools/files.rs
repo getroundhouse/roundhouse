@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use ::transcript::calls::files::{Read, edited, written};
@@ -104,7 +105,8 @@ impl<'a> Change<'a> {
         let chip = self.chip(toggle, toggle.key.element("call-file"), counts);
         let line = line.copies(self.path.to_string());
         if self.target == FileTarget::Change && self.sections.iter().any(|s| !s.is_empty()) {
-            line.edit_chip(chip, EditPreview::of(self.path, self.sections.clone()))
+            let shown = preview_path(self.path, toggle.shared.worktree.as_deref());
+            line.edit_chip(chip, EditPreview::of(&shown, self.sections.clone()))
         } else {
             line.chip(chip)
         }
@@ -172,5 +174,33 @@ pub(super) fn path_chip(toggle: &Toggle, kind: look::ChipKind, path: &str, first
             chip.on_click(toggle.key.element("call-file"), links.open_from_call(FileLink::from_worker(path, first)))
         }
         None => chip,
+    }
+}
+
+fn preview_path<'a>(path: &'a str, worktree: Option<&str>) -> Cow<'a, str> {
+    FileLink::from_worker(path, None)
+        .in_worktree(worktree, None)
+        .filter(|relative| !relative.is_empty())
+        .map_or(Cow::Borrowed(path), Cow::Owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::preview_path;
+
+    #[test]
+    fn edit_preview_strips_the_worktree_prefix_and_keeps_outside_paths() {
+        let root = Some("/Users/dev/roundhouse/workspaces/homelab/nakano");
+        assert_eq!(
+            preview_path("/Users/dev/roundhouse/workspaces/homelab/nakano/k8s/apps/values.yaml", root),
+            "k8s/apps/values.yaml"
+        );
+        assert_eq!(preview_path("/Users/dev/.config/settings.toml", root), "/Users/dev/.config/settings.toml");
+        assert_eq!(preview_path("src/client.rs", root), "src/client.rs");
+        assert_eq!(
+            preview_path("/Users/dev/roundhouse/workspaces/homelab/nakano", root),
+            "/Users/dev/roundhouse/workspaces/homelab/nakano"
+        );
+        assert_eq!(preview_path("/workspaces/aspen/src/signal.rs", None), "/workspaces/aspen/src/signal.rs");
     }
 }
