@@ -59,7 +59,7 @@ Move finite blocking work off the UI thread and async workers with `spawn_blocki
 
 **Dropping either command drain leaves the work running.** An outgoing drain can overlap a later snapshot. Repeating `begin_shutdown()` waits for the same work and leaves admission closed.
 
-**Check every [desktop Quit path](../../apps/desktop/tests/ui/quitting_rrpc.rs).** On [Quit and Restart to update](../../apps/desktop/src/app/quitting.rs), start file saves before capturing pending commands. Capture the drains once per Quit on active connections, excluding [activity reports](../../crates/client-core/src/client/application.rs). Wait for the drains and app tasks concurrently.
+**Check every [desktop Quit path](../../apps/desktop/tests/ui/quitting_rrpc.rs).** On [Quit and Restart to update](../../apps/desktop/src/app/quitting.rs), start file saves before capturing pending commands, and do both before yielding. Capture the drains once per Quit on active connections, excluding [activity reports](../../crates/client-core/src/client/application.rs). Wait for the drains and app tasks concurrently.
 
 **Share one [two-second deadline](../../apps/desktop/src/timers.rs) across client saves, drains, app tasks and runtime teardown.** Include drafts and [local saves](../../apps/desktop/src/saving.rs). If the user chooses Keep working, [reset the deadline and cutoff](../../apps/desktop/src/runtime.rs). When an [update requires restarting the local hub](../../apps/desktop/src/app/hub_source/source.rs), the [hub exit check](../../crates/client-core/src/client/lifecycle.rs) has a separate deadline.
 
