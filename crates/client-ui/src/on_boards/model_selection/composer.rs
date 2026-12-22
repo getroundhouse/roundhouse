@@ -48,7 +48,7 @@ impl View<'_> {
             Layout::Three => BUILD,
             Layout::QuickApplied | Layout::QuickOnce => EDIT,
             Layout::Long => SIX,
-            Layout::Unranked => COPY,
+            Layout::Unranked | Layout::PointUnranked => COPY,
             Layout::Applied | Layout::FiveApplied | Layout::Alternative => OTHER,
             Layout::OverOpus
             | Layout::OpenOpus

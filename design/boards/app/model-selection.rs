@@ -46,7 +46,7 @@ fn level_meanings() -> Part {
 
 fn toolbar() -> Part {
     section("Levels and model").id("controls").of([
-        says("Put the current level to the right of the model. Hovering over the number or using a level shortcut expands the track in place. The selected number slides into its position as the track opens to the right. Use the panel motion in both directions. The model button and Send stay in place. Keep the full track in new workspaces, with the picker open and for choices outside the scale. Each number selects the first available agent, model and effort in that level’s priority order. Click the model button to open the picker. Standard speed stays implicit."),
+        says("Put the current level to the right of the model. Hovering over the number or using a level shortcut expands the track in place. The selected number slides into its position as the track opens to the right. Use the panel motion in both directions. The model button and Send stay in place. Keep the full track in new workspaces and with the picker open. A choice outside the scale collapses to a dash in the center of the same slot, and its track opens from 1 with no number selected. Each number selects the first available agent, model and effort in that level’s priority order. Click the model button to open the picker. Standard speed stays implicit."),
         grid(1).id("speed-labels").fill(Color::pane()).pad(Space::Large).gap(Space::Medium).of([
             part("Standard stays implicit").of([bar("implicit", Choice::Normal)]),
             part("Fast").of([bar("faster", Choice::AtFast)]),
@@ -75,6 +75,7 @@ fn daily() -> Part {
             part("Choose Opus High and keep level 4").of([composer("chosen", Choice::Applied)]),
             part("A longer effort at Standard").of([composer("long", Choice::Long)]),
             part("A model with no level").of([composer("unranked", Choice::Unranked)]),
+            part("Hover from a model with no level").of([composer("point-unranked", Choice::PointUnranked)]),
         ]),
         grid(2).id("new-bars").fill(Color::pane()).pad(Space::XXLarge).gap(Space::Large).align(Align::Start).of([
             part("The same control in a new workspace").of([workspace("wide", Choice::Normal)]),
@@ -440,6 +441,11 @@ pub fn model_selection() -> Board {
             "When the agent, model and effort match no level, show the choice as usual and leave every number unselected. Speed alone never changes the level.",
         )
         .name("Choices outside the scale"),
+        decided(
+            "2026-12-21, in a proposal",
+            "A · In a chat, collapse to a dash centered in the level’s slot. The control keeps one shape on and off the scale, and copper still marks only a selected level.",
+        )
+        .name("Q16 · Collapsing without a level"),
         decided(
             "2026-12-17, in chat",
             "Use one button for Send or Create. Hover to see the four shortcuts. Right-click the same button to compare the choices. Point to preview, click to use the choice or dismiss to keep the draft. This leaves room for all seven numbers in a narrow chat.",

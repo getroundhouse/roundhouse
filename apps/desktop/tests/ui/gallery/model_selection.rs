@@ -19,7 +19,7 @@ use spec_screens::{DESKTOP, report};
 
 use super::headless;
 
-pub(super) const NAMES: [&str; 8] = [
+pub(super) const NAMES: [&str; 9] = [
     "composer-levels",
     "composer-levels-unavailable",
     "composer-models",
@@ -28,6 +28,7 @@ pub(super) const NAMES: [&str; 8] = [
     "composer-models-compact",
     "composer-workspace-speed",
     "composer-level-preview",
+    "composer-no-level",
 ];
 
 struct Sheet {
@@ -35,7 +36,14 @@ struct Sheet {
     width: f32,
     query: &'static str,
     current: ModelSelection,
-    preview: bool,
+    shown: Shown,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    Picker,
+    Levels,
+    Collapsed,
 }
 
 impl Render for Sheet {
@@ -48,8 +56,8 @@ impl Render for Sheet {
             Some(self.current.clone()),
             |_| true,
         );
-        let mut control = choices.control(target, !self.preview);
-        control.preview = self.preview;
+        let mut control = choices.control(target, self.shown == Shown::Picker);
+        control.preview = self.shown == Shown::Levels;
         let control = control.draw(window, cx, |_, _, _| {}, |_, _| {});
         let sheet = v_flex()
             .size_full()
@@ -59,7 +67,7 @@ impl Render for Sheet {
             .p(Space::Medium)
             .gap(Space::Small)
             .items_start();
-        if self.preview {
+        if self.shown != Shown::Picker {
             return sheet.justify_end().child(control);
         }
         let picker = cx.new(|cx| {
@@ -147,22 +155,27 @@ fn the_composers_show_the_scale_and_the_search_at_both_widths() {
         (584.0, "opus", usual.clone()),
         (448.0, "", fast.clone()),
         (584.0, "opus ultra", usual.clone()),
-        (448.0, "", manual),
+        (448.0, "", manual.clone()),
         (584.0, "sol", fast),
         (324.0, "", usual),
+        (324.0, "", manual),
     ];
     let mut problems = Vec::new();
     for (name, (width, query, current)) in NAMES.into_iter().zip(cases) {
         let mut cx = headless::app(&text);
         let target = if name == "composer-workspace-speed" { Target::Workspace } else { Target::Chat };
-        let preview = name == "composer-level-preview";
-        let height = if preview { 52.0 } else { 484.0 };
+        let shown = match name {
+            "composer-level-preview" => Shown::Levels,
+            "composer-no-level" => Shown::Collapsed,
+            _ => Shown::Picker,
+        };
+        let height = if shown == Shown::Picker { 484.0 } else { 52.0 };
         let picture = headless::draw(&mut cx, size(px(width + 24.0), px(height)), move |_| Sheet {
             target,
             width,
             query,
             current,
-            preview,
+            shown,
         });
         problems.extend(DESKTOP.look_at(name, &picture));
     }

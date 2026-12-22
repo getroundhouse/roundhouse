@@ -27,6 +27,7 @@ pub enum ModelLayout {
     QuickApplied,
     QuickOnce,
     Unranked,
+    PointUnranked,
     Applied,
     SendIdle,
     SendHint,

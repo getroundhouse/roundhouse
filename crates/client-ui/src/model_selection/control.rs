@@ -1,11 +1,13 @@
 use gpui_kit::base::motion::{Transition, transition};
-use gpui_kit::component::h_flex;
+use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, Div, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div,
 };
-use look::{ButtonKind, ControlSize, Corner, Shaped as _, Space, Strength, Type, Typeset as _};
+use look::{
+    ButtonKind, ControlSize, Corner, IconSize, IconSizing as _, Shaped as _, Space, Strength, Type, Typeset as _,
+};
 
 use super::SelectionLabel;
 
@@ -107,7 +109,7 @@ impl Control {
         let size = ControlSize::Small.height(window);
         let room = (ControlSize::Regular.height(window) - size) / 2.0;
         let number = self.label.and_then(|label| label.number).filter(|n| (1..=self.available.len()).contains(n));
-        let compact = self.target == Target::Chat && !self.open && number.is_some();
+        let compact = self.target == Target::Chat && !self.open;
         h_flex().min_w_0().corners(Corner::Control).bg(colors.raised).child(button).when(
             !self.available.is_empty(),
             |row| {
@@ -167,11 +169,26 @@ impl<F: Fn(usize, &mut Window, &mut App) + Clone + 'static> Track<F> {
     }
 }
 
+/// An icon, since a dash set as text sits below the middle of the slot.
+fn no_level(window: &Window, cx: &App) -> impl IntoElement + Styled + use<> {
+    h_flex()
+        .id("no-model-level")
+        .test_support()
+        .role(Role::Label)
+        .aria_label("No level")
+        .size(ControlSize::Small.height(window))
+        .min_w(Space::Large)
+        .justify_center()
+        .text_color(look::colors(cx).text_muted)
+        .child(Icon::new(IconName::Minus).sized(IconSize::Small, window))
+}
+
 impl<F: Fn(usize, &mut Window, &mut App) + Clone + 'static> RenderOnce for Track<F> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut track = h_flex()
             .id("level-track")
             .test_support()
+            .relative()
             .min_w(Space::Large)
             .overflow_hidden()
             .gap(look::EDGE)
@@ -188,24 +205,33 @@ impl<F: Fn(usize, &mut Window, &mut App) + Clone + 'static> RenderOnce for Track
         } else {
             1.0
         };
+        let ranked = self.number.is_some();
         let current = self.number.unwrap_or(1) - 1;
         if progress <= 0.0 {
-            return track.child(self.level(current, false, window, cx));
+            return if ranked {
+                track.child(self.level(current, false, window, cx))
+            } else {
+                track.child(no_level(window, cx))
+            };
         }
-        // Clip the track from both ends so the selected number stays visible throughout the slide.
+        // Clip the track from both ends so the selected number stays visible throughout the slide. With none selected,
+        // the track opens from 1, which fades in under the dash.
         let last = self.available.len() - 1;
         let step = ControlSize::Small.height(window) + look::EDGE;
         let left = step * current * (1.0 - progress);
         let right = step * (last - current) * (1.0 - progress);
         let minimum = Space::Large.size() + (Space::Large.size() + look::EDGE) * last * progress;
-        track.flex_shrink(TRACK_GIVES_WAY_FIRST).min_w(minimum).children((0..=last).map(|i| {
+        let levels = (0..=last).map(|i| {
             let past_edge = (left - step * i).max(right - step * (last - i));
             let opacity = (1.0 - 3.0 * (past_edge / step)).clamp(0.0, 1.0);
             self.level(i, progress >= 1.0, window, cx)
                 .when(i == 0, |v| v.ml(-left))
                 .when(i == last, |v| v.mr(-right))
-                .opacity(opacity)
-        }))
+                .opacity(if i == 0 && !ranked { progress } else { opacity })
+        });
+        let dash =
+            (!ranked && progress < 1.0).then(|| no_level(window, cx).absolute().left_0().opacity(1.0 - progress));
+        track.flex_shrink(TRACK_GIVES_WAY_FIRST).min_w(minimum).children(levels).children(dash)
     }
 }
 

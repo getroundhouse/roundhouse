@@ -64,7 +64,10 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     ui.press("enter");
     ui.wait("the unranked choice", |ui| ui.label("model-picker").as_deref() == Some("Haiku Low Fast") && ui.on("send"));
     assert_eq!(hub.session(&chat).unwrap().composer_selection().speed, Speed::Fast);
-    assert!(ui.has(("model-level", 1usize)));
+    ui.hover("model-picker");
+    ui.wait_out_a_tooltip();
+    assert_eq!(ui.label("no-model-level").as_deref(), Some("No level"));
+    assert!(!ui.has(("model-level", 1usize)));
     ui.press("secondary-j");
     assert!(ui.has("filter-agents"), "an unranked choice opens Models");
     ui.press("escape");
@@ -128,13 +131,27 @@ fn the_level_track_slides_to_the_right_and_back_without_moving_the_model(cx: &mu
     use look::motion::PANEL;
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    let current = ("current-model-level", 4usize);
-    ui.wait("the scale", |ui| ui.has(current));
+    ui.wait("the scale", |ui| ui.has(("current-model-level", 4usize)));
     ui.allow_motion();
+    slides(&mut ui, ("current-model-level", 4usize));
+
+    ui.press("secondary-j");
+    ui.input("low haiku");
+    ui.press("enter");
+    ui.wait("a model with no level", |ui| ui.label("model-picker").as_deref() == Some("Haiku Low") && ui.on("send"));
+    ui.play(PANEL);
+    slides(&mut ui, "no-model-level");
+    assert!(!ui.has(("model-level", 1usize)));
+}
+
+/// `collapsed` is what the closed track holds.
+fn slides(ui: &mut crate::support::Ui, collapsed: impl Into<gpui_kit::ElementId>) {
+    use look::motion::PANEL;
+    let current = collapsed.into();
     let button = ui.bounds("model-picker");
     let closed = ui.bounds("level-track");
-    assert_eq!(closed, ui.bounds(current));
-    ui.hover(current);
+    assert_eq!(closed, ui.bounds(current.clone()));
+    ui.hover(current.clone());
     ui.play(PANEL / 4);
     let opening = ui.bounds("level-track");
     assert_eq!(opening.left(), closed.left());
