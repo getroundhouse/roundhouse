@@ -104,8 +104,7 @@ impl ChatView {
             chat.showing_changed(cx);
             cx.notify();
         });
-        let mut models = client_ui::FollowedModels::default();
-        models.watch(&hub, cx);
+        let models = client_ui::FollowedModels::new(&hub, cx);
         let mut chat = ChatView {
             changes,
             _changes_events: changes_events,

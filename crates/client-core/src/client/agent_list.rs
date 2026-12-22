@@ -57,7 +57,8 @@ impl Hub {
     }
 
     /// On a background thread, outside the commands that must finish before exit.
-    /// Triggers a refresh of one dynamic model catalog entry; updates arrive through [`Hub::watch_catalog`].
+    /// Triggers a refresh of one dynamic model catalog entry. Updates arrive for whoever follows the catalog with
+    /// [`Hub::watch`].
     pub fn refresh_models(&self, key: ModelListKey) -> Reply<RefreshOutcome> {
         let Ok(connection) = self.ready() else { return Reply::now(Err(rrpc::Error::Disconnected.into())) };
         let deadline = Instant::now() + RPC_TIMEOUT;

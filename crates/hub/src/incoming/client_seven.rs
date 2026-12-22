@@ -75,7 +75,7 @@ impl Listener {
 }
 
 async fn projects_through(
-    watch: client_core::ProjectWatch,
+    watch: client_core::ListWatch<protocol::client::projects::ProjectList>,
     revision: Rev,
 ) -> Arc<protocol::client::projects::ProjectList> {
     tokio::task::spawn_blocking(move || watch.wait_through(revision, Instant::now() + WITHIN)).await.unwrap().unwrap()
@@ -122,7 +122,7 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     assert!((1..size).contains(&(after.udp_rx.bytes - before.udp_rx.bytes)));
 
     let view = client_core::Hub::caught_up_on(&client);
-    let names = view.watch_projects();
+    let names = view.watch(|api: ProjectsClient| api.summaries());
     assert_eq!(projects_through(names.clone(), saved.rev).await.projects, changed.projects);
     let mut status = client.status().unwrap().watch().await.unwrap();
     assert_eq!(status.initial.reading.requests, 0);
@@ -235,7 +235,7 @@ async fn two_windows_on_one_device_delay_updates_independently() {
     let mut dialed = Some(other.clone());
     let link = client_core::OnHub::connect(move || dialed.take().ok_or_else(|| rrpc::Error::Disconnected.into()));
     let window = link.hub();
-    let projects = window.watch_projects();
+    let projects = window.watch(|api: ProjectsClient| api.summaries());
     let (left, right, list) = tokio::join!(
         other.status().unwrap().watch(),
         other.status().unwrap().snapshot(),

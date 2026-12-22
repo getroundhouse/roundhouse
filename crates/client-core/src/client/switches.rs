@@ -1,18 +1,9 @@
 use std::time::Instant;
 
-use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch, Switches};
+use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 use protocol::client_to_hub::RPC_TIMEOUT;
 
-use super::lists::List;
 use crate::{ClientError, Connection, Result};
-
-impl List for Switches {
-    type Change = Self;
-
-    fn read(client: rrpc::Client) -> rrpc::Read<Self, Self> {
-        HubSwitchesClient::new(client).current()
-    }
-}
 
 impl Connection {
     /// Read switch values and revisions from the switch subscription.

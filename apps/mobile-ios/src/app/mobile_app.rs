@@ -173,9 +173,8 @@ impl MobileApp {
         let connect = self.connect.clone();
         let pairing = self.pairings.current(&key);
         let link = cx.new(|cx| HubLink::new(hub, pairing, connect, cx));
-        let mut models = client_ui::FollowedModels::default();
         let linked = link.read(cx).hub().clone();
-        models.watch(&linked, cx);
+        let models = client_ui::FollowedModels::new(&linked, cx);
         let this_hub = key.clone();
         let events = cx.observe_in(&link, window, move |app, link, window, cx| {
             // One in the background has nothing on the screen.

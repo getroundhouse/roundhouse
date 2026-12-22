@@ -64,7 +64,7 @@ impl WorkspacePane {
     pub(super) fn moves(&self, session: &Session, cx: &Context<Self>) -> Option<Moves> {
         let all = self.shown.all();
         let on = session.hub_account().cloned();
-        let accounts = offered(session.agent, on.as_ref(), all, &self.limits.0.heard(), look::now_ms(cx))?;
+        let accounts = offered(session.agent, on.as_ref(), all, &self.limits.heard(), look::now_ms(cx))?;
         let off = self.hub == Hub::Away;
         Some(Moves { session: session.id.clone(), accounts, on, off, pane: cx.weak_entity() })
     }

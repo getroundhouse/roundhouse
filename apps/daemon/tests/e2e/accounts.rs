@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use client_core::Connection;
 use protocol::capability::settings::Settings;
+use protocol::client::account_limits::AccountLimitsClient;
 use protocol::event::EventBody;
 use protocol::model::limits::{A_WEEK, Amount, AtZero, Covers, Limit, Limits, Standing};
 use protocol::model::{
@@ -83,7 +84,10 @@ pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {
 /// The usage limits the hub holds for account `id`, without when each was heard, or none while it hasn't heard of any.
 pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<Limit> {
     let hub = client_core::Hub::caught_up_on(client);
-    let heard = hub.watch_limits().wait_through(Rev::default(), Instant::now() + TIMEOUT).unwrap();
+    let heard = hub
+        .watch(|api: AccountLimitsClient| api.heard())
+        .wait_through(Rev::default(), Instant::now() + TIMEOUT)
+        .unwrap();
     heard.of(id).0.iter().map(|limit| Limit { heard_at_ms: None, ..limit.clone() }).collect()
 }
 
@@ -101,7 +105,7 @@ fn a_chat_names_the_account_its_agent_launched_under_and_a_client_reading_limits
     let (_, session) = daemon.workspace(&client);
     assert_eq!(session.account, None, "no agent has launched yet");
     let reading = client_core::Hub::caught_up_on(&client);
-    let limits = reading.watch_limits();
+    let limits = reading.watch(|api: AccountLimitsClient| api.heard());
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

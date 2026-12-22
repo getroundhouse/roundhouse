@@ -297,6 +297,11 @@ impl<S: Message, U: Message, const WATCH: bool> Read<S, U, WATCH> {
 }
 
 impl<S: Message, U: Message> Read<S, U> {
+    /// What it sends. Reads with the same method and input ask for the same thing.
+    pub fn request(&self) -> Result<&Request> {
+        self.0.request.as_ref().map_err(|error| *error)
+    }
+
     pub async fn watch(self) -> Result<Watch<S, U>> {
         match self.0.watch().await? {
             Admission::Accepted(value) => Ok(value),

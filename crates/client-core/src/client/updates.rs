@@ -34,7 +34,7 @@ impl Connection {
 impl ListWatch<UpdateStatus> {
     /// Never offer an update from a stale connection.
     pub fn updates(&self) -> Option<Arc<UpdateStatus>> {
-        self.current().ok()?.filter(|status| status.fresh).map(|status| status.value)
+        self.fresh().ok()?
     }
 }
 

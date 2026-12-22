@@ -39,7 +39,7 @@ impl WorkspacePane {
     pub(super) fn account_wait(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         let session = self.session().filter(|session| session.needs_an_account)?;
         let now_ms = look::now_ms(cx);
-        let (records, limits) = (self.shown.all(), self.limits.0.heard());
+        let (records, limits) = (self.shown.all(), self.limits.heard());
         let mut standings: Vec<(&Account, String, Standing)> = (records.accounts())
             .filter(|account| account.works_for(session.agent, now_ms))
             .map(|account| (account, crate::names::called(records, account), standing(&limits, account, now_ms)))

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use client_core::Connection;
 use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, Route, not_listed};
+use protocol::client::projects::ProjectsClient;
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, Hello, HubFrame, ReplyOutcome,
 };
@@ -289,13 +290,13 @@ async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect
     let first = client_dial::pair(&running.runtime, &pairing.link, &key, Route::Any, "Desktop").unwrap();
     let connection = client_dial::connect(&running.runtime, &first, &key, Route::Any, "test").unwrap();
     let live = client_core::Hub::caught_up_on(&connection);
-    let live_names = live.watch_projects();
+    let live_names = live.watch(|api: ProjectsClient| api.summaries());
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
     let device = |hub| Paired { runtime: running.runtime.clone(), hub, key: key.clone() };
     let link = Link::start_waiting(device(Some(first.clone())), waits);
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
-    let names = hub.watch_projects();
+    let names = hub.watch(|api: ProjectsClient| api.summaries());
     let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
     live_names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
 
@@ -336,7 +337,7 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
     let drafts = hub.drafts();
-    let names = hub.watch_projects();
+    let names = hub.watch(|api: ProjectsClient| api.summaries());
     let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
 
     running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();

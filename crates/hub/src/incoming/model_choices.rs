@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, ModelCatalog};
-use protocol::client::agent_catalog::{Choices, RefreshOutcome};
+use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome};
 use protocol::dialing::ClientProtocol;
 use protocol::model::ModelListKey;
 use tokio::time::timeout;
@@ -31,8 +31,8 @@ async fn model_choices_come_only_from_the_hub_wide_catalog_watch_and_reconnect_c
     let app = window.hub();
     let before = app.records().unwrap().snapshot();
     assert!(before.list_of_models(&key).is_none());
-    let watch = app.watch_catalog();
-    let other = app.watch_catalog();
+    let watch = app.watch(|api: AgentCatalogClient| api.current());
+    let other = app.watch(|api: AgentCatalogClient| api.current());
     waiting::task::until(WITHIN, "initial catalog", || watch.current().ok().flatten().is_some_and(|l| l.fresh)).await;
     let initial = watch.current().unwrap().unwrap();
     assert!(initial.fresh);

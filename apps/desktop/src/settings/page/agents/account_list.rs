@@ -1,13 +1,14 @@
 use std::rc::Rc;
 
 use client_core::records::Snapshot;
-use client_ui::CommandHandle;
+use client_ui::{CommandHandle, use_subscription};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
     App, Context, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, TestSupportExt as _, Window,
     div,
 };
+use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::providers::Configurations;
 use protocol::client::switches::{Switch, Switches};
 use protocol::model::AgentKind;
@@ -50,7 +51,9 @@ impl RenderOnce for AgentsPage {
         let now_ms = look::now_ms(cx);
         let records = &self.records;
         let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
-        let limits = crate::hub_list::limits(&self.within.linked, self.within.chosen.entity_id(), window, cx);
+        let limits = format!("account-limits-{}", self.within.chosen.entity_id());
+        let limits =
+            use_subscription(limits, &self.within.linked, |api: AccountLimitsClient| api.heard(), window, cx).heard();
         let changes_at_ms = row::changes_at_ms(&limits, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
         let agents = records.agents().named().cloned().collect::<Vec<_>>();
         let target = kept.clone();

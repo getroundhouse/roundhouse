@@ -52,7 +52,7 @@ impl WorkspacePane {
         let session = self.session()?;
         let records = self.shown.all().clone();
         let account = records.account(session.account.as_ref()?)?.clone();
-        let heard = self.limits.0.heard();
+        let heard = self.limits.heard();
         let limits = crate::limits::in_a_chat(heard.of(&account.id).0, Some(&session.model), look::now_ms(cx));
         let chosen = if session.placed_automatically { Chosen::Automatically } else { Chosen::Otherwise };
         Some(Usage { account, records, heard, limits, moves: self.moves(session, cx), chosen })

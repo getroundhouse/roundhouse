@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use client_core::marking::Mark;
 use client_core::restarting::Restarting;
+use client_ui::use_subscription;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::Tabs;
 use gpui_kit::component::{IconName, h_flex, v_flex};
@@ -11,7 +12,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{InRegion as _, LineText, Region, Typeset as _};
-use protocol::client::providers::Configurations;
+use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::model::{Session, SessionStatus};
 
 use super::setup::setup_log_view;
@@ -273,7 +274,10 @@ impl Render for WorkspacePane {
         let providers = if self.workspace().provider.is_local() {
             None
         } else {
-            crate::hub_list::providers(&self.linked, cx.entity_id(), self.shown.all(), window, cx).ok()
+            let key = format!("provider-list-{}", cx.entity_id());
+            let providers =
+                use_subscription(key, &self.linked, |api: ProvidersClient| api.configurations(), window, cx);
+            providers.configurations(self.shown.all()).ok().flatten()
         };
         let providers = providers.as_ref().map(|list| list.value.as_ref());
         let header = self.header(sidebar, providers, &line_text, window, cx).into_any_element();

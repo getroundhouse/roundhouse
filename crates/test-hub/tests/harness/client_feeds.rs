@@ -2,6 +2,8 @@
 //! [`TestHub`].
 
 use client_core::{Hub, OpenSession, RecordsFeed, View};
+use protocol::client::account_limits::AccountLimitsClient;
+use protocol::client::switches::HubSwitchesClient;
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, Ending, Level, LineCounts, MessageId, Observation, Observed,
     ReferenceAsk, ReplyPlace, Rev, SessionId, SessionStatus, SettledBy, SubagentId, SubagentStatus, WorkspaceId,
@@ -305,8 +307,8 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let first = service.connector_with_seven()(&"desktop".into()).unwrap();
     let hub = Hub::caught_up_on(&first);
     let round = hub.round();
-    let general = hub.watch_switches();
-    let agents = hub.watch_switches();
+    let general = hub.watch(|api: HubSwitchesClient| api.current());
+    let agents = hub.watch(|api: HubSwitchesClient| api.current());
     let before = general.wait_through(service.hub_settings().rev, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!(before.auto_update, Some(true));
     assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
@@ -356,7 +358,7 @@ fn a_clients_limits_follow_what_the_hub_hears() {
     let service = TestHub::new();
     service.accounts().add(&protocol::fixtures::account(work.as_str()));
     let hub = Hub::caught_up_on(&service.connector_with_seven()(&"desktop".into()).unwrap());
-    let limits = hub.watch_limits();
+    let limits = hub.watch(|api: AccountLimitsClient| api.heard());
     let left = || limits.heard().of(&work).week(resets_at_ms - 1).and_then(Limit::left_percent);
     let week = |used_percent| share(A_WEEK, used_percent, resets_at_ms);
 

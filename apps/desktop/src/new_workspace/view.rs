@@ -32,7 +32,7 @@ impl Render for NewWorkspaceDialog {
         let body =
             composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, window, cx), window, cx);
         let records = &self.offer.models.0;
-        let providers = crate::hub_list::providers(self.keeping.hub(), cx.entity_id(), records, window, cx).ok();
+        let providers = self.providers.configurations(records).ok().flatten();
         let header = self.header(providers.as_ref().map(|list| list.value.as_ref()), window, cx);
         let target = target.child(header).child(body);
         // The composer's surface, corners and edge, since it's where a prompt is written.

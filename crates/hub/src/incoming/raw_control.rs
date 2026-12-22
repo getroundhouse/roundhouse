@@ -3,6 +3,9 @@
 use client_core::{Connection, OnHub};
 use client_dial::Channel;
 use client_endpoint::{ClientKey, Offer, PairedEndpoint, Route};
+use protocol::client::projects::ProjectsClient;
+use protocol::client::providers::ProvidersClient;
+use protocol::client::updates::HubUpdatesClient;
 use protocol::dialing::{ClientProtocol, HubAddress};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -41,17 +44,17 @@ async fn explicit_control_serves_records_but_no_binary_projects() {
     assert_eq!(view.status().err(), Some(rrpc::Error::Unsupported));
     assert!(!view.has_mcp_oauth());
     assert!(client.start(Connection::update_status).recv().await.unwrap_err().is_unsupported());
-    let card = view.watch_updates();
+    let card = view.watch(|api: HubUpdatesClient| api.current());
     waiting::task::until(WITHIN, "updates need Client 7", || card.current().err() == Some(rrpc::Error::Unsupported))
         .await;
-    let providers = view.watch_providers();
+    let providers = view.watch(|api: ProvidersClient| api.configurations());
     waiting::task::until(WITHIN, "providers need Client 7", || {
         providers.current().err() == Some(rrpc::Error::Unsupported)
     })
     .await;
     assert!(view.test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
     assert!(view.oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
-    let projects = view.watch_projects();
+    let projects = view.watch(|api: ProjectsClient| api.summaries());
     assert_eq!(projects.current(), Err(rrpc::Error::Unsupported));
     assert_eq!(hub.status().clients, 1);
     view.set_in_use(false);

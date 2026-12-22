@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
+use client_core::ClientError;
 use client_core::records::Snapshot;
 use client_ui::model_selection::Choices;
 use client_ui::model_selection::settings::{Editor, Event, Preview};
+use client_ui::use_subscription;
 use gpui_kit::{
     AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement as _, ParentElement as _,
     Subscription, Window, div,
 };
-use protocol::client::agent_catalog::Catalog;
+use protocol::client::agent_catalog::{AgentCatalogClient, Catalog};
 use protocol::model::{ProviderName, SessionId};
 use protocol::model_scale::ScaleLevelId;
 
@@ -78,10 +80,17 @@ impl ModelPage {
         within.open_panel.drawn(&Closes::new(back.clone()));
         let Some(asking) = asking else { return div().child("Waiting for the hub…").into_any_element() };
         let owner = within.chosen.entity_id();
-        let catalog = match crate::hub_list::catalog(&within.linked, owner, window, cx) {
+        let catalog = use_subscription(
+            format!("model-catalog-{owner}"),
+            &within.linked,
+            |api: AgentCatalogClient| api.current(),
+            window,
+            cx,
+        );
+        let catalog = match catalog.fresh() {
             Ok(Some(catalog)) => catalog,
             Ok(None) => return div().child("Loading models…").into_any_element(),
-            Err(message) => return div().child(message).into_any_element(),
+            Err(error) => return div().child(ClientError::from(error).to_string()).into_any_element(),
         };
         let level = match self {
             Self::All => None,

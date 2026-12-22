@@ -1,76 +1,106 @@
+use std::any::Any;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use parking_lot::Mutex;
-use protocol::client::account_limits::{AccountLimitsClient, Heard};
-use protocol::client::agent_catalog::{self, AgentCatalogClient, Catalog};
-use protocol::client::projects::{ProjectList, ProjectsClient};
-use protocol::client::providers::{Configurations, ProvidersClient};
-use protocol::client::updates::{HubUpdatesClient, UpdateStatus};
+use protocol::client::account_limits::Heard;
+use protocol::client::providers::Configurations;
+use protocol::client::v7::ClientToHub;
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::Rev;
-use rrpc::{Apply, Error, Message, Read, Result};
+use rrpc::{Apply, Client, Error, Message, Read, Result};
 use rrpc_views::{Published, View, ViewExt as _};
 
-use super::Scheduled;
 use super::application::{Application, Scope};
+use super::{Scheduled, Work};
 use crate::Connection;
-
-pub type ProjectWatch = ListWatch<ProjectList>;
 
 /// Each reader has its own signal. The last reader to leave stops the subscription.
 #[derive(Clone)]
 pub struct ListWatch<S> {
     view: View<S>,
-    _subscription: Arc<Subscription<S>>,
+    subscription: Arc<Subscription<S>>,
 }
 
 struct Subscription<S> {
+    asked: Result<Asked>,
+    follow: Follow<S>,
     view: View<S>,
     active: Mutex<Option<Active>>,
 }
+
+/// Makes the call on a connection's client, and puts what it's sent in the view.
+type Follow<S> = Box<dyn Fn(&View<S>, Client) -> Work + Send + Sync>;
+
+/// The method and its encoded arguments.
+type Asked = (&'static str, Vec<u8>);
 
 struct Active {
     scope: Arc<Scope>,
     task: Option<Scheduled>,
 }
 
-/// Held by a hub across connections, or by a single connection for its own readers.
-pub(crate) struct Views<S>(Weak<Subscription<S>>);
+/// What's followed on one hub, over every connection. The hub reads a list again for each subscription to it, so
+/// readers making the same call share one.
+#[derive(Default)]
+pub(crate) struct Lists(Vec<Weak<dyn Reader>>);
 
-impl<S> Default for Views<S> {
-    fn default() -> Self {
-        Self(Weak::new())
-    }
-}
-
-impl<S: List> Views<S> {
-    pub(crate) fn watch(&mut self, connection: Option<&Connection>) -> ListWatch<S> {
-        let subscription = self.0.upgrade().unwrap_or_else(|| {
-            let subscription = Arc::new(Subscription { view: View::new(), active: Mutex::default() });
-            self.0 = Arc::downgrade(&subscription);
+impl Lists {
+    pub(crate) fn watch<C, S, U>(
+        &mut self,
+        call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static,
+        connection: Option<&Connection>,
+    ) -> ListWatch<S>
+    where
+        C: From<Client>,
+        S: Message + Sync + Apply<U>,
+        U: Message,
+    {
+        self.0.retain(|list| list.strong_count() != 0);
+        let asked = call(C::from(ClientToHub::client(Unsent))).request().map(|r| (r.method.name, r.input.clone()));
+        let same = |list: Arc<dyn Reader>| {
+            let list: Arc<dyn Any + Send + Sync> = (*list.asked() == asked).then_some(list)?;
+            list.downcast::<Subscription<S>>().ok()
+        };
+        let shared = self.0.iter().filter_map(Weak::upgrade).find_map(same);
+        let subscription = shared.unwrap_or_else(|| {
+            let follow = move |view: &View<S>, client| -> Work { Box::pin(view.connect(call(C::from(client)).view())) };
+            let subscription =
+                Arc::new(Subscription { asked, follow: Box::new(follow), view: View::new(), active: Mutex::default() });
+            let list = Arc::downgrade(&subscription);
+            self.0.push(list);
             if let Some(connection) = connection {
                 subscription.connect(connection);
             }
             subscription
         });
-        ListWatch { view: subscription.view.clone(), _subscription: subscription }
+        ListWatch { view: subscription.view.clone(), subscription }
     }
 
     pub(crate) fn reconnect(&self, connection: Option<&Connection>) {
-        if let Some(subscription) = self.0.upgrade() {
-            match connection {
-                Some(connection) => subscription.connect(connection),
-                None => subscription.invalidate(Error::Unauthorized),
-            }
+        for list in self.0.iter().filter_map(Weak::upgrade) {
+            list.reconnect(connection);
         }
     }
+}
 
+/// Says what a call asks for without sending it, since a list can be followed before there's a connection.
+struct Unsent;
+
+impl rrpc::Link for Unsent {
+    fn enqueue(&self, _: rrpc::Request) -> Result<rrpc::Pending<Vec<u8>>> {
+        Err(Error::Disconnected)
+    }
+
+    fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
+        Box::pin(std::future::ready(Err(Error::Disconnected)))
+    }
+}
+
+impl<S: Send + Sync + 'static> ListWatch<S> {
     pub(crate) fn retry(&self, connection: &Connection) {
-        if let Some(subscription) = self.0.upgrade()
-            && !matches!(subscription.view.current(), Ok(None | Some(Published { fresh: true, .. })))
-        {
-            subscription.connect(connection);
+        if !matches!(self.current(), Ok(None | Some(Published { fresh: true, .. }))) {
+            self.subscription.connect(connection);
         }
     }
 }
@@ -79,6 +109,11 @@ impl<S> ListWatch<S> {
     /// A view can display the last complete list during a same-device reconnect.
     pub fn current(&self) -> Result<Option<Published<S>>> {
         self.view.current()
+    }
+
+    /// Nothing while reconnecting, when the hub may have changed it since.
+    pub fn fresh(&self) -> Result<Option<Arc<S>>> {
+        Ok(self.current()?.filter(|list| list.fresh).map(|list| list.value))
     }
 
     pub fn changed(&self) -> &flume::Receiver<()> {
@@ -113,52 +148,7 @@ impl ListWatch<Heard> {
     }
 }
 
-pub(crate) trait List: Message + Sync + Apply<Self::Change> {
-    type Change: Message;
-    fn read(client: rrpc::Client) -> Read<Self, Self::Change>;
-}
-
-impl List for Catalog {
-    type Change = agent_catalog::Change;
-
-    fn read(client: rrpc::Client) -> Read<Self, Self::Change> {
-        AgentCatalogClient::new(client).current()
-    }
-}
-
-impl List for Heard {
-    type Change = Self;
-
-    fn read(client: rrpc::Client) -> Read<Self, Self> {
-        AccountLimitsClient::new(client).heard()
-    }
-}
-
-impl List for ProjectList {
-    type Change = Self;
-
-    fn read(client: rrpc::Client) -> Read<Self, Self> {
-        ProjectsClient::new(client).summaries()
-    }
-}
-
-impl List for Configurations {
-    type Change = Self;
-
-    fn read(client: rrpc::Client) -> Read<Self, Self> {
-        ProvidersClient::new(client).configurations()
-    }
-}
-
-impl List for UpdateStatus {
-    type Change = Self;
-
-    fn read(client: rrpc::Client) -> Read<Self, Self> {
-        HubUpdatesClient::new(client).current()
-    }
-}
-
-impl<S: List> Subscription<S> {
+impl<S: Send + Sync + 'static> Subscription<S> {
     fn connect(self: &Arc<Self>, connection: &Connection) {
         let Some(application) = connection.inner.application.get() else {
             // Goes at client protocol 7. A connection on 6 has no rRPC lists.
@@ -182,10 +172,9 @@ impl<S: List> Subscription<S> {
             *active = Some(Active { scope: application.scope.clone(), task: None });
             return;
         }
-        let read = S::read(application.client(Instant::now() + INITIAL_READ));
-        let driver = self.view.connect(read.view());
+        let driver = (self.follow)(&self.view, application.client(Instant::now() + INITIAL_READ));
         *active = None;
-        match application.schedule(Box::pin(driver)) {
+        match application.schedule(driver) {
             Ok(task) => *active = Some(Active { scope: application.scope.clone(), task: Some(task) }),
             Err(error) => self.view.invalidate(error),
         }
@@ -222,11 +211,24 @@ impl Application {
     }
 }
 
-trait Reader: Send + Sync {
+trait Reader: Any + Send + Sync {
+    fn asked(&self) -> &Result<Asked>;
+    fn reconnect(self: Arc<Self>, connection: Option<&Connection>);
     fn ended(&self, scope: &Arc<Scope>, revoked: bool);
 }
 
-impl<S: Send + Sync> Reader for Subscription<S> {
+impl<S: Send + Sync + 'static> Reader for Subscription<S> {
+    fn asked(&self) -> &Result<Asked> {
+        &self.asked
+    }
+
+    fn reconnect(self: Arc<Self>, connection: Option<&Connection>) {
+        match connection {
+            Some(connection) => self.connect(connection),
+            None => self.invalidate(Error::Unauthorized),
+        }
+    }
+
     fn ended(&self, scope: &Arc<Scope>, revoked: bool) {
         let mut active = self.active.lock();
         // A delayed close belongs to one connection, even if its replacement proved the same keys.
@@ -246,13 +248,29 @@ impl<S: Send + Sync> Reader for Subscription<S> {
 
 #[cfg(test)]
 mod tests {
+    use protocol::client::providers::ProvidersClient;
+
     use super::*;
+
+    #[test]
+    fn only_the_same_call_with_the_same_arguments_is_shared() {
+        let mut lists = Lists::default();
+        let mut limits = |argument: u8| {
+            let call = move |client: Client| {
+                Read::<Heard, Heard>::new(client.clone(), client.request("AccountLimits.heard", vec![argument], None))
+            };
+            lists.watch(call, None)
+        };
+        let (first, same, other) = (limits(1), limits(1), limits(2));
+
+        assert!(Arc::ptr_eq(&first.subscription, &same.subscription));
+        assert!(!Arc::ptr_eq(&first.subscription, &other.subscription));
+    }
 
     #[test]
     fn only_an_unsupported_provider_read_uses_records() {
         let records = crate::records::Snapshot::default();
-        let mut lists = Views::<Configurations>::default();
-        let reader = lists.watch(None);
+        let reader = Lists::default().watch(|api: ProvidersClient| api.configurations(), None);
         assert_eq!(reader.configurations(&records), Ok(None));
         for error in [Error::Timeout, Error::Unavailable, Error::Incompatible, Error::Unauthorized] {
             reader.view.invalidate(error);
