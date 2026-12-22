@@ -94,7 +94,7 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
     ui.cx.update_window(ui.handle, |_, window, cx| transcript.update(cx, |t, cx| t.open_find(window, cx))).unwrap();
     ui.input("Seen");
     ui.cx.executor().advance_clock(PAUSE);
-    ui.wait("the search to fail", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Couldn't find")));
+    ui.wait("the search to fail", |ui| ui.view().error.as_deref().is_some_and(|e| e.starts_with("Tried to find")));
     let (read_then, found_then) = (asked.count("attachment_read"), asked.count("Transcripts.find"));
     held.let_go();
 
