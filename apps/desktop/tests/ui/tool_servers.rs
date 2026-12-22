@@ -104,6 +104,7 @@ fn the_plugs_card_shows_once_the_pointer_rests_and_the_plug_says_whats_to_be_sig
     assert!(!ui.has("mcp-card"), "passing over the plug shows nothing");
     ui.wait_out_a_tooltip();
     assert!(ui.visible("mcp-card"), "resting on it does");
+    ui.wait("the servers the agent told of", |ui| ui.shows_label("mcp-card", "Notion, 14 tools"));
 
     for server in [
         "Linear, Needs you to sign in",
