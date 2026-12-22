@@ -107,37 +107,19 @@ impl Hub {
         check: Option<[u8; 16]>,
         revoked: &watch::Receiver<bool>,
     ) -> bool {
-        let changing = self.remote.changing.clone().lock_owned().await;
+        let _changing = self.remote.changing.lock().await;
         // Revocation can win the lock after admission but before enrollment.
         if *revoked.borrow() {
             return false;
         }
-        // An RPC timeout must not release the lock while the disk write can still undo a revocation.
-        let (hub, connection) = (self.clone(), connection.clone());
-        tokio::spawn(async move {
-            let _changing = changing;
-            let _count = Counted::request(&hub);
-            hub.incoming.enroll(&connection, check).await
-        })
-        .await
-        .unwrap_or(false)
+        let _count = Counted::request(self);
+        self.incoming.enroll(connection, check).await
     }
 
     pub(crate) async fn revoke_device(self: &Arc<Self>, access: &ClientAccess, id: DeviceId) -> Result<(), ApiError> {
-        let count = Counted::request(self);
-        let changing = self.remote.changing.clone().lock_owned().await;
+        let _count = Counted::request(self);
+        let _changing = self.remote.changing.lock().await;
         access.authorize_registered()?;
-        // A timeout or self-revocation can end the call while the file write is still running.
-        let hub = self.clone();
-        tokio::spawn(async move {
-            let (_changing, _count) = (changing, count);
-            hub.remove_device(id).await
-        })
-        .await
-        .map_err(|e| crate::error::internal(e.to_string()))?
-    }
-
-    async fn remove_device(&self, id: DeviceId) -> Result<(), ApiError> {
         let key = id.as_str().to_string();
         let unlisted = self.authorized_clients.remove(key).await?;
         // Don't keep sessions alive during cleanup. A device revoking itself can lose the reply.

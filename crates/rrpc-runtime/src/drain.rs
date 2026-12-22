@@ -47,7 +47,7 @@ struct Admission {
 }
 
 impl ServerDrain {
-    /// Permanently refuse new requests now. Wait for exchanges that admitted a command.
+    /// Permanently refuse new requests now. Wait for exchanges that admitted a command and for their handlers.
     /// Repeated calls wait for the same work. Dropping the wait leaves the work running.
     pub fn begin_shutdown(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut admission = self.0.lock();

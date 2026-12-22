@@ -2,14 +2,18 @@ use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use rrpc::{Error, encode};
+use rrpc::{Error, Result, encode};
 use tokio::io::AsyncWriteExt;
+use tokio::task::JoinHandle;
+use tokio::time::{advance, timeout};
 use waiting::task::for_signal;
 
 use crate::frame::{Frame, Start};
 use crate::ownership_tests::held_server;
 use crate::tests::{LIMIT, channel};
-use crate::{Limits, Pipe, ServerDrain, Transport};
+use crate::{Limits, Pipe, Server, ServerDrain, Transport};
+
+const CALL: Duration = Duration::from_secs(5);
 
 fn poll<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
     future.poll(&mut Context::from_waker(Waker::noop()))
@@ -22,7 +26,7 @@ fn request(method: &str, input: impl minicbor::Encode<()>) -> Start {
         input: encode(input).unwrap(),
         minimum: None,
         watching: false,
-        remaining: Duration::from_secs(5),
+        remaining: CALL,
         incremental: false,
     }
 }
@@ -32,6 +36,14 @@ async fn pipes() -> (Pipe, Pipe) {
     (link.open().await.unwrap(), peer.try_recv().unwrap())
 }
 
+/// Admits the request before returning.
+fn begin(server: &Server, pipe: Pipe) -> JoinHandle<Result<()>> {
+    let server = server.clone();
+    let mut serving = Box::pin(async move { server.serve(pipe).await });
+    assert!(poll(serving.as_mut()).is_pending());
+    tokio::spawn(serving)
+}
+
 #[tokio::test(start_paused = true)]
 async fn shutdown_waits_for_the_handler_then_for_the_caller_to_finish_reading() {
     let drain = ServerDrain::default();
@@ -39,21 +51,20 @@ async fn shutdown_waits_for_the_handler_then_for_the_caller_to_finish_reading() 
     let server = server.with_server_drain(drain.clone());
     let (mut caller, incoming) = pipes().await;
     caller.write(request("stop", (1_u64,)), LIMIT).await.unwrap();
-    let mut serving = pin!(server.serve(incoming));
-    assert!(poll(serving.as_mut()).is_pending());
-    let (1, release) = started.try_recv().unwrap() else { panic!() };
+    let serving = begin(&server, incoming);
+    let (1, release) = for_signal("the handler", started.recv()).await.unwrap() else { panic!() };
 
     let mut shutdown = pin!(drain.begin_shutdown());
     assert!(poll(shutdown.as_mut()).is_pending());
     release.send(()).unwrap();
-    assert!(poll(serving.as_mut()).is_pending());
-    assert_eq!(server.calls.available_permits(), 1);
+    drop(for_signal("the call slot", server.calls.acquire()).await.unwrap());
+    assert!(!serving.is_finished());
     assert!(poll(shutdown.as_mut()).is_pending());
 
     let frame = poll(pin!(caller.read::<Frame>(LIMIT)));
     assert!(matches!(frame, Poll::Ready(Ok(Frame::Reply(bytes))) if bytes == encode(1_u64).unwrap()));
     drop(caller);
-    assert_eq!(poll(serving), Poll::Ready(Ok(())));
+    serving.await.unwrap().unwrap();
     assert!(poll(shutdown).is_ready());
 }
 
@@ -63,16 +74,14 @@ async fn a_second_clients_unread_rename_outlasts_stop_and_an_abandoned_wait() {
     let editing = held_server(Limits::default()).0.with_server_drain(drain.clone());
     let (mut editor, edit) = pipes().await;
     editor.write(request("rename", (2_u64,)), LIMIT).await.unwrap();
-    let mut rename = pin!(editing.serve(edit));
-    assert!(poll(rename.as_mut()).is_pending());
+    let rename = begin(&editing, edit);
 
     let (stopping, mut started) = held_server(Limits::default());
     let stopping = stopping.with_server_drain(drain.clone());
     let (mut caller, stop) = pipes().await;
     caller.write(request("stop", (1_u64,)), LIMIT).await.unwrap();
-    let mut serving = pin!(stopping.serve(stop));
-    assert!(poll(serving.as_mut()).is_pending());
-    let (_, release) = started.try_recv().unwrap();
+    let serving = begin(&stopping, stop);
+    let (_, release) = for_signal("the Stop handler", started.recv()).await.unwrap();
     drop(drain.begin_shutdown());
 
     let (mut late, arrival) = pipes().await;
@@ -80,16 +89,15 @@ async fn a_second_clients_unread_rename_outlasts_stop_and_an_abandoned_wait() {
     editing.serve(arrival).await.unwrap();
     assert!(matches!(late.read::<Frame>(LIMIT).await, Ok(Frame::Failed(Error::Overloaded))));
     release.send(()).unwrap();
-    assert!(poll(serving.as_mut()).is_pending());
     assert!(matches!(caller.read::<Frame>(LIMIT).await, Ok(Frame::Reply(_))));
     drop(caller);
-    serving.await.unwrap();
+    serving.await.unwrap().unwrap();
 
     let mut shutdown = pin!(drain.begin_shutdown());
     assert!(poll(shutdown.as_mut()).is_pending());
     assert!(matches!(editor.read::<Frame>(LIMIT).await, Ok(Frame::Reply(_))));
     drop(editor);
-    rename.await.unwrap();
+    rename.await.unwrap().unwrap();
     assert!(poll(shutdown).is_ready());
 }
 
@@ -170,9 +178,8 @@ async fn unread_failures_take_stream_capacity_until_disconnect_or_the_io_deadlin
     for _ in 0..2 {
         let (mut caller, stream) = pipes().await;
         caller.write(request("rename", (0_u64,)), LIMIT).await.unwrap();
-        let mut serving = Box::pin(server.serve(stream));
-        assert!(poll(serving.as_mut()).is_pending());
-        assert_eq!(server.calls.available_permits(), 1);
+        let serving = begin(&server, stream);
+        drop(for_signal("the call slot", server.calls.acquire()).await.unwrap());
         peers.push((caller, serving));
     }
     let (mut late, arrival) = pipes().await;
@@ -183,12 +190,88 @@ async fn unread_failures_take_stream_capacity_until_disconnect_or_the_io_deadlin
     let mut shutdown = pin!(drain.begin_shutdown());
     let (caller, serving) = peers.pop().unwrap();
     drop(caller);
-    serving.await.unwrap();
+    serving.await.unwrap().unwrap();
     assert_eq!(server.streams.available_permits(), 1);
     assert!(poll(shutdown.as_mut()).is_pending());
-    let (mut caller, mut serving) = peers.pop().unwrap();
+    let (mut caller, serving) = peers.pop().unwrap();
     assert!(matches!(caller.read::<Frame>(LIMIT).await, Ok(Frame::Failed(Error::Conflict))));
-    tokio::time::advance(server.limits.io_timeout).await;
-    assert_eq!(poll(serving.as_mut()), Poll::Ready(Ok(())));
+    assert!(!serving.is_finished());
+    advance(server.limits.io_timeout).await;
+    serving.await.unwrap().unwrap();
     assert!(poll(shutdown).is_ready());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_started_command_finishes_without_its_caller_and_keeps_its_slot_and_shutdown_waiting() {
+    for (ordered, disconnect) in [(false, false), (false, true), (true, false), (true, true)] {
+        let drain = ServerDrain::default();
+        let (server, mut started) = held_server(Limits { calls: 1, ..Limits::default() });
+        let server = server.with_server_drain(drain.clone());
+        let (mut caller, stream) = pipes().await;
+        if ordered {
+            caller.write((0_u64, request("clear_desk", (7_u64, 1_u64))), LIMIT).await.unwrap();
+        } else {
+            caller.write(request("stop", (1_u64,)), LIMIT).await.unwrap();
+        }
+        let serving = begin(&server, stream);
+        let (_, release) = for_signal("the handler", started.recv()).await.unwrap();
+
+        if disconnect {
+            serving.abort();
+        } else {
+            advance(CALL).await;
+        }
+        drop(caller);
+        let _ = serving.await;
+        assert_eq!(server.calls.available_permits(), 0);
+        let mut shutdown = pin!(drain.begin_shutdown());
+        assert!(timeout(CALL, shutdown.as_mut()).await.is_err());
+
+        release.send(()).expect("the handler is still running");
+        for_signal("shutdown", shutdown).await;
+        assert_eq!(server.calls.available_permits(), 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timed_out_command_keeps_its_turn_and_one_that_expires_behind_it_never_starts() {
+    let (server, mut started) = held_server(Limits::default());
+    let mut releases = Vec::new();
+    let mut callers = Vec::new();
+    for id in [1_u64, 2, 3] {
+        let (mut caller, stream) = pipes().await;
+        caller.write((0_u64, request("clear_desk", (7_u64, id))), LIMIT).await.unwrap();
+        let serving = begin(&server, stream);
+        if id == 1 {
+            releases.push(for_signal("the first handler", started.recv()).await.unwrap().1);
+        }
+        if id < 3 {
+            // The paused clock moves to the deadline only once nothing else can run.
+            assert_eq!(serving.await.unwrap(), Err(Error::Timeout));
+        }
+        callers.push(caller);
+    }
+    assert!(started.is_empty());
+
+    releases.pop().unwrap().send(()).expect("the handler is still running");
+    let (id, release) = for_signal("the third handler", started.recv()).await.unwrap();
+    assert_eq!(id, 3);
+    release.send(()).unwrap();
+    let reply: (u64, Frame) = for_signal("the third reply", callers[2].read(LIMIT)).await.unwrap();
+    assert!(matches!(reply, (0, Frame::Reply(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_never_starts_if_its_caller_gave_up_before_its_handler_first_ran() {
+    let (server, mut started) = held_server(Limits::default());
+    let (mut caller, stream) = pipes().await;
+    caller.write(request("stop", (1_u64,)), LIMIT).await.unwrap();
+    let serving = begin(&server, stream);
+
+    advance(CALL).await;
+
+    assert!(matches!(caller.read::<Frame>(LIMIT).await, Ok(Frame::Failed(Error::Timeout))));
+    serving.await.unwrap().unwrap();
+    drop(server);
+    assert!(started.recv().await.is_none());
 }

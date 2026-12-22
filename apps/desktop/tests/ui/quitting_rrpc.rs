@@ -149,14 +149,14 @@ fn quit_disconnect_unblocks_rename_and_reconnect_never_replays(cx: &mut TestAppC
 
     connection.application_failed()(ClientError::Disconnected);
     ui.wait("quitting after disconnect", |ui| ui.view().quitting == Quitting::Quit);
-    wait_until("disconnect to cancel the held handler", || rename.held() == 0);
     let next = hub.connector_with_seven_control()(&"desktop".into()).unwrap();
     let round = linked.round();
     linked.carry_on_to(&next);
 
     assert_ne!(linked.round(), round);
     assert_eq!(hub.asked().count("Workspaces.rename"), 1, "reconnect replayed the rename");
-    assert_eq!(hub.workspace_record(&workspace).title, None);
+    assert_eq!(rename.held(), 1, "losing the caller stopped a rename the hub had started");
+    rename.let_go();
 }
 
 #[gpui_kit::test]

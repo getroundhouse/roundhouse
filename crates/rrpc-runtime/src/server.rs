@@ -5,6 +5,7 @@ use tokio::io::AsyncReadExt;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::Instant;
 
+use crate::drain::CommandTicket;
 use crate::frame::{First, Frame, Start};
 use crate::limits::within;
 use crate::pipeline::Gates;
@@ -61,7 +62,8 @@ impl Server {
                     command = Some((ticket, stream));
                 }
             }
-            self.single(&mut pipe, request, cx, deadline, permit).await
+            let held = (permit, command.as_ref().map(|(ticket, _)| ticket.clone()));
+            self.single(&mut pipe, request, cx, deadline, held).await
         }
         .await;
         if let Err(error) = result {
@@ -85,7 +87,7 @@ impl Server {
         request: Start,
         cx: Context,
         deadline: Instant,
-        permit: OwnedSemaphorePermit,
+        held: (OwnedSemaphorePermit, Option<CommandTicket>),
     ) -> Result<()> {
         let limit = self.limits.frame_bytes;
         let is_call = matches!(cx.method().kind, Kind::Command | Kind::Query);
@@ -97,10 +99,10 @@ impl Server {
             None
         };
         // A standalone query owns this stream. A command must survive loss of its caller.
-        let response = tokio::select! {
+        let (response, held) = tokio::select! {
             biased;
             _ = pipe.recv.read_u8(), if cx.method().kind == Kind::Query => return Ok(()),
-            response = within(open, self.handle(&request.name, cx, request.input)) => response?,
+            answer = within(open, self.handle(cx, request.input, held)) => answer?,
         };
         let (initial, through, next, accept_by, ack) = match response {
             Response::Pending(result) => {
@@ -124,7 +126,7 @@ impl Server {
             }
         };
         self.write_baseline(pipe, request.minimum, initial, through, accept_by, deadline).await?;
-        drop(permit);
+        drop(held);
         if let Some(_slot) = watch {
             let next = next.unwrap_or_else(|| Box::new(|| Box::pin(std::future::pending())));
             match ack {
@@ -181,13 +183,35 @@ impl Server {
         Ok(())
     }
 
-    async fn handle(&self, name: &str, cx: Context, input: Vec<u8>) -> Result<Response> {
-        let Some(key) = self.router.order(name, &input)? else {
-            return self.router.dispatch(name, cx, input).await;
+    async fn handle<H: Send + 'static>(&self, cx: Context, input: Vec<u8>, held: H) -> Result<(Response, H)> {
+        let turn = match self.router.order(cx.method().name, &input)? {
+            Some(key) => Some(self.gates.get(key, self.limits).turn().await),
+            None => None,
         };
-        let gate = self.gates.get(key, self.limits);
-        let _guard = gate.lock.lock().await;
-        self.router.dispatch(name, cx, input).await
+        let (response, (_turn, held)) = self.run(cx, input, (turn, held)).await?;
+        Ok((response?, held))
+    }
+
+    /// Dropping this stops a query, but only stops waiting for a command that has started. The handler keeps `held`
+    /// until it ends, so work without a caller still counts toward limits, order and shutdown.
+    pub(crate) async fn run<H: Send + 'static>(
+        &self,
+        cx: Context,
+        input: Vec<u8>,
+        held: H,
+    ) -> Result<(Result<Response>, H)> {
+        let (router, method) = (self.router.clone(), cx.method());
+        if method.kind != Kind::Command {
+            return Ok((router.dispatch(method.name, cx, input).await, held));
+        }
+        let running = tokio::spawn(async move {
+            // The caller can give up before this task first runs.
+            if Instant::from_std(cx.deadline()) <= Instant::now() {
+                return (Err(Error::Timeout), held);
+            }
+            (router.dispatch(method.name, cx, input).await, held)
+        });
+        running.await.map_err(|_| Error::Internal)
     }
 
     async fn retained(

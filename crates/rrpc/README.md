@@ -42,7 +42,7 @@ Change the application version for an incompatible change to the service contrac
 - Iroh supplies the authenticated key and selected ALPN. Pass `rrpc_iroh::Iroh::new(raw)` for a dedicated connection. If the host accepted a stream to check access on first use, pass it unread through `.with_accepted(stream)`. Every stream starts with the first frame length.
 - For a trusted pair of pipes, use `rrpc_stdio::negotiate_profile::<Shop>` with complementary sides and a peer identity supplied by the host. Each peer sends its side, a one-byte length and the same complete identifier. Both sides check the preface before dispatch.
 
-**Lifetime.** `connection.closed().await` returns the local reason once incoming tasks have ended. After transport loss the host can supply a new builder to `connection.replace(...)` for the same authorized peer, side, profile, limits and history. Attach the new router and choose the send policy again. Existing watches can follow a replacement. `Connection::replace` closes the old `Duplex`, which must wake I/O so pending commands terminate. Plain `Session::replace` detaches ordered calls, but leaves independent calls on their original transport until they terminate. A different scope or history needs a fresh connection and baseline. Explicit `connection.close(reason)` or dropping the owner ends recovery, even if a caller keeps a client.
+**Lifetime.** `connection.closed().await` returns the local reason once incoming exchanges have ended. Started commands can still be running. After transport loss the host can supply a new builder to `connection.replace(...)` for the same authorized peer, side, profile, limits and history. Attach the new router and choose the send policy again. Existing watches can follow a replacement. `Connection::replace` closes the old `Duplex`, which must wake I/O so pending commands terminate. Plain `Session::replace` detaches ordered calls, but leaves independent calls on their original transport until they terminate. A different scope or history needs a fresh connection and baseline. Explicit `connection.close(reason)` or dropping the owner ends recovery, even if a caller keeps a client.
 
 **Compression.** A profile with `.zstd()` requires both peers to read plain and Zstandard frames. Sending defaults to plain. Each side can choose `.with_compression(Compression::Zstd)` independently. Keep secrets separate from peer-controlled data. The [print shop tests](examples/print-shop/tests/consumer/duplex.rs) exercise the same profile over both adapters.
 
@@ -71,7 +71,9 @@ Cancelling an independent query closes its stream once any active poll returns. 
 
 The method timeout bounds how long the original caller waits from submission. Shorten it with `.until(deadline)`. Local queueing and forwarding consume that budget. Each sender passes the remaining duration to the next peer. Carry `cx.deadline()` into nested calls and keep the same deadline across retries in one wait.
 
-Each receiver measures the remaining duration from the request's arrival. Transit time still counts against the caller's wait, so a remote handler can start after the caller times out. A command timeout neither cancels the work nor makes it safe to replay.
+Each receiver measures the remaining duration from the request's arrival. Transit time still counts against the caller's wait, so a remote handler can start after the caller times out.
+
+**Only an explicit cancel stops a command that has started.** A timeout or disconnect ends the wait for its reply. The handler runs to completion and keeps its call slot, so limit each wait on another process or service. A command still waiting for its turn never starts. Cancelling is a separate request that names the work, as in [jobs](#jobs-and-transfers).
 
 ## Draining commands
 
@@ -83,7 +85,7 @@ Each receiver measures the remaining duration from the request's arrival. Transi
 
 Call `drain.begin_shutdown()` in the host's shutdown task. Bound the wait with one timeout across all peers before closing the transports. A handler that signals shutdown returns `cx.reply(...)` as usual. Waiting there would include its own reply.
 
-Shutdown permanently refuses new requests with `Overloaded`. Repeated waits cover the same exchanges. A standalone query, watch or partial request never counts.
+Shutdown permanently refuses new requests with `Overloaded`. Repeated waits cover the same exchanges. A standalone query, watch or partial request never counts. A started command counts until its handler ends, even if its caller has left.
 
 - An independent command releases its call slot after replying. A flush can leave bytes buffered. The caller closes its writer after reading the reply or giving up. The server waits for that closure under the stream limit and I/O timeout.
 - An [ordered burst](#ordered-calls) counts from its first admitted command until the burst ends. A query on that stream can delay shutdown. Later requests receive numbered refusals so earlier calls can still get their replies.
@@ -92,7 +94,7 @@ Shutdown permanently refuses new requests with `Overloaded`. Repeated waits cove
 
 Declare `ordering = Printer(id)` to serialize by that domain and key on a connection. [The print queue](examples/print-shop/tests/consumer/queue.rs) sends a burst through a relay over Iroh and stdio. Only submit ahead if the next action makes sense independently of the previous result.
 
-A unary handler returns `HandlerResult<T>`. Use `cx.reply(value)`. A local handler holds its turn through completion. A timeout can leave its effects uncertain.
+A unary handler returns `HandlerResult<T>`. Use `cx.reply(value)`. A local handler holds its turn until it ends, even if its caller times out. The turn belongs to one connection, so after a replacement the old handler can overlap a new call on the same key.
 
 A direct relay may return `cx.forward(destination.print(id, page))` after authorizing the destination. Only the returned instruction takes effect. The dispatcher checks the same ordering key and call kind, caps the deadline and admits the downstream call before releasing the turn. The original caller gets the downstream reply. Use this only for ordered calls. If a local commit depends on the answer, await it inside the handler.
 

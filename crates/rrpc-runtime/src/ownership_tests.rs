@@ -37,6 +37,9 @@ trait Catalog {
     #[rpc(timeout = LIMIT, ordering = Desk(desk))]
     fn edit_desk(desk: u64, id: u64) -> Command<u64>;
 
+    #[rpc(timeout = LIMIT, ordering = Desk(desk))]
+    fn clear_desk(desk: u64, id: u64) -> Command<u64>;
+
     #[subscription]
     fn updates() -> State<u64, u64>;
 }
@@ -68,6 +71,10 @@ impl Catalog for Held {
 
     fn edit_desk(&self, cx: Context, _: u64, id: u64) -> impl Future<Output = HandlerResult<u64>> {
         std::future::ready(cx.reply(id))
+    }
+
+    fn clear_desk(&self, cx: Context, _: u64, id: u64) -> impl Future<Output = HandlerResult<u64>> {
+        self.search(cx, id)
     }
 
     fn updates(&self, _: Context) -> impl Future<Output = rrpc::Result<rrpc::Feed<u64, u64>>> {

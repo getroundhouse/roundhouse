@@ -5,6 +5,7 @@ use client_dial::{PairedHub, connect_v7};
 use client_endpoint::{ClientKey, DiscoveryKey, DiscoveryKeys, DiscoveryUnavailable, Route};
 use parking_lot::Mutex;
 use protocol::client::hub::{HubClient, Nearby};
+use protocol::client::pairing::PairingClient;
 use protocol::client::v7::ClientToHub;
 use protocol::model::HubKey;
 
@@ -112,5 +113,27 @@ async fn a_failed_write_reaches_the_caller_and_the_next_connection_repairs_it() 
     let saved = store.read(&paired.hub_key).unwrap().unwrap();
     assert!(previous != saved.as_bytes());
     assert!(std::fs::read(file).unwrap() == saved.as_bytes());
+    listener.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_revoking_itself_is_forgotten_even_though_that_closes_its_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let device = ClientKey::make();
+    let listener = Listener::start(dir.path(), &hub, &device).await;
+    hub.store().add_paired_device(&device.public(), 1).unwrap();
+    let key = device.clone().with_discovery_keys(Arc::new(Credentials::default()));
+    let session = connect_v7(&tokio::runtime::Handle::current(), &listener.paired(), &key, Route::Any).unwrap();
+    let file = dir.path().join("discovery").join(device.public());
+    waiting::task::until(WITHIN, "the hub did not enroll the client", || file.exists()).await;
+
+    // Closing the connection can cut off the reply.
+    let _ = PairingClient::new(session.rpc.client::<ClientToHub>().unwrap()).revoke(device.public().into()).await;
+
+    waiting::task::until(WITHIN, "the hub still remembers the device", || {
+        !file.exists() && !hub.store().has_paired_devices().unwrap()
+    })
+    .await;
     listener.close().await;
 }

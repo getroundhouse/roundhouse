@@ -76,11 +76,7 @@ impl Hub {
             settings.label.get_or_insert_with(|| request.name.to_string());
             request.name = super::new_id().into();
         }
-        let hub = self.clone();
-        // Finish publishing a committed edit even if the requesting client disconnects.
-        tokio::spawn(async move { hub.edit_provider(request).await })
-            .await
-            .map_err(|e| crate::error::internal(e.to_string()))?
+        self.edit_provider(request).await
     }
 
     async fn edit_provider(self: &Arc<Self>, request: ChangeProvider) -> Result<(), ApiError> {
