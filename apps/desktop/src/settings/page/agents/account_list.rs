@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use client_core::records::Snapshot;
+use client_ui::CommandHandle;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::{
@@ -45,7 +46,7 @@ impl RenderOnce for AgentsPage {
         }
         let key = format!("agents-{}", self.within.chosen.entity_id());
         let machine = Machine::read(&key, self.asking.as_ref().map(|a| &a.hub), window, cx);
-        let kept = window.use_keyed_state(key, cx, |_, _| Kept::default());
+        let kept = window.use_keyed_state(key, cx, |_, cx| Kept::new(cx));
         let now_ms = look::now_ms(cx);
         let records = &self.records;
         let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
@@ -67,7 +68,7 @@ impl RenderOnce for AgentsPage {
                 .unwrap_or_else(|| records.agents().for_new_chat());
             let machine = machine.read(cx);
             let info = machine.info.as_ref();
-            let (form, error, busy) = state.form(machine.error.clone());
+            let (form, error, busy) = state.form(machine.error.clone(), cx);
             let page = page_holder(&kept, state, form.as_ref(), &self.within);
             let view = Agents {
                 records,
@@ -150,14 +151,15 @@ fn machine_logins(
 }
 
 impl Kept {
-    fn form(&self, machine_error: Option<String>) -> (Option<AccountForm<'_>>, Option<String>, bool) {
-        let mut error = self.choosing.error.clone().or(machine_error);
+    fn form(&self, machine_error: Option<String>, cx: &App) -> (Option<AccountForm<'_>>, Option<String>, bool) {
+        let choosing = self.choosing.status(cx);
+        let mut error = choosing.failure().map(str::to_owned).or(machine_error);
         if let AgentPage::Login(Login::Hub(id)) = &self.page
             && let Some(why) = self.not_disconnected(id)
         {
             error = Some(why.to_owned());
         }
-        let mut busy = self.choosing.pending.is_some();
+        let mut busy = choosing.is_waiting();
         let form = if let Some(panel) = &self.panel {
             error = panel.refused.clone().or(error);
             Some(match &panel.form {
@@ -168,8 +170,9 @@ impl Kept {
                 Form::ChatGpt(plan) => AccountForm::ChatGpt(plan.view(&panel.to)),
             })
         } else if let Some(reserve) = &self.reserving {
-            busy |= reserve.saving.is_some();
-            error = reserve.refused.clone().or(error);
+            let saving = reserve.save.status(cx);
+            busy |= saving.is_waiting();
+            error = saving.failure().map(str::to_owned).or(error);
             Some(AccountForm::Reserve(reserve.chosen))
         } else {
             None
@@ -210,7 +213,7 @@ impl Kept {
                 self.cancel(window, cx);
                 self.agent = Some(kind);
                 self.page = AgentPage::List;
-                self.choosing.error = None;
+                self.choosing = CommandHandle::new(cx);
             }
             AgentAction::Open(page) => {
                 self.cancel(window, cx);

@@ -27,6 +27,7 @@ gpui-kit.workspace = true
 image = { workspace = true, features = ["jpeg", "png", "webp"] }
 image-view.workspace = true
 look.workspace = true
+rrpc.workspace = true
 # Keeps what's known of the references a view draws, which the kit's drawing of a text reads from any thread.
 parking_lot.workspace = true
 tracing.workspace = true
@@ -44,8 +45,10 @@ mach2.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [dev-dependencies]
+client-core = { workspace = true, features = ["testing"] }
 private-files.workspace = true
 tempfile.workspace = true
+tokio.workspace = true
 waiting.workspace = true
 proptest.workspace = true
 similar.workspace = true

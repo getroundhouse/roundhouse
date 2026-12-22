@@ -1,6 +1,7 @@
 //! A token pasted into the panel is handed to the hub and kept nowhere else. Its field is made anew once the hub has
 //! answered, so nothing of it stays.
 
+use client_ui::CommandHandle;
 use gpui_kit::{App, Bounds, Context, FocusHandle, Pixels, ScrollHandle, Task, Window};
 use protocol::client::accounts::{AccountConnect, AccountDisconnect};
 use protocol::model::{Account, AccountId, AgentKind, AgentSignIn, LoginToken};
@@ -13,7 +14,6 @@ use super::{Asking, words};
 use crate::asking::{self, Question};
 
 /// Kept only while the page shows, so a token half pasted goes with it.
-#[derive(Default)]
 pub(super) struct Kept {
     pub(super) agent: Option<AgentKind>,
     pub(super) page: AgentPage,
@@ -21,7 +21,7 @@ pub(super) struct Kept {
     not_disconnected: Option<(AccountId, String)>,
     /// `None` while there's no hub to ask.
     pub(super) asking: Option<Asking>,
-    pub(super) choosing: super::choosing::Choosing,
+    pub(super) choosing: CommandHandle,
     pub(super) reserving: Option<super::reserving::Reserving>,
     /// Where focus goes back to as the panel goes while it has it, so keys still reach Settings.
     settings_focus: Option<FocusHandle>,
@@ -48,6 +48,20 @@ pub(super) enum To {
 }
 
 impl Kept {
+    pub(super) fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            agent: None,
+            page: AgentPage::default(),
+            panel: None,
+            not_disconnected: None,
+            asking: None,
+            choosing: CommandHandle::new(cx),
+            reserving: None,
+            settings_focus: None,
+            redraw: RedrawAt::default(),
+        }
+    }
+
     pub(super) fn drawn(
         &mut self,
         asking: Option<Asking>,

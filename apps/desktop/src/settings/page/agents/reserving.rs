@@ -1,8 +1,8 @@
 //! The panel keeps what's chosen until Save hands it to the hub, so the row draws the reserve only once the hub has it.
 
-use client_core::refusals;
+use client_ui::CommandHandle;
 use gpui_kit::component::v_flex;
-use gpui_kit::{App, Context, Div, ParentElement as _, Pixels, Styled as _, Task, Window, div, px};
+use gpui_kit::{App, Context, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
 use look::Typeset as _;
 use protocol::client::account_limits::Heard;
 use protocol::client::accounts::AgentAccountsClient;
@@ -25,15 +25,13 @@ const WEEK_WIDTH: Pixels = px(320.0);
 pub(super) struct Reserving {
     pub(super) account: AccountId,
     pub(super) chosen: Option<Reserve>,
-    /// It goes with the panel.
-    pub(super) saving: Option<Task<()>>,
-    pub(super) refused: Option<String>,
+    pub(super) save: CommandHandle,
 }
 
 impl Kept {
     pub(super) fn open_reserving(&mut self, account: &Account, cx: &mut Context<Self>) {
         let (account, chosen) = (account.id.clone(), account.reserve);
-        self.reserving = Some(Reserving { account, chosen, saving: None, refused: None });
+        self.reserving = Some(Reserving { account, chosen, save: CommandHandle::new(cx) });
         cx.notify();
     }
 
@@ -45,28 +43,15 @@ impl Kept {
     }
 
     pub(super) fn save_reserve(&mut self, cx: &mut Context<Self>) {
-        let (Some(asking), Some(reserving)) = (self.asking.as_ref(), self.reserving.as_mut()) else { return };
-        if reserving.saving.is_some() {
-            return;
-        }
+        let (Some(asking), Some(reserving)) = (&self.asking, &self.reserving) else { return };
         let (account, percent) = (reserving.account.clone(), reserving.chosen.map(Reserve::percent));
-        let saving = asking.hub.send(|api: AgentAccountsClient| api.set_reserve(account, percent));
-        reserving.refused = None;
-        reserving.saving = Some(cx.spawn(async move |this, cx| {
-            let answer = refusals::worded("save it", saving.await);
-            let _ = this.update(cx, |this, cx| {
-                match answer {
-                    Ok(_) => this.reserving = None,
-                    Err(why) => {
-                        if let Some(reserving) = this.reserving.as_mut() {
-                            (reserving.saving, reserving.refused) = (None, Some(why));
-                        }
-                    }
-                }
-                cx.notify();
-            });
-        }));
-        cx.notify();
+        reserving.save.start_then(
+            "save it",
+            &asking.hub,
+            |api: AgentAccountsClient| api.set_reserve(account, percent),
+            |this: &mut Self, _, cx| this.close_reserving(cx),
+            cx,
+        );
     }
 
     pub(super) fn close_reserving(&mut self, cx: &mut Context<Self>) {

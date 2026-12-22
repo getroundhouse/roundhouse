@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use protocol::client::projects::{Rename, RenameOutcome};
+use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 
 use crate::support::{TIMEOUT, TestDaemon};
 
@@ -15,7 +15,7 @@ fn a_project_watch_shows_the_saved_name_after_rename() {
     assert_eq!(first.projects[0].id, project.id);
     let request = Rename { project: project.id.clone(), name: " Alpha ".into() };
 
-    assert_eq!(cli.send_project_rename(request).unwrap(), RenameOutcome::Renamed);
+    assert_eq!(cli.send(|api: ProjectsClient| api.rename(request)).wait(), Ok(RenameOutcome::Renamed));
 
     let saved = cli.records().unwrap().projects.into_iter().find(|p| p.id == project.id).unwrap();
     assert!(saved.rev > project.rev);

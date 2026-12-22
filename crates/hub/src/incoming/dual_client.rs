@@ -10,7 +10,7 @@ use client_endpoint::{ClientKey, ConnectionError, PairedEndpoint, Route};
 use connection_iroh::Connection as Wire;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
 use protocol::client::admin::ClientInUse;
-use protocol::client::projects::{Rename, RenameOutcome};
+use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
 use protocol::dialing::NOT_LISTED;
 use protocol::paths::AUTHORIZED_CLIENTS_FILE;
@@ -181,7 +181,8 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     assert_eq!(listener.hub.remote.connection_count(&listener.key.public().into()), 4);
     report_idle(&window, &listener.hub).await;
 
-    hub.rename_project("r".into(), "Beta".into()).recv().await.unwrap();
+    let rename = Rename { project: "r".into(), name: "Beta".into() };
+    assert_eq!(hub.send(|api: ProjectsClient| api.rename(rename)).await, Ok(RenameOutcome::Renamed));
     let names = hub.watch_projects();
     for lost in [0, 1] {
         let round = hub.round();
@@ -273,7 +274,8 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
     let (release, held) = std::sync::mpsc::channel();
     let save = client.start(move |connection| {
         held.recv_timeout(WITHIN).unwrap();
-        Ok(connection.send_project_rename(Rename { project: "r".into(), name: "Saved".into() })?)
+        let rename = Rename { project: "r".into(), name: "Saved".into() };
+        Ok(connection.send(|api: ProjectsClient| api.rename(rename)).wait()?)
     });
     let finished = window.hub().commands().finished();
     drop((client, window));

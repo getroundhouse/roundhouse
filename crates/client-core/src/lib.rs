@@ -40,6 +40,7 @@ mod agents;
 mod approval;
 mod attachments;
 mod client;
+mod command_status;
 mod drafts;
 mod hub;
 mod new_chat;
@@ -60,6 +61,7 @@ pub use client::{
 };
 #[cfg(any(test, feature = "testing"))]
 pub use client::{Open, PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};
+pub use command_status::CommandStatus;
 pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, NotReadBack, ReadBack};
 #[cfg(any(test, feature = "testing"))]
 pub use hub::LinkHeld;

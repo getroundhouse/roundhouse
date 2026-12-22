@@ -74,7 +74,7 @@ async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
     let rename = Rename { project: project.id, name: name.clone() };
     let before = traffic.stats();
 
-    let saved = device.send_project_rename(rename).unwrap();
+    let saved = device.send(|api: ProjectsClient| api.rename(rename)).await.unwrap();
     let projects = ProjectsClient::new(device.application_client().unwrap().clone());
     let list = projects.summaries().snapshot().await.unwrap();
     let after = traffic.stats();
