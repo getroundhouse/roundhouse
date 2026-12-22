@@ -96,3 +96,28 @@ async fn stdio_propagates_query_cancellation_and_drains_commands_with_dropped_re
     let (a, b) = pipes::<PrintShop>().await;
     check_cancellation_and_drain(a, b).await;
 }
+
+#[tokio::test]
+async fn a_started_command_finishes_after_its_connection_closes() {
+    let (caller, owner) = tokio::join!(endpoint(), endpoint());
+    let (a, b) = peers(&caller, &owner).await;
+    let (tx, mut seen) = mpsc::channel(1);
+    let incoming = ServerDrain::default();
+    let server = Connection::<PrintShop>::builder(Iroh::new(b))
+        .with_server_drain(incoming.clone())
+        .serve(ToWork::server(Gate(tx)))
+        .start()
+        .unwrap();
+    let conn = Connection::<PrintShop>::builder(Iroh::new(a)).start().unwrap();
+    let reply = WorkClient::new(conn.client::<ToWork>().unwrap()).record(1).enqueue().unwrap();
+    let (_, release) = waiting::task::for_signal("command handler to start", seen.recv()).await.unwrap();
+
+    conn.close(rrpc::Error::Disconnected);
+    assert_eq!(reply.await, Err(rrpc::Error::Disconnected));
+    waiting::task::for_signal("server to see the close", server.closed()).await;
+    let mut finished = std::pin::pin!(incoming.begin_shutdown());
+    assert!(finished.as_mut().poll(&mut PollContext::from_waker(Waker::noop())).is_pending());
+
+    release.send(()).expect("the handler is still running");
+    waiting::task::for_signal("command to finish", finished).await;
+}

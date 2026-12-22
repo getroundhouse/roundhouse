@@ -151,24 +151,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn losing_the_reply_after_admission_does_not_interrupt_removal() {
-        let (service, _access) = service().await;
-        let invitation = start(&service).await;
-        let (device, _) = service.hub.pair_by_key(&invitation.link.code, "Other", "other", None).await.unwrap();
-        let (_link, mut revoked) = service.hub.admit_listed("other").await.unwrap();
-        {
-            let mut removal = std::pin::pin!(service.revoke(context("Pairing.revoke", false), device.id));
-            assert!(removal.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
-            assert_eq!(service.hub.status().requests, 1);
-        }
-
-        tokio::time::timeout(WAIT, revoked.wait_for(|value| *value)).await.unwrap().unwrap();
-        let _finished = tokio::time::timeout(WAIT, service.hub.remote.changing.lock()).await.unwrap();
-        assert!(service.hub.device_list().await.unwrap().is_empty());
-        assert_eq!(service.hub.status().requests, 0);
-    }
-
-    #[tokio::test]
     async fn a_caller_revoked_while_waiting_to_remove_a_device_cannot_manage_it() {
         let (service, revoke) = service().await;
         let invitation = start(&service).await;

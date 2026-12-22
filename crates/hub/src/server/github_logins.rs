@@ -1,9 +1,7 @@
-use std::time::Instant;
-
 use protocol::client::ErrorCode;
 use protocol::client::github_accounts::{ConnectGh, GithubLogins};
 use protocol::model::{GhLogin, MachineLogins};
-use rrpc::{Context, Error, HandlerResult};
+use rrpc::{Context, HandlerResult};
 
 use super::lists::failure;
 use super::rpc::Service;
@@ -20,31 +18,15 @@ impl GithubLogins for Service {
     }
 
     async fn connect_gh(&self, cx: Context) -> HandlerResult<ConnectGh> {
-        let deadline = cx.deadline();
-        let login = self.read_until(deadline, self.hub.verified_gh_login()).await?;
-        let result = match login {
+        let login = self.read_until(cx.deadline(), self.hub.verified_gh_login()).await?;
+        let _count = Counted::request(&self.hub);
+        let result = match login.and_then(|login| self.access.authorize_registered().map(|()| login)) {
+            Ok((owner, token)) => self.hub.github_account_connect_gh(owner, token).await,
             Err(e) => Err(e),
-            Ok((owner, token)) => {
-                let hub = self.hub.clone();
-                let access = self.access.clone();
-                let count = Counted::request(&hub);
-                // Once the write starts, publish its records even if the caller stops waiting.
-                tokio::spawn(async move {
-                    let _count = count;
-                    access.authorize_registered()?;
-                    if Instant::now() >= deadline {
-                        return Ok(None);
-                    }
-                    hub.github_account_connect_gh(owner, token).await.map(Some)
-                })
-                .await
-                .map_err(|_| Error::Internal)?
-            }
         };
         self.access.authorize().map_err(|e| failure(e.code))?;
         cx.reply(match result {
-            Ok(Some(_)) => ConnectGh::Connected,
-            Ok(None) => return Err(Error::Timeout),
+            Ok(_) => ConnectGh::Connected,
             Err(e) if e.code == ErrorCode::Conflict => ConnectGh::Conflict(e.message),
             Err(e) if e.code == ErrorCode::InvalidRequest => ConnectGh::Invalid(e.message),
             Err(e) if e.code == ErrorCode::Unavailable => ConnectGh::Unavailable(e.message),
@@ -55,7 +37,10 @@ impl GithubLogins for Service {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use protocol::client::v7::ClientToHub;
+    use rrpc::Error;
 
     use super::*;
     use crate::hub::tests::hub_in;

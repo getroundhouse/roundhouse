@@ -102,7 +102,7 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     let (second_conn, second_link) = hub.connect_seven_only().unwrap();
     let second_app = Hub::caught_up_on(&second_conn);
     let second_rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(second_app.rename_workspace(workspace.clone(), "Cancelled".into()));
+    drop(second_app.rename_workspace(workspace.clone(), "Second".into()));
     waiting::thread::wait("second rename handler", || second_rename.held() == 1);
 
     let drain = second_app.drain_commands().expect("Client 7 connection attaches a command drain");
@@ -112,7 +112,6 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     assert_eq!(second_rename.held(), 1);
     drop(drain);
     assert!(second_link.is_closed(), "dropped drain kept the connection alive");
-    waiting::thread::wait("handler cancelled after dropping drain", || second_rename.held() == 0);
-    assert_eq!(hub.workspace_record(&workspace).title.as_deref(), Some("Kept"));
+    assert_eq!(second_rename.held(), 1, "closing the connection stopped a rename the hub had started");
     second_rename.let_go();
 }

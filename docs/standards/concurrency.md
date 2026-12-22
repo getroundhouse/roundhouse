@@ -15,6 +15,7 @@
 | An edit that survives the view | Call `.enqueue()` on the command, as in [workspace rename](../../crates/client-core/src/client/titles.rs). | The connection owns one attempt from admission onward. Dropping the reply ends observation. |
 | Preparation or follow-up covered by Quit | Register the whole operation with [`AppTasks::submit`](../../crates/client-core/src/runtime.rs). | Dropping the receiver leaves the task running. The task must await the work Quit should cover. |
 | Work with a separate lifetime | Use a supervisor or explicitly detach with a reason. | Identify who handles failure and what stops the task, such as a deadline or channel closing. |
+| A command handler on a server | Await each step. The runtime [finishes a started command](../../crates/rrpc/README.md#unary-calls) without its caller. | Limit each wait on another process or service. The call's deadline won't end it. |
 | A remote job the user can cancel | Send a [cancellation request](../../crates/rrpc-jobs/src/service.rs) for that run. | An observer can leave independently. Confirm cleanup before reporting cancellation. |
 
 **If a replacement read needs the same slot immediately, drop the independent `PendingQuery` before admitting its replacement.** That [releases the local slot](../../crates/rrpc-runtime/src/client.rs) synchronously. Dropping a [scheduled read's reply](../../crates/client-core/src/client/commands.rs) requests cancellation, but the task may still hold the query. Test replacement with [one available slot](../../crates/rrpc-runtime/src/ownership_tests.rs).
@@ -54,7 +55,7 @@ Move finite blocking work off the UI thread and async workers with `spawn_blocki
 | Wait | What it includes | What completion means |
 |---|---|---|
 | [`drain_commands()`](../../crates/rrpc-runtime/src/session.rs) | Outgoing commands outstanding when called. Later commands can start. | Each captured attempt ended. Timeout and disconnect count. |
-| [`ServerDrain::begin_shutdown()`](../../crates/rrpc-runtime/src/drain.rs) | Closes admission permanently on all attached servers when called. Waits for exchanges that admitted a command. | Exchanges ended. A peer can abandon a reply. |
+| [`ServerDrain::begin_shutdown()`](../../crates/rrpc-runtime/src/drain.rs) | Closes admission permanently on all attached servers when called. Waits for exchanges that admitted a command and for their handlers. | Exchanges ended. A peer can abandon a reply. |
 | [`Publishers::flush()`](../../crates/rrpc-runtime/src/outbox.rs) | Retained event positions captured on first poll. | Success means the peer acknowledged processing through those positions. |
 | [`AppTasks::wait()`](../../crates/client-core/src/runtime.rs) | Tasks registered until the group first empties. It keeps accepting work. | Check results or unsaved state separately. A failed save also finishes. |
 

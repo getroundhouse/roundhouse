@@ -78,6 +78,7 @@ impl<P: Profile> Connection<P> {
     }
 
     /// Wait for the accept loop and its incoming exchanges to finish. The first close reason wins.
+    /// Started commands can still be running. A [`ServerDrain`] waits for those.
     pub async fn closed(&self) -> Error {
         let mut ended = self.ended.clone();
         ended.wait_for(Option::is_some).await.ok().and_then(|reason| *reason).unwrap_or(Error::Disconnected)

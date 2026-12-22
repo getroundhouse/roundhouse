@@ -3,7 +3,7 @@ use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use rrpc_core::{Context, Error, Response, Result};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{OwnedMutexGuard, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
@@ -16,8 +16,20 @@ use crate::{Limits, Pipe, Server};
 pub(crate) struct Gates(Mutex<HashMap<Vec<u8>, Weak<Gate>>>);
 
 pub(crate) struct Gate {
-    pub(crate) lock: tokio::sync::Mutex<()>,
+    pub(crate) lock: Arc<tokio::sync::Mutex<()>>,
     slots: Arc<Semaphore>,
+}
+
+/// Keeps its gate alive so later calls on the key wait for the same lock.
+pub(crate) struct Turn {
+    _lock: OwnedMutexGuard<()>,
+    _gate: Arc<Gate>,
+}
+
+impl Gate {
+    pub(crate) async fn turn(self: Arc<Self>) -> Turn {
+        Turn { _lock: self.lock.clone().lock_owned().await, _gate: self }
+    }
 }
 
 impl Gates {
@@ -29,8 +41,7 @@ impl Gates {
             return gate;
         }
         gates.retain(|_, gate| gate.strong_count() > 0);
-        let gate =
-            Arc::new(Gate { lock: tokio::sync::Mutex::new(()), slots: Arc::new(Semaphore::new(limits.per_key())) });
+        let gate = Arc::new(Gate { lock: Arc::default(), slots: Arc::new(Semaphore::new(limits.per_key())) });
         gates.insert(key, Arc::downgrade(&gate));
         gate
     }
@@ -48,6 +59,7 @@ struct Reservation {
     deadline: Instant,
     _global: OwnedSemaphorePermit,
     _key: OwnedSemaphorePermit,
+    command: Option<CommandTicket>,
 }
 
 struct Received {
@@ -104,15 +116,17 @@ impl Server {
             None => order.insert(Order { gate: self.gates.get(key.clone(), self.limits), key, command: None }),
         };
         let gate = current.gate.clone();
-        let reservation = Reservation {
+        let mut reservation = Reservation {
             ticket,
             deadline,
             _global: initial.or_else(|| self.calls.clone().try_acquire_owned().ok()).ok_or(Error::Overloaded)?,
             _key: gate.slots.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?,
             gate,
+            command: None,
         };
         if let Some(drain) = &self.drain {
             drain.admit(cx.method().kind, &mut current.command)?;
+            reservation.command.clone_from(&current.command);
         }
         Ok(Received { reservation, cx, input: request.input })
     }
@@ -165,9 +179,9 @@ impl Server {
     ) -> Result<()> {
         while let Some(Received { reservation, cx, input }) = incoming.recv().await {
             let deadline = reservation.deadline;
-            let turn = within(deadline, async { Ok(reservation.gate.lock.lock().await) }).await?;
-            let result = within(deadline, self.router.dispatch(cx.method().name, cx, input)).await;
-            // Dropping a timed-out future cannot establish completion of its effects.
+            let turn = within(deadline, async { Ok(reservation.gate.clone().turn().await) }).await?;
+            let (result, (turn, reservation)) = within(deadline, self.run(cx, input, (turn, reservation))).await?;
+            // The effects are uncertain, so nothing later in the burst can build on them.
             if let Err(error @ (Error::Timeout | Error::Disconnected | Error::Malformed)) = result {
                 return Err(error);
             }
