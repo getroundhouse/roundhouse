@@ -1,9 +1,11 @@
+use client_core::Data;
 use client_core::records::Snapshot;
+use client_ui::use_query;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    App, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, Task,
-    TestSupportExt as _, Window, div,
+    App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, TestSupportExt as _, Window,
+    div,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
 use protocol::client::github_accounts::GithubLoginsClient;
@@ -11,49 +13,19 @@ use protocol::model::{GhLogin, GhLoginWorks, GithubAccountId, MachineLogins, Ssh
 
 use super::super::PageId;
 use super::super::lists::heading;
-use super::Asking;
 use super::management::Editor;
-
-/// Asked once as the page opens, since either can change at any time, and kept while it shows.
-struct MachineRead {
-    said: Said,
-    /// It goes with the page.
-    _reading: Option<Task<()>>,
-}
-
-enum Said {
-    Asking,
-    Read(MachineLogins),
-    /// The hub couldn't say, or there's no hub to ask.
-    Unsaid,
-}
-
-impl MachineRead {
-    fn start(asking: Option<Asking>, cx: &mut Context<Self>) -> Self {
-        let Some(asking) = asking else { return Self { said: Said::Unsaid, _reading: None } };
-        let reading = asking.hub.send(|api: GithubLoginsClient| api.machine_logins());
-        let task = cx.spawn(async move |this, cx| {
-            let answer = reading.await;
-            let _ = this.update(cx, |this, cx| {
-                this.said = answer.map_or(Said::Unsaid, Said::Read);
-                cx.notify();
-            });
-        });
-        Self { said: Said::Asking, _reading: Some(task) }
-    }
-}
 
 struct Login {
     account: String,
     detail: String,
 }
 
-impl Said {
-    fn login(&self) -> Login {
-        let (gh, ssh) = match self {
-            Self::Read(MachineLogins { gh, ssh }) => (gh, ssh),
-            Self::Asking => return Login { account: "Checking…".into(), detail: "gh and SSH".into() },
-            Self::Unsaid => return Login { account: "Couldn’t check".into(), detail: "gh and SSH".into() },
+impl Login {
+    fn on_the_machine(logins: &Data<MachineLogins>) -> Self {
+        let (gh, ssh) = match logins {
+            Data::Ready(MachineLogins { gh, ssh }) => (gh, ssh),
+            Data::Waiting => return Self { account: "Checking…".into(), detail: "gh and SSH".into() },
+            Data::Failed(_) => return Self { account: "Couldn’t check".into(), detail: "gh and SSH".into() },
         };
         let key = match ssh {
             SshLogin::Key { username } => username.as_str(),
@@ -63,32 +35,29 @@ impl Said {
         let cli = match gh {
             Some(GhLogin::LoggedIn { username, .. }) => {
                 if matches!(ssh, SshLogin::Key { .. }) && username.as_str().eq_ignore_ascii_case(key) {
-                    return Login { account: username.to_string(), detail: "gh and SSH".into() };
+                    return Self { account: username.to_string(), detail: "gh and SSH".into() };
                 }
                 username.as_str()
             }
-            Some(GhLogin::NotInstalled) => return Login { account: key.into(), detail: "SSH key".into() },
+            Some(GhLogin::NotInstalled) => return Self { account: key.into(), detail: "SSH key".into() },
             Some(GhLogin::LoggedOut) => "Not signed in",
             None => "Unknown",
         };
-        Login { account: format!("gh · {cli}"), detail: format!("SSH key · {key}") }
+        Self { account: format!("gh · {cli}"), detail: format!("SSH key · {key}") }
     }
+}
 
-    fn note(&self, project: bool) -> &'static str {
-        let cli = match self {
-            Self::Read(logins) => logins.gh.as_ref(),
-            Self::Asking | Self::Unsaid => None,
-        };
-        match (project, cli) {
-            (true, Some(GhLogin::NotInstalled)) => "Git works over HTTPS without gh.",
-            (true, _) => "Git uses HTTPS. gh uses the same login.",
-            (false, Some(GhLogin::NotInstalled)) => "Use local Git settings. The GitHub CLI isn’t installed.",
-            (false, Some(GhLogin::LoggedOut)) => "Run gh auth login on the hub to sign in.",
-            (false, Some(GhLogin::LoggedIn { works: GhLoginWorks::Refused, .. })) => {
-                "GitHub refused the gh token. Run gh auth login again."
-            }
-            (false, _) => "Use this computer’s Git settings.",
+fn note(logins: &Data<MachineLogins>, project: bool) -> &'static str {
+    let cli = logins.ready().and_then(|logins| logins.gh.as_ref());
+    match (project, cli) {
+        (true, Some(GhLogin::NotInstalled)) => "Git works over HTTPS without gh.",
+        (true, _) => "Git uses HTTPS. gh uses the same login.",
+        (false, Some(GhLogin::NotInstalled)) => "Use local Git settings. The GitHub CLI isn’t installed.",
+        (false, Some(GhLogin::LoggedOut)) => "Run gh auth login on the hub to sign in.",
+        (false, Some(GhLogin::LoggedIn { works: GhLoginWorks::Refused, .. })) => {
+            "GitHub refused the gh token. Run gh auth login again."
         }
+        (false, _) => "Use this computer’s Git settings.",
     }
 }
 
@@ -138,9 +107,8 @@ fn summary(records: &Snapshot, managed: bool) -> String {
 impl Editor {
     pub(super) fn github_access(&self, window: &mut Window, cx: &mut App) -> Div {
         let key = format!("settings-providers-{}", self.within.provider.entity_id());
-        let connection = self.asking.clone();
-        let read = window.use_keyed_state(key, cx, move |_, cx| MachineRead::start(connection, cx));
-        let machine = &read.read(cx).said;
+        let logins = use_query(key, &self.within.linked, |api: GithubLoginsClient| api.machine_logins(), window, cx);
+        let logins = logins.read(cx);
         let within = self.within.clone();
         let git = look::button("local-git-settings", ButtonKind::Outlined, ControlSize::Regular, "Git settings")
             .on_click(move |_, window, cx| within.show_page(PageId::Git, window, cx));
@@ -151,16 +119,16 @@ impl Editor {
         };
         let title = heading("GitHub access", None, tip, Some(git.into_any_element()), window, cx);
         let managed = self.local_github.is_some_and(|(_, on)| on);
-        let id = if matches!(machine, Said::Asking) || self.state.read(cx).feedback.busy() {
+        let id = if *logins == Data::Waiting || self.state.read(cx).feedback.busy() {
             "local-github-checking"
         } else if managed {
             "local-github-project"
         } else {
             "local-github-machine"
         };
-        let mut choices = v_flex().gap(Space::XSmall).child(self.login_row(false, machine, window, cx));
+        let mut choices = v_flex().gap(Space::XSmall).child(self.login_row(false, logins, window, cx));
         if self.local_github.is_some() {
-            choices = choices.child(self.login_row(true, machine, window, cx));
+            choices = choices.child(self.login_row(true, logins, window, cx));
         }
         let note = self.local_github.map(|_| {
             div()
@@ -172,14 +140,14 @@ impl Editor {
         v_flex().child(title).child(div().id(id).test_support().child(choices)).children(note)
     }
 
-    fn login_row(&self, project: bool, machine: &Said, window: &Window, cx: &App) -> look::ListRow {
+    fn login_row(&self, project: bool, logins: &Data<MachineLogins>, window: &Window, cx: &App) -> look::ListRow {
         let host = if self.within.hub_name.is_empty() { "Hub computer" } else { self.within.hub_name.as_str() };
         let (id, icon, title, login) = if project {
             ("local-use-project", Lucide::Folder, "Project accounts", project_login(&self.records))
         } else {
-            ("local-use-machine", Lucide::Laptop, host, machine.login())
+            ("local-use-machine", Lucide::Laptop, host, Login::on_the_machine(logins))
         };
-        let note = machine.note(project);
+        let note = note(logins, project);
         let label = format!("{title}, {}, {}, {note}", login.account, login.detail);
         let active = self.local_github.is_some_and(|(_, on)| on) == project;
         let colors = look::colors(cx);

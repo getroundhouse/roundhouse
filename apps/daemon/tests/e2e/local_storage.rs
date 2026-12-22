@@ -4,13 +4,17 @@ use std::path::{Path, PathBuf};
 use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_repositories::GithubRepositoryList;
-use protocol::client::providers::{LocalStorage, StorageOutcome};
+use protocol::client::providers::{LocalStorage, ProvidersClient, StorageOutcome};
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
 use protocol::model::{GithubToken, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
 use crate::support::{TestDaemon, git, wait_for_setup, wait_for_turn_end};
+
+fn read(hub: &client_core::Hub) -> LocalStorage {
+    hub.send(|api: ProvidersClient| api.storage()).wait().unwrap()
+}
 
 fn save(hub: &client_core::Hub, path: &Path, expected: u64) -> LocalStorage {
     let outcome = hub.change_local_storage(path.to_str().unwrap().to_owned(), expected).wait().unwrap();
@@ -25,7 +29,7 @@ fn local_storage_is_checked_on_the_hub_and_a_missing_drive_never_falls_back() {
     let client = daemon.client();
     let app = daemon.hub();
     let hub = app.hub();
-    let first = hub.local_storage().wait().unwrap();
+    let first = read(hub);
     assert_eq!(Path::new(&first.default_folder), daemon.path("workspaces").parent().unwrap());
     let disk = daemon.path("external");
     fs::create_dir(&disk).unwrap();
@@ -37,14 +41,14 @@ fn local_storage_is_checked_on_the_hub_and_a_missing_drive_never_falls_back() {
     }
     let stale = hub.change_local_storage(first.default_folder.clone(), first.revision).wait().unwrap();
     assert_eq!(stale, StorageOutcome::Changed(saved.clone()));
-    assert_eq!(hub.local_storage().wait().unwrap(), saved);
+    assert_eq!(read(hub), saved);
     let project = test_hub::add_checkout(&client, &daemon.repo());
     fs::rename(&disk, daemon.path("away")).unwrap();
-    assert!(hub.local_storage().wait().unwrap().problem.is_some());
+    assert!(read(hub).problem.is_some());
     assert!(test_hub::create_workspace(&client, &project.id).is_err());
     assert!(!disk.exists());
     fs::rename(daemon.path("away"), &disk).unwrap();
-    assert_eq!(hub.local_storage().wait().unwrap(), saved);
+    assert_eq!(read(hub), saved);
     // A checkout never needs the managed clones directory.
     fs::remove_dir(root.join("clones")).unwrap();
     let (workspace, session) = daemon.workspace(&client);
@@ -120,7 +124,7 @@ fn only_a_finished_clone_keeps_its_drive_across_storage_changes_and_restarts() {
     let next = save(app.hub(), &daemon.path("other"), saved.revision);
     drop(app);
     daemon.restart_hub();
-    assert_eq!(daemon.hub().hub().local_storage().wait().unwrap(), next);
+    assert_eq!(read(daemon.hub().hub()), next);
     let client = daemon.client();
     let away = daemon.path("unplugged");
     fs::rename(&drive, &away).unwrap();

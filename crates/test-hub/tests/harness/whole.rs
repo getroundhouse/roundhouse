@@ -199,7 +199,7 @@ fn pairing_and_live_host_seams_run_natively_through_real_hub() {
     assert_eq!(device.name, "Ada’s MacBook Air");
 
     let app = client_core::Hub::caught_up_on(&client);
-    let gh = app.gh_login().wait().unwrap();
+    let gh = app.send(|api: GithubLoginsClient| api.gh_login()).wait().unwrap();
     assert_eq!(gh, GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes });
     hub.gh().set_as_agents(Ok(test_hub::GhRead::LoggedOut));
     let machine = app.send(|api: GithubLoginsClient| api.machine_logins()).wait().unwrap();
@@ -209,7 +209,7 @@ fn pairing_and_live_host_seams_run_natively_through_real_hub() {
     let partial = app.send(|api: GithubLoginsClient| api.machine_logins()).wait().unwrap();
     assert_eq!(partial.gh, None);
     assert_eq!(partial.ssh, machine.ssh);
-    assert_eq!(app.gh_login().wait().unwrap(), gh);
+    assert_eq!(app.send(|api: GithubLoginsClient| api.gh_login()).wait().unwrap(), gh);
 }
 
 fn revised_proposal(
