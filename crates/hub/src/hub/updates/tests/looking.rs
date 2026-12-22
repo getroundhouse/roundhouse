@@ -61,8 +61,8 @@ fn served_signing(
     let feed = format!(r#"{{"Assets":[{}]}}"#, releases.join(","));
     let signature = pair.sign(feed.as_bytes()).as_ref().to_vec();
     let mut paths = vec![
-        ("channels/current/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
-        ("channels/current/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
+        ("channels/edge/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
+        ("channels/edge/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
     ];
     paths.extend(files(&pair).into_iter().map(|(name, reply)| (name, vec![reply])));
     let server = serve(paths).unwrap();

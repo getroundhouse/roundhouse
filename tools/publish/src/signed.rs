@@ -48,6 +48,10 @@ impl Signed {
     /// Keep one complete pair available for recovery while replacing the other.
     pub(crate) fn publish(&self, store: &dyn Store, name: &str) -> anyhow::Result<()> {
         self.put(store, &format!("staging/{name}"))?;
+        self.activate(store, name)
+    }
+
+    pub(crate) fn activate(&self, store: &dyn Store, name: &str) -> anyhow::Result<()> {
         self.put(store, name)?;
         anyhow::ensure!(self.reads_back(store, name)?, "{name} doesn't read back as what was signed");
         Ok(())

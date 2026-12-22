@@ -16,8 +16,8 @@ use crate::store::{Folder, Store};
 use crate::work::Work;
 
 pub(super) const MAC: &str = "macos-arm64";
-pub(super) const LIST: &str = "channels/current/providers/macos-arm64.json";
-pub(super) const SIGNATURE: &str = "channels/current/providers/macos-arm64.json.sig";
+pub(super) const LIST: &str = "channels/edge/providers/macos-arm64.json";
+pub(super) const SIGNATURE: &str = "channels/edge/providers/macos-arm64.json.sig";
 
 pub(super) struct Bench {
     dir: TempDir,
@@ -145,7 +145,7 @@ impl Bench {
     /// Each provider the published list names, with its release and the provider version it speaks, once the list
     /// matches its signature and each archive is in the bucket as the list describes it.
     pub(super) fn listed(&self, channel: &str) -> Vec<(String, String, u32)> {
-        let name = format!("channels/current/providers/{channel}.json");
+        let name = format!("channels/edge/providers/{channel}.json");
         let read = |name: &str| fs::read(self.in_bucket(name)).unwrap();
         let providers = Providers::read(&read(&name), &read(&format!("{name}.sig")), &self.key).unwrap();
         let checked = |provider: update_feed::PublishedProvider| {

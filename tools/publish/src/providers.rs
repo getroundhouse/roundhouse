@@ -17,15 +17,17 @@ use crate::work::Work;
 /// Keeps the newest verified list in the run's folder and returns how many providers it lists.
 pub(crate) fn read(store: &dyn Store, work: &Work) -> anyhow::Result<usize> {
     anyhow::ensure!(work.is_new(), "the run's folder has a list from an earlier run, so start from an empty one");
-    let Some(Selection { at, pair, providers }) = latest(store, work)? else { return Ok(0) };
-    // A retry of the same version won't sign another list. Finish any interrupted publication here.
     let current = work.current();
-    if at != current {
-        pair.put(store, &current)?;
-        anyhow::ensure!(pair.reads_back(store, &current)?, "{current} doesn't match the staged list");
-    }
-    work.keep_published(&pair)?;
-    Ok(providers.listed.len())
+    let selection = if let Some(found) = recover(store, work, &current)? {
+        found
+    } else {
+        // The last list older hubs read is also the starting set of supported protocols on Edge.
+        let Some(first) = recover(store, work, &bridge(work))? else { return Ok(0) };
+        first.pair.publish(store, &current)?;
+        first
+    };
+    work.keep_published(&selection.pair)?;
+    Ok(selection.providers.listed.len())
 }
 
 struct Selection {
@@ -34,11 +36,23 @@ struct Selection {
     providers: Providers,
 }
 
-fn latest(store: &dyn Store, work: &Work) -> anyhow::Result<Option<Selection>> {
-    let name = work.current();
+fn bridge(work: &Work) -> String {
+    format!("channels/current/providers/{}.json", work.target())
+}
+
+/// A retry of the same version won't sign another list. Finish any interrupted publication here.
+fn recover(store: &dyn Store, work: &Work, name: &str) -> anyhow::Result<Option<Selection>> {
+    let Some(found) = latest(store, work, name)? else { return Ok(None) };
+    if found.at != name {
+        found.pair.activate(store, name)?;
+    }
+    Ok(Some(found))
+}
+
+fn latest(store: &dyn Store, work: &Work, name: &str) -> anyhow::Result<Option<Selection>> {
     let mut found = false;
     let mut newest: Option<Selection> = None;
-    for (at, pair) in Signed::candidates(store, &name)? {
+    for (at, pair) in Signed::candidates(store, name)? {
         let Some(pair) = pair else { continue };
         // An interrupted first upload can leave half a pair in staging before anything goes live.
         if !found && at != name && (pair.file.is_empty() || pair.signature.is_empty()) {
@@ -124,7 +138,7 @@ pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::R
          and change nothing else"
     );
     validate(work, &added)?;
-    let current = latest(store, work)?.map_or_default(|selection| selection.providers);
+    let current = latest(store, work, &work.current())?.map_or_default(|selection| selection.providers);
     anyhow::ensure!(current == before, "provider list changed since read, start again");
     added.par_iter().try_for_each(|provider| {
         let key = work.archive_key(provider)?;
@@ -139,11 +153,15 @@ pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::R
         store.put(&key, data, "application/gzip")
     })?;
     pair.publish(store, &work.current())?;
-    // A hub that read the list before keeps the provider it has, and takes the new one the next time it looks.
+    // An older hub can still install any provider in the frozen list.
+    let frozen = match Signed::get(store, &bridge(work))? {
+        Some(pair) => Providers::read(&pair.file, &pair.signature, &work.key)?,
+        None => Providers::default(),
+    };
     before
         .listed
         .par_iter()
-        .filter(|provider| !after.listed.contains(provider))
+        .filter(|provider| !after.listed.contains(provider) && !frozen.listed.contains(provider))
         .try_for_each(|gone| store.delete(&work.archive_key(gone)?))
 }
 

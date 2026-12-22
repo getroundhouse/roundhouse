@@ -27,7 +27,7 @@ fn every_target_has_a_distinct_feed_and_builds_for_the_machine_that_will_run_it(
             assert_eq!(update_feed::hub_channel_for(triple), None);
         }
         assert_eq!(plan.desktop.feed, format!("releases.{name}.json"));
-        assert_eq!(plan.current, format!("channels/current/{name}.json"));
+        assert_eq!(plan.current, format!("channels/edge/{name}.json"));
         assert_eq!(plan.desktop.smoke, Smoke::VersionsAndHubLifecycle);
     }
     for other in ["win", "osx", "linux-x64", "edge", "beta", "stable", VERSION] {
@@ -41,7 +41,7 @@ fn mac_ships_the_same_nested_programs_in_the_app_and_the_signed_hub_archive() {
     let hub = plan.hub.unwrap();
     assert_eq!(plan.desktop.signing, Signing::SignAndNotarizeApp);
     assert_eq!(hub.archive.signing, Signing::ExtractSignedHub);
-    assert_eq!(hub.download, "channels/current/Roundhouse-macos-arm64-hub.tar.gz");
+    assert_eq!(hub.download, "channels/edge/Roundhouse-macos-arm64-hub.tar.gz");
     let local = [
         "Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub",
         "Roundhouse Hub.app/Contents/Helpers/Roundhouse Worker",
@@ -101,7 +101,7 @@ fn the_provider_version_can_advance_independently_of_the_app() {
         assert_eq!(provider.name, "microsandbox");
         assert_eq!(paths(&provider.archive.contents), ["roundhouse-microsandbox"]);
         assert_eq!(provider.archive.smoke, Smoke::DescribeProvider);
-        assert_eq!(provider.archive.signed_record, format!("channels/current/providers/{name}.json"));
+        assert_eq!(provider.archive.signed_record, format!("channels/edge/providers/{name}.json"));
         assert_eq!(provider.archive.file, format!("Roundhouse-{VERSION}-{name}-provider-microsandbox.tar.gz"));
         assert_eq!(
             provider_archive(name, "0.1.43", "cloud"),
@@ -117,7 +117,7 @@ fn the_bucket_separates_builds_channels_and_provider_versions() {
         let name = target.name();
         let dir = format!("builds/{VERSION}/{name}");
         assert_eq!(plan.manifest, format!("{dir}/manifest.json"));
-        assert_eq!(plan.current, format!("channels/current/{name}.json"));
+        assert_eq!(plan.current, format!("channels/edge/{name}.json"));
         assert_eq!(plan.desktop.full, format!("{dir}/full.nupkg"));
         assert_eq!(plan.desktop.delta, format!("{dir}/delta.nupkg"));
         for item in plan.desktop.downloads {
@@ -135,7 +135,7 @@ fn the_bucket_separates_builds_channels_and_provider_versions() {
             assert_eq!(worker.key, format!("{dir}/worker.tar.gz"));
         }
         for provider in plan.providers {
-            assert_eq!(provider.current, format!("channels/current/providers/{name}.json"));
+            assert_eq!(provider.current, format!("channels/edge/providers/{name}.json"));
             assert_eq!(provider.archive.key, format!("providers/microsandbox/{VERSION}/{name}/provider.tar.gz"));
         }
     }

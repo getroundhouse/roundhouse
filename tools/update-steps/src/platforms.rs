@@ -32,25 +32,22 @@ pub(crate) fn leave_a_step(floors: Floors) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// An empty private origin returns 403 or 404. In that case check the original signed feed, including
-/// all its database steps. Never switch hosts after receiving a channel document.
+/// Before a target first publishes to Edge, check the signed history it will inherit.
+/// A bad signature or a missing signature on an existing document must fail the check.
 fn published(fetcher: &Fetcher, target: Target, floors: Floors) -> anyhow::Result<(Feed, Floors)> {
     let url = format!("{RELEASES_URL}/{}", target.selection());
-    let (url, bytes, current) = match fetcher.bytes(&url, FEED_LIMIT_BYTES) {
-        Ok(bytes) => (url, bytes, true),
+    let (url, bytes) = match fetcher.bytes(&url, FEED_LIMIT_BYTES) {
+        Ok(bytes) => (url, bytes),
         Err(FetchError::Status { status: 403 | 404, .. }) => {
-            let url = format!("https://f001.backblazeb2.com/file/getroundhouse-releases/{}", target.feed());
+            let url = format!("{RELEASES_URL}/{}", target.bridge_selection());
             let bytes = fetcher.bytes(&url, FEED_LIMIT_BYTES)?;
-            (url, bytes, false)
+            (url, bytes)
         }
         Err(error) => return Err(error.into()),
     };
     KEY.verify(&bytes, &fetcher.bytes(&format!("{url}.sig"), 64)?)?;
     let feed: Feed = serde_json::from_slice(&bytes).with_context(|| format!("reading {url}"))?;
     anyhow::ensure!(feed.releases().next().is_some(), "no full release at {url}");
-    if !current {
-        return Ok((feed, floors));
-    }
     let channel: serde_json::Value = serde_json::from_slice(&bytes)?;
     anyhow::ensure!(channel["target"] == target.name(), "wrong target at {url}");
     Ok((feed, channel_floors(floors)))

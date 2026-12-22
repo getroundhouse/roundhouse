@@ -61,7 +61,7 @@ impl PublishedProvider {
 impl Providers {
     /// Where a channel's list is published, beside its feed.
     pub fn name(target: &str) -> String {
-        format!("channels/current/providers/{target}.json")
+        format!("channels/edge/providers/{target}.json")
     }
 
     /// What `list` says, once `signature` is `key`'s of exactly `list`.
@@ -224,6 +224,6 @@ mod tests {
 
     #[test]
     fn the_current_channel_has_a_separate_provider_list_per_target() {
-        assert_eq!(Providers::name("macos-arm64"), "channels/current/providers/macos-arm64.json");
+        assert_eq!(Providers::name("macos-arm64"), "channels/edge/providers/macos-arm64.json");
     }
 }

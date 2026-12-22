@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://releases.getroundhouse.dev/channels/current/Roundhouse-macos-arm64-Portable.zip"><b>Download for Mac</b></a>
+  <a href="https://releases.getroundhouse.dev/channels/edge/Roundhouse-macos-arm64-Portable.zip"><b>Download for Mac</b></a>
   &nbsp;·&nbsp; <a href="#where-it-stands">Windows and Linux previews</a>
   &nbsp;·&nbsp; <a href="https://getroundhouse.dev">Website</a>
   &nbsp;·&nbsp; <a href="#get-started">Get started</a>
@@ -75,7 +75,7 @@ You need:
 
 Then:
 
-1. [Download Roundhouse](https://releases.getroundhouse.dev/channels/current/Roundhouse-macos-arm64-Portable.zip), unzip it, and move it to Applications. It's signed and notarized, and it updates itself as changes land on `main`.
+1. [Download Roundhouse](https://releases.getroundhouse.dev/channels/edge/Roundhouse-macos-arm64-Portable.zip), unzip it, and move it to Applications. It's signed and notarized, and it updates itself as changes land on `main`.
 2. Click `Add project` at the top of the sidebar, choose or create one or more repositories, then click `Add project` to confirm.
 3. Click the `+` beside the project, or press `Cmd-N`, choose Claude, Codex or Antigravity, say what to work on, and press Return.
 4. To review the changes, click a file in the sidebar on the right. If the sidebar is hidden, press `Cmd-Shift-B` to open it.
@@ -125,8 +125,8 @@ roundhouse --help
 | **Agents** | Claude, Codex and Antigravity, through their CLIs. Before the first prompt the hub looks up models and efforts through your connected ChatGPT plan (for Codex) or each agent’s CLI. All three integrations are exercised on macOS. |
 | **Hub** | Runs on your machine and can be controlled from another paired desktop. Cloud providers, with workspaces in VMs or sandboxes, are designed for and not built. |
 | **iPhone and iPad** | Built from source with Xcode, and not on the App Store: it pairs with hubs, switching between them as the desktop does, lists a hub's workspaces, works in their chats and [shows their diffs](docs/guide/guides/review-its-changes.md#on-an-iphone-or-ipad). An iPad shows the phone's screens, at its own size. `apps/mobile-ios/README.md` says how to build it. |
-| **Windows** | First-class, after the Mac and Linux, and a first preview for now. An installer is published from every merge, for [amd64](https://releases.getroundhouse.dev/channels/current/Roundhouse-win-amd64-Setup.exe) and [ARM64](https://releases.getroundhouse.dev/channels/current/Roundhouse-win-arm64-Setup.exe). It's unsigned, so Windows warns about it, and the only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts. |
-| **Linux** | First-class, after the Mac, and a first preview for now. An AppImage is published from every merge, for [amd64](https://releases.getroundhouse.dev/channels/current/Roundhouse-linux-amd64.AppImage) and [ARM64](https://releases.getroundhouse.dev/channels/current/Roundhouse-linux-arm64.AppImage). Make it executable and open it, and it updates itself. It needs glibc 2.35 or newer, as on Ubuntu 22.04 and later, Vulkan and FUSE. The only checks that run on Linux are the tests and a hub starting and stopping. |
+| **Windows** | First-class, after the Mac and Linux, and a first preview for now. An installer is published from every merge, for [amd64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-win-amd64-Setup.exe) and [ARM64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-win-arm64-Setup.exe). It's unsigned, so Windows warns about it, and the only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts. |
+| **Linux** | First-class, after the Mac, and a first preview for now. An AppImage is published from every merge, for [amd64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-linux-amd64.AppImage) and [ARM64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-linux-arm64.AppImage). Make it executable and open it, and it updates itself. It needs glibc 2.35 or newer, as on Ubuntu 22.04 and later, Vulkan and FUSE. The only checks that run on Linux are the tests and a hub starting and stopping. |
 
 What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/issues) for features, bugs, flaky tests, tasks and questions, and [milestones](https://github.com/getroundhouse/roundhouse/milestones) for the build order.
 

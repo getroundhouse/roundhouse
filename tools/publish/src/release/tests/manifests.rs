@@ -220,7 +220,7 @@ fn the_channel_identifies_the_signed_build_and_serves_its_update_history() {
         bench.release("0.1.1");
         bench.release("0.1.2");
         let target = bench.target.name();
-        let key = format!("channels/current/{target}.json");
+        let key = format!("channels/edge/{target}.json");
         let read = |name: &str| fs::read(bench.in_bucket(name)).unwrap();
         let selection = read(&key);
         bench.key().verify(&selection, &read(&format!("{key}.sig"))).unwrap();

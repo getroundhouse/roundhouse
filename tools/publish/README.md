@@ -45,19 +45,19 @@ builds/0.1.42/linux-arm64/
   hub.json
   hub.tar.gz
   worker.tar.gz
-channels/current/linux-arm64.json
-channels/current/Roundhouse-linux-arm64.AppImage
-channels/current/Roundhouse-linux-arm64-hub.tar.gz
-channels/current/providers/linux-arm64.json
+channels/edge/linux-arm64.json
+channels/edge/Roundhouse-linux-arm64.AppImage
+channels/edge/Roundhouse-linux-arm64-hub.tar.gz
+channels/edge/providers/linux-arm64.json
 providers/microsandbox/0.1.42/linux-arm64/provider.tar.gz
 staging/
 ```
 
 Mac and Windows builds include `portable.zip`. Windows also includes `setup.exe`. The signed build manifest records each object’s key, public filename, size and checksums. It also records the upgrade requirements and the previous version a delta needs.
 
-The signed file under `channels/current/` selects one version per target by manifest path and SHA-256. It includes the Velopack `Assets` list so an update check needs just this file and its signature. The publisher derives new entries and the signed hub record from the build manifest. Earlier entries come from the last verified channel. The provider list advances independently.
+The signed Edge feed under `channels/edge/` selects one version per target by manifest path and SHA-256. It includes the Velopack `Assets` list so an update check needs just this file and its signature. The publisher derives new entries and the signed hub record from the build manifest. Earlier entries come from the last verified channel. The provider list advances independently.
 
-Clients use `https://releases.getroundhouse.dev`. They resolve signed filenames to versioned paths and keep the original basenames locally. The website links to copies of the latest installers and hub archives under `channels/current/`. The publisher copies them within the bucket.
+Clients use `https://releases.getroundhouse.dev`. They resolve signed filenames to versioned paths and keep the original basenames locally. The website links to copies of the latest installers and hub archives under `channels/edge/`. The publisher copies them within the bucket.
 
 The publisher stages each signed channel or provider list before replacing the public pair. If a job stops during replacement, the next job verifies the staged pair and finishes publishing it before reusing staging.
 
@@ -65,13 +65,15 @@ The publisher stages each signed channel or provider list before replacing the p
 
 Only one job publishes to a target at a time. Retry with the same version and an empty work directory. Until the manifest is in place, a retry can replace unfinished uploads. Once it’s there, a retry verifies the stored files and finishes publication without rebuilding. If the previous release changed, the publisher leaves out a delta made against a different version.
 
-For each target, the publisher keeps the newest ten releases by default. An older release required for an intermediate upgrade keeps its full package and versioned downloads. The publisher removes deltas when the feed stops offering them and removes versioned downloads when the full package leaves the feed.
+For each target, the publisher keeps the newest ten releases by default. An older release required for an intermediate upgrade keeps its full package and versioned downloads. Once no feed references a package, the publisher removes it and, for a full package, its versioned downloads.
+
+Older installations read `channels/current/`. Each target’s first Edge release also becomes its final update at that address. The publisher preserves the frozen feed’s packages and download links. The provider list starts from the last signed list at the old address and advances independently on Edge.
 
 Signed build manifests, hub and worker archives and signed hub records stay available indefinitely. On Linux the hub record identifies the exact sandbox worker for that release.
 
 ## Publish providers
 
-Run `providers read --store STORE` with the target and work directory. This can finish an interrupted publication from a verified list. Then run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check` with the target, work directory and version. Omit `--sign` to check the list without keys. An empty result from `list` means there is nothing to publish for that target. Replacing a provider removes its superseded archive. The newest compatible archive for each protocol version stays available.
+Run `providers read --store STORE` with the target and work directory. This can finish an interrupted publication from a verified list. Then run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check` with the target, work directory and version. Omit `--sign` to check the list without keys. An empty result from `list` means there is nothing to publish for that target. Replacing a provider removes its superseded archive unless the frozen list still references it. The newest compatible archive for each protocol version stays available.
 
 ## Try a local release
 

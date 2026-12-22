@@ -60,7 +60,7 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
             already_published(store, &recovery, base, &listed, true, Source::Staged)?;
         }
         let listed = of_version(&assets, version)?;
-        if !listed.is_empty() {
+        if source != Source::Legacy && !listed.is_empty() {
             return already_published(store, run, base, &listed, latest, source);
         }
     }
@@ -98,8 +98,12 @@ fn download_base(store: &dyn Store, run: &Run, latest: &Value) -> anyhow::Result
 }
 
 pub(crate) fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, Source)> {
-    Ok(match published(store, run, &run.target.selection())? {
-        Some((base, source)) => (Some(base), source),
+    if let Some((base, source)) = published(store, run, &run.target.selection())? {
+        return Ok((Some(base), source));
+    }
+    // The previous publisher could have left a newer, fully signed pair in staging.
+    Ok(match published(store, run, &run.target.bridge_selection())? {
+        Some((base, _)) => (Some(base), Source::Legacy),
         None => (None, Source::Live),
     })
 }
@@ -132,7 +136,14 @@ fn already_published(
     }
     if latest && source == Source::Staged {
         build.verify_files(store, &plan, this_release_s)?;
-        base.put(store, &feed)?;
+        // Edge goes live last. Both old pairs can be torn, so only use their presence to
+        // identify the handoff. The verified Edge staging pair supplies all the bytes.
+        if Signed::get(store, &feed)?.is_none()
+            && Signed::candidates(store, &run.target.bridge_selection())?.iter().any(|(_, pair)| pair.is_some())
+        {
+            super::upload::freeze(store, &plan, base)?;
+        }
+        base.activate(store, &feed)?;
     } else {
         build.files(&plan, this_release_s).par_iter().try_for_each(|file| -> anyhow::Result<()> {
             anyhow::ensure!(

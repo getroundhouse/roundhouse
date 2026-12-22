@@ -14,8 +14,8 @@ fn signed(feed: &str) -> (Vec<u8>, Vec<u8>, UpdateFeedKey) {
 
 fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
     serve(vec![
-        ("channels/current/macos-arm64.json".to_string(), feed),
-        ("channels/current/macos-arm64.json.sig".to_string(), signature),
+        ("channels/edge/macos-arm64.json".to_string(), feed),
+        ("channels/edge/macos-arm64.json.sig".to_string(), signature),
     ])
     .unwrap()
 }
@@ -39,7 +39,7 @@ fn source_error<T: std::fmt::Debug>(result: Result<T, velopack::Error>) -> Sourc
 }
 
 fn asked_for_the_feed(server: &Server) -> usize {
-    server.asked().iter().filter(|path| *path == "channels/current/macos-arm64.json").count()
+    server.asked().iter().filter(|path| *path == "channels/edge/macos-arm64.json").count()
 }
 
 /// Velopack reads the feed as the release workflow publishes it, whatever it says beyond what Velopack knows, such as
@@ -76,7 +76,7 @@ fn the_source_reads_a_feed_signed_with_the_key() {
     let server = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
 
     assert_eq!(read_feed(&server, key).unwrap().Assets.len(), 1);
-    assert_eq!(server.asked(), ["channels/current/macos-arm64.json", "channels/current/macos-arm64.json.sig"]);
+    assert_eq!(server.asked(), ["channels/edge/macos-arm64.json", "channels/edge/macos-arm64.json.sig"]);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn a_redirect_is_not_followed() {
     let (feed, signature, key) = signed(FEED);
     let elsewhere = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
     let server =
-        serve_feed(vec![Reply::redirect(&format!("{}/channels/current/macos-arm64.json", elsewhere.base))], vec![]);
+        serve_feed(vec![Reply::redirect(&format!("{}/channels/edge/macos-arm64.json", elsewhere.base))], vec![]);
 
     assert!(matches!(
         source_error(read_feed(&server, key)),
@@ -146,8 +146,8 @@ fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::
     let (feed, signature, key) = signed(&FEED.replace("18889777", &size.to_string()));
     let server = serve(vec![
         (name.to_owned(), vec![reply]),
-        ("channels/current/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
-        ("channels/current/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
+        ("channels/edge/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
+        ("channels/edge/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
     ])
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
