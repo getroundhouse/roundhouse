@@ -229,7 +229,7 @@ fn the_channel_identifies_the_signed_build_and_serves_its_update_history() {
         let actual: Value = serde_json::from_slice(&selection).unwrap();
         assert_eq!(
             actual,
-            json!({"Assets":bench.assets(),"version":"0.1.2", "target":target, "manifest":manifest, "sha256":checksum})
+            json!({"channel":"edge","Assets":bench.assets(),"version":"0.1.2", "target":target, "manifest":manifest, "sha256":checksum})
         );
         let build: Value = serde_json::from_slice(&read(&manifest)).unwrap();
         let files = [&build["full"], &build["delta"]["package"], &build["hub"], &build["worker"]];

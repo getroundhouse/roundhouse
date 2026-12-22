@@ -11,6 +11,11 @@ use crate::tests::bench::Dropping;
 fn before_edge(bench: &Bench) {
     bench.release("0.1.1");
     for prefix in ["channels", "staging/channels"] {
+        let path = bench.in_bucket(&format!("{prefix}/edge/{}.json", bench.target.name()));
+        let mut feed: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        feed.as_object_mut().unwrap().remove("channel");
+        fs::write(&path, serde_json::to_vec(&feed).unwrap()).unwrap();
+        bench.sign_file(&path);
         fs::rename(bench.in_bucket(&format!("{prefix}/edge")), bench.in_bucket(&format!("{prefix}/current"))).unwrap();
     }
 }

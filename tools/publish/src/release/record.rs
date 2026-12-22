@@ -12,7 +12,7 @@ use super::run::Run;
 use crate::signed::{Signed, read_pair, write};
 
 fn record_name(run: &Run, version: &str) -> anyhow::Result<String> {
-    Ok(run.target.plan(version).hub.context("unexpected hub archive")?.archive.signed_record)
+    Ok(run.plan(version).hub.context("unexpected hub archive")?.archive.signed_record)
 }
 
 /// The signed record names the release and describes its archives exactly as the feed does. A hub
@@ -34,7 +34,7 @@ pub(crate) fn recorded(feed: &[u8], version: &str) -> anyhow::Result<Option<Valu
 /// For a channel that publishes the hub as an archive, writes the record of `version`'s archives to sign, from the
 /// feed `merge` wrote, and returns its path. `None` for any other channel.
 pub(crate) fn record(run: &Run, version: &str) -> anyhow::Result<Option<PathBuf>> {
-    let feed = run.feed().join(run.target.selection());
+    let feed = run.feed().join(run.selection());
     let feed = fs::read(&feed).with_context(|| format!("reading the feed to publish, {}", feed.display()))?;
     let Some(said) = recorded(&feed, version)? else { return Ok(None) };
     let path = run.feed().join(record_name(run, version)?);

@@ -47,8 +47,30 @@ impl Document {
 }
 
 /// Publishers use the same object keys as the clients that resolve signed basenames.
-pub fn app_selection(target: &str) -> String {
-    format!("channels/edge/{target}.json")
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    Edge,
+    Stable,
+}
+
+impl Channel {
+    pub const ALL: [Self; 2] = [Self::Edge, Self::Stable];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Edge => "edge",
+            Self::Stable => "stable",
+        }
+    }
+
+    pub fn selection(self, target: &str) -> String {
+        self.download(&format!("{target}.json"))
+    }
+
+    pub fn download(self, file: &str) -> String {
+        format!("channels/{}/{file}", self.name())
+    }
 }
 
 pub fn build_key(target: &str, version: &str, file: &str) -> String {
@@ -61,7 +83,7 @@ pub fn provider_key(target: &str, version: &str, name: &str) -> String {
 
 impl Layout<'_> {
     pub fn app(&self) -> String {
-        format!("{}/{}", self.base, app_selection(self.target))
+        format!("{}/{}", self.base, Channel::Edge.selection(self.target))
     }
 
     pub fn providers(&self) -> String {

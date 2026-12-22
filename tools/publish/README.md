@@ -2,7 +2,7 @@
 
 Run `cargo rh` from the repository root. It runs `roundhouse-publish` with a locked dependency graph. Install the [build prerequisites](../../docs/reference/commands.md). Fetch the full Git history to version, build or package a release. Desktop packaging uses the .NET 10 SDK and the Velopack tool pinned in [dotnet-tools.json](../package/dotnet-tools.json).
 
-`cargo rh plan --version 0.1.42` prints the distributions for each target without building or publishing. Use `--target` to select one. The version counts commits. The build number orders builds by commit time, including across branches.
+`cargo rh plan --version 0.1.42` prints the distributions for each target without building or publishing. Use `--target` to select one and `--channel stable` to see its Stable app links. The default is Edge. The version counts commits. The build number orders builds by commit time, including across branches.
 
 | Target | Build on | Package on | Separate archives |
 |---|---|---|---|
@@ -14,7 +14,7 @@ Run `cargo rh` from the repository root. It runs `roundhouse-publish` with a loc
 
 `cargo rh check` checks the native release profile in a dirty or shallow checkout. It runs Cargo separately for the worker, the desktop with the hub and CLI, the providers where supported, and the publisher. On Linux it also checks the sandbox worker’s dependencies. It uses a fixed stamp and skips linking the release executables, packaging and signing.
 
-`cargo rh build DIR` prints the build stamp. It builds the worker separately so the hub's Cargo features stay out of sandboxes. It runs `roundhoused floors` on the builder and writes the worker protocol range and the oldest supported release to `DIR/floors.json`. Pass that file to `release merge --floors`. The signed feed still calls those fields `WorkerVersions` and `UpdatesFrom`.
+`cargo rh build DIR` prints the build stamp. It builds the worker separately so the hub's Cargo features stay out of sandboxes. It runs `roundhoused floors` on the builder and writes the worker protocol range and the oldest supported release to `DIR/floors.json`. Pass that file to `release merge --channel edge --floors`. The signed feed still calls those fields `WorkerVersions` and `UpdatesFrom`.
 
 `cargo rh smoke DIR --build STAMP --work WORK` runs the programs in an isolated home. On Linux it packs, extracts and runs the standalone hub and sandbox worker. Use `--from desktop` for the installed program directory, `--from archives` for `OUT/releases` or `--from providers` for the provider package directory. Use a fresh work directory for each run. Windows runs the smoke check before packaging. The packager compares all four programs in the full update and portable ZIP byte for byte with that build.
 
@@ -26,11 +26,22 @@ Providers have a separate build and publication. Use `cargo rh build --providers
 
 Run the prebuilt publisher with the same `--target`, `--version` and `--work` throughout. Only the steps that talk to the store need its credentials. Give the private key to the signing step alone.
 
-1. `release prepare --store STORE` verifies the published feed. For `new`, continue to packaging. For `built`, the build is in the bucket and publication stopped, so skip to step 3. For `published`, go straight to step 5.
+1. `release prepare --channel edge --store STORE` verifies the published feed. For `new`, continue to packaging. For `built`, the build is in the bucket and publication stopped, so skip to step 3. For `published`, go straight to step 5.
 2. Run `package` with the work directory as `--out` and smoke test the programs on the target processor. Velopack can make a delta from the previous full package that `prepare` downloaded.
-3. `release merge --floors FILE` checks the packages and upgrade path. It prints one path per file to sign. Add `--sign` to sign those files with `FEED_SIGNING_KEY`. A resumed release uses the floors in the signed manifest.
-4. `release upload --store STORE` verifies the signatures, stores the build, copies the downloads to their public names and publishes the signed channel.
-5. `release check` verifies the signed metadata and checks file sizes at the app’s update URL. Override it with `--url` for a local store.
+3. `release merge --channel edge --floors FILE` checks the packages and upgrade path. It prints one path per file to sign. Add `--sign` to sign those files with `FEED_SIGNING_KEY`. A resumed release uses the floors in the signed manifest.
+4. `release upload --channel edge --store STORE` verifies the signatures, stores the build, copies the downloads to their public names and publishes the signed channel.
+5. `check-channel --channel edge` verifies the signed metadata and checks file sizes at the app’s update URL. Override it with `--url` for a local store.
+
+## Promote an app build to Stable
+
+Publish new builds directly to Edge. The supported promotion path is from Edge to Stable. Run one promotion at a time across all targets. Each target has a separate signed feed under `channels/stable/`. A promotion reuses the signed builds and copies the public downloads within the bucket. It leaves Edge, providers and versioned files in place.
+
+1. Run `cargo rh promote prepare --from edge --to stable --store STORE --work WORK` with a fresh directory. It prints the newest version newer than Stable with a full package in every live Edge feed. Empty output means there is no candidate. Pass `--version VERSION` to select a particular complete release. Preparation verifies the signed inputs, upgrade path and object sizes. The work directory records both channels and the selected version in `candidate.json`. A failed check stops the operation.
+2. Use that exact version and work directory for the remaining commands. `promote merge --to stable --work WORK --version VERSION` prepares the feeds locally for inspection. After the build qualifies, run the same command with `--sign` and `FEED_SIGNING_KEY`. Only this step needs the signing key. It works offline. The signature covers both the source and destination channels.
+3. `promote upload --to stable --store STORE --work WORK --version VERSION` stages all feeds. It downloads the selected packages, archives and installers to verify their checksums before publishing the first target. The feeds offer full packages for the candidate and required upgrade steps. This avoids deltas that depend on skipped Edge builds. If Edge has already dropped the candidate by the time staging finishes, start over with a fresh candidate.
+4. `check-channel --channel stable --work WORK --version VERSION` checks the public feeds, signed metadata and download sizes. Omit `--target` to check every target or supply one to check just that target. Use `--url URL` for a local server.
+
+Only the upload and recovery commands write to the store. If staging failed, retry the upload with the signed work directory. If publication stopped after staging, targets can temporarily offer different versions. Run `promote resume --to stable --store STORE --work WORK --version VERSION` with the same version and an empty directory, then run `check-channel --channel stable`. Recovery verifies the staged feeds and builds again and needs no private key.
 
 ## Release bucket layout
 
@@ -65,7 +76,7 @@ The publisher stages each signed channel or provider list before replacing the p
 
 Only one job publishes to a target at a time. Retry with the same version and an empty work directory. Until the manifest is in place, a retry can replace unfinished uploads. Once it’s there, a retry verifies the stored files and finishes publication without rebuilding. If the previous release changed, the publisher leaves out a delta made against a different version.
 
-For each target, the publisher keeps the newest ten releases by default. An older release required for an intermediate upgrade keeps its full package and versioned downloads. Once no feed references a package, the publisher removes it and, for a full package, its versioned downloads.
+For each target, the publisher keeps the newest ten releases by default. An older release required for an intermediate upgrade keeps its full package and versioned downloads. Pruning protects packages and versioned downloads in both live and staged feeds. If the other channel is partway through replacing a signature, the publisher skips deletion.
 
 Older installations read `channels/current/`. Each target’s first Edge release also becomes its final update at that address. The publisher preserves the frozen feed’s packages and download links. The provider list starts from the last signed list at the old address and advances independently on Edge.
 
@@ -94,7 +105,7 @@ mkdir "$store"
 release_step() {
   step=$1
   shift
-  "$rh" release "$step" --target "$target" --version "$version" --work "$work" "$@"
+  "$rh" release "$step" --channel edge --target "$target" --version "$version" --work "$work" "$@"
 }
 release_step prepare --store "$store"
 "$rh" package --target "$target" --prebuilt "$scratch/bins" --out "$work" --sign -
@@ -104,7 +115,7 @@ release_step upload --store "$store"
 unset ROUNDHOUSE_UPDATE_KEY
 ```
 
-Serve the store locally and run `release_step check --url http://127.0.0.1:PORT` in the same shell.
+Serve the store locally and run `"$rh" check-channel --channel edge --target "$target" --work "$work" --version "$version" --url http://127.0.0.1:PORT` in the same shell.
 
 ## Read a release report
 

@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use anyhow::Context as _;
-use distributions::Target;
-use update_feed::UpdateFeedKey;
+use distributions::{Plan, Target};
+use update_feed::{Channel, UpdateFeedKey};
 
 use super::feed::{assets_of, newest_full, order_of, version_of};
 use crate::signed::Signed;
@@ -13,11 +13,20 @@ use crate::store::Store;
 pub(crate) struct Run {
     pub(crate) dir: PathBuf,
     pub(crate) target: Target,
+    pub(crate) channel: Channel,
     /// The app's public key, which every feed it takes is signed with.
     pub(crate) key: UpdateFeedKey,
 }
 
 impl Run {
+    pub(super) fn plan<'a>(&self, version: &'a str) -> Plan<'a> {
+        self.target.app_on(version, self.channel)
+    }
+
+    pub(super) fn selection(&self) -> String {
+        self.channel.selection(self.target.name())
+    }
+
     /// Where `prepare` keeps the published feed.
     pub(crate) fn base(&self) -> PathBuf {
         self.dir.join("base")
@@ -65,7 +74,7 @@ pub(crate) fn published(store: &dyn Store, run: &Run, name: &str) -> anyhow::Res
         let full = newest_full(&assets)?.context("signed channel has no full package")?;
         let version = version_of(full)?;
         let release = order_of(full)?;
-        let plan = run.target.plan(version);
+        let plan = run.plan(version);
         super::channel::check_target(&plan, &pair.file)?;
         // The first pair is the feed apps read, which wins a tie.
         if newest.as_ref().is_none_or(|(kept, _)| release > *kept) {

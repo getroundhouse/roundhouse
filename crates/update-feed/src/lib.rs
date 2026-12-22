@@ -12,9 +12,7 @@ mod signature;
 #[cfg(test)]
 mod tests;
 
-pub use distribution::{
-    Document, Layout, RELEASES_URL, Sources, UnexpectedFile, app_selection, build_key, provider_key,
-};
+pub use distribution::{Channel, Document, Layout, RELEASES_URL, Sources, UnexpectedFile, build_key, provider_key};
 pub use feed::{Archive, BadChecksum, BadVersion, Feed, HubRelease, Release, Running, Stranded, is_release};
 pub use floor::{FLOOR, FLOORS, Floor, Floors};
 pub use hub_record::{Archives, BadRecord, HubRecord, hub_channel_for};

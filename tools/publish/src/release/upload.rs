@@ -6,6 +6,7 @@ use anyhow::{Context as _, ensure};
 use distributions::Plan;
 use rayon::prelude::*;
 use serde_json::Value;
+use update_feed::Channel;
 
 use super::feed::{assets_of, file_name, is_full, matches_bytes, version_of};
 use super::manifest::{Manifest, stored};
@@ -17,7 +18,7 @@ use crate::signed::{Signed, read_pair, write_pair};
 use crate::store::Store;
 
 pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Result<()> {
-    let plan = run.target.plan(version);
+    let plan = run.plan(version);
     let feed = &plan.current;
     let pair = read_pair(&run.feed(), feed)?.filter(|pair| run.matches(pair));
     let pair = pair.context("the feed to publish isn't signed with the app's key")?;
@@ -91,7 +92,7 @@ fn commit(
 }
 
 /// Copy the current installer links within the bucket so the runner sends each file once.
-fn publish_downloads(store: &dyn Store, plan: &Plan<'_>) -> anyhow::Result<()> {
+pub(super) fn publish_downloads(store: &dyn Store, plan: &Plan<'_>) -> anyhow::Result<()> {
     plan.desktop.downloads.par_iter().try_for_each(|item| store.copy(&item.versioned, &item.download))?;
     if let Some(hub) = &plan.hub {
         store.copy(&hub.archive.key, &hub.download)?;
@@ -111,21 +112,32 @@ pub(super) fn freeze(store: &dyn Store, plan: &Plan<'_>, pair: &Signed) -> anyho
     pair.publish(store, &plan.target.bridge_selection())
 }
 
-fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: &[Value]) -> anyhow::Result<()> {
+pub(super) fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: &[Value]) -> anyhow::Result<()> {
     // Older clients can still select any package in the frozen feed, including its deltas.
     let bridge = Signed::get(store, &run.target.bridge_selection())?;
-    let protected = match bridge {
+    let mut protected = match bridge {
         Some(pair) => {
             ensure!(run.matches(&pair), "cannot prune with an unsigned bridge");
             assets_of(&pair.file)?
         }
         None => Vec::new(),
     };
+    // A channel can be between writes of a pair. Skip deletion until we can verify both copies.
+    for other in Channel::ALL.into_iter().filter(|other| *other != run.channel) {
+        for (_, candidate) in Signed::candidates(store, &other.selection(run.target.name()))? {
+            let Some(pair) = candidate else { continue };
+            if !run.matches(&pair) {
+                eprintln!("Skipping pruning during a partial {} publication", other.name());
+                return Ok(());
+            }
+            protected.extend(assets_of(&pair.file)?);
+        }
+    }
     candidates.par_iter().try_for_each(|asset| {
         let name = file_name(asset)?;
         if !lists(after, name)? && !lists(&protected, name)? {
             let version = version_of(asset)?;
-            let plan = run.target.plan(version);
+            let plan = run.plan(version);
             if is_full(asset)? {
                 store.delete(&plan.desktop.full)?;
                 for item in plan.desktop.downloads {

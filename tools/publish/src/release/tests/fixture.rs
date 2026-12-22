@@ -72,7 +72,7 @@ fn the_feed_the_app_and_a_hub_read_lists_the_hub_s_archive_as_this_writes_it() {
 #[test]
 fn the_record_a_hub_reads_is_the_one_this_writes_of_the_fixture_s_release() {
     let dir = tempfile::tempdir().unwrap();
-    let run = Run { dir: dir.path().to_owned(), target: mac(), key: fixture::KEY };
+    let run = Run { dir: dir.path().to_owned(), target: mac(), channel: update_feed::Channel::Edge, key: fixture::KEY };
     write(&run.feed().join(mac().selection()), fixture::FEED).unwrap();
 
     let written = record(&run, "0.1.1").unwrap().unwrap();

@@ -143,7 +143,7 @@ impl Bench {
     pub(super) fn work(&self) -> Run {
         self.shared.runs.set(self.shared.runs.get() + 1);
         let dir = self.dir().join(format!("run-{}", self.shared.runs.get()));
-        Run { dir, target: self.target, key: self.key() }
+        Run { dir, target: self.target, channel: update_feed::Channel::Edge, key: self.key() }
     }
 
     /// A package as vpk's feed describes it, of a file called `name` that holds `content`.

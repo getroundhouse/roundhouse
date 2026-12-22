@@ -15,7 +15,7 @@ use crate::signed::{read_pair, write};
 pub(crate) fn metadata(run: &Run, version: &str, keep: usize, floors: &Floors) -> anyhow::Result<Vec<PathBuf>> {
     let feed = merge(run, version, keep, floors)?;
     let mut paths = Vec::new();
-    let plan = run.target.plan(version);
+    let plan = run.plan(version);
     let manifest = plan.manifest;
     if !run.base().join(&manifest).exists() {
         paths.push(run.feed().join(manifest));
@@ -28,7 +28,7 @@ pub(crate) fn metadata(run: &Run, version: &str, keep: usize, floors: &Floors) -
 pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> anyhow::Result<PathBuf> {
     parse_version(version)?;
     ensure!(keep >= 1, "the feed has to keep at least the release it publishes");
-    let plan = run.target.plan(version);
+    let plan = run.plan(version);
     let mut history = base(run)?;
     let (build, bytes) = if let Some(pair) = read_pair(&run.base(), &plan.manifest)? {
         (Manifest::signed(run, &plan, &pair)?, pair.file)
@@ -41,13 +41,13 @@ pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> a
     steps_from(&history, version, &build.floors)?;
     history.extend(projection(&build, &plan.manifest, &history)?);
     let path = run.feed().join(&plan.current);
-    write(&path, &super::channel::selection(&plan, &bytes, &kept(history, keep)?)?)?;
+    write(&path, &super::channel::selection(&plan, &bytes, &kept(history, keep)?, None)?)?;
     Ok(path)
 }
 
 /// Verify the channel again before using the local copy.
 pub(crate) fn base(run: &Run) -> anyhow::Result<Vec<Value>> {
-    let Some(pair) = read_pair(&run.base(), &run.target.selection())? else { return Ok(Vec::new()) };
+    let Some(pair) = read_pair(&run.base(), &run.selection())? else { return Ok(Vec::new()) };
     ensure!(run.matches(&pair), "the previous feed isn't signed with the app's key");
     assets_of(&pair.file)
 }
