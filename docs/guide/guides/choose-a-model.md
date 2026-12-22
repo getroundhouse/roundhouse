@@ -40,7 +40,7 @@ Select **Models** to start from your current choice. Pick a model and agent on t
 
 Choose **Opus** to follow the version Claude Code uses. Point at **Opus** in the picker to see the version Claude Code currently reports. Choose **Opus 5.6** to keep using that version.
 
-A choice outside the scale shows all the numbers with none selected. In the composer, the right arrow shortcut starts at the lowest available level and the left arrow shortcut starts at the highest. The picker opens in **Models**. Changing only speed keeps the level.
+In a chat, a choice outside the scale shows a dash in place of the number. Point at the dash to expand the scale and choose a level. A new workspace shows all the numbers with none selected. In either composer, the right arrow shortcut starts at the lowest available level and the left arrow shortcut starts at the highest. The picker opens in **Models**. Changing only speed keeps the level.
 
 ## Change effort while Claude Code works
 
