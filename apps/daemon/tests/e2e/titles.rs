@@ -9,7 +9,7 @@ use client_endpoint::{ClientEndpoint, Offer, Selected};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{ChatsClient, WorkspacesClient};
+use protocol::client::titles::{self, ChatsClient, WorkspacesClient};
 use protocol::client::v7::ClientToHub;
 use protocol::client::workspaces::WorkspaceRename;
 use protocol::model::{AttachmentId, Session, TitleSource};
@@ -141,8 +141,11 @@ async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
     assert_eq!(test_hub::listed_session(&client, &session.id).title.as_deref(), Some("Alpha one"));
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Alpha two"));
     assert_eq!(client.records().unwrap().projects[0].name, "Alpha three");
-    client.session_rename(&session.id, "Beta one").unwrap();
-    client.workspace_rename(&made.id, "Beta two").unwrap();
+    assert_eq!(client.send(test_hub::rename_chat(&session.id, "Beta one")).wait(), Ok(titles::RenameOutcome::Renamed));
+    assert_eq!(
+        client.send(test_hub::rename_workspace(&made.id, "Beta two")).wait(),
+        Ok(titles::RenameOutcome::Renamed)
+    );
     assert_eq!(client.send_project_rename(project("Beta three")).unwrap(), RenameOutcome::Renamed);
     for reply in replies {
         reply.send(()).unwrap();

@@ -5,6 +5,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{App, Context, Div, ParentElement as _, Pixels, Styled as _, Task, Window, div, px};
 use look::Typeset as _;
 use protocol::client::account_limits::Heard;
+use protocol::client::accounts::AgentAccountsClient;
 use protocol::model::{Account, AccountId, Reserve};
 
 use super::kept::Kept;
@@ -48,17 +49,17 @@ impl Kept {
         if reserving.saving.is_some() {
             return;
         }
-        let (account, chosen) = (reserving.account.clone(), reserving.chosen);
-        let saving = asking.hub.set_reserve(account, chosen);
+        let (account, percent) = (reserving.account.clone(), reserving.chosen.map(Reserve::percent));
+        let saving = asking.hub.send(|api: AgentAccountsClient| api.set_reserve(account, percent));
         reserving.refused = None;
         reserving.saving = Some(cx.spawn(async move |this, cx| {
-            let answer = saving.recv().await;
+            let answer = refusals::worded("save it", saving.await);
             let _ = this.update(cx, |this, cx| {
                 match answer {
-                    Ok(()) => this.reserving = None,
-                    Err(e) => {
+                    Ok(_) => this.reserving = None,
+                    Err(why) => {
                         if let Some(reserving) = this.reserving.as_mut() {
-                            (reserving.saving, reserving.refused) = (None, Some(refusals::couldnt("save it", &e)));
+                            (reserving.saving, reserving.refused) = (None, Some(why));
                         }
                     }
                 }

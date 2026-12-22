@@ -3,7 +3,7 @@ use std::time::Instant;
 use protocol::client::github_accounts::{self, ConnectGh, GithubLoginsClient, LOGIN_TIMEOUT};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    GhLogin, GithubAccount, GithubAccountId, GithubSignIn, GithubSignInId, GithubToken, HubSettings, MachineLogins,
+    GhLogin, GithubAccount, GithubAccountId, GithubSignIn, GithubSignInId, GithubToken, HubSettings,
 };
 
 use super::{Connection, Reply, Result};
@@ -13,11 +13,6 @@ impl Hub {
     pub fn gh_login(&self) -> Reply<GhLogin> {
         let deadline = Instant::now() + LOGIN_TIMEOUT;
         self.start_read(move |connection| Ok(connection.github_logins(deadline)?.gh_login().enqueue()?.wait()?))
-    }
-
-    pub fn machine_logins(&self) -> Reply<MachineLogins> {
-        let deadline = Instant::now() + LOGIN_TIMEOUT;
-        self.start_read(move |connection| Ok(connection.github_logins(deadline)?.machine_logins().enqueue()?.wait()?))
     }
 
     pub fn connect_gh(&self) -> Reply<()> {
@@ -91,7 +86,6 @@ fn github_logins_never_use_the_control_connection() {
     kept.set_ready(Some(connection));
     let hub = Hub::of(kept);
 
-    assert!(hub.machine_logins().wait().unwrap_err().is_unsupported());
     assert!(hub.gh_login().wait().unwrap_err().is_unsupported());
     assert!(hub.connect_gh().wait().unwrap_err().is_unsupported());
     assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));

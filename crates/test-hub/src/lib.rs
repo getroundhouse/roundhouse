@@ -18,6 +18,7 @@ mod laws;
 mod observing;
 mod pipe;
 mod project_fixtures;
+mod renaming;
 mod runtime;
 mod settings;
 mod stand_ins;
@@ -40,6 +41,7 @@ pub use project_fixtures::{
     active_workspaces, add_checkout, create_workspace, listed_comments, listed_session, listed_sessions,
 };
 pub use protocol::fixtures::events;
+pub use renaming::{rename_chat, rename_workspace};
 pub use runtime::{block_on, live_tasks};
 pub use settings::{AccountsHandle, GithubHandle};
 

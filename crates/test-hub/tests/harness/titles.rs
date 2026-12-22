@@ -2,14 +2,17 @@
 
 use std::task::{Context, Waker};
 
+use protocol::client::titles::RenameOutcome;
+use rrpc::Error;
+use test_hub::{rename_chat, rename_workspace};
+
 fn wait_for_drain(mut drain: client_core::Work, what: &str) {
     waiting::thread::wait(what, || drain.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready());
 }
 
 #[test]
 fn a_missing_rename_leaves_both_titles_untouched_and_a_supported_edit_needs_no_feed() {
-    use client_core::{ClientError, Introduction};
-    use protocol::client::ErrorCode;
+    use client_core::Introduction;
     use protocol::model::{SessionStatus, TitleSource};
     use test_hub::TestHub;
 
@@ -19,20 +22,19 @@ fn a_missing_rename_leaves_both_titles_untouched_and_a_supported_edit_needs_no_f
     let seven = hub.connector_with_seven()(&Introduction::from("desktop")).unwrap();
 
     let control = hub.connect("control").unwrap();
-    assert!(control.workspace_rename(&workspace, "raw").unwrap_err().is_unsupported());
-    assert!(control.session_rename(&chat, "raw").unwrap_err().is_unsupported());
+    assert_eq!(control.send(rename_workspace(&workspace, "raw")).wait(), Err(Error::Unsupported));
+    assert_eq!(control.send(rename_chat(&chat, "raw")).wait(), Err(Error::Unsupported));
 
     hub.wire().omit_next_seven("Workspaces.rename");
     hub.wire().omit_next_seven("Chats.rename");
-    assert!(seven.workspace_rename(&workspace, "missing").unwrap_err().is_unsupported());
-    assert!(seven.session_rename(&chat, "missing").unwrap_err().is_unsupported());
+    assert_eq!(seven.send(rename_workspace(&workspace, "missing")).wait(), Err(Error::Unsupported));
+    assert_eq!(seven.send(rename_chat(&chat, "missing")).wait(), Err(Error::Unsupported));
     assert!(hub.workspace_record(&workspace).title.is_none());
     assert!(hub.session(&chat).unwrap().title.is_none());
 
-    let blank = seven.workspace_rename(&workspace, "  ");
-    assert!(matches!(blank, Err(ClientError::Api(e)) if e.code == ErrorCode::InvalidRequest));
-    seven.workspace_rename(&workspace, "  New\n title ").unwrap();
-    seven.session_rename(&chat, "Chat").unwrap();
+    assert_eq!(seven.send(rename_workspace(&workspace, "  ")).wait(), Ok(RenameOutcome::EmptyTitle));
+    assert_eq!(seven.send(rename_workspace(&workspace, "  New\n title ")).wait(), Ok(RenameOutcome::Renamed));
+    assert_eq!(seven.send(rename_chat(&chat, "Chat")).wait(), Ok(RenameOutcome::Renamed));
     let saved = hub.workspace_record(&workspace);
     assert_eq!(saved.title.as_deref(), Some("New title"));
     assert_eq!(saved.title_source, TitleSource::ByHand);
@@ -56,11 +58,11 @@ fn a_rename_returns_while_a_records_feed_is_paused() {
 
     let held = hub.wire().held_workspaces.clone();
     held.hold();
-    let edit = app.rename_workspace(workspace.clone(), "Saved".into());
+    let edit = app.send(rename_workspace(&workspace, "Saved"));
     assert!(app.commands().finished().try_recv().is_ok(), "rRPC rename must not rely on the legacy command counter");
     let drain = app.drain_commands().expect("Client 7 connection attaches a command drain");
     wait_for_drain(drain, "the rename to finish while the records feed is paused");
-    edit.wait().unwrap();
+    assert_eq!(edit.wait(), Ok(RenameOutcome::Renamed));
 
     waiting::thread::wait("workspace notice", || held.held() > 0);
     let committed = hub.workspace_record(&workspace);
@@ -83,7 +85,7 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     let (first_conn, first_link) = hub.connect_seven_only().unwrap();
     let first_app = Hub::caught_up_on(&first_conn);
     let first_rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(first_app.rename_workspace(workspace.clone(), "Kept".into()));
+    drop(first_app.send(rename_workspace(&workspace, "Kept")));
     waiting::thread::wait("first rename handler", || first_rename.held() == 1);
     assert_eq!(hub.workspace_record(&workspace).title, None);
 
@@ -102,7 +104,7 @@ fn drain_retains_a_standalone_client_seven_connection_until_done_or_dropped() {
     let (second_conn, second_link) = hub.connect_seven_only().unwrap();
     let second_app = Hub::caught_up_on(&second_conn);
     let second_rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(second_app.rename_workspace(workspace.clone(), "Second".into()));
+    drop(second_app.send(rename_workspace(&workspace, "Second")));
     waiting::thread::wait("second rename handler", || second_rename.held() == 1);
 
     let drain = second_app.drain_commands().expect("Client 7 connection attaches a command drain");

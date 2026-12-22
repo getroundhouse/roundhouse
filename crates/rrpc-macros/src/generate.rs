@@ -33,6 +33,9 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
             #vis fn new(client: ::rrpc::Client) -> Self { Self(client) }
             #(#calls)*
         }
+        impl ::std::convert::From<::rrpc::Client> for #client {
+            fn from(client: ::rrpc::Client) -> Self { Self(client) }
+        }
         impl ::std::convert::AsRef<::rrpc::Client> for #client {
             fn as_ref(&self) -> &::rrpc::Client { &self.0 }
         }

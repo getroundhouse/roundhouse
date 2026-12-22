@@ -108,6 +108,10 @@ impl<T: Message, Owner> Call<T, Owner> {
         Self { client, request, marker: PhantomData }
     }
 
+    pub fn method(&self) -> Result<&Method> {
+        self.request.as_ref().map(|request| &request.method).map_err(|error| *error)
+    }
+
     pub fn until(mut self, cap: Instant) -> Self {
         if let Ok(request) = &mut self.request {
             request.deadline = Some(request.deadline.map_or(cap, |d| d.min(cap)));

@@ -78,8 +78,7 @@ impl Drop for Ending {
 }
 
 /// Dropping the reply or its [`recv`](Self::recv) future requests cancellation of a scheduled read such as
-/// [`Hub::read_part`]. For a blocking read such as [`Hub::search_transcripts`] or an admitted command such as
-/// [`Hub::rename_workspace`], dropping the reply only gives up the result.
+/// [`Hub::read_part`]. For a blocking read such as [`Hub::search_transcripts`], it only gives up the result.
 pub struct Reply<T> {
     answer: flume::Receiver<Result<T>>,
     source: Option<(Hub, Round)>,
@@ -109,8 +108,7 @@ impl Hub {
         start().unwrap_or_else(|error| Reply::now(Err(error.into())))
     }
 
-    // Use `schedule_read` for new rRPC reads so the reply owns the task. Remove this adapter when the
-    // last blocking read moves off it (#4290).
+    // Use `Hub::send` for new rRPC calls. Remove this adapter when the last blocking read moves off it (#4290).
     /// Runs a blocking read on a separate thread that can outlive the reply. Quit doesn't wait for this thread.
     pub(crate) fn start_read<T: Send + 'static>(
         &self,
@@ -170,10 +168,8 @@ impl<T> Reply<T> {
     fn received(&self, result: std::result::Result<Result<T>, flume::RecvError>) -> Result<T> {
         let result = result.unwrap_or(Err(rrpc::Error::Disconnected.into()));
         if let Some((hub, source)) = &self.source {
-            let (round, current) = hub.connection_round();
-            // A revocation can close the connection before its error is delivered.
             let revoked = result.as_ref().is_err_and(ClientError::is_unauthorized);
-            if round != *source || (!revoked && current.is_none_or(|connection| connection.is_disconnected())) {
+            if hub.has_left(*source, revoked) {
                 return Err(rrpc::Error::Disconnected.into());
             }
         }
@@ -193,7 +189,7 @@ impl<T> Reply<T> {
 }
 
 impl Connection {
-    // Remove this adapter as callers migrate (#4290). Enqueue new rRPC commands before returning and use
+    // Remove this adapter as callers migrate (#4290). Use `Connection::send` for new rRPC calls, and
     // `AppTasks::submit` when Quit must also cover preparation or follow-up.
     /// Registers `call` for [`Commands::finished`] before returning. The call runs on a separate thread even if
     /// the caller drops the reply. The thread may submit its RPC later, and Quit can time out before it finishes.

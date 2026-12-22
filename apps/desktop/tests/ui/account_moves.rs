@@ -5,6 +5,7 @@
 use client_core::Connection;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::capability::Report;
+use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
 use protocol::event::{EventBody, ExitReason};
 use protocol::fixtures::limits::share;
 use protocol::model::limits::A_WEEK;
@@ -163,9 +164,12 @@ fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut Tes
     let client = hub.connector_with_seven()(&"test".into()).unwrap();
     let work = connected(&client, "Work", "work-token");
     for account in [&work, &connected(&client, "Personal", "personal-token")] {
-        client.set_reserve(account.clone(), Some(Reserve::ALL)).unwrap();
+        let percent = Some(Reserve::ALL.percent());
+        let kept = client.send(|api: AgentAccountsClient| api.set_reserve(account.clone(), percent)).wait();
+        assert_eq!(kept, Ok(ChoiceOutcome::Saved));
     }
-    client.set_account_default(AgentKind::Claude, protocol::client::accounts::Choice::Automatic).unwrap();
+    let automatic = |api: AgentAccountsClient| api.set_default(AgentKind::Claude, Choice::Automatic);
+    assert_eq!(client.send(automatic).wait(), Ok(ChoiceOutcome::Saved));
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());

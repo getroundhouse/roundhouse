@@ -291,7 +291,7 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
 
     waiting::thread::wait("background activity report", || activity.held() == 1);
     let rename = local_hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Background".into())));
+    drop(local.update(cx, |view, _| view.linked.send(test_hub::rename_workspace(&workspace, "Background"))));
     assert_eq!(local_hub.asked().count("Workspaces.rename"), 1);
     waiting::thread::wait("background rename", || rename.held() == 1);
     assert_eq!(local_hub.workspace_record(&workspace).title, None);
@@ -335,7 +335,7 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
     let local = cx.read(|cx| host.read(cx).active());
     connect_to(&local, &hub, cx);
     let rename = hub.wire().hold_next_seven_handler("Workspaces.rename");
-    drop(local.update(cx, |view, _| view.linked.rename_workspace(workspace.clone(), "Kept".into())));
+    drop(local.update(cx, |view, _| view.linked.send(test_hub::rename_workspace(&workspace, "Kept"))));
     assert_eq!(hub.asked().count("Workspaces.rename"), 1);
     waiting::thread::wait("held rename", || rename.held() == 1);
 

@@ -10,7 +10,8 @@ use gpui_kit::{
     Window,
 };
 use look::{ButtonKind, ControlSize, FieldKind, Space};
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle};
+use protocol::client::titles::WorkspacesClient;
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename};
 use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
 
 use super::MobileApp;
@@ -153,11 +154,10 @@ impl MobileApp {
             followed.renaming = None;
         }
         cx.notify();
-        let renamed = hub.rename_workspace(id, title);
+        let renaming = hub.send(|api: WorkspacesClient| api.rename(WorkspaceRename { id, title }));
         cx.spawn(async move |this, cx| {
-            if let Err(e) = renamed.recv().await {
-                let _ =
-                    this.update(cx, |app, cx| app.say(client_core::refusals::couldnt("rename the workspace", &e), cx));
+            if let Err(why) = client_core::refusals::worded("rename the workspace", renaming.await) {
+                let _ = this.update(cx, |app, cx| app.say(why, cx));
             }
         })
         .detach();

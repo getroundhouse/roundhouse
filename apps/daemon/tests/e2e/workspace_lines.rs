@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use client_core::RecordsFeed;
 use protocol::client::subscriptions::Subject;
+use protocol::client::titles::RenameOutcome;
 use protocol::client::{HubFrame, HubNotice};
 use protocol::model::{ChangeStatus, ChangeSummary, LineCounts, Observation, Observed};
 
@@ -60,7 +61,8 @@ fn a_turn_that_changes_files_has_a_client_that_follows_the_workspace_hold_its_fi
     assert_eq!(summary.lines, LineCounts { added: 2, removed: 1 });
     // At the hub's level, after the files, so once the client that follows only the hub has it, it has every notice of
     // the read.
-    client.workspace_rename(&workspace.id, "Renamed").unwrap();
+    let renaming = client.send(test_hub::rename_workspace(&workspace.id, "Renamed"));
+    assert_eq!(renaming.wait(), Ok(RenameOutcome::Renamed));
     hub_only.until("the rename", |sent| sent.iter().any(renamed));
     assert_eq!(hub_only.sent.iter().rev().find_map(lines_in), Some(summary.lines), "the lines");
     assert!(!hub_only.sent.iter().any(|frame| changes_in(frame).is_some()), "{:#?}", hub_only.sent);

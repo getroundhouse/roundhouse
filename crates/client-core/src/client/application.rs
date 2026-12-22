@@ -83,18 +83,6 @@ impl Application {
         }
     }
 
-    #[cfg_attr(
-        not(any(test, feature = "testing")),
-        expect(clippy::unnecessary_wraps, reason = "custom test schedulers have no runtime")
-    )]
-    pub(in crate::client) fn runtime(&self) -> Option<&Handle> {
-        match &self.start {
-            Scheduler::Runtime(runtime) => Some(runtime),
-            #[cfg(any(test, feature = "testing"))]
-            Scheduler::Custom(_) => None,
-        }
-    }
-
     pub(super) fn close_transport(&self) {
         if let Some(lifetime) = &self.lifetime {
             if let Some(owner) = lifetime.owner.upgrade() {

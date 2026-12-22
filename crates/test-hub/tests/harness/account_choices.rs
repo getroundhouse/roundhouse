@@ -1,8 +1,9 @@
 #![cfg(test)]
 
-use client_core::{ClientError, Hub};
-use protocol::client::accounts::Choice;
+use client_core::Hub;
+use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
 use protocol::model::{AgentKind, LoginToken, Reserve};
+use rrpc::Error;
 use test_hub::TestHub;
 
 const DEFAULT: &str = "AgentAccounts.set_default";
@@ -26,12 +27,12 @@ fn a_choice_that_disconnects_is_still_saved_and_shown_and_reconnecting_sends_not
 
     for choice in [Choice::Automatic, Choice::Account(other.clone())] {
         hub.wire().disconnect_after_next_seven(DEFAULT);
-        let answer = app.choose_default(agent, choice.clone()).wait();
-        let error = answer.unwrap_err();
-        assert!(matches!(error, ClientError::Rpc(rrpc::Error::Disconnected)));
+        let chosen = choice.clone();
+        let answer = app.send(|api: AgentAccountsClient| api.set_default(agent, chosen)).wait();
+        assert_eq!(answer, Err(Error::Disconnected));
         assert_eq!(
-            client_core::refusals::couldnt("change the default", &error),
-            "Tried to change the default, but the hub didn't respond."
+            client_core::refusals::worded("change the default", answer),
+            Err("Tried to change the default, but the hub didn't respond.".into())
         );
 
         let settings = hub.hub_settings();
@@ -47,7 +48,8 @@ fn a_choice_that_disconnects_is_still_saved_and_shown_and_reconnecting_sends_not
 
     hub.wire().disconnect_after_next_seven(RESERVE);
     let quarter = Reserve::new(25);
-    assert!(matches!(app.set_reserve(other.clone(), quarter).wait(), Err(ClientError::Rpc(rrpc::Error::Disconnected))));
+    let reserve = |percent| app.send(|api: AgentAccountsClient| api.set_reserve(other.clone(), percent)).wait();
+    assert_eq!(reserve(Some(25)), Err(Error::Disconnected));
     waiting::thread::wait("the reserve on the other client", || {
         mobile.snapshot().account(&other).is_some_and(|row| row.reserve == quarter)
     });
@@ -59,7 +61,7 @@ fn a_choice_that_disconnects_is_still_saved_and_shown_and_reconnecting_sends_not
     app.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
     assert_eq!((hub.asked().count(DEFAULT), hub.asked().count(RESERVE)), (2, 1));
 
-    app.set_reserve(other.clone(), None).wait().unwrap();
+    assert_eq!(reserve(None), Ok(ChoiceOutcome::Saved));
     waiting::thread::wait("the explicit change", || {
         mobile.snapshot().account(&other).is_some_and(|row| row.reserve.is_none())
     });

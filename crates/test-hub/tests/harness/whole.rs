@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use client_core::link::{Connect, Link, Lost, Refused};
 use client_core::{Connection, Introduction, Pointer, RecordsFeed, SelectBy, SubscriptionItem};
 use protocol::client::files::WorkspaceFileRead;
+use protocol::client::github_accounts::GithubLoginsClient;
 use protocol::model::{
     Branch, BranchName, Branches, CommitId, GhLogin, GhLoginWorks, Head, Level, Local, Observed, OwnPullRequest,
     Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Response, ResponseSummary, Rev,
@@ -201,11 +202,11 @@ fn pairing_and_live_host_seams_run_natively_through_real_hub() {
     let gh = app.gh_login().wait().unwrap();
     assert_eq!(gh, GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes });
     hub.gh().set_as_agents(Ok(test_hub::GhRead::LoggedOut));
-    let machine = app.machine_logins().wait().unwrap();
+    let machine = app.send(|api: GithubLoginsClient| api.machine_logins()).wait().unwrap();
     assert_eq!(machine.gh, Some(GhLogin::LoggedOut));
     assert_eq!(machine.ssh, SshLogin::Key { username: "ada".into() });
     hub.gh().set_as_agents(Err("gh timed out".into()));
-    let partial = app.machine_logins().wait().unwrap();
+    let partial = app.send(|api: GithubLoginsClient| api.machine_logins()).wait().unwrap();
     assert_eq!(partial.gh, None);
     assert_eq!(partial.ssh, machine.ssh);
     assert_eq!(app.gh_login().wait().unwrap(), gh);

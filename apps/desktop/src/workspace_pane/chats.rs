@@ -4,7 +4,8 @@ use client_core::ClientError;
 use client_core::records::{InWorkspace, Snapshot};
 use client_transcript::{Transcript, TranscriptEvent};
 use gpui_kit::{AppContext, Context, Result, Window};
-use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionReopen};
+use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionRename, SessionReopen};
+use protocol::client::titles::ChatsClient;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Session, SessionId};
 
@@ -295,11 +296,10 @@ impl WorkspacePane {
     }
 
     fn rename_chat(&mut self, id: SessionId, title: String, cx: &mut Context<Self>) {
-        let renaming = self.linked.rename_chat(id, title);
+        let renaming = self.linked.send(|api: ChatsClient| api.rename(SessionRename { id, title }));
         cx.spawn(async move |this, cx| {
-            let renamed = renaming.recv().await;
-            if let Err(e) = renamed {
-                let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Error(Renaming::Chat.failed(&e))));
+            if let Some(why) = Renaming::Chat.failure(renaming.await) {
+                let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::Error(why)));
             }
         })
         .detach();

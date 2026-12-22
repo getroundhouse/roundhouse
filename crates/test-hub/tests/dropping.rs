@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use protocol::client::ClientRequest;
 use protocol::client::subscriptions::Subject;
+use protocol::client::titles::RenameOutcome;
 use protocol::model::SessionStatus;
 use protocol::terminal::TerminalSize;
 use protocol::worker::WorkerRequest;
-use test_hub::{GithubAnswer, GithubScript, TestHub, live_tasks};
+use test_hub::{GithubAnswer, GithubScript, TestHub, live_tasks, rename_chat, rename_workspace};
 
 const ROUNDS: usize = 7;
 
@@ -62,8 +63,8 @@ fn busy_hub(stage: Stage) -> Busy {
     if matches!(stage, Stage::ChatGreeting) {
         // Titled already, so no title is made from the prompt, which would start the worker too.
         let client = hub.connector_with_seven()(&"test".into()).unwrap();
-        client.workspace_rename(&workspace, "elm").unwrap();
-        client.session_rename(&chat, "wait").unwrap();
+        assert_eq!(client.send(rename_workspace(&workspace, "elm")).wait(), Ok(RenameOutcome::Renamed));
+        assert_eq!(client.send(rename_chat(&chat, "wait")).wait(), Ok(RenameOutcome::Renamed));
     }
     let greeting = matches!(stage, Stage::Greeting | Stage::ChatGreeting)
         .then(|| hub.hold_worker(|request| matches!(request, WorkerRequest::Hello(_))));

@@ -1,5 +1,5 @@
 use hub::GithubStandIn;
-use protocol::client::accounts::Choice;
+use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
 use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::model::{
@@ -80,9 +80,13 @@ impl AccountsHandle<'_> {
     pub fn set_default(&self, default: &AccountDefault) -> HubSettings {
         let AccountDefault { agent, account, automatic } = default.clone();
         let client = self.0.connector_with_seven()(&"test".into()).unwrap();
-        client.set_account_default(agent, Choice::Account(account)).unwrap();
+        let choose = |choice| {
+            let saved = client.send(|api: AgentAccountsClient| api.set_default(agent, choice)).wait().unwrap();
+            assert_eq!(saved, ChoiceOutcome::Saved);
+        };
+        choose(Choice::Account(account));
         if automatic {
-            client.set_account_default(agent, Choice::Automatic).unwrap();
+            choose(Choice::Automatic);
         }
         self.0.hub_settings()
     }

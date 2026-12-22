@@ -6,6 +6,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
+use protocol::client::github_accounts::GithubLoginsClient;
 use protocol::model::{GhLogin, GhLoginWorks, GithubAccountId, MachineLogins, SshLogin};
 
 use super::super::PageId;
@@ -30,9 +31,9 @@ enum Said {
 impl MachineRead {
     fn start(asking: Option<Asking>, cx: &mut Context<Self>) -> Self {
         let Some(asking) = asking else { return Self { said: Said::Unsaid, _reading: None } };
-        let reading = asking.hub.machine_logins();
+        let reading = asking.hub.send(|api: GithubLoginsClient| api.machine_logins());
         let task = cx.spawn(async move |this, cx| {
-            let answer = reading.recv().await;
+            let answer = reading.await;
             let _ = this.update(cx, |this, cx| {
                 this.said = answer.map_or(Said::Unsaid, Said::Read);
                 cx.notify();
