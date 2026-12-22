@@ -258,6 +258,8 @@ fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestA
 
 // A dial finishing on the link's thread can clear readiness set by carry_on_to. Let the link connect instead.
 fn connect_to(view: &Entity<AppView>, hub: &test_hub::TestHub, cx: &TestAppContext) {
+    // The link's thread wakes the window's tasks, such as when the hub goes as a test ends.
+    cx.executor().allow_parking();
     cx.read(|cx| {
         let view = view.read(cx);
         let mut source = view.hub.clone().with_direct(hub.connector_with_seven_control());
@@ -273,7 +275,6 @@ fn quit_waits_for_a_background_hubs_dropped_rrpc_rename(cx: &mut TestAppContext)
 
     use crate::app::Quitting;
 
-    cx.executor().allow_parking();
     let (_dir, _runtime, window, host) = host(cx);
     let local_hub = test_hub::TestHub::new();
     let workspace = local_hub.workspace(&local_hub.project("signals"), "ledger");
