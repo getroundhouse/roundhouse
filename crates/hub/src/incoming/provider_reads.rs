@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use client_core::OnHub;
+use protocol::client::providers::ProvidersClient;
 use protocol::dialing::ClientProtocol;
 use tokio::time::timeout;
 
@@ -24,8 +25,8 @@ async fn an_offline_save_reaches_both_readers_and_revocation_forgets_both() {
     let _pair = listener.pair().await;
     let client = timeout(WITHIN, dial).await.unwrap().unwrap().unwrap();
     let view = client_core::Hub::caught_up_on(&client);
-    let picker = view.watch_providers();
-    let editor = view.watch_providers();
+    let picker = view.watch(|api: ProvidersClient| api.configurations());
+    let editor = view.watch(|api: ProvidersClient| api.configurations());
     let name = ProviderName::from("farm");
     let edit = |expected, change| view.ask(ChangeProvider { name: name.clone(), expected, change });
     let row = || editor.current().unwrap()?.value.items.iter().find(|p| p.name == name).cloned();
@@ -78,7 +79,7 @@ async fn a_refused_reconnect_forgets_the_offline_list_before_another_watch_can_o
     let mut first = Some(timeout(WITHIN, dial).await.unwrap().unwrap().unwrap());
     let window =
         OnHub::connect(move || first.take().ok_or_else(|| ApiError::new(ErrorCode::Unauthorized, "revoked").into()));
-    let picker = window.hub().watch_providers();
+    let picker = window.hub().watch(|api: ProvidersClient| api.configurations());
     waiting::task::until(WITHIN, "the initial provider list", || {
         window.hub().caught_up()
             && picker.current().unwrap().is_some_and(|list| list.fresh && !list.value.items.is_empty())

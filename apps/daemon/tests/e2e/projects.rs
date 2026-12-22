@@ -10,7 +10,7 @@ fn a_project_watch_shows_the_saved_name_after_rename() {
     let cli = daemon.client();
     let project = test_hub::add_checkout(&cli, &daemon.repo());
     let app = daemon.hub();
-    let watch = app.hub().watch_projects();
+    let watch = app.hub().watch(|api: ProjectsClient| api.summaries());
     let first = watch.wait_through(project.rev, Instant::now() + TIMEOUT).unwrap();
     assert_eq!(first.projects[0].id, project.id);
     let request = Rename { project: project.id.clone(), name: " Alpha ".into() };

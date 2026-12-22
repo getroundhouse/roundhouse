@@ -3,10 +3,14 @@ use std::collections::{HashMap, HashSet};
 use client_core::link::Link;
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
+use client_ui::SubscriptionHandle;
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, WeakEntity, Window,
 };
 use hub_source::HubSource;
+use protocol::client::agent_catalog::AgentCatalogClient;
+use protocol::client::projects::ProjectsClient;
+use protocol::client::updates::HubUpdatesClient;
 use protocol::model::{SessionId, Workspace, WorkspaceId};
 use quitting::Quitting;
 use restarts::UpdateQuestion;
@@ -51,7 +55,7 @@ pub struct AppView {
     pub(super) link: Link<HubSource>,
     /// Kept over every connection.
     pub(super) linked: Hub,
-    pub(crate) project_names: Option<client_core::ProjectWatch>,
+    pub(crate) project_names: Option<SubscriptionHandle<protocol::client::projects::ProjectList>>,
     /// Shows in each pane a draft made elsewhere once one typed here has reached the hub.
     pub(super) following_drafts: Option<Task<()>>,
     /// Set by [`Self::set_linking`], so the panes are told, and by `link_changed` once a new connection is ready.
@@ -96,7 +100,7 @@ pub struct AppView {
     /// Held so it stops when the view goes away.
     pub(super) following: Option<Task<()>>,
     pub update_question: Option<UpdateQuestion>,
-    pub(super) updates: client_core::ListWatch<protocol::client::updates::UpdateStatus>,
+    pub(super) updates: SubscriptionHandle<protocol::client::updates::UpdateStatus>,
     _catalog: client_core::ListWatch<protocol::client::agent_catalog::Catalog>,
     pub(super) hub_update_asked: Option<super::updating_hub::HubUpdateAsk>,
     pub quitting: Quitting,
@@ -140,12 +144,13 @@ impl AppView {
         let progress = super::progress::Progress::start(&hub, cx);
         let (link, following) = Self::start_link(&mut hub, cx);
         let linked = link.hub();
+        quitting::wait_for(&linked, cx);
         Self {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
-            updates: Self::watch_hub(&linked, cx),
-            _catalog: linked.watch_catalog(),
+            updates: SubscriptionHandle::new(&linked, |api: HubUpdatesClient| api.current(), cx),
+            _catalog: linked.watch(|api: AgentCatalogClient| api.current()),
             linked,
             following_drafts: None,
             link,
@@ -197,38 +202,16 @@ impl AppView {
         }
     }
 
-    fn watch_hub(
-        linked: &Hub,
-        cx: &mut Context<Self>,
-    ) -> client_core::ListWatch<protocol::client::updates::UpdateStatus> {
-        let updates = linked.watch_updates();
-        quitting::wait_for(linked, cx);
-        Self::redraw_on(updates.changed().clone(), cx);
-        updates
-    }
-
     pub(super) fn follow_projects(&mut self, cx: &mut Context<Self>) {
         if self.project_names.is_some() {
             return;
         }
-        let names = self.linked.watch_projects();
+        let names = SubscriptionHandle::new(&self.linked, |api: ProjectsClient| api.summaries(), cx);
         // An older hub already supplies the names in its records. Try again on the next connection.
         if names.current().is_err() {
             return;
         }
-        Self::redraw_on(names.changed().clone(), cx);
         self.project_names = Some(names);
-    }
-
-    fn redraw_on(changed: flume::Receiver<()>, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            while changed.recv_async().await.is_ok() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
     }
 
     fn tool_sign_in(cx: &mut Context<Self>) -> Entity<ToolSigningIn> {

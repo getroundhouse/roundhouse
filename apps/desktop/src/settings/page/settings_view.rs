@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use client_core::records::Snapshot;
-use client_core::{Hub, RecordsFeed};
+use client_core::{Hub, RecordsFeed, Round};
 use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ScrollBounce;
@@ -13,10 +13,11 @@ use gpui_kit::{
     RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
     div,
 };
+use protocol::client::switches::Switches;
 
 use super::navigation::Navigation;
 use super::panel::OpenPanel;
-use super::{agents, general, git, layout, notifications, permissions, providers, rows, sidebar, voice};
+use super::{agents, general, git, hub_lists, layout, notifications, permissions, providers, rows, sidebar, voice};
 use crate::app::TOP_STRIP;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::{CloseSettingsPanel, FindSetting};
@@ -110,7 +111,7 @@ impl RenderOnce for SettingsView {
         });
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
-        let switches = crate::hub_list::switches(&self.linked, self.chosen.entity_id(), window, cx);
+        let switches = hub_lists::switches(&self.linked, self.chosen.entity_id(), window, cx);
         let sections = found(sections(&self.hub, chosen.as_ref(), switches), &search.read(cx).value());
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
@@ -331,7 +332,7 @@ pub(super) struct Section {
 pub(super) fn sections(
     hub: &OfHub,
     chosen: Option<&PageId>,
-    switches: Option<(Option<client_core::Round>, protocol::client::switches::Switches)>,
+    switches: Option<(Option<Round>, Switches)>,
 ) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page()];
     pages.extend(permissions::page());

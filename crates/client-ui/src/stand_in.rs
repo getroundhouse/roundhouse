@@ -52,11 +52,19 @@ pub(crate) fn open<V: Render>(
     cx: &mut TestAppContext,
     make: impl FnOnce(&Hub, &mut Context<V>) -> V,
 ) -> (Entity<V>, mpsc::UnboundedReceiver<Call>, &mut VisualTestContext) {
-    cx.update(gpui_kit::init);
     let (asked, calls) = mpsc::unbounded_channel();
     let hub = Hub::caught_up_on(&stand_in_hub::sending_to(ClientToHub::client(Asked(asked))));
-    let (page, cx) = cx.add_window_view(|_, cx| Cached(cx.new(|cx| make(&hub, cx))));
+    let (view, cx) = window(cx, |cx| make(&hub, cx));
+    (view, calls, cx)
+}
+
+pub(crate) fn window<V: Render>(
+    cx: &mut TestAppContext,
+    make: impl FnOnce(&mut Context<V>) -> V,
+) -> (Entity<V>, &mut VisualTestContext) {
+    cx.update(gpui_kit::init);
+    let (page, cx) = cx.add_window_view(|_, cx| Cached(cx.new(make)));
     let view = page.read_with(cx, |page, _| page.0.clone());
     cx.run_until_parked();
-    (view, calls, cx)
+    (view, cx)
 }

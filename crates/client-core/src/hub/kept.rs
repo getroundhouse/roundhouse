@@ -3,17 +3,12 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
-use protocol::client::account_limits::Heard;
-use protocol::client::agent_catalog::Catalog;
-use protocol::client::projects::ProjectList;
-use protocol::client::providers::Configurations;
-use protocol::client::switches::Switches;
-use protocol::client::updates::UpdateStatus;
 use protocol::model::DeviceId;
+use rrpc::{Apply, Client, Message, Read};
 
 use super::in_use::InUse;
-use crate::client::{Carried, Lasting, Views};
-use crate::{Connection, Drafts, RecordsFeed};
+use crate::client::{Carried, Lasting, Lists};
+use crate::{Connection, Drafts, ListWatch, RecordsFeed};
 
 pub(crate) struct Kept {
     /// Started with the link, so what's opened before there's a connection has records to take its own into.
@@ -39,25 +34,8 @@ pub(crate) struct Kept {
 struct Opened {
     /// Caught up or not, since what's followed starts again from where it stands on it.
     connection: Option<Connection>,
-    projects: Views<ProjectList>,
-    providers: Views<Configurations>,
-    updates: Views<UpdateStatus>,
-    switches: Views<Switches>,
-    catalog: Views<Catalog>,
-    limits: Views<Heard>,
+    lists: Lists,
     each: Vec<Box<dyn Carried>>,
-}
-
-impl Opened {
-    /// A refused dial cannot leave any list showing data from an earlier connection.
-    fn reconnect_lists(&self, connection: Option<&Connection>) {
-        self.projects.reconnect(connection);
-        self.providers.reconnect(connection);
-        self.updates.reconnect(connection);
-        self.switches.reconnect(connection);
-        self.catalog.reconnect(connection);
-        self.limits.reconnect(connection);
-    }
 }
 
 impl Kept {
@@ -178,59 +156,33 @@ impl Kept {
         self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
-        opened.reconnect_lists(Some(connection));
+        opened.lists.reconnect(Some(connection));
         if feed.is_some() {
             opened.each.retain(|open| open.carry_on(connection));
         }
         feed
     }
 
-    pub(crate) fn watch_projects(&self) -> crate::ProjectWatch {
+    pub(crate) fn watch<C, S, U>(&self, call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static) -> ListWatch<S>
+    where
+        C: From<Client>,
+        S: Message + Sync + Apply<U>,
+        U: Message,
+    {
         let mut opened = self.opened.lock();
-        let Opened { connection, projects, .. } = &mut *opened;
-        projects.watch(connection.as_ref())
+        let Opened { connection, lists, .. } = &mut *opened;
+        lists.watch(call, connection.as_ref())
     }
 
-    pub(crate) fn watch_providers(&self) -> crate::ListWatch<Configurations> {
-        let mut opened = self.opened.lock();
-        let Opened { connection, providers, .. } = &mut *opened;
-        providers.watch(connection.as_ref())
-    }
-
-    pub(crate) fn watch_updates(&self) -> crate::ListWatch<UpdateStatus> {
-        let mut opened = self.opened.lock();
-        let Opened { connection, updates, .. } = &mut *opened;
-        updates.watch(connection.as_ref())
-    }
-
-    pub(crate) fn watch_switches(&self) -> crate::ListWatch<Switches> {
-        let mut opened = self.opened.lock();
-        let Opened { connection, switches, .. } = &mut *opened;
-        switches.watch(connection.as_ref())
-    }
-
-    pub(crate) fn watch_limits(&self) -> crate::ListWatch<Heard> {
-        let mut opened = self.opened.lock();
-        let Opened { connection, limits, .. } = &mut *opened;
-        limits.watch(connection.as_ref())
-    }
-
-    pub(crate) fn watch_catalog(&self) -> crate::ListWatch<Catalog> {
-        let mut opened = self.opened.lock();
-        let Opened { connection, catalog, .. } = &mut *opened;
-        catalog.watch(connection.as_ref())
-    }
-
-    /// Re-opens the catalog subscription on the current connection when it previously failed or went stale.
-    pub(crate) fn retry_catalog(&self) {
-        let opened = self.opened.lock();
-        if let Some(connection) = opened.connection.as_ref() {
-            opened.catalog.retry(connection);
+    pub(crate) fn retry<S: Send + Sync + 'static>(&self, list: &ListWatch<S>) {
+        if let Some(connection) = &self.opened.lock().connection {
+            list.retry(connection);
         }
     }
 
+    /// A refused dial cannot leave any list showing data from an earlier connection.
     pub(crate) fn forget_lists(&self) {
-        self.opened.lock().reconnect_lists(None);
+        self.opened.lock().lists.reconnect(None);
     }
 
     pub(crate) fn set_ready(&self, ready: Option<Connection>) {

@@ -15,7 +15,9 @@ use protocol::client::{
 };
 use protocol::frame;
 
-use crate::{Connection, Introduction, PipeClose, PipeEnd, PipeWriter, pipe as client_pipe, pipe_dialed_as};
+use crate::{
+    Connection, Introduction, PipeClose, PipeEnd, PipeWriter, Scheduled, Work, pipe as client_pipe, pipe_dialed_as,
+};
 #[cfg(unix)]
 use crate::{Ends, Transport};
 
@@ -39,7 +41,12 @@ impl crate::Ends for Device {
 
 /// A connection that makes its rRPC calls on `client` and reads nothing.
 pub fn sending_to(client: rrpc::Client) -> Connection {
-    Connection::application_with_scheduler(client, None, Device, |_| panic!("unexpected read")).unwrap().0
+    reading_on(client, |_| panic!("unexpected read"))
+}
+
+/// A connection that makes its rRPC calls on `client` and runs what it follows wherever `start` does.
+pub fn reading_on(client: rrpc::Client, start: impl Fn(Work) -> Scheduled + Send + Sync + 'static) -> Connection {
+    Connection::application_with_scheduler(client, None, Device, move |work| Ok(start(work))).unwrap().0
 }
 
 pub enum Does {

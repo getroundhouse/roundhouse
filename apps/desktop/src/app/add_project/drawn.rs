@@ -1,4 +1,5 @@
 use client_core::add_project::Toward;
+use client_ui::use_subscription;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{MoveDown, MoveUp};
 use gpui_kit::component::{IconName, h_flex, v_flex};
@@ -7,6 +8,7 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, DialogWidth, RowSize, Shaped as _, Space, Type, Typeset as _};
+use protocol::client::providers::ProvidersClient;
 
 use super::creation::Page;
 use super::dialog::Adding;
@@ -51,8 +53,10 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
 
 impl Render for Adding {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let separate = crate::hub_list::providers(&self.hub, cx.entity_id(), &self.records, window, cx)
-            .is_ok_and(|list| list.value.has_separate_filesystem());
+        let key = format!("provider-list-{}", cx.entity_id());
+        let separate = use_subscription(key, &self.hub, |api: ProvidersClient| api.configurations(), window, cx)
+            .configurations(&self.records)
+            .is_ok_and(|list| list.is_some_and(|list| list.value.has_separate_filesystem()));
         if matches!(self.page, Page::New(_) | Page::Link(_)) {
             return self.editor(separate, window, cx);
         }

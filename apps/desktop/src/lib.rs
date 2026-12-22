@@ -45,7 +45,6 @@ mod names;
 pub mod new_workspace;
 mod notifications;
 pub use client_ui::patch;
-mod hub_list;
 mod permissions;
 mod preferences;
 mod prompt_cache;

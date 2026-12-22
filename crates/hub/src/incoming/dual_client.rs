@@ -183,7 +183,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
 
     let rename = Rename { project: "r".into(), name: "Beta".into() };
     assert_eq!(hub.send(|api: ProjectsClient| api.rename(rename)).await, Ok(RenameOutcome::Renamed));
-    let names = hub.watch_projects();
+    let names = hub.watch(|api: ProjectsClient| api.summaries());
     for lost in [0, 1] {
         let round = hub.round();
         let mut status = hub.status().unwrap().watch().await.unwrap();

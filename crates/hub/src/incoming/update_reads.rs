@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use client_core::Connection;
-use protocol::client::updates::{Check, Reading};
+use protocol::client::updates::{Check, HubUpdatesClient, Reading};
 use protocol::dialing::ClientProtocol;
 use tokio::time::timeout;
 
@@ -19,8 +19,8 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
     let initial = first.start(Connection::update_status).recv().await.unwrap();
     assert_eq!(initial.check, Check::NotManaged);
     assert_eq!(listener.hub.updates.readers(), 0);
-    let card = view.watch_updates();
-    let menu = view.watch_updates();
+    let card = view.watch(|api: HubUpdatesClient| api.current());
+    let menu = view.watch(|api: HubUpdatesClient| api.current());
     waiting::task::until(WITHIN, "one watch", || {
         card.current().unwrap().is_some_and(|s| s.fresh && *s.value == initial)
     })

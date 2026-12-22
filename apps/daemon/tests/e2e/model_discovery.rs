@@ -2,7 +2,7 @@ use std::path::Path;
 
 use agents_managed::AgentClis;
 use protocol::capability::settings::{Effort, ModelCatalog, Settings};
-use protocol::client::agent_catalog::{Choices, RefreshOutcome};
+use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome};
 use protocol::dialing::{WorkerProtocol, WorkerTicket};
 use protocol::model::{AgentKind, CliVersion, ModelListKey, ModelName, NewWorkspaceDraftToKeep, ProviderName};
 use serde_json::{Value, json};
@@ -142,7 +142,7 @@ fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any
     daemon.make_through_a_provider();
 
     let on_hub = daemon.hub();
-    let watch = on_hub.hub().watch_catalog();
+    let watch = on_hub.hub().watch(|api: AgentCatalogClient| api.current());
     let key = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
     let local_key = preflight_key("local", Some(managed_version(AgentKind::Codex)));
     let catalog = wait_ready(&watch, &key);
@@ -227,7 +227,7 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
     daemon.make_through_a_provider();
 
     let on_hub = daemon.hub();
-    let watch = on_hub.hub().watch_catalog();
+    let watch = on_hub.hub().watch(|api: AgentCatalogClient| api.current());
     let key = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
     let _claude = wait_ready(&watch, &claude_preflight_key("recording"));
     wait_until("proactive discovery fails", || {
@@ -255,7 +255,7 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
     daemon.start_hub();
 
     let restarted = daemon.hub();
-    let watch = restarted.hub().watch_catalog();
+    let watch = restarted.hub().watch(|api: AgentCatalogClient| api.current());
     let cached = wait_ready(&watch, &key);
     assert_eq!(cached.default_model, Some(model));
     wait_until("post-restart ephemeral instances destroyed", || live_provider_instances(&daemon).is_empty());
@@ -269,7 +269,7 @@ fn per_workspace_provider_skips_ambient_preflight_without_booting_instances() {
     daemon.make_through_ephemeral_provider();
 
     let on_hub = daemon.hub();
-    let watch = on_hub.hub().watch_catalog();
+    let watch = on_hub.hub().watch(|api: AgentCatalogClient| api.current());
     let local_codex = preflight_key("local", Some(managed_version(AgentKind::Codex)));
     let _local = wait_ready(&watch, &local_codex);
     let _claude_local = wait_ready(&watch, &claude_preflight_key("local"));

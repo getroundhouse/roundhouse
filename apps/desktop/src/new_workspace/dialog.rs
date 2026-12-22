@@ -2,14 +2,15 @@ use std::rc::Rc;
 
 use client_core::hints::Field;
 use client_core::records::Snapshot;
-use client_core::{Agents, FilesFor, ListWatch};
+use client_core::{Agents, FilesFor};
 use client_ui::references::Links;
-use client_ui::{MessageEditor, MessageOptions, plan_mode};
+use client_ui::{MessageEditor, MessageOptions, SubscriptionHandle, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Subscription, Window, px};
 use keeping::Keeping;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
+use protocol::client::providers::ProvidersClient;
 use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, ProjectId, ProviderName, RepositoryId};
 use protocol::prompt::Prompt;
 
@@ -52,7 +53,7 @@ pub(crate) enum DialogEvent {
 pub struct NewWorkspaceDialog {
     pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
     pub(super) model_lookup: client_ui::FollowedModels,
-    pub(super) providers: ListWatch<protocol::client::providers::Configurations>,
+    pub(super) providers: SubscriptionHandle<protocol::client::providers::Configurations>,
     pub(super) project: ProjectId,
     pub(super) repository: Option<RepositoryId>,
     /// `None` for wherever the project's workspaces run.
@@ -158,9 +159,8 @@ impl NewWorkspaceDialog {
                 this.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
             }
         });
-        let mut model_lookup = client_ui::FollowedModels::default();
-        model_lookup.watch(keeping.hub(), cx);
-        let providers = keeping.hub().watch_providers();
+        let model_lookup = client_ui::FollowedModels::new(keeping.hub(), cx);
+        let providers = SubscriptionHandle::new(keeping.hub(), |api: ProvidersClient| api.configurations(), cx);
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
         Self {
             project,

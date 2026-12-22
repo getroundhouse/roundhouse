@@ -8,11 +8,12 @@ use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::client::updates::UpdateOutcome;
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
+use rrpc::{Apply, Client, Message, Read};
 
 use super::Kept;
 use crate::{
-    Commands, Connection, Drafts, FilesFor, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack, RecordsFeed, Reply,
-    Result, View,
+    Commands, Connection, Drafts, FilesFor, ListWatch, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack,
+    RecordsFeed, Reply, Result, View,
 };
 
 /// The hub a view shows, whichever connection its [`Link`](crate::link::Link) has. Each clone is the same hub. What
@@ -33,37 +34,24 @@ impl Hub {
         self.start_read(Connection::hub_status)
     }
 
-    pub fn watch_projects(&self) -> crate::ProjectWatch {
-        self.kept.watch_projects()
+    /// Follows what `call` asks for, over every connection from now on. Everything making the same call shares one
+    /// subscription, which ends once the last has gone.
+    pub fn watch<C, S, U>(&self, call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static) -> ListWatch<S>
+    where
+        C: From<Client>,
+        S: Message + Sync + Apply<U>,
+        U: Message,
+    {
+        self.kept.watch(call)
     }
 
-    pub fn watch_providers(&self) -> crate::ListWatch<protocol::client::providers::Configurations> {
-        self.kept.watch_providers()
-    }
-
-    pub fn watch_updates(&self) -> crate::ListWatch<protocol::client::updates::UpdateStatus> {
-        self.kept.watch_updates()
-    }
-
-    pub fn watch_switches(&self) -> crate::ListWatch<Switches> {
-        self.kept.watch_switches()
-    }
-
-    pub fn watch_limits(&self) -> crate::ListWatch<protocol::client::account_limits::Heard> {
-        self.kept.watch_limits()
-    }
-
-    pub fn watch_catalog(&self) -> crate::ListWatch<protocol::client::agent_catalog::Catalog> {
-        self.kept.watch_catalog()
-    }
-
-    /// Re-opens a failed or stale `AgentCatalog.current` subscription on the current connection.
-    pub fn retry_catalog(&self) {
-        self.kept.retry_catalog();
+    /// Follows `list` again if it failed or went stale.
+    pub fn retry<S: Send + Sync + 'static>(&self, list: &ListWatch<S>) {
+        self.kept.retry(list);
     }
 
     /// Settings can only offer an edit on the connection that supplied a fresh reading.
-    pub fn switches(&self, watch: &crate::ListWatch<Switches>) -> Option<(Option<Round>, Switches)> {
+    pub fn switches(&self, watch: &ListWatch<Switches>) -> Option<(Option<Round>, Switches)> {
         let (round, ready) = self.kept.connection_round();
         let edit = ready.as_ref().filter(|c| !c.is_disconnected()).map(|_| Round(round));
         let reading = watch.current().ok()??;
