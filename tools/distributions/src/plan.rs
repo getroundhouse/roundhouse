@@ -1,5 +1,5 @@
 use serde::Serialize;
-use update_feed::{HubRecord, Providers, provider_key};
+use update_feed::{Channel, HubRecord, Providers, provider_key};
 
 use crate::contents::Contents;
 use crate::target::{PACK_ID, System, Target};
@@ -9,6 +9,7 @@ use crate::target::{PACK_ID, System, Target};
 #[derive(Debug, Serialize)]
 pub struct Plan<'a> {
     pub target: Target,
+    pub channel: Channel,
     pub rust_target: &'static str,
     pub version: &'a str,
     /// Signed description of this app build, independent of where it is offered.
@@ -102,6 +103,11 @@ pub enum Smoke {
 
 impl Target {
     pub fn plan(self, version: &str) -> Plan<'_> {
+        self.app_on(version, Channel::Edge)
+    }
+
+    /// App promotion leaves the independently published provider lists alone.
+    pub fn app_on(self, version: &str, channel: Channel) -> Plan<'_> {
         let desktop = Desktop {
             full: self.build_key(version, "full.nupkg"),
             delta: self.build_key(version, "delta.nupkg"),
@@ -118,7 +124,7 @@ impl Target {
             },
             runtime: self.runtime(),
             feed: self.feed(),
-            downloads: self.downloads(version),
+            downloads: self.downloads_on(version, channel),
             contents: Contents::desktop(self),
             signing: match self.system() {
                 System::Mac => Signing::SignAndNotarizeApp,
@@ -128,7 +134,7 @@ impl Target {
         };
         let record = HubRecord { version, channel: self.name() };
         let hub = self.has_hub().then(|| Hub {
-            download: format!("channels/edge/{PACK_ID}-{}-hub.tar.gz", self.name()),
+            download: channel.download(&format!("{PACK_ID}-{}-hub.tar.gz", self.name())),
             archive: Archive {
                 key: self.build_key(version, "hub.tar.gz"),
                 file: record.archive_name(),
@@ -148,10 +154,11 @@ impl Target {
         });
         Plan {
             target: self,
+            channel,
             version,
             rust_target: self.rust_target(),
             manifest: self.build_key(version, "manifest.json"),
-            current: self.selection(),
+            current: channel.selection(self.name()),
             desktop,
             hub,
             worker,

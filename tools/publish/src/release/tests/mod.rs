@@ -6,5 +6,6 @@ mod floors;
 mod hubs;
 mod install;
 mod manifests;
+mod promote;
 mod publishing;
 mod refusing;

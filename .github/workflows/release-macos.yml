@@ -83,9 +83,9 @@ jobs:
         run: |
           version="$("$PUBLISH" version)"
           work="$RUNNER_TEMP/package"
-          "$PUBLISH" release prepare --target "$TARGET" --store "$RUNNER_TEMP/bucket" --version "$version" --work "$work"
+          "$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$RUNNER_TEMP/bucket" --version "$version" --work "$work"
           "$PUBLISH" package --prebuilt "$RUNNER_TEMP/binaries" --out "$work" --sign -
-          "$PUBLISH" release merge --target "$TARGET" --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
+          "$PUBLISH" release merge --channel edge --target "$TARGET" --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
       # Short, since a hub a failed step left running could hold it open.
       - name: Run the packaged CLI, hub and worker
         timeout-minutes: 5
@@ -180,7 +180,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
         run: |
-          state="$("$PUBLISH" release prepare --target "$TARGET" --store "$STORE" --version "$VERSION" \
+          state="$("$PUBLISH" release prepare --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" \
             --work "$PACKAGE")"
           echo "$VERSION is $state"
           echo "state=$state" >> "$GITHUB_OUTPUT"
@@ -222,16 +222,16 @@ jobs:
         env:
           FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
         run: |
-          "$PUBLISH" release merge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
+          "$PUBLISH" release merge --channel edge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
             --floors "$RUNNER_TEMP/binaries/floors.json"
       - name: Publish
         if: steps.feed.outputs.state == 'new' || steps.feed.outputs.state == 'built'
         env: *store-credentials
         run: |
-          "$PUBLISH" release upload --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
+          "$PUBLISH" release upload --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
       - name: Check what apps read
         run: |
-          "$PUBLISH" release check --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
+          "$PUBLISH" check-channel --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
       - name: Record publication and measure new packages
         id: sizes
         if: always()

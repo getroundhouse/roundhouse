@@ -140,3 +140,22 @@ fn the_bucket_separates_builds_channels_and_provider_versions() {
         }
     }
 }
+
+#[test]
+fn channel_changes_only_the_app_feed_and_public_download_names() {
+    for target in Target::ALL {
+        let edge = target.plan(VERSION);
+        let stable = target.app_on(VERSION, update_feed::Channel::Stable);
+        assert_eq!(stable.current, format!("channels/stable/{}.json", target.name()));
+        assert_eq!(stable.manifest, edge.manifest);
+        assert_eq!(stable.desktop.full, edge.desktop.full);
+        assert_eq!(stable.desktop.delta, edge.desktop.delta);
+        for (stable, edge) in stable.desktop.downloads.iter().zip(edge.desktop.downloads) {
+            assert_eq!(stable.download, format!("channels/stable/{}", edge.file));
+            assert_eq!(stable.versioned, edge.versioned);
+        }
+        for (stable, edge) in stable.providers.iter().zip(edge.providers) {
+            assert_eq!(stable.current, edge.current);
+        }
+    }
+}

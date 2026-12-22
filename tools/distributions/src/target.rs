@@ -78,7 +78,7 @@ impl Target {
     }
 
     pub fn selection(self) -> String {
-        update_feed::app_selection(self.name())
+        update_feed::Channel::Edge.selection(self.name())
     }
 
     /// The last selection older installations can read before they start following Edge.
@@ -93,6 +93,10 @@ impl Target {
     /// Velopack replaces these downloads on every release. Its full and optional delta packages are versioned
     /// separately and named by its feed.
     pub fn downloads(self, version: &str) -> Vec<Download> {
+        self.downloads_on(version, update_feed::Channel::Edge)
+    }
+
+    pub(crate) fn downloads_on(self, version: &str, channel: update_feed::Channel) -> Vec<Download> {
         let named = |format| {
             let (ending, stored, content_type) = match format {
                 DownloadFormat::Portable => ("-Portable.zip", "portable.zip", "application/zip"),
@@ -101,7 +105,7 @@ impl Target {
             };
             Download {
                 versioned: self.build_key(version, stored),
-                download: format!("channels/edge/{PACK_ID}-{}{ending}", self.name()),
+                download: channel.download(&format!("{PACK_ID}-{}{ending}", self.name())),
                 file: format!("{PACK_ID}-{}{ending}", self.name()),
                 format,
                 content_type,

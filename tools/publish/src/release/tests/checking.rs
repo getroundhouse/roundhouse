@@ -56,7 +56,7 @@ fn the_check_refuses_a_feed_or_package_apps_wouldn_t_get() {
 
         fs::copy(run.releases().join(bench.package_name("0.1.2", "Full")), bench.in_bucket(&package)).unwrap();
         bench.check(&run, "0.1.2", 1).unwrap();
-        let with_another_key = Run { dir: run.dir.clone(), target: run.target, key: another_key() };
+        let with_another_key = Run { dir: run.dir.clone(), key: another_key(), ..run };
         refused(bench.check(&with_another_key, "0.1.2", 1), "doesn't match the app's key");
         refused(bench.check(&run, "0.1.3", 1), "the published feed doesn't list 0.1.3");
         refused(bench.check(&bench.work(), "0.1.2", 1), "so this run published nothing to check");

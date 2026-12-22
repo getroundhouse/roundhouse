@@ -4,6 +4,7 @@
 //! The workflow serializes publication per target. A retry after the manifest was written needs no packaging
 //! or notarization. Once a signed feed reaches staging, a retry can also finish publication without signing.
 
+mod candidate;
 mod channel;
 mod check;
 pub(crate) mod feed;
@@ -11,12 +12,14 @@ mod floors;
 mod manifest;
 mod merge;
 mod prepare;
+pub(crate) mod promote;
 mod record;
 mod run;
 #[cfg(test)]
 mod tests;
 mod upload;
 
+pub(crate) use channel::accepts;
 pub(crate) use check::check;
 pub(crate) use feed::parse_version;
 pub(crate) use floors::Floors;

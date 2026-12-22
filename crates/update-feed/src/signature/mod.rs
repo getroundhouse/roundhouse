@@ -1,5 +1,5 @@
-//! The signature is Ed25519 over the feed's exact bytes, as `roundhouse-publish release merge --sign` makes it: the raw
-//! 64 bytes, at the same path with `.sig` appended.
+//! `roundhouse-publish release merge --channel edge --sign` signs the feed's exact bytes with Ed25519.
+//! The raw 64 bytes go at the same path with `.sig` appended.
 
 mod key;
 mod published;

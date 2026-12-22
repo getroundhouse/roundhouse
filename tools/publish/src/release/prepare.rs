@@ -3,13 +3,14 @@
 use std::{fmt, fs};
 
 use anyhow::Context as _;
+use distributions::Plan;
 use rayon::prelude::*;
 use serde_json::Value;
 
 use super::feed::{
     BUILD, assets_of, file_name, matches_bytes, newest_full, newest_of, of_version, parse_version, size_of, version_of,
 };
-use super::manifest::stored;
+use super::manifest::{Manifest, stored};
 use super::record::signed_record;
 use super::run::{Run, Source, published};
 use crate::signed::{Signed, write, write_pair};
@@ -44,7 +45,7 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
         "{} has files from an earlier run, so start from an empty directory",
         run.dir.display()
     );
-    let feed = run.target.selection();
+    let feed = run.selection();
     let (base, source) = base_of(store, run)?;
     let assets = match &base {
         Some(base) => assets_of(&base.file)?,
@@ -72,7 +73,7 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
     if let Some(base) = &base {
         write_pair(&run.base(), &feed, base)?;
     }
-    let plan = run.target.plan(version);
+    let plan = run.plan(version);
     if let Some((pair, _)) = stored(store, run, &plan)? {
         write_pair(&run.base(), &plan.manifest, &pair)?;
         return Ok(Found::Built);
@@ -89,7 +90,7 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
 /// Velopack needs the public package name even when the bytes come from a versioned build.
 fn download_base(store: &dyn Store, run: &Run, latest: &Value) -> anyhow::Result<()> {
     let name = file_name(latest)?;
-    let plan = run.target.plan(version_of(latest)?);
+    let plan = run.plan(version_of(latest)?);
     anyhow::ensure!(latest.get(BUILD) == Some(&Value::from(plan.manifest)), "wrong build reference for {name}");
     let key = &plan.desktop.full;
     let package = store.get(key)?.with_context(|| format!("the newest full package, {key}, isn't in the bucket"))?;
@@ -98,8 +99,11 @@ fn download_base(store: &dyn Store, run: &Run, latest: &Value) -> anyhow::Result
 }
 
 pub(crate) fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, Source)> {
-    if let Some((base, source)) = published(store, run, &run.target.selection())? {
+    if let Some((base, source)) = published(store, run, &run.selection())? {
         return Ok((Some(base), source));
+    }
+    if run.channel != update_feed::Channel::Edge {
+        return Ok((None, Source::Live));
     }
     // The previous publisher could have left a newer, fully signed pair in staging.
     Ok(match published(store, run, &run.target.bridge_selection())? {
@@ -117,42 +121,65 @@ fn already_published(
     latest: bool,
     source: Source,
 ) -> anyhow::Result<Found> {
-    let feed = run.target.selection();
+    let feed = run.selection();
     write_pair(&run.feed(), &feed, base)?;
     let full = this_release_s.iter().find(|a| a.get(BUILD).is_some()).context("missing full package")?;
     let version = version_of(full)?;
-    let plan = run.target.plan(version);
-    let (signed, build) = stored(store, run, &plan)?.context("missing published manifest")?;
-    anyhow::ensure!(build.assets(&plan.manifest, None).first() == Some(*full), "manifest disagrees with feed");
-    if latest {
-        super::channel::verify(&plan, &signed.file, &base.file)?;
-    }
-    write_pair(&run.feed(), &plan.manifest, &signed)?;
-    if let Some(hub) = &plan.hub {
-        let name = &hub.archive.signed_record;
-        let record = Signed::get(store, name)?.with_context(|| format!("missing {name}"))?;
-        write_pair(&run.feed(), name, &record)?;
-        signed_record(run, version, &base.file)?;
-    }
+    let plan = run.plan(version);
+    let build = collect_build(store, run, &plan, base, full, latest)?;
     if latest && source == Source::Staged {
         build.verify_files(store, &plan, this_release_s)?;
         // Edge goes live last. Both old pairs can be torn, so only use their presence to
         // identify the handoff. The verified Edge staging pair supplies all the bytes.
-        if Signed::get(store, &feed)?.is_none()
+        if run.channel == update_feed::Channel::Edge
+            && Signed::get(store, &feed)?.is_none()
             && Signed::candidates(store, &run.target.bridge_selection())?.iter().any(|(_, pair)| pair.is_some())
         {
             super::upload::freeze(store, &plan, base)?;
         }
         base.activate(store, &feed)?;
     } else {
-        build.files(&plan, this_release_s).par_iter().try_for_each(|file| -> anyhow::Result<()> {
-            anyhow::ensure!(
-                store.size(file.key)? == Some(size_of(file.description)?),
-                "{} is published in the feed but missing from the bucket",
-                file.key
-            );
-            Ok(())
-        })?;
+        check_sizes(store, &plan, &build, this_release_s)?;
     }
     Ok(Found::Published)
+}
+
+/// Keep the verified metadata a later step needs, without downloading the packages.
+pub(super) fn collect_build(
+    store: &dyn Store,
+    run: &Run,
+    plan: &Plan<'_>,
+    base: &Signed,
+    full: &Value,
+    latest: bool,
+) -> anyhow::Result<Manifest> {
+    let (signed, build) = stored(store, run, plan)?.context("missing published manifest")?;
+    anyhow::ensure!(build.assets(&plan.manifest, None).first() == Some(full), "manifest disagrees with feed");
+    if latest {
+        super::channel::verify(plan, &signed.file, &base.file)?;
+    }
+    write_pair(&run.feed(), &plan.manifest, &signed)?;
+    if let Some(hub) = &plan.hub {
+        let name = &hub.archive.signed_record;
+        let record = Signed::get(store, name)?.with_context(|| format!("missing {name}"))?;
+        write_pair(&run.feed(), name, &record)?;
+        signed_record(run, plan.version, &base.file)?;
+    }
+    Ok(build)
+}
+
+pub(super) fn check_sizes(
+    store: &dyn Store,
+    plan: &Plan<'_>,
+    build: &Manifest,
+    listed: &[&Value],
+) -> anyhow::Result<()> {
+    build.files(plan, listed).par_iter().try_for_each(|file| -> anyhow::Result<()> {
+        anyhow::ensure!(
+            store.size(file.key)? == Some(size_of(file.description)?),
+            "{} is published in the feed but missing from the bucket",
+            file.key
+        );
+        Ok(())
+    })
 }

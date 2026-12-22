@@ -4,7 +4,7 @@ use anyhow::Context as _;
 use clap::{Args, Parser, Subcommand};
 use distributions::Target;
 
-use crate::checking::Host;
+use super::app;
 use crate::work::Work;
 use crate::{built, checking, providers, release, store};
 
@@ -41,6 +41,9 @@ enum Publishes {
         /// A target such as linux-arm64. Omit to show all targets.
         #[arg(long, value_parser = target_named)]
         target: Option<Target>,
+        /// The app channel whose feed and download keys to show.
+        #[arg(long, default_value = "edge", value_parser = channel_named)]
+        channel: update_feed::Channel,
         #[arg(long)]
         version: String,
     },
@@ -56,62 +59,22 @@ enum Publishes {
     },
     /// Summarize a release workflow run and compare its packages to a previous report.
     Report(crate::report::Report),
-    /// A platform's release, as an update: its packages, its feed, and what people download.
+    /// Publish a new app build for one target.
     Release {
         #[command(subcommand)]
-        step: ReleaseStep,
+        step: app::Release,
     },
+    /// Select and promote one app version across all supported targets.
+    Promote {
+        #[command(subcommand)]
+        step: app::Promote,
+    },
+    /// Verify signed app metadata and downloads through the public host.
+    CheckChannel(app::CheckChannel),
     /// A platform's list of providers, and their archives.
     Providers {
         #[command(subcommand)]
         step: ProvidersStep,
-    },
-}
-
-#[derive(Subcommand)]
-enum ReleaseStep {
-    /// Read the published feed, once its signature matches, and print `published`, `built` or `new`.
-    Prepare {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        store: String,
-        #[arg(long)]
-        version: String,
-    },
-    /// Write the feed and all supporting metadata for this target.
-    Merge {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        version: String,
-        /// Keep the latest releases in addition to required upgrade steps.
-        #[arg(long, default_value_t = 10)]
-        keep: usize,
-        /// Both update floors from the native build.
-        #[arg(long)]
-        floors: PathBuf,
-        /// Sign the generated files with `FEED_SIGNING_KEY`.
-        #[arg(long)]
-        sign: bool,
-    },
-    /// Upload the release's packages and the signed feed.
-    Upload {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        store: String,
-        #[arg(long)]
-        version: String,
-    },
-    /// Check what apps read.
-    Check {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long, default_value = update_feed::URL)]
-        url: String,
-        #[arg(long)]
-        version: String,
     },
 }
 
@@ -158,23 +121,26 @@ enum ProvidersStep {
 }
 
 #[derive(Args)]
-struct Run {
+pub(super) struct Run {
     /// Target key in the feed name, such as linux-arm64.
     #[arg(long, value_parser = target_named)]
-    target: Target,
+    pub(super) target: Target,
     /// The run's folder.
     #[arg(long)]
-    work: PathBuf,
+    pub(super) work: PathBuf,
 }
 
 impl Run {
     fn work(self) -> Work {
         Work::new(self.work, self.target, update_feed::KEY)
     }
+}
 
-    fn release(self) -> release::Run {
-        release::Run { dir: self.work, target: self.target, key: update_feed::KEY }
-    }
+pub(super) fn channel_named(name: &str) -> anyhow::Result<update_feed::Channel> {
+    use update_feed::Channel;
+    Channel::ALL.into_iter().find(|channel| channel.name() == name).with_context(|| {
+        format!("unknown app channel {name:?}, choose one of {}", Channel::ALL.map(Channel::name).join(", "))
+    })
 }
 
 pub(crate) fn target_named(name: &str) -> anyhow::Result<Target> {
@@ -201,13 +167,13 @@ pub(crate) fn run() -> anyhow::Result<()> {
             println!("{}", stamp.build);
             Ok(())
         }
-        Publishes::Plan { target, version } => {
+        Publishes::Plan { target, version, channel } => {
             release::parse_version(&version)?;
 
             let plans: Vec<_> = Target::ALL
                 .into_iter()
                 .filter(|candidate| target.is_none_or(|only| only == *candidate))
-                .map(|target| target.plan(&version))
+                .map(|target| target.app_on(&version, channel))
                 .collect();
             println!("{}", serde_json::to_string_pretty(&plans)?);
             Ok(())
@@ -216,45 +182,20 @@ pub(crate) fn run() -> anyhow::Result<()> {
             crate::report::sizes(&run.work, run.target, &version, providers)
         }
         Publishes::Report(args) => args.run(),
-        Publishes::Release { step } => run_release(step),
+        Publishes::Release { step } => step.run(),
+        Publishes::Promote { step } => step.run(),
+        Publishes::CheckChannel(check) => check.run(),
         Publishes::Providers { step } => run_providers(step),
     }
 }
 
-fn environment(name: &str) -> Option<String> {
+pub(super) fn environment(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
-fn sign_metadata(files: &[PathBuf]) -> anyhow::Result<()> {
+pub(super) fn sign_metadata(files: &[PathBuf]) -> anyhow::Result<()> {
     let pem = environment("FEED_SIGNING_KEY").context("set FEED_SIGNING_KEY to the private PEM key")?;
     crate::sign::sign(files, &pem, update_feed::KEY)
-}
-
-fn run_release(step: ReleaseStep) -> anyhow::Result<()> {
-    match step {
-        ReleaseStep::Prepare { run, store, version } => {
-            let found = release::prepare(store::open(&store, &environment)?.as_ref(), &run.release(), &version)?;
-            println!("{found}");
-        }
-        ReleaseStep::Merge { run, version, keep, floors, sign } => {
-            let floors = release::Floors::read(&floors)?;
-            let files = release::metadata(&run.release(), &version, keep, &floors)?;
-            if sign {
-                sign_metadata(&files)?;
-            }
-            for path in files {
-                println!("{}", path.display());
-            }
-        }
-        ReleaseStep::Upload { run, store, version } => {
-            release::upload(store::open(&store, &environment)?.as_ref(), &run.release(), &version)?;
-        }
-        ReleaseStep::Check { run, url, version } => {
-            let host = Host::new(&url, checking::TRIES, checking::BETWEEN);
-            println!("{}", release::check(&host, &run.release(), &version)?.join("\n"));
-        }
-    }
-    Ok(())
 }
 
 fn run_providers(step: ProvidersStep) -> anyhow::Result<()> {
@@ -287,6 +228,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_edge_accepts_new_builds_and_only_stable_accepts_promotions() {
+        for name in ["edge", "stable", "beta", "current", "linux-arm64"] {
+            let parse = |args: &[&str]| {
+                Cli::try_parse_from(["rh"].into_iter().chain(args.iter().copied()).chain([
+                    "--work",
+                    "work",
+                    "--version",
+                    "0.1.42",
+                ]))
+                .is_ok()
+            };
+            assert_eq!(
+                parse(&["release", "upload", "--target", "linux-arm64", "--store", "store", "--channel", name]),
+                name == "edge"
+            );
+            assert_eq!(
+                parse(&["promote", "prepare", "--from", "edge", "--to", name, "--store", "store"]),
+                name == "stable"
+            );
+            assert_eq!(parse(&["promote", "merge", "--to", name]), name == "stable");
+            assert_eq!(parse(&["promote", "resume", "--to", name, "--store", "store"]), name == "stable");
+            assert_eq!(parse(&["check-channel", "--channel", name]), matches!(name, "edge" | "stable"));
+        }
+    }
+
+    #[test]
+    fn promotion_requires_both_channels_and_has_no_target_override() {
+        let prepare = |args: &[&str]| {
+            Cli::try_parse_from(
+                ["rh", "promote", "prepare", "--store", "store", "--work", "work"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+            .is_ok()
+        };
+        assert!(!prepare(&["--to", "stable"]));
+        assert!(!prepare(&["--from", "edge"]));
+        assert!(!prepare(&["--from", "edge", "--to", "stable", "--target", "linux-arm64"]));
+    }
+
+    #[test]
     fn every_command_uses_the_same_set_of_release_targets() {
         for name in ["linux-arm64", "osx", "edge", "beta", "stable", "linux-x64"] {
             let valid = Target::named(name).is_some();
@@ -294,7 +276,7 @@ mod tests {
                 vec!["plan", "--version", "0.1.42"],
                 vec!["package"],
                 vec!["sizes", "--work", "work", "--version", "0.1.42"],
-                vec!["release", "check", "--version", "0.1.42", "--work", "work"],
+                vec!["check-channel", "--channel", "edge", "--version", "0.1.42", "--work", "work"],
                 vec!["providers", "read", "--work", "work", "--store", "store"],
             ] {
                 let parsed = Cli::try_parse_from(["rh"].into_iter().chain(args).chain(["--target", name]));
