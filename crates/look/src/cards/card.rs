@@ -7,6 +7,7 @@ use gpui_kit::{
 };
 
 use super::{CardKind, CardWidth};
+use crate::baseline::LineText;
 use crate::colors::colors;
 use crate::icon_sizes::{IconSize, IconSizing as _};
 use crate::over::shadow;
@@ -173,14 +174,20 @@ impl CardHeading {
         let mark = self.mark.map(|mark| {
             Icon::new(mark).flex_none().sized(IconSize::Large, window).text_color(tint.unwrap_or(colors.text_muted))
         });
+        let line_text = (!self.after.is_empty() || self.end.is_some()).then(|| LineText::new(window, cx));
         let ends = self.end.is_some();
-        let end = self.end.map(|end| {
-            div().ml_auto().flex_none().typeset(Type::Detail, window).text_color(colors.text_faint).child(end)
+        let words = div().min_w_0().emphasis().text_color(tint.unwrap_or(colors.text)).child(self.words);
+        let words = match &line_text {
+            Some(line_text) => line_text.body.set(words),
+            None => words,
+        };
+        let end = self.end.zip(line_text.as_ref()).map(|(end, line_text)| {
+            line_text.detail.set(div().ml_auto().flex_none().text_color(colors.text_faint).child(end))
         });
         h_flex()
             .gap(Space::Small)
             .children(mark)
-            .child(div().min_w_0().emphasis().text_color(tint.unwrap_or(colors.text)).child(self.words))
+            .child(words)
             .children(self.after)
             .children(end)
             // In a box no taller than nothing, centred on the line, so a control taller than the heading's words

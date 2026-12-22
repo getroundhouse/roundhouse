@@ -79,11 +79,18 @@ impl RenderOnce for EditPreview {
         let handle = handle.read(cx);
         let sections = marks::marked(&self.sections);
         let language = look::language(&self.path);
-        let name = div()
-            .min_w_0()
-            .truncate()
-            .typeset_code(window, cx)
-            .text_color(look::colors(cx).text_muted)
+        let line_text = look::LineText::new(window, cx);
+        let name = line_text
+            .code
+            .set(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis_start()
+                    .text_color(look::colors(cx).text_muted),
+            )
             .child(self.path.clone());
         let mut header = look::card_heading("This edit").after(name);
         if sections.len() > 1 {

@@ -12,7 +12,7 @@ use gpui_kit::{
     App, Context, Entity, EventEmitter, IntoElement, ParentElement as _, StyleRefinement, Styled as _, Task, div,
 };
 use look::MovingMarks;
-use protocol::model::{Seq, Session, SessionId, SubagentId};
+use protocol::model::{Seq, Session, SessionId, SubagentId, WorkspaceId};
 use record::{AtWork, tick};
 
 use super::drawing::row_of;
@@ -33,6 +33,7 @@ pub struct Transcript {
     /// one.
     pub(super) round: Round,
     pub(super) read_only: bool,
+    pub(super) workspace_id: WorkspaceId,
     pub(super) session_id: SessionId,
     /// The list's id, which differs between a chat and the subagent tab showing its work.
     pub(super) list_id: String,
@@ -139,6 +140,7 @@ impl Transcript {
             round: hub.round(),
             hub,
             read_only: false,
+            workspace_id: session.workspace_id.clone(),
             session_id: session.id.clone(),
             list_id,
             session: open,
