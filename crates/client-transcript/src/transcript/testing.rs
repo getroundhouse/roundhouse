@@ -85,6 +85,11 @@ impl Transcript {
         self.log.window() == Some(self.session.requested()) && self.log.complete() && !self.passages.reading()
     }
 
+    /// Whether all the session follows has arrived, though the last of it may not have reached the list yet.
+    pub fn all_arrived(&self) -> bool {
+        self.session.caught_up()
+    }
+
     /// Whether every long text is parsed. Until then the session's height isn't settled.
     pub fn long_texts_parsed(&self) -> bool {
         self.texts.all_parsed()

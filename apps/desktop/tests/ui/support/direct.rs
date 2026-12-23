@@ -172,9 +172,13 @@ fn show_chat<'a>(mut ui: Ui<'a>, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
     ui.activate_chat(chat);
     if let Some(newest) = events.last() {
         let transcript = ui.transcript().unwrap();
+        // The outline and the chat's own records come apart from its window, and each draws the rows again.
         ui.wait("the chat's newest saved window, drawn", |ui| {
-            ui.cx.read_entity(&transcript, |t, _| t.log().through() >= newest.seq && t.window_ready())
+            ui.cx
+                .read_entity(&transcript, |t, _| t.log().through() >= newest.seq && t.window_ready() && t.all_arrived())
         });
+        // The last of it can have arrived since the frame that wait drew.
+        ui.frame();
     }
     ui
 }
