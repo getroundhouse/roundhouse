@@ -211,6 +211,8 @@ mod tests {
         assert!(matches!(result, Err(ClientError::Rpc(rrpc::Error::Timeout))));
         assert_eq!(sent.try_recv().unwrap(), "Pairing.revoke");
         assert!(sent.is_empty());
-        assert!(control.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
+        // The hub subscribes to its records there from another thread, sometimes before this looks.
+        let expected = |request| matches!(request, ClientRequest::Hello(_) | ClientRequest::Subscribe(_));
+        assert!(control.try_iter().all(expected));
     }
 }
