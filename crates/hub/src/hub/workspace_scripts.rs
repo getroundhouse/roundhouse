@@ -45,7 +45,7 @@ impl Hub {
         let id = workspace.project_id.clone();
         let ((name, scripts), hub_id) =
             self.blocking(move |store| Ok((store.workspace_scripts(&id)?, store.hub_id()?))).await?;
-        let hub_name = crate::remote::machine::this_machine_name().await;
+        let hub_name = self.machine_name.read().await;
         let providers = self.providers();
         let provider = &workspace.provider;
         let label = providers

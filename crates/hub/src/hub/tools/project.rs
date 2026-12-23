@@ -88,7 +88,7 @@ impl Hub {
         }
         let id = self.workspace(workspace).await?.project_id;
         let mut settings = self.machine_settings(&id, &provider).await?;
-        let hub = crate::remote::machine::this_machine_name().await;
+        let hub = self.machine_name.read().await;
         let current = self.current_base_image(&id, &provider).await?.is_some();
         let profile = self.providers().settings(&provider);
         let label = profile.label.as_deref().unwrap_or(provider.as_str());

@@ -43,6 +43,7 @@ use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
+use crate::remote::machine::MachineName;
 use crate::remote::{AuthorizedClients, PairingHost, ThisMachine};
 use crate::session::{Item, LiveSession, Starting};
 use crate::ssh::{Ssh, SshProgram};
@@ -72,6 +73,7 @@ pub struct Hub {
     pub(super) gh: Arc<dyn Gh>,
     pub(super) ssh: Arc<dyn Ssh>,
     pub(crate) machine: MachineEnvironment,
+    pub(super) machine_name: MachineName,
     pub(crate) client_attempts: crate::retries::Attempts<protocol::client::ClientResponse>,
     pub(super) chat_writes: crate::retries::Attempts<crate::store::operations::Saved>,
     pub(super) worker_attempts: crate::retries::Attempts<protocol::worker::AskReply>,
@@ -188,6 +190,7 @@ impl Hub {
             gh: Arc::new(GhProgram::new(machine.clone(), dirs.data)),
             ssh: Arc::new(SshProgram::new(machine.clone())),
             machine,
+            machine_name: MachineName::FromOs,
             providers,
             agents,
             updates: Updates::new(),
