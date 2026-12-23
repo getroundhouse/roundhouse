@@ -55,7 +55,7 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
     }
     // A retry may omit a delta made against a different predecessor.
     let candidates = before.iter().chain(build.packages()).collect::<Vec<_>>();
-    prune(store, run, &candidates, &after)
+    prune(store, run, &candidates, Some(&after))
 }
 
 /// A retry after the manifest became visible uses only the committed bytes. Before that point a new
@@ -112,7 +112,12 @@ pub(super) fn freeze(store: &dyn Store, plan: &Plan<'_>, pair: &Signed) -> anyho
     pair.publish(store, &plan.target.bridge_selection())
 }
 
-pub(super) fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: &[Value]) -> anyhow::Result<()> {
+pub(super) fn prune(
+    store: &dyn Store,
+    run: &Run,
+    candidates: &[&Value],
+    after: Option<&[Value]>,
+) -> anyhow::Result<()> {
     // Older clients can still select any package in the frozen feed, including its deltas.
     let bridge = Signed::get(store, &run.target.bridge_selection())?;
     let mut protected = match bridge {
@@ -122,8 +127,19 @@ pub(super) fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: 
         }
         None => Vec::new(),
     };
+    // Read holds first. A promotion stages its feeds before releasing its hold.
+    let mut holds = Vec::new();
     // A channel can be between writes of a pair. Skip deletion until we can verify both copies.
-    for other in Channel::ALL.into_iter().filter(|other| *other != run.channel) {
+    for other in Channel::ALL {
+        if other == run.channel
+            && let Some(published) = after
+        {
+            protected.extend_from_slice(published);
+            continue;
+        }
+        if let Some(hold) = super::hold::Hold::read(store, other)? {
+            holds.push(hold);
+        }
         for (_, candidate) in Signed::candidates(store, &other.selection(run.target.name()))? {
             let Some(pair) = candidate else { continue };
             if !run.matches(&pair) {
@@ -135,10 +151,13 @@ pub(super) fn prune(store: &dyn Store, run: &Run, candidates: &[&Value], after: 
     }
     candidates.par_iter().try_for_each(|asset| {
         let name = file_name(asset)?;
-        if !lists(after, name)? && !lists(&protected, name)? {
+        if !lists(&protected, name)? {
             let version = version_of(asset)?;
             let plan = run.plan(version);
             if is_full(asset)? {
+                if holds.iter().any(|hold| hold.protects(run.target, version)) {
+                    return Ok(());
+                }
                 store.delete(&plan.desktop.full)?;
                 for item in plan.desktop.downloads {
                     store.delete(&item.versioned)?;

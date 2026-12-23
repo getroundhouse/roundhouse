@@ -45,7 +45,7 @@ impl Job<'_> {
         Ok(())
     }
 
-    fn run(&self, target: Target) -> Run {
+    pub(super) fn run(&self, target: Target) -> Run {
         Run { dir: self.work.to_owned(), target, channel: self.to, key: self.key }
     }
 
@@ -171,8 +171,14 @@ impl Job<'_> {
         // The source publisher replaces its feed before pruning. A prune that read the old staging
         // pair could still be deleting files we just verified. Check after staging, once per promotion.
         // Later prunes see the staged pairs, even during recovery.
+        let hold = super::hold::Hold::read(store, self.to)?;
         if !promotions.iter().any(|p| p.started) {
             promotions.par_iter().try_for_each(|p| -> anyhow::Result<()> {
+                if let Some(hold) = &hold
+                    && hold.covers(p.from, version, p.run.target, &p.after)?
+                {
+                    return Ok(());
+                }
                 let source = SourceFeed::read(store, self.key, p.run.target, p.from)?
                     .context("missing source feed after staging")?;
                 ensure!(source.steps(version)? == p.after, "upgrade path changed before promotion");
@@ -187,9 +193,12 @@ impl Job<'_> {
                 promotion.pair.activate(store, &plan.current)?;
             }
         }
+        if let Some(hold) = hold {
+            hold.release(store, self.to, version)?;
+        }
         for promotion in promotions {
             let candidates = promotion.before.iter().collect::<Vec<_>>();
-            super::upload::prune(store, &promotion.run, &candidates, &promotion.after)?;
+            super::upload::prune(store, &promotion.run, &candidates, Some(&promotion.after))?;
         }
         Ok(())
     }
