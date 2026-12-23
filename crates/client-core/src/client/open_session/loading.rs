@@ -151,6 +151,12 @@ impl OpenSession {
         self.follow.wake();
     }
 
+    /// Whether all it follows has arrived: the window, the outline and the session's own records.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn caught_up(&self) -> bool {
+        self.follow.connected()
+    }
+
     pub(crate) fn add_pending(&self, prompt: QueuedPrompt) {
         self.follow.update(|log| Arc::make_mut(log).add_pending(prompt));
     }
