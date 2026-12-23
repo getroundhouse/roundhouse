@@ -1,32 +1,11 @@
-use std::time::Instant;
-
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
-use protocol::client::attachments::{AttachmentsClient, Location};
-use protocol::client::{ApiError, ErrorCode, attachments, files};
-use protocol::client_to_hub::RPC_TIMEOUT;
+use protocol::client::{attachments, files};
 use protocol::model::{
     AttachmentId, CommitId, FileContents, FileOpened, FilePages, FilePatched, FileRange, SessionId, TextHash,
     WorkspaceId, WorktreeFile, WorktreeFiles,
 };
 
-use super::{Connection, Reply, Result};
-use crate::Hub;
-
-impl Hub {
-    /// The full path to open in the worktree, or `None` while the attachment awaits placement.
-    pub fn attachment_location(&self, chat: SessionId, id: AttachmentId) -> Reply<Option<String>> {
-        let deadline = Instant::now() + RPC_TIMEOUT;
-        self.start_read(move |connection| {
-            let client = connection.ready_application()?.client(deadline);
-            let call = AttachmentsClient::new(client).location(chat, id.clone());
-            match call.enqueue()?.wait()? {
-                Location::Placed(path) => Ok(Some(path)),
-                Location::NotPlaced => Ok(None),
-                Location::NotFound => Err(ApiError::new(ErrorCode::NotFound, format!("no attachment {id}")).into()),
-            }
-        })
-    }
-}
+use super::{Connection, Result};
 
 impl Connection {
     pub fn attachment_add(
@@ -135,53 +114,5 @@ impl Connection {
     ) -> Result<FilePages> {
         let (id, commit, path, pages) = (id.clone(), commit.clone(), path.to_string(), pages.to_vec());
         self.call(files::WorkspaceFilePages { id, commit, path, page_lines, pages })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use protocol::client::v7::ClientToHub;
-    use rrpc::Error;
-
-    use super::*;
-    use crate::ClientError;
-    use crate::client::queries::{Peer, Query, control_pipe};
-
-    #[test]
-    fn location_reports_failures_and_discards_late_replies() {
-        let (connection, _) = control_pipe("phone");
-        let (send, requests) = flume::unbounded();
-        connection.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected watch")).unwrap();
-        let hub = Hub::caught_up_on(&connection);
-        let (chat, id) = (SessionId::from("s"), AttachmentId::from("log"));
-        let locate = |answer| {
-            let before = Instant::now();
-            let pending = hub.attachment_location(chat.clone(), id.clone());
-            let submitted = Instant::now();
-            let Query { request, respond } = requests.recv_timeout(waiting::LIMIT).unwrap();
-            assert_eq!(request.method.name, "Attachments.location");
-            assert_eq!(request.input, rrpc::encode((&chat, &id)).unwrap());
-            assert!((before + RPC_TIMEOUT..=submitted + RPC_TIMEOUT).contains(&request.deadline.unwrap()));
-            respond.send(answer).unwrap();
-            pending
-        };
-
-        assert!(locate(Err(Error::Unsupported)).wait().unwrap_err().is_unsupported());
-        assert!(locate(Err(Error::Unauthorized)).wait().unwrap_err().is_unauthorized());
-        assert!(matches!(locate(Err(Error::Timeout)).wait(), Err(ClientError::Rpc(Error::Timeout))));
-        let reply = rrpc::encode;
-        assert!(locate(reply(Location::NotFound)).wait().unwrap_err().is_not_found());
-        let failed = locate(Err(Error::Internal)).wait().unwrap_err();
-        assert_eq!(
-            crate::refusals::couldnt("open build.log", &failed),
-            "Couldn't open build.log: the service could not complete the exchange"
-        );
-        assert!(matches!(failed, ClientError::Rpc(Error::Internal)));
-        let malformed = locate(Ok(Vec::new())).wait();
-        assert!(matches!(malformed, Err(ClientError::Rpc(Error::Malformed))));
-
-        let old = locate(reply(Location::Placed("/w/old.log".into())));
-        connection.disconnect();
-        assert!(matches!(old.wait(), Err(ClientError::Rpc(Error::Disconnected))));
     }
 }

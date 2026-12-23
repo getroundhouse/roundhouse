@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use client_core::ClientError;
 use client_core::records::Snapshot;
+use client_core::{ClientError, refusals};
 use client_ui::model_selection::Choices;
 use client_ui::model_selection::settings::{Editor, Event, Preview};
 use client_ui::use_subscription;
@@ -136,10 +136,10 @@ fn listen(
         let editor = editor.downgrade();
         match event {
             Event::Save(prefs) => {
-                let save = asking.hub.save_model_preferences(prefs.clone());
+                let prefs = prefs.clone();
+                let save = asking.hub.send(|api: AgentCatalogClient| api.save_preferences(prefs));
                 cx.spawn(async move |_, cx| {
-                    let result =
-                        save.recv().await.map_err(|e| client_core::refusals::couldnt("save model settings", &e));
+                    let result = save.await.map_err(|e| refusals::couldnt("save model settings", &e.into()));
                     let _ = editor.update(cx, |t, cx| t.saved(result, cx));
                 })
                 .detach();

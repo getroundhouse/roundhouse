@@ -97,7 +97,7 @@ fn answers(connection: &Connection) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_app_can_list_mcp_oauth_clients_for_a_project_in_its_records() {
-    use protocol::client::mcp_oauth::Clients;
+    use protocol::client::mcp_oauth::{Clients, McpOAuthClient};
 
     let running = Running::start().await;
     let path = running.dir.path().join("checkout");
@@ -113,7 +113,7 @@ async fn a_paired_app_can_list_mcp_oauth_clients_for_a_project_in_its_records() 
     assert!(hub.records().unwrap().snapshot().project(&project.id).is_some());
 
     let available = hub.has_mcp_oauth();
-    let clients = hub.oauth_clients(project.id).recv().await;
+    let clients = hub.send(|api: McpOAuthClient| api.clients(project.id)).await;
 
     assert_eq!(hub.round(), round);
     assert!(available, "MCP OAuth unavailable on a ready connection, query returned {clients:?}");

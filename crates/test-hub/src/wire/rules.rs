@@ -138,13 +138,14 @@ impl WireRules {
             .push(Arc::new(move |name| (name == method).then(|| hub::SevenAction::Reply(bytes.clone()))));
     }
 
-    /// Hold matching answers on the calling client thread while a replacement connection opens.
+    /// Answers matching calls with `reply` once the returned gate lets go of them.
     #[expect(clippy::expect_used, reason = "test helper encoding a known reply")]
     pub fn hold_seven_replies(&self, method: &'static str, reply: impl rrpc::minicbor::Encode<()>) -> HeldList {
         let bytes = rrpc::encode(reply).expect("test reply encodes");
         self.pause_seven(method, move || hub::SevenAction::Reply(bytes.clone()))
     }
 
+    /// Holds matching calls back from the hub until the returned gate lets go of them.
     pub fn hold_seven_requests(&self, method: &'static str) -> HeldList {
         self.pause_seven(method, || hub::SevenAction::Forward)
     }
@@ -186,8 +187,7 @@ impl WireRules {
                 return None;
             }
             let ticket = holding.ticket()?;
-            crate::runtime::block_on(ticket.wait());
-            Some(action())
+            Some(hub::SevenAction::After(Box::pin(ticket.wait()), Box::new(action())))
         }));
         gate
     }

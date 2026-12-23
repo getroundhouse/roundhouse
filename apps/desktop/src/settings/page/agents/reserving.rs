@@ -42,14 +42,15 @@ impl Kept {
         }
     }
 
-    pub(super) fn save_reserve(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn save_reserve(&mut self, window: &Window, cx: &mut Context<Self>) {
         let (Some(asking), Some(reserving)) = (&self.asking, &self.reserving) else { return };
         let (account, percent) = (reserving.account.clone(), reserving.chosen.map(Reserve::percent));
         reserving.save.start_then(
             "save it",
             &asking.hub,
             |api: AgentAccountsClient| api.set_reserve(account, percent),
-            |this: &mut Self, _, cx| this.close_reserving(cx),
+            |this: &mut Self, _, _, cx| this.close_reserving(cx),
+            window,
             cx,
         );
     }

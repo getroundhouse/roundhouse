@@ -16,8 +16,12 @@ fn read(hub: &client_core::Hub) -> LocalStorage {
     hub.send(|api: ProvidersClient| api.storage()).wait().unwrap()
 }
 
+fn change(hub: &client_core::Hub, folder: &str, expected: u64) -> StorageOutcome {
+    hub.send(|api: ProvidersClient| api.change_storage(folder.to_owned(), expected)).wait().unwrap()
+}
+
 fn save(hub: &client_core::Hub, path: &Path, expected: u64) -> LocalStorage {
-    let outcome = hub.change_local_storage(path.to_str().unwrap().to_owned(), expected).wait().unwrap();
+    let outcome = change(hub, path.to_str().unwrap(), expected);
     let StorageOutcome::Saved(saved) = outcome else { panic!("{outcome:?}") };
     assert_eq!(Path::new(&saved.folder), path);
     saved
@@ -36,10 +40,9 @@ fn local_storage_is_checked_on_the_hub_and_a_missing_drive_never_falls_back() {
     let root = disk.join("Local files");
     let saved = save(hub, &root, first.revision);
     for bad in ["relative".to_owned(), daemon.path("repo/.git/HEAD").to_str().unwrap().to_owned()] {
-        let result = hub.change_local_storage(bad, saved.revision).wait().unwrap();
-        assert!(matches!(result, StorageOutcome::Refused(_)));
+        assert!(matches!(change(hub, &bad, saved.revision), StorageOutcome::Refused(_)));
     }
-    let stale = hub.change_local_storage(first.default_folder.clone(), first.revision).wait().unwrap();
+    let stale = change(hub, &first.default_folder, first.revision);
     assert_eq!(stale, StorageOutcome::Changed(saved.clone()));
     assert_eq!(read(hub), saved);
     let project = test_hub::add_checkout(&client, &daemon.repo());

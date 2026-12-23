@@ -1,12 +1,9 @@
 use std::sync::Arc;
-use std::time::Instant;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
 use protocol::client::hub::HubStatus;
-use protocol::client::switches::{SetOutcome, Switch, Switches};
-use protocol::client::updates::UpdateOutcome;
-use protocol::client_to_hub::RPC_TIMEOUT;
+use protocol::client::switches::Switches;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 use rrpc::{Apply, Client, Message, Read};
 
@@ -56,12 +53,6 @@ impl Hub {
         let edit = ready.as_ref().filter(|c| !c.is_disconnected()).map(|_| Round(round));
         let reading = watch.current().ok()??;
         Some((edit.filter(|_| reading.fresh), *reading.value))
-    }
-
-    pub fn set_switch(&self, round: Round, setting: Switch, on: bool) -> Option<Reply<SetOutcome>> {
-        let deadline = Instant::now() + RPC_TIMEOUT;
-        let connection = self.on_round(round)?;
-        Some(connection.start(move |c| c.set_switch_until(setting, on, deadline)))
     }
 
     pub(crate) fn of(kept: Arc<Kept>) -> Hub {
@@ -115,17 +106,6 @@ impl Hub {
             Ok(connection) => connection.start(move |connection| connection.call(request)),
             Err(e) => Reply::now(Err(e)),
         }
-    }
-
-    /// Never send an update meant for a previous connection on its replacement.
-    pub fn update_hub(&self, round: Round) -> Option<Reply<UpdateOutcome>> {
-        let deadline = Instant::now() + RPC_TIMEOUT;
-        Some(self.on_round(round)?.start(move |connection| connection.update_hub_until(deadline)))
-    }
-
-    fn on_round(&self, round: Round) -> Option<Connection> {
-        let (current, connection) = self.connection_round();
-        connection.filter(|_| current == round)
     }
 
     /// Read the round and its ready connection together, even during a reconnect.

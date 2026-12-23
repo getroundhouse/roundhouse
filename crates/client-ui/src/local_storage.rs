@@ -71,7 +71,7 @@ impl FolderForm<'_> {
         if self.checking {
             form = form.child(detail(format!("Checking write access on {}…", self.machine), window, cx));
         } else if let Some(message) = self.error {
-            form = form.child(look::banner(BannerKind::Error).child(message));
+            form = form.child(look::banner(BannerKind::Error).id("storage-error").child(message));
         }
         look::dialog("Change storage folder")
             .width(DialogWidth::Wide)

@@ -64,7 +64,8 @@ async fn model_choices_come_only_from_the_hub_wide_catalog_watch_and_reconnect_c
     let next = ready(&window, &mut connections).await;
     waiting::task::until(WITHIN, "reconnected catalog", || other.current().ok().flatten().is_some_and(|l| l.fresh))
         .await;
-    let outcome = app.refresh_models(ModelListKey::Static { agent: key.agent() }).recv().await.unwrap();
+    let key = ModelListKey::Static { agent: key.agent() };
+    let outcome = app.send(|api: AgentCatalogClient| api.refresh(key)).await.unwrap();
     assert!(matches!(outcome, RefreshOutcome::Unavailable { .. }));
     drop((watch, other, next, client, window));
     listener.empty().await;

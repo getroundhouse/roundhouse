@@ -3,6 +3,7 @@
 use client_core::{Connection, OnHub};
 use client_dial::Channel;
 use client_endpoint::{ClientKey, Offer, PairedEndpoint, Route};
+use protocol::client::mcp_oauth::McpOAuthClient;
 use protocol::client::projects::ProjectsClient;
 use protocol::client::providers::ProvidersClient;
 use protocol::client::updates::HubUpdatesClient;
@@ -52,8 +53,10 @@ async fn explicit_control_serves_records_but_no_binary_projects() {
         providers.current().err() == Some(rrpc::Error::Unsupported)
     })
     .await;
-    assert!(view.test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
-    assert!(view.oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
+    let tested = view.send(|api: ProvidersClient| api.test("local".into()));
+    assert_eq!(tested.await.err(), Some(rrpc::Error::Unsupported));
+    let clients = view.send(|api: McpOAuthClient| api.clients("r".into()));
+    assert_eq!(clients.await.err(), Some(rrpc::Error::Unsupported));
     let projects = view.watch(|api: ProjectsClient| api.summaries());
     assert_eq!(projects.current(), Err(rrpc::Error::Unsupported));
     assert_eq!(hub.status().clients, 1);

@@ -20,10 +20,14 @@ pub enum SevenAction {
     Unsupported,
     HoldForever,
     Reply(Vec<u8>),
+    /// Does the boxed action once the wait ends, without holding up whoever sent the call.
+    After(Wait, Box<Self>),
 }
 
+type Wait = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// Optional async gate called before replying in tests so the real rRPC command ticket stays open.
-pub type SevenPause = Arc<dyn Fn(&str) -> Option<std::pin::Pin<Box<dyn Future<Output = ()> + Send>>> + Send + Sync>;
+pub type SevenPause = Arc<dyn Fn(&str) -> Option<Wait> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct SevenCloser(watch::Sender<bool>);
@@ -134,16 +138,51 @@ impl Hub {
             _revoke: revoke,
             _in_use: in_use,
         };
-        let session = Session::with_executor(streams, limits, executor);
-        let client = ClientToHub::client(Filtered { session: session.clone(), allow, intercept: Arc::new(intercept) });
+        let session = Session::with_executor(streams, limits, executor.clone());
+        let client = ClientToHub::client(Filtered { session: session.clone(), executor, allow, intercept });
         SevenSession { client, session, closer: SevenCloser(close) }
     }
 }
 
 struct Filtered<F, I> {
     session: Session,
+    executor: Handle,
     allow: F,
-    intercept: Arc<I>,
+    intercept: I,
+}
+
+fn act(
+    session: &Session,
+    executor: &Handle,
+    request: Request,
+    action: SevenAction,
+    deadline: Instant,
+) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
+    match action {
+        SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
+        SevenAction::Forward => session.enqueue(request),
+        SevenAction::RunThenDisconnect => {
+            let sent = session.enqueue(request)?;
+            Ok(rrpc::Pending::new(
+                deadline,
+                Box::pin(async move {
+                    sent.await?;
+                    Err(rrpc::Error::Disconnected)
+                }),
+            ))
+        }
+        SevenAction::HoldForever => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::pending()))),
+        SevenAction::Reply(bytes) => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::ready(Ok(bytes))))),
+        SevenAction::After(wait, then) => {
+            // Spawned, so a held command still goes once it's let go of, even if nobody waits for its answer.
+            let (session, handle) = (session.clone(), executor.clone());
+            let answer = executor.spawn(async move {
+                wait.await;
+                act(&session, &handle, request, *then, deadline)?.await
+            });
+            Ok(rrpc::Pending::new(deadline, Box::pin(async move { answer.await.map_err(|_| rrpc::Error::Internal)? })))
+        }
+    }
 }
 
 impl<F, A, I> Link for Filtered<F, I>
@@ -154,22 +193,8 @@ where
 {
     fn enqueue(&self, request: Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
         let deadline = request.deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(60));
-        match (self.intercept)(&request) {
-            SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
-            SevenAction::Forward => self.session.enqueue(request),
-            SevenAction::RunThenDisconnect => {
-                let sent = self.session.enqueue(request)?;
-                Ok(rrpc::Pending::new(
-                    deadline,
-                    Box::pin(async move {
-                        sent.await?;
-                        Err(rrpc::Error::Disconnected)
-                    }),
-                ))
-            }
-            SevenAction::HoldForever => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::pending()))),
-            SevenAction::Reply(bytes) => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::ready(Ok(bytes))))),
-        }
+        let action = (self.intercept)(&request);
+        act(&self.session, &self.executor, request, action, deadline)
     }
 
     fn exchange(&self, request: Request) -> rrpc::Task<'_, rrpc::Opening> {
@@ -180,11 +205,12 @@ where
             if request.method.kind != rrpc::Kind::Snapshot {
                 return self.session.exchange(request).await;
             }
-            // A test can hold the request. Leave the runtime free to deliver live changes.
-            let intercept = self.intercept.clone();
-            let (action, request) = tokio::task::spawn_blocking(move || (intercept(&request), request))
-                .await
-                .map_err(|_| rrpc::Error::Internal)?;
+            let mut action = (self.intercept)(&request);
+            if let SevenAction::After(wait, then) = action {
+                // Spawned, so a test sees a held call even once nothing waits for it.
+                self.executor.spawn(wait).await.map_err(|_| rrpc::Error::Internal)?;
+                action = *then;
+            }
             match action {
                 SevenAction::Forward => self.session.exchange(request).await,
                 SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
@@ -194,6 +220,7 @@ where
                     Err(rrpc::Error::Disconnected)
                 }
                 SevenAction::Reply(initial) => Ok(rrpc::Opening::Accepted { initial, through: 0, next: None }),
+                SevenAction::After(..) => Err(rrpc::Error::Internal),
             }
         })
     }

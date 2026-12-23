@@ -41,9 +41,34 @@ impl Hub {
         T: Message,
         O: 'static,
     {
-        let (round, Some(connection)) = self.connection_round() else {
-            return Pending::failed(Error::Disconnected);
-        };
+        let (round, connection) = self.connection_round();
+        self.send_over(round, connection, call)
+    }
+
+    /// Sends as [`Self::send`] does, but only on the connection of `round`. What someone chose from what one connection
+    /// showed them is never sent on its replacement.
+    pub fn send_on<C, T, O>(&self, round: Round, call: impl FnOnce(C) -> Call<T, O>) -> Pending<T, O>
+    where
+        C: From<Client>,
+        T: Message,
+        O: 'static,
+    {
+        let (now, connection) = self.connection_round();
+        self.send_over(now, connection.filter(|_| now == round), call)
+    }
+
+    fn send_over<C, T, O>(
+        &self,
+        round: Round,
+        connection: Option<Connection>,
+        call: impl FnOnce(C) -> Call<T, O>,
+    ) -> Pending<T, O>
+    where
+        C: From<Client>,
+        T: Message,
+        O: 'static,
+    {
+        let Some(connection) = connection else { return Pending::failed(Error::Disconnected) };
         let mut query = false;
         let reply = connection.send(|client| {
             let call = call(client);
@@ -160,6 +185,21 @@ mod tests {
 
         assert_eq!(renaming.wait(), Ok(RenameOutcome::Renamed));
         assert_eq!(reading.wait(), Err(Error::Disconnected));
+        assert!(heard.is_empty() && heard_next.is_empty());
+    }
+
+    #[test]
+    fn a_call_for_one_connection_is_never_sent_on_the_next() {
+        let (first, mut heard) = connect();
+        let hub = Hub::caught_up_on(&first);
+        let round = hub.round();
+        drop(hub.send_on(round, rename()));
+        assert_eq!(heard.try_recv().unwrap().request.method.name, "Workspaces.rename");
+
+        let (next, heard_next) = connect();
+        hub.carry_on_to(&next);
+
+        assert_eq!(hub.send_on(round, rename()).wait(), Err(Error::Disconnected));
         assert!(heard.is_empty() && heard_next.is_empty());
     }
 

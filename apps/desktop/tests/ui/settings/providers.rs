@@ -2,6 +2,7 @@
 
 use gpui_kit::{TestAppContext, px, size};
 use protocol::client::ClientRequest;
+use protocol::client::providers::{ProvidersClient, StorageOutcome};
 use test_hub::TestHub;
 
 use super::open_settings;
@@ -335,4 +336,53 @@ fn local_storage_stays_on_general_and_only_changes_on_save(cx: &mut TestAppConte
     ui.click("reset-folder");
     ui.click("save-storage");
     ui.wait("back at the default", |ui| !ui.has("save-storage") && ui.has("local-default-folder"));
+}
+
+fn change_storage_folder(ui: &mut Ui<'_>, folder: &str) {
+    ui.click("change-folder");
+    ui.wait("the folder form", |ui| ui.on("save-storage"));
+    ui.press("secondary-a");
+    ui.input(folder);
+    ui.click("save-storage");
+}
+
+#[gpui_kit::test]
+fn a_storage_folder_saved_after_escape_still_shows_on_the_page(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.wait("the default folder", |ui| ui.has("local-default-folder") && ui.on("change-folder"));
+    let held = hub.wire().hold_seven_requests("Providers.change_storage");
+
+    change_storage_folder(&mut ui, "/elsewhere/roundhouse");
+    ui.wait("the save on its way", |ui| held.held() == 1 && ui.off("cancel-storage"));
+    ui.press("escape");
+    ui.wait("the form put away", |ui| !ui.has("save-storage"));
+    assert!(ui.has("local-default-folder"));
+    held.let_go();
+
+    ui.wait("the new folder", |ui| ui.has("local-custom-folder"));
+}
+
+#[gpui_kit::test]
+fn a_storage_folder_changed_elsewhere_can_be_changed_again_with_a_second_save(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.wait("the default folder", |ui| ui.has("local-default-folder") && ui.on("change-folder"));
+    let elsewhere = hub.connector_with_seven()(&"elsewhere".into()).unwrap();
+    let saved = || elsewhere.send(|api: ProvidersClient| api.storage()).wait().unwrap();
+    let revision = saved().revision;
+    let theirs = elsewhere.send(|api: ProvidersClient| api.change_storage("/theirs".into(), revision)).wait();
+    assert!(matches!(theirs, Ok(StorageOutcome::Saved(_))));
+
+    change_storage_folder(&mut ui, "/ours");
+    ui.wait("where it went instead", |ui| ui.has("storage-error") && ui.has("local-custom-folder"));
+    assert_eq!(saved().folder, "/theirs");
+    ui.click("save-storage");
+
+    ui.wait("the form put away", |ui| !ui.has("save-storage"));
+    assert_eq!(saved().folder, "/ours");
 }

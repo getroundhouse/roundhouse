@@ -1,10 +1,11 @@
 //! Resolving names from the chat before opening a file, diff or folder.
 
-use client_core::{ClientError, Reply};
+use client_core::{ClientError, refusals};
 use client_transcript::{FileLink, FileTarget};
 use gpui_kit::Context;
 use protocol::attachment::Attachment;
 use protocol::client::ErrorCode;
+use protocol::client::attachments::{AttachmentsClient, Location};
 use protocol::client::files::WorkspaceFolderRead;
 use protocol::model::{FilePath, SessionId};
 
@@ -38,19 +39,25 @@ impl WorkspacePane {
             return;
         }
         let (name, round) = (file.name.clone(), self.linked.round());
-        let locate = self.linked.attachment_location(chat.clone(), file.id.clone());
+        let locate = self.linked.send(|api: AttachmentsClient| api.location(chat.clone(), file.id.clone()));
+        let missing = format!("no attachment {}", file.id);
         self.follow(locate, cx, move |pane, result, cx| {
             let path = match result {
-                Ok(Some(path)) => path,
-                Ok(None) => {
+                Ok(Location::Placed(path)) => path,
+                Ok(Location::NotPlaced) => {
                     return cx.emit(PaneEvent::Error(format!("{name} hasn't been saved in this workspace")));
                 }
+                Ok(Location::NotFound) => {
+                    let why = refusals::couldnt_because(&format!("open {name}"), &missing);
+                    return cx.emit(PaneEvent::Error(why));
+                }
                 Err(e) => {
+                    let e = ClientError::from(e);
                     if e.is_unsupported() && pane.linked.round() == round {
                         pane.attachment_links_unsupported = Some(round);
                         pane.refresh_chat_file_links(cx);
                     }
-                    return cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {name}"), &e)));
+                    return cx.emit(PaneEvent::Error(refusals::couldnt(&format!("open {name}"), &e)));
                 }
             };
             let link = FileLink::from_worker(&path, None);
@@ -93,7 +100,8 @@ impl WorkspacePane {
         }
         let folder = WorkspaceFolderRead { id: self.workspace().id.clone(), path: path.clone() };
         let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
-        self.follow(self.linked.ask(folder), cx, move |pane, read, cx| match read {
+        let read = self.linked.ask(folder);
+        self.follow(async move { read.recv().await }, cx, move |pane, read, cx| match read {
             Ok(_) => pane.reveal_folder(&path, cx),
             Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
                 if only_a_folder {
@@ -102,21 +110,21 @@ impl WorkspacePane {
                     pane.open_file(path, cx);
                 }
             }
-            Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {named}"), &e))),
+            Err(e) => cx.emit(PaneEvent::Error(refusals::couldnt(&format!("open {named}"), &e))),
         });
     }
 
     fn follow<T: 'static>(
         &mut self,
-        reply: Reply<T>,
+        reply: impl Future<Output = T> + 'static,
         cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, Result<T, ClientError>, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let Some(diff) = &mut self.diff else { return };
         diff.drop_pending_link();
         let ask = diff.following;
         cx.spawn(async move |this, cx| {
-            let read = reply.recv().await;
+            let read = reply.await;
             let _ = this.update(cx, |pane, cx| {
                 if pane.diff.as_ref().is_some_and(|diff| diff.following == ask) {
                     then(pane, read, cx);

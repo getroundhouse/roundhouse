@@ -1,11 +1,12 @@
 use std::time::Duration;
 
+use client_core::ClientError;
 use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::client::machines::{ChangeProvider, ProviderChange};
-use protocol::client::switches::{SetOutcome, Switch};
+use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 use protocol::model::{ConfiguredProvider, ProviderSettings};
 
 use super::feedback::Feedback;
@@ -41,19 +42,19 @@ impl Editor {
             return;
         }
         let setting = Switch::LocalProjectGithub;
-        let Some(reply) = self.within.linked.set_switch(round, setting, project) else { return };
+        let reply = self.within.linked.send_on(round, |api: HubSwitchesClient| api.set(setting, project));
         self.state.update(cx, |state, cx| {
             state.feedback = Feedback::Working;
             cx.notify();
             state.action = Some(cx.spawn(async move |this, cx| {
-                let answer = reply.recv().await;
+                let answer = reply.await;
                 let _ = this.update(cx, |state, cx| {
                     state.feedback = match answer {
                         Ok(SetOutcome::Applied) => Feedback::Idle,
                         Ok(SetOutcome::Unavailable) => {
                             Feedback::Error("This hub can’t change the GitHub login on Local.".into())
                         }
-                        Err(error) => Feedback::Error(error.to_string()),
+                        Err(error) => Feedback::Error(ClientError::from(error).to_string()),
                     };
                     cx.notify();
                 });

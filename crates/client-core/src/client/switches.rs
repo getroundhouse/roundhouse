@@ -1,28 +1,11 @@
-use std::time::Instant;
-
 use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
-use protocol::client_to_hub::RPC_TIMEOUT;
 
-use crate::{ClientError, Connection, Result};
+use crate::{Connection, Result};
 
 impl Connection {
     /// Read switch values and revisions from the switch subscription.
     pub fn set_switch(&self, setting: Switch, on: bool) -> Result<SetOutcome> {
-        self.set_switch_until(setting, on, Instant::now() + RPC_TIMEOUT)
-    }
-
-    pub(crate) fn set_switch_until(&self, setting: Switch, on: bool, deadline: Instant) -> Result<SetOutcome> {
-        if self.is_disconnected() {
-            return Err(rrpc::Error::Disconnected.into());
-        }
-        let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
-        let mut attempt = self.inner.lasting.lock().recorder.begin::<Switch>(false);
-        let call = HubSwitchesClient::new(client.clone()).set(setting, on).until(deadline);
-        call.enqueue().and_then(rrpc::CommandReply::wait).map_err(ClientError::from).inspect_err(|error| {
-            if let Some(attempt) = &mut attempt {
-                attempt.failed(error);
-            }
-        })
+        Ok(self.send(|api: HubSwitchesClient| api.set(setting, on)).wait()?)
     }
 }
 
