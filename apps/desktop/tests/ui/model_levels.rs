@@ -1,5 +1,6 @@
 use gpui_kit::TestAppContext;
 use protocol::capability::settings::Speed;
+use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::model::{ModelName, SessionStatus};
 use test_hub::TestHub;
 
@@ -283,6 +284,9 @@ fn a_saved_speed_takes_effect_on_the_next_pick_at_any_effort(cx: &mut TestAppCon
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 4usize)));
+    let catalog = ui.view().hub().watch(|api: AgentCatalogClient| api.current());
+    let rev = || catalog.current().unwrap().unwrap().value.preferences.as_ref().unwrap().rev;
+    let before = rev();
     ui.click("model-picker");
     ui.click("manage-models");
     ui.wait("speed settings", |ui| ui.on("manage-speeds"));
@@ -291,7 +295,8 @@ fn a_saved_speed_takes_effect_on_the_next_pick_at_any_effort(cx: &mut TestAppCon
     ui.input("opus");
     ui.click("usual-speed-0-1");
     ui.click("Faster only");
-    ui.wait("the saved speed", |ui| ui.has("usual-speed-0-1"));
+    // The composer goes by the catalog, which can come after the save's answer.
+    ui.wait("the saved speed", |ui| ui.has("usual-speed-0-1") && rev() > before);
     ui.click("models-back");
     assert!(!ui.has("restore-levels"));
     ui.click("settings-back");
