@@ -9,6 +9,7 @@ mod channel;
 mod check;
 pub(crate) mod feed;
 mod floors;
+mod hold;
 mod manifest;
 mod merge;
 mod prepare;

@@ -64,6 +64,11 @@ enum Publishes {
         #[command(subcommand)]
         step: app::Release,
     },
+    /// Verify the main CI and app release jobs for this exact version with GitHub CLI.
+    Qualify {
+        #[arg(long)]
+        version: String,
+    },
     /// Select and promote one app version across all supported targets.
     Promote {
         #[command(subcommand)]
@@ -183,6 +188,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         }
         Publishes::Report(args) => args.run(),
         Publishes::Release { step } => step.run(),
+        Publishes::Qualify { version } => crate::qualify::run(&version),
         Publishes::Promote { step } => step.run(),
         Publishes::CheckChannel(check) => check.run(),
         Publishes::Providers { step } => run_providers(step),

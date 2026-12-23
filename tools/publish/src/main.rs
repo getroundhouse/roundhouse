@@ -24,6 +24,7 @@ mod cli;
 mod package;
 mod program;
 mod providers;
+mod qualify;
 mod release;
 mod report;
 mod s3;

@@ -135,6 +135,18 @@ pub(super) enum Promote {
         /// Pin an explicit version instead of choosing the newest one.
         #[arg(long)]
         version: Option<String>,
+        /// Protect the selected packages through qualification and publication.
+        #[arg(long)]
+        hold: bool,
+    },
+    /// Release a candidate that failed qualification or signing.
+    Unhold {
+        #[command(flatten)]
+        destination: Destination,
+        #[arg(long)]
+        version: String,
+        #[arg(long)]
+        store: String,
     },
     /// Derive the feeds from the verified inputs without accessing the bucket.
     Merge {
@@ -169,14 +181,21 @@ pub(super) enum Promote {
 impl Promote {
     pub(super) fn run(self) -> anyhow::Result<()> {
         match self {
-            Self::Prepare { from, destination, store, version } => {
+            Self::Prepare { from, destination, store, version, hold } => {
                 let job = destination.job();
                 job.validate(from)?;
                 let store = store::open(&store, &environment)?;
                 if let Some(version) = job.prepare(store.as_ref(), from, version)? {
+                    if hold {
+                        job.hold(store.as_ref(), from, &version)?;
+                    }
                     println!("{version}");
                 }
                 Ok(())
+            }
+            Self::Unhold { destination, store, version } => {
+                let store = store::open(&store, &environment)?;
+                destination.job().unhold(store.as_ref(), &version)
             }
             Self::Merge { destination, version, sign } => metadata(destination.job().merge(&version)?, sign),
             Self::Upload { destination, store, version } => {

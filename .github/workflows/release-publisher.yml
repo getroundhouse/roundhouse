@@ -1,0 +1,30 @@
+name: Build publisher
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/ci/pinned-mold.sh
+      - uses: ./.github/actions/release-cache
+      - name: Build
+        run: cargo build --release --locked -p publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publisher-linux-amd64
+          path: target/release/roundhouse-publish
+          if-no-files-found: error
+          retention-days: 7

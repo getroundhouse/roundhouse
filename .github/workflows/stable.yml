@@ -1,0 +1,91 @@
+name: Stable
+
+on:
+  schedule:
+    - cron: "37 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publisher owns the hold and staging location across all app targets.
+concurrency:
+  group: promote-stable
+  cancel-in-progress: false
+
+jobs:
+  build-publisher:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/release-publisher.yml
+
+  promote:
+    needs: build-publisher
+    if: github.ref == 'refs/heads/main'
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    env:
+      STORE: s3://${{ vars.BUILDS_BUCKET }}
+      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
+      S3_REGION: ${{ vars.RELEASES_REGION }}
+    steps:
+      # Resolve a release version against the full history, including merges during the publisher build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publisher-linux-amd64
+          path: ${{ runner.temp }}/publisher
+      - name: Select one complete Edge release
+        id: candidate
+        env: &store-credentials
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
+        run: |
+          publisher="$RUNNER_TEMP/publisher/roundhouse-publish"
+          chmod +x "$publisher"
+          work="$RUNNER_TEMP/promotion"
+          version="$("$publisher" promote prepare --from edge --to stable --hold --store "$STORE" --work "$work")"
+          if [[ -z "$version" ]]; then
+            echo 'No newer app release is available on every Edge target.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "PUBLISH=$publisher" >> "$GITHUB_ENV"
+          echo "WORK=$work" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Require main CI and all five app publications for this commit
+        id: qualification
+        if: steps.candidate.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: '"$PUBLISH" qualify --version "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"'
+      - name: Sign the qualified selections
+        id: signed
+        if: steps.qualification.outcome == 'success'
+        env:
+          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+        run: '"$PUBLISH" promote merge --to stable --work "$WORK" --version "$VERSION" --sign'
+      - name: Advance Stable
+        id: uploaded
+        if: steps.signed.outcome == 'success'
+        env: *store-credentials
+        run: '"$PUBLISH" promote upload --to stable --work "$WORK" --version "$VERSION" --store "$STORE"'
+      - name: Check the public feeds and downloads
+        if: steps.uploaded.outcome == 'success'
+        run: |
+          "$PUBLISH" check-channel --channel stable --work "$WORK" --version "$VERSION"
+          echo "Verified Stable $VERSION on all targets." >> "$GITHUB_STEP_SUMMARY"
+      # Once signed, upload or resume releases the hold after all feeds are live.
+      - name: Release an unqualified or unsigned candidate
+        if: always() && steps.candidate.outputs.version != '' && steps.signed.outcome != 'success'
+        env: *store-credentials
+        run: '"$PUBLISH" promote unhold --to stable --work "$WORK" --version "$VERSION" --store "$STORE"'

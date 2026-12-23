@@ -162,6 +162,8 @@ fn a_prune_already_in_progress_can_still_remove_files_that_pass_verification() {
             crate::signed::write(&bench.in_bucket(&key), &bytes).unwrap();
         }
     }
+    assert!(promotion(&bench, &work).hold(&bench.bucket(), Channel::Edge, "0.1.1").is_err());
+    assert!(!bench.in_bucket("staging/qualification/stable.json").exists());
     let result = promotion(&bench, &work).upload(&bench.bucket(), "0.1.1").unwrap_err();
     assert!(result.to_string().contains("lacks 0.1.1"), "{result:#}");
     assert!(promotion(&bench, &work).resume(&bench.bucket(), "0.1.1").is_err());
@@ -283,4 +285,53 @@ fn a_required_intermediate_release_is_not_the_promoted_version() {
     let run = Run { dir: work, target: bench.target, channel: Channel::Stable, key: bench.key() };
     let error = bench.check(&run, "0.1.1", 1).unwrap_err();
     assert!(error.to_string().contains("expected 0.1.1 at the head of stable"), "{error:#}");
+}
+
+#[test]
+fn a_held_candidate_can_be_promoted_after_edge_drops_it() {
+    let bench = published();
+    let work = bench.work().dir;
+    let job = promotion(&bench, &work);
+    job.prepare(&bench.bucket(), Channel::Edge, None).unwrap();
+    job.hold(&bench.bucket(), Channel::Edge, "0.1.1").unwrap();
+    assert!(job.unhold(&bench.bucket(), "0.1.2").is_err());
+    for target in Target::ALL {
+        bench.on(target).release_keeping("0.1.2", 1);
+        assert!(bench.in_bucket(&target.plan("0.1.1").desktop.full).exists());
+    }
+    for path in job.merge("0.1.1").unwrap() {
+        bench.sign_file(&path);
+    }
+    let mac = Target::MacosArm64.app_on("0.1.1", Channel::Stable);
+    let hub = mac.hub.unwrap();
+    let lost = Dropping { bucket: bench.bucket(), at: &hub.download };
+    assert!(job.upload(&lost, "0.1.1").is_err());
+    assert!(bench.in_bucket(&mac.desktop.downloads[0].download).exists());
+    assert!(!bench.in_bucket(&mac.current).exists());
+    assert!(bench.in_bucket("staging/qualification/stable.json").exists());
+    fs::remove_dir_all(work).unwrap();
+    let fresh = bench.work().dir;
+    promotion(&bench, &fresh).resume(&bench.bucket(), "0.1.1").unwrap();
+    assert_live(&bench, &fresh, "0.1.1");
+    assert!(!bench.in_bucket("staging/qualification/stable.json").exists());
+}
+
+#[test]
+fn a_failed_qualification_releases_only_packages_that_no_feed_keeps() {
+    let bench = published();
+    let work = bench.work().dir;
+    let job = promotion(&bench, &work);
+    job.prepare(&bench.bucket(), Channel::Edge, None).unwrap();
+    job.hold(&bench.bucket(), Channel::Edge, "0.1.1").unwrap();
+    bench.release_keeping("0.1.2", 1);
+    job.unhold(&bench.bucket(), "0.1.1").unwrap();
+    for target in Target::ALL {
+        let plan = target.plan("0.1.1");
+        assert_eq!(bench.in_bucket(&plan.desktop.full).exists(), target != bench.target);
+        for item in plan.desktop.downloads {
+            assert_eq!(bench.in_bucket(&item.versioned).exists(), target != bench.target);
+        }
+        assert!(bench.in_bucket(&plan.manifest).exists());
+    }
+    assert!(bench.held().iter().all(|(key, _)| !key.starts_with("channels/stable/")));
 }
