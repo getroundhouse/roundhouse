@@ -226,6 +226,7 @@ fn a_late_refusal_cannot_answer_the_same_update_on_a_new_connection(cx: &mut Tes
     ui.wait("the update", |ui| ui.has("update-hub"));
     let linked = ui.view().hub().clone();
     let first = linked.round();
+    let requests = linked.watch_requests();
     let held = hub.wire().hold_seven_replies("HubUpdates.update", UpdateOutcome::Unavailable { reason: "old".into() });
     ui.click("update-hub");
     ui.wait("the original request", |_| held.held() == 1);
@@ -236,10 +237,8 @@ fn a_late_refusal_cannot_answer_the_same_update_on_a_new_connection(cx: &mut Tes
         matches!(ui.build_line().update, Some(Updating::Hub { target, updating: false, .. }) if target.round != first)
             && ui.has("update-hub")
     });
-    let answered = linked.commands().finished();
     held.let_go();
-    ui.wait("the first answer", |_| answered.try_recv().is_ok());
-    ui.frame();
+    ui.wait("the first answer", |_| requests.completed().iter().any(|call| call.name == "HubUpdates.update"));
     assert!(matches!(ui.build_line().update, Some(Updating::Hub { updating: false, problem: None, .. })));
     ui.click("update-hub");
     ui.wait("an explicit attempt on the new connection", |ui| {

@@ -55,7 +55,8 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
     })
     .await;
     assert_ne!(view.round(), round);
-    assert!(view.update_hub(round).is_none());
+    let stale = view.send_on(round, |api: HubUpdatesClient| api.update());
+    assert_eq!(stale.await.err(), Some(rrpc::Error::Disconnected));
     assert!(listener.hub.updates.current().attempt.is_none());
     assert_eq!(listener.hub.updates.readers(), 1);
     let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");

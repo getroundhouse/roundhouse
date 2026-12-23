@@ -232,7 +232,7 @@ pub(crate) trait ModelHost: Sized + 'static {
 
     fn finish(&mut self, decision: Decision, window: &mut Window, cx: &mut Context<Self>) {
         if let Decision::Retry(key) = decision {
-            client_ui::FollowedModels::refresh(self.models_hub(), key, cx);
+            client_ui::FollowedModels::refresh(self.models_hub(), key);
             return;
         }
         self.set_picker(None);

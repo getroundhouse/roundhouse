@@ -362,7 +362,8 @@ fn a_gh_connect_that_disconnects_leaves_the_account_and_default_in_the_feed_with
     waiting::thread::wait("initial records", || feed.connected());
     let method = "GithubLogins.connect_gh";
     hub.wire().disconnect_after_next_seven(method);
-    assert!(matches!(app.connect_gh().wait(), Err(client_core::ClientError::Rpc(rrpc::Error::Disconnected))));
+    let answer = app.send(|api: GithubLoginsClient| api.connect_gh()).wait();
+    assert_eq!(answer.err(), Some(rrpc::Error::Disconnected));
     let connected = || {
         let records = feed.snapshot();
         let accounts = records.github_accounts();

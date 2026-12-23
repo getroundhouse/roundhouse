@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as Lucide;
-use protocol::client::switches::{Switch, Switches};
+use protocol::client::switches::{HubSwitchesClient, Switch, Switches};
 
 use super::{Body, Control, OfHub, Page, PageId, Setting};
 use crate::menu_bar;
@@ -41,7 +41,7 @@ pub(super) fn hub(hub: &OfHub, switches: Option<(Option<client_core::Round>, Swi
             is_on: Box::new(move |_| is_on),
             set: Rc::new(move |on, _| {
                 if let Some((hub, round)) = &asked {
-                    drop(hub.set_switch(*round, setting, on));
+                    drop(hub.send_on(*round, |api: HubSwitchesClient| api.set(setting, on)));
                 }
             }),
         }

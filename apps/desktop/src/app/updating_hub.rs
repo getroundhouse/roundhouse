@@ -1,6 +1,6 @@
 use client_core::Round;
 use gpui_kit::Context;
-use protocol::client::updates::{UpdateAttempt, UpdateOutcome};
+use protocol::client::updates::{HubUpdatesClient, UpdateAttempt, UpdateOutcome};
 use protocol::model::Rev;
 
 use super::{AppView, Linking, UpdateTarget, Updating};
@@ -55,16 +55,16 @@ impl AppView {
         {
             return;
         }
-        let Some(asking) = self.linked.update_hub(shown.round) else { return };
+        let asking = self.linked.send_on(shown.round, |api: HubUpdatesClient| api.update());
         let asked = HubUpdateAsk { round: target.round, rev, answer: None };
         self.hub_update_asked = Some(asked.clone());
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = asking.recv().await;
+            let result = asking.await;
             let _ = this.update(cx, |this, cx| {
                 if this.linked.round() == asked.round && this.hub_update_asked.as_ref() == Some(&asked) {
                     let answer = result.unwrap_or_else(|error| UpdateOutcome::Unavailable {
-                        reason: client_core::refusals::reason(&error),
+                        reason: client_core::refusals::reason(&error.into()),
                     });
                     this.hub_update_asked = Some(HubUpdateAsk { answer: Some(answer), ..asked });
                     if !this.is_connected() {

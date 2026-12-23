@@ -1,5 +1,7 @@
 use protocol::client::accounts::ChoiceOutcome;
+use protocol::client::github_accounts::ConnectGh;
 use protocol::client::projects;
+use protocol::client::providers::StorageOutcome;
 use protocol::client::titles::RenameOutcome;
 use protocol::model::TitleError;
 
@@ -41,6 +43,25 @@ impl Refusal for ChoiceOutcome {
         match self {
             Self::Saved => None,
             Self::Invalid(why) | Self::Missing(why) | Self::Conflict(why) => Some(why.clone()),
+        }
+    }
+}
+
+impl Refusal for ConnectGh {
+    fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Connected => None,
+            Self::Conflict(why) | Self::Invalid(why) | Self::Unavailable(why) => Some(why.clone()),
+        }
+    }
+}
+
+impl Refusal for StorageOutcome {
+    /// `Changed` isn't one, since it carries what to save against next.
+    fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Saved(_) | Self::Changed(_) => None,
+            Self::Refused(why) => Some(why.clone()),
         }
     }
 }

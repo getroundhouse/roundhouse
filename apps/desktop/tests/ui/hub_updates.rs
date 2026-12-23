@@ -45,6 +45,7 @@ fn disconnecting_during_an_update_request_only_says_reconnecting(cx: &mut TestAp
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     hub.offer_hub_update("1.2.3");
     ui.wait("the offer", |ui| ui.has("update-hub"));
+    let requests = ui.view().hub().watch_requests();
     let asked = hub.wire().hold_seven_replies(UPDATE, UpdateOutcome::Updating { to: "1.2.3".into() });
     ui.click("update-hub");
     ui.wait("the update request", |_| asked.held() > 0);
@@ -57,7 +58,7 @@ fn disconnecting_during_an_update_request_only_says_reconnecting(cx: &mut TestAp
     held.let_go();
     ui.wait("the offer to return", |ui| ui.on("update-hub"));
     asked.let_go();
-    ui.wait_for_commands();
+    ui.wait("the late answer", |_| requests.completed().iter().any(|call| call.name == UPDATE));
     assert!(ui.on("update-hub"));
     assert_eq!(hub.asked().count(UPDATE), 1);
 }

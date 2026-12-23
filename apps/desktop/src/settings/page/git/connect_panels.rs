@@ -27,10 +27,11 @@ pub(super) fn choosing(
     cx: &App,
 ) -> AnyElement {
     let off = !drawing.can_ask(cx);
+    let connect = choosing.connect.status(cx);
     let gh = choosing.gh.as_ref().and_then(|gh| gh.read(cx).ready());
     let gh = gh.and_then(|gh| offered(gh, drawing.records)).map(|username| {
         let using = drawing.kept.clone();
-        let act = button("git-use-gh", "Use current login", false, off || choosing.connecting(), move |window, cx| {
+        let act = button("git-use-gh", "Use current login", false, off || connect.is_waiting(), move |window, cx| {
             using.update(cx, |kept, cx| kept.use_gh(window, cx));
         });
         choice(Lucide::SquareTerminal, "Use gh's login", Some(AS_YOU), words::gh_choice_says(username), act, window, cx)
@@ -43,7 +44,7 @@ pub(super) fn choosing(
         title: "Connect a GitHub account".into(),
         lead: "Who agents are on GitHub when they push, open pull requests and comment: you, or a GitHub App.".into(),
         body: Some(body.into_any_element()),
-        refused: choosing.refused.clone(),
+        refused: connect.failure().map(str::to_owned),
         buttons: buttons().child(closes.button("git-cancel", "Cancel", false)),
         closes,
     };

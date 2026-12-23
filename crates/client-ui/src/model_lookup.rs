@@ -26,13 +26,9 @@ impl FollowedModels {
         })
     }
 
-    pub fn refresh<T: 'static>(hub: &Hub, key: ModelListKey, cx: &mut Context<T>) {
-        let reply = hub.refresh_models(key);
-        cx.spawn(async move |this, cx| {
-            let _ = reply.recv().await;
-            let _ = this.update(cx, |_, cx| cx.notify());
-        })
-        .detach();
+    /// Whoever follows the catalog sees what comes of it.
+    pub fn refresh(hub: &Hub, key: ModelListKey) {
+        drop(hub.send(|api: AgentCatalogClient| api.refresh(key)));
     }
 
     /// Last complete catalog received from this hub, including during a same-device reconnect.
@@ -73,7 +69,7 @@ impl FollowedModels {
         cx: &mut Context<T>,
     ) -> Option<AnyElement> {
         match self.catalog() {
-            Ok(Some(catalog)) => status_button(hub, &catalog, agent, catalog.for_new_chat(agent, provider), cx),
+            Ok(Some(catalog)) => status_button(hub, &catalog, agent, catalog.for_new_chat(agent, provider)),
             Ok(None) => None,
             Err(message) => Some(self.retry_button(hub, &message, cx)),
         }
@@ -92,7 +88,6 @@ impl FollowedModels {
                 &catalog,
                 session.composer_selection().agent,
                 catalog.for_composer(session, provider),
-                cx,
             ),
             Ok(None) => None,
             Err(message) => Some(self.retry_button(hub, &message, cx)),
@@ -111,13 +106,7 @@ impl FollowedModels {
     }
 }
 
-fn status_button<T: 'static>(
-    hub: &Hub,
-    catalog: &Catalog,
-    agent: AgentKind,
-    resolved: Resolved<'_>,
-    cx: &mut Context<T>,
-) -> Option<AnyElement> {
+fn status_button(hub: &Hub, catalog: &Catalog, agent: AgentKind, resolved: Resolved<'_>) -> Option<AnyElement> {
     let (label, retry_key) = match resolved {
         Resolved::Ready { .. } => return None,
         Resolved::Missing => {
@@ -148,11 +137,7 @@ fn status_button<T: 'static>(
     Some(match retry_key {
         Some(key) => {
             let hub = hub.clone();
-            button
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    FollowedModels::refresh(&hub, key.clone(), cx);
-                }))
-                .into_any_element()
+            button.on_click(move |_, _, _| FollowedModels::refresh(&hub, key.clone())).into_any_element()
         }
         None => button.off(true).into_any_element(),
     })

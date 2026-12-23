@@ -1,9 +1,9 @@
 use client_core::mcp_oauth::{DECLINED, Draft, REJECTED_CLIENT, busy, problem, refusal};
 use client_core::records::Snapshot;
 use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
-use client_core::{Hub, new_tool_sign_in_id};
+use client_core::{ClientError, Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
-use protocol::client::mcp_oauth::{Finish, Finished, OAuthErrorCode, Problem, Started, Target};
+use protocol::client::mcp_oauth::{Finish, Finished, McpOAuthClient, OAuthErrorCode, Problem, Started, Target};
 use protocol::client::tool_sign_ins::{
     REDIRECT_PORTS, SIGN_IN_WAITS, ToolSignInCancel, ToolSignInFinish, ToolSignInPage, ToolSignInReturned,
     ToolSignInStart, redirect,
@@ -67,15 +67,14 @@ impl ToolSigningIn {
                 url: server.url.as_str().to_owned(),
                 existing: Some(server.rev),
             };
-            let asked = hub.inspect_oauth(target.clone());
+            let asked = hub.send(|api: McpOAuthClient| api.inspect(target.clone()));
             let id = new_tool_sign_in_id();
             let stands = Stands::Starting(Starting { bound: None });
             self.under_way = Some(UnderWay { id: id.clone(), to, stands, oauth: None });
             cx.spawn(async move |this, cx| {
                 let answer = asked
-                    .recv()
                     .await
-                    .map_err(|e| couldnt_start(&e))
+                    .map_err(|e| couldnt_start(&e.into()))
                     .and_then(|review| Draft::reviewed(target, review));
                 let _ = this.update(cx, |this, cx| this.resume(&id, answer, cx));
             })
@@ -154,9 +153,9 @@ impl ToolSigningIn {
         let (id, redirect) = (id.clone(), redirect(bound.address().port()));
         if let Some(draft) = oauth {
             let request = draft.begin(id.clone(), redirect).ok_or("Choose an OAuth client.")?;
-            let starting = hub.begin_oauth(request);
+            let starting = hub.send(|api: McpOAuthClient| api.begin(request));
             cx.spawn(async move |this, cx| {
-                let answer = starting.recv().await;
+                let answer = starting.await.map_err(ClientError::from);
                 let _ = this.update(cx, |this, cx| this.oauth_started(id, answer, cx));
             })
             .detach();
@@ -280,7 +279,8 @@ impl ToolSigningIn {
         let id = id.clone();
         let answering = cx.spawn(async move |this, cx| {
             let answer = if seven {
-                hub.finish_oauth(Finish { id: id.clone(), returned }).recv().await
+                let finish = Finish { id: id.clone(), returned };
+                hub.send(|api: McpOAuthClient| api.finish(finish)).await.map_err(ClientError::from)
             } else {
                 hub.ask(ToolSignInFinish { id: id.clone(), returned }).recv().await.map(|s| Finished::SignedIn(s.id))
             };
@@ -331,7 +331,7 @@ impl ToolSigningIn {
         if let Some(hub) = &self.hub {
             // Not waited for: nothing here goes by it, and it runs to the end whatever the window does.
             if seven {
-                drop(hub.cancel_oauth(id));
+                drop(hub.send(|api: McpOAuthClient| api.cancel(id)));
             } else {
                 drop(hub.ask(ToolSignInCancel { id }));
             }

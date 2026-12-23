@@ -22,6 +22,10 @@ fn codex_daemon(proactive: bool) -> TestDaemon {
     daemon
 }
 
+fn refresh(client: &client_core::Connection, key: ModelListKey) -> RefreshOutcome {
+    client.send(|api: AgentCatalogClient| api.refresh(key)).wait().unwrap()
+}
+
 fn preflight_dir(daemon: &TestDaemon) -> std::path::PathBuf {
     daemon.path("preflight-standin")
 }
@@ -215,7 +219,7 @@ fn verify_workspace_and_chat_validation(
     assert_eq!((cleared.model, cleared.effort), (no_effort.clone(), Effort::Unset));
 
     // Explicit refresh runs preflight a second time and cleans up the second ephemeral instance too.
-    assert_eq!(client.refresh_models(key.clone()).unwrap(), RefreshOutcome::Started);
+    assert_eq!(refresh(client, key.clone()), RefreshOutcome::Started);
     wait_until("explicit preflight refresh completed", || lists_asked(daemon) == before_workspace + 1);
     wait_until("refreshed ephemeral instance destroyed", || live_provider_instances(daemon).len() == 1);
 }
@@ -239,12 +243,12 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
 
     let client = daemon.client();
     for bad in [preflight_key("recording", Some(CliVersion::new("0.0.0-stale"))), preflight_key("recording", None)] {
-        assert!(matches!(client.refresh_models(bad).unwrap(), RefreshOutcome::Unavailable { .. }));
+        assert!(matches!(refresh(&client, bad), RefreshOutcome::Unavailable { .. }));
     }
 
     let model = ModelName::named("recovered-model");
     offer_models(&daemon, &model);
-    assert_eq!(client.refresh_models(key.clone()).unwrap(), RefreshOutcome::Started);
+    assert_eq!(refresh(&client, key.clone()), RefreshOutcome::Started);
     let catalog = wait_ready(&watch, &key);
     assert_eq!(catalog.default_model.as_ref(), Some(&model));
     wait_until("recovered ephemeral instance destroyed", || live_provider_instances(&daemon).is_empty());
@@ -303,7 +307,7 @@ fn shutting_down_during_in_flight_preflight_destroys_the_ephemeral_instance() {
 
     let client = daemon.client();
     let key = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
-    assert_eq!(client.refresh_models(key).unwrap(), RefreshOutcome::Started);
+    assert_eq!(refresh(&client, key), RefreshOutcome::Started);
     wait_until("the provider's Codex received model/list", || lists_asked(&daemon) == 1);
     assert_eq!(live_provider_instances(&daemon).len(), 1);
 

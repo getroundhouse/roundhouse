@@ -312,8 +312,8 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let before = general.wait_through(service.hub_settings().rev, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!(before.auto_update, Some(true));
     assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
-    let applied = hub.set_switch(round, Switch::KeepAwake, true).unwrap();
-    hub.commands().finished().recv_timeout(waiting::LIMIT).unwrap();
+    let keep_awake = |round, on| hub.send_on(round, |api: HubSwitchesClient| api.set(Switch::KeepAwake, on)).wait();
+    assert_eq!(keep_awake(round, true), Ok(SetOutcome::Applied));
     while agents.changed().try_recv().is_ok() {}
     drop(service);
     waiting::thread::wait("the listener to become stale", || {
@@ -338,11 +338,9 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     hub.carry_on_to(&second);
     let after = agents.wait_through(before.through, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!((after.browser_on, after.auto_update), (None, None));
-    assert_eq!(applied.wait().unwrap(), SetOutcome::Applied);
-    assert!(hub.set_switch(round, Switch::KeepAwake, false).is_none());
+    assert_eq!(keep_awake(round, false), Err(rrpc::Error::Disconnected));
     assert!(manual.hub_settings().keep_awake);
-    let applied = hub.set_switch(hub.round(), Switch::KeepAwake, false).unwrap();
-    assert_eq!(applied.wait().unwrap(), SetOutcome::Applied);
+    assert_eq!(keep_awake(hub.round(), false), Ok(SetOutcome::Applied));
     waiting::thread::wait("the listener to show Keep awake off", || {
         hub.switches(&general).is_some_and(|(_, switches)| !switches.keep_awake)
     });

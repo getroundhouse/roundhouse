@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::providers::Configurations;
-use protocol::client::switches::{Switch, Switches};
+use protocol::client::switches::{HubSwitchesClient, Switch, Switches};
 use protocol::model::AgentKind;
 
 use super::super::machine_info::Machine;
@@ -185,7 +185,7 @@ impl Kept {
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.reserving.is_some() {
-            self.save_reserve(cx);
+            self.save_reserve(window, cx);
         } else if matches!(self.panel.as_ref().map(|p| &p.form), Some(Form::ChatGpt(_))) {
             self.sign_in(cx);
         } else {
@@ -208,7 +208,7 @@ impl Kept {
             if agent == kind
                 && let Some((asking, round)) = self.asking.as_ref().zip(round)
             {
-                drop(asking.hub.set_switch(round, switch, enabled));
+                drop(asking.hub.send_on(round, |api: HubSwitchesClient| api.set(switch, enabled)));
             }
         };
         match action {

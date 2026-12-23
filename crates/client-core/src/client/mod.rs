@@ -35,7 +35,6 @@ pub use lists::ListWatch;
 pub(crate) use lists::Lists;
 mod prompts;
 mod proposals;
-mod providers;
 #[cfg(test)]
 pub(crate) mod queries;
 mod queueing;

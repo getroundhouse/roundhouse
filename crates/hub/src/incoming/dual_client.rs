@@ -296,7 +296,7 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
 async fn a_window_tests_the_provider_from_its_records_on_one_binding() {
     use std::fs;
 
-    use protocol::client::providers::TestOutcome;
+    use protocol::client::providers::{ProvidersClient, TestOutcome};
 
     use crate::provider_set::tests::{assert_one_launch, recording, recording_args};
 
@@ -313,27 +313,27 @@ async fn a_window_tests_the_provider_from_its_records_on_one_binding() {
     let round = view.round();
     let records = view.records().unwrap().snapshot();
     let saved = records.providers().iter().find(|p| p.name.as_str() == "elsewhere").unwrap();
-    let test = || view.test_provider(saved.name.clone());
+    let test = |name| view.send(|api: ProvidersClient| api.test(name));
 
     // Listing local instances would fail. Only the remote connection requires a scan.
     fs::write(dir.path().join("instances"), []).unwrap();
-    assert_eq!(view.test_provider("local".into()).recv().await.unwrap(), TestOutcome::Reachable);
-    assert_eq!(view.test_provider("missing".into()).recv().await.unwrap(), TestOutcome::Missing);
+    assert_eq!(test("local".into()).await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(test("missing".into()).await.unwrap(), TestOutcome::Missing);
     let root = dir.path().join("recording-provider");
     let instances = root.join("instances");
     fs::create_dir(&instances).unwrap();
-    assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(test(saved.name.clone()).await.unwrap(), TestOutcome::Reachable);
 
     // Each child writes this at binding, even if the system reuses a PID.
     fs::remove_file(root.join("made.binding")).unwrap();
     fs::remove_dir(&instances).unwrap();
     fs::write(&instances, []).unwrap();
-    assert_eq!(test().recv().await.unwrap(), TestOutcome::InventoryUnavailable);
+    assert_eq!(test(saved.name.clone()).await.unwrap(), TestOutcome::InventoryUnavailable);
     fs::remove_file(&instances).unwrap();
     let machine = instances.join("machine");
     fs::create_dir_all(&machine).unwrap();
     fs::write(machine.join("epoch"), "local:42").unwrap();
-    assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(test(saved.name.clone()).await.unwrap(), TestOutcome::Reachable);
     assert_eq!(view.round(), round);
     for file in ["made.binding", "made", "made.started", "tickets"] {
         assert!(!root.join(file).try_exists().unwrap(), "the provider wrote {file}");

@@ -112,15 +112,17 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
     let other = with_a_chat(&hub, &ui.first_project_id(), "elsewhere");
     ui.wait("both chats and workspaces", |ui| ui.open_chats().len() == 2 && ui.has(sidebar_row(&other)));
     let held = hub.wire().hold_seven_requests("Attachments.location");
+    let requests = ui.view().hub().watch_requests();
+    let answered = || requests.completed().iter().filter(|call| call.name == "Attachments.location").count();
     let click = |ui: &mut Ui<'_>| {
         held.hold();
         click_only_attachment(ui);
         ui.wait("the lookup", |_| held.held() == 1);
     };
     let finish = |ui: &mut Ui<'_>| {
+        let before = answered();
         held.let_go();
-        ui.wait("the lookup released", |_| held.held() == 0);
-        ui.wait_for_hub_work();
+        ui.wait("the lookup's answer", |_| answered() > before);
         assert!(
             ui.cx.read_entity(&pane, |pane, _| pane.file_tab()).is_none(),
             "the late lookup leaves the file tab alone"

@@ -1,28 +1,12 @@
 use std::sync::Arc;
-use std::time::Instant;
 
-use protocol::client::updates::{CHECK_TIMEOUT, HubUpdatesClient, UpdateOutcome, UpdateStatus};
+use protocol::client::updates::{HubUpdatesClient, UpdateOutcome, UpdateStatus};
 
 use crate::{Connection, ListWatch, Result};
 
 impl Connection {
     pub fn check_and_update_hub(&self) -> Result<UpdateOutcome> {
-        let client = self.ready_application()?.client(Instant::now() + CHECK_TIMEOUT);
-        self.send_update(HubUpdatesClient::new(client).check_and_update())
-    }
-
-    pub(crate) fn update_hub_until(&self, deadline: Instant) -> Result<UpdateOutcome> {
-        let client = self.ready_application()?.client(deadline);
-        self.send_update(HubUpdatesClient::new(client).update())
-    }
-
-    fn send_update(&self, call: rrpc::Command<UpdateOutcome>) -> Result<UpdateOutcome> {
-        let mut attempt = self.inner.lasting.lock().recorder.begin::<UpdateOutcome>(false);
-        let result = call.enqueue().and_then(rrpc::CommandReply::wait).map_err(crate::ClientError::from);
-        if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
-            attempt.failed(error);
-        }
-        result
+        Ok(self.send(|api: HubUpdatesClient| api.check_and_update()).wait()?)
     }
 
     /// One finite reading of the hub's offer and attempt.

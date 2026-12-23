@@ -1,7 +1,7 @@
-use client_core::Round;
 use client_core::mcp_oauth::{Draft, SERVERS_CHANGED, problem};
+use client_core::{ClientError, Round};
 use gpui_kit::{Context, Task, Window};
-use protocol::client::mcp_oauth::{Change, Clients, Manage, Problem, Review, Saved, Target};
+use protocol::client::mcp_oauth::{Change, Clients, Manage, McpOAuthClient, Problem, Review, Saved, Target};
 use protocol::model::{Rev, ToolServerId};
 
 use super::super::form::Of;
@@ -57,7 +57,7 @@ impl Kept {
         let hub = asking.hub.clone();
         let project = self.project.id.clone();
         self.oauth.loading = Some(cx.spawn(async move |this, cx| {
-            let answer = hub.oauth_clients(project).recv().await;
+            let answer = hub.send(|api: McpOAuthClient| api.clients(project)).await.map_err(ClientError::from);
             let _ = this.update(cx, |this, cx| {
                 this.oauth.loading = None;
                 match answer {
@@ -107,9 +107,9 @@ impl Kept {
             return;
         }
         form.stands = FormStands::Open;
-        let asked = asking.hub.inspect_oauth(target.clone());
+        let asked = asking.hub.send(|api: McpOAuthClient| api.inspect(target.clone()));
         self.oauth.checking = Some(cx.spawn_in(window, async move |this, cx| {
-            let answer = asked.recv().await;
+            let answer = asked.await.map_err(ClientError::from);
             let _ = this.update_in(cx, |this, window, cx| {
                 this.oauth.checking = None;
                 this.reviewed(target, answer, direct, window, cx);
@@ -186,19 +186,19 @@ impl Kept {
         let project = self.project.id.clone();
         let request =
             Manage { project: project.clone(), revision: app.revision, registration: app.registration.clone(), change };
-        let asked = hub.manage_oauth(request);
+        let asked = hub.send(|api: McpOAuthClient| api.manage(request));
         self.oauth.loading = None;
         self.oauth.saving = Some(cx.spawn(async move |this, cx| {
-            let answer = asked.recv().await;
+            let answer = asked.await;
             let changed = matches!(answer, Ok(Clients::Failed(Problem::Changed)));
-            let answer = if changed { hub.oauth_clients(project).recv().await } else { answer };
+            let answer = if changed { hub.send(|api: McpOAuthClient| api.clients(project)).await } else { answer };
             let _ = this.update(cx, |this, cx| {
                 let state = &mut this.oauth;
                 state.saving = None;
                 match answer {
                     Ok(Clients::List(list)) => state.managed(&app, list, changed),
                     Ok(Clients::Failed(why)) => state.problem = Some(problem(why).into()),
-                    Err(e) => state.problem = Some(words::couldnt("update this OAuth client", &e)),
+                    Err(e) => state.problem = Some(words::couldnt("update this OAuth client", &e.into())),
                 }
                 cx.notify();
             });

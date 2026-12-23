@@ -41,15 +41,16 @@ impl CommandHandle {
         what: &'static str,
         hub: &Hub,
         call: impl FnOnce(C) -> Command<T>,
-        then: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
+        then: impl FnOnce(&mut V, T, &mut Window, &mut Context<V>) + 'static,
+        window: &Window,
         cx: &mut Context<V>,
     ) where
         C: From<Client>,
         T: Message + Refusal,
     {
-        let view = cx.weak_entity();
+        let (view, window) = (cx.weak_entity(), window.window_handle());
         let then = move |outcome, cx: &mut App| {
-            let _ = view.update(cx, |view, cx| then(view, outcome, cx));
+            let _ = window.update(cx, |_, window, cx| view.update(cx, |view, cx| then(view, outcome, window, cx)));
         };
         self.run(what, hub, call, then, cx);
     }
@@ -114,9 +115,9 @@ mod tests {
             Self { hub: hub.clone(), save: CommandHandle::new(cx), drawn: CommandStatus::Idle, saved: 0 }
         }
 
-        fn save(&mut self, cx: &mut Context<Self>) {
+        fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
             let rename = |api: WorkspacesClient| api.rename(WorkspaceRename { id: "ws".into(), title: "Alpha".into() });
-            self.save.start_then("save it", &self.hub, rename, |this: &mut Self, _, _| this.saved += 1, cx);
+            self.save.start_then("save it", &self.hub, rename, |this: &mut Self, _, _, _| this.saved += 1, window, cx);
         }
     }
 
@@ -138,7 +139,7 @@ mod tests {
             (Ok(RenameOutcome::Renamed), CommandStatus::Idle, 1),
         ] {
             for _ in 0..2 {
-                panel.update(cx, Panel::save);
+                panel.update_in(cx, Panel::save);
                 cx.run_until_parked();
             }
             assert_eq!(panel.read_with(cx, |panel, _| panel.drawn.clone()), CommandStatus::Waiting);
@@ -155,7 +156,7 @@ mod tests {
     #[gpui_kit::test]
     fn a_change_answered_after_its_panel_closed_does_nothing_to_the_next_one(cx: &mut TestAppContext) {
         let (panel, mut calls, cx) = stand_in::open(cx, Panel::new);
-        panel.update(cx, Panel::save);
+        panel.update_in(cx, Panel::save);
         panel.update(cx, |panel, cx| {
             panel.save = CommandHandle::new(cx);
             cx.notify();
