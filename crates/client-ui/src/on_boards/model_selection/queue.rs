@@ -59,14 +59,17 @@ impl View<'_> {
                         .gap(Space::XSmall)
                         .flex_none()
                         .text_color(colors.text_muted)
-                        .child(self.icon(IconName::File))
+                        .child(self.icon(IconName::Paperclip))
                         .child(file),
                 )
             });
-        let selection = entry.choice.label(entry.speed).queued(self.window, self.cx).flex_none();
-        let row = crate::queued_prompt_row().when(hovered, |r| r.bg(colors.inset));
-        let actions = queue_actions(entry.choice == ACTIVE && entry.speed.is_none());
-        row.child(prompt).child(actions.when(!hovered, Styled::invisible)).child(selection)
+        let row = crate::queued_prompt_row(self.window).child(prompt);
+        let matches = entry.choice == ACTIVE && entry.speed.is_none();
+        if hovered {
+            row.bg(colors.inset).child(queue_actions(matches))
+        } else {
+            row.when(!matches, |r| r.child(entry.choice.label(entry.speed).queued(self.window, self.cx)))
+        }
     }
 }
 

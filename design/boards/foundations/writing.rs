@@ -33,6 +33,26 @@ fn placement() -> Part {
     ])
 }
 
+fn attachments() -> Part {
+    section("Which files go with the prompt?").id("attachments").of([
+        says("Keep the files above the words. Use a preview to identify an image and a chip for a filename. Keep a filename visible when a preview is unavailable."),
+        stack().of([
+            explained(
+                "In the queue",
+                "Match the preview to the small chip so the row stays compact. Editing changes only the words.",
+            )
+            .id("queued-files")
+            .of([scene("queued-changing-narrow").id("queued-attachments")]),
+            explained(
+                "Before and after sending",
+                "Keep draft attachments in the order they arrived. Align the tops so a file chip stays in place when you add a 64 px image preview. After sending, give each image 120 px and put file chips below the images. Only the draft has remove buttons.",
+            )
+            .id("chat-files")
+            .of([scene("attachments").id("chat-attachments")]),
+        ]),
+    ])
+}
+
 fn boundaries() -> Part {
     section("What does Send include?").id("frames").of([
         says("Start with two filled fields. Move focus between them. Check which words go together, what Enter does and what stays after sending."),
@@ -143,6 +163,7 @@ pub fn writing() -> Board {
     board("Writing").status(Status::Ready).of([
         says("Make it clear where to write, which words each action affects and what stays when you move on."),
         placement(),
+        attachments(),
         boundaries(),
         focus(),
         comments(),

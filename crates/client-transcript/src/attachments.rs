@@ -1,20 +1,16 @@
 //! An image's bytes come from the hub the first time a row draws it, and stay for as long as the transcript does.
 
 use std::cell::RefCell;
-use std::io::Cursor;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use client_ui::attached::{bitmap_format, file_card};
-use gpui_kit::component::h_flex;
+use client_ui::attached::{bitmap_format, image_size, sent_file};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, Image, InteractiveElement, IntoElement, ObjectFit, ParentElement, Stateful, Styled,
-    StyledImage as _, TestSupportExt as _, WeakEntity, Window, div, img, px,
+    AnyElement, App, Div, Image, InteractiveElement, IntoElement, ObjectFit, ParentElement, Stateful,
+    StatefulInteractiveElement as _, Styled, StyledImage as _, TestSupportExt, WeakEntity, Window, div, img, px,
 };
-use image::ImageDecoder as _;
-use image::metadata::Orientation;
-use image_view::PixelSize;
 use look::{Hand as _, Shaped as _, Typeset as _};
 use protocol::attachment::{Attachment, Bitmap, MediaType};
 use protocol::model::Seq;
@@ -42,7 +38,7 @@ pub(crate) enum Loaded {
 impl Loaded {
     /// Reads only the image's header, for its size, and leaves decoding it to GPUI when it's drawn.
     pub(crate) fn read(bitmap: Bitmap, bytes: Vec<u8>) -> Loaded {
-        match size_of(&bytes) {
+        match image_size(&bytes) {
             Some(size) => {
                 let image = Drawable::Undecoded(Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes)));
                 Loaded::Ready(Picture { image, size })
@@ -67,21 +63,6 @@ impl Loaded {
     }
 }
 
-/// An image's size, which a photo's orientation can turn.
-pub(crate) fn size_of(bytes: &[u8]) -> Option<PixelSize> {
-    let mut decoder = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
-    let (width, height) = decoder.dimensions();
-    let turned = matches!(
-        decoder.orientation().unwrap_or(Orientation::NoTransforms),
-        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
-    );
-    (width > 0 && height > 0).then_some(if turned {
-        PixelSize::new(height, width)
-    } else {
-        PixelSize::new(width, height)
-    })
-}
-
 pub(crate) struct Carried {
     attachment: Attachment,
     key: ItemKey,
@@ -103,8 +84,7 @@ impl Carried {
     }
 }
 
-/// `seq` is the row's, to measure it again when one arrives, and `None` for a prompt that's pending, when every image
-/// is already here.
+/// A queued or pending prompt has no row to measure yet.
 pub(crate) fn fetch_missing<'a>(
     model: &Rc<RefCell<Model>>,
     this: &WeakEntity<Transcript>,
@@ -134,9 +114,10 @@ pub(crate) fn view(
     }
     let (images, files): (Vec<&Carried>, Vec<&Carried>) =
         carried.iter().partition(|file| file.attachment.media_type.is_bitmap());
+    let (has_images, has_files) = (!images.is_empty(), !files.is_empty());
     let images = images.into_iter().map(|file| thumbnail(file, window, cx));
     let files = files.into_iter().map(|file| {
-        let card = file_card(file.key.element("file"), &file.attachment, window);
+        let card = sent_file(file.key.element("file"), &file.attachment, window);
         if file.attachment.media_type == MediaType::Text
             && let Some(open) = links.and_then(|links| links.attachment.clone())
         {
@@ -146,14 +127,14 @@ pub(crate) fn view(
             card
         }
     });
+    let row = || h_flex().max_w_full().flex_wrap().gap(look::Space::Small);
     Some(
-        h_flex()
-            .w_full()
-            .flex_wrap()
+        v_flex()
+            .max_w_full()
             .items_start()
             .gap(look::Space::Small)
-            .children(images)
-            .children(files)
+            .when(has_images, |group| group.child(row().children(images)))
+            .when(has_files, |group| group.child(row().children(files.map(TestSupportExt::test_support))))
             .into_any_element(),
     )
 }
@@ -166,7 +147,7 @@ pub(crate) fn whole(file: &Carried, window: &Window, cx: &App) -> AnyElement {
 fn thumbnail(file: &Carried, window: &Window, cx: &App) -> AnyElement {
     let Some(picture) = ready(file) else { return not_ready(file, window, cx) };
     let shape = picture.size.shape();
-    let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Cover);
+    let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Contain);
     images_that_open::opening(frame(file, cx), picture)
         .h(px(THUMBNAIL_HEIGHT))
         .w(px((THUMBNAIL_HEIGHT * shape).clamp(32.0, THUMBNAIL_MAX_WIDTH)))

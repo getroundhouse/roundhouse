@@ -52,8 +52,8 @@ impl Field {
     }
 
     /// A paint-only overlay inside the host's existing field bounds. It stays mounted to finish fading out.
-    pub fn edge(&self) -> impl IntoElement + use<> {
-        div().absolute().inset_0().child(self.line.clone())
+    pub fn edge(&self, corner: look::Corner) -> impl IntoElement + use<> {
+        div().absolute().inset_0().child(crate::fine_line::FineLine::edge(&self.line, corner))
     }
 }
 

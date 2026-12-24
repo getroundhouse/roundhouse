@@ -2,7 +2,7 @@
 
 use std::io::Cursor;
 
-use gpui_kit::{AppContext as _, BackGesturePhase, ClipboardItem, Image, ImageFormat, TestAppContext, point, px};
+use gpui_kit::{BackGesturePhase, ClipboardItem, Image, ImageFormat, TestAppContext};
 use protocol::attachment::MediaType;
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use test_hub::TestHub;
@@ -89,10 +89,7 @@ fn a_screenshot_stays_with_the_draft_and_comes_back_after_a_refused_send(cx: &mu
     phone.wait("the hub to have the same draft again", |_| draft() == saved);
     assert_eq!(hub.attachments().count_in_session(&chat), 1);
 
-    // On a Mac the kit reveals the remove button only under the pointer.
-    let tile = phone.bounds("composer-attachments").origin + point(px(24.0), px(24.0));
-    phone.cx.update_window(phone.handle, |_, window, cx| window.simulate_mouse_move(tile, cx)).unwrap();
-    phone.tap_labelled("Remove");
+    phone.tap_labelled("Remove Pasted image.png");
     assert!(!phone.has("composer-attachments"));
     phone.wait("the hub to release the removed image", |_| hub.attachments().count_in_session(&chat) == 0);
     assert_eq!(draft().text, saved.text);

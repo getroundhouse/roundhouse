@@ -1,4 +1,4 @@
-use gpui_kit::{SharedString, TestAppContext};
+use gpui_kit::{ClipboardItem, Image, ImageFormat, SharedString, TestAppContext};
 
 use super::support::{hearing, hold_option_space, let_go, live, open_accepting, ready, say};
 use crate::queue::{at_work, queued};
@@ -41,8 +41,21 @@ fn editing_a_queued_prompt_waits_for_the_last_words_without_changing_the_chat_dr
 
 #[gpui_kit::test]
 fn the_latest_words_stay_in_view_when_the_edit_is_taller_than_the_queue(cx: &mut TestAppContext) {
+    long_edit(cx, false);
+}
+
+#[gpui_kit::test]
+fn files_leave_room_for_the_latest_words_and_actions_in_a_long_edit(cx: &mut TestAppContext) {
+    long_edit(cx, true);
+}
+
+fn long_edit(cx: &mut TestAppContext, with_files: bool) {
     let (_hub, mut ui, done) = at_work(cx);
     let engine = ready(&mut ui);
+    if with_files {
+        ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, crate::attachments::png())));
+        ui.wait("a file on the first prompt", |ui| ui.attached().len() == 1);
+    }
     for (i, text) in ["Check", "Do this later", "Then run tests"].into_iter().enumerate() {
         ui.input(text);
         ui.press("secondary-enter");
@@ -54,10 +67,17 @@ fn the_latest_words_stay_in_view_when_the_edit_is_taller_than_the_queue(cx: &mut
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the flaky test in hub");
     hearing(&mut ui, "fix");
+    assert!(!ui.has("save-queued-edit"), "recording replaces the edit actions");
+    assert!(ui.visible(dictation_ui::STOP) && ui.visible(dictation_ui::CANCEL));
     let words = ui.bounds(dictation_ui::LIVE_LINE);
     let rows = ui.bounds("queue-rows");
     assert!(words.top() >= rows.top() && words.bottom() <= rows.bottom(), "{words:?} outside {rows:?}");
+    assert!(ui.bounds(dictation_ui::STOP).bottom() <= rows.bottom());
+    ui.click(dictation_ui::STOP);
     let_go(&mut ui);
+    ui.wait("Save to return after the final words", |ui| ui.visible("save-queued-edit"));
+    assert!(ui.bounds("save-queued-edit").bottom() <= rows.bottom());
+    assert_eq!(queued(&ui)[0].prompt.text, "Check", "stopping must not save the edit");
     done.open();
 }
 

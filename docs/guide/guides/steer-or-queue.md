@@ -32,9 +32,9 @@ Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prom
 
 Each prompt keeps the choice visible when you queued it. For example, you can queue an implementation for Codex, then [choose Claude Code](switch-agents.md) and queue a review. Changing the picker again leaves both prompts alone.
 
-The queue above the composer shows the model beside each prompt. Point at a prompt to see its buttons.
+Each prompt keeps the settings you queued it with. Above the composer, a model label marks any prompt whose agent, model, effort or speed differs from your current choice. Point at a prompt to see its buttons.
 
-- **Change it,** in place. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. `Enter` keeps the change. Escape cancels dictation first, then the edit.
+- **Edit the text in place.** Attached files appear above the text and stay with the prompt. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. Click **Save** or press `Enter` to keep the change. **Cancel** leaves the prompt as it was. Escape cancels dictation first, then the edit.
 - **Take it out.**
 - **Send it now** with the arrow. If the agent can’t steer with that choice, the prompt stays in the queue.
 

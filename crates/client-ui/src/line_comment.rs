@@ -8,6 +8,8 @@ use gpui_kit::{
 };
 use look::{Button, ButtonKind, ControlSize, Corner, EDGE, KeyKind, Shaped as _, Space, Type, Typeset as _};
 
+pub const CORNER: Corner = Corner::Card;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Focused,
@@ -28,7 +30,7 @@ pub fn frame(state: State, words: Div, lines: String, actions: impl IntoElement,
         .w_full()
         .typeset(Type::Body, window)
         .text_color(colors.text)
-        .corners(Corner::Card)
+        .corners(CORNER)
         .border(EDGE)
         .border_color(edge)
         .bg(colors.inset)

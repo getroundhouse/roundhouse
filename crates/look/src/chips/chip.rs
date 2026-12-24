@@ -28,6 +28,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         size,
         label: None,
         marked_label: None,
+        closes: None,
         names: names.into(),
         lines: None,
         changed: None,
@@ -51,6 +52,7 @@ pub struct Chip {
     names: SharedString,
     label: Option<SharedString>,
     marked_label: Option<AnyElement>,
+    closes: Option<AnyElement>,
     lines: Option<(u32, Option<u32>)>,
     changed: Option<(usize, usize)>,
     gone: bool,
@@ -77,6 +79,25 @@ const TITLE_WIDTH: Pixels = px(240.0);
 pub(crate) type Ink = fn(&Colors) -> Hsla;
 
 impl Chip {
+    /// A removable chip keeps the button beside its name, even when the name gives way.
+    pub fn on_remove(
+        mut self,
+        id: impl Into<ElementId>,
+        remove: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let button = crate::icon_button(
+            id,
+            crate::ButtonKind::Quiet,
+            crate::ControlSize::Small,
+            gpui_kit::component::IconName::Close,
+        )
+        .accessibility_label(format!("Remove {}", self.name()))
+        .keeps_its_press()
+        .on_click(remove);
+        self.closes = Some(button.into_any_element());
+        self
+    }
+
     /// A link within a row. Opening the link leaves the row itself alone.
     pub fn on_click(mut self, id: ElementId, open: impl Fn(&mut App) + 'static) -> Self {
         self.action = Some((id, Action::Open { open: Box::new(open), shares_hover: false }));
@@ -171,6 +192,9 @@ impl Chip {
     /// What it's been given that it can't be drawn with, such as lines on a small chip, as a sentence. A caller that
     /// builds one from what someone wrote, as a design's board does, refuses it with this rather than draw it.
     pub fn fault(&self) -> Option<String> {
+        if self.size == ChipSize::Small && self.closes.is_some() {
+            return Some("a small chip is too short for a remove button".to_string());
+        }
         if self.size == ChipSize::Small && (self.lines.is_some() || self.changed.is_some()) {
             return Some(
                 "a small chip has no lines or what changed, since code's type doesn't come as small as its words"
@@ -306,7 +330,7 @@ impl RenderOnce for Chip {
             .h(height)
             .gap(INSIDE)
             .pl(INSIDE)
-            .pr(Space::Small)
+            .when(self.closes.is_none(), |chip| chip.pr(Space::Small))
             .corners(Corner::Control)
             .border(EDGE)
             .border_color(colors.control_edge)
@@ -317,7 +341,8 @@ impl RenderOnce for Chip {
             .child(name)
             .children(lines)
             .children(changed)
-            .children(title);
+            .children(title)
+            .children(self.closes);
         let Some((id, action)) = self.action else { return chip.into_any_element() };
         action.attach(chip, id, window, colors.raised_hover)
     }

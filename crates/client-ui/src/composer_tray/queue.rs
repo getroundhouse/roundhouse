@@ -1,22 +1,20 @@
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
-use look::{
-    ControlSize, Corner, IconSize, IconSizing as _, InRegion as _, Lined as _, Region, Shaped as _, Space, Type,
-    Typeset as _,
-};
+use look::{ControlSize, Corner, InRegion as _, Lined as _, Region, Shaped as _, Space, Type, Typeset as _};
 
 /// Keep the label in view as the prompts scroll. A held queue needs the whole width for its explanation.
 pub fn queued_prompts(
-    prompts: impl IntoIterator<Item = AnyElement>,
+    prompts: impl IntoIterator<IntoIter: ExactSizeIterator, Item = AnyElement>,
     held: bool,
     scroll: &ScrollHandle,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
+    let prompts = prompts.into_iter();
+    let count = prompts.len();
     let rows = div()
         .id("queue-rows")
         .test_support()
@@ -32,27 +30,32 @@ pub fn queued_prompts(
             label.px(Space::Medium).py(Space::Small).line_under(cx).child("Queued, waiting since the agent stopped");
         return queue.child(reason).child(rows.p(Space::XSmall)).into_any_element();
     }
-    let icon = Icon::new(IconName::MessageSquare).sized(IconSize::Regular, window).text_color(muted);
-    let heading = h_flex()
-        .flex_none()
-        .gap(Space::Small)
-        .pl(Space::Small)
-        .h(ControlSize::Small.height(window) + Space::Small.size())
-        .child(h_flex().flex_none().w(look::Size::Inline.width(window)).justify_center().child(icon))
-        .child(label.child("Queued"));
-    queue
-        .child(
-            h_flex()
-                .w_full()
-                .items_start()
-                .p(Space::XSmall)
-                .gap(Space::XSmall)
-                .child(heading)
-                .child(rows.min_w_0().flex_1()),
-        )
-        .into_any_element()
+    let heading = label
+        .id("queue-count")
+        .test_support()
+        .px(Space::Medium)
+        .pt(Space::Small)
+        .pb(Space::XSmall)
+        .child(format!("Queued · {count}"));
+    queue.child(heading).child(rows.px(Space::XSmall).pb(Space::XSmall)).into_any_element()
 }
 
-pub fn queued_prompt_row() -> Div {
-    h_flex().w_full().gap(Space::Small).px(Space::Small).py(Space::XSmall).corners(Corner::Control)
+pub fn queued_prompt_row(window: &Window) -> Div {
+    h_flex()
+        .w_full()
+        .h(ControlSize::Small.height(window) + Space::Small.size())
+        .gap(Space::Small)
+        .px(Space::Small)
+        .py(Space::XSmall)
+        .corners(Corner::Control)
+}
+
+pub fn queued_edit_buttons(focused: bool) -> (look::Button, look::Button) {
+    let size = ControlSize::Small;
+    let cancel = look::button("cancel-queued-edit", look::ButtonKind::Quiet, size, "Cancel");
+    let mut save = look::button("save-queued-edit", look::ButtonKind::Main, size, "Save");
+    if focused {
+        save = save.after(look::key(look::KeyKind::Plain, "enter"));
+    }
+    (cancel, save)
 }

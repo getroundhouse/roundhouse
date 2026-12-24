@@ -179,8 +179,7 @@ fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx
     assert_eq!(hub.asked().count("Attachments.location"), 2);
 }
 
-/// The kit doesn't expose the card to tests. It's the only thing in this prompt.
 fn click_only_attachment(ui: &mut Ui<'_>) {
-    let [bubble] = &ui.shown("bubble/")[..] else { panic!("one prompt") };
-    ui.click(bubble.clone());
+    let [chip] = &ui.shown("file/attachment/")[..] else { panic!("one attached file") };
+    ui.click(chip.clone());
 }

@@ -3,7 +3,6 @@ use std::time::Duration;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     ElementId, GestureTuning, Image, ImageFormat, InputEvent as _, Pixels, Point, TouchEvent, TouchId, TouchPhase,
-    point, px,
 };
 
 use super::phone::{MENU, Phone, id_of};
@@ -31,13 +30,6 @@ impl Phone {
         self.tap("Paste");
         self.step(&Step::Type(caption));
         self.wait_for(&id_of("composer-attachments"));
-        // On the Mac the kit shows the phone's remove button only under the pointer.
-        self.cx
-            .update_window(self.handle, |_, window, cx| {
-                let tile = window.find("composer-attachments").bounds().origin + point(px(24.0), px(24.0));
-                window.simulate_mouse_move(tile, cx);
-            })
-            .unwrap();
     }
 
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]

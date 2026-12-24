@@ -5,15 +5,15 @@ use std::path::PathBuf;
 
 use client_ui::model_selection::{Choices, ChooseModel, Decision, Pick, Picker, Target};
 use client_ui::references::Links;
-use client_ui::{MessageEditor, plan_mode};
+use client_ui::{Composer, MessageEditor, PromptLayout, plan_mode};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, Focusable as _, InteractiveElement,
-    IntoElement, ParentElement, Pixels, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
+    IntoElement, ParentElement, Pixels, Styled, Window,
 };
-use look::{Shaped as _, Typeset as _};
+use look::Shaped as _;
 use protocol::model::AttachmentId;
 
 use crate::{TogglePlanMode, attached};
@@ -36,16 +36,10 @@ impl Plan {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Layout {
-    Chat,
-    NewWorkspace,
-}
-
-/// A new prompt needs the editor, attachments and a bar of actions. For a note or a queued edit,
-/// use [`MessageEditor`] alone and let the surrounding view handle submission.
-pub(crate) struct Composer<'a, V> {
-    pub layout: Layout,
+/// Desktop support for new prompts. Editing a queued prompt uses the same layout without
+/// the drop target, model picker or plan mode shortcuts.
+pub(crate) struct NewPrompt<'a, V> {
+    pub layout: PromptLayout,
     pub field: &'a MessageEditor,
     pub links: &'a Links<()>,
     pub files: &'a attached::Attachments,
@@ -55,7 +49,7 @@ pub(crate) struct Composer<'a, V> {
     pub remove: fn(&mut V, &AttachmentId, &mut Context<V>),
 }
 
-impl<V: ModelHost> Composer<'_, V> {
+impl<V: ModelHost> NewPrompt<'_, V> {
     pub(crate) fn surface<E: InteractiveElement + ParentElement + Styled + IntoElement>(
         &self,
         surface: E,
@@ -70,9 +64,9 @@ impl<V: ModelHost> Composer<'_, V> {
             .on_action(cx.listener(|t, _: &crate::ResetModel, _, cx| t.reset_model(cx)))
             .children(host.picker().map(|picker| Picker::popup(picker, cx)))
             .relative()
-            .corners(look::Corner::Card)
+            .corners(PromptLayout::CORNER)
             .on_action(cx.listener(move |t, _: &TogglePlanMode, _, cx| toggle(t, cx)))
-            .when(planning, |surface| surface.child(plan_mode::texture(look::Corner::Card, cx)))
+            .when(planning, |surface| surface.child(plan_mode::texture(PromptLayout::CORNER, cx)))
     }
 
     pub(crate) fn body<E: ParentElement>(
@@ -83,13 +77,11 @@ impl<V: ModelHost> Composer<'_, V> {
         window: &Window,
         cx: &mut Context<V>,
     ) -> E {
-        let dialog = matches!(self.layout, Layout::NewWorkspace);
-        let (group, pad) = if dialog {
-            ("new-workspace-attachments", look::Space::Small)
-        } else {
-            ("composer-attachments", look::Space::Medium)
+        let group = match self.layout {
+            PromptLayout::Chat => "composer-attachments",
+            PromptLayout::NewWorkspace => "new-workspace-attachments",
         };
-        let tiles = self.files.tiles(group, window, cx, self.remove).map(|tiles| tiles.px(pad).pt(pad));
+        let row = self.files.row(group, window, cx, self.remove);
         let (this, attach) = (cx.weak_entity(), self.attach);
         let area = self.field.writing_area(
             self.links,
@@ -104,28 +96,10 @@ impl<V: ModelHost> Composer<'_, V> {
             window,
             cx,
         );
-        // Seven lines in the dialog and four under a chat, shared with tentative words.
-        let area = if dialog {
-            area.id("new-workspace-writing").test_support().min_h(px(164.0)).into_any_element()
-        } else {
-            area.min_h(px(104.0)).into_any_element()
-        };
-        let warning = warning.map(|text| {
-            let text = text.into();
-            div()
-                .id("composer-warning")
-                .test_support()
-                .aria_label(text.clone())
-                .px(pad)
-                .when(!dialog, |v| v.pt(pad))
-                .typeset(look::Type::Detail, window)
-                .text_color(look::colors(cx).text_muted)
-                .child(text)
-        });
-        // Keep the queue hint clear of the level track that opens above the chat toolbar.
-        let root = root.children(tiles);
-        let root = if dialog { root.child(area).children(warning) } else { root.children(warning).child(area) };
-        root.child(self.bar(actions, window, cx)).child(self.field.dictation.read(cx).edge())
+        Composer::new(area, self.bar(actions, window, cx))
+            .attachments(row)
+            .recording(self.field.dictation.read(cx))
+            .new_prompt(root, self.layout, warning, window, cx)
     }
 
     fn bar(
@@ -134,7 +108,7 @@ impl<V: ModelHost> Composer<'_, V> {
         window: &Window,
         cx: &mut Context<V>,
     ) -> AnyElement {
-        let (id, size, top) = if matches!(self.layout, Layout::NewWorkspace) {
+        let (id, size, top) = if matches!(self.layout, PromptLayout::NewWorkspace) {
             ("new-workspace-add", look::ControlSize::Regular, look::Space::XSmall)
         } else {
             ("add", look::ControlSize::Small, look::Space::Small)

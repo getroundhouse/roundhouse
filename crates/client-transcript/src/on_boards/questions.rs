@@ -192,8 +192,8 @@ fn card(forms: Vec<Form>, showing: usize, window: &mut Window, cx: &mut App) -> 
     let speech = if let Writing::Live { hearing, .. } = writing {
         let line = div()
             .w_full()
-            .px(Size::default().input_px())
-            .pb(Space::Small)
+            .px(Size::Medium.input_px())
+            .pt(Space::XSmall)
             .typeset(Type::Body, window)
             .text_color(look::colors(cx).text_muted)
             .child(hearing);

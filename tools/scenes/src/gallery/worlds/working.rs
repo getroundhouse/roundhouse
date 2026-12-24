@@ -293,7 +293,18 @@ fn three_queued() -> Vec<QueuedPrompt> {
 pub(in crate::gallery) fn queued() -> TestHub {
     let hub = streaming();
     let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.queued = three_queued());
+    let mut queued = three_queued();
+    let files = &mut queued[0].prompt.files;
+    let sketch = crate::gallery::pictures::badge(450, false);
+    files[0].size_bytes = u64::try_from(sketch.len()).unwrap();
+    hub.attachments().add_to_session(&chat, &files[0], sketch);
+    files.push(Attachment {
+        id: "source".into(),
+        name: "Header.tsx".into(),
+        media_type: MediaType::Text,
+        size_bytes: 0,
+    });
+    hub.update_session(&chat, |session| session.queued = queued);
     hub
 }
 

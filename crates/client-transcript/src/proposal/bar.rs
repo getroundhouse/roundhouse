@@ -1,6 +1,7 @@
-use gpui_kit::component::{Size, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Shaped as _, Typeset as _};
@@ -13,11 +14,8 @@ impl ProposalView {
     /// The bar at the page's foot, or none once the agent's withdrawn it, since nothing more can be said to it, and the
     /// banner says why.
     pub(super) fn foot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (inside, dictation) = match self.proposal.standing() {
-            RevisionStanding::Waiting => {
-                let (inside, dictation) = self.editor(window, cx);
-                (inside, Some(dictation))
-            }
+        let inside = match self.proposal.standing() {
+            RevisionStanding::Waiting => self.editor(window, cx),
             RevisionStanding::Chose(choice) => {
                 let chosen = self
                     .proposal
@@ -27,54 +25,47 @@ impl ProposalView {
                     .into_iter()
                     .map(NamedAnswer::Chosen)
                     .collect::<Vec<_>>();
-                (receipt(&chosen, &choice.note, window, cx).into_any_element(), None)
+                receipt(&chosen, &choice.note, window, cx).into_any_element()
             }
-            RevisionStanding::Replied(reply) => (
-                receipt(&reply.named(&self.proposal.current.proposed), &reply.note, window, cx).into_any_element(),
-                None,
-            ),
-            RevisionStanding::AnotherRound(round) => (round_bar(round, window, cx), None),
+            RevisionStanding::Replied(reply) => {
+                receipt(&reply.named(&self.proposal.current.proposed), &reply.note, window, cx).into_any_element()
+            }
+            RevisionStanding::AnotherRound(round) => round_bar(round, window, cx),
             RevisionStanding::Responded => {
-                let inside =
-                    div().child("Responded, in a way this version of Roundhouse can't show").into_any_element();
-                (inside, None)
+                div().child("Responded, in a way this version of Roundhouse can't show").into_any_element()
             }
             RevisionStanding::Withdrawn(_) => return None,
         };
-        Some(Self::bar(inside, dictation.as_ref(), window, cx))
+        Some(Self::bar(inside, self.waits(), window, cx))
     }
 
-    fn editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, Entity<dictation_ui::Field>) {
+    fn editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let links = self.references.links.clone();
         let sending = self.answering.going();
         let note = self.note(window, cx);
-        let dictation = note.dictation.clone();
+        let focused = note.focused(window, cx);
         let field = note
-            .writing_area(&links, Size::default(), None, |field| field.readonly(sending), window, cx)
+            .writing_field(&links, None, |field| field.readonly(sending), window, cx)
             .id("proposal-note")
             .test_support();
-        let row = match dictation_ui::Field::controls(&dictation, look::ControlSize::Regular, window, cx) {
+        let row = match dictation_ui::Field::controls(&note.dictation, look::ControlSize::Regular, window, cx) {
             Some(controls) => controls.into_any_element(),
-            None => self.actions(window, cx),
+            None => self.actions(focused, window, cx),
         };
-        let inside = v_flex()
+        v_flex()
             .w_full()
             .gap(look::Space::Small)
             .children((!self.noted(cx).is_empty()).then(|| note_label(window, cx)))
             .child(field)
             .child(row)
-            .into_any_element();
-        (inside, dictation)
+            .into_any_element()
     }
 
-    fn bar(
-        inside: AnyElement,
-        dictation: Option<&Entity<dictation_ui::Field>>,
-        window: &Window,
-        cx: &App,
-    ) -> AnyElement {
+    fn bar(inside: AnyElement, editing: bool, window: &Window, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
-        let inside = if dictation.is_none() {
+        let inside = if editing {
+            inside
+        } else {
             // A long note must leave room to read the questions, especially on the phone.
             div()
                 .id("proposal-receipt")
@@ -82,8 +73,6 @@ impl ProposalView {
                 .overflow_y_scroll()
                 .child(inside)
                 .into_any_element()
-        } else {
-            inside
         };
         let bar = div()
             .id("proposal-answer")
@@ -97,7 +86,6 @@ impl ProposalView {
             .bg(colors.raised)
             .typeset(look::Type::Body, window)
             .child(inside)
-            .children(dictation.map(|field| field.read(cx).edge()))
             .test_support();
         div()
             .flex_none()
@@ -110,17 +98,22 @@ impl ProposalView {
             .into_any_element()
     }
 
-    fn actions(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn actions(&self, focused: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let answers = self.answers(cx);
         let count = answers.iter().filter(|answer| answer.answered()).count();
-        let send = Self::send_button(!self.ready(count, cx), cx);
+        let send = Self::send_button(!self.ready(count, cx), focused, cx);
         let colors = look::colors(cx);
-        let progress = div()
-            .flex_1()
-            .min_w_0()
-            .typeset(look::Type::Detail, window)
-            .text_color(colors.text_muted)
-            .child(format!("{count} of {} answered", answers.len()));
+        // The answer can scroll out of sight while recording. Keep Stop within reach beside Send.
+        let recording = self.answering.written.iter().flatten().find_map(|answer| {
+            dictation_ui::Field::controls(&answer.editor.dictation, look::ControlSize::Regular, window, cx)
+        });
+        let progress =
+            div().flex_1().min_w_0().typeset(look::Type::Detail, window).text_color(colors.text_muted).map(|slot| {
+                match recording {
+                    Some(controls) => slot.child(controls),
+                    None => slot.child(format!("{count} of {} answered", answers.len())),
+                }
+            });
         let failed = match &self.answering.sending {
             Sending::Failed(why) => Some(why.clone()),
             Sending::Idle | Sending::Going => None,
@@ -162,9 +155,9 @@ impl ProposalView {
         Some(look::banner(look::BannerKind::Note).id(id).child(said))
     }
 
-    fn send_button(off: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn send_button(off: bool, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         look::button("send-proposal-answer", look::ButtonKind::Main, look::ControlSize::Regular, "Send")
-            .after(look::key(look::KeyKind::Plain, "enter"))
+            .when(focused, |button| button.after(look::key(look::KeyKind::Plain, "enter")))
             .off(off)
             .on_click(cx.listener(|this, _, _, cx| this.send(cx)))
             .into_any_element()

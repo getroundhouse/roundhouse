@@ -154,11 +154,16 @@ impl ChatView {
         Field::controls(&self.composer.dictation, TAPPED, window, cx).map(gpui_kit::IntoElement::into_any_element)
     }
 
-    pub(super) fn dictation_in_the_field(&self, window: &Window, cx: &App) -> (Option<AnyElement>, AnyElement) {
+    pub(super) fn dictation_in_the_field(
+        &self,
+        corner: look::Corner,
+        window: &Window,
+        cx: &App,
+    ) -> (Option<AnyElement>, AnyElement) {
         let field = self.composer.dictation.read(cx);
         let inset = gpui_kit::component::Size::default().input_px();
         let live = field.live_line(window, cx).map(|line| line.px(inset).pb(Space::Small).into_any_element());
-        (live, field.edge().into_any_element())
+        (live, field.edge(corner).into_any_element())
     }
 
     pub(super) fn is_dictating(&self, cx: &App) -> bool {

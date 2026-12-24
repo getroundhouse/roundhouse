@@ -5,8 +5,9 @@ use std::f32::consts::PI;
 use std::time::Instant;
 
 use gpui_kit::{
-    App, BorderStyle, Bounds, Context, Corners, Edges, Hsla, IntoElement, PathBuilder, Pixels, Render, Styled as _,
-    Task, Window, canvas, linear_color_stop, linear_gradient, point, px, quad, transparent_black,
+    App, BorderStyle, Bounds, Context, Corners, Edges, Element as _, Entity, EntityId, Hsla, IntoElement, PathBuilder,
+    Pixels, Styled as _, Task, View, ViewElement, Window, canvas, linear_color_stop, linear_gradient, point, px, quad,
+    transparent_black,
 };
 use look::Strength;
 use look::motion::Sliding;
@@ -15,24 +16,22 @@ pub(crate) struct FineLine {
     visibility: Sliding,
     energy: Sliding,
     since: Instant,
-    corner: look::Corner,
     levels: Option<Task<()>>,
 }
 
 impl FineLine {
-    pub(crate) fn new(corner: look::Corner, cx: &App) -> Self {
+    pub(crate) fn new(cx: &App) -> Self {
         Self {
             visibility: Sliding::at(0.0),
             energy: Sliding::at(0.0),
             since: cx.background_executor().now(),
-            corner,
             levels: None,
         }
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn still(corner: look::Corner, cx: &App) -> Self {
-        Self { visibility: Sliding::at(1.0), ..Self::new(corner, cx) }
+    pub(crate) fn still(cx: &App) -> Self {
+        Self { visibility: Sliding::at(1.0), ..Self::new(cx) }
     }
 
     pub(crate) fn listen(&mut self, levels: flume::Receiver<dictation::Level>, cx: &mut Context<Self>) {
@@ -68,11 +67,28 @@ impl FineLine {
     }
 }
 
-impl Render for FineLine {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let opacity = self.visibility.draw(window, cx);
-        let energy = if cx.reduce_motion() { 0.0 } else { self.energy.draw(window, cx) };
-        let time = cx.background_executor().now().saturating_duration_since(self.since).as_secs_f32();
+/// The frame supplies its corners. Keep the line’s identity so audio levels redraw just this overlay.
+struct Edge {
+    line: Entity<FineLine>,
+    corner: look::Corner,
+}
+
+impl FineLine {
+    pub(crate) fn edge(line: &Entity<Self>, corner: look::Corner) -> impl IntoElement + use<> {
+        ViewElement::new(Edge { line: line.clone(), corner }).into_any()
+    }
+}
+
+impl View for Edge {
+    fn entity_id(&self) -> Option<EntityId> {
+        Some(self.line.entity_id())
+    }
+
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let line = self.line.read(cx);
+        let opacity = line.visibility.draw(window, cx);
+        let energy = if cx.reduce_motion() { 0.0 } else { line.energy.draw(window, cx) };
+        let time = cx.background_executor().now().saturating_duration_since(line.since).as_secs_f32();
         let (color, corner) = (look::colors(cx).brand, self.corner);
         canvas(
             |_, _, _| {},

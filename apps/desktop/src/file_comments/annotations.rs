@@ -45,7 +45,7 @@ pub(super) fn draft_card(
         .children(dictation.read(cx).live_line(window, cx).map(|line| line.mt(Space::Small)));
     let frame = line_comment::frame(appearance, text, label, actions, window, cx)
         .relative()
-        .child(dictation.read(cx).edge())
+        .child(dictation.read(cx).edge(line_comment::CORNER))
         .id("comment-draft")
         .test_support();
     dictation_ui::Field::keys(frame, dictation).into_any_element()

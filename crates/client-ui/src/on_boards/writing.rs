@@ -7,7 +7,7 @@ use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, RenderOnce, Sty
 use look::on_boards::Undecided;
 use look::{
     ButtonKind, CardKind, CardWidth, ControlSize, Corner, EDGE, IconSize, IconSizing as _, KeyKind, Shaped as _, Space,
-    Strength, Type, Typeset as _,
+    Type, Typeset as _,
 };
 
 use crate::model_selection::SelectionLabel;
@@ -85,7 +85,7 @@ impl RenderOnce for WritingSample {
             }
             Drafts::Queued(state) => {
                 let rows = sample.queue(state);
-                pane.children(crate::composer_tray(vec![rows.into_any_element()], window, cx))
+                pane.children(crate::composer_tray(vec![rows], window, cx))
             }
         };
         top.children(self.scene)
@@ -107,20 +107,13 @@ impl Sample<'_> {
         div().typeset(Type::Detail, self.window).text_color(look::colors(self.cx).text_muted).child(words)
     }
 
-    fn edge(&self, focused: bool) -> Div {
-        let line = if focused { look::surfaces(self.cx).field_focus } else { look::colors(self.cx).control_edge };
-        v_flex().w_full().border(EDGE).border_color(line)
-    }
-
     fn words(&self, text: &'static str, focused: bool) -> Div {
         let caret = div().w(EDGE).h(Type::Body.lines(1.25, self.window)).bg(look::colors(self.cx).brand);
         h_flex().w_full().child(text).when(focused, |line| line.child(caret))
     }
 
     fn field(&self, text: &'static str, focused: bool, lines: f32) -> Div {
-        self.edge(focused)
-            .corners(Corner::Control)
-            .bg(Strength::Strong.of(look::colors(self.cx).control_edge))
+        crate::writing::field(focused, self.cx)
             .p(Space::Medium)
             .child(div().min_h(Type::Body.default_lines(self.window) * lines).child(self.words(text, focused)))
     }
@@ -139,11 +132,8 @@ impl Sample<'_> {
         }
     }
 
-    fn queue(&self, state: Queue) -> Div {
-        let title = self.detail("Queued · 3").px(Space::Medium).pt(Space::Small).pb(Space::XSmall);
-        let row = |prompt| {
-            crate::queued_prompt_row().h(ControlSize::Small.height(self.window) + Space::Small.size()).child(prompt)
-        };
+    fn queue(&self, state: Queue) -> AnyElement {
+        let row = |prompt| crate::queued_prompt_row(self.window).child(prompt);
         let clip = Icon::new(IconName::Paperclip)
             .sized(IconSize::Regular, self.window)
             .text_color(look::colors(self.cx).text_muted);
@@ -154,15 +144,10 @@ impl Sample<'_> {
             Queue::Saved => row(edited),
             Queue::Editing | Queue::InChat => {
                 let focused = matches!(state, Queue::Editing);
-                let actions = edit_actions("Save", ControlSize::Small, focused);
-                let editor = self
-                    .edge(focused)
-                    .corners(Corner::Control)
-                    .bg(look::colors(self.cx).inset)
-                    .p(Space::Small)
-                    .child(div().p(Space::XSmall).child(self.words(edited, focused)))
-                    .child(div().pt(Space::Medium).child(actions));
-                div().p(Space::XSmall).child(editor)
+                let (cancel, save) = crate::queued_edit_buttons(focused);
+                let actions = h_flex().justify_end().gap(Space::Small).child(cancel).child(save);
+                let words = div().p(Space::XSmall).child(self.words(edited, focused));
+                div().p(Space::XSmall).child(crate::Composer::new(words, actions).compact(focused, self.cx))
             }
         };
         let third = row("Check the CLI output too.").when(matches!(state, Queue::Waiting | Queue::Saved), |row| {
@@ -170,16 +155,9 @@ impl Sample<'_> {
                 SelectionLabel { number: None, model: "Sonnet".into(), effort: Some("Low".into()), speed: None };
             row.justify_between().child(model.queued(self.window, self.cx))
         });
-        let rows = v_flex().px(Space::XSmall).pb(Space::XSmall).child(first).child(second).child(third);
-        v_flex().w_full().child(title).child(rows)
+        let rows = [first, second, third].map(IntoElement::into_any_element);
+        crate::queued_prompts(rows, false, &gpui_kit::ScrollHandle::new(), self.window, self.cx)
     }
-}
-
-fn edit_actions(label: &'static str, size: ControlSize, focused: bool) -> Div {
-    let cancel = look::button("cancel", ButtonKind::Quiet, size, "Cancel");
-    let save = look::button("save", ButtonKind::Main, size, label)
-        .when(focused, |b| b.after(look::key(KeyKind::Plain, "enter")));
-    h_flex().justify_end().gap(Space::Small).child(cancel).child(save)
 }
 
 pub fn proposal_fields(focus: Reply) -> Undecided {

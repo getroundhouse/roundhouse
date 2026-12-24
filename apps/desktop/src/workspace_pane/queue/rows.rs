@@ -2,11 +2,10 @@ use client_core::follows::{APART, Detail, NewsWords, Subject};
 use client_ui::LiveChip;
 use client_ui::references::{self, PullRequestChip};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::Escape;
-use gpui_kit::component::{Icon, Size, h_flex};
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Typeset as _};
@@ -14,7 +13,6 @@ use protocol::model::{FollowNews, Proposal, PullRequestNumber, QueuedCompaction,
 use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
 
-use super::Editing;
 use crate::workspace_pane::{PaneEvent, WorkspacePane};
 
 /// Room for a file's usual name, so a long one doesn't crowd out the prompt's text.
@@ -43,12 +41,10 @@ impl WorkspacePane {
         for prompt in &session.queued {
             if let Some(edit) = editing.filter(|edit| edit.was.client_msg_id == prompt.client_msg_id) {
                 let label = self.queue_label(prompt, window, cx);
-                rows.push(editing_row(edit, label, &self.composer_references.links, window, cx));
-                if edit.field.dictation.read(cx).has_live_words() {
-                    // A row taller than the queue scrolls to its top. Follow its lower edge, even with prompts below.
+                if edit.field.focused(window, cx) || edit.field.dictation.read(cx).is_dictating() {
                     self.queue_scroll.scroll_to_item(rows.len());
-                    rows.push(div().h_0().into_any_element());
                 }
+                rows.push(self.editing_row(edit, label, window, cx));
             } else {
                 rows.push(self.queued_row(prompt, queued, window, cx));
             }
@@ -68,16 +64,29 @@ impl WorkspacePane {
             Row::Queued { .. } => (colors.text, colors.text_muted, colors.inset),
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
         };
-        let blocked = self.session().is_some_and(|s| {
-            s.status.in_turn() && prompt.prompt.selection.as_deref().is_some_and(|pick| !pick.can_steer(s))
+        let model = self.queue_label(prompt, window, cx).map(|label| {
+            label.when(matches!(row, Row::Queued { .. }), |label| {
+                label.group_hover(group.clone(), |s| s.invisible().absolute())
+            })
         });
-        client_ui::queued_prompt_row()
+        let buttons = match row {
+            Row::Pending => None,
+            Row::Queued { working } => {
+                let blocked = working
+                    && self
+                        .session()
+                        .is_some_and(|s| prompt.prompt.selection.as_deref().is_some_and(|pick| !pick.can_steer(s)));
+                Some(queued_buttons(prompt, working, blocked, group.clone(), cx))
+            }
+        };
+        client_ui::queued_prompt_row(window)
+            .relative()
             .id(ElementId::Name(group.clone()))
             .group(group.clone())
             .hover(move |style| style.bg(lit))
             .child(self.queued_content(prompt, text, muted, window, cx))
-            .child(queued_buttons(prompt, row, prompt.from.is_written(), blocked, group, cx))
-            .children(self.queue_label(prompt, window, cx))
+            .children(model)
+            .children(buttons)
             .test_support()
             .into_any_element()
     }
@@ -87,8 +96,11 @@ impl WorkspacePane {
         prompt: &QueuedPrompt,
         window: &Window,
         cx: &Context<Self>,
-    ) -> Option<impl IntoElement + Styled + use<>> {
+    ) -> Option<impl IntoElement + Styled + gpui_kit::InteractiveElement + use<>> {
         let choice = prompt.prompt.selection.as_deref()?;
+        if *choice == self.session()?.composer_selection() {
+            return None;
+        }
         let label = self.queued_model(choice);
         let title = label.title();
         Some(
@@ -166,15 +178,14 @@ impl WorkspacePane {
     }
 }
 
-/// Hidden rather than left out, so the row keeps its height when they show.
+/// Keep the full width for text until the pointer reaches this row.
 fn queued_buttons(
     prompt: &QueuedPrompt,
-    row: Row,
-    written: bool,
+    working: bool,
     blocked: bool,
     group: SharedString,
     cx: &mut Context<WorkspacePane>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let id = &prompt.client_msg_id;
     let button = |name: &str, icon: IconName, tooltip: &'static str| {
         look::icon_button(
@@ -186,14 +197,6 @@ fn queued_buttons(
         .tooltip(tooltip)
     };
     let (edit, remove) = (button("edit", IconName::Pencil, "Edit"), button("remove", IconName::Trash, "Remove"));
-    let buttons = h_flex().flex_none().gap(look::Space::XSmall).invisible();
-    let Row::Queued { working } = row else {
-        return buttons.when(written, |b| b.child(edit)).child(remove).child(button(
-            "send",
-            IconName::ArrowUp,
-            "Send now",
-        ));
-    };
     let (to_edit, to_remove, to_send) = (prompt.clone(), id.clone(), id.clone());
     let edit = edit.on_click(cx.listener(move |t, _, window, cx| t.edit_queued(&to_edit, window, cx)));
     let remove = remove.on_click(cx.listener(move |t, _, _, cx| t.unqueue(to_remove.clone(), cx)));
@@ -207,7 +210,15 @@ fn queued_buttons(
     let send = button("send", IconName::ArrowUp, hint)
         .off(blocked)
         .on_click(cx.listener(move |t, _, _, cx| t.send_queued_now(to_send.clone(), cx)));
-    buttons.group_hover(group, Styled::visible).when(written, |b| b.child(edit)).child(remove).child(send)
+    let buttons = h_flex()
+        .gap(look::Space::XSmall)
+        .invisible()
+        .group_hover(group.clone(), Styled::visible)
+        .when(prompt.from.is_written(), |b| b.child(edit))
+        .child(remove)
+        .child(send);
+    // The wrapper follows hover even when its buttons are invisible. It takes room from the text only on hover.
+    div().id("queue-actions").flex_none().absolute().group_hover(group, Styled::relative).child(buttons)
 }
 
 /// Says a queued answer to a proposal as its line in the chat will once it's sent, or says only that it answers a
@@ -299,39 +310,6 @@ fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, windo
         .children(keeping.map(|keeping| div().min_w_0().truncate().text_color(muted).child(keeping)))
 }
 
-/// What it carries still shows beside it, since a change keeps that.
-fn editing_row(
-    editing: &Editing,
-    label: Option<impl IntoElement + Styled>,
-    links: &references::Links<()>,
-    window: &Window,
-    cx: &mut Context<WorkspacePane>,
-) -> AnyElement {
-    let muted = look::colors(cx).text_muted;
-    // Keep the file and model beside the first line as the editor grows.
-    let first_line = look::RowSize::Regular.height(window);
-    let area = editing.field.writing_area(links, Size::Medium, None, std::convert::identity, window, cx);
-    client_ui::queued_prompt_row()
-        .relative()
-        .id(ElementId::Name(format!("queued-editing-{}", editing.was.client_msg_id).into()))
-        .test_support()
-        .items_start()
-        .pl(look::Space::XSmall)
-        .on_action(cx.listener(|t, _: &Escape, window, cx| t.cancel_edit(window, cx)))
-        .child(
-            h_flex()
-                .flex_1()
-                .min_w_0()
-                .items_start()
-                .gap(look::Space::Small)
-                .child(div().flex_1().min_w_0().child(area))
-                .children(carried(&editing.was, 1.0 / 3.0, muted, window).map(|file| file.h(first_line))),
-        )
-        .children(label.map(|label| label.h(first_line)))
-        .child(editing.field.dictation.read(cx).edge())
-        .into_any_element()
-}
-
 /// Says a prompt another chat's agent wrote as its bubble in the chat will once it's sent: From, that chat's `chip`,
 /// which gives way to a long title as in the bubble, then its line. One whose chat this client doesn't hold is said as
 /// the person's.
@@ -346,7 +324,7 @@ fn sent_line(prompt: &QueuedPrompt, chip: look::Chip, text: Hsla, muted: Hsla, w
         .child(div().flex_none().text_color(muted).child("From"))
         .child(chip)
         .when(!line.is_empty(), |row| row.child(div().min_w_0().text_color(text).truncate().child(line)))
-        .children(carried(prompt, 0.5, muted, window))
+        .children(carried(prompt, muted, window))
 }
 
 /// Edit shows all of it. A prompt of only files has no line.
@@ -360,29 +338,29 @@ fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla, window: &Window) 
         .when(!line.is_empty(), |row| {
             row.child(div().min_w_0().typeset(look::Type::Body, window).text_color(text).truncate().child(line))
         })
-        .children(carried(prompt, 0.5, muted, window))
+        .children(carried(prompt, muted, window))
 }
 
-/// The file keeps a share of the prompt's width. Leave more room for text while editing so it can wrap.
-fn carried(prompt: &QueuedPrompt, max_share: f32, muted: Hsla, window: &Window) -> Option<Div> {
+/// Keep a file-only prompt identifiable even in a narrow queue.
+fn carried(prompt: &QueuedPrompt, muted: Hsla, window: &Window) -> Option<impl IntoElement + use<>> {
     let label = match prompt.prompt.files.as_slice() {
         [] => return None,
         [only] => only.name.clone(),
         several => format!("{} files", several.len()),
     };
+    let compact = !prompt.prompt.text.is_empty();
     Some(
-        h_flex().flex_none().min_w_0().max_w(gpui_kit::relative(max_share)).child(
-            h_flex()
-                .id(ElementId::Name(format!("queued-files-{}", prompt.client_msg_id).into()))
-                .test_support()
-                .min_w_0()
-                .max_w(px(CARRIED_MOST_WIDTH))
-                .gap(look::Space::XSmall)
-                .items_center()
-                .typeset(look::Type::Body, window)
-                .text_color(muted)
-                .child(Icon::new(IconName::File).sized(look::IconSize::Regular, window).flex_none())
-                .child(div().min_w_0().truncate().child(label)),
-        ),
+        h_flex()
+            .id(ElementId::Name(format!("queued-files-{}", prompt.client_msg_id).into()))
+            .test_support()
+            .aria_label(label.clone())
+            .min_w_0()
+            .max_w(px(CARRIED_MOST_WIDTH))
+            .gap(look::Space::XSmall)
+            .typeset(look::Type::Detail, window)
+            .text_color(muted)
+            .child(Icon::new(IconName::Paperclip).sized(look::IconSize::Regular, window).flex_none())
+            .when(!compact, |row| row.child(div().min_w_0().truncate().child(label)))
+            .when(compact, Styled::flex_none),
     )
 }
