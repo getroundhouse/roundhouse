@@ -10,6 +10,7 @@ mod machines;
 mod projects;
 mod providers;
 mod ranges;
+mod writing;
 
 pub(crate) use catalog::screens;
 pub(crate) use ranges::RANGE_SCREENS;

@@ -53,6 +53,7 @@ gpui_kit::assets::icon_assets!(
         MessageSquareX,
         MessagesSquare,
         NotebookPen,
+        Paperclip,
         Pencil,
         PencilSparkles,
         Pin,

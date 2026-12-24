@@ -19,6 +19,7 @@ mod stations;
 mod switching_agents;
 mod usage_card;
 mod workspace_popover;
+mod writing;
 
 pub use active_goal::{TrayContents, active_goal};
 pub use approval::Approval;
@@ -50,5 +51,6 @@ pub use stations::{StationView, station_view};
 pub use switching_agents::{AgentMenu, agent_picker};
 pub use usage_card::{UsageChat, usage_card};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
+pub use writing::{Comment, Drafts, Queue, Reply, WritingSample, drafts, proposal_fields};
 
 pub use crate::{Response, TranscriptCard};
