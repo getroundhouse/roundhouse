@@ -61,10 +61,11 @@ async fn one_off(
 async fn until_stopping<T>(state: &State, call: impl Future<Output = T>) -> Result<T, ApiError> {
     let mut stopping = state.stopping.subscribe();
     tokio::select! {
-        answer = call => Ok(answer),
+        biased;
         _ = stopping.wait_for(|stopping| *stopping) => {
             Err(ApiError::new(ErrorCode::Worker, "the worker stopped before the agent's CLI answered"))
         }
+        answer = call => Ok(answer),
     }
 }
 
@@ -113,7 +114,7 @@ pub(crate) async fn start_agent(
     )
     .await??;
     let _guard = state.start_lock.lock().await;
-    if state.shutting_down.load(Ordering::SeqCst) {
+    if *state.stopping.borrow() {
         return Err(ApiError::new(ErrorCode::Worker, "the worker is shutting down"));
     }
     let session_id = spec.session_id.clone();
@@ -154,7 +155,8 @@ pub(crate) async fn start_agent(
     };
     let tools: Given = Arc::new(Mutex::new(options.tools.clone()));
     let span = error_span!(parent: None, "agent", %session_id, %run);
-    let process = agents::spawn(spec, tx, options).instrument(span.clone()).await?;
+    let starting = Box::pin(agents::spawn(spec, tx, options).instrument(span.clone()));
+    let process = until_stopping(state, starting).await??;
     let (pid, capabilities) = (process.pid(), Box::new(process.capabilities()));
     info!(name: "agent.started", pid, %session_id, %run, "Started an agent");
     // Replaces an entry whose process has gone. Its forwarder finishes delivering its last output.

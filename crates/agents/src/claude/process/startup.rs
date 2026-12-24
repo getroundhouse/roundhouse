@@ -64,9 +64,10 @@ pub(super) async fn begin(
             &output,
         ),
     });
-    launched.group.finished();
     let mode = crate::registry::launch(&spec)?.mode;
     plan::start_in(mode, &shared, &mut *shared.stdin.lock().await, &output).await;
+    // Until the supervisor takes over, cancelling a write to the CLI must still stop its whole group.
+    launched.group.finished();
     tokio::spawn(
         supervise(
             bin,

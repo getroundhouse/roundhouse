@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::AtomicU64;
 
 use agent::{account_for, control_agent, running_agents, start_agent, stop_agent, title_for};
 use agents::AgentProcess;
@@ -99,11 +99,8 @@ pub(super) struct State {
     /// One for all files, since a patch is quick: finding a hunk takes a step for each place its rarest line is, after
     /// steps linear in the file's length, bounded by the limit on a whole file read.
     pub(super) patch_lock: tokio::sync::Mutex<()>,
-    /// Set under `start_lock` once the worker is stopping, so a start still in flight can't add an agent after the
-    /// worker has decided what to stop.
-    pub(super) shutting_down: AtomicBool,
     pub(super) setup: Arc<Mutex<Setup>>,
-    /// Set once the worker is stopping, so a one-off call under way gives up rather than keep it running.
+    /// Cancels starts and one-off calls before shutdown waits for the start lock.
     pub(super) stopping: watch::Sender<bool>,
     pub(super) calls: AtomicU64,
     pub(super) moves: Moves,
@@ -161,7 +158,6 @@ impl Worker {
             agents: Mutex::new(HashMap::new()),
             start_lock: tokio::sync::Mutex::new(()),
             patch_lock: tokio::sync::Mutex::new(()),
-            shutting_down: AtomicBool::new(false),
             setup: Arc::new(Mutex::new(Setup::Idle)),
             stopping: watch::Sender::new(false),
             calls: AtomicU64::new(0),
