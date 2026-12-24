@@ -276,15 +276,9 @@ fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestA
     assert!(cx.read(|cx| other.read(cx).progress.installed.is_none()));
 }
 
-// A dial finishing on the link's thread can clear readiness set by carry_on_to. Let the link connect instead.
 fn connect_to(view: &Entity<AppView>, hub: &test_hub::TestHub, cx: &TestAppContext) {
-    cx.read(|cx| {
-        let view = view.read(cx);
-        let mut source = view.hub.clone().with_direct(hub.connector_with_seven_control());
-        source.remote = None;
-        view.link.connect_with(source);
-        waiting::thread::wait("the view's link to catch up on the test hub", || view.linked.caught_up());
-    });
+    let ready = cx.read(|cx| view.read(cx).connect_directly(hub.connector_with_seven_control()));
+    ready.recv_timeout(waiting::LIMIT).expect("the view's link to catch up on the test hub");
 }
 
 #[gpui_kit::test]

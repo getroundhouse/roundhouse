@@ -18,9 +18,15 @@ pub(crate) fn saved_before_quitting<G: Global>(saved: fn(&G) -> flume::Receiver<
 }
 
 /// Register a local saver for both interactive and native Quit.
-pub fn saving_before_quitting(saved: impl Fn(&mut App) -> Option<flume::Receiver<()>> + 'static, cx: &mut App) {
+pub(crate) fn saving_before_quitting(saved: impl Fn(&mut App) -> Option<flume::Receiver<()>> + 'static, cx: &mut App) {
     crate::app::watch_quit(cx);
     cx.default_global::<Savers>().0.push(Rc::new(saved));
+}
+
+/// Has quitting wait for what a test saves, as it does for what the app keeps.
+#[cfg(any(test, feature = "testing"))]
+pub fn quitting_waits_for(saved: impl Fn(&mut App) -> Option<flume::Receiver<()>> + 'static, cx: &mut App) {
+    saving_before_quitting(saved, cx);
 }
 
 /// Each saver's word once what's been asked of it so far is saved.

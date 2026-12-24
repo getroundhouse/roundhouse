@@ -240,7 +240,7 @@ impl AppView {
 
 pub(crate) fn watch_quit(cx: &mut App) {
     if !cx.has_global::<Started>() {
-        cx.on_app_quit(native_quit).detach();
+        cx.on_app_quit(on_app_quit).detach();
         cx.set_global(Started::default());
     }
 }
@@ -252,13 +252,19 @@ pub(super) fn wait_for(hub: &Hub, cx: &mut Context<AppView>) {
 }
 
 /// GPUI calls this before dropping the windows and polls the returned wait afterward.
-pub fn native_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
     // GPUI can't run the editor callbacks that start follow-up saves here. AppTasks
     // finishes every submitted patch without the editor.
     if let Some(view) = cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
         drop(view.update(cx, AppView::finish_typing));
     }
     wait_for_saves(Vec::new(), cx)
+}
+
+/// Let a test poll the same callback without racing GPUI's native shutdown timer.
+#[cfg(any(test, feature = "testing"))]
+pub fn native_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
+    on_app_quit(cx)
 }
 
 pub(super) fn new_window(cx: &mut App) {

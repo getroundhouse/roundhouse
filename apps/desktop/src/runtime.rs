@@ -52,7 +52,7 @@ pub(crate) fn try_handle(cx: &App) -> Option<Handle> {
     cx.try_global::<AppRuntime>().map(|runtime| runtime.tasks.handle().clone())
 }
 
-pub fn tasks(cx: &App) -> Option<AppTasks> {
+pub(crate) fn tasks(cx: &App) -> Option<AppTasks> {
     cx.try_global::<AppRuntime>().map(|runtime| runtime.tasks.clone())
 }
 
@@ -65,6 +65,11 @@ pub(crate) fn clear_shutdown_deadline(cx: &mut App) {
         runtime.deadline.clear();
     }
     crate::app::clear_rrpc_cutoff(cx);
+}
+
+#[cfg(any(test, feature = "testing"))]
+pub fn app_tasks(cx: &App) -> Option<AppTasks> {
+    tasks(cx)
 }
 
 /// Let a test control when the app first polls submitted work independently of the hub.

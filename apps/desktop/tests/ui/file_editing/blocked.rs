@@ -106,11 +106,19 @@ fn a_new_device_does_not_inherit_the_old_devices_queued_save(cx: &mut TestAppCon
     e.type_at_the_end_of(2, "?");
     e.ui.press("secondary-s");
 
-    let other = e.hub.connector_with_seven_as("other")(&"desktop".into()).unwrap();
-    e.ui.view().hub().carry_on_to(&other);
+    // Change devices after the first write succeeds but before GPUI can act on its result.
+    let tasks = e.ui.cx.read(desktop::app_tasks).unwrap();
     first.let_go();
+    waiting::thread::wait("the first save to finish", || tasks.is_empty());
+    assert_eq!(e.saved(), "one!\ntwo\n");
+    let device = e.ui.view().hub().device().unwrap();
+    let ready = e.ui.view().connect_directly(e.hub.connector_with_seven_as("other"));
+    ready.recv_timeout(waiting::LIMIT).expect("the new device to catch up");
+    assert_ne!(e.ui.view().hub().device().unwrap(), device);
+
     let message = "The connection changed before the file could be saved.";
-    e.ui.wait("the queued save to stop", |ui| blocked_says(ui).as_deref() == Some(message));
+    e.ui.wait("the queued save to stop", |ui| blocked_says(ui).is_some());
+    assert_eq!(blocked_says(&e.ui).as_deref(), Some(message));
     assert_eq!(e.saves_made(), 1);
     assert_eq!(e.saved(), "one!\ntwo\n");
     assert_eq!(e.shown(), "one!\ntwo?\n");
