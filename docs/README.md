@@ -72,6 +72,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/boards.md` | How a design board is written in Rust, and the commands an agent reads its picture with |
 | `docs/reference/git.md` | How git handles worktrees, diffs, configuration and credentials |
 | `docs/reference/file-watching.md` | What the OS's file watchers do through `notify`, as found by experiment or read from its source |
+| `docs/reference/macos-tmpfs.md` | `rename(2)` |
 | `docs/reference/github.md` | GitHub's API, merge queue, authentication and `gh` |
 | `docs/reference/1password.md` | When 1Password shows an SSH prompt and which program it names |
 | `docs/reference/mcp-oauth.md` | How MCP servers handle OAuth clients, permissions and sign-in |

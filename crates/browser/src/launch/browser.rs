@@ -118,8 +118,10 @@ impl Browser {
 
 /// Starts `build`, first asking it for its user agent if no start has.
 async fn launch(build: &Build, profile: &Path, log: &Path) -> Result<(Browser, Events), Failed> {
-    let user_agent =
-        if let Some(known) = build.user_agent() { known } else { asked_user_agent(build, profile, log).await? };
+    let reading = build.clone();
+    let known =
+        spawn_blocking(move || reading.user_agent()).await.map_err(|e| StartError::Builds(io::Error::other(e)))?;
+    let user_agent = if let Some(known) = known { known } else { asked_user_agent(build, profile, log).await? };
     let (running, events, _) =
         Running::start(&build.program(), &fresh(profile)?, Some(&user_agent), stderr(log)?).await?;
     info!(name: "browser.started", version = %build.version(), "Started Chrome");
@@ -143,7 +145,14 @@ async fn asked_user_agent(build: &Build, profile: &Path, log: &Path) -> Result<S
     let said = said?;
     let headless = said["userAgent"].as_str().filter(|said| !said.is_empty()).ok_or(LaunchError::NoUserAgent)?;
     let user_agent = user_agent_with_a_window(headless);
-    build.keep_user_agent(&user_agent).map_err(|source| folder(build.dir().to_path_buf(), source))?;
+    // A save only spares a later start from asking Chrome again.
+    let saving = build.clone();
+    let copy = user_agent.clone();
+    let saved = spawn_blocking(move || saving.keep_user_agent(&copy)).await.map_err(io::Error::other).flatten();
+    if let Err(error) = saved {
+        warn!(name: "browser.user_agent.unsaved", version = %build.version(), path = %build.dir().display(), %error,
+              "Couldn't save Chrome's user agent");
+    }
     Ok(user_agent)
 }
 

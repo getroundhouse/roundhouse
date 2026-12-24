@@ -5,12 +5,14 @@ use browser::testing::listing;
 use browser::{Browser, Builds, Platform, Source, StartError, Updated, Version};
 use fetching::serving::{NOWHERE, Reply, serve};
 use process::testing::{install_program, is_running, write_program};
-use serde_json::Value;
+use serde_json::{Value, json};
+use telemetry_sdk::testing::Logs;
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
 const OLDER: &str = "158.0.8127.107";
 const NEWER: &str = "159.0.8200.12";
+const USER_AGENT: &str = "Mozilla/5.0 (Stand-in) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
 
 /// A folder of builds, with the browser's profile and log beside it.
 struct Hub {
@@ -102,8 +104,7 @@ async fn a_builds_first_start_asks_its_user_agent_and_starts_it_with_headless_ta
     let starts = record.starts();
     assert_eq!(starts.len(), 2, "{starts:?}");
     assert_eq!(user_agent_given(&starts[0]), None, "the first asks the build what it sends");
-    let expected = "Mozilla/5.0 (Stand-in) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
-    assert_eq!(user_agent_given(&starts[1]), Some(expected));
+    assert_eq!(user_agent_given(&starts[1]), Some(USER_AGENT));
     for switch in [
         "--headless=new",
         "--remote-debugging-pipe",
@@ -128,17 +129,52 @@ async fn a_builds_first_start_asks_its_user_agent_and_starts_it_with_headless_ta
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_later_start_of_the_same_build_doesnt_ask_again() {
+async fn a_failed_user_agent_save_only_costs_another_probe_on_the_next_start() {
     let hub = Hub::new();
     let record = hub.with_stand_in(OLDER);
+    let build = hub.dir.path().join("builds").join(OLDER);
+    let cache = build.join("user-agent");
+    fs::create_dir(&cache).unwrap();
+    let before = fs::read_dir(&build).unwrap().count();
+    let logs = Logs::capture();
+
+    hub.start().await.unwrap().stop().await;
+    let left = fs::read_dir(&build).unwrap().count();
+    fs::remove_dir(&cache).unwrap();
+    hub.start().await.unwrap().stop().await;
     hub.start().await.unwrap().stop().await;
 
-    let browser = hub.start().await.unwrap();
-    browser.stop().await;
-
+    assert_eq!(left, before, "a failed save leaves no temporary file");
+    let unsaved: Vec<_> =
+        logs.events().into_iter().filter(|event| event["event"] == "browser.user_agent.unsaved").collect();
+    let [failed] = unsaved.as_slice() else { panic!("{}", logs.text()) };
+    assert_eq!(failed["level"], "WARN");
+    assert_eq!(failed["fields"]["version"], OLDER);
+    assert!(failed["fields"]["error"].is_string());
     let starts = record.starts();
-    assert_eq!(starts.len(), 3, "{starts:?}");
-    assert_eq!(user_agent_given(&starts[2]), user_agent_given(&starts[1]));
+    let given: Vec<_> = starts.iter().map(|args| user_agent_given(args)).collect();
+    assert_eq!(given, [None, Some(USER_AGENT), None, Some(USER_AGENT), Some(USER_AGENT)]);
+    assert_eq!(fs::read_to_string(cache).unwrap(), USER_AGENT);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn browsers_starting_one_build_together_both_use_its_user_agent() {
+    let hub = Hub::new();
+    hub.with_stand_in(OLDER);
+    let builds = hub.builds();
+    let start = async |name: &str| {
+        let profile = hub.dir.path().join(name);
+        let log = hub.dir.path().join(format!("{name}.log"));
+        Browser::start(&builds, &profile, &log).await.unwrap().0
+    };
+
+    let (first, second) = tokio::join!(start("first"), start("second"));
+
+    for browser in [first, second] {
+        let said = browser.client().send("Browser.getVersion", json!({}), None, waiting::LIMIT).await.unwrap();
+        browser.stop().await;
+        assert_eq!(said["userAgent"], USER_AGENT);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

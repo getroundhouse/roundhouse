@@ -180,20 +180,44 @@ fn a_build_removed_partway_isnt_taken_for_one() {
     assert_eq!(left, ["158.0.0.1", "157.0.0.1"], "{tidied:?}");
 }
 
-/// The tests start several browsers on one build at the same time, and each saves the build's user agent.
 #[test]
-fn browsers_starting_a_build_at_the_same_time_all_save_its_user_agent() {
+fn concurrent_saves_only_publish_whole_user_agents() {
     let dir = tempfile::tempdir().unwrap();
-    fs::create_dir_all(dir.path().join(STABLE)).unwrap();
+    fs::create_dir(dir.path().join(STABLE)).unwrap();
     let build = builds(dir.path(), NOWHERE).installed().unwrap().remove(0);
-    let said = "Mozilla/5.0 Chrome/158.0.0.0";
+    let agents = ["a", "bc", "def", "ghij"].map(|s| s.repeat(4096));
 
-    let kept: Vec<io::Result<()>> = std::thread::scope(|scope| {
-        let keeping: Vec<_> =
-            (0..4).map(|_| scope.spawn(|| (0..50).try_for_each(|_| build.keep_user_agent(said)))).collect();
-        keeping.into_iter().map(|keeping| keeping.join().unwrap()).collect()
+    std::thread::scope(|scope| {
+        for agent in &agents {
+            scope.spawn(|| {
+                for _ in 0..50 {
+                    // Concurrent replacements can fail on macOS tmpfs. A reader must still get a whole value or a miss.
+                    if let Err(error) = build.keep_user_agent(agent) {
+                        eprintln!("Couldn't save a user agent: {error}");
+                    }
+                    if let Some(read) = build.user_agent() {
+                        assert!(agents.contains(&read), "read an incomplete user agent of {} bytes", read.len());
+                    }
+                }
+            });
+        }
     });
 
-    assert!(kept.iter().all(Result::is_ok), "{kept:?}");
-    assert_eq!(build.user_agent().as_deref(), Some(said));
+    let saved = build.user_agent().expect("a complete user agent after the concurrent saves");
+    assert!(agents.contains(&saved));
+    assert_eq!(names(build.dir()), ["user-agent"]);
+}
+
+#[test]
+fn a_late_user_agent_save_cant_recreate_a_removed_build() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join(STABLE)).unwrap();
+    let builds = builds(dir.path(), NOWHERE);
+    let build = builds.installed().unwrap().remove(0);
+    fs::remove_dir(build.dir()).unwrap();
+
+    let saved = build.keep_user_agent("Mozilla/5.0 Chrome/158.0.0.0");
+
+    assert_eq!(saved.unwrap_err().kind(), io::ErrorKind::NotFound);
+    assert!(builds.installed().unwrap().is_empty());
 }
