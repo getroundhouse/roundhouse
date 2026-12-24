@@ -5,13 +5,11 @@
 use desktop::app::Quitting;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{App, SharedString, TestAppContext, VisualTestContext};
-use protocol::client::transcripts::Search;
-use protocol::client::{ClientRequest, log};
+use protocol::client::ClientRequest;
 use protocol::model::WorkspaceId;
-use test_hub::HeldList;
 
 use super::blocked::refused;
-use super::editing::{Editing, PATH, at, blocked_says, editing, numbered, open, says, where_it_is};
+use super::editing::{PATH, at, blocked_says, editing, numbered, open, says, where_it_is};
 use crate::all_files::show_all_files;
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::menus::{QUIT, choose};
@@ -318,17 +316,10 @@ fn typing_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) 
     assert_eq!(where_it_is(&e.ui), at(PATH));
 }
 
-fn hold_search(e: &mut Editing<'_>) -> HeldList {
-    let search = e.hub.wire().hold_seven_requests("Transcripts.search");
-    drop(e.ui.view().hub().search_transcripts(Search { query: "plan".into(), scope: log::TranscriptScope::default() }));
-    e.ui.wait("the search to reach the hub", |_| search.held() == 1);
-    search
-}
-
 #[gpui_kit::test]
 fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
-    let search = hold_search(&mut e);
+    let finish_search = e.hub.hold_search(e.ui.view().hub());
     let save = e.hub.wire().hold(|request| matches!(request, ClientRequest::WorkspaceFilePatch(_)));
     let commands = e.ui.view().hub().commands();
     e.type_at_the_end_of(2, "x");
@@ -341,8 +332,8 @@ fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContex
 
     e.ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert_eq!(e.saved(), numbered(3).replace("line 2\n", "line 2x\n"));
-    assert_eq!(search.held(), 1);
     assert!(commands.finished().try_recv().is_ok(), "Quit reached its deadline waiting for a search");
+    finish_search();
     e.ui.cx.update(App::shutdown);
 }
 
@@ -351,15 +342,15 @@ fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn a_quit_without_the_menu_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
-    let search = hold_search(&mut e);
+    let finish_search = e.hub.hold_search(e.ui.view().hub());
     let commands = e.ui.view().hub().commands();
     e.type_at_the_end_of(2, "x");
 
     e.ui.cx.update(App::shutdown);
 
     assert_eq!(e.saved(), numbered(3).replace("line 2\n", "line 2x\n"));
-    assert_eq!(search.held(), 1);
     assert!(commands.finished().try_recv().is_ok(), "the native quit hook timed out waiting for a search");
+    finish_search();
 }
 
 #[gpui_kit::test]

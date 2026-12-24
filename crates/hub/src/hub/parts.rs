@@ -150,6 +150,9 @@ impl Hub {
             switch_changes: watch::Sender::new(()),
             feed: Feed::new(),
             shutdown: Notify::new(),
+            // Leave room for several devices replacing a search before cancellation reaches the hub.
+            palette_queue: tokio::sync::Semaphore::new(16),
+            palette_scan: Arc::default(),
             client_commands: rrpc_runtime::ServerDrain::default(),
             shutting_down: AtomicBool::new(false),
             prompts_closed: tokio::sync::RwLock::new(false),

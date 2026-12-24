@@ -14,6 +14,7 @@ use super::{Choice, Palette, Search, choices};
 
 impl Render for Palette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_if_needed(cx);
         let panel = look::over(cx)
             .id("command-palette")
             .key_context("Palette")

@@ -20,7 +20,7 @@ pub use dispatch::{Context, Domain, Kind, Method, Router, Spec, order};
 pub use error::{Error, Result};
 pub use events::{Cursor, Event, EventPolicy, History, Processing, SourceId, Topic};
 pub use minicbor;
-pub use pending::{CommandReply, Pending, PendingQuery};
+pub use pending::{CommandReply, Pending, PendingQuery, QueryTask};
 pub use processing::{AdmittedProcessing, ProcessedWatch, ProcessingError, ProcessingRead, Processor};
 pub use profile::{Profile, Side, Wire, protocol_id};
 pub use replay::{AdmittedEvents, EventFeed, EventRead, EventWatch};

@@ -100,6 +100,8 @@ Call `.enqueue()?` to reserve capacity, order, connection and deadline synchrono
 
 Await an admitted handle or call `.wait()` on a dedicated blocking thread.
 
+For a view that replaces a pending read, keep an `Option<QueryTask<D>>`. Call `query.replace(&mut task, start)` with a function that starts delivery of the outcome or rRPC error and returns its cancel-on-drop handle. This releases the previous independent call slot before admission, even when another thread handles decoding.
+
 Cancelling an independent query closes its stream once any active poll returns. On stdio, a pending chunk can delay closure until credit arrives or `io_timeout` expires. When the server sees closure it drops the async handler. Blocking work already running must check cancellation itself.
 
 **rRPC makes one attempt per command.** After a timeout or disconnect, the command may still take effect. The application decides whether another attempt is useful and safe. For a rename, let the watch show the current name. Repeating the edit could overwrite a newer name.

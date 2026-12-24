@@ -12,7 +12,7 @@ use rrpc::{Context, Error, Feed, HandlerResult};
 use super::lists::failure;
 use super::rpc::Service;
 use crate::hub::Counted;
-use crate::store::{ReaderError, Store, StoreError};
+use crate::store::{ReaderError, Scan, Store, StoreError};
 
 impl Transcripts for Service {
     async fn follow(&self, cx: Context, document: Document, initial: Window) -> rrpc::Result<Feed<Snapshot, Delta>> {
@@ -101,7 +101,7 @@ impl Transcripts for Service {
 
     async fn search(&self, cx: Context, search: Search) -> HandlerResult<SearchOutcome> {
         let frame = self.limits.frame_bytes;
-        self.transcript_read(cx, move |store, deadline| store.search_groups(&search, deadline, frame)).await
+        self.transcript_read(cx, move |store, scan| store.search_groups(&search, scan, frame)).await
     }
 
     async fn preview(
@@ -113,32 +113,38 @@ impl Transcripts for Service {
         newest_ms: i64,
         offset: u64,
     ) -> HandlerResult<PreviewOutcome> {
-        self.transcript_read(cx, move |store, deadline| {
-            store.preview_match(&search, mode, (&workspace, newest_ms), offset, deadline)
+        self.transcript_read(cx, move |store, scan| {
+            store.preview_match(&search, mode, (&workspace, newest_ms), offset, scan)
         })
         .await
     }
 }
 
 impl Service {
-    async fn transcript_read<T: Send + 'static>(
+    /// Losing the caller ends the scan at its next check.
+    pub(super) async fn transcript_read<T: Send + 'static>(
         &self,
         cx: Context,
-        read: impl FnOnce(&Store, Instant) -> Result<T, StoreError> + Send + 'static,
+        read: impl FnOnce(&Store, &Scan) -> Result<T, StoreError> + Send + 'static,
     ) -> HandlerResult<T> {
-        let _count = Counted::request(&self.hub);
-        let check = || {
-            self.access.authorize().map_err(|_| Error::Unauthorized)?;
-            if Instant::now() >= cx.deadline() {
-                return Err(Error::Timeout);
-            }
-            Ok(())
-        };
-        check()?;
-        let deadline = cx.deadline();
-        let result = self.hub.blocking(move |store| read(store, deadline)).await;
-        check()?;
-        cx.reply(result.map_err(|e| failure(e.code))?)
+        #[cfg(feature = "testing")]
+        self.wait_reply(cx.method().name).await;
+        let value = self
+            .scan_until(cx.deadline(), |scan| async move {
+                let queued = self.hub.palette_queue.try_acquire().map_err(|_| Error::Overloaded)?;
+                let turn = self.hub.palette_scan.clone().lock_owned().await;
+                drop(queued);
+                self.hub
+                    .blocking(move |store| {
+                        // A running closure outlives its waiter.
+                        let _turn = turn;
+                        read(store, &scan)
+                    })
+                    .await
+                    .map_err(|e| failure(e.code))
+            })
+            .await?;
+        cx.reply(value)
     }
 }
 
@@ -148,7 +154,6 @@ mod tests {
     use std::task::{Poll, Waker};
 
     use protocol::client::transcripts::TranscriptsClient;
-    use protocol::client::v7::ClientToHub;
     use protocol::client_to_hub::INITIAL_READ;
     use protocol::find::NeedleError;
     use protocol::fixtures::events::user_prompt;
@@ -157,13 +162,9 @@ mod tests {
 
     use super::*;
     use crate::hub::tests::hub_in;
+    use crate::server::tests::transcript_scans::{context, search};
     use crate::server::tests::{Pause, WAIT, application_session, revocable_service};
     use crate::store::tests::{another_workspace, hold_reader, idle_session};
-
-    fn context(name: &str, deadline: Instant) -> Context {
-        let method = ClientToHub::spec().method(name).unwrap();
-        Context::incoming(method, deadline, None, false).unwrap()
-    }
 
     #[tokio::test]
     async fn a_subagents_approval_is_read_in_the_main_chat_while_access_lasts() {
@@ -315,8 +316,6 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub, &client);
         let cx = || context("Transcripts.search", Instant::now() + WAIT);
-        let search =
-            |text: &str| Search { query: text.into(), scope: protocol::client::log::TranscriptScope::default() };
         let invalid = service.search(cx(), search("")).await.unwrap().into_reply().unwrap();
         assert_eq!(invalid, SearchOutcome::Invalid(NeedleError::Empty));
         let expired = context("Transcripts.search", Instant::now());
@@ -328,8 +327,8 @@ mod tests {
         let preview = || context("Transcripts.preview", Instant::now() + WAIT);
         let target = workspace.clone();
         let result = service
-            .transcript_read(preview(), move |store, deadline| {
-                let hit = store.preview_match(&search("plan"), mode, (&target, newest_ms), 0, deadline)?;
+            .transcript_read(preview(), move |store, scan| {
+                let hit = store.preview_match(&search("plan"), mode, (&target, newest_ms), 0, scan)?;
                 assert!(matches!(hit, PreviewOutcome::Found { count: 1, .. }));
                 revoke.send_replace(true);
                 Ok(hit)
@@ -358,7 +357,7 @@ mod tests {
         }
         let client = hub.updates.clients.connection();
         let (mut service, _revoke) = revocable_service(hub, &client);
-        let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
+        let search = search("plan");
         let whole_session = application_session(service.clone(), None);
         let whole = TranscriptsClient::new(whole_session.client());
         let SearchOutcome::Found { groups, .. } = whole.search(search.clone()).await.unwrap() else { panic!() };

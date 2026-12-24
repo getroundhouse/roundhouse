@@ -14,6 +14,7 @@ mod tool_servers;
 pub(super) use connection::{Connection, WAIT, revocable_service, unread_connection, unread_greeting};
 mod projects;
 mod titles;
+pub(super) mod transcript_scans;
 mod writer;
 pub(super) use projects::summaries;
 pub(super) use streams::{Pause, application_session};

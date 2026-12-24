@@ -3,7 +3,6 @@
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
-use std::time::Instant;
 
 use protocol::client::log::{TranscriptGroup, TranscriptScope};
 use protocol::find::transcript::{Rank, TranscriptQuery};
@@ -12,30 +11,23 @@ use protocol::worker::reads::SearchPosition;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::corpus::{Corpus, Entry};
-use super::loading::messages;
+use super::loading::each_message;
 use super::query::dropped;
-use crate::store::{ByColumn, Columns, StoreError, columns, text_at};
+use crate::store::{ByColumn, Columns, Scan, StoreError, columns, text_at};
 
 type Result<T> = std::result::Result<T, StoreError>;
 
 type Hit = (Rank, Reverse<SearchPosition>);
 
 #[derive(Clone, Copy)]
-pub(super) struct Read {
-    pub(super) deadline: Instant,
+pub(super) struct Read<'a> {
+    pub(super) scan: &'a Scan,
     pub(super) remaining: usize,
 }
 
-impl Read {
-    pub(super) fn until(deadline: Instant) -> Self {
-        Self { deadline, remaining: 64 << 20 }
-    }
-
-    fn check(self) -> Result<()> {
-        if Instant::now() >= self.deadline {
-            return Err(StoreError::SearchLimit);
-        }
-        Ok(())
+impl<'a> Read<'a> {
+    pub(super) fn new(scan: &'a Scan) -> Self {
+        Self { scan, remaining: 64 << 20 }
     }
 
     fn spend(&mut self, bytes: usize) -> Result<()> {
@@ -76,7 +68,7 @@ pub(super) struct Tally<'a> {
     query: &'a TranscriptQuery,
     scope: &'a TranscriptScope,
     target: Option<Target<'a>>,
-    read: Read,
+    read: Read<'a>,
     groups: Vec<Ranked>,
     by_workspace: BTreeMap<WorkspaceId, usize>,
     /// By the corpus's slot for each chat.
@@ -94,24 +86,23 @@ impl<'a> Tally<'a> {
         query: &'a TranscriptQuery,
         scope: &'a TranscriptScope,
         target: Option<Target<'a>>,
-        read: Read,
+        read: Read<'a>,
     ) -> Self {
         Self { conn, query, scope, target, read, groups: Vec::new(), by_workspace: BTreeMap::new(), places: Vec::new() }
     }
 
     pub(super) fn read(&mut self, corpus: &mut Corpus, missing: &mut Vec<i64>) -> Result<()> {
-        self.read.check()?;
-        for row in messages(self.conn, missing)? {
-            if let Some(entry) = corpus.keep(&row) {
-                self.consider(entry)?;
-            }
-        }
+        self.read.scan.check()?;
+        each_message(self.conn, missing, |row| match corpus.keep(&row) {
+            Some(entry) => self.consider(entry),
+            None => self.read.scan.check(),
+        })?;
         missing.clear();
         Ok(())
     }
 
     pub(super) fn consider(&mut self, entry: Entry<'_>) -> Result<()> {
-        self.read.check()?;
+        self.read.scan.check()?;
         let Place::In { group, drops } = self.place(&entry)? else { return Ok(()) };
         if self.target.is_some_and(|t| entry.at_ms > t.newest_ms) {
             return Ok(());
@@ -185,7 +176,7 @@ impl<'a> Tally<'a> {
             order(a).cmp(&order(b)).then_with(|| a.summary.workspace.cmp(&b.summary.workspace))
         });
         for group in &mut self.groups {
-            self.read.check()?;
+            self.read.scan.check()?;
             group.hits.sort_unstable();
         }
         Ok(self.groups)

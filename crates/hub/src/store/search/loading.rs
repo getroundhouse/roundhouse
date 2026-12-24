@@ -41,8 +41,22 @@ columns! { struct Indexed { id = "m.id", chat = "m.chat" } }
 
 /// At most [`BATCH`] index rows, in any order. One that's gone since the caller listed it is left out.
 pub(super) fn messages(conn: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<Loaded>> {
+    let mut loaded = Vec::with_capacity(ids.len());
+    each_message(conn, ids, |row| {
+        loaded.push(row);
+        Ok::<_, rusqlite::Error>(())
+    })?;
+    Ok(loaded)
+}
+
+/// Like [`messages`], reading each row only once `visit` has taken the last. An error from `visit` ends it.
+pub(super) fn each_message<E: From<rusqlite::Error>>(
+    conn: &Connection,
+    ids: &[i64],
+    mut visit: impl FnMut(Loaded) -> Result<(), E>,
+) -> Result<(), E> {
     if ids.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     // One statement for every size of batch, with the rest of its places empty.
     let sql = format!(
@@ -56,10 +70,9 @@ pub(super) fn messages(conn: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<L
     let places = ids.iter().map(Some).chain(std::iter::repeat(None)).take(BATCH);
     let mut rows = stmt.query(rusqlite::params_from_iter(places))?;
     let c = Indexed::at(MessageColumns::COUNT);
-    let mut loaded = Vec::with_capacity(ids.len());
     while let Some(row) = rows.next()? {
         let chat = SessionId::from(row.at::<String>(c.chat)?);
-        loaded.push(Loaded { id: row.at(c.id)?, chat, message: Message::read(row)? });
+        visit(Loaded { id: row.at(c.id)?, chat, message: Message::read(row)? })?;
     }
-    Ok(loaded)
+    Ok(())
 }

@@ -1,96 +1,52 @@
-//! Search results can be previewed again after reconnecting.
-
-use std::time::Instant;
+//! A preview uses the spelling, scope and time boundary of the search that selected it.
 
 use protocol::client::log::{Exchange, TranscriptGroup};
-use protocol::client::transcripts::{
-    PreviewOutcome, SEARCH_TIMEOUT, Search, SearchOutcome, Spelling, TranscriptsClient,
-};
+use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling, TranscriptsClient};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::find::NeedleError;
 use protocol::find::transcript::TranscriptQuery;
-use protocol::model::WorkspaceId;
-use rrpc::Error;
+use rrpc::{Error, Query};
 
-use crate::{ClientError, Hub, Reply};
+use crate::ClientError;
 
 #[derive(Debug)]
 pub struct Matches {
     pub query: TranscriptQuery,
     search: Search,
-    groups: Vec<TranscriptGroup>,
+    pub groups: Vec<TranscriptGroup>,
     mode: Spelling,
 }
 
-#[derive(Debug, Default)]
-pub struct Previewed {
-    /// `None` when the workspace has no match at that offset.
-    pub exchange: Option<Exchange>,
-    count: Option<(WorkspaceId, u64)>,
-}
-
-impl Hub {
-    pub fn search_transcripts(&self, search: Search) -> Reply<Matches> {
-        // A search that waits its turn to be sent has that much less time at the hub.
-        let deadline = Instant::now() + SEARCH_TIMEOUT;
-        self.start_read(move |connection| {
-            let client: TranscriptsClient = connection.ready_application()?.client_until(deadline);
-            let (mode, groups) = match client.search(search.clone()).enqueue()?.wait()? {
-                SearchOutcome::Invalid(error) => return Err(invalid(error)),
-                SearchOutcome::Found { groups, .. } if groups.iter().any(|g| g.count == 0) => {
-                    return Err(Error::Malformed.into());
-                }
-                SearchOutcome::Found { mode, groups } => (mode, groups),
-            };
-            let query = mode.parse(&search.query).map_err(invalid)?;
-            Ok(Matches { query, search, groups, mode })
-        })
-    }
-}
-
 impl Matches {
-    pub fn group(&self, index: usize) -> Option<&TranscriptGroup> {
-        self.groups.get(index)
-    }
-
-    pub fn groups(&self) -> impl Iterator<Item = &TranscriptGroup> {
-        self.groups.iter()
-    }
-
-    pub fn retain(&mut self, keep: impl FnMut(&TranscriptGroup) -> bool) {
-        self.groups.retain(keep);
-    }
-
-    /// The hub counts the workspace's matches again for each preview, up to the newest the search found, so stepping
-    /// wraps where they end now.
-    pub fn count_as(&mut self, shown: &Previewed) {
-        if let Some((workspace, count)) = &shown.count
-            && let Some(group) = self.groups.iter_mut().find(|g| &g.workspace == workspace)
-        {
-            group.count = *count;
-        }
-    }
-
-    pub fn preview(&self, hub: &Hub, index: usize, offset: u64) -> Reply<Previewed> {
-        let Some(group) = self.groups.get(index).cloned() else { return Reply::now(Ok(Previewed::default())) };
-        let search = self.search.clone();
-        let mode = self.mode;
-        let deadline = Instant::now() + RPC_TIMEOUT;
-        hub.start_read(move |connection| {
-            let client: TranscriptsClient = connection.ready_application()?.client_until(deadline);
-            let TranscriptGroup { workspace, newest_ms, .. } = group;
-            let call = client.preview(search, mode, workspace.clone(), newest_ms, offset);
-            let (exchange, count) = match call.enqueue()?.wait()? {
-                PreviewOutcome::Found { exchange, count } => (Some(exchange), count),
-                PreviewOutcome::OutOfRange { count } => (None, count),
-                PreviewOutcome::Invalid(error) => return Err(invalid(error)),
-            };
-            if exchange.is_some() != (offset < count) {
+    pub fn new(search: Search, result: SearchOutcome) -> crate::Result<Self> {
+        let (mode, groups) = match result {
+            SearchOutcome::Invalid(error) => return Err(invalid(error)),
+            SearchOutcome::Found { groups, .. } if groups.iter().any(|g| g.count == 0) => {
                 return Err(Error::Malformed.into());
             }
-            Ok(Previewed { exchange, count: Some((workspace, count)) })
-        })
+            SearchOutcome::Found { mode, groups } => (mode, groups),
+        };
+        let query = mode.parse(&search.query).map_err(invalid)?;
+        Ok(Self { query, search, groups, mode })
+    }
+
+    pub fn preview(&self, client: &TranscriptsClient, index: usize, offset: u64) -> Option<Query<PreviewOutcome>> {
+        let group = self.groups.get(index)?;
+        Some(client.preview(self.search.clone(), self.mode, group.workspace.clone(), group.newest_ms, offset))
+    }
+
+    /// Recount up to the original newest match. A removed message can leave the selected offset out of range.
+    pub fn apply(&mut self, index: usize, offset: u64, result: PreviewOutcome) -> crate::Result<Option<Exchange>> {
+        let (exchange, count) = match result {
+            PreviewOutcome::Found { exchange, count } => (Some(exchange), count),
+            PreviewOutcome::OutOfRange { count } => (None, count),
+            PreviewOutcome::Invalid(error) => return Err(invalid(error)),
+        };
+        if exchange.is_some() != (offset < count) {
+            return Err(Error::Malformed.into());
+        }
+        self.groups.get_mut(index).ok_or(Error::Malformed)?.count = count;
+        Ok(exchange)
     }
 }
 
@@ -100,19 +56,9 @@ fn invalid(error: NeedleError) -> ClientError {
 
 #[cfg(test)]
 mod tests {
-    use protocol::client::v7::ClientToHub;
     use protocol::model::{Place, Seq};
 
     use super::*;
-    use crate::Connection;
-    use crate::client::queries::{Peer, Query, control_pipe};
-
-    fn open(send: &flume::Sender<Query>) -> Connection {
-        let (connection, _) = control_pipe("phone");
-        let client = ClientToHub::client(Peer(send.clone()));
-        connection.use_client_seven(client, |_| panic!("unexpected read")).unwrap();
-        connection
-    }
 
     fn group(name: &str, count: u64) -> TranscriptGroup {
         TranscriptGroup { workspace: name.into(), count, newest_ms: 8 }
@@ -132,127 +78,24 @@ mod tests {
     }
 
     #[test]
-    fn one_reply_lists_every_workspace_and_each_preview_counts_its_workspace_again() {
-        let (send, requests) = flume::unbounded();
-        let first = open(&send);
-        let hub = Hub::caught_up_on(&first);
-        let next = || requests.recv_timeout(waiting::LIMIT).unwrap();
+    fn a_preview_recounts_only_its_workspace_and_inconsistent_counts_never_replace_it() {
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
-        let mode = Spelling::AsTyped;
-        let start = Instant::now();
-        let result = hub.search_transcripts(search.clone());
-        let submitted = Instant::now();
-        let Query { request, respond } = next();
-        assert_eq!(request.method.name, "Transcripts.search");
-        assert_eq!(request.input, rrpc::encode((&search,)).unwrap());
-        assert!((start + SEARCH_TIMEOUT..=submitted + SEARCH_TIMEOUT).contains(&request.deadline.unwrap()));
-        let found = SearchOutcome::Found { mode, groups: vec![group("oak", 2), group("elm", 3)] };
-        respond.send(rrpc::encode(found)).unwrap();
-        let mut found = result.wait().unwrap();
-        assert_eq!(found.groups().count(), 2);
-
-        let preview = found.preview(&hub, 1, 2);
-        let Query { request, respond } = next();
-        assert_eq!(request.method.name, "Transcripts.preview");
-        let elm = WorkspaceId::from("elm");
-        assert_eq!(request.input, rrpc::encode((&search, mode, &elm, 8_i64, 2_u64)).unwrap());
-        respond.send(rrpc::encode(PreviewOutcome::OutOfRange { count: 2 })).unwrap();
-        let shown = preview.wait().unwrap();
-        assert_eq!(shown.exchange, None);
-        found.count_as(&shown);
-        assert_eq!(found.groups().map(|g| g.count).collect::<Vec<_>>(), [2, 2]);
-        found.retain(|g| g.workspace != elm);
-        found.count_as(&shown);
-        assert_eq!(found.groups().map(|g| g.count).collect::<Vec<_>>(), [2]);
-
-        let preview = found.preview(&hub, 0, 1);
-        next().respond.send(rrpc::encode(PreviewOutcome::Found { exchange: exchange("new"), count: 5 })).unwrap();
-        let shown = preview.wait().unwrap();
-        assert_eq!(shown.exchange, Some(exchange("new")));
-        found.count_as(&shown);
-        assert_eq!(found.group(0).unwrap().count, 5);
-        assert_eq!(found.preview(&hub, 1, 0).wait().unwrap().exchange, None);
-        for (offset, wrong) in [
-            (1, PreviewOutcome::Found { exchange: exchange("past"), count: 1 }),
-            (1, PreviewOutcome::OutOfRange { count: 2 }),
-        ] {
-            let preview = found.preview(&hub, 0, offset);
-            next().respond.send(rrpc::encode(wrong)).unwrap();
-            assert!(matches!(preview.wait(), Err(ClientError::Rpc(Error::Malformed))));
-        }
-        assert!(requests.is_empty());
-    }
-
-    #[test]
-    fn a_late_preview_cannot_open_on_the_next_connection() {
-        let (send, requests) = flume::unbounded();
-        let first = open(&send);
-        let hub = Hub::caught_up_on(&first);
-        let next = || requests.recv_timeout(waiting::LIMIT).unwrap();
-        let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
-        let result = hub.search_transcripts(search);
-        let found = SearchOutcome::Found { mode: Spelling::AsTyped, groups: vec![group("oak", 1)] };
-        next().respond.send(rrpc::encode(found)).unwrap();
-        let found = result.wait().unwrap();
-
-        let preview = found.preview(&hub, 0, 0);
-        let Query { request, respond } = next();
-        let second = open(&send);
-        hub.carry_on_to(&second);
-        let answer = rrpc::encode(PreviewOutcome::Found { exchange: exchange("old"), count: 1 }).unwrap();
-        respond.send(Ok(answer.clone())).unwrap();
-        assert!(matches!(preview.wait(), Err(ClientError::Rpc(Error::Disconnected))));
-        let fresh = found.preview(&hub, 0, 0);
-        let again = next();
-        assert_eq!(again.request.input, request.input);
-        again.respond.send(rrpc::encode(PreviewOutcome::OutOfRange { count: 0 })).unwrap();
-        assert_eq!(fresh.wait().unwrap().exchange, None);
-
-        let closing = found.preview(&hub, 0, 0);
-        let pending = next();
-        second.disconnect();
-        pending.respond.send(Ok(answer)).unwrap();
-        assert!(matches!(closing.wait(), Err(ClientError::Rpc(Error::Disconnected))));
-
-        assert!(requests.is_empty());
-    }
-
-    #[test]
-    fn failed_queries_never_publish_partial_results() {
-        let (send, requests) = flume::unbounded();
-        let first = open(&send);
-        let hub = Hub::caught_up_on(&first);
-        let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
-        let next = || requests.recv_timeout(waiting::LIMIT).unwrap().respond;
-        let denied = hub.search_transcripts(search.clone());
-        next().send(Err(Error::Unauthorized)).unwrap();
-        assert!(denied.wait().unwrap_err().is_unauthorized());
-
-        let mode = Spelling::AsTyped;
-        let list = |count| rrpc::encode(SearchOutcome::Found { mode, groups: vec![group("oak", count)] });
-        for (refused, error) in [(Err(Error::Unavailable), Error::Unavailable), (list(0), Error::Malformed)] {
-            let incomplete = hub.search_transcripts(search.clone());
-            next().send(refused).unwrap();
-            assert!(matches!(incomplete.wait(), Err(ClientError::Rpc(e)) if e == error));
-        }
-
-        let complete = hub.search_transcripts(search.clone());
-        next().send(list(1)).unwrap();
-        let found = complete.wait().unwrap();
-        let failure = |error| {
-            let preview = found.preview(&hub, 0, 0);
-            next().send(Err(error)).unwrap();
-            preview.wait().unwrap_err()
+        let list = |count| {
+            Matches::new(
+                search.clone(),
+                SearchOutcome::Found { mode: Spelling::AsTyped, groups: vec![group("oak", 2), group("elm", count)] },
+            )
         };
-        assert!(failure(Error::Unauthorized).is_unauthorized());
-        assert!(failure(Error::Unsupported).is_unsupported());
-        assert!(matches!(failure(Error::Timeout), ClientError::Rpc(Error::Timeout)));
-        let slow = hub.search_transcripts(search);
-        let reply = next();
-        reply.send(list(1)).unwrap();
-        let second = open(&send);
-        hub.carry_on_to(&second);
-        assert!(matches!(slow.wait(), Err(ClientError::Rpc(Error::Disconnected))));
-        assert!(requests.is_empty());
+        assert!(matches!(list(0), Err(ClientError::Rpc(Error::Malformed))));
+        let mut found = list(3).unwrap();
+        assert_eq!(found.apply(1, 2, PreviewOutcome::OutOfRange { count: 2 }).unwrap(), None);
+        let hit = PreviewOutcome::Found { exchange: exchange("new"), count: 5 };
+        assert_eq!(found.apply(0, 1, hit).unwrap(), Some(exchange("new")));
+        for wrong in
+            [PreviewOutcome::Found { exchange: exchange("past"), count: 1 }, PreviewOutcome::OutOfRange { count: 2 }]
+        {
+            assert!(matches!(found.apply(0, 1, wrong), Err(ClientError::Rpc(Error::Malformed))));
+        }
+        assert_eq!(found.groups.iter().map(|g| g.count).collect::<Vec<_>>(), [5, 2]);
     }
 }

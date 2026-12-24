@@ -157,31 +157,49 @@ fn an_old_credential_read_cannot_override_a_later_local_choice(cx: &mut TestAppC
 fn hidden_hubs_leave_focus_and_dialogs_with_the_selected_hub(cx: &mut TestAppContext) {
     let (_dir, _runtime, window, host) = host(cx);
     let local = cx.read(|cx| host.read(cx).active());
-    let other = pick(Some(remote("other")), window, &host, cx);
-    cx.update(|cx| {
-        window
-            .update(cx, |_, window, cx| {
-                local.update(cx, |view, cx| {
-                    view.focus_what_shows(window, cx);
-                    view.present(cx, |_, window, cx| {
-                        look::open_dialog(window, cx, |_, _| look::dialog("Returned prompt"));
-                    });
-                });
-                assert!(other.read(cx).focus.is_focused(window));
-            })
-            .unwrap();
+    let paired = PairedHub { relay: Some("invalid".into()), ..remote("other") };
+    let other = pick(Some(paired), window, &host, cx);
+    in_window(window, cx, |window, cx| {
+        local.update(cx, |view, cx| {
+            view.focus_what_shows(window, cx);
+            view.present(cx, |_, window, cx| {
+                look::open_dialog(window, cx, |_, _| look::dialog("Returned prompt"));
+            });
+        });
+        assert!(other.read(cx).focus.is_focused(window));
     });
     cx.run_until_parked();
-    cx.update(|cx| {
-        window
-            .update(cx, |_, window, cx| {
-                assert!(!look::dialog_open(window, cx));
-                assert!(other.read(cx).focus.is_focused(window));
-            })
-            .unwrap();
+    let hub = test_hub::TestHub::new();
+    connect_to(&other, &hub, cx);
+    let finish_earlier = cx.read(|cx| hub.hold_search(&other.read(cx).linked));
+    let held = hub.wire().hold_next_seven_handler("Transcripts.search");
+    in_window(window, cx, |window, cx| {
+        assert!(!look::dialog_open(window, cx));
+        assert!(other.read(cx).focus.is_focused(window));
+        cx.set_reduce_motion(false);
+        other.update(cx, |view, cx| {
+            view.link_changed(cx);
+            view.open_palette(true, window, cx);
+        });
     });
+    cx.run_until_parked();
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    in_window(window, cx, |window, cx| {
+        window.simulate_next_frame(cx);
+    });
+    cx.simulate_input(window, "x");
+    waiting::thread::wait("the search held at the handler", || held.held() == 1);
     pick(None, window, &host, cx);
-    cx.update(|cx| window.update(cx, |_, window, cx| assert!(look::dialog_open(window, cx))).unwrap());
+    cx.run_until_parked();
+    in_window(window, cx, |window, cx| {
+        use gpui_kit::test::TestWindowExt as _;
+        assert!(look::dialog_open(window, cx));
+        assert_eq!(window.find("dialog-title").label(), Some("Returned prompt"));
+        assert!(window.try_find("palette-search").is_some());
+    });
+    waiting::thread::wait("switching hubs to cancel the old search", || held.held() == 0);
+    finish_earlier();
+    assert_eq!(hub.asked().count("Transcripts.preview"), 0);
 }
 
 #[gpui_kit::test]

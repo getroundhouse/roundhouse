@@ -17,7 +17,7 @@ use protocol::model::{
 use providers::Provider;
 use sessions::Sessions;
 use setup::SetupGate;
-use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
+use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 use tracing::{Span, warn};
 
@@ -135,6 +135,9 @@ pub struct Hub {
     pub(crate) timers: Timers,
     pub(super) started_at_ms: i64,
     pub(crate) shutdown: Notify,
+    // The palette shares one SQLite finder across clients. Wait asynchronously before occupying a blocking thread.
+    pub(crate) palette_queue: Semaphore,
+    pub(crate) palette_scan: Arc<AsyncMutex<()>>,
     pub(crate) client_commands: rrpc_runtime::ServerDrain,
     pub(super) shutting_down: AtomicBool,
     pub(super) prompts_closed: tokio::sync::RwLock<bool>,

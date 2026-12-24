@@ -78,7 +78,7 @@ impl Drop for Ending {
 }
 
 /// Dropping the reply or its [`recv`](Self::recv) future requests cancellation of a scheduled read such as
-/// [`Hub::read_part`]. For a blocking read such as [`Hub::search_transcripts`], it only gives up the result.
+/// [`Hub::read_part`]. For a blocking read, it only gives up the result.
 pub struct Reply<T> {
     answer: flume::Receiver<Result<T>>,
     source: Option<(Hub, Round)>,

@@ -1,15 +1,14 @@
 //! The pass that reads the index ahead of the searches, taken a step at a time where the order matters.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
 use protocol::client::log::TranscriptScope;
-use protocol::client::transcripts::{SEARCH_TIMEOUT, Search, SearchOutcome};
 use protocol::find::transcript::TranscriptQuery;
 use protocol::fixtures;
 use protocol::fixtures::events::user_prompt;
 use protocol::model::WorkspaceStatus;
 
+use super::fixtures::{count, deadline};
 use crate::clock::Clock;
 use crate::store::schema::Database;
 use crate::store::search::loading::{BATCH, Finder, messages};
@@ -17,14 +16,7 @@ use crate::store::search::ranked::groups;
 use crate::store::search::tally::Read;
 use crate::store::search::warming::Pass;
 use crate::store::tests::{idle_session, store_with_session, workspace_w};
-use crate::store::{OneValue, Store, WorkspacePlacement, lock, migrated_for_memory};
-
-fn count(store: &Store, query: &str) -> Vec<(String, u64)> {
-    let search = Search { query: query.into(), scope: TranscriptScope::default() };
-    let found = store.search_groups(&search, Instant::now() + SEARCH_TIMEOUT, 4096).unwrap();
-    let SearchOutcome::Found { groups, .. } = found else { panic!("{found:?}") };
-    groups.into_iter().map(|group| (group.workspace.to_string(), group.count)).collect()
-}
+use crate::store::{OneValue, Scan, Store, WorkspacePlacement, lock, migrated_for_memory};
 
 /// The chat `s` says "alder notes", then the chat `closed` of the archived workspace `old` says "birch secret" twice,
 /// in the index's last rows.
@@ -98,14 +90,9 @@ fn a_deletion_is_written_beside_a_search_which_shows_nothing_of_it_and_what_was_
         // The search still has "birch secret" for the row "cedar plans" took, under a chat that's gone.
         let Finder { conn, corpus, .. } = &mut *searching;
         let every_message = TranscriptQuery::new("bi").unwrap();
-        let (_, shown) = groups(
-            conn,
-            corpus,
-            &every_message,
-            &TranscriptScope::default(),
-            Read::until(Instant::now() + SEARCH_TIMEOUT),
-        )
-        .unwrap();
+        let until = deadline();
+        let scan = Scan::new(&until);
+        let (_, shown) = groups(conn, corpus, &every_message, &TranscriptScope::default(), Read::new(&scan)).unwrap();
         assert!(shown.is_empty());
         assert!(!emptied.has_changed().unwrap());
         drop(searching);

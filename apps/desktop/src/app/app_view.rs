@@ -87,6 +87,7 @@ pub struct AppView {
     pub(crate) retitling: HashMap<WorkspaceId, CommandHandle>,
     /// Made the first time it opens, then kept with whatever was left in it.
     pub new_workspace: Option<Entity<NewWorkspaceDialog>>,
+    pub(super) palette: Option<WeakEntity<super::palette::Palette>>,
     /// The Add Project dialog while it's open, so it's told of the records as they change.
     pub(super) add_project: Option<WeakEntity<super::add_project::Adding>>,
     /// Its pane is focused once the dialog or Settings closes.
@@ -144,11 +145,11 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let focus = Self::observe_window(window, cx);
         let progress = super::progress::Progress::start(&hub, cx);
         let (link, following) = Self::start_link(&mut hub, cx);
         let linked = link.hub();
         Self {
+            focus: Self::observe_window(window, cx),
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
@@ -179,11 +180,11 @@ impl AppView {
             created_in: None,
             retitling: HashMap::new(),
             new_workspace: None,
+            palette: None,
             add_project: None,
             focus_once_closed: None,
             moving_window: false,
             unreleased: crate::lost_release::Unreleased::default(),
-            focus,
             settings,
             settings_focus: cx.focus_handle(),
             tool_sign_in: Self::tool_sign_in(cx),

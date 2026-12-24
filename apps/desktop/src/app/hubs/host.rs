@@ -76,6 +76,9 @@ impl Hubs {
         look::close_every_dialog(window, cx);
         self.active().update(cx, |view, cx| {
             view.visible = false;
+            if let Some(palette) = view.palette.take() {
+                let _ = palette.update(cx, |p, _| p.stop_asking());
+            }
             if let Some(dialog) = &view.new_workspace {
                 dialog.update(cx, crate::new_workspace::NewWorkspaceDialog::closed);
             }

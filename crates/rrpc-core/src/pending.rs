@@ -21,20 +21,43 @@ pub type CommandReply<T> = Pending<T, Connection>;
 pub struct Pending<T, Owner = ()> {
     deadline: Instant,
     result: Task<'static, T>,
+    cancel: Option<Box<dyn Send + Sync>>,
     owner: PhantomData<fn() -> Owner>,
 }
 
 impl<T> Pending<T> {
     /// The link owns the work and its timer. The task receives its result.
     pub fn new(deadline: Instant, result: Task<'static, T>) -> Self {
-        Self { deadline, result, owner: PhantomData }
+        Self { deadline, result, cancel: None, owner: PhantomData }
+    }
+
+    /// The link supplies a guard only for independent queries.
+    pub fn cancelled_by(mut self, guard: impl Send + Sync + 'static) -> Self {
+        self.cancel = Some(Box::new(guard));
+        self
+    }
+}
+
+/// An admitted query together with the task delivering its outcome.
+pub struct QueryTask<D> {
+    _cancel: Option<Box<dyn Send + Sync>>,
+    _delivery: D,
+}
+
+impl<T: Message> crate::Query<T> {
+    /// Drop the previous delivery and free its independent call slot before admitting this read.
+    /// Return a cancel-on-drop task from `start`. Ordered calls keep their usual rules.
+    pub fn replace<D>(&mut self, current: &mut Option<QueryTask<D>>, start: impl FnOnce(Task<'static, T>) -> D) {
+        *current = None;
+        let pending = self.refresh();
+        *current = Some(QueryTask { _cancel: pending.cancel, _delivery: start(pending.result) });
     }
 }
 
 impl Pending<Vec<u8>> {
     pub(crate) fn decode<T: Message, Owner>(self) -> Pending<T, Owner> {
-        let Self { deadline, result, .. } = self;
-        Pending { deadline, result, owner: PhantomData }.map(|reply| decode(&reply?))
+        let Self { deadline, result, cancel, .. } = self;
+        Pending { deadline, result, cancel, owner: PhantomData }.map(|reply| decode(&reply?))
     }
 }
 
@@ -44,13 +67,14 @@ impl<T: 'static, Owner> Pending<T, Owner> {
     where
         T: Send,
     {
-        Self { deadline: Instant::now(), result: Box::pin(std::future::ready(Err(error))), owner: PhantomData }
+        let result = Box::pin(std::future::ready(Err(error)));
+        Self { deadline: Instant::now(), result, cancel: None, owner: PhantomData }
     }
 
     /// Runs `change` as the caller takes the result, and never if they drop the reply first.
     pub fn map<U>(self, change: impl FnOnce(Result<T>) -> Result<U> + Send + 'static) -> Pending<U, Owner> {
-        let Self { deadline, result, .. } = self;
-        Pending { deadline, result: Box::pin(async move { change(result.await) }), owner: PhantomData }
+        let Self { deadline, result, cancel, .. } = self;
+        Pending { deadline, cancel, result: Box::pin(async move { change(result.await) }), owner: PhantomData }
     }
 }
 

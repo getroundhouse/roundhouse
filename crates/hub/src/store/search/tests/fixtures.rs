@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
@@ -7,7 +8,7 @@ use protocol::fixtures;
 use protocol::worker::reads::{SearchTranscript, TranscriptMatches};
 use serde_json::json;
 
-use crate::store::Store;
+use crate::store::{Scan, Store};
 
 pub(super) fn query(text: &str) -> SearchTranscript {
     serde_json::from_value(json!({"query":text})).unwrap()
@@ -29,10 +30,20 @@ pub(super) fn search(query: &str) -> Search {
     Search { query: query.to_owned(), scope: TranscriptScope::default() }
 }
 
+/// Keep it for as long as the scan should run.
+pub(super) fn deadline() -> Arc<Instant> {
+    Arc::new(Instant::now() + SEARCH_TIMEOUT)
+}
+
 pub(super) fn groups(store: &Store, search: &Search) -> (Spelling, Vec<TranscriptGroup>) {
-    let found = store.search_groups(search, Instant::now() + SEARCH_TIMEOUT, 4096).unwrap();
+    let found = store.search_groups(search, &Scan::new(&deadline()), 4096).unwrap();
     let SearchOutcome::Found { mode, groups } = found else { panic!("{found:?}") };
     (mode, groups)
+}
+
+pub(super) fn count(store: &Store, text: &str) -> Vec<(String, u64)> {
+    let (_, found) = groups(store, &search(text));
+    found.into_iter().map(|group| (group.workspace.to_string(), group.count)).collect()
 }
 
 pub(super) fn preview(
@@ -43,7 +54,7 @@ pub(super) fn preview(
     offset: u64,
 ) -> PreviewOutcome {
     let target = (&group.workspace, group.newest_ms);
-    store.preview_match(search, mode, target, offset, Instant::now() + SEARCH_TIMEOUT).unwrap()
+    store.preview_match(search, mode, target, offset, &Scan::new(&deadline())).unwrap()
 }
 
 pub(super) fn shown(outcome: PreviewOutcome) -> (Exchange, u64) {
