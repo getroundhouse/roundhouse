@@ -1,8 +1,10 @@
 //! Archive asks first, since the phone can't bring a workspace back.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::marking::{self, Mark};
+use client_ui::CommandHandle;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
@@ -10,8 +12,7 @@ use gpui_kit::{
     Window,
 };
 use look::{ButtonKind, ControlSize, FieldKind, Space};
-use protocol::client::titles::WorkspacesClient;
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename};
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspacesClient};
 use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
 
 use super::MobileApp;
@@ -41,9 +42,13 @@ impl MobileApp {
         let (renamed, retitled, archived) = (workspace.id.clone(), workspace.id.clone(), workspace.id.clone());
         let named = SharedString::from(workspace.label().to_string());
         let (retitling, archiving) = self.followed().map_or((false, false), |followed| {
-            (followed.retitling.contains(&workspace.id), followed.archiving.contains(&workspace.id))
+            let waiting = |commands: &HashMap<WorkspaceId, CommandHandle>| {
+                commands.get(&workspace.id).is_some_and(|command| command.status(cx).is_waiting())
+            };
+            (waiting(&followed.retitling), waiting(&followed.archiving))
         });
         client_ui::WorkspaceMenu {
+            pin: None,
             marking,
             rename: Rc::new(move |window, cx| {
                 let _ = to_rename.update(cx, |app, cx| app.start_renaming(&renamed, window, cx));
@@ -76,23 +81,21 @@ impl MobileApp {
     fn regenerate_title(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         let (Some(hub), Some(key)) = (self.ready_hub(cx), self.shown_key()) else { return };
         let Some(followed) = self.followed.get_mut(&key) else { return };
-        if !followed.retitling.insert(id.clone()) {
-            return;
-        }
-        let asking = hub.ask(WorkspaceRegenerateTitle { id: id.clone() });
-        cx.spawn(async move |this, cx| {
-            let retitled = asking.recv().await;
-            let _ = this.update(cx, |app, cx| {
-                if let Some(followed) = app.followed.get_mut(&key) {
-                    followed.retitling.remove(&id);
-                }
-                if let Err(e) = retitled {
-                    app.say(client_core::refusals::couldnt("regenerate the title", &e), cx);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+        let command = followed.retitling.entry(id.clone()).or_insert_with(|| CommandHandle::new(cx));
+        let request = WorkspaceRegenerateTitle { id };
+        let this = cx.weak_entity();
+        command.start_outcome(
+            || hub.send_workspace(|api| api.regenerate_title(request)),
+            move |answer, cx| {
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(e) = answer {
+                        app.say(client_core::refusals::couldnt("regenerate the title", &e), cx);
+                    }
+                    cx.notify();
+                });
+            },
+            cx,
+        );
     }
 
     /// With no connection the sheet stays, to be tried again once the hub's back.
@@ -102,26 +105,27 @@ impl MobileApp {
         };
         self.ask(None, cx);
         let Some(followed) = self.followed.get_mut(&key) else { return };
-        followed.archiving.insert(id.clone());
-        let archiving = hub.ask(WorkspaceArchive { id: id.clone(), force });
-        cx.spawn(async move |this, cx| {
-            let archived = archiving.recv().await;
-            let _ = this.update(cx, |app, cx| {
-                let Some(followed) = app.followed.get_mut(&key) else { return };
-                followed.archiving.remove(&id);
-                if let Err(e) = archived {
-                    match e.would_lose().filter(|_| !force) {
-                        // Over that hub's workspaces, whenever they show.
-                        Some(reason) => {
-                            followed.asking = Some(Asking::ArchiveAnyway { id, reason: reason.to_owned().into() });
+        let command = followed.archiving.entry(id.clone()).or_insert_with(|| CommandHandle::new(cx));
+        let request = WorkspaceArchive { id: id.clone(), force };
+        let this = cx.weak_entity();
+        command.start_outcome(
+            || hub.send_workspace(|api| api.archive(request)),
+            move |answer, cx| {
+                let _ = this.update(cx, |app, cx| {
+                    let Some(followed) = app.followed.get_mut(&key) else { return };
+                    if let Err(e) = answer {
+                        match e.would_lose().filter(|_| !force) {
+                            Some(reason) => {
+                                followed.asking = Some(Asking::ArchiveAnyway { id, reason: reason.to_owned().into() });
+                            }
+                            None => app.say(client_core::refusals::couldnt("archive", &e), cx),
                         }
-                        None => app.say(client_core::refusals::couldnt("archive", &e), cx),
                     }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+                    cx.notify();
+                });
+            },
+            cx,
+        );
     }
 
     fn start_renaming(&mut self, id: &WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {

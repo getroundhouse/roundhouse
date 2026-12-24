@@ -128,14 +128,18 @@ impl Account {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountSource {
     /// The agent's CLI's own credentials on its machine. The hub learns whose they are only from the worker, after
     /// each launch.
+    #[n(1)]
     Ambient,
+    #[n(2)]
     Hub,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 

@@ -74,7 +74,7 @@ fn an_app_left_on_a_workspace_archived_since_opens_on_the_list(cx: &mut TestAppC
     let (hub, dir) = (TestHub::new(), tempfile::tempdir().unwrap());
     let workspace = a_workspace(&hub);
     let preferences = left_on(&workspace, &paired().hub_key, dir.path());
-    hub.connect("desktop").unwrap().workspace_archive(&workspace.id, false).unwrap();
+    hub.connector_with_seven()(&"desktop".into()).unwrap().workspace_archive(&workspace.id, false).unwrap();
 
     let mut phone = Phone::open_on_kept(cx, &hub, &[paired()], preferences, |_| true);
 

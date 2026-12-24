@@ -1,3 +1,4 @@
+mod inserting;
 mod placement;
 mod readiness;
 #[cfg(test)]

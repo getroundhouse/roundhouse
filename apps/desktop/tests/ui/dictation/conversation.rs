@@ -177,7 +177,7 @@ fn an_end_waiting_for_what_is_being_said_goes_once_its_pane_is_gone(cx: &mut Tes
     type_keys(&mut ui, "a", "a");
     assert!(dictating(&mut ui), "Space is still held, so the end waits for what's being said");
 
-    hub.connect("elsewhere").unwrap().workspace_archive(&workspace, false).unwrap();
+    hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&workspace, false).unwrap();
     ui.wait("the pane to go", |_| pane.upgrade().is_none());
 
     let ended_for = || asked.last("session_conversation_end")?.get("id")?.as_str().map(str::to_string);

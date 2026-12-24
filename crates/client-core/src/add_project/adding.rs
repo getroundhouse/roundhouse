@@ -224,6 +224,7 @@ impl AddProject {
         let client_request_id = same.map_or_else(crate::new_request_id, |r| r.client_request_id.clone());
         let request = ProjectAdd { client_request_id, project, repositories, clones };
         self.adding = true;
+        self.steps.clear();
         self.failure = None;
         self.request = Some(request.clone());
         Some(request)
@@ -237,6 +238,8 @@ impl AddProject {
         self.steps.get(index)
     }
 
+    /// Partway through an add, for a picture of it. The app follows how far it has got on the hub.
+    #[cfg(any(test, feature = "testing"))]
     pub fn progress(&mut self, progress: ProjectAddition) {
         if self.adding && progress.steps.len() == self.selected.len() {
             self.steps = progress.steps;

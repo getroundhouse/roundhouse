@@ -1,9 +1,10 @@
+use client_ui::sidebar::ROW_SIZE;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, IconNamed, h_flex, v_flex};
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, Window};
 use look::Lined as _;
 
-use super::{LIST_PAD, ROW_SIZE, row_icon};
+use super::{LIST_PAD, row_icon};
 use crate::app::{AppView, TOP_STRIP};
 
 /// The switcher starts at the same inset in the workspace list and Settings.

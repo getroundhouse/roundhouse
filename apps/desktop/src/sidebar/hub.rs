@@ -1,4 +1,5 @@
 use client_dial::PairedHub;
+use client_ui::sidebar::ROW_PAD;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -10,7 +11,7 @@ use gpui_kit::{
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset};
 use protocol::model::HubKey;
 
-use super::{LIST_PAD, ROW_PAD, needing_a_look, row_icon};
+use super::{LIST_PAD, needing_a_look, row_icon};
 use crate::app::{AppView, Linking, hubs, pairing, saved_hubs, share_hub};
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;

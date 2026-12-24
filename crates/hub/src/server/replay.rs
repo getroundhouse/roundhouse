@@ -1,6 +1,6 @@
 //! What a request sent again is answered with, from what its operation saved the first time.
 
-use protocol::client::{ApiError, ClientRequest, ClientResponse, agent, records};
+use protocol::client::{ApiError, ClientRequest, ClientResponse, agent};
 
 use crate::hub::Hub;
 
@@ -26,17 +26,6 @@ pub(super) async fn replay(
         Saved::Queued(id) if matches!(request, ClientRequest::SessionSend(_) | ClientRequest::SessionSubmit(_)) => {
             ClientResponse::PromptSent(agent::PromptSent::Queued { session: Box::new(hub.session_get(id).await?) })
         }
-        Saved::Prepared(progress) => ClientResponse::ProjectAddition(progress),
-        Saved::Added(id) => {
-            let ClientRequest::ProjectAdd(plan) = request else {
-                return Err(crate::error::internal("the operation belonged to another request"));
-            };
-            ClientResponse::ProjectAddition(records::ProjectAddition {
-                steps: vec![records::RepositoryStep::Ready; plan.repositories.len()],
-                prepared: vec![],
-                added: Some(id),
-            })
-        }
         Saved::Workspace(id) => ClientResponse::Workspace(hub.workspace(&id).await?),
         Saved::Queued(id) | Saved::Session(id) => ClientResponse::Session(hub.session_get(id).await?),
         Saved::Draft => {
@@ -47,6 +36,7 @@ pub(super) async fn replay(
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
         Saved::ArchiveAfterTurn(_)
+        | Saved::Sidebar(_)
         | Saved::NeedsForce(_)
         | Saved::Follow(_)
         | Saved::FollowedChat(..)

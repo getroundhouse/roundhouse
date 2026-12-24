@@ -3,37 +3,54 @@ use serde::{Deserialize, Serialize};
 use super::hello::HubRefusing;
 use crate::model::{TitleError, ToolServerHeaderError, ToolServerNameError, ToolServerUrlError};
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ApiError {
+    #[n(1)]
     pub code: ErrorCode,
+    #[n(2)]
     pub message: String,
     /// What a hub that refuses a hello for its versions says of itself. Any other error leaves it out, and so does a
     /// hub of a build from before it was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub hub: Option<Box<HubRefusing>>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
+    #[n(1)]
     Unauthorized,
     /// The first request wasn't `Hello`, or the versions don't match.
+    #[n(2)]
     VersionMismatch,
+    #[n(3)]
     NotFound,
+    #[n(4)]
     InvalidRequest,
+    #[n(5)]
     Conflict,
     /// Asking again with `force` would go ahead, at the cost the message describes.
+    #[n(6)]
     NeedsForce,
     /// A name is in use, or the branch, folder of branches or directory it would need is.
+    #[n(7)]
     NameTaken,
+    #[n(8)]
     Worker,
     /// What it needs isn't there, such as GitHub's CLI or what's left of its hourly limit, so asking again won't help.
+    #[n(9)]
     Unavailable,
+    #[n(10)]
     Internal,
     /// The hub, worker or provider doesn't know the request, or can't read it, because it's older than
     /// whoever asked. The caller hides, disables or does without whatever needed it.
+    #[n(11)]
     Unsupported,
     #[serde(other)]
+    #[n(12)]
     Unknown,
 }
 

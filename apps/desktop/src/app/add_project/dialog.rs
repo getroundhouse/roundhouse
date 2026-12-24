@@ -1,18 +1,19 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use client_core::Hub;
 use client_core::add_project::{AddProject, Ask, Pause, PickedRepository, Stepped, Toward, Turn, accounts_connected};
 use client_core::records::Snapshot;
+use client_core::{ClientError, Hub};
+use client_ui::{CommandHandle, QueryHandle, SubscriptionHandle};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, PathPromptOptions, ScrollStrategy, Subscription, UniformListScrollHandle,
-    Window,
+    App, AppContext as _, Context, Entity, PathPromptOptions, ScrollStrategy, Subscription, Task,
+    UniformListScrollHandle, Window,
 };
-use protocol::client::github_repositories::RepositoryOwner;
-use protocol::client::records::{
-    AddTo, CheckProjectFolder, FolderState, ProjectFolder, ProjectProgress, RepositoryChoice,
-};
+use protocol::client::Outcome;
+use protocol::client::github_repositories::RepositoryOwners;
+use protocol::client::projects::{ProjectProgress, ProjectsClient};
+use protocol::client::records::{AddTo, FolderState, ProjectFolder, RepositoryChoice};
 use protocol::model::{CloneSettings, ProjectId};
 
 use super::creation::Page;
@@ -28,22 +29,27 @@ pub(crate) struct Opened {
 }
 
 pub(crate) struct Adding {
+    /// Waits for a pause in the typing, or for the next page of repositories, which joins the pages before it.
+    listing: Option<Task<()>>,
     pub(super) remove: Vec<protocol::model::RepositoryId>,
     pub(super) hub: Hub,
     pub(super) page: Page,
-    pub(super) can_create: bool,
-    pub(super) owners: Option<Vec<RepositoryOwner>>,
+    /// Read once the first new repository is started, with an account to ask as.
+    pub(super) owners: Option<QueryHandle<Outcome<RepositoryOwners>>>,
     pub(super) repository_name: Entity<InputState>,
-    pub(super) reading: usize,
+    command: CommandHandle,
+    pub(super) progress: Option<SubscriptionHandle<ProjectProgress>>,
     /// As the window last read them. They name the accounts that can see each repository.
     pub(super) records: Snapshot,
     pub(super) state: AddProject,
     pub(super) search: Entity<InputState>,
     pub(super) name: Entity<InputState>,
     pub(super) project: Option<ProjectId>,
+    /// Only on this machine's hub, which is also the only one to take a folder or make a repository.
     pub(super) clones: Option<CloneSettings>,
     pub(super) hovered_folder: Option<String>,
-    pub(super) folders: HashMap<String, ProjectFolder>,
+    /// What the hub finds in each folder picked, by the path it was picked at.
+    pub(super) folders: HashMap<String, QueryHandle<Outcome<ProjectFolder>>>,
     pub(super) pictures: super::pictures::Pictures,
     pub(super) connect: InPlace,
     /// Moving the pick with the keys keeps the picked row in sight of it.
@@ -86,7 +92,7 @@ impl Adding {
             if matches!(event, InputEvent::Change) {
                 let typed = search.read(cx).value().to_string();
                 if let Some(pause) = this.state.search_typed(&typed) {
-                    Self::wait_out(pause, cx);
+                    this.wait_out(pause, cx);
                 }
             }
         });
@@ -96,7 +102,8 @@ impl Adding {
         let clones = local.then(|| records.hub_settings().and_then(|s| s.clones.clone()).unwrap_or_default());
         let (state, first) = AddProject::open(accounts_connected(&records));
         let scroll = UniformListScrollHandle::new();
-        let adding = Self {
+        let mut adding = Self {
+            listing: None,
             remove: Vec::new(),
             hub,
             records,
@@ -111,27 +118,23 @@ impl Adding {
             connect,
             scroll,
             page: Page::Main,
-            can_create: false,
             owners: None,
             repository_name,
-            reading: 0,
+            command: CommandHandle::new(cx),
+            progress: None,
             _typing: [searching, typing, naming],
         };
-        if local {
-            adding.check_support(cx);
-        }
         if let Some(first) = first {
             adding.ask(first, cx);
         }
         adding
     }
 
-    fn wait_out(Pause { turn, wait }: Pause, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
+    fn wait_out(&mut self, Pause { turn, wait }: Pause, cx: &mut Context<Self>) {
+        self.listing = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
             let _ = this.update(cx, |this, cx| this.pause_ended(turn, cx));
-        })
-        .detach();
+        }));
     }
 
     fn pause_ended(&mut self, turn: Turn, cx: &mut Context<Self>) {
@@ -153,19 +156,23 @@ impl Adding {
         }
     }
 
-    fn ask(&self, ask: Ask, cx: &mut Context<Self>) {
-        let reply = self.hub.ask(ask.request.clone());
-        cx.spawn(async move |this, cx| {
-            let read = reply.recv().await;
+    fn ask(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        let reply = self.hub.send(|api: ProjectsClient| api.github_repositories(ask.request.clone()));
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            let read = reply.await.map_err(ClientError::from).and_then(|page| page.into_result().map_err(Into::into));
             let _ = this.update(cx, |this, cx| {
                 this.state.read(&ask, read);
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     pub(super) fn toggle(&mut self, row: PickedRepository, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = row.choice.folder()
+            && self.state.selected().iter().any(|r| r.choice == row.choice)
+        {
+            self.folders.remove(path);
+        }
         self.state.toggle(row);
         self.suggest(window, cx);
     }
@@ -212,43 +219,43 @@ impl Adding {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let path = path.to_string_lossy().into_owned();
         if !self.state.selected().iter().any(|r| r.choice.folder() == Some(&path)) {
-            self.read_folder(path.clone(), cx);
+            let checking = path.clone();
+            let read = QueryHandle::new(&self.hub, move |api: ProjectsClient| api.check_folder(checking.clone()), cx);
+            self.folders.insert(path.clone(), read);
             let choice = RepositoryChoice::Folder { path };
             self.toggle(PickedRepository { name, choice }, window, cx);
         }
     }
 
-    fn read_folder(&mut self, path: String, cx: &mut Context<Self>) {
-        self.folders.remove(&path);
-        self.reading += 1;
-        let reply = self.hub.ask(CheckProjectFolder { path: path.clone() });
-        cx.spawn(async move |this, cx| {
-            let read = reply.recv().await;
-            let _ = this.update(cx, |this, cx| {
-                this.reading -= 1;
-                if let Ok(folder) = read {
-                    if folder.state == Some(FolderState::OutsideGit)
-                        && let Some(index) = this
-                            .state
-                            .selected()
-                            .iter()
-                            .position(|r| matches!(&r.choice, RepositoryChoice::Folder{path:p} if *p==path))
-                    {
-                        let name = this.state.selected()[index].name.clone();
-                        let choice = RepositoryChoice::SetUpFolder {
-                            path: path.clone(),
-                            initialize: true,
-                            repository: None,
-                            github: None,
-                        };
-                        this.state.replace(index, PickedRepository { name, choice });
-                    }
-                    this.folders.insert(path, folder);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+    /// `None` until it's checked, or if it couldn't be. It can still be added.
+    pub(super) fn folder<'a>(&self, path: &str, cx: &'a App) -> Option<&'a ProjectFolder> {
+        match self.folders.get(path)?.read(cx).ready()? {
+            Outcome::Response(folder) => Some(folder),
+            Outcome::Error(_) => None,
+        }
+    }
+
+    pub(super) fn checking(&self, cx: &App) -> bool {
+        self.folders.values().any(|folder| folder.is_reading(cx))
+    }
+
+    pub(super) fn is_outside_git(&self, path: &str, cx: &App) -> bool {
+        self.folder(path, cx).is_some_and(|folder| folder.state == Some(FolderState::OutsideGit))
+    }
+
+    /// Only a folder the hub said is outside Git has Git set up in it. One it couldn't check is sent as it is.
+    fn set_up_plain_folders(&mut self, cx: &App) {
+        let plain = self.state.selected().iter().enumerate().filter_map(|(index, row)| {
+            let RepositoryChoice::Folder { path } = &row.choice else { return None };
+            self.is_outside_git(path, cx).then(|| {
+                let path = path.clone();
+                let choice = RepositoryChoice::SetUpFolder { path, initialize: true, repository: None, github: None };
+                (index, PickedRepository { name: row.name.clone(), choice })
+            })
+        });
+        for (index, row) in plain.collect::<Vec<_>>() {
+            self.state.replace(index, row);
+        }
     }
 
     pub(super) fn step(&mut self, toward: Toward, cx: &mut Context<Self>) -> bool {
@@ -267,12 +274,12 @@ impl Adding {
 
     pub(super) fn cancel(&self) {
         if let Some(id) = self.state.running() {
-            drop(self.hub.ask(ProjectProgress { client_request_id: id.clone(), cancel: true }));
+            drop(self.hub.send(|api: ProjectsClient| api.cancel_add(id.clone())));
         }
     }
 
     pub(super) fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.reading > 0 {
+        if self.checking(cx) {
             return;
         }
         if !self.remove.is_empty() {
@@ -298,39 +305,34 @@ impl Adding {
     }
 
     pub(super) fn send(&mut self, project: AddTo, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_up_plain_folders(cx);
         let Some(request) = self.state.add(project, self.clones.clone()) else { return };
-        let editing = matches!(request.project, AddTo::Edit { force: false, .. });
-        cx.notify();
+        let can_force = matches!(request.project, AddTo::Edit { force: false, .. });
         let id = request.client_request_id.clone();
-        let reply = self.hub.ask(request);
-        let hub = self.hub.clone();
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-                if !this.update(cx, |this, _| this.state.running() == Some(&id)).unwrap_or(false) {
-                    break;
-                }
-                let asked = ProjectProgress { client_request_id: id.clone(), cancel: false };
-                let Ok(progress) = hub.ask(asked).recv().await else { break };
-                let _ = this.update(cx, |this, cx| {
-                    this.state.progress(progress);
-                    cx.notify();
+        let (view, window) = (cx.weak_entity(), window.window_handle());
+        self.command.start_outcome(
+            || self.hub.send(|api: ProjectsClient| api.add(request)),
+            move |added, cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |this, cx| {
+                        this.progress = None;
+                        let force = can_force && added.as_ref().is_err_and(|e| e.would_lose().is_some());
+                        if this.state.added(added).is_some() {
+                            look::close_dialog(window, cx);
+                        } else if force {
+                            this.confirm_edits(true, window, cx);
+                        } else {
+                            // It may have got as far as setting Git up in them.
+                            this.folders.values().for_each(|folder| folder.refresh(cx));
+                        }
+                        cx.notify();
+                    })
                 });
-            }
-        })
-        .detach();
-        cx.spawn_in(window, async move |this, cx| {
-            let added = reply.recv().await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                let force = editing && added.as_ref().is_err_and(|e| e.would_lose().is_some());
-                if this.state.added(added).is_some() {
-                    look::close_dialog(window, cx);
-                } else if force {
-                    this.confirm_edits(true, window, cx);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+            },
+            cx,
+        );
+        self.progress =
+            Some(SubscriptionHandle::new(&self.hub, move |api: ProjectsClient| api.progress(id.clone()), cx));
+        cx.notify();
     }
 }

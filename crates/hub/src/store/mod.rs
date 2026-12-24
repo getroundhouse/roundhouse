@@ -70,6 +70,7 @@ pub(crate) use schema::{
 mod seeding;
 mod sent;
 mod sessions;
+mod sidebar;
 mod started_by;
 mod starts;
 mod still_there;

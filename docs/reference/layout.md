@@ -208,6 +208,8 @@ Find returns counts in reading order, keyed by item. For long command output it 
 | Proposals, each revision, and the answers to them | What agents and people entered through Roundhouse | `proposals` and `proposal_revisions` | A session's level, listed and then each change. Read history with `Proposals.revisions` on Client 7 or `ProposalRevisionsRead` on 6 |
 | Drafts: a session's composer and its answer to an approval, a comment on a workspace's diff, and the new workspace with its files | What a person typed | `chats.draft`, `chats.decision_draft`, `workspaces.comment_draft`, `new_workspace_draft`, `new_workspace_draft_files` and the files | The hub's level |
 | Comments on a workspace's diff | What a person entered | `diff_comments` | The hub's level |
+| The sidebar's sections, with their names, icons and order, and which workspaces are in each | People and agents arranged them | `sidebar_sections` and `sidebar_members` | `Sidebar.current` |
+| Pinned workspaces | Chosen by a person | `sidebar_pins` | `Sidebar.current` |
 | How far each chat is read, and when it and its workspace were last worked in | One person's, kept for them | `chats.read_seq`, and the `user_active_at_ms` of `chats` and `workspaces` | The hub's level |
 | In conversation mode, which device has each chat's conversation, and how each reply read out ended | One person's, kept for them | `chats.conversation` and `replies_heard` | The hub's level, and a session's for the replies |
 | Hub settings, each agent kind's default account, and whether Automatic puts its chats on accounts | Chosen by a person | `hub_settings` and `account_defaults` | The hub's level, on the settings' record |

@@ -4,7 +4,7 @@ A project holds workspaces, and a workspace holds chats. The workspace is how yo
 
 ## A project holds one or more repositories
 
-The sidebar lists each [project](projects.md) once, with its workspaces under it. When a project has several repositories, choose one for each workspace. You can work on the same repository in several workspaces.
+Each workspace belongs to one [project](projects.md), even if you group workspaces from several projects in a section. When a project has several repositories, choose one for each workspace. You can work on the same repository in several workspaces.
 
 ## A workspace is one task
 
@@ -15,7 +15,7 @@ A workspace is everything one piece of work needs, kept apart from every other:
 - **Ten ports,** so its servers don't collide with another workspace's.
 - **Chats,** each with an agent at work in the worktree.
 
-Because each workspace has its own files, agents in different workspaces never get in each other's way. One can run the tests while another rewrites the module they test.
+Because each workspace has its own files, agents in different workspaces never get in each other's way. One can run the tests while another rewrites the module they test. To see an edit, open the workspace where you made it. Another workspace picks it up when you bring that change into its branch.
 
 A worktree is a directory, not a sandbox. An agent can read and change anything you can.
 

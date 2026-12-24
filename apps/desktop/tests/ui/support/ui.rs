@@ -69,6 +69,15 @@ impl<'a> Ui<'a> {
         self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds()).unwrap()
     }
 
+    /// Whether no workspace is being made, archived or restored.
+    pub(crate) fn is_free(&self) -> bool {
+        self.cx.read_entity(&self.view, AppView::is_free)
+    }
+
+    pub(crate) fn creating_in(&self) -> Option<protocol::model::ProjectId> {
+        self.cx.read_entity(&self.view, |view, cx| view.creating_in(cx).cloned())
+    }
+
     pub(crate) fn view(&self) -> AppViewRef<'_> {
         AppViewRef(
             self.cx.read_entity(&self.view, |view, _| std::ptr::from_ref::<AppView>(view)),

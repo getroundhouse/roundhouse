@@ -1,8 +1,9 @@
 use client_core::ClientError;
+use client_ui::CommandHandle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{IconSize, IconSizing as _, RowSize, Type, Typeset as _};
@@ -17,6 +18,12 @@ use super::{Creating, Followed, MobileApp};
 use crate::chat::ChatView;
 use crate::{chrome, safe_area};
 
+impl Followed {
+    fn creating_now(&self, cx: &App) -> Option<&Creating> {
+        self.creating.as_ref().filter(|creating| creating.command.status(cx).is_waiting())
+    }
+}
+
 impl MobileApp {
     pub(super) fn new_workspace_screen(
         &self,
@@ -26,7 +33,7 @@ impl MobileApp {
     ) -> AnyElement {
         let back = chrome::back(cx, |app, _, cx| app.show_panel(None, cx));
         let records = followed.link.read(cx).snapshot();
-        let creating = followed.creating.as_ref();
+        let creating = followed.creating_now(cx);
         let body = if let Some(records) = records.filter(|r| !r.projects().is_empty()) {
             let bottom = safe_area::insets(window, cx).safe_area.bottom;
             let mut rows = Vec::new();
@@ -180,8 +187,7 @@ impl MobileApp {
         self.ask(Some(Asking::Agent { project, repository, named, agents }), cx);
     }
 
-    /// The task is the followed hub's, so forgetting the hub, or pairing with it again, stops it. With no `agent`, the
-    /// hub gives the first chat the one it starts a new chat with.
+    /// Forgetting or pairing again drops the observer. The original connection owns the attempt.
     pub(super) fn create_workspace(
         &mut self,
         project: ProjectId,
@@ -194,7 +200,7 @@ impl MobileApp {
         let Some(followed) = self.followed.get_mut(&key) else { return };
         let link = followed.link.read(cx);
         let Some(hub) = link.is_ready().then(|| link.hub().clone()) else { return };
-        if followed.creating.is_some() {
+        if followed.creating_now(cx).is_some() {
             return;
         }
         let made_of = NewWorkspaceDraftToKeep {
@@ -204,12 +210,19 @@ impl MobileApp {
             provider: followed.runs_on.clone(),
             ..NewWorkspaceDraftToKeep::default()
         };
-        let made = hub.ask(NewWorkspaceCreate { made_of, client_request_id: client_core::new_request_id() });
-        let task = cx.spawn_in(window, async move |this, cx| {
-            let made = made.recv().await;
-            let _ = this.update_in(cx, |app, window, cx| app.created(&key, made, window, cx));
-        });
-        followed.creating = Some(Creating { project, repository: repository_id, _task: task });
+        let request = NewWorkspaceCreate { section: None, made_of, client_request_id: client_core::new_request_id() };
+        let command = CommandHandle::new(cx);
+        let (this, window) = (cx.weak_entity(), window.window_handle());
+        command.start_outcome(
+            || hub.send_workspace(|api| api.create(request)),
+            move |made, cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |app, cx| app.created(&key, made, window, cx));
+                });
+            },
+            cx,
+        );
+        followed.creating = Some(Creating { project, repository: repository_id, command });
         self.error = None;
         cx.notify();
     }
@@ -222,13 +235,12 @@ impl MobileApp {
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        let Some(followed) = self.followed.get_mut(key) else { return };
-        followed.creating = None;
+        let Some(followed) = self.followed.get(key) else { return };
         let link = followed.link.clone();
         let NewWorkspaceMade { workspace, session, .. } = match made {
             Ok(made) => made,
             Err(e) => {
-                self.error = Some(format!("Couldn't start the workspace: {e}").into());
+                self.error = Some(client_core::refusals::couldnt("start the workspace", &e).into());
                 return;
             }
         };

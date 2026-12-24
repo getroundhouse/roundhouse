@@ -31,6 +31,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         "list_projects",
     ]);
     tools.extend([
+        "list_workspace_sections",
         "list_workspaces",
         "get_workspace",
         "get_workspace_diff",

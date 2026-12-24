@@ -111,4 +111,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(include_str!("local_storage.sql")),
     Sql("ALTER TABLE diff_comments ADD COLUMN line_range TEXT;"),
     Rust(super::command_output::install),
+    Sql(include_str!("sidebar.sql")),
 ];

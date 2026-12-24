@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use client_core::workspace_order::Sort;
+use client_ui::sidebar::lines;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::v_flex;
@@ -15,7 +16,7 @@ use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
 use super::bar;
 use crate::app::AppView;
 use crate::reorder::{Arrangement, Drawn, Hold, Places};
-use crate::sidebar::{Standing, doing, lines, standing};
+use crate::sidebar::{Standing, doing, standing};
 use crate::{prompt_cache, reorder};
 
 /// As a table's rows are. The list places each row by its size, so what's drawn there takes it from here too.
@@ -174,7 +175,8 @@ fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Cont
     let expiring = prompt_cache::soonest_expiring(app.records(), its_chats, look::now_ms(cx))
         .map(|left_ms| line_text.detail.set(div().flex_none().text_color(muted).child(look::expires_in(left_ms))));
     let drawn = client_core::workspace_lines::drawn(workspace.status, app.records().workspace_lines(&workspace.id));
-    let lines = drawn.map(|drawn| lines(format!("home-lines-{}", workspace.id), drawn, &line_text.code));
+    let lines = drawn
+        .map(|drawn| lines(ElementId::Name(format!("home-lines-{}", workspace.id).into()), drawn, &line_text.code));
     let target = client_ui::Destination::Workspace(workspace.id.clone());
     let row = look::list_row(ElementId::Name(format!("home-{}", workspace.id).into()), ROW_SIZE)
         .on_click(cx.listener(move |t, _, window, cx| t.go_to(target.clone(), window, cx)))
@@ -209,7 +211,7 @@ fn row_button(app: &AppView, workspace: &Workspace, small: &Placed, cx: &mut Con
         icon,
     )
     .tooltip(what)
-    .off(!app.busy.is_free())
+    .off(!app.is_free(cx))
     .on_click(cx.listener(move |t, _, _, cx| {
         // The row under it would take the click too, and show the workspace.
         cx.stop_propagation();

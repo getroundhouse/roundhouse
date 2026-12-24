@@ -1,18 +1,20 @@
 use std::rc::Rc;
 
 use client_core::workspace_lines;
+use client_ui::sidebar::{MARK_GAP, WorkspaceRow};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::motion::transition;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement, Role,
+    AnyElement, App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement, Role,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, LineText, Placed};
+use protocol::client::sidebar::Edit;
 use protocol::model::{Workspace, WorkspaceId};
 
-use super::{MARK_GAP, MARK_INDENT, ROW_SIZE, Standing, standing};
+use super::{Layout, Standing, sections, standing};
 use crate::app::AppView;
 use crate::prompt_cache;
 
@@ -30,12 +32,46 @@ pub(super) fn workspace_row(
     // While Home shows, it's what's showing, rather than the workspace still selected under it.
     let selected = !app.home_showing() && app.selected() == Some(&workspace.id);
     let target = client_ui::Destination::Workspace(workspace.id.clone());
-    let muted = look::colors(cx).text_muted;
     let Standing { signal: mark, work, needs_a_look } = standing(app, workspace, cx);
     let menu = row_menu(app, workspace, cx);
-    let label = workspace.label().to_string();
-    let pointing = app.pointing_at.as_ref() == Some(&workspace.id);
-    let retitling = app.retitling.contains(&workspace.id).then_some("Renaming…");
+    let pinned = app.sidebar.sections.pinned.contains(&workspace.id);
+    let showing = app.sidebar.hold.last_showing();
+    let mixed = showing.is_some_and(|order| (order.layout != Layout::Project || pinned) && order.filter.is_none());
+    let project = app.records().project(&workspace.project_id).filter(|_| mixed);
+    let says_project = project.is_some();
+    let row = WorkspaceRow {
+        id: ElementId::Name(format!("workspace-{}", workspace.id).into()),
+        name: workspace.label().to_string().into(),
+        project: project.map(|project| project.name.clone().into()),
+        mark: (mark, work),
+        needs_a_look,
+        selected,
+        end: details(app, workspace, selected, line_text, window, cx),
+    };
+    let row = row.draw(line_text, cx);
+    // Its project's name shows where it's reached with the keyboard.
+    let row = if says_project { row.track_focus(&focus(&workspace.id, window, cx)) } else { row };
+    let row = follows_the_pointer(row, &workspace.id, cx)
+        .on_click(cx.listener(move |t, _, window, cx| t.go_to(target.clone(), window, cx)));
+    let content = row.right_click_menu(menu).into_any_element();
+    if showing.is_some_and(|order| order.layout == Layout::Sections) && !pinned && app.sidebar.editable {
+        let section = app.sidebar.sections.sections.iter().find(|s| s.workspaces.contains(&workspace.id));
+        sections::draggable(content, workspace, section.map(|s| s.id.clone()), cx)
+    } else {
+        content
+    }
+}
+
+fn details(
+    app: &AppView,
+    workspace: &Workspace,
+    selected: bool,
+    line_text: &LineText,
+    window: &mut Window,
+    cx: &mut Context<AppView>,
+) -> Option<AnyElement> {
+    let pointing = app.sidebar.pointing_at.as_ref() == Some(&workspace.id);
+    let retitling = app.is_retitling(&workspace.id, cx).then_some("Renaming…");
     let waiting = client_core::moving::doing(workspace.status).or(retitling);
     // Not on the workspace showing, whose composer is in view.
     let drafted = !selected
@@ -47,35 +83,12 @@ pub(super) fn workspace_row(
     let expiring = prompt_cache::soonest_expiring(app.records(), its_chats, look::now_ms(cx));
     let lines = workspace_lines::drawn(workspace.status, app.records().workspace_lines(&workspace.id));
     let end = End { lines, drafted, expiring, pointing, waiting };
-    let end = right_end(app, workspace, end, line_text, window, cx);
-    let row = look::list_row(ElementId::Name(format!("workspace-{}", workspace.id).into()), ROW_SIZE);
-    let row = follows_the_pointer(row, &workspace.id, cx)
-        .button(label.clone())
-        .indent(MARK_INDENT.size())
-        .chosen(selected)
-        .on_click(cx.listener(move |t, _, window, cx| t.go_to(target.clone(), window, cx)))
-        .child(
-            h_flex()
-                .w_full()
-                .gap(MARK_GAP)
-                .when(needs_a_look, look::Typeset::emphasis)
-                // Selecting a row only changes its background, since a name that brightened would read as news.
-                .when(!needs_a_look, |d| d.text_color(muted))
-                .child(look::mark(mark, work, look::Size::Row, cx))
-                .child(
-                    h_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            line_text
-                                .body
-                                .set(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis())
-                                .child(label),
-                        )
-                        .children(end),
-                ),
-        );
-    row.right_click_menu(menu).into_any_element()
+    right_end(app, workspace, end, line_text, window, cx)
+}
+
+fn focus(id: &WorkspaceId, window: &mut Window, cx: &mut Context<AppView>) -> FocusHandle {
+    let key = ElementId::Name(format!("workspace-focus-{id}").into());
+    window.use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true)).read(cx).clone()
 }
 
 fn follows_the_pointer(row: look::ListRow, id: &WorkspaceId, cx: &mut Context<AppView>) -> look::ListRow {
@@ -83,9 +96,9 @@ fn follows_the_pointer(row: look::ListRow, id: &WorkspaceId, cx: &mut Context<Ap
     row.on_hover(cx.listener(move |t, hovered: &bool, _, cx| {
         // Leaving one row and coming onto the next can be heard in either order.
         if *hovered {
-            t.pointing_at = Some(pointed.clone());
-        } else if t.pointing_at.as_ref() == Some(&pointed) && t.sidebar.pressed.as_ref() != Some(&pointed) {
-            t.pointing_at = None;
+            t.sidebar.pointing_at = Some(pointed.clone());
+        } else if t.sidebar.pointing_at.as_ref() == Some(&pointed) && t.sidebar.pressed.as_ref() != Some(&pointed) {
+            t.sidebar.pointing_at = None;
         } else {
             return;
         }
@@ -100,8 +113,8 @@ fn follows_the_pointer(row: look::ListRow, id: &WorkspaceId, cx: &mut Context<Ap
             return;
         }
         t.sidebar.pressed = None;
-        if t.pointing_at.as_ref() == Some(&let_go) {
-            t.pointing_at = None;
+        if t.sidebar.pointing_at.as_ref() == Some(&let_go) {
+            t.sidebar.pointing_at = None;
             cx.notify();
         }
     }))
@@ -150,7 +163,9 @@ fn right_end(
     let clock = expiring.map(|left_ms| {
         icon_box(prompt_cache::clock(format!("row-cache-{}", workspace.id), left_ms, muted, window), window)
     });
-    let lines = lines.map(|drawn| self::lines(format!("lines-{}", workspace.id), drawn, &line_text.code));
+    let lines = lines.map(|drawn| {
+        client_ui::sidebar::lines(ElementId::Name(format!("lines-{}", workspace.id).into()), drawn, &line_text.code)
+    });
     let icons_drawn =
         h_flex().gap(look::Space::XSmall).children(lines).when(drafted, |d| d.child(pencil)).children(clock);
     let before = if shows || waiting.is_some() { MARK_GAP.size() } else { MARK_GAP.size() * came };
@@ -176,15 +191,6 @@ fn icon_box(icon: impl IntoElement, window: &Window) -> gpui_kit::Div {
     div().flex_none().size(ICON_BOX.size(window)).flex().items_center().justify_center().child(icon)
 }
 
-/// They're code, smaller than the name, so they're set on its baseline.
-pub(crate) fn lines(id: String, drawn: workspace_lines::Drawn, code: &Placed) -> look::LinesChanged {
-    look::lines_changed(look::LinesKind::Workspace, drawn.added, drawn.removed)
-        .written_as(written_counts::shortened)
-        .as_last_read(drawn.as_last_read)
-        .said(ElementId::Name(id.into()), drawn.said())
-        .placed(code)
-}
-
 /// It shows whatever started it, so it's clear the press took.
 pub(crate) fn doing(id: String, waiting: &'static str, small: &Placed, cx: &App) -> impl IntoElement {
     let text = small.set(div().flex_none().text_color(look::colors(cx).text_faint).child(waiting));
@@ -207,7 +213,7 @@ fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView
     };
     let button = button
         // So it can't be pressed twice. A disabled button still takes the click, so the row doesn't open instead.
-        .off(!app.busy.is_free())
+        .off(!app.is_free(cx))
         // A left press stops here, so the row under it isn't pressed, which would open the workspace that's going. A
         // right press goes on to the row's menu.
         .keeps_its_press()
@@ -230,7 +236,17 @@ fn row_menu(
         (marking, mark)
     });
     let (renamed, retitled, archived) = (workspace.id.clone(), workspace.id.clone(), workspace.id.clone());
+    let pin = app.sidebar.editable.then(|| {
+        let pinned = app.sidebar.sections.pinned.contains(&workspace.id);
+        let (app, id) = (this.clone(), workspace.id.clone());
+        let toggle: client_ui::Choose = Rc::new(move |_, cx| {
+            let edit = Edit::Pin { workspace: id.clone(), pinned: !pinned };
+            let _ = app.update(cx, |app, cx| app.edit_sidebar(edit, cx));
+        });
+        (pinned, toggle)
+    });
     let menu = client_ui::WorkspaceMenu {
+        pin,
         marking,
         rename: Rc::new(move |window, cx| {
             let _ = to_rename.update(cx, |t, cx| t.start_renaming(renamed.clone(), window, cx));
@@ -241,8 +257,8 @@ fn row_menu(
         archive: Rc::new(move |_, cx| {
             let _ = to_archive.update(cx, |t, cx| t.archive(archived.clone(), false, cx));
         }),
-        retitling: app.retitling.contains(&workspace.id),
-        archiving: !app.busy.is_free(),
+        retitling: app.is_retitling(&workspace.id, cx),
+        archiving: !app.is_free(cx),
     }
     .of(workspace);
     move |opening, window, cx| {

@@ -53,6 +53,7 @@ fn each_arrow_scrolls_to_the_nearest_unread_workspace_without_opening_it(cx: &mu
     ui.click("unread-below");
     assert!(ui.has(row(&middle)));
     assert!(ui.shows_label("unread-above", "1 unread above"));
+    assert!(ui.bounds("unread-above").bottom() <= ui.bounds("workspaces-heading").top());
     assert!(ui.shows_label("unread-below", "1 unread below"));
     ui.click("unread-below");
     assert!(ui.has(row(&bottom)));
@@ -113,4 +114,31 @@ fn an_arrow_tracks_the_middle_of_a_partly_visible_row_and_goes_when_the_list_fit
     ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(1700.0)));
     assert!(!ui.has("unread-above") && !ui.has("unread-below"));
     assert!(ui.has(row(&workspace)));
+}
+
+#[gpui_kit::test]
+fn arrows_count_only_unread_rows_that_match_the_filter_and_never_count_a_pin_twice(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let first = hub.project("signals");
+    let other = hub.project("stations");
+    let pinned = hub.workspace(&first, "routes");
+    unread(&hub, &pinned);
+    unread(&hub, &pinned);
+    let hidden = hub.workspace(&other, "fares");
+    unread(&hub, &hidden);
+    fill(&hub, &other, "extra");
+    let mut ui = open(cx, &hub);
+    ui.right_click(row(&pinned));
+    ui.click_menu_item("Pin workspace");
+    ui.wait("the pin", |ui| ui.has("group-Pinned"));
+    ui.pick_item("sort-workspaces", "Status");
+    assert!(ui.shows_label("unread-below", "1 unread below"));
+    ui.click("filter-projects");
+    ui.input("signals");
+    ui.press("enter");
+    assert!(!ui.has("unread-below"));
+    assert!(ui.has(row(&pinned)));
+    ui.click("clear-project-filter");
+    ui.scroll(row(&pinned), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
+    assert!(ui.shows_label("unread-above", "1 unread above"));
 }

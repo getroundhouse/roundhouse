@@ -4,12 +4,12 @@ use super::super::{Heights, Line, places};
 use super::{Fold, Laid, folds, lay, rests};
 use crate::reorder::Arrangement;
 
-const LINES: [Line; 6] =
-    [Line::Heading, Line::Project(0), Line::Workspace(0), Line::Workspace(1), Line::Project(1), Line::Workspace(2)];
+const LINES: [Line; 5] =
+    [Line::Project(0), Line::Workspace(0), Line::Workspace(1), Line::Project(1), Line::Workspace(2)];
 
 /// Two rows and the space under each, less what the space under their project's row grows by when the next project
 /// comes straight after it.
-const SECOND_OPEN: f32 = 156.0;
+const SECOND_OPEN: f32 = 124.0;
 const FOLDS_BY: f32 = 80.0;
 
 fn sent(places: &[Pixels], off: &[f32]) -> Arrangement {
@@ -36,18 +36,18 @@ fn drawn(laid: &Laid) -> Vec<Pixels> {
 }
 
 fn cut(laid: &Laid) -> [Option<Pixels>; 2] {
-    [laid.lines[2].cut, laid.lines[3].cut]
+    [laid.lines[1].cut, laid.lines[2].cut]
 }
 
 fn out(laid: &Laid) -> f32 {
-    laid.lines[1].out
+    laid.lines[0].out
 }
 
 #[test]
 fn at_rest_each_line_is_drawn_whole_at_its_place() {
     let laid = laid(Fold::Open, 0.0);
 
-    assert_eq!(drawn(&laid), [0.0, 32.0, 72.0, 112.0, SECOND_OPEN, SECOND_OPEN + 40.0].map(px));
+    assert_eq!(drawn(&laid), [0.0, 40.0, 80.0, SECOND_OPEN, SECOND_OPEN + 40.0].map(px));
     assert_eq!(laid.end, px(SECOND_OPEN + 76.0));
     assert!(laid.lines.iter().all(|line| line.cut.is_none()));
     assert!((out(&laid) - 1.0).abs() < f32::EPSILON);
@@ -60,7 +60,7 @@ fn a_projects_workspaces_stay_where_they_are_and_are_cut_off_at_what_slides_up_o
     let partway = laid(Fold::Closing, FOLDS_BY / 4.0);
 
     let second = SECOND_OPEN - FOLDS_BY * 3.0 / 4.0;
-    assert_eq!(drawn(&partway), [0.0, 32.0, 72.0, 112.0, second, second + 40.0].map(px), "the rows haven't moved");
+    assert_eq!(drawn(&partway), [0.0, 40.0, 80.0, second, second + 40.0].map(px), "the rows haven't moved");
     assert_eq!(cut(&partway), [Some(px(16.0)), Some(px(0.0))], "down to the space kept above the next project");
     assert_eq!(partway.end, px(second + 76.0), "and the list ends where its last line does");
     assert!((out(&partway) - 16.0 / 76.0).abs() < 0.001, "the chevron has turned as far as the rows show");
@@ -73,7 +73,7 @@ fn a_fold_is_over_once_what_comes_after_is_in_its_place_with_every_row_covered()
 
     assert_eq!(away.settled, [0]);
     assert_eq!(cut(&away), [Some(px(0.0)), Some(px(0.0))]);
-    assert_eq!(drawn(&away)[4], px(SECOND_OPEN - FOLDS_BY));
+    assert_eq!(drawn(&away)[3], px(SECOND_OPEN - FOLDS_BY));
     assert!(out(&away).abs() < f32::EPSILON);
 }
 
@@ -84,7 +84,7 @@ fn a_project_opening_shows_its_workspaces_as_what_comes_after_slides_down_off_th
     let open = laid(Fold::Opening, 0.0);
 
     assert_eq!(cut(&starting), [Some(px(0.0)), Some(px(0.0))], "nothing shows as it sets off");
-    assert_eq!(drawn(&starting)[4], px(SECOND_OPEN - FOLDS_BY), "since what comes after hasn't moved yet");
+    assert_eq!(drawn(&starting)[3], px(SECOND_OPEN - FOLDS_BY), "since what comes after hasn't moved yet");
     assert_eq!(cut(&partway), [Some(px(16.0)), Some(px(0.0))]);
     assert!(starting.settled.is_empty() && partway.settled.is_empty());
     assert_eq!(cut(&open), [Some(px(36.0)), Some(px(36.0))], "every row shows whole once it's there");
@@ -123,15 +123,15 @@ fn lines_changing_places_are_drawn_where_theyve_got_to() {
 #[test]
 fn a_fold_isnt_over_until_both_its_projects_row_and_what_comes_after_are_in_their_places() {
     let folds = folds(&LINES, |project| if project == 0 { Fold::Closing } else { Fold::Open });
-    let places = [0.0, 32.0, 76.0, 116.0, 152.0].map(px);
+    let places = [0.0, 44.0, 84.0, 120.0].map(px);
 
-    let row_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 20.0, 0.0, 0.0, 0.0]), Heights::IN_TESTS);
-    let after_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 0.0, 20.0, 20.0, 20.0]), Heights::IN_TESTS);
+    let row_still_moving = lay(&LINES, &folds, &sent(&places, &[20.0, 0.0, 0.0, 0.0]), Heights::IN_TESTS);
+    let after_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 20.0, 20.0, 20.0]), Heights::IN_TESTS);
 
     assert!(row_still_moving.settled.is_empty(), "the rows go by the project's row, so they'd jump");
     assert!(after_still_moving.settled.is_empty(), "the rows are cut off at what comes after");
     assert_eq!(
-        lay(&LINES, &folds, &sent(&places, &[0.0; 5]), Heights::IN_TESTS).settled,
+        lay(&LINES, &folds, &sent(&places, &[0.0; 4]), Heights::IN_TESTS).settled,
         [0],
         "and once both are, it's over"
     );

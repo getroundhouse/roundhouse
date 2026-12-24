@@ -1,23 +1,36 @@
+use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::records::{
-    AddTo, ProjectAdd, ProjectAddition, ProjectProgress, RepositoryChoice, RepositoryStep,
-};
+use protocol::client::projects::ProjectProgress;
+use protocol::client::records::{AddTo, ProjectAdd, ProjectAddition, RepositoryChoice, RepositoryStep};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{ClientRequestId, ProjectId};
-use tokio::sync::{OnceCell, watch};
+use tokio::sync::{OnceCell, Semaphore, watch};
 
 use super::checking::{self, Checked};
 use crate::hub::{Hub, new_id};
 use crate::store::AddedProject;
-use crate::store::operations::{Operation, Saved};
 use crate::worker_link::WorkerLink;
 
-pub(in crate::hub) struct Attempt {
+pub(in crate::hub) struct Additions {
+    running: Mutex<HashMap<ClientRequestId, Arc<Attempt>>>,
+    changed: watch::Sender<()>,
+    pub(super) previews: Arc<Semaphore>,
+}
+
+impl Default for Additions {
+    fn default() -> Self {
+        // A picker can return many folders at once. Each inspection can launch a Git worker.
+        Self { running: Mutex::default(), changed: watch::channel(()).0, previews: Arc::new(Semaphore::new(4)) }
+    }
+}
+
+pub(super) struct Attempt {
     plan: ProjectAdd,
     progress: Mutex<ProjectAddition>,
+    changed: watch::Sender<()>,
     cancel: watch::Sender<bool>,
     outcome: OnceCell<Result<ProjectAddition, ApiError>>,
 }
@@ -29,22 +42,30 @@ struct Running<'a> {
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
-        self.hub.additions.lock().remove(self.id);
+        self.hub.additions.running.lock().remove(self.id);
+        self.hub.additions.changed.send_replace(());
     }
 }
 
 impl Attempt {
-    fn new(plan: ProjectAdd) -> Self {
+    fn new(plan: ProjectAdd, changed: watch::Sender<()>) -> Self {
         let progress = ProjectAddition {
             steps: vec![RepositoryStep::Waiting; plan.repositories.len()],
             prepared: vec![],
             added: None,
         };
-        Self { plan, progress: Mutex::new(progress), cancel: watch::channel(false).0, outcome: OnceCell::new() }
+        Self {
+            plan,
+            changed,
+            progress: Mutex::new(progress),
+            cancel: watch::channel(false).0,
+            outcome: OnceCell::new(),
+        }
     }
 
     pub(super) fn step(&self, index: usize, step: RepositoryStep) {
         self.progress.lock().steps[index] = step;
+        self.changed.send_replace(());
     }
 
     pub(super) fn prepared(&self, index: usize, choice: RepositoryChoice) {
@@ -59,6 +80,17 @@ impl Attempt {
     pub(super) fn failed(&self, index: usize, error: ApiError) {
         self.step(index, RepositoryStep::Failed { message: error.message });
     }
+
+    /// Creations can't be undone, so a failure still says which there were. The person tries again with those.
+    fn keep_prepared(&self, result: Result<ProjectAddition, ApiError>) -> Result<ProjectAddition, ApiError> {
+        let mut progress = self.progress.lock().clone();
+        let Some(&(last, _)) = progress.prepared.last() else { return result };
+        if let Err(error) = result {
+            // Even the final project transaction can fail after the last creation.
+            progress.steps[last] = RepositoryStep::Failed { message: error.message };
+        }
+        Ok(progress)
+    }
 }
 
 pub(super) fn invalid(message: impl Into<String>) -> ApiError {
@@ -66,25 +98,35 @@ pub(super) fn invalid(message: impl Into<String>) -> ApiError {
 }
 
 impl Hub {
-    pub(crate) fn project_progress(&self, asked: &ProjectProgress) -> ProjectAddition {
-        let Some(attempt) = self.additions.lock().get(&asked.client_request_id).cloned() else {
-            return ProjectAddition::default();
-        };
-        if asked.cancel {
-            attempt.cancel.send_replace(true);
-        }
-        attempt.progress.lock().clone()
+    pub(crate) fn addition_changes(&self) -> watch::Receiver<()> {
+        self.additions.changed.subscribe()
+    }
+
+    pub(crate) fn project_progress(&self, id: &ClientRequestId) -> ProjectProgress {
+        let attempt = self.additions.running.lock().get(id).cloned();
+        ProjectProgress { steps: attempt.map_or_default(|a| a.progress.lock().steps.clone()) }
+    }
+
+    pub(crate) fn cancel_add(&self, id: &ClientRequestId) -> bool {
+        let Some(attempt) = self.additions.running.lock().get(id).cloned() else { return false };
+        attempt.cancel.send_replace(true);
+        true
     }
 
     pub(crate) async fn add_project(self: &Arc<Self>, plan: ProjectAdd) -> Result<ProjectAddition, ApiError> {
+        if plan.client_request_id.as_str().is_empty() {
+            return Err(invalid("Adding a project needs a request ID."));
+        }
         if plan.repositories.is_empty() && !matches!(&plan.project, AddTo::Edit { remove, .. } if !remove.is_empty()) {
             return Err(invalid("Choose a repository."));
         }
         if let AddTo::New { name } = &plan.project {
             crate::store::checked_name(name).map_err(|_| invalid("Give the project a name."))?;
         }
-        let attempt = match self.additions.lock().entry(plan.client_request_id.clone()) {
-            Entry::Vacant(entry) => Arc::clone(entry.insert(Arc::new(Attempt::new(plan)))),
+        let attempt = match self.additions.running.lock().entry(plan.client_request_id.clone()) {
+            Entry::Vacant(entry) => {
+                Arc::clone(entry.insert(Arc::new(Attempt::new(plan, self.additions.changed.clone()))))
+            }
             Entry::Occupied(entry) if entry.get().plan == plan => Arc::clone(entry.get()),
             Entry::Occupied(_) => return Err(ApiError::new(ErrorCode::Conflict, "This ID is adding another project.")),
         };
@@ -93,34 +135,11 @@ impl Hub {
             .outcome
             .get_or_init(|| async {
                 let _running = Running { hub: self, id: &attempt.plan.client_request_id };
-                let result = self.run_add(&attempt).await;
-                self.keep_prepared(&attempt, result).await
+                self.additions.changed.send_replace(());
+                self.run_add(&attempt).await
             })
             .await
             .clone()
-    }
-
-    /// An add sent again after a timeout or disconnect mustn't report a repository we just made as a name
-    /// collision. A deliberate retry uses the prepared choices and a fresh request ID. Plans with no creations
-    /// can still retry in place.
-    async fn keep_prepared(
-        &self,
-        attempt: &Attempt,
-        result: Result<ProjectAddition, ApiError>,
-    ) -> Result<ProjectAddition, ApiError> {
-        let mut progress = attempt.progress.lock().clone();
-        let Some(&(last, _)) = progress.prepared.last() else { return result };
-        if let Err(error) = result {
-            // Even the final project transaction can fail after the last creation.
-            progress.steps[last] = RepositoryStep::Failed { message: error.message };
-        }
-        if let Some(operation) = Operation::current()
-            && let Err(error) = operation.save_control(self, Saved::Prepared(progress.clone())).await
-        {
-            // If the store itself is unavailable, still give the caller the IDs it needs to continue.
-            tracing::warn!(name: "project.receipt_failed", error = error.message, "Couldn't record the partial add");
-        }
-        Ok(progress)
     }
 
     async fn run_add(self: &Arc<Self>, attempt: &Attempt) -> Result<ProjectAddition, ApiError> {
@@ -133,6 +152,12 @@ impl Hub {
                 added: Some(id),
             });
         }
+        let result = self.prepare_and_add(attempt).await;
+        attempt.keep_prepared(result)
+    }
+
+    async fn prepare_and_add(self: &Arc<Self>, attempt: &Attempt) -> Result<ProjectAddition, ApiError> {
+        let plan = &attempt.plan;
         let id = match &plan.project {
             AddTo::New { .. } => ProjectId::from(new_id()),
             AddTo::Existing { id } | AddTo::Edit { id, .. } => {

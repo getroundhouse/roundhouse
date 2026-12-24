@@ -18,6 +18,7 @@ mod models;
 mod proposing;
 mod reads;
 mod review;
+mod sidebar;
 mod support;
 mod telemetry;
 use support::{Server, answered};

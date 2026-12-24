@@ -191,7 +191,7 @@ impl AppView {
         let restoring = w.status == WorkspaceStatus::Restoring;
         let label = if restoring { "Restoring…" } else { "Restore workspace" };
         let button = look::button("restore-workspace", ButtonKind::Main, ControlSize::Regular, label)
-            .off(restoring || !self.is_connected() || !self.busy.is_free())
+            .off(restoring || !self.is_connected() || !self.is_free(cx))
             .on_click(cx.listener(move |t, _, _, cx| t.restore(id.clone(), cx)));
         let mut pane = v_flex().id("archived-workspace").size_full().child(heading);
         if let Some(reading) = &history.reading {

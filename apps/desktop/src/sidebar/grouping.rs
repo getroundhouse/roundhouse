@@ -1,0 +1,270 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use client_core::workspace_order::Sort;
+use gpui_kit::App;
+use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
+
+use super::fold::Fold;
+use super::{Layout, Line, drag, has_line, lists};
+use crate::app::AppView;
+use crate::settings::Settings;
+
+/// The order here is the reading order, newest dates first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(super) enum Group {
+    Pinned,
+    Others,
+    Unsorted,
+    NeedsYou,
+    Working,
+    Idle,
+    Today,
+    Yesterday,
+    LastWeek,
+    Earlier,
+}
+
+impl Group {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Pinned => "Pinned",
+            Self::Others => "Other workspaces",
+            Self::Unsorted => "Unsorted",
+            Self::NeedsYou => "Needs you",
+            Self::Working => "Working",
+            Self::Idle => "Idle",
+            Self::Today => "Today",
+            Self::Yesterday => "Yesterday",
+            Self::LastWeek => "Previous 7 days",
+            Self::Earlier => "Earlier",
+        }
+    }
+
+    fn status(app: &AppView, workspace: &Workspace) -> Self {
+        let chats = app.records().sessions(&workspace.id);
+        if client_core::marking::waiting_on_you(chats) {
+            return Self::NeedsYou;
+        }
+        if workspace.status == WorkspaceStatus::Creating {
+            return Self::Working;
+        }
+        match client_ui::workspace_signal(workspace, chats) {
+            look::Signal::SettingUp | look::Signal::Working => Self::Working,
+            look::Signal::Background | look::Signal::Failed | look::Signal::Idle => Self::Idle,
+        }
+    }
+
+    fn date(days: Option<i64>) -> Self {
+        match days {
+            Some(..=0) => Self::Today,
+            Some(1) => Self::Yesterday,
+            Some(2..=7) => Self::LastWeek,
+            Some(8..) | None => Self::Earlier,
+        }
+    }
+}
+
+/// Pins come before the numbered groups. Sections and projects never appear together.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Bucket {
+    Pinned,
+    Project(usize),
+    Section(usize),
+    Automatic(Group),
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) struct Order {
+    pub(super) layout: Layout,
+    pub(super) sort: Sort,
+    pub(super) filter: Option<ProjectId>,
+}
+
+impl Order {
+    pub(super) fn new(app: &AppView, settings: &Settings) -> Self {
+        let layout = match settings.sidebar_layout {
+            Layout::Sections if app.sidebar.without_sections => Layout::Project,
+            layout => layout,
+        };
+        let sort = if layout == Layout::Recent { Sort::LastActive } else { settings.sidebar_sort };
+        let filter = settings
+            .sidebar_filter
+            .clone()
+            .filter(|id| app.records().project(id).is_some_and(|p| p.archived_at_ms.is_none()));
+        Self { layout, sort, filter }
+    }
+
+    pub(super) fn fold(&self, index: usize, app: &AppView, settings: &Settings) -> Fold {
+        match self.layout {
+            Layout::Project => {
+                let id = &app.records().projects()[index].id;
+                Fold::of(settings.collapsed_projects.contains(id), app.sidebar.folding.contains(id))
+            }
+            Layout::Sections => {
+                let id = &app.sidebar.sections.sections[index].id;
+                Fold::of(settings.collapsed_sections.contains(id), app.sidebar.folding_sections.contains(id))
+            }
+            Layout::Status | Layout::Recent => Fold::Open,
+        }
+    }
+
+    fn sorted(&self, app: &AppView, cx: &App) -> Vec<usize> {
+        let all = app.records().workspaces();
+        let mut indices: Vec<_> = (0..all.len())
+            .filter(|&i| has_line(&all[i]) && self.filter.as_ref().is_none_or(|id| id == &all[i].project_id))
+            .collect();
+        self.sort.sort(&mut indices, all);
+        if let Some(held) = app.sidebar.hold.held(self, cx.background_executor().now()) {
+            crate::reorder::keep_held(&mut indices, all, held);
+        }
+        indices
+    }
+
+    /// Sort once, then distribute rows. A pin takes precedence over membership without changing it.
+    pub(super) fn lines(&self, app: &AppView, settings: &Settings, cx: &App) -> Vec<Line> {
+        let projects = app.records().projects();
+        let order = drag::ordered(projects, &settings.project_order);
+        let mut groups = BTreeMap::<Bucket, Vec<Line>>::new();
+        let mut project_at = HashMap::new();
+        let mut section_of = HashMap::new();
+        for (at, &index) in order.iter().enumerate() {
+            let id = &projects[index].id;
+            project_at.insert(id, at);
+            if self.layout == Layout::Project && self.filter.as_ref().is_none_or(|filter| filter == id) {
+                groups.insert(Bucket::Project(at), Vec::new());
+            }
+        }
+        if self.layout == Layout::Sections {
+            for (index, section) in app.sidebar.sections.sections.iter().enumerate() {
+                groups.insert(Bucket::Section(index), Vec::new());
+                section_of.extend(section.workspaces.iter().map(|id| (id, Bucket::Section(index))));
+            }
+            groups.insert(Bucket::Automatic(Group::Unsorted), Vec::new());
+        }
+        let pinned: HashSet<_> = app.sidebar.sections.pinned.iter().collect();
+        let mut with_pins = HashSet::new();
+        let now = look::now_ms(cx);
+        for index in self.sorted(app, cx) {
+            let workspace = &app.records().workspaces()[index];
+            let Some(&at) = project_at.get(&workspace.project_id) else { continue };
+            let group = if pinned.contains(&workspace.id) {
+                with_pins.insert(at);
+                Bucket::Pinned
+            } else {
+                match self.layout {
+                    Layout::Project => Bucket::Project(at),
+                    Layout::Sections => {
+                        section_of.get(&workspace.id).copied().unwrap_or(Bucket::Automatic(Group::Unsorted))
+                    }
+                    Layout::Status => Bucket::Automatic(Group::status(app, workspace)),
+                    Layout::Recent => {
+                        Bucket::Automatic(Group::date(look::days_apart(workspace.last_active_at_ms(), now, cx)))
+                    }
+                }
+            };
+            groups.entry(group).or_default().push(if lists(workspace) {
+                Line::Workspace(index)
+            } else {
+                Line::Creating(index)
+            });
+        }
+        let mut lines = self.flatten(groups, &order, &with_pins);
+        app.preview_group_move(&mut lines);
+        lines
+    }
+
+    fn flatten(&self, groups: BTreeMap<Bucket, Vec<Line>>, order: &[usize], with_pins: &HashSet<usize>) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let mut explained = false;
+        for (group, rows) in groups {
+            match group {
+                Bucket::Project(at) => {
+                    if self.filter.is_none() {
+                        lines.push(Line::Project(order[at]));
+                    } else if !rows.is_empty() && !with_pins.is_empty() {
+                        lines.push(Line::Automatic(Group::Others));
+                    }
+                    if rows.is_empty() && !with_pins.contains(&at) && !explained {
+                        explained = true;
+                        lines.push(Line::Empty(order[at]));
+                    }
+                }
+                Bucket::Section(index) => lines.push(Line::Section(index)),
+                Bucket::Pinned => lines.push(Line::Automatic(Group::Pinned)),
+                Bucket::Automatic(group) => lines.push(Line::Automatic(group)),
+            }
+            lines.extend(rows);
+        }
+        lines
+    }
+}
+
+pub(super) fn in_order(app: &AppView, cx: &App, include_folded: bool) -> Vec<WorkspaceId> {
+    let settings = crate::settings::get(cx);
+    let order = Order::new(app, &settings);
+    let lines = order.lines(app, &settings, cx);
+    let folds = super::fold::folds(&lines, |at| order.fold(at, app, &settings));
+    lines
+        .into_iter()
+        .zip(folds)
+        .filter_map(|(line, fold)| match line {
+            Line::Workspace(w) if include_folded || !fold.collapsed() => Some(app.records().workspaces()[w].id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Counts {
+    pub(super) has_workspaces: bool,
+    pub(super) attention: usize,
+    pub(super) unread: usize,
+}
+
+/// Count a folded group's children before leaving them out of the drawing. During a fold the heading
+/// already owns its unread count, even while part of a row is still visible.
+pub(super) fn visible(app: &mut AppView, lines: &mut Vec<Line>, order: &Order, settings: &Settings, cx: &App) {
+    let mut counts = vec![
+        Counts::default();
+        match order.layout {
+            Layout::Sections => app.sidebar.sections.sections.len(),
+            Layout::Project => app.records().projects().len(),
+            Layout::Status | Layout::Recent => 0,
+        }
+    ];
+    let mut parent = None;
+    lines.retain(|&line| {
+        if !line.is_workspace() {
+            parent = match line {
+                Line::Project(index) | Line::Section(index) => Some((index, order.fold(index, app, settings))),
+                _ => None,
+            };
+            return true;
+        }
+        let Some((at, fold)) = parent else { return true };
+        counts[at].has_workspaces |= !matches!(line, Line::Empty(_));
+        if fold.collapsed()
+            && let Line::Workspace(w) = line
+        {
+            let workspace = &app.records().workspaces()[w];
+            let chats = app.records().sessions(&workspace.id);
+            let unread = client_core::marking::has_unread(workspace, chats, app.shows_unread(&workspace.id, cx));
+            counts[at].attention += usize::from(unread || client_core::marking::waiting_on_you(chats));
+            counts[at].unread += usize::from(unread);
+        }
+        fold.has_lines()
+    });
+    app.sidebar.counts = counts;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Group;
+
+    #[test]
+    fn recent_groups_use_local_days_and_keep_future_dates_with_today() {
+        use Group::{Earlier, LastWeek, Today, Yesterday};
+        let days = [Some(-1), Some(0), Some(1), Some(2), Some(7), Some(8), None];
+        assert_eq!(days.map(Group::date), [Today, Today, Yesterday, LastWeek, LastWeek, Earlier, Earlier]);
+    }
+}

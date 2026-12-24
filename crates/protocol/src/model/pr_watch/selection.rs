@@ -42,9 +42,19 @@ impl TryFrom<u64> for PullRequestNumber {
     }
 }
 
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(try_from = "Vec<PullRequestNumber>")]
-pub struct PullRequestSelection(Vec<PullRequestNumber>);
+pub struct PullRequestSelection(#[cbor(decode_with = "validated")] Vec<PullRequestNumber>);
+
+fn validated<C>(
+    decoder: &mut rrpc::minicbor::Decoder<'_>,
+    _: &mut C,
+) -> Result<Vec<PullRequestNumber>, rrpc::minicbor::decode::Error> {
+    PullRequestSelection::try_from(decoder.decode::<Vec<_>>()?)
+        .map(|value| value.0)
+        .map_err(rrpc::minicbor::decode::Error::message)
+}
 
 impl PullRequestSelection {
     pub fn numbers(&self) -> &[PullRequestNumber] {

@@ -7,9 +7,8 @@ use protocol_macros::protocol;
 use super::messages::{ClientResponse, HubStatus, Reply, Request};
 use super::{
     Hello, HelloReply, account_sign_ins, accounts, admin, agent, attachments, comments, conversation, drafts, files,
-    github_accounts, github_apps, github_repositories, log, new_workspace, proposals, queue, records, references,
-    sessions, subscriptions, terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits,
-    workspaces,
+    github_accounts, github_apps, log, new_workspace, proposals, queue, records, references, sessions, subscriptions,
+    terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
 };
 use crate::attachment::Attachment;
 use crate::model::{
@@ -47,16 +46,10 @@ pub trait Client {
     #[call(stream = control, retry = safe)]
     fn terminal_close(request: terminals::TerminalClose) -> Terminal;
 
-    #[call(stream = independent, retry = durable(client_request_id))]
-    fn project_add(request: records::ProjectAdd) -> records::ProjectAddition;
     #[call(stream = independent, retry = never)]
     fn change_project(request: records::ChangeProject) -> Project;
     #[call(stream = independent, retry = never)]
     fn change_archive(request: records::ChangeArchive) -> Workspace;
-    #[call(stream = independent, retry = safe)]
-    fn check_project_folder(request: records::CheckProjectFolder) -> records::ProjectFolder;
-    #[call(stream = independent, retry = safe)]
-    fn project_progress(request: records::ProjectProgress) -> records::ProjectAddition;
     #[call(stream = independent, retry = keyed(client_request_id))]
     fn start_image_setup(request: super::machines::StartImageSetup) -> new_workspace::NewWorkspaceMade;
     #[call(stream = independent, retry = never)]
@@ -72,25 +65,9 @@ pub trait Client {
     #[call(stream = independent, retry = safe)]
     fn read_build_log(request: super::machines::ReadBuildLog) -> super::machines::BuildLog;
 
-    #[call(stream = independent, retry = safe)]
-    fn github_repository_list(
-        request: github_repositories::GithubRepositoryList,
-    ) -> github_repositories::GithubRepositories;
-
-    #[call(stream = independent, retry = safe)]
-    fn list_repository_owners(
-        request: github_repositories::ListRepositoryOwners,
-    ) -> github_repositories::RepositoryOwners;
-
     #[call(stream = independent, retry = safe, unit)]
     fn agent_list(request: admin::AgentList) -> admin::Agents;
 
-    #[call(stream = independent, retry = never)]
-    fn workspace_archive(request: workspaces::WorkspaceArchive) -> Workspace;
-    #[call(stream = independent, retry = never)]
-    fn workspace_restore(request: workspaces::WorkspaceRestore) -> Workspace;
-    #[call(stream = independent, retry = never)]
-    fn workspace_regenerate_title(request: workspaces::WorkspaceRegenerateTitle) -> Workspace;
     #[call(stream = independent, retry = safe)]
     fn workspace_setup_log(request: workspaces::WorkspaceSetupLog) -> workspaces::SetupLog;
     #[call(stream = independent, retry = never)]
@@ -253,9 +230,6 @@ pub trait Client {
     fn new_workspace_draft_keep(request: drafts::NewWorkspaceDraftKeep) -> NewWorkspaceDraft;
     #[call(stream = independent, retry = safe)]
     fn new_workspace_draft_file_remove(request: drafts::NewWorkspaceDraftFileRemove) -> ();
-
-    #[call(stream = independent, retry = keyed(client_request_id))]
-    fn new_workspace_create(request: new_workspace::NewWorkspaceCreate) -> new_workspace::NewWorkspaceMade;
 
     #[call(stream = independent, retry = safe)]
     fn terminal_open(request: terminals::TerminalOpen) -> Terminal;

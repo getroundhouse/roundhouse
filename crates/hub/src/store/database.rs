@@ -30,6 +30,7 @@ pub struct Store {
     pub(super) database: Database,
     pub(super) clock: Clock,
     pub(super) project_changes: tokio::sync::watch::Sender<()>,
+    pub(super) sidebar_changes: tokio::sync::watch::Sender<()>,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
     pub(super) durable: bool,
 }
@@ -276,6 +277,7 @@ impl Store {
             database: Database::File(path.to_path_buf()),
             clock: Clock::system(),
             project_changes: tokio::sync::watch::Sender::new(()),
+            sidebar_changes: tokio::sync::watch::Sender::new(()),
             durable: true,
         })
     }

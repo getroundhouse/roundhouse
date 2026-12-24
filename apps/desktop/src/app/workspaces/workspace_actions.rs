@@ -1,15 +1,16 @@
 use client_core::records::Snapshot;
-use gpui_kit::{AppContext as _, Context, Window};
+use client_ui::CommandHandle;
+use gpui_kit::{App, AppContext as _, Context, Window};
 use in_view::InView;
 use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::client::titles::WorkspacesClient;
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore};
+use protocol::client::workspaces::{
+    WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore, WorkspacesClient,
+};
 use protocol::model::{Project, ProjectId, WorkspaceId, WorkspaceStatus};
 
 use super::super::AppView;
 use super::{in_view, made};
 use crate::asking::{self, Question};
-use crate::busy::Busy;
 use crate::new_workspace::Request;
 use crate::rename;
 use crate::rename::Renaming;
@@ -32,14 +33,11 @@ impl AppView {
             let (conversations, tool_sign_in) = (self.conversations.clone(), self.tool_sign_in.clone());
             let linked = self.linked.clone();
             let machine = self.hub.remote.as_ref().map_or(crate::names::THIS_MACHINE, |hub| &hub.hub_name).to_owned();
-            let of_hub = OfHub { linked, machine, records, conversations, tool_sign_in };
+            let workspace_change = self.workspace_change.clone();
+            let of_hub = OfHub { linked, machine, records, conversations, tool_sign_in, workspace_change };
+            let retitling = self.retitling(&id, cx);
             let chat = self.chat_to_show.take_if(|(at, ..)| *at == id).map(|(_, chat, proposal)| (chat, proposal));
-            let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, chat, window, cx));
-            let (busy, retitling) = (self.busy.clone(), self.retitling.contains(&id));
-            pane.update(cx, |pane, cx| {
-                pane.set_busy(busy, cx);
-                pane.set_retitling(retitling, cx);
-            });
+            let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, &retitling, chat, window, cx));
             let shown_id = id.clone();
             cx.subscribe_in(&pane, window, move |t, pane, event: &PaneEvent, window, cx| match event.clone() {
                 PaneEvent::Error(message) => t.show_error(message, cx),
@@ -89,7 +87,7 @@ impl AppView {
     }
 
     pub(crate) fn new_workspace_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(project) = self.current_project() {
+        if let Some(project) = self.sidebar_filter(cx).or_else(|| self.current_project()) {
             self.open_new_workspace(project, window, cx);
         }
     }
@@ -102,32 +100,43 @@ impl AppView {
         self.records.workspace(id).map(|w| w.status)
     }
 
-    pub(super) fn can_create(&self) -> bool {
-        self.is_connected() && self.busy.is_free()
+    pub fn is_free(&self, cx: &App) -> bool {
+        !self.workspace_change.status(cx).is_waiting()
+    }
+
+    pub fn creating_in(&self, cx: &App) -> Option<&ProjectId> {
+        self.created_in.as_ref().filter(|_| !self.is_free(cx))
+    }
+
+    pub(super) fn can_create(&self, cx: &App) -> bool {
+        self.is_connected() && self.is_free(cx)
     }
 
     /// Nothing typed is lost: if the workspace couldn't be made, the prompt goes back to the dialog, and if the prompt
     /// couldn't be sent, it goes to the chat's composer. Returns the request when a workspace can't be made now.
     pub fn create_workspace(&mut self, request: Request, cx: &mut Context<Self>) -> Result<(), Box<Request>> {
-        if !self.can_create() {
+        if !self.can_create(cx) {
             return Err(Box::new(request));
         }
+        let Some(tasks) = crate::runtime::tasks(cx) else { return Err(Box::new(request)) };
         let asked_from = self.in_view();
-        self.set_busy(Busy::Creating(request.project.clone()), cx);
-        cx.notify();
-        // Once what Create had the hub keep is kept, so the hub makes the workspace from what was asked for.
-        let asked =
-            NewWorkspaceCreate { made_of: request.made_of.clone(), client_request_id: client_core::new_request_id() };
-        let creating = self.linked.ask_once_kept(asked);
-        cx.spawn(async move |this, cx| {
-            let made = made::taken(request, creating.recv().await);
-            let _ = this.update(cx, |t, cx| {
-                t.set_busy(Busy::Free, cx);
-                t.made(made, &asked_from, cx);
-                cx.notify();
-            });
-        })
-        .detach();
+        self.created_in = Some(request.project.clone());
+        let asked = NewWorkspaceCreate {
+            section: request.section.clone(),
+            made_of: request.made_of.clone(),
+            client_request_id: client_core::new_request_id(),
+        };
+        let this = cx.weak_entity();
+        self.workspace_change.start_outcome(
+            || self.linked.create_after_drafts(&tasks, asked),
+            move |answer, cx| {
+                let _ = this.update(cx, |t, cx| {
+                    let made = made::taken(request, answer);
+                    t.made(made, &asked_from, cx);
+                });
+            },
+            cx,
+        );
         Ok(())
     }
 
@@ -138,7 +147,7 @@ impl AppView {
     /// Where the person went meanwhile stays as it is, since that's where they chose to be, unless the prompt couldn't
     /// be sent, which goes to the new chat's composer for them to see.
     pub(super) fn made(&mut self, made: made::Made, asked_from: &InView, cx: &mut Context<Self>) {
-        let made::Made { workspace, session, unsent } = made;
+        let made::Made { workspace, section, session, unsent } = made;
         let made_id = workspace.map(|workspace| workspace.id);
         let chat = session.map(|session| session.id);
         if made_id.is_some() {
@@ -146,6 +155,10 @@ impl AppView {
         }
         let stayed = |id: &WorkspaceId| asked_from.still(&self.in_view(), id);
         if let Some(id) = made_id.clone().filter(|id| stayed(id) || unsent.is_some()) {
+            // The section subscription can arrive after the create reply.
+            if let Some(section) = section {
+                self.expand_section(section, cx);
+            }
             self.select(id, cx);
         }
         let Some(unsent) = unsent else { return };
@@ -192,57 +205,48 @@ impl AppView {
         if !self.is_connected() {
             return;
         }
-        if !self.retitling.insert(id.clone()) {
-            return;
-        }
-        self.tell_retitling(&id, cx);
-        let asking = self.linked.ask(WorkspaceRegenerateTitle { id: id.clone() });
-        cx.spawn(async move |this, cx| {
-            let retitled = asking.recv().await;
-            let _ = this.update(cx, |t, cx| {
-                t.retitling.remove(&id);
-                t.tell_retitling(&id, cx);
-                // With the title it was given, in the same frame as what's said of it while it waited goes.
-                match retitled {
+        let this = cx.weak_entity();
+        self.retitling(&id, cx).start_outcome(
+            || self.linked.send_workspace(|api| api.regenerate_title(WorkspaceRegenerateTitle { id })),
+            move |answer, cx| {
+                let _ = this.update(cx, |t, cx| match answer {
                     Ok(_) => t.read_records(cx),
                     Err(e) => t.show_error(rename::regenerating_failed(&e), cx),
-                }
-            });
-        })
-        .detach();
+                });
+            },
+            cx,
+        );
     }
 
-    pub(super) fn tell_retitling(&self, id: &WorkspaceId, cx: &mut Context<Self>) {
-        let retitling = self.retitling.contains(id);
-        if let Some(pane) = self.panes.get(id) {
-            pane.update(cx, |pane, cx| pane.set_retitling(retitling, cx));
-        }
-        cx.notify();
+    fn retitling(&mut self, id: &WorkspaceId, cx: &mut Context<Self>) -> CommandHandle {
+        self.retitling.entry(id.clone()).or_insert_with(|| CommandHandle::new(cx)).clone()
+    }
+
+    pub(crate) fn is_retitling(&self, id: &WorkspaceId, cx: &App) -> bool {
+        self.retitling.get(id).is_some_and(|command| command.status(cx).is_waiting())
     }
 
     /// Does nothing while the app is making, archiving or restoring a workspace, so a key pressed twice archives once.
     pub fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
-        if !self.is_connected() || !self.busy.is_free() || self.status_of(&id) != Some(WorkspaceStatus::Ready) {
+        if !self.is_connected() || !self.is_free(cx) || self.status_of(&id) != Some(WorkspaceStatus::Ready) {
             return;
         }
-        self.set_busy(Busy::Moving, cx);
-        let archiving = self.linked.ask(WorkspaceArchive { id: id.clone(), force });
-        cx.spawn(async move |this, cx| {
-            let result = archiving.recv().await;
-            let _ = this.update(cx, |t, cx| {
-                t.set_busy(Busy::Free, cx);
-                match result {
-                    // As it's being archived, in the same frame as the buttons that archive come back.
+        self.created_in = None;
+        let request = WorkspaceArchive { id: id.clone(), force };
+        let this = cx.weak_entity();
+        self.workspace_change.start_outcome(
+            || self.linked.send_workspace(|api| api.archive(request)),
+            move |answer, cx| {
+                let _ = this.update(cx, |t, cx| match answer {
                     Ok(_) => t.read_records(cx),
                     Err(e) => match e.would_lose().filter(|_| !force) {
-                        Some(reason) => t.confirm_forced_archive(id.clone(), reason, cx),
+                        Some(reason) => t.confirm_forced_archive(id, reason, cx),
                         None => t.show_error(client_core::refusals::couldnt("archive", &e), cx),
                     },
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+                });
+            },
+            cx,
+        );
     }
 
     pub(super) fn confirm_forced_archive(&mut self, id: WorkspaceId, reason: &str, cx: &mut Context<Self>) {
@@ -264,42 +268,33 @@ impl AppView {
     }
 
     pub(crate) fn restore(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
-        if !self.is_connected() || !self.busy.is_free() || self.status_of(&id) != Some(WorkspaceStatus::Archived) {
+        if !self.is_connected() || !self.is_free(cx) || self.status_of(&id) != Some(WorkspaceStatus::Archived) {
             return;
         }
         if self.needs_membership(&id, cx) {
             return;
         }
-        self.set_busy(Busy::Moving, cx);
-        let restoring = self.linked.ask(WorkspaceRestore { id });
-        cx.spawn(async move |this, cx| {
-            let result = restoring.recv().await;
-            let _ = this.update(cx, |t, cx| {
-                t.set_busy(Busy::Free, cx);
-                match result {
+        self.created_in = None;
+        let this = cx.weak_entity();
+        self.workspace_change.start_outcome(
+            || self.linked.send_workspace(|api| api.restore(WorkspaceRestore { id })),
+            move |answer, cx| {
+                let _ = this.update(cx, |t, cx| match answer {
                     Ok(workspace) => {
                         t.read_records(cx);
                         t.select(workspace.id, cx);
                     }
                     Err(e) => t.show_error(client_core::refusals::couldnt("restore", &e), cx),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// What the one being archived or restored says in place of its button is its record's to say.
-    pub(super) fn set_busy(&mut self, busy: Busy, cx: &mut Context<Self>) {
-        for pane in self.panes.values() {
-            pane.update(cx, |pane, cx| pane.set_busy(busy.clone(), cx));
-        }
-        self.busy = busy;
-        cx.notify();
+                });
+            },
+            cx,
+        );
     }
 
     /// A pane's chats close with it, and each lets go of what it followed of its session.
     pub(in super::super) fn drop_hidden_panes(&mut self, records: &Snapshot) {
-        self.panes.retain(|id, _| records.workspace(id).is_some_and(|w| w.status != WorkspaceStatus::Archived));
+        let shows = |id: &WorkspaceId| records.workspace(id).is_some_and(|w| w.status != WorkspaceStatus::Archived);
+        self.panes.retain(|id, _| shows(id));
+        self.retitling.retain(|id, _| shows(id));
     }
 }

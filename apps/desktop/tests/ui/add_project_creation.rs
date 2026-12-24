@@ -1,6 +1,8 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
+use protocol::client::github_repositories::RepositoryOwners;
+use protocol::client::{ApiError, ErrorCode, Outcome};
 use test_hub::{GithubRepositories, TestHub};
 
 use crate::add_project::with_an_account;
@@ -11,7 +13,7 @@ fn new_repositories_can_be_edited_and_are_only_created_on_confirmation(cx: &mut 
     let repos = GithubRepositories::default();
     let hub = with_an_account(repos.clone());
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the creation action", |ui| ui.has("add-project-new"));
     ui.click("add-project-new");
     ui.wait("an owner", |ui| ui.has("add-project-new-visibility"));
@@ -35,12 +37,40 @@ fn new_repositories_can_be_edited_and_are_only_created_on_confirmation(cx: &mut 
 }
 
 #[gpui_kit::test]
+fn going_back_keeps_reading_the_owners_and_only_a_failed_read_is_asked_again(cx: &mut TestAppContext) {
+    let hub = with_an_account(GithubRepositories::default());
+    let mut ui = Ui::open_on(cx, &hub);
+    let method = "Projects.repository_owners";
+    ui.pick_item("sidebar-add", "Add project");
+    ui.wait("the creation action", |ui| ui.has("add-project-new"));
+    assert_eq!(hub.asked().count(method), 0, "nothing is asked until a repository is started");
+
+    let refused = Outcome::<RepositoryOwners>::Error(ApiError::new(ErrorCode::Unavailable, "GitHub didn't answer"));
+    let held = hub.wire().hold_seven_replies(method, refused);
+    ui.click("add-project-new");
+    ui.wait("the owners being read", |_| held.held() == 1);
+    ui.click("repository-back");
+    ui.click("add-project-new");
+    assert_eq!(hub.asked().count(method), 1, "the same read goes on");
+    held.let_go();
+    ui.wait("a new repository without GitHub", |ui| ui.has("add-project-new-in"));
+    assert!(!ui.has("add-project-new-owner"));
+
+    for _ in 0..2 {
+        ui.click("repository-back");
+        ui.click("add-project-new");
+        ui.wait("the owners", |ui| ui.has("add-project-new-visibility"));
+    }
+    assert_eq!(hub.asked().count(method), 2, "once more after the failure, and then they're kept");
+}
+
+#[gpui_kit::test]
 fn making_a_repository_without_github_needs_a_parent_and_cancel_keeps_it_empty(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let parent = tempfile::tempdir().unwrap();
     let path = parent.path().to_owned();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the creation action", |ui| ui.has("add-project-new"));
     ui.click("add-project-new");
     ui.click("add-project-new-name");
@@ -57,6 +87,24 @@ fn making_a_repository_without_github_needs_a_parent_and_cancel_keeps_it_empty(c
 }
 
 #[gpui_kit::test]
+fn a_missing_preview_never_authorizes_initializing_a_plain_folder(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    hub.wire().disconnect_after_next_seven("Projects.check_folder");
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().to_owned();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.pick_item("sidebar-add", "Add project");
+    ui.click("add-project-folder");
+    ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
+    ui.wait("the folder without its preview", |ui| ui.on("add-project-confirm"));
+    ui.click("add-project-confirm");
+
+    ui.wait("the folder refused", |ui| ui.has("add-project-failure"));
+    assert!(hub.projects().is_empty());
+    assert!(!folder.path().join(".git").exists());
+}
+
+#[gpui_kit::test]
 fn choosing_a_folder_and_creating_its_github_repository_stages_one_row(cx: &mut TestAppContext) {
     let repos = GithubRepositories::default();
     let hub = with_an_account(repos.clone());
@@ -64,7 +112,7 @@ fn choosing_a_folder_and_creating_its_github_repository_stages_one_row(cx: &mut 
     let path = root.path().join("field-notes");
     std::fs::create_dir(&path).unwrap();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.click("add-project-folder");
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
     ui.wait("a link on the same row", |ui| ui.has("link-project-folder-0"));
@@ -91,7 +139,7 @@ fn a_project_can_link_its_existing_folder_without_adding_a_second_repository(cx:
     let path = root.path().join("notes");
     std::fs::create_dir_all(path.join(".git")).unwrap();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.click("add-project-folder");
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
     ui.wait("a local folder", |ui| ui.has("link-project-folder-0"));
@@ -121,7 +169,7 @@ fn changing_the_owner_to_local_hides_visibility_and_back_discards_the_draft(cx: 
     let repos = GithubRepositories::default();
     let hub = with_an_account(repos.clone());
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the creation action", |ui| ui.has("add-project-new"));
     ui.click("add-project-new");
     ui.wait("the visibility menu", |ui| ui.has("add-project-new-visibility"));
@@ -133,26 +181,4 @@ fn changing_the_owner_to_local_hides_visibility_and_back_discards_the_draft(cx: 
     assert!(ui.has("add-project-new-in") && ui.off("repository-confirm"));
     ui.click("repository-back");
     assert!(ui.has("add-project-new") && ui.off("add-project-confirm"));
-}
-
-#[gpui_kit::test]
-fn an_older_local_hub_still_offers_existing_folders_without_creation_or_linking(cx: &mut TestAppContext) {
-    use protocol::client::{ApiError, ClientRequest, ErrorCode};
-
-    let hub = TestHub::new();
-    hub.wire().refuse(
-        |r| matches!(r, ClientRequest::ListRepositoryOwners(_)),
-        ApiError::new(ErrorCode::Unsupported, "unknown"),
-    );
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("notes");
-    std::fs::create_dir_all(path.join(".git")).unwrap();
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
-    ui.click("add-project-folder");
-    ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
-    ui.wait("the existing repository", |ui| ui.on("add-project-confirm"));
-    assert!(!ui.has("add-project-new") && !ui.has("link-project-folder-0"));
-    ui.click("add-project-confirm");
-    ui.wait("a saved project", |ui| !ui.has_dialog() && ui.view().records().projects().len() == 1);
 }

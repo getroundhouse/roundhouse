@@ -1,6 +1,5 @@
 use gpui_kit::px;
 use look::Region;
-use protocol::client::ClientRequest;
 use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
 use spec_screens::chats;
 use test_hub::TestHub;
@@ -131,13 +130,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "new-workspace-projects",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-repo")],
+        steps: &[Step::Select(FOCUS), Step::Click("create"), Step::Click("new-workspace-repo")],
     },
     Screen {
         name: "new-workspace-menu",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-add")],
+        steps: &[Step::Select(FOCUS), Step::Click("create"), Step::Click("new-workspace-add")],
     },
     Screen {
         name: "creating-workspace",
@@ -145,7 +144,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: SIDEBAR,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Type(TASK),
             Step::Click("new-workspace-create"),
             Step::MoveAway,
@@ -157,7 +156,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Type(TASK),
             Step::Click("new-workspace-create"),
             // The project's own `+` waits while one is being made in it, and the sidebar's Create opens the dialog.
@@ -267,13 +266,13 @@ fn creating() -> TestHub {
         workspace.status = WorkspaceStatus::Creating;
         workspace.path = None;
     });
-    hub.wire().hold_forever(|req| matches!(req, ClientRequest::NewWorkspaceCreate(_)));
+    hub.wire().hold_seven("Workspaces.create");
     hub
 }
 
 fn renaming() -> TestHub {
     let hub = titled();
-    hub.wire().hold_forever(|req| matches!(req, ClientRequest::WorkspaceRegenerateTitle(_)));
+    hub.wire().hold_seven("Workspaces.regenerate_title");
     hub
 }
 

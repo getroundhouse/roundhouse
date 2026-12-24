@@ -108,18 +108,6 @@ fn every_request_about_a_github_account_keeps_its_form() {
 #[test]
 fn every_request_about_a_workspace_keeps_its_form() {
     asked(
-        ClientRequest::WorkspaceArchive(workspaces::WorkspaceArchive { id: "w".into(), force: false }),
-        r#"{"method":"workspace_archive","id":"w","force":false}"#,
-    );
-    asked(
-        ClientRequest::WorkspaceRestore(workspaces::WorkspaceRestore { id: "w".into() }),
-        r#"{"method":"workspace_restore","id":"w"}"#,
-    );
-    asked(
-        ClientRequest::WorkspaceRegenerateTitle(workspaces::WorkspaceRegenerateTitle { id: "w".into() }),
-        r#"{"method":"workspace_regenerate_title","id":"w"}"#,
-    );
-    asked(
         ClientRequest::WorkspaceSetupLog(workspaces::WorkspaceSetupLog { id: "w".into() }),
         r#"{"method":"workspace_setup_log","id":"w"}"#,
     );

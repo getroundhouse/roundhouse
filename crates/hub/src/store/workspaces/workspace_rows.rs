@@ -7,7 +7,6 @@ use serde::Serialize;
 
 use super::super::follows::Judged;
 use super::super::instances::{InstanceStage, record_instance};
-use super::super::made::{Made, inserted, made_by};
 use super::super::started_by::{started_by_at, started_by_column};
 use super::super::starts::archived_on;
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
@@ -201,27 +200,6 @@ pub(in super::super) fn insert_workspace_on(
 }
 
 impl Store {
-    /// `None` if its name is taken in its repository. Its instance is recorded with it, so it's recorded before its
-    /// provider is asked for it.
-    pub fn insert_workspace(
-        &self,
-        workspace: &Workspace,
-        placement: &super::WorkspacePlacement,
-        client_request_id: Option<&ClientRequestId>,
-    ) -> Result<Option<Made<Workspace>>, StoreError> {
-        let mut conn = lock(&self.writer);
-        if let Some(made) = made_by(&conn, client_request_id)? {
-            return Ok(Some(Made::Earlier(made)));
-        }
-        let tx = conn.transaction()?;
-        if !insert_workspace_on(&tx, workspace, placement, client_request_id)? {
-            return Ok(None);
-        }
-        let made = inserted(&tx, workspace.id.as_str())?;
-        tx.commit()?;
-        Ok(Some(made))
-    }
-
     /// Replaces the columns of an existing workspace row using [`WorkspaceValues`], letting SQLite triggers assign the
     /// new revision.
     #[cfg(any(test, feature = "testing"))]

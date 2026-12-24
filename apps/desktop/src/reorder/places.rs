@@ -62,9 +62,9 @@ impl<K: Clone + Eq + Hash> Places<K> {
         Arrangement { places: at_rest.into(), drawn: drawn.into(), moving: moving.into(), end: top }
     }
 
-    /// `off` is below its place, or above it for less than none, as a drag that has just let go of it left it.
-    pub(crate) fn slide_back(&mut self, id: &K, off: Pixels, cx: &App) {
-        if let Some(place) = self.rows.get_mut(id) {
+    /// Start a released group at the same offset from its slot for every row that belonged to it.
+    pub(crate) fn slide_back(&mut self, group: &std::ops::Range<Pixels>, off: Pixels, cx: &App) {
+        for place in self.rows.values_mut().filter(|p| group.contains(&p.top)) {
             place.now = Sliding::at(f32::from(place.top + off));
             place.now.go(f32::from(place.top), cx);
         }

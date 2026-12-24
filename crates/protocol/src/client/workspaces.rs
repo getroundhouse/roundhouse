@@ -1,16 +1,48 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::WorkspaceId;
+use super::Outcome;
+use super::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
+use super::titles::RenameOutcome;
+use crate::client_to_hub::RPC_TIMEOUT;
+use crate::model::{Workspace, WorkspaceId};
+
+// A fresh clone can take thirty minutes before setup and the first prompt.
+const WORKTREE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(35);
+// Allow a worker to start and the model to spend thirty seconds generating the title.
+const TITLE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
+
+#[rrpc::service]
+pub trait Workspaces {
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn rename(request: WorkspaceRename) -> Command<RenameOutcome>;
+
+    #[rpc(timeout = WORKTREE_TIMEOUT)]
+    fn create(request: NewWorkspaceCreate) -> Command<Outcome<NewWorkspaceMade>>;
+
+    #[rpc(timeout = WORKTREE_TIMEOUT)]
+    fn archive(request: WorkspaceArchive) -> Command<Outcome<Workspace>>;
+
+    #[rpc(timeout = WORKTREE_TIMEOUT)]
+    fn restore(request: WorkspaceRestore) -> Command<Outcome<Workspace>>;
+
+    #[rpc(timeout = TITLE_TIMEOUT)]
+    fn regenerate_title(request: WorkspaceRegenerateTitle) -> Command<Outcome<Workspace>>;
+}
 
 /// Fails if work would be lost or the archive script fails, unless `force` is set. The branch is kept.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceArchive {
+    #[n(1)]
     pub id: WorkspaceId,
+    #[n(2)]
     pub force: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceRestore {
+    #[n(1)]
     pub id: WorkspaceId,
 }
 
@@ -28,8 +60,10 @@ pub struct WorkspaceRename {
 /// Titles the workspace from every prompt its chats have had, by a small model, and replies once that has answered.
 /// The new title replaces even one typed, but a title set meanwhile stays. Refused as a conflict unless the workspace
 /// is ready and a chat has had a prompt with something typed in it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceRegenerateTitle {
+    #[n(1)]
     pub id: WorkspaceId,
 }
 
@@ -64,4 +98,65 @@ pub struct SetupLog {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRerunSetup {
     pub id: WorkspaceId,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::client::v7::ClientToHub;
+    use crate::model::{NewWorkspaceDraftToKeep, Title};
+
+    #[test]
+    fn workspace_changes_take_one_independent_attempt_on_seven() {
+        let spec = ClientToHub::spec();
+        for (name, minutes) in [
+            ("Workspaces.create", 35),
+            ("Workspaces.archive", 35),
+            ("Workspaces.restore", 35),
+            ("Workspaces.regenerate_title", 1),
+        ] {
+            let method = spec.method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Command);
+            assert_eq!(method.timeout, Some(Duration::from_mins(minutes)));
+            assert!(!method.ordered);
+        }
+    }
+
+    #[test]
+    fn creation_keeps_the_repository_provider_and_prompt_files_chosen() {
+        let request = NewWorkspaceCreate {
+            section: Some("release".into()),
+            made_of: NewWorkspaceDraftToKeep {
+                project_id: Some("p".into()),
+                repository_id: Some("r".into()),
+                provider: Some("local".into()),
+                text: "fix the login".into(),
+                files: vec!["f1".into()],
+                ..Default::default()
+            },
+            client_request_id: "q".into(),
+        };
+        let bytes = rrpc::encode(&request).unwrap();
+
+        assert_eq!(rrpc::decode::<NewWorkspaceCreate>(&bytes).unwrap(), request);
+    }
+
+    #[test]
+    fn a_stored_title_that_reads_as_empty_does_not_lose_the_creation_reply() {
+        let mut made = NewWorkspaceMade {
+            workspace: crate::fixtures::workspace("w"),
+            session: crate::fixtures::session("s"),
+            unchosen: None,
+            unsent: None,
+        };
+        made.workspace.title = Some(Title::stored("  \n".into()));
+        made.session.title = Some(Title::stored("one\n two".into()));
+
+        let bytes = rrpc::encode(&made).unwrap();
+        made.workspace.title = None;
+        made.session.title = Title::tidied("one two");
+        assert_eq!(rrpc::decode::<NewWorkspaceMade>(&bytes).unwrap(), made);
+    }
 }

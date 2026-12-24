@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, ClipboardItem, SharedString, TestAppContext};
+use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::link::Link;
 use protocol::model::{DraftToKeep, SessionStatus, Title, WorkspaceStatus};
 
@@ -167,7 +168,7 @@ fn the_first_prompt_keeps_the_address_through_paste_restore_and_creation(cx: &mu
     ui.press("secondary-z");
     assert_eq!(ui.dialog_text(), text);
     ui.create_workspace();
-    assert_eq!(asked.last("new_workspace_create").unwrap()["made_of"]["text"], text);
+    assert_eq!(asked.last_input::<(NewWorkspaceCreate,)>("Workspaces.create").unwrap().0.made_of.text, text);
 }
 
 #[gpui_kit::test]

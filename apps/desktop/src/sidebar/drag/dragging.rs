@@ -1,21 +1,22 @@
-use std::iter;
 use std::ops::Range;
 
 use gpui_kit::{
-    AnyElement, App, Bounds, Context, CursorStyle, DragMoveEvent, Empty, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Render, Styled as _, TestSupportExt as _, Window, div, point, px,
+    AnyElement, App, AppContext as _, Bounds, Context, CursorStyle, Div, DragMoveEvent, Empty, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, Render, Stateful, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window, div, point, px,
 };
+use look::Hand as _;
 use look::motion::ScrollingOn;
+use protocol::client::sidebar::{Edit, SectionId};
 use protocol::model::{Project, ProjectId};
 
 use super::super::fold::Drawn;
-use super::super::{GROUP_GAP, Heights, Kept, LIST_PAD, Line, LineId};
+use super::super::{GROUP_GAP, Heights, Kept, LINE_GAP, Line};
 use crate::app::AppView;
 use crate::reorder;
-use crate::settings::Settings;
 
 const AROUND: look::Space = look::Space::XSmall;
-/// How near the list's top or bottom a held project scrolls it on. Inside the list, since a project held past its
+/// How near the list's top or bottom a held group scrolls it on. Inside the list, since a group held past its
 /// edge is out of sight.
 const NEAR_THE_EDGE: Pixels = px(24.0);
 
@@ -33,18 +34,18 @@ pub(in super::super) fn merged(dragged: Vec<ProjectId>, saved: &[ProjectId]) -> 
     [dragged, others].concat()
 }
 
-/// Leaving out the gap below, so a reach doesn't depend on where the project is.
-pub(in super::super) fn groups(
+/// Leaving out the gap below, so a reach doesn't depend on where the group is.
+pub(in super::super) fn groups<K>(
     resting: &[Line],
     places: &[Pixels],
-    id: impl Fn(usize) -> ProjectId,
+    id: impl Fn(usize) -> K,
     heights: Heights,
-) -> Vec<(ProjectId, Range<Pixels>)> {
+) -> Vec<(K, Range<Pixels>)> {
     let rows = resting.iter().enumerate().filter_map(|(at, line)| match *line {
-        Line::Project(project) => Some((id(project), at)),
-        Line::Heading | Line::Workspace(_) | Line::Creating(_) => None,
+        Line::Project(index) | Line::Section(index) => Some((id(index), at)),
+        Line::Workspace(_) | Line::Creating(_) | Line::Automatic(_) | Line::Empty(_) => None,
     });
-    let reach = |(id, row): (ProjectId, usize)| {
+    let reach = |(id, row): (K, usize)| {
         let last = with_its_workspaces(resting, row, |&line| line).end - 1;
         (id, places[row]..places[last] + resting[last].height(heights))
     };
@@ -61,7 +62,7 @@ pub(in super::super) fn stack(heights: impl IntoIterator<Item = Pixels>, top: Pi
     heights.into_iter().map(below).collect()
 }
 
-/// Where the dragged project goes: after every other project whose middle `top` is past, in the list without the
+/// Where the dragged group goes: after every other group whose middle `top` is past, in the list without the
 /// dragged one, so it can't go back and forth under a pointer that's holding still.
 pub(in super::super) fn slot(groups: &[Range<Pixels>], dragged: usize, top: Pixels) -> usize {
     let others = groups.iter().enumerate().filter(|&(at, _)| at != dragged).map(|(_, reach)| reach.end - reach.start);
@@ -69,9 +70,34 @@ pub(in super::super) fn slot(groups: &[Range<Pixels>], dragged: usize, top: Pixe
     stack(others, groups[0].start).iter().filter(|reach| middle(reach) <= top).count()
 }
 
-pub(in super::super) struct Dragged(pub(in super::super) ProjectId);
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Dragged {
+    Project(ProjectId),
+    Section(SectionId),
+}
 
-/// A drag of a project shows nothing under the pointer, since the project's own lines follow it.
+impl Dragged {
+    pub(in super::super) fn matches(&self, line: Line, app: &AppView) -> bool {
+        match (self, line) {
+            (Self::Project(id), Line::Project(i)) => &app.records().projects()[i].id == id,
+            (Self::Section(id), Line::Section(i)) => &app.sidebar.sections.sections[i].id == id,
+            _ => false,
+        }
+    }
+}
+
+pub(in super::super) fn heading(row: Stateful<Div>, group: Dragged, cx: &Context<AppView>) -> Stateful<Div> {
+    let this = cx.weak_entity();
+    row.grab().on_drag(group, move |group, grip, _, cx| {
+        let _ = this.update(cx, |app, cx| {
+            app.sidebar.dragging = Some(Dragging::held(group.clone(), grip.y));
+            cx.notify();
+        });
+        cx.new(|_| group.clone())
+    })
+}
+
+/// The group's own lines follow the pointer.
 impl Render for Dragged {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         Empty
@@ -79,27 +105,27 @@ impl Render for Dragged {
 }
 
 pub(crate) struct Dragging {
-    pub(in super::super) project: ProjectId,
+    pub(in super::super) group: Dragged,
+    pub(in super::super) rows: Range<usize>,
     pub(super) grip: Pixels,
-    /// Saved once it's let go, so the settings change once for a drag.
-    pub(super) order: Option<Vec<ProjectId>>,
+    /// The list previews the move. Only the release changes settings or sends an edit.
+    target: Option<usize>,
     /// Its row's top, down the list. `None` until the pointer moves.
     pub(super) top: Option<Pixels>,
     pub(super) held: bool,
-    /// The pointer's height in the window and the list's box, as of its last move while the list was drawn.
-    pub(super) pointer: Option<(Pixels, Bounds<Pixels>)>,
-    pub(super) scrolling: ScrollingOn,
+}
+
+/// Where the pointer last was while it dragged something over the list, for the list to scroll on under it.
+#[derive(Default)]
+pub(crate) struct Over {
+    /// Its height in the window and the list's box, as of its last move while the list was drawn.
+    pointer: Option<(Pixels, Bounds<Pixels>)>,
+    scrolling: ScrollingOn,
 }
 
 impl Dragging {
-    pub(in super::super) fn held(project: ProjectId, grip: Pixels) -> Self {
-        let scrolling = ScrollingOn::default();
-        Self { project, grip, order: None, top: None, held: true, pointer: None, scrolling }
-    }
-
-    pub(in super::super) fn not_drawn(&mut self) {
-        self.pointer = None;
-        self.scrolling = ScrollingOn::default();
+    fn held(group: Dragged, grip: Pixels) -> Self {
+        Self { group, rows: 0..0, grip, target: None, top: None, held: true }
     }
 }
 
@@ -121,12 +147,28 @@ pub(in super::super) fn surface(cx: &App) -> AnyElement {
     div().id("dragged-project").size_full().child(lifted).test_support().into_any_element()
 }
 
-impl Kept {
-    pub(in super::super) fn project_order<'a>(&'a self, settings: &'a Settings) -> &'a [ProjectId] {
-        let dragged = self.dragging.as_ref().and_then(|dragging| dragging.order.as_deref());
-        dragged.unwrap_or(&settings.project_order)
+impl AppView {
+    /// Move the contiguous block, leaving the fixed headings on either side alone.
+    pub(in super::super) fn preview_group_move(&self, lines: &mut [Line]) {
+        let Some(drag) = &self.sidebar.dragging else { return };
+        let Some(to) = drag.target else { return };
+        let mut starts = lines
+            .iter()
+            .enumerate()
+            .filter_map(|(at, line)| matches!(line, Line::Project(_) | Line::Section(_)).then_some(at));
+        let Some(from) = lines.iter().position(|&line| drag.group.matches(line, self)) else { return };
+        let Some(target) = starts.nth(to) else { return };
+        let block = with_its_workspaces(lines, from, |&line| line);
+        if target < from {
+            lines[target..block.end].rotate_right(block.len());
+        } else if target > from {
+            let end = with_its_workspaces(lines, target, |&line| line).end;
+            lines[from..end].rotate_left(block.len());
+        }
     }
+}
 
+impl Kept {
     /// Returns how far its lines reach as drawn, which the surface under them covers.
     pub(in super::super) fn carry(
         &mut self,
@@ -134,12 +176,13 @@ impl Kept {
         row: Option<usize>,
         heights: Heights,
     ) -> Option<Range<Pixels>> {
-        let dragging = self.dragging.as_ref()?;
+        let dragging = self.dragging.as_mut()?;
         let Some(row) = row else {
             self.dragging = None;
             return None;
         };
         let its = with_its_workspaces(lines, row, |drawn| drawn.line);
+        dragging.rows = its.clone();
         let its = &mut lines[its];
         match dragging.top.filter(|_| dragging.held) {
             Some(top) => {
@@ -160,82 +203,94 @@ impl Kept {
 }
 
 impl AppView {
-    pub(in super::super) fn drag_project(
+    /// A group, or a workspace on its way to another section.
+    pub(in super::super) fn drag_over<T>(
         &mut self,
-        event: &DragMoveEvent<Dragged>,
+        event: &DragMoveEvent<T>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         cx.set_active_drag_cursor_style(CursorStyle::ClosedHand, window);
-        let Some(dragging) = self.sidebar.dragging.as_mut().filter(|dragging| dragging.held) else { return };
-        dragging.pointer = Some((event.event.position.y, event.bounds));
+        self.sidebar.over.pointer = Some((event.event.position.y, event.bounds));
         cx.notify();
     }
 
-    /// Lets go of a dropped project, scrolls under a drag and follows the pointer. It goes before the lines are worked
+    /// Lets go of a dropped group, scrolls under a drag and follows the pointer. It goes before the lines are worked
     /// out, since it can change the order, and on each frame rather than as the pointer moves, since the list scrolls
     /// on under a pointer that holds still.
-    pub(in super::super) fn keep_up_with_a_drag(&mut self, window: &mut Window, cx: &mut App) {
-        self.let_go_of_a_project(cx);
+    pub(in super::super) fn keep_up_with_a_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.release_group(cx);
         self.scroll_under_a_drag(window, cx);
         self.follow_the_pointer();
     }
 
-    pub(super) fn let_go_of_a_project(&mut self, cx: &mut App) {
-        let Some(dragging) = self.sidebar.dragging.as_mut().filter(|dragging| dragging.held && !cx.has_active_drag())
-        else {
-            return;
-        };
-        dragging.held = false;
-        if let Some(order) = dragging.order.clone() {
-            crate::settings::change(cx, |settings| settings.project_order = merged(order, &settings.project_order));
+    fn release_group(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.sidebar.dragging.as_mut().filter(|d| d.held && !cx.has_active_drag()) else { return };
+        drag.held = false;
+        let groups = &self.sidebar.groups;
+        let Some(at) = groups.iter().position(|(id, _)| *id == drag.group) else { return };
+        let rest = &groups[at].1;
+        if let Some(top) = drag.top {
+            self.sidebar.places.slide_back(rest, top - rest.start, cx);
         }
-        let (project, top) = (dragging.project.clone(), dragging.top);
-        let rest = self.sidebar.groups.iter().find(|(id, _)| *id == project).map(|(_, reach)| reach.start);
-        let (Some(top), Some(rest)) = (top, rest) else { return };
-        let workspaces = self.records().workspaces().iter().filter(|w| w.project_id == project);
-        let workspaces = workspaces.map(|w| LineId::Workspace(w.id.clone()));
-        let its: Vec<LineId> = iter::once(LineId::Project(project.clone())).chain(workspaces).collect();
-        for id in &its {
-            self.sidebar.places.slide_back(id, top - rest, cx);
+        if drag.target.is_none() {
+            return;
+        }
+        match drag.group.clone() {
+            Dragged::Project(_) => {
+                let order = groups
+                    .iter()
+                    .filter_map(|(group, _)| match group {
+                        Dragged::Project(id) => Some(id.clone()),
+                        Dragged::Section(_) => None,
+                    })
+                    .collect();
+                crate::settings::change(cx, |settings| settings.project_order = merged(order, &settings.project_order));
+            }
+            Dragged::Section(id) => {
+                let before = groups.get(at + 1).and_then(|(group, _)| match group {
+                    Dragged::Section(id) => Some(id.clone()),
+                    Dragged::Project(_) => None,
+                });
+                self.edit_sidebar(Edit::Reorder { id, before }, cx);
+            }
         }
     }
 
-    pub(super) fn scroll_under_a_drag(&mut self, window: &mut Window, cx: &App) {
+    fn scroll_under_a_drag(&mut self, window: &mut Window, cx: &App) {
+        if !cx.has_active_drag() {
+            self.sidebar.over = Over::default();
+        }
         let (now, offset) = (cx.background_executor().now(), self.sidebar_scroll.offset());
         let furthest = -self.sidebar_scroll.max_offset().y;
-        let Some(dragging) = self.sidebar.dragging.as_mut().filter(|dragging| dragging.held) else { return };
-        let Some((y, list)) = dragging.pointer else { return };
+        let Over { pointer: Some((y, list)), scrolling } = &mut self.sidebar.over else { return };
+        let y = *y;
         let near = list.top() + NEAR_THE_EDGE..list.bottom() - NEAR_THE_EDGE;
         let further = if y < near.start { offset.y < px(0.0) } else { offset.y > furthest };
         if !further {
-            dragging.scrolling = ScrollingOn::default();
-        } else if let Some(by) = dragging.scrolling.by(y, near, now) {
+            *scrolling = ScrollingOn::default();
+        } else if let Some(by) = scrolling.by(y, near, now) {
             self.sidebar_scroll.set_offset(point(offset.x, (offset.y - by).clamp(furthest, px(0.0))));
             window.request_animation_frame();
         }
     }
 
-    pub(super) fn follow_the_pointer(&mut self) {
+    fn follow_the_pointer(&mut self) {
         let scrolled = self.sidebar_scroll.offset().y;
-        let Kept { groups, dragging, .. } = &mut self.sidebar;
+        let Kept { groups, dragging, over, .. } = &mut self.sidebar;
         let Some(dragging) = dragging.as_mut().filter(|dragging| dragging.held) else { return };
-        let (Some((y, area)), Some(from)) =
-            (dragging.pointer, groups.iter().position(|(id, _)| *id == dragging.project))
+        let (Some((y, area)), Some(from)) = (over.pointer, groups.iter().position(|(id, _)| *id == dragging.group))
         else {
             return;
         };
         let reaches: Vec<Range<Pixels>> = groups.iter().map(|(_, reach)| reach.clone()).collect();
         let first = reaches[0].start;
         let last = reaches[reaches.len() - 1].end - (reaches[from].end - reaches[from].start);
-        let top = (y - area.top() - LIST_PAD.size() - scrolled - dragging.grip).clamp(first, last.max(first));
+        let top = (y - area.top() - LINE_GAP.size() - scrolled - dragging.grip).clamp(first, last.max(first));
         dragging.top = Some(top);
         let to = slot(&reaches, from, top);
         if to != from {
-            let mut order: Vec<ProjectId> = groups.iter().map(|(id, _)| id.clone()).collect();
-            let moved = order.remove(from);
-            order.insert(to, moved);
-            dragging.order = Some(order);
+            dragging.target = Some(to);
         }
     }
 }

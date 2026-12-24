@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::component::IconName;
@@ -10,7 +9,7 @@ use look::{ButtonKind, ControlSize, Space};
 use protocol::model::Workspace;
 
 use super::fold::Drawn;
-use super::{Heights, LIST_PAD, Line, lists};
+use super::{Heights, LINE_GAP, LIST_PAD, Line};
 use crate::app::AppView;
 
 /// The list has clamped its scroll offset and measured both dividers by the time this sibling is prepainted.
@@ -63,37 +62,28 @@ fn outside(app: &AppView, lines: &[Drawn], heights: Heights, cx: &App) -> [Optio
     let unread =
         |w: &Workspace| client_core::marking::has_unread(w, app.records().sessions(&w.id), app.shows_unread(&w.id, cx));
     let (mut above, mut below) = (None, None);
-    let mut count = |center: Pixels| {
+    let mut count = |center: Pixels, n: usize| {
         let target = if center < top { &mut above } else { &mut below };
         let target = target.get_or_insert(Target { count: 0, center });
-        target.count += 1;
+        target.count += n;
         // Rows can be sliding past one another, so the nearest needn't be first in the list.
         target.center = if center < top { center.max(target.center) } else { center.min(target.center) };
     };
-    let mut collapsed = HashMap::new();
     for drawn in lines {
         // A sliver of a row can show before its title does. Go by the middle of the title.
-        let center = LIST_PAD.size() + drawn.top + drawn.line.height(heights) / 2.0;
+        let center = LINE_GAP.size() + drawn.top + drawn.line.height(heights) / 2.0;
         if visible.contains(&center) {
             continue;
         }
         match drawn.line {
-            Line::Workspace(w) if !drawn.fold.collapsed() && unread(&workspaces[w]) => count(center),
-            Line::Project(p) if drawn.fold.collapsed() => {
-                collapsed.insert(&app.records().projects()[p].id, center);
+            Line::Workspace(w) if !drawn.fold.collapsed() && unread(&workspaces[w]) => count(center, 1),
+            Line::Project(at) | Line::Section(at) if drawn.fold.collapsed() => {
+                let n = app.sidebar.counts[at].unread;
+                if n > 0 {
+                    count(center, n);
+                }
             }
-            Line::Heading | Line::Creating(_) | Line::Workspace(_) | Line::Project(_) => {}
-        }
-    }
-    // One pass for all collapsed projects, including those whose workspaces are still folding away.
-    if !collapsed.is_empty() {
-        for workspace in workspaces {
-            if let Some(&center) = collapsed.get(&workspace.project_id)
-                && lists(workspace)
-                && unread(workspace)
-            {
-                count(center);
-            }
+            _ => {}
         }
     }
     [above, below]
@@ -103,7 +93,11 @@ fn button(scroll: &ScrollHandle, edge: Edge, target: Target, window: &mut Window
     let bounds = scroll.bounds();
     let gap = Space::XSmall.size();
     let (id, icon, direction, y) = match edge {
-        Edge::Above => ("unread-above", IconName::ArrowUp, "above", bounds.top() - gap),
+        Edge::Above => {
+            // Keep the arrow on the navigation divider, clear of the project filter in the fixed toolbar.
+            let divider = bounds.top() - Heights::of(window).heading - LIST_PAD.size();
+            ("unread-above", IconName::ArrowUp, "above", divider - gap)
+        }
         Edge::Below => ("unread-below", IconName::ArrowDown, "below", bounds.bottom() + gap),
     };
     let label = format!("{} unread", target.count);

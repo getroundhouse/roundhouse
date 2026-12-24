@@ -3,100 +3,6 @@ use protocol::client::{ClientRequest, ClientResponse, records};
 use super::{answered, asked};
 
 #[test]
-fn adding_repositories_keep_their_form() {
-    asked(
-        ClientRequest::ProjectAdd(records::ProjectAdd {
-            client_request_id: "add".into(),
-            project: records::AddTo::New { name: "app".into() },
-            repositories: vec![records::RepositoryChoice::Folder { path: "/web".into() }],
-            clones: None,
-        }),
-        r#"{"method":"project_add","client_request_id":"add","project":{"kind":"new","name":"app"},"repositories":[{"kind":"folder","path":"/web"}]}"#,
-    );
-    asked(
-        ClientRequest::ProjectProgress(records::ProjectProgress { client_request_id: "add".into(), cancel: false }),
-        r#"{"method":"project_progress","client_request_id":"add","cancel":false}"#,
-    );
-    asked(
-        ClientRequest::CheckProjectFolder(records::CheckProjectFolder { path: "/web".into() }),
-        r#"{"method":"check_project_folder","path":"/web"}"#,
-    );
-    answered(
-        ClientResponse::ProjectFolder(records::ProjectFolder {
-            path: "/web".into(),
-            has_address: false,
-            state: None,
-            github: None,
-        }),
-        r#"{"result":"project_folder","path":"/web","has_address":false}"#,
-    );
-    answered(
-        ClientResponse::ProjectFolder(records::ProjectFolder {
-            path: "/web".into(),
-            has_address: false,
-            state: Some(records::FolderState::OutsideGit),
-            github: None,
-        }),
-        r#"{"result":"project_folder","path":"/web","has_address":false,"state":"outside_git"}"#,
-    );
-    answered(
-        ClientResponse::ProjectAddition(records::ProjectAddition {
-            steps: vec![records::RepositoryStep::Ready],
-            prepared: vec![],
-            added: Some("p".into()),
-        }),
-        r#"{"result":"project_addition","steps":[{"state":"ready"}],"added":"p"}"#,
-    );
-}
-
-#[test]
-fn adding_a_github_repository_to_an_existing_project_and_reporting_each_step_keep_their_form() {
-    use records::RepositoryStep::{Checking, Cloning, Failed, Ready, Waiting};
-    asked(
-        ClientRequest::ProjectAdd(records::ProjectAdd {
-            client_request_id: "more".into(),
-            project: records::AddTo::Existing { id: "p".into() },
-            repositories: vec![records::RepositoryChoice::Github { id: "R_web".into() }],
-            clones: Some(protocol::model::CloneSettings { managed: false, folder: Some("/src".into()) }),
-        }),
-        concat!(
-            r#"{"method":"project_add","client_request_id":"more","project":{"kind":"existing","id":"p"},"#,
-            r#""repositories":[{"kind":"github","id":"R_web"}],"clones":{"managed":false,"folder":"/src"}}"#,
-        ),
-    );
-    answered(
-        ClientResponse::ProjectAddition(records::ProjectAddition {
-            steps: vec![Waiting, Checking, Cloning, Ready, Failed { message: "No access".into() }],
-            prepared: vec![],
-            added: None,
-        }),
-        concat!(
-            r#"{"result":"project_addition","steps":[{"state":"waiting"},{"state":"checking"},{"state":"cloning"},"#,
-            r#"{"state":"ready"},{"state":"failed","message":"No access"}]}"#,
-        ),
-    );
-}
-
-#[test]
-fn choosing_a_repository_for_a_workspace_keeps_its_id() {
-    use protocol::client::new_workspace;
-    use protocol::model::NewWorkspaceDraftToKeep;
-
-    asked(
-        ClientRequest::NewWorkspaceCreate(new_workspace::NewWorkspaceCreate {
-            made_of: NewWorkspaceDraftToKeep {
-                project_id: Some("p".into()),
-                repository_id: Some("r".into()),
-                provider: Some("local".into()),
-                ..Default::default()
-            },
-            client_request_id: "q".into(),
-        }),
-        r#"{"method":"new_workspace_create","made_of":{"repo_id":"p","repository_id":"r","text":"","provider":"local"},"client_request_id":"q"}"#,
-    );
-}
-
-#[test]
 fn a_project_provider_change_setup_and_log_keep_their_form() {
     use protocol::client::machines::{BuildLog, ChangeMachine, MachineChange, ReadBuildLog, StartImageSetup};
     asked(
@@ -155,57 +61,7 @@ fn a_hub_provider_edit_and_a_project_preference_are_separate_requests() {
 }
 
 #[test]
-fn the_owner_of_a_new_repository_names_the_account_that_can_create_it() {
-    use protocol::client::github_repositories::{ListRepositoryOwners, RepositoryOwner, RepositoryOwners};
-    asked(
-        ClientRequest::ListRepositoryOwners(ListRepositoryOwners { include_github: true }),
-        r#"{"method":"list_repository_owners","include_github":true}"#,
-    );
-    answered(
-        ClientResponse::RepositoryOwners(RepositoryOwners {
-            owners: vec![RepositoryOwner { account: "a".into(), login: "example".into(), internal: true }],
-        }),
-        r#"{"result":"repository_owners","owners":[{"account":"a","login":"example","internal":true}]}"#,
-    );
-}
-
-#[test]
-fn making_repositories_and_linking_a_folder_keep_their_forms() {
-    use protocol::client::github_repositories::RepositoryVisibility;
-    use records::{GithubTarget, NewGithub, RepositoryChoice};
-
-    asked(
-        ClientRequest::ProjectAdd(records::ProjectAdd {
-            client_request_id: "make".into(),
-            project: records::AddTo::New { name: "Docs".into() },
-            repositories: vec![
-                RepositoryChoice::NewLocal { name: "notes".into() },
-                RepositoryChoice::NewGithub {
-                    create: NewGithub {
-                        account: "ada".into(),
-                        repository: protocol::model::GithubRepositoryName::named("ada/docs"),
-                        visibility: RepositoryVisibility::Private,
-                    },
-                },
-                RepositoryChoice::SetUpFolder {
-                    path: "/drafts".into(),
-                    initialize: true,
-                    repository: None,
-                    github: Some(GithubTarget::Existing { id: "R_notes".into() }),
-                },
-            ],
-            clones: None,
-        }),
-        concat!(
-            r#"{"method":"project_add","client_request_id":"make","project":{"kind":"new","name":"Docs"},"#,
-            r#""repositories":[{"kind":"new_local","name":"notes"},{"kind":"new_github","create":{"account":"ada","repository":"ada/docs","visibility":"private"}},"#,
-            r#"{"kind":"set_up_folder","path":"/drafts","initialize":true,"github":{"kind":"existing","id":"R_notes"}}]}"#,
-        ),
-    );
-}
-
-#[test]
-fn archiving_and_removing_repositories_name_the_revision_the_person_saw() {
+fn archiving_names_the_revision_the_person_saw() {
     let expected = protocol::model::Rev::default();
     asked(
         ClientRequest::ChangeProject(records::ChangeProject {
@@ -222,15 +78,6 @@ fn archiving_and_removing_repositories_name_the_revision_the_person_saw() {
             change: records::ArchiveChange::Restore { project: expected, repository: Some("r".into()) },
         }),
         r#"{"method":"change_archive","id":"w","expected":0,"change":{"kind":"restore","project":0,"repository":"r"}}"#,
-    );
-    asked(
-        ClientRequest::ProjectAdd(records::ProjectAdd {
-            client_request_id: "edit".into(),
-            project: records::AddTo::Edit { id: "p".into(), expected, remove: vec!["r".into()], force: false },
-            repositories: vec![],
-            clones: None,
-        }),
-        r#"{"method":"project_add","client_request_id":"edit","project":{"kind":"edit","id":"p","expected":0,"remove":["r"],"force":false},"repositories":[]}"#,
     );
 }
 

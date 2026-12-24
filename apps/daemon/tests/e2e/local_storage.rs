@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_repositories::GithubRepositoryList;
+use protocol::client::projects::ProjectsClient;
 use protocol::client::providers::{LocalStorage, ProvidersClient, StorageOutcome};
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
-use protocol::model::{GithubToken, WorkspaceStatus};
+use protocol::model::{GithubToken, ProjectId, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
@@ -81,6 +82,18 @@ fn clone_of(worktree: &Path) -> PathBuf {
     Path::new(&path).canonicalize().unwrap()
 }
 
+fn add_the_listed_repository(client: &client_core::Connection) -> ProjectId {
+    let search = GithubRepositoryList { search: "project".into(), after: None };
+    let listed = client.send(|api: ProjectsClient| api.github_repositories(search)).wait().unwrap();
+    let plan = ProjectAdd {
+        client_request_id: client_core::new_request_id(),
+        project: AddTo::New { name: "Project".into() },
+        repositories: vec![RepositoryChoice::Github { id: listed.into_result().unwrap().repositories[0].id.clone() }],
+        clones: None,
+    };
+    test_hub::add_project(client, plan).unwrap().added.unwrap()
+}
+
 #[test]
 fn only_a_finished_clone_keeps_its_drive_across_storage_changes_and_restarts() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -96,17 +109,7 @@ fn only_a_finished_clone_keeps_its_drive_across_storage_changes_and_restarts() {
     daemon.start_hub();
     let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
-    let listed = client.call(GithubRepositoryList { search: "project".into(), after: None }).unwrap();
-    let project = client
-        .call(ProjectAdd {
-            client_request_id: client_core::new_request_id(),
-            project: AddTo::New { name: "Project".into() },
-            repositories: vec![RepositoryChoice::Github { id: listed.repositories[0].id.clone() }],
-            clones: None,
-        })
-        .unwrap()
-        .added
-        .unwrap();
+    let project = add_the_listed_repository(&client);
     let app = daemon.hub();
     let failed = daemon.path("first-drive");
     let attempt = save(app.hub(), &failed, 0);

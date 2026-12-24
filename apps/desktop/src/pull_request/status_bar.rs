@@ -12,7 +12,6 @@ use protocol::model::{Observed, PullRequestSaid, RepositoryUnseen, Standing};
 use words::Action;
 
 use super::words;
-use crate::busy::Busy;
 use crate::sides;
 use crate::sides::AtTheTop;
 use crate::warnings::{self, OpenGit, Warning};
@@ -81,7 +80,7 @@ impl<'a> Lookup<'a> {
 /// workspace. In its place the bar says what the workspace is `doing`, such as `Archiving…`.
 pub fn bar(
     lookup: &Lookup<'_>,
-    busy: &Busy,
+    busy: bool,
     doing: Option<&'static str>,
     on_action: impl Fn(&Action, &mut Window, &mut App) + 'static,
     window: &Window,
@@ -175,7 +174,7 @@ fn giving_way(number: Option<AnyElement>, title: Div) -> impl IntoElement {
 /// Nothing while it can't be seen, since the workspace's name has the warning's sign beside it then.
 pub fn controls(
     lookup: &Lookup<'_>,
-    busy: &Busy,
+    busy: bool,
     doing: Option<&'static str>,
     on_action: impl Fn(&Action, &mut Window, &mut App) + 'static,
     window: &Window,
@@ -218,13 +217,13 @@ fn number(pr: &PullRequestSaid, work: Work, window: &Window) -> AnyElement {
 fn action_button(
     action: Action,
     work: Work,
-    (busy, doing): (&Busy, Option<&'static str>),
+    (busy, doing): (bool, Option<&'static str>),
     on_action: OnAction,
 ) -> AnyElement {
     // Greyed out while the app is making, archiving or restoring a workspace, so it can't be pressed twice, and while
     // this one is on its way out, whoever asked.
     let doing = doing.filter(|_| action == Action::Archive);
-    let disabled = action == Action::Archive && (!busy.is_free() || doing.is_some());
+    let disabled = action == Action::Archive && (busy || doing.is_some());
     let label = doing.unwrap_or(action.label());
     look::button("pull-request-action", look::ButtonKind::Main, look::ControlSize::Regular, label)
         .of_work(work)

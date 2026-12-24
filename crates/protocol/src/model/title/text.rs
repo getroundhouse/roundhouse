@@ -4,9 +4,16 @@ use crate::short_text::{first_line, one_line};
 
 /// One line of single spaces, never empty, with no control characters and none that hide or reorder text. Every way to
 /// make one tidies the text first, but for the hub's reading of one it stored.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
-pub struct Title(pub(super) String);
+pub struct Title(#[cbor(decode_with = "tidied")] pub(super) String);
+
+fn tidied<C>(decoder: &mut rrpc::minicbor::Decoder<'_>, _: &mut C) -> Result<String, rrpc::minicbor::decode::Error> {
+    Title::tidied(decoder.str()?)
+        .map(|title| title.0)
+        .ok_or_else(|| rrpc::minicbor::decode::Error::message(TitleError::Empty))
+}
 
 impl Title {
     /// Room for a sentence, though a sidebar row shows far less. Past this it's more likely a paste by mistake.
@@ -49,6 +56,13 @@ impl Title {
     pub(crate) fn deserialize_optional<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Self>, D::Error> {
         Ok(Option::<String>::deserialize(from)?.as_deref().and_then(Self::tidied))
     }
+
+    pub(crate) fn decode_optional<C>(
+        decoder: &mut rrpc::minicbor::Decoder<'_>,
+        _: &mut C,
+    ) -> Result<Option<Self>, rrpc::minicbor::decode::Error> {
+        Ok(decoder.decode::<Option<&str>>()?.and_then(Self::tidied))
+    }
 }
 
 impl std::ops::Deref for Title {
@@ -75,15 +89,20 @@ pub enum TitleError {
 }
 
 /// Where a title came from, so one typed by hand is replaced only when someone asks for a new one.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TitleSource {
     /// A first line stays the title until a generated one replaces it. Also what a record with no title says.
     #[default]
+    #[n(1)]
     FirstLine,
+    #[n(2)]
     Generated,
+    #[n(3)]
     ByHand,
     /// Treated like [`TitleSource::ByHand`], so a title nobody can account for is left alone.
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }

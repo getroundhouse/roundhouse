@@ -1,4 +1,4 @@
-use protocol::client::{ApiError, ClientRequest, ErrorCode};
+use protocol::client::{ApiError, ErrorCode, Outcome};
 use test_hub::{GithubRepositories, GithubScript, TestHub};
 
 use super::github::{FEB_3_MS, ada, add_with_token, northwind};
@@ -34,7 +34,7 @@ pub(in crate::gallery) fn several_repositories() -> TestHub {
         repositories: vec![RepositoryChoice::Github { id: "R_signals".into() }],
         clones: None,
     };
-    let added = hub.connect("desktop").unwrap().call(plan).unwrap();
+    let added = test_hub::add_project(&hub.connector_with_seven()(&"desktop".into()).unwrap(), plan).unwrap();
     assert!(added.added.is_some(), "{added:?}");
     hub
 }
@@ -69,17 +69,16 @@ pub(in crate::gallery) fn repository_gone() -> TestHub {
 
 pub(in crate::gallery) fn repositories_reading() -> TestHub {
     let hub = with_two_accounts(None);
-    hub.wire().hold_forever(|req| matches!(req, ClientRequest::GithubRepositoryList(_)));
+    hub.wire().hold_seven("Projects.github_repositories");
     hub
 }
 
 pub(in crate::gallery) fn repositories_unread() -> TestHub {
     let hub = with_two_accounts(None);
     // The approved spec PNG displays "503 Service Unavailable", whereas the real GitHub client formats numeric 503.
-    hub.wire().refuse(
-        |req| matches!(req, ClientRequest::GithubRepositoryList(_)),
-        ApiError::new(ErrorCode::Unavailable, "GitHub answered 503 Service Unavailable"),
-    );
+    let error = ApiError::new(ErrorCode::Unavailable, "GitHub answered 503 Service Unavailable");
+    let reply = Outcome::<protocol::client::github_repositories::GithubRepositories>::Error(error);
+    hub.wire().respond_seven("Projects.github_repositories", reply);
     hub
 }
 

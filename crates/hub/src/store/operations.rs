@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use parking_lot::MutexGuard;
-use protocol::model::{CommentId, FollowId, ProjectId, ProposalId, SessionId, WorkspaceId};
+use protocol::model::{CommentId, FollowId, ProposalId, SessionId, WorkspaceId};
 use rusqlite::{OptionalExtension as _, Transaction, params};
 use serde::{Deserialize, Serialize};
 
@@ -38,9 +38,6 @@ pub(crate) enum Saved {
     Unconfirmed(Pending),
     NeedsForce(String),
     ArchiveAfterTurn(WorkspaceId),
-    Added(ProjectId),
-    /// External creations that survived a failed add have no project record to read back.
-    Prepared(protocol::client::records::ProjectAddition),
     Workspace(WorkspaceId),
     Session(SessionId),
     Draft,
@@ -52,6 +49,7 @@ pub(crate) enum Saved {
     Question(protocol::model::ApprovalId),
     Proposal(ProposalId),
     Follow(FollowId),
+    Sidebar(protocol::client::sidebar::EditOutcome),
 }
 
 pub(crate) enum Previous {
@@ -190,7 +188,7 @@ mod tests {
         let clock = Clock::fixed(1);
         store.clock = clock.clone();
         let op = Operation::new([1; 32], [2; 32]);
-        let project: ProjectId = "r".into();
+        let project: protocol::model::ProjectId = "r".into();
         let change = |name| {
             let mut writer = lock(&store.writer);
             let tx = writer.transaction()?;

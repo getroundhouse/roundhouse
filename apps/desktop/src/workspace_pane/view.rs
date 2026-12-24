@@ -151,7 +151,8 @@ impl WorkspacePane {
             Sidebar::Hidden => {
                 let on_action = cx.listener(|t, action, _, cx| t.act(*action, cx));
                 let doing = client_core::moving::doing(self.workspace().status);
-                crate::pull_request::controls(&self.pull_request(), &self.busy, doing, on_action, window, cx)
+                let busy = self.workspace_change.status(cx).is_waiting();
+                crate::pull_request::controls(&self.pull_request(), busy, doing, on_action, window, cx)
             }
         };
         let compact = room < px(480.0) || (controls.is_some() && room < px(640.0));
@@ -249,6 +250,7 @@ impl WorkspacePane {
     /// nothing to make another from, and the hub says so.
     fn regenerate_title_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let id = self.workspace().id.clone();
+        let waiting = self.retitling.status(cx).is_waiting();
         look::icon_button(
             "regenerate-title",
             look::ButtonKind::Quiet,
@@ -256,8 +258,8 @@ impl WorkspacePane {
             Lucide::PencilSparkles,
         )
         .tooltip("Regenerate title")
-        .waiting(self.retitling)
-        .off(!self.retitling && self.workspace().title.is_none())
+        .waiting(waiting)
+        .off(!waiting && self.workspace().title.is_none())
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaneEvent::RegenerateTitle(id.clone()))))
     }
 }

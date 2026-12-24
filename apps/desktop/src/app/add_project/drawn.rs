@@ -4,8 +4,8 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{MoveDown, MoveUp};
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    Styled as _, TestSupportExt as _, Window, div,
+    Anchor, AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, DialogWidth, RowSize, Shaped as _, Space, Type, Typeset as _};
 use protocol::client::providers::ProvidersClient;
@@ -31,7 +31,7 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
         .confirms(
             look::button("add-project-confirm", ButtonKind::Main, ControlSize::Large, action)
                 .off(
-                    view.reading > 0
+                    view.checking(cx)
                         || view.none_left()
                         || view.remove.is_empty() && !state.can_add() && !state.adding() && state.chosen().is_none(),
                 )
@@ -74,7 +74,7 @@ impl Render for Adding {
                             .child("From a folder…")
                             .on_click(cx.listener(|this, _, window, cx| this.pick_folder(false, window, cx))),
                     )
-                    .children(self.can_create.then(|| {
+                    .children(self.clones.is_some().then(|| {
                         look::list_row("add-project-new", RowSize::Regular)
                             .off(self.state.adding())
                             .child(gpui_kit::component::Icon::new(Lucide::FolderPlus))
@@ -134,11 +134,14 @@ impl Adding {
 
     fn note(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         if let Some(why) = self.state.failure() {
+            let why = SharedString::from(why.to_owned());
             div()
                 .id("add-project-failure")
+                .role(Role::Alert)
+                .aria_label(why.clone())
                 .typeset(Type::Detail, window)
                 .text_color(look::colors(cx).error)
-                .child(why.to_owned())
+                .child(why)
                 .test_support()
                 .into_any_element()
         } else {

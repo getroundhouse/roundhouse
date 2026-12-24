@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{ChatsClient, RenameOutcome, WorkspacesClient};
-use protocol::client::workspaces::WorkspaceRename;
+use protocol::client::titles::{ChatsClient, RenameOutcome};
+use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AttachmentId, Session, SessionId, TitleSource, Workspace};
 use protocol::prompt::Prompt;

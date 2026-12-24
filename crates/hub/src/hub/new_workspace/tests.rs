@@ -69,7 +69,7 @@ async fn a_workspace_made_from_the_dialog_runs_on_the_provider_it_names() {
         NewWorkspaceDraftToKeep { agent: Some(AgentKind::Claude), provider: Some("second".into()), ..in_the_repo(&[]) };
     hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
 
-    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+    let made = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
 
     assert_eq!(made.workspace.provider.as_str(), "second");
     let kept = in_the_dialog(&hub).await;
@@ -83,7 +83,7 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let made_of = kept_in_the_dialog(&hub).await;
 
-    let made = hub.new_workspace_create(made_of.clone(), "make it".into()).await.unwrap();
+    let made = hub.new_workspace_create(made_of.clone(), "make it".into(), None).await.unwrap();
 
     let (workspace, session) = (&made.workspace, &made.session);
     assert_eq!((made.unchosen, made.unsent), (None, None));
@@ -131,7 +131,7 @@ async fn whats_typed_in_the_dialog_since_is_kept() {
     let since = NewWorkspaceDraftToKeep { text: "fix the logout".to_string(), ..made_of.clone() };
     hub.new_workspace_draft_keep(since).await.unwrap();
 
-    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+    let made = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
 
     assert_eq!(prompts(&hub, &made.session.id)[0].text, "fix the login");
     assert_eq!(in_the_dialog(&hub).await.text, "fix the logout");
@@ -144,9 +144,9 @@ async fn sent_again_it_makes_nothing_more() {
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let made_of = kept_in_the_dialog(&hub).await;
     let before = hub.workspace_list(true).await.unwrap().len();
-    let first = hub.new_workspace_create(made_of.clone(), "make it".into()).await.unwrap();
+    let first = hub.new_workspace_create(made_of.clone(), "make it".into(), None).await.unwrap();
 
-    let again = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+    let again = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
 
     assert_eq!((&again.workspace.id, &again.session.id), (&first.workspace.id, &first.session.id));
     assert_eq!(again.unsent, None);
@@ -163,7 +163,7 @@ async fn with_nothing_typed_the_workspace_and_its_chat_are_made_and_nothing_is_s
     let made_of = NewWorkspaceDraftToKeep { text: String::new(), files: Vec::new(), ..kept_in_the_dialog(&hub).await };
     hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
 
-    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+    let made = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
 
     assert_eq!(made.session.mode, protocol::fixtures::plan_mode());
     assert_eq!(made.unsent, None);
@@ -179,7 +179,7 @@ async fn a_prompt_for_a_chat_that_couldnt_be_given_what_was_picked_goes_to_its_c
     let made_of = NewWorkspaceDraftToKeep { effort: Some(Effort::Medium), ..kept_in_the_dialog(&hub).await };
     hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
 
-    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+    let made = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
 
     let unchosen = made.unchosen.map(|unchosen| unchosen.code);
     assert_eq!(unchosen, Some(ErrorCode::InvalidRequest), "it says the chat couldn't be given what was picked");
@@ -203,7 +203,7 @@ async fn a_prompt_whose_file_cant_be_copied_stays_in_the_dialog_with_every_file(
     hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
     std::fs::remove_file(dir.path().join("attachments").join("workspace-draft.files").join("lost")).unwrap();
 
-    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+    let made = hub.new_workspace_create(made_of, "make it".into(), None).await.unwrap();
 
     let unsent = made.unsent.map(|unsent| (unsent.error.code, unsent.in_composer));
     assert_eq!(unsent, Some((ErrorCode::NotFound, false)));
@@ -230,7 +230,7 @@ async fn what_cant_be_made_is_refused_before_anything_is() {
     ];
 
     for (n, (made_of, code)) in refusals.into_iter().enumerate() {
-        let refused = hub.new_workspace_create(made_of, format!("make {n}").into()).await;
+        let refused = hub.new_workspace_create(made_of, format!("make {n}").into(), None).await;
 
         assert_eq!(refused.map_err(|e| e.code).err(), Some(code), "the request {n}");
     }
@@ -246,7 +246,7 @@ async fn the_dialogs_files_wait_as_long_again_once_a_workspace_is_made_from_them
     // Added at the start of the clock, so long before it's asked for, by any clock.
     hub.store.holding_writes().execute("UPDATE new_workspace_draft_files SET created_at_ms = 0", []).unwrap();
 
-    let _ = hub.new_workspace_create(in_the_repo(&["f1"]), "make".into()).await;
+    let _ = hub.new_workspace_create(in_the_repo(&["f1"]), "make".into(), None).await;
 
     let let_go_of = hub.blocking(|store| store.let_go_of_unnamed_new_workspace_draft_files(1)).await;
     assert_eq!(let_go_of.unwrap(), Vec::<AttachmentId>::new(), "added before it was asked for, and renewed since");
@@ -277,7 +277,7 @@ async fn a_missing_starting_level_preserves_the_draft_until_the_person_chooses()
     let draft = in_the_repo(&[]);
     hub.new_workspace_draft_keep(draft.clone()).await.unwrap();
     let before = hub.workspace_list(true).await.unwrap();
-    let refused = hub.new_workspace_create(draft.clone(), "make".into()).await;
+    let refused = hub.new_workspace_create(draft.clone(), "make".into(), None).await;
     assert_eq!(refused.unwrap_err().code, ErrorCode::Unavailable);
     assert_eq!(hub.workspace_list(true).await.unwrap(), before);
     assert_eq!(in_the_dialog(&hub).await.text, draft.text);
@@ -313,7 +313,7 @@ async fn a_captured_preview_outlives_a_change_of_starting_level() {
     let mut next = changed;
     next.start_level_id = ScaleLevelId(4);
     client.save_preferences(next).await.unwrap();
-    let made = hub.new_workspace_create(draft, "start".into()).await.unwrap();
+    let made = hub.new_workspace_create(draft, "start".into(), None).await.unwrap();
     assert_eq!(made.unchosen, None);
     assert_eq!(made.session.composer_selection(), choice);
     assert_eq!(made.session.composer.as_ref().unwrap().origin, SelectionOrigin::Level(level_id));
@@ -332,12 +332,12 @@ async fn a_fresh_dialog_uses_the_first_available_choice_and_retries_keep_it() {
     prefs.start_level_id = ScaleLevelId(1);
     let mut saved = hub.store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
     let draft = in_the_repo(&[]);
-    let first = hub.new_workspace_create(draft.clone(), "make".into()).await.unwrap();
+    let first = hub.new_workspace_create(draft.clone(), "make".into(), None).await.unwrap();
     assert_eq!(first.session.model.as_str(), "sonnet");
     assert_eq!(first.session.effort, Effort::High);
     saved.start_level_id = ScaleLevelId(4);
     hub.store.save_model_preferences(saved, None, || Ok(())).unwrap();
-    let retry = hub.new_workspace_create(draft, "make".into()).await.unwrap();
+    let retry = hub.new_workspace_create(draft, "make".into(), None).await.unwrap();
     assert_eq!(first.session.id, retry.session.id);
     assert_eq!(prompts(&hub, &first.session.id).len(), 1);
 }

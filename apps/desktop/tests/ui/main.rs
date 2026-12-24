@@ -90,6 +90,7 @@ mod setup;
 mod sidebar;
 mod sidebar_drag;
 mod sidebar_fold;
+mod sidebar_layouts;
 mod sidebar_order;
 mod sidebar_tabs;
 mod sidebar_unread;

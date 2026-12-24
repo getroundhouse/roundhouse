@@ -98,9 +98,12 @@ pub struct AccountDefault {
 }
 
 /// The last parent folder remains available after switching back to managed clones.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CloneSettings {
+    #[n(1)]
     pub managed: bool,
+    #[n(2)]
     pub folder: Option<String>,
 }
 

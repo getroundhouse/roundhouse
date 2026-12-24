@@ -1,12 +1,12 @@
 use protocol::client::admin::ClientInUse;
-use protocol::client::records::CheckProjectFolder;
+use protocol::client::machines::ReadBuildLog;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 
 use super::stand_ins::{doesnt_know, listing};
 use crate::stand_in_hub::{self, Does};
 use crate::{Connection, Hub};
 
-/// Answers whether its client is in use, and refuses everything else, such as a folder check, which a test asks for
+/// Answers whether its client is in use, and refuses everything else, such as a build log read, which a test asks for
 /// to know the hub has heard everything sent before it.
 fn hub_that_hears() -> (Connection, flume::Receiver<ClientRequest>) {
     hub_that_hears_holding(None)
@@ -44,7 +44,7 @@ fn said(heard: &flume::Receiver<ClientRequest>, count: usize) -> Vec<bool> {
 /// completed a subsequent request on the same connection.
 fn said_by_now(hub: &Hub, heard: &flume::Receiver<ClientRequest>) -> Vec<bool> {
     waiting::thread::wait("in-use reports to settle", || hub.in_use_in_flight() == 0);
-    let _ = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
+    let _ = hub.ask(ReadBuildLog { project: "p".into(), image: "i".into() }).wait();
     heard.try_iter().filter_map(|request| in_use_said(&request)).collect()
 }
 
@@ -100,7 +100,7 @@ fn a_hub_hears_each_change_in_turn_and_each_says_whats_newest_as_it_goes() {
     waiting::thread::wait("queued in-use reports to wait their turn or send early", || {
         hub.in_use_waiting() == 3 || hub.in_use_in_flight() < 4 || !heard.is_empty()
     });
-    let _ = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
+    let _ = hub.ask(ReadBuildLog { project: "p".into(), image: "i".into() }).wait();
     let while_unanswered: Vec<bool> = heard.try_iter().filter_map(|request| in_use_said(&request)).collect();
     answer.send(()).unwrap();
     let once_answered = said(&heard, 3);

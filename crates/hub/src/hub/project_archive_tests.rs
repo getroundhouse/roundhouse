@@ -80,7 +80,7 @@ fn site(hub: &Hub, id: &str, names: &[&str]) -> Project {
 
 fn removing(project: &Project, id: &RepositoryId) -> ProjectAdd {
     ProjectAdd {
-        client_request_id: "remove".into(),
+        client_request_id: format!("remove-{id}").into(),
         project: AddTo::Edit { id: project.id.clone(), expected: project.rev, remove: vec![id.clone()], force: false },
         repositories: vec![],
         clones: None,

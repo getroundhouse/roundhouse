@@ -241,7 +241,7 @@ fn the_first_list_opens_the_workspace_without_showing_an_empty_sidebar(cx: &mut 
     assert!(!ui.has("installed-version"));
     assert!(ui.has("hub-switcher"));
     assert!(!ui.has("toggle-sidebar"));
-    assert!(!ui.has("add-project"));
+    assert!(!ui.has("sidebar-add"));
     ui.cx.executor().advance_clock(Duration::from_secs(30));
     assert!(ui.has("connection-stage"), "a hub already sending its list can finish");
     assert!(!ui.has("try-hub-again"));
@@ -249,7 +249,7 @@ fn the_first_list_opens_the_workspace_without_showing_an_empty_sidebar(cx: &mut 
     held.let_go();
     ui.wait("the chat", |ui| ui.has(look::Region::Composer.id()));
     assert!(!ui.has("connection-stage"));
-    assert!(ui.has("add-project"));
+    assert!(ui.has("sidebar-add"));
     assert!(ui.has("toggle-sidebar"));
 }
 

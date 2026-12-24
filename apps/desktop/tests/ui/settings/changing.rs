@@ -49,13 +49,13 @@ fn saved_as(settings_file: &Path, on: bool) -> bool {
 fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_was(cx: &mut TestAppContext) {
     let (hub, mut ui) = in_a_workspace(cx);
     ui.input("half");
-    assert!(ui.has("toggle-diff") && ui.has("add-project"));
+    assert!(ui.has("toggle-diff") && ui.has("sidebar-add"));
     assert!(ui.changes_open(), "the sidebar of changes starts open");
     let switcher = ui.bounds("hub-switcher");
 
     open_settings(&mut ui);
     assert!(!ui.has("toggle-diff"), "the workspace is hidden");
-    assert!(!ui.has("add-project"), "and so is the sidebar");
+    assert!(!ui.has("sidebar-add"), "and so is the sidebar");
     assert_eq!(ui.bounds("hub-switcher"), switcher, "opening Settings keeps the hub switcher in place");
     ui.click("settings-back");
     assert!(!settings_showing(&mut ui), "the button goes back");

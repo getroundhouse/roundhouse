@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use protocol::client::records::{CheckProjectFolder, ProjectFolder};
+use protocol::client::machines::{BuildLog, ReadBuildLog};
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 use protocol::prompt::Prompt;
 
@@ -8,11 +8,11 @@ use super::stand_ins::{doesnt_know, listing};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, Hub, View, Written};
 
-fn folder() -> ProjectFolder {
-    ProjectFolder { path: "/r".into(), has_address: false, state: None, github: None }
+fn log() -> BuildLog {
+    BuildLog { text: "done".into() }
 }
 
-/// Holds a folder check, a prompt and a prompt queued until `release` is sent something, then does what
+/// Holds a build log read, a prompt and a prompt queued until `release` is sent something, then does what
 /// `then` says.
 fn hub_holding(
     socket: &Path,
@@ -22,7 +22,7 @@ fn hub_holding(
     let heard = stand_in_hub::listen(socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
-        } else if checking_folder(&request) || prompt(&request) || queued(&request) {
+        } else if reading_log(&request) || prompt(&request) || queued(&request) {
             Does::After(release.clone(), Box::new(then()))
         } else {
             doesnt_know()
@@ -31,9 +31,9 @@ fn hub_holding(
     (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
-/// What answers a folder check, and refuses a prompt, which answers it all the same.
+/// What answers a build log read, and refuses a prompt, which answers it all the same.
 fn answers() -> Does {
-    Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::ProjectFolder(folder()))))
+    Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::BuildLog(log()))))
 }
 
 /// A `Hub` carried on to another stand-in once the first has heard what `asks` asked, with what lets the first go on.
@@ -61,8 +61,8 @@ fn carried_on_after<T>(
     CarriedOn { hub, asked, release, _dir: dir }
 }
 
-fn checking_folder(request: &ClientRequest) -> bool {
-    matches!(request, ClientRequest::CheckProjectFolder(_))
+fn reading_log(request: &ClientRequest) -> bool {
+    matches!(request, ClientRequest::ReadBuildLog(_))
 }
 
 fn prompt(request: &ClientRequest) -> bool {
@@ -75,7 +75,8 @@ fn queued(request: &ClientRequest) -> bool {
 
 #[test]
 fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
-    let on = carried_on_after(answers, |hub| hub.ask(CheckProjectFolder { path: "/r".into() }), checking_folder);
+    let on =
+        carried_on_after(answers, |hub| hub.ask(ReadBuildLog { project: "p".into(), image: "i".into() }), reading_log);
     let finished = on.hub.commands().finished();
     let before = finished.try_recv().is_ok();
     on.release.send(()).unwrap();
@@ -117,8 +118,11 @@ fn a_prompt_queued_on_the_connection_before_shows_until_it_s_answered() {
 
 #[test]
 fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
-    let on =
-        carried_on_after(|| Does::HangsUp, |hub| hub.ask(CheckProjectFolder { path: "/r".into() }), checking_folder);
+    let on = carried_on_after(
+        || Does::HangsUp,
+        |hub| hub.ask(ReadBuildLog { project: "p".into(), image: "i".into() }),
+        reading_log,
+    );
     let finished = on.hub.commands().finished();
     on.release.send(()).unwrap();
 

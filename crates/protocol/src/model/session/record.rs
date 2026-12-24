@@ -4,9 +4,10 @@ use super::super::{
     AccountId, AccountSource, ApprovalId, DecisionDraft, Draft, Follow, ModelName, QueuedPrompt, Rev, Seq, SessionId,
     StartedBy, Title, TitleSource, WorkspaceId,
 };
+use super::SessionStatus;
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, Settings};
-use crate::event::{AgentTask, TaskKind, TurnOutcome};
+use crate::event::{AgentTask, TurnOutcome};
 
 #[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -45,141 +46,82 @@ impl AgentKind {
     }
 }
 
-/// `Unknown`, a status from a newer peer, is in none of the groupings its methods make, since this build can't tell
-/// what it claims of the agent.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionStatus {
-    Idle,
-    Running,
-    WaitingApproval,
-    /// The agent went away mid-turn. The next prompt resumes the conversation.
-    Interrupted,
-    /// The turn has ended, and work the agent started in the background, such as a command, is still going. The
-    /// agent picks up again by itself when it finishes, and a prompt starts a turn meanwhile.
-    Background,
-    #[serde(other)]
-    Unknown,
-}
-
-impl SessionStatus {
-    /// Work left in the background isn't a turn, and when the agent picks up again after it, that's a new turn.
-    pub fn in_turn(self) -> bool {
-        match self {
-            SessionStatus::Running | SessionStatus::WaitingApproval => true,
-            SessionStatus::Idle | SessionStatus::Interrupted | SessionStatus::Background | SessionStatus::Unknown => {
-                false
-            }
-        }
-    }
-
-    pub fn is_active(self) -> bool {
-        match self {
-            SessionStatus::Running | SessionStatus::WaitingApproval | SessionStatus::Background => true,
-            SessionStatus::Idle | SessionStatus::Interrupted | SessionStatus::Unknown => false,
-        }
-    }
-
-    pub fn only_waits(self, background: &[AgentTask]) -> bool {
-        self == SessionStatus::Background
-            && !background.is_empty()
-            && background.iter().all(|task| task.kind == TaskKind::Wait)
-    }
-
-    /// A wait alone does not count because the next hub keeps it and can start the agent when it ends.
-    pub fn counts_as_running(self, background: &[AgentTask]) -> bool {
-        self.is_active() && !self.only_waits(background)
-    }
-
-    /// The chat ends with the working line only then, and only then do the agent's requests keep the cache warm.
-    pub fn is_working(self) -> bool {
-        match self {
-            SessionStatus::Running => true,
-            SessionStatus::Idle
-            | SessionStatus::WaitingApproval
-            | SessionStatus::Interrupted
-            | SessionStatus::Background
-            | SessionStatus::Unknown => false,
-        }
-    }
-
-    /// A turn ends by coming to one of these. An agent that went away mid-turn isn't between turns, since its turn
-    /// never ended.
-    pub fn between_turns(self) -> bool {
-        match self {
-            SessionStatus::Idle | SessionStatus::Background => true,
-            SessionStatus::Running
-            | SessionStatus::WaitingApproval
-            | SessionStatus::Interrupted
-            | SessionStatus::Unknown => false,
-        }
-    }
-
-    /// Work in the background isn't done, since the agent picks up again by itself when it finishes, so a queued prompt
-    /// waits for it.
-    pub fn is_done(self) -> bool {
-        match self {
-            SessionStatus::Idle | SessionStatus::Interrupted => true,
-            SessionStatus::Running
-            | SessionStatus::WaitingApproval
-            | SessionStatus::Background
-            | SessionStatus::Unknown => false,
-        }
-    }
-}
-
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Session {
+    #[n(1)]
     pub id: SessionId,
+    #[n(2)]
     pub workspace_id: WorkspaceId,
+    #[n(3)]
     pub agent: AgentKind,
     /// What the running run claims, from when it says until it exits. A client offers these, and what the chat's kind
     /// claims when there are none. *Unconfirmed:* that they go with the run, and what a client offers then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub agent_capabilities: Option<super::super::RunCapabilities>,
+    #[n(5)]
     pub model: ModelName,
     /// One the agent went into by itself, which its kind doesn't offer, can be one this build doesn't know.
+    #[n(6)]
     pub mode: ApprovalMode,
+    #[n(7)]
     pub effort: Effort,
     #[serde(default, skip_serializing_if = "crate::capability::settings::Speed::is_standard")]
+    #[n(8)]
     pub speed: crate::capability::settings::Speed,
+    #[n(9)]
     pub status: SessionStatus,
     /// The newest event when this copy was read. Every event moves it and `updated_at_ms`, and the feed doesn't
     /// announce that, so the log says how far a session has got.
+    #[n(10)]
     pub last_seq: Seq,
+    #[n(11)]
     pub created_at_ms: i64,
     #[serde(default, skip_serializing_if = "StartedBy::is_person")]
+    #[n(12)]
     pub started_by: StartedBy,
+    #[n(13)]
     pub updated_at_ms: i64,
     /// `None` until its first prompt or a rename.
     #[serde(default, deserialize_with = "Title::deserialize_optional")]
+    #[cbor(decode_with = "Title::decode_optional")]
+    #[n(14)]
     pub title: Option<Title>,
     #[serde(default)]
+    #[n(15)]
     pub closed_at_ms: Option<i64>,
     /// The event that ended the newest turn, 0 until one has. It moves with a change of status, so the feed announces
     /// it.
     #[serde(default)]
+    #[n(16)]
     pub reply_seq: Seq,
     /// `None` until a turn has ended, and for one that ended without saying.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(17)]
     pub reply_outcome: Option<TurnOutcome>,
     /// `None` until a turn has started, and for a chat whose newest turn started before the hub kept this. It moves
     /// with a change of status, so the feed announces it.
     #[serde(default)]
+    #[n(18)]
     pub turn_started_at_ms: Option<i64>,
     /// When the person last sent a prompt, as it's sent or queued rather than when the queue sends it, or answered a
     /// question or an approval. `None` until then, and for a chat last sent something before the hub kept this.
     #[serde(default)]
+    #[n(19)]
     pub user_active_at_ms: Option<i64>,
     /// How far the person has read, so a reply past it is unread.
     #[serde(default)]
+    #[n(20)]
     pub read_seq: Seq,
     /// Empty once the agent has gone, since it takes that work with it.
     #[serde(default)]
+    #[n(21)]
     pub background_tasks: Vec<AgentTask>,
     /// The open ones, oldest first. A client of a build from before follows reads none, since it reads `waits`.
     /// Goes at client protocol 7: a hub of the build before sends them as `waits`.
     #[serde(default, alias = "waits")]
+    #[n(22)]
     pub follows: Vec<Follow>,
     /// For a chat on a login the hub holds, the account the chat is on, which a moved chat names before its agent
     /// launches there. Otherwise the account its newest launch ran under, which for an ambient login can differ at
@@ -187,6 +129,7 @@ pub struct Session {
     /// the worker is asked about an ambient one, and for a chat that hasn't launched since before the hub kept this.
     /// It stays once the agent has gone.
     #[serde(default)]
+    #[n(23)]
     pub account: Option<AccountId>,
     /// Where every launch, resume and title call of the chat's agent takes its login: the hub, for `account`, or the
     /// ambient login of the workspace's machine. The first launch takes its kind's default, or the ambient login while
@@ -198,44 +141,58 @@ pub struct Session {
     /// `None` until the chat's agent first launches, and for a chat on none from before sources, whose next launch
     /// takes its kind's default. The hub's with no `account` reads as `None` too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(24)]
     pub account_source: Option<AccountSource>,
     /// Oldest first.
     #[serde(default)]
+    #[n(25)]
     pub queued: Vec<QueuedPrompt>,
     /// The queue waits for the person, as [`QueuedPrompt`] says.
     #[serde(default)]
+    #[n(26)]
     pub queue_held: bool,
     /// Whether Automatic chose the account at the chat's first launch, rather than a default or the person moving it,
     /// as [`Choice::Automatic`](crate::client::accounts::Choice::Automatic) says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(27)]
     pub placed_automatically: bool,
     /// Automatic found no account with usage to spare as the agent was to start, so what was sent was dropped. Until a
     /// move or a launch puts the chat on an account.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(28)]
     pub needs_an_account: bool,
     #[serde(default, skip_serializing_if = "super::super::Interaction::is_typing")]
+    #[n(29)]
     pub interaction: super::super::Interaction,
     /// Empty once the chat is closed.
     #[serde(default, skip_serializing_if = "Draft::is_empty")]
+    #[n(30)]
     pub draft: Draft,
     /// One for a request that has gone means nothing. `None` once the chat is closed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(31)]
     pub decision_draft: Option<DecisionDraft>,
     /// Oldest first, changed in the same commit as the event that changes them.
+    #[n(32)]
     pub open_approvals: Vec<OpenApproval>,
     /// The prompts the agent has yet to take or drop, a compaction asked for included, oldest first, changed in the
     /// same commit as the event that changes them. Until it's empty the queue doesn't send and a compaction is
     /// refused. `None` where the hub can't read them, which leaves a compaction to the hub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(33)]
     pub untaken: Option<Vec<Seq>>,
     /// Whether there's a conversation to compact. `None` where that's not known, which leaves a compaction to the hub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(34)]
     pub agent_opened: Option<bool>,
+    #[n(35)]
     pub rev: Rev,
     /// The next choice in the picker. Older hubs only report the settings in use.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(36)]
     pub composer: Option<Box<crate::prompt::ComposerSelection>>,
     #[serde(default)]
+    #[n(37)]
     pub title_source: TitleSource,
 }
 
@@ -260,9 +217,12 @@ pub enum AskingToCompact {
     NothingToCompact,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct OpenApproval {
+    #[n(1)]
     pub seq: Seq,
+    #[n(2)]
     pub approval_id: ApprovalId,
 }
 

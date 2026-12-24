@@ -14,6 +14,20 @@ pub trait Refusal {
     fn refusal(&self) -> Option<String>;
 }
 
+impl Refusal for protocol::client::sidebar::EditOutcome {
+    fn refusal(&self) -> Option<String> {
+        match self {
+            Self::Applied | Self::Created { .. } => None,
+            Self::MissingSection => Some("The section no longer exists.".into()),
+            Self::MissingWorkspace => Some("The workspace no longer exists.".into()),
+            Self::InvalidName => Some(format!(
+                "Give the section a name of up to {} characters.",
+                protocol::model::Title::MOST_TYPED_CHARS
+            )),
+        }
+    }
+}
+
 impl Refusal for RenameOutcome {
     fn refusal(&self) -> Option<String> {
         match self {

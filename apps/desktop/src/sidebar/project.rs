@@ -1,16 +1,13 @@
-use std::f32::consts::FRAC_PI_2;
-
-use gpui_kit::component::{Icon, IconName, h_flex};
+use client_ui::sidebar::{Folds, GroupHeading};
+use gpui_kit::component::{Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, radians,
+    AnyElement, Context, ElementId, IntoElement, StatefulInteractiveElement as _, TestSupportExt as _, Window,
 };
-use look::{Hand as _, IconSizing as _, Typeset as _};
-use protocol::model::{Project, ProjectId, WorkspaceId};
+use protocol::model::{ProjectId, WorkspaceId};
 
-use super::drag::{Dragged, Dragging};
-use super::{ROW_PAD, ROW_SIZE, has_line, lists, needs_a_look, row_icon};
+use super::drag::{self, Dragged};
+use super::plus;
 use crate::app::AppView;
 use crate::sides::{Side, Sidebar};
 
@@ -18,99 +15,39 @@ use crate::sides::{Side, Sidebar};
 /// agents are doing isn't about the person.
 pub(super) fn row(
     app: &AppView,
-    project: &Project,
-    collapsed: bool,
-    out: f32,
-    window: &Window,
+    index: usize,
+    fold: Folds,
+    window: &mut Window,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
+    let project = &app.records().projects()[index];
     let toggled = project.id.clone();
-    let group = SharedString::from(format!("project-{}", project.id));
-    let empty = !app.records().workspaces().iter().any(|w| w.project_id == project.id && has_line(w));
-    let (text, muted, faint) = {
-        let colors = look::colors(cx);
-        (colors.text, colors.text_muted, colors.text_faint)
+    let counts = app.sidebar.counts[index];
+    let heading = GroupHeading {
+        id: format!("project-{}", project.id).into(),
+        name: project.name.clone().into(),
+        icon: Some(Icon::new(IconName::Folder)),
+        attention: counts.attention,
+        fold: counts.has_workspaces.then_some(fold),
     };
-    let chevron = (!empty).then(|| chevron(collapsed, out, group.clone(), faint, window));
-    let its = app.records().workspaces().iter().filter(|w| w.project_id == project.id && lists(w));
-    let to_look_at = if collapsed { its.filter(|w| needs_a_look(app, w, cx)).count() } else { 0 };
-    let name_color = if to_look_at > 0 { text } else { muted };
-    let name = div().min_w_0().truncate().typeset(look::Type::Body, window).emphasis().text_color(name_color);
-    let to_look_at = (to_look_at > 0).then(|| needing_a_look(&project.id, to_look_at));
-    let (dragged, this) = (Dragged(project.id.clone()), cx.weak_entity());
-    h_flex()
-        .id(ElementId::Name(group.clone()))
-        .group(group)
-        // An open hand rather than a pointing one, since the row can be dragged, whatever a press does.
-        .grab()
-        .on_drag(dragged, move |Dragged(project), grip, _, cx| {
-            let dragging = Dragging::held(project.clone(), grip.y);
-            let _ = this.update(cx, |app, cx| {
-                app.sidebar.dragging = Some(dragging);
-                cx.notify();
-            });
-            cx.new(|_| Dragged(project.clone()))
-        })
-        .when(!empty, |row| {
-            row.role(Role::Button)
-                .aria_label(project.name.clone())
-                .aria_expanded(!collapsed)
-                .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
-        })
-        .w_full()
-        .h(ROW_SIZE.height(window))
-        .px(ROW_PAD)
-        .gap(look::Space::Small)
-        .child(row_icon(IconName::Folder, faint, window))
-        .child(
-            h_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(look::Space::XSmall)
-                .child(name.child(project.name.clone()))
-                .children(chevron),
-        )
-        .children(to_look_at)
-        .child(new_workspace(app, project, cx))
+    let new_in = project.id.clone();
+    let creating = app.creating_in(cx) == Some(&project.id);
+    let id = ElementId::Name(format!("new-in-{}", project.id).into());
+    let row = plus::heading(heading, id, window, cx, |button, cx| {
+        let button = if app.is_connected() && app.current_project().as_ref() == Some(&project.id) {
+            button.tooltip_with_action("New workspace", &crate::NewWorkspace, None)
+        } else {
+            button.tooltip("New workspace")
+        };
+        button
+            .waiting(creating)
+            .keeps_its_press()
+            .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
+    });
+    drag::heading(row, Dragged::Project(project.id.clone()), cx)
+        .when(counts.has_workspaces, |row| row.on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx))))
         .test_support()
         .into_any_element()
-}
-
-fn new_workspace(app: &AppView, project: &Project, cx: &mut Context<AppView>) -> look::Button {
-    let new_in = project.id.clone();
-    let creating = app.busy.creating_in() == Some(&project.id);
-    let button = look::icon_button(
-        ElementId::Name(format!("new-in-{}", project.id).into()),
-        look::ButtonKind::Quiet,
-        look::ControlSize::Small,
-        IconName::Plus,
-    );
-    let button = if app.is_connected() && app.current_project().as_ref() == Some(&project.id) {
-        button.tooltip_with_action("New workspace", &crate::NewWorkspace, None)
-    } else {
-        button.tooltip("New workspace")
-    };
-    button
-        .waiting(creating)
-        // A left press stops here, so the row under it isn't pressed too, which would collapse the project, or
-        // start dragging it.
-        .keeps_its_press()
-        .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
-}
-
-fn needing_a_look(project: &ProjectId, count: usize) -> look::Count {
-    let says = if count == 1 { "1 workspace needs a look".into() } else { format!("{count} workspaces need a look") };
-    look::count(look::CountKind::NeedsALook, count)
-        .said(ElementId::Name(format!("project-needs-a-look-{project}").into()), says)
-}
-
-/// Shows under the pointer, so it's plain a press collapses the project, and while it's collapsed, so it isn't taken
-/// for a project with no workspaces. It turns with the fold, by how far `out` the workspaces are.
-fn chevron(collapsed: bool, out: f32, group: SharedString, color: Hsla, window: &Window) -> Div {
-    let chevron = Icon::new(IconName::ChevronRight).sized(look::IconSize::Regular, window).text_color(color);
-    let chevron = chevron.rotate(radians(FRAC_PI_2 * out));
-    let chevron = div().flex_none().child(chevron);
-    if collapsed { chevron } else { chevron.invisible().group_hover(group, Styled::visible) }
 }
 
 impl AppView {
@@ -125,7 +62,28 @@ impl AppView {
 
     pub(crate) fn show_in_sidebar(&mut self, workspace: &WorkspaceId, cx: &mut Context<Self>) {
         let Some(project) = self.records().workspace(workspace).map(|w| w.project_id.clone()) else { return };
-        self.expand_project(&project, cx);
+        if let Some(filter) = self.sidebar_filter(cx) {
+            if filter == project && crate::settings::get(cx).sidebar_layout == super::Layout::Project {
+                return;
+            }
+            if filter != project {
+                crate::settings::change(cx, |s| s.sidebar_filter = None);
+            }
+        }
+        if self.sidebar.sections.pinned.contains(workspace) {
+            return;
+        }
+        let settings = crate::settings::get(cx);
+        match settings.sidebar_layout {
+            super::Layout::Project => self.expand_project(&project, cx),
+            super::Layout::Sections => {
+                let section = self.sidebar.sections.sections.iter().find(|s| s.workspaces.contains(workspace));
+                if let Some(section) = section {
+                    self.expand_section(section.id.clone(), cx);
+                }
+            }
+            super::Layout::Status | super::Layout::Recent => {}
+        }
     }
 
     fn expand_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
@@ -135,12 +93,20 @@ impl AppView {
     }
 
     pub(crate) fn reveal_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
-        let Some((_, group)) = self.sidebar.groups.iter().find(|(id, _)| id == project) else { return };
-        self.sidebar_scroll.set_offset(gpui_kit::point(self.sidebar_scroll.offset().x, -group.start));
+        let top = if let Some((_, group)) =
+            self.sidebar.groups.iter().find(|(id, _)| matches!(id, Dragged::Project(p) if p == project))
+        {
+            let start = group.start;
+            self.expand_project(project, cx);
+            start
+        } else {
+            crate::settings::change(cx, |s| s.sidebar_filter = Some(project.clone()));
+            gpui_kit::Pixels::ZERO
+        };
+        self.sidebar_scroll.set_offset(gpui_kit::point(self.sidebar_scroll.offset().x, -top));
         if Side::Left.state(cx) == Sidebar::Hidden {
             Side::Left.toggle(cx);
         }
-        self.expand_project(project, cx);
         cx.notify();
     }
 

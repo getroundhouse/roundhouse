@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use client_core::Connection;
-use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
+use protocol::client::projects::ProjectsClient;
+use protocol::client::records::{AddTo, ProjectAdd, ProjectAddition, RepositoryChoice};
 use protocol::model::{
     DiffComment, NewWorkspaceDraftToKeep, Project, ProjectId, Session, SessionId, Workspace, WorkspaceId,
     WorkspaceStatus,
@@ -22,9 +23,13 @@ pub fn add_checkout(client: &Connection, path: &Path) -> Project {
         repositories: vec![RepositoryChoice::Folder { path: checkout.to_owned() }],
         clones: None,
     };
-    let added = client.call(request).unwrap();
+    let added = add_project(client, request).unwrap();
     let id = added.added.unwrap_or_else(|| panic!("checkout add failed: {:?}", added.steps));
     client.records().unwrap().projects.into_iter().find(|p| p.id == id).unwrap()
+}
+
+pub fn add_project(client: &Connection, plan: ProjectAdd) -> client_core::Result<ProjectAddition> {
+    Ok(client.send(|api: ProjectsClient| api.add(plan)).wait()?.into_result()?)
 }
 
 pub fn create_workspace(client: &Connection, project: &ProjectId) -> client_core::Result<Workspace> {

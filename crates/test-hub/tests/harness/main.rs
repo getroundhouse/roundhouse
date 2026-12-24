@@ -14,3 +14,4 @@ mod terminal_reads;
 mod titles;
 mod whole;
 mod windows;
+mod workspaces;

@@ -53,7 +53,6 @@ mod terminals;
 #[cfg(test)]
 mod tests;
 mod view;
-mod waiting;
 mod workspace_card;
 
 mod pane;

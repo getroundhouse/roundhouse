@@ -82,7 +82,7 @@ fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_we
     ui.click(home_row(&coming));
     ui.wait("its history while it comes back", |ui| ui.has("restore-workspace"));
     assert!(ui.off("restore-workspace"));
-    assert_eq!(hub.asked().count("workspace_restore"), 0);
+    assert_eq!(hub.asked().count("Workspaces.restore"), 0);
 }
 
 #[gpui_kit::test]
@@ -131,14 +131,14 @@ fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn an_archived_row_opens_history_and_only_its_restore_button_brings_the_workspace_back(cx: &mut TestAppContext) {
     let (hub, mut ui, first, _) = open_home_on_a_hub(cx);
-    hub.connect("test").unwrap().workspace_archive(&first, false).unwrap();
-    ui.wait("it to be archived", |ui| has(ui, &first, WorkspaceStatus::Archived) && ui.view().busy.is_free());
+    hub.connector_with_seven()(&"test".into()).unwrap().workspace_archive(&first, false).unwrap();
+    ui.wait("it to be archived", |ui| has(ui, &first, WorkspaceStatus::Archived) && ui.is_free());
 
     ui.click(home_row(&first));
     ui.wait("its read-only history", |ui| ui.view().selected() == Some(&first) && ui.has("restore-workspace"));
     assert!(ui.pane().is_none());
     assert!(has(&ui, &first, WorkspaceStatus::Archived));
-    assert_eq!(hub.asked().count("workspace_restore"), 0);
+    assert_eq!(hub.asked().count("Workspaces.restore"), 0);
 
     to_home(&mut ui);
     let held =
@@ -150,10 +150,10 @@ fn an_archived_row_opens_history_and_only_its_restore_button_brings_the_workspac
     ui.wait("its row to say so in place of the button", |ui| {
         ui.shows_label(&format!("home-doing-{first}"), "Restoring…")
     });
-    assert_eq!(hub.asked().count("workspace_restore"), 1);
+    assert_eq!(hub.asked().count("Workspaces.restore"), 1);
     held.release();
     ui.wait("it to be restored", |ui| {
-        has(ui, &first, WorkspaceStatus::Ready) && ui.view().busy.is_free() && ui.has("workspace-title")
+        has(ui, &first, WorkspaceStatus::Ready) && ui.is_free() && ui.has("workspace-title")
     });
     assert_eq!(ui.view().selected(), Some(&first), "it shows once it's back");
     assert!(!ui.has("home-page"));

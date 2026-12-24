@@ -2,19 +2,26 @@ use serde::{Deserialize, Serialize};
 
 use super::{CommentId, Rev, WorkspaceId};
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffSide {
+    #[n(1)]
     Old,
+    #[n(2)]
     New,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
 /// Inclusive line numbers in one version of the file.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LineSpan {
+    #[n(1)]
     pub first: u32,
+    #[n(2)]
     pub last: u32,
 }
 
@@ -32,14 +39,18 @@ impl std::fmt::Display for LineSpan {
 
 /// The lines above a comment. The comment's own side and line still place the box below
 /// the last row, even when an upward drag crossed a replacement.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommentRange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub old: Option<LineSpan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub new: Option<LineSpan>,
     /// A range that includes unchanged lines can't call every line added or removed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(3)]
     pub context: bool,
 }
 

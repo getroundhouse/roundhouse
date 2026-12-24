@@ -26,6 +26,7 @@ pub trait ClientToHub:
     + crate::client::updates::HubUpdates
     + crate::client::session_records::ChatRecords
     + crate::client::sessions::ReadMarks
+    + crate::client::sidebar::Sidebar
     + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
     + crate::terminal::reads::Terminals
@@ -35,7 +36,7 @@ pub trait ClientToHub:
     + crate::client::providers::Providers
     + crate::client::transcripts::Transcripts
     + crate::client::titles::Chats
-    + crate::client::titles::Workspaces
+    + crate::client::workspaces::Workspaces
 {
 }
 
@@ -72,6 +73,12 @@ mod tests {
         let spec = ClientToHub::spec();
         assert_eq!(spec.direction, "ClientToHub");
         assert_eq!(spec.method("Projects.summaries").unwrap().kind, rrpc::Kind::State);
+        assert_eq!(spec.method("Projects.github_repositories").unwrap().kind, rrpc::Kind::Query);
+        assert_eq!(spec.method("Projects.repository_owners").unwrap().kind, rrpc::Kind::Query);
+        assert_eq!(spec.method("Projects.add").unwrap().kind, rrpc::Kind::Command);
+        assert_eq!(spec.method("Projects.cancel_add").unwrap().kind, rrpc::Kind::Command);
+        assert_eq!(spec.method("Projects.check_folder").unwrap().kind, rrpc::Kind::Query);
+        assert_eq!(spec.method("Projects.progress").unwrap().kind, rrpc::Kind::State);
         let rename = spec.method("Projects.rename").unwrap();
         assert_eq!(rename.kind, rrpc::Kind::Command);
         assert_eq!(rename.timeout, Some(Duration::from_secs(3)));

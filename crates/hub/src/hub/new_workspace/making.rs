@@ -4,8 +4,8 @@ use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AttachmentId, ClientMessageId, ClientRequestId, DraftToKeep, NewWorkspaceDraftToKeep, Session, Workspace,
-    WorkspaceId,
+    AttachmentId, ClientMessageId, ClientRequestId, DraftToKeep, NewWorkspaceDraftToKeep, SectionId, Session,
+    Workspace, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptProblem, says_or_carries};
 use tracing::warn;
@@ -28,8 +28,9 @@ impl Hub {
         self: &Arc<Self>,
         made_of: NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
+        section: Option<SectionId>,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        self.new_workspace_on(made_of, client_request_id, Asked::FromTheDialog).await
+        self.new_workspace_on(made_of, client_request_id, Asked::FromTheDialog, section).await
     }
 
     pub(crate) async fn start_image_setup(
@@ -51,7 +52,7 @@ impl Hub {
             provider: Some(asked.provider),
             ..Default::default()
         };
-        self.new_workspace_on(draft, asked.client_request_id, Asked::ForImageSetup).await
+        self.new_workspace_on(draft, asked.client_request_id, Asked::ForImageSetup, None).await
     }
 
     async fn new_workspace_on(
@@ -59,6 +60,7 @@ impl Hub {
         made_of: NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
         asked: Asked,
+        section: Option<SectionId>,
     ) -> Result<NewWorkspaceMade, ApiError> {
         let Some(project_id) = made_of.project_id.clone() else {
             let message = "a workspace is made in a repository, and none was named";
@@ -79,6 +81,7 @@ impl Hub {
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
         let request = crate::hub::workspaces::WorkspaceToMake {
             project_id,
+            section,
             repository_id: made_of.repository_id.clone(),
             name: None,
             base_ref: None,

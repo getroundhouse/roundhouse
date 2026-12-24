@@ -2,6 +2,7 @@
 
 use client_core::add_project::SEARCH_PAUSE;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
+use protocol::client::github_repositories::GithubRepositoryList;
 use protocol::client::providers::ProvidersClient;
 use protocol::fixtures::{github_account, observed};
 use test_hub::{GithubRepositories, GithubScript, TestHub};
@@ -15,7 +16,7 @@ fn a_named_project_takes_both_repositories_and_another_can_use_one_of_them(cx: &
     repos.set("R_signals", "ada/signals");
     let hub = with_an_account(repos);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("both repositories", |ui| ui.has("github-repository-R_signals"));
     ui.click("add-project-name");
     ui.input("Site");
@@ -30,7 +31,7 @@ fn a_named_project_takes_both_repositories_and_another_can_use_one_of_them(cx: &
     let site = ui.view().records().projects()[0].clone();
     assert_eq!(site.name, "Site");
     assert_eq!(ui.view().records().repositories(&site.id).count(), 2);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the same repository offered", |ui| ui.has("github-repository-R_signals"));
     ui.click("github-repository-R_signals");
     ui.click("add-project-confirm");
@@ -48,7 +49,7 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
     repos.set("R_signals", "ada/signals");
     let hub = with_an_account(repos);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the repositories ada can see", |ui| ui.has("github-repository-R_notes"));
 
     ui.input("sig");
@@ -71,7 +72,7 @@ fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContex
     }
     let hub = with_an_account(repos);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the first page", |ui| ui.has("github-repository-R_00"));
 
     ui.scroll("add-project-list", ScrollDelta::Pixels(point(px(0.0), px(-100_000.0))));
@@ -91,7 +92,7 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
     let hub = with_an_account(repos.clone());
     let mut ui = Ui::open_on(cx, &hub);
 
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("why there's no list", |ui| ui.has("add-project-unlisted"));
     repos.fail(false);
     ui.click("add-project-try-again");
@@ -107,6 +108,33 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_lost_reply_leaves_the_project_visible_and_trying_again_never_adds_a_second_copy(cx: &mut TestAppContext) {
+    let repos = GithubRepositories::default();
+    repos.set("R_notes", "ada/notes");
+    let hub = with_an_account(repos);
+    hub.wire().disconnect_after_next_seven("Projects.add");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.pick_item("sidebar-add", "Add project");
+    ui.wait("the repository", |ui| ui.has("github-repository-R_notes"));
+    ui.click("github-repository-R_notes");
+    ui.click("add-project-confirm");
+
+    ui.wait("the saved project and missing reply", |ui| {
+        ui.view().records().projects().len() == 1 && ui.has("add-project-failure")
+    });
+    assert_eq!(
+        ui.label("add-project-failure").as_deref(),
+        Some("Tried to add the project, but the hub didn't respond.")
+    );
+    assert_eq!(hub.asked().count("Projects.add"), 1);
+
+    ui.click("add-project-confirm");
+    ui.wait("the same project confirmed", |ui| !ui.has_dialog());
+    assert_eq!(hub.asked().count("Projects.add"), 2);
+    assert_eq!(hub.projects().len(), 1);
+}
+
+#[gpui_kit::test]
 fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     let repos = GithubRepositories::default();
     repos.set("R_notes", "ada/notes");
@@ -114,21 +142,21 @@ fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     let hub = with_an_account(repos);
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("every repository", |ui| ui.has("github-repository-R_notes"));
 
     for key in ["s", "i", "g"] {
         ui.input(key);
         ui.frame();
     }
-    let while_typing = asked.count("github_repository_list");
+    let while_typing = asked.count("Projects.github_repositories");
     ui.cx.executor().advance_clock(SEARCH_PAUSE);
     ui.wait("what the search finds", |ui| !ui.has("github-repository-R_notes"));
 
     assert_eq!(while_typing, 1, "only the list as it opened");
-    assert_eq!(asked.count("github_repository_list"), 2);
-    let last = asked.last("github_repository_list").unwrap();
-    assert_eq!(last["search"], "sig");
+    assert_eq!(asked.count("Projects.github_repositories"), 2);
+    let (last,): (GithubRepositoryList,) = asked.last_input("Projects.github_repositories").unwrap();
+    assert_eq!(last.search, "sig");
     assert!(ui.has("github-repository-R_signals"));
 }
 
@@ -139,7 +167,7 @@ fn the_current_selection_stays_above_the_next_search(cx: &mut TestAppContext) {
     repos.set("R_signals", "ada/signals");
     let hub = with_an_account(repos);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("notes", |ui| ui.has("github-repository-R_notes"));
     ui.click("github-repository-R_notes");
     ui.click("add-project-search");
@@ -158,13 +186,13 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
 
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("why there's no list", |ui| ui.has("add-project-no-account"));
     ui.click("add-project-connect");
     ui.wait("Settings", |ui| ui.has("settings-page-git"));
 
     assert!(!ui.has_dialog());
-    assert_eq!(asked.count("github_repository_list"), 0, "nothing to ask as");
+    assert_eq!(asked.count("Projects.github_repositories"), 0, "nothing to ask as");
 }
 
 #[gpui_kit::test]
@@ -208,7 +236,7 @@ fn a_folder_warns_as_a_provider_declares_a_separate_filesystem_while_the_dialog_
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(folder.path().join(".git")).unwrap();
     let path = folder.path().to_path_buf();
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.click("add-project-folder");
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
     ui.wait("the checked folder and the watch", |ui| {
@@ -263,16 +291,19 @@ fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(c
     let mut ui = Ui::open_on(cx, &hub);
     assert!(ui.view().records().projects().is_empty());
     assert!(ui.off("create"), "with no project to make a workspace in");
+    let preview = hub.wire().hold_seven_requests("Projects.check_folder");
 
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.click("add-project-folder");
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
 
-    ui.wait("the folder in the dialog", |ui| ui.has("project-folder-0"));
+    ui.wait("the folder under inspection", |ui| ui.has("project-folder-0") && preview.held() == 1);
+    assert!(ui.off("add-project-confirm"));
     ui.click("project-folder-0");
     ui.wait("the cross on the folder", |ui| ui.has("remove-folder-0"));
     ui.click("remove-folder-0");
     assert!(!ui.has("project-folder-0"));
+    preview.let_go();
     ui.click("add-project-folder");
     let path = folder.path().to_path_buf();
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
@@ -280,7 +311,7 @@ fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(c
     assert!(ui.view().records().projects().is_empty());
     ui.click("add-project-confirm");
     ui.wait("the project and the add reply", |ui| ui.view().records().projects().len() == 1 && !ui.has_dialog());
-    assert!(ui.has("add-project"), "it's still there to add another");
+    assert!(ui.has("sidebar-add"), "it's still there to add another");
     assert!(ui.on("create"), "with a project to make one in");
 }
 
@@ -292,7 +323,7 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     let hub = with_an_account(repos);
     let (_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("the repository", |ui| ui.has("github-repository-R_signals"));
     ui.click("github-repository-R_signals");
     ui.click("add-project-confirm");

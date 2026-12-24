@@ -98,7 +98,7 @@ impl Hub {
             client_attempts: crate::retries::Attempts::default(),
             chat_writes: crate::retries::Attempts::default(),
             worker_attempts: crate::retries::Attempts::default(),
-            additions: Mutex::default(),
+            additions: super::project_add::Additions::default(),
             links: super::repo_links::Passes::default(),
             repositories_seen: super::repo_links::SeenLately::default(),
             observations: parts.observations,

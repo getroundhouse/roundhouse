@@ -4,7 +4,7 @@ use request::ClientRequest;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ApiError, admin, agent, attachments, feed, github_apps, hello, log, new_workspace, proposals, records, request,
+    ApiError, admin, agent, attachments, feed, github_apps, hello, log, new_workspace, proposals, request,
     tool_server_checks, tool_server_saves, tool_sign_ins, workspaces,
 };
 use crate::attachment::Attachment;
@@ -78,12 +78,8 @@ crate::rpc::shared_responses! {
     /// Boxed, so every other response isn't as large.
     NewWorkspaceMade[Box<new_workspace::NewWorkspaceMade>],
     Repo(Project) => |value| vec![Record::Project(value.clone())],
-    ProjectFolder(records::ProjectFolder),
-    ProjectAddition(records::ProjectAddition),
     MachineInfo(super::machines::MachineInfo),
     BuildLog(super::machines::BuildLog),
-    RepositoryOwners(super::github_repositories::RepositoryOwners),
-    GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),
     Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],
     FileDiff(FileDiff),
@@ -266,11 +262,14 @@ pub enum HubFrame {
 
 /// Every protocol's replies take this form. On shared streams it sits beside a call ID. A dedicated stream
 /// carries just the outcome, with the method's own success type.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome<T> {
-    Response(T),
-    Error(ApiError),
+    #[n(1)]
+    Response(#[n(1)] T),
+    #[n(2)]
+    Error(#[n(1)] ApiError),
 }
 
 impl<T> From<Result<T, ApiError>> for Outcome<T> {

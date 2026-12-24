@@ -55,7 +55,7 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
     hub.update_workspace(&first, |w| w.user_active_at_ms = Some(NOW_MS));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
-    assert!(!ui.visible("sort-workspaces"), "the button shows only while the pointer is on the heading");
+    assert!(ui.visible("sort-workspaces"), "the sliders are visible before pointing at the list");
     let made = [first.clone(), second.clone(), third.clone()];
 
     let sorted = [first.clone(), third.clone(), second.clone()];
@@ -219,7 +219,7 @@ fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_
     let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
     let making =
         hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
-    let (client, project) = (hub.connect("elsewhere").unwrap(), ui.first_project_id());
+    let (client, project) = (hub.connector_with_seven()(&"elsewhere".into()).unwrap(), ui.first_project_id());
     let known = [first.clone(), second.clone(), third.clone()];
     hub.advance_clock(1_000);
 

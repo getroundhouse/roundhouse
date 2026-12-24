@@ -146,7 +146,7 @@ pub(super) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::WaitFor("new-workspace-provider"),
             Step::Click("new-workspace-model"),
             Step::Click("picker-models"),
@@ -159,7 +159,7 @@ pub(super) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Click("new-workspace-model"),
             Step::Click("picker-models"),
             Step::Click("filter-agents"),
@@ -172,7 +172,7 @@ pub(super) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Click("new-workspace-model"),
             Step::Click("picker-models"),
             Step::Click("filter-agents"),
@@ -186,7 +186,7 @@ pub(super) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Click("new-workspace-model"),
             Step::Click("picker-models"),
             Step::Click("filter-agents"),

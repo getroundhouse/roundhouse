@@ -19,6 +19,7 @@ use crate::store::{Made, Store, StoreError, WorkspacePlacement};
 
 pub(in crate::hub) struct WorkspaceToMake {
     pub project_id: ProjectId,
+    pub section: Option<protocol::model::SectionId>,
     pub repository_id: Option<RepositoryId>,
     pub name: Option<String>,
     pub base_ref: Option<String>,
@@ -49,7 +50,15 @@ impl Hub {
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
-        let request = WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, provider: None };
+        let request = WorkspaceToMake {
+            project_id,
+            repository_id,
+            name,
+            base_ref,
+            client_request_id,
+            provider: None,
+            section: None,
+        };
         self.make_workspace_on(request, first_chat).await
     }
 
@@ -59,7 +68,7 @@ impl Hub {
         request: WorkspaceToMake,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
-        let WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, provider: chosen } =
+        let WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, section, provider: chosen } =
             request;
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
             return Ok(made);
@@ -78,8 +87,8 @@ impl Hub {
         let mut names = Names::new(name);
         let recorded = self.record_new_workspace(
             (&project, &repository),
-            provider_name,
-            &placement,
+            (provider_name, &placement),
+            section,
             &mut names,
             client_request_id,
             first_chat,
@@ -103,8 +112,8 @@ impl Hub {
     pub(super) async fn record_new_workspace(
         &self,
         (project, repository): (&Project, &Repository),
-        provider_name: &ProviderName,
-        placement: &WorkspacePlacement,
+        (provider_name, placement): (&ProviderName, &WorkspacePlacement),
+        section: Option<protocol::model::SectionId>,
         names: &mut Names,
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
@@ -112,7 +121,7 @@ impl Hub {
         let workspace = self.unmade_workspace(repository, provider_name, StartedBy::Person).await?;
         let placement = placement.clone();
         let inserting = move |store: &Store, record: &Workspace| {
-            store.insert_workspace(record, &placement, client_request_id.as_ref())
+            store.insert_workspace_in(record, &placement, client_request_id.as_ref(), section.as_ref())
         };
         let made = self.insert_under_a_name(project, names, workspace, inserting).await?;
         if let Made::New(made) = &made {

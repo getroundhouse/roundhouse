@@ -1,0 +1,125 @@
+#![cfg(test)]
+
+use client_core::runtime::AppTasks;
+use client_core::{DraftChange, Hub};
+use protocol::client::new_workspace::NewWorkspaceCreate;
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRestore};
+use protocol::client::{ClientRequest, ErrorCode};
+use protocol::model::{NewWorkspaceDraftToKeep, ProjectId, WorkspaceStatus};
+use test_hub::{HeldList, TestHub, block_on};
+
+fn creation(project: ProjectId) -> NewWorkspaceCreate {
+    NewWorkspaceCreate {
+        section: None,
+        made_of: NewWorkspaceDraftToKeep { project_id: Some(project), ..Default::default() },
+        client_request_id: client_core::new_request_id(),
+    }
+}
+
+#[test]
+fn replies_on_seven_update_the_original_feed_even_while_workspace_notices_are_held() {
+    let hub = TestHub::scripted();
+    let request = creation(hub.project("maple"));
+    let client = hub.connector_with_seven()(&"desktop".into()).unwrap();
+    let app = Hub::caught_up_on(&client);
+    let feed = app.records().unwrap();
+    waiting::thread::wait("the first list", || feed.connected());
+    hub.wire().held_workspaces.hold();
+
+    let made = app.send_workspace(|api| api.create(request)).wait().unwrap().into_result().unwrap();
+    let id = made.workspace.id;
+    assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Ready);
+    assert_eq!(feed.snapshot().session(&made.session.id).unwrap().workspace_id, id);
+    let renamed = app.send_workspace(|api| api.regenerate_title(WorkspaceRegenerateTitle { id: id.clone() }));
+    assert_eq!(renamed.wait().unwrap().into_result().unwrap_err().code, ErrorCode::Conflict);
+
+    client.workspace_archive(&id, false).unwrap();
+    assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Archived);
+    client.workspace_restore(&id).unwrap();
+    assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Ready);
+    hub.wire().held_workspaces.let_go();
+    for method in ["create", "archive", "restore", "regenerate_title"] {
+        assert_eq!(hub.asked().count(&format!("Workspaces.{method}")), 1);
+    }
+}
+
+fn saving_draft() -> (TestHub, Hub, AppTasks, NewWorkspaceCreate, HeldList) {
+    let hub = TestHub::scripted();
+    let mut request = creation(hub.project("maple"));
+    request.made_of.text = "Count the stations".into();
+    let app = Hub::caught_up_on(&hub.connector_with_seven()(&"desktop".into()).unwrap());
+    let held = hub.wire().hold(|request| matches!(request, ClientRequest::NewWorkspaceDraftKeep(_)));
+    app.drafts().set(DraftChange::NewWorkspace(request.made_of.clone()));
+    waiting::thread::wait("the draft to reach the hub", || held.held() == 1);
+    let tasks = block_on(async { AppTasks::new(tokio::runtime::Handle::current()) });
+    (hub, app, tasks, request, held)
+}
+
+#[test]
+fn quit_waits_for_the_draft_and_creation_even_after_the_view_leaves() {
+    let (hub, app, tasks, request, held) = saving_draft();
+
+    drop(app.create_after_drafts(&tasks, request));
+    assert!(!tasks.is_empty());
+    assert_eq!(hub.asked().count("Workspaces.create"), 0);
+    held.let_go();
+    block_on(waiting::task::for_signal("the creation to finish", tasks.wait()));
+
+    assert_eq!(hub.asked().count("Workspaces.create"), 1);
+    assert_eq!(hub.workspaces().len(), 1);
+}
+
+#[test]
+fn reconnecting_while_saving_the_draft_does_not_start_creation_on_either_connection() {
+    let (hub, app, tasks, request, held) = saving_draft();
+    let made = app.create_after_drafts(&tasks, request);
+
+    app.carry_on_to(&hub.connector_with_seven()(&"desktop".into()).unwrap());
+    held.let_go();
+
+    assert_eq!(block_on(waiting::task::for_signal("the refused creation", made)), Err(rrpc::Error::Disconnected));
+    assert_eq!(hub.asked().count("Workspaces.create"), 0);
+}
+
+#[test]
+fn a_lost_archive_reply_never_replays_and_an_unsupported_restore_leaves_the_workspace_archived() {
+    let hub = TestHub::scripted();
+    let id = hub.workspace(&hub.project("maple"), "elm");
+    let connect = hub.connector_with_seven();
+    let app = Hub::caught_up_on(&connect(&"desktop".into()).unwrap());
+    hub.wire().disconnect_after_next_seven("Workspaces.archive");
+
+    let archive = app.send_workspace(|api| api.archive(WorkspaceArchive { id: id.clone(), force: false }));
+    assert_eq!(archive.wait(), Err(rrpc::Error::Disconnected));
+    app.carry_on_to(&connect(&"desktop".into()).unwrap());
+    hub.wire().omit_next_seven("Workspaces.restore");
+    let restore = app.send_workspace(|api| api.restore(WorkspaceRestore { id: id.clone() }));
+    assert_eq!(restore.wait(), Err(rrpc::Error::Unsupported));
+
+    assert_eq!(hub.workspace_record(&id).status, WorkspaceStatus::Archived);
+    assert_eq!(hub.asked().count("Workspaces.archive"), 1);
+    assert_eq!(hub.asked().count("Workspaces.restore"), 1);
+}
+
+#[test]
+fn creating_in_a_section_places_the_workspace_once_even_if_the_reply_is_lost() {
+    use protocol::client::sidebar::{Edit, EditOutcome, SidebarClient};
+
+    let hub = TestHub::scripted();
+    let mut request = creation(hub.project("maple"));
+    let client = hub.connector_with_seven()(&"desktop".into()).unwrap();
+    let app = Hub::caught_up_on(&client);
+    let list = app.watch(|api: SidebarClient| api.current());
+    let edit = |change| app.send(|api: SidebarClient| api.edit(change)).wait().unwrap();
+    let created = edit(Edit::Create { name: "Delivery".into(), icon: None });
+    let EditOutcome::Created { id } = created else { panic!("expected a section") };
+    request.section = Some(id);
+    let make = || app.send_workspace(|api| api.create(request.clone())).wait().unwrap().into_result().unwrap();
+    let workspace = make().workspace.id;
+    let members = || list.fresh().unwrap().and_then(|s| s.sections.first().map(|section| section.workspaces.clone()));
+    waiting::thread::wait("created in Delivery", || members().as_deref() == Some(std::slice::from_ref(&workspace)));
+    assert_eq!(edit(Edit::Move { workspace: workspace.clone(), section: None }), EditOutcome::Applied);
+    waiting::thread::wait("moved out of Delivery", || members() == Some(vec![]));
+    assert_eq!(make().workspace.id, workspace);
+    assert_eq!(members(), Some(vec![]));
+}

@@ -38,7 +38,7 @@ pub use hub::{
 };
 pub use integrations::{GhHandle, HeldWorker, PairingHandle, SshHandle};
 pub use project_fixtures::{
-    active_workspaces, add_checkout, create_workspace, listed_comments, listed_session, listed_sessions,
+    active_workspaces, add_checkout, add_project, create_workspace, listed_comments, listed_session, listed_sessions,
 };
 pub use protocol::fixtures::events;
 pub use renaming::{rename_chat, rename_workspace};

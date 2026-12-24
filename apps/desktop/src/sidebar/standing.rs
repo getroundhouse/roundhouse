@@ -18,7 +18,7 @@ pub(crate) fn standing(app: &AppView, workspace: &Workspace, cx: &App) -> Standi
     Standing { signal, work, needs_a_look }
 }
 
-pub(super) fn needs_a_look(app: &AppView, workspace: &Workspace, cx: &App) -> bool {
+fn needs_a_look(app: &AppView, workspace: &Workspace, cx: &App) -> bool {
     let chats = app.records().sessions(&workspace.id);
     client_core::marking::needs_a_look(workspace, chats, app.shows_unread(&workspace.id, cx))
 }

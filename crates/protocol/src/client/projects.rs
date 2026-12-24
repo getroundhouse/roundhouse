@@ -1,9 +1,37 @@
-//! The project names a client can read without opening a settings or repository list.
+//! Project summaries, names and repository membership.
+
+use std::time::Duration;
 
 use rrpc::{Error, Result};
 
+use super::Outcome;
+use super::github_repositories::{GithubRepositories, GithubRepositoryList, RepositoryOwners};
+use super::records::{ProjectAdd, ProjectAddition, ProjectFolder, RepositoryStep};
 pub use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{ProjectId, Rev};
+use crate::model::{ClientRequestId, ProjectId, Rev};
+
+// A clone can take 30 minutes and one plan can clone several repositories.
+const ADD_TIMEOUT: Duration = Duration::from_mins(60);
+// Allow the worker to start and stop around the ten-second Git inspection.
+const FOLDER_TIMEOUT: Duration = Duration::from_secs(30);
+
+// Listing can page through several accounts, each with a separate GitHub request.
+const GITHUB_TIMEOUT: Duration = Duration::from_mins(1);
+
+/// In plan order. An inactive request has no steps.
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectProgress {
+    #[n(1)]
+    pub steps: Vec<RepositoryStep>,
+}
+
+impl rrpc::Apply<Self> for ProjectProgress {
+    fn apply(&mut self, next: Self, _: u64) -> Result<()> {
+        *self = next;
+        Ok(())
+    }
+}
 
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +103,27 @@ impl rrpc::Apply<Self> for ProjectList {
 
 #[rrpc::service]
 pub trait Projects {
+    #[rpc(timeout = GITHUB_TIMEOUT)]
+    fn github_repositories(request: GithubRepositoryList) -> Query<Outcome<GithubRepositories>>;
+
+    #[rpc(timeout = GITHUB_TIMEOUT)]
+    fn repository_owners() -> Query<Outcome<RepositoryOwners>>;
+
+    /// A preview only. The hub checks the folder again on add.
+    #[rpc(timeout = FOLDER_TIMEOUT)]
+    fn check_folder(path: String) -> Query<Outcome<ProjectFolder>>;
+
+    /// The hub finishes an admitted add even if the connection closes. Retry the same plan with the same ID.
+    #[rpc(timeout = ADD_TIMEOUT)]
+    fn add(plan: ProjectAdd) -> Command<Outcome<ProjectAddition>>;
+
+    #[subscription]
+    fn progress(id: ClientRequestId) -> State<ProjectProgress, ProjectProgress>;
+
+    /// True if the add was still running. Cleanup can continue and a commit already in progress can finish.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn cancel_add(id: ClientRequestId) -> Command<bool>;
+
     #[subscription]
     fn summaries() -> State<ProjectList, ProjectList>;
 

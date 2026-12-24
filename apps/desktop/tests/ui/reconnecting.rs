@@ -110,11 +110,11 @@ fn a_startup_failure_hides_the_workspace_list_until_the_hub_comes_back(cx: &mut 
     let behind = ui.new_workspace();
     let diff = open_empty_diff(&mut ui);
     ui.new_workspace();
-    assert!(ui.on("add-project"), "with a hub, a project can be added");
+    assert!(ui.on("sidebar-add"), "with a hub, a project can be added");
     ui.lose_the_hub(&daemon);
     assert_eq!(ui.view().records().projects().len(), 1, "the repository is kept");
     assert!(ui.has("hub-switcher"));
-    assert!(!ui.has("add-project"));
+    assert!(!ui.has("sidebar-add"));
     assert!(!ui.has("toggle-sidebar"));
     assert!(!ui.has(SharedString::from(format!("workspace-{behind}"))));
     local_hub::connect_or_start(daemon.runtime(), &daemon.hub.paths, &real, "test").unwrap();

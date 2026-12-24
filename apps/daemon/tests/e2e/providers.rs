@@ -3,6 +3,7 @@ use std::time::Duration;
 use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers, Watchers};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_repositories::GithubRepositoryList;
+use protocol::client::projects::ProjectsClient;
 use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
 use protocol::model::{AgentKind, GithubToken, LoginToken, Observation, Observed, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
@@ -142,18 +143,22 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
     let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
 
-    let listed = client.call(GithubRepositoryList { search: "project".into(), after: None }).unwrap();
+    let search = GithubRepositoryList { search: "project".into(), after: None };
+    let listed =
+        client.send(|api: ProjectsClient| api.github_repositories(search)).wait().unwrap().into_result().unwrap();
     let [picked] = &listed.repositories[..] else { panic!("{listed:?}") };
-    let added = client
-        .call(ProjectAdd {
+    let added = test_hub::add_project(
+        &client,
+        ProjectAdd {
             client_request_id: client_core::new_request_id(),
             project: AddTo::New { name: "Project".into() },
             repositories: vec![RepositoryChoice::Github { id: picked.id.clone() }],
             clones: None,
-        })
-        .unwrap()
-        .added
-        .unwrap();
+        },
+    )
+    .unwrap()
+    .added
+    .unwrap();
     let ws = test_hub::create_workspace(&client, &added).unwrap();
     let listed = client.records().unwrap();
     let added = listed.projects.iter().find(|project| project.id == added).unwrap();

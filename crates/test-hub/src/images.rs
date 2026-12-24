@@ -70,7 +70,7 @@ impl TestHub {
         self.observe(protocol::fixtures::observed::username(ada.id.clone(), "ada"));
         self.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
         self.github().set_default(&ada.id);
-        let client = self.connect("preview").unwrap();
+        let client = self.connector_with_seven()(&"preview".into()).unwrap();
         for name in ["birch", "maple"] {
             let made = crate::create_workspace(&client, project).unwrap();
             self.update_workspace(&made.id, |workspace| name.clone_into(&mut workspace.name));

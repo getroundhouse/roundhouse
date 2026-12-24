@@ -6,9 +6,12 @@ use crate::capability::Capabilities;
 use crate::capability::approvals::{ApprovalMode, ModeChoice};
 use crate::capability::settings::{Effort, ModelCatalog, Settings};
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RunCapabilities {
+    #[n(1)]
     pub run: super::super::RunId,
+    #[n(2)]
     pub claims: Box<crate::capability::Capabilities>,
 }
 

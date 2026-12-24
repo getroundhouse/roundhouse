@@ -82,14 +82,14 @@ pub(crate) fn show_an_error(ui: &mut Ui) {
 #[gpui_kit::test]
 fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
-    assert!(ui.has("add-project") && ui.has(LEFT_EDGE));
+    assert!(ui.has("sidebar-add") && ui.has(LEFT_EDGE));
     let button = ui.bounds("toggle-sidebar");
     let title = ui.bounds("workspace-title");
     ui.input("half");
 
     ui.click("toggle-sidebar");
 
-    assert!(!ui.has("add-project") && !ui.has(LEFT_EDGE), "none of the sidebar is drawn");
+    assert!(!ui.has("sidebar-add") && !ui.has(LEFT_EDGE), "none of the sidebar is drawn");
     ui.input(" typed");
     assert_eq!(ui.composer_text(), "half typed", "the composer still has the keys");
     assert_eq!(ui.bounds("toggle-sidebar"), button, "the button stays where it was");
@@ -100,7 +100,7 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
 
     ui.press("secondary-b");
 
-    assert!(ui.has("add-project"), "Cmd-B shows it again");
+    assert!(ui.has("sidebar-add"), "Cmd-B shows it again");
     assert_eq!(crate::menus::items(&ui, "View")[0], "Hide Sidebar");
     assert_eq!(ui.bounds("workspace-title"), title);
     ui.click("toggle-diff");
@@ -115,7 +115,7 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
 
     let search = ui.bounds("home-search");
     assert_eq!(search.left(), button.right() + px(16.0), "Home's search starts after the button: {search:?}");
-    assert!(ui.has("home-page") && !ui.has("add-project"));
+    assert!(ui.has("home-page") && !ui.has("sidebar-add"));
 }
 
 /// Each edge is dragged in the strip along the top too, where a press that nothing takes moves the window, which the
@@ -292,7 +292,7 @@ fn a_narrow_window_folds_changes_first_and_remembers_both_widths(cx: &mut TestAp
     }
     for width in [579.0, 480.0] {
         resize(&mut ui, px(width));
-        assert!(!ui.has("add-project") && !ui.has("sidebar-tab-changes"));
+        assert!(!ui.has("sidebar-add") && !ui.has("sidebar-tab-changes"));
         assert!(ui.bounds("workspace-title").left() > ui.bounds("toggle-sidebar").right());
     }
     ui.input(" typed");
@@ -321,9 +321,9 @@ fn either_sidebar_can_open_over_the_chat_without_changing_which_stay_open(cx: &m
     ui.press("secondary-shift-b");
     assert!(ui.has("sidebar-tab-changes"));
     ui.press("secondary-b");
-    assert!(ui.has("add-project") && !ui.has(LEFT_EDGE) && !ui.has("sidebar-tab-changes"));
+    assert!(ui.has("sidebar-add") && !ui.has(LEFT_EDGE) && !ui.has("sidebar-tab-changes"));
     ui.click(SharedString::from(format!("workspace-{other}")));
-    ui.wait("the selected workspace", |ui| ui.view().selected() == Some(&other) && !ui.has("add-project"));
+    ui.wait("the selected workspace", |ui| ui.view().selected() == Some(&other) && !ui.has("sidebar-add"));
 
     resize(&mut ui, wide);
     assert!(!ui.has(LEFT_EDGE) && ui.has(RIGHT_EDGE));
@@ -341,8 +341,8 @@ fn a_file_opens_in_the_space_the_temporary_sidebar_covered(cx: &mut TestAppConte
     assert!(ui.has(LEFT_EDGE));
     resize(&mut ui, px(480.0));
     ui.click("toggle-sidebar");
-    assert!(ui.has("add-project"));
+    assert!(ui.has("sidebar-add"));
     let toggle = ui.bounds("toggle-diff").center();
     ui.click_at(toggle);
-    assert!(!ui.has("add-project") && !ui.has("sidebar-tab-all-files"), "the click only dismisses the list");
+    assert!(!ui.has("sidebar-add") && !ui.has("sidebar-tab-all-files"), "the click only dismisses the list");
 }

@@ -44,11 +44,15 @@ impl ModelSelection {
 }
 
 /// An upgraded chat might have been picked by hand. Only a known default can follow a later bulk change.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(from = "String", into = "String")]
 pub enum SelectionOrigin {
+    #[n(1)]
     Manual,
-    Level(crate::model_scale::ScaleLevelId),
+    #[n(2)]
+    Level(#[n(1)] crate::model_scale::ScaleLevelId),
+    #[n(3)]
     Unknown,
 }
 
@@ -75,9 +79,12 @@ impl From<SelectionOrigin> for String {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ComposerSelection {
+    #[n(1)]
     pub selection: ModelSelection,
+    #[n(2)]
     pub origin: SelectionOrigin,
 }
 

@@ -3,6 +3,7 @@
 use desktop::pull_request::Lookup;
 use gpui_kit::{AppContext as _, TestAppContext};
 use look::Work;
+use protocol::client::workspaces::WorkspaceArchive;
 use protocol::fixtures::pull_request;
 use protocol::model::{
     GithubLoginKind, GithubRepositoryName, Local, OwnPullRequest, PrState, RepositoryUnseen, SessionStatus,
@@ -97,7 +98,7 @@ fn a_merged_pull_request_offers_archive_in_its_bar_and_in_the_header_while_the_b
     ui.click("pull-request-action");
 
     ui.wait("the hub to be asked to archive it", |_| {
-        asked.last("workspace_archive").and_then(|v| v.get("id")?.as_str().map(str::to_string)) == Some(id.to_string())
+        asked.last_input::<(WorkspaceArchive,)>("Workspaces.archive").is_some_and(|(request,)| request.id == id)
     });
     ui.wait("it to be archived", |ui| {
         ui.view().records().workspaces().iter().any(|w| w.id == id && w.status == WorkspaceStatus::Archived)

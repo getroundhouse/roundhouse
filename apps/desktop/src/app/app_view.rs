@@ -1,24 +1,24 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use client_core::link::Link;
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
-use client_ui::SubscriptionHandle;
+use client_ui::{CommandHandle, SubscriptionHandle};
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, WeakEntity, Window,
 };
 use hub_source::HubSource;
 use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::client::projects::ProjectsClient;
+use protocol::client::sidebar::SidebarClient;
 use protocol::client::updates::HubUpdatesClient;
-use protocol::model::{SessionId, Workspace, WorkspaceId};
+use protocol::model::{ProjectId, SessionId, Workspace, WorkspaceId};
 use quitting::Quitting;
 use restarts::UpdateQuestion;
 
 use super::failure::{ConnectionFailure, StoppedHub};
 use super::selection::Selection;
 use super::{home, hub_source, keeping_workers, menu_button, notifying, quitting, restarts, settings};
-use crate::busy::Busy;
 use crate::checkout::Checkout;
 use crate::new_workspace::NewWorkspaceDialog;
 use crate::tool_sign_in::ToolSigningIn;
@@ -77,10 +77,13 @@ pub struct AppView {
     /// The list is made again each frame, so it can't keep that itself.
     pub(crate) sidebar_scroll: ScrollHandle,
     pub(crate) sidebar: crate::sidebar::Kept,
-    /// Whose row shows its archive button.
-    pub(crate) pointing_at: Option<WorkspaceId>,
-    pub busy: Busy,
-    pub(crate) retitling: HashSet<WorkspaceId>,
+    pub(crate) sidebar_data: SubscriptionHandle<protocol::client::sidebar::Sections>,
+    /// Making, archiving or restoring a workspace. None can start while another is under way, so a button or key
+    /// pressed twice does it once.
+    pub(super) workspace_change: CommandHandle,
+    /// Which project the last one made is in.
+    pub(super) created_in: Option<ProjectId>,
+    pub(crate) retitling: HashMap<WorkspaceId, CommandHandle>,
     /// Made the first time it opens, then kept with whatever was left in it.
     pub new_workspace: Option<Entity<NewWorkspaceDialog>>,
     /// The Add Project dialog while it's open, so it's told of the records as they change.
@@ -149,6 +152,7 @@ impl AppView {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
+            sidebar_data: SubscriptionHandle::new(&linked, |api: SidebarClient| api.current(), cx),
             updates: SubscriptionHandle::new(&linked, |api: HubUpdatesClient| api.current(), cx),
             _catalog: linked.watch(|api: AgentCatalogClient| api.current()),
             linked,
@@ -170,9 +174,9 @@ impl AppView {
             error: None,
             sidebar_scroll: ScrollHandle::new(),
             sidebar: crate::sidebar::Kept::default(),
-            pointing_at: None,
-            busy: Busy::Free,
-            retitling: HashSet::new(),
+            workspace_change: CommandHandle::new(cx),
+            created_in: None,
+            retitling: HashMap::new(),
             new_workspace: None,
             add_project: None,
             focus_once_closed: None,

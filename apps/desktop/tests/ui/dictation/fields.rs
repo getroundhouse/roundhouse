@@ -2,6 +2,7 @@ use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
+use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::fixtures::{approval_request, asking, question, to_run};
 use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
 use test_hub::events::{first_turn, user_prompt};
@@ -34,7 +35,7 @@ fn answered(asked: &Asked) -> Option<Vec<QuestionAnswer>> {
 }
 
 fn created_prompt(asked: &Asked) -> Option<String> {
-    asked.last("new_workspace_create")?.get("made_of")?.get("text")?.as_str().map(str::to_string)
+    Some(asked.last_input::<(NewWorkspaceCreate,)>("Workspaces.create")?.0.made_of.text)
 }
 
 /// `None` with nothing.

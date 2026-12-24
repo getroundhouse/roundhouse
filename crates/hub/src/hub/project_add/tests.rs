@@ -1,9 +1,7 @@
 use github::{Repositories, Script, StandIn};
 use protocol::client::ErrorCode;
 use protocol::client::github_repositories::RepositoryVisibility;
-use protocol::client::records::{
-    AddTo, GithubTarget, NewGithub, ProjectAdd, ProjectProgress, RepositoryChoice, RepositoryStep,
-};
+use protocol::client::records::{AddTo, GithubTarget, NewGithub, ProjectAdd, RepositoryChoice, RepositoryStep};
 use protocol::model::{CloneSettings, GithubRepositoryName};
 use protocol::worker::{RepoUrlReply, WorkerRequest, WorkerResponse};
 
@@ -42,8 +40,7 @@ async fn overlapping_adds_with_the_same_request_id_and_a_later_retry_clone_only_
     assert_eq!(conflict.unwrap_err().code, ErrorCode::Conflict);
     let independent = independent.unwrap().added.unwrap();
     assert_ne!(Some(independent), added.added);
-    let progress = ProjectProgress { client_request_id: plan.client_request_id.clone(), cancel: false };
-    assert!(hub.project_progress(&progress).steps.is_empty());
+    assert!(hub.project_progress(&plan.client_request_id).steps.is_empty());
     assert_eq!(hub.add_project(plan).await.unwrap(), added);
     let clones = asked.requests(|request| {
         let WorkerRequest::CloneRepository(clone) = request else { return None };
@@ -240,9 +237,8 @@ async fn disconnecting_while_an_earlier_row_runs_prevents_creation() {
 }
 
 #[tokio::test]
-async fn a_refused_project_transaction_keeps_the_creation_for_replay() {
+async fn a_refused_project_transaction_says_what_was_made_for_the_next_try() {
     use crate::hub::stand_in_workers::hub_with_stand_in_workers;
-    use crate::store::operations::{Operation, Saved};
 
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
@@ -256,12 +252,10 @@ async fn a_refused_project_transaction_keeps_the_creation_for_replay() {
         repositories: vec![RepositoryChoice::NewLocal { name: "notes".into() }],
         clones: Some(CloneSettings { managed: true, folder: Some(dir.path().to_string_lossy().into_owned()) }),
     };
-    let operation = Operation::new([1; 32], [2; 32]);
-    let failed = operation.run(hub.add_project(plan.clone())).await.unwrap();
+    let failed = hub.add_project(plan.clone()).await.unwrap();
 
     assert_eq!(hub.store.project_added(&plan.client_request_id).unwrap(), None);
     assert!(matches!(&failed.steps[..], [RepositoryStep::Failed { .. }]), "{failed:?}");
     let path = dir.path().canonicalize().unwrap().join("notes").to_string_lossy().into_owned();
     assert_eq!(failed.prepared, [(0, RepositoryChoice::Folder { path })]);
-    assert_eq!(hub.recorded(operation).await.unwrap(), Some(Saved::Prepared(failed)));
 }

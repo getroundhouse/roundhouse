@@ -54,6 +54,7 @@ pub enum Step {
     OpenBuildActions,
     OpenProvider(&'static str),
     Click(&'static str),
+    AddProject,
     PickFolder(&'static str),
     /// Supply a folder check or an intermediate reply without doing any filesystem work.
     Project(

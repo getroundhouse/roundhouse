@@ -1,6 +1,7 @@
 use client_core::refusals::{self, Refusal};
 use client_core::{CommandStatus, Hub};
 use gpui_kit::{App, AppContext as _, Context, ElementId, Entity, Window};
+use protocol::client::Outcome;
 use rrpc::{Client, Command, Message};
 
 /// A change one part of a screen asks the hub for, one at a time. Once every clone has gone, nothing more is heard of
@@ -17,9 +18,14 @@ pub fn use_command(key: impl Into<ElementId>, window: &mut Window, cx: &mut App)
 impl CommandHandle {
     /// Draws the view making it again at each change.
     pub fn new<V: 'static>(cx: &mut Context<V>) -> Self {
-        let status = cx.new(|_| CommandStatus::default());
-        cx.observe(&status, |_, _, cx| cx.notify()).detach();
-        Self(status)
+        Self(cx.new(|_| CommandStatus::default())).shared(cx)
+    }
+
+    /// The same command, which draws this view again too.
+    #[must_use]
+    pub fn shared<V: 'static>(&self, cx: &mut Context<V>) -> Self {
+        cx.observe(&self.0, |_, _, cx| cx.notify()).detach();
+        self.clone()
     }
 
     pub fn status<'a>(&self, cx: &'a App) -> &'a CommandStatus {
@@ -66,25 +72,68 @@ impl CommandHandle {
         C: From<Client>,
         T: Message + Refusal,
     {
+        self.observe(
+            || {
+                let reply = hub.send(call);
+                async move { refusals::worded(what, reply.await) }
+            },
+            |answer| answer.as_ref().err().map_or(CommandStatus::Idle, |why| CommandStatus::Failed(why.clone())),
+            |answer, cx| {
+                if let Ok(value) = answer {
+                    then(value, cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// Calls `send` immediately unless busy. `then` gets a refusal too, so the view can return a draft or ask for
+    /// confirmation, and it's the one to tell the person. The status only says whether it's waiting. Dropping the last
+    /// handle skips delivery but leaves the edit running.
+    pub fn start_outcome<T: 'static, F>(
+        &self,
+        send: impl FnOnce() -> F,
+        then: impl FnOnce(client_core::Result<T>, &mut App) + 'static,
+        cx: &mut App,
+    ) where
+        F: Future<Output = rrpc::Result<Outcome<T>>> + 'static,
+    {
+        self.observe(
+            || {
+                let reply = send();
+                async move { reply.await?.into_result().map_err(Into::into) }
+            },
+            |_| CommandStatus::Idle,
+            then,
+            cx,
+        );
+    }
+
+    fn observe<T: 'static, E: 'static, F>(
+        &self,
+        send: impl FnOnce() -> F,
+        settled: impl FnOnce(&Result<T, E>) -> CommandStatus + 'static,
+        then: impl FnOnce(Result<T, E>, &mut App) + 'static,
+        cx: &mut App,
+    ) where
+        F: Future<Output = Result<T, E>> + 'static,
+    {
         self.0.update(cx, |status, cx| {
             if status.is_waiting() {
                 return;
             }
-            let reply = hub.send(call);
+            let reply = send();
             *status = CommandStatus::Waiting;
             cx.notify();
             cx.spawn(async move |this, cx| {
-                let answer = refusals::worded(what, reply.await);
+                let answer = reply.await;
                 cx.update(|cx| {
                     let heard = this.update(cx, |status, cx| {
-                        *status = match &answer {
-                            Ok(_) => CommandStatus::Idle,
-                            Err(why) => CommandStatus::Failed(why.clone()),
-                        };
+                        *status = settled(&answer);
                         cx.notify();
                     });
-                    if let (Ok(()), Ok(outcome)) = (heard, answer) {
-                        then(outcome, cx);
+                    if heard.is_ok() {
+                        then(answer, cx);
                     }
                 });
             })
@@ -96,8 +145,8 @@ impl CommandHandle {
 #[cfg(test)]
 mod tests {
     use gpui_kit::{IntoElement, Render, TestAppContext, div};
-    use protocol::client::titles::{RenameOutcome, WorkspacesClient};
-    use protocol::client::workspaces::WorkspaceRename;
+    use protocol::client::titles::RenameOutcome;
+    use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
     use rrpc::Error;
 
     use super::*;

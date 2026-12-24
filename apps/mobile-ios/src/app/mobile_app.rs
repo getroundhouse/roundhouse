@@ -1,9 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use client_core::this_device::Preferences;
 use client_dial::PairedHub;
+use client_ui::CommandHandle;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
@@ -78,21 +79,22 @@ pub(super) struct Followed {
     pub(super) models: client_ui::FollowedModels,
     pub(super) reopens: bool,
     pub(super) recent: Vec<WorkspaceId>,
+    /// The last one asked for, which may be done.
     pub(super) creating: Option<Creating>,
     pub(super) asking: Option<Asking>,
     pub(super) renaming: Option<Renaming>,
     /// Where the next workspace runs, which `None` leaves to its project.
     pub(super) runs_on: Option<protocol::model::ProviderName>,
     /// Its workspaces whose new title is on its way, which aren't asked for another meanwhile.
-    pub(super) retitling: HashSet<WorkspaceId>,
-    pub(super) archiving: HashSet<WorkspaceId>,
+    pub(super) retitling: HashMap<WorkspaceId, CommandHandle>,
+    pub(super) archiving: HashMap<WorkspaceId, CommandHandle>,
     _events: Subscription,
 }
 
 pub(super) struct Creating {
     pub(super) project: ProjectId,
     pub(super) repository: Option<protocol::model::RepositoryId>,
-    pub(super) _task: Task<()>,
+    pub(super) command: CommandHandle,
 }
 
 pub struct MobileApp {
@@ -200,8 +202,8 @@ impl MobileApp {
             asking: None,
             renaming: None,
             runs_on: None,
-            retitling: HashSet::new(),
-            archiving: HashSet::new(),
+            retitling: HashMap::new(),
+            archiving: HashMap::new(),
             _events: events,
         };
         self.followed.insert(key, followed);

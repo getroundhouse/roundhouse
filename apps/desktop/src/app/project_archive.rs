@@ -6,6 +6,7 @@ use client_ui::project_archive::ArchivePrompt;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{Anchor, Context, Window};
 use look::{ButtonKind, ControlSize};
+use protocol::client::projects::ProjectsClient;
 use protocol::client::records::{AddTo, ArchiveChange, ChangeArchive, ChangeProject, ProjectAdd, ProjectChange};
 use protocol::model::{ArchiveFilter, ProjectId, RepositoryId, Rev, Workspace, WorkspaceId};
 
@@ -139,14 +140,18 @@ impl AppView {
 
     fn remove_repository(&self, id: ProjectId, expected: Rev, repo: RepositoryId, force: bool, cx: &mut Context<Self>) {
         let project = AddTo::Edit { id: id.clone(), expected, remove: vec![repo.clone()], force };
-        let reply = self.linked.ask(ProjectAdd {
+        let plan = ProjectAdd {
             client_request_id: client_core::new_request_id(),
             project,
             repositories: vec![],
             clones: None,
-        });
+        };
+        let reply = self.linked.send(|api: ProjectsClient| api.add(plan));
         cx.spawn(async move |this, cx| {
-            let answer = reply.recv().await;
+            let answer = reply
+                .await
+                .map_err(client_core::ClientError::from)
+                .and_then(|outcome| outcome.into_result().map_err(Into::into));
             let _ = this.update(cx, |app, cx| match answer {
                 Ok(_) => app.read_records(cx),
                 Err(error) if !force && error.would_lose().is_some() => app.present(cx, move |app, window, cx| {
@@ -177,7 +182,7 @@ impl AppView {
             .accessibility_label("More actions")
             .off(
                 !self.is_connected()
-                    || !self.busy.is_free()
+                    || !self.is_free(cx)
                     || workspace.status != protocol::model::WorkspaceStatus::Archived,
             )
             .menu(Anchor::TopRight, move |menu, _, _| {

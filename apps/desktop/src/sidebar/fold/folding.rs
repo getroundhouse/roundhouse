@@ -40,9 +40,9 @@ pub(in super::super) fn folds(lines: &[Line], of: impl Fn(usize) -> Fold) -> Vec
     let mut fold = Fold::default();
     let own = |line: &Line| {
         match *line {
-            Line::Heading => fold = Fold::default(),
-            Line::Project(project) => fold = of(project),
-            Line::Workspace(_) | Line::Creating(_) => {}
+            Line::Automatic(_) => fold = Fold::default(),
+            Line::Project(project) | Line::Section(project) => fold = of(project),
+            Line::Workspace(_) | Line::Creating(_) | Line::Empty(_) => {}
         }
         fold
     };
@@ -81,7 +81,7 @@ struct Folding {
 pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement, heights: Heights) -> Laid {
     let at = |resting: usize| sent.drawn[resting];
     let end = sent.drawn.len() - 1;
-    let gap_below = |from: usize| lines.get(from + 1).map_or(px(0.0), |next| lines[from].gap_before(*next));
+    let gap_below = |from: usize| lines.get(from + 1).map_or(px(0.0), |next| next.gap_before());
     let (mut drawn, mut settled) = (Vec::new(), Vec::new());
     // How many lines that rest came before this one.
     let (mut resting, mut folding) = (0, None);
@@ -95,7 +95,10 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement, 
             _ => (at(resting), None, sent.moving[resting]),
         };
         let mut out = 1.0;
-        if let Line::Project(project) = line {
+        if !line.is_workspace() {
+            folding = None;
+        }
+        if let Line::Project(project) | Line::Section(project) = line {
             let rows = lines[index + 1..].iter().take_while(|line| line.is_workspace()).count();
             let (after, last) = (resting + 1 + if fold.collapsed() { 0 } else { rows }, index + rows);
             // The space kept above what comes after, and where the rows start. Every row with the space between

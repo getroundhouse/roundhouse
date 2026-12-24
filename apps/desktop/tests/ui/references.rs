@@ -100,7 +100,7 @@ fn links_to_archived_chats_and_workspaces_open_their_history_without_restoring_t
     ui.wait("the archive's most recent chat", |ui| ui.has("restore-workspace") && ui.has(chip(&back)));
     assert_eq!(ui.view().records().workspace(&old).unwrap().status, WorkspaceStatus::Archived);
     assert!(!hub.session(&closed).unwrap().is_open());
-    assert_eq!(hub.asked().count("workspace_restore"), 0);
+    assert_eq!(hub.asked().count("Workspaces.restore"), 0);
     assert_eq!(hub.asked().count("session_reopen"), 0);
 
     ui.click(chip(&back));

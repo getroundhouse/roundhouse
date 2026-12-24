@@ -5,7 +5,7 @@ use std::path::Path;
 use protocol::client::listed::Listed;
 use protocol::client::new_workspace::NewWorkspaceMade;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, admin};
-use protocol::model::{AgentDescription, AgentKind, NewWorkspaceDraftToKeep, Rev, Session, Title, Workspace};
+use protocol::model::{AgentDescription, AgentKind, Rev, Session, Title, Workspace};
 
 use super::*;
 use crate::Connection;
@@ -151,9 +151,9 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns() {
     let answer = made.clone();
     let (client, feed) = following_on(&dir.path().join("hub.sock"), no_agents(), move |request| {
         let made = answer.clone();
-        let answer = if matches!(request, ClientRequest::WorkspaceRegenerateTitle(_)) {
+        let answer = if matches!(request, ClientRequest::WorkspaceRerunSetup(_)) {
             ClientResponse::Workspace(renamed())
-        } else if matches!(request, ClientRequest::NewWorkspaceCreate(_)) {
+        } else if matches!(request, ClientRequest::StartImageSetup(_)) {
             ClientResponse::NewWorkspaceMade(Box::new(made))
         } else {
             return None;
@@ -162,8 +162,14 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns() {
     });
     while feed.changed().try_recv().is_ok() {}
 
-    client.workspace_regenerate_title(&"w".into()).unwrap();
-    client.new_workspace_create(&NewWorkspaceDraftToKeep::default(), crate::new_request_id()).unwrap();
+    client.workspace_rerun_setup(&"w".into()).unwrap();
+    client
+        .call(protocol::client::machines::StartImageSetup {
+            project: "p".into(),
+            provider: "local".into(),
+            client_request_id: crate::new_request_id(),
+        })
+        .unwrap();
 
     let shown = feed.snapshot();
     assert_eq!(shown.workspace(&"w".into()), Some(&renamed()));
@@ -177,13 +183,13 @@ fn a_copy_carried_on_on_a_new_connection_takes_in_what_its_replies_carry() {
     let dir = tempfile::tempdir().unwrap();
     let (_, feed) = following_on(&dir.path().join("first.sock"), no_agents(), |_| None);
     let next = stand_in(&dir.path().join("next.sock"), no_agents(), |request| {
-        let regenerating = matches!(request, ClientRequest::WorkspaceRegenerateTitle(_));
-        regenerating.then(|| ReplyOutcome::Response(ClientResponse::Workspace(renamed())))
+        let rerunning = matches!(request, ClientRequest::WorkspaceRerunSetup(_));
+        rerunning.then(|| ReplyOutcome::Response(ClientResponse::Workspace(renamed())))
     });
     feed.reconnect(&next);
     waiting::thread::wait("the copy never caught up again", || feed.connected());
 
-    next.workspace_regenerate_title(&"w".into()).unwrap();
+    next.workspace_rerun_setup(&"w".into()).unwrap();
 
     assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&renamed()));
 }
@@ -209,7 +215,7 @@ fn a_late_notice_list_or_reply_cannot_change_the_copy_on_another_connection() {
         let result = feed.follow.quietly(|held| subscription::receive(&old, held, item));
         assert!(matches!(result, Err(ClientError::Rpc(rrpc::Error::Disconnected))));
     }
-    old.workspace_regenerate_title(&"w".into()).unwrap();
+    old.workspace_rerun_setup(&"w".into()).unwrap();
 
     assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&protocol::fixtures::workspace("w")));
 }
