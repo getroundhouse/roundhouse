@@ -1,4 +1,4 @@
-name: Build and sign macOS providers
+name: Reusable · Build and sign macOS providers
 
 on:
   workflow_call:

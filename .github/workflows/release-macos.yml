@@ -1,4 +1,4 @@
-name: Build and publish the macOS app
+name: Reusable · Build and publish macOS app
 
 on:
   workflow_call:

@@ -1,4 +1,4 @@
-name: Publish the Linux or Windows app
+name: Reusable · Publish Linux and Windows apps
 
 on:
   workflow_call:
