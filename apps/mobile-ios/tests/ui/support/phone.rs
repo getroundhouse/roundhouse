@@ -11,7 +11,6 @@ use gpui_kit::{
     WindowBounds, WindowOptions, point, px, size,
 };
 use mobile::{MemoryVault, MobileApp, Vault};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{Seq, Workspace};
 use protocol::pairing::PairingLink;
 
@@ -34,7 +33,7 @@ pub(crate) struct Phone<'a> {
     pub(crate) vault: Arc<MemoryVault>,
     pub(crate) links: flume::Sender<String>,
     pub(super) _runtime: client_dial::ClientRuntime,
-    seen_approval: Seq,
+    pub(super) seen_approval: Seq,
 }
 
 pub(crate) fn paired_vault(daemon: &TestDaemon) -> Arc<MemoryVault> {
@@ -266,7 +265,9 @@ impl<'a> Phone<'a> {
         let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
         self.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
         self.tap(row);
-        self.wait("its chat", |phone| phone.has("composer") && phone.transcript_shown());
+        self.wait("its chat", |phone| phone.has("composer") && phone.transcript_arrived());
+        // The last of it can have arrived since the frame that wait drew.
+        self.frame();
     }
 
     pub(crate) fn send(&mut self, text: &str) {
@@ -274,25 +275,8 @@ impl<'a> Phone<'a> {
         self.tap("send");
     }
 
-    /// Its status and its events come apart, so either can arrive first.
-    pub(crate) fn next_open_approval(&mut self) -> Seq {
-        let seen = self.seen_approval;
-        let newest = |phone: &Self| {
-            let transcript = phone.cx.read_entity(&phone.app, MobileApp::transcript)?;
-            let approvals = phone.cx.read_entity(&transcript, |t, _| t.open_approvals());
-            approvals.iter().map(|event| event.seq).filter(|seq| *seq > seen).max()
-        };
-        self.wait("the transcript to show the approval", |phone| newest(phone).is_some());
-        self.seen_approval = newest(self).unwrap();
-        self.seen_approval
-    }
-
     pub(crate) fn chat_title(&self) -> Option<String> {
         self.cx.read_entity(&self.app, MobileApp::chat_title)
-    }
-
-    pub(crate) fn transcript_shown(&self) -> bool {
-        self.cx.read_entity(&self.app, MobileApp::transcript).is_some()
     }
 
     pub(crate) fn chat_shown(&self) -> Option<protocol::model::SessionId> {
@@ -368,33 +352,5 @@ impl<'a> Phone<'a> {
         self.wait(&format!("something whose ID starts {part}"), |phone| phone.found_starting(part).is_some());
         let found = self.found_starting(part).unwrap();
         self.tap(found);
-    }
-
-    fn events(&self) -> Vec<SessionEvent> {
-        let Some(transcript) = self.cx.read_entity(&self.app, MobileApp::transcript) else { return Vec::new() };
-        self.cx.read_entity(&transcript, |t, _| t.loaded_test_events())
-    }
-
-    pub(crate) fn assistant_text(&self) -> String {
-        let mut text = String::new();
-        for event in self.events() {
-            if let EventBody::Assistant { blocks, .. } = &event.body {
-                for block in blocks {
-                    if let ContentBlock::Text { text: t, .. } = block {
-                        text.push_str(t);
-                    }
-                }
-            }
-        }
-        text
-    }
-
-    /// A prompt sent while the agent works shows here once it's steered it rather than queued.
-    pub(crate) fn prompts(&self) -> Vec<String> {
-        let prompt = |event: SessionEvent| match event.body {
-            EventBody::UserPrompt { prompt, .. } => Some(prompt.text),
-            _ => None,
-        };
-        self.events().into_iter().filter_map(prompt).collect()
     }
 }
