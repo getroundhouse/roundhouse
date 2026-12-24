@@ -150,7 +150,7 @@ pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: Subs
             Listed::Hub(mut records) => {
                 // Goes at client protocol 7. AgentCatalog.current is the only
                 // source for these entries, even when the optional read failed.
-                if connection.application_client().is_some() {
+                if connection.has_application() {
                     records.model_lists.clear();
                     records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
                 }
@@ -163,7 +163,7 @@ pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: Subs
             | Listed::Unknown => false,
         },
         SubscriptionItem::Notice(notice) => {
-            if connection.application_client().is_some()
+            if connection.has_application()
                 && matches!(
                     &*notice,
                     HubNotice::ModelList(_)

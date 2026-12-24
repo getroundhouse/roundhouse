@@ -151,12 +151,30 @@ fn connect(hub: &str, caller: &str, initial: ProjectList) -> (Connection, flume:
 }
 
 #[test]
+fn a_foreign_read_cannot_join_an_existing_list_or_start_a_driver_on_another_hub() {
+    let (a, _a) = connect("a", "device", list("Alpha", 1));
+    let (b, _b) = connect("b", "device", list("Beta", 1));
+    let hub = Hub::caught_up_on(&a);
+    let old: ProjectsClient = hub.client();
+    let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
+    let _driver = Driver::take();
+    hub.carry_on_to(&b);
+    let mut driver = Driver::take();
+    assert!(!driver.poll());
+    assert_eq!(names.current().unwrap().unwrap().value.projects[0].name, "Beta");
+    let rejected = crate::ListWatch::new(old.summaries());
+    rejected.retry();
+    assert_eq!(rejected.current(), Err(Error::Unauthorized));
+    assert!(STARTED.take().is_none());
+}
+
+#[test]
 fn an_invalid_list_keeps_the_entire_previous_list_and_its_position() {
     let wrong = rrpc::encode(list("Future", 3)).unwrap();
     for malformed in [Delivery::Value(wrong.clone(), 2), Delivery::Replace(wrong, 2)] {
         let (client, tx) = connect("hub", "device", list("Alpha", 1));
         let hub = Hub::caught_up_on(&client);
-        let names = hub.watch(|api: ProjectsClient| api.summaries());
+        let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
         let mut driver = Driver::take();
         assert!(!driver.poll());
 
@@ -174,12 +192,12 @@ fn an_invalid_list_keeps_the_entire_previous_list_and_its_position() {
 #[test]
 fn readers_share_one_watch_from_offline_start_until_the_last_reader_leaves() {
     let hub = Hub::of(Arc::new(crate::hub::Kept::new()));
-    let first = hub.watch(|api: ProjectsClient| api.summaries());
+    let first = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     assert_eq!(first.wait_through(Rev::new(1), Instant::now()), Err(Error::Timeout));
     let (client, _tx) = connect("hub", "device", list("Alpha", 1));
     hub.carry_on_to(&client);
     let mut driver = Driver::take();
-    let second = hub.watch(|api: ProjectsClient| api.summaries());
+    let second = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     assert!(STARTED.take().is_none());
 
     assert!(!driver.poll());
@@ -199,7 +217,7 @@ fn readers_share_one_watch_from_offline_start_until_the_last_reader_leaves() {
 fn a_reconnect_needs_its_own_list_even_at_the_same_revision_and_ignores_a_late_close() {
     let (old, tx) = connect("hub", "device", list("Old", 5));
     let hub = Hub::caught_up_on(&old);
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let mut previous = Driver::take();
     assert!(!previous.poll());
     let wait = || names.wait_through(Rev::new(5), Instant::now());
@@ -236,9 +254,9 @@ fn a_reconnect_needs_its_own_list_even_at_the_same_revision_and_ignores_a_late_c
 fn a_hub_without_the_limits_list_has_none_heard_and_its_other_lists_carry_on() {
     let (client, tx) = connect("hub", "device", list("Alpha", 1));
     let hub = Hub::caught_up_on(&client);
-    let limits = hub.watch(|api: AccountLimitsClient| api.heard());
+    let limits = crate::ListWatch::new(hub.client::<AccountLimitsClient>().heard());
     let mut refused = Driver::take();
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let mut driver = Driver::take();
 
     assert!(refused.poll());
@@ -264,7 +282,8 @@ fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
         .unwrap();
     let (_tx, rx) = flume::bounded(1);
     client.use_client_seven(ClientToHub::client(Link::new(list("Alpha", 1), rx)), schedule).unwrap();
-    let names = super::Lists::default().watch(|api: ProjectsClient| api.summaries(), Some(&client));
+    let hub = Hub::caught_up_on(&client);
+    let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let mut driver = Driver::take();
     assert!(!driver.poll());
     assert!(names.current().unwrap().unwrap().fresh);
@@ -282,7 +301,7 @@ fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
 fn only_the_same_authenticated_scope_can_keep_names_while_waiting_for_a_replacement() {
     let (client, _tx) = connect("hub", "device", list("Alpha", 5));
     let hub = Hub::caught_up_on(&client);
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let mut first = Driver::take();
     assert!(!first.poll());
     for (id, caller, name) in [("other", "device", "Beta"), ("other", "new", "Gamma")] {
@@ -321,7 +340,7 @@ fn a_revoked_activity_reply_clears_names_only_when_it_belongs_to_the_current_con
     };
     let (first, first_reply) = connect("Old");
     let hub = Hub::caught_up_on(&first);
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = crate::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let mut previous = Driver::take();
     assert!(!previous.poll());
     assert!(names.current().unwrap().unwrap().fresh);
@@ -352,8 +371,8 @@ fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
         Connection::application_with_scheduler(ClientToHub::client(link), None, stand_in_hub::Device, schedule)
             .unwrap();
     let hub = Hub::caught_up_on(&connection);
-    let first = hub.watch(|api: AgentCatalogClient| api.current());
-    let second = hub.watch(|api: AgentCatalogClient| api.current());
+    let first = crate::ListWatch::new(hub.client::<AgentCatalogClient>().current());
+    let second = crate::ListWatch::new(hub.client::<AgentCatalogClient>().current());
     let mut driver = Driver::take();
     assert!(!driver.poll());
     for watch in [&first, &second] {
@@ -366,7 +385,7 @@ fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
         assert!(watch.changed().try_recv().is_ok());
         assert_eq!(watch.wait_through(Rev::new(1), Instant::now()), Err(Error::Unauthorized));
     }
-    hub.retry(&first);
+    first.retry();
     assert!(driver.running.upgrade().is_none());
     let mut fresh = Driver::take();
     assert!(!fresh.poll());

@@ -77,8 +77,8 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     assert!(!ui.has("mcp-panel"));
-    gate.open();
     ui.wait_for_commands();
+    gate.open();
     assert_eq!(the_hubs(&hub), Vec::<String>::new(), "nothing is added once it's let go of");
 
     let gate = ToolServerGate::closed();

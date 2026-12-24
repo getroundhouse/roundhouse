@@ -33,7 +33,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(matching_names),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSix,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROVIDERS,

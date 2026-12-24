@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use protocol::client::v7::ClientToHub;
 use rrpc::{Link, Request};
-use rrpc_runtime::{Limits, Pipe, Server, Session, Transport};
+use rrpc_runtime::{Channel, Limits, Pipe, Server, Transport};
 use tokio::io::{duplex, split};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
@@ -44,7 +44,7 @@ impl SevenCloser {
 
 pub struct SevenSession {
     pub client: rrpc::Client,
-    pub session: Session,
+    pub session: Channel,
     closer: SevenCloser,
 }
 
@@ -138,21 +138,23 @@ impl Hub {
             _revoke: revoke,
             _in_use: in_use,
         };
-        let session = Session::with_executor(streams, limits, executor.clone());
-        let client = ClientToHub::client(Filtered { session: session.clone(), executor, allow, intercept });
-        SevenSession { client, session, closer: SevenCloser(close) }
+        let channel = Channel::with_executor(streams, limits, executor.clone());
+        let mut session = rrpc_runtime::Session::new(ClientToHub::spec());
+        assert!(session.authenticated(&channel).is_ok(), "new in-memory channel");
+        let client = ClientToHub::client(Filtered { session, executor, allow, intercept });
+        SevenSession { client, session: channel, closer: SevenCloser(close) }
     }
 }
 
 struct Filtered<F, I> {
-    session: Session,
+    session: rrpc_runtime::Session,
     executor: Handle,
     allow: F,
     intercept: I,
 }
 
 fn act(
-    session: &Session,
+    session: &rrpc::Client,
     executor: &Handle,
     request: Request,
     action: SevenAction,
@@ -194,7 +196,7 @@ where
     fn enqueue(&self, request: Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
         let deadline = request.deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(60));
         let action = (self.intercept)(&request);
-        act(&self.session, &self.executor, request, action, deadline)
+        act(&self.session.client(), &self.executor, request, action, deadline)
     }
 
     fn exchange(&self, request: Request) -> rrpc::Task<'_, rrpc::Opening> {
@@ -203,7 +205,7 @@ where
                 return Err(rrpc::Error::Unauthorized);
             }
             if request.method.kind != rrpc::Kind::Snapshot {
-                return self.session.exchange(request).await;
+                return self.session.client().exchange(request).await;
             }
             let mut action = (self.intercept)(&request);
             if let SevenAction::After(wait, then) = action {
@@ -212,11 +214,11 @@ where
                 action = *then;
             }
             match action {
-                SevenAction::Forward => self.session.exchange(request).await,
+                SevenAction::Forward => self.session.client().exchange(request).await,
                 SevenAction::Unsupported => Err(rrpc::Error::Unsupported),
                 SevenAction::HoldForever => std::future::pending().await,
                 SevenAction::RunThenDisconnect => {
-                    self.session.exchange(request).await?;
+                    self.session.client().exchange(request).await?;
                     Err(rrpc::Error::Disconnected)
                 }
                 SevenAction::Reply(initial) => Ok(rrpc::Opening::Accepted { initial, through: 0, next: None }),

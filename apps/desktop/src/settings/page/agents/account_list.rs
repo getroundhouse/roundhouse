@@ -8,12 +8,10 @@ use gpui_kit::{
     App, Context, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, TestSupportExt as _, Window,
     div,
 };
-use protocol::client::account_limits::AccountLimitsClient;
 use protocol::client::providers::Configurations;
-use protocol::client::switches::{HubSwitchesClient, Switch, Switches};
 use protocol::model::AgentKind;
 
-use super::super::machine_info::Machine;
+use super::super::hub_lists::{Preference, Switches};
 use super::super::panel::Closes;
 use super::super::screens::{AccountForm, AgentAction, AgentPage, Agents, Login, MachineLogin, ProviderPage};
 use super::super::{Asking, Body, ModelPage, OfHub, Page, PageId, Within};
@@ -21,20 +19,45 @@ use super::choosing::Choice;
 use super::kept::{Form, Kept, To};
 use super::{row, words};
 
-pub(in super::super) fn page(hub: &OfHub, switches: Option<(Option<client_core::Round>, Switches)>) -> Page {
-    let switches = switches.and_then(|(round, s)| round.map(|round| (round, s)));
+pub(in super::super) fn page(hub: &OfHub, switches: Option<&Switches>) -> Page {
+    let preferences = Preferences {
+        skip_checks: switches.and_then(|s| s.skip_checks.clone()),
+        codex_apps: switches.and_then(|s| s.codex_apps.clone()),
+    };
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
-        AgentsPage { switches, records: records.clone(), asking: asking.clone(), within: within.clone() }
-            .into_any_element()
+        AgentsPage {
+            preferences: preferences.clone(),
+            records: records.clone(),
+            asking: asking.clone(),
+            within: within.clone(),
+        }
+        .into_any_element()
     });
     let body = Body::Own { about: words::ABOUT, draw };
     Page { id: PageId::Agents, name: "Agents".into(), icon: Lucide::Bot, body }
 }
 
+#[derive(Clone)]
+struct Preferences {
+    skip_checks: Option<Preference>,
+    codex_apps: Option<Preference>,
+}
+
+impl Preferences {
+    fn status<'a>(&self, agent: AgentKind, cx: &'a App) -> Option<&'a client_core::CommandStatus> {
+        let preference = match agent {
+            AgentKind::Claude => self.skip_checks.as_ref(),
+            AgentKind::Codex => self.codex_apps.as_ref(),
+            AgentKind::Antigravity | AgentKind::Unknown => None,
+        };
+        preference.map(|p| p.save.status(cx))
+    }
+}
+
 #[derive(IntoElement)]
 struct AgentsPage {
-    switches: Option<(client_core::Round, Switches)>,
+    preferences: Preferences,
     pub(super) records: Snapshot,
     pub(super) asking: Option<Asking>,
     pub(super) within: Within,
@@ -43,25 +66,24 @@ struct AgentsPage {
 impl RenderOnce for AgentsPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         if let Some(PageId::Models(page)) = self.within.chosen.read(cx).clone() {
-            return page.draw(&self.within, &self.records, self.asking.as_ref(), window, cx);
+            return page.draw(&self.within, &self.records, self.asking.is_some(), window, cx);
         }
         let key = format!("agents-{}", self.within.chosen.entity_id());
-        let machine = Machine::read(&key, self.asking.as_ref().map(|a| &a.hub), window, cx);
+        let machine = self.within.machine_info("agents", window, cx);
         let kept = window.use_keyed_state(key, cx, |_, cx| Kept::new(cx));
         let now_ms = look::now_ms(cx);
         let records = &self.records;
         let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
         let limits = format!("account-limits-{}", self.within.chosen.entity_id());
-        let limits =
-            use_subscription(limits, &self.within.linked, |api: AccountLimitsClient| api.heard(), window, cx).heard();
+        let limits = use_subscription(limits, self.within.limits.heard(), window, cx).heard();
         let changes_at_ms = row::changes_at_ms(&limits, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
         let agents = records.agents().named().cloned().collect::<Vec<_>>();
         let target = kept.clone();
         let within = self.within.clone();
         let snapshot = records.clone();
-        let round = self.switches.map(|(round, _)| round);
+        let preferences = self.preferences.clone();
         let handle = Rc::new(move |action, window: &mut Window, cx: &mut App| {
-            target.update(cx, |state, cx| state.act(action, round, &snapshot, &within, window, cx));
+            target.update(cx, |state, cx| state.act(action, &preferences, &snapshot, &within, window, cx));
         });
         kept.update(cx, |state, cx| {
             state.drawn(self.asking, self.within.focus.clone(), changes_at_ms, cx);
@@ -69,9 +91,14 @@ impl RenderOnce for AgentsPage {
                 .agent
                 .filter(|kind| agents.iter().any(|a| a.kind == *kind))
                 .unwrap_or_else(|| records.agents().for_new_chat());
-            let machine = machine.read(cx);
-            let info = machine.info.as_ref();
-            let (form, error, busy) = state.form(machine.error.clone(), cx);
+            let info = machine.query.read(cx).ready();
+            let (form, mut error, mut busy) = state.form(machine.error(cx), cx);
+            if state.page == AgentPage::Settings
+                && let Some(status) = self.preferences.status(agent, cx)
+            {
+                busy |= status.is_waiting();
+                error = status.failure().map(str::to_owned).or(error);
+            }
             let page = page_holder(&kept, state, form.as_ref(), &self.within);
             let view = Agents {
                 records,
@@ -81,10 +108,9 @@ impl RenderOnce for AgentsPage {
                 machines: &machine_logins(providers.as_deref(), info),
                 defaults: records.hub_settings().and_then(|s| s.account_defaults.as_deref()).unwrap_or_default(),
                 page: &state.page,
-                // Goes at client protocol 7. On 6, machine info signals both CLI choice and Claude-only checks.
                 local: info.is_some() && providers.as_ref().is_some_and(|l| l.items.iter().any(|p| p.name.is_local())),
-                skip_checks: info.and(self.switches).and_then(|(_, s)| s.allow_asked_in_full_access),
-                codex_apps: self.switches.and_then(|(_, s)| s.codex_apps_on),
+                skip_checks: info.and(self.preferences.skip_checks.as_ref()).map(|s| s.on),
+                codex_apps: self.preferences.codex_apps.as_ref().map(|s| s.on),
                 now_ms,
                 disabled: !state.can_ask() || busy,
                 handle,
@@ -196,7 +222,7 @@ impl Kept {
     fn act(
         &mut self,
         action: AgentAction,
-        round: Option<client_core::Round>,
+        preferences: &Preferences,
         records: &Snapshot,
         within: &Within,
         window: &mut Window,
@@ -204,11 +230,12 @@ impl Kept {
     ) {
         let agent = self.agent.unwrap_or_else(|| records.agents().for_new_chat());
         let sign_in = records.agents().of(agent).and_then(|a| a.sign_in);
-        let set_switch = |kind, switch, enabled| {
+        let set_switch = |kind, setting: Option<&Preference>, on, cx: &mut App| {
             if agent == kind
-                && let Some((asking, round)) = self.asking.as_ref().zip(round)
+                && self.can_ask()
+                && let Some(setting) = setting
             {
-                drop(asking.hub.send_on(round, |api: HubSwitchesClient| api.set(switch, enabled)));
+                setting.set(on, cx);
             }
         };
         match action {
@@ -231,8 +258,8 @@ impl Kept {
             }
             AgentAction::ChooseDefault(id) => self.choose_default(agent, Choice::Account(id), cx),
             AgentAction::Automatic => self.choose_default(agent, Choice::Automatic, cx),
-            AgentAction::SkipChecks(enabled) => set_switch(AgentKind::Claude, Switch::AllowAskedInFullAccess, enabled),
-            AgentAction::CodexApps(enabled) => set_switch(AgentKind::Codex, Switch::CodexApps, enabled),
+            AgentAction::SkipChecks(on) => set_switch(AgentKind::Claude, preferences.skip_checks.as_ref(), on, cx),
+            AgentAction::CodexApps(on) => set_switch(AgentKind::Codex, preferences.codex_apps.as_ref(), on, cx),
             AgentAction::Renew(id) => {
                 if let Some(account) = records.account(&id) {
                     let name = crate::names::called(records, account);

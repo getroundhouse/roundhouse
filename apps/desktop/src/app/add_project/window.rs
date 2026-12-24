@@ -59,9 +59,8 @@ impl AppView {
                 let mut folders = std::collections::HashMap::new();
                 update(&mut dialog.state, &mut folders);
                 for (path, folder) in folders {
-                    let checking = path.clone();
-                    let check = move |api: ProjectsClient| api.check_folder(checking.clone());
-                    let read = QueryHandle::new(&dialog.hub, check, cx);
+                    let check = dialog.hub.client::<ProjectsClient>().check_folder(path.clone());
+                    let read = QueryHandle::new(check, cx);
                     read.set(Outcome::Response(folder), cx);
                     dialog.folders.insert(path, read);
                 }

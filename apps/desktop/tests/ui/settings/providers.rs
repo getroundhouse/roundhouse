@@ -8,6 +8,11 @@ use test_hub::TestHub;
 use super::open_settings;
 use crate::support::Ui;
 
+fn open_providers(ui: &mut Ui<'_>) {
+    open_settings(ui);
+    ui.click("settings-page-providers");
+}
+
 #[gpui_kit::test]
 fn the_open_provider_and_tab_survive_resizing_without_changing_the_hub_default(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
@@ -40,8 +45,7 @@ fn the_open_provider_and_tab_survive_resizing_without_changing_the_hub_default(c
 fn changing_the_default_keeps_provider_settings_open(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("provider preferences", |ui| ui.has("preferences"));
     ui.click("preferences");
     ui.pick_item("hub-default", "remote, Build Studio");
@@ -57,8 +61,7 @@ fn changing_the_default_keeps_provider_settings_open(cx: &mut TestAppContext) {
 fn a_local_connection_test_replaces_the_live_status_on_each_tab(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build();
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     let hold = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::ChangeProvider(_)));
     ui.wait("Local tabs", |ui| ui.has("Agent installations"));
     for tab in ["General", "local-git", "Agent installations"] {
@@ -77,8 +80,7 @@ fn a_local_connection_test_replaces_the_live_status_on_each_tab(cx: &mut TestApp
 fn a_lone_provider_keeps_the_list_and_opens_on_its_own_page_only_when_narrow(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("remote provider", |ui| ui.has("provider-remote"));
     ui.click("provider-remote");
     ui.click("remove-provider");
@@ -124,8 +126,7 @@ fn adding_a_dedicated_provider_limits_the_list_and_removing_it_reaches_clients(c
     let project = hub.project("roundhouse");
     let other = hub.project("timetable");
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("provider list", |ui| ui.on("add-provider"));
     ui.click("add-provider");
     ui.pick_item("new-access", "roundhouse");
@@ -163,8 +164,7 @@ fn removing_a_provider_leaves_a_later_selection_open(cx: &mut TestAppContext) {
     let project = hub.project("roundhouse");
     hub.prepare_preview_providers(&project);
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     let id = ui.view().records().providers().iter().find(|p| p.label() == "Release builds").unwrap().name.clone();
     let row = || format!("provider-{id}");
     ui.wait("Release builds row", |ui| ui.has(row()));
@@ -252,6 +252,9 @@ fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &m
     ui.wait("script variables", |ui| ui.on("show-variables"));
     ui.click("show-variables");
     ui.wait("the shared default", |ui| ui.on("preview-provider") && ui.texts_shown().contains("Linux sandbox"));
+    ui.hover("ROUNDHOUSE_HUB_NAME");
+    ui.click("value-ROUNDHOUSE_HUB_NAME");
+    assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("Ada’s MacBook Pro"));
     assert!(ui.has("ROUNDHOUSE_PROVIDER_ID"));
     assert!(ui.has("ROUNDHOUSE_PROVIDER_NAME"));
     assert!(ui.has("ROUNDHOUSE_PROVIDER_TYPE"));
@@ -289,8 +292,7 @@ fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &m
 fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let mut ui = Ui::open_with_provider_list(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("Local tabs", |ui| ui.has("local-git"));
     ui.click("local-git");
     ui.wait("the machine login", |ui| ui.has("local-github-machine") && ui.on("local-use-project"));
@@ -304,7 +306,11 @@ fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut T
     ui.click("local-git");
     ui.wait("the saved login", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
     ui.click("local-use-machine");
-    ui.wait("the machine login again", |ui| ui.has("local-github-machine"));
+    ui.wait("the machine login again", |ui| ui.has("local-github-machine") && ui.on("local-use-project"));
+    hub.wire().respond_seven("HubSwitches.set", protocol::client::switches::SetOutcome::Unavailable);
+    ui.click("local-use-project");
+    ui.wait("the refusal", |ui| ui.has("provider-error") && ui.on("local-use-project"));
+    assert!(ui.has("local-github-machine"));
     assert_eq!(hub.hub_settings().local_project_github, Some(false));
 }
 
@@ -312,8 +318,7 @@ fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut T
 fn local_storage_stays_on_general_and_only_changes_on_save(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let mut ui = Ui::open_with_provider_list(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("the default folder", |ui| ui.has("local-default-folder"));
     assert!(!ui.has("local-git-settings"));
     ui.click("change-folder");
@@ -350,8 +355,7 @@ fn change_storage_folder(ui: &mut Ui<'_>, folder: &str) {
 fn a_storage_folder_saved_after_escape_still_shows_on_the_page(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build();
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("the default folder", |ui| ui.has("local-default-folder") && ui.on("change-folder"));
     let held = hub.wire().hold_seven_requests("Providers.change_storage");
 
@@ -360,17 +364,18 @@ fn a_storage_folder_saved_after_escape_still_shows_on_the_page(cx: &mut TestAppC
     ui.press("escape");
     ui.wait("the form put away", |ui| !ui.has("save-storage"));
     assert!(ui.has("local-default-folder"));
+    let read = hub.wire().hold_seven_requests("Providers.storage");
     held.let_go();
-
+    ui.wait("the read after saving", |ui| read.held() == 1 && ui.has("local-default-folder"));
+    read.let_go();
     ui.wait("the new folder", |ui| ui.has("local-custom-folder"));
 }
 
 #[gpui_kit::test]
-fn a_storage_folder_changed_elsewhere_can_be_changed_again_with_a_second_save(cx: &mut TestAppContext) {
+fn retrying_a_failed_read_after_a_storage_conflict_checks_the_folder_before_saving_again(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build();
     let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-providers");
+    open_providers(&mut ui);
     ui.wait("the default folder", |ui| ui.has("local-default-folder") && ui.on("change-folder"));
     let elsewhere = hub.connector_with_seven()(&"elsewhere".into()).unwrap();
     let saved = || elsewhere.send(|api: ProvidersClient| api.storage()).wait().unwrap();
@@ -378,8 +383,15 @@ fn a_storage_folder_changed_elsewhere_can_be_changed_again_with_a_second_save(cx
     let theirs = elsewhere.send(|api: ProvidersClient| api.change_storage("/theirs".into(), revision)).wait();
     assert!(matches!(theirs, Ok(StorageOutcome::Saved(_))));
 
+    hub.wire().disconnect_after_next_seven("Providers.storage");
     change_storage_folder(&mut ui, "/ours");
+    ui.wait("the failed read", |ui| ui.has("storage-error") && ui.has("retry-folder"));
+    let read = hub.wire().hold_seven_requests("Providers.storage");
+    ui.click("save-storage");
+    ui.wait("the read after the conflict", |ui| read.held() == 1 && ui.off("cancel-storage"));
+    read.let_go();
     ui.wait("where it went instead", |ui| ui.has("storage-error") && ui.has("local-custom-folder"));
+    assert_eq!(hub.asked().count("Providers.change_storage"), 2, "the retry only reads");
     assert_eq!(saved().folder, "/theirs");
     ui.click("save-storage");
 

@@ -65,7 +65,7 @@ impl Editor {
             .child(
                 look::button("add-model", ButtonKind::Outlined, ControlSize::Regular, "Add model…")
                     .icon(Glyph::Plus)
-                    .off(self.saving)
+                    .off(self.saving())
                     .on_click(cx.listener(|t, _, w, cx| t.assign(Assignment::Add(t.at()), w, cx))),
             )
             .when(self.narrow(), |row| row.child(grow()))

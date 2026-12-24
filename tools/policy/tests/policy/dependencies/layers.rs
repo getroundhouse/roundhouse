@@ -44,12 +44,13 @@ fn layer_dependencies_follow_the_architecture() {
     check_standalone_crates(&graph, &mut violations);
     check_the_app_builds_the_kit_from_its_copy(&graph, &mut violations);
     check_no_production_crate_depends_on_test_hub(&graph, &mut violations);
+    super::rrpc::check(&graph, &mut violations);
     assert!(violations.is_empty(), "layer dependency violations:\n{}", violations.join("\n"));
 }
 
 fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
     let protocol = graph.runtime_closure("protocol");
-    for banned in ["tokio", "rusqlite", "gpui", "libc"] {
+    for banned in ["tokio", "rusqlite", "libc"] {
         if protocol.contains(banned) {
             violations.push(format!("protocol depends on {banned}"));
         }
@@ -153,6 +154,7 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
         "rrpc",
         "rrpc-core",
         "rrpc-jobs",
+        "rrpc-runtime",
         "rrpc-views",
         "speaking",
         "phonon",

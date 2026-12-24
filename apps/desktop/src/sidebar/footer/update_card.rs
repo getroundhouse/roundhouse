@@ -8,7 +8,7 @@ use gpui_kit::{
 use look::{AppIconSize, AppIconStyle, Hand as _, Typeset as _};
 
 use super::update_details::{Details, Shown};
-use crate::app::{AppView, BuildLine, UpdateQuestion, UpdateTarget, Updating};
+use crate::app::{AppView, BuildLine, UpdateQuestion, Updating};
 use crate::waiting_line::waiting_line;
 
 /// When installing would lose what's typed, the card asks first, as its title, in place of its button. Finishing an
@@ -27,7 +27,7 @@ pub(super) fn update_card(
     let (about, action) = match line.update.as_ref()? {
         Updating::Ready { next } => ready_card(app, next, question, window, cx),
         Updating::Finishing { .. } => (finishing_card(window, cx), None),
-        Updating::Hub { target, updating, problem, .. } => hub_card(target, *updating, problem.as_deref(), window, cx),
+        Updating::Hub { next, updating, problem, .. } => hub_card(next, *updating, problem.as_deref(), window, cx),
     };
     let details = Details::of(line);
     Some(UpdateCard { about, details, action }.into_any_element())
@@ -116,19 +116,18 @@ fn ready_card(
 }
 
 fn hub_card(
-    target: &UpdateTarget,
+    next: &str,
     updating: bool,
     problem: Option<&str>,
     window: &Window,
     cx: &mut Context<AppView>,
 ) -> (Stateful<Div>, Option<AnyElement>) {
-    let version = format!("Roundhouse hub {}", target.version);
+    let version = format!("Roundhouse hub {next}");
     if updating {
         return (card_text("Updating hub", version, window, cx), None);
     }
     let about = card_text("Hub update ready", problem.map_or(version, str::to_owned), window, cx);
-    let target = target.clone();
-    let update = cx.listener(move |t, _, _, cx| t.update_hub(&target, cx));
+    let update = cx.listener(|t, _, _, cx| t.update_hub(cx));
     let button = look::button("update-hub", look::ButtonKind::Main, look::ControlSize::Regular, "Update hub")
         .full_width()
         .on_click(update)

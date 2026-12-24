@@ -5,8 +5,8 @@ use parking_lot::Mutex;
 use rrpc::{Context, Cursor, Error, EventFeed, ProcessingError, Result};
 use tokio::sync::Notify;
 
-use crate::tests::{Peer, channel};
-use crate::{Limits, Publishers, Server, Session};
+use crate::tests::{Peer, authenticate, channel, ready_session};
+use crate::{Channel, Limits, Publishers, Server, Session};
 
 #[rrpc::service]
 pub(super) trait Runs {
@@ -51,8 +51,10 @@ pub(super) fn connect(rpc: &Publishers) -> Peer {
 }
 
 pub(super) fn client(rpc: &Publishers) -> (Session, RunsClient) {
-    let session = Session::new(connect(rpc), Limits::default());
-    (session.clone(), RunsClient::new(Worker::client(session)))
+    let mut session = Session::new(Worker::spec());
+    authenticate(&mut session, connect(rpc), Limits::default());
+    let api = RunsClient::new(session.client());
+    (session, api)
 }
 
 pub(super) fn publish(rpc: &Publishers, chat: u64) -> Cursor {
@@ -74,7 +76,7 @@ async fn one_blocked_chat_does_not_hold_another_chats_history() {
     let a = publish(&rpc, 1);
     let b = publish(&rpc, 2);
     assert_ne!(a.source, b.source);
-    let (_, api) = client(&rpc);
+    let (_session, api) = client(&rpc);
     let wait = Arc::new(Notify::new());
     let gate = wait.clone();
     let mut blocked = api
@@ -109,7 +111,7 @@ async fn one_blocked_chat_does_not_hold_another_chats_history() {
 async fn handler_errors_end_the_watch_during_backlog_and_live_processing() {
     for cause in [Error::Disconnected, Error::Lagged] {
         let rpc = Publishers::new(4096, Limits::default());
-        let (_, api) = client(&rpc);
+        let (_session, api) = client(&rpc);
         let mut live = api.events(1).process_with(move |_| async move { Err(cause) }).watch().await.unwrap();
         let cursor = publish(&rpc, 1);
         let expected = ProcessingError::Handler { cursor, cause };
@@ -126,7 +128,7 @@ async fn handler_errors_end_the_watch_during_backlog_and_live_processing() {
 async fn only_an_authorized_processing_open_can_release_a_saved_cursor_without_more_events() {
     let rpc = Publishers::new(4096, Limits::default());
     let saved = publish(&rpc, 1);
-    let (_, api) = client(&rpc);
+    let (_session, api) = client(&rpc);
     assert!(api.events(1).after(saved).snapshot().await.unwrap().events.is_empty());
     let _raw = api.events(1).after(saved).watch().await.unwrap();
     for (chat, cursor, error) in [
@@ -147,13 +149,13 @@ async fn only_an_authorized_processing_open_can_release_a_saved_cursor_without_m
 }
 
 #[tokio::test(start_paused = true)]
-async fn replacing_a_transport_preserves_the_handler_in_the_backlog_and_live() {
+async fn a_redial_preserves_the_handler_in_the_backlog_and_live() {
     for backlog in [false, true] {
         let rpc = Publishers::new(4096, Limits::default());
         if backlog {
             publish(&rpc, 1);
         }
-        let (session, api) = client(&rpc);
+        let (mut session, api) = client(&rpc);
         let entered = Arc::new(Notify::new());
         let gate = Arc::new(Notify::new());
         let calls = Arc::new(Mutex::new(Vec::new()));
@@ -176,7 +178,8 @@ async fn replacing_a_transport_preserves_the_handler_in_the_backlog_and_live() {
             publish(&rpc, 1);
         }
         entered.notified().await;
-        session.replace(connect(&rpc)).unwrap();
+        session.disconnected();
+        authenticate(&mut session, connect(&rpc), Limits::default());
         tokio::time::advance(crate::tests::READ * 2).await;
         gate.notify_one();
         tokio::time::timeout(Duration::from_secs(2), rpc.flush()).await.unwrap().unwrap();
@@ -188,7 +191,7 @@ async fn replacing_a_transport_preserves_the_handler_in_the_backlog_and_live() {
 async fn flush_excludes_later_publications_and_rolling_streams() {
     let rpc = Publishers::new(4096, Limits::default());
     rpc.publish(RunsService::audit(), "first".into()).unwrap();
-    let (_, api) = client(&rpc);
+    let (_session, api) = client(&rpc);
     let mut flush = std::pin::pin!(rpc.flush());
     tokio::select! {
         biased;
@@ -225,18 +228,17 @@ async fn flush_excludes_later_publications_and_rolling_streams() {
 #[tokio::test(start_paused = true)]
 async fn more_than_sixty_four_chats_reopen_with_independent_cursors() {
     let rpc = Publishers::new(4096, Limits::default());
-    let (session, api) = client(&rpc);
+    let (mut session, api) = client(&rpc);
     let mut watches = Vec::new();
     for chat in 1..=100 {
         watches.push(api.events(chat).process_with(|_| async { Ok(()) }).watch().await.unwrap());
     }
-    let (offline, _) = channel();
-    session.replace(offline).unwrap();
+    session.disconnected();
     assert!(watches.iter().all(|watch| !watch.ready()));
     for chat in 1..=100 {
         publish(&rpc, chat);
     }
-    session.replace(connect(&rpc)).unwrap();
+    authenticate(&mut session, connect(&rpc), Limits::default());
     tokio::time::timeout(Duration::from_secs(3), rpc.flush()).await.unwrap().unwrap();
     for watch in &mut watches {
         assert_eq!(watch.next().await.unwrap().through, 1);
@@ -250,7 +252,7 @@ async fn rejected_publications_consume_neither_capacity_nor_positions() {
     assert_eq!(send(512), Err(Error::TooLarge));
     assert_eq!(send(300).unwrap().through, 1);
     assert_eq!(send(300), Err(Error::Overloaded));
-    let (_, api) = client(&rpc);
+    let (_session, api) = client(&rpc);
     let _watch = api.events(1).process_with(|_| async { Ok(()) }).watch().await.unwrap();
     rpc.flush().await.unwrap();
     assert_eq!(send(300).unwrap().through, 2);
@@ -260,8 +262,9 @@ async fn rejected_publications_consume_neither_capacity_nor_positions() {
 async fn a_disconnect_before_an_acknowledgement_repeats_it_after_replacement_without_repeating_the_effect() {
     let rpc = Publishers::new(4096, Limits::default());
     let (transport, mut receiver) = channel();
-    let session = Session::new(transport, Limits::default());
-    let api = RunsClient::new(Worker::client(session.clone()));
+    let mut session = Session::new(Worker::spec());
+    authenticate(&mut session, transport, Limits::default());
+    let api = RunsClient::new(session.client());
     let server = Server::new(Worker::server(rpc.clone()), Limits::default());
     let task = tokio::spawn(async move { server.serve(receiver.recv().await.unwrap()).await });
     let (entered, mut recorded) = tokio::sync::mpsc::channel(1);
@@ -282,11 +285,12 @@ async fn a_disconnect_before_an_acknowledgement_repeats_it_after_replacement_wit
         .unwrap();
     let first = publish(&rpc, 1);
     assert_eq!(recorded.recv().await, Some(first));
+    session.disconnected();
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
     gate.notify_one();
     pending(&rpc).await;
-    session.replace(connect(&rpc)).unwrap();
+    authenticate(&mut session, connect(&rpc), Limits::default());
     tokio::time::timeout(Duration::from_secs(2), rpc.flush()).await.unwrap().unwrap();
     assert_eq!(watch.next().await.unwrap(), first);
     assert!(recorded.is_empty());
@@ -298,7 +302,8 @@ async fn a_duplicate_delivery_only_repeats_the_handler_in_the_two_modes_that_all
 
     use crate::frame::Frame;
     let (transport, mut peer) = channel();
-    let api = RunsClient::new(Worker::client(Session::new(transport, Limits::default())));
+    let session = ready_session(Worker::spec(), &Channel::new(transport, Limits::default()));
+    let api = RunsClient::new(session.client());
     let source = SourceId { source: [1; 16], generation: [2; 16] };
     let history: History<String, u64> = History { after: Cursor { source, through: 0 }, events: Vec::new() };
     for (read, repeats) in [(api.events(1), false), (api.activity(), false), (api.preview(), true), (api.audit(), true)]
@@ -336,7 +341,8 @@ async fn a_fresh_consumer_resumes_a_large_backlog_after_the_last_atomic_write() 
     let first = publish(&rpc, 1);
     let second = publish(&rpc, 1);
     let limits = Limits { snapshot_bytes: 128, ..Limits::default() };
-    let api = RunsClient::new(Worker::client(Session::new(connect(&rpc), limits)));
+    let original = ready_session(Worker::spec(), &Channel::new(connect(&rpc), limits));
+    let api = RunsClient::new(original.client());
     assert!(matches!(api.events(1).snapshot().await, Err(Error::TooLarge)));
     let rows = Arc::new(Mutex::new(Vec::new()));
     let store = rows.clone();
@@ -357,10 +363,10 @@ async fn a_fresh_consumer_resumes_a_large_backlog_after_the_last_atomic_write() 
         .unwrap();
     assert_eq!(interrupted.next().await.unwrap(), first);
     drop(interrupted);
-    drop(api);
+    drop((api, original));
     let saved = rows.lock().last().unwrap().0;
     assert_eq!(saved, first);
-    let (session, replacement) = client(&rpc);
+    let (mut session, replacement) = client(&rpc);
     let store = rows.clone();
     let mut watch = replacement
         .events(1)
@@ -379,7 +385,8 @@ async fn a_fresh_consumer_resumes_a_large_backlog_after_the_last_atomic_write() 
         .unwrap();
     assert_eq!(watch.cursor(), saved);
     assert_eq!(watch.next().await.unwrap(), second);
-    session.replace(connect(&rpc)).unwrap();
+    session.disconnected();
+    authenticate(&mut session, connect(&rpc), Limits::default());
     let third = publish(&rpc, 1);
     while watch.cursor().through < third.through {
         watch.next().await.unwrap();

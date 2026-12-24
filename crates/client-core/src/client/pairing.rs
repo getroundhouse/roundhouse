@@ -32,11 +32,7 @@ impl Connection {
     }
 
     fn pairing_client(&self) -> Result<PairingClient> {
-        if self.is_disconnected() {
-            return Err(rrpc::Error::Disconnected.into());
-        }
-        let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
-        Ok(PairingClient::new(client.clone()))
+        Ok(PairingClient::new(self.ready_application()?.rpc.client.clone()))
     }
 
     fn created(&self, outcome: StartOutcome) -> Result<Invitation> {

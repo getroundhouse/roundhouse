@@ -1,5 +1,6 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
+mod channel;
 mod client;
 mod compression;
 mod connection;
@@ -9,9 +10,14 @@ mod limits;
 mod order;
 mod pipeline;
 mod processing;
+pub mod reconnect;
+mod recovery;
+#[cfg(test)]
+mod redial_tests;
 mod server;
 mod session;
 
+pub use channel::Channel;
 pub use compression::Compression;
 pub use connection::{Connection, ConnectionBuilder, Duplex};
 pub use drain::ServerDrain;

@@ -24,7 +24,7 @@ macro_rules! pinned {
 
 pinned! {
     "client_calls/account_sign_ins.rs" => [AccountSignInStart(_), AccountSignInFinish(_), AccountSignInCancel(_)],
-    "client_calls/projects.rs" => [ChangeProvider(_), SaveWorkspaceScripts(_), MachineInfo(_), ChooseLocalCli(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ChangeProject(_), ChangeArchive(_)],
+    "client_calls/projects.rs" => [ChangeProvider(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ChangeProject(_), ChangeArchive(_)],
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, ClientInUse(_),
         AgentList, AccountConnect(_),

@@ -37,8 +37,11 @@ struct State<S> {
 impl<S> View<S> {
     /// A host can install readers before it has an authenticated connection.
     pub fn new() -> Self {
-        let state =
-            State { value: None, source: None, error: None, scope: 0, driver: 0, stop: None, observers: vec![] };
+        Self::initial(None)
+    }
+
+    pub(crate) fn initial(error: Option<Error>) -> Self {
+        let state = State { value: None, source: None, error, scope: 0, driver: 0, stop: None, observers: vec![] };
         Self::observe(Arc::new(Shared { state: Mutex::new(state), ready: Condvar::new() }))
     }
 
@@ -61,6 +64,11 @@ impl<S> View<S> {
             return state.error.map_or(Ok(None), Err);
         };
         Ok(Some(Published { value: value.clone(), through: *through, fresh: state.fresh() }))
+    }
+
+    pub fn following(&self) -> bool {
+        let state = self.shared.state.lock();
+        state.stop.is_some() && state.error.is_none()
     }
 
     /// Block a consumer thread until local application. Timing out here says nothing

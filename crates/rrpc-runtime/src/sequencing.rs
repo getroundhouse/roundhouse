@@ -6,8 +6,8 @@ use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, advance};
 
 use crate::frame::{Frame, Start};
-use crate::tests::{Peer, channel};
-use crate::{Limits, Pipe, Server, Session, Transport};
+use crate::tests::{Peer, authenticate, channel, ready_session};
+use crate::{Channel, Limits, Pipe, Server, Session, Transport};
 
 struct Screen;
 impl Domain for Screen {
@@ -56,8 +56,10 @@ fn setup() -> (Session, DrawClient, mpsc::Receiver<u64>, Arc<Notify>) {
             });
         }
     });
-    let session = Session::new(transport, Limits::default());
-    (session.clone(), DrawClient::new(Paint::client(session)), rx, gate)
+    let pinned = Channel::new(transport, Limits::default());
+    let session = ready_session(Paint::spec(), &pinned);
+    let client = DrawClient::new(session.client());
+    (session, client, rx, gate)
 }
 
 #[tokio::test(start_paused = true)]
@@ -84,8 +86,9 @@ async fn a_key_orders_different_methods_without_blocking_another_key() {
 #[tokio::test(start_paused = true)]
 async fn a_disconnect_keeps_both_ordered_calls_off_the_replacement() {
     let (transport, mut peer) = channel();
-    let session = Session::new(transport, Limits::default());
-    let c = DrawClient::new(Paint::client(session.clone()));
+    let mut session = Session::new(Paint::spec());
+    let pinned = authenticate(&mut session, transport, Limits::default());
+    let c = DrawClient::new(session.client());
     let (replacement, mut next_peer) = channel();
     let (tx, mut seen) = mpsc::channel(2);
     let gate = Arc::new(Notify::new());
@@ -101,7 +104,9 @@ async fn a_disconnect_keeps_both_ordered_calls_off_the_replacement() {
     // Both handlers act before the connection drops.
     assert_eq!(seen.recv().await, Some(9));
     assert_eq!(seen.recv().await, Some(9));
-    session.replace(replacement).unwrap();
+    session.disconnected();
+    pinned.end(Error::Disconnected);
+    authenticate(&mut session, replacement, Limits::default());
     drop(send);
     assert_eq!(first.await, Err(Error::Disconnected));
     assert_eq!(second.await, Err(Error::Disconnected));
@@ -137,8 +142,9 @@ impl Transport for Delayed {
 async fn expiry_before_the_write_skips_only_that_request_and_leaves_no_wire_gap() {
     let (transport, mut peer) = channel();
     let open = Arc::new(Notify::new());
-    let session = Session::new(Delayed(open.clone(), transport), Limits::default());
-    let c = DrawClient::new(Paint::client(session));
+    let pinned = Channel::new(Delayed(open.clone(), transport), Limits::default());
+    let session = ready_session(Paint::spec(), &pinned);
+    let c = DrawClient::new(session.client());
     let short = Instant::now() + Duration::from_secs(1);
     let first = c.clear(9, 1).enqueue().unwrap();
     let expired = c.clear(9, 2).until(short.into()).enqueue().unwrap();
@@ -163,8 +169,10 @@ async fn expiry_before_the_write_skips_only_that_request_and_leaves_no_wire_gap(
 #[tokio::test(start_paused = true)]
 async fn an_in_flight_timeout_fences_the_key_and_replacement_discards_unsent_input() {
     let (transport, mut peer) = channel();
-    let session = Session::new(transport, Limits { calls: 2, ..Limits::default() });
-    let c = DrawClient::new(Paint::client(session.clone()));
+    let limits = Limits { calls: 2, ..Limits::default() };
+    let mut session = Session::new(Paint::spec());
+    let pinned = authenticate(&mut session, transport, limits);
+    let c = DrawClient::new(session.client());
     let lost = c.draw(9).enqueue().unwrap();
     let mut pipe = peer.recv().await.unwrap();
     let _: (u64, Start) = pipe.read(4096).await.unwrap();
@@ -174,10 +182,14 @@ async fn an_in_flight_timeout_fences_the_key_and_replacement_discards_unsent_inp
     assert!(peer.is_empty());
 
     let (waiting, pending) = channel();
-    session.replace(Delayed(Arc::default(), waiting)).unwrap();
+    session.disconnected();
+    pinned.end(Error::Disconnected);
+    let pending_dial = authenticate(&mut session, Delayed(Arc::default(), waiting), limits);
     let unsent = c.draw(9).enqueue().unwrap();
     let (next, mut fresh) = channel();
-    session.replace(next).unwrap();
+    session.disconnected();
+    pending_dial.end(Error::Disconnected);
+    authenticate(&mut session, next, limits);
     assert_eq!(unsent.await, Err(Error::Disconnected));
     let call = c.clear(9, 3).enqueue().unwrap();
     let mut stream = fresh.recv().await.unwrap();
@@ -192,7 +204,8 @@ async fn an_in_flight_timeout_fences_the_key_and_replacement_discards_unsent_inp
 async fn a_previous_reader_waiting_for_eof_neither_reserves_the_last_slot_nor_holds_the_key() {
     let limits = Limits { calls: 1, ..Limits::default() };
     let (transport, mut peer) = channel();
-    let c = DrawClient::new(Paint::client(Session::new(transport, limits)));
+    let session = ready_session(Paint::spec(), &Channel::new(transport, limits));
+    let c = DrawClient::new(session.client());
     let (tx, mut seen) = mpsc::channel(2);
     let server = Server::new(Paint::server(Canvas(tx, Arc::default())), limits);
     let first = c.clear(9, 1).enqueue().unwrap();
@@ -225,8 +238,9 @@ fn a_dedicated_producer_can_submit_in_order_and_wait_off_the_executor() {
     let (transport, mut peer) = channel();
     let (tx, mut seen) = mpsc::channel(2);
     let server = Server::new(Paint::server(Canvas(tx, Arc::default())), Limits::default());
-    let session = Session::with_executor(transport, Limits::default(), runtime.handle().clone());
-    let c = DrawClient::new(Paint::client(session));
+    let pinned = Channel::with_executor(transport, Limits::default(), runtime.handle().clone());
+    let session = ready_session(Paint::spec(), &pinned);
+    let c = DrawClient::new(session.client());
 
     let first = c.clear(9, 1).enqueue().unwrap();
     let second = c.clear(9, 2).enqueue().unwrap();
@@ -242,8 +256,9 @@ fn a_dedicated_producer_can_submit_in_order_and_wait_off_the_executor() {
 fn shutting_down_the_executor_releases_pending_calls_even_before_the_driver_runs() {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let (transport, peer) = channel();
-    let session = Session::with_executor(transport, Limits::default(), runtime.handle().clone());
-    let c = DrawClient::new(Paint::client(session));
+    let pinned = Channel::with_executor(transport, Limits::default(), runtime.handle().clone());
+    let session = ready_session(Paint::spec(), &pinned);
+    let c = DrawClient::new(session.client());
     let first = c.draw(9).enqueue().unwrap();
     drop(runtime);
     assert_eq!(first.wait(), Err(Error::Disconnected));
@@ -253,7 +268,8 @@ fn shutting_down_the_executor_releases_pending_calls_even_before_the_driver_runs
 #[tokio::test(start_paused = true)]
 async fn a_timed_out_local_handler_cannot_release_the_next_effect() {
     let (transport, mut peer) = channel();
-    let c = DrawClient::new(Paint::client(Session::new(transport, Limits::default())));
+    let session = ready_session(Paint::spec(), &Channel::new(transport, Limits::default()));
+    let c = DrawClient::new(session.client());
     let (tx, mut seen) = mpsc::channel(2);
     let gate = Arc::new(Notify::new());
     let server = Server::new(Paint::server(Canvas(tx, gate)), Limits::default());
@@ -275,8 +291,9 @@ async fn a_timed_out_local_handler_cannot_release_the_next_effect() {
 #[tokio::test(start_paused = true)]
 async fn a_large_envelope_is_refused_before_taking_a_ticket_or_affecting_the_first_reply() {
     let (transport, mut peer) = channel();
-    let session = Session::new(transport, Limits { frame_bytes: 128, ..Limits::default() });
-    let api = Paint::client(session);
+    let pinned = Channel::new(transport, Limits { frame_bytes: 128, ..Limits::default() });
+    let session = ready_session(Paint::spec(), &pinned);
+    let api = session.client();
     let c = DrawClient::new(api.clone());
     let first = c.draw(9).enqueue().unwrap();
     let mut pipe = peer.recv().await.unwrap();
@@ -300,7 +317,8 @@ async fn a_large_envelope_is_refused_before_taking_a_ticket_or_affecting_the_fir
 #[tokio::test(start_paused = true)]
 async fn an_unreadable_value_keeps_its_place_but_an_unknown_ticket_stops_the_sequence() {
     let (transport, mut peer) = channel();
-    let c = DrawClient::new(Paint::client(Session::new(transport, Limits::default())));
+    let session = ready_session(Paint::spec(), &Channel::new(transport, Limits::default()));
+    let c = DrawClient::new(session.client());
     let first = c.draw(9).enqueue().unwrap();
     let second = c.clear(9, 1).enqueue().unwrap();
     let mut pipe = peer.recv().await.unwrap();

@@ -135,7 +135,7 @@ fn validate(
             if !settings.setup.is_empty() || !settings.archive.is_empty() {
                 return Err(invalid("Update Roundhouse to edit workspace scripts on the project."));
             }
-            super::super::workspace_scripts::validate_script(&settings.image)?;
+            super::super::workspace_scripts::validate_script(&settings.image).map_err(invalid)?;
             if settings.image == old.image {
                 Ok(None)
             } else {

@@ -246,9 +246,11 @@ async fn serve(
         .serve(HubToWorker::server(service))
         .start()
         .map_err(io::Error::other)?;
-    let client = rpc.client::<WorkerToHub>().map_err(io::Error::other)?;
-    owner.connected.send_replace(Some(HubLinkV7 { computer: ComputerClient::new(client), stop: stop.clone() }));
-    rpc.closed().await;
+    let mut session = rrpc_runtime::Session::new(WorkerToHub::spec());
+    session.authenticated(rpc.channel()).map_err(io::Error::other)?;
+    let computer = ComputerClient::new(session.client());
+    owner.connected.send_replace(Some(HubLinkV7 { computer, stop: stop.clone() }));
+    session.end(rpc.closed().await);
     owner.connected.send_replace(None);
     Ok(if stop.requested.load(Ordering::SeqCst) { ControlFlow::Break(()) } else { ControlFlow::Continue(()) })
 }

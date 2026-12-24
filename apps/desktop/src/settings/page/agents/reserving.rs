@@ -45,11 +45,10 @@ impl Kept {
     pub(super) fn save_reserve(&mut self, window: &Window, cx: &mut Context<Self>) {
         let (Some(asking), Some(reserving)) = (&self.asking, &self.reserving) else { return };
         let (account, percent) = (reserving.account.clone(), reserving.chosen.map(Reserve::percent));
-        reserving.save.start_then(
+        reserving.save.start_in(
             "save it",
-            &asking.hub,
-            |api: AgentAccountsClient| api.set_reserve(account, percent),
-            |this: &mut Self, _, _, cx| this.close_reserving(cx),
+            asking.hub.client::<AgentAccountsClient>().set_reserve(account, percent),
+            |this: &mut Self, (), _, cx| this.close_reserving(cx),
             window,
             cx,
         );

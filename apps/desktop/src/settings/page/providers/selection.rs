@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
+use client_ui::use_command;
 use gpui_kit::{App, Div, ParentElement as _, Pixels, Window};
 use protocol::client::machines::{ChooseLocalCli, ProviderChange};
 
-use super::super::machine_info::Machine;
 use super::super::screens::{Connections, Installation, ProviderAction, ProviderPage};
 use super::management::Editor;
 
@@ -25,23 +25,23 @@ impl Editor {
     }
 
     pub(super) fn content(&self, width: Pixels, window: &mut Window, cx: &mut App) -> Div {
-        let hub = self.asking.as_ref().map(|a| &a.hub);
-        let machine = Machine::read(&format!("providers-{}", self.within.provider.entity_id()), hub, window, cx);
-        let state = machine.read(cx);
-        let info = state.info.as_ref();
+        let machine = self.within.machine_info("providers", window, cx);
+        let key = format!("choose-cli-{}", self.within.chosen.entity_id());
+        let choice = use_command(key, window, cx);
+        let status = choice.status(cx);
+        let info = machine.query.read(cx).ready();
         let installations = self.installations(info);
         let editor = self.clone();
-        let target = machine.clone();
         let selected = self.within.provider.read(cx).clone();
         let hub_name = info.map_or_else(|| self.within.hub_name.clone(), |m| m.name.clone());
-        let error = state.error.clone();
+        let error = status.failure().map(str::to_owned).or_else(|| machine.error(cx));
         let view = Connections {
             records: &self.records,
             providers: &self.providers,
             selected: &selected,
             hub: &hub_name,
             installations: &installations,
-            disabled: self.disabled(cx) || (state.saving && info.is_some()),
+            disabled: self.disabled(cx) || status.is_waiting(),
             handle: Rc::new(move |action, window, cx| {
                 let change = |name, change, cx: &mut App| {
                     if let Some(p) = editor.providers.get(&name) {
@@ -53,21 +53,21 @@ impl Editor {
                     ProviderAction::Open(page) => editor.open(page, cx),
                     ProviderAction::Test(name) => change(name, ProviderChange::Test, cx),
                     ProviderAction::MakeDefault(name) => change(name, ProviderChange::MakeDefault, cx),
-                    ProviderAction::ChooseCli(agent, choice) => {
-                        let Some(asking) = &editor.asking else {
-                            return;
-                        };
-                        let request = ChooseLocalCli { agent, source: choice };
-                        target.update(cx, |state, cx| {
-                            state.request(&asking.hub, Some(request), cx);
-                            cx.notify();
-                        });
+                    ProviderAction::ChooseCli(agent, source) => {
+                        let target = machine.query.clone();
+                        let call = machine.api.choose_local_cli(ChooseLocalCli { agent, source });
+                        choice.start_then(
+                            "change the local CLI",
+                            call,
+                            move |(), cx| target.refresh_after_change(cx),
+                            cx,
+                        );
                     }
                     ProviderAction::ProjectDefault(_) | ProviderAction::Configure(_) => {}
                 }
             }),
         };
-        let feedback = self.state.read(cx).feedback.clone();
+        let feedback = self.feedback(cx);
         let mut external = false;
         let body = view.draw_with_feedback(width, window, cx, &feedback, |p, window, cx| {
             external = !p.name.is_local();
@@ -80,6 +80,6 @@ impl Editor {
             }
         });
         let body = if external { body } else { body.children(feedback.message(cx)) };
-        body.children(error.map(|why| look::banner(look::BannerKind::Error).child(why)))
+        body.children(error.map(|why| look::banner(look::BannerKind::Error).id("machine-error").child(why)))
     }
 }

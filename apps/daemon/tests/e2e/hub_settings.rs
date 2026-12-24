@@ -17,7 +17,7 @@ fn a_change_reaches_every_client_and_outlives_the_hub() {
         following.snapshot().hub_settings().is_some_and(|settings| settings.keep_awake)
     });
 
-    assert!(client.application_client().is_some());
+    assert!(client.has_application());
     assert_eq!(client.set_switch(Switch::KeepAwake, false).unwrap(), SetOutcome::Applied);
     wait_until("the other client to hear", || {
         following.snapshot().hub_settings().is_some_and(|settings| !settings.keep_awake)

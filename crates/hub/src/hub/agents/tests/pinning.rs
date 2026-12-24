@@ -178,7 +178,7 @@ async fn managed_ambient_keys_pin_cli_version_and_refresh_after_restart() {
     assert_eq!(shared_calls.load(Ordering::SeqCst), 1, "shared remote re-asked after restart");
 
     // Switching local to System drops cli_version from the local key while leaving managed remotes versioned.
-    again.choose_local_cli(ChooseLocalCli { agent: AgentKind::Codex, source: CliSource::System }).await.unwrap();
+    again.choose_cli_for_test(ChooseLocalCli { agent: AgentKind::Codex, source: CliSource::System }).await;
     assert_eq!(
         again.preflight_key(AgentKind::Codex, ProviderName::LOCAL.into(), None).await.unwrap(),
         preflight(ProviderName::LOCAL, None)

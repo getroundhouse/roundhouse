@@ -6,7 +6,6 @@ use client_endpoint::{ClientKey, DiscoveryKey, DiscoveryKeys, DiscoveryUnavailab
 use parking_lot::Mutex;
 use protocol::client::hub::{HubClient, Nearby};
 use protocol::client::pairing::PairingClient;
-use protocol::client::v7::ClientToHub;
 use protocol::model::HubKey;
 
 use super::client_seven::{Listener, WITHIN};
@@ -34,9 +33,9 @@ impl DiscoveryKeys for Credentials {
 }
 
 async fn connect(hub: &PairedHub, key: &ClientKey) -> client_core::Result<Nearby> {
-    let session = connect_v7(&tokio::runtime::Handle::current(), hub, key, Route::Any)?;
-    let client = HubClient::new(session.rpc.client::<ClientToHub>()?);
-    let (status, result) = tokio::join!(client.status().snapshot(), session.nearby);
+    let paired = connect_v7(&tokio::runtime::Handle::current(), hub, key, Route::Any)?;
+    let client = HubClient::new(paired.session.client());
+    let (status, result) = tokio::join!(client.status().snapshot(), paired.nearby);
     status.unwrap();
     result.unwrap()
 }
@@ -94,18 +93,18 @@ async fn a_failed_write_reaches_the_caller_and_the_next_connection_repairs_it() 
     let locked = device
         .clone()
         .with_discovery_keys(Arc::new(Credentials { refuse_write: Some(Mutex::new(wait)), ..Credentials::default() }));
-    let session = connect_v7(&tokio::runtime::Handle::current(), &paired, &locked, Route::Any).unwrap();
+    let opened = connect_v7(&tokio::runtime::Handle::current(), &paired, &locked, Route::Any).unwrap();
     // Discovery opened the first stream. Reading status needn't wait for the credential prompt.
     waiting::task::until(WITHIN, "the hub did not enroll the client", || file.exists()).await;
-    let client = HubClient::new(session.rpc.client::<ClientToHub>().unwrap());
+    let client = HubClient::new(opened.session.client());
     client.status().snapshot().await.unwrap();
-    assert!(!session.nearby.is_finished());
+    assert!(!opened.nearby.is_finished());
     release.send(()).unwrap();
     assert!(matches!(
-        session.nearby.await.unwrap(),
+        opened.nearby.await.unwrap(),
         Err(ClientError::NoKey(why)) if why == "the store refused the write"
     ));
-    drop(session.rpc);
+    drop(opened.rpc);
     let previous = std::fs::read(&file).unwrap();
     let store = Arc::new(Credentials::default());
     let key = device.with_discovery_keys(store.clone());
@@ -124,12 +123,12 @@ async fn a_device_revoking_itself_is_forgotten_even_though_that_closes_its_conne
     let listener = Listener::start(dir.path(), &hub, &device).await;
     hub.store().add_paired_device(&device.public(), 1).unwrap();
     let key = device.clone().with_discovery_keys(Arc::new(Credentials::default()));
-    let session = connect_v7(&tokio::runtime::Handle::current(), &listener.paired(), &key, Route::Any).unwrap();
+    let paired = connect_v7(&tokio::runtime::Handle::current(), &listener.paired(), &key, Route::Any).unwrap();
     let file = dir.path().join("discovery").join(device.public());
     waiting::task::until(WITHIN, "the hub did not enroll the client", || file.exists()).await;
 
     // Closing the connection can cut off the reply.
-    let _ = PairingClient::new(session.rpc.client::<ClientToHub>().unwrap()).revoke(device.public().into()).await;
+    let _ = PairingClient::new(paired.session.client()).revoke(device.public().into()).await;
 
     waiting::task::until(WITHIN, "the hub still remembers the device", || {
         !file.exists() && !hub.store().has_paired_devices().unwrap()

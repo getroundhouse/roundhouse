@@ -2118,6 +2118,7 @@ dependencies = [
  "proptest",
  "protocol",
  "rrpc",
+ "rrpc-runtime",
  "rrpc-views",
  "serde",
  "serde_json",

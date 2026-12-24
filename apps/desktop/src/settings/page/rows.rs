@@ -1,8 +1,54 @@
+use std::rc::Rc;
+
+use client_ui::StatusBox;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
 use look::{Lined as _, Typeset as _};
 
-use super::{Control, Setting};
+/// `None` for a setting that can't be read or changed just now, such as a hub's while it's out of reach.
+type IsOn = Box<dyn Fn(&App) -> Option<bool>>;
+type Set = Rc<dyn Fn(bool, &mut App)>;
+type Chosen = Box<dyn Fn(&App) -> SharedString>;
+type StatusBoxOf = Box<dyn Fn(&App) -> Option<StatusBox>>;
+type Menu = Rc<dyn Fn(look::Menu, &mut Window, &mut App) -> look::Menu>;
+
+pub(super) struct Setting {
+    pub(super) name: &'static str,
+    pub(super) does: &'static str,
+    pub(super) control: Control,
+    pub(super) status_box: Option<StatusBoxOf>,
+}
+
+pub(super) enum Control {
+    HubSwitch(Option<super::hub_lists::Preference>),
+    Switch { is_on: IsOn, set: Set },
+    Choice { id: &'static str, chosen: Chosen, menu: Menu },
+    Microphone,
+    Permission(crate::permissions::Permission),
+}
+
+impl Control {
+    pub(super) fn ask_first(
+        id: &'static str,
+        of: fn(&crate::settings::Settings) -> client_core::this_device::Choice,
+        set: fn(&mut crate::settings::Settings, client_core::this_device::Choice),
+    ) -> Self {
+        let menu = move |mut menu: look::Menu, _: &mut Window, cx: &mut App| {
+            let chosen = of(&crate::settings::get(cx));
+            for choice in client_core::this_device::Choice::ALL {
+                let item = look::menu_row(choice.label()).chosen(choice == chosen);
+                menu = menu
+                    .row(item.on_choose(move |_, cx| crate::settings::change(cx, |settings| set(settings, choice))));
+            }
+            menu
+        };
+        Self::Choice {
+            id,
+            chosen: Box::new(move |cx| of(&crate::settings::get(cx)).label().into()),
+            menu: Rc::new(menu),
+        }
+    }
+}
 
 pub(super) fn select(id: &'static str, label: impl Into<SharedString>) -> look::Button {
     look::button(id, look::ButtonKind::Outlined, look::ControlSize::Regular, label)
@@ -10,6 +56,21 @@ pub(super) fn select(id: &'static str, label: impl Into<SharedString>) -> look::
 
 pub(super) fn row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyElement {
     let control = match &setting.control {
+        Control::HubSwitch(preference) => {
+            let status = preference.as_ref().map(|p| p.save.status(cx));
+            let toggle = look::toggle(setting.name, preference.as_ref().is_some_and(|p| p.on))
+                .accessibility_label(setting.name)
+                .off(status.is_none_or(client_core::CommandStatus::is_waiting));
+            let toggle = if let Some(preference) = preference.clone() {
+                toggle.on_flip(move |on, _, cx| preference.set(*on, cx))
+            } else {
+                toggle
+            };
+            let error = status.and_then(client_core::CommandStatus::failure).map(|why| {
+                look::banner(look::BannerKind::Error).id(format!("refused-{}", setting.name)).child(why.to_owned())
+            });
+            return self::setting(setting.name, setting.does, toggle, window, cx).children(error).into_any_element();
+        }
         Control::Switch { is_on, set } => {
             // One that can't be read or changed just now shows off and can't be flipped.
             let on = is_on(cx);

@@ -152,9 +152,9 @@ impl AppView {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
-            sidebar_data: SubscriptionHandle::new(&linked, |api: SidebarClient| api.current(), cx),
-            updates: SubscriptionHandle::new(&linked, |api: HubUpdatesClient| api.current(), cx),
-            _catalog: linked.watch(|api: AgentCatalogClient| api.current()),
+            sidebar_data: SubscriptionHandle::new(linked.client::<SidebarClient>().current(), cx),
+            updates: SubscriptionHandle::new(linked.client::<HubUpdatesClient>().current(), cx),
+            _catalog: client_core::ListWatch::new(linked.client::<AgentCatalogClient>().current()),
             linked,
             following_drafts: None,
             link,
@@ -210,7 +210,7 @@ impl AppView {
         if self.project_names.is_some() {
             return;
         }
-        let names = SubscriptionHandle::new(&self.linked, |api: ProjectsClient| api.summaries(), cx);
+        let names = SubscriptionHandle::new(self.linked.client::<ProjectsClient>().summaries(), cx);
         // An older hub already supplies the names in its records. Try again on the next connection.
         if names.current().is_err() {
             return;
@@ -255,6 +255,7 @@ impl AppView {
     /// Each pane is told whether it's still drawn, which it is while connecting, since this is often in the middle of
     /// updating the window. A connection that's ready is told of by `refresh`.
     pub(super) fn set_linking(&mut self, linking: Linking, cx: &mut Context<Self>) {
+        self.hub_update_asked = None;
         self.progress.change(&linking, cx);
         self.linking = linking;
         self.tell_tool_sign_in(cx);

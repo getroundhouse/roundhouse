@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use rrpc::{Admission, Client, Context, Error, EventFeed, Feed, HandlerResult, Result};
+use rrpc::{Admission, Context, Error, EventFeed, Feed, HandlerResult, Result};
 use rrpc_jobs::{
     Access, Cancellable, Cancellation, HasOutput, Job, JobKind, Jobs, JobsClient, JobsService, Ledger, Phase, Recovery,
     Refusal, Report, Run, Start,
 };
-use rrpc_runtime::{Limits, Publishers};
+use rrpc_runtime::{Limits, Publishers, Session};
 use rrpc_transfer_store::{Identity, Transfer};
 use tokio::sync::watch;
 
@@ -166,11 +166,11 @@ impl Printer {
 }
 
 impl Desk {
-    fn connect(&self, access: Access) -> Client {
+    fn connect(&self, access: Access) -> Session {
         let handler = Self { access, ..self.clone() };
         match access {
-            Access::Controller => ToDesk::client(local(ToDesk::server(handler))),
-            Access::Observer => Monitor::client(local(Monitor::server(handler))),
+            Access::Controller => local(ToDesk::server(handler)),
+            Access::Observer => local(Monitor::server(handler)),
         }
     }
 }
@@ -193,8 +193,8 @@ async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancel
     }
 
     let (desk, _) = print_desk();
-    let client = desk.connect(Access::Controller);
-    let printing = PrintingClient::new(client.clone());
+    let controller = desk.connect(Access::Controller);
+    let printing = PrintingClient::new(controller.client());
 
     let order = OrderId::new();
     let proposed = new_job();
@@ -205,10 +205,11 @@ async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancel
     let second = new_job();
     let Submission::Existing(active) = printing.start(order, second).await.unwrap() else { panic!() };
     assert_eq!(active.run(), first.run());
-    let jobs = JobsClient::new(client);
+    let jobs = JobsClient::new(controller.client());
     assert!(matches!(second.status(&jobs).snapshot().await.unwrap(), Admission::Refused(Refusal::UnknownOrExpired)));
 
-    let observer = JobsClient::new(desk.connect(Access::Observer));
+    let monitor = desk.connect(Access::Observer);
+    let observer = JobsClient::new(monitor.client());
     let Admission::Accepted(view) = active.status(&observer).snapshot().await.unwrap() else { panic!() };
     assert!(!view.cancellable);
     assert!(matches!(active.output(&observer).watch().await.unwrap(), Admission::Refused(Refusal::Denied)));
@@ -230,23 +231,23 @@ async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancel
     assert_eq!(active.cancel(&jobs).await.unwrap(), Cancellation::AlreadyFinished);
 }
 
-pub(super) async fn printer(finished: bool) -> (Desk, Client, Job<Print>, Identity) {
+pub(super) async fn printer(finished: bool) -> (Desk, Session, Job<Print>, Identity) {
     let (desk, target) = print_desk();
-    let client = desk.connect(Access::Controller);
+    let controller = desk.connect(Access::Controller);
     let start =
-        PrintingClient::new(client.clone()).start(OrderId::new(), Job::from_id(*uuid::Uuid::new_v4().as_bytes()));
+        PrintingClient::new(controller.client()).start(OrderId::new(), Job::from_id(*uuid::Uuid::new_v4().as_bytes()));
     let Submission::Started(job) = start.await.unwrap() else { panic!() };
     if finished {
         let result = desk.files.lock().source.as_ref().unwrap().reference();
         desk.state.lock().jobs.finish(job, result, 3).unwrap();
     }
-    (desk, client, job, target)
+    (desk, controller, job, target)
 }
 
 #[tokio::test]
 async fn expiring_a_job_retires_its_output_even_with_an_open_watch() {
-    let (desk, client, job, _) = printer(false).await;
-    let jobs = JobsClient::new(client);
+    let (desk, controller, job, _) = printer(false).await;
+    let jobs = JobsClient::new(controller.client());
     let topic = || JobsService::output(job.run());
     let Admission::Accepted(mut old) = job.output(&jobs).watch().await.unwrap() else { panic!() };
     let cursor = {
@@ -280,8 +281,8 @@ async fn expiring_a_job_retires_its_output_even_with_an_open_watch() {
 
 #[tokio::test]
 async fn a_job_found_in_a_summary_can_follow_progress_and_output_independently() {
-    let (desk, client, job, _target) = printer(false).await;
-    let jobs = JobsClient::new(client);
+    let (desk, controller, job, _target) = printer(false).await;
+    let jobs = JobsClient::new(controller.client());
     let handle: Job<Print> = rrpc::decode(&rrpc::encode(job).unwrap()).unwrap();
     let Admission::Accepted(mut status) = handle.status(&jobs).watch().await.unwrap() else { panic!() };
     assert!(matches!(status.initial.phase, Phase::Accepted));

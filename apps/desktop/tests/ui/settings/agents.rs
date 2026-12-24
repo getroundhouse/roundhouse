@@ -73,14 +73,13 @@ fn local_installation_opens_the_hubs_agent_installations_from_agents(cx: &mut Te
 
 #[gpui_kit::test]
 fn machine_logins_follow_provider_labels_while_agents_is_open(cx: &mut TestAppContext) {
-    use protocol::client::machines::{ChangeProvider, MachineLogin, ProviderChange, ReadMachineInfo};
-    use protocol::client::{ClientRequest, ClientResponse};
+    use protocol::client::machines::{ChangeProvider, MachineLogin, MachinesClient, ProviderChange};
     use protocol::model::{AgentAccount, ProviderSettings};
 
     let hub = TestHub::new();
-    let editor = hub.connect("editor").unwrap();
+    let editor = hub.connector_with_seven()(&"editor".into()).unwrap();
     let remote = editor.records().unwrap().providers.into_iter().find(|p| p.name.as_str() == "remote").unwrap();
-    let mut info = editor.call(ReadMachineInfo {}).unwrap();
+    let mut info = editor.send(|api: MachinesClient| api.info()).wait().unwrap();
     for name in ["remote", "retired"] {
         info.logins.push(MachineLogin {
             agent: AgentKind::Claude,
@@ -91,10 +90,7 @@ fn machine_logins_follow_provider_labels_while_agents_is_open(cx: &mut TestAppCo
             read_at_ms: test_hub::NOW_MS,
         });
     }
-    hub.wire().respond(
-        |r| matches!(r, ClientRequest::MachineInfo(_)),
-        move |_| Ok(ClientResponse::MachineInfo(info.clone())),
-    );
+    hub.wire().respond_seven("Machines.info", info);
     let mut ui = Ui::open_with_provider_list(cx, &hub);
     to_agents(&mut ui);
     ui.wait("Local and both machine logins", |ui| {
@@ -118,27 +114,23 @@ fn machine_logins_follow_provider_labels_while_agents_is_open(cx: &mut TestAppCo
     assert!(ui.view().records().providers().is_empty());
 }
 
-// Goes at client protocol 7. This hub predates machine info and the Claude-only permission.
 #[gpui_kit::test]
 fn an_older_hub_keeps_account_defaults_without_showing_new_controls(cx: &mut TestAppContext) {
-    use protocol::client::{ApiError, ClientRequest, ErrorCode};
-
     let hub = holding_logins(vec![added("work", "Work", 30 * DAY_MS)]);
-    hub.wire().refuse(
-        |r| matches!(r, ClientRequest::MachineInfo(_)),
-        ApiError::new(ErrorCode::Unsupported, "No machine information"),
-    );
-    let asked = hub.asked();
-    let (_hub, mut ui) = in_agents_of(cx, hub);
-    ui.wait("machine information request", |_| asked.count("machine_info") > 0);
+    let mut ui = Ui::open_on(cx, &hub);
+    let asked = || hub.asked().count("Machines.info");
+    hub.wire().omit_next_seven("Machines.info");
+    to_agents(&mut ui);
+    ui.wait("the unsupported machine query", |_| asked() == 1);
     ui.click("preferences");
     assert!(ui.has("account-default-claude"));
     assert!(!ui.has("skip-checks"));
     assert!(!ui.has("local-installation"));
+    hub.wire().omit_next_seven("Machines.info");
     ui.click("settings-page-providers");
     ui.wait("the Local provider to appear", |ui| ui.has("provider-local"));
     ui.click("provider-local");
-    ui.wait("the Local provider", |ui| ui.has("test-provider"));
+    ui.wait("the Local provider", |ui| ui.has("test-provider") && asked() == 2);
     assert!(!ui.has("Agent installations"));
 }
 

@@ -46,7 +46,11 @@ impl Service {
 }
 
 impl ClientAccess {
-    pub(super) async fn read_until<T>(
+    pub(crate) fn registered(&self) -> rrpc::Result<()> {
+        self.authorize_registered().map_err(|e| super::lists::failure(e.code))
+    }
+
+    pub(crate) async fn read_until<T>(
         &self,
         until: std::time::Instant,
         read: impl Future<Output = T>,

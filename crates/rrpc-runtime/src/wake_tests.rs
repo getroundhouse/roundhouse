@@ -8,8 +8,8 @@ use tokio::sync::mpsc;
 use tokio::time::{advance, timeout};
 
 use crate::frame::{Frame, Start};
-use crate::tests::channel;
-use crate::{Limits, Session};
+use crate::tests::{channel, ready_session};
+use crate::{Channel, Limits};
 
 const LIMIT: Duration = Duration::from_secs(2);
 
@@ -31,7 +31,7 @@ trait Canvas: Drawing {}
 
 // An executor may synchronously submit another call from wake(). Observe whether
 // that would block, without ever waiting for a lock held by the waking thread.
-struct Probe(Session, mpsc::UnboundedSender<bool>);
+struct Probe(Channel, mpsc::UnboundedSender<bool>);
 
 impl Wake for Probe {
     fn wake(self: Arc<Self>) {
@@ -40,26 +40,26 @@ impl Wake for Probe {
     }
 }
 
-fn register(session: &Session, future: Pin<&mut impl Future>) -> mpsc::UnboundedReceiver<bool> {
+fn register(pinned: &Channel, future: Pin<&mut impl Future>) -> mpsc::UnboundedReceiver<bool> {
     let (tx, rx) = mpsc::unbounded_channel();
-    let waker = Waker::from(Arc::new(Probe(session.clone(), tx)));
+    let waker = Waker::from(Arc::new(Probe(pinned.clone(), tx)));
     assert!(future.poll(&mut Context::from_waker(&waker)).is_pending());
     rx
 }
 
 #[tokio::test(start_paused = true)]
-async fn replacement_wakes_connection_readers_and_queued_consumers_after_unlocking() {
+async fn ending_a_channel_wakes_connection_readers_and_queued_consumers_after_unlocking() {
     let (transport, _peer) = channel();
-    let session = Session::new(transport, Limits::default());
-    let client = DrawingClient::new(Canvas::client(session.clone()));
+    let pinned = Channel::new(transport, Limits::default());
+    let session = ready_session(Canvas::spec(), &pinned);
+    let client = DrawingClient::new(session.client());
     let mut pending = client.draw(9).enqueue().unwrap();
-    let mut consumer = register(&session, Pin::new(&mut pending));
-    let mut connection = session.connection.subscribe();
+    let mut consumer = register(&pinned, Pin::new(&mut pending));
+    let mut connection = pinned.connection.subscribe();
     let mut changed = std::pin::pin!(connection.changed());
-    let mut reader = register(&session, changed.as_mut());
+    let mut reader = register(&pinned, changed.as_mut());
 
-    let (replacement, _fresh) = channel();
-    session.replace(replacement).unwrap();
+    pinned.end(Error::Disconnected);
     let wakes = (reader.try_recv(), consumer.try_recv());
     assert_eq!(wakes, (Ok(true), Ok(true)));
     assert_eq!(pending.await, Err(Error::Disconnected));
@@ -70,12 +70,13 @@ async fn replacement_wakes_connection_readers_and_queued_consumers_after_unlocki
 async fn completion_expiry_and_fencing_wake_consumers_after_unlocking() {
     for outcome in [Ok(()), Err(Error::Timeout), Err(Error::Disconnected), Err(Error::Malformed)] {
         let (transport, mut peer) = channel();
-        let session = Session::new(transport, Limits::default());
-        let client = DrawingClient::new(Canvas::client(session.clone()));
+        let pinned = Channel::new(transport, Limits::default());
+        let session = ready_session(Canvas::spec(), &pinned);
+        let client = DrawingClient::new(session.client());
         let mut pending = client.draw(9).enqueue().unwrap();
-        let mut wake = register(&session, Pin::new(&mut pending));
+        let mut wake = register(&pinned, Pin::new(&mut pending));
         let mut other = (outcome == Err(Error::Malformed)).then(|| client.draw(9).enqueue().unwrap());
-        let abandoned = other.as_mut().map(|p| register(&session, Pin::new(p)));
+        let abandoned = other.as_mut().map(|p| register(&pinned, Pin::new(p)));
         let mut pipe = peer.recv().await.unwrap();
         let (ticket, _): (u64, Start) = pipe.read(4096).await.unwrap();
         match outcome {
@@ -96,10 +97,11 @@ async fn completion_expiry_and_fencing_wake_consumers_after_unlocking() {
 #[tokio::test(start_paused = true)]
 async fn expiry_before_the_driver_runs_wakes_the_consumer_after_unlocking() {
     let (transport, peer) = channel();
-    let session = Session::new(transport, Limits::default());
-    let client = DrawingClient::new(Canvas::client(session.clone()));
+    let pinned = Channel::new(transport, Limits::default());
+    let session = ready_session(Canvas::spec(), &pinned);
+    let client = DrawingClient::new(session.client());
     let mut pending = client.draw(9).enqueue().unwrap();
-    let mut wake = register(&session, Pin::new(&mut pending));
+    let mut wake = register(&pinned, Pin::new(&mut pending));
     advance(LIMIT).await;
     assert_eq!(timeout(LIMIT, wake.recv()).await.unwrap(), Some(true));
     assert_eq!(pending.await, Err(Error::Timeout));

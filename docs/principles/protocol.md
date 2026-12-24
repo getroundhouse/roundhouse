@@ -4,20 +4,21 @@ The client, worker and provider protocols follow the same [version rules](versio
 
 ## Queries and commands
 
-**Declare each [rRPC call](../../crates/rrpc/README.md#unary-calls) by intent.** The method determines [who owns the attempt](../decisions/rrpc-call-ownership.md).
+**Add client calls to [Client 7](../../crates/protocol/src/client/v7.rs) as typed rRPC services.** Client 6 is frozen. When migrating a call, [remove the JSON request and fallback](versions.md#removing-requests) and delete its [listed name](../../tools/policy/tests/policy/client_six.txt).
 
-- Use `Query<T>` for a read. The caller owns the query. Dropping an independent query cancels it locally.
-- Use `Command<T>` for an action. At admission the connection takes responsibility for a single attempt. Dropping the reply stops only the caller's wait.
+Choose [who owns the attempt](../decisions/rrpc-call-ownership.md) by intent.
+
+- Use `Query<T>` for one read. Dropping an independent query cancels it locally.
+- Use a [subscription](../../crates/rrpc/README.md#subscriptions) for live state or a paged snapshot.
+- Use `Command<T>` for an action. The connection owns one admitted attempt even if the caller leaves.
 
 ## Mutations
 
-**Send a mutation once by default.** If it times out or disconnects, it may still take effect. Show the current state and let the person decide whether to try again. For a rename, the subscription shows the current name. Repeating the rename automatically could overwrite a later edit. Never replay terminal input.
+**An edit returns [`()` or `Result<(), Refusal>`](../../crates/protocol/src/client/machines.rs).** Give the refusal a message with `Display`. Return extra facts only when the caller needs them, such as a created ID or a committed revision. A subscription or fresh query supplies the current value. A newer edit may arrive before the reply.
 
-**Retry only when another attempt helps and the application can make it safe.** Check whether an existing ID or revision suffices. For example, the hub uses `client_msg_id` to recognize a prompt it already queued or recorded in that session.
+**Confirm only what the peer knows.** The hub can acknowledge queuing a prompt before the agent takes it. A refusal means the hub declined. An rRPC timeout or disconnect leaves the outcome uncertain.
 
-**Each peer confirms only what it knows.** The hub can confirm it queued a prompt before the agent takes it. Later outcomes arrive through records and events.
-
-See the [rRPC examples](../../crates/rrpc/examples/print-shop/README.md#commands) for renames, conditional writes and caller-chosen IDs.
+**Let the person decide whether to retry.** Replaying a rename could overwrite a later edit. Never replay terminal input. Retry automatically only with a reason and a [safe protocol](../../crates/rrpc/examples/print-shop/README.md#commands). For example, `client_msg_id` identifies a prompt already queued or recorded in that session.
 
 ## JSON changes that need no new version
 
@@ -33,7 +34,7 @@ See the [rRPC examples](../../crates/rrpc/examples/print-shop/README.md#commands
 
 ### Requests and replies
 
-**New requests need no version bump.** A hub, worker or provider returns `ErrorCode::Unsupported` for an unrecognized or undecodable request and keeps the connection open. Clients use `is_unsupported()` to hide or disable the feature. The hub can omit the operation or pass the error back. Avoid capability lists until needed.
+**An additional worker or provider JSON request needs no version bump.** Peers return `ErrorCode::Unsupported` for an unknown or undecodable request and keep the connection open. Use `is_unsupported()` to hide or disable the feature. The hub can omit the operation or pass the error back. Avoid capability lists until needed.
 
 Fail an unreadable reply's request immediately. Otherwise the caller can wait until disconnection. *Unconfirmed.*
 

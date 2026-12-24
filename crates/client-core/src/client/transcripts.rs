@@ -35,8 +35,7 @@ impl Hub {
         // A search that waits its turn to be sent has that much less time at the hub.
         let deadline = Instant::now() + SEARCH_TIMEOUT;
         self.start_read(move |connection| {
-            let client = connection.ready_application()?.client(deadline);
-            let client = TranscriptsClient::new(client);
+            let client: TranscriptsClient = connection.ready_application()?.client_until(deadline);
             let (mode, groups) = match client.search(search.clone()).enqueue()?.wait()? {
                 SearchOutcome::Invalid(error) => return Err(invalid(error)),
                 SearchOutcome::Found { groups, .. } if groups.iter().any(|g| g.count == 0) => {
@@ -79,9 +78,9 @@ impl Matches {
         let mode = self.mode;
         let deadline = Instant::now() + RPC_TIMEOUT;
         hub.start_read(move |connection| {
-            let client = connection.ready_application()?.client(deadline);
+            let client: TranscriptsClient = connection.ready_application()?.client_until(deadline);
             let TranscriptGroup { workspace, newest_ms, .. } = group;
-            let call = TranscriptsClient::new(client).preview(search, mode, workspace.clone(), newest_ms, offset);
+            let call = client.preview(search, mode, workspace.clone(), newest_ms, offset);
             let (exchange, count) = match call.enqueue()?.wait()? {
                 PreviewOutcome::Found { exchange, count } => (Some(exchange), count),
                 PreviewOutcome::OutOfRange { count } => (None, count),

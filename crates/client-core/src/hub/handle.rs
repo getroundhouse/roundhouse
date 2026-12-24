@@ -2,15 +2,13 @@ use std::sync::Arc;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
-use protocol::client::hub::HubStatus;
-use protocol::client::switches::Switches;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
-use rrpc::{Apply, Client, Message, Read};
+use rrpc::Client;
 
 use super::Kept;
 use crate::{
-    Commands, Connection, Drafts, FilesFor, ListWatch, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack,
-    RecordsFeed, Reply, Result, View,
+    Commands, Connection, Drafts, FilesFor, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack, RecordsFeed, Reply,
+    Result, View,
 };
 
 /// The hub a view shows, whichever connection its [`Link`](crate::link::Link) has. Each clone is the same hub. What
@@ -21,38 +19,9 @@ pub struct Hub {
 }
 
 impl Hub {
-    /// Read or follow the hub's process details and activity. A reconnect needs a fresh read.
-    pub fn status(&self) -> rrpc::Result<rrpc::Read<HubStatus, HubStatus>> {
-        self.ready().map_err(|_| rrpc::Error::Disconnected)?.status()
-    }
-
-    /// A one-time reading, also available on a connection with only the control stream.
-    pub fn read_status(&self) -> Reply<protocol::client::HubStatus> {
-        self.start_read(Connection::hub_status)
-    }
-
-    /// Follows what `call` asks for, over every connection from now on. Everything making the same call shares one
-    /// subscription, which ends once the last has gone.
-    pub fn watch<C, S, U>(&self, call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static) -> ListWatch<S>
-    where
-        C: From<Client>,
-        S: Message + Sync + Apply<U>,
-        U: Message,
-    {
-        self.kept.watch(call)
-    }
-
-    /// Follows `list` again if it failed or went stale.
-    pub fn retry<S: Send + Sync + 'static>(&self, list: &ListWatch<S>) {
-        self.kept.retry(list);
-    }
-
-    /// Settings can only offer an edit on the connection that supplied a fresh reading.
-    pub fn switches(&self, watch: &ListWatch<Switches>) -> Option<(Option<Round>, Switches)> {
-        let (round, ready) = self.kept.connection_round();
-        let edit = ready.as_ref().filter(|c| !c.is_disconnected()).map(|_| Round(round));
-        let reading = watch.current().ok()??;
-        Some((edit.filter(|_| reading.fresh), *reading.value))
+    /// Keep a typed client over redials. Changing the authorized hub or device retires it.
+    pub fn client<C: From<Client>>(&self) -> C {
+        self.kept.lists.lock().subscriptions.client()
     }
 
     pub(crate) fn of(kept: Arc<Kept>) -> Hub {
@@ -314,7 +283,7 @@ impl Hub {
 
     /// Carries on to `connection` as a link does to a new one, taking it to have caught up at once.
     pub fn carry_on_to(&self, connection: &Connection) {
-        self.kept.set_ready(None);
+        self.kept.detach();
         self.kept.connected(connection);
         self.kept.set_ready(Some(connection.clone()));
     }

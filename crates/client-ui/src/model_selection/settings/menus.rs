@@ -28,7 +28,7 @@ impl Actions {
         let this = self.clone();
         look::menu_row(title).on_choose(move |w, cx| {
             let _ = this.editor.update(cx, |t, cx| {
-                if t.prefs.rev == this.rev && t.selected == this.selected && !t.saving {
+                if t.prefs.rev == this.rev && t.selected == this.selected && !t.saving() {
                     action(t, this.at, w, cx);
                 }
             });
@@ -117,7 +117,7 @@ impl Editor {
         let levels = self.prefs.levels.len();
         look::icon_button(("model-actions", i), ButtonKind::Quiet, ControlSize::Small, Glyph::Ellipsis)
             .tooltip("Model actions")
-            .off(self.saving)
+            .off(self.saving())
             .menu(Anchor::TopRight, move |menu, _, _| actions.choices(menu, i, count, levels))
     }
 
@@ -126,7 +126,7 @@ impl Editor {
         let count = self.prefs.levels.len();
         look::icon_button("level-actions", ButtonKind::Quiet, ControlSize::Small, Glyph::Ellipsis)
             .tooltip("Level actions")
-            .off(self.saving)
+            .off(self.saving())
             .menu(Anchor::TopRight, move |menu, _, _| actions.levels(menu, count))
     }
 }

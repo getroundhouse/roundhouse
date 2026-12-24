@@ -135,6 +135,11 @@ pub trait Incoming: Send {
         Err(Error::Unsupported)
     }
 
+    /// The last delivery starts a new revision history after an authenticated redial.
+    fn restarted(&self) -> bool {
+        false
+    }
+
     fn ready(&self) -> bool;
     fn next(&mut self) -> Task<'_, Delivery>;
 }
@@ -205,7 +210,9 @@ impl<S: Message, U: Message> Updates<S, U> {
             Delivery::Value(bytes, n) => (Update::Value(decode(&bytes)?), n),
             Delivery::Progress(n) => (Update::Progress, n),
         };
-        if through < self.through {
+        if through < self.through
+            && !(matches!(update, Update::Replace(_)) && self.next.as_ref().is_some_and(|stream| stream.restarted()))
+        {
             return Err(Error::Lagged);
         }
         self.through = through;
@@ -275,7 +282,19 @@ impl<S: Message, U: Message, R: Message> AdmittedRead<S, U, R> {
 #[must_use]
 pub struct Read<S, U, const WATCH: bool = true>(AdmittedRead<S, U, (), WATCH>);
 
+impl<S: Message, U: Message, const WATCH: bool> Clone for Read<S, U, WATCH> {
+    fn clone(&self) -> Self {
+        Self::new(self.0.client.clone(), self.0.request.clone())
+    }
+}
+
 impl<S: Message, U: Message, const WATCH: bool> Read<S, U, WATCH> {
+    #[doc(hidden)]
+    pub fn views<V: Send + Sync + 'static>(&self) -> Result<Arc<V>> {
+        let owner = self.0.client.views.as_ref().ok_or(Error::Unsupported)?;
+        owner.upgrade().ok_or(Error::Disconnected)?.downcast().map_err(|_| Error::Unsupported)
+    }
+
     pub fn new(client: Client, request: Result<Request>) -> Self {
         Self(AdmittedRead::new(client, request))
     }
@@ -297,9 +316,17 @@ impl<S: Message, U: Message, const WATCH: bool> Read<S, U, WATCH> {
 }
 
 impl<S: Message, U: Message> Read<S, U> {
-    /// What it sends. Reads with the same method and input ask for the same thing.
-    pub fn request(&self) -> Result<&Request> {
-        self.0.request.as_ref().map_err(|error| *error)
+    #[doc(hidden)]
+    pub fn matches(&self, client: &Client, request: &Request) -> bool {
+        self.0.client.same_session(client) && self.0.request.as_ref().is_ok_and(|other| other.same_read(request))
+    }
+
+    #[doc(hidden)]
+    pub fn into_request(self, client: &Client) -> Result<Request> {
+        if !self.0.client.same_session(client) {
+            return Err(Error::Unauthorized);
+        }
+        self.0.request
     }
 
     pub async fn watch(self) -> Result<Watch<S, U>> {

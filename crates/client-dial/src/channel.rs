@@ -36,8 +36,8 @@ impl Channel {
         };
         let send = if self.hub_runs.is_some() { Compression::Plain } else { Compression::Zstd };
         let app = v7::Application::start(&self.runtime, wire.clone(), send)?;
-        let client = app.client()?;
-        let version = block_on(&self.runtime, v7::admit(&client, deadline))?.map_err(|error| {
+        let channel = app.channel();
+        let version = block_on(&self.runtime, v7::admit(channel.status(), deadline))?.map_err(|error| {
             if error == rrpc::Error::Disconnected && refused_by_key(&self.runtime, &wire) {
                 not_paired()
             } else {
@@ -46,7 +46,7 @@ impl Channel {
         })?;
 
         if introduction.control == ControlConnection::Omit {
-            let connection = app.standalone(client, self.endpoint, self.hub_runs, Some(version))?;
+            let connection = app.standalone(channel, self.endpoint, self.hub_runs, Some(version))?;
             if let Some(reason) = wire.close_reason() {
                 return Err(if not_listed(&reason) { not_paired() } else { rrpc::Error::Disconnected.into() });
             }
@@ -69,7 +69,7 @@ impl Channel {
         }
         let transport =
             wire::with_application(&self.runtime, companion, self.endpoint, self.hub_runs, Some(app.clone()));
-        let (connection, ended) = Connection::with_control(client, transport, self.runtime.clone(), app.drain())?;
+        let (connection, ended) = Connection::with_control(channel, transport, self.runtime.clone())?;
         app.watch(None, ended);
         let hello = connection.hello_until(introduction, Some(deadline));
         let primary = wire.close_reason();

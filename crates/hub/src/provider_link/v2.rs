@@ -6,14 +6,32 @@ use protocol::provider::machines::{Binding, MachinesClient, OPEN_TIMEOUT, OpenOu
 use protocol::provider::v2::{HubToProvider, ProviderV2};
 use providers::ProviderError;
 use rrpc::{Error, Side};
-use rrpc_runtime::Limits;
+use rrpc_runtime::{Connection, Limits, Session};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::{Instant, timeout_at};
 use tracing::info;
 
 use super::ProgramProvider;
 
-pub(super) type Rpc = rrpc_runtime::Connection<ProviderV2>;
+pub(super) struct Rpc {
+    connection: Connection<ProviderV2>,
+    pub(super) session: Session,
+}
+
+impl Rpc {
+    pub(super) fn close(&self, reason: Error) {
+        self.session.end(reason);
+        self.connection.close(reason);
+    }
+
+    pub(super) fn is_stopped(&self) -> bool {
+        self.connection.is_stopped()
+    }
+
+    pub(super) async fn closed(&self) -> Error {
+        self.connection.closed().await
+    }
+}
 
 impl ProgramProvider {
     pub(super) async fn open_machines(
@@ -32,8 +50,10 @@ impl ProgramProvider {
         let preface =
             rrpc_stdio::negotiate_profile::<ProviderV2>(reader, writer, Side::Initiator, peer, Limits::default());
         let pipes = timeout_at(deadline, preface).await.map_err(|_| failed(Error::Timeout))?.map_err(failed)?;
-        let rpc = Rpc::builder(pipes).start().map_err(failed)?;
-        let machines = MachinesClient::new(rpc.client::<HubToProvider>().map_err(failed)?);
+        let connection = Connection::<ProviderV2>::builder(pipes).start().map_err(failed)?;
+        let mut session = Session::new(HubToProvider::spec());
+        session.authenticated(connection.channel()).map_err(failed)?;
+        let machines = MachinesClient::new(session.client());
         let binding = Binding { hub: self.hub_id.clone(), worker_build: self.build.version().into() };
         let outcome = machines.open(binding).until(deadline.into_std()).await.map_err(failed)?;
         let declared = match outcome {
@@ -54,6 +74,6 @@ impl ProgramProvider {
         let (called, build) = (declared.provider.clone(), declared.build.clone());
         let declaration = declared.try_into().map_err(failed)?;
         info!(name: "provider.opened", provider = self.name, called, build, "Opened a provider's machines");
-        Ok((rpc, declaration))
+        Ok((Rpc { connection, session }, declaration))
     }
 }

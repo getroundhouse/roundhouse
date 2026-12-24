@@ -22,7 +22,7 @@ pub use events::{Cursor, Event, EventPolicy, History, Processing, SourceId, Topi
 pub use minicbor;
 pub use pending::{CommandReply, Pending, PendingQuery};
 pub use processing::{AdmittedProcessing, ProcessedWatch, ProcessingError, ProcessingRead, Processor};
-pub use profile::{Direction, Profile, Side, Wire, protocol_id};
+pub use profile::{Profile, Side, Wire, protocol_id};
 pub use replay::{AdmittedEvents, EventFeed, EventRead, EventWatch};
 pub use reply::AtRevision;
 pub use subscription::{

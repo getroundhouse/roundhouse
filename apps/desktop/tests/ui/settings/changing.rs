@@ -3,8 +3,9 @@
 use std::path::Path;
 
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
+use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{MessageId, SessionStatus, WorkspaceStatus};
+use protocol::model::{HubSettings, MessageId, SessionStatus, WorkspaceStatus};
 use protocol::tail::BlockKind;
 use test_hub::TestHub;
 use test_hub::events::{finished_turn, text, thought, user_prompt};
@@ -231,7 +232,7 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
     switch(ui, KEEP_AWAKE)
 }
 
-fn before_switches_arrive(ui: &mut Ui<'_>, hub: &TestHub) {
+fn before_switches_arrive(ui: &mut Ui<'_>) {
     assert_eq!(keep_awake_switch(ui), (false, false));
     assert!(ui.labelled(BROWSER).is_empty() && ui.labelled(UPDATE_AUTOMATICALLY).is_empty());
 
@@ -248,14 +249,13 @@ fn before_switches_arrive(ui: &mut Ui<'_>, hub: &TestHub) {
     assert_eq!(hidden, [None; 5]);
 
     ui.click("settings-page-agents");
-    ui.wait("the independent machine information request", |_| hub.asked().count("machine_info") > 0);
-    ui.wait_for_commands();
+    ui.wait("the independent machine information", |ui| ui.has("local-installation"));
     assert!(!ui.has("preferences"));
 }
 
-fn flip_switch(ui: &mut Ui<'_>, hub: &TestHub, label: &str, read: fn(&protocol::model::HubSettings) -> Option<bool>) {
-    assert_eq!(switch(ui, label), (false, true));
-    for expected in [true, false] {
+fn flip_switch(ui: &mut Ui<'_>, hub: &TestHub, label: &str, changes: &[bool], read: fn(&HubSettings) -> Option<bool>) {
+    assert_eq!(switch(ui, label), (!changes[0], true));
+    for &expected in changes {
         ui.click_label(label);
         ui.wait(label, |_| read(&hub.hub_settings()) == Some(expected));
         ui.wait(label, |ui| switch(ui, label) == (expected, true));
@@ -266,12 +266,12 @@ fn check_agent_switches(ui: &mut Ui<'_>, hub: &TestHub) {
     ui.click("settings-page-agents");
     ui.wait("Claude settings", |ui| ui.has("preferences"));
     ui.click("preferences");
-    flip_switch(ui, hub, SKIP_SAFETY_CHECKS, |s| s.allow_asked_in_full_access);
+    flip_switch(ui, hub, SKIP_SAFETY_CHECKS, &[true, false], |s| s.allow_asked_in_full_access);
     ui.click("all-logins");
     ui.click("codex");
     ui.wait("Codex settings", |ui| ui.has("preferences"));
     ui.click("preferences");
-    flip_switch(ui, hub, ALLOW_CODEX_APPS, |s| s.codex_apps_on);
+    flip_switch(ui, hub, ALLOW_CODEX_APPS, &[true, false], |s| s.codex_apps_on);
 }
 
 #[gpui_kit::test]
@@ -296,42 +296,49 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
     open_settings(&mut ui);
     ui.click("settings-page-hub-general");
-    before_switches_arrive(&mut ui, &hub);
+    before_switches_arrive(&mut ui);
     gate.open();
     ui.wait("Claude preferences after the switch read", |ui| ui.has("preferences"));
     ui.click("settings-page-hub-general");
     ui.wait("Keep awake to show what was chosen before the app opened", |ui| keep_awake_switch(ui) == (false, true));
-    ui.click_label(KEEP_AWAKE);
-    ui.wait("the hub to be told to keep the computer awake", |_| hub.hub_settings().keep_awake);
-    ui.wait("Keep awake to show on", |ui| keep_awake_switch(ui) == (true, true));
+    flip_switch(&mut ui, &hub, KEEP_AWAKE, &[true], |s| Some(s.keep_awake));
     let saved = std::fs::read_to_string(ui.settings_file()).unwrap_or_default();
     assert!(!saved.contains("keep_awake"), "it's the hub's to keep, not the app's: {saved}");
-
-    ui.click_label(KEEP_AWAKE);
-    ui.wait("the hub to be told to let the computer sleep again", |_| !hub.hub_settings().keep_awake);
-    ui.wait("Keep awake to show off again", |ui| keep_awake_switch(ui) == (false, true));
+    flip_switch(&mut ui, &hub, KEEP_AWAKE, &[false], |s| Some(s.keep_awake));
 
     check_agent_switches(&mut ui, &hub);
 
     ui.click("settings-page-hub-general");
     assert_eq!(keep_awake_switch(&mut ui), (false, true));
-    assert_eq!(switch(&mut ui, BROWSER), (false, true), "the browser is off until someone turns it on");
-    ui.click_label(BROWSER);
-    ui.wait("the hub to be told to turn the browser on", |_| hub.hub_settings().browser_on == Some(true));
-    ui.wait("the browser's switch to show on", |ui| switch(ui, BROWSER) == (true, true));
-
-    assert_eq!(switch(&mut ui, UPDATE_AUTOMATICALLY), (true, true), "a hub installed as a service updates itself");
-    ui.click_label(UPDATE_AUTOMATICALLY);
-    ui.wait("the hub to be told to stop updating itself", |_| hub.hub_settings().auto_update == Some(false));
-    ui.wait("Update automatically to show off", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (false, true));
-
+    flip_switch(&mut ui, &hub, BROWSER, &[true], |s| s.browser_on);
+    flip_switch(&mut ui, &hub, UPDATE_AUTOMATICALLY, &[false], |s| s.auto_update);
     hub.update_hub_settings(|settings| settings.keep_awake = true);
-
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
+
+    let other = test_hub::block_on(async {
+        HubSwitchesClient::new(hub.hub().seven_for_test("other", tokio::runtime::Handle::current()))
+    });
+    let set = |on| assert_eq!(other.set(Switch::KeepAwake, on).enqueue().unwrap().wait(), Ok(SetOutcome::Applied));
+    for (outcome, updates) in [(SetOutcome::Applied, &[false, true][..]), (SetOutcome::Unavailable, &[false][..])] {
+        let calls = hub.asked().count("HubSwitches.set");
+        let reply = hub.wire().hold_seven_replies("HubSwitches.set", outcome);
+        ui.click_label(KEEP_AWAKE);
+        ui.wait("the pending switch", |ui| reply.held() == 1 && keep_awake_switch(ui) == (true, false));
+        for &on in updates {
+            set(on);
+            ui.wait("the newer switch value", |ui| keep_awake_switch(ui) == (on, false));
+        }
+        let (last, refused) = (*updates.last().unwrap(), outcome == SetOutcome::Unavailable);
+        reply.let_go();
+        ui.wait("the switch reply", |ui| {
+            keep_awake_switch(ui) == (last, true) && ui.has(format!("refused-{KEEP_AWAKE}")) == refused
+        });
+        assert_eq!(hub.asked().count("HubSwitches.set"), calls + 1);
+    }
 }
 
 #[gpui_kit::test]
-fn both_workspace_scripts_can_be_saved_after_the_hub_reconnects(cx: &mut TestAppContext) {
+fn both_script_drafts_survive_reconnection_and_a_refused_save(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build();
     let project = hub.project("roundhouse");
     let mut ui = Ui::open_on(cx, &hub);
@@ -345,13 +352,29 @@ fn both_workspace_scripts_can_be_saved_after_the_hub_reconnects(cx: &mut TestApp
     ui.input("make clean");
     ui.wait("unsaved scripts", |ui| ui.on("save"));
 
+    let reads = hub.asked().count("Machines.info");
     let held = hub.wire().held_list.clone();
     held.hold();
     crate::catching_up::connect_again(&mut ui);
-    ui.wait("waiting for the new connection", |ui| held.held() > 0 && !ui.on("save"));
+    ui.wait("machine information while the project revision is pending", |ui| {
+        held.held() > 0 && hub.asked().count("Machines.info") > reads && ui.has("Setup script") && ui.off("save")
+    });
     held.let_go();
-    ui.wait("the scripts to come back", |ui| ui.has("Setup script"));
-    assert!(ui.on("save"), "both edits should survive reconnecting");
+    ui.wait("both edits to be ready to save", |ui| ui.on("save"));
+
+    let method = "Machines.save_workspace_scripts";
+    let saving = hub.wire().hold_seven_requests(method);
+    ui.click("save");
+    ui.wait("the pending save", |ui| saving.held() == 1 && ui.off("save"));
+    let renamed = hub.update_project(&project, |p| p.name = "renamed".into());
+    saving.let_go();
+    ui.wait("the stale revision", |ui| ui.has("script-save-error") && ui.on("save"));
+    assert_eq!(hub.asked().count(method), 1);
+    assert_eq!(hub.projects()[0].workspace_scripts, renamed.workspace_scripts);
+
+    ui.wait("the new project revision", |ui| {
+        ui.view().records().projects().iter().any(|p| p.id == project && p.rev == renamed.rev)
+    });
     ui.click("save");
     ui.wait("both saved scripts", |ui| {
         ui.view().records().projects().iter().any(|p| {

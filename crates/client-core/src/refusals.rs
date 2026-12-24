@@ -8,19 +8,43 @@ use protocol::model::TitleError;
 use crate::ClientError;
 use crate::client::NO_RESPONSE;
 
-/// What an rRPC call returns when the hub can refuse it.
-pub trait Refusal {
-    /// Why the hub refused, worded as [`reason`] words it, or `None` if it did what was asked.
-    fn refusal(&self) -> Option<String>;
+/// What the screen needs after a command, or the hub's reason for declining it.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not describe a command outcome",
+    note = "Return () or Result<(), Refusal> with a displayable refusal for an edit.",
+    note = "Read saved state through a subscription or refresh the query."
+)]
+pub trait Outcome {
+    type Success;
+
+    fn into_result(self) -> Result<Self::Success, String>;
 }
 
-impl Refusal for protocol::client::sidebar::EditOutcome {
-    fn refusal(&self) -> Option<String> {
+impl Outcome for () {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl<E: std::fmt::Display> Outcome for Result<(), E> {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
+        self.map_err(|why| why.to_string())
+    }
+}
+
+impl Outcome for protocol::client::sidebar::EditOutcome {
+    type Success = Self;
+
+    fn into_result(self) -> Result<Self, String> {
         match self {
-            Self::Applied | Self::Created { .. } => None,
-            Self::MissingSection => Some("The section no longer exists.".into()),
-            Self::MissingWorkspace => Some("The workspace no longer exists.".into()),
-            Self::InvalidName => Some(format!(
+            Self::Applied | Self::Created { .. } => Ok(self),
+            Self::MissingSection => Err("The section no longer exists.".into()),
+            Self::MissingWorkspace => Err("The workspace no longer exists.".into()),
+            Self::InvalidName => Err(format!(
                 "Give the section a name of up to {} characters.",
                 protocol::model::Title::MOST_TYPED_CHARS
             )),
@@ -28,66 +52,93 @@ impl Refusal for protocol::client::sidebar::EditOutcome {
     }
 }
 
-impl Refusal for RenameOutcome {
-    fn refusal(&self) -> Option<String> {
+impl Outcome for protocol::client::switches::SetOutcome {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
         match self {
-            Self::Renamed => None,
-            Self::Missing => Some("The record no longer exists.".into()),
-            Self::EmptyTitle => Some(TitleError::Empty.to_string()),
+            Self::Applied => Ok(()),
+            Self::Unavailable => Err("This hub can’t change that setting.".into()),
+        }
+    }
+}
+
+impl Outcome for RenameOutcome {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
+        match self {
+            Self::Renamed => Ok(()),
+            Self::Missing => Err("The record no longer exists.".into()),
+            Self::EmptyTitle => Err(TitleError::Empty.to_string()),
             Self::TitleTooLong { maximum } => {
-                let most = usize::try_from(*maximum).unwrap_or(usize::MAX);
-                Some(TitleError::TooLong { most }.to_string())
+                let most = usize::try_from(maximum).unwrap_or(usize::MAX);
+                Err(TitleError::TooLong { most }.to_string())
             }
         }
     }
 }
 
-impl Refusal for projects::RenameOutcome {
-    fn refusal(&self) -> Option<String> {
+impl Outcome for projects::RenameOutcome {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
         match self {
-            Self::Renamed => None,
-            Self::ProjectMissing => Some("No such project.".into()),
-            Self::EmptyName | Self::ControlCharacter => Some("Give the project a name.".into()),
+            Self::Renamed => Ok(()),
+            Self::ProjectMissing => Err("No such project.".into()),
+            Self::EmptyName | Self::ControlCharacter => Err("Give the project a name.".into()),
         }
     }
 }
 
-impl Refusal for ChoiceOutcome {
-    fn refusal(&self) -> Option<String> {
+impl Outcome for ChoiceOutcome {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
         match self {
-            Self::Saved => None,
-            Self::Invalid(why) | Self::Missing(why) | Self::Conflict(why) => Some(why.clone()),
+            Self::Saved => Ok(()),
+            Self::Invalid(why) | Self::Missing(why) | Self::Conflict(why) => Err(why),
         }
     }
 }
 
-impl Refusal for ConnectGh {
-    fn refusal(&self) -> Option<String> {
+impl Outcome for ConnectGh {
+    type Success = ();
+
+    fn into_result(self) -> Result<(), String> {
         match self {
-            Self::Connected => None,
-            Self::Conflict(why) | Self::Invalid(why) | Self::Unavailable(why) => Some(why.clone()),
+            Self::Connected => Ok(()),
+            Self::Conflict(why) | Self::Invalid(why) | Self::Unavailable(why) => Err(why),
         }
     }
 }
 
-impl Refusal for StorageOutcome {
-    /// `Changed` isn't one, since it carries what to save against next.
-    fn refusal(&self) -> Option<String> {
+#[derive(Debug, PartialEq, Eq)]
+pub enum StorageSave {
+    Saved,
+    Changed,
+}
+
+impl Outcome for StorageOutcome {
+    type Success = StorageSave;
+
+    fn into_result(self) -> Result<StorageSave, String> {
         match self {
-            Self::Saved(_) | Self::Changed(_) => None,
-            Self::Refused(why) => Some(why.clone()),
+            // A newer folder may already be visible when this reply arrives.
+            Self::Saved(_) => Ok(StorageSave::Saved),
+            Self::Changed(_) => Ok(StorageSave::Changed),
+            Self::Refused(why) => Err(why),
         }
     }
 }
 
-/// The hub's answer, or what to tell the person if it didn't do what they asked. `what` is worded as [`couldnt`] words
-/// it.
-pub fn worded<T: Refusal>(what: &str, answer: rrpc::Result<T>) -> Result<T, String> {
+/// `what` is worded as [`couldnt`] words it.
+pub fn worded<T: Outcome>(what: &str, answer: rrpc::Result<T>) -> Result<T::Success, String> {
+    if matches!(answer, Err(rrpc::Error::Internal)) {
+        return Err(format!("Tried to {what}, but the hub couldn't confirm the change."));
+    }
     let outcome = answer.map_err(|error| couldnt(what, &ClientError::from(error)))?;
-    match outcome.refusal() {
-        None => Ok(outcome),
-        Some(why) => Err(couldnt_because(what, &why)),
-    }
+    outcome.into_result().map_err(|why| couldnt_because(what, &why))
 }
 
 /// Worded to follow "Couldn't …: ". A refusal's own message is meant for a person, so it's said as it is.
@@ -154,9 +205,9 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_or_an_error_is_worded_and_an_answer_that_did_it_comes_back() {
+    fn a_rename_acknowledges_success_and_explains_a_refusal_or_error() {
         let said = |answer| worded("rename the chat", answer);
-        assert_eq!(said(Ok(RenameOutcome::Renamed)), Ok(RenameOutcome::Renamed));
+        assert_eq!(said(Ok(RenameOutcome::Renamed)), Ok(()));
         for (answer, why) in [
             (Ok(RenameOutcome::Missing), "Couldn't rename the chat: The record no longer exists."),
             (Ok(RenameOutcome::EmptyTitle), "Couldn't rename the chat: a title can't be empty"),
@@ -166,6 +217,7 @@ mod tests {
             ),
             (Err(rrpc::Error::Unsupported), "Couldn't rename the chat: this hub can't do that until it's updated"),
             (Err(rrpc::Error::Timeout), "Tried to rename the chat, but the hub didn't respond."),
+            (Err(rrpc::Error::Internal), "Tried to rename the chat, but the hub couldn't confirm the change."),
         ] {
             assert_eq!(said(answer), Err(why.to_string()));
         }

@@ -12,6 +12,7 @@ mod plates;
 mod print;
 mod proof;
 mod queue;
+mod quick_start;
 mod recovery;
 mod rename;
 mod setup;

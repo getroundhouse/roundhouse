@@ -48,12 +48,11 @@ impl Discovery {
 
     pub(super) async fn nearby(
         self,
-        client: rrpc::Client,
+        client: HubClient,
         wire: connection_iroh::Connection,
         saved: Option<DiscoveryKey>,
     ) -> Result<Nearby> {
         self.check_current()?;
-        let client = HubClient::new(client);
         let offer = match saved {
             Some(secret) => NearbyOffer::Check(secret.check(&wire).map_err(|_| Error::Internal)?),
             None if self.enabled() => NearbyOffer::Enroll,

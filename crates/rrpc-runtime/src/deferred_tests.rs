@@ -6,8 +6,8 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::{Instant, advance, timeout};
 
 use crate::frame::{Frame, Start};
-use crate::tests::{LIMIT, OPEN, READ, baseline, begin, channel, meter};
-use crate::{Limits, Pipe, Server, Session, Transport};
+use crate::tests::{LIMIT, OPEN, READ, baseline, begin, channel, meter, ready_session};
+use crate::{Channel, Limits, Pipe, Server, Session, Transport};
 
 const SCAN: Duration = Duration::from_secs(15);
 
@@ -70,17 +70,19 @@ impl Stock for Counter {
     }
 }
 
-fn counter() -> (StockClient, mpsc::Receiver<Scan>) {
+fn counter() -> (Session, StockClient, mpsc::Receiver<Scan>) {
     let limits = Limits { calls: 1, watches: 1, page_bytes: 1, ..Limits::default() };
     let (transport, peer) = channel();
     let (sender, scans) = mpsc::channel(1);
     tokio::spawn(Server::new(Store::server(Counter(sender)), limits).serve_pipes(peer));
-    (StockClient::new(Store::client(Session::new(transport, limits))), scans)
+    let session = ready_session(Store::spec(), &Channel::new(transport, limits));
+    let client = StockClient::new(session.client());
+    (session, client, scans)
 }
 
 #[tokio::test(start_paused = true)]
 async fn finite_reads_use_the_full_page_budget_and_keep_typed_refusals() {
-    let (client, mut scans) = counter();
+    let (_session, client, mut scans) = counter();
     let mut snapshot = tokio::spawn(client.inventory().at_least(7).snapshot());
     let scan = timeout(OPEN, scans.recv()).await.unwrap().unwrap();
     assert!(timeout((OPEN + READ) / 2, &mut snapshot).await.is_err());
@@ -101,7 +103,8 @@ async fn finite_reads_use_the_full_page_budget_and_keep_typed_refusals() {
 #[tokio::test]
 async fn raw_watches_of_finite_methods_are_refused_before_dispatch() {
     let (transport, peer) = channel();
-    let client = Store::client(Session::new(transport, Limits::default()));
+    let session = ready_session(Store::spec(), &Channel::new(transport, Limits::default()));
+    let client = session.client();
     let (sender, _scans) = mpsc::channel(1);
     tokio::spawn(Server::new(Store::server(Counter(sender)), Limits::default()).serve_pipes(peer));
     for (method, input) in [("Stock.inventory", encode(()).unwrap()), ("Stock.lookup", encode((1u8,)).unwrap())] {
@@ -113,7 +116,7 @@ async fn raw_watches_of_finite_methods_are_refused_before_dispatch() {
 
 #[tokio::test(start_paused = true)]
 async fn snapshots_and_watches_can_scan_past_registration_and_follow_after_the_last_page() {
-    let (client, mut scans) = counter();
+    let (_session, client, mut scans) = counter();
     let mut snapshot = tokio::spawn(client.count().snapshot());
     let scan = timeout(OPEN, scans.recv()).await.unwrap().unwrap();
     assert!(timeout(Duration::from_secs(4), &mut snapshot).await.is_err());
@@ -134,7 +137,7 @@ async fn snapshots_and_watches_can_scan_past_registration_and_follow_after_the_l
 
 #[tokio::test(start_paused = true)]
 async fn cancelling_or_failing_a_registered_watch_releases_the_producer_and_both_slots() {
-    let (client, mut scans) = counter();
+    let (_session, client, mut scans) = counter();
     let opening = tokio::spawn(client.count().watch());
     let mut scan = timeout(OPEN, scans.recv()).await.unwrap().unwrap();
     assert!(matches!(client.count().watch().await, Err(Error::Overloaded)));
@@ -154,7 +157,8 @@ async fn cancelling_or_failing_a_registered_watch_releases_the_producer_and_both
 async fn the_server_sends_registration_before_polling_and_charges_that_wait_to_the_scan() {
     let (transport, mut incoming) = channel();
     let mut pipe = transport.open().await.unwrap();
-    let client = Store::client(Session::new(transport, Limits::default()));
+    let session = ready_session(Store::spec(), &Channel::new(transport, Limits::default()));
+    let client = session.client();
     let request = client.request("Stock.count", encode(()).unwrap(), None).unwrap();
     pipe.write(Start::new(&request, READ), LIMIT).await.unwrap();
     let (sender, mut scans) = mpsc::channel(1);
@@ -186,7 +190,8 @@ async fn request(peer: &mut mpsc::Receiver<Pipe>) -> Pipe {
 #[tokio::test(start_paused = true)]
 async fn a_watch_that_never_registers_times_out_at_the_open_deadline() {
     let (transport, mut peer) = channel();
-    let client = StockClient::new(Store::client(Session::new(transport, Limits::default())));
+    let session = ready_session(Store::spec(), &Channel::new(transport, Limits::default()));
+    let client = StockClient::new(session.client());
     let start = Instant::now();
     let opening = tokio::spawn(client.count().watch());
     let _silent = request(&mut peer).await;
@@ -198,7 +203,8 @@ async fn a_watch_that_never_registers_times_out_at_the_open_deadline() {
 #[tokio::test(start_paused = true)]
 async fn neither_registration_nor_the_baseline_header_restarts_the_read_deadline() {
     let (transport, mut peer) = channel();
-    let client = StockClient::new(Store::client(Session::new(transport, Limits::default())));
+    let session = ready_session(Store::spec(), &Channel::new(transport, Limits::default()));
+    let client = StockClient::new(session.client());
     for partial in [false, true] {
         let start = Instant::now();
         let mut opening = tokio::spawn(client.count().watch());
@@ -218,7 +224,8 @@ async fn neither_registration_nor_the_baseline_header_restarts_the_read_deadline
 #[tokio::test(start_paused = true)]
 async fn only_acceptance_or_failure_can_follow_registration() {
     let (transport, mut peer) = channel();
-    let client = StockClient::new(Store::client(Session::new(transport, Limits::default())));
+    let session = ready_session(Store::spec(), &Channel::new(transport, Limits::default()));
+    let client = StockClient::new(session.client());
     for frame in [
         Frame::Registered,
         Frame::Refused(encode(2u8).unwrap()),
@@ -237,11 +244,10 @@ async fn only_acceptance_or_failure_can_follow_registration() {
 
 #[tokio::test(start_paused = true)]
 async fn registration_during_recovery_leaves_the_watch_stale_and_keeps_its_floor() {
-    let (session, client, mut peer) = meter(Limits::default());
-    let (watch, _original) = tokio::join!(client.gauge().watch(), baseline(&mut peer, 7));
+    let (_session, client, mut peer) = meter(Limits::default());
+    let (watch, (_, mut original)) = tokio::join!(client.gauge().watch(), baseline(&mut peer, 7));
     let mut watch = watch.unwrap();
-    let (replacement, mut peer) = channel();
-    session.replace(replacement).unwrap();
+    original.write(Frame::Failed(Error::Lagged), LIMIT).await.unwrap();
     let mut pipe = peer.recv().await.unwrap();
     let request: Start = pipe.read(LIMIT).await.unwrap();
     assert_eq!(request.minimum, Some(7));
@@ -280,7 +286,8 @@ async fn delayed_dispatch_uses_the_original_registration_and_scan_deadlines() {
     for remaining in [OPEN / 2, READ, SCAN * 2] {
         let (transport, mut incoming) = channel();
         let mut pipe = transport.open().await.unwrap();
-        let client = Store::client(Session::new(transport, Limits::default()));
+        let session = ready_session(Store::spec(), &Channel::new(transport, Limits::default()));
+        let client = session.client();
         let request = client.request("Stock.count", encode(()).unwrap(), None).unwrap();
         let peer = incoming.recv().await.unwrap();
         let start = Instant::now();

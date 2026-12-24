@@ -118,7 +118,7 @@ async fn switching_the_local_cli_forgets_only_that_agents_local_models() {
         hub.model_list_answered(key, offered()).await;
     }
     let change = ChooseLocalCli { agent: local.agent(), source: CliSource::System };
-    hub.choose_local_cli(change).await.unwrap();
+    hub.choose_cli_for_test(change).await;
 
     assert_eq!(listed(&hub, &local).await, (None, None));
     for kept in [&remote, &other] {

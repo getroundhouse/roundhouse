@@ -93,15 +93,15 @@ struct Repositories {
 impl General {
     fn name(&self, window: &mut Window, cx: &mut App) -> gpui_kit::Div {
         let project = self.project.clone();
-        let hub = self.hub.clone();
+        let api = self.hub.as_ref().map(Hub::client::<ProjectsClient>);
         let key = format!("project-name-{}-{}", project.id, project.name);
         let save = use_command(format!("{key}-saving"), window, cx);
         let status = save.status(cx).clone();
-        let disabled = status.is_waiting() || hub.is_none();
+        let disabled = status.is_waiting() || api.is_none();
         let control = rename::field(key, "project-name", &project.name, disabled, window, cx, move |name, cx| {
-            let Some(hub) = &hub else { return };
+            let Some(api) = &api else { return };
             let request = Rename { project: project.id.clone(), name };
-            save.start("rename the project", hub, |api: ProjectsClient| api.rename(request), cx);
+            save.start("rename the project", api.rename(request), cx);
         });
         let refused =
             |why: &str| look::banner(look::BannerKind::Error).id("project-name-refused").child(why.to_owned());

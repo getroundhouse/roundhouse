@@ -10,6 +10,7 @@ use client_endpoint::{ClientKey, ConnectionError, PairedEndpoint, Route};
 use connection_iroh::Connection as Wire;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
 use protocol::client::admin::ClientInUse;
+use protocol::client::hub::HubClient;
 use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
 use protocol::dialing::NOT_LISTED;
@@ -177,16 +178,17 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     let mut client = ready(&window, &mut connections).await;
     assert_eq!(hub.device().unwrap().as_str(), listener.key.public());
     assert!(!listener.hub.updates.clients.none());
-    assert_eq!(hub.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
+    assert_eq!(hub.client::<HubClient>().status().snapshot().await.unwrap().reading.clients, 2);
     assert_eq!(listener.hub.remote.connection_count(&listener.key.public().into()), 4);
     report_idle(&window, &listener.hub).await;
 
     let rename = Rename { project: "r".into(), name: "Beta".into() };
     assert_eq!(hub.send(|api: ProjectsClient| api.rename(rename)).await, Ok(RenameOutcome::Renamed));
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = client_core::ListWatch::new(hub.client::<ProjectsClient>().summaries());
+    let mut following = hub.client::<HubClient>().status().watch().await.unwrap();
     for lost in [0, 1] {
         let round = hub.round();
-        let mut status = hub.status().unwrap().watch().await.unwrap();
+        let mut status = client.status().unwrap().watch().await.unwrap();
         pair[lost].close(0u32.into(), b"lost");
         timeout(WITHIN, pair[1 - lost].closed()).await.unwrap();
         assert!(timeout(WITHIN, status.next()).await.unwrap().is_err());
@@ -197,6 +199,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
         client = ready(&window, &mut connections).await;
         late_failure(client_core::ClientError::NoKey("old credential prompt".into()));
         assert_ne!(hub.round(), round);
+        assert!(matches!(timeout(WITHIN, following.next()).await.unwrap(), Ok(rrpc::Update::Replace(_))));
         waiting::task::until(WITHIN, "lost rename or stale watch", || {
             names.current().unwrap().is_some_and(|list| list.fresh && list.value.projects[0].name == "Beta")
                 && listener.hub.updates.clients.none()

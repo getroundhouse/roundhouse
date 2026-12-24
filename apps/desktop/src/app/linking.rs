@@ -74,7 +74,6 @@ impl AppView {
             Some(Linking::Ready) => {
                 if !self.is_connected() {
                     self.progress.change(&Linking::Ready, cx);
-                    self.hub_update_asked = None;
                 }
                 self.linking = Linking::Ready;
                 self.tell_tool_sign_in(cx);

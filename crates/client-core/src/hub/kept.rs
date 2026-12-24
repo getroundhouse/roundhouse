@@ -1,14 +1,14 @@
+use std::sync::Arc;
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use protocol::model::DeviceId;
-use rrpc::{Apply, Client, Message, Read};
 
 use super::in_use::InUse;
 use crate::client::{Carried, Lasting, Lists};
-use crate::{Connection, Drafts, ListWatch, RecordsFeed};
+use crate::{Connection, Drafts, RecordsFeed};
 
 pub(crate) struct Kept {
     /// Started with the link, so what's opened before there's a connection has records to take its own into.
@@ -23,6 +23,7 @@ pub(crate) struct Kept {
     ready: Mutex<Option<Connection>>,
     round: AtomicU64,
     opened: Mutex<Opened>,
+    pub(super) lists: Arc<Mutex<Lists>>,
     in_use: InUse,
     #[cfg(test)]
     waiting_for_drafts: AtomicUsize,
@@ -34,16 +35,18 @@ pub(crate) struct Kept {
 struct Opened {
     /// Caught up or not, since what's followed starts again from where it stands on it.
     connection: Option<Connection>,
-    lists: Lists,
+    /// Quit can still drain commands while the link stops the hub.
     each: Vec<Box<dyn Carried>>,
 }
 
 impl Kept {
     pub(crate) fn new() -> Kept {
+        let lasting = Lasting::default();
         Kept {
             feed: RecordsFeed::started(None),
             drafts: Drafts::started(None),
-            lasting: Lasting::default(),
+            lists: Arc::new(Mutex::new(Lists::new(lasting.recorder.clone()))),
+            lasting,
             hub_version: Mutex::new(String::new()),
             device: Mutex::new(None),
             rounds: Mutex::default(),
@@ -156,33 +159,21 @@ impl Kept {
         self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
-        opened.lists.reconnect(Some(connection));
+        Lists::connected(&self.lists, connection);
         if feed.is_some() {
             opened.each.retain(|open| open.carry_on(connection));
         }
         feed
     }
 
-    pub(crate) fn watch<C, S, U>(&self, call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static) -> ListWatch<S>
-    where
-        C: From<Client>,
-        S: Message + Sync + Apply<U>,
-        U: Message,
-    {
-        let mut opened = self.opened.lock();
-        let Opened { connection, lists, .. } = &mut *opened;
-        lists.watch(call, connection.as_ref())
-    }
-
-    pub(crate) fn retry<S: Send + Sync + 'static>(&self, list: &ListWatch<S>) {
-        if let Some(connection) = &self.opened.lock().connection {
-            list.retry(connection);
-        }
-    }
-
     /// A refused dial cannot leave any list showing data from an earlier connection.
     pub(crate) fn forget_lists(&self) {
-        self.opened.lock().lists.reconnect(None);
+        self.lists.lock().forget(rrpc::Error::Unauthorized);
+    }
+
+    pub(crate) fn shutdown(&self) {
+        self.lists.lock().forget(rrpc::Error::Disconnected);
+        self.let_go();
     }
 
     pub(crate) fn set_ready(&self, ready: Option<Connection>) {
@@ -214,9 +205,14 @@ impl Kept {
         open
     }
 
+    pub(crate) fn detach(&self) {
+        self.lists.lock().disconnected();
+        self.set_ready(None);
+    }
+
     /// Release the link's references. Calls and draft flushes already started can finish on their own.
     pub(crate) fn let_go(&self) -> Option<Connection> {
-        *self.ready.lock() = None;
+        self.set_ready(None);
         self.in_use.let_go();
         self.opened.lock().connection.take()
     }

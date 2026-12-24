@@ -11,7 +11,7 @@ use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 use crate::incoming::AdmittedClient;
 use crate::server::rpc::Service;
-use crate::server::tests::{Pause, WAIT, application_client, hold_writer, pause_edit, summaries};
+use crate::server::tests::{Pause, WAIT, application_session, hold_writer, pause_edit, summaries};
 use crate::store::tests::project_summaries;
 
 fn service(hub: &Arc<Hub>) -> (Service, AdmittedClient) {
@@ -195,9 +195,11 @@ async fn the_page_in_flight_keeps_its_old_names_and_a_rename_reorders_the_whole_
     let _ = hub.apply_rename(handler.access.clone(), rename(&initial)).await.unwrap();
     hub.store().add_project(&"another".into(), &"rep".into(), "Beta", "/another", 0).unwrap();
     let pause = Arc::new(Pause::default());
-    let reader = ProjectsClient::new(application_client(handler, Some(pause.clone())));
+    let reader_session = application_session(handler, Some(pause.clone()));
+    let reader = ProjectsClient::new(reader_session.client());
     let (writing, _writer) = service(&hub);
-    let writer = ProjectsClient::new(application_client(writing, None));
+    let writer_session = application_session(writing, None);
+    let writer = ProjectsClient::new(writer_session.client());
     let opening = tokio::spawn(reader.summaries().watch());
     tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
     assert_eq!(writer.rename(rename("Alpha")).await.unwrap(), RenameOutcome::Renamed);
@@ -232,7 +234,8 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
     let hub = hub_in(dir.path());
     let (handler, _client) = service(&hub);
     let access = handler.access.clone();
-    let api = ProjectsClient::new(application_client(handler, None));
+    let api_session = application_session(handler, None);
+    let api = ProjectsClient::new(api_session.client());
     let mut watch = api.summaries().watch().await.unwrap();
     let large = rename(&"A".repeat(512));
     assert_eq!(api.rename(large.clone()).await, Err(Error::TooLarge));
@@ -256,7 +259,8 @@ async fn a_project_list_larger_than_the_wire_frame_relists_up_to_the_snapshot_li
     handler.limits = Limits::default();
     let limits = handler.limits;
     let access = handler.access.clone();
-    let api = ProjectsClient::new(application_client(handler, None));
+    let api_session = application_session(handler, None);
+    let api = ProjectsClient::new(api_session.client());
     let left = "A".repeat(limits.frame_bytes / 2);
     let right = "B".repeat(limits.frame_bytes / 2);
     let _ = hub.apply_rename(access.clone(), rename(&left)).await.unwrap();

@@ -22,7 +22,7 @@ use crate::client::{Connection, Result};
 type Read<T> = rrpc::Result<rrpc::PendingQuery<ReadResult<T>>>;
 
 fn terminals(connection: &Connection, deadline: Instant) -> rrpc::Result<TerminalsClient> {
-    Ok(TerminalsClient::new(connection.ready_application()?.client(deadline)))
+    Ok(connection.ready_application()?.client_until(deadline))
 }
 
 fn reply<T>(sent: Read<T>) -> Option<T> {

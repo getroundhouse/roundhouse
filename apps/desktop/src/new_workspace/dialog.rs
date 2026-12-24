@@ -162,7 +162,7 @@ impl NewWorkspaceDialog {
             }
         });
         let model_lookup = client_ui::FollowedModels::new(keeping.hub(), cx);
-        let providers = SubscriptionHandle::new(keeping.hub(), |api: ProvidersClient| api.configurations(), cx);
+        let providers = SubscriptionHandle::new(keeping.hub().client::<ProvidersClient>().configurations(), cx);
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
         Self {
             project,

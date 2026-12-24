@@ -10,7 +10,7 @@ use tokio::time::{Instant, timeout_at};
 use crate::drain::CommandTicket;
 use crate::frame::{Frame, OrderedReply, Start};
 use crate::limits::within;
-use crate::{Limits, Pipe, Session, Transport};
+use crate::{Channel, Limits, Pipe, Transport};
 
 type Key = Vec<u8>;
 
@@ -56,7 +56,7 @@ impl Lanes {
     }
 }
 
-impl Session {
+impl Channel {
     pub(crate) fn ordered(
         &self,
         executor: &Handle,
@@ -79,7 +79,7 @@ impl Session {
                 return Err(Error::Overloaded);
             }
         }
-        let transport = self.connection.borrow().clone()?;
+        let transport = self.connection.borrow().clone()?.ok_or(Error::Disconnected)?.transport;
         let permit = self.reserve()?;
         let burst = lanes.0.entry(key.clone()).or_insert_with(|| Some(Burst::default()));
         let burst = burst.as_mut().ok_or(Error::Disconnected)?;

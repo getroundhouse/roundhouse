@@ -8,8 +8,8 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use crate::frame::{Frame, Start};
-use crate::tests::channel;
-use crate::{Limits, Pipe, Server, Session};
+use crate::tests::{channel, ready_session};
+use crate::{Channel, Limits, Pipe, Server, Session};
 
 const WAIT: Duration = Duration::from_secs(2);
 const A: u64 = 9;
@@ -44,6 +44,7 @@ impl Press for Printer {
 }
 
 struct Rig {
+    _session: Session,
     client: PressClient,
     peer: mpsc::Receiver<Pipe>,
     server: Server,
@@ -54,13 +55,14 @@ struct Rig {
 impl Rig {
     fn new(client_calls: usize, server_calls: usize) -> Self {
         let (sender, peer) = channel();
-        let session = Session::new(sender, Limits { calls: client_calls, ..Limits::default() });
-        let client = PressClient::new(ToPress::client(session));
+        let pinned = Channel::new(sender, Limits { calls: client_calls, ..Limits::default() });
+        let session = ready_session(ToPress::spec(), &pinned);
+        let client = PressClient::new(session.client());
         let gate = Arc::new(Notify::new());
         let (tx, seen) = mpsc::channel(16);
         let limits = Limits { calls: server_calls, frame_bytes: 128, ..Limits::default() };
         let server = Server::new(ToPress::server(Printer(gate.clone(), tx)), limits);
-        Self { client, peer, server, gate, seen }
+        Self { _session: session, client, peer, server, gate, seen }
     }
 
     async fn serve(&mut self) -> JoinHandle<Result<()>> {

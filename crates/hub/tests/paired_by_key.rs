@@ -170,7 +170,7 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
     let app = client_dial::Channel::new(wire, running.runtime.clone(), None)
         .connect("desktop".into(), Instant::now() + WITHIN)
         .unwrap();
-    let pairing = PairingClient::new(app.application_client().unwrap().clone());
+    let pairing = app.application_client::<PairingClient>().unwrap();
     let StartOutcome::Created(invitation) = pairing.start().await.unwrap() else { panic!("no invitation") };
     let rrpc::Admission::Accepted(mut status) = pairing.status(invitation.id).watch().await.unwrap() else {
         panic!("watch refused")
@@ -206,8 +206,7 @@ async fn the_device_list_holds_only_those_that_paired() {
     assert!(running.list().contains(&own.public()), "{}", running.list());
 }
 
-/// What lists a device, and the hub's reaching its relay for it, outlast the hub, so an update doesn't have it pair
-/// again.
+/// The device list and relay address survive a hub update.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
     let mut running = Running::start().await;
@@ -290,13 +289,13 @@ async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect
     let first = client_dial::pair(&running.runtime, &pairing.link, &key, Route::Any, "Desktop").unwrap();
     let connection = client_dial::connect(&running.runtime, &first, &key, Route::Any, "test").unwrap();
     let live = client_core::Hub::caught_up_on(&connection);
-    let live_names = live.watch(|api: ProjectsClient| api.summaries());
+    let live_names = client_core::ListWatch::new(live.client::<ProjectsClient>().summaries());
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
     let device = |hub| Paired { runtime: running.runtime.clone(), hub, key: key.clone() };
     let link = Link::start_waiting(device(Some(first.clone())), waits);
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = client_core::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
     live_names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
 
@@ -336,17 +335,16 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
         Link::start_waiting(Paired { runtime: runtime.clone(), hub: Some(first.clone()), key: key.clone() }, waits);
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
+    let old: protocol::client::hub::HubClient = hub.client();
     let drafts = hub.drafts();
-    let names = hub.watch(|api: ProjectsClient| api.summaries());
+    let names = client_core::ListWatch::new(hub.client::<ProjectsClient>().summaries());
     let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
 
     running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
     waiting::thread::until(WITHIN, "the link to stop for a person", || matches!(link.state(), LinkState::Stopped(_)));
     assert_eq!(names.current(), Err(rrpc::Error::Unauthorized));
-    drafts.set(DraftChange::NewWorkspace(NewWorkspaceDraftToKeep {
-        text: "Kept across re-pairing".into(),
-        ..Default::default()
-    }));
+    let text = "Kept across re-pairing";
+    drafts.set(DraftChange::NewWorkspace(NewWorkspaceDraftToKeep { text: text.into(), ..Default::default() }));
     waiting::thread::until(WITHIN, "the draft to be waiting for a hub", || drafts.unkept(&DraftKey::NewWorkspace));
 
     let second = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
@@ -354,8 +352,10 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     link.connect_with(Paired { runtime, hub: Some(second), key });
     waiting::thread::until(WITHIN, "never caught up again", || hub.caught_up());
     names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
+    assert!(old.status().snapshot().await.is_err());
+    assert!(hub.client::<protocol::client::hub::HubClient>().status().snapshot().await.is_ok());
     waiting::thread::until(WITHIN, "the draft to be kept", || !drafts.unkept(&DraftKey::NewWorkspace));
-    assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, "Kept across re-pairing");
+    assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, text);
 }
 
 #[tokio::test(flavor = "multi_thread")]

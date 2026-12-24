@@ -30,6 +30,7 @@ pub trait ClientToHub:
     + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
     + crate::terminal::reads::Terminals
+    + crate::client::machines::Machines
     + crate::client::mcp_oauth::McpOAuth
     + crate::client::pairing::Pairing
     + crate::client::proposals::Proposals
@@ -38,6 +39,13 @@ pub trait ClientToHub:
     + crate::client::titles::Chats
     + crate::client::workspaces::Workspaces
 {
+}
+
+#[cfg(feature = "testing")]
+impl ClientToHub {
+    pub fn client(link: impl rrpc::Link) -> rrpc::Client {
+        rrpc::Client::new(Self::spec(), link)
+    }
 }
 
 #[cfg(test)]
@@ -133,6 +141,21 @@ mod tests {
         for name in ["Terminals.rows", "Terminals.bounds", "Terminals.text"] {
             let method = ClientToHub::spec().method(name).unwrap();
             assert_eq!(method.kind, rrpc::Kind::Query);
+            assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+            assert!(!method.ordered);
+        }
+    }
+
+    #[test]
+    fn machine_details_are_a_snapshot_and_settings_changes_are_independent_commands() {
+        let spec = ClientToHub::spec();
+        for (name, kind) in [
+            ("Machines.info", rrpc::Kind::Query),
+            ("Machines.choose_local_cli", rrpc::Kind::Command),
+            ("Machines.save_workspace_scripts", rrpc::Kind::Command),
+        ] {
+            let method = spec.method(name).unwrap();
+            assert_eq!(method.kind, kind);
             assert_eq!(method.timeout, Some(Duration::from_secs(3)));
             assert!(!method.ordered);
         }

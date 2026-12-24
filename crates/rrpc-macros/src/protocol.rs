@@ -9,7 +9,7 @@ pub(crate) fn expand(args: TokenStream, input: TokenStream) -> Result<TokenStrea
     if !item.items.is_empty() || item.supertraits.is_empty() || !item.generics.params.is_empty() {
         return Err(Error::new_spanned(name, "compose services with trait Direction: First + Second {}"));
     }
-    let Options { wire, direction, caller, open, read } = options(args, name)?;
+    let Options { wire, caller, open, read } = options(args)?;
     let mut modules = Vec::new();
     let mut traits = Vec::new();
     for bound in item.supertraits {
@@ -33,7 +33,6 @@ pub(crate) fn expand(args: TokenStream, input: TokenStream) -> Result<TokenStrea
     };
     Ok(quote! {
         #(#docs)* #vis struct #name;
-        #direction
         impl #name {
             #vis fn spec() -> ::rrpc::Spec {
                 let (open_timeout, read_timeout) = #limits;
@@ -41,7 +40,6 @@ pub(crate) fn expand(args: TokenStream, input: TokenStream) -> Result<TokenStrea
                 #(methods.extend(#modules::methods());)*
                 ::rrpc::Spec {profile: #wire, caller: #caller, direction: stringify!(#name), methods, open_timeout, read_timeout}
             }
-            #vis fn client(link: impl ::rrpc::Link) -> ::rrpc::Client { ::rrpc::Client::new(Self::spec(), link) }
             #vis fn server<H: #(#traits)+*>(handler: H) -> ::rrpc::Router {
                 let mut router = ::rrpc::Router::new(Self::spec());
                 let handler = ::std::sync::Arc::new(handler);
@@ -54,13 +52,12 @@ pub(crate) fn expand(args: TokenStream, input: TokenStream) -> Result<TokenStrea
 
 struct Options {
     wire: TokenStream,
-    direction: TokenStream,
     caller: TokenStream,
     open: Option<Expr>,
     read: Option<Expr>,
 }
 
-fn options(args: TokenStream, name: &syn::Ident) -> Result<Options> {
+fn options(args: TokenStream) -> Result<Options> {
     let mut profile: Option<syn::Path> = None;
     let mut caller: Option<Expr> = None;
     let mut open: Option<Expr> = None;
@@ -80,22 +77,14 @@ fn options(args: TokenStream, name: &syn::Ident) -> Result<Options> {
         Ok(())
     })
     .parse2(args)?;
-    let (wire, direction) = if let Some(profile) = profile {
-        (
-            quote!(Some(<#profile as ::rrpc::Profile>::WIRE)),
-            quote! {
-                impl ::rrpc::Direction for #name {
-                    type Profile = #profile;
-                    fn spec() -> ::rrpc::Spec { Self::spec() }
-                }
-            },
-        )
+    let wire = if let Some(profile) = profile {
+        quote!(Some(<#profile as ::rrpc::Profile>::WIRE))
     } else {
         if let Some(caller) = caller {
             return Err(Error::new_spanned(caller, "caller requires a profile"));
         }
-        (quote!(None), TokenStream::new())
+        quote!(None)
     };
     let caller = caller.map_or_else(|| quote!(None), |side| quote!(Some(#side)));
-    Ok(Options { wire, direction, caller, open, read })
+    Ok(Options { wire, caller, open, read })
 }

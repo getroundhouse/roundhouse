@@ -157,7 +157,7 @@ mod tests {
 
     use super::*;
     use crate::hub::tests::hub_in;
-    use crate::server::tests::{Pause, WAIT, application_client, revocable_service};
+    use crate::server::tests::{Pause, WAIT, application_session, revocable_service};
     use crate::store::tests::{another_workspace, hold_reader, idle_session};
 
     fn context(name: &str, deadline: Instant) -> Context {
@@ -189,7 +189,8 @@ mod tests {
         let asked = hub.store().append(&doc.chat, run, &request.into(), Some("raw"), None, Some(change)).unwrap().event;
         let connection = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub, &connection);
-        let reader = TranscriptsClient::new(application_client(service.clone(), None));
+        let reader_session = application_session(service.clone(), None);
+        let reader = TranscriptsClient::new(reader_session.client());
 
         let item = reader.approval(doc.chat.clone(), asked.seq).await.unwrap().unwrap();
         assert_eq!(item.event(&doc), asked);
@@ -278,8 +279,10 @@ mod tests {
         let (mut service, _revoke) = revocable_service(hub.clone(), &client);
         service.limits = Limits { frame_bytes: 256, page_bytes: 32, ..Limits::default() };
         let pause = Arc::new(Pause::default());
-        let reader = TranscriptsClient::new(application_client(service.clone(), Some(pause.clone())));
-        let unpaused = TranscriptsClient::new(application_client(service, None));
+        let reader_session = application_session(service.clone(), Some(pause.clone()));
+        let reader = TranscriptsClient::new(reader_session.client());
+        let unpaused_session = application_session(service, None);
+        let unpaused = TranscriptsClient::new(unpaused_session.client());
 
         let opening = tokio::spawn(reader.outline(session.clone(), None).snapshot());
         tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
@@ -356,12 +359,14 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (mut service, _revoke) = revocable_service(hub, &client);
         let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
-        let whole = TranscriptsClient::new(application_client(service.clone(), None));
+        let whole_session = application_session(service.clone(), None);
+        let whole = TranscriptsClient::new(whole_session.client());
         let SearchOutcome::Found { groups, .. } = whole.search(search.clone()).await.unwrap() else { panic!() };
         assert_eq!(groups.len(), names.len());
 
         service.limits = Limits { frame_bytes: 256, ..Limits::default() };
-        let narrow = TranscriptsClient::new(application_client(service, None));
+        let narrow_session = application_session(service, None);
+        let narrow = TranscriptsClient::new(narrow_session.client());
         assert_eq!(narrow.search(search).await, Err(Error::Unavailable));
     }
 }

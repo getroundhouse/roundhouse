@@ -5,7 +5,7 @@ use tokio::io::{AsyncWriteExt, duplex, split};
 use tokio::sync::mpsc;
 
 use crate::frame::{Frame, Start};
-use crate::{Limits, Pipe, Session, Transport};
+use crate::{Channel, Limits, Pipe, Session, Transport};
 
 pub(super) const OPEN: Duration = Duration::from_secs(3);
 pub(super) const READ: Duration = Duration::from_secs(5);
@@ -49,10 +49,23 @@ pub(crate) fn channel() -> (Peer, mpsc::Receiver<Pipe>) {
     (Peer(tx), rx)
 }
 
+pub(super) fn ready_session(spec: rrpc::Spec, pinned: &Channel) -> Session {
+    let mut session = Session::new(spec);
+    session.authenticated(pinned).unwrap();
+    session
+}
+
+pub(super) fn authenticate(session: &mut Session, transport: impl Transport, limits: Limits) -> Channel {
+    let pinned = Channel::new(transport, limits);
+    session.authenticated(&pinned).unwrap();
+    pinned
+}
+
 pub(super) fn meter(limits: Limits) -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
     let (transport, peer) = channel();
-    let session = Session::new(transport, limits);
-    (session.clone(), MeterClient::new(Panel::client(session)), peer)
+    let session = ready_session(Panel::spec(), &Channel::new(transport, limits));
+    let client = MeterClient::new(session.client());
+    (session, client, peer)
 }
 
 pub(super) async fn begin(peer: &mut mpsc::Receiver<Pipe>, through: u64, size: u64) -> (Start, Pipe) {
@@ -71,11 +84,10 @@ pub(super) async fn baseline(peer: &mut mpsc::Receiver<Pipe>, through: u64) -> (
 #[tokio::test(start_paused = true)]
 async fn quiet_watch_outlives_its_client_but_partial_frames_time_out() {
     for partial in [vec![0], vec![0, 0, 0, 4, 1]] {
-        let (session, client, mut peer) = meter(Limits::default());
+        let (_session, client, mut peer) = meter(Limits::default());
         let (watch, (_, mut pipe)) = tokio::join!(client.gauge().watch(), baseline(&mut peer, 1));
         let mut watch = watch.unwrap();
         drop(client);
-        drop(session);
         tokio::time::advance(READ * 100).await;
 
         pipe.write(Frame::Progress(3), LIMIT).await.unwrap();
@@ -129,7 +141,8 @@ async fn a_finite_snapshot_with_a_read_override_frees_the_server_slot_at_the_ope
     let (transport, mut incoming) = channel();
     // Keep the first stream open so a client timeout cannot end the server's wait.
     let mut pipe = transport.open().await.unwrap();
-    let client = Panel::client(Session::new(transport, limits));
+    let session = ready_session(Panel::spec(), &Channel::new(transport, limits));
+    let client = session.client();
     let request = client.request("Meter.history", encode(()).unwrap(), None).unwrap();
     pipe.write(Start::new(&request, READ), LIMIT).await.unwrap();
     let start = tokio::time::Instant::now();
@@ -141,22 +154,6 @@ async fn a_finite_snapshot_with_a_read_override_frees_the_server_slot_at_the_ope
     let next = MeterClient::new(client).measure().enqueue().unwrap();
     server.serve(incoming.recv().await.unwrap()).await.unwrap();
     assert_eq!(next.await, Ok(7));
-}
-
-#[tokio::test(start_paused = true)]
-async fn replacement_preserves_a_partially_delivered_baselines_floor() {
-    let (session, client, mut peer) = meter(Limits::default());
-    let read = tokio::spawn(client.gauge().at_least(3).watch());
-    let (request, mut first) = begin(&mut peer, 7, 2).await;
-    assert_eq!(request.minimum, Some(3));
-    first.write(Frame::Page(vec![24]), LIMIT).await.unwrap();
-    tokio::task::yield_now().await;
-
-    let (replacement, mut peer) = channel();
-    session.replace(replacement).unwrap();
-    let (request, _second) = begin(&mut peer, 6, 1).await;
-    assert_eq!(request.minimum, Some(7));
-    assert!(matches!(read.await.unwrap(), Err(Error::Lagged)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -246,7 +243,8 @@ async fn a_refusal_or_a_ready_feed_still_sends_its_original_first_frame() {
     let mut refused = transport.open().await.unwrap();
     let mut ready = transport.open().await.unwrap();
     let limits = Limits::default();
-    let client = Display::client(Session::new(transport, limits));
+    let session = ready_session(Display::spec(), &Channel::new(transport, limits));
+    let client = session.client();
     let server = crate::Server::new(Display::server(Camera(std::sync::atomic::AtomicUsize::new(0))), limits);
     let request = client.request("Pictures.frame", encode(()).unwrap(), None).unwrap();
     for pipe in [&mut refused, &mut ready] {
@@ -262,7 +260,8 @@ async fn a_refusal_or_a_ready_feed_still_sends_its_original_first_frame() {
 async fn a_refusal_creates_no_reader_and_a_large_delta_requests_a_fresh_picture() {
     let limits = Limits { frame_bytes: 256, watches: 1, ..Limits::default() };
     let (transport, mut peer) = channel();
-    let client = PicturesClient::new(Display::client(Session::new(transport, limits)));
+    let session = ready_session(Display::spec(), &Channel::new(transport, limits));
+    let client = PicturesClient::new(session.client());
     let server = crate::Server::new(Display::server(Camera(std::sync::atomic::AtomicUsize::new(0))), limits);
     tokio::spawn(async move {
         while let Some(pipe) = peer.recv().await {
@@ -322,8 +321,9 @@ async fn an_interrupted_reply_closes_the_stream_without_completing_it_with_an_er
 #[tokio::test(start_paused = true)]
 async fn a_recovery_refusal_ends_the_watch_without_advancing_and_a_new_open_returns_the_reason() {
     let (transport, mut peer) = channel();
-    let session = Session::new(transport, Limits::default());
-    let camera = PicturesClient::new(Display::client(session.clone()));
+    let mut session = Session::new(Display::spec());
+    authenticate(&mut session, transport, Limits::default());
+    let camera = PicturesClient::new(session.client());
     let (opened, _original) = tokio::join!(camera.frame().watch(), async {
         let bytes = encode("ready").unwrap();
         let (_, mut pipe) = begin(&mut peer, 4, bytes.len() as u64).await;
@@ -332,7 +332,8 @@ async fn a_recovery_refusal_ends_the_watch_without_advancing_and_a_new_open_retu
     });
     let rrpc::Admission::Accepted(mut watch) = opened.unwrap() else { panic!() };
     let (replacement, mut peer) = channel();
-    session.replace(replacement).unwrap();
+    session.disconnected();
+    authenticate(&mut session, replacement, Limits::default());
     assert!(!watch.ready());
     tokio::spawn(async move {
         for _ in 0..2 {
@@ -359,19 +360,20 @@ fn cancelling_an_opening_read_restores_the_callers_runtime_and_releases_capacity
     for configured in [true, false] {
         let (peer, _server) = channel();
         let limits = Limits { calls: 1, watches: 1, ..Limits::default() };
-        let (session, ambient) = if configured {
-            (Session::with_executor(peer, limits, host.handle().clone()), &caller)
+        let (pinned, ambient) = if configured {
+            (Channel::with_executor(peer, limits, host.handle().clone()), &caller)
         } else {
-            (Session::new(peer, limits), &host)
+            (Channel::new(peer, limits), &host)
         };
         let _entered = ambient.enter();
-        let client = MeterClient::new(Panel::client(session.clone()));
+        let session = ready_session(Panel::spec(), &pinned);
+        let client = MeterClient::new(session.client());
         let mut opening = Box::pin(client.gauge().watch());
         assert!(opening.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
         assert_eq!(Handle::current().id(), ambient.handle().id());
-        assert_eq!(session.watches.available_permits(), 0);
+        assert_eq!(pinned.watches.available_permits(), 0);
         drop(opening);
-        assert_eq!(session.watches.available_permits(), 1);
-        assert_eq!(session.calls.available_permits(), 1);
+        assert_eq!(pinned.watches.available_permits(), 1);
+        assert_eq!(pinned.calls.available_permits(), 1);
     }
 }

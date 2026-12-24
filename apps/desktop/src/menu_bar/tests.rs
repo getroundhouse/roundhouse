@@ -3,7 +3,7 @@ use local_hub::service::Manager;
 use super::entries::{Hub, Managed, Paired, ServiceUpdate, ThisMac, entries};
 use super::keeping::kept;
 use super::{Choice, Entry};
-use crate::app::{StoppedHub, UpdateTarget};
+use crate::app::StoppedHub;
 use crate::names::THIS_MACHINE;
 
 fn says(text: &str) -> Entry {
@@ -34,8 +34,7 @@ fn status() -> [Entry; 4] {
 /// release, and a hub started by hand is its owner's.
 #[test]
 fn what_the_item_offers_depends_on_who_manages_the_hub() {
-    let offered =
-        ServiceUpdate::Offered(UpdateTarget { version: "0.1.410".to_string(), round: client_core::Round::default() });
+    let offered = ServiceUpdate::Offered;
     let updating = ServiceUpdate::Updating("0.1.410".to_string());
     let service = || says("Installed as a service");
     let cases = [

@@ -219,8 +219,7 @@ impl Adding {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let path = path.to_string_lossy().into_owned();
         if !self.state.selected().iter().any(|r| r.choice.folder() == Some(&path)) {
-            let checking = path.clone();
-            let read = QueryHandle::new(&self.hub, move |api: ProjectsClient| api.check_folder(checking.clone()), cx);
+            let read = QueryHandle::new(self.hub.client::<ProjectsClient>().check_folder(path.clone()), cx);
             self.folders.insert(path.clone(), read);
             let choice = RepositoryChoice::Folder { path };
             self.toggle(PickedRepository { name, choice }, window, cx);
@@ -331,8 +330,7 @@ impl Adding {
             },
             cx,
         );
-        self.progress =
-            Some(SubscriptionHandle::new(&self.hub, move |api: ProjectsClient| api.progress(id.clone()), cx));
+        self.progress = Some(SubscriptionHandle::new(self.hub.client::<ProjectsClient>().progress(id), cx));
         cx.notify();
     }
 }

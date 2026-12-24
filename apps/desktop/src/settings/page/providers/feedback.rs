@@ -30,7 +30,9 @@ impl Feedback {
     pub(super) fn message(&self, cx: &App) -> Option<Div> {
         match self {
             Self::Working => Some(div().text_color(look::colors(cx).text_muted).child("Working…")),
-            Self::Error(error) => Some(div().child(look::banner(look::BannerKind::Error).child(error.clone()))),
+            Self::Error(error) => {
+                Some(div().child(look::banner(look::BannerKind::Error).id("provider-error").child(error.clone())))
+            }
             Self::Idle | Self::Testing | Self::Passed | Self::TestFailed(_) => None,
         }
     }

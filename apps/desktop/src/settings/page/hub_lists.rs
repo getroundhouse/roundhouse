@@ -1,27 +1,63 @@
 //! What Settings follows of the hub's lists, for as long as it shows.
 
 use client_core::records::Snapshot;
-use client_core::{ClientError, Hub, Published, Round};
-use client_ui::use_subscription;
+use client_core::{ClientError, Published};
+use client_ui::{CommandHandle, use_command, use_subscription};
 use gpui_kit::{App, EntityId, Window};
-use protocol::client::providers::{Configurations, ProvidersClient};
-use protocol::client::switches::{HubSwitchesClient, Switches};
+use protocol::client::providers::Configurations;
+use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 
 use super::Within;
 
+pub(super) struct Switches {
+    pub keep_awake: Option<Preference>,
+    pub browser: Option<Preference>,
+    pub updates: Option<Preference>,
+    pub skip_checks: Option<Preference>,
+    pub codex_apps: Option<Preference>,
+    pub local_github: Option<Preference>,
+}
+
+#[derive(Clone)]
+pub(super) struct Preference {
+    pub on: bool,
+    pub save: CommandHandle,
+    api: HubSwitchesClient,
+    setting: Switch,
+}
+
+impl Preference {
+    pub(super) fn change(&self, on: bool) -> rrpc::Command<SetOutcome> {
+        self.api.set(self.setting, on)
+    }
+
+    pub(super) fn set(&self, on: bool, cx: &mut App) {
+        self.save.start("change the hub setting", self.change(on), cx);
+    }
+}
+
 pub(super) fn switches(
-    hub: &Hub,
+    api: &HubSwitchesClient,
     settings: EntityId,
     window: &mut Window,
     cx: &mut App,
-) -> Option<(Option<Round>, Switches)> {
-    hub.switches(&use_subscription(
-        format!("hub-switches-{settings}"),
-        hub,
-        |api: HubSwitchesClient| api.current(),
-        window,
-        cx,
-    ))
+) -> Option<Switches> {
+    let key = format!("hub-switches-{settings}");
+    let switches = use_subscription(key.clone(), api.current(), window, cx);
+    let values = switches.fresh().ok()??;
+    let mut control = |setting| {
+        let on = values.value(setting)?;
+        let save = use_command(format!("{key}-{setting:?}"), window, cx);
+        Some(Preference { on, save, api: api.clone(), setting })
+    };
+    Some(Switches {
+        keep_awake: control(Switch::KeepAwake),
+        browser: control(Switch::Browser),
+        updates: control(Switch::AutomaticUpdates),
+        skip_checks: control(Switch::AllowAskedInFullAccess),
+        codex_apps: control(Switch::CodexApps),
+        local_github: control(Switch::LocalProjectGithub),
+    })
 }
 
 impl Within {
@@ -32,7 +68,7 @@ impl Within {
         cx: &mut App,
     ) -> Result<Published<Configurations>, String> {
         let key = format!("provider-list-{}", self.chosen.entity_id());
-        use_subscription(key, &self.linked, |api: ProvidersClient| api.configurations(), window, cx)
+        use_subscription(key, self.providers.configurations(), window, cx)
             .configurations(records)
             .map_err(|error| ClientError::from(error).to_string())?
             .ok_or_else(|| "Waiting for the hub…".into())

@@ -1,5 +1,4 @@
-use protocol::client::machines::{LocalInstallation, MachineInfo, MachineLogin, ReadMachineInfo};
-use protocol::client::{ClientRequest, ClientResponse};
+use protocol::client::machines::{LocalInstallation, MachineInfo, MachineLogin};
 use protocol::model::{AgentAccount, AgentKind, CliSource};
 use test_hub::{HOUR_MS, NOW_MS, TestHub};
 
@@ -47,7 +46,6 @@ fn local() -> TestHub {
     let hub = worlds::with_all_agents();
     worlds::accounts::hold_logins(&hub);
     machine(&hub, |info| {
-        info.name = "Local".into();
         let email = Some("ada@example.com");
         let mut login = |agent, provider: &str, name: &str, email: Option<&str>, method: Option<&str>| {
             let mut identity = AgentAccount {
@@ -78,13 +76,16 @@ fn local() -> TestHub {
     hub
 }
 
-#[expect(clippy::unwrap_used, reason = "the scene depends on the test hub's machine information")]
 pub(super) fn machine(hub: &TestHub, edit: impl FnOnce(&mut MachineInfo)) {
-    let mut info = hub.connect("machine").unwrap().call(ReadMachineInfo {}).unwrap();
-    info.hub = "7049e843ca594a5d835fe8c0095d8aca".into();
+    let mut info = MachineInfo {
+        hub: "7049e843ca594a5d835fe8c0095d8aca".into(),
+        name: "Local".into(),
+        installations: AgentKind::ALL
+            .into_iter()
+            .map(|agent| LocalInstallation { agent, source: CliSource::Managed, path: None })
+            .collect(),
+        logins: vec![],
+    };
     edit(&mut info);
-    hub.wire().respond(
-        |r| matches!(r, ClientRequest::MachineInfo(_)),
-        move |_| Ok(ClientResponse::MachineInfo(info.clone())),
-    );
+    hub.wire().respond_seven("Machines.info", info);
 }

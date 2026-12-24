@@ -50,7 +50,7 @@ impl SessionSource {
                     Err(error) => {
                         self.stop();
                         shared.connected.store(false, Ordering::SeqCst);
-                        if error.is_not_found() || current.is_disconnected() || current.application_client().is_none() {
+                        if error.is_not_found() || current.is_disconnected() || !current.has_application() {
                             connection = None;
                             warning(shared, None);
                         } else if error.needs_a_person() || error.is_unsupported() {

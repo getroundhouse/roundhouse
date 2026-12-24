@@ -43,7 +43,7 @@ mod view;
 mod window_buttons;
 mod workspaces;
 
-pub use build_line::{BuildLine, UpdateTarget, Updating};
+pub use build_line::{BuildLine, Updating};
 pub use client_dial::PairedHub;
 #[cfg(any(test, feature = "testing"))]
 pub use device_name::the_device_name_is;

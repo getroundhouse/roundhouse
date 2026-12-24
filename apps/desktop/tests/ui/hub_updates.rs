@@ -57,8 +57,11 @@ fn disconnecting_during_an_update_request_only_says_reconnecting(cx: &mut TestAp
     assert!(ui.label("hub-switcher").unwrap().ends_with(", Reconnecting"));
     held.let_go();
     ui.wait("the offer to return", |ui| ui.on("update-hub"));
+    ui.wait("the old observer to stop", |_| requests.pending().count == 0);
+    assert_eq!(asked.held(), 1);
     asked.let_go();
-    ui.wait("the late answer", |_| requests.completed().iter().any(|call| call.name == UPDATE));
+    ui.wait("the hub to release the late reply", |_| asked.held() == 0);
+    ui.frame();
     assert!(ui.on("update-hub"));
     assert_eq!(hub.asked().count(UPDATE), 1);
 }
@@ -71,9 +74,10 @@ fn an_accepted_update_keeps_its_card_before_the_status_watch_catches_up(cx: &mut
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the offer", |ui| ui.on("update-hub"));
     ui.click("update-hub");
-    ui.wait("the release the hub selected", |ui| {
-        matches!(ui.build_line().update, Some(Updating::Hub { target, updating: true, .. }) if target.version == "1.2.4")
-    });
+    ui.wait(
+        "the release the hub selected",
+        |ui| matches!(ui.build_line().update, Some(Updating::Hub { next, updating: true, .. }) if next == "1.2.4"),
+    );
     let held = hub.wire().held_list.clone();
     held.hold();
     connect_again(&mut ui);

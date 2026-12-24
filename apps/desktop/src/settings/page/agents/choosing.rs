@@ -10,8 +10,7 @@ impl Kept {
         let Some(asking) = &self.asking else { return };
         self.choosing.start(
             "change the default",
-            &asking.hub,
-            |api: AgentAccountsClient| api.set_default(agent, choice),
+            asking.hub.client::<AgentAccountsClient>().set_default(agent, choice),
             cx,
         );
     }

@@ -9,25 +9,40 @@ use super::{ClientError, Connection, Result, hub_is_missing};
 /// Longer than a hub waits for a stuck worker, which is 15 seconds.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
+impl crate::Hub {
+    /// A one-time reading, also available on a connection with only the control stream.
+    pub fn read_status(&self) -> crate::Reply<HubStatus> {
+        let api: HubClient = self.client();
+        self.start_read(
+            move |connection| {
+                if connection.has_application() { status(&api) } else { connection.hub_status() }
+            },
+        )
+    }
+}
+
+fn status(api: &HubClient) -> Result<HubStatus> {
+    let deadline = Instant::now() + INITIAL_READ;
+    let snapshot = api.status().until(deadline).snapshot();
+    Ok(rrpc::Pending::new(deadline, Box::pin(snapshot)).wait()?.reading)
+}
+
 impl Connection {
     /// A one-time reading of the hub's process and activity, excluding the read itself from the request count.
     pub fn hub_status(&self) -> Result<HubStatus> {
-        if self.application_client().is_none() {
-            let mut reading = self.call(admin::HubStatus)?;
-            reading.requests = reading.requests.saturating_sub(1);
-            return Ok(reading);
+        if let Some(client) = self.application_client::<HubClient>() {
+            return status(&client);
         }
-        let deadline = Instant::now() + INITIAL_READ;
-        // Read from the application link so revocation keeps its own error after the connection closes.
-        let snapshot = self.status()?.until(deadline).snapshot();
-        Ok(rrpc::Pending::new(deadline, Box::pin(snapshot)).wait()?.reading)
+        let mut reading = self.call(admin::HubStatus)?;
+        reading.requests = reading.requests.saturating_sub(1);
+        Ok(reading)
     }
 
     /// Requests shutdown without waiting for exit. Success requires a reply unless the hub is local and
     /// the error matches [`hub_is_missing`].
     pub fn hub_shutdown(&self) -> Result<()> {
-        let result = if let Some(client) = self.application_client() {
-            HubClient::new(client.clone()).shutdown().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
+        let result = if let Some(client) = self.application_client::<HubClient>() {
+            client.shutdown().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
         } else {
             self.call(admin::HubShutdown)
         };
@@ -37,8 +52,8 @@ impl Connection {
     /// A service manager can start the next hub before a caller sees the old one release its lock.
     /// Return once the request is answered, without waiting for either process.
     pub fn request_restart(&self) -> Result<()> {
-        let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
-        HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
+        let client = self.application_client::<HubClient>().ok_or(rrpc::Error::Unsupported)?;
+        client.restart().enqueue().and_then(rrpc::CommandReply::wait).map_err(Into::into)
     }
 
     /// A local caller can check the lock if the hub exits before replying. A lost relay proves nothing.

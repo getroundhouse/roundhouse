@@ -3,12 +3,12 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use rrpc_core::{Client, Direction, Error, Profile, Result, Router, Side, Task};
+use rrpc_core::{Error, Profile, Result, Router, Side, Task};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-use crate::{Compression, Limits, Pipe, Server, ServerDrain, Session, Transport};
+use crate::{Channel, Compression, Limits, Pipe, Server, ServerDrain, Transport};
 
 /// A negotiated transport. Dropping an unfinished accept must leave the next stream available.
 /// Return a terminal error when the connection closes, including when there are no open streams.
@@ -29,10 +29,10 @@ pub struct ConnectionBuilder<P> {
     profile: PhantomData<fn() -> P>,
 }
 
-/// Keep this owner alive for the lifetime of the connection. Clients share its outgoing session.
+/// Keep this owner alive for the lifetime of the connection. Clients share its outgoing channel.
 #[must_use]
 pub struct Connection<P> {
-    session: Session,
+    channel: Channel,
     active: Active,
     ended: watch::Receiver<Option<Error>>,
     profile: PhantomData<fn() -> P>,
@@ -50,25 +50,18 @@ impl<P: Profile> Connection<P> {
         }
     }
 
-    pub fn client<D: Direction<Profile = P>>(&self) -> Result<Client> {
-        let spec = D::spec();
-        if spec.profile != Some(P::WIRE) {
-            return Err(Error::Incompatible);
-        }
-        if spec.caller.is_some_and(|side| side != self.active.transport.side()) {
-            return Err(Error::Unauthorized);
-        }
-        Ok(Client::new(spec, self.session.clone()))
+    pub fn channel(&self) -> &Channel {
+        &self.channel
     }
 
     pub fn peer(&self) -> Vec<u8> {
         self.active.peer()
     }
 
-    /// End this session permanently, including any watches waiting for a new transport.
+    /// End this connection, including its pinned watches.
     pub fn close(&self, reason: Error) {
         self.active.stop(reason);
-        self.session.end(reason);
+        self.channel.end(reason);
     }
 
     /// Whether the current transport has stopped locally. A false result says nothing about the peer's
@@ -84,38 +77,22 @@ impl<P: Profile> Connection<P> {
         ended.wait_for(Option::is_some).await.ok().and_then(|reason| *reason).unwrap_or(Error::Disconnected)
     }
 
-    /// Wait for the outgoing commands already admitted, as in [`Session::drain_commands`].
+    /// Wait for the outgoing commands already admitted, as in [`Channel::drain_commands`].
     pub fn drain_commands(&self) -> impl Future<Output = ()> + Send + 'static {
-        self.session.drain_commands()
+        self.channel.drain_commands()
     }
 
     /// Wait for the outgoing commands already admitted except those named in `excluded`,
-    /// as in [`Session::drain_commands_except`].
+    /// as in [`Channel::drain_commands_except`].
     pub fn drain_commands_except(&self, excluded: &[&str]) -> impl Future<Output = ()> + Send + 'static {
-        self.session.drain_commands_except(excluded)
-    }
-
-    /// Only the host knows whether authority and history are continuous. Supply a freshly authorized
-    /// router and sending policy. Existing watches follow the session, pending calls stay on the old link.
-    pub fn replace(&mut self, next: ConnectionBuilder<P>) -> Result<()> {
-        let limits = next.limits();
-        if limits != self.session.limits || self.active.transport.side() != next.transport.side() {
-            return Err(Error::Incompatible);
-        }
-        let executor = self.session.executor.as_ref().ok_or(Error::Unavailable)?;
-        let (active, server) = next.bind(limits)?;
-        self.session.replace(active.clone())?;
-        self.active.stop(Error::Disconnected);
-        self.ended = active.drive(executor, server, limits);
-        self.active = active;
-        Ok(())
+        self.channel.drain_commands_except(excluded)
     }
 }
 
 impl<P> Drop for Connection<P> {
     fn drop(&mut self) {
         self.active.stop(Error::Disconnected);
-        self.session.end(Error::Disconnected);
+        self.channel.end(Error::Disconnected);
     }
 }
 
@@ -189,8 +166,9 @@ impl<P: Profile> ConnectionBuilder<P> {
         let limits = self.limits();
         let (active, server) = self.bind(limits)?;
         let ended = active.drive(&executor, server, limits);
-        let session = Session::with_executor(active.clone(), limits, executor);
-        Ok(Connection { session, active, ended, profile: PhantomData })
+        let mut channel = Channel::with_executor(active.clone(), limits, executor);
+        channel.negotiated = Some((P::WIRE, active.transport.side()));
+        Ok(Connection { channel, active, ended, profile: PhantomData })
     }
 }
 

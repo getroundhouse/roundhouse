@@ -13,15 +13,15 @@ The [layer dependency test](../../tools/policy/tests/policy/dependencies/layers.
 
 ## rRPC services
 
-By default, group each domain's service trait, request and result types, and delivery guarantees in one shared module in `protocol`. Use a separate lightweight shared crate for independent reuse or when dependency boundaries require it. Neither peer depends on the other's implementation.
+Keep each domain's service trait, messages and delivery guarantees together in `protocol`. Use a lightweight shared crate for independent reuse or when the dependency rules require it. Each direction chooses its services. The receiving process implements the handlers.
 
-Each direction explicitly composes the services it offers. Handlers live in the receiving process. Keep `protocol`, `rrpc` and `rrpc-core` independent of Tokio. `rrpc-runtime` runs the calls on Tokio.
+[Keep rRPC reusable](../../tools/policy/tests/policy/dependencies/rrpc.rs). Its crates exclude app code and GPUI. Keep `protocol`, `rrpc` and `rrpc-core` free of Tokio, transports and `rrpc-runtime`. Screens use generated clients without depending directly on the runtime or transports.
 
 ## Clients
 
-**Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input.
+**Each app owns its [Tokio runtime](../decisions/client-runtime.md)** and passes a handle to shared code. `client-dial` opens connections. `client-core` hosts an [rRPC session](../../crates/client-core/src/client/lists.rs) for one authorized hub and device. Reconnecting preserves clients and watches. Changing either identity or revoking access ends the session.
 
-**Each client app owns its [Tokio runtime](../decisions/client-runtime.md).** The app creates it, passes a handle to shared code and controls shutdown. `client-core` uses that handle without creating a runtime or depending on GPUI.
+**Use typed calls as soon as the connection authenticates.** Wait for legacy records only where a feature needs them. Keep shared logic and error messages in `client-core`, independent of GPUI. [Views](../standards/gpui.md) draw state and forward input.
 
 Only desktop and the CLI build `local-hub` to start a local hub. Neither `client-core` nor the iPhone app starts processes or depends on `local-hub`, `process` or `private-files`.
 
@@ -60,6 +60,6 @@ Keep these crates independent of UI and async runtimes so any client can use the
 
 Handlers in `hub::server` and `worker::serve` parse a request, call one operation and map its result. Operations hold the logic, one module per area. Keep SQL with the crate that owns the database. Use `hub::store` for the hub's SQLite database and `hub-telemetry` for telemetry. Keep calls to outside systems in [integrations](outside-systems.md). Reuse types across layers when the meaning is unchanged.
 
-Operations return `protocol::client::ApiError` on both protocols. Callers and tests match `code`. Reserve `message` for people. Add an `ErrorCode` when callers must distinguish a condition. Codes describe meaning independently of transport.
+In rRPC, [application refusals](protocol.md#mutations) belong in the service's result. Reserve `rrpc::Error` for call failures. In JSON, use `protocol::client::ApiError`. Callers and tests match `code`. Reserve `message` for people. Add a code only when callers must distinguish a condition.
 
-Keep lower-level errors when conversion would lose the cause. Centralize each crate's mapping in `impl From<…> for ApiError` and log `Internal` failures there with their source.
+Keep lower-level errors when conversion would lose the cause. Centralize each crate's error mapping and log `Internal` failures there with their source.

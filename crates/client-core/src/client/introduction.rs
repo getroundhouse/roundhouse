@@ -51,7 +51,7 @@ impl Connection {
         let device = self.closer.client_key().zip(device_name).map(|(key, name)| ClientDevice { id: key.into(), name });
         // Remembered as the device this connection is on, which the hub's records of a conversation name, so what
         // follows them knows which records are this device's.
-        let companion = self.application_client().is_some();
+        let companion = self.has_application();
         if !companion && let Some(device) = &device {
             let _ = self.inner.control_device.set(device.id.clone());
         }

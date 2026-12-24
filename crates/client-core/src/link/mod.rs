@@ -1,19 +1,16 @@
-//! The connection to one hub, made again whenever it goes, with the hub's records, and what views opened from its
-//! [`Hub`](crate::Hub), kept on every connection, so an app only draws how the link stands. Every client reconnects by
-//! the same rule: a failure that trying again can't fix, such as an unlisted key, waits for a person; any
-//! other is tried again after a wait that doubles; a connection that goes is made again at once; and a new connection
-//! that doesn't catch up on the records is dropped. Each app gives the link the way it connects, since only the desktop
-//! app starts a hub, and draws what it says.
+//! Each app supplies the credentials and startup steps for one hub. The rRPC driver reconnects on the link's
+//! thread. The selected connection accepts rRPC calls while legacy requests wait for the records to catch up.
 
+#[cfg(all(test, unix))]
+mod admission_tests;
 mod connect;
 mod handle;
 mod linker;
-mod state;
 #[cfg(test)]
 mod tests;
 mod waits;
 
 pub use connect::{Connect, Lost, Refused};
 pub use handle::Link;
-pub use state::LinkState;
+pub use rrpc_runtime::reconnect::State as LinkState;
 pub use waits::Waits;

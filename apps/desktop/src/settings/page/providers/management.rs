@@ -1,14 +1,15 @@
 use std::time::Duration;
 
-use client_core::ClientError;
+use client_core::CommandStatus;
 use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::client::machines::{ChangeProvider, ProviderChange};
-use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 use protocol::model::{ConfiguredProvider, ProviderSettings};
 
+use super::super::hub_lists::Preference;
+use super::super::screens::ProviderPage;
 use super::feedback::Feedback;
 use super::{Asking, provider_rows};
 
@@ -27,39 +28,31 @@ pub(super) struct Editor {
     pub(super) records: Snapshot,
     pub(super) providers: std::sync::Arc<protocol::client::providers::Configurations>,
     pub(super) asking: Option<Asking>,
-    pub(super) local_github: Option<(Option<client_core::Round>, bool)>,
+    pub(super) local_github: Option<Preference>,
     pub(super) state: Entity<State>,
 }
 
 impl Editor {
+    pub(super) fn feedback(&self, cx: &App) -> Feedback {
+        match self.local_github.as_ref().map(|s| s.save.status(cx)) {
+            Some(CommandStatus::Waiting) => Feedback::Working,
+            Some(CommandStatus::Failed(why)) if *self.within.provider.read(cx) == ProviderPage::Git => {
+                Feedback::Error(why.clone())
+            }
+            Some(CommandStatus::Idle | CommandStatus::Failed(_)) | None => self.state.read(cx).feedback.clone(),
+        }
+    }
+
     pub(super) fn disabled(&self, cx: &App) -> bool {
-        self.asking.is_none() || self.state.read(cx).feedback.busy()
+        self.asking.is_none() || self.feedback(cx).busy()
     }
 
     pub(super) fn choose_github(&self, project: bool, cx: &mut App) {
-        let Some((Some(round), on)) = self.local_github else { return };
-        if project == on || self.disabled(cx) {
+        let Some(setting) = &self.local_github else { return };
+        if project == setting.on || self.disabled(cx) {
             return;
         }
-        let setting = Switch::LocalProjectGithub;
-        let reply = self.within.linked.send_on(round, |api: HubSwitchesClient| api.set(setting, project));
-        self.state.update(cx, |state, cx| {
-            state.feedback = Feedback::Working;
-            cx.notify();
-            state.action = Some(cx.spawn(async move |this, cx| {
-                let answer = reply.await;
-                let _ = this.update(cx, |state, cx| {
-                    state.feedback = match answer {
-                        Ok(SetOutcome::Applied) => Feedback::Idle,
-                        Ok(SetOutcome::Unavailable) => {
-                            Feedback::Error("This hub can’t change the GitHub login on Local.".into())
-                        }
-                        Err(error) => Feedback::Error(ClientError::from(error).to_string()),
-                    };
-                    cx.notify();
-                });
-            }));
-        });
+        setting.save.start("change the GitHub login on Local", setting.change(project), cx);
     }
 
     pub(super) fn save(&self, p: &ConfiguredProvider, settings: ProviderSettings, cx: &mut App) {
@@ -74,7 +67,7 @@ impl Editor {
         let Some(asking) = &self.asking else {
             return;
         };
-        if self.state.read(cx).feedback.busy() {
+        if self.feedback(cx).busy() {
             return;
         }
         let testing = request.change == ProviderChange::Test;
@@ -107,7 +100,7 @@ impl Editor {
         });
     }
 
-    pub(super) fn open(&self, name: super::super::screens::ProviderPage, cx: &mut App) {
+    pub(super) fn open(&self, name: ProviderPage, cx: &mut App) {
         self.within.provider.update(cx, |selection, cx| {
             *selection = name;
             cx.notify();

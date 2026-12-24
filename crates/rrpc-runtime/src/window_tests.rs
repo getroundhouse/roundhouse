@@ -45,7 +45,7 @@ async fn retained_events_can_arrive_before_the_first_acknowledgement() {
     // Skipping an expected acknowledgement cannot release a later event.
     pipe.write(third, LIMIT).await.unwrap();
     assert!(matches!(pipe.read::<Frame>(LIMIT).await.unwrap(), Frame::Failed(Error::Malformed)));
-    let (_, api) = client(&rpc);
+    let (_session, api) = client(&rpc);
     let history = api.events(1).snapshot().await.unwrap();
     assert_eq!(history.after, first);
     assert_eq!(history.events.len(), 2);
@@ -64,7 +64,7 @@ async fn a_failed_handler_preserves_the_rest_of_a_pipelined_backlog_until_reopen
     let events: Vec<_> = (0..128).map(|_| publish(&rpc, 1)).collect();
     let committed = Arc::new(Mutex::new(Vec::new()));
     {
-        let (_, api) = client(&rpc);
+        let (_session, api) = client(&rpc);
         let rows = committed.clone();
         let mut watch = api
             .events(1)
@@ -90,7 +90,7 @@ async fn a_failed_handler_preserves_the_rest_of_a_pipelined_backlog_until_reopen
     assert_eq!(rpc.retire(RunsService::events(1)), Err(Error::Conflict));
     pending(&rpc).await;
 
-    let (_, api) = client(&rpc);
+    let (_session, api) = client(&rpc);
     let saved = *committed.lock().last().unwrap();
     let rows = committed.clone();
     let mut watch = api

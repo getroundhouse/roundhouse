@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use rrpc::{AtRevision, Context, HandlerResult};
+use rrpc_runtime::Session;
 use uuid::Uuid;
 
 use super::transport::local;
@@ -98,19 +99,21 @@ impl Orders for Desk {
     }
 }
 
-fn connect(desk: Desk) -> OrdersClient {
-    OrdersClient::new(Counter::client(local(Counter::server(desk))))
+fn connect(desk: Desk) -> (Session, OrdersClient) {
+    let session = local(Counter::server(desk));
+    let client = OrdersClient::new(session.client());
+    (session, client)
 }
 
 #[tokio::test]
 async fn the_caller_chooses_an_id_that_can_only_be_claimed_once() {
     let desk = Desk::default();
-    let first = connect(desk.clone());
+    let (_first_session, first) = connect(desk.clone());
     let id = OrderId::new();
     assert_eq!(first.pages(id).await.unwrap(), None);
     assert!(matches!(first.create(id, "Cover".into()).await, Ok(Create::Created(_))));
 
-    let second = connect(desk);
+    let (_second_session, second) = connect(desk);
     assert_eq!(second.create(id, "Another cover".into()).await, Ok(Create::AlreadyExists));
     assert_eq!(second.pages(id).await.unwrap().unwrap().value, ["Cover"]);
 }
@@ -118,8 +121,8 @@ async fn the_caller_chooses_an_id_that_can_only_be_claimed_once() {
 #[tokio::test]
 async fn dependent_edits_use_the_previous_reply_and_a_stale_edit_leaves_the_queue_alone() {
     let desk = Desk::default();
-    let client = connect(desk.clone());
-    let other = connect(desk);
+    let (_client_session, client) = connect(desk.clone());
+    let (_other_session, other) = connect(desk);
     let id = OrderId::new();
     let Create::Created(order) = client.create(id, "Cover".into()).await.unwrap() else { panic!() };
     assert_eq!(order.value, id);

@@ -72,6 +72,11 @@ impl Kept {
         cx: &mut Context<Self>,
     ) {
         (self.asking, self.settings_focus) = (asking, Some(settings_focus));
+        if let Some(Shows::Choosing(panel)) = self.panel.as_ref().map(|panel| &panel.shows)
+            && let Some(gh) = &panel.gh
+        {
+            gh.refresh_if_needed(cx);
+        }
         self.redraw.set(changes_at_ms, cx);
         self.show_waiting(records, cx);
     }

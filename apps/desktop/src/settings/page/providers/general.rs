@@ -11,7 +11,18 @@ impl Editor {
     pub(super) fn general(&self, p: &ConfiguredProvider, window: &mut Window, cx: &mut App) -> Div {
         let rows = v_flex().child(self.name_row(p, window, cx)).child(self.access_row(p, window, cx));
         if p.name.is_local() {
-            return rows.children(self.storage(window, cx));
+            let storage = self.asking.as_ref().and_then(|asking| {
+                super::storage::row(
+                    asking.hub.client(),
+                    self.within.provider.entity_id(),
+                    &self.within.hub_name,
+                    self.within.here,
+                    self.feedback(cx).busy(),
+                    window,
+                    cx,
+                )
+            });
+            return rows.children(storage);
         }
         rows.child(self.remove_row(p, window, cx))
     }

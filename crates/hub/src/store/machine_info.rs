@@ -15,13 +15,14 @@ impl Store {
         Ok(if system { CliSource::System } else { CliSource::Managed })
     }
 
-    pub(crate) fn choose_local_cli(&self, request: ChooseLocalCli) -> Result<(), StoreError> {
+    pub(crate) fn choose_local_cli(tx: &rusqlite::Transaction<'_>, request: ChooseLocalCli) -> Result<(), StoreError> {
         let sql = if request.source == CliSource::System {
             "INSERT OR IGNORE INTO system_clis(agent) VALUES (?)"
         } else {
             "DELETE FROM system_clis WHERE agent=?"
         };
-        self.lasting(|tx| tx.execute(sql, [request.agent.as_str()]).map(|_| ()))
+        tx.execute(sql, [request.agent.as_str()])?;
+        Ok(())
     }
 
     pub(crate) fn machine_logins(&self) -> Result<Vec<MachineLogin>, StoreError> {

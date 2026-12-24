@@ -79,7 +79,7 @@ impl Editor {
         let help = if custom {
             help.child(detail("You manage this scale.", w, cx)).child(
                 look::button("restore-levels", ButtonKind::Borderless, ControlSize::Small, "Use Roundhouse levels…")
-                    .off(self.saving)
+                    .off(self.saving())
                     .on_click(cx.listener(|t, _, w, cx| {
                         let this = cx.weak_entity();
                         let original = t.prefs.clone();

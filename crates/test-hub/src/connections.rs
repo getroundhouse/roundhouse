@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use client_core::{Connection, Introduction, PipeClose, Transport};
+use client_core::{ApplicationChannel, Connection, Introduction, PipeClose, Transport};
 use parking_lot::Mutex;
 
 use crate::pipe::{AsyncPipeReader, AsyncPipeWriter, closable_pipe};
@@ -85,8 +85,8 @@ impl TestHub {
                 move |request| wire_for_intercept.intercept_seven(request),
                 Some(wire.seven_pause()),
             );
-            let (client, drain) = with_drain(seven, wire.asked.clone());
-            connection.use_client_seven_with_drain(client, runtime::handle(), drain)?;
+            let rpc = with_drain(seven, wire.asked.clone());
+            connection.use_client_seven_on(rpc, runtime::handle())?;
             Ok(connection)
         }
     }
@@ -115,9 +115,9 @@ impl TestHub {
                 Some(wire.seven_pause()),
             );
             let ends = TestEnds { key: key.clone(), seven: seven.closer(), pipe: Some((pipe, open)) };
-            let (client, drain) = with_drain(seven, wire.asked.clone());
+            let rpc = with_drain(seven, wire.asked.clone());
             let transport = Transport::new(client_read, client_write, ends);
-            let (connection, _ended) = Connection::with_control(client, transport, runtime::handle(), drain)?;
+            let (connection, _ended) = Connection::with_control(rpc, transport, runtime::handle())?;
             connection.hello(intro.clone())?;
             Ok(connection)
         }
@@ -137,14 +137,14 @@ impl TestHub {
         );
         let closer = seven.closer();
         let ends = TestEnds { key, seven: closer.clone(), pipe: None };
-        let (client, drain) = with_drain(seven, wire.asked);
-        let (connection, _ended) = Connection::application(client, None, ends, runtime::handle(), drain)?;
+        let rpc = with_drain(seven, wire.asked);
+        let (connection, _ended) = Connection::application(rpc, None, ends, runtime::handle())?;
         Ok((connection, closer))
     }
 }
 
-fn with_drain(seven: hub::SevenSession, asked: Asked) -> (rrpc::Client, impl Fn(&[&str]) -> client_core::Work) {
-    (seven.client, move |excluded| {
+fn with_drain(seven: hub::SevenSession, asked: Asked) -> ApplicationChannel {
+    ApplicationChannel::with_drain(seven.client, move |excluded| {
         asked.record_drain();
         Box::pin(seven.session.drain_commands_except(excluded))
     })

@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::client::hub::HubClient;
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
 
@@ -214,11 +215,11 @@ fn closing_share_hub_on_client_seven_drops_only_its_watch(cx: &mut TestAppContex
     let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
     let link = PairingLink::parse(&copied).unwrap();
     let runtime = ui.cx.read(desktop::app_tasks).unwrap().handle().clone();
-    assert!(client_dial::block_on(&runtime, app.status().unwrap().snapshot()).unwrap().is_ok());
+    assert!(client_dial::block_on(&runtime, app.client::<HubClient>().status().snapshot()).unwrap().is_ok());
     ui.click("cancel-share-hub");
     ui.wait("the pairing watch to close", |ui| !ui.has_dialog() && hub.hub().pairing_watchers() == 0);
 
     client_dial::block_on(&runtime, hub.hub().pair_device(&link.code, "Phone", "phone")).unwrap().unwrap();
-    assert!(client_dial::block_on(&runtime, app.status().unwrap().snapshot()).unwrap().is_ok());
+    assert!(client_dial::block_on(&runtime, app.client::<HubClient>().status().snapshot()).unwrap().is_ok());
     assert_eq!((app.round(), dials.load(Ordering::SeqCst)), before);
 }

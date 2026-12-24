@@ -15,7 +15,7 @@ use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::model::{AttachmentId, Session, TitleSource};
 use protocol::prompt::Prompt;
 use rrpc::Error;
-use rrpc_runtime::{Limits, Session as RpcSession};
+use rrpc_runtime::{Channel, Limits};
 
 use crate::support::{
     CloseBeforeReply, TIMEOUT, TestDaemon, is_alive, patient_with_workers, wait_for_setup, wait_until, workspace,
@@ -120,7 +120,10 @@ async fn renames_that_disconnect_do_not_overwrite_later_edits_on_restart() {
         panic!("expected Client 7")
     };
     let (heard, mut held) = tokio::sync::mpsc::channel(3);
-    let closing = ClientToHub::client(RpcSession::new(CloseBeforeReply(connection, heard), Limits::default()));
+    let channel = Channel::new(CloseBeforeReply(connection, heard), Limits::default());
+    let mut rpc = rrpc_runtime::Session::new(ClientToHub::spec());
+    rpc.authenticated(&channel).unwrap();
+    let closing = rpc.client();
     let chats = ChatsClient::new(closing.clone());
     let workspaces = WorkspacesClient::new(closing.clone());
     let projects = ProjectsClient::new(closing);

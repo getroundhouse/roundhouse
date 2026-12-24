@@ -38,7 +38,7 @@ fn start_dropped_rename(hub: &TestHub, workspace: &WorkspaceId, title: &str, ui:
     rename
 }
 
-fn quit_during_rename(hub: &TestHub, ui: &mut Ui<'_>) {
+fn quit_during_save(hub: &TestHub, ui: &mut Ui<'_>) {
     choose(ui, QUIT.0, QUIT.1);
     assert_eq!(hub.asked().command_drains(), 1);
     ui.wait_for_quit_to_start();
@@ -70,7 +70,7 @@ fn quit_waits_for_dropped_rename_and_ignores_pending_activity_and_later_admissio
     let (activity, _) = hold_activity(&hub, false, &mut ui);
     let first = start_dropped_rename(&hub, &workspace, "First", &mut ui);
 
-    quit_during_rename(&hub, &mut ui);
+    quit_during_save(&hub, &mut ui);
     let second = hub.wire().hold_next_seven_handler("Workspaces.rename");
     let later = ui.view().hub().send(rename_workspace(&workspace, "Second"));
     ui.wait("the later rename to reach the hub", |_| second.held() == 1);
@@ -145,7 +145,7 @@ fn quit_disconnect_unblocks_rename_and_reconnect_never_replays(cx: &mut TestAppC
     let linked = ui.view().hub().clone();
     let connection = linked.connection_round().1.unwrap();
     let rename = start_dropped_rename(&hub, &workspace, "Lost", &mut ui);
-    quit_during_rename(&hub, &mut ui);
+    quit_during_save(&hub, &mut ui);
 
     connection.application_failed()(rrpc::Error::Disconnected.into());
     ui.wait("quitting after disconnect", |ui| ui.view().quitting == Quitting::Quit);
@@ -183,10 +183,31 @@ fn quit_timeout_keeps_rename_alive_and_keep_working_gets_a_fresh_deadline(cx: &m
 
     ui.allow_quit_to_finish();
     let second = start_dropped_rename(&hub, &workspace, "Second", &mut ui);
-    quit_during_rename(&hub, &mut ui);
+    quit_during_save(&hub, &mut ui);
     let next = ui.cx.read(desktop::shutdown_deadline).expect("fresh deadline");
     assert!(next > expired, "cancelled Quit reused an expired deadline");
     second.let_go();
     ui.wait("quitting after the fresh cutoff", |ui| ui.view().quitting == Quitting::Quit);
     assert_eq!(hub.workspace_record(&workspace).title.as_deref(), Some("Second"));
+}
+
+#[gpui_kit::test]
+fn quit_waits_for_the_settings_switch_after_its_panel_closes(cx: &mut TestAppContext) {
+    const SWITCH: &str = "Keep computer awake while agents are working";
+    let (_dir, hub, _, mut ui) = open_with_control(cx);
+    crate::settings::open_settings(&mut ui);
+    ui.click("settings-page-hub-general");
+    ui.wait("the hub switch", |ui| ui.labelled(SWITCH).first().is_some_and(|s| s.disabled() != Some(true)));
+    let before = hub.hub_settings().keep_awake;
+    let save = hub.wire().hold_next_seven_handler("HubSwitches.set");
+    ui.click_label(SWITCH);
+    ui.wait("the switch to reach the hub", |_| save.held() == 1);
+    ui.press("escape");
+    ui.wait("Settings to close", |ui| !ui.has("settings-page-hub-general"));
+    quit_during_save(&hub, &mut ui);
+    assert_eq!(hub.hub_settings().keep_awake, before);
+    save.let_go();
+    ui.wait("quitting after the save", |ui| ui.view().quitting == Quitting::Quit);
+    assert_ne!(hub.hub_settings().keep_awake, before);
+    assert_eq!(hub.asked().count("HubSwitches.set"), 1);
 }

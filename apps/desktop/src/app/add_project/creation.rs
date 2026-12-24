@@ -138,7 +138,7 @@ impl Adding {
         match &self.owners {
             Some(read) if matches!(self.owners(cx), Owners::Failed) => read.refresh(cx),
             None if accounts_connected(&self.records) => {
-                self.owners = Some(QueryHandle::new(&self.hub, |api: ProjectsClient| api.repository_owners(), cx));
+                self.owners = Some(QueryHandle::new(self.hub.client::<ProjectsClient>().repository_owners(), cx));
             }
             Some(_) | None => {}
         }

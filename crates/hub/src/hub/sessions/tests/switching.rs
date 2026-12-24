@@ -46,7 +46,7 @@ async fn switching_back_starts_fresh_with_both_agents_work_and_keeps_the_mode() 
     let settings = Settings { mode: Some(protocol::fixtures::plan_mode()), ..Settings::default() };
     hub.session_configure(id.clone(), settings).await.unwrap();
     let first = a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;
-    hub.choose_local_cli(ChooseLocalCli { agent: AgentKind::Codex, source: CliSource::System }).await.unwrap();
+    hub.choose_cli_for_test(ChooseLocalCli { agent: AgentKind::Codex, source: CliSource::System }).await;
     let before = hub.session_get(id.clone()).await.unwrap();
     let switched = live.switch_agent(choose(&before, AgentKind::Codex)).await.unwrap();
     assert_eq!(switched.agent, AgentKind::Codex);

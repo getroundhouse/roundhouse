@@ -1,4 +1,4 @@
-use rrpc::{Call, Client, Error, Kind, Message, Pending, Result};
+use rrpc::{Call, Client, Message, Pending, Result};
 
 use super::Connection;
 use crate::{Hub, Round};
@@ -21,7 +21,7 @@ impl Connection {
         T: Message,
         O: 'static,
     {
-        let call = call(C::from(self.ready_application()?.client.clone()));
+        let call = call(C::from(self.ready_application()?.rpc.client.clone()));
         let attempt = self.lasting().recorder.sent(call.method()?.name);
         Ok(call.enqueue()?.map(|answer| {
             if let Some(attempt) = attempt {
@@ -33,56 +33,16 @@ impl Connection {
 }
 
 impl Hub {
-    /// Sends as [`Connection::send`] does, once the connection has caught up. Before then, it fails with
-    /// [`Error::Disconnected`]. So does a query whose answer is taken after a reconnect, since it may be out of date.
+    /// Sends as [`Connection::send`] does, once the connection is selected. Before then, it fails with
+    /// [`rrpc::Error::Disconnected`]. So does a query whose answer is taken after a reconnect, since it may be out of
+    /// date.
     pub fn send<C, T, O>(&self, call: impl FnOnce(C) -> Call<T, O>) -> Pending<T, O>
     where
         C: From<Client>,
         T: Message,
         O: 'static,
     {
-        let (round, connection) = self.connection_round();
-        self.send_over(round, connection, call)
-    }
-
-    /// Sends as [`Self::send`] does, but only on the connection of `round`. What someone chose from what one connection
-    /// showed them is never sent on its replacement.
-    pub fn send_on<C, T, O>(&self, round: Round, call: impl FnOnce(C) -> Call<T, O>) -> Pending<T, O>
-    where
-        C: From<Client>,
-        T: Message,
-        O: 'static,
-    {
-        let (now, connection) = self.connection_round();
-        self.send_over(now, connection.filter(|_| now == round), call)
-    }
-
-    fn send_over<C, T, O>(
-        &self,
-        round: Round,
-        connection: Option<Connection>,
-        call: impl FnOnce(C) -> Call<T, O>,
-    ) -> Pending<T, O>
-    where
-        C: From<Client>,
-        T: Message,
-        O: 'static,
-    {
-        let Some(connection) = connection else { return Pending::failed(Error::Disconnected) };
-        let mut query = false;
-        let reply = connection.send(|client| {
-            let call = call(client);
-            query = call.method().is_ok_and(|method| method.kind == Kind::Query);
-            call
-        });
-        if !query {
-            return reply;
-        }
-        let hub = self.clone();
-        reply.map(move |answer| {
-            let revoked = matches!(answer, Err(Error::Unauthorized));
-            if hub.has_left(round, revoked) { Err(Error::Disconnected) } else { answer }
-        })
+        call(self.client()).enqueue().unwrap_or_else(Pending::failed)
     }
 
     /// Whether the connection that caught up in `round` has gone. A revocation can close it before its error is
@@ -104,7 +64,7 @@ mod tests {
     use protocol::client::v7::ClientToHub;
     use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
     use protocol::model::{AgentKind, GhLogin};
-    use rrpc::{Command, Link, Query, Request, Task};
+    use rrpc::{Command, Error, Link, Query, Request, Task};
     use tokio::sync::{mpsc, oneshot};
 
     use super::*;
@@ -189,18 +149,17 @@ mod tests {
     }
 
     #[test]
-    fn a_call_for_one_connection_is_never_sent_on_the_next() {
-        let (first, mut heard) = connect();
+    fn a_new_command_on_a_kept_client_uses_the_ready_replacement() {
+        let (first, heard) = connect();
         let hub = Hub::caught_up_on(&first);
-        let round = hub.round();
-        drop(hub.send_on(round, rename()));
-        assert_eq!(heard.try_recv().unwrap().request.method.name, "Workspaces.rename");
-
-        let (next, heard_next) = connect();
+        let api: WorkspacesClient = hub.client();
+        first.disconnect();
+        assert!(matches!(rename()(api.clone()).enqueue(), Err(Error::Disconnected)));
+        let (next, mut heard_next) = connect();
         hub.carry_on_to(&next);
-
-        assert_eq!(hub.send_on(round, rename()).wait(), Err(Error::Disconnected));
         assert!(heard.is_empty() && heard_next.is_empty());
+        drop(rename()(api).enqueue().unwrap());
+        assert_eq!(heard_next.try_recv().unwrap().request.method.name, "Workspaces.rename");
     }
 
     #[test]
