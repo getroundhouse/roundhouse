@@ -36,9 +36,9 @@ fn new_viewer(
     let view = cx.weak_entity();
     let rows: DrawRows = {
         let (view, drawn) = (view.clone(), drawn.clone());
-        Rc::new(move |key, gutter, window, cx| {
+        Rc::new(move |key, room, window, cx| {
             let band = drawn.borrow().bands.get(&key).cloned();
-            between(band.as_ref(), gutter, &view, window, cx)
+            between(band.as_ref(), room, &view, window, cx)
         })
     };
     let target = comments.downgrade();

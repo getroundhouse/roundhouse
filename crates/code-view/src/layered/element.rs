@@ -10,7 +10,7 @@ use gpui_kit::{
     size,
 };
 
-use super::{DrawRows, Layer, LineControl};
+use super::{DrawRows, Layer, LineControl, RowSpace};
 use crate::feed::{Feed, Height, Heights, Rows, Tint};
 
 /// One editor, and what's drawn over it.
@@ -70,7 +70,7 @@ impl Layered {
                 *height
             } else {
                 let room = size(AvailableSpace::Definite(width), AvailableSpace::MinContent);
-                let height = draw(key, gutter, window, cx).layout_as_root(room, window, cx).height;
+                let height = draw(key, RowSpace { width, gutter }, window, cx).layout_as_root(room, window, cx).height;
                 layer.measured.insert(key, (width, height));
                 height
             };
@@ -204,7 +204,12 @@ impl Layered {
         }
         let rows = kept.into_iter().map(|(key, room)| {
             // Over the editor, which still takes the wheel under it.
-            let row = div().size_full().block_mouse_except_scroll().child(draw(key, gutter, window, cx));
+            let row = div().size_full().block_mouse_except_scroll().child(draw(
+                key,
+                RowSpace { width: room.size.width, gutter },
+                window,
+                cx,
+            ));
             let mut row = row.into_any_element();
             row.prepaint_as_root(room.origin, definite(room.size), window, cx);
             row

@@ -9,6 +9,10 @@ use protocol::model::DiffSide;
 
 use super::Comments;
 
+pub(super) fn button_width(file: bool) -> look::Space {
+    if file { look::Space::Large } else { look::Space::XLarge }
+}
+
 /// The hit target takes the full line height, even when two neighbouring buttons leave only a short connector.
 pub(super) fn add_button(
     (column, row): (usize, usize),
@@ -49,7 +53,7 @@ pub(super) fn add_button(
         .id(ElementId::Name(format!("add-comment-{name}-{line}").into()))
         .test_support()
         .relative()
-        .w(if file { look::Space::Large } else { look::Space::XLarge })
+        .w(button_width(file))
         .h(look::CodeLines::File.height(window))
         .flex()
         .justify_center()

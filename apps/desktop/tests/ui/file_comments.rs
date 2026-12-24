@@ -73,17 +73,17 @@ fn file_and_diff_share_a_draft_and_a_saved_comment_and_all_files_marks_its_close
     let id = saved(&ui).remove(0).id;
     ui.click("show-current-file");
     ui.wait("the comment on the current file", |ui| {
-        ui.has("file-lines") && ui.has(SharedString::from(format!("edit-{id}")))
+        ui.has("file-lines") && ui.has(SharedString::from(format!("comment-actions-{id}")))
     });
     ui.click("sidebar-tab-all-files");
     ui.wait("a mark on the file", |ui| ui.has("comments-src/lib.rs"));
     ui.click("all-folder-src");
     assert!(ui.has("comments-src"));
-    ui.click(SharedString::from(format!("edit-{id}")));
+    ui.pick_item(&format!("comment-actions-{id}"), "Edit");
     ui.input(" this");
     ui.press("enter");
     ui.wait("a single edited comment", |ui| saved(ui).iter().any(|c| c.id == id && c.text == "Explain this"));
-    ui.click(SharedString::from(format!("delete-{id}")));
+    ui.pick_item(&format!("comment-actions-{id}"), "Delete");
     ui.wait("the folder mark to disappear", |ui| saved(ui).is_empty() && !ui.has("comments-src"));
 }
 
@@ -116,8 +116,8 @@ fn a_range_ending_on_a_deletion_shows_in_file_only_if_it_includes_current_lines(
     let mixed = saved(&ui).into_iter().find(|c| c.id != removed).unwrap();
     assert_eq!(mixed.side, DiffSide::Old);
     ui.click("show-current-file");
-    let edit = SharedString::from(format!("edit-{}", mixed.id));
-    ui.wait("the range on the surviving line", |ui| ui.has("file-lines") && ui.has(edit.clone()));
-    assert!(!ui.has(SharedString::from(format!("edit-{removed}"))));
-    assert!(ui.bounds(edit).top() < ui.add_button(0, "new", 2).top());
+    let actions = SharedString::from(format!("comment-actions-{}", mixed.id));
+    ui.wait("the range on the surviving line", |ui| ui.has("file-lines") && ui.has(actions.clone()));
+    assert!(!ui.has(SharedString::from(format!("comment-actions-{removed}"))));
+    assert!(ui.bounds(actions).top() < ui.add_button(0, "new", 2).top());
 }

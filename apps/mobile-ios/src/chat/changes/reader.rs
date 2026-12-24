@@ -131,8 +131,8 @@ impl Reader {
             })
         });
         let reader = cx.weak_entity();
-        let draw = Rc::new(move |key, gutter, window: &mut Window, cx: &mut gpui_kit::App| {
-            lines::between(fed.bands.get(&key), gutter, &reader, window, cx)
+        let draw = Rc::new(move |key, room: code_view::RowSpace, window: &mut Window, cx: &mut gpui_kit::App| {
+            lines::between(fed.bands.get(&key), room.gutter, &reader, window, cx)
         });
         viewer.update(cx, |code, cx| {
             code.draw_rows_with(draw, cx);

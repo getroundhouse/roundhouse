@@ -114,8 +114,8 @@ fn the_same_lines_shown_again_measure_nothing_and_tell_nothing(cx: &mut TestAppC
 fn a_row_is_given_where_the_line_numbers_end_from_the_first_frame(cx: &mut TestAppContext) {
     let given = Rc::new(RefCell::new(Vec::new()));
     let giving = given.clone();
-    let draw = move |_, gutter, _: &mut Window, _: &mut App| {
-        giving.borrow_mut().push(gutter);
+    let draw = move |_, room: super::RowSpace, _: &mut Window, _: &mut App| {
+        giving.borrow_mut().push(room.gutter);
         div().size_full().into_any_element()
     };
     let between = vec![drawn(FIXED, Height::Lines(2), At::Above(0))];

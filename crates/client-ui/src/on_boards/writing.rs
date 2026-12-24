@@ -214,33 +214,24 @@ pub fn proposal_fields(focus: Reply) -> Undecided {
 
 impl Sample<'_> {
     fn comment(&self, state: Comment) -> Div {
-        let colors = look::colors(self.cx);
-        let focused = matches!(state, Comment::Writing | Comment::Editing);
-        let saved = matches!(state, Comment::Saved);
-        let range = self.detail("Lines 23–27").flex_1();
-        let bar = h_flex().gap(Space::XSmall).child(range);
-        let bar = if saved {
-            let size = ControlSize::Small;
-            let add =
-                look::button("add", ButtonKind::Borderless, size, "Add to chat").icon(IconName::MessageSquarePlus);
-            let more = look::icon_button("more", ButtonKind::Quiet, size, IconName::Ellipsis);
-            bar.child(add).child(more)
+        use crate::line_comment::{self, State};
+        let appearance = match state {
+            Comment::Writing | Comment::Editing => State::Focused,
+            Comment::ReadingCode => State::Unfocused,
+            Comment::Saved => State::Saved,
+        };
+        let focused = appearance == State::Focused;
+        let actions = if appearance == State::Saved {
+            let (add, more) = line_comment::saved_buttons("add", "more");
+            h_flex().gap(Space::XSmall).child(add).child(more)
         } else {
-            let label = if matches!(state, Comment::Editing) { "Save" } else { "Comment" };
-            bar.child(edit_actions(label, ControlSize::Regular, focused))
+            let (cancel, save) = line_comment::draft_buttons(matches!(state, Comment::Editing), focused);
+            line_comment::draft_actions(cancel, save)
         };
         let words = self.words("If two trains leave at the same time, which one do we show?", focused);
-        let text = div().child(words).when(!saved, |d| d.min_h(Type::Body.default_lines(self.window) * 3.0));
-        self.edge(focused)
-            .when(saved, |d| d.border_color(colors.inset))
-            .bg(colors.inset)
-            .corners(Corner::Card)
-            .pt(Space::Large)
-            .pl(Space::Large)
-            .pr(Space::Medium)
-            .pb(if saved { Space::Small } else { Space::Medium })
-            .gap(Space::Small)
-            .child(text)
-            .child(bar)
+        let text = div()
+            .child(words)
+            .when(appearance != State::Saved, |d| d.min_h(Type::Body.default_lines(self.window) * 3.0));
+        line_comment::frame(appearance, text, "Lines 23–27".into(), actions, self.window, self.cx)
     }
 }

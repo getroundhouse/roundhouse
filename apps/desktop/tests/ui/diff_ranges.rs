@@ -5,7 +5,7 @@
 use desktop::file_comments::Comments;
 use desktop::file_diff::FileDiff;
 use gpui_kit::test::TestEventExt as _;
-use gpui_kit::{AppContext as _, MouseButton, Pixels, Point, SharedString, TestAppContext};
+use gpui_kit::{AppContext as _, MouseButton, Pixels, Point, SharedString, TestAppContext, px, size};
 use protocol::model::{CommentDraft, CommentRange, DiffSide, LineSpan};
 use test_hub::TestHub;
 
@@ -87,11 +87,15 @@ fn dragging_up_across_a_replacement_keeps_both_ranges_through_reopening_editing_
     ui.open_diff_of(&diff, PATH);
     ui.wait("the restored draft", |ui| ui.has("comment-draft"));
     assert_eq!(writing(&ui, &diff).unwrap().range, Some(range));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1620.0), px(860.0)));
+    ui.click("diff-split");
+    let width = ui.bounds("diff-lines").size.width;
+    assert!(ui.bounds("comment-draft").size.width > width / 2.0, "the replacement spans both columns");
     ui.click("save-comment");
     ui.wait("the saved comment", |ui| !ui.comments(&diff).is_empty());
     let saved = ui.comments(&diff).remove(0);
     assert_eq!(saved.range, Some(range));
-    ui.click(SharedString::from(format!("edit-{}", saved.id)));
+    ui.pick_item(&format!("comment-actions-{}", saved.id), "Edit");
     assert_eq!(writing(&ui, &diff).unwrap().range, Some(range));
     ui.input(" Why?");
     ui.press("enter");
@@ -123,6 +127,7 @@ fn a_fold_stops_the_drag_and_escape_leaves_the_code_free_to_select(cx: &mut Test
 #[gpui_kit::test]
 fn a_drag_across_the_divider_keeps_the_numbers_of_the_column_where_it_began(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff) = open(cx);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1620.0), px(860.0)));
     ui.click("diff-split");
     let start = ui.add_button(0, "old", 2).center();
     let end = ui.add_button(1, "new", 4).center();
@@ -133,6 +138,8 @@ fn a_drag_across_the_divider_keeps_the_numbers_of_the_column_where_it_began(cx: 
     assert_eq!((draft.side, draft.line), (DiffSide::Old, 5));
     let expected = CommentRange { old: Some(LineSpan { first: 2, last: 5 }), new: None, context: true };
     assert_eq!(draft.range, Some(expected));
+    let middle = ui.bounds("diff-lines").center().x;
+    assert!(ui.bounds("comment-draft").right() <= middle, "on the old side");
     ui.click("cancel-comment");
     let start = ui.add_button(1, "new", 2).center();
     let end = ui.add_button(0, "old", 3).center();
@@ -142,6 +149,11 @@ fn a_drag_across_the_divider_keeps_the_numbers_of_the_column_where_it_began(cx: 
     assert_eq!((draft.side, draft.line), (DiffSide::New, 3));
     assert_eq!(draft.range.unwrap().old, None);
     assert_eq!(draft.range.unwrap().new, Some(LineSpan { first: 2, last: 3 }));
+    assert!(ui.bounds("comment-draft").left() >= middle, "on the new side");
+    ui.cx.simulate_window_resize(ui.handle, size(px(1234.0), px(860.0)));
+    let width = ui.bounds("diff-lines").size.width;
+    let narrow = ui.bounds("comment-draft");
+    assert!(narrow.size.width > width / 2.0, "room for the footer: {narrow:?} within {width:?}");
 }
 
 #[gpui_kit::test]
@@ -164,4 +176,26 @@ fn a_wrapped_line_counts_once_and_dragging_back_to_the_start_keeps_a_single_line
     release(&mut ui, start);
     let draft = writing(&ui, &diff).unwrap();
     assert_eq!((draft.side, draft.line, draft.range), (DiffSide::New, 2, None));
+}
+
+#[gpui_kit::test]
+fn a_saved_comment_wraps_on_its_side_without_covering_the_next_line(cx: &mut TestAppContext) {
+    let (_hub, mut ui, diff) = open(cx);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1620.0), px(860.0)));
+    ui.click("add-comment-new-2");
+    ui.paste_text(&"Does the platform number still fit on the station display? ".repeat(4));
+    ui.press("enter");
+    ui.wait("the saved note", |ui| !ui.comments(&diff).is_empty());
+    let id = ui.comments(&diff).remove(0).id;
+    let note = SharedString::from(format!("comment-band-{id}"));
+    let unified = ui.bounds(note.clone());
+
+    ui.click("diff-split");
+    let split = ui.bounds(note);
+    assert!(split.left() >= unified.center().x, "on the new side: {split:?}");
+    assert!(split.size.height > unified.size.height, "the same words wrap in the narrower column");
+    assert!(split.bottom() <= ui.add_button(1, "new", 3).top(), "the next line stays clear of {split:?}");
+
+    ui.pick_item(&format!("comment-actions-{id}"), "Edit");
+    assert!(ui.bounds("comment-draft").left() >= unified.center().x, "edit on the same side");
 }
