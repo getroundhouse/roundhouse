@@ -93,7 +93,7 @@ impl Group {
             name: name.into(),
             icon: icon.map(Icon::new),
             attention: usize::from(folded),
-            fold: Some(fold),
+            fold,
         };
         heading.draw(plus.into_any_element(), window, cx).into_any_element()
     }

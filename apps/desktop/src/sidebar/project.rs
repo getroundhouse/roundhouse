@@ -1,6 +1,5 @@
 use client_ui::sidebar::{Folds, GroupHeading};
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, ElementId, IntoElement, StatefulInteractiveElement as _, TestSupportExt as _, Window,
 };
@@ -22,13 +21,12 @@ pub(super) fn row(
 ) -> AnyElement {
     let project = &app.records().projects()[index];
     let toggled = project.id.clone();
-    let counts = app.sidebar.counts[index];
     let heading = GroupHeading {
         id: format!("project-{}", project.id).into(),
         name: project.name.clone().into(),
         icon: Some(Icon::new(IconName::Folder)),
-        attention: counts.attention,
-        fold: counts.has_workspaces.then_some(fold),
+        attention: app.sidebar.counts[index].attention,
+        fold,
     };
     let new_in = project.id.clone();
     let creating = app.creating_in(cx) == Some(&project.id);
@@ -45,7 +43,7 @@ pub(super) fn row(
             .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
     });
     drag::heading(row, Dragged::Project(project.id.clone()), cx)
-        .when(counts.has_workspaces, |row| row.on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx))))
+        .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
         .test_support()
         .into_any_element()
 }

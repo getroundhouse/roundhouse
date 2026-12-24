@@ -29,7 +29,7 @@ pub(in super::super) fn row(
         name: section.name.clone().into(),
         icon: section.icon.and_then(symbol).map(Icon::new),
         attention: app.sidebar.counts[index].attention,
-        fold: Some(fold),
+        fold,
     };
     let available = editable && !app.records().projects().is_empty();
     let new_in = id.clone();

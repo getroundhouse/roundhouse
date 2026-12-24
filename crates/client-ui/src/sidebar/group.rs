@@ -1,7 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 
 use gpui_kit::component::{Icon, IconName, h_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Role,
     SharedString, Stateful, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, radians,
@@ -21,8 +20,7 @@ pub struct GroupHeading {
     pub icon: Option<Icon>,
     /// How many workspaces folded away in it need a look. Any brighten its name.
     pub attention: usize,
-    /// `None` with nothing to fold away.
-    pub fold: Option<Folds>,
+    pub fold: Folds,
 }
 
 #[derive(Clone, Copy)]
@@ -43,19 +41,21 @@ impl GroupHeading {
             .emphasis()
             .text_color(if attention > 0 { colors.text } else { colors.text_muted })
             .child(name.clone());
-        let chevron = fold.map(|fold| chevron(fold, id.clone(), colors.text_faint, window));
+        let chevron = chevron(fold, id.clone(), colors.text_faint, window);
         let count = (attention > 0).then(|| needing_a_look(&id, attention));
         h_flex()
             .id(ElementId::Name(id.clone()))
             .group(id)
-            .when_some(fold, |row, fold| row.role(Role::Button).aria_label(name).aria_expanded(!fold.collapsed))
+            .role(Role::Button)
+            .aria_label(name)
+            .aria_expanded(!fold.collapsed)
             .w_full()
             .h(ROW_SIZE.height(window))
             .px(ROW_PAD)
             .gap(Space::Small)
             .corners(Corner::Control)
             .children(icon.map(|icon| icon.sized(IconSize::Large, window).text_color(colors.text_faint)))
-            .child(h_flex().flex_1().min_w_0().gap(Space::XSmall).child(label).children(chevron))
+            .child(h_flex().flex_1().min_w_0().gap(Space::XSmall).child(label).child(chevron))
             .children(count)
             .child(plus)
     }
@@ -91,10 +91,10 @@ pub fn automatic_heading(label: &'static str, window: &Window, cx: &App) -> impl
 }
 
 pub fn empty_project(window: &Window, cx: &App) -> Div {
-    div()
-        .px(Space::Small)
-        .pb(Space::Small)
+    h_flex()
+        .h(HEADING_SIZE.height(window))
+        .pl(super::title_inset(window))
         .typeset(Type::Detail, window)
         .text_color(look::colors(cx).text_muted)
-        .child("No workspaces yet. Each one is a separate copy of the project for one piece of work.")
+        .child("No workspaces yet.")
 }

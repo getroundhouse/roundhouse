@@ -10,7 +10,7 @@ pub use heading::{
     add_menu, clear_filter, filter_projects, group_and_sort, project_action, section_action, sliders, toolbar,
 };
 pub use plus::{WorkspacePlus, workspace_plus};
-pub use row::{MARK_GAP, MARK_INDENT, WorkspaceRow, lines};
+pub use row::{MARK_GAP, WorkspaceRow, lines, title_inset};
 
 #[cfg(feature = "testing")]
 mod layouts;

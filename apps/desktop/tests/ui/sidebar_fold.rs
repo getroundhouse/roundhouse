@@ -48,23 +48,31 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
 }
 
 #[gpui_kit::test]
-fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_collapse_or_collapsed(
-    cx: &mut TestAppContext,
-) {
+fn empty_projects_fold_independently_and_opening_a_new_workspace_reveals_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.project("signals");
-    let client = hub.connector_with_seven()(&"test".into()).unwrap();
+    let repo = hub.project("ledger");
+    let second = hub.project("signals");
+    let third = hub.project("tickets");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
+    ui.wait("all three projects", |ui| ui.has(project_row(&third)));
+    let open = top(&mut ui, project_row(&second));
+    let closed = after_collapsed(&mut ui, &repo);
+    assert_eq!(open - closed, px(32.0), "one short row and the gap above it");
+    assert_eq!(top(&mut ui, project_row(&third)) - after_collapsed(&mut ui, &second), open - closed);
+
+    ui.click(project_row(&second));
+    assert_eq!(top(&mut ui, project_row(&third)), after_collapsed(&mut ui, &second));
+    assert_eq!(top(&mut ui, project_row(&second)), open);
 
     ui.click(project_row(&repo));
+    assert_eq!(top(&mut ui, project_row(&second)), closed);
+    ui.click(project_row(&repo));
+    assert_eq!(top(&mut ui, project_row(&second)), open);
+    ui.click(project_row(&repo));
 
-    let made = test_hub::create_workspace(&client, &repo).unwrap().id;
-    ui.wait("with nothing to collapse: the workspace", |ui| ui.view().visible_workspaces().len() == 1);
-    assert!(
-        ui.has(row(&made)),
-        "with nothing to collapse: its first workspace shows, since pressing its row did nothing"
-    );
+    let made = ui.new_workspace();
+    assert!(ui.has(row(&made)), "creating the first workspace opens its project");
+    assert_eq!(top(&mut ui, project_row(&third)), after_collapsed(&mut ui, &second));
 
     ui.open_new_workspace();
 
