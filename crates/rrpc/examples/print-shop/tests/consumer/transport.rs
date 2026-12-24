@@ -3,16 +3,25 @@ use std::net::{Ipv4Addr, SocketAddr};
 use iroh::endpoint::{Connection, presets};
 use iroh::{Endpoint, EndpointAddr};
 use print_shop::ALPN;
-use rrpc::{Router, Task};
-use rrpc_runtime::{Limits, Pipe, Server, Session, Transport};
+use rrpc::{Router, Spec, Task};
+use rrpc_runtime::{Channel, Limits, Pipe, Server, Session, Transport};
 use tokio::io::{duplex, split};
 
-pub(super) fn local(router: Router) -> Session {
-    let limits = Limits::default();
-    Session::new(Loopback(Server::new(router, limits)), limits)
+pub(super) fn connected(spec: Spec, channel: &Channel) -> rrpc::Result<Session> {
+    let mut session = Session::new(spec);
+    session.authenticated(channel)?;
+    Ok(session)
 }
 
-pub(super) struct Loopback(pub(super) Server);
+pub(super) fn local(router: Router) -> Session {
+    connected(router.spec.clone(), &loopback(router, Limits::default())).unwrap()
+}
+
+pub(super) fn loopback(router: Router, limits: Limits) -> Channel {
+    Channel::new(Loopback(Server::new(router, limits)), limits)
+}
+
+struct Loopback(Server);
 impl Transport for Loopback {
     fn peer(&self) -> Vec<u8> {
         vec![1]

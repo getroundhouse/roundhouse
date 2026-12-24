@@ -3,10 +3,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use rrpc::{Admission, AtRevision, Context, Error, Feed, HandlerResult, Result, Update, Watch};
-use rrpc_runtime::{Limits, Optional, Server, Session, register};
+use rrpc_runtime::{Limits, Optional, Session, register};
 use tokio::sync::Notify;
+use waiting::task::for_signal;
 
-use super::transport::Loopback;
+use super::transport::loopback;
 
 #[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,8 +41,9 @@ struct Warehouse {
 }
 
 impl Warehouse {
-    fn connection(self) -> Loopback {
-        Loopback(Server::new(Monitor::server(self), Limits::default()))
+    fn connect(&self, session: &mut Session) {
+        let channel = loopback(Monitor::server(self.clone()), Limits::default());
+        session.authenticated(&channel).unwrap();
     }
 }
 
@@ -67,8 +69,8 @@ impl Stock for Warehouse {
     }
 }
 
-// The host runs replacement and dependent calls on one owner task. A concurrent
-// host must serialize them because ready() cannot reserve a connection.
+// The host applies baselines and admits dependent calls on one task. A watch's ready() check
+// cannot reserve a connection for a later call.
 struct Ready {
     client: StockClient,
     trays: Watch<u64, u64>,
@@ -77,8 +79,8 @@ struct Ready {
 }
 
 impl Ready {
-    async fn open(session: Session) -> Result<Admission<Self, Refusal>> {
-        let client = StockClient::new(Monitor::client(session));
+    async fn open(session: &Session) -> Result<Admission<Self, Refusal>> {
+        let client = StockClient::new(session.client());
         let batch = register(client.trays().watch(), client.supplies().watch()).await?;
         Ok(match batch {
             Admission::Accepted((trays, optional)) => {
@@ -100,16 +102,18 @@ impl Ready {
 #[tokio::test(start_paused = true)]
 async fn dependent_calls_require_the_current_baseline_while_optional_data_can_be_slow_or_refused() {
     let mut warehouse = Warehouse::default();
-    let session = Session::new(warehouse.clone().connection(), Limits::default());
-    assert!(matches!(Ready::open(session.clone()).await.unwrap(), Admission::Refused(Refusal::NoTray)));
+    let mut session = Session::new(Monitor::spec());
+    warehouse.connect(&mut session);
+    assert!(matches!(Ready::open(&session).await.unwrap(), Admission::Refused(Refusal::NoTray)));
     assert_eq!(warehouse.printed.load(Ordering::Relaxed), 0);
 
     let delay = Arc::new(Notify::new());
     warehouse.required = Some(AtRevision { value: 3, revision: 41 });
     warehouse.delay = Some(delay.clone());
-    session.replace(warehouse.clone().connection()).unwrap();
+    session.disconnected();
+    warehouse.connect(&mut session);
     let before = tokio::time::Instant::now();
-    let Admission::Accepted(mut ready) = Ready::open(session.clone()).await.unwrap() else { panic!() };
+    let Admission::Accepted(mut ready) = Ready::open(&session).await.unwrap() else { panic!() };
     ready.print().await.unwrap();
     assert_eq!(before.elapsed(), Duration::ZERO);
     delay.notify_one();
@@ -118,12 +122,21 @@ async fn dependent_calls_require_the_current_baseline_while_optional_data_can_be
         Admission::Refused(Refusal::SuppliesHidden)
     ));
 
-    warehouse.required = Some(AtRevision { value: 4, revision: 42 });
-    session.replace(warehouse.clone().connection()).unwrap();
+    let Admission::Accepted(mut with_minimum) = ready.client.trays().at_least(41).watch().await.unwrap() else {
+        panic!()
+    };
+    warehouse.required = Some(AtRevision { value: 4, revision: 1 });
+    session.disconnected();
+    warehouse.connect(&mut session);
     assert_eq!(ready.print().await, Err(Error::Unavailable));
-    let Update::Replace(baseline) = ready.trays.next().await.unwrap() else { panic!() };
+    let Update::Replace(baseline) = for_signal("the new tray list", ready.trays.next()).await.unwrap() else {
+        panic!()
+    };
     assert_eq!(ready.print().await, Err(Error::Unavailable));
     ready.applied = AtRevision { value: baseline, revision: ready.trays.through() };
+    assert_eq!(ready.applied, warehouse.required.unwrap());
+    let below_minimum = for_signal("the explicit minimum to reject the new list", with_minimum.next()).await;
+    assert!(matches!(below_minimum, Err(Error::Lagged)));
     ready.print().await.unwrap();
 
     assert_eq!(warehouse.printed.load(Ordering::Relaxed), 2);

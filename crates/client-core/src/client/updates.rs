@@ -11,7 +11,7 @@ impl Connection {
 
     /// One finite reading of the hub's offer and attempt.
     pub fn update_status(&self) -> Result<UpdateStatus> {
-        Ok(self.snapshot(|client| HubUpdatesClient::new(client).current().snapshot())?)
+        Ok(self.snapshot(|client: HubUpdatesClient| client.current().snapshot())?)
     }
 }
 

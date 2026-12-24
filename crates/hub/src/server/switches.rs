@@ -12,6 +12,8 @@ impl HubSwitches for Service {
     }
 
     async fn set(&self, cx: Context, setting: Switch, on: bool) -> HandlerResult<SetOutcome> {
+        #[cfg(feature = "testing")]
+        self.wait_reply("HubSwitches.set").await;
         let outcome = self
             .hub
             .set_switch(self.access.clone(), cx.deadline(), setting, on)

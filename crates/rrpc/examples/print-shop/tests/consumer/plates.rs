@@ -88,8 +88,10 @@ fn mount(text: &str) -> Plate {
 #[tokio::test]
 async fn a_late_save_cannot_change_a_replacement_plate() {
     let press = Press(Arc::new(Mutex::new(mount("Original"))));
-    let desk = Desk(PlatesClient::new(ToPress::client(local(ToPress::server(press.clone())))));
-    let editor = PlatesClient::new(ToDesk::client(local(ToDesk::server(desk))));
+    let to_press = local(ToPress::server(press.clone()));
+    let desk = Desk(PlatesClient::new(to_press.client()));
+    let to_desk = local(ToDesk::server(desk));
+    let editor = PlatesClient::new(to_desk.client());
     let mut draft = editor.current().await.unwrap();
     draft.text = "Revised".into();
     assert_eq!(editor.save(draft.clone()).await, Ok(Save::Saved));

@@ -277,9 +277,8 @@ impl Render for WorkspacePane {
             None
         } else {
             let key = format!("provider-list-{}", cx.entity_id());
-            let providers =
-                use_subscription(key, &self.linked, |api: ProvidersClient| api.configurations(), window, cx);
-            providers.configurations(self.shown.all()).ok().flatten()
+            let api: ProvidersClient = self.linked.client();
+            use_subscription(key, api.configurations(), window, cx).configurations(self.shown.all()).ok().flatten()
         };
         let providers = providers.as_ref().map(|list| list.value.as_ref());
         let header = self.header(sidebar, providers, &line_text, window, cx).into_any_element();

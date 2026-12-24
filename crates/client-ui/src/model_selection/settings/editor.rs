@@ -3,6 +3,7 @@ use std::sync::Arc;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, Pixels, Subscription, Window, px};
 use protocol::client::agent_catalog::Catalog;
+use protocol::model::Rev;
 use protocol::model_scale::{ModelChoice, ModelPreferences, ScaleLevelId};
 
 use super::super::{Choices, Picker};
@@ -29,11 +30,17 @@ pub struct Editor {
     pub(super) page: Page,
     pub(super) start_open: bool,
     pub(super) error: Option<String>,
-    pub(super) saving: bool,
+    save: Save,
     pub(super) select_after_save: Option<ScaleLevelId>,
     pub(super) speed_filter: Entity<InputState>,
     pub(super) faster: bool,
     _filter: Subscription,
+}
+
+enum Save {
+    Idle,
+    Sending(Rev),
+    Committed(Rev),
 }
 
 pub(super) enum Page {
@@ -77,7 +84,7 @@ impl Editor {
                 width,
                 all: Choices::for_settings(catalog),
                 page: if level.is_some() { Page::Detail } else { Page::Levels },
-                saving: false,
+                save: Save::Idle,
                 select_after_save: None,
                 start_open: false,
                 error: None,
@@ -90,9 +97,6 @@ impl Editor {
 
     pub fn update(&mut self, catalog: Arc<Catalog>, preview: Preview, width: Pixels, cx: &mut Context<Self>) {
         let Some(prefs) = catalog.preferences.as_ref().filter(|p| p.valid()) else { return };
-        if prefs.rev < self.prefs.rev {
-            return;
-        }
         let refresh = self.all.catalog.as_ref() != Some(&catalog);
         if !refresh && self.width == width && self.preview == preview {
             return;
@@ -100,7 +104,7 @@ impl Editor {
         self.width = width;
         self.preview = preview;
         if refresh {
-            self.adopt(prefs.clone());
+            self.adopt(prefs);
             self.all = Choices::for_settings(catalog);
         }
         if let Page::Assign(picker, _) = &self.page {
@@ -111,8 +115,8 @@ impl Editor {
         cx.notify();
     }
 
-    fn adopt(&mut self, prefs: ModelPreferences) {
-        if self.prefs.rev == prefs.rev {
+    fn adopt(&mut self, prefs: &ModelPreferences) {
+        if self.prefs == *prefs {
             return;
         }
         if matches!(self.page, Page::Length(_) | Page::Assign(..)) {
@@ -123,29 +127,40 @@ impl Editor {
         if prefs.level(self.selected).is_none() {
             self.selected = prefs.start_level_id;
         }
-        self.prefs = prefs;
+        self.prefs.clone_from(prefs);
+        if let Save::Committed(rev) = self.save {
+            self.finish_save(rev);
+        }
     }
 
-    pub fn saved(&mut self, result: Result<ModelPreferences, String>, cx: &mut Context<Self>) {
-        self.saving = false;
-        let target = self.select_after_save.take();
-        match result {
-            Ok(prefs) if prefs.rev >= self.prefs.rev => {
-                // The command can finish before the next catalog arrives.
-                if let Some(catalog) = &mut self.all.catalog
-                    && catalog.preferences.as_ref() != Some(&prefs)
-                {
-                    Arc::make_mut(catalog).preferences = Some(prefs.clone());
-                }
-                if let Some(id) = target.filter(|id| prefs.level(*id).is_some()) {
-                    self.selected = id;
-                }
-                self.adopt(prefs);
+    pub(super) fn saving(&self) -> bool {
+        !matches!(self.save, Save::Idle)
+    }
+
+    pub fn saved(&mut self, result: Result<Rev, String>, cx: &mut Context<Self>) {
+        match (&self.save, result) {
+            // The hub checks the revision we edited. Wait only while the catalog still shows it.
+            (Save::Sending(base), Ok(rev)) if self.prefs.rev == *base && rev != *base => {
+                self.save = Save::Committed(rev);
             }
-            Ok(_) => {}
-            Err(message) => self.error = Some(message),
+            (_, Ok(rev)) => self.finish_save(rev),
+            (_, Err(message)) => {
+                self.save = Save::Idle;
+                self.select_after_save = None;
+                self.error = Some(message);
+            }
         }
         cx.notify();
+    }
+
+    fn finish_save(&mut self, rev: Rev) {
+        self.save = Save::Idle;
+        if let Some(id) = self.select_after_save.take()
+            && self.prefs.rev == rev
+            && self.prefs.level(id).is_some()
+        {
+            self.selected = id;
+        }
     }
 
     pub(super) fn narrow(&self) -> bool {
@@ -188,10 +203,10 @@ impl Editor {
             cx.notify();
             return;
         }
-        if self.saving || !prefs.valid() || self.prefs == prefs {
+        if self.saving() || !prefs.valid() || self.prefs == prefs {
             return;
         }
-        self.saving = true;
+        self.save = Save::Sending(prefs.rev);
         self.error = None;
         cx.emit(Event::Save(prefs));
         cx.notify();

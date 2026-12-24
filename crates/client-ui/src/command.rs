@@ -1,16 +1,14 @@
-use client_core::refusals::{self, Refusal};
-use client_core::{CommandStatus, Hub};
+use client_core::{CommandStatus, refusals};
 use gpui_kit::{App, AppContext as _, Context, ElementId, Entity, Window};
 use protocol::client::Outcome;
-use rrpc::{Client, Command, Message};
+use rrpc::{Command, CommandReply, Message};
 
 /// A change one part of a screen asks the hub for, one at a time. Once every clone has gone, nothing more is heard of
 /// it, though the hub still finishes it.
 #[derive(Clone)]
 pub struct CommandHandle(Entity<CommandStatus>);
 
-/// Kept for as long as what's being drawn stays in sight. A view that scrolls or closes parts of itself holds a
-/// [`CommandHandle::new`] instead.
+/// Keeps progress for a control while it is drawn.
 pub fn use_command(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> CommandHandle {
     CommandHandle(window.use_keyed_state(key, cx, |_, _| CommandStatus::default()))
 }
@@ -32,49 +30,52 @@ impl CommandHandle {
         self.0.read(cx)
     }
 
-    /// Does nothing while the last is still waiting. `what` is worded as [`refusals::couldnt`] words it.
-    pub fn start<C, T>(&self, what: &'static str, hub: &Hub, call: impl FnOnce(C) -> Command<T>, cx: &mut App)
-    where
-        C: From<Client>,
-        T: Message + Refusal,
-    {
-        self.run(what, hub, call, |_, _| {}, cx);
-    }
-
-    /// Starts as [`Self::start`] does. If the hub does what was asked, `then` gets its answer.
-    pub fn start_then<C, T, V: 'static>(
+    /// Runs `then` in the originating view on success, if the view is still open.
+    pub fn start_in<T, V: 'static>(
         &self,
         what: &'static str,
-        hub: &Hub,
-        call: impl FnOnce(C) -> Command<T>,
-        then: impl FnOnce(&mut V, T, &mut Window, &mut Context<V>) + 'static,
+        call: Command<T>,
+        then: impl FnOnce(&mut V, T::Success, &mut Window, &mut Context<V>) + 'static,
         window: &Window,
         cx: &mut Context<V>,
     ) where
-        C: From<Client>,
-        T: Message + Refusal,
+        T: Message + refusals::Outcome,
     {
         let (view, window) = (cx.weak_entity(), window.window_handle());
         let then = move |outcome, cx: &mut App| {
             let _ = window.update(cx, |_, window, cx| view.update(cx, |view, cx| then(view, outcome, window, cx)));
         };
-        self.run(what, hub, call, then, cx);
+        self.start_then(what, call, then, cx);
     }
 
-    fn run<C, T>(
+    /// Sends once unless a command is pending. The watch or a fresh query supplies the saved value.
+    ///
+    /// ```compile_fail,E0277
+    /// use protocol::client::machines::{MachineInfo, SaveFailure};
+    /// type Save = rrpc::Command<Result<MachineInfo, SaveFailure>>;
+    /// fn save(handle: &client_ui::CommandHandle, call: Save, cx: &mut gpui_kit::App) {
+    ///     handle.start("change the CLI", call, cx);
+    /// }
+    /// ```
+    pub fn start<T: Message + refusals::Outcome<Success = ()>>(
         &self,
         what: &'static str,
-        hub: &Hub,
-        call: impl FnOnce(C) -> Command<T>,
-        then: impl FnOnce(T, &mut App) + 'static,
+        call: Command<T>,
         cx: &mut App,
-    ) where
-        C: From<Client>,
-        T: Message + Refusal,
-    {
+    ) {
+        self.start_then(what, call, |(), _| {}, cx);
+    }
+
+    pub fn start_then<T: Message + refusals::Outcome>(
+        &self,
+        what: &'static str,
+        call: Command<T>,
+        then: impl FnOnce(T::Success, &mut App) + 'static,
+        cx: &mut App,
+    ) {
         self.observe(
             || {
-                let reply = hub.send(call);
+                let reply = call.enqueue().unwrap_or_else(CommandReply::failed);
                 async move { refusals::worded(what, reply.await) }
             },
             |answer| answer.as_ref().err().map_or(CommandStatus::Idle, |why| CommandStatus::Failed(why.clone())),
@@ -144,6 +145,7 @@ impl CommandHandle {
 
 #[cfg(test)]
 mod tests {
+    use client_core::Hub;
     use gpui_kit::{IntoElement, Render, TestAppContext, div};
     use protocol::client::titles::RenameOutcome;
     use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
@@ -165,8 +167,11 @@ mod tests {
         }
 
         fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-            let rename = |api: WorkspacesClient| api.rename(WorkspaceRename { id: "ws".into(), title: "Alpha".into() });
-            self.save.start_then("save it", &self.hub, rename, |this: &mut Self, _, _, _| this.saved += 1, window, cx);
+            let rename = self
+                .hub
+                .client::<WorkspacesClient>()
+                .rename(WorkspaceRename { id: "ws".into(), title: "Alpha".into() });
+            self.save.start_in("save it", rename, |this: &mut Self, (), _, _| this.saved += 1, window, cx);
         }
     }
 

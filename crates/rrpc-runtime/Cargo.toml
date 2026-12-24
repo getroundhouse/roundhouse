@@ -6,6 +6,9 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+testing = ["rrpc-core/testing"]
+
 [dependencies]
 rrpc-core.workspace = true
 tokio.workspace = true

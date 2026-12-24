@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Region, Typeset as _};
 
-use crate::app::{BuildLine, UpdateTarget, Updating};
+use crate::app::{BuildLine, Updating};
 
 const GAP: look::Space = look::Space::Small;
 /// The details' drawing priority: over everything else in the window, as a tooltip is.
@@ -33,7 +33,7 @@ impl Details {
             Updating::Finishing { hub } => {
                 (hub, app, "The hub will restart automatically. Agents keep running.".into())
             }
-            Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: false, .. } => (
+            Updating::Hub { hub, next, updating: false, .. } => (
                 hub,
                 next,
                 format!(
@@ -41,7 +41,7 @@ impl Details {
                      newest release it can use on its channel and restarts. Agents keep running."
                 ),
             ),
-            Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: true, .. } => (
+            Updating::Hub { hub, next, updating: true, .. } => (
                 hub,
                 next,
                 format!(
@@ -125,7 +125,7 @@ mod tests {
         let details = |downloading| {
             Details::of(&updating(Updating::Hub {
                 hub: "0.9.0".into(),
-                target: UpdateTarget { version: "1.0.1".into(), round: client_core::Round::default() },
+                next: "1.0.1".into(),
                 rev: protocol::model::Rev::new(1),
                 updating: downloading,
                 problem: None,

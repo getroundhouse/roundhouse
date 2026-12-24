@@ -1,9 +1,28 @@
 use std::ops::Deref;
 use std::rc::Rc;
 
-use client_core::{Hub, ListWatch};
+use client_core::ListWatch;
 use gpui_kit::{App, Context, ElementId, Task, Window};
-use rrpc::{Apply, Client, Message, Read};
+use rrpc::{Apply, Message, Read};
+
+/// The key identifies the control. Changing the read replaces the subscription.
+/// For a list kept outside the drawing, use [`SubscriptionHandle::new`].
+pub fn use_subscription<S, U>(
+    key: impl Into<ElementId>,
+    read: Read<S, U>,
+    window: &mut Window,
+    cx: &mut App,
+) -> SubscriptionHandle<S>
+where
+    S: Message + Sync + Apply<U>,
+    U: Message,
+{
+    let watch = window.use_keyed_state(key, cx, |_, cx| SubscriptionHandle::new(read.clone(), cx));
+    if !watch.read(cx).accepts(&read) {
+        watch.update(cx, |watch, cx| *watch = SubscriptionHandle::new(read, cx));
+    }
+    watch.read(cx).clone()
+}
 
 /// A list the hub keeps up to date, for one part of a screen that draws again at each change. It reads as the
 /// [`ListWatch`] it holds. The hub stops sending the list once nothing on this device is following it.
@@ -14,33 +33,13 @@ struct Following<S> {
     _redraw: Task<()>,
 }
 
-/// Follows the list for as long as what's being drawn stays in sight. A view that scrolls or closes parts of itself,
-/// or reads the list outside its drawing, holds a [`SubscriptionHandle::new`] instead.
-pub fn use_subscription<C, S, U>(
-    key: impl Into<ElementId>,
-    hub: &Hub,
-    call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) -> SubscriptionHandle<S>
-where
-    C: From<Client>,
-    S: Message + Sync + Apply<U>,
-    U: Message,
-{
-    window.use_keyed_state(key, cx, |_, cx| SubscriptionHandle::new(hub, call, cx)).read(cx).clone()
-}
-
 impl<S: Message + Sync> SubscriptionHandle<S> {
     /// Follows at once, and draws the view making it again at each change.
-    pub fn new<C, U, V>(hub: &Hub, call: impl Fn(C) -> Read<S, U> + Send + Sync + 'static, cx: &mut Context<V>) -> Self
+    pub fn new<U: Message, V: 'static>(read: Read<S, U>, cx: &mut Context<V>) -> Self
     where
-        C: From<Client>,
         S: Apply<U>,
-        U: Message,
-        V: 'static,
     {
-        let list = hub.watch(call);
+        let list = ListWatch::new(read);
         let changed = list.changed().clone();
         let redraw = cx.spawn(async move |this, cx| {
             while changed.recv_async().await.is_ok() {
@@ -71,7 +70,7 @@ impl<S> Deref for SubscriptionHandle<S> {
 mod tests {
     use std::sync::Arc;
 
-    use client_core::stand_in_hub;
+    use client_core::{Hub, stand_in_hub};
     use gpui_kit::{IntoElement, Render, TestAppContext, div};
     use protocol::client::projects::{ProjectList, ProjectsClient, Summary};
     use protocol::client::v7::ClientToHub;
@@ -149,16 +148,20 @@ mod tests {
         }
     }
 
-    #[gpui_kit::test]
-    fn each_change_is_drawn_until_the_last_reader_leaves(cx: &mut TestAppContext) {
-        let (followed, mut subscriptions) = mpsc::unbounded_channel();
+    fn connected(cx: &TestAppContext) -> (Hub, mpsc::UnboundedReceiver<mpsc::UnboundedSender<ProjectList>>) {
+        let (followed, subscriptions) = mpsc::unbounded_channel();
         let background = cx.background_executor.clone();
         let connection = stand_in_hub::reading_on(ClientToHub::client(Followed(followed)), move |work| {
             Box::new(background.spawn(work))
         });
-        let hub = Hub::caught_up_on(&connection);
+        (Hub::caught_up_on(&connection), subscriptions)
+    }
+
+    #[gpui_kit::test]
+    fn each_change_is_drawn_until_the_last_reader_leaves(cx: &mut TestAppContext) {
+        let (hub, mut subscriptions) = connected(cx);
         let (panel, cx) = stand_in::window(cx, |cx| Panel {
-            projects: Some(SubscriptionHandle::new(&hub, |api: ProjectsClient| api.summaries(), cx)),
+            projects: Some(SubscriptionHandle::new(hub.client::<ProjectsClient>().summaries(), cx)),
             drawn: None,
         });
         let lists = subscriptions.try_recv().unwrap();
@@ -178,5 +181,85 @@ mod tests {
         cx.run_until_parked();
         assert!(lists.is_closed());
         assert!(subscriptions.is_empty(), "every reader shared one subscription");
+    }
+
+    struct Projects {
+        api: ProjectsClient,
+        drawn: Result<Option<Arc<ProjectList>>>,
+    }
+
+    struct Progress {
+        api: ProjectsClient,
+        id: &'static str,
+    }
+
+    impl Render for Progress {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let _progress = use_subscription("progress", self.api.progress(self.id.into()), window, cx);
+            div()
+        }
+    }
+
+    #[gpui_kit::test]
+    fn changing_the_request_replaces_a_pending_watch_at_the_same_key(cx: &mut TestAppContext) {
+        let (hub, mut reads) = connected(cx);
+        let (panel, cx) = stand_in::window(cx, |_| Progress { api: hub.client(), id: "first" });
+        let first = reads.try_recv().unwrap();
+        let mut select = |id| {
+            panel.update(cx, |panel, cx| {
+                panel.id = id;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        select("first");
+        assert!(reads.is_empty() && !first.is_closed());
+        select("second");
+        assert!(first.is_closed());
+        let second = reads.try_recv().unwrap();
+        assert!(!second.is_closed() && reads.is_empty());
+    }
+
+    impl Render for Projects {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            self.drawn = use_subscription("projects", self.api.summaries(), window, cx).fresh();
+            div()
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_same_key_switches_sessions_and_rejects_a_retired_client(cx: &mut TestAppContext) {
+        let (first, mut earlier) = connected(cx);
+        let (second, mut later) = connected(cx);
+        let (panel, cx) = stand_in::window(cx, |_| Projects { api: first.client(), drawn: Ok(None) });
+        let drawn = |panel: &Projects, _: &App| panel.drawn.clone();
+        let alpha = named("Alpha", 2);
+        let beta = named("Beta", 1);
+        let old = earlier.try_recv().unwrap();
+        old.send(alpha.clone()).unwrap();
+        cx.run_until_parked();
+        assert_eq!(panel.read_with(cx, drawn), Ok(Some(Arc::new(alpha))));
+
+        panel.update(cx, |panel, cx| {
+            panel.api = second.client();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(panel.read_with(cx, drawn), Ok(None));
+        let new = later.try_recv().unwrap();
+        new.send(beta.clone()).unwrap();
+        cx.run_until_parked();
+        assert_eq!(panel.read_with(cx, drawn), Ok(Some(Arc::new(beta))));
+
+        assert!(old.is_closed());
+        let retired = first.client();
+        let (legacy, _) = stand_in_hub::pipe(|_| stand_in_hub::Does::Nothing);
+        first.carry_on_to(&legacy);
+        panel.update(cx, |panel, cx| {
+            panel.api = retired;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(panel.read_with(cx, drawn), Err(rrpc::Error::Unauthorized));
     }
 }

@@ -40,7 +40,7 @@ impl Editor {
             ("Add a level".into(), "Add level", ButtonKind::Main)
         };
         let button = look::button("confirm-length", kind, ControlSize::Regular, action)
-            .off(self.saving || !next.valid() || (!form.removing && form.choice.is_none()))
+            .off(self.saving() || !next.valid() || (!form.removing && form.choice.is_none()))
             .on_click(cx.listener(|t, _, _, cx| {
                 let Page::Length(form) = &t.page else { return };
                 let next = form.after(&t.prefs);

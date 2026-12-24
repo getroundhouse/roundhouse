@@ -97,7 +97,7 @@ impl Hub {
         };
         let start = || {
             let application = connection.ready_application()?;
-            let request = read(application.client.clone());
+            let request = read(application.rpc.client.clone());
             let (send, mut reply) = Reply::channel();
             reply.source = Some((self.clone(), round));
             reply.scheduled = Some(application.schedule(Box::pin(async move {

@@ -8,7 +8,6 @@ use gpui_kit::{
     div,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
-use protocol::client::github_accounts::GithubLoginsClient;
 use protocol::model::{GhLogin, GhLoginWorks, GithubAccountId, MachineLogins, SshLogin};
 
 use super::super::PageId;
@@ -107,7 +106,7 @@ fn summary(records: &Snapshot, managed: bool) -> String {
 impl Editor {
     pub(super) fn github_access(&self, window: &mut Window, cx: &mut App) -> Div {
         let key = format!("settings-providers-{}", self.within.provider.entity_id());
-        let logins = use_query(key, &self.within.linked, |api: GithubLoginsClient| api.machine_logins(), window, cx);
+        let logins = use_query(key, self.within.github_logins.machine_logins(), window, cx);
         let logins = logins.read(cx);
         let within = self.within.clone();
         let git = look::button("local-git-settings", ButtonKind::Outlined, ControlSize::Regular, "Git settings")
@@ -118,8 +117,8 @@ impl Editor {
             "This hub uses the computer’s login for local workspaces."
         };
         let title = heading("GitHub access", None, tip, Some(git.into_any_element()), window, cx);
-        let managed = self.local_github.is_some_and(|(_, on)| on);
-        let id = if *logins == Data::Waiting || self.state.read(cx).feedback.busy() {
+        let managed = self.local_github.as_ref().is_some_and(|s| s.on);
+        let id = if *logins == Data::Waiting || self.feedback(cx).busy() {
             "local-github-checking"
         } else if managed {
             "local-github-project"
@@ -130,7 +129,7 @@ impl Editor {
         if self.local_github.is_some() {
             choices = choices.child(self.login_row(true, logins, window, cx));
         }
-        let note = self.local_github.map(|_| {
+        let note = self.local_github.as_ref().map(|_| {
             div()
                 .pt(Space::Medium)
                 .typeset(Type::Detail, window)
@@ -149,7 +148,7 @@ impl Editor {
         };
         let note = note(logins, project);
         let label = format!("{title}, {}, {}, {note}", login.account, login.detail);
-        let active = self.local_github.is_some_and(|(_, on)| on) == project;
+        let active = self.local_github.as_ref().is_some_and(|s| s.on) == project;
         let colors = look::colors(cx);
         let body = v_flex()
             .gap(Space::XSmall)
@@ -177,7 +176,7 @@ impl Editor {
             .wraps()
             .chosen(active)
             .listed(label)
-            .off(self.disabled(cx) || !matches!(self.local_github, Some((Some(_), _))))
+            .off(self.disabled(cx) || self.local_github.is_none())
             .on_click(move |_, _, cx| editor.choose_github(project, cx))
             .child(item)
     }

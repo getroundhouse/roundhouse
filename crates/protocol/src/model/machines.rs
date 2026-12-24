@@ -6,10 +6,13 @@ use serde::{Deserialize, Serialize};
 use super::{CommitId, HubId, InstanceId, ProjectId, ProviderName, RepositoryId};
 use crate::provider::Size;
 
+#[rrpc::message]
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WorkspaceScripts {
+    #[n(1)]
     pub setup: String,
+    #[n(2)]
     pub archive: String,
 }
 

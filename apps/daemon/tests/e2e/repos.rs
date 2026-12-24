@@ -215,7 +215,7 @@ fn after_a_disconnect_the_app_can_cancel_a_clone_and_retry_without_a_partial_che
     wait_until("the app to reconnect", || client.caught_up() && client.round() != round);
     assert_eq!(reply.wait(), Err(rrpc::Error::Disconnected));
 
-    let progress = client.watch(move |api: ProjectsClient| api.progress(id.clone()));
+    let progress = client_core::ListWatch::new(client.client::<ProjectsClient>().progress(id));
     let steps = || progress.fresh().unwrap().map(|p| p.steps.clone());
     wait_until("the clone to be visible again", || steps() == Some(vec![RepositoryStep::Cloning]));
     assert!(!target.exists(), "a retry could adopt a clone still fetching");

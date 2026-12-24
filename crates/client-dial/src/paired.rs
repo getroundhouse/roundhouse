@@ -104,7 +104,7 @@ fn connect_within(
     if discovery.enabled()
         && let Some(client) = connection.application_client()
     {
-        let check = discovery.nearby(client.clone(), wire, saved);
+        let check = discovery.nearby(client, wire, saved);
         let failed = connection.application_failed();
         // Discovery can finish after connect returns and reports errors on the connection.
         spawn_owned(runtime, async move {

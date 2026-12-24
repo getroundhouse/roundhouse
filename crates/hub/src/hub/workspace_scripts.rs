@@ -1,35 +1,36 @@
-use protocol::client::machines::SaveWorkspaceScripts;
-use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::client::machines::{SaveFailure, SaveResult, SaveWorkspaceScripts};
+use protocol::client::{ApiError, HubNotice};
 use protocol::model::{Project, ProjectId, Workspace, WorkspaceScripts};
 
-use super::Hub;
 use super::repo_source::workspace_env_for;
-use crate::store::WorkspacePlacement;
+use super::{Edit, Hub};
+use crate::store::{Store, WorkspacePlacement};
 
-pub(super) fn validate_script(script: &str) -> Result<(), ApiError> {
+pub(super) fn validate_script(script: &str) -> Result<(), &'static str> {
     if script.contains('\0') || script.len() > 64 * 1024 {
-        return Err(ApiError::new(
-            ErrorCode::InvalidRequest,
-            "Use a script of at most 64 KiB without null characters.",
-        ));
+        return Err("Use a script of at most 64 KiB without null characters.");
     }
     Ok(())
 }
 
-impl Hub {
-    pub(crate) async fn save_workspace_scripts(&self, request: SaveWorkspaceScripts) -> Result<Project, ApiError> {
-        validate_script(&request.scripts.setup)?;
-        validate_script(&request.scripts.archive)?;
-        let project = request.project.clone();
-        if !self.blocking(move |store| store.save_workspace_scripts(&request)).await? {
-            return Err(ApiError::new(
-                ErrorCode::Conflict,
-                "The project changed. Review the current settings and try again.",
-            ));
+impl Edit<'_> {
+    pub(crate) async fn save_workspace_scripts(&self, request: SaveWorkspaceScripts) -> rrpc::Result<SaveResult> {
+        for script in [&request.scripts.setup, &request.scripts.archive] {
+            if let Err(why) = validate_script(script) {
+                return Ok(Err(SaveFailure::Invalid(why.into())));
+            }
         }
-        self.publish_project(&project).await
+        let Some(project) = self.write(move |tx| Store::save_workspace_scripts(tx, &request)).await? else {
+            return Ok(Err(SaveFailure::Conflict(
+                "The project changed. Review the current settings and try again.".into(),
+            )));
+        };
+        self.hub.notify(HubNotice::Project(project));
+        Ok(Ok(()))
     }
+}
 
+impl Hub {
     pub(super) async fn publish_project(&self, project: &ProjectId) -> Result<Project, ApiError> {
         let id = project.clone();
         let record = self.blocking(move |store| store.get_project(&id)).await?;

@@ -284,7 +284,7 @@ fn a_saved_speed_takes_effect_on_the_next_pick_at_any_effort(cx: &mut TestAppCon
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the scale", |ui| ui.has(("current-model-level", 4usize)));
-    let catalog = ui.view().hub().watch(|api: AgentCatalogClient| api.current());
+    let catalog = client_core::ListWatch::new(ui.view().hub().client::<AgentCatalogClient>().current());
     let rev = || catalog.current().unwrap().unwrap().value.preferences.as_ref().unwrap().rev;
     let before = rev();
     ui.click("model-picker");

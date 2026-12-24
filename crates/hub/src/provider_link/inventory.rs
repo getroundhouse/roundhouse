@@ -5,7 +5,6 @@ use std::io;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::provider::inventory::{INVENTORY_READ_TIMEOUT, InstancesClient, Inventory};
-use protocol::provider::v2::HubToProvider;
 use providers::ProviderError;
 use rrpc::{Error, Read};
 use tokio::time::{Instant, timeout_at};
@@ -60,7 +59,7 @@ impl ProgramProvider {
 impl Connection {
     pub(super) fn inventory(&self) -> rrpc::Result<Read<Inventory, Inventory>> {
         let rpc = self.rpc().ok_or(Error::Unsupported)?;
-        Ok(InstancesClient::new(rpc.client::<HubToProvider>()?).inventory())
+        Ok(InstancesClient::new(rpc.session.client()).inventory())
     }
 }
 

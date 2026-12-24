@@ -81,14 +81,15 @@ impl InUse {
     fn send(&self, now: &mut Now) -> Option<Reply<()>> {
         let connection = now.connection.as_ref().filter(|c| !c.is_disconnected())?;
         // A pipe can serve generated calls in tests while its activity still belongs to the control connection.
-        let Some(client) = connection.application_client().filter(|_| connection.application_closed().is_some()) else {
+        let Some(client) =
+            connection.application_client::<ConnectionClient>().filter(|_| connection.application_closed().is_some())
+        else {
             return Some(self.send_json(connection));
         };
         let activity = if now.in_use { Activity::InUse } else { Activity::Idle };
         let deadline = Instant::now() + RPC_TIMEOUT;
-        let client = ConnectionClient::new(client.clone().until(deadline));
         // Reserve order while changing the local value. A slow Idle reply cannot hold up InUse.
-        let mut sent = client.set_activity(activity).enqueue();
+        let mut sent = client.set_activity(activity).until(deadline).enqueue();
         let (current, superseded) = flume::bounded(0);
         now.current = Some(current);
         let shared = Arc::downgrade(&self.0);
@@ -119,7 +120,7 @@ impl InUse {
                 if superseded.is_disconnected() {
                     return Err(error.into());
                 }
-                sent = client.set_activity(activity).enqueue();
+                sent = client.set_activity(activity).until(deadline).enqueue();
                 pause *= 2;
             }
             Ok(())

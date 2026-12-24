@@ -26,13 +26,14 @@ async fn only_registered_devices_can_submit_bounded_batches_on_client_seven() {
     use protocol::client::telemetry::{Signal, TelemetryClient};
     use protocol::telemetry::MAX_BATCH_BYTES;
 
-    use super::tests::{application_client, revocable_service};
+    use super::tests::{application_session, revocable_service};
 
     let dir = tempfile::tempdir().unwrap();
     let hub = crate::hub::tests::hub_in(dir.path());
     let client = hub.updates.clients.connection();
     let (service, revoke) = revocable_service(hub.clone(), &client);
-    let api = TelemetryClient::new(application_client(service, None));
+    let api_session = application_session(service, None);
+    let api = TelemetryClient::new(api_session.client());
     let logs = batch(Signal::Logs, 1);
     for invalid in [
         Batch { sequence: 0, ..logs.clone() },

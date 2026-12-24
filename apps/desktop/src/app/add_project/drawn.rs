@@ -53,8 +53,10 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
 
 impl Render for Adding {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_queries(cx);
         let key = format!("provider-list-{}", cx.entity_id());
-        let separate = use_subscription(key, &self.hub, |api: ProvidersClient| api.configurations(), window, cx)
+        let api: ProvidersClient = self.hub.client();
+        let separate = use_subscription(key, api.configurations(), window, cx)
             .configurations(&self.records)
             .is_ok_and(|list| list.is_some_and(|list| list.value.has_separate_filesystem()));
         if matches!(self.page, Page::New(_) | Page::Link(_)) {
@@ -112,6 +114,15 @@ impl Render for Adding {
 }
 
 impl Adding {
+    fn refresh_queries(&self, cx: &mut App) {
+        for folder in self.folders.values() {
+            folder.refresh_if_needed(cx);
+        }
+        if let Some(owners) = &self.owners {
+            owners.refresh_if_needed(cx);
+        }
+    }
+
     fn search_field(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         div()
             .w_full()

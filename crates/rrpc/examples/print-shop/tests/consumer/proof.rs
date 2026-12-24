@@ -88,7 +88,8 @@ async fn the_live_page_keeps_updating_while_earlier_pages_load() {
     let bound = Arc::new(RwLock::new(vec![page(1, "Cover"), page(2, "Contents")]));
     let book = Book { preview: preview.clone(), bound: bound.clone() };
     let busy = bound.write().await;
-    let client = ProofsClient::new(Reader::client(local(Reader::server(book))));
+    let session = local(Reader::server(book));
+    let client = ProofsClient::new(session.client());
     let mut live = client.preview().watch().await.unwrap();
     let mut displayed = BTreeMap::from([(live.initial.number, live.initial.text.clone())]);
 

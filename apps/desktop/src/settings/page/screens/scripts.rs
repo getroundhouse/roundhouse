@@ -137,7 +137,9 @@ impl WorkspaceScripts<'_> {
             .child(header)
             .children(variables)
             .children((current != *self.saved).then(|| self.actions(current, stale, window, cx)))
-            .children(self.error.map(|error| look::banner(look::BannerKind::Error).child(error)))
+            .children(
+                self.error.map(|error| look::banner(look::BannerKind::Error).id("script-save-error").child(error)),
+            )
             .child(draft.setup.field("Setup script", "Runs after checkout in the workspace’s repository.", window, cx))
             .child(draft.archive.field("Archive script", "Runs before Roundhouse removes the worktree.", window, cx))
     }

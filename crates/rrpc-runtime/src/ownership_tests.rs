@@ -7,8 +7,8 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{advance, timeout};
 
 use crate::frame::{Frame, Start};
-use crate::tests::{baseline, channel};
-use crate::{Limits, Pipe, Server, Session};
+use crate::tests::{baseline, channel, ready_session};
+use crate::{Channel, Limits, Pipe, Server, Session};
 
 const LIMIT: Duration = Duration::from_secs(5);
 const SHORT: Duration = Duration::from_millis(200);
@@ -87,23 +87,24 @@ pub(super) fn held_server(limits: Limits) -> (Server, mpsc::Receiver<(u64, onesh
     (Server::new(ToCatalog::server(Held(started)), limits), seen)
 }
 
-fn catalog(calls: usize) -> (Session, CatalogClient, mpsc::Receiver<Pipe>) {
+fn catalog(calls: usize) -> (Session, Channel, CatalogClient, mpsc::Receiver<Pipe>) {
     let (transport, peer) = channel();
-    let session = Session::new(transport, Limits { calls, ..Limits::default() });
-    let client = CatalogClient::new(ToCatalog::client(session.clone()));
-    (session, client, peer)
+    let pinned = Channel::new(transport, Limits { calls, ..Limits::default() });
+    let session = ready_session(ToCatalog::spec(), &pinned);
+    let client = CatalogClient::new(session.client());
+    (session, pinned, client, peer)
 }
 
 #[tokio::test(start_paused = true)]
 async fn generated_calls_keep_query_and_command_types_and_reject_mismatched_kinds() {
-    let (session, client, peer) = catalog(2);
-    let api = ToCatalog::client(session.clone());
+    let (session, pinned, client, peer) = catalog(2);
+    let api = session.client();
     let query_req = api.request("Catalog.search", encode((1_u64,)).unwrap(), None);
     let command_req = api.request("Catalog.rename", encode((2_u64,)).unwrap(), None);
     assert_eq!(Command::<u64>::new(api.clone(), query_req).enqueue().err(), Some(Error::Unsupported));
     assert_eq!(Query::<u64>::new(api, command_req).enqueue().err(), Some(Error::Unsupported));
     assert!(peer.is_empty());
-    assert_eq!(session.calls.available_permits(), 2);
+    assert_eq!(pinned.calls.available_permits(), 2);
 
     let query: Query<u64> = client.search(1);
     let command: Command<u64> = client.rename(2);
@@ -123,25 +124,25 @@ fn start(query: Query<u64>, enqueue: bool) -> rrpc::Task<'static, u64> {
 #[tokio::test(start_paused = true)]
 async fn dropping_a_query_frees_the_slot_immediately_and_stops_the_handler_if_started() {
     for enqueue in [true, false] {
-        let (session, client, arrivals) = catalog(1);
-        let (server, mut seen) = held_server(session.limits);
+        let (session, pinned, client, arrivals) = catalog(1);
+        let (server, mut seen) = held_server(pinned.limits);
         let serving = tokio::spawn(server.serve_pipes(arrivals));
 
         // No yield yet. The first two searches must never reach the handler.
         drop(client.search(1));
         drop(start(client.search(2), enqueue));
-        assert_eq!(session.calls.available_permits(), 1);
+        assert_eq!(pinned.calls.available_permits(), 1);
 
         let search = start(client.search(3), enqueue);
         let (id, mut held) = timeout(SHORT, seen.recv()).await.unwrap().unwrap();
         assert_eq!(id, 3);
         assert!(matches!(client.rename(4).enqueue(), Err(Error::Overloaded)));
         drop(search);
-        assert_eq!(session.calls.available_permits(), 1);
+        assert_eq!(pinned.calls.available_permits(), 1);
         timeout(SHORT, held.closed()).await.unwrap();
         assert_eq!(timeout(SHORT, client.rename(4)).await.unwrap(), Ok(4));
         assert!(seen.try_recv().is_err());
-        drop((client, session));
+        drop((client, session, pinned));
         serving.await.unwrap();
     }
 }
@@ -149,7 +150,7 @@ async fn dropping_a_query_frees_the_slot_immediately_and_stops_the_handler_if_st
 #[tokio::test(start_paused = true)]
 async fn dropped_ordered_query_keeps_sent_reply_accounting_and_skips_only_unsent_queries() {
     // Already sent on a shared ordered stream: keep consuming the reply and holding capacity.
-    let (session, client, mut peer) = catalog(3);
+    let (_session, pinned, client, mut peer) = catalog(3);
     let dropped_query = client.read_desk(7, 1).enqueue().unwrap();
     let sibling = client.edit_desk(7, 2).enqueue().unwrap();
     let mut pipe = timeout(SHORT, peer.recv()).await.unwrap().unwrap();
@@ -158,15 +159,15 @@ async fn dropped_ordered_query_keeps_sent_reply_accounting_and_skips_only_unsent
     assert_eq!((first_ticket, second_ticket), (0, 1));
 
     drop(dropped_query);
-    assert_eq!(session.calls.available_permits(), 1);
+    assert_eq!(pinned.calls.available_permits(), 1);
     pipe.write((second_ticket, Frame::Reply(encode(2_u64).unwrap())), 4096).await.unwrap();
     assert_eq!(sibling.await, Ok(2));
-    assert_eq!(session.calls.available_permits(), 2);
+    assert_eq!(pinned.calls.available_permits(), 2);
     pipe.write((first_ticket, Frame::Reply(encode(1_u64).unwrap())), 4096).await.unwrap();
-    let _all = timeout(SHORT, session.calls.acquire_many(3)).await.unwrap().unwrap();
+    let _all = timeout(SHORT, pinned.calls.acquire_many(3)).await.unwrap().unwrap();
 
     // Drop before yielding to the driver. The skipped request must take no wire ticket.
-    let (session, client, mut peer) = catalog(3);
+    let (_session, pinned, client, mut peer) = catalog(3);
     let unsent = client.read_desk(7, 1).enqueue().unwrap();
     let next = client.edit_desk(7, 2).enqueue().unwrap();
     drop(unsent);
@@ -175,13 +176,13 @@ async fn dropped_ordered_query_keeps_sent_reply_accounting_and_skips_only_unsent
     assert_eq!((ticket, start.name.as_str()), (0, "Catalog.edit_desk"));
     pipe.write((ticket, Frame::Reply(encode(2_u64).unwrap())), 4096).await.unwrap();
     assert_eq!(next.await, Ok(2));
-    let _all = timeout(SHORT, session.calls.acquire_many(3)).await.unwrap().unwrap();
+    let _all = timeout(SHORT, pinned.calls.acquire_many(3)).await.unwrap().unwrap();
 }
 
 #[tokio::test(start_paused = true)]
 async fn drain_cutoff_handles_out_of_order_completion_and_excludes_later_calls_queries_and_watches() {
-    let (session, client, mut peer) = catalog(8);
-    timeout(SHORT, session.drain_commands()).await.unwrap();
+    let (_session, pinned, client, mut peer) = catalog(8);
+    timeout(SHORT, pinned.drain_commands()).await.unwrap();
 
     drop(client.rename(1).enqueue().unwrap());
     let mut pipe_slow = peer.recv().await.unwrap();
@@ -190,7 +191,7 @@ async fn drain_cutoff_handles_out_of_order_completion_and_excludes_later_calls_q
     let ordered = client.edit_desk(7, 3).enqueue().unwrap();
     let mut pipe_ord = peer.recv().await.unwrap();
 
-    let drain_first = session.drain_commands();
+    let drain_first = pinned.drain_commands();
     let later = client.rename(4).enqueue().unwrap();
     let mut pipe_later = peer.recv().await.unwrap();
     let query = client.search(5).enqueue().unwrap();
@@ -198,7 +199,7 @@ async fn drain_cutoff_handles_out_of_order_completion_and_excludes_later_calls_q
     let (watch, _stream) = tokio::join!(client.updates().watch(), baseline(&mut peer, 0));
     let _watch = watch.unwrap();
 
-    let drain_second = session.drain_commands();
+    let drain_second = pinned.drain_commands();
     let mut first = std::pin::pin!(drain_first);
     let mut second = std::pin::pin!(drain_second);
     assert!(timeout(SHORT, &mut first).await.is_err());
@@ -230,16 +231,16 @@ async fn drain_cutoff_handles_out_of_order_completion_and_excludes_later_calls_q
 
 #[tokio::test(start_paused = true)]
 async fn abandoning_drain_never_cancels_commands_and_terminal_errors_finish_the_drain() {
-    let (session, client, mut peer) = catalog(4);
+    let (_session, pinned, client, mut peer) = catalog(4);
     drop(client.rename(1).enqueue().unwrap());
     let mut pipe = peer.recv().await.unwrap();
 
-    let abandoned = session.drain_commands();
+    let abandoned = pinned.drain_commands();
     assert!(timeout(SHORT, abandoned).await.is_err());
     // A later drain includes that older command even if the newer batch finishes first.
     let newer = client.rename(2).enqueue().unwrap();
     let mut second = peer.recv().await.unwrap();
-    let mut still_waiting = std::pin::pin!(session.drain_commands());
+    let mut still_waiting = std::pin::pin!(pinned.drain_commands());
     let _: Start = second.read(4096).await.unwrap();
     second.write(Frame::Reply(encode(2_u64).unwrap()), 4096).await.unwrap();
     assert_eq!(newer.await, Ok(2));
@@ -250,23 +251,22 @@ async fn abandoning_drain_never_cancels_commands_and_terminal_errors_finish_the_
 
     let timed_out = client.rename(3).enqueue().unwrap();
     let _silent = peer.recv().await.unwrap();
-    let drain = session.drain_commands();
+    let drain = pinned.drain_commands();
     advance(LIMIT).await;
     timeout(SHORT, drain).await.unwrap();
     assert_eq!(timed_out.await, Err(Error::Timeout));
 }
 
 #[tokio::test(start_paused = true)]
-async fn session_replace_detaches_ordered_calls_but_keeps_independent_commands_on_the_old_transport() {
-    let (session, client, mut old_peer) = catalog(4);
+async fn ending_a_channel_detaches_ordered_calls_but_keeps_independent_commands_on_the_original_transport() {
+    let (_session, pinned, client, mut old_peer) = catalog(4);
     let independent = client.rename(1).enqueue().unwrap();
     let mut old_independent = old_peer.recv().await.unwrap();
     let ordered = client.edit_desk(7, 2).enqueue().unwrap();
     let _old_ordered = old_peer.recv().await.unwrap();
 
-    let mut drain = std::pin::pin!(session.drain_commands());
-    let (replacement, _new_peer) = channel();
-    session.replace(replacement).unwrap();
+    let mut drain = std::pin::pin!(pinned.drain_commands());
+    pinned.end(Error::Disconnected);
 
     assert_eq!(timeout(SHORT, ordered).await.unwrap(), Err(Error::Disconnected));
     assert!(timeout(SHORT, &mut drain).await.is_err());
@@ -278,18 +278,18 @@ async fn session_replace_detaches_ordered_calls_but_keeps_independent_commands_o
 
 #[tokio::test(start_paused = true)]
 async fn drain_commands_except_skips_excluded_commands_without_weakening_drain_commands() {
-    let (session, client, mut peer) = catalog(8);
+    let (_session, pinned, client, mut peer) = catalog(8);
     let activity = client.edit_desk(7, 1).enqueue().unwrap();
     let mut pipe_activity = peer.recv().await.unwrap();
     let first_edit = client.rename(2).enqueue().unwrap();
     let mut pipe_first = peer.recv().await.unwrap();
 
-    let mut filtered = std::pin::pin!(session.drain_commands_except(&["Catalog.edit_desk"]));
+    let mut filtered = std::pin::pin!(pinned.drain_commands_except(&["Catalog.edit_desk"]));
     assert!(timeout(SHORT, &mut filtered).await.is_err());
 
     let second_edit = client.rename(3).enqueue().unwrap();
     let mut pipe_second = peer.recv().await.unwrap();
-    let mut second_filtered = std::pin::pin!(session.drain_commands_except(&["Catalog.edit_desk"]));
+    let mut second_filtered = std::pin::pin!(pinned.drain_commands_except(&["Catalog.edit_desk"]));
 
     let _: Start = pipe_first.read(4096).await.unwrap();
     pipe_first.write(Frame::Reply(encode(2_u64).unwrap()), 4096).await.unwrap();
@@ -302,8 +302,8 @@ async fn drain_commands_except_skips_excluded_commands_without_weakening_drain_c
     assert_eq!(second_edit.await, Ok(3));
     timeout(SHORT, &mut second_filtered).await.unwrap();
     // Excluded work alone completes the filtered drain immediately, while drain_commands still waits for it.
-    timeout(SHORT, session.drain_commands_except(&["Catalog.edit_desk"])).await.unwrap();
-    let mut general = std::pin::pin!(session.drain_commands());
+    timeout(SHORT, pinned.drain_commands_except(&["Catalog.edit_desk"])).await.unwrap();
+    let mut general = std::pin::pin!(pinned.drain_commands());
     assert!(timeout(SHORT, &mut general).await.is_err());
 
     let (ticket, _): (u64, Start) = pipe_activity.read(4096).await.unwrap();

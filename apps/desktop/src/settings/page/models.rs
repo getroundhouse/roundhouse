@@ -14,7 +14,7 @@ use protocol::model::{ProviderName, SessionId};
 use protocol::model_scale::ScaleLevelId;
 
 use super::panel::Closes;
-use super::{Asking, PageId, Within, layout};
+use super::{PageId, Within, layout};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum ModelPage {
@@ -25,7 +25,7 @@ pub(crate) enum ModelPage {
 
 struct Kept {
     editor: Entity<Editor>,
-    asking: Asking,
+    api: AgentCatalogClient,
     focus: FocusHandle,
     _events: Subscription,
     _refocus: Subscription,
@@ -64,7 +64,7 @@ impl ModelPage {
         &self,
         within: &Within,
         records: &Snapshot,
-        asking: Option<&Asking>,
+        enabled: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
@@ -78,15 +78,11 @@ impl ModelPage {
             window.focus(&focus, cx);
         };
         within.open_panel.drawn(&Closes::new(back.clone()));
-        let Some(asking) = asking else { return div().child("Waiting for the hub…").into_any_element() };
+        if !enabled {
+            return div().child("Waiting for the hub…").into_any_element();
+        }
         let owner = within.chosen.entity_id();
-        let catalog = use_subscription(
-            format!("model-catalog-{owner}"),
-            &within.linked,
-            |api: AgentCatalogClient| api.current(),
-            window,
-            cx,
-        );
+        let catalog = use_subscription(format!("model-catalog-{owner}"), within.catalog.current(), window, cx);
         let catalog = match catalog.fresh() {
             Ok(Some(catalog)) => catalog,
             Ok(None) => return div().child("Loading models…").into_any_element(),
@@ -110,11 +106,11 @@ impl ModelPage {
                     w.focus(&kept.focus, cx);
                 }
             });
-            Some(Kept { editor, asking: asking.clone(), focus, _events: events, _refocus: refocus })
+            Some(Kept { editor, api: within.catalog.clone(), focus, _events: events, _refocus: refocus })
         });
         let form = state.update(cx, |kept, _| {
             let kept = kept.as_mut()?;
-            kept.asking = asking.clone();
+            kept.api = within.catalog.clone();
             Some((kept.editor.clone(), kept.focus.clone()))
         });
         let Some((editor, focus)) = form else { return div().child("Model settings unavailable.").into_any_element() };
@@ -132,14 +128,16 @@ fn listen(
     cx: &mut Context<Option<Kept>>,
 ) -> Subscription {
     cx.subscribe_in(editor, window, move |kept, editor, event, window, cx| {
-        let Some(Kept { asking, .. }) = kept else { return };
+        let Some(Kept { api, .. }) = kept else { return };
         let editor = editor.downgrade();
         match event {
             Event::Save(prefs) => {
-                let prefs = prefs.clone();
-                let save = asking.hub.send(|api: AgentCatalogClient| api.save_preferences(prefs));
+                let save = api.save_preferences(prefs.clone()).enqueue().unwrap_or_else(rrpc::CommandReply::failed);
                 cx.spawn(async move |_, cx| {
-                    let result = save.await.map_err(|e| refusals::couldnt("save model settings", &e.into()));
+                    let result = save
+                        .await
+                        .map(|prefs| prefs.rev)
+                        .map_err(|e| refusals::couldnt("save model settings", &e.into()));
                     let _ = editor.update(cx, |t, cx| t.saved(result, cx));
                 })
                 .detach();

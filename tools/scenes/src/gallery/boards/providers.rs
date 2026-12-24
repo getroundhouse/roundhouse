@@ -1,5 +1,7 @@
 use gpui_kit::px;
-use protocol::client::machines::{ChangeMachine, ChangeProvider, MachineChange, ProviderChange, SaveWorkspaceScripts};
+use protocol::client::machines::{
+    ChangeMachine, ChangeProvider, MachineChange, MachinesClient, ProviderChange, SaveWorkspaceScripts,
+};
 use protocol::model::{ProviderSettings, WorkspaceScripts};
 use test_hub::TestHub;
 
@@ -181,6 +183,8 @@ fn scripts() -> TestHub {
         "set -e\n./scripts/setup\nif [[ $ROUNDHOUSE_PROVIDER_ID == remote ]]; then\n  ./scripts/start-cache\nfi";
     let scripts = WorkspaceScripts { setup: setup.into(), archive: "./scripts/archive".into() };
     let expected = hub.projects()[0].rev;
-    hub.connect("scripts").unwrap().call(SaveWorkspaceScripts { project: "repo-1".into(), expected, scripts }).unwrap();
+    let edit = SaveWorkspaceScripts { project: "repo-1".into(), expected, scripts };
+    let client = hub.connector_with_seven()(&"scripts".into()).unwrap();
+    client.send(|api: MachinesClient| api.save_workspace_scripts(edit)).wait().unwrap().unwrap();
     hub
 }

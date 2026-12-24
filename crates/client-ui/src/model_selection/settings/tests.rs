@@ -138,7 +138,11 @@ fn choosing_a_start_does_not_move_the_editor_and_only_saving_a_level_customizes_
                 let mut next = prefs.clone();
                 next.rev = Rev::new(next.rev.get() + 1);
                 t.saved.push(next.clone());
-                e.update(cx, |t, cx| t.saved(Ok(next), cx));
+                e.update(cx, |t, cx| {
+                    t.saved(Ok(next.rev), cx);
+                    let data = Catalog { preferences: Some(next), ..catalog() };
+                    t.update(Arc::new(data), Preview::default(), t.width, cx);
+                });
             }
         })
         .detach();
@@ -170,6 +174,45 @@ fn choosing_a_start_does_not_move_the_editor_and_only_saving_a_level_customizes_
         assert_eq!(last.model.as_str(), "opus");
         assert_eq!(last.effort, Effort::Max);
     });
+}
+
+#[gpui_kit::test]
+fn a_new_level_is_selected_when_its_save_and_the_matching_catalog_have_both_arrived(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
+    let cx = cx.add_empty_window();
+    cx.update(|w, cx| look::Combination::give_the_apps_to(w, cx));
+    for (reply_first, published) in [(false, 2), (true, 2), (false, 3), (true, 3), (false, 0), (true, 0)] {
+        cx.update(|w, cx| {
+            let original = ModelPreferences { rev: Rev::new(1), ..preferences() };
+            let initial = Catalog { preferences: Some(original.clone()), ..catalog() };
+            let editor = Editor::open(Arc::new(initial), Preview::default(), None, px(816.0), w, cx).unwrap();
+            editor.update(cx, |t, cx| {
+                let mut next = t.prefs.clone();
+                let choice = next.levels[0].choices[1].clone();
+                let id = Assignment::New(1).apply(&mut next, choice);
+                next.custom = true;
+                t.select_after_save = Some(id);
+                t.save(next.clone(), cx);
+                if reply_first {
+                    t.saved(Ok(Rev::new(2)), cx);
+                    assert_eq!(t.prefs, original);
+                    assert!(t.saving());
+                }
+                next.rev = Rev::new(published);
+                let data = Catalog { preferences: Some(next.clone()), ..catalog() };
+                t.update(Arc::new(data), Preview::default(), t.width, cx);
+                if !reply_first {
+                    assert_eq!(t.selected, START_LEVEL);
+                    assert!(t.saving());
+                    t.saved(Ok(Rev::new(2)), cx);
+                }
+                assert_eq!(t.prefs, next);
+                assert_eq!(t.selected, if published == 2 { id } else { START_LEVEL });
+                assert!(!t.saving());
+            });
+        });
+    }
 }
 
 #[gpui_kit::test]

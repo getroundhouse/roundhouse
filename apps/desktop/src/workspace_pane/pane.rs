@@ -170,7 +170,7 @@ impl WorkspacePane {
         let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
         let composer_references = queue::references(shown.workspace().id.clone(), &records, cx);
         let model_lookup = client_ui::FollowedModels::new(&linked, cx);
-        let limits = client_ui::SubscriptionHandle::new(&linked, |api: AccountLimitsClient| api.heard(), cx);
+        let limits = client_ui::SubscriptionHandle::new(linked.client::<AccountLimitsClient>().heard(), cx);
         let mut this = Self {
             linked,
             hub_machine: machine,

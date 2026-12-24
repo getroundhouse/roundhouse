@@ -1,11 +1,12 @@
-use protocol::client::machines::{ChooseLocalCli, LocalInstallation, MachineInfo};
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::ApiError;
+use protocol::client::machines::{ChooseLocalCli, LocalInstallation, MachineInfo, SaveFailure, SaveResult};
 use protocol::model::{AgentKind, CliSource, ModelListKey, WorkspaceId};
 
-use super::Hub;
+use super::{Edit, Hub};
+use crate::store::Store;
 
 impl Hub {
-    pub(crate) async fn machine_info(&self) -> Result<MachineInfo, ApiError> {
+    pub(crate) async fn machine_info(&self) -> rrpc::Result<MachineInfo> {
         let name = self.machine_name.read().await;
         let environment = self.machine.given();
         self.blocking(move |store| {
@@ -17,21 +18,7 @@ impl Hub {
             Ok(MachineInfo { hub: store.hub_id()?, name, installations, logins: store.machine_logins()? })
         })
         .await
-    }
-
-    pub(crate) async fn choose_local_cli(&self, request: ChooseLocalCli) -> Result<MachineInfo, ApiError> {
-        if request.agent == AgentKind::Unknown {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, "Unknown agent."));
-        }
-        if request.source == CliSource::Unknown {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, "Unknown CLI source."));
-        }
-        let observations = self.holding_observations().await;
-        self.blocking(move |store| store.choose_local_cli(request)).await?;
-        observations.forget_model_lists(|key| {
-            matches!(key, ModelListKey::Preflight { agent, provider, .. } if *agent == request.agent && provider.is_local())
-        }).await;
-        self.machine_info().await
+        .map_err(|_| rrpc::Error::Internal)
     }
 
     pub(crate) async fn cli_source(&self, workspace: &WorkspaceId, agent: AgentKind) -> Result<CliSource, ApiError> {
@@ -47,9 +34,35 @@ impl Hub {
     }
 }
 
+impl Edit<'_> {
+    pub(crate) async fn choose_local_cli(&self, request: ChooseLocalCli) -> rrpc::Result<SaveResult> {
+        if request.agent == AgentKind::Unknown {
+            return Ok(Err(SaveFailure::Invalid("Unknown agent.".into())));
+        }
+        if request.source == CliSource::Unknown {
+            return Ok(Err(SaveFailure::Invalid("Unknown CLI source.".into())));
+        }
+        let observations = self.read(self.hub.holding_observations()).await?;
+        self.write(move |tx| Store::choose_local_cli(tx, request)).await?;
+        observations.forget_model_lists(|key| {
+            matches!(key, ModelListKey::Preflight { agent, provider, .. } if *agent == request.agent && provider.is_local())
+        }).await;
+        Ok(Ok(()))
+    }
+}
+
+#[cfg(test)]
+impl Hub {
+    pub(crate) async fn choose_cli_for_test(self: &std::sync::Arc<Self>, choice: ChooseLocalCli) {
+        use protocol::client::machines::MachinesClient;
+        let client = MachinesClient::new(self.seven_for_test("test", tokio::runtime::Handle::current()));
+        client.choose_local_cli(choice).await.unwrap().unwrap();
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use protocol::client::machines::SaveWorkspaceScripts;
+    use protocol::client::machines::{MachinesClient, SaveWorkspaceScripts};
     use protocol::model::{AgentAccount, WorkspaceScripts};
     use protocol::worker::WorkerRequest;
 
@@ -65,11 +78,13 @@ mod tests {
         let scripts = WorkspaceScripts { setup: "make setup".into(), archive: "make clean".into() };
         let save =
             SaveWorkspaceScripts { project: project.id.clone(), expected: project.rev, scripts: scripts.clone() };
-        let after = hub.save_workspace_scripts(save.clone()).await.unwrap();
+        let client = MachinesClient::new(hub.seven_for_test("test", tokio::runtime::Handle::current()));
+        client.save_workspace_scripts(save.clone()).await.unwrap().unwrap();
+        let after = hub.store.get_project(&project.id).unwrap();
         assert!(after.rev > project.rev);
         assert_eq!(after.machines, project.machines);
         assert_eq!(after.images, project.images);
-        assert_eq!(hub.save_workspace_scripts(save.clone()).await.unwrap_err().code, ErrorCode::Conflict);
+        assert!(matches!(client.save_workspace_scripts(save.clone()).await.unwrap(), Err(SaveFailure::Conflict(_))));
         let info = hub.machine_info().await.unwrap();
         let workspace = hub.workspace_create("r".into(), None, None, None).await.unwrap();
         waiting::task::until(TIMEOUT, "setup to finish", || hub.setup_gates.lock().is_empty()).await;
@@ -98,7 +113,7 @@ mod tests {
         let mut invalid = save;
         invalid.expected = after.rev;
         invalid.scripts.archive = "a".repeat(65537);
-        assert_eq!(hub.save_workspace_scripts(invalid).await.unwrap_err().code, ErrorCode::InvalidRequest);
+        assert!(matches!(client.save_workspace_scripts(invalid).await.unwrap(), Err(SaveFailure::Invalid(_))));
     }
 
     #[tokio::test]
@@ -106,11 +121,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
         let agent = AgentKind::Claude;
+        let client = MachinesClient::new(hub.seven_for_test("test", tokio::runtime::Handle::current()));
         for source in [CliSource::Managed, CliSource::System, CliSource::Managed] {
-            let info = hub.choose_local_cli(ChooseLocalCli { agent, source }).await.unwrap();
+            hub.choose_cli_for_test(ChooseLocalCli { agent, source }).await;
+            let info = client.info().await.unwrap();
             assert_eq!(info.installations.iter().find(|i| i.agent == agent).unwrap().source, source);
-            let unknown = ChooseLocalCli { agent, source: serde_json::from_str(r#""another""#).unwrap() };
-            assert_eq!(hub.choose_local_cli(unknown).await.unwrap_err().code, ErrorCode::InvalidRequest);
+            for invalid in [
+                ChooseLocalCli { agent, source: CliSource::Unknown },
+                ChooseLocalCli { agent: AgentKind::Unknown, source },
+            ] {
+                assert!(matches!(client.choose_local_cli(invalid).await.unwrap(), Err(SaveFailure::Invalid(_))));
+            }
+            assert_eq!(client.info().await.unwrap(), info);
             let (workspace, chat) = a_chat(&hub).await;
             let spec = a_turn(&hub, &asked, &chat.id, protocol::prompt::Prompt::new("hi"), None).await;
             assert_eq!(spec.cli_source, source);

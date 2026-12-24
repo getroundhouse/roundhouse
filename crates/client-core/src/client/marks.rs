@@ -21,9 +21,9 @@ impl Connection {
     }
 
     fn mark<R>(&self, call: impl FnOnce(ReadMarksClient) -> rrpc::Command<MarkOutcome>) -> Result<()> {
-        let client = self.ready_application()?.client(Instant::now() + RPC_TIMEOUT);
+        let client = self.ready_application()?.client_until(Instant::now() + RPC_TIMEOUT);
         let mut attempt = self.lasting().recorder.begin::<R>(false);
-        call(ReadMarksClient::new(client))
+        call(client)
             .enqueue()
             .and_then(rrpc::CommandReply::wait)
             .map_err(ClientError::from)

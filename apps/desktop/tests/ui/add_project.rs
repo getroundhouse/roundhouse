@@ -242,7 +242,7 @@ fn a_folder_warns_as_a_provider_declares_a_separate_filesystem_while_the_dialog_
     ui.wait("the checked folder and the watch", |ui| {
         ui.has("project-folder-0") && ui.on("add-project-confirm") && hub.hub().provider_readers() == 1
     });
-    let list = ui.view().hub().watch(|api: ProvidersClient| api.configurations());
+    let list = client_core::ListWatch::new(ui.view().hub().client::<ProvidersClient>().configurations());
     let undeclared = || {
         list.current().unwrap().is_some_and(|l| {
             l.fresh && l.value.get(&remote.name).is_some() && !l.value.display.contains_key(&remote.name)

@@ -2,14 +2,15 @@ use iroh::Endpoint;
 use iroh::endpoint::Connection;
 use print_shop::{CatalogClient, PrintShop, Rename, Storefront, connection};
 use rrpc::{AtRevision, Error, Update};
-use rrpc_runtime::{Connection as Link, Limits, Server};
+use rrpc_runtime::{Connection as Link, Limits, Session};
 
 use super::shop::{Shop, title};
-use super::transport::{Loopback, endpoint, local, peers};
+use super::transport::{connected, endpoint, local, loopback, peers};
 
 #[tokio::test]
 async fn only_a_successful_rename_has_a_revision() {
-    let catalog = CatalogClient::new(Storefront::client(local(Storefront::server(Shop::default()))));
+    let session = local(Storefront::server(Shop::default()));
+    let catalog = CatalogClient::new(session.client());
     assert_eq!(catalog.rename(title("  ")).await, Ok(Rename::Empty));
     assert_eq!(catalog.current().await, Ok(None));
     let Rename::Accepted(saved) = catalog.rename(title("Alpha")).await.unwrap() else { panic!() };
@@ -22,8 +23,10 @@ async fn after_a_disconnect_the_watch_picks_up_another_edit_without_replaying_th
     let (caller, owner) = tokio::join!(endpoint(), endpoint());
     let shop = Shop::default();
     let (conn, _serving) = pair(&caller, &owner, shop.clone()).await;
-    let mut link = connection(conn.clone()).start().unwrap();
-    let catalog = CatalogClient::new(link.client::<Storefront>().unwrap());
+    let mut session = Session::new(Storefront::spec());
+    let catalog = CatalogClient::new(session.client());
+    let link = connection(conn.clone()).start().unwrap();
+    session.authenticated(link.channel()).unwrap();
     let mut watch = catalog.title().watch().await.unwrap();
     assert!(watch.initial.is_none());
 
@@ -33,20 +36,21 @@ async fn after_a_disconnect_the_watch_picks_up_another_edit_without_replaying_th
         conn.close(0u32.into(), b"disconnect");
     });
     assert_eq!(interrupted, Err(Error::Disconnected));
+    session.disconnected();
+    drop(link);
 
-    let other = CatalogClient::new(Storefront::client(local(Storefront::server(shop.clone()))));
+    let other_session = local(Storefront::server(shop.clone()));
+    let other = CatalogClient::new(other_session.client());
     assert_eq!(other.current().await.unwrap(), Some(title("Alpha")));
     let Rename::Accepted(beta) = other.rename(title("Beta")).await.unwrap() else { panic!() };
     assert_eq!(beta.revision, 2);
 
     let (another, _serving) = pair(&caller, &owner, shop).await;
-    link.replace(connection(another)).unwrap();
-    loop {
-        if let Update::Replace(latest) = watch.next().await.unwrap() {
-            assert_eq!(latest, Some(beta.value));
-            break;
-        }
-    }
+    let link = connection(another).start().unwrap();
+    session.authenticated(link.channel()).unwrap();
+    let replacement = waiting::task::for_signal("the new catalog", watch.next()).await.unwrap();
+    let Update::Replace(latest) = replacement else { panic!("expected the new catalog") };
+    assert_eq!(latest, Some(beta.value));
     assert_eq!(watch.through(), beta.revision);
     let Rename::Accepted(gamma) = catalog.rename(title("Gamma")).await.unwrap() else { panic!() };
     assert_eq!(gamma.revision, 3);
@@ -64,13 +68,12 @@ async fn two_readers_share_the_applied_catalog_and_a_slow_reader_skips_intermedi
     use std::sync::Arc;
     use std::time::Instant;
 
-    use rrpc_runtime::Session;
     use rrpc_views::ViewExt;
 
     let limits = Limits { watches: 1, ..Limits::default() };
-    let server = Server::new(Storefront::server(Shop::default()), limits);
-    let session = Session::new(Loopback(server), limits);
-    let catalog = CatalogClient::new(Storefront::client(session));
+    let channel = loopback(Storefront::server(Shop::default()), limits);
+    let session = connected(Storefront::spec(), &channel).unwrap();
+    let catalog = CatalogClient::new(session.client());
     let (view, driver) = catalog.title().view().await.unwrap();
     let slow = view.clone();
     let original = view.current().unwrap().unwrap();

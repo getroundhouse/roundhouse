@@ -5,7 +5,7 @@ use protocol::provider::inventory::{INVENTORY_READ_TIMEOUT, InstancesClient, Inv
 use protocol::provider::machines::{Binding, GithubCredentials, MachinesClient, OPEN_TIMEOUT, OpenOutcome};
 use protocol::provider::v2::{HubToProvider, ProviderV2};
 use rrpc::{Error, Side, Update};
-use rrpc_runtime::{Connection, Limits};
+use rrpc_runtime::{Connection, Limits, Session};
 use tokio::io::{duplex, split};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{advance, timeout};
@@ -18,6 +18,7 @@ type Scans = mpsc::UnboundedReceiver<oneshot::Sender<Vec<Instance>>>;
 
 struct Child {
     connection: Connection<ProviderV2>,
+    session: Session,
     machines: MachinesClient,
     instances: InstancesClient,
     bindings: mpsc::UnboundedReceiver<Binding>,
@@ -49,11 +50,13 @@ async fn connected(provider: Fake) -> Child {
     .await
     .unwrap();
     let connection = Connection::<ProviderV2>::builder(pipes).start().unwrap();
-    let client = connection.client::<HubToProvider>().unwrap();
+    let mut session = Session::new(HubToProvider::spec());
+    session.authenticated(connection.channel()).unwrap();
     Child {
         connection,
-        machines: MachinesClient::new(client.clone()),
-        instances: InstancesClient::new(client),
+        machines: MachinesClient::new(session.client()),
+        instances: InstancesClient::new(session.client()),
+        session,
         bindings,
         serving,
     }
@@ -63,11 +66,11 @@ fn binding() -> Binding {
     Binding { hub: "first".into(), worker_build: "hub-build".into() }
 }
 
-async fn bound() -> (Connection<ProviderV2>, InstancesClient, Scans) {
+async fn bound() -> (Child, Scans) {
     let (scans, rx) = mpsc::unbounded_channel();
     let child = connected(Fake { scans: Some(scans), ..Fake::default() }).await;
     assert!(matches!(child.machines.open(binding()).await.unwrap(), OpenOutcome::Opened(_)));
-    (child.connection, child.instances, rx)
+    (child, rx)
 }
 
 fn machine(id: &str) -> Instance {
@@ -76,7 +79,7 @@ fn machine(id: &str) -> Instance {
 
 #[tokio::test]
 async fn opening_machines_binds_once_to_the_hub_and_the_build_its_workers_must_run() {
-    let Child { connection, machines, instances, mut bindings, serving } = connected(Fake::default()).await;
+    let Child { connection, session, machines, instances, mut bindings, serving } = connected(Fake::default()).await;
     assert_eq!(instances.inventory().snapshot().await, Err(Error::Unauthorized));
     let binding = binding();
     for invalid in
@@ -106,7 +109,7 @@ async fn opening_machines_binds_once_to_the_hub_and_the_build_its_workers_must_r
     }
     assert_eq!(machines.open(binding).await, Ok(first));
     assert!(bindings.try_recv().is_err());
-    drop(connection);
+    drop((session, connection));
     timeout(OPEN_TIMEOUT, serving).await.unwrap().unwrap().unwrap();
 }
 
@@ -121,8 +124,8 @@ async fn binding_a_child_without_a_valid_declaration_never_opens_its_inventory()
 
 #[tokio::test(start_paused = true)]
 async fn a_slow_finite_read_registers_before_scanning_and_leaves_no_background_work() {
-    let (_connection, client, mut scans) = bound().await;
-    let read = tokio::spawn(client.inventory().snapshot());
+    let (child, mut scans) = bound().await;
+    let read = tokio::spawn(child.instances.inventory().snapshot());
     let waiting = timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap();
     advance(OPEN_TIMEOUT + Duration::from_secs(1)).await;
     let rows = vec![machine("asleep"), Instance { base_image: true, ..machine("base") }];
@@ -135,8 +138,8 @@ async fn a_slow_finite_read_registers_before_scanning_and_leaves_no_background_w
 
 #[tokio::test(start_paused = true)]
 async fn a_stalled_follow_scan_turns_stale_then_recovers_and_dropping_the_watch_stops_the_scan() {
-    let (_connection, client, mut scans) = bound().await;
-    let open = tokio::spawn(client.inventory().watch());
+    let (child, mut scans) = bound().await;
+    let open = tokio::spawn(child.instances.inventory().watch());
     let rows = vec![machine("here")];
     timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap().send(rows.clone()).unwrap();
     let mut watch = open.await.unwrap().unwrap();
@@ -158,10 +161,10 @@ async fn a_stalled_follow_scan_turns_stale_then_recovers_and_dropping_the_watch_
 
 #[tokio::test(start_paused = true)]
 async fn a_rescan_during_paging_follows_the_original_snapshot_without_mixing_rows() {
-    let (_connection, client, mut scans) = bound().await;
-    let opening = tokio::spawn(client.inventory().watch());
+    let (child, mut scans) = bound().await;
+    let opening = tokio::spawn(child.instances.inventory().watch());
     let initial = timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap();
-    let fresh = tokio::spawn(client.inventory().snapshot());
+    let fresh = tokio::spawn(child.instances.inventory().snapshot());
     let rows = vec![machine("first"), machine(&"x".repeat(3 * Limits::default().page_bytes)), machine("z")];
     initial.send(rows.clone()).unwrap();
     let rescan = timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap();
@@ -179,11 +182,11 @@ async fn a_rescan_during_paging_follows_the_original_snapshot_without_mixing_row
 
 #[tokio::test(start_paused = true)]
 async fn an_ambiguous_scan_invalidates_the_reading_for_existing_watchers_too() {
-    let (_connection, client, mut scans) = bound().await;
-    let opening = tokio::spawn(client.inventory().watch());
+    let (child, mut scans) = bound().await;
+    let opening = tokio::spawn(child.instances.inventory().watch());
     timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap().send(vec![machine("old")]).unwrap();
     let mut watch = opening.await.unwrap().unwrap();
-    let check = tokio::spawn(client.inventory().snapshot());
+    let check = tokio::spawn(child.instances.inventory().snapshot());
     let scan = timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap();
     let first = Instance { epoch: Some("one".into()), ..machine("new") };
     let second = Instance { epoch: Some("two".into()), ..machine("new") };

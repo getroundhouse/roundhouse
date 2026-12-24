@@ -12,7 +12,7 @@ use rrpc::{Context, Error, Update};
 
 use super::watches::{anchor, document};
 use crate::hub::tests::hub_in;
-use crate::server::tests::{WAIT, application_client, revocable_service};
+use crate::server::tests::{WAIT, application_session, revocable_service};
 use crate::session::Origin;
 use crate::store::tests::hold_reader;
 
@@ -24,7 +24,8 @@ async fn a_late_result_refreshes_a_distant_command_and_the_rest_can_be_read_sepa
     hub.store().seed_events(&document().chat, &events).unwrap();
     let connection = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub.clone(), &connection);
-    let client = TranscriptsClient::new(application_client(service, None));
+    let client_session = application_session(service, None);
+    let client = TranscriptsClient::new(client_session.client());
     let mut watch = client.follow(document(), anchor(1)).watch().await.unwrap();
     let Update::Value(open) = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
     assert!(matches!(open.change, Change::Replace { newest, .. } if newest.len() == 1));
@@ -111,7 +112,8 @@ async fn a_passage_charges_for_the_child_name_the_reader_used() {
     hub.store().seed_events(&document().chat, &[(1, within("c", text("m", "word")))]).unwrap();
     let connection = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub, &connection);
-    let client = TranscriptsClient::new(application_client(service, None));
+    let client_session = application_session(service, None);
+    let client = TranscriptsClient::new(client_session.client());
     let part = Part {
         document: Document { child: Some(alias.into()), ..document() },
         item: ItemId { seq: Seq::FIRST, member: 0 },
@@ -141,8 +143,10 @@ async fn a_find_releases_its_snapshot_before_delivery_and_counts_only_the_origin
     let (mut service, _revoke) = revocable_service(hub.clone(), &connection);
     service.limits.page_bytes = 128;
     let pause = Arc::new(Pause::default());
-    let delayed = TranscriptsClient::new(application_client(service.clone(), Some(pause.clone())));
-    let fresh = TranscriptsClient::new(application_client(service, None));
+    let delayed_session = application_session(service.clone(), Some(pause.clone()));
+    let delayed = TranscriptsClient::new(delayed_session.client());
+    let fresh_session = application_session(service, None);
+    let fresh = TranscriptsClient::new(fresh_session.client());
 
     let first = tokio::spawn(delayed.find(doc.clone(), "needle".into()).snapshot());
     tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
@@ -166,7 +170,8 @@ async fn a_find_that_exceeds_the_total_budget_never_returns_a_partial_count() {
     let (mut service, _revoke) = revocable_service(hub, &connection);
     service.limits.page_bytes = 128;
     service.limits.snapshot_bytes = 1024;
-    let client = TranscriptsClient::new(application_client(service, None));
+    let client_session = application_session(service, None);
+    let client = TranscriptsClient::new(client_session.client());
     assert_eq!(client.find(document(), "needle".into()).snapshot().await, Ok(Matches::LimitTooSmall));
     assert_eq!(
         client.find(document(), "miss".into()).snapshot().await,

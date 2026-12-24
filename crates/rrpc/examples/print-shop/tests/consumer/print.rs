@@ -90,7 +90,8 @@ fn expiry() -> u64 {
 
 #[tokio::test]
 async fn a_finished_job_yields_a_reference_and_verified_bytes_survive_the_sources_expiry() {
-    let (desk, client, job, target) = printer(true).await;
+    let (desk, session, job, target) = printer(true).await;
+    let client = session.client();
     let reference = observe(&client, job).await;
     let discovered: Job<Print> = rrpc::decode(&rrpc::encode(job).unwrap()).unwrap();
     let second = observe(&client, discovered).await;
@@ -174,7 +175,8 @@ impl rrpc_transfer_store::Checkpoint for Stalled {
 
 #[tokio::test(start_paused = true)]
 async fn the_original_download_deadline_also_bounds_stuck_appends_and_publication() {
-    let (_desk, client, job, _target) = printer(true).await;
+    let (_desk, session, job, _target) = printer(true).await;
+    let client = session.client();
     let reference = observe(&client, job).await;
     for offset in [0, 8] {
         let mut stalled = Stalled { object: reference.identity().clone(), offset, deadline: expiry() };
@@ -189,7 +191,8 @@ async fn the_original_download_deadline_also_bounds_stuck_appends_and_publicatio
 async fn an_interrupted_upload_resumes_the_same_pinned_source_from_the_receivers_checkpoint() {
     use rrpc_transfer_store::{Checkpoint, MAX_CHUNK};
 
-    let (desk, client, _job, mut target) = printer(true).await;
+    let (desk, session, _job, mut target) = printer(true).await;
+    let client = session.client();
     let chunk = MAX_CHUNK as usize;
     let mut bytes = vec![1; 2 * chunk + 5];
     bytes[chunk..2 * chunk].fill(2);

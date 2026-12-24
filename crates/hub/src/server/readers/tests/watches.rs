@@ -11,7 +11,7 @@ use rrpc::{Context, Delivery, Error, Source, Update};
 
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, writing};
 use crate::server::rpc::Service;
-use crate::server::tests::{WAIT, application_client, revocable_service};
+use crate::server::tests::{WAIT, application_session, revocable_service};
 use crate::session::{Item, Origin};
 use crate::store::tests::hold_reader;
 
@@ -32,8 +32,10 @@ async fn a_reader_belongs_to_just_one_watch_even_on_the_same_device() {
     let connection = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub.clone(), &connection);
     let (other, _revoke_other) = revocable_service(hub, &connection);
-    let client = TranscriptsClient::new(application_client(service, None));
-    let foreign = TranscriptsClient::new(application_client(other, None));
+    let client_session = application_session(service, None);
+    let client = TranscriptsClient::new(client_session.client());
+    let foreign_session = application_session(other, None);
+    let foreign = TranscriptsClient::new(foreign_session.client());
 
     let once = client.follow(document(), Window::LATEST).snapshot().await.unwrap();
     assert_eq!(client.move_window(once.reader, anchor(1), 1).await, Err(Error::Expired));

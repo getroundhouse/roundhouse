@@ -1,6 +1,25 @@
 # Typed calls and subscriptions
 
-**[Choose a pattern in the print shop](examples/print-shop/README.md)** for runnable examples of Roundhouse commands, subscriptions, recovery, jobs and transfers.
+## Quick start
+
+Keep a generated client for as long as the same device can act on the same hub. A caller can run a query, submit a command and open a watch through that client. The host handles authentication and reconnects for all callers.
+
+Run the [print shop walk-through](examples/print-shop/README.md#quick-start). It starts both peers on local pipes, edits a title and restarts the shop. The same client and watch see the new catalog.
+
+```sh
+cargo test --locked -p print-shop --test consumer quick_start::
+```
+
+| Who writes the code | What it uses |
+|---|---|
+| Service author | Declare messages, methods and directions with `rrpc`. Implement the generated trait on the server. |
+| Caller | Take a generated client. Await a query or command, or use `.snapshot()` or `.watch()` on a subscription. |
+| Host | Keep one `rrpc_runtime::Session` per authorization. Supply each authenticated connection and report its loss. |
+| UI adapter | Draw the current value from the watch. Use the command reply to end progress or show a refusal. |
+
+The host gives callers a generated client such as `CatalogClient::new(session.client())`. Inside rRPC, `Link` connects that client to the runtime. Tests can supply a stand-in link. Application calls need only the generated client.
+
+## Service declarations
 
 Declare wire values with `#[rrpc::message]`. A field or variant keeps its number when renamed. Give each nested value its own declaration. `#[rrpc::message(transparent)]` encodes a single field directly.
 
@@ -37,12 +56,12 @@ Use `Side::Responder` for calls back to the initiator. Omit `caller` for a symme
 
 Change the application version for an incompatible change to the service contract. Change the rRPC wire version when a peer using the previous framing, encoding or exchange rules would misread the new protocol. A library release alone leaves the identifier unchanged. Pin the complete identifier in an application test so a wire change prompts a review of which peers can still connect.
 
-**Start once per transport.** Give `rrpc_runtime::Connection::<Shop>::builder(transport)` a negotiated transport. Attach the authorized router with `.serve(ToShop::server(handler))`, or omit it for an outgoing-only connection. Call `.start()?` on the runtime or `.start_on(handle)?` from another thread. The runtime checks the profile and side before dispatch. Keep the connection alive. Each `PricesClient::new(connection.client::<ToShop>()?)` shares the outgoing session and its admission limits. Either peer can serve and call at the same time.
+**Start once per transport.** Give `rrpc_runtime::Connection::<Shop>::builder(transport)` a negotiated transport. Attach the authorized router with `.serve(ToShop::server(handler))`, or omit it for an outgoing-only connection. Call `.start()?` on the runtime or `.start_on(handle)?` from another thread. The runtime checks the profile and side before dispatch. Keep the connection alive. Either peer can serve and call at the same time.
 
 - Iroh supplies the authenticated key and selected ALPN. Pass `rrpc_iroh::Iroh::new(raw)` for a dedicated connection. If the host accepted a stream to check access on first use, pass it unread through `.with_accepted(stream)`. Every stream starts with the first frame length.
 - For a trusted pair of pipes, use `rrpc_stdio::negotiate_profile::<Shop>` with complementary sides and a peer identity supplied by the host. Each peer sends its side, a one-byte length and the same complete identifier. Both sides check the preface before dispatch.
 
-**Lifetime.** `connection.closed().await` returns the local reason once incoming exchanges have ended. Started commands can still be running. After transport loss the host can supply a new builder to `connection.replace(...)` for the same authorized peer, side, profile, limits and history. Attach the new router and choose the send policy again. Existing watches can follow a replacement. `Connection::replace` closes the old `Duplex`, which must wake I/O so pending commands terminate. Plain `Session::replace` detaches ordered calls, but leaves independent calls on their original transport until they terminate. A different scope or history needs a fresh connection and baseline. Explicit `connection.close(reason)` or dropping the owner ends recovery, even if a caller keeps a client.
+**Lifetime.** A `Connection` owns one transport. Calling `connection.close(reason)` or dropping the owner closes the transport. `connection.closed().await` returns the local reason once incoming exchanges have ended. Started commands can still be running. The [session](#keeping-clients-through-a-redial) determines how long a caller can keep using its client.
 
 **Compression.** A profile with `.zstd()` requires both peers to read plain and Zstandard frames. Sending defaults to plain. Each side can choose `.with_compression(Compression::Zstd)` independently. Keep secrets separate from peer-controlled data. The [print shop tests](examples/print-shop/tests/consumer/duplex.rs) exercise the same profile over both adapters.
 
@@ -50,11 +69,27 @@ Roundhouse uses compression on paired Client 7 connections, including direct LAN
 
 The four-byte big-endian header holds a four-bit encoding tag followed by the byte length of the body. Plain frames use tag 0. Tag 8 marks a single independent Zstandard frame. The Zstandard header must give the decoded size. Both sizes must fit the frame limit. Snapshot pagination uses the original bytes. Profiles limit frames to less than 256 MiB. Compression and decompression share a process-wide limit of one blocking job per available CPU, including work that outlives a cancelled wait.
 
+## Keeping clients through a redial
+
+The host creates `Session::new(ToShop::spec())` and hands out `PricesClient::new(session.client())`.
+
+After checking the peer, call `session.authenticated(connection.channel())?`. Queries, commands and watches can start immediately. When an action depends on a particular snapshot, wait for that snapshot in the application. Other calls can proceed while it loads.
+
+Call `session.disconnected()` on loss. A command submitted offline fails immediately. Each admitted command stays on the original connection and counts in its drain. Watch registrations share that connection's call capacity, and each watch holds a watch slot.
+
+Keep the session through temporary outages. End it on revocation or a change of hub or device and invalidate the shared views. Old clients cannot act on the next pairing. When an authorization lasts only for one worker process, end its session with that process.
+
+**Automatic reconnects.** Call [`reconnect::run`](../rrpc-runtime/src/reconnect.rs) on the connection thread. Supply the startup timeout, retry delays and three functions that connect and authenticate the peer, wait for an event or deadline, and publish state changes. Return `Event::Ready` directly from a successful dial. The runtime resets the backoff.
+
+A host that tracks initial data separately can return `Event::CatchingUp` to start the timeout. Report `Event::Ready` when the data arrives. Calls on the authenticated session can proceed throughout.
+
 ## Unary calls
 
 See [unconditional renames](examples/print-shop/tests/consumer/rename.rs) and [conditional queue edits](examples/print-shop/tests/consumer/orders.rs) for two uses of a revision.
 
-A generated RPC returns an inert `Query<T>` or `Command<T>`. Await it for `Result<T>`. Use `AtRevision<T>` wherever an input or outcome requires a revision. The application checks preconditions alongside the write. A generic function taking a future can use `.into_future()`.
+A generated RPC returns an inert `Query<T>` or `Command<T>`. Await it for `Result<T>`. Use `AtRevision<T>` wherever an input or outcome requires a revision. A generic function taking a future can use `.into_future()`.
+
+The session admits a new command on its current connection. A menu can stay open during a reconnect. If an edit depends on a particular version of a record, send the expected revision with the edit. The handler can then reject an outdated edit even when the connection never changed.
 
 Call `.enqueue()?` to reserve capacity, order, connection and deadline synchronously. Otherwise the first poll admits the call. Spawning independent tasks gives no submission order. An admission error sends nothing and leaves earlier submissions intact.
 
@@ -63,7 +98,7 @@ Call `.enqueue()?` to reserve capacity, order, connection and deadline synchrono
 | `Query<T>` | `PendingQuery<T>` | Cancels an independent query and frees local capacity immediately. See [ordered calls](#ordered-calls) for shared streams. |
 | `Command<T>` | `CommandReply<T>` | Stops observing the reply. The connection continues the attempt. |
 
-Create the session on its runtime or pass a handle to `Session::with_executor`. Await an admitted handle or call `.wait()` on a dedicated blocking thread. Links use `Pending<T>` for `Link::enqueue` and `Response::Pending`.
+Await an admitted handle or call `.wait()` on a dedicated blocking thread.
 
 Cancelling an independent query closes its stream once any active poll returns. On stdio, a pending chunk can delay closure until credit arrives or `io_timeout` expires. When the server sees closure it drops the async handler. Blocking work already running must check cancellation itself.
 
@@ -79,7 +114,7 @@ Each receiver measures the remaining duration from the request's arrival. Transi
 
 **Each direction has its own cutoff.** Calling either API sets the cutoff immediately, before polling the returned future. Dropping a wait leaves the work running. Completion says nothing about success.
 
-**Outgoing commands.** `Session::drain_commands()` and `Connection::drain_commands()` capture the session’s outstanding commands. Queries and watches never count. A reply, failure, timeout or disconnect ends each attempt. Later commands can run and count toward another, overlapping wait. Use `drain_commands_except(&["Connection.set_activity"])` to skip qualified method names for one wait. See [replacement](#connections) and the [Iroh and stdio tests](examples/print-shop/tests/consumer/cancellation.rs).
+**Outgoing commands.** `Connection::drain_commands()` captures outstanding commands on that connection. Queries and watches never count. A reply, failure, timeout or disconnect ends each attempt. Later commands can run and count toward another, overlapping wait. Use `drain_commands_except(&["Connection.set_activity"])` to skip qualified method names for one wait. See the [Iroh and stdio tests](examples/print-shop/tests/consumer/cancellation.rs).
 
 **Incoming commands.** Create one `rrpc_runtime::ServerDrain::default()` for the host. Attach it with `builder.with_server_drain(drain.clone())` on each connection, including replacements, or with `Server::with_server_drain` when serving streams directly.
 
@@ -98,7 +133,7 @@ A unary handler returns `HandlerResult<T>`. Use `cx.reply(value)`. A local handl
 
 A direct relay may return `cx.forward(destination.print(id, page))` after authorizing the destination. Only the returned instruction takes effect. The dispatcher checks the same ordering key and call kind, caps the deadline and admits the downstream call before releasing the turn. The original caller gets the downstream reply. Use this only for ordered calls. If a local commit depends on the answer, await it inside the handler.
 
-When authorization depends on a specific connection, keep that session fixed from the access check through downstream admission. The dispatcher admits the call after the handler returns. For example, on reconnect publish a new client with its own session and let each handler keep the client it authorized. Calling `Session::replace` on the shared session in that interval could route an authorized call to a different connection.
+When authorization lasts for one connection, end its session when the connection closes. The dispatcher admits a forwarded call after the handler returns. The client must still address the peer the handler authorized.
 
 Both peers must agree to ordered calls. Each active key uses one duplex stream. The receiver checks consecutive request numbers and dispatches in stream order. Replies carry those numbers and may return out of order. A blocked reply write can delay other replies on that key. Each key can use up to `calls - 1` slots to leave room for another. With one slot only one call can run. Already-sent ordered calls keep consuming replies and holding slots when their handle is dropped. Unsent queued ordered queries with a closed reply receiver are skipped without taking a ticket.
 
@@ -140,11 +175,15 @@ Each batch or progress update normally clones the snapshot once because the prev
 
 Use `.at_least(revision)` before opening or `wait_through(revision, deadline)` on a consumer thread. A local timeout leaves a committed write intact. During watch recovery, the last value remains visible but stale until a complete replacement passes `validate`. A failed change ends the driver. Reopen to recover.
 
-A host can create `View::new()` before connecting. Schedule the future returned by `view.connect(read.view())` on each new session. A new session can supply a lower revision unless the read specifies a minimum. Call `disconnect()` for a transient interruption and `invalidate(error)` before changing authenticated peers, callers or access scopes.
+A host can create `View::new()` before connecting. Schedule the future returned by `view.connect(read.view())` once for the session. Its watch follows redials. Call `invalidate(error)` before changing authenticated peers, callers or access scopes.
+
+**Sharing across screens.** When screens open the same read independently, the host can keep `let subscriptions = rrpc_views::Subscriptions::new(session.client());` and hand out `let catalog: CatalogClient = subscriptions.client();`. Call `subscriptions.start(schedule)` after authentication and `subscriptions.disconnected()` on loss. Each screen can then take `rrpc_views::Shared::new(catalog.title())` and observe its `view()`. Identical reads share one driver until the last handle drops. [Roundhouse’s host](../client-core/src/client/lists.rs) also clears the published values before switching to a different pairing.
 
 ## Recovery
 
-A snapshot consumes one baseline. A watch registers once, returns the initial value and follows changes. Supply another authenticated connection to `Session::replace` to recover watches. A replacement includes the prior lower bound. Advance local visibility only after applying an update.
+A snapshot consumes one baseline. A watch registers once, returns the initial value and follows changes. Advance local visibility only after applying an update.
+
+An authenticated redial starts a new history for state and live watches. The last complete value can remain visible as stale. rRPC discards partial pages and buffered changes from the old connection. It supplies a complete replacement even when its revision is lower. An explicit `.at_least(revision)` still applies. A gap on the same connection keeps the learned lower bound. Processing watches resume at the saved cursor and reject a different source.
 
 An explicit open returns the typed `Admission` when a service can refuse. A refusal during automatic recovery ends that watch with `Error::Unavailable`. The last delivered position stays unchanged and the reader stays unready. Open explicitly to obtain the current reason.
 

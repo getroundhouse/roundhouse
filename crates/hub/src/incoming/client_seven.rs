@@ -97,7 +97,7 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     let client =
         client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
             .unwrap();
-    let projects = ProjectsClient::new(client.application_client().unwrap().clone());
+    let projects = client.application_client::<ProjectsClient>().unwrap();
     let mut watch = projects.summaries().watch().await.unwrap();
     let project = watch.initial.projects.first().unwrap();
     assert_eq!(project.id.as_str(), "r");
@@ -122,7 +122,7 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     assert!((1..size).contains(&(after.udp_rx.bytes - before.udp_rx.bytes)));
 
     let view = client_core::Hub::caught_up_on(&client);
-    let names = view.watch(|api: ProjectsClient| api.summaries());
+    let names = client_core::ListWatch::new(view.client::<ProjectsClient>().summaries());
     assert_eq!(projects_through(names.clone(), saved.rev).await.projects, changed.projects);
     let mut status = client.status().unwrap().watch().await.unwrap();
     assert_eq!(status.initial.reading.requests, 0);
@@ -193,7 +193,7 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
     assert_eq!(idle.reading.requests, 0);
     assert!(idle.through > busy.through);
     assert_eq!(idle.reading.clients, 1);
-    let projects = ProjectsClient::new(client.application_client().unwrap().clone());
+    let projects = client.application_client::<ProjectsClient>().unwrap();
     let list = projects.summaries().snapshot().await.unwrap();
     assert_eq!(list.projects[0].id.as_str(), "r");
     wire.close(0u32.into(), b"done");
@@ -235,7 +235,7 @@ async fn two_windows_on_one_device_delay_updates_independently() {
     let mut dialed = Some(other.clone());
     let link = client_core::OnHub::connect(move || dialed.take().ok_or_else(|| rrpc::Error::Disconnected.into()));
     let window = link.hub();
-    let projects = window.watch(|api: ProjectsClient| api.summaries());
+    let projects = client_core::ListWatch::new(window.client::<ProjectsClient>().summaries());
     let (left, right, list) = tokio::join!(
         other.status().unwrap().watch(),
         other.status().unwrap().snapshot(),
@@ -356,7 +356,7 @@ async fn two_sign_ins_share_one_registration_over_client_seven() {
     let connection =
         client_dial::start_v7(&tokio::runtime::Handle::current(), wire.clone(), device.closer(), Compression::Zstd)
             .unwrap();
-    let client = McpOAuthClient::new(connection.application_client().unwrap().clone());
+    let client = connection.application_client::<McpOAuthClient>().unwrap();
     let server = StandIn::with(Script {
         client_documents: false,
         client_auth_methods: Some(vec!["client_secret_post"]),

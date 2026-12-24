@@ -129,7 +129,7 @@ impl Editor {
             let name = options.iter().find(|o| o.1).map_or_else(String::new, |o| o.0.clone());
             control = control.child(
                 look::button(("speed-menu", i), ButtonKind::Borderless, ControlSize::Small, name)
-                    .off(self.saving)
+                    .off(self.saving())
                     .menu(Anchor::TopLeft, move |mut menu, _, _| {
                         for (name, chosen, apply) in options.clone() {
                             menu = menu.row(look::menu_row(name).chosen(chosen).on_choose(apply));

@@ -20,7 +20,7 @@ macro_rules! pinned {
 }
 
 pinned! {
-    "client_calls/projects.rs" => [MachineInfo(_), BuildLog(_)],
+    "client_calls/projects.rs" => [BuildLog(_)],
     "client_calls/hub_settings.rs" => [HubSettings(_)],
     "client_calls/replies.rs" => [
         Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), PromptRecorded(_), Attachment(_), AttachmentData(_),

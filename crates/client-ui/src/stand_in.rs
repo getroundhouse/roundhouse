@@ -47,13 +47,18 @@ impl<V: Render> Render for Cached<V> {
     }
 }
 
+pub(crate) fn connection() -> (client_core::Connection, mpsc::UnboundedReceiver<Call>) {
+    let (asked, calls) = mpsc::unbounded_channel();
+    (stand_in_hub::sending_to(ClientToHub::client(Asked(asked))), calls)
+}
+
 /// A window on the view `make` makes, and the calls it makes to its hub.
 pub(crate) fn open<V: Render>(
     cx: &mut TestAppContext,
     make: impl FnOnce(&Hub, &mut Context<V>) -> V,
 ) -> (Entity<V>, mpsc::UnboundedReceiver<Call>, &mut VisualTestContext) {
-    let (asked, calls) = mpsc::unbounded_channel();
-    let hub = Hub::caught_up_on(&stand_in_hub::sending_to(ClientToHub::client(Asked(asked))));
+    let (connection, calls) = connection();
+    let hub = Hub::caught_up_on(&connection);
     let (view, cx) = window(cx, |cx| make(&hub, cx));
     (view, calls, cx)
 }

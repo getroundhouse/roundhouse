@@ -10,6 +10,7 @@ mod git_app;
 mod git_app_rows;
 mod git_blocked;
 mod git_sign_in;
+mod installations;
 mod machines;
 mod made_up;
 mod mcp_oauth;

@@ -205,12 +205,12 @@ fn the_card_and_an_older_menu_choice_start_the_latest_update_on_seven(cx: &mut T
     });
     offer("1.2.4");
     ui.wait("the new offer without the old refusal", |ui| {
-        matches!(ui.build_line().update, Some(Updating::Hub { target, updating: false, problem: None, .. }) if target.version == "1.2.4")
+        matches!(ui.build_line().update, Some(Updating::Hub { next, updating: false, problem: None, .. }) if next == "1.2.4")
     });
     ui.cx.update(|cx| desktop::menu_bar::use_the_item(Some(Choice::Update), cx));
     ui.wait("the hub to attempt the newer release", |ui| {
-        matches!(ui.build_line().update, Some(Updating::Hub { target, problem: Some(why), .. })
-            if target.version == "1.2.4" && why.contains("SHA-256"))
+        matches!(ui.build_line().update, Some(Updating::Hub { next, problem: Some(why), .. })
+            if next == "1.2.4" && why.contains("SHA-256"))
     });
     assert_eq!(hub.asked().count("hub_update_to"), 0);
 }
@@ -225,20 +225,22 @@ fn a_late_refusal_cannot_answer_the_same_update_on_a_new_connection(cx: &mut Tes
     let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     ui.wait("the update", |ui| ui.has("update-hub"));
     let linked = ui.view().hub().clone();
-    let first = linked.round();
     let requests = linked.watch_requests();
     let held = hub.wire().hold_seven_replies("HubUpdates.update", UpdateOutcome::Unavailable { reason: "old".into() });
     ui.click("update-hub");
     ui.wait("the original request", |_| held.held() == 1);
 
-    let next = hub.connector_with_seven()(&"desktop".into()).unwrap();
-    linked.carry_on_to(&next);
-    ui.wait("the same offer on the new connection", |ui| {
-        matches!(ui.build_line().update, Some(Updating::Hub { target, updating: false, .. }) if target.round != first)
-            && ui.has("update-hub")
-    });
+    let list = hub.wire().held_list.clone();
+    list.hold();
+    crate::catching_up::connect_again(&mut ui);
+    ui.wait("the next list", |_| list.held() > 0);
+    list.let_go();
+    ui.wait("the same offer on the new connection", |ui| ui.on("update-hub"));
+    ui.wait("the old observer to stop", |_| requests.pending().count == 0);
+    assert_eq!(held.held(), 1);
     held.let_go();
-    ui.wait("the first answer", |_| requests.completed().iter().any(|call| call.name == "HubUpdates.update"));
+    ui.wait("the hub to release the late reply", |_| held.held() == 0);
+    ui.frame();
     assert!(matches!(ui.build_line().update, Some(Updating::Hub { updating: false, problem: None, .. })));
     ui.click("update-hub");
     ui.wait("an explicit attempt on the new connection", |ui| {

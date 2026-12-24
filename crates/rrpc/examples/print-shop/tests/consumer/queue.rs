@@ -11,6 +11,7 @@ use tokio::time::timeout;
 
 use super::duplex::pipes;
 use super::shop::title;
+use super::transport::connected;
 use super::{endpoint, peers};
 
 struct Printer;
@@ -68,12 +69,14 @@ async fn one_printer_can_pause_while_another_finishes_across_iroh_and_stdio() {
     .unwrap();
     let _printing = Connection::<PrintShop>::builder(peer).with_limits(limits).serve(press).start().unwrap();
     let link = Connection::<PrintShop>::builder(link).with_limits(limits).start().unwrap();
-    let desk = Desk(PagesClient::new(link.client::<ToPress>().unwrap()));
+    let press = connected(ToPress::spec(), link.channel()).unwrap();
+    let desk = Desk(PagesClient::new(press.client()));
     let (caller, owner) = tokio::join!(endpoint(), endpoint());
     let (a, b) = peers(&caller, &owner).await;
     let _serving = connection(b).with_limits(limits).serve(ToDesk::server(desk)).start().unwrap();
     let counter = connection(a).with_limits(limits).start().unwrap();
-    let client = PagesClient::new(counter.client::<ToDesk>().unwrap());
+    let desk = connected(ToDesk::spec(), counter.channel()).unwrap();
+    let client = PagesClient::new(desk.client());
 
     let first = client.print(1, 1).enqueue().unwrap();
     drop(client.print(1, 2).enqueue().unwrap());
@@ -97,8 +100,10 @@ async fn closing_or_replacing_a_connection_ends_the_drain_on_the_old_transport()
     for replace in [false, true] {
         let (a, peer) = pipes::<PrintShop>().await;
         let mut link = Connection::<PrintShop>::builder(a).start().unwrap();
-        let catalog = CatalogClient::new(link.client::<Storefront>().unwrap());
-        let pages = PagesClient::new(link.client::<ToPress>().unwrap());
+        let mut store = connected(Storefront::spec(), link.channel()).unwrap();
+        let mut press = connected(ToPress::spec(), link.channel()).unwrap();
+        let catalog = CatalogClient::new(store.client());
+        let pages = PagesClient::new(press.client());
         drop(catalog.rename(title("held")).enqueue().unwrap());
         drop(pages.print(1, 1).enqueue().unwrap());
 
@@ -109,7 +114,12 @@ async fn closing_or_replacing_a_connection_ends_the_drain_on_the_old_transport()
         assert!(timeout(WITHIN, &mut drain).await.is_err());
         let (next, _next_peer) = pipes::<PrintShop>().await;
         if replace {
-            link.replace(Connection::builder(next)).unwrap();
+            store.disconnected();
+            press.disconnected();
+            link = Connection::<PrintShop>::builder(next).start().unwrap();
+            for session in [&mut store, &mut press] {
+                session.authenticated(link.channel()).unwrap();
+            }
         } else {
             link.close(Error::Disconnected);
         }

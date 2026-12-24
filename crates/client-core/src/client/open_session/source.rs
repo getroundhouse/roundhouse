@@ -56,8 +56,8 @@ impl SessionSource {
         if self.current.is_none() {
             change(held).reconnected();
             self.reader.start(connection)?;
-            let client = connection.application_client().ok_or(Error::Disconnected)?.clone();
-            let records = ChatRecordsClient::new(client).current(self.reader.document.chat.clone());
+            let client = connection.application_client::<ChatRecordsClient>().ok_or(Error::Disconnected)?;
+            let records = client.current(self.reader.document.chat.clone());
             self.current = Some(Watch::watch(connection, self.reader.wake.clone(), records)?);
             if self.reader.document.child.is_none() {
                 self.outline = Some(connection.outline(self.reader.document.chat.clone(), self.reader.wake.clone())?);
@@ -130,7 +130,7 @@ impl SessionSource {
         let requests = change(held).requests_to_fetch();
         if !requests.is_empty() {
             let chat = self.reader.document.chat.clone();
-            let client = TranscriptsClient::new(connection.application_client().ok_or(Error::Disconnected)?.clone());
+            let client = connection.application_client::<TranscriptsClient>().ok_or(Error::Disconnected)?;
             let read = Inbox::start(connection, self.reader.wake.clone(), |out| async move {
                 let mut items = Vec::with_capacity(requests.len());
                 for seq in requests {

@@ -4,18 +4,88 @@ Start with the smallest promise the caller needs. The print shop uses the public
 
 The tables suggest patterns for Roundhouse. Some of those calls use other protocols in the app. The example keeps [wire declarations](src/catalog.rs) and [connection setup](src/connection.rs) in one crate. Only the latter needs the runtime and transport.
 
-Run the examples from the workspace root. Use a module name to narrow the run.
+## Quick start
+
+Run [the complete example](tests/consumer/quick_start.rs) from the workspace root. It connects the counter and shop with in-memory pipes. Both endpoints run in the test. The example needs no hub, network access or credentials.
 
 ```sh
-cargo test --locked -p print-shop
-cargo test --locked -p print-shop --test consumer recovery::
+cargo test --locked -p print-shop --test consumer quick_start::
 ```
+
+### Declare the service
+
+In [the wire package](src/catalog.rs), `Catalog` describes three operations. The macro generates a `CatalogClient` for callers and a `Catalog` trait for the shop.
+
+```rust
+#[rrpc::service]
+pub trait Catalog {
+    #[rpc(timeout = INTERACTIVE)]
+    fn rename(request: Title) -> Command<Rename>;
+
+    #[rpc(timeout = INTERACTIVE)]
+    fn current() -> Query<Option<Title>>;
+
+    #[subscription]
+    fn title() -> State<Option<Title>, Title>;
+}
+```
+
+`Storefront` groups the services available to the counter. [The shop](tests/consumer/shop.rs) implements the handlers. It rejects a blank title with `cx.reply(Rename::Empty)`. For a valid title it records the name, advances the revision and publishes the change under one lock. The watch registers under that lock so an edit cannot slip past the opening snapshot.
+
+### Start the peers
+
+The host creates one session and gives the counter a typed client. [The pipe helper](tests/consumer/duplex.rs) negotiates the [profile](src/connection.rs) for both ends. A real host must verify each peer before granting access.
+
+```rust
+let mut session = Session::new(Storefront::spec());
+let catalog = CatalogClient::new(session.client());
+
+let (counter, shop) = pipes::<PrintShop>().await;
+let server = Connection::<PrintShop>::builder(shop)
+    .serve(Storefront::server(Shop::default()))
+    .start()?;
+let link = Connection::<PrintShop>::builder(counter).start()?;
+session.authenticated(link.channel())?;
+```
+
+Keep `server` and `link` alive while using these pipes. The counter can call the shop immediately. If an action needs [stock information](tests/consumer/setup.rs), wait for that information before offering the action. Other calls can proceed.
+
+### Use the catalog
+
+The counter uses `CatalogClient` to read the title once or watch it change. The command tells the counter whether the shop accepted the edit. The watch supplies the title to display, including edits from other counters.
+
+```rust
+assert_eq!(catalog.current().await?, None);
+let mut titles = catalog.title().watch().await?;
+assert_eq!(titles.initial, None);
+assert_eq!(catalog.rename(title(" ")).await?, Rename::Empty);
+assert!(matches!(catalog.rename(title("Atlas")).await?, Rename::Accepted(_)));
+assert!(matches!(titles.next().await?, Update::Value(name) if name == title("Atlas")));
+```
+
+The `?` propagates an rRPC failure. `Rename::Empty` confirms the shop refused the edit. A lost reply leaves the result uncertain. The client never resends the command automatically.
+
+The watch and the command reply can arrive in either order. If the watch already shows another counter's edit to `Harbor`, a late acknowledgment of `Atlas` leaves `Harbor` on screen.
+
+### Restart the shop
+
+The host calls `session.disconnected()`, drops both connections and starts a fresh shop with the same peer identities. While offline, `catalog.rename(title("Offline")).enqueue()` returns `Err(Error::Disconnected)` immediately. The host repeats the connection setup with the existing session.
+
+```rust
+assert!(matches!(titles.next().await?, Update::Replace(None)));
+assert_eq!(titles.through(), 0);
+assert_eq!(catalog.current().await?, None);
+```
+
+The original watch receives a complete catalog at revision zero. The same typed client can issue a new query. For a different peer, end the session and start another.
+
+The test drives the disconnect explicitly. A host can use [the reconnect loop](../../README.md#keeping-clients-through-a-redial) to schedule attempts. The [Iroh example](tests/consumer/rename.rs) drops the connection after the shop commits and before it replies.
 
 ## Commands
 
 Start with [the service declarations](src/catalog.rs), [handlers](tests/consumer/shop.rs) and [callers](tests/consumer/rename.rs). A direct `.await` makes one attempt, which may still take effect after a timeout or disconnect. The desk can confirm an order entered its queue. Only the press can confirm it printed a page.
 
-On a dedicated blocking thread, use `call.until(deadline).enqueue()?.wait()` as in [the provider check](../../../client-core/src/client/providers.rs). Keep `wait()` off the UI and executor threads.
+On a dedicated blocking thread, use `call.until(deadline).enqueue()?.wait()` as in [the proposal history read](../../../client-core/src/client/proposals.rs). Keep `wait()` off the UI and executor threads.
 
 The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query and a command reply over Iroh and stdio. See what frees the single call slot and what each side waits for during shutdown.
 
@@ -50,7 +120,7 @@ The [cancellation and drain tests](tests/consumer/cancellation.rs) drop a query 
 3. On a fresh desk, load the last cursor for that order and open with `.after(saved)`. This also covers a disconnect between a commit and its acknowledgement. On `GenerationLost`, stop and report that the old run cannot resume. Starting a fresh run is an application decision.
 4. Stop publishing before a planned shutdown and put a deadline around `flush()`. A retained topic must drain before you can retire it.
 
-An existing watch follows [transport replacement](tests/consumer/events.rs). A fresh watch needs the application's saved progress. The press keeps its history in memory. Reopening the desk exercises recovery while that press survives.
+An existing watch follows the [session across reconnects](tests/consumer/events.rs). A fresh watch needs the application's saved progress. The press keeps its history in memory. Reopening the desk exercises recovery while that press survives.
 
 | Can a gap be tolerated? | Can a position repeat within one watch? | Example |
 |---|---|---|

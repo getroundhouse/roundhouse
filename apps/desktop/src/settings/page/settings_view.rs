@@ -1,8 +1,7 @@
 use std::rc::Rc;
 
 use client_core::records::Snapshot;
-use client_core::{Hub, RecordsFeed, Round};
-use client_ui::StatusBox;
+use client_core::{Hub, RecordsFeed};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::input::InputState;
@@ -13,10 +12,15 @@ use gpui_kit::{
     RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
     div,
 };
-use protocol::client::switches::Switches;
+use protocol::client::account_limits::AccountLimitsClient;
+use protocol::client::agent_catalog::AgentCatalogClient;
+use protocol::client::github_accounts::GithubLoginsClient;
+use protocol::client::machines::MachinesClient;
+use protocol::client::providers::ProvidersClient;
 
 use super::navigation::Navigation;
 use super::panel::OpenPanel;
+use super::rows::Setting;
 use super::{agents, general, git, hub_lists, layout, notifications, permissions, providers, rows, sidebar, voice};
 use crate::app::TOP_STRIP;
 use crate::tool_sign_in::ToolSigningIn;
@@ -36,8 +40,7 @@ pub(crate) struct OfHub {
     pub(crate) tool_sign_in: Entity<ToolSigningIn>,
 }
 
-/// Client-core's copy of the hub's records has taken in the record an answer carries by the time the answer comes, so
-/// what's read of it then needn't wait.
+/// For pages still using the Client 6 records feed. Pass generated clients to new controls.
 #[derive(Clone)]
 pub(crate) struct Asking {
     pub(crate) hub: Hub,
@@ -111,7 +114,7 @@ impl RenderOnce for SettingsView {
         });
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
-        let switches = hub_lists::switches(&self.linked, self.chosen.entity_id(), window, cx);
+        let switches = hub_lists::switches(&self.linked.client(), self.chosen.entity_id(), window, cx);
         let sections = found(sections(&self.hub, chosen.as_ref(), switches), &search.read(cx).value());
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
@@ -120,7 +123,11 @@ impl RenderOnce for SettingsView {
         let open_panel = OpenPanel::default();
         let page = navigation.layout.page.map(|width| {
             let within = Within {
-                linked: self.linked,
+                providers: self.linked.client(),
+                machines: self.linked.client(),
+                catalog: self.linked.client(),
+                limits: self.linked.client(),
+                github_logins: self.linked.client(),
                 hub_name: self.hub_name.clone(),
                 here: self.here,
                 chosen: self.chosen,
@@ -147,13 +154,7 @@ impl RenderOnce for SettingsView {
             .id("settings")
             .key_context(KEY_CONTEXT)
             // With what's typed selected, as a search field does, so what's typed next takes its place.
-            .on_action(move |_: &FindSetting, window, cx| {
-                navigation.show_all(cx);
-                search.update(cx, |search, cx| {
-                    search.focus(window, cx);
-                    search.select_all(window, cx);
-                });
-            })
+            .on_action(find_setting(navigation, search))
             // Wherever the keyboard's focus is in Settings, since a panel with no field leaves it on Settings, or in
             // the search. With no panel open, Escape goes on to close Settings.
             .on_action(move |_: &CloseSettingsPanel, window, cx| {
@@ -172,54 +173,20 @@ impl RenderOnce for SettingsView {
     }
 }
 
+fn find_setting(navigation: Navigation, search: Entity<InputState>) -> impl Fn(&FindSetting, &mut Window, &mut App) {
+    move |_: &FindSetting, window, cx| {
+        navigation.show_all(cx);
+        search.update(cx, |search, cx| {
+            search.focus(window, cx);
+            search.select_all(window, cx);
+        });
+    }
+}
+
 /// Takes focus only below the strip along the top, since taking focus marks a press as taken, and a press on the strip
 /// has to reach the window to move it.
 fn takes_focus(focus: &FocusHandle, window: &Window) -> impl IntoElement {
     div().absolute().top(TOP_STRIP.height(window)).left_0().right_0().bottom_0().track_focus(focus)
-}
-
-/// `None` for a setting that can't be read or changed just now, such as a hub's while it's out of reach.
-type IsOn = Box<dyn Fn(&App) -> Option<bool>>;
-type Set = Rc<dyn Fn(bool, &mut App)>;
-type Chosen = Box<dyn Fn(&App) -> SharedString>;
-type StatusBoxOf = Box<dyn Fn(&App) -> Option<StatusBox>>;
-type Menu = Rc<dyn Fn(look::Menu, &mut Window, &mut App) -> look::Menu>;
-
-pub(super) struct Setting {
-    pub(super) name: &'static str,
-    pub(super) does: &'static str,
-    pub(super) control: Control,
-    pub(super) status_box: Option<StatusBoxOf>,
-}
-
-pub(super) enum Control {
-    Switch { is_on: IsOn, set: Set },
-    Choice { id: &'static str, chosen: Chosen, menu: Menu },
-    Microphone,
-    Permission(crate::permissions::Permission),
-}
-
-impl Control {
-    pub(super) fn ask_first(
-        id: &'static str,
-        of: fn(&crate::settings::Settings) -> client_core::this_device::Choice,
-        set: fn(&mut crate::settings::Settings, client_core::this_device::Choice),
-    ) -> Self {
-        let menu = move |mut menu: look::Menu, _: &mut Window, cx: &mut App| {
-            let chosen = of(&crate::settings::get(cx));
-            for choice in client_core::this_device::Choice::ALL {
-                let item = look::menu_row(choice.label()).chosen(choice == chosen);
-                menu = menu
-                    .row(item.on_choose(move |_, cx| crate::settings::change(cx, |settings| set(settings, choice))));
-            }
-            menu
-        };
-        Self::Choice {
-            id,
-            chosen: Box::new(move |cx| of(&crate::settings::get(cx)).label().into()),
-            menu: Rc::new(menu),
-        }
-    }
 }
 
 impl Setting {
@@ -298,7 +265,11 @@ const PAGE_INSET: look::Space = look::Space::XXLarge;
 
 #[derive(Clone)]
 pub(super) struct Within {
-    pub(super) linked: Hub,
+    pub(super) providers: ProvidersClient,
+    pub(super) machines: MachinesClient,
+    pub(super) catalog: AgentCatalogClient,
+    pub(super) limits: AccountLimitsClient,
+    pub(super) github_logins: GithubLoginsClient,
     pub(super) hub_name: String,
     pub(super) here: bool,
     pub(super) chosen: Entity<Option<PageId>>,
@@ -329,16 +300,16 @@ pub(super) struct Section {
     pub(super) pages: Vec<Page>,
 }
 
-pub(super) fn sections(
-    hub: &OfHub,
-    chosen: Option<&PageId>,
-    switches: Option<(Option<Round>, Switches)>,
-) -> Vec<Section> {
+pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>, switches: Option<hub_lists::Switches>) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page()];
     pages.extend(permissions::page());
     let mut sections = vec![Section { heading: "This device", pages }];
-    let pages =
-        vec![general::hub(hub, switches), agents::page(hub, switches), git::page(hub), providers::page(hub, switches)];
+    let pages = vec![
+        general::hub(hub.asking.is_some(), switches.as_ref()),
+        agents::page(hub, switches.as_ref()),
+        git::page(hub),
+        providers::page(hub, switches.and_then(|s| s.local_github)),
+    ];
     sections.push(Section { heading: "Hub settings", pages });
     let mut pages = super::project::pages(hub);
     pages.extend(super::archive::page(hub, chosen));

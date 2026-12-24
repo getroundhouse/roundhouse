@@ -62,11 +62,12 @@ async fn post(port: u16, path: &str, token: &ToolsToken, host: &str, extra: &str
         body.len()
     );
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
-    stream.write_all(headers.as_bytes()).await.unwrap();
-    // A withheld route must refuse the request even if its promised body never arrives.
+    // A refusal can close the socket before a second write. Withheld routes still get just the headers.
+    let mut request = headers.into_bytes();
     if path == "/computer" {
-        stream.write_all(&body).await.unwrap();
+        request.extend_from_slice(&body);
     }
+    stream.write_all(&request).await.unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await.unwrap();
     assert!(!answer.contains(token.as_str()));

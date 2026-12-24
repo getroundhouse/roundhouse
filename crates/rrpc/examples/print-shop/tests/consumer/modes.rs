@@ -53,7 +53,8 @@ async fn a_full_meter_stream_refuses_the_next_reading_until_the_desk_acknowledge
     rpc.publish(SensorsService::meter(), 42).unwrap();
     assert_eq!(rpc.publish(SensorsService::meter(), 43), Err(Error::Overloaded));
 
-    let api = SensorsClient::new(Console::client(local(Console::server(Press(rpc.clone())))));
+    let session = local(Console::server(Press(rpc.clone())));
+    let api = SensorsClient::new(session.client());
     let copies = Arc::new(AtomicU64::new(0));
     let reading = copies.clone();
     let _meter = api
@@ -79,7 +80,8 @@ async fn a_full_stream_evicts_the_oldest_chime_or_diagnostic() {
         rpc.publish(SensorsService::traces(), text.into()).unwrap();
     }
 
-    let api = SensorsClient::new(Console::client(local(Console::server(Press(rpc)))));
+    let session = local(Console::server(Press(rpc)));
+    let api = SensorsClient::new(session.client());
     for history in [api.chimes().snapshot().await.unwrap(), api.traces().snapshot().await.unwrap()] {
         assert_eq!(history.after.through, 1);
         assert_eq!(history.events.len(), 1);

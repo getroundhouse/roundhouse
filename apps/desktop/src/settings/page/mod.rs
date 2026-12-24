@@ -37,8 +37,9 @@ mod tool_servers;
 mod voice;
 
 mod settings_view;
+use rows::{Control, Setting};
 pub(crate) use settings_view::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, PageId, page};
-use settings_view::{Body, Control, Page, Section, Setting, Within};
+use settings_view::{Body, Page, Section, Within};
 #[cfg(test)]
 use settings_view::{found, sections, shown};
 

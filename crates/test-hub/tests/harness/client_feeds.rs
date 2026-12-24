@@ -306,14 +306,14 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let service = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
     let first = service.connector_with_seven()(&"desktop".into()).unwrap();
     let hub = Hub::caught_up_on(&first);
-    let round = hub.round();
-    let general = hub.watch(|api: HubSwitchesClient| api.current());
-    let agents = hub.watch(|api: HubSwitchesClient| api.current());
+    let switches: HubSwitchesClient = hub.client();
+    let general = client_core::ListWatch::new(switches.current());
+    let agents = client_core::ListWatch::new(hub.client::<HubSwitchesClient>().current());
     let before = general.wait_through(service.hub_settings().rev, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!(before.auto_update, Some(true));
     assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
-    let keep_awake = |round, on| hub.send_on(round, |api: HubSwitchesClient| api.set(Switch::KeepAwake, on)).wait();
-    assert_eq!(keep_awake(round, true), Ok(SetOutcome::Applied));
+    let keep_awake = |on| switches.set(Switch::KeepAwake, on).enqueue()?.wait();
+    assert_eq!(keep_awake(true), Ok(SetOutcome::Applied));
     while agents.changed().try_recv().is_ok() {}
     drop(service);
     waiting::thread::wait("the listener to become stale", || {
@@ -322,7 +322,10 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     agents.changed().recv_timeout(waiting::LIMIT).unwrap();
     assert!(general.wait_through(before.through, Instant::now()).is_err());
     let records = hub.records().unwrap();
-    assert_eq!(hub.switches(&general), Some((None, *before)));
+    let stale = general.current().unwrap().unwrap();
+    assert_eq!(stale.value, before);
+    assert!(!stale.fresh);
+    assert_eq!(keep_awake(false), Err(rrpc::Error::Disconnected));
 
     let manual = TestHub::builder().runs_no_browser().build();
     assert_eq!(manual.hub_settings().rev, before.through);
@@ -332,17 +335,19 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     waiting::thread::wait("a refused switch read beside a working control feed", || {
         general.current().is_err() && records.snapshot().hub_settings().is_some()
     });
-    assert!(hub.switches(&general).is_none());
+    assert!(general.current().is_err());
 
     let second = manual.connector_with_seven()(&"desktop".into()).unwrap();
     hub.carry_on_to(&second);
     let after = agents.wait_through(before.through, Instant::now() + waiting::LIMIT).unwrap();
     assert_eq!((after.browser_on, after.auto_update), (None, None));
-    assert_eq!(keep_awake(round, false), Err(rrpc::Error::Disconnected));
     assert!(manual.hub_settings().keep_awake);
-    assert_eq!(keep_awake(hub.round(), false), Ok(SetOutcome::Applied));
+    assert_eq!(
+        hub.client::<HubSwitchesClient>().set(Switch::KeepAwake, false).enqueue().unwrap().wait(),
+        Ok(SetOutcome::Applied)
+    );
     waiting::thread::wait("the listener to show Keep awake off", || {
-        hub.switches(&general).is_some_and(|(_, switches)| !switches.keep_awake)
+        general.fresh().unwrap().is_some_and(|s| !s.keep_awake)
     });
 }
 
@@ -356,7 +361,7 @@ fn a_clients_limits_follow_what_the_hub_hears() {
     let service = TestHub::new();
     service.accounts().add(&protocol::fixtures::account(work.as_str()));
     let hub = Hub::caught_up_on(&service.connector_with_seven()(&"desktop".into()).unwrap());
-    let limits = hub.watch(|api: AccountLimitsClient| api.heard());
+    let limits = client_core::ListWatch::new(hub.client::<AccountLimitsClient>().heard());
     let left = || limits.heard().of(&work).week(resets_at_ms - 1).and_then(Limit::left_percent);
     let week = |used_percent| share(A_WEEK, used_percent, resets_at_ms);
 

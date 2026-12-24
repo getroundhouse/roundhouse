@@ -35,7 +35,7 @@ impl Connection {
     /// A copy keeps whichever of the reply and what the feed tells of is newer, so it doesn't matter which comes first.
     pub(in super::super) fn fold(&self, response: &impl Reply) {
         let mut carried = response.records();
-        if self.application_client().is_some() {
+        if self.has_application() {
             carried.retain(|record| !matches!(record, Record::ModelList(_)));
         }
         if carried.is_empty() {

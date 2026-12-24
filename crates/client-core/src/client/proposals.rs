@@ -19,8 +19,8 @@ impl Hub {
         let chat = proposal.session_id.clone();
         let proposal = ProposalRef::from(proposal);
         self.start_read(move |connection| {
-            let client = connection.application_client().ok_or(Error::Unsupported)?;
-            let call = ProposalsClient::new(client.clone()).revisions(proposal.clone(), from, limit);
+            let client = connection.application_client::<ProposalsClient>().ok_or(Error::Unsupported)?;
+            let call = client.revisions(proposal.clone(), from, limit);
             let answer = call.until(deadline).enqueue()?.wait()?;
             answer.validate(&proposal, &chat, from, limit)?;
             Ok(answer)

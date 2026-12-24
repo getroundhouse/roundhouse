@@ -78,7 +78,6 @@ crate::rpc::shared_responses! {
     /// Boxed, so every other response isn't as large.
     NewWorkspaceMade[Box<new_workspace::NewWorkspaceMade>],
     Repo(Project) => |value| vec![Record::Project(value.clone())],
-    MachineInfo(super::machines::MachineInfo),
     BuildLog(super::machines::BuildLog),
     Agents(admin::Agents),
     Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],

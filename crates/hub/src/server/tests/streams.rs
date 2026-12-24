@@ -1,16 +1,18 @@
 use std::sync::Arc;
 
 use protocol::client::v7::ClientToHub;
-use rrpc_runtime::{Pipe, Server, Session, Transport};
+use rrpc_runtime::{Channel, Pipe, Server, Transport};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split};
 use tokio::sync::Notify;
 
 use crate::server::rpc::Service;
 
-pub(in crate::server) fn application_client(service: Service, pause: Option<Arc<Pause>>) -> rrpc::Client {
+pub(in crate::server) fn application_session(service: Service, pause: Option<Arc<Pause>>) -> rrpc_runtime::Session {
     let limits = service.limits;
     let server = Server::new(ClientToHub::server(service), limits);
-    ClientToHub::client(Session::new(Streams { server, pause }, limits))
+    let mut session = rrpc_runtime::Session::new(ClientToHub::spec());
+    session.authenticated(&Channel::new(Streams { server, pause }, limits)).unwrap();
+    session
 }
 
 #[derive(Default)]

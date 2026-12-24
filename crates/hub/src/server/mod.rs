@@ -2,6 +2,7 @@
 mod github_logins;
 mod in_order;
 mod lists;
+mod machines;
 mod marks;
 mod outline;
 mod projects;

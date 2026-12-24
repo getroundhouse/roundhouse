@@ -109,7 +109,7 @@ fn creating_in_a_section_places_the_workspace_once_even_if_the_reply_is_lost() {
     let mut request = creation(hub.project("maple"));
     let client = hub.connector_with_seven()(&"desktop".into()).unwrap();
     let app = Hub::caught_up_on(&client);
-    let list = app.watch(|api: SidebarClient| api.current());
+    let list = client_core::ListWatch::new(app.client::<SidebarClient>().current());
     let edit = |change| app.send(|api: SidebarClient| api.edit(change)).wait().unwrap();
     let created = edit(Edit::Create { name: "Delivery".into(), icon: None });
     let EditOutcome::Created { id } = created else { panic!("expected a section") };

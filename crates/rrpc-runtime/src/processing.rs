@@ -1,11 +1,11 @@
 use rrpc_core::{Cursor, Delivery, Error, Incoming, Kind, Request, Result, Task, encode};
-use tokio::sync::{OwnedSemaphorePermit, watch};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::client::{Connection, recover};
 use crate::frame::Frame;
 use crate::limits::within;
-use crate::{Limits, Pipe, Session};
+use crate::recovery::{Connection, Registration, change, ended};
+use crate::{Limits, Pipe};
 
 pub(crate) async fn initial(
     r: &mut Request,
@@ -35,7 +35,8 @@ pub(crate) async fn initial(
     Ok((encode(start)?, start.through))
 }
 
-async fn apply(r: &mut Request, pipe: &mut Pipe, limits: Limits, frame: Frame) -> Result<Cursor> {
+async fn apply(registration: &mut Registration, pipe: &mut Pipe, frame: Frame) -> Result<Cursor> {
+    let r = &mut registration.request;
     let process = r.processing.as_mut().ok_or(Error::Malformed)?;
     let current = process.cursor.ok_or(Error::Malformed)?;
     let (bytes, n) = match frame {
@@ -58,7 +59,13 @@ async fn apply(r: &mut Request, pipe: &mut Pipe, limits: Limits, frame: Frame) -
     process.cursor = Some(expected);
     r.minimum = Some(expected.through);
     if mode.retained() {
-        within(Instant::now() + limits.io_timeout, pipe.write(expected, limits.frame_bytes)).await?;
+        let limits = registration.limits;
+        let ack = within(Instant::now() + limits.io_timeout, pipe.write(expected, limits.frame_bytes));
+        tokio::select! {
+            biased;
+            _ = change(&registration.connection) => return Err(Error::Disconnected),
+            result = ack => result?,
+        }
     }
     Ok(expected)
 }
@@ -79,51 +86,52 @@ impl Incoming for Progress {
     }
 }
 
-pub(crate) fn follow(
-    session: Session,
-    mut conn: Connection,
-    mut request: Request,
-    mut pipe: Pipe,
-    slot: OwnedSemaphorePermit,
-) -> Box<dyn Incoming> {
+pub(crate) fn follow(mut registration: Registration, mut pipe: Pipe) -> Box<dyn Incoming> {
     // Processing must continue even when the owner only waits for termination.
-    let (tx, rx) = watch::channel(Ok((request.minimum.unwrap_or_default(), conn.clone())));
+    let start = registration.request.minimum.unwrap_or_default();
+    let (tx, rx) = watch::channel(Ok((start, registration.connection.clone())));
     tokio::spawn(async move {
-        let _slot = slot;
-        let limits = session.limits;
-        let _session = session;
+        let end = ended(registration.connection.clone());
+        tokio::pin!(end);
         loop {
             let result = tokio::select! {
                 biased;
                 () = tx.closed() => return,
-                result = advance(&mut conn, &mut request, &mut pipe, limits) => result,
+                error = &mut end => Err(error),
+                result = advance(&mut registration, pipe) => result,
             };
-            let _ = tx.send_replace(result.map(|n| (n, conn.clone())));
-            if result.is_err() {
-                return;
+            match result {
+                Ok((through, active)) => {
+                    pipe = active;
+                    let _ = tx.send_replace(Ok((through, registration.connection.clone())));
+                }
+                Err(error) => {
+                    let _ = tx.send_replace(Err(error));
+                    return;
+                }
             }
         }
     });
     Box::new(Progress(rx))
 }
 
-async fn advance(conn: &mut Connection, r: &mut Request, pipe: &mut Pipe, limits: Limits) -> Result<u64> {
+async fn advance(registration: &mut Registration, mut pipe: Pipe) -> Result<(u64, Pipe)> {
+    let limits = registration.limits;
     let frame = tokio::select! {
         biased;
-        _ = conn.changed() => Err(Error::Disconnected),
+        _ = change(&registration.connection) => Err(Error::Disconnected),
         frame = pipe.watch(limits) => frame,
     };
     let result = match frame {
-        Ok(frame) => apply(r, pipe, limits, frame).await,
+        Ok(frame) => apply(registration, &mut pipe, frame).await,
         Err(e) => Err(e),
     };
     match result {
-        Ok(cursor) => Ok(cursor.through),
+        Ok(cursor) => Ok((cursor.through, pipe)),
         Err(Error::Disconnected | Error::Lagged) => {
-            let (delivery, new_pipe) = recover(conn, r, limits).await?;
-            *pipe = new_pipe;
-            let Delivery::Replace(_, through) = delivery else { return Err(Error::Malformed) };
-            Ok(through)
+            drop(pipe);
+            let (_, through, new_pipe) = registration.recover().await?;
+            Ok((through, new_pipe))
         }
         Err(e) => Err(e),
     }

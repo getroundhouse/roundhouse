@@ -2,20 +2,22 @@ use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, IntoElement, ParentElement as _, RenderOnce, Window, div};
 
+use super::super::hub_lists::Preference;
 use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::management;
 
 const ABOUT: &str =
     "Local storage, where workspaces run, which projects can use each provider and how agents sign in to GitHub.";
-pub(in super::super) fn page(
-    hub: &OfHub,
-    switches: Option<(Option<client_core::Round>, protocol::client::switches::Switches)>,
-) -> Page {
-    let local_github = switches.and_then(|(round, settings)| settings.local_project_github.map(|on| (round, on)));
+pub(in super::super) fn page(hub: &OfHub, local_github: Option<Preference>) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
-        ProvidersPage { local_github, within: within.clone(), records: records.clone(), asking: asking.clone() }
-            .into_any_element()
+        ProvidersPage {
+            local_github: local_github.clone(),
+            within: within.clone(),
+            records: records.clone(),
+            asking: asking.clone(),
+        }
+        .into_any_element()
     });
     Page {
         id: PageId::Providers,
@@ -28,7 +30,7 @@ pub(in super::super) fn page(
 #[derive(IntoElement)]
 struct ProvidersPage {
     within: Within,
-    local_github: Option<(Option<client_core::Round>, bool)>,
+    local_github: Option<Preference>,
     records: Snapshot,
     asking: Option<Asking>,
 }

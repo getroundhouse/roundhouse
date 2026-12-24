@@ -18,25 +18,25 @@ use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection};
 
 /// Longer than any test runs, so a test that passes didn't wait.
-const NEVER: Duration = Duration::from_secs(600);
+pub(super) const NEVER: Duration = Duration::from_secs(600);
 
 /// Each try gets the next result, in turn. Once they've all been tried, each try fails as a hub that can't be reached
 /// does.
 #[derive(Clone, Default)]
-struct Tries {
-    next: Arc<Mutex<Vec<Result<Connection, ClientError>>>>,
+pub(super) struct Tries {
+    pub(super) next: Arc<Mutex<Vec<Result<Connection, ClientError>>>>,
     /// When each try was made, and what was done first, as `after` said.
     made: Arc<Mutex<Vec<(Instant, &'static str)>>>,
 }
 
 impl Tries {
-    fn of(each: Vec<Result<Connection, ClientError>>) -> Tries {
+    pub(super) fn of(each: Vec<Result<Connection, ClientError>>) -> Tries {
         let tries = Tries::default();
         tries.next.lock().extend(each.into_iter().rev());
         tries
     }
 
-    fn count(&self) -> usize {
+    pub(super) fn count(&self) -> usize {
         self.made.lock().len()
     }
 }
@@ -89,7 +89,7 @@ fn silent_hub(socket: &Path) -> Connection {
     stand_in_hub::connect(socket, |_| Does::Nothing)
 }
 
-fn refused(code: ErrorCode) -> ClientError {
+pub(super) fn refused(code: ErrorCode) -> ClientError {
     ClientError::Api(ApiError::new(code, "refused"))
 }
 

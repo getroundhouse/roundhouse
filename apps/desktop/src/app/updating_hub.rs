@@ -1,20 +1,17 @@
-use client_core::Round;
-use gpui_kit::Context;
+use gpui_kit::{Context, Task};
 use protocol::client::updates::{HubUpdatesClient, UpdateAttempt, UpdateOutcome};
 use protocol::model::Rev;
 
-use super::{AppView, Linking, UpdateTarget, Updating};
+use super::{AppView, Linking, Updating};
 
 /// The hub can confirm the selected release before the status watch catches up.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct HubUpdateAsk {
-    pub(super) round: Round,
-    pub(super) rev: Rev,
-    pub(super) answer: Option<UpdateOutcome>,
+pub(super) enum HubUpdateAsk {
+    Pending { _observer: Task<()> },
+    Answer { rev: Rev, answer: UpdateOutcome },
 }
 
 impl AppView {
-    /// The last complete report can explain a disconnect even once it is too old to authorize an update.
+    /// The last complete report can explain a disconnect when the watch has stopped.
     pub(super) fn hub_was_updating(&self) -> bool {
         let status = self.updates.current().ok().flatten().map(|s| s.value);
         if self.restarting_pid.is_some() {
@@ -23,11 +20,8 @@ impl AppView {
         if status.as_ref().is_some_and(|s| matches!(s.attempt, Some(UpdateAttempt::UnderWay { .. }))) {
             return true;
         }
-        self.hub_update_asked.as_ref().is_some_and(|ask| {
-            matches!(ask.answer, Some(UpdateOutcome::Updating { .. }))
-                && !status
-                    .is_some_and(|s| s.through > ask.rev && matches!(s.attempt, Some(UpdateAttempt::Failed { .. })))
-        })
+        matches!(&self.hub_update_asked, Some(HubUpdateAsk::Answer { rev, answer: UpdateOutcome::Updating { .. } })
+            if status.is_none_or(|s| s.through <= *rev))
     }
 
     pub(crate) fn reconnecting_after_update(&self) -> bool {
@@ -47,33 +41,23 @@ impl AppView {
         }
     }
 
-    /// A click can arrive after the displayed offer changed or the connection was replaced.
-    pub(crate) fn update_hub(&mut self, shown: &UpdateTarget, cx: &mut Context<Self>) {
-        let Some(Updating::Hub { target, rev, updating: false, .. }) = self.build_line(cx).update else { return };
-        if target.round != shown.round
-            || self.hub_update_asked.as_ref().is_some_and(|ask| ask.round == shown.round && ask.answer.is_none())
-        {
+    pub(crate) fn update_hub(&mut self, cx: &mut Context<Self>) {
+        let Some(Updating::Hub { rev, updating: false, .. }) = self.build_line(cx).update else { return };
+        if matches!(self.hub_update_asked, Some(HubUpdateAsk::Pending { .. })) {
             return;
         }
-        let asking = self.linked.send_on(shown.round, |api: HubUpdatesClient| api.update());
-        let asked = HubUpdateAsk { round: target.round, rev, answer: None };
-        self.hub_update_asked = Some(asked.clone());
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = asking.await;
-            let _ = this.update(cx, |this, cx| {
-                if this.linked.round() == asked.round && this.hub_update_asked.as_ref() == Some(&asked) {
-                    let answer = result.unwrap_or_else(|error| UpdateOutcome::Unavailable {
-                        reason: client_core::refusals::reason(&error.into()),
-                    });
-                    this.hub_update_asked = Some(HubUpdateAsk { answer: Some(answer), ..asked });
-                    if !this.is_connected() {
-                        this.progress.updating |= this.hub_was_updating();
-                    }
-                    cx.notify();
-                }
+        let asking =
+            self.linked.client::<HubUpdatesClient>().update().enqueue().unwrap_or_else(rrpc::CommandReply::failed);
+        let observer = cx.spawn(async move |this, cx| {
+            let answer = asking.await.unwrap_or_else(|error| UpdateOutcome::Unavailable {
+                reason: client_core::refusals::reason(&error.into()),
             });
-        })
-        .detach();
+            let _ = this.update(cx, |this, cx| {
+                this.hub_update_asked = Some(HubUpdateAsk::Answer { rev, answer });
+                cx.notify();
+            });
+        });
+        self.hub_update_asked = Some(HubUpdateAsk::Pending { _observer: observer });
+        cx.notify();
     }
 }

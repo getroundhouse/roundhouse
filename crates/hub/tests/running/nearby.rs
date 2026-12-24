@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use client_endpoint::{ClientKey, DiscoveryKey, DiscoveryKeys, DiscoveryUnavailable, Pairings, Route};
 use parking_lot::Mutex;
+use protocol::client::hub::HubClient;
 use protocol::model::HubKey;
 
 use super::Running;
@@ -177,7 +178,7 @@ async fn a_discovery_write_can_wait_past_readiness_and_a_refusal_stops_only_that
     waiting::task::until(super::WITHIN, "both windows to catch up", || hub.caught_up() && other.hub().caught_up())
         .await;
     let other_round = other.hub().round();
-    assert!(hub.status().unwrap().snapshot().await.is_ok());
+    assert!(hub.client::<HubClient>().status().snapshot().await.is_ok());
     let initial = std::fs::read(&file).unwrap();
 
     release.send(()).unwrap();
@@ -198,7 +199,7 @@ async fn a_discovery_write_can_wait_past_readiness_and_a_refusal_stops_only_that
     let saved = store.read(&paired.hub_key).unwrap().unwrap();
     assert!(initial != saved.as_bytes());
     assert!(std::fs::read(file).unwrap() == saved.as_bytes());
-    assert!(other.hub().status().unwrap().snapshot().await.is_ok());
+    assert!(other.hub().client::<HubClient>().status().snapshot().await.is_ok());
     assert_eq!(other.hub().round(), other_round);
 }
 

@@ -161,6 +161,19 @@ impl Store {
         self.lasting_on(&mut lock(&self.writer), write)
     }
 
+    pub(crate) fn lasting_until<T>(
+        &self,
+        deadline: Instant,
+        authorize: impl FnOnce() -> rrpc::Result<()>,
+        write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<rrpc::Result<T>, StoreError> {
+        let Some(mut writer) = self.writer_until(Some(deadline)) else { return Ok(Err(rrpc::Error::Timeout)) };
+        if let Err(error) = authorize() {
+            return Ok(Err(error));
+        }
+        self.lasting_on(&mut writer, write).map(Ok)
+    }
+
     pub(super) fn lasting_on<T>(
         &self,
         conn: &mut Connection,

@@ -8,6 +8,7 @@ use rrpc_runtime::{Connection, Duplex, Limits, ServerDrain};
 use tokio::sync::{mpsc, oneshot};
 
 use super::duplex::pipes;
+use super::transport::connected;
 use super::{endpoint, peers};
 
 // Comfortably longer than waiting::LIMIT so ordinary RPC expiry cannot satisfy cancellation waits.
@@ -51,7 +52,8 @@ async fn check_cancellation_and_drain(a: impl Duplex, b: impl Duplex) {
         .start()
         .unwrap();
     let conn = Connection::<PrintShop>::builder(a).with_limits(limits).start().unwrap();
-    let client = WorkClient::new(conn.client::<ToWork>().unwrap());
+    let session = connected(ToWork::spec(), conn.channel()).unwrap();
+    let client = WorkClient::new(session.client());
 
     // Dropping an active query closes the stream, cancels the server handler and frees capacity.
     let query = client.search(1).enqueue().unwrap();
@@ -109,7 +111,8 @@ async fn a_started_command_finishes_after_its_connection_closes() {
         .start()
         .unwrap();
     let conn = Connection::<PrintShop>::builder(Iroh::new(a)).start().unwrap();
-    let reply = WorkClient::new(conn.client::<ToWork>().unwrap()).record(1).enqueue().unwrap();
+    let session = connected(ToWork::spec(), conn.channel()).unwrap();
+    let reply = WorkClient::new(session.client()).record(1).enqueue().unwrap();
     let (_, release) = waiting::task::for_signal("command handler to start", seen.recv()).await.unwrap();
 
     conn.close(rrpc::Error::Disconnected);

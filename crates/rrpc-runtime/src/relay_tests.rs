@@ -8,8 +8,8 @@ use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, advance, timeout};
 
 use crate::frame::Frame;
-use crate::tests::channel;
-use crate::{Limits, Pipe, Server, Session};
+use crate::tests::{authenticate, channel, ready_session};
+use crate::{Channel, Limits, Pipe, Server, Session};
 
 const LIMIT: Duration = Duration::from_secs(3);
 const A: u64 = 9;
@@ -127,8 +127,10 @@ async fn release(pipe: &mut Pipe, count: usize) {
 }
 
 struct Rig {
+    _upstream: Session,
     controls: ControlsClient,
     downstream: Session,
+    pinned: Channel,
     relay: Hop,
     display: Hop,
     seen: mpsc::Receiver<(u64, Action)>,
@@ -142,12 +144,14 @@ fn rig(outer: usize, inner: usize) -> Rig {
     let apply = Arc::new(Notify::new());
     let front = Limits { calls: outer, ..Limits::default() };
     let back = Limits { calls: inner, ..Limits::default() };
-    let controls = ControlsClient::new(ToRelay::client(Session::new(a, front)));
-    let downstream = Session::new(b, back);
-    let client = ControlsClient::new(ToDisplay::client(downstream.clone()));
+    let upstream = ready_session(ToRelay::spec(), &Channel::new(a, front));
+    let controls = ControlsClient::new(upstream.client());
+    let mut downstream = Session::new(ToDisplay::spec());
+    let pinned = authenticate(&mut downstream, b, back);
+    let client = ControlsClient::new(downstream.client());
     let relay = Hop(Server::new(ToRelay::server(Relay(client)), front), relay);
     let display = Hop(Server::new(ToDisplay::server(Display(tx, apply.clone())), back), display);
-    Rig { controls, downstream, relay, display, seen, apply }
+    Rig { _upstream: upstream, controls, downstream, pinned, relay, display, seen, apply }
 }
 
 #[tokio::test(start_paused = true)]
@@ -256,14 +260,16 @@ async fn an_overlapping_stream_for_the_same_key_waits_for_the_active_handler() {
     let apply = Arc::new(Notify::new());
     let server = Server::new(ToDisplay::server(Display(tx, apply.clone())), limits);
     let (first, mut incoming) = channel();
-    let fit = ControlsClient::new(ToDisplay::client(Session::new(first, limits))).fit(A, 100).enqueue().unwrap();
+    let first = ready_session(ToDisplay::spec(), &Channel::new(first, limits));
+    let fit = ControlsClient::new(first.client()).fit(A, 100).enqueue().unwrap();
     let original = server.clone();
     let serving = tokio::spawn(async move { original.serve(incoming.recv().await.unwrap()).await });
     assert_eq!(seen.recv().await, Some((A, Action::Fit(Instant::now() + LIMIT))));
 
     // Send a second stream to the same receiver while the first still holds the turn.
     let (second, mut incoming) = channel();
-    let close = ControlsClient::new(ToDisplay::client(Session::new(second, limits))).close(A).enqueue().unwrap();
+    let second = ready_session(ToDisplay::spec(), &Channel::new(second, limits));
+    let close = ControlsClient::new(second.client()).close(A).enqueue().unwrap();
     let deadline = Instant::now() + LIMIT;
     let other = tokio::spawn(async move { server.serve(incoming.recv().await.unwrap()).await });
     assert!(timeout(Duration::from_millis(500), seen.recv()).await.is_err());
@@ -303,7 +309,9 @@ async fn replacing_the_worker_after_enter_never_replays_it_or_admits_more_on_the
     assert!(matches!(frame, Frame::Reply(_)));
 
     let (replacement, incoming) = channel();
-    r.downstream.replace(replacement).unwrap();
+    r.downstream.disconnected();
+    r.pinned.end(Error::Disconnected);
+    authenticate(&mut r.downstream, replacement, r.pinned.limits);
     release(&mut outer, 1).await;
     assert_eq!(enter.await, Err(Error::Disconnected));
     assert!(matches!(r.controls.close(A).enqueue(), Err(Error::Disconnected)));

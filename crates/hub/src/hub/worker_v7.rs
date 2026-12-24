@@ -35,22 +35,12 @@ pub(super) struct Generation {
     wire: Option<Connection>,
 }
 
+#[derive(Default)]
 pub(super) struct Links {
     pub(super) generations: Mutex<HashMap<InstanceId, Generation>>,
     pub(super) waiting: Mutex<HashMap<InstanceId, WorkerLinkV7>>,
     arrived: watch::Sender<u64>,
     refusing: AtomicBool,
-}
-
-impl Default for Links {
-    fn default() -> Self {
-        Self {
-            generations: Mutex::default(),
-            waiting: Mutex::default(),
-            arrived: watch::channel(0).0,
-            refusing: AtomicBool::new(false),
-        }
-    }
 }
 
 impl Links {
@@ -149,6 +139,7 @@ struct Peer {
 pub struct WorkerLinkV7 {
     peer: Arc<Peer>,
     rpc: rrpc_runtime::Connection<WorkerV7>,
+    session: Arc<rrpc_runtime::Session>,
 }
 
 impl Hub {
@@ -220,12 +211,9 @@ impl Hub {
             wire.close(0u32.into(), b"worker link no longer current");
             return Ok(None);
         };
-        let rpc = rrpc_runtime::Connection::<WorkerV7>::builder(Iroh::new(wire.clone()))
-            .serve(WorkerToHub::server(Service(peer.clone())))
-            .start()
-            .map_err(|e| ApiError::new(ErrorCode::Worker, e.to_string()))?;
+        let link = WorkerLinkV7::start(peer, &wire).map_err(|e| ApiError::new(ErrorCode::Worker, e.to_string()))?;
         last.wire = Some(wire);
-        Ok(Some(WorkerLinkV7 { peer, rpc }))
+        Ok(Some(link))
     }
 }
 
@@ -267,6 +255,22 @@ impl Computer for Service {
 }
 
 impl WorkerLinkV7 {
+    fn start(peer: Arc<Peer>, wire: &Connection) -> rrpc::Result<Self> {
+        let rpc = rrpc_runtime::Connection::<WorkerV7>::builder(Iroh::new(wire.clone()))
+            .serve(WorkerToHub::server(Service(peer.clone())))
+            .start()?;
+        let mut session = rrpc_runtime::Session::new(HubToWorker::spec());
+        session.authenticated(rpc.channel())?;
+        let link = Self { peer, rpc, session: Arc::new(session) };
+        // A job watch can outlive the wire. A new dial always gets a separate session.
+        let (wire, session) = (wire.clone(), link.session.clone());
+        tokio::spawn(async move {
+            wire.closed().await;
+            session.end(Error::Disconnected);
+        });
+        Ok(link)
+    }
+
     /// Hold the decision before sending it so a test can drop the link or replace the agent.
     #[cfg(any(test, feature = "testing"))]
     pub fn pause_computer_reply(&self) -> (tokio::sync::oneshot::Receiver<bool>, tokio::sync::oneshot::Sender<()>) {
@@ -288,14 +292,14 @@ impl WorkerLinkV7 {
         &self.peer.instance
     }
 
-    async fn client(&self) -> rrpc::Result<(WorkerClient, ProviderName)> {
+    async fn client<C: From<rrpc::Client>>(&self) -> rrpc::Result<(C, ProviderName)> {
         let deadline = Instant::now() + RPC_TIMEOUT;
         let (provider, _) = self.peer.current(deadline, None).await?;
-        Ok((WorkerClient::new(self.rpc.client::<HubToWorker>()?.until(deadline)), provider))
+        Ok((C::from(self.session.client().until(deadline)), provider))
     }
 
     pub async fn build(&self) -> rrpc::Result<String> {
-        let (client, _) = self.client().await?;
+        let (client, _) = self.client::<WorkerClient>().await?;
         client.build().await
     }
 
@@ -311,7 +315,7 @@ impl WorkerLinkV7 {
             if !matches!(scope, WorkerScope::Workspace(id) if &id == workspace) {
                 return Err(Error::Unauthorized);
             }
-            let client = ToolProxyClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
+            let client = ToolProxyClient::new(self.session.client().until(deadline));
             let port = match client.listen(port.and_then(NonZeroU16::new)).await? {
                 ListenOutcome::Listening(port) => port,
                 ListenOutcome::Stopping | ListenOutcome::Unavailable => return Err(Error::Unavailable),
@@ -340,7 +344,7 @@ impl WorkerLinkV7 {
 
     /// Required on each link before supplying credentials. Refusal leaves shutdown available.
     pub async fn bind_github(&self) -> rrpc::Result<GithubCredentials> {
-        let (client, provider) = self.client().await?;
+        let (client, provider) = self.client::<WorkerClient>().await?;
         let source = self.peer.hub.providers().github_credentials(&provider).ok_or(Error::Unavailable)?;
         client.bind_github(source).await?;
         Ok(source)
@@ -352,9 +356,7 @@ impl WorkerLinkV7 {
         job: Job<ModelDiscovery>,
         request: ModelDiscoveryRequest,
     ) -> rrpc::Result<ModelDiscoverySubmission> {
-        let deadline = Instant::now() + RPC_TIMEOUT;
-        let _ = self.peer.current(deadline, None).await?;
-        let client = PreflightClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
+        let (client, _) = self.client::<PreflightClient>().await?;
         client.start_models(job, request).await
     }
 
@@ -363,19 +365,16 @@ impl WorkerLinkV7 {
         job: Job<ModelDiscovery>,
     ) -> rrpc::Result<Admission<StatusWatch<ModelDiscovery>, Refusal>> {
         let _ = self.peer.current(Instant::now() + RPC_TIMEOUT, None).await?;
-        let jobs = JobsClient::new(self.rpc.client::<HubToWorker>()?);
-        job.status(&jobs).watch().await
+        job.status(&JobsClient::new(self.session.client())).watch().await
     }
 
     pub async fn cancel_job(&self, run: Run) -> rrpc::Result<Cancellation> {
-        let deadline = Instant::now() + RPC_TIMEOUT;
-        let _ = self.peer.current(deadline, None).await?;
-        let jobs = JobsClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
+        let (jobs, _) = self.client::<JobsClient>().await?;
         jobs.cancel(run).await
     }
 
     pub(crate) async fn request_shutdown(&self) -> rrpc::Result<StopOutcome> {
-        let (client, _) = self.client().await?;
+        let (client, _) = self.client::<WorkerClient>().await?;
         client.shutdown().await
     }
 
@@ -391,6 +390,7 @@ impl WorkerLinkV7 {
 
 impl Drop for WorkerLinkV7 {
     fn drop(&mut self) {
+        self.session.end(Error::Disconnected);
         let mut links = self.peer.hub.worker_v7.generations.lock();
         if let Some(last) = links.get_mut(&self.peer.instance).filter(|last| last.id == self.peer.id) {
             last.wire = None;

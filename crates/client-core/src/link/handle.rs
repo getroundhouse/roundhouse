@@ -58,26 +58,30 @@ impl<C: Connect> Link<C> {
             signal,
         });
         // The connector goes to the thread once it has started, so one that couldn't start can still say why.
-        let (give, given) = flume::bounded::<Linker<C>>(1);
+        let (give, given) = flume::bounded::<C>(1);
+        let on_thread = shared.clone();
         let spawned = std::thread::Builder::new().name("link to hub".to_string()).spawn(move || {
-            if let Ok(linker) = given.recv() {
-                linker.run();
+            if let Ok(connect) = given.recv() {
+                Linker {
+                    connect,
+                    shared: on_thread,
+                    asks: asked,
+                    connection: None,
+                    feed: None,
+                    #[cfg(test)]
+                    sync: synced,
+                    #[cfg(test)]
+                    pending: None,
+                }
+                .run(waits);
             }
         });
-        let linker = Linker::new(
-            connect,
-            shared.clone(),
-            asked,
-            waits,
-            #[cfg(test)]
-            synced,
-        );
         match spawned {
             Ok(_) => {
-                let _ = give.send(linker);
+                let _ = give.send(connect);
             }
             Err(e) => {
-                *shared.state.lock() = LinkState::Stopped(linker.lost(&Lost::Unstarted(e)));
+                *shared.state.lock() = LinkState::Stopped(connect.lost(&Lost::Unstarted(e)));
                 shared.tell();
             }
         }
@@ -121,7 +125,7 @@ impl<C: Connect> Link<C> {
         let _ = self.asks.send(Ask::Now);
     }
 
-    /// Connects again now, in this way from now on, such as with what pairing again renewed.
+    /// Reconnects now and uses this connector for every subsequent dial.
     pub fn connect_with(&self, connect: C) {
         let _ = self.asks.send(Ask::With(connect));
     }

@@ -10,9 +10,9 @@
 | The caller needs | Use | Check |
 |---|---|---|
 | Work useful only to this caller | Await directly. Use [`spawn_owned`](../../crates/client-core/src/runtime.rs) for a separate client task or `JoinSet` for a group. | Keep the handle or set in the parent so dropping it requests cancellation of the children. |
-| A read for a view | Let the view hold the reply, as for [`read_part`](../../crates/client-core/src/client/passages.rs). Dropping it requests cancellation. | Reject results from an old connection round [at delivery](../../crates/client-core/src/client/commands.rs). A buffered answer can survive a reconnect. |
-| A shared read or subscription | Let each observer leave independently. | Keep the producer alive while other observers need it. |
-| An edit that survives the view | Call [`Hub::send`](../../crates/client-core/src/client/send.rs), which admits the command before it returns. | The connection owns one attempt from admission onward. Dropping the reply ends observation. |
+| A read for a view | Use [`use_query`](../../crates/client-ui/src/query.rs). Dropping the last handle requests cancellation. | The session rejects obsolete replies. The hook reads again on reconnect. |
+| A live value | Use [`use_subscription`](../../crates/client-ui/src/subscription.rs) or [`ListWatch`](../../crates/client-core/src/client/lists.rs). | Identical reads share one watch until the last observer leaves. |
+| An edit that survives the view | Start [`use_command`](../../crates/client-ui/src/command.rs) in the handler or call `.enqueue()` directly. | The connection owns one attempt. Dropping the reply ends observation. |
 | Preparation or follow-up covered by Quit | Register the whole operation with [`AppTasks::submit`](../../crates/client-core/src/runtime.rs). | Dropping the receiver leaves the task running. The task must await the work Quit should cover. |
 | Work with a separate lifetime | Use a supervisor or explicitly detach with a reason. | Identify who handles failure and what stops the task, such as a deadline or channel closing. |
 | A command handler on a server | Await each step. The runtime [finishes a started command](../../crates/rrpc/README.md#unary-calls) without its caller. | Limit each wait on another process or service. The call's deadline won't end it. |
@@ -52,7 +52,7 @@ Move finite blocking work off the UI thread and async workers with `spawn_blocki
 
 | Wait | What it includes | What completion means |
 |---|---|---|
-| [`drain_commands()`](../../crates/rrpc-runtime/src/session.rs) | Outgoing commands outstanding when called. Later commands can start. | Each captured attempt ended. Timeout and disconnect count. |
+| [`drain_commands()`](../../crates/rrpc-runtime/src/channel.rs) | Outgoing commands outstanding when called. Later commands can start. | Each captured attempt ended. Timeout and disconnect count. |
 | [`ServerDrain::begin_shutdown()`](../../crates/rrpc-runtime/src/drain.rs) | Closes admission permanently on all attached servers when called. Waits for exchanges that admitted a command and for their handlers. | Exchanges ended. A peer can abandon a reply. |
 | [`Publishers::flush()`](../../crates/rrpc-runtime/src/outbox.rs) | Retained event positions captured on first poll. | Success means the peer acknowledged processing through those positions. |
 | [`AppTasks::wait()`](../../crates/client-core/src/runtime.rs) | Tasks registered until the group first empties. It keeps accepting work. | Check results or unsaved state separately. A failed save also finishes. |

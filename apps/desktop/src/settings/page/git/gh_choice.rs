@@ -29,7 +29,7 @@ pub(super) fn offered<'a>(gh: &'a GhLogin, records: &Snapshot) -> Option<&'a Git
 
 impl Kept {
     pub(super) fn open_choosing(&mut self, cx: &mut Context<Self>) {
-        let gh = self.asking.as_ref().map(|a| QueryHandle::new(&a.hub, |api: GithubLoginsClient| api.gh_login(), cx));
+        let gh = self.asking.as_ref().map(|a| QueryHandle::new(a.hub.client::<GithubLoginsClient>().gh_login(), cx));
         self.open(Shows::Choosing(ChoosingPanel { gh, connect: CommandHandle::new(cx) }), cx);
     }
 
@@ -37,11 +37,10 @@ impl Kept {
         let (Some(asking), Some(Shows::Choosing(panel))) = (&self.asking, self.panel.as_ref().map(|p| &p.shows)) else {
             return;
         };
-        panel.connect.start_then(
+        panel.connect.start_in(
             "use gh's login",
-            &asking.hub,
-            |api: GithubLoginsClient| api.connect_gh(),
-            |this: &mut Self, _, window, cx| this.put_away_panel(window, cx),
+            asking.hub.client::<GithubLoginsClient>().connect_gh(),
+            |this: &mut Self, (), window, cx| this.put_away_panel(window, cx),
             window,
             cx,
         );

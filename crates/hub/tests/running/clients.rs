@@ -75,7 +75,7 @@ async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
     let before = traffic.stats();
 
     let saved = device.send(|api: ProjectsClient| api.rename(rename)).await.unwrap();
-    let projects = ProjectsClient::new(device.application_client().unwrap().clone());
+    let projects = device.application_client::<ProjectsClient>().unwrap();
     let list = projects.summaries().snapshot().await.unwrap();
     let after = traffic.stats();
 
@@ -233,7 +233,7 @@ async fn a_paired_client_recovers_the_only_winner_even_without_either_join_reply
     let running = Running::start().await;
     let key = ClientKey::make();
     let desktop = connected(&running.runtime, &paired(&running, &key).await, &key).await;
-    assert!(desktop.application_client().is_some());
+    assert!(desktop.has_application());
     let invitation = desktop.pairing_start().unwrap();
     let first = crate::Device::of(&invitation.link).await;
     let second = crate::Device::of(&invitation.link).await;
@@ -283,7 +283,7 @@ async fn an_outline_reports_a_missing_chat_on_both_a_watch_and_a_snapshot() {
     use protocol::model::{Seq, SessionId};
 
     let running = Running::start().await;
-    let client = TranscriptsClient::new(running.local.application_client().unwrap().clone());
+    let client = running.local.application_client::<TranscriptsClient>().unwrap();
     let id = SessionId::from("absent");
     let watch = client.outline(id.clone(), None).watch().await.unwrap();
     assert_eq!(watch.initial, OutlineOutcome::TranscriptMissing);
@@ -324,4 +324,50 @@ async fn a_versioned_client_cannot_select_another_version_in_hello() {
     };
     let reply = peer.ask(ClientRequest::Hello(hello)).await;
     assert!(matches!(reply, ReplyOutcome::Error(error) if error.code == ErrorCode::VersionMismatch));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_window_keeps_its_clients_and_replaces_the_status_history_after_a_restart() {
+    use client_core::link::{Link, LinkState};
+    use protocol::client::hub::HubClient;
+    use protocol::client::switches::{HubSwitchesClient, Switch};
+    use waiting::task::wait;
+
+    let mut running = Running::start().await;
+    let key = ClientKey::make();
+    let saved = paired(&running, &key).await;
+    let runtime = running.runtime.clone();
+    let device = |hub| crate::Paired { runtime: runtime.clone(), hub, key: key.clone() };
+    let link = Link::start(device(Some(saved.clone())));
+    let hub = link.hub();
+    let api: HubClient = hub.client();
+    let switches: HubSwitchesClient = hub.client();
+    let status = client_core::ListWatch::new(api.status());
+    wait("the window to catch up", || hub.caught_up() && status.fresh().unwrap().is_some()).await;
+    let first = hub.round();
+    link.connect_now();
+    wait("a new dial", || hub.caught_up() && hub.round() != first).await;
+    // Extra clients advance the old process's activity counter before the restart.
+    let mut others = Vec::new();
+    for _ in 0..4 {
+        others.push(connected(&runtime, &saved, &key).await);
+    }
+    let before = api.status().snapshot().await.unwrap();
+    wait("the old process's reading", || status.fresh().unwrap().is_some_and(|s| s.through >= before.through)).await;
+    link.connect_with(device(None));
+    wait("the network to go away", || matches!(link.state(), LinkState::Stopped(_))).await;
+    assert!(!status.current().unwrap().unwrap().fresh);
+    assert!(matches!(switches.set(Switch::KeepAwake, false).enqueue(), Err(rrpc::Error::Disconnected)));
+    drop(others);
+    running.restart();
+    link.connect_with(device(Some(saved)));
+    wait("the new process's complete reading", || hub.caught_up() && status.fresh().unwrap().is_some()).await;
+    let after = status.fresh().unwrap().unwrap();
+    assert_ne!(after.reading.started_at_ms, before.reading.started_at_ms);
+    assert!(after.through < before.through);
+    assert_eq!(api.status().snapshot().await.unwrap().reading.started_at_ms, after.reading.started_at_ms);
+    assert!(switches.current().snapshot().await.unwrap().keep_awake);
+    drop(link);
+    wait("the session to end", || !hub.caught_up()).await;
+    assert!(matches!(switches.set(Switch::KeepAwake, false).enqueue(), Err(rrpc::Error::Disconnected)));
 }

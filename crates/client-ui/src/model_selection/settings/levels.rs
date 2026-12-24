@@ -44,7 +44,7 @@ impl Editor {
                     h_flex().pt(Space::Small).child(
                         look::button("add-level", ButtonKind::Quiet, ControlSize::Small, "Add level…")
                             .icon(Glyph::Plus)
-                            .off(self.saving)
+                            .off(self.saving())
                             .on_click(cx.listener(|t, _, _, cx| t.change_length(t.prefs.levels.len(), false, cx))),
                     ),
                 )
@@ -102,7 +102,7 @@ impl Editor {
             look::list_row(("start-at-level", i), RowSize::Regular)
                 .listed(format!("Level {}, {name}", i + 1))
                 .chosen(selected)
-                .off(self.saving)
+                .off(self.saving())
                 .child(number(i + 1, selected, w, cx))
                 .child(label(name, w).flex_1().min_w_0().truncate())
                 .children(choice.map(|c| detail(self.all.name(c.agent).to_owned(), w, cx)))

@@ -62,14 +62,14 @@ impl Reader {
     }
 
     pub(super) fn start(&mut self, connection: &Connection) -> Result<()> {
-        let client = connection.application_client().ok_or(Error::Disconnected)?.clone();
+        let client = connection.application_client::<TranscriptsClient>().ok_or(Error::Disconnected)?;
         // A new connection opens where the reader is now. Generations belong to that watch.
         let initial = {
             let mut choice = self.choice.lock();
             choice.generation = 0;
             choice.window
         };
-        let read = TranscriptsClient::new(client).follow(self.document.clone(), initial);
+        let read = client.follow(self.document.clone(), initial);
         self.active = Some(Active {
             deliveries: Watch::watch(connection, self.wake.clone(), read)?,
             reader: None,
@@ -151,7 +151,7 @@ impl Active {
         wake: flume::WeakSender<()>,
     ) -> Result<()> {
         let app = connection.ready_application()?;
-        let client = TranscriptsClient::new(app.client(Instant::now() + RPC_TIMEOUT));
+        let client: TranscriptsClient = app.client_until(Instant::now() + RPC_TIMEOUT);
         let sent = client.move_window(reader, choice.window, choice.generation).enqueue()?;
         let (failed, errors) = flume::bounded(1);
         let task = app.schedule(Box::pin(async move {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rrpc::{Context, Cursor, Error, Event, EventFeed, ProcessedWatch, ProcessingError, Result};
-use rrpc_runtime::{Limits, Publishers};
+use rrpc_runtime::{Limits, Publishers, Session};
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::sync::Mutex;
 use tokio::task::spawn_blocking;
@@ -44,10 +44,11 @@ impl Output for Printer {
     }
 }
 
-fn connect(rpc: &Publishers) -> OutputClient {
+fn connect(rpc: &Publishers) -> (Session, OutputClient) {
     // Only the authorized recording desk gets this router. Its acknowledgements release history.
-    let server = Press::server(Printer(rpc.clone()));
-    OutputClient::new(Press::client(local(server)))
+    let session = local(Press::server(Printer(rpc.clone())));
+    let client = OutputClient::new(session.client());
+    (session, client)
 }
 
 async fn follow(
@@ -139,7 +140,7 @@ async fn a_failed_write_ends_the_watch_and_a_fresh_desk_resumes_after_the_last_c
     let first = rpc.publish(topic(), Printed::Page("Cover".into())).unwrap();
     {
         let log = Log::open(&path).await;
-        let client = connect(&rpc);
+        let (_session, client) = connect(&rpc);
         let mut watch = follow(&client, order, log.clone()).await.unwrap();
         assert_eq!(watch.cursor().through, 0);
         assert_eq!(watch.next().await.unwrap(), first);
@@ -153,7 +154,7 @@ async fn a_failed_write_ends_the_watch_and_a_fresh_desk_resumes_after_the_last_c
 
     let end = rpc.publish(topic(), Printed::Finished).unwrap();
     let log = Log::open(&path).await;
-    let client = connect(&rpc);
+    let (_session, client) = connect(&rpc);
     let mut watch = follow(&client, order, log.clone()).await.unwrap();
     assert_eq!(watch.cursor(), first);
     while watch.cursor().through < end.through {
@@ -181,7 +182,7 @@ async fn a_commit_survives_a_disconnect_before_its_acknowledgement_even_if_no_mo
     let rpc = Publishers::new(4096, Limits::default());
     let end = rpc.publish(OutputService::events(order), Printed::Finished).unwrap();
     {
-        let client = connect(&rpc);
+        let (_session, client) = connect(&rpc);
         let log = Log::open(&path).await;
         let committed = Arc::new(tokio::sync::Notify::new());
         let signal = committed.clone();
@@ -203,7 +204,7 @@ async fn a_commit_survives_a_disconnect_before_its_acknowledgement_even_if_no_mo
         waiting::task::for_signal("event to commit", committed.notified()).await;
         drop(watch);
     }
-    let client = connect(&rpc);
+    let (_session, client) = connect(&rpc);
     let log = Log::open(&path).await;
     assert_eq!(client.events(order).snapshot().await.unwrap().events.len(), 1);
     let watch = follow(&client, order, log.clone()).await.unwrap();

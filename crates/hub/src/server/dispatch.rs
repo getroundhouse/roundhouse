@@ -70,9 +70,6 @@ async fn perform<T: protocol::client::Respond>(
         R::ChangeArchive(asked, reply) => reply(hub.change_archive(asked).await?),
         R::StartImageSetup(asked, reply) => reply(hub.start_image_setup(asked).await?),
         R::ChangeProvider(asked, reply) => reply(hub.change_provider(asked).await?),
-        R::MachineInfo(_, reply) => reply(hub.machine_info().await?),
-        R::ChooseLocalCli(asked, reply) => reply(hub.choose_local_cli(asked).await?),
-        R::SaveWorkspaceScripts(asked, reply) => reply(hub.save_workspace_scripts(asked).await?),
         R::ChangeMachine(asked, reply) => reply(hub.change_machine(asked).await?),
         R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
             text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,

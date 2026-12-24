@@ -14,7 +14,7 @@ pub struct FollowedModels(SubscriptionHandle<Catalog>);
 impl FollowedModels {
     /// Follows the hub's shared `AgentCatalog`, over every connection.
     pub fn new<T: 'static>(hub: &Hub, cx: &mut Context<T>) -> Self {
-        Self(SubscriptionHandle::new(hub, |api: AgentCatalogClient| api.current(), cx))
+        Self(SubscriptionHandle::new(hub.client::<AgentCatalogClient>().current(), cx))
     }
 
     /// Current fresh catalog snapshot, `Ok(None)` while waiting for the first snapshot or reconnecting, or `Err` if
@@ -71,7 +71,7 @@ impl FollowedModels {
         match self.catalog() {
             Ok(Some(catalog)) => status_button(hub, &catalog, agent, catalog.for_new_chat(agent, provider)),
             Ok(None) => None,
-            Err(message) => Some(self.retry_button(hub, &message, cx)),
+            Err(message) => Some(self.retry_button(&message, cx)),
         }
     }
 
@@ -90,16 +90,16 @@ impl FollowedModels {
                 catalog.for_composer(session, provider),
             ),
             Ok(None) => None,
-            Err(message) => Some(self.retry_button(hub, &message, cx)),
+            Err(message) => Some(self.retry_button(&message, cx)),
         }
     }
 
-    fn retry_button<T: 'static>(&self, hub: &Hub, message: &str, cx: &mut Context<T>) -> AnyElement {
-        let (hub, catalog) = (hub.clone(), self.0.clone());
+    fn retry_button<T: 'static>(&self, message: &str, cx: &mut Context<T>) -> AnyElement {
+        let catalog = self.0.clone();
         let label = format!("{message} · Retry");
         look::button("load-models", look::ButtonKind::Borderless, look::ControlSize::Small, label)
             .on_click(cx.listener(move |_, _, _, cx| {
-                hub.retry(&catalog);
+                catalog.retry();
                 cx.notify();
             }))
             .into_any_element()

@@ -121,7 +121,7 @@ mod tests {
 
     use super::*;
     use crate::hub::tests::hub_in;
-    use crate::server::tests::{WAIT, application_client, revocable_service};
+    use crate::server::tests::{WAIT, application_session, revocable_service};
     use crate::store::tests::idle_session;
 
     async fn changed(watch: &mut Watch<Snapshot, Update>) -> HubNotice {
@@ -140,7 +140,8 @@ mod tests {
         let hub = hub_in(dir.path());
         let connection = hub.updates.clients.connection();
         let (service, _revoke) = revocable_service(hub.clone(), &connection);
-        let client = ChatRecordsClient::new(application_client(service, None));
+        let client_session = application_session(service, None);
+        let client = ChatRecordsClient::new(client_session.client());
         let id = SessionId::from("s");
         let question = ChatQuestion { question: fixtures::question("Where?", &[], false), context: None };
         let ask = EventBody::QuestionAsked {
@@ -192,7 +193,8 @@ mod tests {
         let hub = hub_in(dir.path());
         let connection = hub.updates.clients.connection();
         let (service, _revoke) = revocable_service(hub.clone(), &connection);
-        let client = ChatRecordsClient::new(application_client(service, None));
+        let client_session = application_session(service, None);
+        let client = ChatRecordsClient::new(client_session.client());
         let mut server = ToolServerState::new("tools".into(), ServerState::Connected);
         server.catalog = Arc::from([ServerTool::named("read").unwrap()]);
         let usage = ContextUsage { used_tokens: 1, max_tokens: 2, model_tokens: None, max_set_by: None, parts: vec![] };
@@ -261,12 +263,14 @@ mod tests {
         let hub = hub_in(dir.path());
         let connection = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub.clone(), &connection);
-        let client = ChatRecordsClient::new(application_client(service, None));
+        let client_session = application_session(service, None);
+        let client = ChatRecordsClient::new(client_session.client());
         assert_eq!(client.current("missing".into()).snapshot().await, Err(Error::Expired));
         let id = SessionId::from("s");
         let mut revoked = client.current(id.clone()).watch().await.unwrap();
         let (other, _keep) = revocable_service(hub.clone(), &connection);
-        let second = ChatRecordsClient::new(application_client(other, None));
+        let second_session = application_session(other, None);
+        let second = ChatRecordsClient::new(second_session.client());
         let mut gone = second.current(id.clone()).watch().await.unwrap();
 
         revoke.send_replace(true);

@@ -15,12 +15,11 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
     let pair = listener.pair().await;
     let first = timeout(WITHIN, dial).await.unwrap().unwrap().unwrap();
     let view = client_core::Hub::caught_up_on(&first);
-    let round = view.round();
     let initial = first.start(Connection::update_status).recv().await.unwrap();
     assert_eq!(initial.check, Check::NotManaged);
     assert_eq!(listener.hub.updates.readers(), 0);
-    let card = view.watch(|api: HubUpdatesClient| api.current());
-    let menu = view.watch(|api: HubUpdatesClient| api.current());
+    let card = client_core::ListWatch::new(view.client::<HubUpdatesClient>().current());
+    let menu = client_core::ListWatch::new(view.client::<HubUpdatesClient>().current());
     waiting::task::until(WITHIN, "one watch", || {
         card.current().unwrap().is_some_and(|s| s.fresh && *s.value == initial)
     })
@@ -33,6 +32,7 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
         menu.updates().is_some_and(|s| s.check.offered() == Some("1.0.1"))
     })
     .await;
+    let old: HubUpdatesClient = view.client();
     pair[0].close(0u32.into(), b"lost");
     waiting::task::until(WITHIN, "stale after disconnect", || {
         first.is_disconnected() && card.current().unwrap().is_some_and(|s| !s.fresh)
@@ -41,7 +41,7 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
     assert!(menu.updates().is_none());
     listener.empty().await;
 
-    // A replacement hub can offer the same release. Only a fresh choice can start its download.
+    // A different hub can offer the same release. Its predecessor’s client stays retired.
     let other = tempfile::tempdir().unwrap();
     let listener = Listener::new(other.path(), ClientProtocol::SUPPORTED).await;
     listener.hub.updates.read_from(crate::UpdateFeed::unserved(), "1.0.0", other.path().join("service"));
@@ -54,9 +54,7 @@ async fn an_update_read_is_finite_and_the_shared_watch_follows_only_the_authoriz
         menu.current().unwrap().is_some_and(|s| s.fresh && *s.value == listener.hub.updates.current())
     })
     .await;
-    assert_ne!(view.round(), round);
-    let stale = view.send_on(round, |api: HubUpdatesClient| api.update());
-    assert_eq!(stale.await.err(), Some(rrpc::Error::Disconnected));
+    assert_eq!(old.update().await.err(), Some(rrpc::Error::Unauthorized));
     assert!(listener.hub.updates.current().attempt.is_none());
     assert_eq!(listener.hub.updates.readers(), 1);
     let (manager, _registered) = crate::incoming::ClientAccess::for_test("manager");

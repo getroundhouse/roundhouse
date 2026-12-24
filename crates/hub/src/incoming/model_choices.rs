@@ -31,8 +31,8 @@ async fn model_choices_come_only_from_the_hub_wide_catalog_watch_and_reconnect_c
     let app = window.hub();
     let before = app.records().unwrap().snapshot();
     assert!(before.list_of_models(&key).is_none());
-    let watch = app.watch(|api: AgentCatalogClient| api.current());
-    let other = app.watch(|api: AgentCatalogClient| api.current());
+    let watch = client_core::ListWatch::new(app.client::<AgentCatalogClient>().current());
+    let other = client_core::ListWatch::new(app.client::<AgentCatalogClient>().current());
     waiting::task::until(WITHIN, "initial catalog", || watch.current().ok().flatten().is_some_and(|l| l.fresh)).await;
     let initial = watch.current().unwrap().unwrap();
     assert!(initial.fresh);

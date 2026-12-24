@@ -13,19 +13,18 @@ pub(super) type LiveOutline = Inbox<Update<Outline, Vec<OutlineChange>>>;
 
 impl Connection {
     pub(super) fn outline(&self, session: SessionId, wake: flume::WeakSender<()>) -> Result<LiveOutline> {
-        let client = self.application_client().ok_or(Error::Disconnected)?.clone();
+        let client = self.application_client::<TranscriptsClient>().ok_or(Error::Disconnected)?;
         Inbox::start(self, wake, |out| async move {
-            let opening = TranscriptsClient::new(client.clone().until(Instant::now() + INITIAL_READ));
+            let deadline = Instant::now() + INITIAL_READ;
             let (initial, mut updates) =
-                opening.outline(session.clone(), None).watch().await.map_err(watch_error)?.into_parts();
+                client.outline(session.clone(), None).until(deadline).watch().await.map_err(watch_error)?.into_parts();
             // Complete the baseline at its saved cutoff before polling for later changes.
-            let outline = read_outline(&opening, &session, initial).await?;
+            let outline = read_outline(&client, &session, initial, deadline).await?;
             out.send(Ok(Update::Replace(outline))).await?;
             loop {
                 let change = match updates.next().await.map_err(watch_error)? {
                     Update::Replace(first) => {
-                        let pages = TranscriptsClient::new(client.clone().until(Instant::now() + INITIAL_READ));
-                        Update::Replace(read_outline(&pages, &session, first).await?)
+                        Update::Replace(read_outline(&client, &session, first, Instant::now() + INITIAL_READ).await?)
                     }
                     Update::Value(changes) => Update::Value(changes),
                     Update::Progress => continue,
@@ -47,7 +46,12 @@ fn page(outcome: OutlineOutcome, id: &SessionId, cursor: Option<OutlineCursor>) 
     }
 }
 
-async fn read_outline(client: &TranscriptsClient, id: &SessionId, first: OutlineOutcome) -> Result<Outline> {
+async fn read_outline(
+    client: &TranscriptsClient,
+    id: &SessionId,
+    first: OutlineOutcome,
+    deadline: Instant,
+) -> Result<Outline> {
     let mut outline = page(first, id, None)?;
     if outline.next.is_none() {
         return Ok(outline);
@@ -57,7 +61,7 @@ async fn read_outline(client: &TranscriptsClient, id: &SessionId, first: Outline
     let mut remaining = 2 * protocol::frame::MAX_FRAME_BYTES - rrpc::encode(&outline)?.len();
     while let Some(from) = outline.next {
         let cursor = Some(OutlineCursor { from, through: outline.through });
-        let page = page(client.outline(id.clone(), cursor).snapshot().await?, id, cursor)?;
+        let page = page(client.outline(id.clone(), cursor).until(deadline).snapshot().await?, id, cursor)?;
         remaining = remaining.checked_sub(rrpc::encode(&page)?.len()).ok_or(Error::TooLarge)?;
         outline.prompts.extend(page.prompts);
         outline.compactions.extend(page.compactions);

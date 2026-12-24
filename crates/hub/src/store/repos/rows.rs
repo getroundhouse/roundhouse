@@ -207,14 +207,15 @@ impl Store {
     }
 
     pub(crate) fn save_workspace_scripts(
-        &self,
+        tx: &rusqlite::Transaction<'_>,
         request: &protocol::client::machines::SaveWorkspaceScripts,
-    ) -> Result<bool, StoreError> {
+    ) -> Result<Option<Project>, StoreError> {
         let json = serde_json::to_string(&request.scripts)?;
-        self.lasting(|tx| {
-            let save = "UPDATE projects SET workspace_scripts=?, name=name WHERE id=? AND rev=?";
-            Ok(tx.execute(save, params![json, request.project.as_str(), request.expected.get()])? == 1)
-        })
+        let save = "UPDATE projects SET workspace_scripts=?, name=name WHERE id=? AND rev=?";
+        if tx.execute(save, params![json, request.project.as_str(), request.expected.get()])? == 0 {
+            return Ok(None);
+        }
+        super::add::project(tx, &request.project).map(Some)
     }
 
     pub(crate) fn workspace_scripts(&self, id: &ProjectId) -> Result<(String, WorkspaceScripts), StoreError> {
@@ -230,14 +231,7 @@ impl Store {
     }
 
     pub fn get_project(&self, id: &ProjectId) -> Result<Project, StoreError> {
-        lock(&self.reader)
-            .query_row(
-                &format!("SELECT {} FROM projects WHERE id = ?", ProjectColumns::LIST),
-                [id.as_str()],
-                project_from_row,
-            )
-            .optional()?
-            .ok_or_else(|| StoreError::NotFound { kind: "project", id: id.to_string() })
+        super::add::project(&lock(&self.reader), id)
     }
 
     pub fn list_repositories(&self) -> Result<Vec<Repository>, StoreError> {

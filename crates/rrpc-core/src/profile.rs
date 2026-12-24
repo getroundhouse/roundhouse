@@ -1,19 +1,10 @@
 //! A profile is the wire contract selected before the first RPC. Services can add their own typed guarantees to it.
 
-use crate::Spec;
-
 // Change this suffix when framing, encoding or exchange rules break compatibility.
 const WIRE_VERSION: &str = "/rrpc/2";
 
 pub trait Profile: 'static {
     const WIRE: Wire;
-}
-
-/// Both directions of a connection use one profile. The host chooses which services to expose.
-pub trait Direction {
-    type Profile: Profile;
-
-    fn spec() -> Spec;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +43,11 @@ impl Wire {
         application.copy_from_slice(self.application.as_bytes());
         rest.split_at_mut(WIRE_VERSION.len()).0.copy_from_slice(WIRE_VERSION.as_bytes());
         bytes
+    }
+
+    #[doc(hidden)]
+    pub fn matches_protocol(self, id: &[u8]) -> bool {
+        id.strip_suffix(WIRE_VERSION.as_bytes()) == Some(self.application.as_bytes())
     }
 
     pub const fn frame_bytes(self) -> usize {

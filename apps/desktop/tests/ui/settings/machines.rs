@@ -72,7 +72,9 @@ fn an_image_script_is_edited_discarded_then_saved_and_built_on_the_named_provide
     let record = &hub.projects()[0];
     assert_eq!(record.machines.len(), 1);
     assert_eq!(record.machines[&"remote".into()].image, "echo ready");
-    ui.wait("the saved script", |ui| !ui.has("save") && ui.has("Image script"));
+    ui.wait("the project revision with the built image", |ui| {
+        ui.view().records().projects()[0].rev == record.rev && !ui.has("save") && ui.has("Image script")
+    });
     assert!(record.workspace_scripts.as_ref().unwrap().setup.is_empty());
     ui.click("project-scripts");
     ui.wait("the project fields", |ui| ui.has("Setup script"));

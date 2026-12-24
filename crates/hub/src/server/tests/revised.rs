@@ -95,7 +95,6 @@ fn of_reply(response: &ClientResponse) -> Vec<(String, Rev)> {
     records_in(response).iter().map(record).collect()
 }
 
-#[expect(clippy::too_many_lines, reason = "a flat match over every reply, so a new one has to have an arm")]
 fn records_in(response: &ClientResponse) -> Vec<Record> {
     use ClientResponse as C;
     match response {
@@ -155,7 +154,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::FilePatched(_)
         | C::FileRange(_)
         | C::TerminalFit(_)
-        | C::MachineInfo(_)
         | C::BuildLog(_)
         | C::Subscribed(_) => Vec::new(),
     }

@@ -12,7 +12,7 @@ use protocol::prompt::Prompt;
 use rrpc::{Error, Update, Watch};
 use tokio::time::timeout;
 
-use super::{Pause, WAIT, application_client, revocable_service};
+use super::{Pause, WAIT, application_session, revocable_service};
 use crate::hub::tests::hub_in;
 use crate::session::{LiveSession, Origin};
 
@@ -51,8 +51,10 @@ async fn the_watch_keeps_changes_during_delivery_and_between_pages_out_of_the_op
     service.limits.snapshot_bytes = 1024;
     service.limits.page_bytes = 32;
     let pause = Arc::new(Pause::default());
-    let paused = TranscriptsClient::new(application_client(service.clone(), Some(pause.clone())));
-    let api = TranscriptsClient::new(application_client(service, None));
+    let paused_session = application_session(service.clone(), Some(pause.clone()));
+    let paused = TranscriptsClient::new(paused_session.client());
+    let api_session = application_session(service, None);
+    let api = TranscriptsClient::new(api_session.client());
 
     let opening = tokio::spawn(paused.outline(chat.id.clone(), None).watch());
     timeout(WAIT, pause.started.notified()).await.unwrap();
@@ -91,7 +93,8 @@ async fn an_outline_confirms_sends_and_keeps_answer_and_compaction_lines_without
     let hub = hub_in(dir.path());
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub.clone(), &client);
-    let api = TranscriptsClient::new(application_client(service, None));
+    let api_session = application_session(service, None);
+    let api = TranscriptsClient::new(api_session.client());
     let chat = hub.live_session(&"s".into()).await.unwrap();
     let mut watch = api.outline(chat.id.clone(), None).watch().await.unwrap();
     assert_eq!(watch.through(), 0);
@@ -150,7 +153,8 @@ async fn a_change_too_large_for_one_frame_reopens_the_outline_at_a_fresh_boundar
     let (mut service, _revoke) = revocable_service(hub, &client);
     service.limits.frame_bytes = 256;
     service.limits.page_bytes = 32;
-    let api = TranscriptsClient::new(application_client(service, None));
+    let api_session = application_session(service, None);
+    let api = TranscriptsClient::new(api_session.client());
     let mut watch = api.outline(chat.id.clone(), None).watch().await.unwrap();
 
     let large = record(&chat, user_prompt(&"📦".repeat(200))).await;

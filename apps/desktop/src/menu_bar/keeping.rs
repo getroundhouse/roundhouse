@@ -5,7 +5,6 @@ use protocol::client::HubStatus;
 
 use super::entries::{Entry, Heard, Reading};
 use super::{choosing, system};
-use crate::app::UpdateTarget;
 use crate::settings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +28,6 @@ struct MenuBar {
     away: bool,
     status: Status,
     shown: Vec<Entry>,
-    offered: Option<UpdateTarget>,
 }
 
 impl Global for MenuBar {}
@@ -52,19 +50,7 @@ fn start_with(adds_item: bool, build: protocol::Build, data_dir: PathBuf, cx: &m
     let hiding = system::Hiding::of(cx);
     let status = Status::Read(None);
     let (item, shown) = (None, Vec::new());
-    let bar = MenuBar {
-        heard,
-        adds_item,
-        build,
-        data_dir,
-        kept: false,
-        item,
-        hiding,
-        away: false,
-        status,
-        shown,
-        offered: None,
-    };
+    let bar = MenuBar { heard, adds_item, build, data_dir, kept: false, item, hiding, away: false, status, shown };
     cx.set_global(bar);
     follow_the_setting(cx);
     // The item goes as the app quits, so a copy of the app opened meanwhile on Windows opens, rather than asking this
@@ -151,11 +137,7 @@ fn set_status(status: Status, cx: &mut App) {
     }
 }
 
-pub(super) fn offered(cx: &App) -> Option<UpdateTarget> {
-    cx.try_global::<MenuBar>()?.offered.clone()
-}
-
-pub(super) fn show(entries: Vec<Entry>, offered: Option<UpdateTarget>, cx: &mut App) {
+pub(super) fn show(entries: Vec<Entry>, cx: &mut App) {
     if !cx.has_global::<MenuBar>() {
         return;
     }
@@ -168,7 +150,6 @@ pub(super) fn show(entries: Vec<Entry>, offered: Option<UpdateTarget>, cx: &mut 
             item.show(&entries, reading);
         }
         bar.shown = entries;
-        bar.offered = offered;
     });
 }
 

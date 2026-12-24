@@ -1,50 +1,29 @@
-use client_core::Hub;
-use gpui_kit::{App, Context, Entity, Window};
-use protocol::client::machines::{ChooseLocalCli, MachineInfo, ReadMachineInfo};
+use client_core::{Data, refusals};
+use client_ui::{QueryHandle, use_query};
+use gpui_kit::{App, Window};
+use protocol::client::machines::{MachineInfo, MachinesClient};
 
-/// The hub's computer can be different from the one drawing Settings.
-#[derive(Default)]
+use super::Within;
+
 pub(super) struct Machine {
-    pub info: Option<MachineInfo>,
-    pub saving: bool,
-    pub error: Option<String>,
+    pub query: QueryHandle<MachineInfo>,
+    pub api: MachinesClient,
+}
+
+impl Within {
+    /// Each hub has its own Settings selection. A reconnect needs a new snapshot even on the same page.
+    pub(super) fn machine_info(&self, page: &str, window: &mut Window, cx: &mut App) -> Machine {
+        let key = format!("machine-{page}-{}", self.chosen.entity_id());
+        let query = use_query(key, self.machines.info(), window, cx);
+        Machine { query, api: self.machines.clone() }
+    }
 }
 
 impl Machine {
-    pub(super) fn read(key: &str, hub: Option<&Hub>, window: &mut Window, cx: &mut App) -> Entity<Self> {
-        // Goes at client protocol 7 if it streams machine info. On 6, Settings reads a snapshot on opening.
-        window.use_keyed_state(format!("machine-info-{key}-{}", hub.is_some()), cx, |_, cx| {
-            let mut state = Self::default();
-            if let Some(hub) = hub {
-                state.request(hub, None, cx);
-            }
-            state
-        })
-    }
-
-    pub(super) fn request(&mut self, hub: &Hub, change: Option<ChooseLocalCli>, cx: &mut Context<Self>) {
-        if self.saving {
-            return;
+    pub(super) fn error(&self, cx: &App) -> Option<String> {
+        match self.query.read(cx) {
+            Data::Waiting | Data::Ready(_) | Data::Failed(rrpc::Error::Unsupported | rrpc::Error::Disconnected) => None,
+            Data::Failed(error) => Some(refusals::couldnt("read the hub’s machine information", &(*error).into())),
         }
-        self.saving = true;
-        self.error = None;
-        let reply = match change {
-            Some(change) => hub.ask(change),
-            None => hub.ask(ReadMachineInfo {}),
-        };
-        cx.spawn(async move |this, cx| {
-            let answer = reply.recv().await;
-            let _ = this.update(cx, |state, cx| {
-                state.saving = false;
-                match answer {
-                    Ok(info) => state.info = Some(info),
-                    // Goes at client protocol 7 with the guide’s update advice. Some hubs on 6 lack this request.
-                    Err(e) if change.is_none() && e.is_unsupported() => {}
-                    Err(e) => state.error = Some(e.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 }

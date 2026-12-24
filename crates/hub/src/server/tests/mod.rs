@@ -16,5 +16,5 @@ mod projects;
 mod titles;
 mod writer;
 pub(super) use projects::summaries;
-pub(super) use streams::{Pause, application_client};
+pub(super) use streams::{Pause, application_session};
 pub(super) use writer::{hold_writer, pause_edit};
