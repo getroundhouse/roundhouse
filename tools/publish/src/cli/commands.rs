@@ -5,8 +5,8 @@ use clap::{Args, Parser, Subcommand};
 use distributions::Target;
 
 use super::app;
+use crate::release;
 use crate::work::Work;
-use crate::{built, checking, providers, release, store};
 
 #[derive(Parser)]
 #[command(about = "Plan, build, package and publish Roundhouse releases")]
@@ -79,49 +79,7 @@ enum Publishes {
     /// A platform's list of providers, and their archives.
     Providers {
         #[command(subcommand)]
-        step: ProvidersStep,
-    },
-}
-
-#[derive(Subcommand)]
-enum ProvidersStep {
-    /// Verify the provider list and finish any interrupted publication before preparing the next list.
-    Read {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        store: String,
-    },
-    /// Write the list to sign, and print its path.
-    List {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        version: String,
-        /// What `cargo rh build --providers` wrote of the build's providers.
-        #[arg(long)]
-        built: PathBuf,
-        /// Sign the generated list with `FEED_SIGNING_KEY`.
-        #[arg(long)]
-        sign: bool,
-    },
-    /// Upload the release's providers and the signed list.
-    Upload {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        store: String,
-        #[arg(long)]
-        version: String,
-    },
-    /// Check what hubs read.
-    Check {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long, default_value = update_feed::URL)]
-        url: String,
-        #[arg(long)]
-        version: String,
+        step: super::providers::ProvidersStep,
     },
 }
 
@@ -136,7 +94,7 @@ pub(super) struct Run {
 }
 
 impl Run {
-    fn work(self) -> Work {
+    pub(super) fn work(self) -> Work {
         Work::new(self.work, self.target, update_feed::KEY)
     }
 }
@@ -191,7 +149,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
         Publishes::Qualify { version } => crate::qualify::run(&version),
         Publishes::Promote { step } => step.run(),
         Publishes::CheckChannel(check) => check.run(),
-        Publishes::Providers { step } => run_providers(step),
+        Publishes::Providers { step } => super::providers::run(step),
     }
 }
 
@@ -202,31 +160,6 @@ pub(super) fn environment(name: &str) -> Option<String> {
 pub(super) fn sign_metadata(files: &[PathBuf]) -> anyhow::Result<()> {
     let pem = environment("FEED_SIGNING_KEY").context("set FEED_SIGNING_KEY to the private PEM key")?;
     crate::sign::sign(files, &pem, update_feed::KEY)
-}
-
-fn run_providers(step: ProvidersStep) -> anyhow::Result<()> {
-    match step {
-        ProvidersStep::Read { run, store } => {
-            let listed = providers::read(store::open(&store, &environment)?.as_ref(), &run.work())?;
-            println!("{listed} listed");
-        }
-        ProvidersStep::List { run, version, built: said, sign } => {
-            if let Some(path) = providers::list(&run.work(), &version, &built::read(&said)?)? {
-                if sign {
-                    sign_metadata(std::slice::from_ref(&path))?;
-                }
-                println!("{}", path.display());
-            }
-        }
-        ProvidersStep::Upload { run, store, version } => {
-            providers::upload(store::open(&store, &environment)?.as_ref(), &run.work(), &version)?;
-        }
-        ProvidersStep::Check { run, url, version } => {
-            let served = checking::check(&url, &run.work(), &version, checking::TRIES, checking::BETWEEN)?;
-            println!("{}", served.join("\n"));
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

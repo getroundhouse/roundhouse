@@ -28,6 +28,14 @@ pub struct UpdateFeed {
 }
 
 impl UpdateFeed {
+    pub(crate) fn channel(saved: Channel) -> Option<update_feed::Channel> {
+        match saved {
+            Channel::Edge => Some(update_feed::Channel::Edge),
+            Channel::Stable => Some(update_feed::Channel::Stable),
+            Channel::Unknown => None,
+        }
+    }
+
     /// `None` where no hub is published, as on Windows.
     pub fn published() -> Option<Self> {
         let target = update_feed::HUB_CHANNEL?;
@@ -66,11 +74,8 @@ pub(super) enum ReadError {
 #[expect(clippy::disallowed_methods, reason = "the pause before a feed whose signature didn't match is read again")]
 pub(super) fn read(feed: &UpdateFeed, channel: Channel, retry_after: Duration) -> Result<Feed, ReadError> {
     let fetcher = Fetcher::new(FEED_TIMEOUT);
-    let url = feed.sources.target(feed.target).app_on(match channel {
-        Channel::Edge => update_feed::Channel::Edge,
-        Channel::Stable => update_feed::Channel::Stable,
-        Channel::Unknown => return Err(ReadError::UnknownChannel),
-    });
+    let channel = UpdateFeed::channel(channel).ok_or(ReadError::UnknownChannel)?;
+    let url = feed.sources.target(feed.target).app_on(channel);
     let mut document = Document::read(&fetcher, &url, FEED_LIMIT_BYTES)?;
     if feed.key.verify(&document.bytes, &document.signature).is_err() {
         std::thread::sleep(retry_after);

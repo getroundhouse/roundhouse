@@ -13,14 +13,17 @@ use protocol::versions::Versions;
 use tokio::time::Instant;
 use tracing::{info, warn};
 use update_feed::{
-    BadChecksum, BadProviders, BadVersion, Document, Layout, Providers, PublishedProvider, names_a_file,
+    BadChecksum, BadProviders, BadVersion, Document, Layout, ProviderChannels, Providers, PublishedProvider,
+    names_a_file,
 };
 
+use super::ProviderChannel;
 use crate::published_workers::ReleasedHubs;
+use crate::store::StoreError;
 
 /// Less than a read of the update feed has, since a provider's first workspace waits on it where the hub is offline.
 const LIST_TIMEOUT: Duration = Duration::from_secs(10);
-/// Far past any list, which has a line for each provider and each version of the provider protocol.
+/// Each channel lists at most one release per provider protocol version.
 const LIST_LIMIT_BYTES: u64 = 1024 * 1024;
 /// How long a provider's download may stall.
 const STALLED: Duration = Duration::from_secs(30);
@@ -33,11 +36,15 @@ pub(crate) enum NoProvider {
     Name(String),
     #[error("no release publishes providers for this kind of machine")]
     NoPlatform,
-    #[error("couldn't read the list of published providers: {why}")]
+    #[error("couldn't read the hub's update channel")]
+    Settings(#[source] Box<StoreError>),
+    #[error("This hub doesn't recognize its saved update channel")]
+    UnknownChannel,
+    #[error("couldn't read the provider channels: {why}")]
     Unread { why: Box<FetchError> },
     #[error(transparent)]
     Unexpected(#[from] update_feed::UnexpectedFile),
-    #[error("{url} should list the published providers, and {why}")]
+    #[error("couldn't verify the provider channels at {url}: {why}")]
     Refused { url: String, why: BadProviders },
     #[error(transparent)]
     Version(#[from] BadVersion),
@@ -58,22 +65,29 @@ pub(crate) enum NoProvider {
 }
 
 /// Where a platform's providers are published, and where this hub keeps the ones it runs.
+#[derive(Clone)]
 pub(crate) struct PublishedProviders {
-    /// With the channel of this hub's platform. `None` where no hub is published, as on Windows.
+    /// With this hub's target. `None` where no hub is published, as on Windows.
     list: Option<(ReleasedHubs, &'static str)>,
     dir: PathBuf,
+    channel: ProviderChannel,
 }
 
 impl PublishedProviders {
-    pub(crate) fn new(released: ReleasedHubs, channel: Option<&'static str>, dir: PathBuf) -> Self {
-        Self { list: channel.map(|channel| (released, channel)), dir }
+    pub(crate) fn new(
+        released: ReleasedHubs,
+        target: Option<&'static str>,
+        dir: PathBuf,
+        channel: ProviderChannel,
+    ) -> Self {
+        Self { list: target.map(|target| (released, target)), dir, channel }
     }
 
     /// Fetch the newest build for this exact protocol, or use a compatible copy kept offline.
     pub(crate) async fn program(&self, name: &str, protocol: u32) -> Result<PathBuf, NoProvider> {
-        let (list, dir, name) = (self.list.clone(), self.dir.clone(), name.to_owned());
+        let (providers, name) = (self.clone(), name.to_owned());
         let (_opening, lookup) = Lookup::start();
-        tokio::task::spawn_blocking(move || look(list.as_ref(), &dir, &name, protocol, &lookup)).await?
+        tokio::task::spawn_blocking(move || look(&providers, &name, protocol, &lookup)).await?
     }
 }
 
@@ -91,23 +105,14 @@ impl Lookup {
     }
 }
 
-fn look(
-    list: Option<&(ReleasedHubs, &'static str)>,
-    dir: &Path,
-    name: &str,
-    protocol: u32,
-    lookup: &Lookup,
-) -> Result<PathBuf, NoProvider> {
+fn look(providers: &PublishedProviders, name: &str, protocol: u32, lookup: &Lookup) -> Result<PathBuf, NoProvider> {
     // It's part of a path in the hub's data directory.
     if !names_a_file(name) {
         return Err(NoProvider::Name(name.to_owned()));
     }
+    let dir = &providers.dir;
     let program = dir.join(name).join(program_name(name));
-    let newest = match list {
-        Some((released, channel)) => fetch(released, channel, dir, name, protocol, lookup),
-        None => Err(NoProvider::NoPlatform),
-    };
-    match newest {
+    match fetch(providers, name, protocol, lookup) {
         Ok(()) => Ok(program),
         Err(why) if !lookup.ended_within(Duration::ZERO) && program.is_file() => {
             // Goes at provider protocol 3. Provider 1 has always accepted an offline executable alone.
@@ -139,22 +144,16 @@ fn program_name(name: &str) -> String {
     format!("roundhouse-{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// Leaves the newest provider called `name` that this hub can speak to in `dir`, fetching it unless it's the one kept.
-fn fetch(
-    released: &ReleasedHubs,
-    channel: &str,
-    dir: &Path,
-    name: &str,
-    protocol: u32,
-    lookup: &Lookup,
-) -> Result<(), NoProvider> {
-    let layout = released.sources.target(channel);
-    let url = layout.providers();
+fn fetch(providers: &PublishedProviders, name: &str, protocol: u32, lookup: &Lookup) -> Result<(), NoProvider> {
+    let (released, target) = providers.list.as_ref().ok_or(NoProvider::NoPlatform)?;
+    let channel = providers.channel.current()?;
+    let layout = released.sources.target(target);
+    let url = layout.provider_channels(name);
     let document = Document::read(&Fetcher::new(LIST_TIMEOUT), &url, LIST_LIMIT_BYTES)
         .map_err(|why| NoProvider::Unread { why: Box::new(why) })?;
-    let providers = Providers::read(&document.bytes, &document.signature, &released.key)
+    let channels = ProviderChannels::read(&document.bytes, &document.signature, &released.key, name, target)
         .map_err(|why| NoProvider::Refused { url, why })?;
-    install(&providers, &layout, dir, name, protocol, lookup)
+    install(channels.on(channel), &layout, &providers.dir, name, protocol, lookup)
 }
 
 /// Only entries from the verified list can replace the installed program.
@@ -167,7 +166,7 @@ pub(super) fn install(
     lookup: &Lookup,
 ) -> Result<(), NoProvider> {
     let Some(provider) = providers.newest(name, Versions::only(protocol))? else {
-        return Err(NoProvider::NotListed { url: layout.providers(), name: name.to_owned(), protocol });
+        return Err(NoProvider::NotListed { url: layout.provider_channels(name), name: name.to_owned(), protocol });
     };
     let from = layout.provider(name, &provider.version, &provider.archive.file_name)?;
     let expected = Expected { size_bytes: provider.archive.size, sha256: provider.archive.sha256_bytes()? };

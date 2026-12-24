@@ -66,18 +66,35 @@ pub(crate) fn check(
     let (pair, providers) = work.signed()?;
     let host = Host::new(url, tries, between);
     host.serves(&work.current(), &pair.file, &pair.signature, "list of providers")?;
-    let big = Fetcher::for_big_files(ANSWERED_WITHIN);
+    for name in crate::provider_channels::names(&providers) {
+        if let Some(record) = crate::provider_channels::edge(work, &providers, name)? {
+            let signed = crate::provider_channels::checked_pair(work, &record)?;
+            let path = update_feed::ProviderChannels::path(name, work.target());
+            host.serves(&path, &signed.file, &signed.signature, "provider channels")?;
+        }
+    }
     for provider in providers.listed.iter().filter(|provider| provider.version == version) {
-        let archive = &provider.archive;
-        let at = format!("{}/{}", host.url, work.archive_key(provider)?);
-        let held = big.bytes(&at, archive.size).with_context(|| format!("{at} isn't served"))?;
-        anyhow::ensure!(described(&archive.file_name, &held)? == *archive, "{at} isn't the archive the list describes");
+        check_archive(&host, work, provider)?;
     }
     let line = |provider: &update_feed::PublishedProvider| {
         let archive = &provider.archive;
         format!("{} {} {} {}", provider.version, provider.name, archive.file_name, archive.size)
     };
     Ok(providers.listed.iter().map(line).collect())
+}
+
+pub(crate) fn check_archive(
+    host: &Host<'_>,
+    work: &Work,
+    provider: &update_feed::PublishedProvider,
+) -> anyhow::Result<()> {
+    let archive = &provider.archive;
+    let at = format!("{}/{}", host.url, work.archive_key(provider)?);
+    let held = Fetcher::for_big_files(ANSWERED_WITHIN)
+        .bytes(&at, archive.size)
+        .with_context(|| format!("{at} isn't served"))?;
+    anyhow::ensure!(described(&archive.file_name, &held)? == *archive, "{at} isn't the archive the list describes");
+    Ok(())
 }
 
 #[expect(clippy::disallowed_methods, reason = "a host's cache gets this long to serve what was just uploaded")]

@@ -182,15 +182,21 @@ fn compile(stamp: &Stamp, programs: &[&Program], dest: &Path, library: bool) -> 
 }
 
 pub(crate) fn target_directory() -> anyhow::Result<PathBuf> {
-    let metadata: Value = serde_json::from_slice(&output(Command::new("cargo").args([
+    let metadata: Value = metadata()?;
+    let root = Path::new(metadata["target_directory"].as_str().context("Cargo reported no target directory")?);
+    Ok(root.to_owned())
+}
+
+pub(crate) fn metadata<T: serde::de::DeserializeOwned>() -> anyhow::Result<T> {
+    let bytes = output(Command::new("cargo").args([
         "metadata",
         "--no-deps",
         "--locked",
+        "--offline",
         "--format-version",
         "1",
-    ]))?)?;
-    let root = Path::new(metadata["target_directory"].as_str().context("Cargo reported no target directory")?);
-    Ok(root.to_owned())
+    ]))?;
+    serde_json::from_slice(&bytes).context("reading Cargo workspace metadata")
 }
 
 #[cfg(test)]

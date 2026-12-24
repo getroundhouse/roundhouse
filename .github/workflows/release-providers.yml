@@ -2,6 +2,8 @@ name: Build providers
 
 on:
   workflow_call:
+    inputs:
+      builds: { type: string, required: true }
     secrets:
       APPLE_DEVELOPER_ID_P12: { required: true }
       APPLE_DEVELOPER_ID_P12_PASSWORD: { required: true }
@@ -18,16 +20,18 @@ env:
 
 jobs:
   build-providers-linux:
+    if: fromJSON(inputs.builds).linux != null
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(inputs.builds).linux }}
     uses: ./.github/workflows/release-linux.yml
     with:
       arch: ${{ matrix.arch }}
       providers: true
 
   build-providers-macos:
+    if: fromJSON(inputs.builds).macos
     runs-on: macos-26
     timeout-minutes: 45
     concurrency:

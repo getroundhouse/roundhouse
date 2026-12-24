@@ -63,6 +63,7 @@ channels/edge/linux-arm64.json
 channels/edge/Roundhouse-linux-arm64.AppImage
 channels/edge/Roundhouse-linux-arm64-hub.tar.gz
 channels/edge/providers/linux-arm64.json
+channels/providers/microsandbox/linux-arm64.json
 providers/microsandbox/0.1.42/linux-arm64/provider.tar.gz
 staging/
 ```
@@ -71,7 +72,7 @@ Mac and Windows builds include `portable.zip`. Windows also includes `setup.exe`
 
 Each signed app feed under `channels/edge/` or `channels/stable/` selects one version per target by manifest path and SHA-256. It includes the Velopack `Assets` list so an update check needs just this file and its signature. The publisher derives new entries and the signed hub record from the build manifest. Earlier entries come from the last verified channel. The provider list advances independently.
 
-Clients use `https://releases.getroundhouse.dev`. They resolve signed filenames to versioned paths and keep the original basenames locally. The website and service installer use Stable. The desktop and service hub each default to Stable and can follow Edge independently. Provider lists stay on Edge. The publisher copies them within the bucket.
+Clients use `https://releases.getroundhouse.dev`. They resolve signed filenames to versioned paths and keep the original basenames locally. The website and service installer use Stable. The desktop and service hub each default to Stable and can follow Edge independently. Published providers follow the channel of the hub that runs them.
 
 The publisher stages each signed channel or provider list before replacing the public pair. If a job stops during replacement, the next job verifies the staged pair and finishes publishing it before reusing staging.
 
@@ -87,7 +88,16 @@ Signed build manifests, hub and worker archives and signed hub records stay avai
 
 ## Publish providers
 
-Run `providers read --store STORE` with the target and work directory. This can finish an interrupted publication from a verified list. Then run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check` with the target, work directory and version. Omit `--sign` to check the list without keys. An empty result from `list` means there is nothing to publish for that target. Replacing a provider removes its superseded archive unless the frozen list still references it. The newest compatible archive for each protocol version stays available.
+On pushes to main, `cargo rh providers changed` compares each target’s signed Edge version with the checkout. It needs full Git history and Cargo. It follows local build and runtime dependencies of the provider and publisher, including platform-specific dependencies. Shared inputs include the workspace manifest, lockfile, toolchain and packaging scripts. Missing or inconsistent metadata triggers a build. PR rehearsals and manual releases build every supported target.
+
+Each signed record in `channels/providers/NAME/TARGET.json` selects releases for Stable and optionally Edge. Each channel keeps one archive per protocol version. Older hubs still read the signed Edge list in `channels/edge/providers/TARGET.json`. Replacing an archive keeps copies referenced by Stable, Edge or the frozen list.
+
+Use `--target TARGET --work WORK` with each command. Start with a fresh directory containing the package for Edge or an empty directory for promotion. Run `providers read --store STORE` first. It verifies the current selections and can finish an interrupted publication from staging.
+
+- **Publish Edge.** Run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check`, each with `--version VERSION`. Empty output from `list` means there is nothing to publish. Omit `--sign` to inspect the files locally.
+- **Promote Stable.** Add `--name NAME` to `providers qualify`, `providers promote --sign`, `providers advance --store STORE` and `providers verify`. Empty output from `promote` means Stable is current. Only the signing step needs `FEED_SIGNING_KEY`.
+
+The first promotion creates the provider record from the signed Edge list. The [Stable providers workflow](../../.github/workflows/stable-providers.yml) runs nightly at 09:27 UTC or on demand on `main`. It qualifies each provider target independently of app promotion. It checks main CI, the native packaged provider smoke test, Mac signing and notarization where applicable, and publication for the exact commit. It verifies archive checksums before promotion and checks the public downloads afterwards.
 
 ## Try a local release
 

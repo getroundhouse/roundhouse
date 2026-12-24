@@ -10,6 +10,7 @@ use rayon::prelude::*;
 use update_feed::{Archive, Providers, PublishedProvider};
 
 use crate::built::Built;
+use crate::provider_channels as channels;
 use crate::signed::{self, Signed};
 use crate::store::Store;
 use crate::work::Work;
@@ -26,6 +27,7 @@ pub(crate) fn read(store: &dyn Store, work: &Work) -> anyhow::Result<usize> {
         first.pair.publish(store, &current)?;
         first
     };
+    channels::read(store, work, &selection.providers)?;
     work.keep_published(&selection.pair)?;
     Ok(selection.providers.listed.len())
 }
@@ -36,7 +38,7 @@ struct Selection {
     providers: Providers,
 }
 
-fn bridge(work: &Work) -> String {
+pub(crate) fn bridge(work: &Work) -> String {
     format!("channels/current/providers/{}.json", work.target())
 }
 
@@ -64,10 +66,13 @@ fn latest(store: &dyn Store, work: &Work, name: &str) -> anyhow::Result<Option<S
             continue;
         };
         validate(work, &providers.listed)?;
-        // The first is the list hubs read, which wins a tie.
-        if newest.as_ref().is_none_or(|kept| newer(&providers, &kept.providers)) {
-            newest = Some(Selection { at, pair, providers });
+        if let Some(kept) = &newest {
+            if channels::retains(&kept.providers, &providers) {
+                continue;
+            }
+            anyhow::ensure!(channels::retains(&providers, &kept.providers), "conflicting provider lists for {name}");
         }
+        newest = Some(Selection { at, pair, providers });
     }
     anyhow::ensure!(
         newest.is_some() || !found,
@@ -90,27 +95,18 @@ fn validate(work: &Work, listed: &[PublishedProvider]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Whether `list` has a provider from a release past every one in `other`.
-fn newer(list: &Providers, other: &Providers) -> bool {
-    list.listed.iter().any(|provider| other.all_older_than(&provider.version).unwrap_or(false))
-}
-
-/// Writes the list to sign, and returns its path: the published one, with each of `built` as `version`'s, from its
-/// archive, in the place of the one listed that it replaces. `None` for a build with no providers, and for one whose
-/// providers no hub would take, since a release as new is listed already: runs publish in whatever order they finish,
-/// and one a newer run overtook has nothing left to publish.
-pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Result<Option<PathBuf>> {
+/// Only sign the records that change. The compatibility list is always last.
+pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Result<Vec<PathBuf>> {
     if built.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     crate::release::parse_version(version)?;
     let published = work.published()?;
-    if !published.all_older_than(version)? {
-        eprintln!("{version} isn't newer than every provider listed for {}, so it has none to publish", work.target());
-        return Ok(None);
-    }
     let mut made = Vec::new();
     for Built { name, provider_version } in built {
+        if !channels::entries(&published, name).all_older_than(version)? {
+            continue;
+        }
         let file_name = work.archive_name(name, version);
         let archive = describe(&work.archive(&file_name))
             .with_context(|| format!("packaging made no {file_name}, the archive of the build's {name} provider"))?;
@@ -121,9 +117,14 @@ pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Resul
             archive,
         });
     }
-    let path = work.to_publish();
-    signed::write(&path, &published.with(&made).to_json()?)?;
-    Ok(Some(path))
+    let after = published.with(&made);
+    let mut files = channels::write(work, &after)?;
+    if !made.is_empty() || !files.is_empty() {
+        let path = work.to_publish();
+        signed::write(&path, &after.to_json()?)?;
+        files.push(path);
+    }
+    Ok(files)
 }
 
 /// Uploads the list `list` wrote, once it's signed and only puts `version`'s providers in the place of those listed
@@ -131,15 +132,23 @@ pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Resul
 pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::Result<()> {
     let (pair, after) = work.signed()?;
     let before = work.published()?;
-    let added: Vec<_> = after.listed.iter().filter(|provider| provider.version == version).cloned().collect();
+    let added: Vec<_> = after
+        .listed
+        .iter()
+        .filter(|provider| provider.version == version && !before.listed.contains(provider))
+        .cloned()
+        .collect();
     anyhow::ensure!(
-        before.all_older_than(version)? && !added.is_empty() && before.with(&added) == after,
+        added.iter().all(|entry| channels::entries(&before, &entry.name).all_older_than(version).unwrap_or(false))
+            && before.with(&added) == after,
         "the list of providers to publish should put {version}'s in the place of those listed that speak the same, \
          and change nothing else"
     );
     validate(work, &added)?;
-    let current = latest(store, work, &work.current())?.map_or_default(|selection| selection.providers);
-    anyhow::ensure!(current == before, "provider list changed since read, start again");
+    unchanged(store, work, &before)?;
+    let records = channels::prepare(store, work, &after)?;
+    // The aggregate may have reached staging just before an interrupted record upload.
+    anyhow::ensure!(!records.is_empty() || !added.is_empty(), "nothing to publish");
     added.par_iter().try_for_each(|provider| {
         let key = work.archive_key(provider)?;
         let name = &provider.archive.file_name;
@@ -152,7 +161,29 @@ pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::R
         );
         store.put(&key, data, "application/gzip")
     })?;
-    pair.publish(store, &work.current())?;
+    pair.put(store, &format!("staging/{}", work.current()))?;
+    for (record, signed) in &records {
+        signed.publish(store, &update_feed::ProviderChannels::path(&record.name, work.target()))?;
+    }
+    pair.activate(store, &work.current())?;
+    let stable = records.iter().flat_map(|(record, _)| &record.stable.listed);
+    prune(store, work, &before, &after, stable)
+}
+
+pub(crate) fn unchanged(store: &dyn Store, work: &Work, before: &Providers) -> anyhow::Result<()> {
+    let current = latest(store, work, &work.current())?.map_or_default(|selection| selection.providers);
+    anyhow::ensure!(current == *before, "provider list changed since read, start again");
+    Ok(())
+}
+
+pub(crate) fn prune<'a>(
+    store: &dyn Store,
+    work: &Work,
+    before: &Providers,
+    after: &Providers,
+    retained: impl Iterator<Item = &'a PublishedProvider>,
+) -> anyhow::Result<()> {
+    let keep: Vec<_> = retained.collect();
     // An older hub can still install any provider in the frozen list.
     let frozen = match Signed::get(store, &bridge(work))? {
         Some(pair) => Providers::read(&pair.file, &pair.signature, &work.key)?,
@@ -161,7 +192,9 @@ pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::R
     before
         .listed
         .par_iter()
-        .filter(|provider| !after.listed.contains(provider) && !frozen.listed.contains(provider))
+        .filter(|provider| {
+            !after.listed.contains(provider) && !frozen.listed.contains(provider) && !keep.contains(provider)
+        })
         .try_for_each(|gone| store.delete(&work.archive_key(gone)?))
 }
 
