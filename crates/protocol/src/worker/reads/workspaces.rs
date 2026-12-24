@@ -18,9 +18,22 @@ pub struct ListWorkspaces {
     pub status: Vec<ListedStatus>,
     pub started_by_me: bool,
     pub archived: bool,
+    #[serde(default)]
+    pub chats: ListedChats,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<WorkspaceId>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ListedChats {
+    #[default]
+    Open,
+    All,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ListedStatus {

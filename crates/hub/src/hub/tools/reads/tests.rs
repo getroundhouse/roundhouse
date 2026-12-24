@@ -4,8 +4,8 @@ use protocol::fixtures::{self, events};
 use protocol::model::{FollowNews, RevisionNumber, Seq, StartedBy, WorkspaceStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::reads::{
-    ListWorkspaces, ListedStatus, MessageKind, PartContent, ReadChat, ReadPrompts, ReadTranscript, ReadWorkspace,
-    ReadWorkspaceDiff, SearchTranscript, Speaker, TranscriptWindow, TurnEnd,
+    ListWorkspaces, ListedChats, ListedStatus, MessageKind, PartContent, ReadChat, ReadPrompts, ReadTranscript,
+    ReadWorkspace, ReadWorkspaceDiff, SearchTranscript, Speaker, TranscriptWindow, TurnEnd,
 };
 
 use crate::hub::tests::hub_in;
@@ -13,7 +13,14 @@ use crate::store::WorkspacePlacement;
 use crate::store::tests::idle_session;
 
 fn all() -> ListWorkspaces {
-    ListWorkspaces { project_id: None, status: vec![], started_by_me: false, archived: false, before: None }
+    ListWorkspaces {
+        project_id: None,
+        status: vec![],
+        started_by_me: false,
+        archived: false,
+        chats: ListedChats::Open,
+        before: None,
+    }
 }
 
 #[tokio::test]
@@ -230,7 +237,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
 }
 
 #[tokio::test]
-async fn a_workspace_includes_closed_chats_last_while_the_list_only_shows_open_ones() {
+async fn closed_chats_come_last_on_request_and_never_make_a_workspace_match_a_status_filter() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let caller = hub.session_get("s".into()).await.unwrap();
@@ -238,9 +245,19 @@ async fn a_workspace_includes_closed_chats_last_while_the_list_only_shows_open_o
     closed.session.id = "closed".into();
     closed.session.closed_at_ms = Some(22);
     hub.store.insert_session(&closed, None).unwrap();
+    let mut proposal = fixtures::proposal("pending");
+    proposal.session_id = closed.session.id;
+    hub.store.insert_proposal(&proposal, &"ask".into()).unwrap();
+
     let one = hub.agent_workspace(&caller, ReadWorkspace { workspace: caller.workspace_id.clone() }).await.unwrap();
     let list = hub.agent_workspaces(&caller, all()).await.unwrap();
+    let query = ListWorkspaces { chats: ListedChats::All, status: vec![ListedStatus::Idle], ..all() };
+    let idle = hub.agent_workspaces(&caller, query.clone()).await.unwrap();
+    let waiting = ListWorkspaces { status: vec![ListedStatus::Waiting], ..query };
+
     assert_eq!(one.chats.len(), 2);
     assert_eq!(one.chats[1].standing.closed_at_ms, Some(22));
     assert_eq!(list.workspaces[0].chats, one.chats[..1]);
+    assert_eq!(idle.workspaces[0].chats, one.chats);
+    assert_eq!(hub.agent_workspaces(&caller, waiting).await.unwrap().matched, 0);
 }

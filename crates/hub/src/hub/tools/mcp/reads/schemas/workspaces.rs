@@ -46,6 +46,10 @@ pub(in crate::hub::tools::mcp::reads) fn list() -> Value {
             },
             "started_by_me":{"type":"boolean","description":"Only workspaces this chat started."},
             "archived":{"type":"boolean","description":"Include archived workspaces."},
+            "chats":{
+                "type":"string","enum":["open","all"],"default":"open",
+                "description":"Choose which chats to return for each match. Only open chats count for status filters."
+            },
             "before":described(link("workspace"), "Use the workspace link returned in before to read older matches.")
         }),
     );
@@ -53,7 +57,7 @@ pub(in crate::hub::tools::mcp::reads) fn list() -> Value {
         &["total", "matched", "workspaces"],
         json!({
             "total":count(), "matched":count(), "remaining":positive(), "before":link("workspace"),
-            "workspaces":{"type":"array","items":workspace_schema(false),"maxItems":MOST_LISTED}
+            "workspaces":{"type":"array","items":workspace_schema(),"maxItems":MOST_LISTED}
         }),
     );
     output["dependentRequired"] = json!({"before":["remaining"],"remaining":["before"]});
@@ -62,8 +66,9 @@ pub(in crate::hub::tools::mcp::reads) fn list() -> Value {
     definition(
         "list_workspaces",
         "List workspaces",
-        "Lists workspaces across projects on this hub, newest first. Each match includes its pull request and all \
-         open chats. Repeat the filters with before for the next page.",
+        "Lists workspaces across projects on this hub, newest first, with pull requests and open chats. \
+         Set chats to \"all\" to list closed chats after open ones. Use get_workspace for all chats in one workspace, \
+         even an archived one. Repeat the filters with before for the next page.",
         input,
         output,
     )
@@ -78,32 +83,21 @@ pub(in crate::hub::tools::mcp::reads) fn workspace() -> Value {
             &[],
             json!({"workspace":described(link("workspace"), "The workspace's link. Leave out for this workspace.")}),
         ),
-        workspace_schema(true),
+        workspace_schema(),
     )
 }
 
-fn workspace_schema(detail: bool) -> Value {
-    let mut required = vec!["workspace", "name", "branch", "started_by", "pull_request"];
-    if detail {
-        required.push("chats");
-    }
-    let chats = if detail { Chat::InWorkspace } else { Chat::InList };
-    let mut schema = object(
-        &required,
+fn workspace_schema() -> Value {
+    object(
+        &["workspace", "name", "branch", "started_by", "pull_request", "chats"],
         json!({
             "workspace":link("workspace"), "name":text(), "title":text(), "branch":text(), "started_by":starter(),
             "base":text(), "project":link("project"), "project_name":text(), "repository":text(),
             "state":choices(&["creating","archiving","restoring","archived","unknown"]),
             "archived_at":timestamp(), "setup":setup(), "pull_request":pull_request(),
-            "chats":{"type":"array","items":chat_schema(chats)}, "followed_by_you":nonempty(text())
+            "chats":{"type":"array","items":chat_schema(Chat::Summary)}, "followed_by_you":nonempty(text())
         }),
-    );
-    if !detail {
-        schema["if"] = json!({"properties":{"state":{"const":"archived"}},"required":["state"]});
-        schema["then"] = json!({"not":{"required":["chats"]}});
-        schema["else"] = json!({"required":["chats"]});
-    }
-    schema
+    )
 }
 
 fn count() -> Value {

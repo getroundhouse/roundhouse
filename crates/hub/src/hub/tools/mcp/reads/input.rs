@@ -1,7 +1,7 @@
 use protocol::link::Link;
 use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId};
 use protocol::worker::reads::{
-    DiffPosition, FilePosition, ListWorkspaces, ListedStatus, MOST_TURNS, ReadPrompts, ReadTranscript,
+    DiffPosition, FilePosition, ListWorkspaces, ListedChats, ListedStatus, MOST_TURNS, ReadPrompts, ReadTranscript,
     ReadWorkspaceDiff, SearchTranscript, TranscriptWindow,
 };
 use serde::Deserialize;
@@ -24,6 +24,7 @@ pub(super) fn invalid(field: &str) -> Value {
         "before" => "Use the before value from the previous page.",
         "after" => "Use the after value from the previous page with the same filters.",
         "status" => "Give a list of workspace statuses.",
+        "chats" => "Choose open or all.",
         "paths" => "Give a list of nonempty paths.",
         "project" => "Give a project link from list_projects.",
         "workspace" => "Give a workspace link.",
@@ -114,11 +115,17 @@ impl<'a> Input<'a> {
         if status.contains(&ListedStatus::Unknown) {
             return Err(invalid("status"));
         }
+        let chats = match self.field::<&str>("chats")? {
+            None | Some("open") => ListedChats::Open,
+            Some("all") => ListedChats::All,
+            Some(_) => return Err(invalid("chats")),
+        };
         Ok(ListWorkspaces {
             project_id,
             status,
             started_by_me: self.field("started_by_me")?.unwrap_or_default(),
             archived: self.field("archived")?.unwrap_or_default(),
+            chats,
             before: self.workspace_link("before")?,
         })
     }

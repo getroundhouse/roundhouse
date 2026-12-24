@@ -9,7 +9,7 @@ use super::values::{optional, starter, time};
 pub(super) fn list(page: &WorkspacesListed) -> Value {
     let header = json!({"total":page.total,"matched":page.matched});
     let groups = page.workspaces.iter().enumerate().map(|(i, w)| {
-        let entry = workspace(w, false);
+        let entry = workspace(w);
         let left = page.remaining + (page.workspaces.len() - i - 1);
         let next = (left > 0).then(|| json!({"before":entry["workspace"],"remaining":left}));
         ([entry], next)
@@ -17,7 +17,7 @@ pub(super) fn list(page: &WorkspacesListed) -> Value {
     super::pages::page(header, |body| &mut body["workspaces"], groups)
 }
 
-pub(super) fn workspace(w: &WorkspaceRead, detail: bool) -> Value {
+pub(super) fn workspace(w: &WorkspaceRead) -> Value {
     let mut result = optional(json!({
         "workspace":Link::Workspace(w.workspace.clone()).to_string(),"name":w.name,"title":w.title,
         "branch":w.branch,"base":w.base,"repository":w.repository,"started_by":starter(&w.started_by),
@@ -33,9 +33,7 @@ pub(super) fn workspace(w: &WorkspaceRead, detail: bool) -> Value {
     if !matches!(w.setup, SetupStatus::Succeeded | SetupStatus::NotStarted) {
         result["setup"] = setup(w.setup);
     }
-    if detail || w.state != WorkspaceStatus::Archived {
-        result["chats"] = Value::Array(w.chats.iter().map(chats::summary).collect());
-    }
+    result["chats"] = Value::Array(w.chats.iter().map(chats::summary).collect());
     result["pull_request"] = pull_request(&w.pull_request);
     result
 }

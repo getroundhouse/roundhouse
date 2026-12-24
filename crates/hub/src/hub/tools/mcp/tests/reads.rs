@@ -1,4 +1,5 @@
 use protocol::client::ErrorCode;
+use protocol::model::WorkspaceStatus;
 use protocol::worker::{ForwardMcp, WorkerAsk};
 use serde_json::{Value, json};
 
@@ -104,6 +105,9 @@ async fn wrong_links_and_invalid_windows_are_refused() {
         ("get_transcript", json!({"view":{"expanded":null}}), "invalid_input"),
         ("get_transcript", json!({"passages":true}), "unexpected_input"),
         ("list_workspaces", json!({"status":["archived"]}), "invalid_input"),
+        ("list_workspaces", json!({"chats":"closed"}), "invalid_input"),
+        ("list_workspaces", json!({"chats":true}), "invalid_input"),
+        ("list_workspaces", json!({"chats":{"all":null}}), "invalid_input"),
         (
             "get_workspace_diff",
             json!({"workspace":"roundhouse://workspace/w","after":{"base_commit":"c","paths_read":2}}),
@@ -171,6 +175,43 @@ pub(super) async fn read(server: &Server, name: &str, args: &Value) -> Value {
     let reply = server.forward(&crate::hub::new_id(), said(), &body("tools/call", &params)).await;
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     reply["result"]["structuredContent"].clone()
+}
+
+#[tokio::test]
+async fn the_same_chat_choices_apply_before_and_after_archiving_a_workspace() {
+    let server = Server::new();
+    let open = server.foreign_chat();
+    let mut workspace = server.hub.store.get_workspace(&open.workspace_id).unwrap();
+    let mut closed = crate::store::tests::idle_session(0);
+    closed.session.id = "closed".into();
+    closed.session.workspace_id = open.workspace_id;
+    closed.session.closed_at_ms = Some(22);
+    server.hub.store.insert_session(&closed, None).unwrap();
+
+    let target = json!({"workspace":"roundhouse://workspace/elsewhere"});
+    for archived in [false, true] {
+        let mut args = json!({"project":"roundhouse://project/other"});
+        if archived {
+            workspace.status = WorkspaceStatus::Archived;
+            server.hub.store.seed_update_workspace(&workspace).unwrap();
+            let hidden = read(&server, "list_workspaces", &json!({"project":args["project"],"chats":"all"})).await;
+            assert_eq!(hidden["total"], 0);
+            args["archived"] = json!(true);
+        }
+        let detail = read(&server, "get_workspace", &target).await;
+        let default = read(&server, "list_workspaces", &args).await;
+        assert_eq!(default["workspaces"][0]["chats"], json!([detail["chats"][0]]));
+        args["chats"] = json!("open");
+        assert_eq!(read(&server, "list_workspaces", &args).await, default);
+        args["chats"] = json!("all");
+        let list = read(&server, "list_workspaces", &args).await;
+        let chats = &list["workspaces"][0]["chats"];
+        assert_eq!(chats, &detail["chats"]);
+        assert_eq!(chats[1]["status"], "closed");
+        assert_eq!(chats[1]["closed_at"], "1970-01-01T00:00:00.022Z");
+        args["status"] = json!(["idle"]);
+        assert_eq!(read(&server, "list_workspaces", &args).await, list);
+    }
 }
 
 #[tokio::test]
