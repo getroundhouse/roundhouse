@@ -18,31 +18,26 @@ pub(in crate::hub::tools::mcp::reads) fn chat() -> Value {
 
 #[derive(Clone, Copy)]
 pub(super) enum Chat {
-    InList,
-    InWorkspace,
+    Summary,
     Detail,
 }
 
 pub(super) fn chat_schema(view: Chat) -> Value {
-    let mut status = vec!["working", "waiting", "idle", "failed"];
     let mut required = vec!["chat", "agent", "status"];
-    let mut rules = vec![json!({
-        "if":{"properties":{"status":{"const":"waiting"}},"required":["status"]},"then":{"required":["waiting_on"]}
-    })];
+    let mut rules = vec![
+        json!({
+            "if":{"properties":{"status":{"const":"waiting"}},"required":["status"]},"then":{"required":["waiting_on"]}
+        }),
+        only_when("closed", "closed_at"),
+    ];
     let background = background();
     let mut fields = json!({
         "chat":link("chat"), "title":text(), "agent":choices(&["claude","codex","antigravity","unknown"]),
+        "status":choices(&["working","waiting","idle","failed","closed","unknown"]), "closed_at":timestamp(),
         "background":background, "resumes_on":choices(&["tasks_end"]), "queue_held":flag(), "last_turn":choices(&["cancelled"])
     });
-    if !matches!(view, Chat::InList) {
-        status.push("closed");
-        fields["closed_at"] = timestamp();
-        rules.push(only_when("closed", "closed_at"));
-    }
-    status.push("unknown");
-    fields["status"] = choices(&status);
     match view {
-        Chat::InList | Chat::InWorkspace => {
+        Chat::Summary => {
             fields["waiting_on"] = nonempty(wait_summary());
             fields["pending_proposals"] =
                 nonempty(object(&["proposal", "revision"], json!({"proposal":link("proposal"),"revision":positive()})));

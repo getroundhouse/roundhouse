@@ -5,8 +5,8 @@ use protocol::model::{
     CheckState, FollowOf, Session, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::reads::{
-    CachedPullRequest, ChatStatus, ChecksRead, ListWorkspaces, ListedStatus, MOST_LISTED, ProposalAt, PullRequestRead,
-    ReadWorkspace, WorkspaceRead, WorkspacesListed,
+    CachedPullRequest, ChatStatus, ChecksRead, ListWorkspaces, ListedChats, ListedStatus, MOST_LISTED, ProposalAt,
+    PullRequestRead, ReadWorkspace, WorkspaceRead, WorkspacesListed,
 };
 
 use super::chats::{status, summary};
@@ -31,7 +31,7 @@ impl Hub {
         caller: &Session,
         ask: ListWorkspaces,
     ) -> Result<WorkspacesListed, ApiError> {
-        if ask.status.contains(&ListedStatus::Unknown) {
+        if ask.status.contains(&ListedStatus::Unknown) || ask.chats == ListedChats::Unknown {
             return Err(ApiError::new(ErrorCode::Unsupported, "Unknown workspace filter."));
         }
         let chat = caller.id.clone();
@@ -49,9 +49,8 @@ impl Hub {
         let mut pair = self
             .blocking(move |store| {
                 let mut pending = store.pending_proposals(Some(&workspace.project_id))?;
-                let mut sessions = store.list_sessions(&workspace.id)?;
-                sessions.sort_by_key(|s| s.closed_at_ms.is_some());
-                read(store, workspace, &mut pending, &sessions)
+                let sessions = store.list_sessions(&workspace.id)?;
+                read(store, workspace, &mut pending, &sessions, ListedChats::All)
             })
             .await?;
         self.enrich(caller, std::slice::from_mut(&mut pair)).await?;
@@ -181,18 +180,14 @@ fn list(store: &Store, caller: &SessionId, ask: &ListWorkspaces) -> Result<Resul
         let setting_up = ask.status.contains(&ListedStatus::SettingUp)
             && (w.status == WorkspaceStatus::Creating || w.setup == SetupStatus::Running);
         let filter_chats = !ask.status.is_empty() && !setting_up;
-        let mut sessions = if w.status != WorkspaceStatus::Archived && (include || filter_chats) {
-            store.list_sessions(&w.id)?
-        } else {
-            Vec::new()
-        };
-        sessions.retain(Session::is_open);
-        if filter_chats && !sessions.iter().any(|s| matches_filter(s, &ask.status, pending.contains_key(&s.id))) {
+        let sessions = if include || filter_chats { store.list_sessions(&w.id)? } else { Vec::new() };
+        let mut open = sessions.iter().filter(|s| s.is_open());
+        if filter_chats && !open.any(|s| matches_filter(s, &ask.status, pending.contains_key(&s.id))) {
             continue;
         }
         page.matched += 1;
         if include {
-            page.workspaces.push(read(store, w, &mut pending, &sessions)?);
+            page.workspaces.push(read(store, w, &mut pending, &sessions, ask.chats)?);
         } else if i >= first {
             page.remaining += 1;
         }
@@ -216,11 +211,20 @@ fn read(
     w: Workspace,
     pending: &mut HashMap<SessionId, Vec<ProposalAt>>,
     sessions: &[Session],
+    show: ListedChats,
 ) -> Result<(Workspace, WorkspaceRead), StoreError> {
-    let chats = sessions
+    let mut chats = sessions
         .iter()
+        .filter(|s| match show {
+            ListedChats::Open => s.is_open(),
+            ListedChats::All => true,
+            ListedChats::Unknown => false,
+        })
         .map(|s| summary(store, s, pending.remove(&s.id).unwrap_or_default()))
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?;
+    if show == ListedChats::All {
+        chats.sort_by_key(|chat| chat.standing.closed_at_ms.is_some());
+    }
     let r = WorkspaceRead {
         project: None,
         workspace: w.id.clone(),
