@@ -7,7 +7,7 @@ use protocol::client::hub::HubClient;
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
 
-use crate::support::{TestDaemon, Ui, hub_environment, sidebar_row, wait_until};
+use crate::support::{TestDaemon, Ui, hub_environment, project_row, sidebar_row, wait_until};
 
 const PAIR: &str =
     if cfg!(target_os = "macos") { "Pair a device with this Mac…" } else { "Pair a device with this computer…" };
@@ -133,6 +133,37 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     assert!(ui.has("hub-switcher") && !ui.has("toggle-sidebar"));
     ui.click("failed-switch-local");
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));
+}
+
+#[gpui_kit::test]
+fn switching_hubs_keeps_my_sections_and_its_filter_on_the_paired_hub(cx: &mut TestAppContext) {
+    let local = TestDaemon::new();
+    let _local_hub = local.start_hub_ahead(&hub_environment());
+    let project = test_hub::add_checkout(&local.client(), &local.repo());
+    let remote = TestDaemon::new();
+    let _remote_hub = remote.start_hub_ahead(&hub_environment());
+    let repo = test_hub::add_checkout(&remote.client(), &remote.repo());
+    let pairing = remote.client().pairing_start().unwrap();
+
+    let mut ui = Ui::open(cx, &local);
+    ui.wait("the local project", |ui| ui.has(project_row(&project.id)));
+    ui.pick_item("hub-switcher", CONNECT);
+    ui.paste_text(&pairing.link.to_string());
+    ui.press("enter");
+    ui.wait("the remote project", |ui| !ui.has_dialog() && ui.has(project_row(&repo.id)));
+    ui.pick_item("sort-workspaces", "My sections");
+    ui.click("filter-projects");
+    ui.click(("project-filter-row", 1usize));
+    assert!(ui.has("group-Unsorted") && ui.has("clear-project-filter"));
+
+    let modifier = if cfg!(target_os = "macos") { "ctrl" } else { "alt" };
+    ui.press(&format!("{modifier}-1"));
+    ui.wait("the local project", |ui| ui.has(project_row(&project.id)));
+    assert!(!ui.has("group-Unsorted") && !ui.has("clear-project-filter"));
+    ui.pick_item("sort-workspaces", "Status");
+    ui.press(&format!("{modifier}-2"));
+    ui.wait("the remote filter", |ui| ui.has("clear-project-filter"));
+    assert!(ui.has("group-Unsorted"));
 }
 
 #[gpui_kit::test]

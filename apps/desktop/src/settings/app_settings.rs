@@ -1,17 +1,13 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use client_core::this_device::{Choice, NotKept, Saver, read_json, write_json};
-use client_core::workspace_order::Sort;
 use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
-use protocol::model::{ProjectId, SectionId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sound::Quieting;
 use update_feed::Channel;
 
 use crate::saving::saved_before_quitting;
-use crate::sidebar::Layout;
 use crate::sounds::Sound;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -31,20 +27,6 @@ pub(crate) struct Settings {
     /// Thinking shows in full, rather than as a line to open.
     #[serde(default)]
     pub(crate) always_expand_thinking: bool,
-    #[serde(default)]
-    pub(crate) sidebar_layout: Layout,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) sidebar_filter: Option<ProjectId>,
-    #[serde(default)]
-    pub(crate) collapsed_sections: BTreeSet<SectionId>,
-    #[serde(default)]
-    pub(crate) sidebar_sort: Sort,
-    /// Nothing takes out a project that's no longer listed, since it may be another hub's.
-    #[serde(default)]
-    pub(crate) collapsed_projects: BTreeSet<ProjectId>,
-    /// For a project this doesn't name, and until one is dragged, the hub's order holds.
-    #[serde(default)]
-    pub(crate) project_order: Vec<ProjectId>,
     /// On unless turned off, since an agent finishing while you're elsewhere is what the app is for.
     #[serde(default = "on")]
     pub(crate) notify: bool,
@@ -96,12 +78,6 @@ impl Default for Settings {
             selected_hub: None,
             update_channel: Channel::default(),
             always_expand_thinking: false,
-            sidebar_layout: Layout::default(),
-            sidebar_filter: None,
-            collapsed_sections: BTreeSet::new(),
-            sidebar_sort: Sort::default(),
-            collapsed_projects: BTreeSet::new(),
-            project_order: Vec::new(),
             notify: on(),
             keep_in_menu_bar: None,
             play_sound: on(),
@@ -121,6 +97,12 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub(crate) fn import_sidebar(self, preferences: &mut client_core::this_device::Preferences) {
+        if let Ok(sidebar) = serde_json::from_value(Value::Object(self.others)) {
+            preferences.import_sidebar(&sidebar, self.hubs.into_iter().map(|hub| hub.hub_key));
+        }
+    }
+
     pub(crate) fn quiets_while_dictating(&self, how: Quieting) -> bool {
         match how {
             Quieting::MuteOutput => self.mute_while_dictating,

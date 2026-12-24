@@ -94,7 +94,7 @@ Click the `+` below **Search** and choose **Add section**. Give it a name and op
 
 Drag a workspace into a section to move it there, or back to **Unsorted** to take it out. A workspace can be in one section at a time. Drag a section by its heading to move it with its workspaces, just like a project. Hold it near either end of the list to scroll. A section stays until you remove it. Right-click its heading to edit or remove it. Removing it returns its workspaces to **Unsorted**.
 
-The hub keeps your pins and sections across devices. This device remembers your layout, filter, sort order and which projects and sections you folded. You can choose **Last active** or **Oldest first** within each group except in **Activity date**.
+The hub keeps your pins and sections across devices. For each hub, this device remembers your layout, project filter, sort order, project order and which projects and sections you folded. You can use **My sections** on one hub and **Project** on another. You can choose **Last active** or **Oldest first** within each group except in **Activity date**.
 
 - **Last active goes by what you did, not what agents did:** making the workspace, making a chat in it, sending a prompt, or answering a question. So workspaces at work stay where they are until you turn to one.
 - **The order holds still while the pointer moves over the list,** and for a second and a half after it stops, so a row doesn't move out from under a click.

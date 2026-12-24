@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use client_core::this_device::SidebarPreferences;
 use client_core::workspace_order::Sort;
 use gpui_kit::App;
 use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
@@ -8,7 +9,6 @@ use super::drag::workspace::{Action, Targets};
 use super::fold::Fold;
 use super::{Layout, Line, drag, has_line, lists};
 use crate::app::AppView;
-use crate::settings::Settings;
 
 /// The order here is the reading order, newest dates first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -82,28 +82,26 @@ pub(super) struct Order {
 }
 
 impl Order {
-    pub(super) fn new(app: &AppView, settings: &Settings) -> Self {
-        let layout = match settings.sidebar_layout {
+    pub(super) fn new(app: &AppView, prefs: &SidebarPreferences) -> Self {
+        let layout = match prefs.layout {
             Layout::Sections if app.sidebar.without_sections => Layout::Project,
             layout => layout,
         };
-        let sort = if layout == Layout::Recent { Sort::LastActive } else { settings.sidebar_sort };
-        let filter = settings
-            .sidebar_filter
-            .clone()
-            .filter(|id| app.records().project(id).is_some_and(|p| p.archived_at_ms.is_none()));
+        let sort = if layout == Layout::Recent { Sort::LastActive } else { prefs.sort };
+        let filter =
+            prefs.filter.clone().filter(|id| app.records().project(id).is_some_and(|p| p.archived_at_ms.is_none()));
         Self { layout, sort, filter }
     }
 
-    pub(super) fn fold(&self, index: usize, app: &AppView, settings: &Settings) -> Fold {
+    pub(super) fn fold(&self, index: usize, app: &AppView, prefs: &SidebarPreferences) -> Fold {
         match self.layout {
             Layout::Project => {
                 let id = &app.records().projects()[index].id;
-                Fold::of(settings.collapsed_projects.contains(id), app.sidebar.folding.contains(id))
+                Fold::of(prefs.collapsed_projects.contains(id), app.sidebar.folding.contains(id))
             }
             Layout::Sections => {
                 let id = &app.sidebar.sections.sections[index].id;
-                Fold::of(settings.collapsed_sections.contains(id), app.sidebar.folding_sections.contains(id))
+                Fold::of(prefs.collapsed_sections.contains(id), app.sidebar.folding_sections.contains(id))
             }
             Layout::Status | Layout::Recent => Fold::Open,
         }
@@ -122,9 +120,9 @@ impl Order {
     }
 
     /// Sort once, then distribute rows. A pin takes precedence over membership without changing it.
-    pub(super) fn lines(&self, app: &AppView, settings: &Settings, cx: &App) -> (Vec<Line>, Targets) {
+    pub(super) fn lines(&self, app: &AppView, prefs: &SidebarPreferences, cx: &App) -> (Vec<Line>, Targets) {
         let projects = app.records().projects();
-        let order = drag::ordered(projects, &settings.project_order);
+        let order = drag::ordered(projects, &prefs.project_order);
         let mut groups = BTreeMap::<Bucket, Vec<Line>>::new();
         let mut project_at = HashMap::new();
         for (at, &index) in order.iter().enumerate() {
@@ -235,10 +233,10 @@ impl Order {
 }
 
 pub(super) fn in_order(app: &AppView, cx: &App, include_folded: bool) -> Vec<WorkspaceId> {
-    let settings = crate::settings::get(cx);
-    let order = Order::new(app, &settings);
-    let (lines, _) = order.lines(app, &settings, cx);
-    let folds = super::fold::folds(&lines, |at| order.fold(at, app, &settings));
+    let prefs = app.sidebar_preferences(cx);
+    let order = Order::new(app, prefs);
+    let (lines, _) = order.lines(app, prefs, cx);
+    let folds = super::fold::folds(&lines, |at| order.fold(at, app, prefs));
     lines
         .into_iter()
         .zip(folds)
@@ -257,7 +255,7 @@ pub(super) struct Counts {
 
 /// Count a folded group's children before leaving them out of the drawing. During a fold the heading
 /// already owns its unread count, even while part of a row is still visible.
-pub(super) fn visible(app: &mut AppView, lines: &mut Vec<Line>, order: &Order, settings: &Settings, cx: &App) {
+pub(super) fn visible(app: &mut AppView, lines: &mut Vec<Line>, order: &Order, prefs: &SidebarPreferences, cx: &App) {
     let mut counts = vec![
         Counts::default();
         match order.layout {
@@ -270,7 +268,7 @@ pub(super) fn visible(app: &mut AppView, lines: &mut Vec<Line>, order: &Order, s
     lines.retain(|&line| {
         if !line.is_workspace() {
             parent = match line {
-                Line::Project(index) | Line::Section(index) => Some((index, order.fold(index, app, settings))),
+                Line::Project(index) | Line::Section(index) => Some((index, order.fold(index, app, prefs))),
                 _ => None,
             };
             return true;

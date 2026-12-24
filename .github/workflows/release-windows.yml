@@ -19,6 +19,7 @@ env:
 
 jobs:
   build:
+    name: Build
     runs-on: ${{ inputs.runner }}
     concurrency:
       group: release-build-windows-${{ inputs.arch }}-${{ github.ref }}

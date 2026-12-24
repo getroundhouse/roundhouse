@@ -1,50 +1,27 @@
 use gpui_kit::{App, Context, Window};
 use protocol::client::sidebar::{Edit, EditOutcome, SectionId, SidebarClient};
 use protocol::model::ProjectId;
-use serde::{Deserialize, Serialize};
 
+use super::Layout;
 use crate::app::AppView;
-use crate::settings;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Layout {
-    Status,
-    Sections,
-    Recent,
-    #[default]
-    #[serde(other)]
-    Project,
-}
-
-impl Layout {
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::Project => "Project",
-            Self::Status => "Status",
-            Self::Sections => "My sections",
-            Self::Recent => "Activity date",
-        }
-    }
-}
 
 impl AppView {
     pub(crate) fn sidebar_filter(&self, cx: &App) -> Option<ProjectId> {
-        super::grouping::Order::new(self, &settings::get(cx)).filter
+        super::grouping::Order::new(self, self.sidebar_preferences(cx)).filter
     }
 
     pub(crate) fn expand_section(&mut self, id: SectionId, cx: &mut Context<Self>) {
-        let settings = settings::get(cx);
-        if settings.sidebar_layout == Layout::Sections && settings.collapsed_sections.contains(&id) {
+        let sidebar = self.sidebar_preferences(cx);
+        if sidebar.layout == Layout::Sections && sidebar.collapsed_sections.contains(&id) {
             self.toggle_section(id, cx);
         }
     }
 
     pub(super) fn toggle_section(&mut self, id: SectionId, cx: &mut Context<Self>) {
         self.sidebar.folding_sections.insert(id.clone());
-        settings::change(cx, |settings| {
-            if !settings.collapsed_sections.remove(&id) {
-                settings.collapsed_sections.insert(id);
+        self.change_sidebar(cx, |sidebar| {
+            if !sidebar.collapsed_sections.remove(&id) {
+                sidebar.collapsed_sections.insert(id);
             }
         });
     }
@@ -85,8 +62,7 @@ impl AppView {
             let _ = this.update(cx, |app, cx| match result {
                 Ok(EditOutcome::Created { id }) => {
                     app.sidebar.reveal = Some(id);
-                    settings::change(cx, |settings| settings.sidebar_layout = Layout::Sections);
-                    cx.notify();
+                    app.change_sidebar(cx, |sidebar| sidebar.layout = Layout::Sections);
                 }
                 Err(why) => app.show_error(why, cx),
                 Ok(_) => {}

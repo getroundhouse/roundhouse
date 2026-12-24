@@ -4,7 +4,7 @@ use std::time::Duration;
 use fetching::serving::{Reply, serve};
 use update_feed::{Channel, ProviderChannels};
 
-use super::bench::{Bench, Dropping, MAC, built};
+use super::bench::{Bench, Dropping, LIST, MAC, SIGNATURE, built};
 use crate::checking::Host;
 use crate::work::Work;
 use crate::{provider_channels, provider_promotion as promotion, providers};
@@ -96,6 +96,24 @@ fn an_edge_retry_finishes_the_record_even_after_the_compatibility_list_reached_s
     let offered = record(&bench);
     assert_eq!(offered.stable.listed[0].version, "0.1.1");
     assert_eq!(offered.edge.unwrap().listed[0].version, "0.1.2");
+}
+
+#[test]
+fn retrying_edge_checks_the_public_archive_again_and_skips_a_superseded_version() {
+    let bench = Bench::new();
+    bench.release("0.1.1", VM);
+    promote(&bench, NAME);
+    bench.release("0.1.2", VM);
+    let retry = bench.release("0.1.2", VM);
+    let paths = [LIST.to_owned(), SIGNATURE.to_owned(), RECORD.to_owned(), format!("{RECORD}.sig"), archive("0.1.2")];
+    let replies = paths.iter().map(|path| (path.clone(), vec![Reply::file(fs::read(bench.in_bucket(path)).unwrap())]));
+    let server = serve(replies.collect()).unwrap();
+
+    let check = |version| crate::checking::check(&server.base, &retry, version, 1, Duration::ZERO).unwrap();
+
+    assert!(check("0.1.1").is_empty());
+    assert_eq!(check("0.1.2").len(), 1);
+    assert_eq!(server.asked(), paths);
 }
 
 #[test]

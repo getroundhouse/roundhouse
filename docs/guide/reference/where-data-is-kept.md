@@ -39,7 +39,7 @@ In it:
 | `browser/` | Once you turn on [Let agents use a browser](settings.md#the-browser), the builds of Chrome the hub downloads from Google. The hub keeps the newest two, and removes older ones after a download, or as Chrome next starts if it was running then. Turning the browser off keeps them. While Chrome runs, its profile, which goes as it stops. Chrome's log, `chrome.log`, is kept the same way as `hub.log` |
 | `settings.json` | The app's [settings](settings.md) |
 | `window.json` | Where the app's window was left, so it opens there again |
-| `preferences.json` | What the app remembers from how you use it: which workspace it was left on, for each hub it has shown, so it opens on it again |
+| `preferences.json` | The last workspace and [sidebar arrangement](workspaces.md#the-sidebars-order) for each hub, and whether long lines wrap in files and diffs |
 | `updates/` | On Linux, the updates the app has downloaded |
 | `dictation/` | The model that hears what you dictate, 0.6 GB on a Mac and 0.7 GB on Windows and Linux, once you turn dictation on, in a folder for the version it is. A new version deletes what the last one downloaded, once it has downloaded its model. Time Machine leaves it out, since it can be downloaded again. Turning dictation off keeps it, and Delete the model, under Dictation in [Settings](settings.md), frees the room |
 | `speaking/` | The voice conversation mode speaks with, and a turn's speaker reads aloud with, about 65 MB, downloaded once speech is on, in a folder for the version it is. Time Machine leaves it out, since it can be fetched again |

@@ -3,7 +3,6 @@ use std::cmp::Reverse;
 use protocol::model::Workspace;
 use serde::{Deserialize, Serialize};
 
-/// Saved by its name in the desktop app's settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sort {
