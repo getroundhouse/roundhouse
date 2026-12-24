@@ -127,7 +127,7 @@ fn controls() -> Part {
             ),
             explained(
                 "One place per pin",
-                "Pin “Add a station map” from its row menu. It keeps its project and section. Unpin it to put it back in the current order. Pins scroll with the list.",
+                "Drag “Add a station map” onto Pinned or use its row menu. It keeps its project and section. Pins scroll with the list and follow the current sort order.",
             ),
             explained(
                 "Unread replies",
@@ -153,6 +153,16 @@ fn plus_motion() -> Part {
 fn moving_between_sections() -> Part {
     section("Moving a workspace").id("moving").of([
         says("A workspace belongs to at most one named section. Drag “Add a station map” from New routes to Fare changes. It stays in guide and its unread reply moves with it."),
+        says("Drop on a heading or a row under it. Highlight only valid destinations. Drag a pin to any section or Unsorted to unpin it there. In the other layouts, drag it back to its project, status or day."),
+        across().id("pin-drag").align(Align::Start).gap(Space::XLarge).of([
+            example("First pin", "Use the toolbar’s space to keep the list still.", scene("sidebar-first-pin").cut(0, 175, 290, 435)),
+            example(
+                "Unpin into a section",
+                "Drop alder on Release notes to move it there.",
+                scene("sidebar-unpin-into-section").cut(0, 175, 290, 435),
+            ),
+        ]),
+        says("While dragging a pin, show its return group even when empty, including Other workspaces when filtered to one project. Hide temporary headings when the drag ends."),
         across().id("section-move").align(Align::Start).gap(Space::XLarge).of([
             layout("before-move", "Before the drag", SidebarView::Sections(SectionView::Open)),
             layout("one-section", "After the drop", SidebarView::Sections(SectionView::Moved)),

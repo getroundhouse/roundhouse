@@ -203,7 +203,6 @@ impl Kept {
 }
 
 impl AppView {
-    /// A group, or a workspace on its way to another section.
     pub(in super::super) fn drag_over<T>(
         &mut self,
         event: &DragMoveEvent<T>,

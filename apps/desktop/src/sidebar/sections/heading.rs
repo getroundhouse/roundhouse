@@ -10,7 +10,7 @@ use look::{Hand as _, RightClickMenu as _};
 use protocol::client::sidebar::Icon as Chosen;
 
 use super::super::{drag, plus};
-use super::{dialogs, dragging};
+use super::dialogs;
 use crate::app::AppView;
 
 pub(in super::super) fn row(
@@ -49,13 +49,12 @@ pub(in super::super) fn row(
     if !editable {
         return row.into_any_element();
     }
-    let element = div()
+    div()
         .id(ElementId::Name(format!("section-menu-{id}").into()))
         .w_full()
         .child(row)
         .right_click_menu(dialogs::menu(id, cx), window)
-        .into_any_element();
-    dragging::drop_target(element, Some(id.clone()), cx)
+        .into_any_element()
 }
 
 pub(super) fn symbol(icon: Chosen) -> Option<Lucide> {

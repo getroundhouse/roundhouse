@@ -86,7 +86,9 @@ Open **Arrange workspaces** with the sliders below **Search**. Choose how to gro
 
 To show one project in any layout, click the funnel beside the sliders. Type part of a name and choose a project. Click the × beside the project name to show all projects again.
 
-Right-click a workspace and choose **Pin workspace** to keep it at the top. Unpin it to put it back in its group. The filter applies to pins too.
+Right-click a workspace and choose **Pin workspace**, or drag it onto **Pinned** or a row there. It stays above the groups in every layout and keeps its project and section. The filter applies to pins too. **Pinned** appears as you drag the first workspace.
+
+Choose **Unpin workspace** to return it to its group. You can also drag it onto its project, status or activity date. If the group is empty, its heading appears as you drag. In **My sections**, drop it on any section or **Unsorted** to unpin it and move it there.
 
 Click the `+` below **Search** and choose **Add section**. Give it a name and optionally an icon. Saving opens **My sections**.
 

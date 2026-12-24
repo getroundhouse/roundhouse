@@ -12,6 +12,7 @@ use gpui_kit::{
 use look::{IconSizing as _, LineText, Lined as _, Typeset as _};
 use protocol::model::{ProjectId, SectionId, Workspace, WorkspaceId, WorkspaceStatus};
 
+use super::drag::workspace::{self, Action, Targets};
 use super::grouping::{Group, Order};
 use super::{drag, fold, footer, grouping, heading, nav, project, row, sections, unread};
 use crate::app::{AppView, Linking};
@@ -25,7 +26,7 @@ pub(super) const LIST_PAD: look::Space = look::Space::Small;
 
 /// A line of the sidebar's list, by where its record is in the app's lists, which can't change between the frame making
 /// the lines and drawing them.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Line {
     Project(usize),
     Empty(usize),
@@ -93,6 +94,7 @@ impl Line {
 }
 
 pub(crate) struct Arranged {
+    targets: Targets,
     pub(super) lines: Rc<[Drawn]>,
     pub(super) surface: Option<Range<Pixels>>,
     pub(super) end: Pixels,
@@ -105,10 +107,13 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut Context<A
     app.sidebar.without_sections = matches!(current, Err(rrpc::Error::Unsupported));
     let current = current.ok().flatten();
     app.sidebar.editable = app.is_connected() && current.as_ref().is_some_and(|data| data.fresh);
+    if !app.sidebar.editable || !cx.has_active_drag() {
+        app.sidebar.workspace_drag = None;
+    }
     app.sidebar.sections = current.map_or_default(|data| data.value);
     let prefs = app.sidebar_preferences(cx);
     let order = Order::new(app, prefs);
-    let mut lines = order.lines(app, prefs, cx);
+    let (mut lines, targets) = order.lines(app, prefs, cx);
     grouping::visible(app, &mut lines, &order, prefs, cx);
     let folds = fold::folds(&lines, |at| order.fold(at, app, prefs));
     let ids: Vec<LineId> = lines.iter().map(|line| line.id(app)).collect();
@@ -150,7 +155,7 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut Context<A
         }
     }
     app.sidebar.hold.showed(order, shown);
-    Arranged { lines: drawn.into(), surface, end }
+    Arranged { targets, lines: drawn.into(), surface, end }
 }
 
 /// The hub can acknowledge creation before the new heading arrives in the list.
@@ -216,6 +221,7 @@ fn connected(app: &AppView) -> bool {
 fn line(
     app: &AppView,
     Drawn { line, fold, cut, out, .. }: Drawn,
+    targets: &Targets,
     line_text: &LineText,
     window: &mut Window,
     cx: &mut Context<AppView>,
@@ -223,17 +229,14 @@ fn line(
     let element = match line {
         Line::Project(r) => project::row(app, r, Folds { collapsed: fold.collapsed(), out }, window, cx),
         Line::Section(s) => sections::row(app, s, Folds { collapsed: fold.collapsed(), out }, window, cx),
-        Line::Automatic(group) => {
-            let content = client_ui::sidebar::automatic_heading(group.label(), window, cx).into_any_element();
-            if group == Group::Unsorted && app.sidebar.editable {
-                sections::drop_target(content, None, cx)
-            } else {
-                content
-            }
-        }
+        Line::Automatic(group) => client_ui::sidebar::automatic_heading(group.label(), window, cx).into_any_element(),
         Line::Empty(_) => client_ui::sidebar::empty_project(window, cx).into_any_element(),
         Line::Workspace(w) => row::workspace_row(app, &app.records().workspaces()[w], line_text, window, cx),
         Line::Creating(w) => creating(&app.records().workspaces()[w], window, cx),
+    };
+    let element = match targets.lines.get(&line) {
+        Some(&action) => workspace::drop_target(element, action, app, cx),
+        None => element,
     };
     match cut {
         None => element,
@@ -269,7 +272,7 @@ pub(crate) fn render(
     let background = colors.sidebar;
     // A moving mark builds this view again on every frame, so only the lines on screen are built, and a long list
     // costs no more than a short one.
-    let Arranged { lines, surface, end } = arranged;
+    let Arranged { lines, surface, end, targets } = arranged;
     let heights = Heights::of(window);
     let place = |(index, drawn): (usize, &Drawn)| reorder::Drawn {
         top: drawn.top,
@@ -281,11 +284,21 @@ pub(crate) fn render(
     let places: Rc<[reorder::Drawn]> =
         surface.iter().map(drag::surface_drawn).chain(lines.iter().enumerate().map(place)).collect();
     let indicators = unread::indicators(cx.entity(), lines.clone());
+    let heading = (connected(app) || !app.records().projects().is_empty()).then(|| {
+        let content = if targets.first_pin {
+            // Use the toolbar's height so the first section stays under the pointer.
+            let pin = client_ui::sidebar::automatic_heading(Group::Pinned.label(), window, cx).into_any_element();
+            workspace::drop_target(pin, Action::Pin(true), app, cx)
+        } else {
+            heading::heading(app, connected(app), window, cx)
+        };
+        div().flex_none().px(LIST_PAD).pt(LIST_PAD).child(content)
+    });
     let list =
         reorder::list(cx.entity(), "workspaces", &app.sidebar_scroll, places, end, move |app, in_sight, window, cx| {
             let line_text = LineText::new(window, cx);
             let drawn = |&ix: &usize| match ix.checked_sub(first_line) {
-                Some(at) => line(app, lines[at], &line_text, window, cx),
+                Some(at) => line(app, lines[at], &targets, &line_text, window, cx),
                 None => drag::surface(cx),
             };
             in_sight.iter().map(drawn).collect()
@@ -295,9 +308,7 @@ pub(crate) fn render(
         .bg(background)
         .line_right(cx)
         .child(nav::nav(app, window, cx))
-        .children((connected(app) || !app.records().projects().is_empty()).then(|| {
-            div().flex_none().px(LIST_PAD).pt(LIST_PAD).child(heading::heading(app, connected(app), window, cx))
-        }))
+        .children(heading)
         .child(
             reorder::hears_the_pointer(
                 div().id("workspaces-list").flex_1().min_h_0().flex().flex_col(),
@@ -307,7 +318,7 @@ pub(crate) fn render(
             // A drag is told to every element that listens for it, wherever the pointer is, so a project dragged
             // past either end of the list still goes there.
             .on_drag_move(cx.listener(AppView::drag_over::<drag::Dragged>))
-            .on_drag_move(cx.listener(AppView::drag_over::<sections::Drag>))
+            .on_drag_move(cx.listener(AppView::drag_over::<workspace::Drag>))
             .child(list.flex_1().min_h_0().px(LIST_PAD).pt(LINE_GAP))
             .test_support(),
         )

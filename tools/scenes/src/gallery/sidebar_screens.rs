@@ -81,6 +81,33 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
+        name: "sidebar-first-pin",
+        hub: Some(with_section),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("sort-workspaces"),
+            Step::ClickItem("My sections"),
+            Step::Drag("workspace-ws-4", px(-76.0)),
+        ],
+    },
+    Screen {
+        name: "sidebar-unpin-into-section",
+        hub: Some(with_section),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("sort-workspaces"),
+            Step::ClickItem("My sections"),
+            Step::RightClick("workspace-ws-1"),
+            Step::ClickItem("Pin workspace"),
+            Step::WaitFor("group-Pinned"),
+            Step::Drag("workspace-ws-1", px(44.0)),
+        ],
+    },
+    Screen {
         name: "sidebar-pinned",
         hub: Some(conversation),
         frame: SIDEBAR,

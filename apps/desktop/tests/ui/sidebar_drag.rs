@@ -239,8 +239,9 @@ fn a_workspace_held_near_the_bottom_of_the_list_scrolls_it_on_as_a_project_does(
     ui.settle(Duration::from_millis(50));
 
     assert!(ui.has(row(&newest)) && !ui.has(row(&first)), "as far as its end");
-    assert_eq!(ui.bounds("workspaces-heading"), controls);
+    assert_eq!(ui.bounds("group-Pinned"), controls, "the first pin target stays above the scrolling list");
     let_go(&mut ui, near_the_bottom);
+    assert_eq!(ui.bounds("workspaces-heading"), controls);
     let was = top(&mut ui, row(&newest));
     ui.play(Duration::from_millis(50));
     assert_eq!(top(&mut ui, row(&newest)), was, "it stops once let go");
@@ -294,4 +295,54 @@ fn a_section_and_its_rows_follow_the_pointer_and_only_the_drop_changes_the_hub(c
     assert_eq!(top(&mut ui, unsorted), end);
     assert_eq!(top(&mut ui, row(&first)) - top(&mut ui, routes), member - start);
     assert!(ui.cx.read_entity(&ui.view, |app, cx| app.saved_project_order(cx).is_empty()));
+}
+
+#[gpui_kit::test]
+fn a_drag_reveals_the_first_pin_and_its_empty_return_group_in_a_filtered_list(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let ledger = hub.project("ledger");
+    let only = with_a_chat(&hub, &ledger, "refunds");
+    let other = with_a_chat(&hub, &hub.project("signals"), "station");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("both projects", |ui| ui.has(row(&other)));
+    ui.right_click(row(&other));
+    ui.click_menu_item("Pin workspace");
+    ui.wait("a pin in signals", |ui| ui.has("group-Pinned"));
+    ui.click("filter-projects");
+    ui.input("ledger");
+    ui.press("enter");
+    assert!(!ui.has("group-Pinned"));
+
+    let start = |ui: &mut Ui| {
+        let from = ui.bounds(row(&only)).center();
+        press(ui, from);
+        hold_at(ui, from + point(px(10.0), px(0.0)));
+    };
+    let finish = |ui: &mut Ui, target: &'static str| {
+        let to = ui.bounds(target).center();
+        hold_at(ui, to);
+        let_go(ui, to);
+    };
+    let was = top(&mut ui, row(&only));
+    start(&mut ui);
+    assert!(ui.has("group-Pinned"));
+    assert_eq!(top(&mut ui, row(&only)), was);
+    finish(&mut ui, "search");
+    assert!(!ui.has("group-Pinned"));
+
+    for (layout, group) in
+        [("Project", "group-Other workspaces"), ("Status", "group-Idle"), ("Activity date", "group-Today")]
+    {
+        ui.pick_item("sort-workspaces", layout);
+        start(&mut ui);
+        finish(&mut ui, "group-Pinned");
+        ui.wait("pinned after release", |ui| ui.has("group-Pinned") && ui.has("sort-workspaces"));
+        assert!(!ui.has(group));
+        start(&mut ui);
+        finish(&mut ui, group);
+        ui.wait("no visible pins", |ui| !ui.has("group-Pinned"));
+        assert!(!ui.has(row(&other)));
+    }
+    ui.click("clear-project-filter");
+    assert!(ui.has("group-Pinned") && ui.has(row(&other)));
 }
