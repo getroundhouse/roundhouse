@@ -270,7 +270,10 @@ fn projects() -> Part {
             ),
             example("Resizing", "Drag the highlighted edge to give workspace titles more room.", scene("sidebar-edge").cut(0, 213, 290, 372)),
         ]),
-        part("First workspace").width(289).of([with_navigation("first-empty", SidebarView::EmptyProject)]),
+        part("Empty project").width(289).of([
+            with_navigation("first-empty", SidebarView::EmptyProject),
+            says("Give each empty project one short row. Click the project to hide it or bring it back. The plus works either way."),
+        ]),
         part("Unread replies in a collapsed project").width(840).of([says(
             "The project row stands in for its workspaces. If it’s out of view, the arrow takes you to the project. Expand it to see the unread titles.",
         )]),

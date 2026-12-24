@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use client_core::workspace_order::Sort;
-use client_ui::sidebar::{Folds, HEADING_SIZE, MARK_GAP, MARK_INDENT, ROW_PAD, ROW_SIZE};
+use client_ui::sidebar::{Folds, HEADING_SIZE, ROW_SIZE, title_inset};
 use fold::{Drawn, Laid};
 use gpui_kit::component::{Icon, IconNamed, v_flex};
 use gpui_kit::{
@@ -68,8 +68,7 @@ impl Heights {
 impl Line {
     pub(super) fn height(self, heights: Heights) -> Pixels {
         match self {
-            Line::Automatic(_) => heights.heading,
-            Line::Empty(_) => heights.heading * 2.0,
+            Line::Automatic(_) | Line::Empty(_) => heights.heading,
             Line::Section(_) | Line::Project(_) | Line::Workspace(_) | Line::Creating(_) => heights.row,
         }
     }
@@ -246,14 +245,10 @@ pub(in super::super) fn row_icon(icon: impl IconNamed, color: Hsla, window: &Win
     Icon::new(icon).sized(look::IconSize::Large, window).text_color(color)
 }
 
-fn row_inset() -> Pixels {
-    ROW_PAD.size() + MARK_INDENT.size()
-}
-
 fn creating(workspace: &Workspace, window: &Window, cx: &mut Context<AppView>) -> AnyElement {
     div()
         .id(ElementId::Name(format!("creating-{}", workspace.id).into()))
-        .pl(row_inset() + look::Size::Row.width(window) + MARK_GAP.size())
+        .pl(title_inset(window))
         .h(ROW_SIZE.height(window))
         .flex()
         .items_center()

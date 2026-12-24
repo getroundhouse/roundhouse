@@ -175,7 +175,6 @@ impl Order {
 
     fn flatten(&self, groups: BTreeMap<Bucket, Vec<Line>>, order: &[usize], with_pins: &HashSet<usize>) -> Vec<Line> {
         let mut lines = Vec::new();
-        let mut explained = false;
         for (group, rows) in groups {
             match group {
                 Bucket::Project(at) => {
@@ -184,8 +183,7 @@ impl Order {
                     } else if !rows.is_empty() && !with_pins.is_empty() {
                         lines.push(Line::Automatic(Group::Others));
                     }
-                    if rows.is_empty() && !with_pins.contains(&at) && !explained {
-                        explained = true;
+                    if rows.is_empty() && !with_pins.contains(&at) {
                         lines.push(Line::Empty(order[at]));
                     }
                 }
@@ -216,7 +214,6 @@ pub(super) fn in_order(app: &AppView, cx: &App, include_folded: bool) -> Vec<Wor
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Counts {
-    pub(super) has_workspaces: bool,
     pub(super) attention: usize,
     pub(super) unread: usize,
 }
@@ -242,7 +239,6 @@ pub(super) fn visible(app: &mut AppView, lines: &mut Vec<Line>, order: &Order, s
             return true;
         }
         let Some((at, fold)) = parent else { return true };
-        counts[at].has_workspaces |= !matches!(line, Line::Empty(_));
         if fold.collapsed()
             && let Line::Workspace(w) = line
         {

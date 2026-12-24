@@ -1,13 +1,17 @@
 use client_core::workspace_lines::Drawn;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, ElementId, ParentElement as _, SharedString, Styled as _, div};
+use gpui_kit::{AnyElement, App, ElementId, ParentElement as _, Pixels, SharedString, Styled as _, Window, div};
 use look::{LineText, Placed, Signal, Space, Typeset, Work};
 
-use super::ROW_SIZE;
+use super::{ROW_PAD, ROW_SIZE};
 
-pub const MARK_INDENT: Space = Space::Small;
+const MARK_INDENT: Space = Space::Small;
 pub const MARK_GAP: Space = Space::Small;
+
+pub fn title_inset(window: &Window) -> Pixels {
+    ROW_PAD.size() + MARK_INDENT.size() + look::Size::Row.width(window) + MARK_GAP.size()
+}
 
 pub struct WorkspaceRow {
     pub id: ElementId,

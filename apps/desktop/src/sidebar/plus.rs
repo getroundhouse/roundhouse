@@ -1,5 +1,4 @@
 use client_ui::sidebar::{GroupHeading, workspace_plus};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{Context, Div, ElementId, InteractiveElement as _, Stateful, Styled as _, Window};
 
 use crate::app::AppView;
@@ -19,8 +18,5 @@ pub(super) fn heading(
     let plus = workspace_plus(id, Side::Left.width(cx), window, cx)
         .button(|button| configure(if focused { button } else { button.shown_while_over(group) }, cx));
     let highlight = look::Strength::Soft.of(look::colors(cx).brand);
-    let foldable = heading.fold.is_some();
-    heading
-        .draw(plus, window, cx)
-        .when(foldable, |row| row.track_focus(&focus).focus_visible(move |style| style.bg(highlight)))
+    heading.draw(plus, window, cx).track_focus(&focus).focus_visible(move |style| style.bg(highlight))
 }

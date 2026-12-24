@@ -183,9 +183,9 @@ fn groups(list: Div, view: SidebarView, window: &Window, cx: &App) -> Div {
             ))
         }
         SidebarView::Plus(state) => plus_rows(list, state, window, cx),
-        SidebarView::EmptyProject => {
-            list.child(block(Project, "atlas", &[], Heading)).child(super::empty_project(window, cx))
-        }
+        SidebarView::EmptyProject => list
+            .child(block(Project, "atlas", &[], Heading).child(super::empty_project(window, cx)))
+            .child(block(Project, "guide", &[Map], Heading)),
         SidebarView::Recent | SidebarView::ArrangeRecent => {
             let today = block(Automatic, "Today", &[Routes, Map, Fares], OnDemand);
             let yesterday = block(Automatic, "Yesterday", &[Tickets, Refunds], OnDemand);
