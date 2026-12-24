@@ -1,4 +1,4 @@
-name: Publish providers
+name: Reusable · Publish providers
 
 on:
   workflow_call:

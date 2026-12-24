@@ -1,4 +1,4 @@
-name: Build Windows
+name: Reusable · Build Windows
 
 on:
   workflow_call:
