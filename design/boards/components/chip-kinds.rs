@@ -43,7 +43,7 @@ fn files(_: Reach) -> Part {
             frame("changed", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").changed(12, 3)),
         ),
         file("Deleted", frame("deleted", look::chip(ChipKind::File, ChipSize::Regular, "src/legacy.rs").gone(true))),
-        file("In a draft", frame("removable", look::chip(ChipKind::File, ChipSize::Regular, "header.tsx").on_remove("remove", |_, _, _| {}))),
+        file("In a draft", frame("removable", look::on_boards::removable_file("header.tsx"))),
     ])
 }
 

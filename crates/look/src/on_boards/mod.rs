@@ -25,3 +25,7 @@ pub use undecided::Undecided;
 pub use well::{captioned, search_row, well, well_rows, well_rule};
 
 pub use crate::transcript_card;
+
+pub fn removable_file(name: &'static str) -> crate::Chip {
+    crate::chip(crate::ChipKind::File, crate::ChipSize::Regular, name).on_remove("remove", |_, _, _| {})
+}
