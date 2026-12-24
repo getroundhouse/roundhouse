@@ -4,6 +4,7 @@ use client_core::workspace_order::Sort;
 use gpui_kit::App;
 use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
 
+use super::drag::workspace::{Action, Targets};
 use super::fold::Fold;
 use super::{Layout, Line, drag, has_line, lists};
 use crate::app::AppView;
@@ -66,7 +67,7 @@ impl Group {
 
 /// Pins come before the numbered groups. Sections and projects never appear together.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Bucket {
+pub(super) enum Bucket {
     Pinned,
     Project(usize),
     Section(usize),
@@ -121,12 +122,11 @@ impl Order {
     }
 
     /// Sort once, then distribute rows. A pin takes precedence over membership without changing it.
-    pub(super) fn lines(&self, app: &AppView, settings: &Settings, cx: &App) -> Vec<Line> {
+    pub(super) fn lines(&self, app: &AppView, settings: &Settings, cx: &App) -> (Vec<Line>, Targets) {
         let projects = app.records().projects();
         let order = drag::ordered(projects, &settings.project_order);
         let mut groups = BTreeMap::<Bucket, Vec<Line>>::new();
         let mut project_at = HashMap::new();
-        let mut section_of = HashMap::new();
         for (at, &index) in order.iter().enumerate() {
             let id = &projects[index].id;
             project_at.insert(id, at);
@@ -134,33 +134,40 @@ impl Order {
                 groups.insert(Bucket::Project(at), Vec::new());
             }
         }
-        if self.layout == Layout::Sections {
-            for (index, section) in app.sidebar.sections.sections.iter().enumerate() {
-                groups.insert(Bucket::Section(index), Vec::new());
-                section_of.extend(section.workspaces.iter().map(|id| (id, Bucket::Section(index))));
-            }
-            groups.insert(Bucket::Automatic(Group::Unsorted), Vec::new());
-        }
+        let section_of = self.sections(app, &mut groups);
         let pinned: HashSet<_> = app.sidebar.sections.pinned.iter().collect();
         let mut with_pins = HashSet::new();
         let now = look::now_ms(cx);
+        let mut dragging = None;
         for index in self.sorted(app, cx) {
             let workspace = &app.records().workspaces()[index];
             let Some(&at) = project_at.get(&workspace.project_id) else { continue };
-            let group = if pinned.contains(&workspace.id) {
+            let home = || match self.layout {
+                Layout::Project => Bucket::Project(at),
+                Layout::Sections => {
+                    section_of.get(&workspace.id).copied().unwrap_or(Bucket::Automatic(Group::Unsorted))
+                }
+                Layout::Status => Bucket::Automatic(Group::status(app, workspace)),
+                Layout::Recent => {
+                    Bucket::Automatic(Group::date(look::days_apart(workspace.last_active_at_ms(), now, cx)))
+                }
+            };
+            let is_pin = pinned.contains(&workspace.id);
+            if let Some(drag) = &app.sidebar.workspace_drag
+                && drag.id == workspace.id
+                && drag.pinned == is_pin
+            {
+                let origin = home();
+                dragging = Some((is_pin, origin));
+                if is_pin {
+                    groups.entry(origin).or_default();
+                }
+            }
+            let group = if is_pin {
                 with_pins.insert(at);
                 Bucket::Pinned
             } else {
-                match self.layout {
-                    Layout::Project => Bucket::Project(at),
-                    Layout::Sections => {
-                        section_of.get(&workspace.id).copied().unwrap_or(Bucket::Automatic(Group::Unsorted))
-                    }
-                    Layout::Status => Bucket::Automatic(Group::status(app, workspace)),
-                    Layout::Recent => {
-                        Bucket::Automatic(Group::date(look::days_apart(workspace.last_active_at_ms(), now, cx)))
-                    }
-                }
+                home()
             };
             groups.entry(group).or_default().push(if lists(workspace) {
                 Line::Workspace(index)
@@ -168,19 +175,44 @@ impl Order {
                 Line::Creating(index)
             });
         }
-        let mut lines = self.flatten(groups, &order, &with_pins);
+        let (mut lines, targets) = self.flatten(groups, &order, &with_pins, dragging);
         app.preview_group_move(&mut lines);
-        lines
+        (lines, targets)
     }
 
-    fn flatten(&self, groups: BTreeMap<Bucket, Vec<Line>>, order: &[usize], with_pins: &HashSet<usize>) -> Vec<Line> {
+    fn sections<'a>(
+        &self,
+        app: &'a AppView,
+        groups: &mut BTreeMap<Bucket, Vec<Line>>,
+    ) -> HashMap<&'a WorkspaceId, Bucket> {
+        let mut section_of = HashMap::new();
+        if self.layout == Layout::Sections {
+            for (index, section) in app.sidebar.sections.sections.iter().enumerate() {
+                groups.insert(Bucket::Section(index), Vec::new());
+                section_of.extend(section.workspaces.iter().map(|id| (id, Bucket::Section(index))));
+            }
+            groups.insert(Bucket::Automatic(Group::Unsorted), Vec::new());
+        }
+        section_of
+    }
+
+    fn flatten(
+        &self,
+        groups: BTreeMap<Bucket, Vec<Line>>,
+        order: &[usize],
+        with_pins: &HashSet<usize>,
+        dragging: Option<(bool, Bucket)>,
+    ) -> (Vec<Line>, Targets) {
         let mut lines = Vec::new();
+        let first_pin = matches!(dragging, Some((false, _))) && with_pins.is_empty();
+        let mut targets = Targets { first_pin, lines: HashMap::new() };
         for (group, rows) in groups {
+            let start = lines.len();
             match group {
                 Bucket::Project(at) => {
                     if self.filter.is_none() {
                         lines.push(Line::Project(order[at]));
-                    } else if !rows.is_empty() && !with_pins.is_empty() {
+                    } else if (!rows.is_empty() || dragging.is_some()) && !with_pins.is_empty() {
                         lines.push(Line::Automatic(Group::Others));
                     }
                     if rows.is_empty() && !with_pins.contains(&at) {
@@ -192,15 +224,20 @@ impl Order {
                 Bucket::Automatic(group) => lines.push(Line::Automatic(group)),
             }
             lines.extend(rows);
+            if let Some((pinned, home)) = dragging
+                && let Some(action) = Action::for_drop(pinned, home, group)
+            {
+                targets.lines.extend(lines[start..].iter().map(|&line| (line, action)));
+            }
         }
-        lines
+        (lines, targets)
     }
 }
 
 pub(super) fn in_order(app: &AppView, cx: &App, include_folded: bool) -> Vec<WorkspaceId> {
     let settings = crate::settings::get(cx);
     let order = Order::new(app, &settings);
-    let lines = order.lines(app, &settings, cx);
+    let (lines, _) = order.lines(app, &settings, cx);
     let folds = super::fold::folds(&lines, |at| order.fold(at, app, &settings));
     lines
         .into_iter()

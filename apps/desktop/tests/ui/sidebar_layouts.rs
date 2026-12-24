@@ -146,6 +146,60 @@ fn move_to(ui: &mut Ui, from: ElementId, to: ElementId) {
 }
 
 #[gpui_kit::test]
+fn dragging_into_pinned_keeps_the_section_and_dragging_out_chooses_one(cx: &mut TestAppContext) {
+    let (hub, _, [first, second, other, _]) = two_projects_hub();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("both projects", |ui| ui.has(sidebar_row(&other)));
+    ui.right_click(sidebar_row(&first));
+    ui.click_menu_item("Pin workspace");
+    ui.wait("the first pin", |ui| ui.has("group-Pinned"));
+    ui.pick_item("sidebar-add", "Add section");
+    ui.input("Autumn");
+    ui.click("section-confirm");
+    ui.wait("the named section", |ui| !ui.labelled("Autumn").is_empty());
+    let heading = ui.labelled("Autumn")[0].path().last().unwrap().clone();
+    let above_unsorted = |ui: &mut Ui, id| top(ui, sidebar_row(id)) < top(ui, "group-Unsorted".into());
+    move_to(&mut ui, sidebar_row(&other), heading.clone());
+    ui.wait("in Autumn", |ui| above_unsorted(ui, &other));
+    move_to(&mut ui, sidebar_row(&other), "group-Pinned".into());
+    ui.wait("pinned above Autumn", |ui| top(ui, sidebar_row(&other)) < top(ui, heading.clone()));
+    ui.right_click(sidebar_row(&other));
+    ui.click_menu_item("Unpin workspace");
+    ui.wait("back in Autumn", |ui| top(ui, sidebar_row(&other)) > top(ui, heading.clone()));
+    assert!(above_unsorted(&mut ui, &other));
+
+    move_to(&mut ui, sidebar_row(&second), sidebar_row(&first));
+    ui.wait("second pin", |ui| top(ui, sidebar_row(&second)) < top(ui, heading.clone()));
+    move_to(&mut ui, sidebar_row(&second), sidebar_row(&other));
+    ui.wait("unpinned into Autumn", |ui| top(ui, sidebar_row(&second)) > top(ui, heading.clone()));
+    assert!(above_unsorted(&mut ui, &second));
+    move_to(&mut ui, sidebar_row(&second), "group-Pinned".into());
+    ui.wait("pinned again", |ui| top(ui, sidebar_row(&second)) < top(ui, heading.clone()));
+    move_to(&mut ui, sidebar_row(&second), "group-Unsorted".into());
+    ui.wait("unpinned into Unsorted", |ui| !above_unsorted(ui, &second));
+}
+
+#[gpui_kit::test]
+fn pins_can_be_dragged_in_and_back_to_their_group_in_each_automatic_layout(cx: &mut TestAppContext) {
+    let (hub, [ledger, _], [first, second, other, _]) = two_projects_hub();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("both projects", |ui| ui.has(sidebar_row(&other)));
+    ui.right_click(sidebar_row(&other));
+    ui.click_menu_item("Pin workspace");
+    ui.wait("the first pin", |ui| ui.has("group-Pinned"));
+    for (layout, group) in
+        [("Project", project_row(&ledger)), ("Status", "group-Idle".into()), ("Activity date", "group-Today".into())]
+    {
+        arrange(&mut ui, layout);
+        move_to(&mut ui, sidebar_row(&first), "group-Pinned".into());
+        ui.wait("above the groups", |ui| top(ui, sidebar_row(&first)) < top(ui, group.clone()));
+        move_to(&mut ui, sidebar_row(&first), group.clone());
+        ui.wait("back beside the second workspace", |ui| top(ui, sidebar_row(&first)) > top(ui, group.clone()));
+        assert!(ui.has(sidebar_row(&second)));
+    }
+}
+
+#[gpui_kit::test]
 fn one_section_across_projects_folds_independently_and_a_pin_keeps_membership(cx: &mut TestAppContext) {
     let (hub, [ledger, _], [first, _, other, _]) = two_projects_hub();
     let mut ui = Ui::open_on(cx, &hub);

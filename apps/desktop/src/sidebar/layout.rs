@@ -65,9 +65,23 @@ impl AppView {
             Edit::Pin { pinned: true, .. } => "pin the workspace",
             Edit::Pin { pinned: false, .. } => "unpin the workspace",
         };
-        let editing = self.hub().send(|api: SidebarClient| api.edit(edit));
+        // Moving a workspace keeps its pin on the hub. Only unpin after the destination accepts the drop.
+        let unpin = match &edit {
+            Edit::Move { workspace, .. } if self.sidebar.sections.pinned.contains(workspace) => {
+                Some(Edit::Pin { workspace: workspace.clone(), pinned: false })
+            }
+            _ => None,
+        };
+        let hub = self.hub().clone();
+        let editing = hub.send(|api: SidebarClient| api.edit(edit));
         cx.spawn(async move |this, cx| {
-            let result = client_core::refusals::worded(action, editing.await);
+            let mut result = client_core::refusals::worded(action, editing.await);
+            if matches!(result, Ok(EditOutcome::Applied))
+                && let Some(unpin) = unpin
+            {
+                let unpinning = hub.send(|api: SidebarClient| api.edit(unpin));
+                result = client_core::refusals::worded("unpin the workspace", unpinning.await);
+            }
             let _ = this.update(cx, |app, cx| match result {
                 Ok(EditOutcome::Created { id }) => {
                     app.sidebar.reveal = Some(id);

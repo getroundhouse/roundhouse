@@ -14,7 +14,7 @@ use look::{IconSizing as _, LineText, Placed};
 use protocol::client::sidebar::Edit;
 use protocol::model::{Workspace, WorkspaceId};
 
-use super::{Layout, Standing, sections, standing};
+use super::{Layout, Standing, drag, standing};
 use crate::app::AppView;
 use crate::prompt_cache;
 
@@ -54,12 +54,7 @@ pub(super) fn workspace_row(
     let row = follows_the_pointer(row, &workspace.id, cx)
         .on_click(cx.listener(move |t, _, window, cx| t.go_to(target.clone(), window, cx)));
     let content = row.right_click_menu(menu).into_any_element();
-    if showing.is_some_and(|order| order.layout == Layout::Sections) && !pinned && app.sidebar.editable {
-        let section = app.sidebar.sections.sections.iter().find(|s| s.workspaces.contains(&workspace.id));
-        sections::draggable(content, workspace, section.map(|s| s.id.clone()), cx)
-    } else {
-        content
-    }
+    if app.sidebar.editable { drag::workspace::draggable(content, workspace, pinned, cx) } else { content }
 }
 
 fn details(

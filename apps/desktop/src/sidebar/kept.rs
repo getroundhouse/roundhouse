@@ -19,6 +19,7 @@ pub(crate) struct Kept {
     /// The last frame’s movable groups, without Pinned or Unsorted.
     pub(super) groups: Vec<(Dragged, Range<Pixels>)>,
     pub(super) dragging: Option<Dragging>,
+    pub(super) workspace_drag: Option<super::drag::workspace::Drag>,
     pub(super) over: Over,
     pub(super) hold: Hold<Order>,
     /// One publication for both placing and drawing the lines of this frame.
