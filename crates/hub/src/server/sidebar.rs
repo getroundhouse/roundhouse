@@ -58,7 +58,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let client = |device| SidebarClient::new(hub.seven_for_test(device, tokio::runtime::Handle::current()));
-        let mut phone = client("phone").current().watch().await.unwrap();
+        let phone_client = client("phone");
+        let mut phone = phone_client.current().watch().await.unwrap();
         assert!(phone.initial.sections.is_empty());
         assert!(ClientToHub::spec().method("Sidebar.edit").unwrap().ordered);
         let desktop = client("desktop");

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use protocol::client::reader::Document;
 use protocol::client::transcripts::TranscriptsClient;
 use protocol::client::window::{Change, Delta, Snapshot, Window};
@@ -12,12 +10,10 @@ use rrpc::{Update, Watch};
 use tokio::time::timeout;
 
 use super::WAIT;
-use crate::hub::Hub;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 use crate::session::{Item, LiveSession};
 
-async fn follow(hub: &Arc<Hub>, child: Option<&str>) -> Watch<Snapshot, Delta> {
-    let api = TranscriptsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+async fn follow(api: &TranscriptsClient, child: Option<&str>) -> Watch<Snapshot, Delta> {
     let document = Document { chat: "s".into(), child: child.map(Into::into) };
     timeout(WAIT, api.follow(document, Window::LATEST).watch()).await.unwrap().unwrap()
 }
@@ -53,11 +49,12 @@ async fn opening_a_child_by_its_call_follows_the_same_work_before_and_after_the_
     let hub = hub_in(dir.path());
     let run = RunId::new(1);
     let session = carried_on(&hub, &stand_in_worker(&hub), run);
-    let mut early = follow(&hub, Some("toolu_1")).await;
+    let phone = TranscriptsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let mut early = follow(&phone, Some("toolu_1")).await;
 
     record(&session, run, started(true)).await;
     record(&session, run, within("task_1", text("child", "Found it."))).await;
-    let mut late = follow(&hub, Some("toolu_1")).await;
+    let mut late = follow(&phone, Some("toolu_1")).await;
 
     for child in [&mut early, &mut late] {
         let items = timeout(WAIT, async {
@@ -96,8 +93,9 @@ async fn the_child_shows_only_its_own_writing_and_clears_it_when_the_parent_turn
     writes(&session, run, None, "Waiting").await;
     flushed(&session).await;
 
-    let parent = follow(&hub, None).await;
-    let mut child = follow(&hub, Some("task_1")).await;
+    let phone = TranscriptsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let parent = follow(&phone, None).await;
+    let mut child = follow(&phone, Some("task_1")).await;
     for (watch, who) in [(&parent, None), (&child, Some("task_1"))] {
         let messages = &watch.initial.writing.as_ref().unwrap().tail.messages;
         let [message] = &messages[..] else { panic!("{messages:?}") };
