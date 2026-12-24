@@ -49,38 +49,33 @@ impl Channel {
             return Err(Error::TooLarge);
         }
         let (tx, rx) = oneshot::channel();
-        let cancel = if let Some(key) = request.order.take() {
+        let result = Box::pin(async move { rx.await.map_err(|_| Error::Disconnected)? });
+        let pending = Pending::new(deadline.into_std(), result);
+        if let Some(key) = request.order.take() {
             self.ordered(&executor, key, &request, deadline, tx)?;
-            None
-        } else {
-            let transport = self.connection.borrow().clone()?.ok_or(Error::Disconnected)?.transport;
-            let permit = self.reserve()?;
-            let limits = self.limits;
-            if request.method.kind == Kind::Query {
-                let permit = Arc::new(Mutex::new(Some(permit)));
-                let task_permit = permit.clone();
-                let handle = executor.spawn(async move {
-                    let result = unary(transport, &mut request, &budget, limits).await;
-                    drop(task_permit.lock().take());
-                    let _ = tx.send(result);
-                });
-                Some(CancelOnDrop { task: handle.abort_handle(), permit })
-            } else {
-                let ticket = self.admit_command(request.method.name);
-                executor.spawn(async move {
-                    let result = unary(transport, &mut request, &budget, limits).await;
-                    drop(permit);
-                    drop(ticket);
-                    let _ = tx.send(result);
-                });
-                None
-            }
-        };
-        let result = Box::pin(async move {
-            let _cancel = cancel;
-            rx.await.map_err(|_| Error::Disconnected)?
+            return Ok(pending);
+        }
+        let transport = self.connection.borrow().clone()?.ok_or(Error::Disconnected)?.transport;
+        let permit = self.reserve()?;
+        let limits = self.limits;
+        if request.method.kind == Kind::Query {
+            let permit = Arc::new(Mutex::new(Some(permit)));
+            let task_permit = permit.clone();
+            let handle = executor.spawn(async move {
+                let result = unary(transport, &mut request, &budget, limits).await;
+                drop(task_permit.lock().take());
+                let _ = tx.send(result);
+            });
+            return Ok(pending.cancelled_by(CancelOnDrop { task: handle.abort_handle(), permit }));
+        }
+        let ticket = self.admit_command(request.method.name);
+        executor.spawn(async move {
+            let result = unary(transport, &mut request, &budget, limits).await;
+            drop(permit);
+            drop(ticket);
+            let _ = tx.send(result);
         });
-        Ok(Pending::new(deadline.into_std(), result))
+        Ok(pending)
     }
 
     pub(crate) async fn start(&self, mut request: Request) -> Result<Opening> {

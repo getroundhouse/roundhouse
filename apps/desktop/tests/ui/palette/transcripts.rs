@@ -6,7 +6,7 @@ use protocol::model::{ArchiveFilter, RevisionNumber, Seq, SessionStatus, Workspa
 use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
 
-use super::made_up::{sidebar_exchange, two_matching_chats};
+use super::made_up::{sidebar_chat, sidebar_exchange, two_matching_chats};
 use crate::support::{Ui, archive_elsewhere, open_on_the_chat, with_a_chat};
 
 fn last_preview(hub: &TestHub) -> (Search, Spelling, WorkspaceId, i64, u64) {
@@ -84,8 +84,15 @@ fn double_clicking_opens_the_match_selected_in_the_preview(cx: &mut TestAppConte
     ui.wait("the first preview", |ui| ui.has("go-to-message"));
 
     let row = ("palette-choice", 1_usize);
+    let held = hub.wire().hold_next_seven_handler("Transcripts.preview");
     ui.click(row);
-    ui.wait("the other workspace’s preview", |ui| ui.has("go-to-message"));
+    ui.wait("the other workspace’s preview request", |_| held.held() == 1);
+    let first = last_preview(&hub);
+    ui.click("next-match");
+    ui.click("next-match");
+    assert_eq!(hub.asked().count("Transcripts.preview"), 4);
+    assert_eq!(last_preview(&hub), first);
+    ui.wait("the same offset again after replacing the held preview", |ui| ui.has("go-to-message"));
     assert_eq!(ui.active_chat(), current);
     ui.click("next-match");
     ui.wait("the older match", |ui| ui.has("go-to-message"));
@@ -96,50 +103,44 @@ fn double_clicking_opens_the_match_selected_in_the_preview(cx: &mut TestAppConte
             .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
     });
     assert!(!ui.has_dialog());
-    assert_eq!(hub.asked().count("Transcripts.preview"), 3);
+    assert_eq!(hub.asked().count("Transcripts.preview"), 5);
 }
 
 #[gpui_kit::test]
 fn a_double_click_waits_for_its_preview_unless_the_selection_changes(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");
-    let mut events = Vec::new();
-    turn(&mut events, user_prompt("keep this row"), [text("a", "Sure")]);
     let old = hub.workspace(&project, "oak");
-    hub.chat(&old, SessionStatus::Idle, events.clone());
+    hub.chat(&old, SessionStatus::Idle, sidebar_exchange());
     archive_elsewhere(&hub, &old);
-    let current = hub.chat(&hub.workspace(&project, "maple"), SessionStatus::Idle, events);
+    let current = hub.chat(&hub.workspace(&project, "maple"), SessionStatus::Idle, sidebar_exchange());
     let mut ui = open_on_the_chat(cx, &hub, &current);
     ui.press("secondary-shift-k");
-    ui.input("keep this row");
+    ui.input("sidebar");
     ui.wait("the active workspace’s preview", |ui| ui.has("go-to-message"));
-    let held = hub.wire().hold_seven_requests("Transcripts.preview");
     let double_click_archived = |ui: &mut Ui| {
+        let held = hub.wire().hold_next_seven_handler("Transcripts.preview");
         ui.cx.update_window(ui.handle, |_, window, cx| window.double_click(("palette-choice", 1_usize), cx)).unwrap();
         ui.wait("the archived preview request", |_| held.held() == 1);
+        held
     };
 
-    double_click_archived(&mut ui);
+    let held = double_click_archived(&mut ui);
     ui.click(("palette-choice", 0_usize));
-    held.let_go();
-    ui.wait("the active preview again", |ui| ui.has("go-to-message"));
+    ui.wait("the active preview replacing the held archived preview", |ui| ui.has("go-to-message"));
+    ui.wait("the archived preview cancelled", |_| held.held() == 0);
     assert_eq!(ui.active_chat(), current);
 
-    held.hold();
-    double_click_archived(&mut ui);
+    let held = double_click_archived(&mut ui);
     ui.press("escape");
-    held.let_go();
-    ui.wait("the archived preview released", |_| held.held() == 0);
-    ui.wait_for_hub_work();
-    assert!(!ui.has_dialog() && ui.active_chat() == current, "the late preview leaves the chat alone");
+    ui.wait("the archived preview cancelled", |_| held.held() == 0);
+    assert!(!ui.has_dialog() && ui.active_chat() == current, "the abandoned preview leaves the chat alone");
 
     ui.wait_out_the_dialog_going();
     ui.press("secondary-shift-k");
-    ui.input("keep this row");
+    ui.input("sidebar");
     ui.wait("the active preview", |ui| ui.has("go-to-message"));
-    held.hold();
-    double_click_archived(&mut ui);
-    held.let_go();
+    double_click_archived(&mut ui).let_go();
     ui.wait("the read-only view", |ui| ui.has("restore-workspace"));
     assert_eq!(ui.view().selected(), Some(&old));
 }
@@ -275,21 +276,17 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn while_a_search_waits_only_the_latest_typing_gets_another_lookup_and_preview(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let workspace = hub.workspace(&hub.project("signals"), "oak");
-    let mut events = Vec::new();
-    turn(&mut events, user_prompt("sidebar"), [text("a", "Okay")]);
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
-    let held = hub.wire().hold_seven_requests("Transcripts.search");
+    let chat = sidebar_chat(&hub);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let held = hub.wire().hold_next_seven_handler("Transcripts.search");
     ui.press("secondary-k");
     ui.input("s");
     assert_eq!(hub.asked().count("Transcripts.search"), 0);
     ui.press("secondary-enter");
-    ui.wait("the held lookup", |_| held.held() == 1);
+    ui.wait("the first search held at the handler", |_| held.held() == 1);
     ui.input("idebar");
-    held.let_go();
-    ui.wait("the latest preview", |ui| ui.has("go-to-message"));
-    assert_eq!(hub.asked().count("Transcripts.search"), 2);
+    assert_eq!(hub.asked().count("Transcripts.search"), 2, "before releasing the held search");
+    ui.wait("the latest preview after replacing the search held at the handler", |ui| ui.has("go-to-message"));
     assert_eq!(hub.asked().count("Transcripts.preview"), 1);
     assert_eq!(last_preview(&hub).0.query, "sidebar");
 }
@@ -300,9 +297,7 @@ fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the
     let project = hub.project("signals");
     for name in ["oak", "maple", "elm"] {
         let workspace = hub.workspace(&project, name);
-        let mut events = Vec::new();
-        turn(&mut events, user_prompt("sidebar"), [text("a", "Okay")]);
-        hub.chat(&workspace, SessionStatus::Idle, events);
+        hub.chat(&workspace, SessionStatus::Idle, sidebar_exchange());
         if name == "elm" {
             archive_elsewhere(&hub, &workspace);
         }
@@ -310,17 +305,17 @@ fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("an active workspace", |ui| ui.pane().is_some());
     ui.press("secondary-shift-k");
-    let held = hub.wire().hold_seven_requests("Transcripts.search");
+    let held = hub.wire().hold_next_seven_handler("Transcripts.search");
     ui.input("sidebar");
     ui.wait("the pending search", |_| held.held() == 1);
     ui.press("down");
     held.let_go();
     ui.wait("the preview across all three workspaces", |ui| ui.has("go-to-message"));
     assert_eq!(last_preview(&hub).1, Spelling::AsTyped);
+    let held = hub.wire().hold_next_seven_handler("Transcripts.preview");
     ui.click(("palette-choice", 1_usize));
-    ui.wait("the second active workspace", |ui| {
-        hub.asked().count("Transcripts.preview") == 2 && ui.has("go-to-message")
-    });
+    ui.wait("the second active workspace", |_| held.held() == 1);
+    ui.press("enter");
     let selected = last_preview(&hub);
     ui.click("palette-archive");
     ui.click_menu_item("Hiding archived");

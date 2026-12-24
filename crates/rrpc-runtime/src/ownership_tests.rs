@@ -148,6 +148,44 @@ async fn dropping_a_query_frees_the_slot_immediately_and_stops_the_handler_if_st
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_view_reuses_its_only_slot_before_the_executor_can_poll_the_replacement() {
+    let (session, pinned, client, arrivals) = catalog(1);
+    let (server, mut seen) = held_server(Limits::default());
+    let serving = tokio::spawn(server.serve_pipes(arrivals));
+    // Keep the jobs as an executor could while the view replaces each search.
+    let mut jobs = Vec::new();
+    let mut task = None;
+    let mut replace = |id| {
+        let (delivery, retired) = oneshot::channel::<()>();
+        client.search(id).replace(&mut task, |job| {
+            jobs.push(job);
+            delivery
+        });
+        retired
+    };
+    let mut first = replace(1);
+    assert_eq!(pinned.calls.available_permits(), 0);
+    let mut second = replace(2);
+    assert_eq!(first.try_recv(), Err(oneshot::error::TryRecvError::Closed));
+    let (id, mut held) = timeout(SHORT, seen.recv()).await.unwrap().unwrap();
+    assert_eq!(id, 2);
+    assert_eq!(pinned.calls.available_permits(), 0);
+
+    let _latest = replace(3);
+    assert_eq!(second.try_recv(), Err(oneshot::error::TryRecvError::Closed));
+    let (id, answer) = timeout(SHORT, seen.recv()).await.unwrap().unwrap();
+    assert_eq!(id, 3);
+    answer.send(()).unwrap();
+    timeout(SHORT, held.closed()).await.unwrap();
+    assert_eq!(jobs.pop().unwrap().await, Ok(3));
+    for earlier in jobs {
+        assert_eq!(earlier.await, Err(Error::Disconnected));
+    }
+    drop((client, session, pinned));
+    serving.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
 async fn dropped_ordered_query_keeps_sent_reply_accounting_and_skips_only_unsent_queries() {
     // Already sent on a shared ordered stream: keep consuming the reply and holding capacity.
     let (_session, pinned, client, mut peer) = catalog(3);

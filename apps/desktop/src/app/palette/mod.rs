@@ -13,6 +13,6 @@ mod tests;
 
 use choices::Choice;
 use commands::Command;
-use dialog::Palette;
+pub(super) use dialog::Palette;
 pub(crate) use reference::open_shortcuts;
 use search::Search;

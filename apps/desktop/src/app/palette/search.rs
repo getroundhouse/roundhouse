@@ -1,9 +1,11 @@
 use client_core::ClientError;
-use client_core::transcripts::{Matches, Previewed};
+use client_core::transcripts::Matches;
+use client_ui::{QueryTask, replace_query};
 use gpui_kit::{Context, Window};
 use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
-use protocol::client::transcripts::Search as Lookup;
+use protocol::client::transcripts::{PreviewOutcome, Search as Lookup, SearchOutcome};
 use protocol::find::Needle;
+use rrpc::Query;
 
 use super::{Choice, Palette};
 
@@ -16,6 +18,8 @@ pub(super) enum NarrowPane {
 
 #[derive(Default)]
 pub(super) struct Search {
+    pub(super) lookup: Option<Query<SearchOutcome>>,
+    pub(super) task: Option<QueryTask>,
     pub pane: NarrowPane,
     pub matches: Option<Matches>,
     pub keep: Option<Choice>,
@@ -26,17 +30,6 @@ pub(super) struct Search {
 }
 
 const UNAVAILABLE: &str = "This match is no longer available.";
-
-pub(super) enum Pending {
-    Idle,
-    Waiting,
-    Superseded,
-}
-
-enum Answer {
-    Groups(Matches),
-    Preview(Previewed),
-}
 
 /// Wraps at either end. A match that went since the last preview can have left `offset` past the last one.
 pub(super) fn step(offset: u64, count: u64, forward: bool) -> Option<u64> {
@@ -50,15 +43,19 @@ pub(super) fn step(offset: u64, count: u64, forward: bool) -> Option<u64> {
 }
 
 impl Search {
+    pub(super) fn current(&self) -> bool {
+        self.lookup.as_ref().is_some_and(Query::current)
+    }
+
     pub(super) fn rows(&self) -> Vec<Choice> {
         let Some(found) = &self.matches else { return Vec::new() };
-        found.groups().map(|g| Choice::Workspace(g.workspace.clone())).collect()
+        found.groups.iter().map(|g| Choice::Workspace(g.workspace.clone())).collect()
     }
 }
 
 impl Palette {
     pub(super) fn group(&self, index: usize) -> Option<&TranscriptGroup> {
-        self.search.as_ref()?.matches.as_ref()?.group(index)
+        self.search.as_ref()?.matches.as_ref()?.groups.get(index)
     }
 
     pub(super) fn showing_preview(&self, window: &Window) -> bool {
@@ -85,16 +82,15 @@ impl Palette {
     }
 
     pub(super) fn preview(&mut self, offset: u64, cx: &mut Context<Self>) {
-        if let Some(search) = &mut self.search {
-            search.offset = offset;
-            search.exchange = None;
-            search.open_when_ready = false;
-            if search.matches.is_some() {
-                search.error = None;
-            }
-            self.request(cx);
-            cx.notify();
-        }
+        let Some(search) = &mut self.search else { return };
+        let Some(found) = &search.matches else { return };
+        let Some(mut query) = found.preview(&self.transcripts, self.at, offset) else { return };
+        search.offset = offset;
+        search.exchange = None;
+        search.open_when_ready = false;
+        search.error = None;
+        replace_query(&mut search.task, &mut query, cx, Self::previewed);
+        cx.notify();
     }
 
     pub(super) fn next_match(&mut self, forward: bool, window: &Window, cx: &mut Context<Self>) {
@@ -106,75 +102,71 @@ impl Palette {
     }
 
     pub(super) fn request(&mut self, cx: &mut Context<Self>) {
-        // Even returning to the same text or offset can mean a new selection.
-        if !matches!(self.pending, Pending::Idle) {
-            self.pending = Pending::Superseded;
-            return;
-        }
-        let Some(search) = &self.search else { return };
-        let query = self.text.trim();
-        if search.error.is_some() || query.is_empty() || search.exchange.is_some() {
-            return;
-        }
-        if let Some(found) = &search.matches {
-            if self.group(self.at).is_none() {
-                return;
-            }
-            let reply = found.preview(&self.hub, self.at, search.offset);
-            self.wait(async move { reply.recv().await.map(Answer::Preview) }, cx);
-        } else {
-            if let Err(e) = Needle::new(query) {
-                self.received(Err(e.to_string()), cx);
-                return;
-            }
-            let scope = TranscriptScope { project_id: self.project.clone(), archive: self.archive };
-            let reply = self.hub.search_transcripts(Lookup { query: query.to_owned(), scope });
-            self.wait(async move { reply.recv().await.map(Answer::Groups) }, cx);
-        }
-    }
-
-    fn wait(&mut self, reply: impl Future<Output = client_core::Result<Answer>> + 'static, cx: &mut Context<Self>) {
-        self.pending = Pending::Waiting;
-        cx.spawn(async move |this, cx| {
-            let answer = reply.await;
-            let _ = this.update(cx, |p, cx| {
-                let before = std::mem::replace(&mut p.pending, Pending::Idle);
-                if matches!(before, Pending::Superseded) {
-                    p.request(cx);
-                } else {
-                    p.received(answer.map_err(|e| failure(&e)), cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn received(&mut self, answer: Result<Answer, String>, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
-        match answer {
-            Ok(Answer::Groups(mut found)) => {
-                // A workspace created after the palette opened has no row in its snapshot.
-                found.retain(|g| self.records.workspace(&g.workspace).is_some());
-                search.matches = Some(found);
-                let keep = search.keep.take();
-                self.rebuild(keep.as_ref(), cx);
-            }
-            Ok(Answer::Preview(shown)) => {
-                if let Some(found) = &mut search.matches {
-                    found.count_as(&shown);
-                }
-                if let Some(exchange) = shown.exchange {
-                    search.exchange = Some(exchange);
-                    if search.open_when_ready {
-                        self.open_match(cx);
-                    }
-                } else {
-                    search.error = Some(UNAVAILABLE.into());
-                }
-            }
-            Err(error) => search.error = Some(error),
+        if search.matches.is_some() {
+            return self.preview(0, cx);
         }
+        let query = self.text.trim();
+        if query.is_empty() {
+            return;
+        }
+        if let Err(e) = Needle::new(query) {
+            search.error = Some(e.to_string());
+            return;
+        }
+        let scope = TranscriptScope { project_id: self.project.clone(), archive: self.archive };
+        let request = Lookup { query: query.to_owned(), scope };
+        let lookup = search.lookup.insert(self.transcripts.search(request.clone()));
+        replace_query(&mut search.task, lookup, cx, move |p, answer, cx| {
+            let Some(search) = &mut p.search else { return };
+            cx.notify();
+            match answer.map_err(ClientError::from).and_then(|result| Matches::new(request, result)) {
+                Ok(mut found) if search.current() => {
+                    // A workspace created after the palette opened has no row in its snapshot.
+                    found.groups.retain(|g| p.records.workspace(&g.workspace).is_some());
+                    search.matches = Some(found);
+                    let keep = search.keep.take();
+                    p.rebuild(keep.as_ref(), cx);
+                }
+                Ok(_) => {}
+                Err(e) => search.error = Some(failure(&e)),
+            }
+        });
+    }
+
+    fn previewed(&mut self, answer: rrpc::Result<PreviewOutcome>, cx: &mut Context<Self>) {
+        let Some(search) = &mut self.search else { return };
         cx.notify();
+        if !search.current() {
+            return;
+        }
+        let Some(found) = &mut search.matches else { return };
+        match answer.map_err(ClientError::from).and_then(|result| found.apply(self.at, search.offset, result)) {
+            Ok(Some(exchange)) => {
+                search.exchange = Some(exchange);
+                if search.open_when_ready {
+                    self.open_match(cx);
+                }
+            }
+            Ok(None) => search.error = Some(UNAVAILABLE.into()),
+            Err(e) => search.error = Some(failure(&e)),
+        }
+    }
+
+    pub(super) fn refresh_if_needed(&mut self, cx: &mut Context<Self>) {
+        let Some(search) = &self.search else { return };
+        let Some(lookup) = &search.lookup else { return };
+        if lookup.needs_refresh() || (search.matches.is_some() && !lookup.current()) {
+            self.refilter(cx);
+        }
+    }
+
+    // Closing the dialog leaves the view on screen while it fades.
+    pub(in crate::app) fn stop_asking(&mut self) {
+        if let Some(search) = &mut self.search {
+            search.task = None;
+            search.lookup = None;
+        }
     }
 }
 

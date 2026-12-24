@@ -45,13 +45,17 @@ impl Palette {
             Filter::Project(id) => self.project.clone_from(id),
             Filter::Archive(scope) => self.archive = *scope,
         }
+        self.refilter(cx);
+        self.field.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    pub(super) fn refilter(&mut self, cx: &mut Context<Self>) {
         let mut keep = self.rows.get(self.at).cloned();
         if let Some(search) = &mut self.search {
             // The list stays empty until the hub replies, even if another filter changes first.
             *search = Search { keep: keep.take().or_else(|| search.keep.take()), ..Search::default() };
         }
         self.rebuild(keep.as_ref(), cx);
-        self.field.update(cx, |input, cx| input.focus(window, cx));
     }
 }
 

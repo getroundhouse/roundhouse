@@ -47,6 +47,10 @@ impl Scan {
         self.until().is_some()
     }
 
+    pub(super) fn check(&self) -> Result<(), StoreError> {
+        self.active().then_some(()).ok_or(StoreError::SearchLimit)
+    }
+
     #[cfg(test)]
     pub(crate) fn owner_dropped(&self) -> bool {
         self.0.strong_count() == 0
@@ -61,6 +65,10 @@ impl Store {
     /// Check again after waiting so a cancelled scan never starts reading.
     pub(super) fn reader_for(&self, scan: &Scan) -> Option<MutexGuard<'_, Connection>> {
         self.reader.try_lock_until(scan.until()?).filter(|_| scan.active())
+    }
+
+    pub(super) fn finder_for(&self, scan: &Scan) -> Option<MutexGuard<'_, Finder>> {
+        self.finder.try_lock_until(scan.until()?).filter(|_| scan.active())
     }
 }
 

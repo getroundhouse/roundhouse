@@ -7,11 +7,16 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::messages::{Message, MessageColumns};
 use super::query::{dropped, snippet, surrounding};
-use crate::store::{ByColumn, Columns, OneValue, columns, place_of, seq_column, seq_of};
+use crate::store::{ByColumn, Columns, OneValue, Scan, StoreError, columns, place_of, seq_column, seq_of};
 
 columns! { struct Location { place = "e.place" } }
 
-pub(super) fn exchange(conn: &Connection, query: &TranscriptQuery, hit: &SearchPosition) -> rusqlite::Result<Exchange> {
+pub(super) fn exchange(
+    conn: &Connection,
+    query: &TranscriptQuery,
+    hit: &SearchPosition,
+    scan: &Scan,
+) -> Result<Exchange, StoreError> {
     let sql =
         format!("SELECT {}, {} FROM events e WHERE session_id=?1 AND seq=?2", MessageColumns::LIST, Location::LIST);
     let (message, place) =
@@ -21,19 +26,21 @@ pub(super) fn exchange(conn: &Connection, query: &TranscriptQuery, hit: &SearchP
         })?;
     let matched_reply = message.kind == MessageKind::Reply;
     let (seq, place, prompt, reply) = if matched_reply {
-        let (seq, drawn) = reply_location(conn, query, hit, &message.text)?.unwrap_or((hit.seq, place));
-        (seq, drawn, previous_prompt(conn, hit)?, Some(message))
+        let (seq, drawn) = reply_location(conn, query, hit, &message.text, scan)?.unwrap_or((hit.seq, place));
+        (seq, drawn, previous_prompt(conn, hit, scan)?, Some(message))
     } else {
-        let reply = if let Some(taken) = taken(conn, hit)? {
-            following_reply(conn, hit, taken)?
-        } else if waiting(conn, hit)? {
-            None
-        } else {
-            following_reply(conn, hit, hit.seq)?
+        scan.check()?;
+        let reply = match taken(conn, hit)? {
+            None if waiting(conn, hit)? => None,
+            taken => {
+                scan.check()?;
+                following_reply(conn, hit, taken.unwrap_or(hit.seq))?
+            }
         };
         let (seq, drawn) = message.question.unwrap_or((hit.seq, place));
         (seq, drawn, Some(message), reply)
     };
+    scan.check()?;
     let excerpt = |m: Message| preview_text(query, m.text);
     Ok(Exchange {
         chat: hit.chat.clone(),
@@ -107,7 +114,7 @@ fn following_reply(conn: &Connection, hit: &SearchPosition, after: Seq) -> rusql
         .flatten())
 }
 
-fn previous_prompt(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<Option<Message>> {
+fn previous_prompt(conn: &Connection, hit: &SearchPosition, scan: &Scan) -> Result<Option<Message>, StoreError> {
     columns! { struct Kind { kind = "step.kind" } }
     let sql = format!(
         "SELECT {}, {} FROM events step JOIN events e ON e.session_id=step.session_id
@@ -122,6 +129,7 @@ fn previous_prompt(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<
     let mut stmt = conn.prepare_cached(&sql)?;
     let mut rows = stmt.query(params![hit.chat.as_str(), seq_column(hit.seq)])?;
     while let Some(row) = rows.next()? {
+        scan.check()?;
         let kind = row.at::<String>(Kind::at(MessageColumns::COUNT).kind)?;
         if kind == "turn_ended" {
             break;
@@ -144,7 +152,8 @@ fn reply_location(
     query: &TranscriptQuery,
     hit: &SearchPosition,
     result: &str,
-) -> rusqlite::Result<Option<(Seq, Place)>> {
+    scan: &Scan,
+) -> Result<Option<(Seq, Place)>, StoreError> {
     columns! { struct Text { seq, place, body, original_bytes } }
     let sql = format!(
         "SELECT {} FROM events WHERE session_id=?1 AND subagent IS NULL
@@ -156,6 +165,7 @@ fn reply_location(
     let c = Text::at(0);
     let mut part = None;
     while let Some(row) = rows.next()? {
+        scan.check()?;
         let body = super::super::events::output::decode(
             conn,
             &hit.chat,
@@ -166,6 +176,7 @@ fn reply_location(
         )?;
         let EventBody::Assistant { blocks, .. } = body else { break };
         for block in blocks {
+            scan.check()?;
             let ContentBlock::Text { text, .. } = block else { continue };
             // An earlier progress update can contain every word of a match split across the final reply.
             if !result.contains(&text) {

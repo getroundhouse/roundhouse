@@ -147,7 +147,7 @@ fn a_long_project_name_leaves_the_archive_filter_in_reach(cx: &mut TestAppContex
 fn backing_out_while_a_message_loads_cancels_the_jump(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let chat = sidebar_chat(&hub);
-    let held = hub.wire().hold_seven_requests("Transcripts.preview");
+    let held = hub.wire().hold_next_seven_handler("Transcripts.preview");
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     resize(&mut ui, 480.0, 620.0);
     ui.press("secondary-shift-k");
@@ -156,10 +156,14 @@ fn backing_out_while_a_message_loads_cancels_the_jump(cx: &mut TestAppContext) {
     ui.press("enter");
     assert!(ui.has("to-results"));
     ui.press("escape");
+    assert!(ui.has("transcript-results"));
+    assert_eq!(held.held(), 1, "the results still want their preview");
     held.let_go();
-    ui.wait("the preview released", |_| held.held() == 0);
-    ui.wait_for_hub_work();
-    assert!(ui.has("transcript-results"), "the late preview leaves the results open");
+    ui.press("secondary-enter");
+    ui.wait("the late preview, with no jump", |ui| ui.has("go-to-message"));
+    assert_eq!(hub.asked().count("Transcripts.preview"), 1);
+    ui.press("escape");
+    assert!(ui.has("transcript-results"));
     ui.press("enter");
     ui.wait("the prompt", |ui| ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row() == Some(1)));
 }

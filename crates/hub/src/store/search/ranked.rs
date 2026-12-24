@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use protocol::client::log::{TranscriptGroup, TranscriptScope};
 use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling};
 use protocol::find::transcript::TranscriptQuery;
@@ -11,26 +9,21 @@ use super::desktop::exchange;
 use super::index::candidates;
 use super::loading::{BATCH, Finder};
 use super::tally::{Ranked, Read, Tally, Target};
-use crate::store::{OneValue, Store, StoreError};
+use crate::store::{OneValue, Scan, Store, StoreError};
 
 type Result<T> = std::result::Result<T, StoreError>;
 
 impl Store {
     /// Every matching workspace in one reply of at most `frame_bytes`, or none.
-    pub(crate) fn search_groups(
-        &self,
-        search: &Search,
-        deadline: Instant,
-        frame_bytes: usize,
-    ) -> Result<SearchOutcome> {
+    pub(crate) fn search_groups(&self, search: &Search, scan: &Scan, frame_bytes: usize) -> Result<SearchOutcome> {
         let query = match TranscriptQuery::new(&search.query) {
             Ok(query) => query,
             Err(error) => return Ok(SearchOutcome::Invalid(error)),
         };
-        let mut finder = self.finder.try_lock_until(deadline).ok_or(StoreError::SearchLimit)?;
+        let mut finder = self.finder_for(scan).ok_or(StoreError::SearchLimit)?;
         let Finder { conn, corpus, .. } = &mut *finder;
         let tx = conn.transaction()?;
-        let (mode, groups) = groups(&tx, corpus, &query, &search.scope, Read::until(deadline))?;
+        let (mode, groups) = groups(&tx, corpus, &query, &search.scope, Read::new(scan))?;
         let groups: Vec<_> = groups.into_iter().map(|g| g.summary).collect();
         if most_encoded(&groups) > frame_bytes {
             return Err(StoreError::SearchLimit);
@@ -44,22 +37,22 @@ impl Store {
         mode: Spelling,
         target: (&WorkspaceId, i64),
         offset: u64,
-        deadline: Instant,
+        scan: &Scan,
     ) -> Result<PreviewOutcome> {
         let query = match mode.parse(&search.query) {
             Ok(query) => query,
             Err(error) => return Ok(PreviewOutcome::Invalid(error)),
         };
-        let mut finder = self.finder.try_lock_until(deadline).ok_or(StoreError::SearchLimit)?;
+        let mut finder = self.finder_for(scan).ok_or(StoreError::SearchLimit)?;
         let Finder { conn, corpus, .. } = &mut *finder;
         let tx = conn.transaction()?;
         let target = Target { workspace: target.0, newest_ms: target.1 };
-        let group = ranked(&tx, corpus, &query, &search.scope, Some(target), Read::until(deadline))?.pop();
+        let group = ranked(&tx, corpus, &query, &search.scope, Some(target), Read::new(scan))?.pop();
         let count = group.as_ref().map_or(0, |g| g.summary.count);
         let Some(hit) = group.as_ref().and_then(|g| g.position(offset)) else {
             return Ok(PreviewOutcome::OutOfRange { count });
         };
-        Ok(PreviewOutcome::Found { exchange: exchange(&tx, &query, hit)?, count })
+        Ok(PreviewOutcome::Found { exchange: exchange(&tx, &query, hit, scan)?, count })
     }
 }
 
@@ -73,7 +66,7 @@ pub(super) fn groups(
     corpus: &mut Corpus,
     query: &TranscriptQuery,
     scope: &TranscriptScope,
-    read: Read,
+    read: Read<'_>,
 ) -> Result<(Spelling, Vec<Ranked>)> {
     // One or two incidental matches shouldn't hide the intended spelling.
     let typed = ranked(conn, corpus, &query.clone().without_typos(), scope, None, read)?;
@@ -98,7 +91,7 @@ fn ranked(
     query: &TranscriptQuery,
     scope: &TranscriptScope,
     target: Option<Target<'_>>,
-    read: Read,
+    read: Read<'_>,
 ) -> Result<Vec<Ranked>> {
     let trigrams = if target.is_none() { candidates(query) } else { None };
     let (sql, param) = match (target, &trigrams) {
@@ -114,7 +107,7 @@ fn ranked(
         let id = OneValue::read(row)?;
         match corpus.get(id) {
             Kept::Message(entry) => tally.consider(entry)?,
-            Kept::NotAMessage => {}
+            Kept::NotAMessage => read.scan.check()?,
             Kept::Unread => missing.push(id),
         }
         if missing.len() == BATCH {
@@ -127,7 +120,8 @@ fn ranked(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     use protocol::fixtures::events::user_prompt;
 
@@ -161,10 +155,11 @@ mod tests {
             threads.spawn(|| {
                 // Transcript search waits on `parking_lot::Mutex::try_lock_until`, which takes `std::time::Instant`
                 // with no injectable clock.
-                let deadline = Instant::now() + Duration::from_millis(50);
-                let listed = store.search_groups(&search, deadline, 4096).map(|_| ());
+                let deadline = Arc::new(Instant::now() + Duration::from_millis(50));
+                let scan = Scan::new(&deadline);
+                let listed = store.search_groups(&search, &scan, 4096).map(|_| ());
                 let target = (&"w".into(), 1);
-                let shown = store.preview_match(&search, Spelling::AsTyped, target, 0, deadline).map(|_| ());
+                let shown = store.preview_match(&search, Spelling::AsTyped, target, 0, &scan).map(|_| ());
                 send.send([listed, shown]).unwrap();
             });
             let results = recv.recv_timeout(waiting::LIMIT);
@@ -175,13 +170,15 @@ mod tests {
         let query = TranscriptQuery::new("plan").unwrap();
         let mut finder = lock(&store.finder);
         let Finder { conn, corpus, .. } = &mut *finder;
-        let later = Instant::now() + waiting::LIMIT;
-        let exhausted = Read { deadline: later, remaining: 1 };
-        for read in [Read::until(Instant::now()), exhausted] {
+        let [now, later] = [Instant::now(), Instant::now() + waiting::LIMIT].map(Arc::new);
+        let scan = Scan::new(&later);
+        let abandoned = Scan::new(&Arc::new(*later));
+        let exhausted = Read { scan: &scan, remaining: 1 };
+        for read in [Read::new(&Scan::new(&now)), Read::new(&abandoned), exhausted] {
             assert!(matches!(groups(conn, corpus, &query, &scope, read), Err(StoreError::SearchLimit)));
         }
         // A preview keeps positions, which a list of counts doesn't pay for.
-        let one_workspace = Read { deadline: later, remaining: 2 + size_of::<Ranked>() + 256 };
+        let one_workspace = Read { scan: &scan, remaining: 2 + size_of::<Ranked>() + 256 };
         assert_eq!(groups(conn, corpus, &query, &scope, one_workspace).unwrap().1.len(), 1);
         let target = Some(Target { workspace: &"w".into(), newest_ms: 1 });
         let kept = ranked(conn, corpus, &query, &scope, target, one_workspace);

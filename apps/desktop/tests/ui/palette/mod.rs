@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod cancelling;
 mod commands;
 mod compact;
 mod jumps;

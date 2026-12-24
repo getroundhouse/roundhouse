@@ -1,9 +1,9 @@
-use client_core::Hub;
 use client_core::records::Snapshot;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, ClickEvent, Context, Entity, EventEmitter, ListAlignment, ListOffset, ListState, Window, px,
 };
+use protocol::client::transcripts::TranscriptsClient;
 use protocol::model::{ProjectId, WorkspaceId};
 
 use super::{Choice, Command, Search, commands};
@@ -18,23 +18,21 @@ struct Visit {
 
 impl EventEmitter<Visit> for Palette {}
 
-pub(super) struct Palette {
-    pub hub: Hub,
-    pub records: Snapshot,
-    pub commands: Vec<Command>,
-    pub current: Option<WorkspaceId>,
-    pub recent: Vec<WorkspaceId>,
-    pub field: Entity<InputState>,
-    pub text: String,
-    pub project: Option<ProjectId>,
-    pub archive: ArchiveFilter,
-    pub rows: Vec<Choice>,
-    pub at: usize,
-    pub scroll: ListState,
-    pub search: Option<Search>,
-    pub back: Option<(String, Option<Choice>)>,
-    /// Only one hub call at a time. When it returns, the current selection determines what to ask next.
-    pub pending: super::search::Pending,
+pub(in crate::app) struct Palette {
+    pub(super) transcripts: TranscriptsClient,
+    pub(super) records: Snapshot,
+    pub(super) commands: Vec<Command>,
+    pub(super) current: Option<WorkspaceId>,
+    pub(super) recent: Vec<WorkspaceId>,
+    pub(super) field: Entity<InputState>,
+    pub(super) text: String,
+    pub(super) project: Option<ProjectId>,
+    pub(super) archive: ArchiveFilter,
+    pub(super) rows: Vec<Choice>,
+    pub(super) at: usize,
+    pub(super) scroll: ListState,
+    pub(super) search: Option<Search>,
+    pub(super) back: Option<(String, Option<Choice>)>,
 }
 
 fn placeholder(expanded: bool) -> &'static str {
@@ -66,7 +64,7 @@ impl AppView {
             let mut p = Palette {
                 commands,
                 field: field.clone(),
-                hub: self.linked.clone(),
+                transcripts: self.linked.client(),
                 records: self.records.clone(),
                 current: self.selected().cloned(),
                 recent: self.selection.recent().to_vec(),
@@ -78,12 +76,16 @@ impl AppView {
                 scroll: ListState::new(0, ListAlignment::Top, px(100.0)),
                 search: expanded.then(Search::default),
                 back: None,
-                pending: super::search::Pending::Idle,
             };
             p.rebuild(None, cx);
             p
         });
-        cx.subscribe_in(&palette, window, |app, _, visit: &Visit, window, cx| {
+        self.palette = Some(palette.downgrade());
+        cx.subscribe_in(&palette, window, |app, palette, visit: &Visit, window, cx| {
+            if !app.visible {
+                return;
+            }
+            palette.update(cx, |p, _| p.stop_asking());
             look::close_dialog(window, cx);
             app.visit_result(visit.workspace.clone(), visit.jump.clone(), window, cx);
         })
@@ -92,7 +94,10 @@ impl AppView {
             // Leave room for a branch and pull request, or a preview beside the transcript results.
             let width = if palette.read(cx).search.is_some() { px(1024.0) } else { px(840.0) };
             let width = width.min(window.viewport_size().width - look::Space::Large.size() * 2.0);
-            look::plain_dialog(palette.clone(), width).on_confirm(|_, _| false)
+            let closed = palette.clone();
+            look::plain_dialog(palette.clone(), width)
+                .on_confirm(|_, _| false)
+                .on_close(move |_, cx| closed.update(cx, |p, _| p.stop_asking()))
         });
         field.update(cx, |input, cx| input.focus(window, cx));
     }
@@ -157,6 +162,7 @@ impl Palette {
         } else if self.back.is_some() {
             self.return_to_quick(window, cx);
         } else {
+            self.stop_asking();
             look::close_dialog(window, cx);
         }
     }
@@ -245,6 +251,9 @@ impl Palette {
     pub(super) fn open_match(&mut self, cx: &mut Context<Self>) {
         let Some(Choice::Workspace(id)) = self.rows.get(self.at) else { return };
         let Some(search) = &mut self.search else { return };
+        if !search.current() {
+            return;
+        }
         let Some(exchange) = &search.exchange else {
             // Enter or a second click can arrive while the hub is still sending the exchange.
             search.open_when_ready = search.error.is_none();

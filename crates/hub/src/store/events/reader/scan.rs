@@ -22,8 +22,7 @@ impl Store {
         scan: &Scan,
         read: impl FnOnce(&FindView<'_>) -> Result<T, ReaderError>,
     ) -> Result<T, ReaderError> {
-        let until = scan.until().ok_or(ReaderError::Incomplete)?;
-        let mut finder = self.finder.try_lock_until(until).filter(|_| scan.active()).ok_or(ReaderError::Incomplete)?;
+        let mut finder = self.finder_for(scan).ok_or(ReaderError::Incomplete)?;
         let tx = finder.conn.transaction()?;
         let mut document = document.clone();
         if let Some(child) = &mut document.child

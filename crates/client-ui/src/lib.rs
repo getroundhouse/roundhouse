@@ -66,7 +66,7 @@ pub use message_editor::{MessageEditor, MessageOptions};
 pub use model_lookup::FollowedModels;
 pub use model_picker::{Picked, model_label, model_picker};
 pub use needs_updating::{NeedsUpdating, needs_updating};
-pub use query::{QueryHandle, use_query};
+pub use query::{QueryHandle, QueryTask, replace_query, use_query};
 pub use question_review::{FrontReminder, QuestionReview};
 pub use signal::{chat_signal, mark_row, recorded_work, sign, work, work_not_known, workspace_signal};
 pub use stations::Station;

@@ -1,16 +1,14 @@
-use std::time::Instant;
-
 use protocol::client::log::TranscriptGroup;
-use protocol::client::transcripts::{PreviewOutcome, SEARCH_TIMEOUT, Search, SearchOutcome, Spelling};
+use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling};
 use protocol::event::EventBody;
 use protocol::find::NeedleError;
 use protocol::fixtures::events::user_prompt;
 use protocol::model::{ArchiveFilter, Place, RevisionNumber, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
-use super::fixtures::{groups, preview, search, shown};
-use crate::store::StoreError;
+use super::fixtures::{deadline, groups, preview, search, shown};
 use crate::store::tests::{another_workspace, idle_session, store_with_session};
+use crate::store::{Scan, StoreError};
 
 #[test]
 fn a_preview_counts_the_matches_left_and_later_arrivals_leave_its_offsets_alone() {
@@ -96,8 +94,9 @@ fn a_preview_keeps_the_searchs_words_filters_and_spelling() {
     assert_eq!(read(&search(""), mode), PreviewOutcome::Invalid(NeedleError::Empty));
     let too_long = search(&"a".repeat(1_001));
     assert_eq!(read(&too_long, mode), PreviewOutcome::Invalid(NeedleError::TooLong));
-    let deadline = Instant::now() + SEARCH_TIMEOUT;
-    let listed = |search: &Search, frame| store.search_groups(search, deadline, frame);
+    let until = deadline();
+    let scan = Scan::new(&until);
+    let listed = |search: &Search, frame| store.search_groups(search, &scan, frame);
     assert_eq!(listed(&too_long, 4096).unwrap(), SearchOutcome::Invalid(NeedleError::TooLong));
     let SearchOutcome::Found { groups: none, .. } = listed(&search("absent"), 64).unwrap() else { panic!() };
     assert!(none.is_empty());

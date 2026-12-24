@@ -4,7 +4,7 @@ use protocol::model::{OpenQuestion, Place, QuestionReply, Seq};
 
 use super::QuestionChange;
 use crate::store::tests::{ask_question, open_in, store_with_session};
-use crate::store::{Places, Store, StoreError};
+use crate::store::{Places, Scan, Store, StoreError};
 
 fn answers(store: &Store, open: &OpenQuestion) -> Vec<u64> {
     let sql = "SELECT source_seq FROM transcript_sources
@@ -230,6 +230,7 @@ fn dropping_an_answer_restores_it_once_and_an_old_delivery_cannot_replace_a_retr
 
 #[test]
 fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
+    use std::sync::Arc;
     use std::time::Instant;
 
     use protocol::client::log::TranscriptScope;
@@ -245,11 +246,12 @@ fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
     store.seed_events(&id, &vec![(3, events::text("b", "Other work")); 600]).unwrap();
     let prompt = send(&store, &open, "first");
     let search = Search { query: "main".into(), scope: TranscriptScope::default() };
-    let deadline = Instant::now() + SEARCH_TIMEOUT;
-    let SearchOutcome::Found { mode, groups } = store.search_groups(&search, deadline, 4096).unwrap() else { panic!() };
+    let deadline = Arc::new(Instant::now() + SEARCH_TIMEOUT);
+    let scan = Scan::new(&deadline);
+    let SearchOutcome::Found { mode, groups } = store.search_groups(&search, &scan, 4096).unwrap() else { panic!() };
     let group = &groups[0];
     assert_eq!(group.count, 1);
-    let hit = || match store.preview_match(&search, mode, (&group.workspace, group.newest_ms), 0, deadline).unwrap() {
+    let hit = || match store.preview_match(&search, mode, (&group.workspace, group.newest_ms), 0, &scan).unwrap() {
         PreviewOutcome::Found { exchange, .. } => Some(exchange),
         PreviewOutcome::OutOfRange { count: 0 } => None,
         other @ (PreviewOutcome::OutOfRange { .. } | PreviewOutcome::Invalid(_)) => panic!("{other:?}"),

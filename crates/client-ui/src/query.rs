@@ -8,7 +8,25 @@ pub struct QueryHandle<T: 'static>(Entity<State<T>>);
 struct State<T> {
     query: Query<T>,
     data: Data<T>,
-    task: Option<Task<()>>,
+    task: Option<QueryTask>,
+}
+
+pub type QueryTask = rrpc::QueryTask<Task<()>>;
+
+/// Replace a view's read immediately. Decode off the UI thread and deliver only to the current view.
+pub fn replace_query<V: 'static, T: Message>(
+    task: &mut Option<QueryTask>,
+    query: &mut Query<T>,
+    cx: &mut Context<V>,
+    receive: impl FnOnce(&mut V, rrpc::Result<T>, &mut Context<V>) + 'static,
+) {
+    query.replace(task, |result| {
+        let outcome = cx.background_spawn(result);
+        cx.spawn(async move |this, cx| {
+            let answer = outcome.await;
+            let _ = this.update(cx, |view, cx| receive(view, answer, cx));
+        })
+    });
 }
 
 /// The key identifies the control. A different query or connection starts a fresh read.
@@ -21,8 +39,9 @@ pub fn use_query<T: Message>(
     let state = window.use_keyed_state(key, cx, |_, cx| State::new(query.clone(), cx));
     if !state.read(cx).query.same_request(&query) {
         state.update(cx, |state, cx| {
-            state.task = None;
-            *state = State::new(query, cx);
+            state.query = query;
+            state.data = Data::Waiting;
+            state.start(cx);
         });
     }
     let handle = QueryHandle(state);
@@ -56,22 +75,18 @@ impl<T: Message> QueryHandle<T> {
 
     /// On the same connection, what came last stays until the new answer does.
     pub fn refresh(&self, cx: &mut App) {
-        self.0.update(cx, |state, cx| {
-            if !state.query.current() {
-                state.task = None;
-                state.data = Data::Waiting;
-            } else if state.task.is_some() {
-                return;
-            }
-            state.start(cx);
-            cx.notify();
-        });
+        let state = self.0.read(cx);
+        if !state.query.current() || state.task.is_none() {
+            self.refresh_after_change(cx);
+        }
     }
 
     /// A read already under way could have started before the edit took effect.
     pub fn refresh_after_change(&self, cx: &mut App) {
-        self.0.update(cx, |state, _| state.task = None);
-        self.refresh(cx);
+        self.0.update(cx, |state, cx| {
+            state.start(cx);
+            cx.notify();
+        });
     }
 
     /// Seed a dialog with a folder check supplied by the test.
@@ -99,17 +114,16 @@ impl<T: Message> State<T> {
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
-        let reply = self.query.refresh();
-        self.task = Some(cx.spawn(async move |this, cx| {
-            let answer = reply.await;
-            let _ = this.update(cx, |state, cx| {
-                state.task = None;
-                if state.query.current() {
-                    state.data = answer.into();
-                }
-                cx.notify();
-            });
-        }));
+        if !self.query.current() {
+            self.data = Data::Waiting;
+        }
+        replace_query(&mut self.task, &mut self.query, cx, |state, answer, cx| {
+            state.task = None;
+            if state.query.current() {
+                state.data = answer.into();
+            }
+            cx.notify();
+        });
     }
 }
 

@@ -1,23 +1,22 @@
 //! What transcript search has read never changes an answer.
 
 use std::path::Path;
-use std::time::Instant;
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use protocol::client::log::{TranscriptGroup, TranscriptScope};
-use protocol::client::transcripts::{PreviewOutcome, SEARCH_TIMEOUT, Search, SearchOutcome, Spelling};
+use protocol::client::transcripts::{PreviewOutcome, Search, Spelling};
 use protocol::event::EventBody;
 use protocol::fixtures::events::user_prompt;
 use protocol::model::{ArchiveFilter, Seq, SessionId};
 use protocol::worker::reads::{MessageKind, Speaker};
 
-use super::fixtures::reply;
+use super::fixtures::{count, deadline, groups, preview, reply};
 use crate::store::search::corpus::{Corpus, Kept};
 use crate::store::search::loading::{BATCH, Loaded};
 use crate::store::search::messages::Message;
 use crate::store::tests::{another_workspace, idle_session, store_with_session};
-use crate::store::{Ended, Move, Store, lock};
+use crate::store::{Ended, Move, Scan, Store, lock};
 
 const CHATS: [(&str, &str); 3] = [("s", "w"), ("t", "w"), ("u", "x")];
 
@@ -77,21 +76,18 @@ type Asked = (Search, Spelling, TranscriptGroup);
 /// Every answer a palette could be given now: each list, each of its previews and one past the end, and the previews
 /// of the lists it was given `earlier`.
 fn answers(store: &Store, earlier: &[Asked]) -> (Vec<Asked>, Vec<PreviewOutcome>) {
-    let deadline = Instant::now() + SEARCH_TIMEOUT;
     let mut listed = Vec::new();
     for query in ["a", "ab", "ba b", "aab", "é a"] {
         for archive in [ArchiveFilter::Hide, ArchiveFilter::Show, ArchiveFilter::Only] {
             let search = Search { query: query.into(), scope: TranscriptScope { archive, project_id: None } };
-            let found = store.search_groups(&search, deadline, 4096).unwrap();
-            let SearchOutcome::Found { mode, groups } = found else { panic!("{found:?}") };
+            let (mode, groups) = groups(store, &search);
             listed.extend(groups.into_iter().map(|group| (search.clone(), mode, group)));
         }
     }
     let mut previews = Vec::new();
     for (search, mode, group) in listed.iter().chain(earlier) {
         for offset in 0..=group.count {
-            let target = (&group.workspace, group.newest_ms);
-            previews.push(store.preview_match(search, *mode, target, offset, deadline).unwrap());
+            previews.push(preview(store, search, *mode, group, offset));
         }
     }
     (listed, previews)
@@ -118,13 +114,6 @@ proptest! {
     }
 }
 
-fn count(store: &Store, query: &str) -> Vec<(String, u64)> {
-    let search = Search { query: query.into(), scope: TranscriptScope::default() };
-    let found = store.search_groups(&search, Instant::now() + SEARCH_TIMEOUT, 4096).unwrap();
-    let SearchOutcome::Found { groups, .. } = found else { panic!("{found:?}") };
-    groups.into_iter().map(|group| (group.workspace.to_string(), group.count)).collect()
-}
-
 #[test]
 fn a_search_reads_only_what_it_s_missing_and_a_new_message_waits_for_the_next() {
     let dir = tempfile::tempdir().unwrap();
@@ -136,8 +125,7 @@ fn a_search_reads_only_what_it_s_missing_and_a_new_message_waits_for_the_next() 
 
     // A preview reads its own workspace.
     let search = Search { query: "sidebar".into(), scope: TranscriptScope::default() };
-    let later = Instant::now() + SEARCH_TIMEOUT;
-    let shown = store.preview_match(&search, Spelling::AsTyped, (&"w".into(), 1), 0, later).unwrap();
+    let shown = store.preview_match(&search, Spelling::AsTyped, (&"w".into(), 1), 0, &Scan::new(&deadline())).unwrap();
     assert!(matches!(shown, PreviewOutcome::Found { count, .. } if count == in_w as u64));
     assert_eq!(store.search_unread(), in_x);
 
@@ -168,8 +156,7 @@ fn a_prompt_dropped_or_a_workspace_archived_after_it_s_read_stops_showing() {
     assert_eq!(count(&store, "sidebar"), [("w".to_owned(), 1), ("x".to_owned(), 1)]);
     let active = TranscriptScope { archive: ArchiveFilter::Hide, project_id: None };
     let search = Search { query: "sidebar".into(), scope: active };
-    let found = store.search_groups(&search, Instant::now() + SEARCH_TIMEOUT, 4096).unwrap();
-    assert!(matches!(found, SearchOutcome::Found { groups, .. } if groups.len() == 1));
+    assert_eq!(groups(&store, &search).1.len(), 1);
     assert_eq!(store.search_unread(), 0);
 }
 
