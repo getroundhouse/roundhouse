@@ -1,7 +1,7 @@
 use super::super::approval_chats;
 use super::super::frame::{COMPOSER, SIDEBAR};
 use super::common::{SELECT, STUDIO};
-use super::{Screen, Step, accounts, edits, file_bar, lists, machines, projects, providers, ranges, worlds};
+use super::{Screen, Step, accounts, edits, file_bar, lists, machines, projects, providers, ranges, worlds, writing};
 
 pub(crate) fn screens() -> impl Iterator<Item = &'static Screen> {
     EXAMPLES
@@ -14,6 +14,7 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static Screen> {
         .chain(projects::EXAMPLES)
         .chain(lists::EXAMPLES)
         .chain(ranges::EXAMPLES)
+        .chain(writing::EXAMPLES)
 }
 
 const EXAMPLES: &[Screen] = &[

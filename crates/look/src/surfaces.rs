@@ -11,7 +11,7 @@ pub struct Surfaces {
     pub(crate) sidebar_status_edge: Hsla,
     pub prompt: Hsla,
     pub(crate) checked: Hsla,
-    pub(crate) field_focus: Hsla,
+    pub field_focus: Hsla,
     pub(crate) main: Hsla,
     pub(crate) main_hover: Hsla,
     pub(crate) main_pressed: Hsla,
