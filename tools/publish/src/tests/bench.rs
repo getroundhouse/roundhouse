@@ -107,8 +107,11 @@ impl Bench {
 
     /// What the workflow does with the list a run wrote.
     pub(super) fn sign(&self, work: &Work) {
-        let list = work.to_publish();
-        let signature = self.signer.sign(&fs::read(&list).unwrap());
+        self.sign_file(&work.to_publish());
+    }
+
+    pub(super) fn sign_file(&self, list: &std::path::Path) {
+        let signature = self.signer.sign(&fs::read(list).unwrap());
         fs::write(list.with_added_extension("sig"), signature.as_ref()).unwrap();
     }
 
@@ -131,8 +134,11 @@ impl Bench {
         let work = self.work(channel);
         providers::read(store, &work)?;
         Self::pack(&work, version, built);
-        if providers::list(&work, version, built)?.is_some() {
-            self.sign(&work);
+        let files = providers::list(&work, version, built)?;
+        if !files.is_empty() {
+            for path in files {
+                self.sign_file(&path);
+            }
             providers::upload(store, &work, version)?;
         }
         Ok(work)

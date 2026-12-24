@@ -51,7 +51,7 @@ fn a_list_that_isn_t_signed_or_changes_more_than_this_release_s_providers_is_ref
     bench.release("0.1.1", &[("microsandbox", 1), ("incus", 1)]);
     let before = bench.published();
     let work = bench.start("0.1.2", &built(MICROSANDBOX));
-    let list = providers::list(&work, "0.1.2", &built(MICROSANDBOX)).unwrap().unwrap();
+    let list = providers::list(&work, "0.1.2", &built(MICROSANDBOX)).unwrap().pop().unwrap();
     let upload = || providers::upload(&bench.bucket(), &work, "0.1.2");
     let written: Providers = serde_json::from_slice(&fs::read(&list).unwrap()).unwrap();
     let write = |listed: Vec<update_feed::PublishedProvider>| {
@@ -93,7 +93,7 @@ fn an_unsafe_archive_key_is_refused_even_in_a_signed_staged_list() {
     let bench = Bench::new();
     let built = built(MICROSANDBOX);
     let work = bench.start("0.1.1", &built);
-    let list = providers::list(&work, "0.1.1", &built).unwrap().unwrap();
+    let list = providers::list(&work, "0.1.1", &built).unwrap().pop().unwrap();
     let mut providers: Providers = serde_json::from_slice(&fs::read(&list).unwrap()).unwrap();
     providers.listed[0].name = "../incus".into();
     providers.listed[0].archive.file_name = archive_name(MAC, "0.1.1", "../incus");

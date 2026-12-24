@@ -1,18 +1,22 @@
 # A provider is published apart from the hub, and a hub runs the newest one it can speak to
 
-**Status:** Decided, built: a Linux release and a Mac's publish and list the microsandbox provider with `tools/publish`, and a hub fetches the one an entry names.
+**Status:** Decided and built. Updated on 2026-12-24 for independent provider channels.
 **First recorded:** 2026-12-12, in #3754.
 
-Each release publishes its build's providers as separate archives, beside the hub's, for each platform a provider runs on. A platform's providers are listed in `providers.<channel>.json`, beside its feed and signed with the feed's key. The list names each provider, the release it was built from, the one version of the provider protocol it speaks, and its archive, with its size and checksums. It keeps the newest of each provider for each version of the provider protocol.
+Each provider ships independently for each platform it supports. Roundhouse builds Microsandbox in the same repository as the hub. It uses the version of the commit that built it. A change to the desktop alone can ship without a new provider build.
 
-A hub runs the newest provider listed that speaks a version the hub speaks, whichever release it was built from. A hub speaks the current version and the one before, as `docs/principles/versions.md` says, so the two work together until the protocol has broken twice between them. A provider says what it can do in its hello, so a hub goes without what an older provider can't do, and never asks for what its own build doesn't know.
+Each provider has a signed record per platform. It names the provider and target and lists the newest release for each provider protocol on Stable and optionally Edge. Each release includes its archive name, size and SHA-256. Promotion selects existing archives.
 
-This is the start of a list a person picks a provider from, in the app or in the hub's configuration, and Roundhouse publishes the first. The owner chose it on 2026-12-12. A hub had been updated to a build that keeps base images, and it ran a provider someone built by hand before that, which keeps none, with no sign why.
+A provider [follows the hub’s channel](../guide/reference/updates.md#machine-providers). Only a signed record that omits Edge directs an Edge hub to Stable. The hub keeps a newer compatible installation across channel changes.
+
+The original problem was a hub that supported base images running an older provider built by hand. It offered no explanation for the missing feature. Publishing providers gives the hub a way to discover compatible updates.
 
 ## Chosen over
 
-- **The provider in the hub's archive,** updated with the hub. There would be no list and no download. But the Mac's bundle and both packaging scripts would change, and change back once providers come from a list.
-- **The provider as a command of the daemon.** Its hundred or so crates would be in every build of the daemon, and so in the worker every machine fetches.
+- **Publishing the provider with every app build.** This simplifies scheduling but repeats builds and Mac notarization for changes outside the provider. Separate records also let a provider ship on fewer platforms or offer Stable alone.
+- **A channel picker for each provider.** Inheriting the hub’s channel keeps one choice for everyone using a hub.
+- **Bundling the provider with the hub.** This saves a download at first use but ships every provider to everyone.
+- **Building providers into the executable.** Every installation would carry all the dependencies of each provider.
 - **The provider listed in the feed, on its release's full package,** as the hub's archive is. Nothing more would be signed. But the feed keeps only the newest few releases, so it couldn't keep the last provider that speaks an older version, and a provider from outside this repository has no release to be listed on.
 - **One list for every platform.** A platform whose providers didn't build or sign would hold the others' back.
 - **A hub running only its release's provider.** No two builds would ever have to work together. But a fix to a provider would reach a hub only as the hub updates, and a list would have to keep every release's.
@@ -21,7 +25,7 @@ This is the start of a list a person picks a provider from, in the app or in the
 
 - **A break in the provider protocol needs a new version.** Until a provider was published, such a change was made to version 1 in place.
 - **A provider relies on the worker's command line,** where it runs the worker by name, as microsandbox's does. That worker is the hub's build, which can now be another than the provider's.
-- **Each release signs one more file for each platform.**
-- **Providers publish in a job apart from the release's,** so a release can be out before its providers, or without them. The next release's take their place.
-- **A provider's archive goes once a newer one takes its place in the list.** A hub that has it keeps running it.
-- **A hub's provider can change without the hub updating.** A hub looks each time it starts one.
+- **Older hubs need the signed Edge list for their platform.** Roundhouse keeps publishing it beside the individual records. The first Stable promotion creates the individual record.
+- **Provider qualification runs separately for each target.** A provider can reach Stable before or after the app built from the same commit.
+- **An archive stays while a channel or the frozen list references it.** A hub can keep a newer compatible version locally after the publisher removes the archive.
+- **A hub’s provider can change without the hub updating.** The hub checks each time it starts one.

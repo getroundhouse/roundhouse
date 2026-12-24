@@ -7,6 +7,7 @@ mod feed;
 pub mod fixture;
 mod floor;
 mod hub_record;
+mod provider_channels;
 mod providers;
 mod signature;
 #[cfg(test)]
@@ -16,5 +17,6 @@ pub use distribution::{Channel, Document, Layout, RELEASES_URL, Sources, Unexpec
 pub use feed::{Archive, BadChecksum, BadVersion, Feed, HubRelease, Release, Running, Stranded, is_release};
 pub use floor::{FLOOR, FLOORS, Floor, Floors};
 pub use hub_record::{Archives, BadRecord, HubRecord, hub_channel_for};
+pub use provider_channels::ProviderChannels;
 pub use providers::{BadProviders, Providers, PublishedProvider, names_a_file};
 pub use signature::{HUB_CHANNEL, KEY, URL, Unsigned, UpdateFeedKey};

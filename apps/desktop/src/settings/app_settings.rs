@@ -153,7 +153,7 @@ pub(super) struct SettingsFile {
 
 impl SettingsFile {
     pub(super) fn in_dir(dir: &Path) -> Self {
-        Self { path: dir.join("settings.json") }
+        Self { path: dir.join(protocol::paths::DESKTOP_SETTINGS_FILE) }
     }
 
     /// What's saved, or every setting as nobody has chosen when nothing is, or what is can't be read.

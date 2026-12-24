@@ -22,6 +22,9 @@ pub const DAEMON_NAME: &str = "roundhoused";
 
 pub const WORKER_NAME: &str = "roundhouse-worker";
 
+/// An on-demand hub follows the update channel the desktop saves here.
+pub const DESKTOP_SETTINGS_FILE: &str = "settings.json";
+
 pub fn worker_file() -> String {
     program_file(WORKER_NAME)
 }

@@ -15,6 +15,14 @@ Roundhouse checks the new channel right away. If you switch to Stable while you�
 
 The app and the hub it starts update together. A hub installed as a service has its own choice under **Hub settings → Updates**. That choice applies to everyone who uses the hub. An update the hub has already started installing finishes even if someone changes the channel.
 
+## Machine providers
+
+Machine providers can update independently of Roundhouse. The hub checks for a compatible version each time it starts a provider. Changing channels leaves running providers alone.
+
+Providers follow the hub’s channel. For the hub the app starts, choose the app’s channel. A hub you start by hand uses Stable. If you use Edge and a provider offers only Stable, you get its Stable releases.
+
+The hub keeps a newer compatible version you already have. If you supply a local program, you update it yourself.
+
 ## What an update does
 
 1. **The app downloads an update in the background.** Copper dots and a percentage at the bottom of the sidebar show how much has arrived. The app verifies the download before the `Update ready` card appears.

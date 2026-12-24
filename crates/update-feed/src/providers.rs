@@ -32,6 +32,10 @@ pub struct PublishedProvider {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BadProviders {
+    #[error("the signed record is for a different provider or platform")]
+    WrongProvider,
+    #[error("the provider channel is empty or lists invalid or duplicate releases")]
+    InvalidChannel,
     #[error("its signature doesn't match it, so it may not come from Roundhouse's release workflow")]
     Unsigned(#[from] Unsigned),
     #[error("it isn't a list this build can read: {0}")]

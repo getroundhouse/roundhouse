@@ -11,7 +11,7 @@ use crate::Timers;
 use crate::provider_link::Protocol;
 use crate::provider_link::tests::{provider_making, provider_that_cant_start};
 use crate::published_providers::PublishedProviders;
-use crate::published_providers::tests::nowhere;
+use crate::published_providers::tests::offline;
 use crate::published_workers::PublishedWorkers;
 use crate::published_workers::tests::{AMD, ARM};
 
@@ -58,7 +58,7 @@ pub(crate) fn loaded(dir: &Path, file: Option<String>) -> ProviderSet {
     if let Some(file) = file {
         std::fs::write(&path, file).unwrap();
     }
-    load(dir, &path, &Arc::new(PublishedProviders::new(nowhere(), None, dir.join("providers"))), Protocol::One)
+    load(dir, &path, &Arc::new(offline(dir.join("providers"))), Protocol::One)
 }
 
 pub(crate) fn load(dir: &Path, file: &Path, providers: &Arc<PublishedProviders>, protocol: Protocol) -> ProviderSet {
@@ -113,7 +113,7 @@ pub(super) fn recording_within(dir: &Path, args: &[String], within: std::time::D
     let path = dir.join("providers.json");
     let file = serde_json::json!({"providers": [{"name": "elsewhere", "program": RECORDING, "args": args}]});
     std::fs::write(&path, file.to_string()).unwrap();
-    let providers = Arc::new(PublishedProviders::new(nowhere(), None, dir.join("providers")));
+    let providers = Arc::new(offline(dir.join("providers")));
     load_within(dir, &path, &providers, Protocol::Two, within)
 }
 

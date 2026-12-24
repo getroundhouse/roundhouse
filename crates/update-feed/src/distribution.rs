@@ -87,6 +87,10 @@ impl Layout<'_> {
         format!("{}/{}", self.base, channel.selection(self.target))
     }
 
+    pub fn provider_channels(&self, name: &str) -> String {
+        format!("{}/{}", self.base, crate::ProviderChannels::path(name, self.target))
+    }
+
     pub fn providers(&self) -> String {
         format!("{}/{}", self.base, Providers::name(self.target))
     }

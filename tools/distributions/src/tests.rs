@@ -101,7 +101,7 @@ fn the_provider_version_can_advance_independently_of_the_app() {
         assert_eq!(provider.name, "microsandbox");
         assert_eq!(paths(&provider.archive.contents), ["roundhouse-microsandbox"]);
         assert_eq!(provider.archive.smoke, Smoke::DescribeProvider);
-        assert_eq!(provider.archive.signed_record, format!("channels/edge/providers/{name}.json"));
+        assert_eq!(provider.archive.signed_record, format!("channels/providers/microsandbox/{name}.json"));
         assert_eq!(provider.archive.file, format!("Roundhouse-{VERSION}-{name}-provider-microsandbox.tar.gz"));
         assert_eq!(
             provider_archive(name, "0.1.43", "cloud"),
@@ -135,7 +135,7 @@ fn the_bucket_separates_builds_channels_and_provider_versions() {
             assert_eq!(worker.key, format!("{dir}/worker.tar.gz"));
         }
         for provider in plan.providers {
-            assert_eq!(provider.current, format!("channels/edge/providers/{name}.json"));
+            assert_eq!(provider.current, format!("channels/providers/microsandbox/{name}.json"));
             assert_eq!(provider.archive.key, format!("providers/microsandbox/{VERSION}/{name}/provider.tar.gz"));
         }
     }

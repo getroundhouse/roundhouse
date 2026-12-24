@@ -186,15 +186,16 @@ impl Target {
             System::Linux => Signing::MetadataOnly,
         };
         let name = "microsandbox";
+        let current = update_feed::ProviderChannels::path(name, self.name());
         let archive = Archive {
             key: provider_key(self.name(), version, name),
             file: provider_archive(self.name(), version, name),
-            signed_record: self.provider_selection(),
+            signed_record: current.clone(),
             contents: Contents::microsandbox(),
             signing,
             smoke: Smoke::DescribeProvider,
         };
-        vec![Provider { current: self.provider_selection(), name, archive }]
+        vec![Provider { current, name, archive }]
     }
 }
 

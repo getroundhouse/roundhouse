@@ -13,8 +13,7 @@ use tokio::time::{Instant, advance, pause, resume};
 use super::tests::{RECORDING, assert_one_launch, load, recording_args, recording_within};
 use crate::hub::tests::hub_with_provider;
 use crate::provider_link::Protocol;
-use crate::published_providers::PublishedProviders;
-use crate::published_providers::tests::{Publishing, install_two, kept_in, nowhere};
+use crate::published_providers::tests::{Publishing, install_two, kept_in, offline};
 
 #[tokio::test]
 async fn a_custom_command_receives_the_exact_arguments_once_without_a_probe() {
@@ -83,7 +82,7 @@ exec "$HOME/recording" --provider-two --worker "$HOME/worker" --instances "$HOME
     install_two(&cache, script);
     let calls = executable.with_extension("calls");
     assert_eq!(fs::read_to_string(&calls).unwrap(), "describe\n");
-    let providers = Arc::new(PublishedProviders::new(nowhere(), None, cache));
+    let providers = Arc::new(offline(cache));
     let set = load(dir, &dir.join("providers.json"), &providers, Protocol::Two);
     let add = ChangeProvider {
         name: "published".into(),
@@ -199,7 +198,7 @@ async fn a_timed_out_client_check_releases_the_installer_for_another_published_p
     assert!(!server.asked().iter().any(|name| name.ends_with(".tar.gz")));
     set.shut_down().await;
 
-    let offline = Arc::new(PublishedProviders::new(nowhere(), None, cache));
+    let offline = Arc::new(offline(cache));
     let set = load(dir, &dir.join("providers.json"), &offline, Protocol::Two);
     let kept = set.program(&"elsewhere".into()).unwrap();
     assert_eq!(

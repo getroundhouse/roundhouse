@@ -20,7 +20,7 @@ use crate::hub::{AgentOffer, Hub, HubDirs, LeftAtWork, UpdateFeed};
 use crate::incoming::{Endpoint, Endpoints};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::{Making, ProviderSet};
-use crate::published_providers::PublishedProviders;
+use crate::published_providers::{ProviderChannel, PublishedProviders};
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
 use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
@@ -152,14 +152,11 @@ pub(super) async fn take_lock_at(lock_path: &Path) -> Result<std::fs::File, HubE
 }
 
 fn load_providers(
-    build: Build,
-    paths: &Paths,
-    worker_exe: PathBuf,
+    config: &HubConfig,
     machine: &MachineEnvironment,
     store: &Arc<Store>,
-    timers: &Timers,
-    released_hubs: ReleasedHubs,
 ) -> Result<ProviderSet, HubError> {
+    let paths = &config.paths;
     let workspaces = std::path::absolute(&paths.workspaces_root)
         .map_err(|e| HubError::io("finding the default workspace folder", e))?;
     store.local_defaults(&workspaces).map_err(HubError::OpenDatabase)?;
@@ -167,7 +164,7 @@ fn load_providers(
     let legacy = paths.clones_dir.clone();
     let local: Arc<dyn Provider> = Arc::new(
         LocalProvider::new(LocalConfig {
-            worker_exe,
+            worker_exe: config.worker_exe.clone(),
             instances_dir: paths.instances_dir.clone(),
             workspaces_root: paths.workspaces_root.clone(),
             clones_dir: paths.clones_dir.clone(),
@@ -179,14 +176,20 @@ fn load_providers(
         .with_storage(Arc::new(move |id| crate::local_storage::for_worker(&storage, id, &legacy))),
     );
     let hub_id = store.hub_id().map_err(HubError::OpenDatabase)?;
-    let fetched = PublishedProviders::new(released_hubs.clone(), update_feed::HUB_CHANNEL, paths.providers_dir.clone());
+    let channel = ProviderChannel::for_hub(config.start, store, &paths.data_dir);
+    let fetched = PublishedProviders::new(
+        config.released_hubs.clone(),
+        update_feed::HUB_CHANNEL,
+        paths.providers_dir.clone(),
+        channel,
+    );
     let making = Making {
         hub_id,
-        build,
+        build: config.build,
         protocol: crate::provider_link::Protocol::One,
-        provider_hello_within: timers.provider_hello_within,
+        provider_hello_within: config.timers.provider_hello_within,
         environment: machine.given(),
-        workers: Arc::new(PublishedWorkers::of_build(released_hubs, build)),
+        workers: Arc::new(PublishedWorkers::of_build(config.released_hubs.clone(), config.build)),
         providers: Arc::new(fetched),
     };
     let providers =
@@ -205,16 +208,12 @@ pub enum Ended {
 
 /// Says whether another hub is to start. Fails if another hub is using these paths.
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
-    let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
-    let released_hubs = config.released_hubs;
-    let (endpoint_ports, browser_builds) = (config.endpoint_ports, config.browser_builds);
-    let HubConfig { build, paths, worker_exe, shell, home, path, start, agents, timers, github, .. } = config;
-    let browser = browser_builds.kept_in(paths.browser_dir.clone());
+    let HubConfig { paths, shell, home, worker_exe, path, .. } = &config;
     private_files::create_dir_all(&paths.data_dir)
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
-    let lock_file = take_lock(&paths).await?;
+    let lock_file = take_lock(paths).await?;
 
-    let store = open_store(&paths)?;
+    let store = open_store(paths)?;
     let lock = HubLock { store: store.clone(), _lock: lock_file };
     let unfinished = recover(&store).map_err(HubError::Recover)?;
     let left_at_work = LeftAtWork::read(&store).map_err(HubError::Recover)?;
@@ -222,8 +221,12 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
 
     // Before anything the hub starts, a provider's program or a worker it carries on with, so none waits on a slow
     // profile within its own time limit.
-    let machine = read_machine_environment(shell.as_deref(), home.as_deref(), &worker_exe, path.as_deref()).await;
-    let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers, released_hubs)?;
+    let machine = read_machine_environment(shell.as_deref(), home.as_deref(), worker_exe, path.as_deref()).await;
+    let providers = load_providers(&config, &machine, &store)?;
+    let HubConfig {
+        build, paths, start, agents, timers, github, update_feed, relays, watchers, endpoint_ports, ..
+    } = config;
+    let browser = config.browser_builds.kept_in(paths.browser_dir.clone());
     let github = Github::new(github);
     let endpoints =
         Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));

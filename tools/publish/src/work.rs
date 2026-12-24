@@ -50,10 +50,14 @@ impl Work {
 
     /// The list to sign, which its signature goes beside.
     pub(crate) fn to_publish(&self) -> PathBuf {
-        self.dir.join("providers").join(self.current())
+        self.output().join(self.current())
     }
 
-    fn base(&self) -> PathBuf {
+    pub(crate) fn output(&self) -> PathBuf {
+        self.dir.join("providers")
+    }
+
+    pub(crate) fn base(&self) -> PathBuf {
         self.dir.join("providers-base")
     }
 

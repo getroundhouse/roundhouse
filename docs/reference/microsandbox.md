@@ -40,7 +40,9 @@ The hub keeps connections in `hub.db`. On first use it imports `providers.json` 
 }
 ```
 
-`provider` names the published provider, which each release for a Mac and for Linux publishes. The hub fetches the newest one published for its platform that speaks its version of the provider protocol, each time it starts the provider, and keeps it in `providers` in its data directory. If the list offers an older version for the same protocol, the hub keeps the newer copy. Where it can't look, or can't fetch or run what it found, it runs the one it kept, and says why in its log as `provider.kept`.
+`provider` names the published provider. Microsandbox ships independently for Apple silicon and Linux on both processors. The hub checks its channel each time it starts the provider. It keeps the newest compatible program in `providers` in its data directory.
+
+An older release on the selected channel leaves a newer compatible copy in place. If the hub can’t check, fetch or install an update, it can run the compatible copy it kept. It logs the reason as `provider.kept`.
 
 The provider fetches `msb` and `libkrunfw` itself, from microsandbox's release of its library's version, and checks the archive against the SHA-256 `apps/microsandbox-provider/src/msb.rs` pins. It starts as the provider does, and making or starting a sandbox waits for it. The pair is kept in `roundhouse/<version>` in microsandbox's home, apart from the `msb` a person's own install keeps there, and another version's is removed once the new one is there. When the fetch fails, the hub's log has `msb.unfetched`, and the next sandbox made or started tries again. Nothing has run a change of the library's version, which fetches a new pair and removes the old. With `--msb /path/to/msb` before `serve`, the provider runs that `msb`, with the `libkrunfw` beside it, and fetches nothing, as one from Homebrew at `/opt/homebrew/opt/microsandbox/libexec/msb`. On a machine microsandbox releases no pair for, the library looks in microsandbox's home.
 

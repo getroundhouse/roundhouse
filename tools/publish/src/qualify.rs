@@ -13,7 +13,7 @@ use crate::program;
 pub(crate) fn run(version: &str) -> anyhow::Result<()> {
     let commit = distributions::release_commit(Path::new("."), version)?;
     println!("## Qualification for {version} at `{commit}`\n");
-    if let Err(error) = qualify(&commit, api) {
+    if let Err(error) = qualify(&commit, None, api) {
         println!("Qualification stopped. See the job log for the missing or failed check.");
         return Err(error);
     }
@@ -21,7 +21,13 @@ pub(crate) fn run(version: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn qualify(commit: &str, api: impl Fn(&str) -> anyhow::Result<Value>) -> anyhow::Result<()> {
+pub(crate) fn provider(version: &str, target: Target) -> anyhow::Result<()> {
+    let commit = distributions::release_commit(Path::new("."), version)?;
+    println!("## Provider qualification for {version} on {} at `{commit}`\n", target.name());
+    qualify(&commit, Some(target), api)
+}
+
+fn qualify(commit: &str, provider: Option<Target>, api: impl Fn(&str) -> anyhow::Result<Value>) -> anyhow::Result<()> {
     let mut passed = true;
     for workflow in ["ci", "release"] {
         let response =
@@ -41,6 +47,8 @@ fn qualify(commit: &str, api: impl Fn(&str) -> anyhow::Result<Value>) -> anyhow:
         let jobs = jobs["jobs"].as_array().context("missing workflow jobs")?;
         if workflow == "ci" {
             passed &= result("Main CI", run["conclusion"] == "success" && success(jobs, "checks", commit, None));
+        } else if let Some(target) = provider {
+            passed &= provider_passed(jobs, target, commit);
         } else {
             for target in Target::ALL {
                 let name = target.name();
@@ -52,6 +60,22 @@ fn qualify(commit: &str, api: impl Fn(&str) -> anyhow::Result<Value>) -> anyhow:
     }
     ensure!(passed, "{commit} did not pass all required checks");
     Ok(())
+}
+
+fn provider_passed(jobs: &[Value], target: Target, commit: &str) -> bool {
+    let build = match target {
+        Target::MacosArm64 => "build-providers / build-providers-macos",
+        Target::LinuxAmd64 => "build-providers / build-providers-linux (amd64) / build",
+        Target::LinuxArm64 => "build-providers / build-providers-linux (arm64) / build",
+        Target::WinArm64 | Target::WinAmd64 => return false,
+    };
+    let mut passed = result(build, success(jobs, build, commit, Some("Check the packaged providers")));
+    if target == Target::MacosArm64 {
+        let job = "build-providers / sign-providers-macos";
+        passed &= result(job, success(jobs, job, commit, Some("Package, sign and notarize")));
+    }
+    passed &= result("Provider publication", success(jobs, "publish-providers", commit, Some("Check what hubs read")));
+    passed
 }
 
 fn api(path: &str) -> anyhow::Result<Value> {
@@ -127,7 +151,7 @@ mod tests {
                 "steps": [{"name": "Check what apps read", "conclusion": "success"}]}));
         }
         let passes = |ci: &str, checks: &serde_json::Value, jobs: &[_]| {
-            qualify("candidate", |path| {
+            qualify("candidate", None, |path| {
                 let run = |workflow: &str, id: u64, conclusion: &str| {
                     json!({"workflow_runs": [{
                         "path":format!(".github/workflows/{workflow}.yml"),"id":id,"event":"push","head_branch":"main",
@@ -157,6 +181,33 @@ mod tests {
             missing.remove(index);
             assert!(!passes("success", &checks, &missing));
         }
+    }
+
+    #[test]
+    fn providers_need_their_native_smoke_and_publication_but_no_app_jobs() {
+        use distributions::Target::{LinuxAmd64, LinuxArm64, MacosArm64};
+
+        let job = |name: &str, step: &str| {
+            json!({
+                "name": name, "head_sha": "candidate", "conclusion": "success",
+                "steps": [{"name": step, "conclusion": "success"}],
+            })
+        };
+        let mut jobs = vec![
+            job("publish-providers", "Check what hubs read"),
+            job("build-providers / build-providers-linux (amd64) / build", "Check the packaged providers"),
+            job("build-providers / build-providers-macos", "Check the packaged providers"),
+        ];
+        let passed = |jobs: &[_], target| super::provider_passed(jobs, target, "candidate");
+        assert!(passed(&jobs, LinuxAmd64));
+        assert!(!passed(&jobs, LinuxArm64));
+        assert!(!passed(&jobs, MacosArm64));
+        jobs.push(job("build-providers / sign-providers-macos", "Package, sign and notarize"));
+        assert!(passed(&jobs, MacosArm64));
+        assert!(!passed(&jobs[1..], MacosArm64));
+        jobs[1]["steps"][0]["conclusion"] = "skipped".into();
+        assert!(!passed(&jobs, LinuxAmd64));
+        assert!(passed(&jobs, MacosArm64));
     }
 
     #[test]

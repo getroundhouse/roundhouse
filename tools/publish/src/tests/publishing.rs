@@ -135,7 +135,7 @@ fn a_release_that_one_as_new_was_listed_before_has_no_list_to_sign() {
 
         let list = providers::list(&work, overtaken, &built(&[("microsandbox", 2)])).unwrap();
 
-        assert_eq!(list, None, "{overtaken}");
+        assert!(list.is_empty(), "{overtaken}");
     }
     assert_eq!(bench.listed(MAC), these(&[("microsandbox", "0.1.2", 1)]));
 }

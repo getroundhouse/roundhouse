@@ -1,0 +1,92 @@
+name: Stable providers
+
+on:
+  schedule:
+    - cron: "27 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-stable-providers
+  cancel-in-progress: false
+
+jobs:
+  build-publisher:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/release-publisher.yml
+
+  promote-providers:
+    needs: build-publisher
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        provider: [microsandbox]
+        target: [linux-amd64, linux-arm64, macos-arm64]
+    # Edge and Stable update the same signed record.
+    concurrency:
+      group: release-publish-providers-${{ github.ref }}
+      queue: max
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      STORE: s3://${{ vars.BUILDS_BUCKET }}
+      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
+      S3_REGION: ${{ vars.RELEASES_REGION }}
+      NAME: ${{ matrix.provider }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      # Resolve a release version against the full history, including merges during the publisher build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publisher-linux-amd64
+          path: ${{ runner.temp }}/publisher
+      - name: Read the signed provider releases
+        env: &store-credentials
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
+        run: |
+          publisher="$RUNNER_TEMP/publisher/roundhouse-publish"
+          chmod +x "$publisher"
+          echo "PUBLISH=$publisher" >> "$GITHUB_ENV"
+          echo "WORK=$RUNNER_TEMP/provider" >> "$GITHUB_ENV"
+          "$publisher" providers read --target "$TARGET" --work "$RUNNER_TEMP/provider" --store "$STORE"
+      - name: Require main CI and the native provider release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          "$PUBLISH" providers qualify --name "$NAME" --target "$TARGET" --work "$WORK" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sign the qualified selection
+        id: signed
+        env:
+          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+        run: |
+          record="$("$PUBLISH" providers promote --name "$NAME" --target "$TARGET" --work "$WORK" --sign)"
+          if [[ -n "$record" ]]; then
+            echo "advance=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$NAME is already current on $TARGET." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Advance the provider on Stable
+        if: steps.signed.outputs.advance == 'true'
+        env: *store-credentials
+        run: '"$PUBLISH" providers advance --name "$NAME" --target "$TARGET" --work "$WORK" --store "$STORE"'
+      - name: Check what hubs read
+        if: steps.signed.outputs.advance == 'true'
+        run: |
+          "$PUBLISH" providers verify --name "$NAME" --target "$TARGET" --work "$WORK"
+          echo "Verified $NAME on $TARGET." >> "$GITHUB_STEP_SUMMARY"
