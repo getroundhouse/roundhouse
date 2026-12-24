@@ -8,6 +8,7 @@ pub(crate) mod dictating;
 mod hub;
 mod phone;
 mod test_daemon;
+mod transcript;
 
 pub(crate) use hub::{a_workspace, den, paired};
 pub(crate) use phone::{Phone, TIMEOUT, asleep, id, paired_vault};
