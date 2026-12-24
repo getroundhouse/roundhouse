@@ -96,6 +96,9 @@ async fn removing_only_archives_affected_workspaces_and_restoring_reconnects_the
     let make = |id: RepositoryId| hub.make_workspace(project.id.clone(), Some(id), None, None, None, None);
     let changed = make(web.clone()).await.unwrap();
     let other = make("site-api".into()).await.unwrap();
+    // Recording the setup outcome can change an archived workspace's revision, which restore and delete both check.
+    hub.wait_for_setup(&changed.id).await;
+    hub.wait_for_setup(&other.id).await;
 
     hub.add_project(removing(&project, &web)).await.unwrap();
 
