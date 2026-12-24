@@ -5,7 +5,7 @@ use hub::GhRead;
 use parking_lot::Mutex;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::ApiError;
-use protocol::client::updates::{Check, Reading, UpdateAttempt};
+use protocol::client::updates::{Channel, Check, Reading, UpdateAttempt};
 use protocol::model::{
     AccountId, AgentKind, GithubToken, ModelList, ModelListKey, ModelLookup, ProviderName, Rev, SshLogin,
 };
@@ -90,6 +90,11 @@ impl TestHub {
 
     pub fn set_hub_update(&self, check: Check, attempt: Option<UpdateAttempt>) {
         self.hub.seed_hub_update(check, attempt);
+    }
+
+    /// Seed the status a client sees, including an older hub that omits its channel.
+    pub fn set_hub_channel(&self, channel: Option<Channel>, ahead: bool) {
+        self.hub.seed_hub_channel(channel, ahead);
     }
 
     pub fn offer_hub_update(&self, version: &str) {

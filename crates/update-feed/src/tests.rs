@@ -152,6 +152,11 @@ fn a_hub_that_s_the_newest_has_no_update() {
 
     assert_eq!(newest_update(&feed, "0.1.10", 3), None);
     assert_eq!(newest_update(&feed, "0.1.11", 3), None, "newer than any in the feed");
+    assert!(feed.ahead("0.1.11"));
+    assert!(!feed.ahead("0.1.10"));
+    assert!(!feed.ahead("0.1.9"));
+    assert!(!feed.ahead("dev"));
+    assert!(!assets(&[]).ahead("0.1.11"));
 }
 
 #[test]

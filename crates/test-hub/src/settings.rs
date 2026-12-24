@@ -2,6 +2,7 @@ use hub::GithubStandIn;
 use protocol::client::accounts::{AgentAccountsClient, Choice, ChoiceOutcome};
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
 use protocol::client::switches::{SetOutcome, Switch, Switches};
+use protocol::client::updates::HubUpdatesClient;
 use protocol::model::{
     Account, AccountDefault, GithubAccount, GithubAccountId, GithubApp, GithubSettings, GithubSignIn, GithubToken,
     HubSettings,
@@ -56,6 +57,11 @@ impl TestHub {
                     SetOutcome::Applied
                 );
             }
+        }
+        if settings.update_channel != now.update_channel
+            && let Some(channel) = settings.update_channel
+        {
+            client.send(|api: HubUpdatesClient| api.set_channel(channel)).wait().unwrap().unwrap();
         }
         if settings.github != now.github
             && let Some(github) = &settings.github

@@ -34,6 +34,8 @@ mod stand_in_hub;
 #[cfg(test)]
 mod tests;
 mod tool_servers;
+mod updates;
+pub(crate) use updates::Releases;
 mod voice;
 
 mod settings_view;

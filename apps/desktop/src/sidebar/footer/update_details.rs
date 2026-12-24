@@ -154,6 +154,6 @@ mod tests {
     }
 
     fn updating(update: Updating) -> BuildLine {
-        BuildLine { app: "1.0.0".to_string(), other_hub: None, update: Some(update) }
+        BuildLine { app: "1.0.0".to_string(), update: Some(update) }
     }
 }

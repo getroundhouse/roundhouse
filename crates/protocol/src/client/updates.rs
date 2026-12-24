@@ -20,6 +20,41 @@ pub trait HubUpdates {
     /// Join a running download or check the feed before choosing a release.
     #[rpc(timeout = CHECK_TIMEOUT)]
     fn check_and_update() -> Command<UpdateOutcome>;
+
+    /// Read the update feed without requesting installation. The result, including failure, appears in `current`.
+    #[rpc(timeout = CHECK_TIMEOUT)]
+    fn check() -> Command<UpdateResult>;
+
+    /// Save the choice and request a fresh check. An admitted update keeps its target.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn set_channel(channel: Channel) -> Command<UpdateResult>;
+}
+
+pub type UpdateResult = Result<(), UpdateRefusal>;
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum UpdateRefusal {
+    #[n(1)]
+    #[error("This hub doesn’t manage its own updates.")]
+    NotManaged,
+    #[n(2)]
+    #[error("This hub doesn’t recognize that release channel.")]
+    UnknownChannel,
+}
+
+#[rrpc::message(open)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Channel {
+    #[n(1)]
+    Edge,
+    #[n(2)]
+    Stable,
+    /// A newer peer's choice. Keep its status readable without selecting a channel on its behalf.
+    #[n(3)]
+    #[serde(other)]
+    Unknown,
 }
 
 /// Admission says nothing about placement or restart.
@@ -52,6 +87,12 @@ pub struct UpdateStatus {
     /// An update keeps its target even when the next check offers a different release.
     #[n(3)]
     pub attempt: Option<UpdateAttempt>,
+    /// Only hubs that offer both `set_channel` and `check` report a channel.
+    #[n(4)]
+    pub channel: Option<Channel>,
+    /// Whether the running version exceeded every release at the last successful check on this channel.
+    #[n(5)]
+    pub ahead: Option<bool>,
 }
 
 #[rrpc::message]
@@ -134,4 +175,41 @@ impl rrpc::Apply<Self> for UpdateStatus {
         *self = change;
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn clients_and_hubs_can_still_share_update_status_when_only_one_knows_channels() {
+    #[rrpc::message]
+    #[derive(Debug, PartialEq, Eq)]
+    struct Earlier {
+        #[n(1)]
+        through: Rev,
+        #[n(2)]
+        check: Check,
+        #[n(3)]
+        attempt: Option<UpdateAttempt>,
+    }
+    let old =
+        Earlier { through: Rev::new(3), check: Check::Checked(Reading { at_ms: 2, version: None }), attempt: None };
+
+    let mut new: UpdateStatus = rrpc::decode(&rrpc::encode(&old).unwrap()).unwrap();
+    assert_eq!((new.channel, new.ahead), (None, None));
+
+    new.channel = Some(Channel::Stable);
+    new.ahead = Some(true);
+    assert_eq!(rrpc::decode::<Earlier>(&rrpc::encode(new).unwrap()).unwrap(), old);
+}
+
+#[cfg(test)]
+#[test]
+fn a_new_channel_keeps_the_status_and_saved_settings_readable() {
+    #[rrpc::message]
+    enum Later {
+        #[n(42)]
+        Beta,
+    }
+    let bytes = rrpc::encode(Some(Later::Beta)).unwrap();
+    assert_eq!(rrpc::decode::<Option<Channel>>(&bytes).unwrap(), Some(Channel::Unknown));
+    assert_eq!(serde_json::from_str::<Channel>(r#""beta""#).unwrap(), Channel::Unknown);
 }

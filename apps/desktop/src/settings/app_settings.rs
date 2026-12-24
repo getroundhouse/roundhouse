@@ -8,6 +8,7 @@ use protocol::model::{ProjectId, SectionId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sound::Quieting;
+use update_feed::Channel;
 
 use crate::saving::saved_before_quitting;
 use crate::sidebar::Layout;
@@ -25,6 +26,8 @@ pub(crate) struct Settings {
     pub(crate) hubs: Vec<client_dial::PairedHub>,
     #[serde(default)]
     pub(crate) selected_hub: Option<protocol::model::HubKey>,
+    #[serde(default, deserialize_with = "read_channel")]
+    pub(crate) update_channel: Channel,
     /// Thinking shows in full, rather than as a line to open.
     #[serde(default)]
     pub(crate) always_expand_thinking: bool,
@@ -91,6 +94,7 @@ impl Default for Settings {
         Self {
             hubs: Vec::new(),
             selected_hub: None,
+            update_channel: Channel::default(),
             always_expand_thinking: false,
             sidebar_layout: Layout::default(),
             sidebar_filter: None,
@@ -130,6 +134,12 @@ impl Settings {
             Quieting::PauseMedia => self.pause_while_dictating = on,
         }
     }
+}
+
+// A channel introduced by a newer build mustn't make the app forget its paired hubs.
+fn read_channel<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<Channel, D::Error> {
+    let value = Value::deserialize(reader)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 fn on() -> bool {

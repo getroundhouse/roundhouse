@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fetching::FetchError;
-use gpui_kit::Global;
+use gpui_kit::{Global, Task};
 
 use super::super::Download;
 use super::super::answer::Answer;
@@ -100,9 +100,11 @@ pub(in super::super) struct Shown {
     pub(in super::super) download: Option<Download>,
     pub(in super::super) ready: Option<String>,
     pub(in super::super) nothing_newer: bool,
+    pub(in super::super) ahead_of_stable: bool,
+    pub(in super::super) checked_at: Option<SystemTime>,
     pub(in super::super) answer: Option<Answer>,
-    /// How many answers there have been, so the end of one answer's few seconds doesn't clear a later one.
-    pub(in super::super) answers: u64,
+    /// Replacing the answer cancels its timer, so it can't clear a later answer.
+    pub(in super::super) clear_answer: Option<Task<()>>,
 }
 
 impl Global for Shown {}

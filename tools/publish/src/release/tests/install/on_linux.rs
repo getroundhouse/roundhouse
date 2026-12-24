@@ -9,6 +9,7 @@ use std::process::Child;
 use distributions::Target;
 use process::{Signal, signal_group};
 use serde_json::Value;
+use update_feed::Channel;
 
 use super::installer::{Installer, NO_TERMINAL, RAN, archive, finished, hub, release};
 use crate::release::feed::{HUB, compact, described, is_full, version_of};
@@ -27,7 +28,7 @@ fn published_hub(bench: &Bench, version: &str) -> PathBuf {
 /// Lists the newest hub as the archive now in the bucket, as whoever could write there would, and signs the feed as
 /// `signer`'s runs do, which is with the releases' key only where it's the bench.
 fn list_what_the_bucket_holds(bench: &Bench, signer: &Bench) {
-    let feed = bench.in_bucket(&bench.feed());
+    let feed = bench.in_bucket(&Channel::Stable.selection(bench.target.name()));
     let mut channel: Value = serde_json::from_slice(&fs::read(&feed).unwrap()).unwrap();
     let version = channel["version"].as_str().unwrap().to_owned();
     let mut held = described(&published_hub(bench, &version)).unwrap();
@@ -41,12 +42,13 @@ fn list_what_the_bucket_holds(bench: &Bench, signer: &Bench) {
 
 /// Newest by number, which 0.1.10 is and by its letters isn't. Each processor has a different feed.
 #[test]
-fn it_installs_the_newest_hub_its_machine_s_feed_lists_with_what_was_typed() {
+fn it_installs_the_newest_stable_hub_for_its_machine_even_with_a_newer_edge_build() {
     let installer = Installer::new("linux-amd64");
     for version in ["0.1.9", "0.1.10"] {
         release(&installer.bench, version);
     }
     release(&installer.bench.on(Target::LinuxArm64), "0.1.9");
+    installer.bench.release("0.1.11");
 
     for (processor, version) in [("x86_64", "0.1.10"), ("aarch64", "0.1.9"), ("arm64", "0.1.9")] {
         installer.machine("Linux", processor);
@@ -103,7 +105,7 @@ fn a_feed_or_a_hub_that_isnt_what_the_release_signed_is_refused_and_nothing_of_i
     release(bench, "0.1.1");
     release(bench, "0.1.2");
     let published = bench.held();
-    let signature = bench.in_bucket(&bench.signature());
+    let signature = bench.in_bucket(&format!("{}.sig", Channel::Stable.selection(bench.target.name())));
     let another_hub = || {
         fs::write(published_hub(bench, "0.1.2"), hub(bench.target, "0.1.2", "someone else's hub")).unwrap();
     };

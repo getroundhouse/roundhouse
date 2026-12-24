@@ -47,10 +47,11 @@ impl Document {
 }
 
 /// Publishers use the same object keys as the clients that resolve signed basenames.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Channel {
     Edge,
+    #[default]
     Stable,
 }
 
@@ -82,8 +83,8 @@ pub fn provider_key(target: &str, version: &str, name: &str) -> String {
 }
 
 impl Layout<'_> {
-    pub fn app(&self) -> String {
-        format!("{}/{}", self.base, Channel::Edge.selection(self.target))
+    pub fn app_on(&self, channel: Channel) -> String {
+        format!("{}/{}", self.base, channel.selection(self.target))
     }
 
     pub fn providers(&self) -> String {
@@ -142,7 +143,8 @@ mod tests {
     fn an_override_keeps_its_path_for_channels_and_builds() {
         let sources = Sources::new("https://example.org/releases/");
         let layout = sources.target("linux-arm64");
-        assert_eq!(layout.app(), "https://example.org/releases/channels/edge/linux-arm64.json");
+        assert_eq!(layout.app_on(Channel::Edge), "https://example.org/releases/channels/edge/linux-arm64.json");
+        assert_eq!(layout.app_on(Channel::Stable), "https://example.org/releases/channels/stable/linux-arm64.json");
         assert_eq!(layout.providers(), "https://example.org/releases/channels/edge/providers/linux-arm64.json");
         assert_eq!(layout.record("0.1.7"), "https://example.org/releases/builds/0.1.7/linux-arm64/hub.json");
         assert_eq!(layout.worker("0.1.7"), "https://example.org/releases/builds/0.1.7/linux-arm64/worker.tar.gz");

@@ -134,6 +134,7 @@ pub enum Step {
     PointItem(&'static str),
     /// Shows this version as ready, as if an update had come.
     UpdateReady(&'static str),
+    UpdateChannel(desktop::updates::Channel, bool),
     PreparingRestart,
     Connecting(desktop::app::ConnectionStage, Option<&'static str>),
     Offline,

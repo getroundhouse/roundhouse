@@ -8,7 +8,7 @@ impl Render for Blank {
     }
 }
 
-fn app_looking_at(
+pub(super) fn app_looking_at(
     base: &str,
     key: UpdateFeedKey,
     installed: &VelopackLocatorConfig,
@@ -17,21 +17,37 @@ fn app_looking_at(
     app_keeping(base, key, installed, ToKeep::oldest_at(None), cx)
 }
 
-fn app_keeping(
+pub(super) fn app_keeping(
     base: &str,
     key: UpdateFeedKey,
     installed: &VelopackLocatorConfig,
     workers: ToKeep,
     cx: &mut TestAppContext,
 ) -> tempfile::TempDir {
-    // The look runs on a real thread, against a real server.
+    // The look runs on the shared test runtime, against a real server.
     cx.executor().allow_parking();
     cx.add_window(|_, _| Blank);
     let state = tempfile::tempdir().unwrap();
     let out_of_reach = OutOfReach::in_dir(state.path());
-    let reports = flume::unbounded();
-    let manager = manager_keeping(base, key, installed, &workers, reports.0.clone());
-    cx.update(|cx| keep_up_to_date(manager, workers, out_of_reach, reports, cx));
+    let handle = test_hub::block_on(async { tokio::runtime::Handle::current() });
+    let ui = std::thread::current().id();
+    let paths = installed.clone();
+    let installation = worker::Installation::new(
+        handle,
+        update_feed::Sources::new(base),
+        key,
+        move || {
+            assert_ne!(std::thread::current().id(), ui, "installation lookup ran on GPUI");
+            Some(paths.clone())
+        },
+        workers,
+        out_of_reach,
+    );
+    cx.update(|cx| {
+        crate::settings::load(state.path(), cx);
+        keep_up_to_date(installation, cx);
+    });
+    cx.run_until_parked();
     state
 }
 
@@ -39,7 +55,7 @@ fn on_the_app_s_release(workers: Option<u32>) -> Heard {
     Heard { workers, hub: "0.1.5".to_owned() }
 }
 
-fn ready_to_be(version: Option<&str>, cx: &mut TestAppContext) {
+pub(super) fn ready_to_be(version: Option<&str>, cx: &mut TestAppContext) {
     crate::executor_waits::until(cx, LOOK_TIMEOUT, format!("{version:?} never got ready"), |cx| {
         cx.read(|cx| installs(cx).map(str::to_string)).as_deref() == version
     });
@@ -51,7 +67,7 @@ fn check(cx: &mut TestAppContext) {
     answered_by_the_look(cx);
 }
 
-fn answered_by_the_look(cx: &mut TestAppContext) {
+pub(super) fn answered_by_the_look(cx: &mut TestAppContext) {
     crate::executor_waits::until(cx, LOOK_TIMEOUT, "no answer", |cx| !cx.read(checking));
     cx.run_until_parked();
     assert!(!cx.has_pending_prompt(), "the sidebar answers, never an alert");
@@ -307,4 +323,33 @@ fn workers_to_keep_that_change_during_a_look_are_looked_for_again_at_once(cx: &m
     release.now();
 
     ready_to_be(Some("0.1.7"), cx);
+}
+
+#[gpui_kit::test]
+fn a_download_that_no_longer_supports_running_workers_stays_unavailable_if_the_recheck_fails(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let pair = key_pair();
+    let package = b"0.1.6, packaged";
+    let (held, release) = Reply::file(package.as_slice()).held_after(0);
+    let asset = looks::asset("0.1.6", package, Some(Versions { oldest: 4, newest: 5 }));
+    let (feed, signature) = looks::channel(&pair, &[asset]);
+    let server = serve(vec![
+        (looks::CHANNEL.into(), vec![Reply::file(feed), Reply::page_with("404 Not Found", "")]),
+        (format!("{}.sig", looks::CHANNEL), vec![Reply::file(signature)]),
+        (package_path("0.1.6"), vec![held]),
+    ])
+    .unwrap();
+    let _state = app_keeping(&server.base, public(&pair), &installed, ToKeep::oldest_at(Some(4)), cx);
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the download never started", |cx| {
+        cx.read(|cx| matches!(said(cx), Some(Said::Download(_))))
+    });
+    cx.update(|cx| {
+        keep(on_the_app_s_release(Some(3)), cx);
+        check_now(cx);
+    });
+    release.now();
+    answered_by_the_look(cx);
+    assert_eq!(feeds_read(&server), 2);
+    assert_eq!(cx.read(|cx| problem_shown(cx).map(|p| p.kind)), Some(Kind::Unreachable));
+    assert!(cx.read(|cx| installs(cx).is_none() && ready(cx).is_none()));
 }

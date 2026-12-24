@@ -2,6 +2,19 @@
 
 The app updates itself, and updating never stops a running agent unless you choose to.
 
+## Choose a release channel
+
+Click the app version at the bottom of the sidebar or open **Settings → App settings → Updates**. The page shows the installed version and the last check. Open **Release channel** to choose how often you get updates.
+
+- **Stable** gives you fewer, more predictable updates. Everyone starts here.
+- **Edge** gives you each change as soon as it ships.
+
+![The app’s Updates page on Stable](../../spec/screens/settings-updates.png)
+
+Roundhouse checks the new channel right away. If you switch to Stable while you’re ahead of it, you keep your current version until Stable has a newer one. An update waiting for you to restart on the previous channel no longer installs when you quit.
+
+The app and the hub it starts update together. A hub installed as a service has its own choice under **Hub settings → Updates**. That choice applies to everyone who uses the hub. An update the hub has already started installing finishes even if someone changes the channel.
+
 ## What an update does
 
 1. **The app downloads an update in the background.** Copper dots and a percentage at the bottom of the sidebar show how much has arrived. The app verifies the download before the `Update ready` card appears.
@@ -15,7 +28,7 @@ Right after two changes close together in how the hub talks to its agents, an up
 
 ![An update, downloaded and ready](../../spec/screens/update-ready.png)
 
-Nothing about an update arriving or finishing by itself is a dialog or a notification, since every merge publishes one. The one dialog is the one you ask for, before `Restart now` stops agents.
+Roundhouse shows updates in the sidebar without interrupting you. The one dialog is the one you ask for, before `Restart now` stops agents.
 
 ## A chat on a new version
 
@@ -35,7 +48,7 @@ If the hub hasn't confirmed a save, Roundhouse asks before restarting. Choose `K
 
 ## Checking by hand
 
-Check for Updates looks right away: in the question mark's menu at the bottom of the sidebar, or as Check for Updates… in the app menu, or in Help on Windows and Linux. Otherwise the app looks when it opens, and every 10 minutes. If nothing is newer, `Up to date` shows at the bottom of the sidebar, in the build's place, for a few seconds. A newer version shows as its card, and a problem as [below](#problems).
+Choose **Check for updates** in **App settings → Updates**. You can also check from the question mark at the bottom of the sidebar, the app menu on Mac or Help on Windows and Linux. Otherwise the app looks when it opens, and every 10 minutes. If nothing is newer, `Up to date` shows at the bottom of the sidebar, in the build's place, for a few seconds. A newer version shows as its card, and a problem as [below](#problems).
 
 ## When the card says Finishing update
 
@@ -71,8 +84,8 @@ A problem updating shows in the build's place at the bottom of the sidebar. Poin
 
 ## The build line
 
-The bottom of the sidebar shows which build is running. While the app checks for updates, downloads one or shows a problem, you can still find the build in About Roundhouse. Give it when you [report a bug](../help/troubleshooting.md#report-a-bug).
+The number at the bottom of the sidebar is the app version, whichever hub you’re using. Click it to open the app’s Updates page. While the app checks for updates, downloads one or shows a problem, you can still find the build in About Roundhouse. Give it when you [report a bug](../help/troubleshooting.md#report-a-bug).
 
 At its end are two buttons. The question mark's menu has Check for Updates, and Changelog, which opens what each version changed, on GitHub. The gear opens Settings, as `Cmd-,` does.
 
-A hub you run yourself is left alone. The build line shows its version beside the app's, as `1.0.0 · hub 0.9.0`.
+To see the version of a service or a hub you started by hand, choose the hub and open **Settings → Hub settings → Updates**. If you started it by hand, install a newer version on that computer to update it.

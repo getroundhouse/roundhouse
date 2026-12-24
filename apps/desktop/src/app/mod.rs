@@ -43,6 +43,7 @@ mod view;
 mod window_buttons;
 mod workspaces;
 
+pub(crate) use build_line::ServiceUpdate;
 pub use build_line::{BuildLine, Updating};
 pub use client_dial::PairedHub;
 #[cfg(any(test, feature = "testing"))]

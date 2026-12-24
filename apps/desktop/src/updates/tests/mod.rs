@@ -12,6 +12,7 @@ use super::*;
 use crate::updates::signing::{key_pair, public};
 
 mod app;
+mod channels;
 mod looks;
 
-use looks::{LOOK_TIMEOUT, feeds_read, installed, manager_keeping, package_path, publish, publish_speaking};
+use looks::{LOOK_TIMEOUT, feeds_read, installed, package_path, publish, publish_speaking};

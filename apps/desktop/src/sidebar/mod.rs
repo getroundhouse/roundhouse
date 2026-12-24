@@ -16,6 +16,7 @@ mod sections;
 mod standing;
 mod unread;
 
+pub(crate) use footer::CHANGELOG;
 pub(crate) use kept::Kept;
 pub(crate) use nav::navigation;
 pub(crate) use row::doing;

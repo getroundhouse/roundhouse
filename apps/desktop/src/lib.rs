@@ -281,7 +281,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
     app.on_reopen(menu_bar::come_back);
     app.run(move |cx| {
         gpui_kit::init(cx);
-        runtime::install(app_runtime_handle, app_shutdown_deadline, cx);
+        runtime::install(app_runtime_handle.clone(), app_shutdown_deadline, cx);
         install_platform_globals(installed, cx);
         cx.activate(true);
         main_window::quit_once_it_closes(|cx| cx.quit(), cx);
@@ -305,7 +305,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option
             };
             match opened {
                 Ok(data_dir) => cx.update(|cx| {
-                    updates::start(&data_dir, cx);
+                    updates::start(&data_dir, app_runtime_handle, cx);
                     menu_bar::start(build, &data_dir, cx);
                 }),
                 Err(e) => {

@@ -11,6 +11,7 @@ impl AppView {
     pub(super) fn start_link(hub: &mut HubSource, cx: &mut Context<Self>) -> (Link<HubSource>, Task<()>) {
         let starting = progress::Progress::watch_start(hub, cx);
         let link = Link::start(hub.clone());
+        super::quitting::wait_for(&link.hub(), cx);
         let changed = link.changed().clone();
         let following = cx.spawn(async move |this, cx| {
             let _starting = starting;
@@ -120,6 +121,7 @@ impl AppView {
         {
             self.start_showing(&feed);
         }
+        self.local_start = status.map(HubStatus::start);
         let Some(status) = status else { return };
         self.keep_workers_of(status, cx);
         self.restarting_pid = hub_source::may_restart(status, self.hub.build_number).then_some(status.pid);

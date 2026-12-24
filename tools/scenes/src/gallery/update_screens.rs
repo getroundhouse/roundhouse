@@ -154,10 +154,17 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::WaitFor("update-hub")],
     },
     Screen {
-        name: "own-hub-card",
+        name: "manual-updates",
         hub: Some(own_hub),
-        frame: BUILD_LINE_CARD,
-        steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("version"), shows: Region::BuildLineCard.id() }],
+        frame: Frame::Layout,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::OnAPairedHub("Mac Studio"),
+            Step::OpenSettings,
+            Step::Click("settings-page-hub-updates"),
+            Step::WaitFor("installed-version"),
+        ],
     },
     Screen {
         name: "update-problem",

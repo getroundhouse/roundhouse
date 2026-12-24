@@ -8,7 +8,7 @@ use std::time::Duration;
 use fetching::serving::Reply;
 use process::testing::Shipped;
 use protocol::client::ErrorCode;
-use protocol::client::updates::{HubUpdatesClient, UpdateAttempt, UpdateOutcome, UpdateStatus};
+use protocol::client::updates::{Channel, HubUpdatesClient, UpdateAttempt, UpdateOutcome, UpdateRefusal, UpdateStatus};
 use protocol::model::HubSettingsChange;
 
 use super::looking::{archive_name, on, served_with_archive};
@@ -127,13 +127,20 @@ async fn a_hub_that_doesnt_read_the_feed_refuses_to_update_or_to_be_set_to_updat
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
 
+    let api = HubUpdatesClient::new(hub.seven_for_test("cli", tokio::runtime::Handle::current()));
+    let before = hub.store().hub_settings().unwrap();
     let refused = request(&hub).await;
     let unset = hub.hub_configure(updating_itself(true)).await.unwrap_err();
 
+    assert_eq!(api.check().await, Ok(Err(UpdateRefusal::NotManaged)));
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Err(UpdateRefusal::NotManaged)));
+    assert_eq!(api.current().snapshot().await.unwrap().channel, None);
+    assert_eq!(hub.store().hub_settings().unwrap(), before);
     assert!(matches!(refused, UpdateOutcome::Unavailable { .. }));
     assert_eq!(unset.code, ErrorCode::Unavailable, "{unset:?}");
     let listed = hub.records_list().await.unwrap().hub_settings.unwrap();
     assert_eq!(listed.auto_update, None, "it says nothing of it");
+    assert_eq!(listed.update_channel, None);
 }
 
 pub(super) fn updating_itself(on: bool) -> HubSettingsChange {

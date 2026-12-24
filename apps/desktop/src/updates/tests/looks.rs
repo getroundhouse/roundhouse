@@ -1,3 +1,5 @@
+use tokio::sync::mpsc;
+
 use super::*;
 
 /// Long enough for a look at a server on this Mac.
@@ -32,13 +34,13 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-const CHANNEL: &str = "channels/edge/macos-arm64.json";
+pub(super) const CHANNEL: &str = "channels/stable/macos-arm64.json";
 
 pub(super) fn package_path(version: &str) -> String {
     format!("builds/{version}/macos-arm64/full.nupkg")
 }
 
-fn package_name(version: &str) -> String {
+pub(super) fn package_name(version: &str) -> String {
     format!("Roundhouse-{version}-macos-arm64-full.nupkg")
 }
 
@@ -58,7 +60,7 @@ pub(super) fn publish_speaking(releases: &[(&str, &[u8], Reply, Option<Versions>
     serve(paths).unwrap()
 }
 
-fn asset(version: &str, package: &[u8], speaks: Option<Versions>) -> serde_json::Value {
+pub(super) fn asset(version: &str, package: &[u8], speaks: Option<Versions>) -> serde_json::Value {
     let mut asset = serde_json::json!({
         "PackageId": "Roundhouse",
         "Version": version,
@@ -74,7 +76,7 @@ fn asset(version: &str, package: &[u8], speaks: Option<Versions>) -> serde_json:
     asset
 }
 
-fn channel(signer: &Ed25519KeyPair, assets: &[serde_json::Value]) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn channel(signer: &Ed25519KeyPair, assets: &[serde_json::Value]) -> (Vec<u8>, Vec<u8>) {
     let version = &assets.last().unwrap()["Version"];
     let feed = serde_json::to_vec(&serde_json::json!({
         "target": "macos-arm64", "version": version, "Assets": assets,
@@ -85,18 +87,29 @@ fn channel(signer: &Ed25519KeyPair, assets: &[serde_json::Value]) -> (Vec<u8>, V
 }
 
 fn manager(base: &str, key: UpdateFeedKey, installed: &VelopackLocatorConfig) -> UpdateManager {
-    manager_keeping(base, key, installed, &ToKeep::oldest_at(None), flume::unbounded().0)
+    manager_keeping(base, key, installed, &ToKeep::oldest_at(None), mpsc::channel(1).0)
 }
 
-pub(super) fn manager_keeping(
+fn manager_keeping(
     base: &str,
     key: UpdateFeedKey,
     installed: &VelopackLocatorConfig,
     workers: &ToKeep,
-    reports: flume::Sender<Report>,
+    reports: mpsc::Sender<Report>,
 ) -> UpdateManager {
-    let source = SignedSource::waiting(update_feed::Sources::new(base), key, workers.clone(), Duration::ZERO, reports);
+    let source = SignedSource::waiting(
+        update_feed::Sources::new(base),
+        Channel::Stable,
+        key,
+        workers.clone(),
+        Duration::ZERO,
+        reports,
+    );
     UpdateManager::new(source, Some(options()), Some(installed.clone())).unwrap()
+}
+
+fn newest(manager: &UpdateManager) -> Result<Option<Box<velopack::UpdateInfo>>, Problem> {
+    test_hub::block_on(worker::Checks::default().newest(manager.clone())).map(|found| found.map(|package| package.info))
 }
 
 fn downloaded(installed: &VelopackLocatorConfig) -> Vec<String> {
@@ -113,13 +126,16 @@ fn a_newer_release_in_a_signed_feed_downloads_and_passes_its_checks() {
     let new = b"0.1.6, packaged".as_slice();
     let server = publish(&[("0.1.5", b"", Reply::file("")), ("0.1.6", new, Reply::file(new))], &pair);
 
-    let (reports, reported) = flume::unbounded();
+    let (reports, mut reported) = mpsc::channel(128);
     let manager = manager_keeping(&server.base, public(&pair), &installed, &ToKeep::oldest_at(None), reports);
     let found = newest(&manager).unwrap().unwrap();
 
     assert_eq!(found.TargetFullRelease.Version, "0.1.6");
     assert_eq!(std::fs::read(installed.PackagesDir.join(package_name("0.1.6"))).unwrap(), new);
-    assert!(matches!(reported.drain().last(), Some(Report::Download(Download::Verifying))));
+    assert!(matches!(
+        std::iter::from_fn(|| reported.try_recv().ok()).last(),
+        Some(Report::Download(Download::Verifying))
+    ));
 
     newest(&manager).unwrap();
     assert!(reported.is_empty(), "no progress for a package already on disk");
@@ -186,22 +202,35 @@ pub(super) fn feeds_read(server: &Server) -> usize {
     server.asked().iter().filter(|path| *path == CHANNEL).count()
 }
 
-#[test]
-fn asking_looks_again_without_waiting_for_the_hour() {
+#[tokio::test]
+async fn asking_looks_again_without_waiting_for_the_next_scheduled_check() {
     let (_dir, installed) = installed();
     let pair = key_pair();
     let server = publish(&[("0.1.5", b"", Reply::file(""))], &pair);
-    let manager = manager(&server.base, public(&pair), &installed);
     let state = tempfile::tempdir().unwrap();
-    let (look_now, asked) = flume::bounded(1);
-    let (looks, looked) = flume::unbounded();
-    let workers = ToKeep::oldest_at(None);
-    std::thread::spawn(move || keep_looking(&manager, &workers, &asked, &looks, &OutOfReach::in_dir(state.path())));
-    assert!(matches!(looked.recv_timeout(LOOK_TIMEOUT).unwrap(), Report::Finished { found: Ok(None), .. }));
-
-    look_now.send(()).unwrap();
-
-    assert!(matches!(looked.recv_timeout(LOOK_TIMEOUT).unwrap(), Report::Finished { found: Ok(None), .. }));
+    let (look_now, asked) = mpsc::channel(1);
+    let (looks, mut looked) = mpsc::channel(1);
+    let installation = worker::Installation::new(
+        tokio::runtime::Handle::current(),
+        update_feed::Sources::new(&server.base),
+        public(&pair),
+        move || Some(installed.clone()),
+        ToKeep::oldest_at(None),
+        OutOfReach::in_dir(state.path()),
+    );
+    let polling = client_core::runtime::spawn_owned(
+        &tokio::runtime::Handle::current(),
+        installation.keep_looking(Channel::Stable, false, asked, looks),
+    );
+    for attempt in 1..=2 {
+        if attempt == 2 {
+            look_now.try_send(()).unwrap();
+        }
+        let report = waiting::task::for_signal("a completed check", looked.recv()).await.unwrap();
+        assert!(matches!(report, Report::Finished { found: Ok(None), .. }));
+    }
+    drop(look_now);
+    waiting::task::for_signal("the polling task to end", polling).await.unwrap();
     assert_eq!(feeds_read(&server), 2);
 }
 

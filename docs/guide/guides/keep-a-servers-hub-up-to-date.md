@@ -2,6 +2,12 @@
 
 A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service), such as one on a server, updates itself, so it keeps up with releases with nobody looking after it. It waits until nobody is using Roundhouse with it, so it doesn't restart while you work.
 
+## Choose a channel
+
+Choose the hub in the [hub switcher](connect-another-hub.md) and open **Settings → Hub settings → Updates**. The hub starts on **Stable** for fewer, more predictable updates. Choose **Edge** to get every change as soon as it ships. The [release channel](../reference/updates.md#choose-a-release-channel) applies to everyone on the hub, independently of your app’s channel.
+
+![A service on Edge with automatic updates on](../../spec/screens/settings-hub-updates.png)
+
 ## When it updates
 
 The hub looks for a newer release as it starts, and every 10 minutes. Once it has found one, it updates as soon as no app or command connected to it is in use, and restarts on the new release.
@@ -16,11 +22,11 @@ The app connects again by itself once the hub has restarted.
 
 ## Update it now, or turn it off
 
-While you're using the app, a hub that has found a release waits, and the card at the bottom of the sidebar says `Hub update ready`. `Update hub` updates it at once. To check now, run `roundhouse hub update` on the hub's machine as the user it runs as. The hub checks again even if `roundhouse hub status` showed no newer release. It installs the newest release it can use.
+While you're using the app, a hub that has found a release waits, and the card at the bottom of the sidebar says `Hub update ready`. `Update hub` updates it at once. Choose **Check for updates** on the hub’s Updates page to look for a release. To check and install in one step, run `roundhouse hub update` on the hub's machine as the user it runs as. The hub checks again even if `roundhouse hub status` showed no newer release. It installs the newest release it can use.
 
 To have the hub wait for you to update it, turn updating itself off, in either of two places:
 
-- **In the app,** choose the hub in the [hub switcher](connect-another-hub.md), open Settings, and turn off **Update automatically**. The switch shows only for a hub installed as a service, since the app updates the hub it starts, and leaves alone a hub you run yourself.
+- **In the app,** choose the hub in the [hub switcher](connect-another-hub.md), open **Settings → Hub settings → Updates**, and turn off **Update automatically**. The switch shows only for a hub installed as a service, since the app updates the hub it starts, and leaves alone a hub you run yourself.
 - **As you install the hub,** add `--auto-update=false`, which suits a server a script sets up:
 
 ```sh

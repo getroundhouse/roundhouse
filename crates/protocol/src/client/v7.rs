@@ -109,9 +109,14 @@ mod tests {
         let update = spec.method("HubUpdates.update").unwrap();
         assert_eq!(update.kind, rrpc::Kind::Command);
         assert_eq!(update.timeout, Some(Duration::from_secs(3)));
-        let check = spec.method("HubUpdates.check_and_update").unwrap();
-        assert_eq!(check.kind, rrpc::Kind::Command);
-        assert_eq!(check.timeout, Some(Duration::from_mins(2)));
+        let set = spec.method("HubUpdates.set_channel").unwrap();
+        assert_eq!(set.kind, rrpc::Kind::Command);
+        assert_eq!(set.timeout, Some(Duration::from_secs(3)));
+        for name in ["HubUpdates.check_and_update", "HubUpdates.check"] {
+            let check = spec.method(name).unwrap();
+            assert_eq!(check.kind, rrpc::Kind::Command);
+            assert_eq!(check.timeout, Some(Duration::from_mins(2)));
+        }
     }
 
     #[test]

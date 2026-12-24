@@ -1,3 +1,5 @@
+use update_feed::Channel;
+
 use super::*;
 
 fn file() -> (tempfile::TempDir, SettingsFile) {
@@ -10,6 +12,7 @@ fn file() -> (tempfile::TempDir, SettingsFile) {
 fn what_is_saved_reads_back_the_same() {
     let (_dir, file) = file();
     let chosen = Settings {
+        update_channel: Channel::Edge,
         always_expand_thinking: true,
         sidebar_sort: Sort::Oldest,
         sidebar_layout: crate::sidebar::Layout::Sections,
@@ -34,6 +37,7 @@ fn nothing_saved_reads_as_nobody_has_chosen() {
     let (_dir, file) = file();
 
     assert_eq!(file.read(), Settings::default());
+    assert_eq!(Settings::default().update_channel, Channel::Stable);
     assert!(!Settings::default().always_expand_thinking);
     assert!(!Settings::default().mute_while_dictating, "the whole system's sound is left alone until it's chosen");
     assert!(!Settings::default().pause_while_dictating, "other apps are left alone until it's chosen");
@@ -47,10 +51,23 @@ fn notifications_and_their_sound_are_on_unless_turned_off_and_the_menu_bar_is_un
 
     let settings = file.read();
 
+    assert_eq!(settings.update_channel, Channel::Stable);
     assert!(settings.notify && settings.play_sound);
     assert_eq!(settings.dictation_microphone, None);
     assert_eq!(settings.keep_in_menu_bar, None);
     assert_eq!(settings.sound, Sound::Chime);
+}
+
+#[test]
+fn an_unknown_update_channel_keeps_the_other_settings_and_follows_stable() {
+    let (_dir, file) = file();
+    std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
+    std::fs::write(&file.path, r#"{"notify": false, "update_channel": "future"}"#).unwrap();
+
+    let settings = file.read();
+
+    assert!(!settings.notify);
+    assert_eq!(settings.update_channel, Channel::Stable);
 }
 
 #[test]
@@ -90,6 +107,7 @@ fn saving_keeps_what_a_newer_build_wrote() {
         serde_json::json!({
             "hubs": [],
             "selected_hub": null,
+            "update_channel": "stable",
             "always_expand_thinking": true,
             "sidebar_sort": "last_active",
             "sidebar_layout": "project",

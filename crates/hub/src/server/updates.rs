@@ -1,4 +1,4 @@
-use protocol::client::updates::{HubUpdates, UpdateOutcome, UpdateStatus};
+use protocol::client::updates::{Channel, HubUpdates, UpdateOutcome, UpdateRefusal, UpdateResult, UpdateStatus};
 use rrpc::{Context, Feed, Result};
 
 use super::lists::List;
@@ -24,6 +24,22 @@ impl HubUpdates for Service {
             authorize().map_err(failure)?;
             cx.reply(outcome)
         }))
+    }
+
+    async fn set_channel(&self, cx: Context, channel: Channel) -> rrpc::HandlerResult<UpdateResult> {
+        let outcome = self
+            .hub
+            .set_update_channel(self.access.clone(), cx.deadline(), channel)
+            .await
+            .map_err(|e| super::lists::failure(e.code))?
+            .ok_or(rrpc::Error::Timeout)?;
+        cx.reply(outcome)
+    }
+
+    async fn check(&self, cx: Context) -> rrpc::HandlerResult<UpdateResult> {
+        self.access.registered()?;
+        let checked = self.read_until(cx.deadline(), self.hub.check_for_updates()).await?;
+        cx.reply(checked.ok_or(UpdateRefusal::NotManaged))
     }
 
     async fn check_and_update(&self, cx: Context) -> rrpc::HandlerResult<UpdateOutcome> {
@@ -153,6 +169,12 @@ async fn a_service_update_needs_the_original_registration() {
         let check = ClientToHub::spec().method("HubUpdates.check_and_update").unwrap();
         let cx = Context::incoming(check, std::time::Instant::now() + WAIT, None, false).unwrap();
         assert_eq!(caller.check_and_update(cx).await.err(), Some(error));
+        let check = ClientToHub::spec().method("HubUpdates.check").unwrap();
+        let cx = Context::incoming(check, std::time::Instant::now() + WAIT, None, false).unwrap();
+        assert_eq!(caller.check(cx).await.err(), Some(error));
+        let set = ClientToHub::spec().method("HubUpdates.set_channel").unwrap();
+        let cx = Context::incoming(set, std::time::Instant::now() + WAIT, None, false).unwrap();
+        assert_eq!(caller.set_channel(cx, Channel::Edge).await.err(), Some(error));
         assert_eq!(hub.updates.current(), before);
     }
 }
