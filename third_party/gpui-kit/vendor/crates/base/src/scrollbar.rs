@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{cell::Cell, ops::Deref, panic::Location, rc::Rc};
 
 use instant::{Duration, Instant};
@@ -864,6 +865,7 @@ pub struct Scrollbar {
     scroll_viewport_size: Option<Size<Pixels>>,
     horizontal_viewport_bounds: Option<Bounds<Pixels>>,
     use_layout_bounds: bool,
+    touch_drag: bool,
     /// Maximum frames per second for scrolling by drag. Default is 120 FPS.
     ///
     /// This is used to limit the update rate of the scrollbar when it is
@@ -891,6 +893,7 @@ impl Scrollbar {
             scroll_viewport_size: None,
             horizontal_viewport_bounds: None,
             use_layout_bounds: false,
+            touch_drag: true,
             styles: ScrollbarStyles::default(),
         }
     }
@@ -986,6 +989,16 @@ impl Scrollbar {
     /// vertical one, on the vertical scrollbar's side.
     pub fn placement(mut self, placement: ScrollbarPlacement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    /// Set whether a finger can drag the thumb, default is `true`.
+    ///
+    /// With `false`, a touch that starts on the thumb pans the content, as one
+    /// beside it does. Use it where the scrollbar covers much of the content,
+    /// such as a single line of code. A mouse can still drag the thumb.
+    pub fn touch_drag(mut self, touch_drag: bool) -> Self {
+        self.touch_drag = touch_drag;
         self
     }
 
@@ -1771,12 +1784,14 @@ impl Element for Scrollbar {
                         let state = scrollbar_state.clone();
                         let scroll_handle = self.scroll_handle.clone();
                         let max_fps_duration = Duration::from_secs_f64(1. / self.max_fps as f64);
+                        let touch_drag = self.touch_drag;
                         move |event: &TouchDragEvent, phase, window, cx| {
                             if !phase.bubble() {
                                 return;
                             }
                             if event.phase == TouchPhase::Started {
-                                if !is_visible
+                                if !touch_drag
+                                    || !is_visible
                                     || window.default_prevented()
                                     || !thumb_bounds.contains(&event.start_position)
                                 {
@@ -3327,6 +3342,47 @@ mod tests {
         assert_eq!(handle.offset().x, px(0.));
         assert_eq!(handle.drag_starts.get(), 1);
         assert_eq!(handle.drag_ends.get(), 1);
+    }
+
+    #[gpui::test]
+    fn touch_passes_through_a_thumb_only_a_mouse_can_drag(cx: &mut TestAppContext) {
+        struct Root(TestHandle);
+        impl Render for Root {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+                div().relative().size(px(100.)).child(
+                    Scrollbar::vertical(&self.0)
+                        .mode(ScrollbarMode::Always)
+                        .touch_drag(false),
+                )
+            }
+        }
+        let handle = TestHandle::new(size(px(100.), px(500.)));
+        let (_, cx) = cx.add_window_view({
+            let handle = handle.clone();
+            move |_, _| Root(handle)
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let start_position = point(px(95.), px(20.));
+        let moved = point(px(95.), px(45.));
+
+        for (phase, position) in [
+            (TouchPhase::Started, start_position),
+            (TouchPhase::Moved, moved),
+            (TouchPhase::Ended, moved),
+        ] {
+            cx.simulate_event(TouchDragEvent {
+                phase,
+                start_position,
+                position,
+            });
+        }
+        assert_eq!(handle.offset(), Point::default());
+        assert_eq!(handle.drag_starts.get(), 0);
+
+        cx.simulate_mouse_down(start_position, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::default());
+        assert!(handle.offset().y < px(0.));
+        assert_eq!(handle.drag_starts.get(), 1);
     }
 
     #[gpui::test]

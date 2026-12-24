@@ -66,7 +66,8 @@ impl RenderOnce for ScrollArea {
             // Hidden rather than scrolling sideways, so GPUI leaves sideways to the area, which goes by the gesture.
             Scrolls::BothWays => (holding_wide(area.overflow_x_hidden(), self.content), Scrollbar::new(&handle)),
         };
-        let bar = bar.id((self.id.clone(), "bar")).viewport_from_layout();
+        // A one-line file is barely taller than its bar, so a swipe across it could drag the bar instead.
+        let bar = bar.id((self.id.clone(), "bar")).viewport_from_layout().touch_drag(false);
         div()
             .relative()
             .child(area.test_support())
