@@ -74,4 +74,5 @@ patches = [
     "table-inline-widths",
     "block-scroll-state",
     "table-word-wrapping",
+    "scrollbar-touch-drag",
 ]

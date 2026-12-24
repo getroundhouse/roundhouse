@@ -7,12 +7,16 @@ use test_hub::TestHub;
 use crate::support::{Phone, a_workspace, id};
 
 fn swipe(phone: &mut Phone, from: (f32, f32), to: (f32, f32)) {
+    swipe_until(phone, from, to, TouchPhase::Ended);
+}
+
+fn swipe_until(phone: &mut Phone, from: (f32, f32), to: (f32, f32), ends: TouchPhase) {
     phone.frame();
     phone.touch(TouchPhase::Started, point(px(from.0), px(from.1)));
     let end = point(px(to.0), px(to.1));
     phone.touch(TouchPhase::Moved, end);
     phone.frame();
-    phone.touch(TouchPhase::Ended, end);
+    phone.touch(ends, end);
     phone.frame();
 }
 
@@ -299,10 +303,14 @@ fn a_wide_file_in_a_reply_keeps_its_sideways_swipe(cx: &mut TestAppContext) {
     let output = phone.found_starting("file/event/").unwrap();
     let before = phone.bounds(output.clone());
     let y = f32::from(before.center().y);
-    swipe(&mut phone, (315.0, y), (80.0, y));
-    let left = phone.bounds(output.clone()).origin.x;
-    assert!(left < before.origin.x);
-    swipe(&mut phone, (80.0, y), (195.0, y));
-    assert!(phone.bounds(output).origin.x > left);
+    // A swipe that's cancelled leaves nothing coasting, as a slow one does. The next touch then starts afresh, on the
+    // scrollbar, which covers the middle of a file this short.
+    for ends in [TouchPhase::Ended, TouchPhase::Cancelled] {
+        swipe_until(&mut phone, (315.0, y), (80.0, y), ends);
+        let left = phone.bounds(output.clone()).origin.x;
+        assert!(left < before.origin.x);
+        swipe(&mut phone, (80.0, y), (195.0, y));
+        assert_eq!(phone.bounds(output.clone()).origin.x, left + px(115.0), "after one that {ends:?}");
+    }
     assert!(!phone.has("return-to-chat"));
 }
