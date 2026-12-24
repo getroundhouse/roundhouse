@@ -2,7 +2,7 @@
 
 use desktop::updates;
 use gpui_kit::TestAppContext;
-use protocol::client::updates::{Channel, Check, Reading};
+use protocol::client::updates::{Channel, Check, Reading, UpdateRefusal, UpdateResult};
 use test_hub::{HubBuild, TestHub};
 
 use super::open_settings;
@@ -39,16 +39,38 @@ fn a_service_checks_without_installing_and_switches_without_changing_the_app(cx:
     open_settings(&mut ui);
     ui.click(HUB);
     ui.wait("the service channel", |ui| ui.has(CHANNEL) && ui.on(CHECK));
+    let check = hub.wire().hold_seven_requests("HubUpdates.check");
     ui.click(CHECK);
-    ui.wait("a check without installation", |_| hub.asked().count("HubUpdates.check") == 1);
-    ui.wait("the channel menu to be available", |ui| ui.on(CHANNEL));
+    ui.wait("the pending check", |ui| check.held() == 1 && !ui.has(CHECK));
+    assert!(ui.on(CHANNEL));
     ui.pick_item(CHANNEL, "Edge, Every change as it ships");
     ui.wait("the service to save Edge", |_| hub.hub_settings().update_channel == Some(Channel::Edge));
+    check.let_go();
     ui.click("settings-app");
     ui.click("settings-page-updates");
     assert!(!ui.labelled("Release channel: Stable").is_empty());
     assert_eq!(hub.asked().count("HubUpdates.update"), 0);
     assert_eq!(hub.asked().count("HubUpdates.check_and_update"), 0);
+}
+
+#[gpui_kit::test]
+fn a_pending_channel_change_leaves_check_available_and_shows_the_hubs_refusal(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build_info(HubBuild::as_service()).build();
+    hub.set_hub_update(Check::Checked(Reading { at_ms: test_hub::NOW_MS, version: None }), None);
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click(HUB);
+    ui.wait("the service channel", |ui| ui.on(CHANNEL) && ui.on(CHECK));
+    let refused = UpdateRefusal::UnknownChannel;
+    let save = hub.wire().hold_seven_replies("HubUpdates.set_channel", UpdateResult::Err(refused));
+
+    ui.pick_item(CHANNEL, "Edge, Every change as it ships");
+    ui.wait("the pending choice", |ui| save.held() == 1 && ui.off(CHANNEL));
+    assert!(ui.on(CHECK));
+    save.let_go();
+
+    ui.wait("the reason for refusing the choice", |ui| ui.on(CHANNEL) && ui.has("hub-channel-error"));
+    assert_eq!(ui.label(CHANNEL).as_deref(), Some("Release channel: Stable"));
 }
 
 #[gpui_kit::test]
@@ -87,7 +109,7 @@ fn reconnecting_keeps_the_current_channel_and_never_repeats_a_pending_choice(cx:
     open_settings(&mut ui);
     ui.click(HUB);
     ui.wait("the service channel", |ui| ui.on(CHANNEL));
-    let held = hub.wire().hold_seven_replies("HubUpdates.set_channel", ());
+    let held = hub.wire().hold_seven_replies("HubUpdates.set_channel", UpdateResult::Ok(()));
     ui.pick_item(CHANNEL, "Edge, Every change as it ships");
     ui.wait("the pending choice", |ui| held.held() == 1 && ui.off(CHANNEL));
 

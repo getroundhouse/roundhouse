@@ -108,8 +108,8 @@ fn manager_keeping(
     UpdateManager::new(source, Some(options()), Some(installed.clone())).unwrap()
 }
 
-fn newest(manager: &UpdateManager) -> report::Found {
-    test_hub::block_on(worker::Checks::default().newest(manager.clone()))
+fn newest(manager: &UpdateManager) -> Result<Option<Box<velopack::UpdateInfo>>, Problem> {
+    test_hub::block_on(worker::Checks::default().newest(manager.clone())).map(|found| found.map(|package| package.info))
 }
 
 fn downloaded(installed: &VelopackLocatorConfig) -> Vec<String> {
@@ -214,14 +214,13 @@ async fn asking_looks_again_without_waiting_for_the_next_scheduled_check() {
         tokio::runtime::Handle::current(),
         update_feed::Sources::new(&server.base),
         public(&pair),
-        Some(installed),
+        move || Some(installed.clone()),
         ToKeep::oldest_at(None),
         OutOfReach::in_dir(state.path()),
     );
-    let manager = installation.on(Channel::Stable).unwrap().manager;
     let polling = client_core::runtime::spawn_owned(
         &tokio::runtime::Handle::current(),
-        worker::keep_looking(manager, installation, asked, looks),
+        installation.keep_looking(Channel::Stable, false, asked, looks),
     );
     for attempt in 1..=2 {
         if attempt == 2 {

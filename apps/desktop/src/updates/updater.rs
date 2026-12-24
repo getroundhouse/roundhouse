@@ -9,17 +9,16 @@ use source::{Heard, Kept, ToKeep};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 use update_feed::Channel;
-use velopack::{UpdateInfo, UpdateManager, UpdateOptions, VelopackApp};
+use velopack::{UpdateOptions, VelopackApp};
 
-use super::report::Found;
+use super::report::{Found, Package};
 use super::worker::Installation;
 use super::{Report, answer, location, problem, source};
 use crate::{appimage, settings};
 
 struct Updater {
-    pub(super) manager: UpdateManager,
-    pub(super) ready: Option<UpdateInfo>,
-    pub(super) look_now: mpsc::Sender<()>,
+    ready: Option<Package>,
+    look_now: mpsc::Sender<()>,
     installation: Arc<Installation>,
     _worker: Task<()>,
 }
@@ -51,11 +50,12 @@ pub(super) fn options() -> UpdateOptions {
 /// `data_dir` is where it notes how long the update server has been out of reach, and where Velopack keeps downloads
 /// on Linux.
 pub fn start(data_dir: &Path, runtime: Handle, cx: &mut App) {
+    let dir = data_dir.to_owned();
     let installation = Installation::new(
         runtime,
         update_feed::Sources::published(),
         update_feed::KEY,
-        location::paths(data_dir),
+        move || location::paths(&dir),
         ToKeep::until_heard(),
         OutOfReach::in_dir(data_dir),
     );
@@ -137,23 +137,20 @@ pub(super) fn keep_up_to_date(installation: Arc<Installation>, cx: &mut App) {
         // Drop both the old update and the task that could offer it again, even if the next check can't start.
         cx.remove_global::<Updater>();
     }
-    let worker = match installation.on(channel(cx)) {
-        Ok(worker) => worker,
-        Err(velopack::Error::NotInstalled(_)) if !switching => return,
-        Err(e) => return show(problem(Step::Check, &e), cx),
-    };
-    if let Some(problem) =
-        location::installed(installation.paths.as_ref()).and_then(|path| location::cant_install(&path))
-    {
-        return show(problem, cx);
-    }
     cx.set_global(Shown { checking: switching, ..Shown::default() });
     // Asking again before a look starts adds nothing, so one is enough.
     let (look_now, asked) = mpsc::channel(1);
-    let manager = worker.manager.clone();
     let mut ahead = false;
     let required = installation.keeping.clone();
-    let task = worker.start(&installation, asked, cx, move |report, cx| match report {
+    let task = installation.start(channel(cx), switching, asked, cx, move |report, cx| match report {
+        Report::Unavailable(problem) => {
+            cx.remove_global::<Updater>();
+            let asked = cx.global::<Shown>().checking;
+            cx.set_global(Shown { problem, ..Shown::default() });
+            if asked && problem_shown(cx).is_none() {
+                say(Answer::NotUpdating, cx);
+            }
+        }
         Report::AheadOfStable => ahead = true,
         Report::Download(step) => cx.update_global::<Shown, _>(|shown, _| {
             shown.answer = None;
@@ -167,7 +164,7 @@ pub(super) fn keep_up_to_date(installation: Arc<Installation>, cx: &mut App) {
             }
         }
     });
-    cx.set_global(Updater { manager, ready: None, look_now, installation, _worker: task });
+    cx.set_global(Updater { ready: None, look_now, installation, _worker: task });
 }
 
 pub(crate) fn observe<V: 'static>(cx: &mut Context<V>) -> Subscription {
@@ -207,7 +204,7 @@ pub(crate) fn own_update(cx: &App) -> OwnUpdate<'_> {
 }
 
 pub(crate) fn installs(cx: &App) -> Option<&str> {
-    cx.try_global::<Updater>()?.ready.as_ref().map(|info| info.TargetFullRelease.Version.as_str())
+    cx.try_global::<Updater>()?.ready.as_ref().map(|package| package.info.TargetFullRelease.Version.as_str())
 }
 
 #[cfg(test)]
@@ -227,7 +224,7 @@ fn say(found: Answer, cx: &mut App) {
 
 #[cfg(any(test, feature = "testing"))]
 pub fn show_problem(problem: Problem, cx: &mut App) {
-    show(problem, cx);
+    cx.set_global(Shown { problem: Some(problem), ..Shown::default() });
 }
 
 #[cfg(any(test, feature = "testing"))]
@@ -264,8 +261,8 @@ fn record(found: Found, out_of_reach: Duration, checked_at: SystemTime, ahead: b
     // no longer keep the workers at work.
     let mut ready = None;
     let outcome = found.map(|found| {
-        ready = Some(found.as_ref().map(|info| info.TargetFullRelease.Version.clone()));
-        cx.global_mut::<Updater>().ready = found.map(|info| *info);
+        ready = Some(found.as_ref().map(|package| package.info.TargetFullRelease.Version.clone()));
+        cx.global_mut::<Updater>().ready = found;
     });
     let up_to_date = cx.global::<Shown>().checking && outcome.is_ok() && cx.global::<Updater>().ready.is_none();
     cx.update_global::<Shown, _>(|shown, _| {
@@ -315,12 +312,9 @@ pub(crate) fn install(relaunch: Relaunch, cx: &mut App) -> bool {
 /// On Linux the updater runs from inside the `AppImage`'s mount, and goes on after the app quits, so it holds the
 /// mount up.
 pub(super) fn apply(relaunch: Relaunch, cx: &App) -> Option<Result<(), velopack::Error>> {
-    let Some(Updater { manager, ready: Some(info), .. }) = cx.try_global::<Updater>() else { return None };
+    let Package { manager, info } = cx.try_global::<Updater>()?.ready.as_ref()?;
     let args = if relaunch == Relaunch::HubOnly { vec![HUB_ONLY.to_owned()] } else { vec![] };
-    Some(appimage::sharing_mount(|| manager.wait_exit_then_apply_updates(info, true, relaunch != Relaunch::None, args)))
-}
-
-/// Shows a problem that no later look clears, since there won't be one.
-fn show(problem: Problem, cx: &mut App) {
-    cx.set_global(Shown { problem: Some(problem), ..Shown::default() });
+    Some(appimage::sharing_mount(|| {
+        manager.wait_exit_then_apply_updates(info.as_ref(), true, relaunch != Relaunch::None, args)
+    }))
 }

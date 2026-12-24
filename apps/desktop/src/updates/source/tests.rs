@@ -167,7 +167,9 @@ fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::
     let steps = std::iter::from_fn(|| reported.try_recv().ok())
         .map(|report| match report {
             Report::Download(step) => step,
-            Report::AheadOfStable | Report::Finished { .. } => panic!("expected progress on Edge"),
+            Report::Unavailable(_) | Report::AheadOfStable | Report::Finished { .. } => {
+                panic!("expected progress on Edge")
+            }
         })
         .collect();
     (result, dir, steps)

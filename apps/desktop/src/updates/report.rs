@@ -1,17 +1,29 @@
 use std::time::{Duration, SystemTime};
 
-use velopack::UpdateInfo;
+use velopack::{UpdateInfo, UpdateManager};
 
 use super::Problem;
 use super::source::Keeping;
 
-pub(super) type Found = Result<Option<Box<UpdateInfo>>, Problem>;
+pub(super) type Found = Result<Option<Package>, Problem>;
+
+pub(super) struct Package {
+    pub(super) manager: UpdateManager,
+    pub(super) info: Box<UpdateInfo>,
+}
 
 /// The source and the worker report in order, so a late percentage can't hide a refusal or the ready card.
 pub(super) enum Report {
+    /// No problem when this is a build Velopack didn't install.
+    Unavailable(Option<Problem>),
     AheadOfStable,
     Download(Download),
-    Finished { found: Found, out_of_reach: Duration, checked_at: SystemTime, keeping: Keeping },
+    Finished {
+        found: Found,
+        out_of_reach: Duration,
+        checked_at: SystemTime,
+        keeping: Keeping,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

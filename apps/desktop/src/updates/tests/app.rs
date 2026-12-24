@@ -30,11 +30,16 @@ pub(super) fn app_keeping(
     let state = tempfile::tempdir().unwrap();
     let out_of_reach = OutOfReach::in_dir(state.path());
     let handle = test_hub::block_on(async { tokio::runtime::Handle::current() });
+    let ui = std::thread::current().id();
+    let paths = installed.clone();
     let installation = worker::Installation::new(
         handle,
         update_feed::Sources::new(base),
         key,
-        Some(installed.clone()),
+        move || {
+            assert_ne!(std::thread::current().id(), ui, "installation lookup ran on GPUI");
+            Some(paths.clone())
+        },
         workers,
         out_of_reach,
     );

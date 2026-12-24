@@ -61,7 +61,7 @@ impl TestHub {
         if settings.update_channel != now.update_channel
             && let Some(channel) = settings.update_channel
         {
-            client.send(|api: HubUpdatesClient| api.set_channel(channel)).wait().unwrap();
+            client.send(|api: HubUpdatesClient| api.set_channel(channel)).wait().unwrap().unwrap();
         }
         if settings.github != now.github
             && let Some(github) = &settings.github

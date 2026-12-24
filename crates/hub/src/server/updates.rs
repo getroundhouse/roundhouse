@@ -1,4 +1,4 @@
-use protocol::client::updates::{Channel, HubUpdates, UpdateOutcome, UpdateStatus};
+use protocol::client::updates::{Channel, HubUpdates, UpdateOutcome, UpdateRefusal, UpdateResult, UpdateStatus};
 use rrpc::{Context, Feed, Result};
 
 use super::lists::List;
@@ -26,19 +26,20 @@ impl HubUpdates for Service {
         }))
     }
 
-    async fn set_channel(&self, cx: Context, channel: Channel) -> rrpc::HandlerResult<()> {
-        self.hub
+    async fn set_channel(&self, cx: Context, channel: Channel) -> rrpc::HandlerResult<UpdateResult> {
+        let outcome = self
+            .hub
             .set_update_channel(self.access.clone(), cx.deadline(), channel)
             .await
             .map_err(|e| super::lists::failure(e.code))?
             .ok_or(rrpc::Error::Timeout)?;
-        cx.reply(())
+        cx.reply(outcome)
     }
 
-    async fn check(&self, cx: Context) -> rrpc::HandlerResult<()> {
-        self.access.authorize_registered().map_err(|e| super::lists::failure(e.code))?;
-        self.read_until(cx.deadline(), self.hub.check_for_updates()).await?.ok_or(rrpc::Error::Unavailable)?;
-        cx.reply(())
+    async fn check(&self, cx: Context) -> rrpc::HandlerResult<UpdateResult> {
+        self.access.registered()?;
+        let checked = self.read_until(cx.deadline(), self.hub.check_for_updates()).await?;
+        cx.reply(checked.ok_or(UpdateRefusal::NotManaged))
     }
 
     async fn check_and_update(&self, cx: Context) -> rrpc::HandlerResult<UpdateOutcome> {

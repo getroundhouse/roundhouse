@@ -23,11 +23,24 @@ pub trait HubUpdates {
 
     /// Read the update feed without requesting installation. The result, including failure, appears in `current`.
     #[rpc(timeout = CHECK_TIMEOUT)]
-    fn check() -> Command<()>;
+    fn check() -> Command<UpdateResult>;
 
     /// Save the choice and request a fresh check. An admitted update keeps its target.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn set_channel(channel: Channel) -> Command<()>;
+    fn set_channel(channel: Channel) -> Command<UpdateResult>;
+}
+
+pub type UpdateResult = Result<(), UpdateRefusal>;
+
+#[rrpc::message]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum UpdateRefusal {
+    #[n(1)]
+    #[error("This hub doesn’t manage its own updates.")]
+    NotManaged,
+    #[n(2)]
+    #[error("This hub doesn’t recognize that release channel.")]
+    UnknownChannel,
 }
 
 #[rrpc::message(open)]

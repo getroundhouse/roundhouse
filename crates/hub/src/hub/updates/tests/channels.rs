@@ -1,6 +1,6 @@
 use fetching::serving::{Reply, serve};
 use protocol::client::connection::{Activity, ActivityOutcome, ConnectionClient};
-use protocol::client::updates::{Channel, Check, HubUpdatesClient, UpdateOutcome};
+use protocol::client::updates::{Channel, Check, HubUpdatesClient, UpdateOutcome, UpdateRefusal};
 use ring::signature::KeyPair as _;
 use update_feed::{Sources, UpdateFeedKey};
 
@@ -36,8 +36,8 @@ async fn switching_checks_stable_even_while_edge_is_stalled_and_never_installs_a
     let client = hub.seven_for_test("desktop", tokio::runtime::Handle::current());
     let api = HubUpdatesClient::new(client.clone());
     assert_eq!(ConnectionClient::new(client).set_activity(Activity::Idle).await, Ok(ActivityOutcome::Applied));
-    api.set_channel(Channel::Edge).await.unwrap();
-    api.check().await.unwrap();
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Ok(())));
+    assert_eq!(api.check().await, Ok(Ok(())));
     let offered = api.current().snapshot().await.unwrap();
     assert_eq!(offered.channel, Some(Channel::Edge));
     assert_eq!(offered.check.offered(), Some("0.1.9"));
@@ -45,7 +45,7 @@ async fn switching_checks_stable_even_while_edge_is_stalled_and_never_installs_a
     let watcher = tokio::spawn(hub.clone().look_for_updates());
     waiting::task::wait("the second Edge check", || server.asked().len() == 3).await;
 
-    api.set_channel(Channel::Stable).await.unwrap();
+    assert_eq!(api.set_channel(Channel::Stable).await, Ok(Ok(())));
     hub.update_if_unused();
     let stable = told(&hub, |s| s.ahead == Some(true)).await;
     finish.now();
@@ -55,7 +55,7 @@ async fn switching_checks_stable_even_while_edge_is_stalled_and_never_installs_a
     assert_eq!(stable.attempt, None);
     assert_eq!(api.update().await.unwrap(), UpdateOutcome::Current);
     assert_eq!(api.check_and_update().await.unwrap(), UpdateOutcome::Current);
-    api.set_channel(Channel::Edge).await.unwrap();
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Ok(())));
     let back = told(&hub, |s| s.check.offered() == Some("0.1.9")).await;
     watcher.abort();
     assert_eq!(back.channel, Some(Channel::Edge));
@@ -73,21 +73,21 @@ async fn a_switch_forgets_the_old_offer_even_when_the_new_check_fails_and_surviv
     assert_eq!(hub.updates.current().channel, Some(Channel::Stable));
     hub.hub_configure(updating_itself(false)).await.unwrap();
     let api = HubUpdatesClient::new(hub.seven_for_test("desktop", tokio::runtime::Handle::current()));
-    api.check().await.unwrap();
+    assert_eq!(api.check().await, Ok(Ok(())));
     assert_eq!(hub.updates.current().check.offered(), Some("0.1.9"));
 
-    api.set_channel(Channel::Edge).await.unwrap();
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Ok(())));
     let reset = api.current().snapshot().await.unwrap();
     assert_eq!(reset.check, Check::NotChecked);
     assert_eq!(reset.ahead, None);
     assert!(matches!(api.update().await.unwrap(), UpdateOutcome::Unavailable { .. }));
-    api.check().await.unwrap();
+    assert_eq!(api.check().await, Ok(Ok(())));
     let failed = api.current().snapshot().await.unwrap();
     assert!(matches!(failed.check, Check::Failed { previous: None, .. }));
     let saved = hub.store().hub_settings().unwrap();
     assert_eq!(saved.auto_update, Some(false));
     assert_eq!(saved.update_channel, Some(Channel::Edge));
-    api.set_channel(Channel::Edge).await.unwrap();
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Ok(())));
     assert_eq!(hub.updates.current(), failed);
     assert_eq!(hub.store().hub_settings().unwrap(), saved);
     drop(api);
@@ -110,7 +110,7 @@ async fn an_update_already_downloading_keeps_its_target_when_the_channel_changes
     let api = HubUpdatesClient::new(hub.seven_for_test("desktop", tokio::runtime::Handle::current()));
     start(&hub).await;
 
-    api.set_channel(Channel::Edge).await.unwrap();
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Ok(())));
     let switched = hub.updates.current();
     assert_eq!(switched.channel, Some(Channel::Edge));
     assert_eq!(switched.check, Check::NotChecked);
@@ -129,8 +129,8 @@ async fn an_unknown_choice_cannot_replace_the_saved_channel() {
     let hub = hub_in(dir.path());
     hub.updates.read_from(UpdateFeed::unserved(), "0.1.8", dir.path().join("service"));
     let api = HubUpdatesClient::new(hub.seven_for_test("desktop", tokio::runtime::Handle::current()));
-    api.set_channel(Channel::Edge).await.unwrap();
-    assert_eq!(api.set_channel(Channel::Unknown).await, Err(rrpc::Error::Malformed));
+    assert_eq!(api.set_channel(Channel::Edge).await, Ok(Ok(())));
+    assert_eq!(api.set_channel(Channel::Unknown).await, Ok(Err(UpdateRefusal::UnknownChannel)));
     assert_eq!(api.current().snapshot().await.unwrap().channel, Some(Channel::Edge));
     assert_eq!(hub.store().hub_settings().unwrap().update_channel, Some(Channel::Edge));
 }

@@ -143,3 +143,38 @@ fn switching_to_another_download_waits_for_the_packages_directory_and_offers_onl
     assert!(cx.read(|cx| problem_shown(cx).is_none()));
     ready_to_be(Some("0.1.6"), cx);
 }
+
+#[gpui_kit::test]
+fn a_switch_that_cannot_open_the_installation_leaves_nothing_ready(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let pair = key_pair();
+    let server = channels(&pair, "0.1.6", Reply::file(PACKAGE));
+    let _state = app_looking_at(&server.base, public(&pair), &installed, cx);
+    ready_to_be(Some("0.1.6"), cx);
+    std::fs::remove_file(&installed.ManifestPath).unwrap();
+
+    cx.update(|cx| {
+        switch_channel(Channel::Edge, cx);
+        assert!(checking(cx));
+        assert!(installs(cx).is_none());
+    });
+    answered_by_the_look(cx);
+
+    assert_eq!(cx.read(|cx| problem_shown(cx).map(|problem| problem.kind)), Some(Kind::Failed(Step::Check)));
+    assert!(cx.read(|cx| own_update(cx) == OwnUpdate::Never));
+    assert!(!server.asked().iter().any(|path| path == EDGE));
+}
+
+#[gpui_kit::test]
+fn a_build_without_a_manifest_answers_an_immediate_check_without_reporting_an_error(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    std::fs::remove_file(&installed.ManifestPath).unwrap();
+    let _state = app_looking_at(NOWHERE, public(&key_pair()), &installed, cx);
+
+    cx.update(check_now);
+    answered_by_the_look(cx);
+
+    assert!(cx.read(|cx| own_update(cx) == OwnUpdate::Never));
+    assert_eq!(cx.read(answered), Some(Answer::NotUpdating));
+    assert!(cx.read(|cx| problem_shown(cx).is_none()));
+}

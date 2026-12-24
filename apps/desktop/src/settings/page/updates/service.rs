@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use client_ui::use_command;
 use gpui_kit::assets::IconName as Glyph;
-use gpui_kit::{App, EntityId, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window};
-use look::{ButtonKind, ControlSize};
+use gpui_kit::{App, EntityId, IntoElement, ParentElement as _, RenderOnce, Window};
+use look::{BannerKind, ButtonKind, ControlSize};
 use protocol::client::HubStart;
 use protocol::client::updates::{Channel as WireChannel, Check, HubUpdatesClient};
 use update_feed::Channel;
@@ -24,15 +24,15 @@ pub(super) struct Page {
 impl RenderOnce for Page {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let selected = self.releases.channel();
-        let request = use_command(format!("hub-updates-{}", self.settings), window, cx);
-        let busy = request.status(cx).is_waiting();
+        let check = use_command(format!("hub-update-check-{}", self.settings), window, cx);
+        let save = use_command(format!("hub-update-channel-{}", self.settings), window, cx);
         let updating = self.updating();
-        let status = if busy {
+        let status = if check.status(cx).is_waiting() {
             Status::checking()
         } else {
             let status = self.status(window, cx);
             if selected.is_some() && status.action.is_none() && !updating {
-                let check = request.clone();
+                let check = check.clone();
                 let api = self.api.clone();
                 status.with(check_button().on_click(move |_, _, cx| {
                     check.start("check for updates", api.check(), cx);
@@ -45,12 +45,12 @@ impl RenderOnce for Page {
         let mut content = page("Roundhouse Hub", version, &self.name, status, window, cx);
         let mut settings = gpui_kit::component::v_flex();
         if let Some(selected) = selected {
-            let save = request.clone();
+            let save = save.clone();
             let api = self.api;
             settings = settings.child(channel(
                 selected,
                 true,
-                busy || updating,
+                save.status(cx).is_waiting() || updating,
                 move |selected, cx| {
                     let channel = match selected {
                         Channel::Stable => WireChannel::Stable,
@@ -62,11 +62,14 @@ impl RenderOnce for Page {
                 cx,
             ));
         }
+        if let Some(error) = save.status(cx).failure() {
+            settings = settings.child(look::banner(BannerKind::Error).id("hub-channel-error").child(error.to_owned()));
+        }
         if let Some(automatic) = self.automatic {
             settings = settings.child(rows::row(&automatic, window, cx));
         }
-        if let Some(error) = request.status(cx).failure() {
-            content = content.child(gpui_kit::div().text_color(look::colors(cx).error).child(error.to_owned()));
+        if let Some(error) = check.status(cx).failure() {
+            content = content.child(look::banner(BannerKind::Error).id("hub-check-error").child(error.to_owned()));
         }
         content.child(settings)
     }

@@ -2,9 +2,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use protocol::client::ApiError;
+#[cfg(test)]
+use protocol::client::ErrorCode;
 use protocol::client::switches::{SetOutcome, Switch, Switches};
-use protocol::client::updates::Channel;
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::updates::{Channel, UpdateRefusal, UpdateResult};
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use super::{Counted, Hub, off_thread};
@@ -83,18 +85,17 @@ impl Hub {
         access: ClientAccess,
         deadline: Instant,
         channel: Channel,
-    ) -> Result<Option<()>, ApiError> {
+    ) -> Result<Option<UpdateResult>, ApiError> {
         if channel == Channel::Unknown {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, "Unknown update channel"));
+            access.authorize_registered()?;
+            return Ok(Some(Err(UpdateRefusal::UnknownChannel)));
         }
         let change = HubSettingsChange { update_channel: Some(channel), ..HubSettingsChange::default() };
-        match self.set_preference(access, deadline, change, self.updates.updates_itself()).await? {
-            Some(SetOutcome::Applied) => Ok(Some(())),
-            Some(SetOutcome::Unavailable) => {
-                Err(ApiError::new(ErrorCode::Unavailable, "This hub doesn't read the update feed"))
-            }
-            None => Ok(None),
-        }
+        let outcome = self.set_preference(access, deadline, change, self.updates.updates_itself()).await?;
+        Ok(outcome.map(|outcome| match outcome {
+            SetOutcome::Applied => Ok(()),
+            SetOutcome::Unavailable => Err(UpdateRefusal::NotManaged),
+        }))
     }
 
     async fn set_preference(
@@ -140,12 +141,6 @@ impl Hub {
     #[cfg(test)]
     pub(crate) async fn hub_configure(self: &Arc<Self>, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
         let (access, _registration) = ClientAccess::for_test("settings");
-        if let Some(channel) = change.update_channel {
-            let deadline = Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
-            self.set_update_channel(access.clone(), deadline, channel)
-                .await?
-                .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "Update channel unavailable"))?;
-        }
         for (setting, value) in [
             (Switch::KeepAwake, change.keep_awake),
             (Switch::AllowAskedInFullAccess, change.allow_asked_in_full_access),
