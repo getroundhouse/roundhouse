@@ -155,8 +155,12 @@ fn moving_between_sections() -> Part {
         says("A workspace belongs to at most one named section. Drag “Add a station map” from New routes to Fare changes. It stays in guide and its unread reply moves with it."),
         says("Drop on a heading or a row under it. Highlight only valid destinations. Drag a pin to any section or Unsorted to unpin it there. In the other layouts, drag it back to its project, status or day."),
         across().id("pin-drag").align(Align::Start).gap(Space::XLarge).of([
-            example("First pin", "Use the toolbar’s space so the first section stays under the pointer.", scene("sidebar-first-pin").cut(0, 175, 290, 435)),
-            example("Unpin into a section", "Drop alder on Release notes to put it there. It keeps its project.", scene("sidebar-unpin-into-section").cut(0, 175, 290, 435)),
+            example("First pin", "Use the toolbar’s space to keep the list still.", scene("sidebar-first-pin").cut(0, 175, 290, 435)),
+            example(
+                "Unpin into a section",
+                "Drop alder on Release notes to move it there.",
+                scene("sidebar-unpin-into-section").cut(0, 175, 290, 435),
+            ),
         ]),
         says("While dragging a pin, show its return group even when empty, including Other workspaces when filtered to one project. Hide temporary headings when the drag ends."),
         across().id("section-move").align(Align::Start).gap(Space::XLarge).of([
