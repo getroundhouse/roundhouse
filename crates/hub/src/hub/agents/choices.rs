@@ -132,11 +132,11 @@ impl Hub {
         deadline: std::time::Instant,
     ) -> Result<Option<protocol::model_scale::ModelPreferences>, ApiError> {
         let rev = requested.rev;
-        let result = self.store.save_model_preferences(requested, Some(deadline), || access.authorize_registered())?;
+        let result = self.store.save_model_preferences(requested, Some(deadline), || access.registered_json())?;
         if result.as_ref().is_some_and(|saved| saved.rev != rev) {
             self.model_lists.changes.send_replace(());
         }
-        access.authorize()?;
+        access.authorize_json()?;
         Ok(result)
     }
 

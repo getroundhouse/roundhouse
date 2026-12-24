@@ -7,6 +7,7 @@ use connection_iroh::Connection;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::ClientProtocol;
 use protocol::model::DeviceId;
+use rrpc::Error;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 
@@ -33,21 +34,23 @@ pub(crate) struct ClientAccess {
 }
 
 impl ClientAccess {
-    pub(crate) fn authorize(&self) -> Result<(), ApiError> {
-        if *self.revoked.borrow() {
-            return Err(ApiError::new(ErrorCode::Unauthorized, "This device no longer has access."));
-        }
-        Ok(())
+    pub(crate) fn authorize(&self) -> rrpc::Result<()> {
+        if *self.revoked.borrow() { Err(Error::Unauthorized) } else { Ok(()) }
     }
 
     /// A queued edit needs its original connection until the writer admits it. The registry owns the
     /// only sender, so a closed channel means that registration ended, even if the device reconnects.
-    pub(crate) fn authorize_registered(&self) -> Result<(), ApiError> {
+    pub(crate) fn registered(&self) -> rrpc::Result<()> {
         self.authorize()?;
-        if self.revoked.is_closed() {
-            return Err(ApiError::new(ErrorCode::Unavailable, "connection closed"));
-        }
-        Ok(())
+        if self.revoked.is_closed() { Err(Error::Unavailable) } else { Ok(()) }
+    }
+
+    pub(crate) fn authorize_json(&self) -> Result<(), ApiError> {
+        self.authorize().map_err(json_access_error)
+    }
+
+    pub(crate) fn registered_json(&self) -> Result<(), ApiError> {
+        self.registered().map_err(json_access_error)
     }
 
     pub(crate) fn revoked(&self) -> &watch::Receiver<bool> {
@@ -59,6 +62,14 @@ impl ClientAccess {
     pub(crate) fn for_test(key: &str) -> (Self, watch::Sender<bool>) {
         let (revoke, revoked) = watch::channel(false);
         (Self { key: key.into(), revoked }, revoke)
+    }
+}
+
+fn json_access_error(error: Error) -> ApiError {
+    if error == Error::Unavailable {
+        ApiError::new(ErrorCode::Unavailable, "connection closed")
+    } else {
+        ApiError::new(ErrorCode::Unauthorized, "This device no longer has access.")
     }
 }
 

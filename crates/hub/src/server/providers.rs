@@ -46,7 +46,7 @@ impl Providers for Service {
         self.access.registered()?;
         let _count = crate::hub::Counted::request(&self.hub);
         let result = self.hub.blocking(move |store| store.save_storage(&folder, expected)).await;
-        self.access.authorize().map_err(|e| failure(e.code))?;
+        self.access.authorize()?;
         cx.reply(result.map_err(|e| failure(e.code))?)
     }
 

@@ -21,7 +21,7 @@ impl Hub for Service {
     }
 
     async fn nearby(&self, cx: Context, offer: NearbyOffer) -> HandlerResult<Nearby> {
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let wire = self.paired.as_ref().ok_or(Error::Unsupported)?;
         let mut reply = Nearby { shared_network: true, peer_to_peer_wifi: false, enrolled: false };
         let check = match offer {
@@ -37,13 +37,13 @@ impl Hub for Service {
 impl Service {
     /// A stream can already have been accepted when the key is revoked.
     fn process_request<T>(&self, cx: &Context, action: impl FnOnce(&Arc<crate::hub::Hub>) -> T) -> HandlerResult<T> {
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let _request = Counted::request(&self.hub);
         cx.reply(action(&self.hub))
     }
 
     fn status_feed(&self, cx: &Context) -> Result<Feed<HubStatus, HubStatus>> {
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         if !cx.watching() {
             let current = self.hub.activity();
             let through = current.through.get();
@@ -59,7 +59,7 @@ impl Service {
             async move {
                 let mut readings = readings.lock().await;
                 readings.changed().await.map_err(|_| Error::Disconnected)?;
-                access.authorize().map_err(|_| Error::Unauthorized)?;
+                access.authorize()?;
                 let value = readings.borrow_and_update().clone();
                 Ok(Change::Value { through: value.through.get(), value })
             }

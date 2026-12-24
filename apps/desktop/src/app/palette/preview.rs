@@ -30,7 +30,7 @@ impl Palette {
             } else {
                 "No matching messages"
             };
-            return div().h(height).child(look::nothing_to_show(message.to_owned()));
+            return div().h(height).child(look::nothing_to_show(message.to_owned()).id("transcript-search-status"));
         };
         let Some(workspace) = self.records.workspace(&group.workspace) else { return div() };
         if self.showing_preview(window) {
@@ -77,8 +77,8 @@ impl Palette {
             .gap(Space::Large)
             .child(self.preview_header(w, window, cx));
         let (Some(exchange), Some(found)) = (&search.exchange, &search.matches) else {
-            return preview
-                .child(look::nothing_to_show(search.error.clone().unwrap_or_else(|| "Loading message…".into())));
+            let message = search.error.clone().unwrap_or_else(|| "Loading message…".into());
+            return preview.child(look::nothing_to_show(message).id("transcript-search-status"));
         };
         let body = div()
             .id(format!("exchange-{}-{}", exchange.chat, exchange.place.get()))

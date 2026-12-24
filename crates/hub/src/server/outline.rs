@@ -94,12 +94,8 @@ impl Following {
         let after = self.through;
         let until = tokio::time::Instant::now().into_std() + INITIAL_READ;
         let read = service
-            .scan_until(until, |scan| async move {
-                service
-                    .hub
-                    .blocking(move |store| store.outline_changes(&id, after, last, &scan))
-                    .await
-                    .map_err(|e| failure(e.code))
+            .scan_until(until, |scan| {
+                service.hub.read_store(move |store| store.outline_changes(&id, after, last, &scan))
             })
             .await;
         let (value, through) = match read {

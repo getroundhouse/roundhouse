@@ -16,7 +16,7 @@ impl Hub {
         agent: AgentKind,
         choice: Choice,
     ) -> Result<Option<()>, ApiError> {
-        access.authorize_registered()?;
+        access.registered_json()?;
         match choice {
             Choice::Account(_) => self.check_login(agent)?,
             Choice::Automatic => {
@@ -24,7 +24,7 @@ impl Hub {
             }
         }
         self.change_choice(access, move |hub, access| {
-            let settings = hub.store.set_account_default(deadline, || access.authorize_registered(), agent, &choice)?;
+            let settings = hub.store.set_account_default(deadline, || access.registered_json(), agent, &choice)?;
             Ok(settings.map(HubNotice::HubSettings))
         })
         .await
@@ -38,7 +38,7 @@ impl Hub {
         reserve: Option<Reserve>,
     ) -> Result<Option<()>, ApiError> {
         self.change_choice(access, move |hub, access| {
-            let saved = hub.store.set_reserve(deadline, || access.authorize_registered(), &account, reserve)?;
+            let saved = hub.store.set_reserve(deadline, || access.registered_json(), &account, reserve)?;
             Ok(saved.map(HubNotice::Account))
         })
         .await
@@ -57,7 +57,7 @@ impl Hub {
             let Some(notice) = change(&hub, &access)? else { return Ok(None) };
             hub.wake_model_catalogs();
             hub.notify(notice);
-            access.authorize()?;
+            access.authorize_json()?;
             Ok::<_, ApiError>(Some(()))
         })
         .await

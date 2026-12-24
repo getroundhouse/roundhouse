@@ -32,7 +32,7 @@ impl Projects for Service {
         self.access.registered()?;
         let _count = Counted::request(&self.hub);
         let answer = self.hub.add_project(plan).await;
-        self.access.authorize().map_err(|e| failure(e.code))?;
+        self.access.authorize()?;
         cx.reply(answer.into())
     }
 
@@ -56,7 +56,7 @@ impl Projects for Service {
 
     async fn rename(&self, cx: Context, request: Rename) -> HandlerResult<RenameOutcome> {
         let count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|e| failure(e.code))?;
+        self.access.authorize()?;
         let (hub, access, deadline) = (self.hub.clone(), self.access.clone(), cx.deadline());
         let result = off_thread(move || {
             // Shutdown must still see an admitted write while its caller is gone.

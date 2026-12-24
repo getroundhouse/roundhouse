@@ -9,7 +9,6 @@ use protocol::client::window::{Delta, ReaderId, Snapshot, Window};
 use protocol::model::{Seq, SessionId, WorkspaceId};
 use rrpc::{Context, Error, Feed, HandlerResult};
 
-use super::lists::failure;
 use super::rpc::Service;
 use crate::hub::Counted;
 use crate::store::{ReaderError, Scan, Store, StoreError};
@@ -55,11 +54,8 @@ impl Transcripts for Service {
 
     async fn approval(&self, cx: Context, session: SessionId, seq: Seq) -> HandlerResult<Option<Item>> {
         let item = self
-            .scan_until(cx.deadline(), |scan| async move {
-                self.hub
-                    .blocking(move |store| store.approval_item(&session, seq, &scan))
-                    .await
-                    .map_err(|e| failure(e.code))
+            .scan_until(cx.deadline(), |scan| {
+                self.hub.read_store(move |store| store.approval_item(&session, seq, &scan))
             })
             .await?;
         cx.reply(item)
@@ -135,13 +131,12 @@ impl Service {
                 let turn = self.hub.palette_scan.clone().lock_owned().await;
                 drop(queued);
                 self.hub
-                    .blocking(move |store| {
+                    .read_store(move |store| {
                         // A running closure outlives its waiter.
                         let _turn = turn;
                         read(store, &scan)
                     })
                     .await
-                    .map_err(|e| failure(e.code))
             })
             .await?;
         cx.reply(value)
@@ -325,6 +320,13 @@ mod tests {
         let SearchOutcome::Found { mode, groups } = found else { panic!() };
         let (workspace, newest_ms) = (groups[0].workspace.clone(), groups[0].newest_ms);
         let preview = || context("Transcripts.preview", Instant::now() + WAIT);
+        let invalid = service
+            .preview(preview(), search(""), mode, workspace.clone(), newest_ms, 0)
+            .await
+            .unwrap()
+            .into_reply()
+            .unwrap();
+        assert_eq!(invalid, PreviewOutcome::Invalid(NeedleError::Empty));
         let target = workspace.clone();
         let result = service
             .transcript_read(preview(), move |store, scan| {
