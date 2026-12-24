@@ -1,4 +1,4 @@
-name: Stable providers
+name: Promote · Stable providers
 
 on:
   schedule:
@@ -14,10 +14,12 @@ concurrency:
 
 jobs:
   build-publisher:
+    name: Publisher
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/release-publisher.yml
 
   promote-providers:
+    name: Providers / ${{ matrix.provider }} / ${{ matrix.target }} / Promote
     needs: build-publisher
     if: github.ref == 'refs/heads/main'
     strategy:
@@ -49,20 +51,14 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
+      - uses: ./.github/actions/release-publisher
       - name: Read the signed provider releases
         env: &store-credentials
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
         run: |
-          publisher="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publisher"
-          echo "PUBLISH=$publisher" >> "$GITHUB_ENV"
           echo "WORK=$RUNNER_TEMP/provider" >> "$GITHUB_ENV"
-          "$publisher" providers read --target "$TARGET" --work "$RUNNER_TEMP/provider" --store "$STORE"
+          "$PUBLISH" providers read --target "$TARGET" --work "$RUNNER_TEMP/provider" --store "$STORE"
       - name: Require main CI and the native provider release
         env:
           GH_TOKEN: ${{ github.token }}

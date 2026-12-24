@@ -111,9 +111,9 @@ fn changes_compare_the_same_target_and_package_across_versions() {
         report(json!({
             "linux-amd64":{"outputs":{"sizes":sample("linux-amd64","Worker",version,3)}},
             "linux-arm64":{"outputs":{"sizes":sample("linux-arm64","Worker",version,mib)}},
-            "publish-providers":{"outputs":{
-                "linux-arm64":sample("linux-arm64","microsandbox",version,1),
-                "state-linux-arm64":"verified"
+            "providers-linux-arm64":{"outputs":{
+                "sizes":sample("linux-arm64","microsandbox",version,1),
+                "state":"verified"
             }},
             "macos-arm64":{"outputs":{"sizes":""}}
         }))
@@ -142,7 +142,9 @@ fn target_results_survive_retries_and_skipped_packages() {
         "macos-arm64":{"outputs":{"state":"reverified"}},
         "win-amd64":{"result":"failure"},
         "win-arm64":{"outputs":{"state":"packaged"}},
-        "publish-providers":{"outputs":{"state-linux-arm64":"verified","state-linux-amd64":"uploaded"}},
+        "providers-linux-arm64":{"outputs":{"state":"verified"}},
+        "providers-linux-amd64":{"outputs":{"state":"uploaded"}},
+        "build-providers-macos-arm64":{"result":"failure"},
         "build-publisher":{"result":"success"}
     }));
 
@@ -151,7 +153,7 @@ fn target_results_survive_retries_and_skipped_packages() {
     assert!(text.contains("No packages measured"));
     assert!(text.contains("| linux-arm64 | cancelled | verified |"));
     assert!(text.contains("| linux-amd64 | failure | uploaded |"));
-    assert!(text.contains("| macos-arm64 | reverified | — |"));
+    assert!(text.contains("| macos-arm64 | reverified | failure |"));
     assert!(text.contains("| win-amd64 | failure | — |"));
     assert!(text.contains("| win-arm64 | packaged | — |"));
 }

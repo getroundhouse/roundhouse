@@ -27,10 +27,12 @@ const SHARED: &[&str] = &[
     "tools/ci/pinned-mold.sh",
     ".github/actions/zig",
     ".github/actions/release-cache",
+    ".github/actions/release-publisher",
     ".github/actions/mac-signing-keys",
     ".github/workflows/release.yml",
     ".github/workflows/release-linux.yml",
     ".github/workflows/release-providers.yml",
+    ".github/workflows/release-providers-macos.yml",
     ".github/workflows/release-publisher.yml",
 ];
 
@@ -137,7 +139,9 @@ mod tests {
             "tools/package/minicbor.txt",
             "tools/publish/src/build.rs",
             "tools/distributions/src/contents.rs",
+            ".github/actions/release-publisher/action.yml",
             ".github/workflows/release-providers.yml",
+            ".github/workflows/release-providers-macos.yml",
         ] {
             assert!(inputs.includes(Path::new(path)), "{path}");
         }

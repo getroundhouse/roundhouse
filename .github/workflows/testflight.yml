@@ -8,7 +8,7 @@
 #   IOS_API_KEY_P8, IOS_API_KEY_ID, IOS_API_ISSUER_ID
 #                                 An App Store Connect key with the Admin role, the .p8 file's text, and its IDs, which
 #                                 Xcode signs with, making the profile and the distribution certificate it needs
-name: TestFlight
+name: Release · TestFlight
 
 on:
   schedule:
@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   build:
+    name: App / iOS / Build
     runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=testflight:80gb:work
     timeout-minutes: 60
     env:
@@ -86,6 +87,7 @@ jobs:
 
   # The key is only in the step that uses it, which removes it.
   upload:
+    name: App / iOS / Upload
     needs: build
     if: needs.build.outputs.changed == 'true'
     environment: release

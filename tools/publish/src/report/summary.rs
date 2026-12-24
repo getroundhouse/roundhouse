@@ -72,27 +72,23 @@ impl Report {
 impl Summary {
     pub(super) fn collect(needs: &BTreeMap<String, JobResult>) -> anyhow::Result<Self> {
         let mut report = Self::default();
-        let providers = needs.get("publish-providers");
         for name in Target::ALL.map(Target::name) {
-            let app = needs.get(name);
-            let build = needs.get(&format!("build-{name}"));
-            // A failed or replaced builder skips packaging, so there may be no step outputs.
-            let release = app
-                .and_then(|job| job.output("state"))
-                .or_else(|| build.and_then(JobResult::failure))
-                .or_else(|| app.and_then(JobResult::failure));
-            let provider = providers.and_then(|job| job.output(&format!("state-{name}")));
-            if release.is_some() || provider.is_some() {
-                report.status.insert(
-                    name.into(),
-                    Status { release: release.map(str::to_owned), providers: provider.map(str::to_owned) },
-                );
-            }
-            if let Some(value) = providers.and_then(|job| job.output(name)) {
-                report.add_sizes(name, value)?;
-            }
-            if let Some(value) = app.and_then(|job| job.output("sizes")) {
-                report.add_sizes(name, value)?;
+            // A failed or replaced builder skips publication, so there may be no step outputs.
+            let mut collect = |job: &str| -> anyhow::Result<Option<String>> {
+                let publish = needs.get(job);
+                if let Some(value) = publish.and_then(|job| job.output("sizes")) {
+                    report.add_sizes(name, value)?;
+                }
+                let state = publish
+                    .and_then(|job| job.output("state"))
+                    .or_else(|| needs.get(&format!("build-{job}")).and_then(JobResult::failure))
+                    .or_else(|| publish.and_then(JobResult::failure));
+                Ok(state.map(str::to_owned))
+            };
+            let providers = collect(&format!("providers-{name}"))?;
+            let release = collect(name)?;
+            if release.is_some() || providers.is_some() {
+                report.status.insert(name.into(), Status { release, providers });
             }
         }
         Ok(report)
