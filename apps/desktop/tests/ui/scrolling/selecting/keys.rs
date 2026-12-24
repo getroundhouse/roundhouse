@@ -2,12 +2,14 @@
 //! does, and that the chat and its blocks scroll to the end.
 
 use gpui_kit::{AppContext as _, ElementId, TestAppContext, point, px};
+use protocol::model::SessionStatus;
+use test_hub::events::text;
 
 use super::super::{A_FRAME, turns};
 use super::kinds::settled_at_its_last_row;
 use super::made_up::{command, open_on_a_chat, open_on_chats_of, reply};
 use super::{COMMAND_LINE, bounds, click, head, on_the_reply_saying};
-use crate::support::Ui;
+use crate::support::{Ui, direct_source, one_chat};
 
 /// Nothing with nothing selected.
 fn selected(ui: &Ui<'_>) -> Option<String> {
@@ -211,22 +213,44 @@ fn with_find_open_a_run_of_shift_up_keeps_the_end_below_its_bar(cx: &mut TestApp
 #[gpui_kit::test]
 fn option_shift_up_and_down_move_the_end_to_the_start_of_a_prompt(cx: &mut TestAppContext) {
     let long = "Trains wait at a stop signal until it clears and the box says the line ahead is free. ".repeat(30);
-    let short = vec![reply("Reply short.")];
-    let turns =
-        vec![("Keep the ledger.".to_owned(), vec![reply(long.trim_end())]), ("And the rest.".to_owned(), short)];
-    let (_fake, mut ui, window) = open_on_a_chat(cx, turns);
+    let events = turns(vec![
+        ("Keep the ledger.".to_owned(), vec![text("first", long.trim_end())]),
+        ("And the rest.".to_owned(), vec![text("second", "Reply short.")]),
+    ]);
+    let (hub, _) = one_chat(SessionStatus::Idle, events);
+    let outline = waiting::Gate::closed();
+    let held = outline.clone();
+    let connect = hub.connector_allowing(move |request| {
+        let gate = (request.method.name == "Transcripts.outline").then(|| held.clone());
+        async move {
+            if let Some(gate) = gate {
+                gate.opened().await;
+            }
+            true
+        }
+    });
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
+    ui.wait("the chat", |ui| ui.transcript().is_some());
+    ui.wait_for_the_chat_to_settle();
     go(&mut ui, true);
+    let window = bounds(&mut ui, "transcript".into());
     let at = on_the_reply_saying(&ui, window, "Reply short.");
     click(&mut ui, at, 2);
+    assert_eq!(selected(&ui).as_deref(), Some("Reply"));
 
     keys(&mut ui, "alt-shift-up", 1);
     let to_its_prompt = selected(&ui).unwrap_or_default();
+    assert!(to_its_prompt.starts_with("And the rest."), "from its prompt: {:?}", head(&to_its_prompt));
+    assert!(ui.shown("outline-tick/").is_empty());
+
+    outline.open();
+    ui.wait("both prompts in the outline", |ui| ui.shown("outline-tick/").len() == 2);
     keys(&mut ui, "alt-shift-up", 1);
     let to_the_one_before = selected(&ui).unwrap_or_default();
-    keys(&mut ui, "alt-shift-down", 1);
-
-    assert!(to_its_prompt.starts_with("And the rest."), "from its prompt: {:?}", head(&to_its_prompt));
     assert!(to_the_one_before.starts_with("Keep the ledger."), "then the one before: {:?}", head(&to_the_one_before));
+
+    keys(&mut ui, "alt-shift-down", 1);
     let back = selected(&ui).unwrap_or_default();
     assert!(back.starts_with("And the rest."), "and on to the one after: {:?}", head(&back));
 }

@@ -68,16 +68,16 @@ impl Transcript {
 
 impl Steps for Transcript {
     fn step(&mut self, way: Way, cx: &mut Context<Self>) {
-        let lines = self.outline_lines();
+        let lines = self.complete_outline();
         if let Some(to) = step(&lines, self.list.reading(), way) {
             self.jump(to, cx);
         }
     }
 
-    /// The one whose turn it's in being the one it's in.
     fn select_step(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         let Some((end, within)) = self.selection.far_end() else { return };
         let Some(row) = row_of(&self.log, self.list.row_count(), end.of) else { return };
+        // Selection stays within loaded rows, whose prompts are known before the full outline arrives.
         let lines = self.outline_lines();
         let tail = self.list.row_count().saturating_sub(1);
         let prompts = selecting_stops(&lines, &self.log.loaded_rows(), tail, row);

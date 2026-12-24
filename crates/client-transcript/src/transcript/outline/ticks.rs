@@ -98,10 +98,14 @@ impl Jumps {
 }
 
 impl Transcript {
-    pub(super) fn outline_lines(&mut self) -> Rc<[Line]> {
+    pub(super) fn complete_outline(&mut self) -> Rc<[Line]> {
         if !self.log.outline_ready() {
             return Rc::default();
         }
+        self.outline_lines()
+    }
+
+    pub(super) fn outline_lines(&mut self) -> Rc<[Line]> {
         let m = self.model.borrow();
         self.outline.read(&self.log, &m.records)
     }
@@ -116,7 +120,7 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> Div {
         let around = div().relative().size_full();
-        let lines = self.outline_lines();
+        let lines = self.complete_outline();
         if !lines.iter().any(Line::is_prompt) {
             return around.child(chat);
         }
