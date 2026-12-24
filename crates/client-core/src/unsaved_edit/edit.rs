@@ -20,15 +20,16 @@ pub struct UnsavedEdit {
     /// A read asked for before this may be older than what's known of the file, from a save's reply or a later read.
     pub(super) known_from: Ticket,
     pub(super) saving: Option<Saving>,
-    /// A text sent whose reply didn't say whether it was written, which the file holds if a text read is exactly it.
-    pub(super) unanswered: Option<Arc<str>>,
+    /// The text of a write that may have succeeded, for comparison with a later read.
+    pub(super) unconfirmed_write: Option<Arc<str>>,
     /// A merge being made off the thread that draws. Only the newest lands.
     pub(super) job: Option<ToMerge>,
-    /// A read the edit asked for, as a save's reply said the file holds what it doesn't know, which the next save
-    /// waits for, since it would be made from the text before.
-    pub(super) awaiting: Option<Ticket>,
+    /// A save needs a fresh base. Wait through both the read and its merge.
+    pub(super) recovering: bool,
     pub(super) block: Option<Block>,
-    pub(super) wants: Wants,
+    pub(super) save_requested: bool,
+    /// A follow-up patch after a read or newer typing belongs to the same connection.
+    pub(super) origin: Option<crate::Round>,
     /// Saves in a row that weren't applied, since the person last did anything, as the file kept changing under them.
     pub(super) not_applied: usize,
 }
@@ -71,14 +72,6 @@ pub(super) enum Block {
     Failed(String),
 }
 
-/// What's asked for and waits for what's out.
-#[derive(Debug, Default)]
-pub(super) struct Wants {
-    pub(super) save: bool,
-    /// Quitting waits to be told, with [`Step::Finished`], once no save is out or wanted.
-    pub(super) finished: bool,
-}
-
 impl UnsavedEdit {
     pub fn new(read: impl Into<Arc<str>>) -> Self {
         let read = read.into();
@@ -87,11 +80,12 @@ impl UnsavedEdit {
             read,
             known_from: Ticket::next(),
             saving: None,
-            unanswered: None,
+            unconfirmed_write: None,
             job: None,
-            awaiting: None,
+            recovering: false,
             block: None,
-            wants: Wants::default(),
+            save_requested: false,
+            origin: None,
             not_applied: 0,
         }
     }
@@ -134,7 +128,7 @@ impl UnsavedEdit {
     /// nothing's unsaved or being saved, or what is is being dropped for the file.
     pub(super) fn loses_nothing(&self) -> bool {
         let dropping = self.job.as_ref().is_some_and(|job| job.way == Way::Take);
-        self.block.is_none() && self.saving.is_none() && !self.wants.save && (!self.is_changed() || dropping)
+        self.block.is_none() && !self.save_pending() && (!self.is_changed() || dropping)
     }
 
     pub(super) fn job(&mut self, of: Option<OfRead>, way: Way, text: Arc<str>) -> ToMerge {
@@ -142,7 +136,8 @@ impl UnsavedEdit {
             job: Ticket::next(),
             of,
             way,
-            made_from: self.made_from(&text).clone(),
+            // If a read confirms the write, merge newer typing against what we sent.
+            made_from: if self.unconfirmed_write.as_ref() == Some(&text) { text.clone() } else { self.read.clone() },
             edited: self.edited.clone(),
             text,
         };
@@ -150,37 +145,26 @@ impl UnsavedEdit {
         job
     }
 
-    /// The text the edit is made from, as the newer `text` tells it: the one sent by a save whose reply never came, if
-    /// the file is exactly it, and otherwise the one read.
-    fn made_from<'a>(&'a self, text: &'a Arc<str>) -> &'a Arc<str> {
-        if self.unanswered.as_ref() == Some(text) { text } else { &self.read }
+    /// An interactive Quit can wait through a read or merge that may start another save.
+    pub fn save_pending(&self) -> bool {
+        self.saving.is_some() || self.save_requested
     }
 
-    /// Does what's wanted that nothing holds up any more: a save once no save, merge or read it waits for is out, and
-    /// leaving and finishing once nothing's left to save. What blocks the edit drops what's wanted.
     pub(super) fn carry_on(&mut self, mut steps: Steps) -> Steps {
         if self.block.is_some() {
-            self.wants.save = false;
+            self.save_requested = false;
         }
-        if self.wants.save && self.saving.is_none() && self.job.is_none() && self.awaiting.is_none() {
-            self.wants.save = false;
-            if let Some(save) = self.save_to_make() {
-                steps.push(Step::Save(save));
+        if self.save_requested && self.saving.is_none() && self.job.is_none() && !self.recovering {
+            self.save_requested = false;
+            if self.is_changed() {
+                let ticket = Ticket::next();
+                self.saving = Some(Saving { ticket, sent: self.edited.clone(), read_meanwhile: false });
+                steps.push(Step::Save(ToSave { ticket, read: self.read.clone(), sent: self.edited.clone() }));
             }
         }
-        let settled = self.saving.is_none() && !self.wants.save;
-        if settled && std::mem::take(&mut self.wants.finished) {
-            steps.push(Step::Finished);
+        if !self.save_pending() {
+            self.origin = None;
         }
         steps
-    }
-
-    fn save_to_make(&mut self) -> Option<ToSave> {
-        if !self.is_changed() {
-            return None;
-        }
-        let ticket = Ticket::next();
-        self.saving = Some(Saving { ticket, sent: self.edited.clone(), read_meanwhile: false });
-        Some(ToSave { ticket, read: self.read.clone(), sent: self.edited.clone() })
     }
 }

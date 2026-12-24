@@ -80,9 +80,9 @@ impl Editing<'_> {
         self.asked.count("workspace_file_patch")
     }
 
-    /// How many saves reached the hub, once every call the app started has ended, so none is still on its way.
     pub(super) fn saves_made(&mut self) -> usize {
-        self.ui.wait_for_commands();
+        let tasks = self.ui.cx.read(desktop::app_tasks).unwrap();
+        self.ui.wait("submitted saves to finish", |_| tasks.is_empty());
         self.saves()
     }
 

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{FilePatched, FileVersion};
 
-use super::edit::{Block, Saving};
+use super::edit::Block;
 use super::jobs::{OfRead, Way};
 use super::{Landed, Merge, ReadIn, Step, Steps, Ticket, UnsavedEdit};
 use crate::ClientError;
@@ -20,63 +21,65 @@ pub(super) const NOT_APPLIED_AT_MOST: usize = 5;
 const KEEPS_CHANGING: &str = "the file keeps changing";
 
 /// What a read of the file found.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Read {
     /// With the version the read gave it.
     Text(Arc<str>, Option<FileVersion>),
     /// Gone, too big, an image or a video, or the hub couldn't read it, with why, worded to follow "Couldn't save: ".
     NotText(String),
     /// It couldn't be read, as when the connection went, so nothing is known of it.
-    Failed,
+    Failed(ClientError),
 }
 
 impl UnsavedEdit {
     /// Handles the reply for `ticket`. An unapplied patch triggers a fresh read and merge before retrying.
     /// Repeated refusals or a failed save block the edit with a reason to show the user.
     pub fn saved(&mut self, ticket: Ticket, reply: Result<FilePatched, ClientError>) -> Steps {
-        let Some(Saving { sent, read_meanwhile, .. }) = self.answered(ticket) else { return Steps::default() };
-        let read_again = match reply {
-            Ok(FilePatched::Applied { .. }) => {
-                (self.read, self.unanswered, self.not_applied) = (sent, None, 0);
-                read_meanwhile
-            }
-            Ok(FilePatched::AppliedOverChanges) => {
-                (self.read, self.unanswered, self.not_applied) = (sent, None, 0);
-                true
+        let Some(save) = self.saving.take_if(|s| s.ticket == ticket) else { return Steps::default() };
+        // Only a read requested after this outcome can establish the next base.
+        self.known_from = Ticket::next();
+        self.recovering = match reply {
+            Ok(applied @ (FilePatched::Applied { .. } | FilePatched::AppliedOverChanges)) => {
+                (self.read, self.unconfirmed_write, self.not_applied) = (save.sent, None, 0);
+                save.read_meanwhile || applied == FilePatched::AppliedOverChanges
             }
             Ok(FilePatched::NotApplied) => {
                 self.not_applied += 1;
                 if self.not_applied < NOT_APPLIED_AT_MOST {
-                    self.wants.save = true;
+                    self.save_requested = true;
                 } else {
                     self.block = Some(Block::Failed(crate::refusals::couldnt_because("save", KEEPS_CHANGING)));
                 }
                 true
             }
             Ok(FilePatched::Unknown) => {
-                (self.unanswered, self.wants.save) = (Some(sent), true);
+                self.unconfirmed_write = Some(save.sent);
+                self.block = Some(Block::Failed("The hub couldn't confirm whether the file was saved.".into()));
                 true
             }
-            // It may have been written before the connection went, which a text read that's exactly it says.
             Err(e) => {
-                self.unanswered = Some(sent);
                 self.block = Some(Block::Failed(crate::refusals::couldnt("save", &e)));
-                read_meanwhile
+                // The hub can also report a worker timeout as a legacy Worker error.
+                let refresh = matches!(
+                    e,
+                    ClientError::Rpc(rrpc::Error::Timeout)
+                        | ClientError::Io(_)
+                        | ClientError::Unexpected(_)
+                        | ClientError::Api(ApiError { code: ErrorCode::Worker, .. })
+                );
+                if refresh || matches!(e, ClientError::Rpc(rrpc::Error::Disconnected)) {
+                    self.unconfirmed_write = Some(save.sent);
+                }
+                save.read_meanwhile || refresh
             }
         };
-        let mut steps = Steps::default();
-        if read_again {
-            let ticket = Ticket::next();
-            self.awaiting = Some(ticket);
-            steps.push(Step::Read(ticket));
-        }
+        let steps = if self.recovering { self.read_again() } else { Steps::default() };
         self.carry_on(steps)
     }
 
     /// What's read of the file, as asked for with `ticket`. A text is merged with what's typed. Where the file isn't
     /// text now, the lines go only if nothing typed is lost, and otherwise stay. A save waiting for it fails with why,
-    /// rather than go again from the text it was refused for. A save waiting for a read that failed goes, and says why
-    /// it fails.
+    /// so a disconnect during recovery can't resend the refused patch on a new connection.
     pub fn read(&mut self, ticket: Ticket, read: Read) -> Steps {
         let newer_merging = self.job.as_ref().and_then(|job| job.of.as_ref()).is_some_and(|of| ticket < of.ticket);
         if ticket < self.known_from || newer_merging {
@@ -86,7 +89,8 @@ impl UnsavedEdit {
             saving.read_meanwhile = true;
             return Steps::default();
         }
-        let awaited = self.awaiting.take_if(|awaiting| *awaiting <= ticket).is_some();
+        let waiting = self.recovering && self.save_requested;
+        self.recovering &= matches!(read, Read::Text(..));
         let mut steps = Steps::default();
         match read {
             Read::Text(text, version) => {
@@ -94,11 +98,14 @@ impl UnsavedEdit {
                 let way = self.job.as_ref().map_or(Way::Merge, |job| job.way);
                 steps.push(Step::Merge(self.job(Some(OfRead { ticket, read: ReadIn { version } }), way, text)));
             }
-            Read::NotText(why) if awaited && self.wants.save => {
+            Read::NotText(why) if waiting => {
                 self.block = Some(Block::Failed(crate::refusals::couldnt_because("save", &why)));
             }
+            Read::Failed(error) if waiting => {
+                self.block = Some(Block::Failed(crate::refusals::couldnt("save", &error)));
+            }
             Read::NotText(_) if self.loses_nothing() => steps.push(Step::LetGo),
-            Read::NotText(_) | Read::Failed => {}
+            Read::NotText(_) | Read::Failed(_) => {}
         }
         self.carry_on(steps)
     }
@@ -115,12 +122,14 @@ impl UnsavedEdit {
             return Landed { put_in: false, then: Steps(vec![Step::Merge(again)]), read: None };
         }
         self.job = None;
+        self.recovering = false;
         if let Some(read) = &of.of {
             self.known_from = read.ticket.after();
         }
-        // The file was read, or chosen over what was sent, so what a lost save sent tells nothing any more.
-        if of.of.is_some() || of.way == Way::Take {
-            self.unanswered = None;
+        // A read after a timeout can still precede the write. Keep the sent text until
+        // the file changes so a later read can recognize it under newer typing.
+        if of.text != self.read || of.way == Way::Take {
+            self.unconfirmed_write = None;
         }
         let put_in = merged.is_some();
         if let Some(merged) = merged {
@@ -133,13 +142,5 @@ impl UnsavedEdit {
         }
         let read = of.of.map(|of| of.read);
         Landed { put_in, then: self.carry_on(Steps::default()), read }
-    }
-
-    /// The save that's out, if it's the one given `ticket`, which is answered now, so every read asked for till now may
-    /// be older than what the answer says.
-    fn answered(&mut self, ticket: Ticket) -> Option<Saving> {
-        let saving = self.saving.take_if(|saving| saving.ticket == ticket)?;
-        self.known_from = Ticket::next();
-        Some(saving)
     }
 }

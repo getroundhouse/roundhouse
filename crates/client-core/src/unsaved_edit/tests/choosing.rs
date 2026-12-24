@@ -136,7 +136,7 @@ fn mine_chosen_in_a_clash_is_kept_over_the_worktree_s_text_with_its_other_lines(
     let kept = edited(&theirs, 1, "TWO");
     assert_eq!(done.put_in, [kept.as_str()]);
     let save = done.save();
-    assert_eq!(save.made_from, TextHash::of(&theirs));
+    assert_eq!(save.request.made_from, TextHash::of(&theirs));
     assert_eq!(applied(&save, &theirs), Applied::AsMade(kept));
     assert_eq!(edit.state(), State::Saving);
 }
@@ -150,7 +150,7 @@ fn trying_again_after_a_failure_saves_what_s_typed_and_so_does_cmd_s() {
         let steps = again(&mut edit);
         let second = follow(&mut edit, steps).save();
 
-        assert_eq!(second.patch, first.patch);
+        assert_eq!(second.request.patch, first.request.patch);
         assert_eq!(edit.state(), State::Saving);
         assert!(edit.reply(&second, Ok(FilePatched::Applied { version: None })).is_nothing());
         assert_eq!(edit.state(), State::Saved);

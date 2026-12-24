@@ -316,7 +316,7 @@ pub(super) fn side(
         Some(image.map_or_else(|| Side::Other(Unshown::Unreadable.said().into()), Side::Image))
     };
     let why = match what_it_gives(contents) {
-        Read::Lost => return None,
+        Read::Lost(_) => return None,
         Read::Image(media_type, data) => return read(&data, &|hash| FileImage::read(media_type, &data, hash)),
         Read::Text(text) if text.is_empty() => Unshown::Empty,
         Read::Text(text) => match drawn_with {

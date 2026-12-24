@@ -360,7 +360,7 @@ fn expiring_the_quit_wait_releases_the_observer_and_leaves_the_rename_running(cx
     // Only the app's waits run on this clock. The hub and its pending call keep their own runtime.
     let clock = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
     let quit = cx.update(|cx| {
-        crate::runtime::install(clock.handle().clone(), crate::runtime::ShutdownDeadline::default(), cx);
+        crate::use_app_runtime(clock.handle().clone(), cx);
         crate::app::native_quit(cx)
     });
     let tasks = cx.read(crate::app_tasks).unwrap();

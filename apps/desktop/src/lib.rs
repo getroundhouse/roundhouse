@@ -86,9 +86,9 @@ pub use window_place::Opens;
 pub const ORDER_HOLDS_FOR: std::time::Duration = reorder::HOLDS_FOR;
 
 #[cfg(any(test, feature = "testing"))]
-pub use runtime::{app_tasks, shutdown_deadline};
+pub use runtime::{shutdown_deadline, tasks as app_tasks, use_app_runtime};
 #[cfg(any(test, feature = "testing"))]
-pub use saving::{native_save, quitting_waits_for};
+pub use saving::saving_before_quitting as quitting_waits_for;
 
 #[cfg(any(test, feature = "testing"))]
 pub const WINDOW_SETTLES_AFTER: std::time::Duration = window_place::SETTLES_AFTER;

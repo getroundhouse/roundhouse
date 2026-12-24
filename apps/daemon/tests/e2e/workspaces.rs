@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use client_core::ClientError;
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Settings;
+use protocol::client::files::WorkspaceFilePatch;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{
@@ -223,7 +224,9 @@ fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
     let part = client.workspace_file_read_range(&workspace.id, "board.webm", 4, 8).unwrap();
     let edit = "@@ -1 +1 @@\n-fn main() {}\n+fn main() { run(); }\n".to_string();
     let made_from = TextHash::of("fn main() {}\n");
-    let patched = client.workspace_file_patch(&workspace.id, "src/main.rs", edit, made_from).unwrap();
+    let patched = client
+        .call(WorkspaceFilePatch { id: workspace.id.clone(), path: "src/main.rs".into(), patch: edit, made_from })
+        .unwrap();
     let saved = client.workspace_file_read(&workspace.id, "src/main.rs").unwrap();
 
     assert!(files.paths.iter().any(|path| path == "a.txt"), "a tracked file: {:?}", files.paths);
@@ -358,7 +361,9 @@ fn an_explicit_file_outside_the_worktree_opens_and_saves_on_the_worker() {
     assert!(!read.ignored);
     assert_eq!(read.contents, FileContents::Text { text: "# Before\n".into(), version: None });
     let edit = "@@ -1 +1 @@\n-# Before\n+# After\n".to_string();
-    let patched = client.workspace_file_patch(&workspace.id, path, edit, TextHash::of("# Before\n")).unwrap();
+    let patched = client
+        .call(WorkspaceFilePatch { id: workspace.id, path, patch: edit, made_from: TextHash::of("# Before\n") })
+        .unwrap();
     assert_eq!(patched, FilePatched::Applied { version: None });
     assert_eq!(std::fs::read_to_string(file).unwrap(), "# After\n");
 }

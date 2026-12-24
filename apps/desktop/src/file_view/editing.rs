@@ -17,7 +17,7 @@ pub(super) struct Editing {
     pub(super) edit: UnsavedEdit,
     /// Waiting for the reply to the save that's out.
     saving: Option<Task<()>>,
-    /// Told once nothing's left to save that can be, as quitting asked.
+    /// An interactive Quit can still need the editor to merge and submit a follow-up save.
     finished: Option<flume::Sender<()>>,
     /// A merge being made off the main thread. A newer one drops it.
     merging: Option<Task<()>>,
@@ -109,13 +109,11 @@ impl FileView {
         }
     }
 
-    /// Saves what's typed as the app quits. The receiver hears once nothing's left to save that can be.
-    pub fn finish(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
-        let editing = self.contents.editing_mut()?;
+    pub(crate) fn finish(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
+        self.tell_the_edit(cx, UnsavedEdit::finish);
+        let editing = self.contents.editing_mut().filter(|e| e.edit.save_pending())?;
         let (finished, heard) = flume::bounded(1);
         editing.finished = Some(finished);
-        let steps = editing.edit.finish();
-        self.follow(steps, cx);
         Some(heard)
     }
 
@@ -161,14 +159,12 @@ impl FileView {
                 Step::Merge(to_merge) => self.merge(to_merge, cx),
                 Step::Read(ticket) => self.read_with(Some(ticket), cx),
                 Step::LetGo => let_go = true,
-                Step::Finished => {
-                    if let Some(finished) = self.contents.editing_mut().and_then(|editing| editing.finished.take()) {
-                        let _ = finished.send(());
-                    }
-                }
             }
         }
         if let Some(editing) = self.contents.editing_mut() {
+            if !editing.edit.save_pending() {
+                editing.finished = None;
+            }
             let stood = Stood::of(editing.edit.state());
             if std::mem::replace(&mut editing.stood, stood) != stood {
                 match stood {
@@ -184,11 +180,13 @@ impl FileView {
 
     fn send(&mut self, to_save: ToSave, cx: &mut Context<Self>) {
         let Some(path) = self.file.clone() else { return };
-        let ticket = to_save.ticket();
-        let reply = self.hub.save_edit(&self.workspace_id, path, to_save);
+        let Some(tasks) = crate::runtime::tasks(cx) else { unreachable!("the window installs the app runtime") };
         let Some(editing) = self.contents.editing_mut() else { return };
+        let Some(reply) = editing.edit.submit(to_save, &tasks, &self.hub, self.workspace_id.clone(), path) else {
+            return;
+        };
         editing.saving = Some(cx.spawn(async move |this, cx| {
-            let answer = reply.recv().await;
+            let (ticket, answer) = reply.await;
             let _ = this.update(cx, |t, cx| t.saved(ticket, answer, cx));
         }));
     }
@@ -196,15 +194,10 @@ impl FileView {
     fn saved(&mut self, ticket: Ticket, answer: Result<FilePatched, ClientError>, cx: &mut Context<Self>) {
         let Some(editing) = self.contents.editing_mut() else { return };
         editing.saving = None;
-        // The file holds what was saved, so a summary that says so costs no read. Any other answer reads the file.
-        let saved = match &answer {
-            Ok(FilePatched::Applied { version }) => Some(version.clone()),
-            Ok(FilePatched::AppliedOverChanges | FilePatched::NotApplied | FilePatched::Unknown) | Err(_) => None,
-        };
-        let steps = editing.edit.saved(ticket, answer);
-        if let Some(version) = saved {
-            self.following.shows(version);
+        if let Ok(FilePatched::Applied { version }) = &answer {
+            self.following.shows(version.clone());
         }
+        let steps = editing.edit.saved(ticket, answer);
         self.follow(steps, cx);
         // A Markdown file's rendering and a drawing's picture are of the file as it's read.
         if self.path().is_some_and(|path| is_markdown(path) || is_drawing(path)) {

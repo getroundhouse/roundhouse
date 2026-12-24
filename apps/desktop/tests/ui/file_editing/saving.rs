@@ -6,7 +6,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::WorkspaceId;
 use test_hub::WorktreeTexts;
 
-use super::editing::{Editing, PATH, blocked_says, editing, numbered, says};
+use super::editing::{Editing, PATH, at, blocked_says, editing, numbered, says, where_it_is};
 use crate::all_files::{browsing_on_a_hub_with, rendered, show_all_files, shown_text, viewer};
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
 use crate::menus::{choose, enabled};
@@ -173,9 +173,10 @@ fn a_save_that_fails_leaves_what_s_typed_and_says_why(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
     let typed = numbered(3).replace("line 2\n", "line 2x\n");
     e.type_at_the_end_of(2, "x");
-    let refusals: [(Refusal, &str); 3] = [
+    let refusals: [(Refusal, &str); 4] = [
         (|texts| texts.make_read_only(PATH), "a.txt is read-only"),
         (|texts| texts.remove(PATH), "a.txt isn't there"),
+        (|texts| texts.refuse_saves(ApiError::new(ErrorCode::Unauthorized, "access revoked")), "access revoked"),
         (
             |texts| texts.refuse_saves(ApiError::new(ErrorCode::Unsupported, "unknown request")),
             "this hub can't do that until it's updated",
@@ -194,21 +195,38 @@ fn a_save_that_fails_leaves_what_s_typed_and_says_why(cx: &mut TestAppContext) {
     }
 }
 
-/// The agent changed the next line, so the hub refuses the save, and the connection goes as the file is read again to
-/// merge the two. The save goes on without the read, and fails for the connection.
+/// A disconnect while reading the agent's changes leaves the edit for an explicit retry.
 #[gpui_kit::test]
-fn a_save_whose_read_is_cut_off_fails_and_says_why(cx: &mut TestAppContext) {
-    let mut e = editing(cx, &numbered(3));
-    e.type_at_the_end_of(2, "x");
-    e.texts.write(PATH, &numbered(3).replace("line 3\n", "three\n"));
+fn reconnect_keeps_the_draft_selection_and_file_but_drops_the_pending_move(cx: &mut TestAppContext) {
+    let text = numbered(200);
+    let mut e = editing(cx, &text);
+    e.ui.click("all-folder-src");
+    e.ui.click("file-lines");
+    wait_for_the_keyboard_in_the_lines(&mut e.ui);
+    e.type_at_the_end_of(60, "x");
+    e.ui.press("shift-left");
+    let position = |ui: &Ui<'_>| ui.cx.read_entity(&lines(ui), |v, cx| (v.selected(cx), v.scrolled(cx)));
+    let before = position(&e.ui);
+    assert_eq!(before.0.as_ref(), "x");
+    assert!(before.1.y < gpui_kit::px(0.0));
+    let theirs = text.replace("line 61\n", "another line\n");
+    e.texts.write(PATH, &theirs);
     e.hangs_up.arm();
-
-    e.ui.press("secondary-s");
+    e.ui.click("all-file-src/lib.rs");
 
     let said = "Tried to save, but the hub didn't respond.";
     e.ui.wait("the failure", |ui| blocked_says(ui).as_deref() == Some(said));
-    assert_eq!(e.shown(), numbered(3).replace("line 2\n", "line 2x\n"));
+    assert_eq!(e.shown(), text.replace("line 60\n", "line 60x\n"));
     e.list.let_go();
+    let both = theirs.replace("line 60\n", "line 60x\n");
+    e.ui.wait("reconnected and merged", |ui| shown_text(ui).as_ref() == Some(&both));
+    assert_eq!(position(&e.ui), before);
+    assert_eq!(where_it_is(&e.ui), at(PATH));
+    assert_eq!(e.saves_made(), 1);
+    assert_eq!(e.saved(), theirs);
+    e.ui.click("try-again");
+    e.wait_for_the_save("the explicit retry", &both);
+    assert_eq!(where_it_is(&e.ui), at(PATH));
 }
 
 /// The agent changed the next line, so the hub refuses the save, and the worker doesn't answer the read made to merge
