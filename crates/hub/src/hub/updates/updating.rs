@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use protocol::client::ApiError;
 use protocol::client::updates::UpdateOutcome;
 use protocol::paths::SERVICE_UPDATE_DIR;
 use tracing::info;
@@ -9,6 +8,7 @@ use super::looking::{Source, Starting};
 use super::placing::place;
 use super::reading::{Download, fetch_archive};
 use crate::hub::Hub;
+use crate::incoming::ClientAccess;
 
 /// Who started an update, which its log says.
 #[derive(Clone, Copy, Debug)]
@@ -19,12 +19,9 @@ pub(super) enum StartedBy {
 }
 
 impl Hub {
-    pub(crate) fn update_now(
-        self: &Arc<Self>,
-        authorize: impl FnOnce() -> Result<(), ApiError>,
-    ) -> Result<UpdateOutcome, ApiError> {
+    pub(crate) fn update_now(self: &Arc<Self>, access: &ClientAccess) -> rrpc::Result<UpdateOutcome> {
         self.updates.change(|found| {
-            authorize()?;
+            access.registered()?;
             Ok(self.start_updating(found, StartedBy::Client))
         })
     }

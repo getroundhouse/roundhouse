@@ -2,17 +2,14 @@
 
 use std::sync::Arc;
 
+use protocol::client::switches::Switch;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{HubSettings, HubSettingsChange, SessionId, WorkspaceId};
+use protocol::model::{SessionId, WorkspaceId};
 use protocol::worker::{AskReply, ComputerAllowed, UseComputer, WorkerAsk};
 
 use super::super::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::worker_link::WorkerLink;
-
-async fn turn(hub: &Arc<Hub>, on: bool) -> Result<HubSettings, ApiError> {
-    hub.hub_configure(HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }).await
-}
 
 async fn ask(hub: &Arc<Hub>, workspace: &WorkspaceId, chat: &SessionId) -> Result<AskReply, ApiError> {
     let ask = WorkerAsk::Computer(UseComputer {});
@@ -33,9 +30,9 @@ async fn a_chat_uses_apps_only_while_computer_use_is_on() {
     let (w, chat) = a_chat(&hub).await;
 
     let at_first = ask(&hub, &w.id, &chat.id).await;
-    turn(&hub, true).await.unwrap();
+    hub.set_test_switch(Switch::Computer, true).await;
     let on = ask(&hub, &w.id, &chat.id).await;
-    turn(&hub, false).await.unwrap();
+    hub.set_test_switch(Switch::Computer, false).await;
     let off = ask(&hub, &w.id, &chat.id).await;
 
     assert_eq!(on.unwrap(), AskReply::Computer(ComputerAllowed {}));

@@ -48,6 +48,7 @@ Building needs Zig 0.17 on the PATH. See `docs/reference/commands.md` for comman
 | write a doc, an issue, a PR or a comment | `docs/standards/writing.md`, `docs/standards/documentation.md` and `docs/standards/comments.md` |
 | decide where a change goes | `docs/principles/state.md`, and the rest of `docs/principles/` for the part you're changing |
 | write Rust | `docs/standards/rust.md` and `docs/standards/platforms.md` |
+| add or migrate a client operation | `docs/principles/protocol.md`, `docs/principles/layers.md` and `docs/standards/concurrency.md` |
 | write async code, start background work or change shutdown | `docs/standards/concurrency.md` |
 | write a test | `docs/standards/testing.md` and `docs/standards/test-levels.md` |
 | design or write UI | `docs/standards/design.md`, `docs/standards/gpui.md` and `docs/standards/components.md` |

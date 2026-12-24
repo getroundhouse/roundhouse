@@ -26,10 +26,10 @@ impl ClientAccess {
         until: Instant,
         read: impl FnOnce(Scan) -> F,
     ) -> Result<T> {
-        self.authorize_registered().map_err(|e| failure(e.code))?;
+        self.registered()?;
         let deadline = Arc::new(until);
         let answer = self.read_until(until, read(Scan::new(&deadline))).await?;
-        self.authorize_registered().map_err(|e| failure(e.code))?;
+        self.registered()?;
         answer
     }
 }
@@ -51,7 +51,7 @@ impl Service {
         scan: impl FnOnce(&Store, Scan, usize) -> std::result::Result<T, StoreError> + Send + 'static,
         through: fn(&T) -> u64,
     ) -> Result<Feed<T, U>> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let service = self.clone();
         Ok(Feed::deferred(async move {
             let bytes = service.limits.snapshot_bytes;

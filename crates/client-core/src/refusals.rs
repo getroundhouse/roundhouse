@@ -11,7 +11,7 @@ use crate::client::NO_RESPONSE;
 /// What the screen needs after a command, or the hub's reason for declining it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not describe a command outcome",
-    note = "Return () or Result<(), Refusal> with a displayable refusal for an edit.",
+    note = "Use () or, when the hub can decline, Result<T, Refusal> where Refusal implements Display.",
     note = "Read saved state through a subscription or refresh the query."
 )]
 pub trait Outcome {
@@ -28,10 +28,10 @@ impl Outcome for () {
     }
 }
 
-impl<E: std::fmt::Display> Outcome for Result<(), E> {
-    type Success = ();
+impl<T, E: std::fmt::Display> Outcome for Result<T, E> {
+    type Success = T;
 
-    fn into_result(self) -> Result<(), String> {
+    fn into_result(self) -> Result<T, String> {
         self.map_err(|why| why.to_string())
     }
 }
@@ -202,6 +202,21 @@ mod tests {
     #[test]
     fn what_the_hub_no_longer_has_is_named() {
         assert_eq!(gone("app"), "The hub no longer has this app.");
+    }
+
+    #[test]
+    fn the_caller_can_act_on_a_request_for_confirmation_and_show_a_refusal() {
+        #[derive(Debug, PartialEq)]
+        enum Edit {
+            Applied,
+            NeedsConfirmation,
+        }
+
+        let answer = |result: Result<Edit, &str>| worded("edit the project", Ok(result));
+
+        assert_eq!(answer(Ok(Edit::Applied)), Ok(Edit::Applied));
+        assert_eq!(answer(Ok(Edit::NeedsConfirmation)), Ok(Edit::NeedsConfirmation));
+        assert_eq!(answer(Err("Project missing.")), Err("Couldn't edit the project: Project missing.".into()));
     }
 
     #[test]

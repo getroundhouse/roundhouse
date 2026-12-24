@@ -218,7 +218,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let lock = HubLock { store: store.clone(), _lock: lock_file };
     let unfinished = recover(&store).map_err(HubError::Recover)?;
     let left_at_work = LeftAtWork::read(&store).map_err(HubError::Recover)?;
-    let settings = store.hub_settings().map_err(HubError::OpenDatabase)?;
+    let settings = store.preferences().map_err(HubError::OpenDatabase)?;
 
     // Before anything the hub starts, a provider's program or a worker it carries on with, so none waits on a slow
     // profile within its own time limit.

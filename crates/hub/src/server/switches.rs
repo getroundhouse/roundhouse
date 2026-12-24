@@ -1,5 +1,5 @@
 use protocol::client::switches::{HubSwitches, SetOutcome, Switch, Switches};
-use rrpc::{Context, Error, Feed, HandlerResult, Result};
+use rrpc::{Context, Feed, HandlerResult, Result};
 
 use super::lists::{List, failure};
 use super::rpc::Service;
@@ -14,13 +14,7 @@ impl HubSwitches for Service {
     async fn set(&self, cx: Context, setting: Switch, on: bool) -> HandlerResult<SetOutcome> {
         #[cfg(feature = "testing")]
         self.wait_reply("HubSwitches.set").await;
-        let outcome = self
-            .hub
-            .set_switch(self.access.clone(), cx.deadline(), setting, on)
-            .await
-            .map_err(|e| failure(e.code))?
-            .ok_or(Error::Timeout)?;
-        cx.reply(outcome)
+        cx.reply(self.hub.set_switch(self.access.clone(), cx.deadline(), setting, on).await?)
     }
 }
 
@@ -48,7 +42,7 @@ mod tests {
     use protocol::client::HubNotice;
     use protocol::client::switches::HubSwitchesClient;
     use protocol::client::v7::ClientToHub;
-    use rrpc::Update;
+    use rrpc::{Error, Update};
     use tokio::sync::watch;
     use tokio::time::timeout;
 
@@ -64,7 +58,7 @@ mod tests {
     async fn a_switch_watch_never_confuses_hidden_with_off() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_running_no_browser(dir.path());
-        hub.store().change_hub_settings(&Switch::Browser.change(true)).unwrap();
+        hub.store().seed_switch(Switch::Browser, true).unwrap();
         let api = client(&hub);
         let before = hub.store().hub_settings().unwrap();
         let mut watch = api.current().watch().await.unwrap();
@@ -200,6 +194,6 @@ mod tests {
         let notice = timeout(WAIT, feed.recv()).await.unwrap().unwrap();
         let HubNotice::HubSettings(saved) = notice.as_ref() else { panic!() };
         assert_eq!(saved.computer_on, Some(true));
-        hub.hub_configure(Switch::Computer.change(false)).await.unwrap();
+        hub.set_test_switch(Switch::Computer, false).await;
     }
 }

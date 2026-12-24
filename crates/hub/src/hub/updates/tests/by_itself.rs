@@ -5,9 +5,10 @@ use std::task::{Context, Waker};
 use std::time::Duration;
 
 use fetching::serving::Reply;
+use protocol::client::switches::Switch;
 use protocol::client::updates::UpdateStatus;
 
-use super::updating::{failed, found_update, reading_update, start, told, under_way, updating_itself};
+use super::updating::{failed, found_update, reading_update, start, told, under_way};
 use crate::hub::Hub;
 
 fn started(update: &UpdateStatus) -> bool {
@@ -45,7 +46,7 @@ async fn a_hub_nobody_is_using_updates_itself_as_its_turned_back_on() {
     let archive = archive_bytes();
     let (held, release) = Reply::file(archive.clone()).held_after(1);
     let (hub, source) = reading_update(dir.path(), &archive, held);
-    hub.hub_configure(updating_itself(false)).await.unwrap();
+    hub.set_test_switch(Switch::AutomaticUpdates, false).await;
     let keeping = waiting(&hub);
     hub.look_for_update(&source, Duration::ZERO).await;
     let keeping = tokio::spawn(keeping);
@@ -55,7 +56,7 @@ async fn a_hub_nobody_is_using_updates_itself_as_its_turned_back_on() {
     .await;
     let while_off = hub.updates.current().attempt;
 
-    hub.hub_configure(updating_itself(true)).await.unwrap();
+    hub.set_test_switch(Switch::AutomaticUpdates, true).await;
 
     told(&hub, started).await;
     release.now();
@@ -74,11 +75,11 @@ async fn a_hub_updates_itself_only_while_no_client_is_in_use_and_its_set_to() {
 
     hub.update_if_unused();
     let while_in_use = hub.updates.current().attempt;
-    hub.hub_configure(updating_itself(false)).await.unwrap();
+    hub.set_test_switch(Switch::AutomaticUpdates, false).await;
     client.set(false);
     hub.update_if_unused();
     let while_off = hub.updates.current().attempt;
-    hub.hub_configure(updating_itself(true)).await.unwrap();
+    hub.set_test_switch(Switch::AutomaticUpdates, true).await;
     hub.update_if_unused();
     let once_on = hub.updates.current();
     start(&hub).await;
@@ -138,7 +139,7 @@ fn archive_bytes() -> Vec<u8> {
 
 #[tokio::test]
 async fn only_a_new_request_to_turn_on_automatic_updates_wakes_the_check_even_if_already_on() {
-    use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
+    use protocol::client::switches::{HubSwitchesClient, SetOutcome};
 
     use crate::UpdateFeed;
     use crate::hub::tests::hub_in;
@@ -166,6 +167,6 @@ async fn only_a_new_request_to_turn_on_automatic_updates_wakes_the_check_even_if
 
     assert_eq!(api.set(updates, true).await, Ok(SetOutcome::Applied));
     assert!(woke());
-    hub.hub_configure(updates.change(true)).await.unwrap();
+    hub.set_test_switch(updates, true).await;
     assert!(woke());
 }

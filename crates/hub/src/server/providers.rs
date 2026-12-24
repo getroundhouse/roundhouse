@@ -35,7 +35,7 @@ impl Providers for Service {
     }
 
     async fn change_storage(&self, cx: Context, folder: String, expected: u64) -> HandlerResult<StorageOutcome> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let files = self.hub.local_files;
         let path = folder.clone();
         let checked =
@@ -43,7 +43,7 @@ impl Providers for Service {
         if let Some(answer) = checked.map_err(|e| failure(e.code))? {
             return cx.reply(answer);
         }
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let _count = crate::hub::Counted::request(&self.hub);
         let result = self.hub.blocking(move |store| store.save_storage(&folder, expected)).await;
         self.access.authorize().map_err(|e| failure(e.code))?;

@@ -1,6 +1,7 @@
+use protocol::client::switches::Switch;
 use protocol::model::{
-    HubSettingsChange, NewWorkspaceDraftToKeep, Reserve, Rev, SentCredential, ToolServer, ToolServerAuth,
-    ToolServerName, ToolServerUrl, ToolSignInStatus,
+    NewWorkspaceDraftToKeep, Reserve, Rev, SentCredential, ToolServer, ToolServerAuth, ToolServerName, ToolServerUrl,
+    ToolSignInStatus,
 };
 
 use super::super::{AddingToolServer, EditingToolServer, KnownBy, Store};
@@ -22,33 +23,27 @@ pub(super) fn settings(store: &Store) -> Rev {
 }
 
 pub(super) fn awake(store: &Store) -> Said {
-    let off = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
-    Said::record(&store.change_hub_settings(&off).unwrap())
+    Said::record(&store.seed_switch(Switch::KeepAwake, false).unwrap())
 }
 
 pub(super) fn allow(store: &Store) -> Said {
-    let allowing = HubSettingsChange { allow_asked_in_full_access: Some(true), ..HubSettingsChange::default() };
-    Said::record(&store.change_hub_settings(&allowing).unwrap())
+    Said::record(&store.seed_switch(Switch::AllowAskedInFullAccess, true).unwrap())
 }
 
 pub(super) fn browser(store: &Store) -> Said {
-    let on = HubSettingsChange { browser_on: Some(true), ..HubSettingsChange::default() };
-    Said::record(&store.change_hub_settings(&on).unwrap())
+    Said::record(&store.seed_switch(Switch::Browser, true).unwrap())
 }
 
 pub(super) fn computer(store: &Store) -> Said {
-    let on = HubSettingsChange { computer_on: Some(true), ..HubSettingsChange::default() };
-    Said::record(&store.change_hub_settings(&on).unwrap())
+    Said::record(&store.seed_switch(Switch::Computer, true).unwrap())
 }
 
 pub(super) fn codex_apps(store: &Store) -> Said {
-    let on = HubSettingsChange { codex_apps_on: Some(true), ..HubSettingsChange::default() };
-    Said::record(&store.change_hub_settings(&on).unwrap())
+    Said::record(&store.seed_switch(Switch::CodexApps, true).unwrap())
 }
 
 pub(super) fn auto_update(store: &Store) -> Said {
-    let off = HubSettingsChange { auto_update: Some(false), ..HubSettingsChange::default() };
-    Said::record(&store.change_hub_settings(&off).unwrap())
+    Said::record(&store.seed_switch(Switch::AutomaticUpdates, false).unwrap())
 }
 
 pub(super) fn sent(store: &Store) -> Said {

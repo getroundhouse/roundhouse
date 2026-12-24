@@ -24,7 +24,7 @@ impl Service {
         change: impl Future<Output = Result<Session, ApiError>>,
     ) -> HandlerResult<MarkOutcome> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         match change.await {
             Ok(_) => cx.reply(MarkOutcome::Applied),
             Err(e) if e.code == ErrorCode::NotFound => cx.reply(MarkOutcome::Missing(e.message)),

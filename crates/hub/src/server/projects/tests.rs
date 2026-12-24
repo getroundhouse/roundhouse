@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use protocol::client::ErrorCode;
 use protocol::client::projects::{Projects, ProjectsClient, Rename, RenameOutcome};
 use protocol::client::v7::ClientToHub;
 use rrpc::{Context, Error, Update};
@@ -54,7 +53,7 @@ async fn disconnect(hub: &Arc<Hub>, client: AdmittedClient) -> tokio::task::Join
         hub.remote.connection_count(&access.key) == open - 1
     })
     .await;
-    assert_eq!(access.authorize_registered().unwrap_err().code, ErrorCode::Unavailable);
+    assert_eq!(access.registered(), Err(Error::Unavailable));
     assert!(access.authorize().is_ok());
     leaving
 }

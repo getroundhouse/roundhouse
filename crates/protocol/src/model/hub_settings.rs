@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::{AccountId, AgentKind, GithubAccountId, ProviderName, Rev, SentCredential};
-use crate::client::updates::Channel;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubSettings {
@@ -33,8 +32,6 @@ pub struct HubSettings {
     /// as one a client started, or from before it could, which a client shows no switch for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub update_channel: Option<Channel>,
     /// Local workers take their project's GitHub login at startup. Older hubs omit this choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_project_github: Option<bool>,
@@ -68,27 +65,6 @@ impl GithubSettings {
     pub fn sent_for_default(&self) -> Option<&SentCredential> {
         self.sent.as_ref().filter(|sent| sent.is_for(self.account.as_ref()))
     }
-}
-
-/// One left out is left as it is.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
-pub struct HubSettingsChange {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keep_awake: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub allow_asked_in_full_access: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub browser_on: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub computer_on: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub codex_apps_on: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_update: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub update_channel: Option<Channel>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub local_project_github: Option<bool>,
 }
 
 /// The account a chat of one agent kind on none is put on as its agent first launches.

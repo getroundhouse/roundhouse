@@ -15,7 +15,7 @@ const CHECK: &str = "check-for-updates";
 #[gpui_kit::test]
 fn the_app_and_the_hub_it_starts_share_one_page_and_a_switch_drops_a_ready_update(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build_info(HubBuild::on_demand()).build();
-    let before = hub.hub_settings().update_channel;
+    let before = hub.hub().store().preferences().unwrap().channel;
     let mut ui = Ui::open_on(cx, &hub);
     ui.cx.update(|cx| updates::show_ready("1.2.0", cx));
     ui.click("version");
@@ -27,7 +27,7 @@ fn the_app_and_the_hub_it_starts_share_one_page_and_a_switch_drops_a_ready_updat
         std::fs::read_to_string(ui.settings_file()).is_ok_and(|s| s.contains(r#""update_channel": "edge""#))
     });
     assert!(!ui.has("restart-to-update"));
-    assert_eq!(hub.hub_settings().update_channel, before);
+    assert_eq!(hub.hub().store().preferences().unwrap().channel, before);
 }
 
 #[gpui_kit::test]
@@ -44,7 +44,7 @@ fn a_service_checks_without_installing_and_switches_without_changing_the_app(cx:
     ui.wait("the pending check", |ui| check.held() == 1 && !ui.has(CHECK));
     assert!(ui.on(CHANNEL));
     ui.pick_item(CHANNEL, "Edge, Every change as it ships");
-    ui.wait("the service to save Edge", |_| hub.hub_settings().update_channel == Some(Channel::Edge));
+    ui.wait("the service to save Edge", |_| hub.hub().store().preferences().unwrap().channel == Channel::Edge);
     check.let_go();
     ui.click("settings-app");
     ui.click("settings-page-updates");

@@ -1,5 +1,4 @@
 use protocol::client::ClientResponse;
-use protocol::client::updates::Channel;
 use protocol::model::{GithubSettings, HubSettings, Rev};
 
 use super::answered;
@@ -15,7 +14,6 @@ fn settings(github: Option<GithubSettings>) -> HubSettings {
         codex_apps_on: None,
         project_tool_servers: false,
         auto_update: None,
-        update_channel: None,
         local_project_github: None,
         github,
         rev: Rev::new(3),
@@ -63,14 +61,15 @@ fn a_hubs_settings_keep_their_form() {
             r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"auto_update":true,"rev":3}"#,
         ),
         (
-            HubSettings { update_channel: Some(Channel::Stable), ..settings(None) },
-            r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"update_channel":"stable","rev":3}"#,
-        ),
-        (
             HubSettings { local_project_github: Some(false), ..settings(None) },
             r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"local_project_github":false,"rev":3}"#,
         ),
     ];
+    let extra: ClientResponse = serde_json::from_str(
+        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"update_channel":"stable","rev":3}"#,
+    )
+    .unwrap();
+    assert_eq!(extra, ClientResponse::HubSettings(settings(None)));
     for (reply, expected) in cases {
         answered(ClientResponse::HubSettings(reply), expected);
     }

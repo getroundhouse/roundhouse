@@ -11,8 +11,8 @@
 |---|---|---|
 | Work useful only to this caller | Await directly. Use [`spawn_owned`](../../crates/client-core/src/runtime.rs) for a separate client task or `JoinSet` for a group. | Keep the handle or set in the parent so dropping it requests cancellation of the children. |
 | A read for a view | Use [`use_query`](../../crates/client-ui/src/query.rs). Dropping the last handle requests cancellation. | The session rejects obsolete replies. The hook reads again on reconnect. |
-| A live value | Use [`use_subscription`](../../crates/client-ui/src/subscription.rs) or [`ListWatch`](../../crates/client-core/src/client/lists.rs). | Identical reads share one watch until the last observer leaves. |
-| An edit that survives the view | Start [`use_command`](../../crates/client-ui/src/command.rs) in the handler or call `.enqueue()` directly. | The connection owns one attempt. Dropping the reply ends observation. |
+| [Current state](../principles/protocol.md#subscriptions) | Use [`use_subscription`](../../crates/client-ui/src/subscription.rs) or [`ListWatch`](../../crates/client-core/src/client/lists.rs). | Identical reads share one watch until the last observer leaves. |
+| An edit that survives the view | Start the command with a [command handle](gpui.md) or `.enqueue()` before yielding. | The connection owns one attempt. Dropping the reply ends observation. |
 | Preparation or follow-up covered by Quit | Register the whole operation with [`AppTasks::submit`](../../crates/client-core/src/runtime.rs). | Dropping the receiver leaves the task running. The task must await the work Quit should cover. |
 | Work with a separate lifetime | Use a supervisor or explicitly detach with a reason. | Identify who handles failure and what stops the task, such as a deadline or channel closing. |
 | A command handler on a server | Await each step. The runtime [finishes a started command](../../crates/rrpc/README.md#unary-calls) without its caller. | Limit each wait on another process or service. The call's deadline won't end it. |
@@ -31,7 +31,7 @@ Use an `async fn` when work can start on first poll. Spawning a task only schedu
 - **For ordered calls,** enqueue in sequence on one connection with the same [ordering key](../../crates/rrpc/README.md#ordered-calls). Wait for the first result if the next action depends on success.
 - **For one time limit across steps,** set an absolute deadline at submission. Queueing, nested calls and retries all consume that budget. Use `.until(cx.deadline())` for nested calls in an rRPC handler and `timeout_at` for local waits. Preserve earlier limits.
 
-Admitted commands stay on the original connection. After a timeout or disconnect, check the [protocol's retry rules](../principles/protocol.md) before repeating an action. See [call ownership](../decisions/rrpc-call-ownership.md) and the [rRPC reference](../../crates/rrpc/README.md) for cancellation on shared ordered streams.
+Admitted commands stay on the original connection. See [retry rules](../principles/protocol.md#mutations) and [cancellation on ordered streams](../../crates/rrpc/README.md#ordered-calls).
 
 ## Bound queued and active work separately
 
@@ -44,7 +44,9 @@ Use Tokio channels by default. Choose Flume only when it substantially simplifie
 
 Use the app's [shared Tokio runtime](../decisions/client-runtime.md) for concurrent client work. Pass a `Handle` to code starting tasks outside Tokio. Create Tokio timers inside those tasks. Keep UI state and input on GPUI and respect the [crate boundaries](../principles/layers.md).
 
-Move finite blocking work off the UI thread and async workers with `spawn_blocking`. Once it starts, stopping it requires cooperation from the blocking code. Keep dedicated threads for [thread affinity](../../crates/worker/src/terminals/shell/serving.rs) or [scheduling priority](../../crates/dictation/src/dictation/priority.rs).
+**Check third-party constructors and destructors for blocking work.** A client can read files during setup or wait for a thread on drop. Move finite blocking work off GPUI and async workers with `spawn_blocking`. Aborting the task can't stop blocking code once it starts.
+
+Keep dedicated threads for [thread affinity](../../crates/worker/src/terminals/shell/serving.rs) or [scheduling priority](../../crates/dictation/src/dictation/priority.rs).
 
 ## What shutdown waits for
 

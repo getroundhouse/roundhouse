@@ -3,23 +3,23 @@ use gpui_kit::{App, AppContext as _, Context, ElementId, Entity, Window};
 use protocol::client::Outcome;
 use rrpc::{Command, CommandReply, Message};
 
-/// A change one part of a screen asks the hub for, one at a time. Once every clone has gone, nothing more is heard of
-/// it, though the hub still finishes it.
+/// One action at a time. Clones share progress and errors. Dropping the last handle stops observation
+/// while the connection finishes any admitted command.
 #[derive(Clone)]
 pub struct CommandHandle(Entity<CommandStatus>);
 
-/// Keeps progress for a control while it is drawn.
+/// Give independent actions distinct keys. While a command is pending, the handle ignores further starts.
 pub fn use_command(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> CommandHandle {
     CommandHandle(window.use_keyed_state(key, cx, |_, _| CommandStatus::default()))
 }
 
 impl CommandHandle {
-    /// Draws the view making it again at each change.
+    /// Redraws this view when the command status changes.
     pub fn new<V: 'static>(cx: &mut Context<V>) -> Self {
         Self(cx.new(|_| CommandStatus::default())).shared(cx)
     }
 
-    /// The same command, which draws this view again too.
+    /// Also redraws this view when the shared status changes.
     #[must_use]
     pub fn shared<V: 'static>(&self, cx: &mut Context<V>) -> Self {
         cx.observe(&self.0, |_, _, cx| cx.notify()).detach();
@@ -50,7 +50,7 @@ impl CommandHandle {
 
     /// Sends once unless a command is pending. The watch or a fresh query supplies the saved value.
     ///
-    /// ```compile_fail,E0277
+    /// ```compile_fail,E0271
     /// use protocol::client::machines::{MachineInfo, SaveFailure};
     /// type Save = rrpc::Command<Result<MachineInfo, SaveFailure>>;
     /// fn save(handle: &client_ui::CommandHandle, call: Save, cx: &mut gpui_kit::App) {
@@ -66,6 +66,7 @@ impl CommandHandle {
         self.start_then(what, call, |(), _| {}, cx);
     }
 
+    /// Use the result for the next action, such as revealing a created item or asking for confirmation.
     pub fn start_then<T: Message + refusals::Outcome>(
         &self,
         what: &'static str,
@@ -88,9 +89,7 @@ impl CommandHandle {
         );
     }
 
-    /// Calls `send` immediately unless busy. `then` gets a refusal too, so the view can return a draft or ask for
-    /// confirmation, and it's the one to tell the person. The status only says whether it's waiting. Dropping the last
-    /// handle skips delivery but leaves the edit running.
+    /// For calls using [`Outcome`], the view handles failures in `then`. The status only tracks progress.
     pub fn start_outcome<T: 'static, F>(
         &self,
         send: impl FnOnce() -> F,

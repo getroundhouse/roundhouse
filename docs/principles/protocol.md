@@ -4,29 +4,40 @@ The client, worker and provider protocols follow the same [version rules](versio
 
 ## Queries and commands
 
-**Add client calls to [Client 7](../../crates/protocol/src/client/v7.rs) as typed rRPC services.** Client 6 is frozen. When migrating a call, [remove the JSON request and fallback](versions.md#removing-requests) and delete its [listed name](../../tools/policy/tests/policy/client_six.txt).
+**Use [Client 7](../../crates/protocol/src/client/v7.rs) for new client calls and data.** Keep storage-only fields in the hub. Client 6 is frozen, including optional fields on `HubSettings`. When migrating a call, [remove its JSON request and fallback](versions.md#removing-requests) and delete its [listed name](../../tools/policy/tests/policy/client_six.txt).
 
-Choose [who owns the attempt](../decisions/rrpc-call-ownership.md) by intent.
+For a [single call](../decisions/rrpc-call-ownership.md), use `Query<T>` for a read and `Command<T>` for an action. Dropping an independent query cancels it locally. The connection owns one admitted command attempt even if the caller leaves.
 
-- Use `Query<T>` for one read. Dropping an independent query cancels it locally.
-- Use a [subscription](../../crates/rrpc/README.md#subscriptions) for live state or a paged snapshot.
-- Use `Command<T>` for an action. The connection owns one admitted attempt even if the caller leaves.
+## Subscriptions
+
+**Can a reader that falls behind catch up with a fresh snapshot?** Both `State` and `Live` [recover this way](../../crates/rrpc/README.md#recovery). Use `Events` when the consumer acts on individual events.
+
+| The caller needs | Declare | Example |
+|---|---|---|
+| One result that can span pages | `Snapshot<S>` | [Find matches](../../crates/protocol/src/client/transcripts.rs) |
+| The current value as it changes | `State<S, U>` | [Project list](../../crates/protocol/src/client/projects.rs) |
+| A live view into part of a larger history | `Live<S, U>` | [Transcript window](../../crates/protocol/src/client/transcripts.rs) |
+| Individual events in order | `Events<E, P>` | [Record each printed page](../../crates/rrpc/examples/print-shop/tests/consumer/recovery.rs) |
+
+For `Events`, [choose a processing policy](../../crates/rrpc/examples/print-shop/README.md#events-and-recovery) based on whether the consumer can tolerate gaps or repeats.
 
 ## Mutations
 
-**An edit returns [`()` or `Result<(), Refusal>`](../../crates/protocol/src/client/machines.rs).** Give the refusal a message with `Display`. Return extra facts only when the caller needs them, such as a created ID or a committed revision. A subscription or fresh query supplies the current value. A newer edit may arrive before the reply.
+**If the hub can decline an edit, use `Command<Result<T, Refusal>>`.** Give each refusal a message with `Display`. For a simple acknowledgement use [`Result<(), Refusal>`](../../crates/protocol/src/client/machines.rs) or just `()` if the hub always accepts. Reserve `rrpc::Error` for call failures. A timeout or disconnect leaves the outcome uncertain.
 
-**Confirm only what the peer knows.** The hub can acknowledge queuing a prompt before the agent takes it. A refusal means the hub declined. An rRPC timeout or disconnect leaves the outcome uncertain.
+**Return what the caller needs for the next step.** A created ID lets the caller reveal the item. If an edit can require confirmation, let `T` distinguish `Applied` from `NeedsConfirmation`.
+
+**Confirm only what the peer knows.** The hub can acknowledge queuing a prompt before the agent takes it. Read current values from a subscription or fresh query. A newer edit may precede the reply.
 
 **Let the person decide whether to retry.** Replaying a rename could overwrite a later edit. Never replay terminal input. Retry automatically only with a reason and a [safe protocol](../../crates/rrpc/examples/print-shop/README.md#commands). For example, `client_msg_id` identifies a prompt already queued or recorded in that session.
 
 ## JSON changes that need no new version
 
-**A message has one serde form in `protocol`.** Changes affect both the wire and SQLite. Check compatibility with stored rows as well as older peers.
+**Keep one serde form per message in `protocol`.** For types shared with SQLite, check stored rows as well as older peers.
 
 ### Fields and variants
 
-- Add fields as `Option` or with `#[serde(default)]` so older data still reads.
+- Where the protocol allows new fields, use `Option` or `#[serde(default)]` so older data still reads.
 - Once every supported peer sends a field and every stored row has it, keep a default only if absence has a valid meaning. Otherwise require it. A required field can only be removed at a break. *Unconfirmed.*
 - Stop sending a field only when every version the hub speaks can read the form without it. *Unconfirmed.*
 - Give data enums `#[serde(other)] Unknown` so a new variant doesn't invalidate a frame. Envelopes such as `HubFrame` and `ClientResponse` have no fallback. Only a new request can elicit a new response type.

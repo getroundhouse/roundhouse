@@ -1,32 +1,9 @@
+use protocol::client::switches::Switch;
 use protocol::client::updates::Channel;
-use protocol::model::{HubSettings, HubSettingsChange};
+use protocol::model::HubSettings;
 
 use crate::store::tests::store_with_session;
 use crate::store::{OneValue, Store, lock, older, schema};
-
-fn keep_awake(on: bool) -> HubSettingsChange {
-    HubSettingsChange { keep_awake: Some(on), ..HubSettingsChange::default() }
-}
-
-fn allow_asked(on: bool) -> HubSettingsChange {
-    HubSettingsChange { allow_asked_in_full_access: Some(on), ..HubSettingsChange::default() }
-}
-
-fn browser(on: bool) -> HubSettingsChange {
-    HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
-}
-
-fn computer(on: bool) -> HubSettingsChange {
-    HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }
-}
-
-fn codex_apps(on: bool) -> HubSettingsChange {
-    HubSettingsChange { codex_apps_on: Some(on), ..HubSettingsChange::default() }
-}
-
-fn auto_update(on: bool) -> HubSettingsChange {
-    HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() }
-}
 
 /// The store [`store_with_session`] opened in `dir`, opened again as the next hub opens it.
 fn reopened(dir: &std::path::Path) -> Store {
@@ -41,25 +18,17 @@ fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_rememb
     assert!(at_first.keep_awake);
     assert_eq!(store.list_records().unwrap().hub_settings, Some(at_first.clone()));
 
-    let off = store.change_hub_settings(&keep_awake(false)).unwrap();
+    let off = store.seed_switch(Switch::KeepAwake, false).unwrap();
 
     assert!(!off.keep_awake);
     assert!(off.rev > at_first.rev, "{} isn't past {}", off.rev, at_first.rev);
     let listed = store.list_records().unwrap();
     assert_eq!(listed.hub_settings, Some(off.clone()));
     assert_eq!(listed.rev, off.rev, "the list is as new as the change");
+    assert_eq!(store.seed_switch(Switch::KeepAwake, false).unwrap(), off);
+    assert_eq!(store.list_records().unwrap().rev, off.rev);
     drop(store);
     assert_eq!(reopened(dir.path()).hub_settings().unwrap(), off);
-}
-
-#[test]
-fn a_change_that_names_no_setting_says_nothing_new() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let off = store.change_hub_settings(&keep_awake(false)).unwrap();
-
-    assert_eq!(store.change_hub_settings(&HubSettingsChange::default()).unwrap(), off);
-    assert_eq!(store.list_records().unwrap().rev, off.rev);
 }
 
 #[test]
@@ -69,7 +38,7 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
     let at_first = store.hub_settings().unwrap();
     assert_eq!(at_first.allow_asked_in_full_access, Some(false));
 
-    let on = store.change_hub_settings(&allow_asked(true)).unwrap();
+    let on = store.seed_switch(Switch::AllowAskedInFullAccess, true).unwrap();
 
     assert_eq!(on.allow_asked_in_full_access, Some(true));
     assert!(on.keep_awake, "the other setting is left as it was");
@@ -83,37 +52,29 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
 /// keeps up with releases unless someone says otherwise.
 #[test]
 fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_remembers() {
-    // Its name, the schema version before it, the change that sets it, where it is in the settings, and what it starts
-    // as.
-    type Switch = (&'static str, usize, fn(bool) -> HubSettingsChange, fn(&mut HubSettings) -> &mut Option<bool>, bool);
-    let switches: [Switch; 5] = [
-        (
-            "project GitHub accounts on Local",
-            schema::BEFORE_LOCAL_PROJECT_GITHUB,
-            |on| HubSettingsChange { local_project_github: Some(on), ..Default::default() },
-            |settings| &mut settings.local_project_github,
-            false,
-        ),
-        ("the browser", schema::BEFORE_BROWSER_ON, browser, |settings| &mut settings.browser_on, false),
-        ("computer use", schema::BEFORE_COMPUTER_ON, computer, |settings| &mut settings.computer_on, false),
-        ("Codex apps", schema::BEFORE_CODEX_APPS_ON, codex_apps, |settings| &mut settings.codex_apps_on, false),
-        ("updating itself", schema::BEFORE_AUTO_UPDATE, auto_update, |settings| &mut settings.auto_update, true),
+    type Case = (Switch, usize, fn(&mut HubSettings) -> &mut Option<bool>, bool);
+    let switches: [Case; 5] = [
+        (Switch::LocalProjectGithub, schema::BEFORE_LOCAL_PROJECT_GITHUB, |s| &mut s.local_project_github, false),
+        (Switch::Browser, schema::BEFORE_BROWSER_ON, |s| &mut s.browser_on, false),
+        (Switch::Computer, schema::BEFORE_COMPUTER_ON, |s| &mut s.computer_on, false),
+        (Switch::CodexApps, schema::BEFORE_CODEX_APPS_ON, |s| &mut s.codex_apps_on, false),
+        (Switch::AutomaticUpdates, schema::BEFORE_AUTO_UPDATE, |s| &mut s.auto_update, true),
     ];
-    for (name, before, change, switch, starts) in switches {
+    for (setting, before, switch, starts) in switches {
         let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let store = store_with_session(dir.path());
         let mut at_first = store.hub_settings().unwrap();
         let mut updated = older::empty_store_from_before(updated_dir.path(), before).hub_settings().unwrap();
 
-        let changed = store.change_hub_settings(&change(!starts)).unwrap();
+        let changed = store.seed_switch(setting, !starts).unwrap();
 
-        assert_eq!((*switch(&mut at_first), *switch(&mut updated)), (Some(starts), Some(starts)), "{name}");
-        assert!(changed.rev > at_first.rev, "{name}: {} isn't past {}", changed.rev, at_first.rev);
+        assert_eq!((*switch(&mut at_first), *switch(&mut updated)), (Some(starts), Some(starts)), "{setting:?}");
+        assert!(changed.rev > at_first.rev, "{setting:?}: {} isn't past {}", changed.rev, at_first.rev);
         let mut only_it = HubSettings { rev: changed.rev, ..at_first };
         *switch(&mut only_it) = Some(!starts);
-        assert_eq!(changed, only_it, "{name}: only it changed");
+        assert_eq!(changed, only_it, "{setting:?}: only it changed");
         drop(store);
-        assert_eq!(reopened(dir.path()).hub_settings().unwrap(), changed, "{name}");
+        assert_eq!(reopened(dir.path()).hub_settings().unwrap(), changed, "{setting:?}");
     }
 }
 
@@ -126,10 +87,10 @@ fn migrating_to_channels_selects_stable_and_leaves_automatic_updates_off_when_di
     db.execute("UPDATE hub_settings SET auto_update = 0", []).unwrap();
     drop(db);
 
-    let settings = reopened(dir.path()).hub_settings().unwrap();
+    let saved = reopened(dir.path()).preferences().unwrap();
 
-    assert_eq!(settings.update_channel, Some(Channel::Stable));
-    assert_eq!(settings.auto_update, Some(false));
+    assert_eq!(saved.channel, Channel::Stable);
+    assert_eq!(saved.settings.auto_update, Some(false));
 }
 
 /// A hub from before Settings' Providers kept the `gh` login it found on each provider's machines, which the hub that
@@ -169,8 +130,8 @@ fn changing_other_settings_preserves_a_newer_hubs_channel() {
     let store = store_with_session(dir.path());
     lock(&store.writer).execute("UPDATE hub_settings SET update_channel = 'beta'", []).unwrap();
 
-    let changed = store.change_hub_settings(&auto_update(false)).unwrap();
-    assert_eq!(changed.update_channel, Some(Channel::Unknown));
+    store.seed_switch(Switch::AutomaticUpdates, false).unwrap();
+    assert_eq!(store.preferences().unwrap().channel, Channel::Unknown);
     let saved: String =
         lock(&store.reader).query_row("SELECT update_channel FROM hub_settings", [], OneValue::read).unwrap();
     assert_eq!(saved, "beta");

@@ -90,7 +90,7 @@ impl Stream {
             () = session.until_ended() => return Err(Error::Expired),
             delivery = self.advance() => delivery?,
         };
-        self.service.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.service.access.registered()?;
         Ok(delivery)
     }
 

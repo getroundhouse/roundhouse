@@ -112,7 +112,7 @@ Whether the tests would notice the change breaking. It looks for:
 Whether the change is built the way a strong engineer would build it, not only whether it works, and is as small and clear as it can be. Findings that remove code come first. In the change's structure, it looks for:
 
 - State with the wrong owner, or more than one writer, by `docs/principles/state.md`, such as a client keeping or working out what the hub should record.
-- A failure that spreads: a wait with no limit on something that can be slow or never answer, such as a worker, GitHub, the store or a lock, or something parts meant to be independent share, such as a loop, a task or a budget, so one stuck part holds up the rest.
+- A wait with no limit or one that stalls independent work. If a request hangs, which other actions stop? Check shared loops, tasks, budgets and [command handles](gpui.md).
 - Something with no owner to end it: a process, worker, subscription, task or record kept after nothing needs it.
 - An interface that's easy to call wrong, or an abstraction that leaks what it should hide.
 - A fix in the wrong place, which patches a symptom whose cause is elsewhere.

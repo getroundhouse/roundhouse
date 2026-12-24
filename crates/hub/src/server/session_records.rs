@@ -68,7 +68,7 @@ impl RecordsWatch {
             () = session.until_ended() => return Err(Error::Expired),
             value = self.receive() => value?,
         };
-        self.service.access.authorize_registered().map_err(|e| failed(e.code))?;
+        self.service.access.registered()?;
         Ok(rrpc::Change::Value { value, through: self.through.get() })
     }
 

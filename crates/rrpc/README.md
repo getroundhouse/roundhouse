@@ -15,7 +15,7 @@ cargo test --locked -p print-shop --test consumer quick_start::
 | Service author | Declare messages, methods and directions with `rrpc`. Implement the generated trait on the server. |
 | Caller | Take a generated client. Await a query or command, or use `.snapshot()` or `.watch()` on a subscription. |
 | Host | Keep one `rrpc_runtime::Session` per authorization. Supply each authenticated connection and report its loss. |
-| UI adapter | Draw the current value from the watch. Use the command reply to end progress or show a refusal. |
+| UI adapter | Draw the current value from the watch. Use the command reply for the next action or to show a refusal. |
 
 The host gives callers a generated client such as `CatalogClient::new(session.client())`. Inside rRPC, `Link` connects that client to the runtime. Tests can supply a stand-in link. Application calls need only the generated client.
 
@@ -151,7 +151,7 @@ A reply with a valid frame and matching number completes its turn even if the ca
 
 ## Subscriptions
 
-[The page preview](examples/print-shop/tests/consumer/proof.rs) combines a live watch with an independent history query and a finite manuscript read.
+Use [`State` for a current value or `Live` for a preview](examples/print-shop/README.md#reads-and-subscriptions). Both can recover from a fresh snapshot. To process individual events, use [`Events` and choose a delivery policy](examples/print-shop/README.md#events-and-recovery).
 
 Use `#[subscription] fn inventory() -> Snapshot<Stock>;` for a paged state read that ends after one value. The handler returns `Feed<Stock, ()>`. The caller uses `.snapshot()`. For a typed refusal before registration, declare `Admission<Snapshot<Stock>, Reason>`.
 

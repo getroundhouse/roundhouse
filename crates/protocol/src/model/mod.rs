@@ -80,7 +80,7 @@ pub use github_account::{
     GithubUser, GithubUserId, GithubUserNumber, HeldGithubLogin, InstalledApp, MachineLogins, Reach, SentCredential,
     SshLogin, UnusableLogin, public_github_picture,
 };
-pub use hub_settings::{AccountDefault, CloneSettings, GithubSettings, HubSettings, HubSettingsChange};
+pub use hub_settings::{AccountDefault, CloneSettings, GithubSettings, HubSettings};
 pub use interaction::{Interaction, InteractionMode};
 pub use level::Level;
 pub use model_list::{CliVersion, ModelList, ModelListKey, ModelLookup, ModelService};

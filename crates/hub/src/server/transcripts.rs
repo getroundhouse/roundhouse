@@ -27,13 +27,13 @@ impl Transcripts for Service {
         generation: u64,
     ) -> impl Future<Output = HandlerResult<()>> {
         let _count = Counted::request(&self.hub);
-        std::future::ready(if let Err(e) = self.access.authorize_registered() {
-            Err(failure(e.code))
-        } else if Instant::now() >= cx.deadline() {
-            Err(Error::Timeout)
-        } else {
-            self.readers.request(reader, window, generation).and_then(|()| cx.reply(()))
-        })
+        std::future::ready(self.access.registered().and_then(|()| {
+            if Instant::now() >= cx.deadline() {
+                return Err(Error::Timeout);
+            }
+            self.readers.request(reader, window, generation)?;
+            cx.reply(())
+        }))
     }
 
     async fn read_part(&self, cx: Context, mut part: Part, range: Span, bytes: NonZeroU32) -> HandlerResult<PartRead> {
