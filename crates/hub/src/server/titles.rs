@@ -21,7 +21,7 @@ impl Service {
         target: TitleTarget,
         text: &str,
     ) -> HandlerResult<RenameOutcome> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let title = match Title::typed(text) {
             Ok(title) => title,
             Err(TitleError::Empty) => return cx.reply(RenameOutcome::EmptyTitle),

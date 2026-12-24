@@ -1,7 +1,7 @@
 //! Saved hub preferences. Whether the hub is keeping the machine awake belongs to Hub.status.
 
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{HubSettings, HubSettingsChange, Rev};
+use crate::model::{HubSettings, Rev};
 
 #[rrpc::service]
 pub trait HubSwitches {
@@ -30,22 +30,6 @@ pub enum Switch {
     CodexApps,
     #[n(7)]
     LocalProjectGithub,
-}
-
-impl Switch {
-    pub fn change(self, on: bool) -> HubSettingsChange {
-        let mut change = HubSettingsChange::default();
-        match self {
-            Self::KeepAwake => change.keep_awake = Some(on),
-            Self::AllowAskedInFullAccess => change.allow_asked_in_full_access = Some(on),
-            Self::Browser => change.browser_on = Some(on),
-            Self::Computer => change.computer_on = Some(on),
-            Self::AutomaticUpdates => change.auto_update = Some(on),
-            Self::CodexApps => change.codex_apps_on = Some(on),
-            Self::LocalProjectGithub => change.local_project_github = Some(on),
-        }
-        change
-    }
 }
 
 #[must_use]

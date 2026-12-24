@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use protocol::client::switches::Switch;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{DiffComment, DiffSide, HubSettingsChange, Rev, Seq, Workspace};
+use protocol::model::{DiffComment, DiffSide, Rev, Seq, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::{AskReply, DiffComments, ServeTools, ToolsServing, WorkerAsk, WorkerRequest, WorkerResponse};
 
@@ -171,8 +172,8 @@ async fn an_agent_is_given_the_browsers_and_the_computers_tools_only_if_its_laun
     let mut given = Vec::new();
 
     for (browser, computer) in turned {
-        let on = HubSettingsChange { browser_on: Some(browser), computer_on: Some(computer), ..Default::default() };
-        hub.hub_configure(on).await.unwrap();
+        hub.set_test_switch(Switch::Browser, browser).await;
+        hub.set_test_switch(Switch::Computer, computer).await;
         let (_, chat) = a_chat(&hub).await;
         let spec = a_turn(&hub, &asked, &chat.id, Prompt::new("hi"), None).await;
         given.push((spec.browser, spec.computer));
@@ -202,7 +203,7 @@ async fn a_codex_chat_gets_codex_apps_only_while_the_setting_is_on_and_other_age
         a_turn(&hub, &asked, &codex_off.id, Prompt::new("hi"), None).await.codex_apps,
         a_turn(&hub, &asked, &claude_off.id, Prompt::new("hi"), None).await.codex_apps,
     ];
-    hub.hub_configure(HubSettingsChange { codex_apps_on: Some(true), ..Default::default() }).await.unwrap();
+    hub.set_test_switch(Switch::CodexApps, true).await;
     let codex_on = hub
         .session_create(workspace.id.clone(), protocol::model::AgentKind::Codex, defaults.clone(), None)
         .await

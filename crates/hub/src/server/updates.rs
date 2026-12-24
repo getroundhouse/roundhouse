@@ -17,23 +17,14 @@ impl HubUpdates for Service {
 
     fn update(&self, cx: Context) -> impl Future<Output = rrpc::HandlerResult<UpdateOutcome>> {
         let _request = crate::hub::Counted::request(&self.hub);
-        let authorize = || self.access.authorize_registered();
-        let failure = |e: protocol::client::ApiError| super::lists::failure(e.code);
-        let outcome = self.hub.update_now(authorize).map_err(failure);
-        std::future::ready(outcome.and_then(|outcome| {
-            authorize().map_err(failure)?;
+        std::future::ready(self.hub.update_now(&self.access).and_then(|outcome| {
+            self.access.registered()?;
             cx.reply(outcome)
         }))
     }
 
     async fn set_channel(&self, cx: Context, channel: Channel) -> rrpc::HandlerResult<UpdateResult> {
-        let outcome = self
-            .hub
-            .set_update_channel(self.access.clone(), cx.deadline(), channel)
-            .await
-            .map_err(|e| super::lists::failure(e.code))?
-            .ok_or(rrpc::Error::Timeout)?;
-        cx.reply(outcome)
+        cx.reply(self.hub.set_update_channel(self.access.clone(), cx.deadline(), channel).await?)
     }
 
     async fn check(&self, cx: Context) -> rrpc::HandlerResult<UpdateResult> {
@@ -43,7 +34,7 @@ impl HubUpdates for Service {
     }
 
     async fn check_and_update(&self, cx: Context) -> rrpc::HandlerResult<UpdateOutcome> {
-        self.access.authorize_registered().map_err(|e| super::lists::failure(e.code))?;
+        self.access.registered()?;
         if let Some(outcome) = self.read_until(cx.deadline(), self.hub.refresh_for_update()).await? {
             return cx.reply(outcome);
         }

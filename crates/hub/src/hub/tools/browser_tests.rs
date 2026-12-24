@@ -6,7 +6,8 @@ use std::sync::Arc;
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Settings;
 use protocol::client::ErrorCode;
-use protocol::model::{AgentKind, AskKey, HubSettingsChange, Session, SessionId, Workspace, WorkspaceId};
+use protocol::client::switches::Switch;
+use protocol::model::{AgentKind, AskKey, Session, SessionId, Workspace, WorkspaceId};
 use protocol::worker::{
     AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection, UseBrowser,
     WorkerAsk,
@@ -21,10 +22,6 @@ use crate::worker_link::WorkerLink;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// An address the stand-in for Chrome shows `file:///etc/hosts` for, as a tab that went back to it would.
 const GOES_TO_A_FILE: &str = "https://goes-to-a-file.invalid/";
-
-async fn turn_browser(hub: &Arc<Hub>, on: bool) {
-    hub.hub_configure(HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }).await.unwrap();
-}
 
 /// What the tool said, as the worker of `workspace` would hear it for `chat`.
 async fn call(hub: &Arc<Hub>, workspace: &WorkspaceId, chat: &SessionId, tool: BrowserTool) -> BrowserAnswer {
@@ -70,7 +67,7 @@ async fn an_agent_sees_its_own_chats_tab_and_lists_only_its_own_workspaces_tabs(
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
     let b = another_chat(&hub, &w).await;
     let (v, elsewhere) = a_chat(&hub).await;
@@ -105,7 +102,7 @@ async fn a_chat_switched_to_another_of_its_workspaces_tabs_screenshots_that_one_
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
     let b = another_chat(&hub, &w).await;
     let (v, elsewhere) = a_chat(&hub).await;
@@ -142,11 +139,11 @@ async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_a
 
     let never_on = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     let started_while_off = record.browsers();
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
-    turn_browser(&hub, false).await;
+    hub.set_test_switch(Switch::Browser, false).await;
     let off = call(&hub, &w.id, &a.id, BrowserTool::Snapshot { find: None }).await;
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let again = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     let after = call(&hub, &w.id, &a.id, BrowserTool::TakeScreenshot).await;
     stop(&hub, &record).await;
@@ -191,7 +188,7 @@ async fn a_navigation_to_an_address_that_isnt_http_or_https_is_refused_with_noth
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
 
     let refused = call(&hub, &w.id, &a.id, BrowserTool::Navigate { url: "file:///etc/hosts".to_string() }).await;
@@ -213,7 +210,7 @@ async fn a_key_that_isnt_ones_name_is_refused_with_nothing_sent_to_chrome() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
 
     let refused = call(&hub, &w.id, &a.id, BrowserTool::PressKey { key: "Hyper+q".to_string() }).await;
@@ -230,7 +227,7 @@ async fn answering_a_dialog_when_none_is_open_says_so_with_nothing_sent_to_chrom
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
 
     call(&hub, &w.id, &a.id, BrowserTool::Navigate { url: "https://example.com/".to_string() }).await;
@@ -256,7 +253,7 @@ async fn no_tool_reads_or_acts_on_a_tab_at_an_address_the_browser_doesnt_open_bu
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
     let navigate = |url: &str| BrowserTool::Navigate { url: url.to_string() };
     let first = BrowserElement::new(1);
@@ -314,7 +311,7 @@ async fn a_call_asked_again_with_its_key_is_sent_to_chrome_once() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let record = with_a_stand_in(dir.path());
-    turn_browser(&hub, true).await;
+    hub.set_test_switch(Switch::Browser, true).await;
     let (w, a) = a_chat(&hub).await;
     let evaluate = || BrowserTool::Evaluate { function: "() => document.title".to_string() };
     let press = || BrowserTool::PressKey { key: "Enter".to_string() };

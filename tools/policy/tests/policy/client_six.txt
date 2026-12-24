@@ -1,3 +1,15 @@
+HubSettings.account_defaults
+HubSettings.allow_asked_in_full_access
+HubSettings.auto_update
+HubSettings.browser_on
+HubSettings.clones
+HubSettings.codex_apps_on
+HubSettings.computer_on
+HubSettings.github
+HubSettings.keep_awake
+HubSettings.local_project_github
+HubSettings.project_tool_servers
+HubSettings.rev
 account_connect
 account_disconnect
 account_sign_in_cancel

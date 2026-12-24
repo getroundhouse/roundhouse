@@ -252,7 +252,6 @@ pub(super) fn settings(keep_awake: bool, rev: u64) -> HubSettings {
         codex_apps_on: Some(false),
         project_tool_servers: false,
         auto_update: None,
-        update_channel: None,
         local_project_github: None,
         github: None,
         rev: Rev::new(rev),

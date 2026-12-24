@@ -118,6 +118,7 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
         let reply = hub.wire().hold_seven_replies("HubSwitches.set", outcome);
         ui.click_label(KEEP_AWAKE);
         ui.wait("the pending switch", |ui| reply.held() == 1 && keep_awake_switch(ui) == (true, false));
+        assert!(switch(&mut ui, BROWSER).1, "a pending Keep awake edit disabled the browser switch");
         for &on in updates {
             set(on);
             ui.wait("the newer switch value", |ui| keep_awake_switch(ui) == (on, false));
@@ -127,6 +128,7 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
         ui.wait("the switch reply", |ui| {
             keep_awake_switch(ui) == (last, true) && ui.has(format!("refused-{KEEP_AWAKE}")) == refused
         });
+        assert!(!ui.has(format!("refused-{BROWSER}")));
         assert_eq!(hub.asked().count("HubSwitches.set"), calls + 1);
     }
 }

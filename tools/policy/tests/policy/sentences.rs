@@ -48,7 +48,7 @@ const LONG_SENTENCES: &[(&str, usize)] = &[
     ("docs/standards/manual-checks.md", 15),
     ("docs/standards/merging.md", 1),
     ("docs/standards/platforms.md", 2),
-    ("docs/standards/reviews.md", 9),
+    ("docs/standards/reviews.md", 8),
     ("docs/standards/stacks.md", 5),
     ("docs/standards/workarounds.md", 1),
 ];

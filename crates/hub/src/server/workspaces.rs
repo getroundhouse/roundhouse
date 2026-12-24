@@ -45,7 +45,7 @@ impl Service {
         cx: Context,
         change: impl Future<Output = Result<T, ApiError>>,
     ) -> HandlerResult<Outcome<T>> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         // Once started, the hub must finish or put the workspace back even if the caller leaves.
         let _count = Counted::request(&self.hub);
         let result = change.await;

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::updates::{Channel, Check, Reading, UpdateAttempt, UpdateOutcome, UpdateStatus};
-use protocol::model::{HubSettings, Rev, WorkerTarget};
+use protocol::model::{Rev, WorkerTarget};
 use providers::WorkerBinary;
 use tokio::sync::{Semaphore, watch};
 use tokio::time::MissedTickBehavior;
@@ -14,6 +14,7 @@ use update_feed::Archive;
 
 use super::reading::{Download, UpdateFeed, read};
 use crate::hub::Hub;
+use crate::store::Preferences;
 
 /// How long the hub waits to read a feed again whose signature didn't match, as one being published can be, as the
 /// app waits.
@@ -126,11 +127,11 @@ impl Updates {
         self.changed.receiver_count()
     }
 
-    pub(crate) fn configure(&self, settings: &HubSettings) {
+    pub(crate) fn configure(&self, saved: &Preferences) {
         self.change(|found| {
-            found.automatic = settings.auto_update == Some(true);
-            if self.updates_itself() && found.status.channel != settings.update_channel {
-                found.status.channel = settings.update_channel;
+            found.automatic = saved.settings.auto_update == Some(true);
+            if self.updates_itself() && found.status.channel != Some(saved.channel) {
+                found.status.channel = Some(saved.channel);
                 found.status.check = Check::NotChecked;
                 found.status.ahead = None;
                 found.archive = None;

@@ -1,3 +1,4 @@
+use protocol::client::updates::Channel;
 use protocol::model::{AccountDefault, GithubAccountId, GithubSettings, HubId, HubSettings, SentCredential};
 use rusqlite::Connection;
 
@@ -14,9 +15,18 @@ columns! {
     struct DefaultColumns { agent, account_id, automatic }
 }
 
-/// As they're stored, whatever the hub can do. Which of them a client sees is the hub's to say, as
-/// [`Hub::as_clients_see`](crate::hub::Hub::as_clients_see) does.
+/// The hub reads both in one snapshot. Client 6 receives only the settings record.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Preferences {
+    pub settings: HubSettings,
+    pub channel: Channel,
+}
+
 pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
+    Ok(preferences(conn)?.settings)
+}
+
+pub(super) fn preferences(conn: &Connection) -> rusqlite::Result<Preferences> {
     let c = SettingsColumns::at(0);
     conn.query_row(&format!("SELECT {} FROM hub_settings", SettingsColumns::LIST), [], |row| {
         // The outer SELECT remains active while the defaults are read, keeping one SQLite snapshot.
@@ -32,7 +42,7 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(HubSettings {
+        let settings = HubSettings {
             clones: Some(json_at(row, c.clones)?.unwrap_or_default()),
             account_defaults: Some(account_defaults),
             keep_awake: row.at(c.keep_awake)?,
@@ -42,7 +52,6 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
             codex_apps_on: Some(row.at(c.codex_apps_on)?),
             project_tool_servers: true,
             auto_update: Some(row.at(c.auto_update)?),
-            update_channel: Some(text_at(row, c.update_channel)?),
             local_project_github: Some(row.at(c.local_project_github)?),
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
@@ -51,7 +60,8 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
                 set_up: json_at(row, c.github_set_up)?.unwrap_or_default(),
             }),
             rev: rev_of(row, c.rev)?,
-        })
+        };
+        Ok(Preferences { settings, channel: text_at(row, c.update_channel)? })
     })
 }
 
@@ -92,6 +102,10 @@ impl Store {
     pub fn hub_id(&self) -> Result<HubId, StoreError> {
         let id: String = lock(&self.reader).query_row("SELECT hub_id FROM hub_identity", [], OneValue::read)?;
         Ok(id.as_str().into())
+    }
+
+    pub fn preferences(&self) -> Result<Preferences, StoreError> {
+        Ok(preferences(&lock(&self.reader))?)
     }
 
     pub fn hub_settings(&self) -> Result<HubSettings, StoreError> {

@@ -29,7 +29,7 @@ impl Projects for Service {
     }
 
     async fn add(&self, cx: Context, plan: ProjectAdd) -> HandlerResult<Outcome<ProjectAddition>> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let _count = Counted::request(&self.hub);
         let answer = self.hub.add_project(plan).await;
         self.access.authorize().map_err(|e| failure(e.code))?;
@@ -37,18 +37,13 @@ impl Projects for Service {
     }
 
     async fn check_folder(&self, cx: Context, path: String) -> HandlerResult<Outcome<ProjectFolder>> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let answer = self.access.read_until(cx.deadline(), self.hub.check_project_folder(path)).await?;
         cx.reply(answer.into())
     }
 
     fn cancel_add(&self, cx: Context, id: ClientRequestId) -> impl Future<Output = HandlerResult<bool>> {
-        let answer = self
-            .access
-            .authorize_registered()
-            .map_err(|e| failure(e.code))
-            .and_then(|()| cx.reply(self.hub.cancel_add(&id)));
-        std::future::ready(answer)
+        std::future::ready(self.access.registered().and_then(|()| cx.reply(self.hub.cancel_add(&id))))
     }
 
     fn progress(
@@ -86,7 +81,7 @@ impl Projects for Service {
 
 impl Service {
     fn progress_feed(&self, cx: &Context, id: ClientRequestId) -> Result<Feed<ProjectProgress, ProjectProgress>> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         // The subscription can arrive before the add, on another stream.
         let waiting = self.hub.addition_changes();
         let initial = self.hub.project_progress(&id);
@@ -104,7 +99,7 @@ impl Service {
                 let mut state = following.lock().await;
                 loop {
                     state.0.changed().await.map_err(|_| Error::Disconnected)?;
-                    access.authorize_registered().map_err(|e| failure(e.code))?;
+                    access.registered()?;
                     let value = hub.project_progress(&id);
                     if value != state.1 {
                         state.1 = value.clone();

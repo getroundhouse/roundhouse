@@ -3,22 +3,21 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use protocol::client::ApiError;
-#[cfg(test)]
-use protocol::client::ErrorCode;
 use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::client::updates::{Channel, UpdateRefusal, UpdateResult};
-use protocol::model::{HubSettings, HubSettingsChange};
+use protocol::model::HubSettings;
 
 use super::{Counted, Hub, off_thread};
 use crate::browser_sessions::HubBrowser;
 use crate::incoming::ClientAccess;
-use crate::store::{Scan, SwitchEdit};
+use crate::store::{Preference, Preferences, Scan, StoreError};
 
 impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
-    pub(crate) fn carry_out(&self, settings: &HubSettings) {
+    pub(crate) fn carry_out(&self, saved: &Preferences) {
+        let settings = &saved.settings;
         self.awake.want(settings.keep_awake);
-        self.updates.configure(settings);
+        self.updates.configure(saved);
         let allows = settings.allow_asked_in_full_access == Some(true);
         self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));
@@ -34,7 +33,6 @@ impl Hub {
         HubSettings {
             browser_on: settings.browser_on.filter(|_| self.offers(Switch::Browser)),
             auto_update: settings.auto_update.filter(|_| self.offers(Switch::AutomaticUpdates)),
-            update_channel: settings.update_channel.filter(|_| self.updates.updates_itself()),
             ..settings
         }
     }
@@ -76,8 +74,14 @@ impl Hub {
         deadline: Instant,
         setting: Switch,
         on: bool,
-    ) -> Result<Option<SetOutcome>, ApiError> {
-        self.set_preference(access, deadline, setting.change(on), self.offers(setting)).await
+    ) -> rrpc::Result<SetOutcome> {
+        access.registered()?;
+        if !self.offers(setting) {
+            return Ok(SetOutcome::Unavailable);
+        }
+
+        self.set_preference(access, deadline, Preference::Switch(setting, on)).await?;
+        Ok(SetOutcome::Applied)
     }
 
     pub(crate) async fn set_update_channel(
@@ -85,101 +89,66 @@ impl Hub {
         access: ClientAccess,
         deadline: Instant,
         channel: Channel,
-    ) -> Result<Option<UpdateResult>, ApiError> {
+    ) -> rrpc::Result<UpdateResult> {
+        access.registered()?;
         if channel == Channel::Unknown {
-            access.authorize_registered()?;
-            return Ok(Some(Err(UpdateRefusal::UnknownChannel)));
+            return Ok(Err(UpdateRefusal::UnknownChannel));
         }
-        let change = HubSettingsChange { update_channel: Some(channel), ..HubSettingsChange::default() };
-        let outcome = self.set_preference(access, deadline, change, self.updates.updates_itself()).await?;
-        Ok(outcome.map(|outcome| match outcome {
-            SetOutcome::Applied => Ok(()),
-            SetOutcome::Unavailable => Err(UpdateRefusal::NotManaged),
-        }))
+        if !self.updates.updates_itself() {
+            return Ok(Err(UpdateRefusal::NotManaged));
+        }
+        self.set_preference(access, deadline, Preference::UpdateChannel(channel)).await?;
+        Ok(Ok(()))
     }
 
     async fn set_preference(
         self: &Arc<Self>,
         access: ClientAccess,
         deadline: Instant,
-        change: HubSettingsChange,
-        available: bool,
-    ) -> Result<Option<SetOutcome>, ApiError> {
-        access.authorize_registered()?;
+        change: Preference,
+    ) -> rrpc::Result<()> {
         let hub = self.clone();
         let count = Counted::request(self);
-        off_thread(move || {
+        off_thread(move || -> Result<_, StoreError> {
             let _count = count;
             // Order edits through publication, without holding the database writer during effects.
-            let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(None) };
-            let edit =
-                hub.store.set_preference(deadline, || access.authorize_registered(), available.then_some(&change))?;
-            let outcome = match edit {
-                SwitchEdit::TimedOut => return Ok(None),
-                SwitchEdit::Unavailable => SetOutcome::Unavailable,
-                SwitchEdit::Applied(settings) => {
-                    hub.publish_settings(*settings, &change);
-                    SetOutcome::Applied
-                }
+            let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(Err(rrpc::Error::Timeout)) };
+            let saved = match hub.store.set_preference(deadline, || access.registered(), change)? {
+                Ok(saved) => saved,
+                Err(error) => return Ok(Err(error)),
             };
-            access.authorize()?;
-            Ok::<_, ApiError>(Some(outcome))
+            hub.carry_out(&saved);
+            hub.tell_settings(saved.settings);
+            hub.switch_changes.send_replace(());
+            // Even an explicit On that left the row unchanged wakes the update check.
+            if matches!(change, Preference::Switch(Switch::AutomaticUpdates, true)) {
+                hub.updates.clients.look_again();
+            }
+            Ok(access.authorize().map_err(|_| rrpc::Error::Unauthorized))
         })
         .await
-    }
-
-    fn publish_settings(&self, settings: HubSettings, change: &HubSettingsChange) {
-        self.carry_out(&settings);
-        self.tell_settings(settings);
-        self.switch_changes.send_replace(());
-        // Even an explicit On that left the row unchanged wakes the update check.
-        if change.auto_update == Some(true) {
-            self.updates.clients.look_again();
-        }
+        .map_err(|_| rrpc::Error::Internal)?
     }
 
     #[cfg(test)]
-    pub(crate) async fn hub_configure(self: &Arc<Self>, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
+    pub(crate) async fn set_test_switch(self: &Arc<Self>, setting: Switch, on: bool) {
         let (access, _registration) = ClientAccess::for_test("settings");
-        for (setting, value) in [
-            (Switch::KeepAwake, change.keep_awake),
-            (Switch::AllowAskedInFullAccess, change.allow_asked_in_full_access),
-            (Switch::Browser, change.browser_on),
-            (Switch::Computer, change.computer_on),
-            (Switch::CodexApps, change.codex_apps_on),
-            (Switch::LocalProjectGithub, change.local_project_github),
-            (Switch::AutomaticUpdates, change.auto_update),
-        ] {
-            let Some(on) = value else { continue };
-            let deadline = Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
-            match self.set_switch(access.clone(), deadline, setting, on).await? {
-                Some(SetOutcome::Applied) => {}
-                None | Some(SetOutcome::Unavailable) => {
-                    return Err(ApiError::new(ErrorCode::Unavailable, "Switch unavailable"));
-                }
-            }
-        }
-        Ok(self.as_clients_see(self.blocking(crate::store::Store::hub_settings).await?))
+        let deadline = Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
+        assert_eq!(self.set_switch(access, deadline, setting, on).await, Ok(SetOutcome::Applied));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use protocol::client::HubNotice;
-    use protocol::model::HubSettingsChange;
+    use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 
     use crate::browser_sessions::BrowserError;
     use crate::browser_sessions::tests::stand_in::with_a_stand_in;
     use crate::hub::tests::{hub_in, hub_in_again, hub_running_no_browser};
 
-    fn browser(on: bool) -> HubSettingsChange {
-        HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
-    }
-
     #[tokio::test]
     async fn publication_holds_back_the_next_switch_but_releases_the_database_writer() {
-        use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
-
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let api = HubSwitchesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
@@ -203,7 +172,7 @@ mod tests {
         release.send(()).unwrap();
         reader.await.unwrap();
         assert_eq!(saving.await.unwrap(), Ok(SetOutcome::Applied));
-        hub.hub_configure(Switch::Computer.change(false)).await.unwrap();
+        hub.set_test_switch(Switch::Computer, false).await;
         assert!(!hub.computer_on());
     }
 
@@ -213,21 +182,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         with_a_stand_in(dir.path());
-        hub.carry_out(&hub.store.hub_settings().unwrap());
+        hub.carry_out(&hub.store.preferences().unwrap());
         let (w, s) = ("w".into(), "s".into());
 
         let at_first = hub.browser.chat_tab(&w, &s).await;
-        let on = hub.hub_configure(browser(true)).await.unwrap();
+        hub.set_test_switch(Switch::Browser, true).await;
+        let on = hub.store.hub_settings().unwrap();
         let opened = hub.browser.chat_tab(&w, &s).await.unwrap();
-        let asleep = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
-        let other = hub.hub_configure(asleep).await.unwrap();
+        hub.set_test_switch(Switch::KeepAwake, false).await;
+        let other = hub.store.hub_settings().unwrap();
         let same = hub.browser.chat_tab(&w, &s).await.unwrap();
         hub.browser.stop().await;
         drop(hub);
         let again = hub_in_again(dir.path());
-        again.carry_out(&again.store.hub_settings().unwrap());
+        again.carry_out(&again.store.preferences().unwrap());
         let restarted = again.browser.chat_tab(&w, &s).await;
-        let off = again.hub_configure(browser(false)).await.unwrap();
+        again.set_test_switch(Switch::Browser, false).await;
+        let off = again.store.hub_settings().unwrap();
         let refused = again.browser.chat_tab(&w, &s).await;
         again.browser.stop().await;
 
@@ -245,11 +216,12 @@ mod tests {
      {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_running_no_browser(dir.path());
-        hub.store.change_hub_settings(&browser(true)).unwrap();
+        hub.store.seed_switch(Switch::Browser, true).unwrap();
         let mut feed = hub.subscribe_feed();
 
-        let answered = hub.hub_configure(HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() });
-        let answered = answered.await.unwrap();
+        let client = HubSwitchesClient::new(hub.seven_for_test("desktop", tokio::runtime::Handle::current()));
+        assert_eq!(client.set(Switch::KeepAwake, false).await, Ok(SetOutcome::Applied));
+        let current = client.current().snapshot().await.unwrap();
         let listed = hub.records_list().await.unwrap().hub_settings.unwrap();
         let told = std::sync::Arc::unwrap_or_clone(feed.try_recv().unwrap());
         let refused = hub.browser.chat_tab(&"w".into(), &"s".into()).await;
@@ -258,10 +230,10 @@ mod tests {
         assert!(matches!(refused, Err(BrowserError::Off)), "{refused:?}");
         let kept = hub.store.hub_settings().unwrap();
         assert_eq!((kept.browser_on, kept.auto_update), (Some(true), Some(true)), "what's stored stays");
-        assert_eq!([answered.browser_on, listed.browser_on, told.browser_on], [None; 3]);
-        assert_eq!([answered.auto_update, listed.auto_update, told.auto_update], [None; 3]);
+        assert_eq!([current.browser_on, listed.browser_on, told.browser_on], [None; 3]);
+        assert_eq!([current.auto_update, listed.auto_update, told.auto_update], [None; 3]);
         assert_eq!(
-            [answered.keep_awake, listed.keep_awake, told.keep_awake],
+            [current.keep_awake, listed.keep_awake, told.keep_awake],
             [false; 3],
             "the others say what they are"
         );
@@ -271,21 +243,21 @@ mod tests {
     async fn codex_apps_starts_off_follows_the_setting_and_survives_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
-        hub.carry_out(&hub.store.hub_settings().unwrap());
+        hub.carry_out(&hub.store.preferences().unwrap());
         assert!(!hub.codex_apps_on());
 
-        let on = hub.hub_configure(HubSettingsChange { codex_apps_on: Some(true), ..Default::default() }).await;
-        let on = on.unwrap();
+        hub.set_test_switch(Switch::CodexApps, true).await;
+        let on = hub.store.hub_settings().unwrap();
         assert_eq!(on.codex_apps_on, Some(true));
         assert!(hub.codex_apps_on());
 
         drop(hub);
         let again = hub_in_again(dir.path());
-        again.carry_out(&again.store.hub_settings().unwrap());
+        again.carry_out(&again.store.preferences().unwrap());
         assert!(again.codex_apps_on());
 
-        let off = again.hub_configure(HubSettingsChange { codex_apps_on: Some(false), ..Default::default() }).await;
-        let off = off.unwrap();
+        again.set_test_switch(Switch::CodexApps, false).await;
+        let off = again.store.hub_settings().unwrap();
         assert_eq!(off.codex_apps_on, Some(false));
         assert!(!again.codex_apps_on());
     }

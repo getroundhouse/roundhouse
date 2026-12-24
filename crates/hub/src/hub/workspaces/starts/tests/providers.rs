@@ -280,7 +280,7 @@ async fn local_project_github_changes_only_the_next_worker_and_follows_the_proje
     let start = |name: &str| hub.workspace_create("r".into(), Some(name.to_owned()), None, None);
     let first = start("birch").await.unwrap();
     assert_eq!(asked.credentials(&first.instance_id), [GithubCredential::MachineLogin]);
-    hub.hub_configure(Switch::LocalProjectGithub.change(true)).await.unwrap();
+    hub.set_test_switch(Switch::LocalProjectGithub, true).await;
     let blocked = start("pine").await.unwrap();
     assert!(matches!(asked.credentials(&blocked.instance_id).as_slice(), [GithubCredential::Blocked { .. }]));
     connect_github(&hub, 7, "ada", "ada");
@@ -298,7 +298,7 @@ async fn local_project_github_changes_only_the_next_worker_and_follows_the_proje
     assert!(matches!(asked.credentials(&managed.instance_id).as_slice(),
         [GithubCredential::Account(login)] if login.token == GithubToken::new("grace")));
     assert_eq!(asked.credentials(&first.instance_id), [GithubCredential::MachineLogin]);
-    hub.hub_configure(Switch::LocalProjectGithub.change(false)).await.unwrap();
+    hub.set_test_switch(Switch::LocalProjectGithub, false).await;
     let last = start("fir").await.unwrap();
     assert_eq!(asked.credentials(&last.instance_id), [GithubCredential::MachineLogin]);
     let choices = hub.store.worker_logins().unwrap();

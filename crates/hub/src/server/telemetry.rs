@@ -1,20 +1,18 @@
 use protocol::client::telemetry::{Batch, Receipt, Telemetry};
 use rrpc::{Context, HandlerResult};
 
-use super::lists::failure;
 use super::rpc::Service;
 
 impl Telemetry for Service {
     async fn submit(&self, cx: Context, batch: Batch) -> HandlerResult<Receipt> {
-        let authorize = || self.access.authorize_registered().map_err(|e| failure(e.code));
-        authorize()?;
+        self.access.registered()?;
         let access = self.access.clone();
         let submit = self
             .hub
             .telemetry
-            .client(access.key.clone(), batch, self.hub.now_ms(), move || access.authorize_registered().is_ok());
+            .client(access.key.clone(), batch, self.hub.now_ms(), move || access.registered().is_ok());
         let receipt = self.read_until(cx.deadline(), submit).await?;
-        authorize()?;
+        self.access.registered()?;
         cx.reply(receipt)
     }
 }

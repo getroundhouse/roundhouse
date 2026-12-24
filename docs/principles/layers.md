@@ -60,6 +60,6 @@ Keep these crates independent of UI and async runtimes so any client can use the
 
 Handlers in `hub::server` and `worker::serve` parse a request, call one operation and map its result. Operations hold the logic, one module per area. Keep SQL with the crate that owns the database. Use `hub::store` for the hub's SQLite database and `hub-telemetry` for telemetry. Keep calls to outside systems in [integrations](outside-systems.md). Reuse types across layers when the meaning is unchanged.
 
-In rRPC, [application refusals](protocol.md#mutations) belong in the service's result. Reserve `rrpc::Error` for call failures. In JSON, use `protocol::client::ApiError`. Callers and tests match `code`. Reserve `message` for people. Add a code only when callers must distinguish a condition.
+Use [typed refusals](protocol.md#mutations) in rRPC. JSON handlers use `protocol::client::ApiError`. Callers and tests match `code`. Reserve `message` for people. Add a code only when callers must distinguish a condition.
 
 Keep lower-level errors when conversion would lose the cause. Centralize each crate's error mapping and log `Internal` failures there with their source.

@@ -7,9 +7,8 @@ use std::time::Duration;
 
 use fetching::serving::Reply;
 use process::testing::Shipped;
-use protocol::client::ErrorCode;
+use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 use protocol::client::updates::{Channel, HubUpdatesClient, UpdateAttempt, UpdateOutcome, UpdateRefusal, UpdateStatus};
-use protocol::model::HubSettingsChange;
 
 use super::looking::{archive_name, on, served_with_archive};
 use crate::hub::tests::hub_in;
@@ -32,7 +31,7 @@ fn release_of(version: &str, archive: &[u8]) -> String {
 /// `archive`.
 pub(super) fn reading_update(dir: &std::path::Path, archive: &[u8], served: Reply) -> (Arc<crate::hub::Hub>, Source) {
     let hub = hub_in(dir);
-    hub.carry_out(&hub.store().hub_settings().unwrap());
+    hub.carry_out(&hub.store().preferences().unwrap());
     let feed = served_with_archive(release_of("0.1.9", archive), served);
     hub.updates.read_from(feed.clone(), "0.1.8", dir.join("service"));
     (hub, on(feed, "0.1.8", dir))
@@ -127,24 +126,22 @@ async fn a_hub_that_doesnt_read_the_feed_refuses_to_update_or_to_be_set_to_updat
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
 
-    let api = HubUpdatesClient::new(hub.seven_for_test("cli", tokio::runtime::Handle::current()));
-    let before = hub.store().hub_settings().unwrap();
-    let refused = request(&hub).await;
-    let unset = hub.hub_configure(updating_itself(true)).await.unwrap_err();
+    let client = hub.seven_for_test("cli", tokio::runtime::Handle::current());
+    let api = HubUpdatesClient::new(client.clone());
+    let switches = HubSwitchesClient::new(client);
+    let before = hub.store().preferences().unwrap();
+
+    let refused = api.update().await.unwrap();
+    let unset = switches.set(Switch::AutomaticUpdates, true).await;
 
     assert_eq!(api.check().await, Ok(Err(UpdateRefusal::NotManaged)));
     assert_eq!(api.set_channel(Channel::Edge).await, Ok(Err(UpdateRefusal::NotManaged)));
     assert_eq!(api.current().snapshot().await.unwrap().channel, None);
-    assert_eq!(hub.store().hub_settings().unwrap(), before);
+    assert_eq!(hub.store().preferences().unwrap(), before);
     assert!(matches!(refused, UpdateOutcome::Unavailable { .. }));
-    assert_eq!(unset.code, ErrorCode::Unavailable, "{unset:?}");
+    assert_eq!(unset, Ok(SetOutcome::Unavailable));
     let listed = hub.records_list().await.unwrap().hub_settings.unwrap();
     assert_eq!(listed.auto_update, None, "it says nothing of it");
-    assert_eq!(listed.update_channel, None);
-}
-
-pub(super) fn updating_itself(on: bool) -> HubSettingsChange {
-    HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() }
 }
 
 #[tokio::test]

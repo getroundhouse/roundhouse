@@ -84,9 +84,8 @@ At a limit, split by responsibility, not into halves or numbered parts. A flat `
 
 ## Async and locks
 
-Follow [Concurrency](concurrency.md) when choosing who owns a task, how much work to admit and what to wait for at shutdown.
+See [Concurrency](concurrency.md) for task ownership, blocking work, admission and shutdown.
 
-- **Move finite blocking work off async workers with `spawn_blocking`.** Once it starts, aborting the task can't stop it.
 - **Locks that aren't held across `.await` use `parking_lot::Mutex`.** It doesn't poison, so `.lock()` can't fail and needs no `unwrap`. The trade-off is that after a panic, other tasks see whatever state the panic left, so hold locks briefly and do no I/O under them. `clippy::await_holding_lock` catches a guard held across `.await`.
 - **`tokio::sync::Mutex` is only for a lock that must be held across `.await`.**
 

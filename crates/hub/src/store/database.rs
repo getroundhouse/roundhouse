@@ -167,11 +167,21 @@ impl Store {
         authorize: impl FnOnce() -> rrpc::Result<()>,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<rrpc::Result<T>, StoreError> {
+        self.with_writer_until(deadline, authorize, |writer| self.lasting_on(writer, write))
+    }
+
+    /// Check the original registration after queueing, before starting the transaction.
+    pub(super) fn with_writer_until<T>(
+        &self,
+        deadline: Instant,
+        authorize: impl FnOnce() -> rrpc::Result<()>,
+        write: impl FnOnce(&mut Connection) -> Result<T, StoreError>,
+    ) -> Result<rrpc::Result<T>, StoreError> {
         let Some(mut writer) = self.writer_until(Some(deadline)) else { return Ok(Err(rrpc::Error::Timeout)) };
         if let Err(error) = authorize() {
             return Ok(Err(error));
         }
-        self.lasting_on(&mut writer, write).map(Ok)
+        write(&mut writer).map(Ok)
     }
 
     pub(super) fn lasting_on<T>(

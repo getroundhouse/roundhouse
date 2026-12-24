@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod tests;
 
-mod switches;
-pub(crate) use switches::SwitchEdit;
 mod settings_row;
+mod switches;
+pub use settings_row::Preferences;
 pub(super) use settings_row::hub_settings;
+pub(crate) use switches::Preference;

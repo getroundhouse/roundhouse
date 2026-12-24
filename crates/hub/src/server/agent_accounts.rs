@@ -13,7 +13,7 @@ impl AgentAccounts for Service {
     }
 
     async fn set_reserve(&self, cx: Context, account: AccountId, percent: Option<u8>) -> HandlerResult<ChoiceOutcome> {
-        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        self.access.registered()?;
         let reserve = match percent.map(Reserve::try_from).transpose() {
             Ok(value) => value,
             Err(e) => return cx.reply(ChoiceOutcome::Invalid(e.to_string())),

@@ -129,7 +129,7 @@ impl Hub {
         }));
         if let Some((feed, builds)) = config.update_feed {
             hub.updates.read_from(feed, config.build.version(), builds);
-            hub.updates.configure(&hub.store.hub_settings()?);
+            hub.updates.configure(&hub.store.preferences()?);
         }
         hub.publish_providers().await;
         Ok(hub)
