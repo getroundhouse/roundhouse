@@ -49,6 +49,7 @@ pub mod transcripts;
 mod typed;
 mod updates;
 mod workspace_level;
+mod workspaces;
 
 pub use api::{new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
 pub use chips::{ChipFeed, ChipKey, ChipView};

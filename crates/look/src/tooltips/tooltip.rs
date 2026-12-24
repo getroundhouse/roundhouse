@@ -1,7 +1,7 @@
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    AnyView, App, InteractiveElement as _, ParentElement as _, SharedString, StatefulInteractiveElement,
-    TestSupportExt as _, Window, div,
+    Anchor, AnchoredPositionMode, AnyView, App, Div, InteractiveElement as _, ParentElement as _, SharedString,
+    StatefulInteractiveElement, Styled as _, TestSupportExt as _, Window, anchored, deferred, div,
 };
 
 use crate::dimensions::Input;
@@ -47,6 +47,16 @@ pub(crate) fn tooltip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &m
         })
         .build(window, cx)
     }
+}
+
+/// Over whatever's around what it's a child of, for what was reached with the keyboard, which has no pointer resting on
+/// it.
+pub(crate) fn shown_above(words: SharedString, window: &mut Window, cx: &mut App) -> Div {
+    let tip = anchored()
+        .position_mode(AnchoredPositionMode::Local)
+        .anchor(Anchor::BottomLeft)
+        .child(tooltip(words)(window, cx));
+    div().absolute().top_0().child(deferred(tip))
 }
 
 #[cfg(any(test, feature = "testing"))]

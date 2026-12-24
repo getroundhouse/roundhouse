@@ -40,8 +40,11 @@ impl AppView {
 }
 
 #[cfg(any(test, feature = "testing"))]
+use {client_ui::QueryHandle, protocol::client::Outcome, protocol::client::projects::ProjectsClient};
+
+#[cfg(any(test, feature = "testing"))]
 impl AppView {
-    /// The dialog can receive a folder check or intermediate progress without touching the filesystem.
+    /// The dialog can receive a folder check or intermediate progress in place of what the hub says of it.
     pub fn prepare_project_dialog(
         &self,
         update: impl FnOnce(
@@ -53,7 +56,15 @@ impl AppView {
     ) {
         if let Some(dialog) = self.add_project.as_ref().and_then(WeakEntity::upgrade) {
             dialog.update(cx, |dialog, cx| {
-                update(&mut dialog.state, &mut dialog.folders);
+                let mut folders = std::collections::HashMap::new();
+                update(&mut dialog.state, &mut folders);
+                for (path, folder) in folders {
+                    let checking = path.clone();
+                    let check = move |api: ProjectsClient| api.check_folder(checking.clone());
+                    let read = QueryHandle::new(&dialog.hub, check, cx);
+                    read.set(Outcome::Response(folder), cx);
+                    dialog.folders.insert(path, read);
+                }
                 dialog.suggest(window, cx);
             });
         }

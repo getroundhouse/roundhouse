@@ -100,9 +100,9 @@ mod tests {
     use protocol::client::ClientRequest;
     use protocol::client::accounts::{AgentAccountsClient, Choice};
     use protocol::client::github_accounts::GithubLoginsClient;
-    use protocol::client::titles::{RenameOutcome, WorkspacesClient};
+    use protocol::client::titles::RenameOutcome;
     use protocol::client::v7::ClientToHub;
-    use protocol::client::workspaces::WorkspaceRename;
+    use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
     use protocol::model::{AgentKind, GhLogin};
     use rrpc::{Command, Link, Query, Request, Task};
     use tokio::sync::{mpsc, oneshot};

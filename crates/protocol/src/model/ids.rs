@@ -48,9 +48,12 @@ ids!(
     #[rrpc::message(transparent)]
     WorkspaceId,
     #[rrpc::message(transparent)]
+    SectionId,
+    #[rrpc::message(transparent)]
     DeviceId,
     #[rrpc::message(transparent)]
     SessionId,
+    #[rrpc::message(transparent)]
     CommentId,
     #[rrpc::message(transparent)]
     ApprovalId,
@@ -75,6 +78,7 @@ ids!(
     /// tool sent back. Unique within its session.
     #[rrpc::message(transparent)]
     AttachmentId,
+    #[rrpc::message(transparent)]
     ClientRequestId,
     /// One invocation across connections. Independent of the number used to deliver its reply.
     RpcId,
@@ -106,6 +110,7 @@ ids!(
     /// Unique within the session that asked.
     AskKey,
     /// A UUID the hub chose, since one GitHub user can be connected more than once.
+    #[rrpc::message(transparent)]
     GithubAccountId,
     /// What GitHub's API calls a user's `login`. The user can change it, and GitHub compares it without case, so a
     /// user is told apart by its [`GithubUserId`](super::GithubUserId).
@@ -125,6 +130,7 @@ ids!(
     ToolServerSaveId,
     GithubAppSlug,
     /// The GraphQL `id`, such as `R_kgDOJbBqvw`, which GitHub keeps through a rename and a move to another owner.
+    #[rrpc::message(transparent)]
     GithubRepositoryId,
     /// A UUID chosen by the client that opens the terminal, so opening it again can't open two. It names files, so the
     /// worker refuses one that can't name a file.

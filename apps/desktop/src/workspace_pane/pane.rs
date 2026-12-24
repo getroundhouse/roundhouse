@@ -5,6 +5,7 @@ use client_core::records::InWorkspace;
 use client_core::tool_servers::ReloadRequest;
 use client_core::{Drafts, Hub, RecordsFeed, Round};
 use client_transcript::Transcript;
+use client_ui::CommandHandle;
 use client_ui::references::References;
 use conversation::Conversations;
 use file_tab::FileTab;
@@ -20,7 +21,6 @@ use super::{
 };
 use crate::all_files::AllFiles;
 use crate::attached::Attachments;
-use crate::busy::Busy;
 use crate::changes::Changes;
 use crate::file_diff::FileDiff;
 use crate::file_view::FileView;
@@ -125,8 +125,8 @@ pub struct WorkspacePane {
     /// Links drawn in the composer and the queue above it.
     pub(super) composer_references: References<()>,
     pub(super) closed_menu: closed::Menu,
-    pub(super) busy: Busy,
-    pub(super) retitling: bool,
+    pub(super) workspace_change: CommandHandle,
+    pub(super) retitling: CommandHandle,
     pub(super) reading: Reading,
     pub(super) dictation_chat: Option<SessionId>,
     pub(super) talking: Option<conversing::Talking>,
@@ -157,11 +157,12 @@ impl WorkspacePane {
     pub(crate) fn new(
         of_hub: OfHub,
         shown: InWorkspace,
+        retitling: &CommandHandle,
         requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let OfHub { linked, records, conversations, tool_sign_in, machine } = of_hub;
+        let OfHub { linked, records, conversations, tool_sign_in, machine, workspace_change } = of_hub;
         let (round, keeper) = (linked.round(), linked.drafts());
         let composer = composer::new_input(window, cx);
         let on_settings = Self::follow_settings(cx);
@@ -189,8 +190,8 @@ impl WorkspacePane {
             queue_edit: None,
             composer_references,
             closed_menu: closed::Menu::Shut,
-            busy: Busy::Free,
-            retitling: false,
+            workspace_change: workspace_change.shared(cx),
+            retitling: retitling.shared(cx),
             reading: Reading::default(),
             level_preview: None,
             model_picker: None,

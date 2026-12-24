@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use protocol::client::{
     ApiError, ClientRequest, ErrorCode, Incoming, accounts, admin, agent, attachments, comments, conversation, drafts,
-    files, github_accounts, github_apps, log, new_workspace, queue, references, sessions, tool_server_saves,
-    tool_servers, tool_sign_ins, waits, workspaces,
+    files, github_accounts, github_apps, log, queue, references, sessions, tool_server_saves, tool_servers,
+    tool_sign_ins, waits, workspaces,
 };
 use protocol::model::ByteRange;
 
@@ -66,11 +66,8 @@ async fn perform<T: protocol::client::Respond>(
             connection.in_use.set(in_use);
             reply(())
         }
-        R::CheckProjectFolder(asked, reply) => reply(hub.check_project_folder(asked.path).await?),
         R::ChangeProject(asked, reply) => reply(hub.change_project(asked).await?),
         R::ChangeArchive(asked, reply) => reply(hub.change_archive(asked).await?),
-        R::ProjectAdd(plan, reply) => reply(hub.add_project(plan).await?),
-        R::ProjectProgress(asked, reply) => reply(hub.project_progress(&asked)),
         R::StartImageSetup(asked, reply) => reply(hub.start_image_setup(asked).await?),
         R::ChangeProvider(asked, reply) => reply(hub.change_provider(asked).await?),
         R::MachineInfo(_, reply) => reply(hub.machine_info().await?),
@@ -80,22 +77,9 @@ async fn perform<T: protocol::client::Respond>(
         R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
             text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,
         }),
-        R::ListRepositoryOwners(asked, reply) => reply(if asked.include_github {
-            hub.repository_owners().await?
-        } else {
-            protocol::client::github_repositories::RepositoryOwners { owners: vec![] }
-        }),
-        R::GithubRepositoryList(asked, reply) => reply(hub.github_repository_list(asked).await?),
         R::AgentList(reply) => reply(admin::Agents { agents: hub.agent_list() }),
-        R::WorkspaceArchive(workspaces::WorkspaceArchive { id, force }, reply) => {
-            reply(hub.workspace_archive(id, force).await?)
-        }
-        R::WorkspaceRestore(workspaces::WorkspaceRestore { id }, reply) => reply(hub.workspace_restore(id).await?),
         R::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id, draft }, reply) => {
             reply(hub.workspace_comment_draft(id, draft).await?)
-        }
-        R::WorkspaceRegenerateTitle(workspaces::WorkspaceRegenerateTitle { id }, reply) => {
-            reply(hub.workspace_regenerate_title(id).await?)
         }
         R::WorkspaceFileDiff(asked, reply) => reply(hub.workspace_file_diff(asked).await?),
         R::WorkspaceFiles(files::WorkspaceFiles { id }, reply) => reply(hub.workspace_files(id).await?),
@@ -195,9 +179,6 @@ async fn perform<T: protocol::client::Respond>(
         R::NewWorkspaceDraftFileRemove(drafts::NewWorkspaceDraftFileRemove { id }, reply) => {
             hub.file_remove(FileFor::NewWorkspace, id).await?;
             reply(())
-        }
-        R::NewWorkspaceCreate(new_workspace::NewWorkspaceCreate { made_of, client_request_id }, reply) => {
-            reply(hub.new_workspace_create(made_of, client_request_id).await?)
         }
         R::SessionAssignAccount(asked, reply) => reply(hub.session_assign_account(asked).await?),
         R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }, reply) => {

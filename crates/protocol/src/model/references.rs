@@ -3,9 +3,14 @@ use serde::{Deserialize, Serialize};
 use super::{GithubRepositoryName, PullRequest, Read};
 
 /// Issues and pull requests are counted together, from 1 to GraphQL's largest whole number.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(try_from = "u64")]
-pub struct IssueNumber(u64);
+pub struct IssueNumber(#[cbor(decode_with = "validated")] u64);
+
+fn validated<C>(decoder: &mut rrpc::minicbor::Decoder<'_>, _: &mut C) -> Result<u64, rrpc::minicbor::decode::Error> {
+    IssueNumber::try_from(decoder.u64()?).map(IssueNumber::get).map_err(rrpc::minicbor::decode::Error::message)
+}
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("an issue's or a pull request's number is between 1 and 2147483647")]

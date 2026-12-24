@@ -1,17 +1,10 @@
 use super::sessions::SessionRename;
-use super::workspaces::WorkspaceRename;
 use crate::client_to_hub::RPC_TIMEOUT;
 
 #[rrpc::service]
 pub trait Chats {
     #[rpc(timeout = RPC_TIMEOUT)]
     fn rename(request: SessionRename) -> Command<RenameOutcome>;
-}
-
-#[rrpc::service]
-pub trait Workspaces {
-    #[rpc(timeout = RPC_TIMEOUT)]
-    fn rename(request: WorkspaceRename) -> Command<RenameOutcome>;
 }
 
 #[must_use]

@@ -35,14 +35,13 @@ fn the_order_a_drag_saves_keeps_the_projects_it_doesnt_list_after_those_it_does(
 
 #[test]
 fn each_project_reaches_from_its_row_to_its_last_lines_bottom() {
-    let resting =
-        [Line::Heading, Line::Project(1), Line::Workspace(0), Line::Project(0), Line::Project(2), Line::Workspace(1)];
-    let tops = [0.0, 32.0, 72.0, 116.0, 160.0, 200.0, 236.0].map(px);
+    let resting = [Line::Project(1), Line::Workspace(0), Line::Project(0), Line::Project(2), Line::Workspace(1)];
+    let tops = [0.0, 40.0, 84.0, 128.0, 168.0, 204.0].map(px);
 
     let groups = groups(&resting, &tops, |project| ProjectId::from(format!("r{project}").as_str()), Heights::IN_TESTS);
 
     let named = |id: &str, reach: Range<f32>| (ProjectId::from(id), px(reach.start)..px(reach.end));
-    assert_eq!(groups, [named("r1", 32.0..108.0), named("r0", 116.0..152.0), named("r2", 160.0..236.0)]);
+    assert_eq!(groups, [named("r1", 0.0..76.0), named("r0", 84.0..120.0), named("r2", 128.0..204.0)]);
 }
 
 #[test]
@@ -86,7 +85,7 @@ proptest! {
 }
 
 fn laid(order: [usize; 2]) -> Vec<Range<Pixels>> {
-    let mut resting = vec![Line::Heading];
+    let mut resting = Vec::new();
     for project in order {
         resting.extend([Line::Project(project), Line::Workspace(2 * project), Line::Workspace(2 * project + 1)]);
     }

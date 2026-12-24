@@ -38,6 +38,7 @@ pub mod references;
 mod request;
 pub mod session_records;
 pub mod sessions;
+pub mod sidebar;
 pub mod subscriptions;
 pub mod switches;
 pub mod telemetry;

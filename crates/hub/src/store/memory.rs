@@ -51,6 +51,7 @@ fn open_rest(uri: &str, writer: Connection, clock: Clock) -> Result<Store, Store
         database: Database::Memory(uri.to_owned()),
         clock,
         project_changes: tokio::sync::watch::Sender::new(()),
+        sidebar_changes: tokio::sync::watch::Sender::new(()),
         durable: false,
     })
 }

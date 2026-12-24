@@ -25,6 +25,7 @@ impl Store {
         tx.execute("DELETE FROM workspaces WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
         tx.commit()?;
+        self.sidebar_changes.send_replace(());
         Ok((Some(rev), told))
     }
 
@@ -49,6 +50,9 @@ impl Store {
         )?;
         tx.execute("DELETE FROM workspaces WHERE status = ?", [&creating])?;
         tx.commit()?;
+        if !workspaces.is_empty() {
+            self.sidebar_changes.send_replace(());
+        }
         Ok(workspaces)
     }
 }

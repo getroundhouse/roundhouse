@@ -2,9 +2,9 @@ use std::time::Instant;
 
 use protocol::client::HubNotice;
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{Chats, ChatsClient, RenameOutcome, WorkspacesClient};
+use protocol::client::titles::{Chats, ChatsClient, RenameOutcome};
 use protocol::client::v7::ClientToHub;
-use protocol::client::workspaces::WorkspaceRename;
+use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::model::{Title, TitleSource};
 use rrpc::{Context, Error};
 

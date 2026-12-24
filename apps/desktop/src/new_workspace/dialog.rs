@@ -55,6 +55,8 @@ pub struct NewWorkspaceDialog {
     pub(super) model_lookup: client_ui::FollowedModels,
     pub(super) providers: SubscriptionHandle<protocol::client::providers::Configurations>,
     pub(super) project: ProjectId,
+    /// Chosen by the button that opened the dialog, independent of changes to its draft.
+    pub(crate) section: Option<protocol::model::SectionId>,
     pub(super) repository: Option<RepositoryId>,
     /// `None` for wherever the project's workspaces run.
     pub(super) provider: Option<ProviderName>,
@@ -164,6 +166,7 @@ impl NewWorkspaceDialog {
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
         Self {
             project,
+            section: None,
             repository: None,
             provider: None,
             offer,
@@ -277,7 +280,7 @@ impl NewWorkspaceDialog {
         let coming_back = self.stop_bringing_back();
         cx.notify();
         let prompt = Prompt::carrying(text, files);
-        Request { project: self.project.clone(), prompt, coming_back, made_of }
+        Request { project: self.project.clone(), section: self.section.clone(), prompt, coming_back, made_of }
     }
 
     /// Put the prompt before anything typed since. A newer model choice wins.

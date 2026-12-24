@@ -10,7 +10,6 @@ pub mod appimage;
 mod asking;
 mod assets;
 mod attached;
-pub mod busy;
 pub mod changes;
 pub mod checkout;
 mod composing;

@@ -20,7 +20,7 @@ use crate::menus::{Menu, RightClickMenu as _};
 use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::theme::{CHOSEN, PRESSED, UNDER_POINTER};
-use crate::tooltips::Tooltipped as _;
+use crate::tooltips::{Tooltipped as _, shown_above};
 use crate::typography::{Type, Typeset as _};
 
 /// Space around a list of individually rounded targets.
@@ -164,7 +164,8 @@ impl ListRow {
         self
     }
 
-    /// Where its words are cut short.
+    /// Where its words are cut short. A row that tracks its focus shows them above itself when it's reached with the
+    /// keyboard too.
     pub fn tooltip(mut self, words: impl Into<SharedString>) -> Self {
         self.tooltip = Some((words.into(), None));
         self
@@ -288,9 +289,12 @@ impl ListRow {
 }
 
 impl RenderOnce for ListRow {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let colors = colors(cx);
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (on, clickable) = (!self.off, self.on_click.is_some() && !self.off);
+        let reached = window.last_input_was_keyboard() && self.focus.as_ref().is_some_and(|f| f.is_focused(window));
+        let above = self.tooltip.take_if(|_| clickable && reached);
+        let above = above.map(|(words, _)| shown_above(words, window, cx).left(self.indent));
+        let colors = colors(cx);
         let drawn = self
             .container(window, cx)
             .test_support()
@@ -319,6 +323,7 @@ impl RenderOnce for ListRow {
             .when_some(self.on_let_go, |row, on_let_go| row.on_mouse_up(MouseButton::Left, on_let_go))
             .when_some(self.on_let_go_outside, |row, on_let_go| row.on_mouse_up_out(MouseButton::Left, on_let_go))
             .children(self.children)
+            .children(above)
             .when(self.end == End::Chevron && Width::of(window) == Width::Compact, |row| {
                 let chevron =
                     Icon::new(IconName::ChevronRight).sized(IconSize::Regular, window).text_color(colors.text_faint);

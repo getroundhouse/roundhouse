@@ -1,8 +1,8 @@
 //! Renames for [`client_core::Hub::send`] and [`client_core::Connection::send`].
 
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{ChatsClient, RenameOutcome, WorkspacesClient};
-use protocol::client::workspaces::WorkspaceRename;
+use protocol::client::titles::{ChatsClient, RenameOutcome};
+use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::model::{SessionId, WorkspaceId};
 use rrpc::Command;
 

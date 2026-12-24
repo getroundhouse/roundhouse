@@ -11,19 +11,6 @@ use protocol::model::{
 use super::{Connection, Result};
 
 impl Connection {
-    pub fn workspace_archive(&self, id: &WorkspaceId, force: bool) -> Result<Workspace> {
-        self.call(workspaces::WorkspaceArchive { id: id.clone(), force })
-    }
-
-    pub fn workspace_restore(&self, id: &WorkspaceId) -> Result<Workspace> {
-        self.call(workspaces::WorkspaceRestore { id: id.clone() })
-    }
-
-    /// Waits on a model, usually for a second or two.
-    pub fn workspace_regenerate_title(&self, id: &WorkspaceId) -> Result<Workspace> {
-        self.call(workspaces::WorkspaceRegenerateTitle { id: id.clone() })
-    }
-
     /// The page from the patch's line `first_line`, which is 0 or the `next_line` of the page before. `from` is where a
     /// rename moved it from. A hub whose worker is older refuses it, and a worker from before `untracked` answers with
     /// the tracked entry at the path.

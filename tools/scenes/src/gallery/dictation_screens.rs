@@ -47,7 +47,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Type("In the sidebar,"),
             Step::Dictate {
                 with: DictateWith::Keys,

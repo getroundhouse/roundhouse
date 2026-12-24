@@ -12,7 +12,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::PickFolder("field-notes-offline-maps-and-trail-overlays"),
@@ -26,7 +26,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Click("add-project-new"),
@@ -42,7 +42,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::Click("add-project-new"),
             Step::Click("add-project-new-name"),
@@ -56,7 +56,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Click("add-project-new"),
@@ -143,7 +143,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Click("github-repository-R_signals"),
@@ -156,7 +156,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Click("add-project-name"),
@@ -216,12 +216,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "new-workspace-repository",
         hub: Some(|| super::worlds::with_opus_draft(several_repositories())),
         frame: Frame::Dialog,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
-            Step::Click("new-workspace-repository"),
-            Step::MoveAway,
-        ],
+        steps: &[Step::Select(FOCUS), Step::Click("create"), Step::Click("new-workspace-repository"), Step::MoveAway],
     },
     Screen {
         name: "add-project-remote",
@@ -230,7 +225,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[
             Step::Select(FOCUS),
             Step::OnAPairedHub("Studio"),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("github-repository-R_signals"),
             Step::MoveAway,
         ],
@@ -241,7 +236,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Click("github-repository-R_signals"),
@@ -256,7 +251,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("add-project-reading"),
             Step::MoveAway,
@@ -268,7 +263,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("add-project-no-account"),
             Step::MoveAway,
@@ -280,7 +275,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Type("timber"),
@@ -295,7 +290,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("add-project"),
+            Step::AddProject,
             Step::WaitFor("add-project-new"),
             Step::WaitFor("add-project-unlisted"),
             Step::MoveAway,

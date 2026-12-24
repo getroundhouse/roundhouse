@@ -20,6 +20,21 @@ pub(in crate::hub::tools::mcp::reads) fn projects() -> Value {
     )
 }
 
+pub(in crate::hub::tools::mcp::reads) fn sections() -> Value {
+    let section = object(
+        &["section_id", "name", "workspaces"],
+        json!({"section_id":text(), "name":text(), "icon":text(), "workspaces":{"type":"array","items":link("workspace")}}),
+    );
+    definition(
+        "list_workspace_sections",
+        "List workspace sections",
+        "List named sidebar sections in order across this hub, including empty sections and archived members. \
+         Large sections continue under the same section_id. Pass after from the previous page to continue.",
+        object(&[], json!({"after":positive()})),
+        object(&["sections"], json!({"sections":{"type":"array","items":section},"after":positive()})),
+    )
+}
+
 pub(in crate::hub::tools::mcp::reads) fn list() -> Value {
     let input = object(
         &[],

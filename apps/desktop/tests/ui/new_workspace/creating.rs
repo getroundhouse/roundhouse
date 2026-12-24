@@ -117,7 +117,7 @@ fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_
     ui.press("escape");
     assert!(!ui.has_dialog(), "Escape closes it");
     let view = ui.view();
-    assert!(view.busy.is_free() && view.error.is_none(), "closing asks nothing of the hub, so makes nothing");
+    assert!(ui.is_free() && view.error.is_none(), "closing asks nothing of the hub, so makes nothing");
     ui.open_new_workspace();
     assert_eq!(ui.dialog_text(), "half a thought", "what was typed is there next time");
 
@@ -175,7 +175,7 @@ fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut T
         ui.press("enter");
         ui.wait(&format!("it to start making workspace {}", runs + 2), |_| making.runs() == runs);
     };
-    let made = |ui: &Ui<'_>, count: usize| ui.view().records().workspaces().len() == count && ui.view().busy.is_free();
+    let made = |ui: &Ui<'_>, count: usize| ui.view().records().workspaces().len() == count && ui.is_free();
 
     start_making(&mut ui, 1, "say:on it");
     ui.click(sidebar_row(&first));

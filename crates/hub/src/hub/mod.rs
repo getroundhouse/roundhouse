@@ -61,6 +61,7 @@ mod repo_urls;
 mod repos;
 mod sessions;
 mod setup;
+mod sidebar;
 #[cfg(test)]
 mod stand_in_workers;
 mod stopping;

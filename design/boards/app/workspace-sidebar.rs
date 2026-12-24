@@ -1,4 +1,201 @@
 use board::prelude::*;
+use client_ui::sidebar::{PlusView, SectionView, Shortcut, SidebarView};
+
+fn sidebar(id: &str, view: SidebarView) -> Part {
+    sidebar_at(id, view, 289)
+}
+
+fn sidebar_at(id: &str, view: SidebarView, width: u16) -> Part {
+    stack().width(width).of([frame(id, client_ui::sidebar::workspace_sidebar(view))])
+}
+
+fn with_navigation(id: &str, view: SidebarView) -> Part {
+    stack()
+        .width(289)
+        .of([holder(id, client_ui::sidebar::workspace_sidebar(view)).of([scene("sidebar-top").cut(0, 0, 289, 213)])])
+}
+
+fn layout(id: &str, title: &str, view: SidebarView) -> Part {
+    part(title).width(289).of([sidebar(id, view)])
+}
+
+fn full_layout(id: &str, title: &str, view: SidebarView) -> Part {
+    part(title).width(289).of([with_navigation(id, view)])
+}
+
+fn layouts() -> Part {
+    section("One list, four layouts").id("layouts").of([
+        says("See the same five workspaces by project, by status, in sections you name or by your last activity."),
+        across().id("arrangements").align(Align::Start).gap(Space::XLarge).of([
+            full_layout("by-project", "By project", SidebarView::Projects),
+            full_layout("by-status", "By status", SidebarView::Status),
+            full_layout("my-sections", "My sections", SidebarView::Sections(SectionView::Open)),
+            full_layout("recent", "Activity date", SidebarView::Recent),
+        ]),
+        stack().width(1050).gap(Space::Large).of([
+            explained(
+                "By status",
+                "Show questions and approvals under Needs you first. Put workspace creation, setup and running agents under Working, then everything else under Idle. An unread reply brightens the title in any group. The fan’s colour shows the pull request’s state.",
+            ),
+            explained(
+                "One section for the job",
+                "You or an agent can group workspaces from different projects. New routes brings the routes in atlas and the map in guide together. Each workspace keeps its project.",
+            ),
+            explained(
+                "Optional section icons",
+                "You or an agent can choose an icon beside a section’s name. The name stays visible with or without an icon. Leave Unsorted plain.",
+            ),
+            explained(
+                "Finding the project",
+                "Keep rows one line tall. In sections, status groups, dates and pins, show the project on hover or keyboard focus. Skip the tooltip when the heading or filter already names the project.",
+            ),
+            explained(
+                "What the plus fills in",
+                "Beside a project it chooses that project. Beside a section it chooses that section and you pick the project in the dialog. A date or status can’t fill in either.",
+            ),
+            explained(
+                "What stays put",
+                "Keep project order and folds for By project. The other layouts show work even from folded projects. Drag a section by its heading, just like a project. Its rows move with it. The other sections slide aside as it crosses their middle. Pinned and Unsorted stay put. Status and date headings stay open in a fixed order.",
+            ),
+            explained(
+                "Where new work lands",
+                "Workspaces without a section land in Unsorted. Drag a row back there to take it out. Rename or remove a section from its menu. Removing it returns its rows to Unsorted.",
+            ),
+        ]),
+    ])
+}
+
+fn toolbar_details() -> Part {
+    section("The controls in use").id("toolbar-details").of([
+        says("Keep the sliders, funnel and plus under Search as the workspaces scroll. The plus opens Add project and Add section in every layout. Create still starts a workspace."),
+        across().id("toolbar-menus").align(Align::Start).gap(Space::XLarge).of([
+            part("Group and sort").of([sidebar_at("grouping", SidebarView::Arrange, 289)]),
+            part("Filter by project").of([sidebar_at("pick-project", SidebarView::Filter(""), 289)]),
+            part("Add a project or section").of([sidebar_at("add-menu", SidebarView::Adding, 289)]),
+        ]),
+        says("Show “Add project or section” on hover or focus. After saving a section, switch to My sections and reveal it. Cancel leaves the layout alone."),
+        across().id("workspace-reveal").align(Align::Start).gap(Space::XLarge).of([
+            part("At rest").of([sidebar_at("quiet", SidebarView::Shortcuts(Shortcut::Rest), 289)]),
+            part("Over the heading").of([sidebar_at("over-heading", SidebarView::Shortcuts(Shortcut::Heading), 289)]),
+            part("Over or focused on the plus").of([sidebar_at("over-plus", SidebarView::Shortcuts(Shortcut::Button), 289)]),
+        ]),
+        says("Hover over a project or named section heading, or focus it with the keyboard, to reveal its workspace plus. Keep the button’s right edge fixed. Keep it visible while moving from the heading to the button. On a device without hover, leave the shortcut visible."),
+    ])
+}
+
+fn project_picker() -> Part {
+    section("Find a project").id("project-picker").of([
+        says("The funnel opens a search field with the cursor ready. Type to narrow the list of projects. Keep the workspace list as it is until you choose one."),
+        across().id("project-results").align(Align::Start).gap(Space::XLarge).of([
+            part("Type a name").of([sidebar_at("result", SidebarView::Filter("atl"), 289)]),
+            part("No matches").of([sidebar_at("no-result", SidebarView::Filter("west"), 289)]),
+            part("Choose atlas at 220 points").of([sidebar_at("applied", SidebarView::FilteredSections, 220)]),
+        ]),
+        stack().width(1050).gap(Space::Medium).of([
+            explained(
+                "Choose a project",
+                "Keep the search field in place while the results scroll. Use the arrow keys and Enter or click a project. Escape dismisses the picker without changing the filter.",
+            ),
+            explained(
+                "Clear the search or the filter",
+                "The × in the field clears the search. The × beside the chosen project returns to All projects. Open the funnel again to switch projects.",
+            ),
+        ]),
+    ])
+}
+
+fn controls() -> Part {
+    section("Across layouts").id("controls").of([
+        says("Pick a layout and a project independently. Keep pinned workspaces above the groups in any layout."),
+        across().id("modifiers").align(Align::Start).gap(Space::XLarge).of([
+            layout("arrange", "Fixed order by date", SidebarView::ArrangeRecent),
+            layout("only-atlas", "One project by status", SidebarView::Filtered),
+            layout("pin", "Pinned above projects", SidebarView::Pinned),
+        ]),
+        stack().width(1050).gap(Space::Large).of([
+            explained(
+                "Arrange workspaces",
+                "Keep the sliders icon visible. Show “Arrange workspaces” on hover. Check the current layout and sort order in the menu.",
+            ),
+            explained(
+                "Sort within groups",
+                "The two sort choices order rows inside each group. Activity date always uses Last active, newest first, so hide the sort choices there.",
+            ),
+            explained(
+                "One project",
+                "Choose atlas to filter every group, including Pinned. Show the project name beside the funnel so you can see the filter. Clear it to see all projects again. In By project, omit the repeated folder heading.",
+            ),
+            explained(
+                "One place per pin",
+                "Pin “Add a station map” from its row menu. It keeps its project and section. Unpin it to put it back in the current order. Pins scroll with the list.",
+            ),
+            explained(
+                "Unread replies",
+                "Count each matching workspace once, including pins. Skip filtered projects. Jump to the nearest unread row beyond that edge, or its folded heading. Keep the chat open.",
+            ),
+        ]),
+    ])
+}
+
+fn plus_motion() -> Part {
+    section("The workspace plus").id("plus-motion").of([
+        says("Keep Create under Home in every layout. Point at the plus beside a project or section, or focus it with the keyboard, to reveal New workspace. At minimum width, shorten it to Workspace."),
+        across().id("hover-examples").align(Align::Start).gap(Space::XLarge).of([
+            layout("still-plus", "At rest", SidebarView::Plus(PlusView::AtRest)),
+            layout("project-plus", "In a project", SidebarView::Plus(PlusView::OverWorkspace)),
+            layout("section-plus", "In a section", SidebarView::Plus(PlusView::OverSection)),
+            part("At 220 points").width(220).of([sidebar_at("narrow-plus", SidebarView::Plus(PlusView::NarrowSection), 220)]),
+        ]),
+        says("Grow left from the plus and fade the words in over FADE with ease-out cubic. Keep the right edge fixed through the press. Reverse when the pointer leaves the whole button or focus moves away. With Reduce Motion, switch immediately."),
+    ])
+}
+
+fn moving_between_sections() -> Part {
+    section("Moving a workspace").id("moving").of([
+        says("A workspace belongs to at most one named section. Drag “Add a station map” from New routes to Fare changes. It stays in guide and its unread reply moves with it."),
+        across().id("section-move").align(Align::Start).gap(Space::XLarge).of([
+            layout("before-move", "Before the drag", SidebarView::Sections(SectionView::Open)),
+            layout("one-section", "After the drop", SidebarView::Sections(SectionView::Moved)),
+            part("Check the project").width(289).of([
+                frame("project-tip", client_ui::sidebar::ProjectTip),
+                says("Hover over the title or focus the row with the keyboard to see the project. Screen readers announce it with the title."),
+            ]),
+        ]),
+    ])
+}
+
+fn section_states() -> Part {
+    section("Open, folded and empty sections").id("folding").of([
+        says("Click a section name to fold or expand it. Other sections and layouts stay as you left them."),
+        across().id("section-fold").align(Align::Start).gap(Space::XLarge).of([
+            layout("open-section", "Fare changes open", SidebarView::Sections(SectionView::Open)),
+            layout("folded-section", "Fare changes folded", SidebarView::Sections(SectionView::Collapsed)),
+            layout("empty-section", "After archiving both", SidebarView::Sections(SectionView::EmptySection)),
+        ]),
+        stack().width(1050).gap(Space::Large).of([
+            explained(
+                "One workspace needs you",
+                "An agent in Update fares is waiting for an answer. The folded heading counts each workspace with a waiting request or an unread reply once. Unread arrows count only workspaces with unread replies and take you to the folded heading.",
+            ),
+            explained(
+                "Keeping an empty section",
+                "After you archive the last workspace, the section keeps its name and position. Hover over the heading or focus it to reveal the plus. Use it to start work there again, or remove the section from its menu. This applies to sections you or an agent created.",
+            ),
+        ]),
+    ])
+}
+
+fn minimum() -> Part {
+    section("At minimum width").id("minimum").of([
+        says("Keep the sliders, funnel and Add menu visible at 220 points. New routes has an icon and Fare changes has none. Shorten long titles and project filters with an ellipsis. Leave room for both the × and the plus."),
+        across().id("small-layouts").gap(Space::XLarge).align(Align::Start).of([
+            sidebar_at("small-project", SidebarView::Projects, 220),
+            sidebar_at("small-section", SidebarView::Sections(SectionView::OneIcon), 220),
+            sidebar_at("small-filter", SidebarView::Filtered, 220),
+            sidebar_at("long-filter", SidebarView::LongFilter, 220),
+        ]),
+    ])
+}
 
 fn example(name: &str, what: &str, picture: Part) -> Part {
     part(name).width(332).of([picture, says(what).width(290)])
@@ -35,18 +232,18 @@ fn navigation() -> Part {
             ),
             example(
                 "Home",
-                "Home shows every workspace, including archived workspaces. Search in the sidebar is a placeholder.",
+                "Home shows every workspace, including archived workspaces. Search finds prompts and replies across the hub.",
                 scene("sidebar-on-home").cut(0, 0, 290, 251),
             ),
             example(
                 "Create",
-                "Create opens the new workspace dialog for the current project. Use the plus beside a different project to start one there.",
+                "Create starts with the filtered project, or the current project when there’s no filter. A project’s plus selects that project.",
                 scene("creating-workspace").cut(0, 122, 290, 251),
             ),
             example(
-                "Sort workspaces",
-                "Point at Workspaces to sort each project by your last activity or put the oldest first.",
-                scene("sort-menu").cut(0, 122, 290, 251),
+                "Arrange workspaces",
+                "Use the sliders to group and sort workspaces. The funnel filters the list to one project.",
+                sidebar("navigation-arrange", SidebarView::Arrange),
             ),
         ]),
     ])
@@ -73,6 +270,7 @@ fn projects() -> Part {
             ),
             example("Resizing", "Drag the highlighted edge to give workspace titles more room.", scene("sidebar-edge").cut(0, 213, 290, 372)),
         ]),
+        part("First workspace").width(289).of([with_navigation("first-empty", SidebarView::EmptyProject)]),
         part("Unread replies in a collapsed project").width(840).of([says(
             "The project row stands in for its workspaces. If it’s out of view, the arrow takes you to the project. Expand it to see the unread titles.",
         )]),
@@ -95,8 +293,8 @@ fn rows() -> Part {
             ),
             example(
                 "Right-click",
-                "Mark a workspace read or unread, edit its title, ask for a new title, copy its link or archive it.",
-                scene("workspace-menu").cut(0, 248, 314, 254),
+                "Pin or unpin a workspace, mark it read or unread, edit its title, ask for a new title, copy its link or archive it.",
+                scene("workspace-menu").cut(0, 248, 314, 287),
             ),
             example(
                 "Archiving",
@@ -146,8 +344,16 @@ fn download() -> Part {
 pub fn workspace_sidebar() -> Board {
     board("Workspace sidebar").status(Status::Ready).of([
         says("Find a workspace, see which agents need you and reach unread replies beyond the visible list."),
+        toolbar_details(),
+        project_picker(),
+        layouts(),
+        controls(),
+        plus_motion(),
+        moving_between_sections(),
+        section_states(),
+        minimum(),
         section("In the window").id("placement").of([
-            says("Only the project list scrolls. Two unread workspaces are above this view and one is below."),
+            says("Only the workspace list scrolls. Two unread workspaces are above this view and one is below."),
             scene("sidebar-middle").window().cut(0, 0, 1320, 860).id("window"),
         ]),
         section("Room for the chat").id("narrow").of([

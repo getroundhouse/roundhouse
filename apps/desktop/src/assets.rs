@@ -8,10 +8,12 @@ gpui_kit::assets::icon_assets!(
     [
         ArchiveRestore,
         ArrowUpDown,
+        Bookmark,
         CircleDashed,
         CircleQuestionMark,
         CodeXml,
         Columns2,
+        Flag,
         House,
         Image,
         Keyboard,

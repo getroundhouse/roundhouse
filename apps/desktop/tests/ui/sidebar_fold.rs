@@ -53,7 +53,7 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
 ) {
     let hub = TestHub::new();
     let repo = hub.project("signals");
-    let client = hub.connect("test").unwrap();
+    let client = hub.connector_with_seven()(&"test".into()).unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 
@@ -90,7 +90,7 @@ fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut Test
     let chat = hub.chat(&last, SessionStatus::Idle, reply);
     hub.unread(&chat);
     let mut ui = open_on(cx, &hub);
-    let count = |repo: &ProjectId| format!("project-needs-a-look-{repo}");
+    let count = |repo: &ProjectId| format!("needs-a-look-project-{repo}");
     assert_ne!(ui.view().selected(), Some(&last), "the workspace with the reply isn't the one showing");
 
     ui.click(project_row(&first));

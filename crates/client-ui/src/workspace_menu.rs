@@ -13,6 +13,7 @@ pub type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct WorkspaceMenu {
     /// `None` when no chat has a reply, as `client_core::marking` says.
     pub marking: Option<(Mark, Choose)>,
+    pub pin: Option<(bool, Choose)>,
     pub rename: Choose,
     pub retitle: Choose,
     /// Archiving it, or asking first where the app does.
@@ -28,7 +29,7 @@ impl WorkspaceMenu {
     /// first prompt gives.
     pub fn of(self, workspace: &Workspace) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
         let id = workspace.id.clone();
-        let WorkspaceMenu { marking, rename, retitle, archive, retitling, archiving } = self;
+        let WorkspaceMenu { marking, pin, rename, retitle, archive, retitling, archiving } = self;
         let going = doing(workspace.status).is_some();
         let cant_retitle = going || retitling || workspace.title.is_none();
         let cant_archive = going || archiving;
@@ -37,6 +38,14 @@ impl WorkspaceMenu {
             let (retitle, archive) = (retitle.clone(), archive.clone());
             let regenerate = look::menu_row("Regenerate title").icon(IconName::PencilSparkles).off(cant_retitle);
             let menu = shared(menu, window, cx).row(regenerate.on_choose(move |window, cx| retitle(window, cx)));
+            let menu = if let Some((pinned, toggle)) = &pin {
+                let toggle = toggle.clone();
+                let (words, icon) =
+                    if *pinned { ("Unpin workspace", IconName::PinOff) } else { ("Pin workspace", IconName::Pin) };
+                menu.row(look::menu_row(words).icon(icon).on_choose(move |window, cx| toggle(window, cx)))
+            } else {
+                menu
+            };
             let menu = match look::Reach::of(window) {
                 look::Reach::Desk => {
                     let id = id.clone();

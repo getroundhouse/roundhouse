@@ -177,7 +177,7 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
 }
 
 fn only_github_on_another_machine(ui: &mut Ui<'_>) {
-    ui.click("add-project");
+    ui.pick_item("sidebar-add", "Add project");
     ui.wait("Add project's dialog", |ui| ui.has("add-project-dialog"));
     assert!(!ui.has("add-project-folder"));
     assert!(!ui.has("add-project-clones"));

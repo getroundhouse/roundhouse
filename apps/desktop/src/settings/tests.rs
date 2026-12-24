@@ -12,6 +12,9 @@ fn what_is_saved_reads_back_the_same() {
     let chosen = Settings {
         always_expand_thinking: true,
         sidebar_sort: Sort::Oldest,
+        sidebar_layout: crate::sidebar::Layout::Sections,
+        sidebar_filter: Some(ProjectId::from("one")),
+        collapsed_sections: BTreeSet::from([protocol::model::SectionId::from("routes")]),
         collapsed_projects: BTreeSet::from([ProjectId::from("one"), ProjectId::from("another")]),
         project_order: vec![ProjectId::from("another"), ProjectId::from("one")],
         dictation_microphone: Some(sound::MicrophoneChoice { id: "usb:1".into(), name: "Studio USB Mic".into() }),
@@ -89,6 +92,8 @@ fn saving_keeps_what_a_newer_build_wrote() {
             "selected_hub": null,
             "always_expand_thinking": true,
             "sidebar_sort": "last_active",
+            "sidebar_layout": "project",
+            "collapsed_sections": [],
             "collapsed_projects": [],
             "project_order": [],
             "notify": true,

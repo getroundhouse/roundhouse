@@ -1,9 +1,7 @@
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::capability::approvals::{AfterDenial, Decision};
 use protocol::capability::settings::{Effort, Settings};
-use protocol::client::{
-    ClientRequest, agent, attachments, conversation, drafts, log, new_workspace, queue, sessions, waits,
-};
+use protocol::client::{ClientRequest, agent, attachments, conversation, drafts, log, queue, sessions, waits};
 use protocol::model::{
     AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, RunId, Seq, SoFar,
     UseChoice,
@@ -282,11 +280,6 @@ fn every_request_about_the_new_workspace_dialog_keeps_its_form() {
     asked(
         ClientRequest::NewWorkspaceDraftFileRemove(drafts::NewWorkspaceDraftFileRemove { id: "f1".into() }),
         r#"{"method":"new_workspace_draft_file_remove","id":"f1"}"#,
-    );
-    let create = new_workspace::NewWorkspaceCreate { made_of: dialog(), client_request_id: "make it".into() };
-    asked(
-        ClientRequest::NewWorkspaceCreate(create),
-        r#"{"method":"new_workspace_create","made_of":{"text":"fix the login","files":["f1"],"provider":"local"},"client_request_id":"make it"}"#,
     );
 }
 

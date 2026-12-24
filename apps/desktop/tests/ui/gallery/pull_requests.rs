@@ -6,7 +6,6 @@
 use std::sync::Arc;
 
 use client_core::records::WorkspacePullRequest;
-use desktop::busy::Busy;
 use desktop::pull_request::{self, Lookup};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -99,9 +98,9 @@ fn states() -> Vec<State> {
         with(|_| {}),
         with(|pr| pr.merge_state = MergeState::Unknown),
     ];
-    let mut states: Vec<_> = free.into_iter().map(|said| (said, Busy::Free, WorkspaceStatus::Ready)).collect();
-    states.insert(4, (merged(), Busy::Moving, WorkspaceStatus::Ready));
-    states.insert(5, (merged(), Busy::Moving, WorkspaceStatus::Archiving));
+    let mut states: Vec<_> = free.into_iter().map(|said| (said, false, WorkspaceStatus::Ready)).collect();
+    states.insert(4, (merged(), true, WorkspaceStatus::Ready));
+    states.insert(5, (merged(), true, WorkspaceStatus::Archiving));
     states
 }
 
@@ -146,7 +145,7 @@ pub(crate) fn missing() -> Vec<&'static str> {
     KINDS.iter().copied().filter(|k| !drawn.contains(k)).collect()
 }
 
-type State = (Said, Busy, WorkspaceStatus);
+type State = (Said, bool, WorkspaceStatus);
 
 struct Sheet {
     states: Vec<State>,
@@ -159,8 +158,8 @@ impl Render for Sheet {
         let rows = self.states.iter().enumerate().map(|(index, (said, busy, status))| {
             let doing = client_core::moving::doing(*status);
             let lookup = &said.lookup();
-            let bar = pull_request::bar(lookup, busy, doing, |_, _, _| {}, window, cx);
-            let controls = pull_request::controls(lookup, busy, doing, |_, _, _| {}, window, cx);
+            let bar = pull_request::bar(lookup, *busy, doing, |_, _, _| {}, window, cx);
+            let controls = pull_request::controls(lookup, *busy, doing, |_, _, _| {}, window, cx);
             h_flex()
                 .id(ElementId::NamedInteger("state".into(), index as u64))
                 .gap(px(MARGIN))

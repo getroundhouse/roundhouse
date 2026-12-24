@@ -2,12 +2,13 @@ use client_core::ClientError;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::client::ApiError;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
-use protocol::model::{Session, Workspace};
+use protocol::model::{SectionId, Session, Workspace};
 
 use crate::new_workspace::Request;
 
 pub(in super::super) struct Made {
     pub(in super::super) workspace: Option<Workspace>,
+    pub(in super::super) section: Option<SectionId>,
     pub(in super::super) session: Option<Session>,
     /// If a step failed before it was sent.
     pub(in super::super) unsent: Option<Unsent>,
@@ -19,12 +20,6 @@ pub(in super::super) struct Unsent {
     pub(in super::super) mode: Option<ApprovalMode>,
     pub(in super::super) failed: Step,
     pub(in super::super) error: ClientError,
-}
-
-impl Unsent {
-    pub(super) fn of(request: Request, failed: Step, error: ClientError) -> Self {
-        Self { mode: request.made_of.mode, given_back: Some(request), failed, error }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,30 +43,25 @@ impl Step {
 pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, ClientError>) -> Made {
     match made {
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent }) => {
+            let section = request.section.clone();
             let unsent = unsent_by_the_hub(request, unchosen, unsent);
-            Made { workspace: Some(workspace), session: Some(session), unsent }
+            Made { workspace: Some(workspace), section, session: Some(session), unsent }
         }
         Err(error) => {
-            let unsent = Some(Unsent::of(request, Step::Workspace, error));
-            Made { workspace: None, session: None, unsent }
+            let unsent =
+                Some(Unsent { mode: request.made_of.mode, given_back: Some(request), failed: Step::Workspace, error });
+            Made { workspace: None, section: None, session: None, unsent }
         }
     }
 }
 
 /// One the hub couldn't give the chat whole is still in the dialog, which is where it goes back.
 fn unsent_by_the_hub(request: Request, unchosen: Option<ApiError>, unsent: Option<UnsentPrompt>) -> Option<Unsent> {
-    let failed = if unchosen.is_some() { Step::Model } else { Step::Prompt };
+    let keep_dialog = unsent.as_ref().is_some_and(|prompt| !prompt.in_composer);
+    let (failed, error) = match unchosen {
+        Some(error) => (Step::Model, error),
+        None => (Step::Prompt, unsent?.error),
+    };
     let mode = request.made_of.mode;
-    match (unsent, unchosen) {
-        (Some(UnsentPrompt { error, in_composer: false }), unchosen) => {
-            Some(Unsent::of(request, failed, ClientError::Api(unchosen.unwrap_or(error))))
-        }
-        (Some(UnsentPrompt { error, in_composer: true }), unchosen) => {
-            let error = ClientError::Api(unchosen.unwrap_or(error));
-            Some(Unsent { given_back: None, mode, failed, error })
-        }
-        // Nothing was typed, so there's nothing to give back, but the chat still isn't as chosen.
-        (None, Some(unchosen)) => Some(Unsent { given_back: None, mode, failed, error: ClientError::Api(unchosen) }),
-        (None, None) => None,
-    }
+    Some(Unsent { given_back: keep_dialog.then_some(request), mode, failed, error: error.into() })
 }

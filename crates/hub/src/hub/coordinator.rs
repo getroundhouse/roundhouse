@@ -77,7 +77,7 @@ pub struct Hub {
     pub(crate) client_attempts: crate::retries::Attempts<protocol::client::ClientResponse>,
     pub(super) chat_writes: crate::retries::Attempts<crate::store::operations::Saved>,
     pub(super) worker_attempts: crate::retries::Attempts<protocol::worker::AskReply>,
-    pub(super) additions: Mutex<HashMap<ClientRequestId, Arc<super::project_add::Attempt>>>,
+    pub(super) additions: super::project_add::Additions,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
     pub(super) providers: parking_lot::RwLock<Arc<ProviderSet>>,

@@ -19,6 +19,7 @@ pub(in crate::hub::tools::mcp) struct Read {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Projects,
+    Sections,
     List,
     Workspace,
     Diff,
@@ -31,9 +32,10 @@ enum Kind {
     ModelScale,
 }
 
-static READS: LazyLock<[Read; 12]> = LazyLock::new(|| {
+static READS: LazyLock<[Read; 13]> = LazyLock::new(|| {
     [
         Read { kind: Kind::Projects, definition: schemas::projects() },
+        Read { kind: Kind::Sections, definition: schemas::sections() },
         Read { kind: Kind::List, definition: schemas::list() },
         Read { kind: Kind::Workspace, definition: schemas::workspace() },
         Read { kind: Kind::Diff, definition: schemas::diff() },
@@ -88,6 +90,7 @@ impl Read {
         let chat_error = |e| problem("chat", &e);
         match self.kind {
             Kind::Projects => projects::list(caller, input.project_link("after")?).await,
+            Kind::Sections => super::sections::list(caller, input.field("after")?).await,
             Kind::List => {
                 let page = hub.agent_workspaces(session, input.list(project_id)?).await.map_err(workspace_error)?;
                 Ok(workspaces::list(&page))

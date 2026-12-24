@@ -38,6 +38,7 @@ pub mod references;
 pub mod review;
 mod satin;
 pub mod script;
+pub mod sidebar;
 mod signal;
 #[cfg(test)]
 mod stand_in;

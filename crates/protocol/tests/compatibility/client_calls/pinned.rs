@@ -24,14 +24,14 @@ macro_rules! pinned {
 
 pinned! {
     "client_calls/account_sign_ins.rs" => [AccountSignInStart(_), AccountSignInFinish(_), AccountSignInCancel(_)],
-    "client_calls/projects.rs" => [ChangeProvider(_), SaveWorkspaceScripts(_), MachineInfo(_), ChooseLocalCli(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ProjectAdd(_), ChangeProject(_), ChangeArchive(_), CheckProjectFolder(_), ProjectProgress(_), ListRepositoryOwners(_)],
+    "client_calls/projects.rs" => [ChangeProvider(_), SaveWorkspaceScripts(_), MachineInfo(_), ChooseLocalCli(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ChangeProject(_), ChangeArchive(_)],
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, ClientInUse(_),
         AgentList, AccountConnect(_),
         AccountDisconnect(_),
         GithubAccountConnect(_), GithubAccountDisconnect(_),
         ProjectGithubSet(_), GithubLoginPreview(_), GithubAccountSetDefault(_), GithubSignInStart(_), GithubSignInCancel(_),
-        WorkspaceArchive(_), WorkspaceRestore(_), WorkspaceRegenerateTitle(_), WorkspaceSetupLog(_), WorkspaceRerunSetup(_), WorkspaceCommentDraft(_), CommentAdd(_), CommentEdit(_), CommentDelete(_), WorkspaceFiles(_),
+        WorkspaceSetupLog(_), WorkspaceRerunSetup(_), WorkspaceCommentDraft(_), CommentAdd(_), CommentEdit(_), CommentDelete(_), WorkspaceFiles(_),
         WorkspaceFolderRead(_), WorkspaceFileRead(_), WorkspaceFileReadAt(_), WorkspaceFileOpenAt(_),
         WorkspaceFilePages(_), WorkspaceFileReadRange(_),
     ],
@@ -45,12 +45,10 @@ pinned! {
         AttachmentRead(_), AttachmentReadRange(_), AttachmentRemove(_), SessionDraft(_), SessionDecisionDraft(_),
         ChatQuestionDraft(_), ChatQuestionAnswer(_), NewWorkspaceDraftKeep(_),
         NewWorkspaceDraftFileAdd(_), NewWorkspaceDraftFileRead(_), NewWorkspaceDraftFileRemove(_),
-        NewWorkspaceCreate(_),
     ],
     "client_calls/sending.rs" => [SessionSend(_), SessionSubmit(_), SessionRetryFresh(_)],
     "client_calls/file_diffs.rs" => [WorkspaceFileDiff(_)],
     "client_calls/file_patches.rs" => [WorkspaceFilePatch(_)],
-    "client_calls/linked_repos.rs" => [GithubRepositoryList(_)],
     "client_calls/github_apps.rs" => [
         GithubAppManifestWrite(_), GithubAppMake(_), GithubAppInstallationsConnect(_), GithubAppRemove(_),
     ],

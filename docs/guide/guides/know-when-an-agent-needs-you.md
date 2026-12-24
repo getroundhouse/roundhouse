@@ -27,7 +27,7 @@ A workspace's title turns bright when it needs a look:
 
 Every other title is muted, so the ones that need you stand out. A chat's tab does the same.
 
-A project you've collapsed in the sidebar does it for the workspaces it has put away: its name turns bright, and says how many need a look.
+A folded project or section turns bright and shows how many workspaces inside need a look.
 
 ![Replies you haven't read, in the sidebar](../../spec/screens/unread.png)
 
@@ -39,7 +39,7 @@ To deal with one later, right-click its row and mark it unread, or choose File >
 
 When a workspace with an unread reply is out of view, an arrow at the top or bottom of the list shows how many are in that direction. Each workspace counts once, even if several chats have unread replies.
 
-Click the arrow to scroll to the nearest one without leaving your chat. If its project is collapsed, the arrow takes you to the project. Click the project to see its workspaces.
+Click the arrow to scroll to the nearest one without leaving your chat. If its project or section is folded, the arrow takes you to the heading. Click it to see the workspaces inside. Arrows count pinned workspaces once and skip projects hidden by your filter.
 
 ## Let it tell you
 

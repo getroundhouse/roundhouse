@@ -1,15 +1,16 @@
 #![cfg(test)]
 
-use desktop::busy::Busy;
 use desktop::new_workspace::NewWorkspaceDialog;
 use gpui_kit::{AppContext as _, Entity, SharedString};
 use protocol::model::WorkspaceId;
 
-use super::{Ui, after_every_workspace};
+use super::{Ui, after_every_workspace, project_row};
 
 impl Ui<'_> {
     pub(crate) fn open_new_workspace(&mut self) {
-        let id = format!("new-in-{}", self.first_project_id());
+        let project = self.first_project_id();
+        self.hover(project_row(&project));
+        let id = format!("new-in-{project}");
         self.click(SharedString::from(id));
         self.wait("the new-workspace dialog", Ui::has_dialog);
     }
@@ -31,7 +32,7 @@ impl Ui<'_> {
 
     pub(crate) fn wait_for_a_new_workspace(&mut self, before: usize) -> WorkspaceId {
         self.wait("the new workspace", |ui| {
-            ui.view().records().workspaces().len() > before && ui.transcript().is_some() && ui.view().busy == Busy::Free
+            ui.view().records().workspaces().len() > before && ui.transcript().is_some() && ui.is_free()
         });
         self.view().selected().cloned().unwrap()
     }

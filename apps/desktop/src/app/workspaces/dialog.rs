@@ -1,5 +1,5 @@
 use gpui_kit::{App, AppContext as _, Context, Entity, WeakEntity, Window};
-use protocol::model::{ProjectId, WorkspaceId};
+use protocol::model::{ProjectId, SectionId, WorkspaceId};
 
 use crate::app::AppView;
 use crate::new_workspace::{self, DialogEvent, Keeping, ModelsOffered, NewWorkspaceDialog, Offer};
@@ -7,12 +7,23 @@ use crate::new_workspace::{self, DialogEvent, Keeping, ModelsOffered, NewWorkspa
 impl AppView {
     /// Does nothing while another dialog is open. It opens while a workspace is being made, and its Create waits.
     pub fn open_new_workspace(&mut self, project: ProjectId, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_new_workspace_in(project, None, window, cx);
+    }
+
+    pub(crate) fn open_new_workspace_in(
+        &mut self,
+        project: ProjectId,
+        section: Option<SectionId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if look::dialog_open(window, cx) {
             return;
         }
         let dialog = self.dialog(project.clone(), window, cx);
-        let offer = self.offer();
+        let offer = self.offer(cx);
         dialog.update(cx, |dialog, cx| {
+            dialog.section = section;
             dialog.set_project(project, cx);
             dialog.set_offer(offer, cx);
         });
@@ -28,7 +39,7 @@ impl AppView {
         if let Some(dialog) = &self.new_workspace {
             return dialog.clone();
         }
-        let (offer, keeping) = (self.offer(), Keeping::new(self.linked.clone()));
+        let (offer, keeping) = (self.offer(cx), Keeping::new(self.linked.clone()));
         let dialog = cx.new(|cx| NewWorkspaceDialog::new(project, offer, keeping, window, cx));
         if let Some(kept) = self.feed().and_then(|feed| feed.snapshot().new_workspace_draft().cloned()) {
             dialog.update(cx, |dialog, cx| dialog.take_kept(kept, window, cx));
@@ -60,11 +71,11 @@ impl AppView {
         }
     }
 
-    fn offer(&self) -> Offer {
+    fn offer(&self, cx: &App) -> Offer {
         let projects =
             self.records.projects().iter().map(|project| (project.id.clone(), project.name.clone())).collect();
         let models = ModelsOffered(self.records.clone());
-        Offer { projects, can_create: self.can_create(), agents: self.records.agents().clone(), models }
+        Offer { projects, can_create: self.can_create(cx), agents: self.records.agents().clone(), models }
     }
 
     /// Gives the new workspace dialog what it offers and its kept draft, once the window can be updated, since this can
@@ -74,7 +85,7 @@ impl AppView {
         let (Some(dialog), Some(feed), handle) = (self.new_workspace.clone(), self.feed(), self.window) else {
             return;
         };
-        let offer = self.offer();
+        let offer = self.offer(cx);
         cx.defer(move |cx| {
             let kept = feed.snapshot().new_workspace_draft().cloned();
             let _ = handle.update(cx, |_, window, cx| {
@@ -90,7 +101,7 @@ impl AppView {
 
     pub(in crate::app) fn keep_dialog_current(&self, cx: &mut Context<Self>) {
         if let Some(dialog) = &self.new_workspace {
-            let offer = self.offer();
+            let offer = self.offer(cx);
             dialog.update(cx, |dialog, cx| dialog.set_offer(offer, cx));
         }
     }

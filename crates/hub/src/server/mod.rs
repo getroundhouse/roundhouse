@@ -11,6 +11,7 @@ mod providers;
 mod pump;
 mod readers;
 mod session_records;
+mod sidebar;
 mod status;
 // Goes at client protocol 8. Clients on 6 can send JSON calls on independent streams.
 mod streams;
@@ -23,6 +24,7 @@ mod terminals;
 mod titles;
 mod transcripts;
 mod updates;
+mod workspaces;
 
 mod connection;
 use connection::{Closer, Connection, Outgoing};

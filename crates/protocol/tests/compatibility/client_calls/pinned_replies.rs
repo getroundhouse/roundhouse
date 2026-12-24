@@ -20,7 +20,7 @@ macro_rules! pinned {
 }
 
 pinned! {
-    "client_calls/projects.rs" => [ProjectFolder(_), RepositoryOwners(_), ProjectAddition(_), MachineInfo(_), BuildLog(_)],
+    "client_calls/projects.rs" => [MachineInfo(_), BuildLog(_)],
     "client_calls/hub_settings.rs" => [HubSettings(_)],
     "client_calls/replies.rs" => [
         Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), PromptRecorded(_), Attachment(_), AttachmentData(_),
@@ -30,7 +30,6 @@ pinned! {
     "client_calls/sending.rs" => [PromptSent(_)],
     "client_calls/file_diffs.rs" => [FileDiff(_)],
     "client_calls/file_patches.rs" => [FilePatched(_)],
-    "client_calls/linked_repos.rs" => [GithubRepositories(_)],
     "client_calls/github_apps.rs" => [GithubApp(_), GithubAppManifest(_)],
     "client_calls/tool_server_checks.rs" => [ToolServerChecked(_)],
     "client_calls/tool_server_saves.rs" => [ToolServerSaved(_)],

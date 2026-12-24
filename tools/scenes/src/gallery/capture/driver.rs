@@ -88,6 +88,10 @@ impl Driver {
             Step::SelectSource(lines) => self.select_source(lines.clone()),
             Step::CommentLines { from, to, dragging } => self.comment_lines(*from, *to, *dragging),
             Step::Click(id) => self.click(*id),
+            Step::AddProject => {
+                self.click("sidebar-add");
+                self.click_item("Add project");
+            }
             Step::PickFolder(name) => self.pick_folder(name),
             Step::FollowFile(path) => self.click(crate::support::chip(path)),
             Step::ChangeHub(change) => change(self.live_hub.as_ref().expect("a screen on a hub")),

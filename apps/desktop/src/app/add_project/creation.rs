@@ -1,10 +1,13 @@
 use std::path::Path;
 
 use client_core::add_project::{PickedRepository, accounts_connected};
+use client_ui::QueryHandle;
 use gpui_kit::{App, Context, Window};
-use protocol::client::github_repositories::{ListRepositoryOwners, RepositoryOwner, RepositoryVisibility};
+use protocol::client::Outcome;
+use protocol::client::github_repositories::{RepositoryOwner, RepositoryVisibility};
+use protocol::client::projects::ProjectsClient;
 use protocol::client::records::{GithubTarget, NewGithub, RepositoryChoice};
-use protocol::model::RepositoryId;
+use protocol::model::{GithubAccountId, RepositoryId};
 
 use super::Adding;
 
@@ -43,10 +46,43 @@ impl Folder {
 pub(super) struct Editor {
     pub folder: Option<Folder>,
     pub edit: Option<usize>,
-    pub owner: Option<RepositoryOwner>,
+    pub owner: Owner,
     pub visibility: RepositoryVisibility,
     pub parent: Option<String>,
-    pub failed: bool,
+}
+
+/// Where a new repository goes, which can be chosen before the owners have been read.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Owner {
+    /// The first the hub lists, until one is chosen.
+    First,
+    NotOnGithub,
+    Named {
+        account: GithubAccountId,
+        login: String,
+    },
+}
+
+impl Owner {
+    pub(super) fn named(owner: &RepositoryOwner) -> Self {
+        Self::Named { account: owner.account.clone(), login: owner.login.to_string() }
+    }
+
+    fn found<'a>(&self, owners: &'a [RepositoryOwner]) -> Option<&'a RepositoryOwner> {
+        match self {
+            Self::First => owners.first(),
+            Self::NotOnGithub => None,
+            Self::Named { account, login } => {
+                owners.iter().find(|owner| &owner.account == account && owner.login.as_str() == login)
+            }
+        }
+    }
+}
+
+pub(super) enum Owners<'a> {
+    Reading,
+    Failed,
+    Read(&'a [RepositoryOwner]),
 }
 
 impl Adding {
@@ -87,72 +123,46 @@ impl Adding {
             field.set_value(name.to_owned(), window, cx);
             field.focus(window, cx);
         });
-        let owner = self
-            .owners
-            .as_ref()
-            .and_then(|owners| match create {
-                Some(spec) => {
-                    owners.iter().find(|o| o.account == spec.account && o.login.as_str() == spec.repository.owner())
-                }
-                None if edit.is_some() => None,
-                None => owners.first(),
-            })
-            .cloned();
+        let owner = match create {
+            Some(spec) => Owner::Named { account: spec.account.clone(), login: spec.repository.owner().to_owned() },
+            None if edit.is_some() => Owner::NotOnGithub,
+            None => Owner::First,
+        };
         self.page = Page::New(Editor {
             folder,
             edit,
             owner,
             visibility: create.map_or(RepositoryVisibility::Private, |spec| spec.visibility),
             parent: self.clones.as_ref().and_then(|s| s.folder.clone()),
-            failed: false,
         });
-        if self.owners.is_none() {
-            if accounts_connected(&self.records) {
-                self.read_owners(cx);
-            } else {
-                self.owners = Some(Vec::new());
+        match &self.owners {
+            Some(read) if matches!(self.owners(cx), Owners::Failed) => read.refresh(cx),
+            None if accounts_connected(&self.records) => {
+                self.owners = Some(QueryHandle::new(&self.hub, |api: ProjectsClient| api.repository_owners(), cx));
             }
+            Some(_) | None => {}
         }
         cx.notify();
     }
 
-    pub(super) fn check_support(&self, cx: &mut Context<Self>) {
-        let reply = self.hub.ask(ListRepositoryOwners { include_github: false });
-        cx.spawn(async move |this, cx| {
-            let result = reply.recv().await;
-            if result.is_ok() {
-                let _ = this.update(cx, |this, cx| {
-                    this.can_create = true;
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
+    /// With no account to ask as, there are none.
+    pub(super) fn owners<'a>(&self, cx: &'a App) -> Owners<'a> {
+        let Some(read) = &self.owners else { return Owners::Read(&[]) };
+        if read.is_reading(cx) {
+            return Owners::Reading;
+        }
+        match read.read(cx).ready() {
+            Some(Outcome::Response(list)) => Owners::Read(&list.owners),
+            Some(Outcome::Error(_)) | None => Owners::Failed,
+        }
     }
 
-    fn read_owners(&self, cx: &mut Context<Self>) {
-        let reply = self.hub.ask(ListRepositoryOwners { include_github: true });
-        cx.spawn(async move |this, cx| {
-            let result = reply.recv().await;
-            let _ = this.update(cx, |this, cx| {
-                if result.as_ref().is_err_and(client_core::ClientError::is_unsupported) {
-                    this.can_create = false;
-                    this.page = Page::Main;
-                    cx.notify();
-                    return;
-                }
-                if this.owners.is_some() {
-                    return;
-                }
-                if let Page::New(editor) = &mut this.page {
-                    editor.failed = result.is_err();
-                    editor.owner = result.as_ref().ok().and_then(|list| list.owners.first().cloned());
-                }
-                this.owners = result.ok().map(|list| list.owners);
-                cx.notify();
-            });
-        })
-        .detach();
+    /// `None` for a repository that stays off GitHub, and until the owners are read.
+    pub(super) fn owner<'a>(&self, editor: &Editor, cx: &'a App) -> Option<&'a RepositoryOwner> {
+        match self.owners(cx) {
+            Owners::Read(owners) => editor.owner.found(owners),
+            Owners::Reading | Owners::Failed => None,
+        }
     }
 
     pub(super) fn name_problem(&self, editor: &Editor, cx: &App) -> Option<&'static str> {
@@ -167,7 +177,7 @@ impl Adding {
         {
             return Some("Choose a repository name that can be used as a folder name.");
         }
-        if let Some(owner) = &editor.owner
+        if let Some(owner) = self.owner(editor, cx)
             && protocol::model::GithubRepositoryName::try_from(format!("{}/{name}", owner.login)).is_err()
         {
             return Some("Use letters A–Z, numbers, dots, hyphens or underscores for a GitHub repository name.");
@@ -182,7 +192,7 @@ impl Adding {
         if name.is_empty() || self.name_problem(editor, cx).is_some() {
             return None;
         }
-        if let Some(owner) = &editor.owner {
+        if let Some(owner) = self.owner(editor, cx) {
             let name = format!("{}/{name}", owner.login);
             let create = NewGithub {
                 account: owner.account.clone(),
@@ -194,7 +204,7 @@ impl Adding {
                 None => RepositoryChoice::NewGithub { create },
             };
             Some(PickedRepository { name, choice })
-        } else if editor.folder.is_none() && editor.parent.is_some() && (self.owners.is_some() || editor.failed) {
+        } else if editor.folder.is_none() && editor.parent.is_some() && !matches!(self.owners(cx), Owners::Reading) {
             Some(PickedRepository {
                 name: name.to_owned(),
                 choice: RepositoryChoice::NewLocal { name: name.to_owned() },
@@ -207,7 +217,7 @@ impl Adding {
     pub(super) fn finish_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.draft(cx) else { return };
         let Page::New(editor) = &self.page else { return };
-        if editor.owner.is_none()
+        if self.owner(editor, cx).is_none()
             && let Some(settings) = &mut self.clones
         {
             settings.folder.clone_from(&editor.parent);

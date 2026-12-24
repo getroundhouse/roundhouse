@@ -242,7 +242,7 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
         hub.chat(workspace, SessionStatus::Idle, events);
     }
     archive_elsewhere(&hub, &elsewhere);
-    hub.connect("test").unwrap().workspace_archive(&archived, false).unwrap();
+    hub.connector_with_seven()(&"test".into()).unwrap().workspace_archive(&archived, false).unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("an active workspace", |ui| ui.view().selected() == Some(&active) && ui.pane().is_some());
     ui.press("secondary-k");
@@ -267,7 +267,7 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
     assert_eq!(ui.view().records().workspace(&archived).unwrap().status, WorkspaceStatus::Archived);
     ui.click("restore-workspace");
     ui.wait("the restored workspace", |ui| {
-        ui.view().selected() == Some(&archived) && ui.pane().is_some() && ui.view().busy.is_free()
+        ui.view().selected() == Some(&archived) && ui.pane().is_some() && ui.is_free()
     });
     assert!(!ui.has("restore-workspace"));
 }

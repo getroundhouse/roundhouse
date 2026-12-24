@@ -7,4 +7,6 @@ use crate::event::{AgentTask, TaskKind, TurnOutcome};
 mod tests;
 
 mod record;
-pub use record::{AgentKind, AskingToCompact, OpenApproval, Session, SessionStatus, SwitchBlock};
+pub use record::{AgentKind, AskingToCompact, OpenApproval, Session, SwitchBlock};
+mod status;
+pub use status::SessionStatus;

@@ -1,5 +1,4 @@
 use look::Region;
-use protocol::client::ClientRequest;
 use protocol::model::SessionStatus;
 use spec_screens::{chats, question_chats};
 use test_hub::TestHub;
@@ -309,7 +308,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "new-workspace",
         hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1")],
+        steps: &[Step::Select(FOCUS), Step::Click("create")],
     },
     Screen {
         name: "new-workspace-link",
@@ -317,7 +316,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Type("Check roundhouse://workspace/ws-1 for tests we can reuse."),
             Step::MoveAway,
         ],
@@ -328,7 +327,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Click("new-workspace-model"),
             Step::Type("opus extra high"),
             Step::WaitFor("apply-model"),
@@ -343,7 +342,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
-            Step::Click("new-in-repo-1"),
+            Step::Click("create"),
             Step::Click("new-workspace-add"),
             Step::ClickItem("Plan mode"),
             Step::MoveAway,
@@ -383,7 +382,7 @@ fn conversation_past_midnight() -> TestHub {
 
 fn regenerating_title() -> TestHub {
     let hub = titled();
-    hub.wire().hold_forever(|req| matches!(req, ClientRequest::WorkspaceRegenerateTitle(_)));
+    hub.wire().hold_seven("Workspaces.regenerate_title");
     hub
 }
 

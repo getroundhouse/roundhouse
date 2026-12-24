@@ -105,10 +105,9 @@ impl Hub {
             | Saved::Comment(_)
             | Saved::Unconfirmed(_)
             | Saved::ArchiveAfterTurn(_)
+            | Saved::Sidebar(_)
             | Saved::NeedsForce(_)
             | Saved::Deleted
-            | Saved::Added(_)
-            | Saved::Prepared(_)
             | Saved::Workspace(_)
             | Saved::Session(_)
             | Saved::Draft

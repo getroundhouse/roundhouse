@@ -4,7 +4,7 @@ Making a workspace, its setup, its name and title, and archiving it. [Workspaces
 
 ## The new-workspace dialog
 
-`Cmd-N`, New Workspace in the File menu, `Create` in the sidebar and on Home, and the `+` beside a project all open it.
+`Cmd-N`, New Workspace in the File menu, `Create` in the sidebar and on Home, and the `+` beside a project or section all open it. Hover over the heading or focus it with the keyboard to reveal the `+`.
 
 ![The new-workspace dialog, opened over a workspace](../../spec/screens/new-workspace.png)
 
@@ -19,7 +19,7 @@ Making a workspace, its setup, its name and title, and archiving it. [Workspaces
 - **Closing the dialog keeps what's in it.** The hub keeps it, files and all, until the workspace is made.
 - **A workspace that can't be made puts what was typed back in the dialog,** and a prompt that can't be sent goes to the new chat's composer.
 
-`Cmd-N` and `Create` make the workspace in the selected workspace's project, and a project's `+` in that project.
+The sidebar’s `Create` and `Cmd-N` start with the project you filtered to, or the current project. A project’s `+` selects that project. A section’s `+` puts the new workspace in that section. Check the project in the dialog before you create it.
 
 ## What a workspace gets
 
@@ -75,14 +75,31 @@ A workspace's name never changes. Its title is what the sidebar and the header s
 
 ## The sidebar's order
 
-Each project's workspaces are listed last active first, or oldest first, chosen from a button at the sidebar's heading.
+Open **Arrange workspaces** with the sliders below **Search**. Choose how to group your workspaces. Point at a row or focus it with the keyboard to see its project when the group includes several projects.
+
+| Layout | What goes together |
+|---|---|
+| Project | Workspaces from the same project. This is how the sidebar starts |
+| Status | **Needs you** for questions and approvals, **Working** for workspace creation, setup and running agents, then **Idle** for the rest |
+| My sections | Workspaces you or an agent put together for a task, even across projects |
+| Activity date | Your activity by day, newest first |
+
+To show one project in any layout, click the funnel beside the sliders. Type part of a name and choose a project. Click the × beside the project name to show all projects again.
+
+Right-click a workspace and choose **Pin workspace** to keep it at the top. Unpin it to put it back in its group. The filter applies to pins too.
+
+Click the `+` below **Search** and choose **Add section**. Give it a name and optionally an icon. Saving opens **My sections**.
+
+Drag a workspace into a section to move it there, or back to **Unsorted** to take it out. A workspace can be in one section at a time. Drag a section by its heading to move it with its workspaces, just like a project. Hold it near either end of the list to scroll. A section stays until you remove it. Right-click its heading to edit or remove it. Removing it returns its workspaces to **Unsorted**.
+
+The hub keeps your pins and sections across devices. This device remembers your layout, filter, sort order and which projects and sections you folded. You can choose **Last active** or **Oldest first** within each group except in **Activity date**.
 
 - **Last active goes by what you did, not what agents did:** making the workspace, making a chat in it, sending a prompt, or answering a question. So workspaces at work stay where they are until you turn to one.
 - **The order holds still while the pointer moves over the list,** and for a second and a half after it stops, so a row doesn't move out from under a click.
 - **`Cmd-[` and `Cmd-]` go back to the workspace shown before, and forward again,** as a browser's Back and Forward do, however each was opened.
-- **`Cmd-Option-Up` and `Cmd-Option-Down` move between workspaces** in the order shown, passing over a collapsed project's.
+- **`Cmd-Option-Up` and `Cmd-Option-Down` move between workspaces** in the order shown, skipping folded groups.
 - **Drag a project's row to move the project,** with its workspaces, among the others. Held near the top or bottom of the list, it scrolls the list on. The projects stay in that order once the app quits.
-- **Click a project's row to collapse it,** which puts its workspaces away under it, and click it again to bring them back. Opening one of its workspaces, from Home for instance, brings them back too. It stays collapsed once the app quits.
+- **Click a project or section heading to collapse it,** which puts its workspaces away under it, and click it again to bring them back. Opening one of its workspaces, from Home for instance, brings them back too. It stays collapsed once the app quits.
 
 ## Archiving
 

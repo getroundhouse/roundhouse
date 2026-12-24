@@ -81,7 +81,11 @@ impl AppView {
             return;
         }
         let at = self.selected().and_then(|id| visible.iter().position(|v| v == id));
-        let at = at.or_else(|| self.beside_the_selected(&visible, by, cx)).unwrap_or(0);
+        let at = at.or_else(|| self.beside_the_selected(&visible, by, cx)).unwrap_or(if by > 0 {
+            visible.len() - 1
+        } else {
+            0
+        });
         let next = wrapped_step(at, by, visible.len());
         self.select(visible[next].clone(), cx);
     }

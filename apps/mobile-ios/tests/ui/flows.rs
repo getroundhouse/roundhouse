@@ -188,7 +188,7 @@ fn starts_a_workspace_on_the_provider_chosen_and_opens_its_chat(cx: &mut TestApp
 fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut TestAppContext) {
     use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
     let hub = TestHub::scripted();
-    let client = hub.connect("desktop").unwrap();
+    let client = hub.connector_with_seven()(&"desktop".into()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let choices = ["api", "web"].map(|name| {
         let path = dir.path().join(name);
@@ -201,7 +201,7 @@ fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut T
         repositories: choices.to_vec(),
         clones: None,
     };
-    let project = client.call(plan).unwrap().added.unwrap();
+    let project = test_hub::add_project(&client, plan).unwrap().added.unwrap();
     let listed = client.records().unwrap();
     let web = listed.repositories.iter().find(|r| r.name == "web").unwrap();
     let mut phone = Phone::open_on(cx, &hub);

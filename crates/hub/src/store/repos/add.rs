@@ -5,7 +5,7 @@ use protocol::model::{ClientRequestId, HubSettings, Project, ProjectId, Reposito
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::hub_settings::hub_settings;
-use super::super::{Columns, OneValue, Saved, Store, StoreError, lock};
+use super::super::{Columns, OneValue, Store, StoreError, lock};
 use super::rows::{ProjectColumns, project_from_row, project_repositories};
 
 pub(crate) struct AddedProject {
@@ -92,7 +92,7 @@ impl Store {
         let project = project(&tx, project_id)?;
         let repositories = project_repositories(&tx, project_id)?;
         let settings = hub_settings(&tx)?;
-        self.commit_rpc(tx, || Saved::Added(project_id.clone()))?;
+        tx.commit()?;
         if earlier.is_none() {
             self.project_changes.send_replace(());
         }

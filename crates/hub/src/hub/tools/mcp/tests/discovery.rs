@@ -3,7 +3,7 @@ use serde_json::json;
 use super::*;
 use crate::hub::tools::mcp::pull_requests;
 
-pub(super) const CONTROLS: [&str; 7] = [
+pub(super) const CONTROLS: [&str; 12] = [
     "change_workspace",
     "change_chat",
     "stop_chat",
@@ -11,6 +11,11 @@ pub(super) const CONTROLS: [&str; 7] = [
     "reopen_chat",
     "archive_workspace",
     "restore_workspace",
+    "create_workspace_section",
+    "rename_workspace_section",
+    "remove_workspace_section",
+    "reorder_workspace_section",
+    "move_workspace_to_section",
 ];
 
 /// Alike whether the client takes tasks, since none of them starts one.
@@ -35,6 +40,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         project::NAME,
         project::UPDATE,
         "list_projects",
+        "list_workspace_sections",
         "list_workspaces",
         "get_workspace",
         "get_workspace_diff",
@@ -57,8 +63,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
     for name in all {
         assert!(Tool::named(name).is_some(), "{name} is answered");
     }
-    let tools = answer.to_json()["result"]["tools"].clone();
-    for tool in tools.as_array().unwrap() {
+    for tool in answer.to_json()["result"]["tools"].as_array().unwrap() {
         let changes = [
             follows::CHAT,
             follows::FOLLOW,

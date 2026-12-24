@@ -12,6 +12,7 @@ use protocol::prompt::Prompt;
 #[derive(Debug)]
 pub struct Request {
     pub project: ProjectId,
+    pub section: Option<protocol::model::SectionId>,
     /// Includes the local files to give back if creation fails.
     pub prompt: Prompt<FileToSend>,
     /// Files the hub keeps for the dialog that hadn't been read back yet, which come before the prompt's.
@@ -42,6 +43,6 @@ impl Request {
             speed: None,
         };
         let coming_back = Vec::new();
-        Self { project, prompt, coming_back, made_of }
+        Self { project, section: None, prompt, coming_back, made_of }
     }
 }

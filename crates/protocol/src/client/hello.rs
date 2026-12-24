@@ -27,9 +27,12 @@ pub struct Hello {
 
 /// What a hub that refuses a hello for its versions says of itself, so the client can say which of the two is older.
 /// It never changes form, as the hellos don't, since it's read across a break.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubRefusing {
+    #[n(1)]
     pub version: String,
+    #[n(2)]
     pub speaks: Versions,
 }
 

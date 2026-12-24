@@ -61,6 +61,7 @@ fn cancelled_list_registrations_never_start_sql_when_the_reader_becomes_free() {
             "Projects.summaries",
             "Providers.configurations",
             "HubSwitches.current",
+            "Sidebar.current",
             "AgentCatalog.current",
             "AccountLimits.heard",
         ];

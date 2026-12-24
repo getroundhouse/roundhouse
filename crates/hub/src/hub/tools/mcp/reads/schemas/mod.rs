@@ -15,4 +15,4 @@ pub(super) use models::{model_catalog, model_scale};
 pub(super) use search::search;
 pub(super) use telemetry::{catalog, query};
 pub(super) use transcript::transcript;
-pub(super) use workspaces::{list, projects, workspace};
+pub(super) use workspaces::{list, projects, sections, workspace};

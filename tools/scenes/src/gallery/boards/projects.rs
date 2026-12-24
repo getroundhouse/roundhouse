@@ -8,7 +8,7 @@ use test_hub::TestHub;
 use super::common::SELECT;
 use super::{Frame, Screen, Step, worlds};
 
-const OPEN: Step = Step::Click("add-project");
+const OPEN: Step = Step::AddProject;
 const NEW: Step = Step::WaitFor("add-project-new");
 const READY: Step = Step::WaitFor("github-repository-R_signals");
 const TICK: Step = Step::Click("github-repository-R_signals");

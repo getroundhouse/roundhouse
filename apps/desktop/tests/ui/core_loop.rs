@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use desktop::app::BuildLine;
-use desktop::busy::Busy;
 use desktop::new_workspace::Request;
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::Theme;
@@ -104,7 +103,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     ui.press("secondary-shift-a");
     ui.wait("the workspace to be archived", |ui| {
         ui.view().records().workspaces().iter().find(|w| w.id == id).unwrap().status == WorkspaceStatus::Archived
-            && ui.view().busy == Busy::Free
+            && ui.is_free()
     });
     assert!(!worktree.exists());
     assert!(ui.pane().is_none());
@@ -115,7 +114,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     ui.wait("the archived history", |ui| ui.has("restore-workspace"));
     assert!(!worktree.exists(), "reading the chat leaves the worktree archived");
     ui.click("restore-workspace");
-    ui.wait("the workspace to come back", |ui| ui.transcript().is_some() && ui.view().busy == Busy::Free);
+    ui.wait("the workspace to come back", |ui| ui.transcript().is_some() && ui.is_free());
     ui.wait("the history to load", |ui| !ui.events().is_empty());
     assert!(worktree.join("a.txt").exists());
     ui.paste_text("recall");
@@ -186,9 +185,7 @@ fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppCont
     ui.press("secondary-n");
     ui.wait("the new-workspace dialog", Ui::has_dialog);
     ui.press("enter");
-    ui.wait("a third workspace", |ui| {
-        ui.view().records().workspaces().len() == before + 1 && ui.view().busy == Busy::Free
-    });
+    ui.wait("a third workspace", |ui| ui.view().records().workspaces().len() == before + 1 && ui.is_free());
 }
 
 #[gpui_kit::test]
@@ -200,18 +197,18 @@ fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppC
 
     let view = ui.view.clone();
     ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
-    assert_eq!(ui.view().busy.creating_in(), Some(&repo));
-    ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.view().busy.is_free());
+    assert_eq!(ui.creating_in(), Some(repo.clone()));
+    ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.is_free());
 
     hub.on_worker_request(|req| {
         matches!(req, WorkerRequest::PrepareWorkspace(_))
             .then(|| WorkerAnswer::Now(Err(ApiError::new(ErrorCode::Internal, "the checkout is gone"))))
     });
     ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
-    assert_eq!(ui.view().busy.creating_in(), Some(&repo));
+    assert_eq!(ui.creating_in(), Some(repo.clone()));
     // The hub announced it on its way, and then removed it, so its note goes too.
     let gone = |ui: &mut Ui| ui.view().records().workspaces().iter().all(|w| w.status != WorkspaceStatus::Creating);
-    ui.wait("the failure", |ui| ui.view().error.is_some() && ui.view().busy.is_free() && gone(ui));
+    ui.wait("the failure", |ui| ui.view().error.is_some() && ui.is_free() && gone(ui));
     let error = ui.view().error.clone().unwrap();
     assert!(error.contains("Couldn't create the workspace"), "the hub's failure is shown rather than lost: {error}");
 }
@@ -230,7 +227,7 @@ fn an_archive_that_force_cant_help_shows_the_error_rather_than_offering_force(cx
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&id) && ui.pane().is_some());
 
     // Archived from elsewhere, so what the app asks for can no longer work.
-    hub.connect("elsewhere").unwrap().workspace_archive(&id, false).unwrap();
+    hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&id, false).unwrap();
     ui.cx.update_entity(&ui.view.clone(), |v, cx| v.archive(id.clone(), false, cx));
     ui.wait("the error", |ui| ui.view().error.is_some());
     assert!(ui.view().error.clone().unwrap().contains("Couldn't archive"));

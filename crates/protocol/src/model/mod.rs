@@ -132,8 +132,8 @@ pub use ids::{
     AccountId, AccountSignInId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId,
     ClientMessageId, ClientRequestId, CommentId, CommitId, DeviceId, FollowId, GithubAccountId, GithubAppSlug,
     GithubRepositoryId, GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId,
-    ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId, SessionId, SubagentId, TaskId, TerminalId,
-    ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
+    ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId, SectionId, SessionId, SubagentId, TaskId,
+    TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
 mod machines;
 pub use machines::{ImageBuild, ImageState, MachineSettings, WorkspaceScripts};

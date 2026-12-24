@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use desktop::busy::Busy;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::model::{
@@ -24,7 +23,7 @@ fn lines(id: &WorkspaceId) -> ElementId {
 
 fn archived(ui: &Ui, id: &WorkspaceId) -> bool {
     let listed = ui.view().records().workspaces().iter().any(|w| &w.id == id && w.status == WorkspaceStatus::Archived);
-    listed && ui.view().busy == Busy::Free
+    listed && ui.is_free()
 }
 
 fn two_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 2]) {
@@ -99,7 +98,7 @@ fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("its row to say so", |ui| ui.shows_label(&format!("doing-{going}"), "Archiving…"));
-    assert_eq!(ui.view().busy, Busy::Free, "this app asked for nothing");
+    assert!(ui.is_free(), "this app asked for nothing");
     ui.hover(row(&other));
     assert!(ui.on(archive_button(&other)), "so it can archive another");
 }
@@ -333,10 +332,11 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     assert!(ui.off("restore-workspace"));
     held.release();
 
-    ui.wait_for_commands();
+    ui.wait("the workspace to be archived and the action to finish", |ui| archived(ui, &id));
+    assert_eq!(hub.asked().count("Workspaces.archive"), 1);
+    assert_eq!(hub.asked().count("Workspaces.restore"), 0);
     assert_eq!(held.runs(), 1, "the second press didn't archive it again");
     assert_eq!(ui.view().error, None);
-    assert!(archived(&ui, &id));
     let workspaces = client.records().unwrap().workspaces;
     let restored = workspaces.iter().any(|w| w.id == earlier && w.status != WorkspaceStatus::Archived);
     assert!(!restored, "pressing an archived row meanwhile didn't restore it");

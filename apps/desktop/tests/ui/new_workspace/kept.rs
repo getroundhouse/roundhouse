@@ -239,7 +239,7 @@ fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_ca
     ui.press("enter");
 
     let failed = |ui: &Ui<'_>| ui.view().error.clone().is_some_and(|e| e.contains("Couldn't create the workspace"));
-    ui.wait("the workspace that can't be made to fail", |ui| failed(ui) && ui.view().busy.is_free());
+    ui.wait("the workspace that can't be made to fail", |ui| failed(ui) && ui.is_free());
     // The hub's record of the workspace it began goes once making it fails, which the feed tells the app of apart from
     // the failure's reply.
     ui.wait("nothing more made", |ui| ui.view().records().workspaces().len() == before + 1);
@@ -261,7 +261,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     ui.paste_text("say:never sent");
     ui.press("enter");
 
-    ui.wait("the failure", |ui| ui.view().error.is_some() && ui.view().busy.is_free());
+    ui.wait("the failure", |ui| ui.view().error.is_some() && ui.is_free());
     assert!(ui.view().error.clone().unwrap().contains("Couldn't create the workspace"));
     ui.wait("no workspace", |ui| ui.view().records().workspaces().is_empty());
     assert!(ui.has_dialog(), "the dialog opens again to show where the prompt went");

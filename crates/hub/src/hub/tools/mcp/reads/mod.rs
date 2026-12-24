@@ -9,6 +9,7 @@ mod pages;
 mod projects;
 mod schemas;
 mod search;
+mod sections;
 mod telemetry;
 mod transcript;
 mod values;

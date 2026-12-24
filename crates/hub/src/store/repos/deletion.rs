@@ -100,6 +100,7 @@ impl Store {
         let deleted = self.lasting_checked(delete);
         // Whether or not it says it deleted, since a commit that fails can still have been written.
         lock(&self.finder).forget();
+        self.sidebar_changes.send_replace(());
         deleted
     }
 }

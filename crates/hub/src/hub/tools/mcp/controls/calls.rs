@@ -1,5 +1,6 @@
 use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::{Effort, Settings};
+use protocol::client::sidebar::{Edit, EditOutcome, Icon, SectionId};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
 use protocol::model::{ModelName, Session, StoppedBy, Title, Workspace, WorkspaceId, WorkspaceStatus};
@@ -16,6 +17,26 @@ use crate::store::operations::{Operation, Saved};
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    CreateWorkspaceSection {
+        name: String,
+        icon: Option<Icon>,
+    },
+    RenameWorkspaceSection {
+        section_id: SectionId,
+        name: String,
+        icon: Option<Icon>,
+    },
+    RemoveWorkspaceSection {
+        section_id: SectionId,
+    },
+    ReorderWorkspaceSection {
+        section_id: SectionId,
+        before: Option<SectionId>,
+    },
+    MoveWorkspaceToSection {
+        workspace: String,
+        section_id: Option<SectionId>,
+    },
     ChangeWorkspace {
         workspace: String,
         title: String,
@@ -62,6 +83,8 @@ impl Control {
             .write_chat(self.name, call_of(params).as_ref(), change, async |change, op| change.apply(caller, op).await)
             .await;
         match saved {
+            Ok(Saved::Sidebar(EditOutcome::Created { id })) => Called::record(json!({"section_id":id})),
+            Ok(Saved::Sidebar(EditOutcome::Applied)) => Called::record(json!({"applied":true})),
             Ok(Saved::Session(id)) => Called::record(json!({"chat":Link::Session(id).to_string()})),
             Ok(Saved::Workspace(id)) => Called::record(json!({"workspace":Link::Workspace(id).to_string()})),
             Ok(Saved::ArchiveAfterTurn(id)) => {
@@ -81,19 +104,24 @@ impl Request {
     async fn apply(self, caller: &Caller<'_>, op: Operation) -> Result<Saved, ApiError> {
         let hub = caller.hub;
         match self {
+            Self::CreateWorkspaceSection { name, icon } => section(hub, op, Edit::Create { name, icon }).await,
+            Self::RenameWorkspaceSection { section_id: id, name, icon } => {
+                section(hub, op, Edit::Rename { id, name, icon }).await
+            }
+            Self::RemoveWorkspaceSection { section_id: id } => section(hub, op, Edit::Remove { id }).await,
+            Self::ReorderWorkspaceSection { section_id: id, before } => {
+                section(hub, op, Edit::Reorder { id, before }).await
+            }
+            Self::MoveWorkspaceToSection { workspace, section_id } => {
+                section(hub, op, Edit::Move { workspace: workspace_id(&workspace)?, section: section_id }).await
+            }
             Self::ChangeWorkspace { workspace: link, title } => {
                 let target = ReadyWorkspace::new(other_workspace(caller, &link).await?)?;
                 let renamed = op.run(hub.workspace_rename(target.id().clone(), &title)).await?;
                 Ok(Saved::Workspace(renamed.id))
             }
             Self::ArchiveWorkspace { workspace, force } => archive(caller, op, workspace_id(&workspace)?, force).await,
-            Self::RestoreWorkspace { workspace: link } => {
-                let target = other_workspace(caller, &link).await?;
-                if target.status != WorkspaceStatus::Archived {
-                    return Err(ApiError::new(ErrorCode::Conflict, "that workspace isn't archived"));
-                }
-                external(hub, op, Saved::Workspace(target.id.clone()), Box::pin(hub.workspace_restore(target.id))).await
-            }
+            Self::RestoreWorkspace { workspace } => restore(caller, op, &workspace).await,
             Self::ReopenChat { chat } => {
                 let id = messages::chat_link(&chat)?;
                 if messages::other_chat(caller, &id).await?.is_open() {
@@ -132,6 +160,35 @@ impl Request {
             }
         }
     }
+}
+
+async fn section(hub: &Hub, op: Operation, edit: Edit) -> Result<Saved, ApiError> {
+    if let Edit::Create { icon: Some(Icon::Unknown), .. } | Edit::Rename { icon: Some(Icon::Unknown), .. } = &edit {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "Use an icon the tool lists, or leave it out."));
+    }
+    let outcome = op.run(hub.committing(move |store| store.edit_sidebar(&edit))).await?;
+    match outcome {
+        EditOutcome::Applied | EditOutcome::Created { .. } => Ok(Saved::Sidebar(outcome)),
+        EditOutcome::MissingWorkspace => {
+            Err(ApiError::new(ErrorCode::NotFound, "Use a workspace from list_workspaces."))
+        }
+        EditOutcome::MissingSection => {
+            Err(ApiError::new(ErrorCode::NotFound, "Use a section from list_workspace_sections."))
+        }
+        EditOutcome::InvalidName => Err(ApiError::new(
+            ErrorCode::InvalidRequest,
+            format!("Give a name of 1 to {} characters.", Title::MOST_TYPED_CHARS),
+        )),
+    }
+}
+
+async fn restore(caller: &Caller<'_>, op: Operation, link: &str) -> Result<Saved, ApiError> {
+    let hub = caller.hub;
+    let target = other_workspace(caller, link).await?;
+    if target.status != WorkspaceStatus::Archived {
+        return Err(ApiError::new(ErrorCode::Conflict, "that workspace isn't archived"));
+    }
+    external(hub, op, Saved::Workspace(target.id.clone()), Box::pin(hub.workspace_restore(target.id))).await
 }
 
 async fn archive(caller: &Caller<'_>, op: Operation, id: WorkspaceId, force: bool) -> Result<Saved, ApiError> {

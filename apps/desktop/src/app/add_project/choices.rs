@@ -4,8 +4,8 @@ use client_core::add_project::{Listed, PickedRepository};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::IconName;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _,
-    Window, div, uniform_list,
+    AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _,
+    TestSupportExt as _, Window, div, uniform_list,
 };
 use look::{ButtonKind, ControlSize};
 use protocol::client::records::{FolderState, GithubTarget, RepositoryChoice};
@@ -28,7 +28,7 @@ impl Adding {
         self.existing()
             .map(|repo| Row {
                 made: false,
-                linkable: (self.can_create && repo.origin.url().is_none() && repo.origin.checkout().is_some())
+                linkable: (self.clones.is_some() && repo.origin.url().is_none() && repo.origin.checkout().is_some())
                     .then(|| repo.id.clone()),
                 id: format!("in-project-{}", repo.id),
                 name: self.records.github_name(&repo.link).map_or_else(|| repo.name.clone(), ToString::to_string),
@@ -136,13 +136,13 @@ impl Adding {
                 }
                 let index = index - existing.len();
                 let Some(pick) = choices.get(index).cloned() else { return rows::reading_more(window, cx) };
-                let row = self.describe(&pick, index, separate);
+                let row = self.describe(&pick, index, separate, cx);
                 self.choice_row(row, pick, index, window, cx)
             })
             .collect()
     }
 
-    fn describe(&self, pick: &PickedRepository, index: usize, separate: bool) -> Row {
+    fn describe(&self, pick: &PickedRepository, index: usize, separate: bool, cx: &App) -> Row {
         let checked = !self.page.choosing() && index < self.state.selected().len();
         let mut row = Row {
             id: format!("project-folder-{index}"),
@@ -163,7 +163,7 @@ impl Adding {
         let managed = self.clones.as_ref().is_none_or(|s| s.managed);
         match &pick.choice {
             RepositoryChoice::Folder { path } | RepositoryChoice::SetUpFolder { path, .. } => {
-                let folder = self.folders.get(path);
+                let folder = self.folder(path, cx);
                 let linking = matches!(pick.choice, RepositoryChoice::SetUpFolder { github: Some(_), .. });
                 row.made =
                     matches!(pick.choice, RepositoryChoice::SetUpFolder { github: Some(GithubTarget::New { .. }), .. });
@@ -215,9 +215,11 @@ impl Adding {
     fn action(&self, pick: &PickedRepository, index: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut linking = None;
         if let Some(path) = pick.choice.folder() {
+            let checked = self.folder(path, cx);
+            let can_link = self.clones.is_some() && checked.is_some_and(|f| !f.has_address);
             let mut folder = Folder {
-                path: self.folders.get(path).map_or_else(|| path.to_owned(), |f| f.path.clone()),
-                initialize: false,
+                path: checked.map_or_else(|| path.to_owned(), |f| f.path.clone()),
+                initialize: self.is_outside_git(path, cx),
                 repository: None,
                 index: Some(index),
             };
@@ -229,11 +231,7 @@ impl Adding {
                 }
             }
             if linking.is_none() {
-                return self
-                    .folders
-                    .get(path)
-                    .filter(|f| self.can_create && !f.has_address)
-                    .map(|_| self.link_button(&format!("project-folder-{index}"), folder, cx));
+                return can_link.then(|| self.link_button(&format!("project-folder-{index}"), folder, cx));
             }
         }
         Some(
@@ -267,7 +265,14 @@ impl Adding {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let picture = self.picture(&row, cx);
-        let step = (!self.page.choosing()).then(|| self.state.step_at(index)).flatten();
+        let progress = self.progress.as_ref().and_then(|watch| watch.fresh().ok().flatten());
+        let step = if self.page.choosing() {
+            None
+        } else if let Some(progress) = &progress {
+            progress.steps.get(index)
+        } else {
+            self.state.step_at(index)
+        };
         if !matches!(pick.choice, RepositoryChoice::Github { .. }) {
             let path = row.id.clone();
             let action = self.action(&pick, index, cx);

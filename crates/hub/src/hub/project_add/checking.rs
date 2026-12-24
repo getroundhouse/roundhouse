@@ -11,7 +11,7 @@ use protocol::worker::{CloneRepository, ReadRepoUrl};
 
 use super::adding::{Attempt, invalid};
 use crate::hub::repos::find_repo_root;
-use crate::hub::{Hub, new_id, off_thread};
+use crate::hub::{Counted, Hub, new_id, off_thread};
 use crate::worker_link::WorkerLink;
 
 pub(super) struct Checked {
@@ -23,6 +23,25 @@ pub(super) struct Checked {
 
 impl Hub {
     pub(crate) async fn check_project_folder(self: &Arc<Self>, path: String) -> Result<ProjectFolder, ApiError> {
+        let permit = self
+            .additions
+            .previews
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| crate::error::internal("project previews closed"))?;
+        let hub = self.clone();
+        let count = Counted::request(&hub);
+        // Once started, finish stopping the worker and removing its instance even if the query goes away.
+        tokio::spawn(async move {
+            let _held = (permit, count);
+            hub.inspect_project_folder(path).await
+        })
+        .await
+        .map_err(|_| crate::error::internal("project preview stopped"))?
+    }
+
+    async fn inspect_project_folder(self: &Arc<Self>, path: String) -> Result<ProjectFolder, ApiError> {
         let (folder, root) = off_thread(move || crate::hub::repos::folder_and_root(Path::new(&path))).await?;
         let Some(root) = root else {
             return Ok(ProjectFolder {

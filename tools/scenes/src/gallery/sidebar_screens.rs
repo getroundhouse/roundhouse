@@ -23,7 +23,87 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "sort-menu",
         hub: Some(conversation),
         frame: SIDEBAR_MENU,
-        steps: &[Step::Select(FOCUS), Step::Point("workspaces-heading"), Step::Click("sort-workspaces")],
+        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::Click("sort-workspaces")],
+    },
+    Screen {
+        name: "sidebar-add-menu",
+        hub: Some(conversation),
+        frame: SIDEBAR_MENU,
+        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::Click("sidebar-add")],
+    },
+    Screen {
+        name: "sidebar-project-picker",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::Click("filter-projects"), Step::Type("round")],
+    },
+    Screen {
+        name: "sidebar-status",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("sort-workspaces"),
+            Step::ClickItem("Status"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "sidebar-recent",
+        hub: Some(with_dates),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("sort-workspaces"),
+            Step::ClickItem("Activity date"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "sidebar-create",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::Point("project-repo-1"), Step::Point("new-in-repo-1")],
+    },
+    Screen {
+        name: "sidebar-filtered",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("filter-projects"),
+            Step::Type("roundhouse"),
+            Step::Press("enter"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "sidebar-pinned",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::RightClick("workspace-ws-4"),
+            Step::ClickItem("Pin workspace"),
+            Step::WaitFor("group-Pinned"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "sidebar-sections",
+        hub: Some(with_section),
+        frame: SIDEBAR,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("sort-workspaces"),
+            Step::ClickItem("My sections"),
+            Step::MoveAway,
+        ],
     },
     Screen {
         name: "sidebar-edge",
@@ -122,6 +202,33 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::UpdateReady("1.0.1")],
     },
 ];
+
+fn with_dates() -> TestHub {
+    let hub = conversation();
+    for (workspace, days) in [("ws-2", 1), ("ws-3", 1), ("ws-1", 4)] {
+        let at = test_hub::NOW_MS - days * 24 * test_hub::HOUR_MS;
+        hub.update_workspace(&workspace.into(), |row| {
+            row.created_at_ms = at;
+            row.user_active_at_ms = Some(at);
+        });
+    }
+    hub
+}
+
+#[expect(clippy::unwrap_used, reason = "a missing section would invalidate the scene")]
+fn with_section() -> TestHub {
+    use protocol::client::sidebar::{Edit, EditOutcome, Icon, SidebarClient};
+
+    let hub = conversation();
+    let client = hub.connector_with_seven()(&"setup".into()).unwrap();
+    let edit = |change| client.send(|api: SidebarClient| api.edit(change)).wait().unwrap();
+    let created = edit(Edit::Create { name: "Release notes".into(), icon: Some(Icon::Flag) });
+    let EditOutcome::Created { id } = created else { panic!("could not create the section") };
+    for workspace in ["ws-4", "ws-5"] {
+        assert_eq!(edit(Edit::Move { workspace: workspace.into(), section: Some(id.clone()) }), EditOutcome::Applied);
+    }
+    hub
+}
 
 fn pairing_waiting() -> TestHub {
     let hub = conversation();

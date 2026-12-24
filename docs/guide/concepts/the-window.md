@@ -8,7 +8,7 @@ As you narrow the window, Roundhouse puts away the sidebar of changes first, the
 
 ## The sidebar
 
-On the left. It lists your projects, each with its workspaces under it.
+On the left. It lists workspaces by project until you [choose another layout](../reference/workspaces.md#the-sidebars-order).
 
 | Part | What it is |
 |---|---|
@@ -16,8 +16,10 @@ On the left. It lists your projects, each with its workspaces under it.
 | Search | [Search prompts and replies](../guides/search.md) across this hub |
 | Home | Shows every workspace in one list, in place of the workspace |
 | Create | Opens the new-workspace dialog, as `Cmd-N` does |
-| Add project | Adds a [project](projects.md) with repositories from GitHub or, on this computer’s hub, local git folders |
-| A project's row | Its name, with a `+` for a new workspace in it. Click it to put its workspaces away under it, and again to bring them back. Drag it to move the project, with its workspaces, among the others |
+| Arrange workspaces | The sliders below Search. Choose how to group and sort workspaces |
+| Filter by project | The funnel beside the sliders. Search for a [project](projects.md) to show only its workspaces |
+| Add project or section | The `+` below Search. Add a project or name a section for workspaces from any project |
+| A project's row | Click the name to fold or expand the project. Drag it to move the project with its workspaces. Hover over the heading or focus it with the keyboard to reveal the `+` for a new workspace |
 | A workspace's row | Its mark, its title, and how many lines it has added and removed, in green and red, as of when a turn last ended in it or its branches last moved, such as with a commit, and, while it's shown, within a moment of any file changing in it, once something has been sent to one of its chats since the hub last started. Click it to show the workspace |
 | The build line | At the bottom: which build is running, a question mark whose menu has Check for Updates and Changelog, and a gear for Settings. An update's card shows over it when there's one |
 

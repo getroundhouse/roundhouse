@@ -25,15 +25,22 @@ impl InteractionMode {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum Interaction {
     #[default]
+    #[n(1)]
     Typing,
     /// `device` hears and speaks until another takes it over. Boxed, since it's off in nearly every chat, and records
     /// are moved by value.
-    Conversation { device: Box<ClientDevice> },
+    #[n(2)]
+    Conversation {
+        #[n(1)]
+        device: Box<ClientDevice>,
+    },
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 

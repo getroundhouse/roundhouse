@@ -44,40 +44,56 @@ pub struct NewWorkspaceDraft {
 }
 
 /// Replaces what's kept. Each file is added first, and the hub leaves out any it hasn't been given.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct NewWorkspaceDraftToKeep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub agent: Option<crate::model::AgentKind>,
     #[serde(rename = "repo_id", default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub project_id: Option<ProjectId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub repository_id: Option<RepositoryId>,
     #[serde(default)]
+    #[n(4)]
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(5)]
     pub files: Vec<AttachmentId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub model: Option<ModelName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(7)]
     pub effort: Option<Effort>,
     #[serde(rename = "level", default, skip_serializing_if = "Option::is_none")]
+    #[n(8)]
     pub level_id: Option<crate::model_scale::ScaleLevelId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(9)]
     pub speed: Option<crate::capability::settings::Speed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(10)]
     pub mode: Option<ApprovalMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(11)]
     pub provider: Option<ProviderName>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Draft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub goal_budget_tokens: Option<u64>,
     #[serde(default)]
+    #[n(2)]
     pub text: String,
     /// In the order they were attached.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub files: Vec<Attachment>,
 }
 
@@ -106,23 +122,33 @@ impl DraftToKeep {
 }
 
 /// A workspace has one at a time, since its diff has one box to write in.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CommentDraft {
+    #[n(1)]
     pub path: String,
+    #[n(2)]
     pub side: DiffSide,
+    #[n(3)]
     pub line: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub range: Option<crate::model::CommentRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub editing: Option<CommentId>,
     #[serde(default)]
+    #[n(6)]
     pub text: String,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DecisionDraft {
     /// The request it answers, so what was typed for a request that's gone is never taken for the next.
+    #[n(1)]
     pub approval_id: ApprovalId,
+    #[n(2)]
     pub so_far: SoFar,
 }
 
@@ -155,46 +181,62 @@ impl DecisionDraft {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "drafts", rename_all = "snake_case")]
 pub enum SoFar {
+    #[n(1)]
     Use {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(1)]
         chosen: Option<UseChoice>,
         #[serde(default, skip_serializing_if = "String::is_empty")]
+        #[n(2)]
         words: String,
         /// Whether the words are the answer, rather than what's chosen.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[n(3)]
         writing: bool,
     },
     /// In the order the questions were asked.
+    #[n(2)]
     Answers {
         #[serde(default)]
+        #[n(1)]
         answers: Vec<AnswerSoFar>,
     },
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
 /// What's chosen for a use, kept by name rather than by place, so a client that draws the answers in another order
 /// reads the same draft.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UseChoice {
+    #[n(1)]
     Allow,
+    #[n(2)]
     Deny,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnswerSoFar {
     /// By their place among the question's options.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(1)]
     pub picked: Vec<u32>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[n(2)]
     pub typed: String,
     /// Whether what's typed counts as an answer. Where several are allowed, it can be taken back and the text kept.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(3)]
     pub other: bool,
 }

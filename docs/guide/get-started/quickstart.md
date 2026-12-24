@@ -20,7 +20,7 @@ You need:
 
 ## 2. Add a project
 
-Click **Add project** at the top of the sidebar. Choose **New repository…** to start from scratch or **From a folder…** to use a folder on this computer. You can also pick a repository from GitHub if you've connected a GitHub account in [Settings](../reference/settings.md#git). Check the [project's name and repositories](../concepts/projects.md), then click **Add project**.
+Click the `+` below **Search** in the sidebar and choose **Add project**. Choose **New repository…** to start from scratch or **From a folder…** to use a folder on this computer. You can also pick a repository from GitHub if you've connected a GitHub account in [Settings](../reference/settings.md#git). Check the [project's name and repositories](../concepts/projects.md), then click **Add project**.
 
 ## 3. Hand over a task
 

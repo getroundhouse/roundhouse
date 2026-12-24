@@ -3,11 +3,11 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::{AnyElement, App, Context, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px};
 use look::{ButtonKind, ControlSize, DialogWidth, RowSize, Shaped as _, Space, Type, Typeset as _};
-use protocol::client::github_repositories::RepositoryVisibility;
+use protocol::client::github_repositories::{RepositoryOwner, RepositoryVisibility};
 use protocol::client::records::RepositoryChoice;
 
 use super::Adding;
-use super::creation::{Editor, Page};
+use super::creation::{Editor, Owner, Owners, Page};
 
 pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
     let view = adding.read(cx);
@@ -66,21 +66,36 @@ impl Adding {
         let left = || div().flex_none().w(px(190.0));
         let slash = || div().flex_none().typeset(Type::Body, window).text_color(colors.text_faint).child("/");
         let mut body = body;
-        if self.owners.is_none() && !editor.failed {
-            return body.child(name).child(detail().child("Reading GitHub accounts…")).into_any_element();
-        }
-        if self.owners.as_ref().is_some_and(|owners| !owners.is_empty()) {
-            let owner = self.owner(editor, window, cx);
+        let (owners, failed) = match self.owners(cx) {
+            Owners::Reading => {
+                return body.child(name).child(detail().child("Reading GitHub accounts…")).into_any_element();
+            }
+            Owners::Failed => (Vec::new(), true),
+            Owners::Read(owners) => (owners.to_vec(), false),
+        };
+        let owner = self.owner(editor, cx).cloned();
+        if owners.is_empty() {
+            body = body.child(name);
+            if failed || editor.folder.is_some() {
+                body = body.child(
+                    detail().child("No GitHub account is available to create a repository. Go back and try again."),
+                );
+                if editor.folder.is_some() {
+                    return body.into_any_element();
+                }
+            }
+        } else {
+            let menu = owner_menu(owners, owner.clone(), editor.folder.is_none(), window, cx);
             body = body.child(
                 h_flex()
                     .w_full()
                     .gap(Space::Small)
                     .items_center()
-                    .child(left().child(owner))
-                    .children(editor.owner.is_some().then(slash))
+                    .child(left().child(menu))
+                    .children(owner.is_some().then(slash))
                     .child(div().flex_1().min_w_0().child(name)),
             );
-            if let Some(owner) = &editor.owner {
+            if let Some(owner) = owner {
                 let visibility = visibility(editor.visibility, owner.internal, window, cx);
                 body = body.child(
                     h_flex()
@@ -91,16 +106,6 @@ impl Adding {
                         .child(slash().invisible())
                         .child(div().flex_1().min_w_0().child(visibility)),
                 );
-            }
-        } else {
-            body = body.child(name);
-            if editor.failed || editor.folder.is_some() {
-                body = body.child(
-                    detail().child("No GitHub account is available to create a repository. Go back and try again."),
-                );
-                if editor.folder.is_some() {
-                    return body.into_any_element();
-                }
             }
         }
         if let Some(message) = self.name_problem(editor, cx) {
@@ -149,7 +154,7 @@ impl Adding {
     }
 
     fn destination(&self, editor: &Editor, separate: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let local = editor.owner.is_none();
+        let local = self.owner(editor, cx).is_none();
         let managed = self.clones.as_ref().is_none_or(|s| s.managed);
         let value = self.repository_name.read(cx).value();
         let name = value.trim();
@@ -192,57 +197,51 @@ impl Adding {
             .children(gear)
             .into_any_element()
     }
+}
 
-    fn owner(&self, editor: &Editor, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let owners = self.owners.clone().unwrap_or_default();
-        let current = editor.owner.clone();
-        let can_local = editor.folder.is_none();
-        let (icon, title) = current
-            .as_ref()
-            .map_or_else(|| (Lucide::Laptop, "Not on GitHub".to_owned()), |o| (Lucide::Github, o.login.to_string()));
-        let this = cx.weak_entity();
-        look::select(
-            "add-project-new-owner",
-            icon,
-            title,
-            move |menu, _, _| {
-                let choose = |owner: Option<protocol::client::github_repositories::RepositoryOwner>| {
-                    let this = this.clone();
-                    move |_: &mut Window, cx: &mut App| {
-                        let _ = this.update(cx, |this, cx| {
-                            if let Page::New(editor) = &mut this.page {
-                                if editor.owner != owner {
-                                    editor.visibility = RepositoryVisibility::Private;
-                                }
-                                editor.owner.clone_from(&owner);
-                                cx.notify();
-                            }
-                        });
-                    }
-                };
-                let mut menu = menu;
-                for owner in &owners {
-                    menu = menu.row(
-                        look::menu_row(owner.login.to_string())
-                            .icon(Lucide::Github)
-                            .chosen(current.as_ref() == Some(owner))
-                            .on_choose(choose(Some(owner.clone()))),
-                    );
-                }
-                if can_local {
-                    menu = menu.separator().row(
-                        look::menu_row("Not on GitHub")
-                            .icon(Lucide::Laptop)
-                            .chosen(current.is_none())
-                            .on_choose(choose(None)),
-                    );
-                }
-                menu
-            },
-            window,
-            cx,
-        )
-    }
+fn owner_menu(
+    owners: Vec<RepositoryOwner>,
+    current: Option<RepositoryOwner>,
+    can_stay_local: bool,
+    window: &Window,
+    cx: &Context<Adding>,
+) -> AnyElement {
+    let (icon, title) = current
+        .as_ref()
+        .map_or_else(|| (Lucide::Laptop, "Not on GitHub".to_owned()), |o| (Lucide::Github, o.login.to_string()));
+    let this = cx.weak_entity();
+    look::select(
+        "add-project-new-owner",
+        icon,
+        title,
+        move |mut menu, _, _| {
+            let row = |title: String, icon, owner: Owner, chosen: bool| {
+                let this = this.clone();
+                look::menu_row(title).icon(icon).chosen(chosen).on_choose(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if let Page::New(editor) = &mut this.page
+                            && !chosen
+                        {
+                            editor.owner = owner.clone();
+                            editor.visibility = RepositoryVisibility::Private;
+                            cx.notify();
+                        }
+                    });
+                })
+            };
+            for owner in &owners {
+                let chosen = current.as_ref() == Some(owner);
+                menu = menu.row(row(owner.login.to_string(), Lucide::Github, Owner::named(owner), chosen));
+            }
+            if can_stay_local {
+                let local = row("Not on GitHub".to_owned(), Lucide::Laptop, Owner::NotOnGithub, current.is_none());
+                menu = menu.separator().row(local);
+            }
+            menu
+        },
+        window,
+        cx,
+    )
 }
 
 fn visibility(current: RepositoryVisibility, internal: bool, window: &Window, cx: &Context<Adding>) -> AnyElement {

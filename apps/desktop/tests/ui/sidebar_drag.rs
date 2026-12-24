@@ -228,5 +228,80 @@ fn a_project_let_go_while_the_list_scrolls_on_under_it_stays_where_it_was_let_go
     assert_eq!(top(&mut ui, row(&newest)), scrolled, "the list scrolls no further once it's let go");
     ui.settle(look::motion::PANEL / 4);
     assert_eq!(top(&mut ui, row(&newest)), scrolled, "nor after");
+    ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.0), px(10_000.0))));
     assert!(top(&mut ui, project_row(&first)) < top(&mut ui, project_row(&second)), "it hadn't got past the other");
+}
+
+#[gpui_kit::test]
+fn a_workspace_held_near_the_bottom_of_the_list_scrolls_it_on_as_a_project_does(cx: &mut TestAppContext) {
+    let (_hub, mut ui, _, [first, ..], newest) = one_long(cx, 1);
+    ui.pick_item("sort-workspaces", "Oldest first");
+    ui.pick_item("sort-workspaces", "My sections");
+    assert!(!ui.has(row(&newest)), "the end of the list is below the window");
+    let controls = ui.bounds("workspaces-heading");
+    let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(row(&first)).center());
+    press(&mut ui, from);
+    hold_at(&mut ui, from + point(px(0.0), px(10.0)));
+
+    let near_the_bottom = point(from.x, area.bottom() - px(8.0));
+    hold_at(&mut ui, near_the_bottom);
+    ui.play(Duration::from_millis(50));
+    ui.settle(Duration::from_millis(50));
+
+    assert!(ui.has(row(&newest)) && !ui.has(row(&first)), "as far as its end");
+    assert_eq!(ui.bounds("workspaces-heading"), controls);
+    let_go(&mut ui, near_the_bottom);
+    let was = top(&mut ui, row(&newest));
+    ui.play(Duration::from_millis(50));
+    assert_eq!(top(&mut ui, row(&newest)), was, "it stops once let go");
+}
+
+#[gpui_kit::test]
+fn a_section_and_its_rows_follow_the_pointer_and_only_the_drop_changes_the_hub(cx: &mut TestAppContext) {
+    let (hub, mut ui, _, [first, second, other, _]) = two_projects(cx);
+    ui.pick_item("sort-workspaces", "My sections");
+    for name in ["Routes", "Tickets"] {
+        ui.pick_item("sidebar-add", "Add section");
+        ui.input(name);
+        ui.click("section-confirm");
+        ui.wait("the new heading", |ui| !ui.labelled(name).is_empty());
+    }
+    let routes = ui.labelled("Routes")[0].path().last().unwrap().clone();
+    let tickets = ui.labelled("Tickets")[0].path().last().unwrap().clone();
+    for id in [&first, &other] {
+        drag(&mut ui, row(id), routes.clone());
+        ui.wait("a member of Routes", |ui| top(ui, row(id)) < top(ui, tickets.clone()));
+    }
+    drag(&mut ui, row(&second), tickets.clone());
+    let unsorted = ElementId::Name("group-Unsorted".into());
+    ui.wait("a member of Tickets", |ui| top(ui, row(&second)) < top(ui, unsorted.clone()));
+    let edits = hub.asked().count("Sidebar.edit");
+    let start = top(&mut ui, routes.clone());
+    let member = top(&mut ui, row(&first));
+    let other_member = top(&mut ui, row(&other));
+    let end = top(&mut ui, unsorted.clone());
+    let from = ui.bounds(routes.clone()).center();
+    ui.allow_motion();
+    press(&mut ui, from);
+    let grip = from + point(px(0.0), px(10.0));
+    hold_at(&mut ui, grip);
+    let past = grip + point(px(0.0), px(52.0));
+    hold_at(&mut ui, past);
+    ui.settle(look::motion::PANEL / 4);
+
+    assert_eq!(top(&mut ui, routes.clone()), start + px(52.0));
+    assert_eq!(top(&mut ui, row(&first)), member + px(52.0));
+    assert_eq!(top(&mut ui, row(&other)), other_member + px(52.0));
+    assert_eq!(top(&mut ui, tickets.clone()), start);
+    assert_eq!(top(&mut ui, unsorted.clone()), end);
+    assert_eq!(hub.asked().count("Sidebar.edit"), edits);
+
+    let_go(&mut ui, past);
+    assert_eq!(top(&mut ui, routes.clone()), start + px(52.0));
+    ui.wait("the hub to receive the reorder", |_| hub.asked().count("Sidebar.edit") == edits + 1);
+    ui.settle(look::motion::PANEL / 4);
+    ui.wait("the section to land", |ui| top(ui, row(&second)) < top(ui, routes.clone()));
+    assert_eq!(top(&mut ui, unsorted), end);
+    assert_eq!(top(&mut ui, row(&first)) - top(&mut ui, routes), member - start);
+    assert!(ui.cx.read(AppView::saved_project_order).is_empty());
 }

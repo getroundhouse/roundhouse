@@ -1,9 +1,8 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::drafts;
-use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
 use protocol::model::{
-    AttachmentId, ClientRequestId, CommentDraft, DecisionDraft, DraftToKeep, NewWorkspaceDraft,
-    NewWorkspaceDraftToKeep, Session, SessionId, Workspace, WorkspaceId,
+    AttachmentId, CommentDraft, DecisionDraft, DraftToKeep, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Session,
+    SessionId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result};
@@ -44,13 +43,5 @@ impl Connection {
 
     pub fn new_workspace_draft_file_remove(&self, id: &AttachmentId) -> Result<()> {
         self.call(drafts::NewWorkspaceDraftFileRemove { id: id.clone() })
-    }
-
-    pub fn new_workspace_create(
-        &self,
-        made_of: &NewWorkspaceDraftToKeep,
-        client_request_id: ClientRequestId,
-    ) -> Result<NewWorkspaceMade> {
-        self.call(NewWorkspaceCreate { made_of: made_of.clone(), client_request_id })
     }
 }

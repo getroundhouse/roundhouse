@@ -1,7 +1,6 @@
 use protocol::client::ErrorCode;
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{Chats, RenameOutcome, Workspaces};
-use protocol::client::workspaces::WorkspaceRename;
+use protocol::client::titles::{Chats, RenameOutcome};
 use protocol::model::{Title, TitleError};
 use rrpc::{Context, Error, HandlerResult};
 
@@ -15,14 +14,13 @@ impl Chats for Service {
     }
 }
 
-impl Workspaces for Service {
-    async fn rename(&self, cx: Context, request: WorkspaceRename) -> HandlerResult<RenameOutcome> {
-        self.rename_title(cx, TitleTarget::Workspace(request.id), &request.title).await
-    }
-}
-
 impl Service {
-    async fn rename_title(&self, cx: Context, target: TitleTarget, text: &str) -> HandlerResult<RenameOutcome> {
+    pub(super) async fn rename_title(
+        &self,
+        cx: Context,
+        target: TitleTarget,
+        text: &str,
+    ) -> HandlerResult<RenameOutcome> {
         self.access.authorize_registered().map_err(|e| failure(e.code))?;
         let title = match Title::typed(text) {
             Ok(title) => title,
