@@ -1,3 +1,5 @@
+use client_core::this_device::Layout;
+
 mod drag;
 mod fold;
 mod footer;
@@ -7,7 +9,6 @@ pub(crate) use hub::{render as switcher, standalone};
 mod grouping;
 mod kept;
 mod layout;
-pub(crate) use layout::Layout;
 mod nav;
 mod plus;
 mod project;

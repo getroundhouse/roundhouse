@@ -36,15 +36,17 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
     let closed = top(&mut ui, project_row(&second));
     assert_eq!(closed, after_collapsed(&mut ui, &first), "the next project comes straight after it");
     assert_eq!(ui.view().selected(), showing.as_ref(), "what's showing is still showing");
-    let settings = ui.settings_file();
-    let saved = || std::fs::read_to_string(&settings).unwrap_or_default();
-    ui.wait("it to be saved", |_| saved().contains(first.as_str()));
+    ui.wait("the fold to be saved", |ui| {
+        ui.saved_sidebar().is_some_and(|sidebar| sidebar.collapsed_projects.contains(&first))
+    });
 
     ui.click(project_row(&first));
 
     assert!(ui.has(row(&upper)) && ui.has(row(&lower)), "they're back");
     assert_eq!(top(&mut ui, project_row(&second)), was);
-    ui.wait("that to be saved", |_| !saved().contains(first.as_str()));
+    ui.wait("the expansion to be saved", |ui| {
+        ui.saved_sidebar().is_some_and(|sidebar| !sidebar.collapsed_projects.contains(&first))
+    });
 }
 
 #[gpui_kit::test]

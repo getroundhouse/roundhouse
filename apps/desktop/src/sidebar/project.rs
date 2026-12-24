@@ -51,9 +51,9 @@ pub(super) fn row(
 impl AppView {
     pub(crate) fn toggle_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
         self.sidebar.folding.insert(project.clone());
-        crate::settings::change(cx, |settings| {
-            if !settings.collapsed_projects.remove(project) {
-                settings.collapsed_projects.insert(project.clone());
+        self.change_sidebar(cx, |sidebar| {
+            if !sidebar.collapsed_projects.remove(project) {
+                sidebar.collapsed_projects.insert(project.clone());
             }
         });
     }
@@ -61,18 +61,17 @@ impl AppView {
     pub(crate) fn show_in_sidebar(&mut self, workspace: &WorkspaceId, cx: &mut Context<Self>) {
         let Some(project) = self.records().workspace(workspace).map(|w| w.project_id.clone()) else { return };
         if let Some(filter) = self.sidebar_filter(cx) {
-            if filter == project && crate::settings::get(cx).sidebar_layout == super::Layout::Project {
+            if filter == project && self.sidebar_preferences(cx).layout == super::Layout::Project {
                 return;
             }
             if filter != project {
-                crate::settings::change(cx, |s| s.sidebar_filter = None);
+                self.change_sidebar(cx, |s| s.filter = None);
             }
         }
         if self.sidebar.sections.pinned.contains(workspace) {
             return;
         }
-        let settings = crate::settings::get(cx);
-        match settings.sidebar_layout {
+        match self.sidebar_preferences(cx).layout {
             super::Layout::Project => self.expand_project(&project, cx),
             super::Layout::Sections => {
                 let section = self.sidebar.sections.sections.iter().find(|s| s.workspaces.contains(workspace));
@@ -85,7 +84,7 @@ impl AppView {
     }
 
     fn expand_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
-        if crate::settings::get(cx).collapsed_projects.contains(project) {
+        if self.sidebar_preferences(cx).collapsed_projects.contains(project) {
             self.toggle_project(project, cx);
         }
     }
@@ -98,7 +97,7 @@ impl AppView {
             self.expand_project(project, cx);
             start
         } else {
-            crate::settings::change(cx, |s| s.sidebar_filter = Some(project.clone()));
+            self.change_sidebar(cx, |s| s.filter = Some(project.clone()));
             gpui_kit::Pixels::ZERO
         };
         self.sidebar_scroll.set_offset(gpui_kit::point(self.sidebar_scroll.offset().x, -top));
@@ -119,7 +118,7 @@ impl AppView {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn saved_project_order(cx: &gpui_kit::App) -> Vec<ProjectId> {
-        crate::settings::get(cx).project_order
+    pub fn saved_project_order<'a>(&self, cx: &'a gpui_kit::App) -> &'a [ProjectId] {
+        &self.sidebar_preferences(cx).project_order
     }
 }

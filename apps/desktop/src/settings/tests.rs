@@ -1,3 +1,6 @@
+use client_core::this_device::{Layout, Preferences, SidebarPreferences};
+use client_core::workspace_order::Sort;
+use protocol::model::HubKey;
 use update_feed::Channel;
 
 use super::*;
@@ -14,12 +17,6 @@ fn what_is_saved_reads_back_the_same() {
     let chosen = Settings {
         update_channel: Channel::Edge,
         always_expand_thinking: true,
-        sidebar_sort: Sort::Oldest,
-        sidebar_layout: crate::sidebar::Layout::Sections,
-        sidebar_filter: Some(ProjectId::from("one")),
-        collapsed_sections: BTreeSet::from([protocol::model::SectionId::from("routes")]),
-        collapsed_projects: BTreeSet::from([ProjectId::from("one"), ProjectId::from("another")]),
-        project_order: vec![ProjectId::from("another"), ProjectId::from("one")],
         dictation_microphone: Some(sound::MicrophoneChoice { id: "usb:1".into(), name: "Studio USB Mic".into() }),
         mute_while_dictating: true,
         pause_while_dictating: true,
@@ -109,11 +106,6 @@ fn saving_keeps_what_a_newer_build_wrote() {
             "selected_hub": null,
             "update_channel": "stable",
             "always_expand_thinking": true,
-            "sidebar_sort": "last_active",
-            "sidebar_layout": "project",
-            "collapsed_sections": [],
-            "collapsed_projects": [],
-            "project_order": [],
             "notify": true,
             "play_sound": true,
             "sound": "chime",
@@ -131,15 +123,58 @@ fn saving_keeps_what_a_newer_build_wrote() {
 }
 
 #[test]
-fn an_order_for_the_sidebar_that_a_newer_build_chose_reads_as_last_active_and_the_rest_still_reads() {
-    let (_dir, file) = file();
-    std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
-    std::fs::write(&file.path, r#"{"always_expand_thinking": true, "sidebar_sort": "by_colour"}"#).unwrap();
+fn the_shared_sidebar_carries_over_once_for_each_hub_already_paired_and_this_machine() {
+    let (dir, file) = file();
+    let settings: Settings = serde_json::from_value(serde_json::json!({
+        "hubs": [{"hub_key": "studio", "hub_name": "Studio"}, {"hub_key": "den", "hub_name": "Den"}],
+        "sidebar_layout": "sections",
+        "sidebar_sort": "oldest",
+        "sidebar_filter": "one",
+        "collapsed_sections": ["routes"],
+        "collapsed_projects": ["one"],
+        "project_order": ["another", "one"]
+    }))
+    .unwrap();
+    file.write(&settings).unwrap();
+    let mut preferences = Preferences::in_dir(dir.path(), |failure| panic!("{failure}"));
+    file.read().import_sidebar(&mut preferences);
+    let studio = HubKey::from("studio");
+    let den = HubKey::from("den");
+    let shared = SidebarPreferences {
+        layout: Layout::Sections,
+        sort: Sort::Oldest,
+        filter: Some("one".into()),
+        collapsed_sections: ["routes".into()].into(),
+        collapsed_projects: ["one".into()].into(),
+        project_order: vec!["another".into(), "one".into()],
+    };
+    assert_eq!(preferences.sidebar(None), Some(&shared));
+    assert_eq!(preferences.sidebar(Some(&studio)), Some(&shared));
 
-    let settings = file.read();
+    preferences.change_sidebar(None, |sidebar| *sidebar = SidebarPreferences::default());
+    preferences.change_sidebar(Some(&den), |sidebar| sidebar.filter = None);
+    preferences.saved().recv_timeout(waiting::LIMIT).unwrap();
 
+    let mut reopened = Preferences::in_dir(dir.path(), |failure| panic!("{failure}"));
+    file.read().import_sidebar(&mut reopened);
+    assert_eq!(reopened.sidebar(None), Some(&SidebarPreferences::default()));
+    assert_eq!(reopened.sidebar(Some(&studio)), Some(&shared));
+    assert_eq!(reopened.sidebar(Some(&den)), Some(&SidebarPreferences { filter: None, ..shared }));
+    assert_eq!(reopened.sidebar(Some(&HubKey::from("new"))), None);
+}
+
+#[test]
+fn an_unknown_sidebar_sort_keeps_the_layout_and_other_settings() {
+    let settings: Settings = serde_json::from_value(serde_json::json!({
+        "always_expand_thinking": true, "sidebar_sort": "by_colour", "sidebar_layout": "status"
+    }))
+    .unwrap();
     assert!(settings.always_expand_thinking);
-    assert_eq!(settings.sidebar_sort, Sort::LastActive);
+    let mut preferences = Preferences::in_memory();
+    settings.import_sidebar(&mut preferences);
+    let sidebar = preferences.sidebar(None).unwrap();
+    assert_eq!(sidebar.sort, Sort::LastActive);
+    assert_eq!(sidebar.layout, Layout::Status);
 }
 
 #[test]

@@ -1,11 +1,13 @@
 //! They aren't settings, since they change as the app is used, and nobody has to be told they couldn't be saved.
 
 use std::path::Path;
+use std::sync::LazyLock;
 
-use client_core::this_device::{LongLines, Preferences};
+use client_core::this_device::{LongLines, Preferences, SidebarPreferences};
 use gpui_kit::{App, Context, Global, Subscription, Window};
 use protocol::model::WorkspaceId;
 
+use crate::app::AppView;
 use crate::saving::saved_before_quitting;
 use crate::window_place::Opens;
 
@@ -13,14 +15,19 @@ struct Kept(Preferences);
 
 impl Global for Kept {}
 
-/// Loads the preferences once, before the window opens. Does nothing for a window opened
-/// [`Opens::InItsUsualPlace`], for which nothing is kept.
+/// Windows opened for a picture keep changes in memory only.
 pub(crate) fn load(opens: Opens, data_dir: &Path, cx: &mut App) {
-    if opens == Opens::InItsUsualPlace || cx.has_global::<Kept>() {
+    if cx.has_global::<Kept>() {
+        return;
+    }
+    if opens == Opens::InItsUsualPlace {
+        cx.set_global(Kept(Preferences::in_memory()));
         return;
     }
     let failed = |e| tracing::warn!(name: "preferences.unkept", error = %e, "Couldn't keep the app's preferences");
-    cx.set_global(Kept(Preferences::in_dir(data_dir, failed)));
+    let mut preferences = Preferences::in_dir(data_dir, failed);
+    crate::settings::get(cx).import_sidebar(&mut preferences);
+    cx.set_global(Kept(preferences));
     saved_before_quitting(|Kept(preferences)| preferences.saved(), cx);
 }
 
@@ -32,6 +39,20 @@ pub(crate) fn last_workspace(hub: Option<&protocol::model::HubKey>, cx: &App) ->
 pub(crate) fn left_on(hub: Option<&protocol::model::HubKey>, workspace: &WorkspaceId, cx: &mut App) {
     if cx.has_global::<Kept>() {
         cx.global_mut::<Kept>().0.left_on(hub, Some(workspace));
+    }
+}
+
+impl AppView {
+    pub(crate) fn sidebar_preferences<'a>(&self, cx: &'a App) -> &'a SidebarPreferences {
+        static DEFAULT: LazyLock<SidebarPreferences> = LazyLock::new(SidebarPreferences::default);
+        cx.try_global::<Kept>().and_then(|kept| kept.0.sidebar(self.hub.hub_key())).unwrap_or(&DEFAULT)
+    }
+
+    pub(crate) fn change_sidebar(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut SidebarPreferences)) {
+        if cx.has_global::<Kept>() {
+            cx.global_mut::<Kept>().0.change_sidebar(self.hub.hub_key(), change);
+            cx.notify();
+        }
     }
 }
 

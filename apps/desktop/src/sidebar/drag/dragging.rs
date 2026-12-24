@@ -28,7 +28,7 @@ pub(in super::super) fn ordered(projects: &[Project], order: &[ProjectId]) -> Ve
     ordered
 }
 
-/// The app can show several hubs, so the projects `saved` names that aren't in `dragged` keep their order after it.
+/// A project missing from the list can come back, for instance after an archive.
 pub(in super::super) fn merged(dragged: Vec<ProjectId>, saved: &[ProjectId]) -> Vec<ProjectId> {
     let others: Vec<ProjectId> = saved.iter().filter(|id| !dragged.contains(id)).cloned().collect();
     [dragged, others].concat()
@@ -108,7 +108,7 @@ pub(crate) struct Dragging {
     pub(in super::super) group: Dragged,
     pub(in super::super) rows: Range<usize>,
     pub(super) grip: Pixels,
-    /// The list previews the move. Only the release changes settings or sends an edit.
+    /// The list previews the move. Only the release saves the order or sends an edit.
     target: Option<usize>,
     /// Its row's top, down the list. `None` until the pointer moves.
     pub(super) top: Option<Pixels>,
@@ -245,7 +245,7 @@ impl AppView {
                         Dragged::Section(_) => None,
                     })
                     .collect();
-                crate::settings::change(cx, |settings| settings.project_order = merged(order, &settings.project_order));
+                self.change_sidebar(cx, |sidebar| sidebar.project_order = merged(order, &sidebar.project_order));
             }
             Dragged::Section(id) => {
                 let before = groups.get(at + 1).and_then(|(group, _)| match group {
