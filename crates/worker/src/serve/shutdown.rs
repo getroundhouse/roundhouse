@@ -1,5 +1,3 @@
-use std::sync::atomic::Ordering;
-
 use tokio::task::JoinSet;
 
 use super::Worker;
@@ -9,14 +7,11 @@ use super::scripts::stop_setup_script;
 impl Worker {
     pub(super) async fn stop(&self, last: Option<Closing>) {
         let state = &self.state;
-        // A CLI can wait for the hub's tool list while its start holds the lock below.
-        state.asks.close();
-        {
-            // Wait for any start in flight so its agent is on the list below.
-            let _no_more_starts = state.start_lock.lock().await;
-            state.shutting_down.store(true, Ordering::SeqCst);
-        }
+        // A CLI can still be initializing while its start holds the lock.
         state.stopping.send_replace(true);
+        state.asks.close();
+        // A start that finished before cancellation registers its agent and forwarder under this lock.
+        drop(state.start_lock.lock().await);
         state.watches.lock().stop_all();
         stop_setup_script(state);
         let agents: Vec<_> = state.agents.lock().values().map(|agent| agent.process.clone()).collect();
