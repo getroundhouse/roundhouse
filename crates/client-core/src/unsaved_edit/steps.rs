@@ -7,7 +7,7 @@ use super::{Ticket, ToMerge, ToSave};
 /// Something for the caller to do, in order.
 #[derive(Debug)]
 pub enum Step {
-    /// Make the save off the thread that draws, send it, and give its reply to
+    /// Call [`UnsavedEdit::submit`](super::UnsavedEdit::submit) before yielding and give its reply to
     /// [`UnsavedEdit::saved`](super::UnsavedEdit::saved).
     Save(ToSave),
     /// Make the merge off the thread that draws, with what puts it in the lines, and give it to
@@ -18,8 +18,6 @@ pub enum Step {
     /// The file isn't text now, and the lines can go for what the read says in their place, since nothing typed is
     /// lost.
     LetGo,
-    /// No save is out or wanted any more, as [`UnsavedEdit::finish`](super::UnsavedEdit::finish) asked to be told.
-    Finished,
 }
 
 /// What an input makes of the edit, to do in order.

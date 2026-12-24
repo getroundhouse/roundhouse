@@ -37,16 +37,13 @@ fn an_agent_s_change_to_the_next_line_merges_and_one_to_the_same_line_clashes() 
     assert_eq!(same.state(), State::Blocked(Blocked::Clash));
 }
 
-/// A read asked for after a save that wasn't applied found the connection gone. The save that waited for it goes out,
-/// and says why it can't be made, rather than wait for a read that won't come.
 #[test]
-fn a_read_that_failed_lets_the_save_waiting_for_it_go_and_say_why() {
+fn disconnect_during_a_merge_read_blocks_the_save_without_resending_the_patch() {
     let (mut edit, save) = saving_two();
     let ticket = edit.reply(&save, Ok(FilePatched::NotApplied)).read();
 
-    let steps = edit.read(ticket, Read::Failed);
-    let again = follow(&mut edit, steps).save();
-    assert!(edit.reply(&again, Err(rrpc::Error::Disconnected.into())).is_nothing());
+    let steps = edit.read(ticket, Read::Failed(crate::ClientError::Rpc(rrpc::Error::Disconnected)));
+    assert!(follow(&mut edit, steps).is_nothing());
 
     assert_eq!(edit.state(), State::Blocked(Blocked::Failed("Tried to save, but the hub didn't respond.")));
 }
@@ -104,7 +101,7 @@ fn an_agent_s_change_that_looks_like_the_edit_merges_and_saves_again() {
     let steps = edit.keyboard_left();
     let save = follow(&mut edit, steps).save();
 
-    let worker = Patch::read(&save.patch).unwrap().apply(theirs, &save.made_from);
+    let worker = Patch::read(&save.request.patch).unwrap().apply(theirs, &save.request.made_from);
     let ticket = edit.reply(&save, Ok(FilePatched::NotApplied)).read();
 
     assert_eq!(worker, Err(NotApplied::Conflict));

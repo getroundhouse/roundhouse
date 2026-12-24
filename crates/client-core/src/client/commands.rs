@@ -48,8 +48,6 @@ impl Running {
     }
 }
 
-// Quit can start before a call reaches rRPC. Remove this counter once rRPC and `AppTasks` cover the
-// operations Quit needs to wait for (#4290).
 /// Tracks calls made with [`Connection::start`] across reconnects. [`Connection::drain_commands`] covers
 /// rRPC commands already admitted on one connection.
 #[derive(Clone)]

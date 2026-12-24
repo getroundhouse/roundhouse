@@ -30,7 +30,7 @@ impl UnsavedEdit {
     /// Saves what's typed as the keyboard leaves the lines, unless something blocks it, since then nothing is saved
     /// until the person chooses.
     pub fn keyboard_left(&mut self) -> Steps {
-        (self.wants.save, self.not_applied) = (true, 0);
+        (self.save_requested, self.not_applied) = (true, 0);
         self.carry_on(Steps::default())
     }
 
@@ -43,15 +43,16 @@ impl UnsavedEdit {
         }
     }
 
-    /// As the app quits: what's typed is saved now, without the merge being made, which a save doesn't need, or a read
-    /// asked for. [`Step::Finished`] says once no save is out or wanted, at once if what's typed can't be saved.
+    /// Start saving before Quit yields. An undo during a save can match the old text
+    /// but still need saving once the pending write lands.
     pub fn finish(&mut self) -> Steps {
-        if self.block.is_none() && self.is_changed() {
-            self.wants.save = true;
-            self.awaiting = None;
-            self.job.take_if(|job| job.way == Way::Merge);
+        if self.block.is_none() && (self.is_changed() || self.saving.is_some()) {
+            self.save_requested = true;
+            // Quit can skip an independent refresh, but a retry needs the new base.
+            if !self.recovering {
+                self.job.take_if(|job| job.way == Way::Merge);
+            }
         }
-        self.wants.finished = true;
         self.carry_on(Steps::default())
     }
 
@@ -62,9 +63,9 @@ impl UnsavedEdit {
         self.not_applied = 0;
         let mut steps = Steps::default();
         match (choice, block) {
-            (Choice::SaveMine, Block::Failed(_)) => self.wants.save = true,
+            (Choice::SaveMine, Block::Failed(_)) => self.save_requested = true,
             (Choice::SaveMine, Block::Clash(theirs)) => {
-                self.wants.save = true;
+                self.save_requested = true;
                 steps.push(Step::Merge(self.job(None, Way::Over, theirs)));
             }
             (Choice::DropMine, Block::Clash(theirs)) => steps.push(Step::Merge(self.job(None, Way::Take, theirs))),

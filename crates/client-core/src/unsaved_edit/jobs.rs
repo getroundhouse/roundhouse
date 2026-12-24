@@ -2,41 +2,70 @@
 //! Each is a value made of the texts it needs, so a caller makes it off the thread that draws, and gives what it makes
 //! back to the [`UnsavedEdit`](super::UnsavedEdit) it came from.
 
+use std::io;
 use std::sync::Arc;
 
 use patching::Patch;
-use protocol::model::TextHash;
+use protocol::client::files::WorkspaceFilePatch;
+use protocol::model::{FilePatched, FilePath, TextHash, WorkspaceId};
 
-use super::{ReadIn, Ticket};
+use super::edit::Block;
+use super::{ReadIn, Ticket, UnsavedEdit};
+use crate::runtime::AppTasks;
+use crate::{Hub, Result};
 
-/// Pass this to [`crate::Hub::save_edit`] to build and send the patch off the UI thread.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct ToSave {
     pub(super) ticket: Ticket,
     pub(super) read: Arc<str>,
     pub(super) sent: Arc<str>,
 }
 
-/// What to send as a `WorkspaceFilePatch`, and `ticket`, which its reply is given to
-/// [`UnsavedEdit::saved`](super::UnsavedEdit::saved) with.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Save {
-    pub(crate) patch: String,
-    pub(crate) made_from: TextHash,
-    pub(crate) ticket: Ticket,
+impl UnsavedEdit {
+    /// Registers preparation and one blocking JSON call on the current connection before returning.
+    /// Dropping the observer leaves the app responsible for both, even after the view closes.
+    /// No work starts for a stale ticket or a follow-up on a different connection.
+    pub fn submit(
+        &mut self,
+        save: ToSave,
+        tasks: &AppTasks,
+        hub: &Hub,
+        id: WorkspaceId,
+        path: FilePath,
+    ) -> Option<impl Future<Output = (Ticket, Result<FilePatched>)> + use<>> {
+        let ticket = save.ticket;
+        if self.saving.as_ref()?.ticket != ticket {
+            return None;
+        }
+        let (round, connection) = hub.connection_round();
+        let origin = *self.origin.get_or_insert(round);
+        let Some(connection) = connection.filter(|_| origin == round) else {
+            self.saving = None;
+            self.origin = None;
+            self.block = Some(Block::Failed("The connection changed before the file could be saved.".into()));
+            return None;
+        };
+
+        // Each editor queues at most one job and coalesces later requests until it finishes.
+        let result = tasks.submit(async move {
+            let permit = connection.file_save_permit().await;
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                connection.call(save.request(id, path))
+            })
+            .await
+            .map_err(io::Error::other)?
+        });
+        Some(async move { (ticket, result.await.unwrap_or_else(|e| Err(io::Error::other(e).into()))) })
+    }
 }
 
 impl ToSave {
-    /// What its reply is given to [`UnsavedEdit::saved`](super::UnsavedEdit::saved) with.
-    pub fn ticket(&self) -> Ticket {
-        self.ticket
-    }
-
-    pub(crate) fn made(self) -> Save {
-        let Some(patch) = Patch::between(&self.read, &self.sent) else {
+    pub(super) fn request(self, id: WorkspaceId, path: FilePath) -> WorkspaceFilePatch {
+        let Some(hunks) = Patch::between(&self.read, &self.sent) else {
             unreachable!("a save is made only of an edit that changed something")
         };
-        Save { patch: patch.to_string(), made_from: TextHash::of(&self.read), ticket: self.ticket }
+        WorkspaceFilePatch { id, path, patch: hunks.to_string(), made_from: TextHash::of(&self.read) }
     }
 }
 

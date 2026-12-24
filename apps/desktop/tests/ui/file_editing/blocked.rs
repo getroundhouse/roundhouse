@@ -3,8 +3,9 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::client::ClientRequest;
 
-use super::editing::{Editing, PATH, blocked_says, editing, numbered, says};
+use super::editing::{Editing, PATH, at, blocked_says, editing, numbered, says, where_it_is};
 use super::read_again::a_clash;
 use crate::all_files::shown_text;
 use crate::support::click;
@@ -93,4 +94,37 @@ fn a_file_put_back_after_a_save_is_shown_and_saved_over(cx: &mut TestAppContext)
     e.ui.press("secondary-s");
 
     e.wait_for_the_save("the second save", &numbered(5).replace("line 3\n", "line 3y\n"));
+}
+
+#[gpui_kit::test]
+fn a_new_device_does_not_inherit_the_old_devices_queued_save(cx: &mut TestAppContext) {
+    let mut e = editing(cx, "one\ntwo\n");
+    let first = e.hub.wire().hold(|r| matches!(r, ClientRequest::WorkspaceFilePatch(_)));
+    e.type_at_the_end_of(1, "!");
+    e.ui.press("secondary-s");
+    e.ui.wait("the first patch", |_| first.held() == 1);
+    e.type_at_the_end_of(2, "?");
+    e.ui.press("secondary-s");
+
+    // Change devices after the first write succeeds but before GPUI can act on its result.
+    let tasks = e.ui.cx.read(desktop::app_tasks).unwrap();
+    first.let_go();
+    waiting::thread::wait("the first save to finish", || tasks.is_empty());
+    assert_eq!(e.saved(), "one!\ntwo\n");
+    let device = e.ui.view().hub().device().unwrap();
+    let ready = e.ui.view().connect_directly(e.hub.connector_with_seven_as("other"));
+    ready.recv_timeout(waiting::LIMIT).expect("the new device to catch up");
+    assert_ne!(e.ui.view().hub().device().unwrap(), device);
+
+    let message = "The connection changed before the file could be saved.";
+    e.ui.wait("the queued save to stop", |ui| blocked_says(ui).is_some());
+    assert_eq!(blocked_says(&e.ui).as_deref(), Some(message));
+    assert_eq!(e.saves_made(), 1);
+    assert_eq!(e.saved(), "one!\ntwo\n");
+    assert_eq!(e.shown(), "one!\ntwo?\n");
+    assert_eq!(where_it_is(&e.ui), at(PATH));
+
+    e.ui.press("secondary-s");
+    e.wait_for_the_save("the new device's explicit save", "one!\ntwo?\n");
+    assert_eq!(e.saves(), 2);
 }

@@ -36,6 +36,20 @@ impl AppView {
         self.link.connect_now();
     }
 
+    /// Let a test switch devices through the live link. Replacing the hub connection
+    /// directly would race the link publishing its previous connection.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn connect_directly(
+        &self,
+        connect: impl Fn(&client_core::Introduction) -> client_core::Result<client_core::Connection> + Send + Sync + 'static,
+    ) -> flume::Receiver<()> {
+        let mut source = self.hub.clone().with_direct(connect);
+        source.remote = None;
+        let ready = self.linked.rounds();
+        self.link.connect_with(source);
+        ready
+    }
+
     /// Connects again, in the way [`AppView::hub`] says.
     pub(crate) fn connect_anew(&mut self, cx: &mut Context<Self>) {
         self.show_connecting(cx);

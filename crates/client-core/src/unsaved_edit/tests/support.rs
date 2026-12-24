@@ -2,11 +2,11 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use patching::{Applied, Patch};
+use protocol::client::files::WorkspaceFilePatch;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::FilePatched;
 
 use crate::ClientError;
-use crate::unsaved_edit::jobs::Save;
 use crate::unsaved_edit::{Read, Step, Steps, Ticket, ToMerge, UnsavedEdit};
 
 /// Why the file read isn't text, as the app words it.
@@ -22,8 +22,15 @@ pub(super) fn edited(from: &str, line: usize, to: &str) -> String {
     lines.concat()
 }
 
+#[derive(Debug)]
+pub(super) struct Save {
+    ticket: Ticket,
+    pub(super) request: WorkspaceFilePatch,
+}
+
 /// What the worker makes of `save` against the file's `text`.
 pub(super) fn applied(save: &Save, text: &str) -> Applied {
+    let save = &save.request;
     Patch::read(&save.patch).expect("a patch the worker reads").apply(text, &save.made_from).expect("a patch that fits")
 }
 
@@ -38,27 +45,16 @@ pub(super) struct Done {
     pub(super) reads: Vec<Ticket>,
     /// The texts the lines became, as each merge taken was put in.
     pub(super) put_in: Vec<String>,
-    /// The steps that carry nothing, in order.
-    said: Vec<Said>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Said {
-    LetGo,
-    Finished,
+    let_go: bool,
 }
 
 impl Done {
     pub(super) fn is_nothing(&self) -> bool {
-        self.saves.is_empty() && self.reads.is_empty() && self.put_in.is_empty() && self.said.is_empty()
+        self.saves.is_empty() && self.reads.is_empty() && self.put_in.is_empty() && !self.let_go
     }
 
     pub(super) fn lets_go(&self) -> bool {
-        self.said.contains(&Said::LetGo)
-    }
-
-    pub(super) fn finishes(&self) -> bool {
-        self.said.contains(&Said::Finished)
+        self.let_go
     }
 
     pub(super) fn save(mut self) -> Save {
@@ -77,7 +73,9 @@ pub(super) fn follow(edit: &mut UnsavedEdit, steps: Steps) -> Done {
     let mut steps: VecDeque<Step> = steps.into_iter().collect();
     while let Some(step) = steps.pop_front() {
         match step {
-            Step::Save(save) => done.saves.push(save.made()),
+            Step::Save(save) => {
+                done.saves.push(Save { ticket: save.ticket, request: save.request("w".into(), "a.txt".into()) });
+            }
             Step::Merge(merge) => {
                 let made = merge.made();
                 let text = made.merged().map(str::to_string);
@@ -88,8 +86,7 @@ pub(super) fn follow(edit: &mut UnsavedEdit, steps: Steps) -> Done {
                 steps.extend(landed.then);
             }
             Step::Read(ticket) => done.reads.push(ticket),
-            Step::LetGo => done.said.push(Said::LetGo),
-            Step::Finished => done.said.push(Said::Finished),
+            Step::LetGo => done.let_go = true,
         }
     }
     done
@@ -99,7 +96,7 @@ pub(super) fn follow(edit: &mut UnsavedEdit, steps: Steps) -> Done {
 pub(super) fn held(steps: Steps) -> ToMerge {
     let mut merges = steps.into_iter().filter_map(|step| match step {
         Step::Merge(merge) => Some(merge),
-        Step::Save(_) | Step::Read(_) | Step::LetGo | Step::Finished => None,
+        Step::Save(_) | Step::Read(_) | Step::LetGo => None,
     });
     let merge = merges.next().expect("a merge");
     assert!(merges.next().is_none(), "one merge");

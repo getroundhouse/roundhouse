@@ -1,8 +1,8 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::{attachments, files};
 use protocol::model::{
-    AttachmentId, CommitId, FileContents, FileOpened, FilePages, FilePatched, FileRange, SessionId, TextHash,
-    WorkspaceId, WorktreeFile, WorktreeFiles,
+    AttachmentId, CommitId, FileContents, FileOpened, FilePages, FileRange, SessionId, WorkspaceId, WorktreeFile,
+    WorktreeFiles,
 };
 
 use super::{Connection, Result};
@@ -80,18 +80,6 @@ impl Connection {
 
     pub fn workspace_file_read(&self, id: &WorkspaceId, path: &str) -> Result<WorktreeFile> {
         self.call(files::WorkspaceFileRead { id: id.clone(), path: path.into() })
-    }
-
-    /// Saves an edit of the file at `path` as the patch `hunks`, made from the text that `made_from` is the hash of. A
-    /// hub or worker older than this refuses it as unsupported.
-    pub fn workspace_file_patch(
-        &self,
-        id: &WorkspaceId,
-        path: impl Into<protocol::model::FilePath>,
-        hunks: String,
-        made_from: TextHash,
-    ) -> Result<FilePatched> {
-        self.call(files::WorkspaceFilePatch { id: id.clone(), path: path.into(), patch: hunks, made_from })
     }
 
     pub fn workspace_file_read_at(&self, id: &WorkspaceId, commit: &CommitId, path: &str) -> Result<FileContents> {

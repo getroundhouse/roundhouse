@@ -63,41 +63,43 @@ pub(super) fn ask_first(window: &Window, cx: &mut Context<AppView>) {
         .on_window_should_close(cx, move |window, cx| view.update(cx, |t, cx| t.may_close(window, cx)).unwrap_or(true));
 }
 
-/// Requests a draft flush and returns receivers for the flush and each hub's tracked calls.
-pub(crate) fn on_their_way(cx: &App) -> Vec<flume::Receiver<()>> {
-    let mut pending = Vec::new();
-    if let Some(started) = cx.try_global::<Started>() {
+/// Capture commands once per Quit, after starting file saves and before yielding. Legacy JSON
+/// mutations such as prompt sends still use the command counter across connections.
+pub(crate) fn wait_for_saves(mut pending: Vec<flume::Receiver<()>>, cx: &mut App) -> impl Future<Output = ()> + use<> {
+    let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
+    pending.extend(crate::saving::all_saved(cx));
+    let tasks = crate::runtime::tasks(cx);
+    if cx.has_global::<Started>() {
+        let started = cx.global_mut::<Started>();
+        let capture = !started.rrpc_cutoff_taken && by > Instant::now();
+        started.rrpc_cutoff_taken = true;
         for hub in started.hubs.values() {
+            if capture
+                && let Some(tasks) = &tasks
+                && let Some(drain) = hub.drain_commands()
+            {
+                drop(tasks.submit(async move {
+                    let _ = tokio::time::timeout_at(by.into(), drain).await;
+                }));
+            }
             pending.push(hub.drafts().flushed());
-            // A save can still be building its patch when Quit captures the rRPC drain. Remove this wait
-            // once the drain and `AppTasks` cover those operations through completion (#4290).
             pending.push(hub.commands().finished());
         }
     }
-    pending
-}
-
-/// Submits one bounded drain observer per hub connection to [`client_core::runtime::AppTasks`] once per Quit.
-/// Later stages of the same Quit wait on `AppTasks` without resnapshotting newly admitted commands.
-pub(crate) fn snapshot_rrpc_cutoff(by: Instant, cx: &mut App) {
-    let Some(tasks) = crate::runtime::tasks(cx) else {
-        return;
-    };
-    if !cx.has_global::<Started>() {
-        return;
-    }
-    let started = cx.global_mut::<Started>();
-    if started.rrpc_cutoff_taken {
-        return;
-    }
-    started.rrpc_cutoff_taken = true;
-    if by <= Instant::now() {
-        return;
-    }
-    for drain in started.hubs.values().filter_map(Hub::drain_commands) {
-        drop(tasks.submit(async move {
-            let _ = tokio::time::timeout_at(by.into(), drain).await;
-        }));
+    let executor = cx.background_executor().clone();
+    async move {
+        if let Some(tasks) = tasks {
+            wait_all_on(tasks, pending, by).await;
+        } else if by > Instant::now() {
+            // Local preferences can be installed without opening a window or starting Tokio.
+            executor
+                .spawn(async move {
+                    for saved in pending {
+                        let _ = saved.recv_deadline(by);
+                    }
+                })
+                .await;
+        }
     }
 }
 
@@ -149,10 +151,7 @@ impl AppView {
         false
     }
 
-    /// Waits for what's typed in a file to be saved, then for the drafts and commands on their way to the hub, and for
-    /// what the app keeps on this device to be saved, then gives `then` what's unsent. It waits at most
-    /// [`Timers::keeping`] in all, and not at all with nothing on its way. One waits at a time, so pressing Quit or
-    /// Restart to update again meanwhile changes nothing.
+    /// Quit and Restart share one deadline across all saves. Ignore repeated requests while waiting.
     pub(super) fn once_kept(
         &mut self,
         waiting: Quitting,
@@ -163,25 +162,9 @@ impl AppView {
             return;
         }
         self.quitting = waiting;
-        let typed = self.finish_typing(cx);
-        let wait = Timers::of(cx).keeping;
-        let by = crate::runtime::begin_shutdown_deadline(wait, cx);
-        let runtime = self.hub.runtime().clone();
-        // Start pending file saves and capture the rRPC cutoff synchronously before yielding.
-        snapshot_rrpc_cutoff(by, cx);
-        let tasks = crate::runtime::tasks(cx);
+        let wait = wait_for_saves(self.finish_typing(cx), cx);
         cx.spawn(async move |this, cx| {
-            // On the main thread, which each save's reply is taken on, and the save waiting behind it made.
-            // Wait on the app's Tokio runtime so the deadline uses the real system clock even in tests.
-            wait_all_on(&runtime, typed, None, by).await;
-            let Ok(pending) = this.update(cx, |_, cx| {
-                let mut pending = on_their_way(cx);
-                pending.extend(crate::saving::all_saved(cx));
-                pending
-            }) else {
-                return;
-            };
-            wait_all_on(&runtime, pending, tasks.as_ref(), by).await;
+            wait.await;
             let _ = this.update(cx, |t, cx| {
                 t.quitting = Quitting::No;
                 let unsent = t.all_unsent(cx);
@@ -255,36 +238,27 @@ impl AppView {
     }
 }
 
-pub(super) fn wait_for(hub: &Hub, cx: &mut Context<AppView>) {
+pub(crate) fn watch_quit(cx: &mut App) {
     if !cx.has_global::<Started>() {
-        let app: &mut App = cx;
-        app.on_app_quit(on_app_quit).detach();
+        cx.on_app_quit(on_app_quit).detach();
         cx.set_global(Started::default());
     }
+}
+
+pub(super) fn wait_for(hub: &Hub, cx: &mut Context<AppView>) {
+    watch_quit(cx);
     let id = cx.entity_id();
     cx.global_mut::<Started>().hubs.insert(id, hub.clone());
 }
 
 /// GPUI calls this before dropping the windows and polls the returned wait afterward.
 fn on_app_quit(cx: &mut App) -> impl Future<Output = ()> + use<> {
-    // A quit macOS starts, as at logout, comes only here, so what's typed is saved as for any quit. Its save is
-    // a call started on the connection, which the wait below covers. A save that would wait behind another
-    // can't go, since that needs the main thread, which this holds.
+    // GPUI can't run the editor callbacks that start follow-up saves here. AppTasks
+    // finishes every submitted patch without the editor.
     if let Some(view) = cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
         drop(view.update(cx, AppView::finish_typing));
     }
-    let by = crate::runtime::begin_shutdown_deadline(Timers::of(cx).keeping, cx);
-    snapshot_rrpc_cutoff(by, cx);
-    let started = on_their_way(cx);
-    let tasks = crate::runtime::tasks(cx);
-    let executor = cx.background_executor().clone();
-    async move {
-        if let Some(tasks) = tasks {
-            wait_all_on(tasks.handle(), started, Some(&tasks), by).await;
-        } else if by > Instant::now() {
-            executor.spawn(async move { crate::saving::wait_until_saved(started, by) }).await;
-        }
-    }
+    wait_for_saves(Vec::new(), cx)
 }
 
 /// Let a test poll the same callback without racing GPUI's native shutdown timer.

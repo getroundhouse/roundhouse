@@ -12,6 +12,7 @@ use protocol::frame::{self, Invocation};
 use protocol::model::{AttachmentId, DeviceId, SessionId};
 use protocol::tail::{StreamDelta, Tail};
 use protocol::terminal::{TerminalPicture, TerminalUpdate};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::error::{ClientError, Result};
 use super::feed::Folding;
@@ -51,6 +52,7 @@ pub(super) struct Inner {
     pub(super) application: OnceLock<super::application::Application>,
     pub(super) writer: Option<Mutex<Box<dyn Write + Send>>>,
     pub(super) pending: Mutex<HashMap<u64, PendingReply>>,
+    pub(super) file_saves: Arc<Semaphore>,
     pub(super) subscriptions: Mutex<Channels>,
     pub(super) lagged: Mutex<HashSet<u64>>,
     pub(super) next_id: AtomicU64,
@@ -84,6 +86,8 @@ impl Inner {
             application: OnceLock::new(),
             writer: None,
             pending: Mutex::new(HashMap::new()),
+            // Match this connection's four transfer slots. A reconnect gets its own budget.
+            file_saves: Arc::new(Semaphore::new(4)),
             subscriptions: Mutex::new(Channels::default()),
             lagged: Mutex::new(HashSet::new()),
             next_id: AtomicU64::new(1),
@@ -136,6 +140,13 @@ pub struct Connection {
 }
 
 impl Connection {
+    pub(crate) async fn file_save_permit(&self) -> OwnedSemaphorePermit {
+        let Ok(permit) = self.inner.file_saves.clone().acquire_owned().await else {
+            unreachable!("the connection never closes this semaphore")
+        };
+        permit
+    }
+
     pub(crate) fn network(&self) -> Option<crate::diagnostics::Network> {
         self.closer.network()
     }

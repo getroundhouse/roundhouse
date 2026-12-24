@@ -72,6 +72,12 @@ pub fn app_tasks(cx: &App) -> Option<AppTasks> {
     tasks(cx)
 }
 
+/// Let a test control when the app first polls submitted work independently of the hub.
+#[cfg(any(test, feature = "testing"))]
+pub fn use_app_runtime(handle: Handle, cx: &mut App) {
+    install(handle, ShutdownDeadline::default(), cx);
+}
+
 #[cfg(any(test, feature = "testing"))]
 pub fn shutdown_deadline(cx: &App) -> Option<Instant> {
     cx.try_global::<AppRuntime>().and_then(|runtime| runtime.deadline.get())
@@ -79,28 +85,19 @@ pub fn shutdown_deadline(cx: &App) -> Option<Instant> {
 
 /// All waits must make progress while GPUI holds the main thread. Dropping this future
 /// stops the observers, leaving the work alive if the user cancels Quit.
-pub(crate) async fn wait_all_on(
-    runtime: &Handle,
-    pending: Vec<flume::Receiver<()>>,
-    tasks: Option<&AppTasks>,
-    by: Instant,
-) {
-    if by <= Instant::now() || (pending.is_empty() && tasks.is_none()) {
+pub(crate) async fn wait_all_on(tasks: AppTasks, pending: Vec<flume::Receiver<()>>, by: Instant) {
+    if by <= Instant::now() {
         return;
     }
-    let tasks = tasks.cloned();
-    let _ = spawn_owned(runtime, async move {
+    let runtime = tasks.handle().clone();
+    let _ = spawn_owned(&runtime, async move {
         let mut waits = JoinSet::new();
         for item in pending {
             waits.spawn(async move {
                 let _ = item.recv_async().await;
             });
         }
-        if let Some(tasks) = tasks {
-            waits.spawn(async move {
-                tasks.wait().await;
-            });
-        }
+        waits.spawn(async move { tasks.wait().await });
         let _ = tokio::time::timeout_at(by.into(), async { while waits.join_next().await.is_some() {} }).await;
     })
     .await;
@@ -121,7 +118,7 @@ mod tests {
             first.send_async(()).await.unwrap();
         });
         let by = Instant::now() + waiting::LIMIT;
-        wait_all_on(tasks.handle(), vec![a, b], Some(&tasks), by).await;
+        wait_all_on(tasks, vec![a, b], by).await;
         assert_eq!(finished.try_recv(), Ok(()));
     }
 }

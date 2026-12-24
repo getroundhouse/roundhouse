@@ -57,7 +57,7 @@ pub(crate) use progress::Installed;
 pub use quitting::Quitting;
 #[cfg(any(test, feature = "testing"))]
 pub use quitting::native_quit;
-pub(crate) use quitting::{clear_rrpc_cutoff, on_their_way, quit, quit_for_good, snapshot_rrpc_cutoff};
+pub(crate) use quitting::{clear_rrpc_cutoff, quit, quit_for_good, wait_for_saves, watch_quit};
 pub use restarts::UpdateQuestion;
 pub(crate) use title_bar::TOP_STRIP;
 pub use title_bar::TitleBar;

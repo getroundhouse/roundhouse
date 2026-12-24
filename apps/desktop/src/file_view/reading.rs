@@ -26,9 +26,8 @@ pub(crate) enum Read {
     /// None of its bytes are read until it's shown.
     Video(MediaType, u64),
     Instead(Unshown),
-    /// The connection was lost, so what's shown stays, and the file is read again on the next connection. A save
-    /// that waited for it goes on.
-    Lost,
+    /// Keep the draft and read the file again on reconnect.
+    Lost(ClientError),
 }
 
 pub(crate) enum Unshown {
@@ -144,8 +143,8 @@ impl FileView {
             let contents = read.map(|file| file.contents);
             let version = contents.as_ref().ok().and_then(FileContents::version).cloned();
             match what_it_gives(contents) {
-                Read::Lost => {
-                    let _ = this.update(cx, |t, cx| t.not_read(asked, cx));
+                Read::Lost(error) => {
+                    let _ = this.update(cx, |t, cx| t.not_read(asked, error, cx));
                 }
                 Read::Instead(why) => {
                     let _ = this.update(cx, |t, cx| t.show_instead(asked, Contents::Instead(why), None, None, cx));
@@ -198,10 +197,9 @@ impl FileView {
         self.set_contents(asked.read, contents, shown, version, cx);
     }
 
-    /// The connection went before the read was answered, so a save that waits for it goes on without it.
-    fn not_read(&mut self, asked: Asked, cx: &mut Context<Self>) {
+    fn not_read(&mut self, asked: Asked, error: ClientError, cx: &mut Context<Self>) {
         let (Some(editing), Some(ticket)) = (self.contents.editing_mut(), asked.edit) else { return };
-        let steps = editing.edit.read(ticket, edit::Read::Failed);
+        let steps = editing.edit.read(ticket, edit::Read::Failed(error));
         self.follow(steps, cx);
     }
 }
@@ -223,7 +221,7 @@ fn why_not_text(path: &str, contents: &Contents) -> String {
 
 pub(crate) fn what_it_gives(contents: Result<FileContents, ClientError>) -> Read {
     match contents {
-        Err(e) if e.is_disconnected() => Read::Lost,
+        Err(e) if e.is_disconnected() => Read::Lost(e),
         Ok(FileContents::Text { text, .. }) => Read::Text(text),
         Ok(FileContents::Image { media_type, data, .. }) => Read::Image(media_type, data.into_vec()),
         Ok(FileContents::Video { media_type, bytes }) => Read::Video(media_type, bytes),

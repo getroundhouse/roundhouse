@@ -3,9 +3,8 @@
 use patching::Applied;
 use protocol::model::FilePatched;
 
-use super::support::{READ, applied, edited, follow, saving_two};
+use super::support::{READ, Save, applied, edited, follow, saving_two};
 use crate::unsaved_edit::answers::NOT_APPLIED_AT_MOST;
-use crate::unsaved_edit::jobs::Save;
 use crate::unsaved_edit::{Blocked, Choice, State, UnsavedEdit};
 
 const KEEPS_CHANGING: State<'static> = State::Blocked(Blocked::Failed("Couldn't save: the file keeps changing"));
