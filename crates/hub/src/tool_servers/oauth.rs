@@ -81,7 +81,7 @@ impl ToolServers {
 
     pub(crate) fn manage_client(&self, access: &ClientAccess, request: Manage) -> Result<Vec<Saved>, ApiError> {
         let files = self.files.lock();
-        access.authorize()?;
+        access.authorize_json()?;
         let Manage { project, registration, revision, change } = request;
         let found = self.store.oauth_clients(&project)?.into_iter().find(|app| app.saved.registration == registration);
         let app = found.filter(|app| app.saved.revision == revision).ok_or_else(stale)?;
@@ -138,7 +138,7 @@ impl ToolServers {
     }
 
     fn matching(&self, review: &Reviewed, issuer: &str) -> Result<Option<OAuthClient>, ApiError> {
-        review.access.authorize()?;
+        review.access.authorize_json()?;
         self.check_target(&review.target)?;
         let id = match &review.client {
             Selection::Automatic => return Ok(None),

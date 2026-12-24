@@ -27,12 +27,12 @@ impl Hub {
         let hub = self.clone();
         off_thread(move || {
             let _count = count;
-            let edit = hub.store.rename_title(deadline, &target, &title, || access.authorize_registered())?;
+            let edit = hub.store.rename_title(deadline, &target, &title, || access.registered_json())?;
             let Some(edit) = edit else { return Ok(None) };
             if edit.changed {
                 hub.notify(edit.record.into());
             }
-            access.authorize()?;
+            access.authorize_json()?;
             Ok::<_, ApiError>(Some(()))
         })
         .await

@@ -7,7 +7,6 @@ use protocol::client::{ApiError, Outcome};
 use protocol::model::Workspace;
 use rrpc::{Context, HandlerResult, Message};
 
-use super::lists::failure;
 use super::rpc::Service;
 use crate::hub::Counted;
 use crate::store::TitleTarget;
@@ -49,7 +48,7 @@ impl Service {
         // Once started, the hub must finish or put the workspace back even if the caller leaves.
         let _count = Counted::request(&self.hub);
         let result = change.await;
-        self.access.authorize().map_err(|e| failure(e.code))?;
+        self.access.authorize()?;
         cx.reply(result.into())
     }
 }

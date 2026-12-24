@@ -16,6 +16,7 @@ mod agents;
 mod attachments;
 mod awake;
 mod base_images;
+mod blocking;
 mod branches;
 mod builds;
 mod bundles;
@@ -96,9 +97,9 @@ pub(crate) use agents::ModelContext;
 #[cfg(any(test, feature = "testing"))]
 pub use agents::PreflightStandIn;
 pub use agents::{AgentOffer, ModelSource, PreflightAnswer};
+pub(crate) use blocking::off_thread;
 pub use coordinator::Hub;
 use coordinator::new_id;
-pub(crate) use coordinator::off_thread;
 pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]

@@ -124,7 +124,7 @@ impl Hub {
             if matches!(change, Preference::Switch(Switch::AutomaticUpdates, true)) {
                 hub.updates.clients.look_again();
             }
-            Ok(access.authorize().map_err(|_| rrpc::Error::Unauthorized))
+            Ok(access.authorize())
         })
         .await
         .map_err(|_| rrpc::Error::Internal)?

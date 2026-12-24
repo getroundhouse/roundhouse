@@ -2,6 +2,7 @@ use std::io;
 use std::path::PathBuf;
 
 use protocol::client::{ApiError, ErrorCode, error_chain};
+use rrpc::Error;
 use tracing::error;
 
 use crate::error::JsonProblem;
@@ -72,26 +73,47 @@ impl BackupError {
 impl From<StoreError> for ApiError {
     fn from(failure: StoreError) -> Self {
         let message = error_chain(&failure);
-        match failure {
-            StoreError::SearchLimit | StoreError::OutlineLimit | StoreError::ListExpired => {
-                ApiError::new(ErrorCode::Unavailable, message)
+        let code = match failure.rpc_code() {
+            None => ErrorCode::NotFound,
+            Some(Error::Unavailable) => ErrorCode::Unavailable,
+            Some(Error::Malformed) => ErrorCode::InvalidRequest,
+            Some(Error::Conflict) => ErrorCode::Conflict,
+            Some(_) => {
+                log_database_failure(&message);
+                ErrorCode::Internal
             }
-            StoreError::NotFound { .. } => ApiError::new(ErrorCode::NotFound, message),
-            StoreError::Question(_) => ApiError::new(ErrorCode::InvalidRequest, message),
-            StoreError::QuestionAnswered
-            | StoreError::TypedEarlier
-            | StoreError::ArchiveBlocked(_)
-            | StoreError::ProviderUnavailable => ApiError::new(ErrorCode::Conflict, message),
-            StoreError::TooNew { .. }
-            | StoreError::TooOld { .. }
-            | StoreError::Backup { .. }
-            | StoreError::Database(_)
-            | StoreError::Encoding(_) => {
-                error!(name: "database.failed", error = message, "The database failed");
-                ApiError::new(ErrorCode::Internal, message)
-            }
-        }
+        };
+        ApiError::new(code, message)
     }
+}
+
+impl StoreError {
+    pub(crate) fn rpc_failure(self) -> Error {
+        let code = self.rpc_code();
+        if code == Some(Error::Internal) {
+            log_database_failure(&error_chain(&self));
+        }
+        code.unwrap_or(Error::Internal)
+    }
+
+    /// A read can report a missing record in its application outcome.
+    fn rpc_code(&self) -> Option<Error> {
+        Some(match self {
+            Self::NotFound { .. } => return None,
+            Self::SearchLimit | Self::OutlineLimit | Self::ListExpired => Error::Unavailable,
+            Self::Question(_) => Error::Malformed,
+            Self::QuestionAnswered | Self::TypedEarlier | Self::ArchiveBlocked(_) | Self::ProviderUnavailable => {
+                Error::Conflict
+            }
+            Self::TooNew { .. } | Self::TooOld { .. } | Self::Backup { .. } | Self::Database(_) | Self::Encoding(_) => {
+                Error::Internal
+            }
+        })
+    }
+}
+
+fn log_database_failure(message: &str) {
+    error!(name: "database.failed", error = message, "The database failed");
 }
 
 #[cfg(test)]
@@ -112,10 +134,15 @@ mod tests {
 
     #[test]
     fn something_missing_stays_not_found_and_isnt_logged() {
-        let (api_error, logged) = convert(StoreError::NotFound { kind: "session", id: "s1".to_string() });
+        let missing = || StoreError::NotFound { kind: "session", id: "s1".into() };
+        let (api_error, logged) = convert(missing());
 
         assert_eq!(api_error.code, ErrorCode::NotFound);
         assert_eq!(logged, "");
+
+        let logs = Logs::capture();
+        assert_eq!(missing().rpc_failure(), Error::Internal);
+        assert!(logs.text().is_empty());
     }
 
     #[test]
@@ -145,10 +172,13 @@ mod tests {
     #[test]
     fn a_database_failure_is_internal_and_logged_with_its_cause() {
         let (api_error, logged) = convert(StoreError::Database(rusqlite::Error::InvalidQuery));
-
         assert_eq!(api_error.code, ErrorCode::Internal);
         let cause = rusqlite::Error::InvalidQuery.to_string();
         assert!(api_error.message.contains(&cause), "got {}", api_error.message);
         assert!(logged.contains(&cause), "got {logged}");
+
+        let logs = Logs::capture();
+        assert_eq!(StoreError::Database(rusqlite::Error::InvalidQuery).rpc_failure(), rrpc::Error::Internal);
+        assert!(logs.text().contains(&cause));
     }
 }

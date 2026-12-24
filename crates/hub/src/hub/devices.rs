@@ -49,13 +49,13 @@ impl Hub {
     }
 
     pub(crate) async fn pairing_start(&self, access: &ClientAccess) -> Result<StartOutcome, ApiError> {
-        access.authorize()?;
+        access.authorize_json()?;
         // Bound now if it isn't, so a device that pairs finds it, and before `changing` is taken, since reaching the
         // relay can take seconds, and every client that's admitted waits for that lock.
         let prepared = self.pairing_host.prepare().await;
         let _changing = self.remote.changing.lock().await;
         // Revocation can win while the endpoint is being prepared.
-        access.authorize()?;
+        access.authorize_json()?;
         let link = match prepared {
             Ok(link) => link,
             Err(error) => return Ok(StartOutcome::Unavailable { reason: error.message }),
@@ -119,7 +119,7 @@ impl Hub {
     pub(crate) async fn revoke_device(self: &Arc<Self>, access: &ClientAccess, id: DeviceId) -> Result<(), ApiError> {
         let _count = Counted::request(self);
         let _changing = self.remote.changing.lock().await;
-        access.authorize_registered()?;
+        access.registered_json()?;
         let key = id.as_str().to_string();
         let unlisted = self.authorized_clients.remove(key).await?;
         // Don't keep sessions alive during cleanup. A device revoking itself can be disconnected before its reply.

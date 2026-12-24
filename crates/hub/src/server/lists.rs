@@ -57,9 +57,7 @@ impl Service {
             let bytes = service.limits.snapshot_bytes;
             let hub = &service.hub;
             let list = service
-                .scan_until(cx.deadline(), |waiting| async move {
-                    hub.blocking(move |store| scan(store, waiting, bytes)).await.map_err(|e| failure(e.code))
-                })
+                .scan_until(cx.deadline(), |waiting| hub.read_store(move |store| scan(store, waiting, bytes)))
                 .await?;
             let position = through(&list);
             Ok((list, position))

@@ -10,7 +10,6 @@ use tokio::sync::watch;
 
 use super::query::failed;
 use super::registry::{Registration, Request};
-use crate::server::lists::failure;
 use crate::server::rpc::Service;
 use crate::session::LiveSession;
 use crate::store::{Loaded, ReaderError};
@@ -172,9 +171,8 @@ impl Stream {
         let batch = self
             .service
             .hub
-            .blocking(move |store| Ok(store.subscription_batch(&document, window, through, sent.as_deref())))
-            .await
-            .map_err(|e| failure(e.code))?;
+            .read_store(move |store| Ok(store.subscription_batch(&document, window, through, sent.as_deref())))
+            .await?;
         match batch {
             Err(ReaderError::Missing) => Ok(None),
             result => result.map(Some).map_err(|e| failed(&e)),

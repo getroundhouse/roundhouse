@@ -19,13 +19,13 @@ impl Hub {
         access: ClientAccess,
         deadline: Instant,
     ) -> Result<Option<EditOutcome>, ApiError> {
-        access.authorize_registered()?;
+        access.registered_json()?;
         let store = self.store.clone();
         let count = Counted::request(self);
         off_thread(move || {
             let _count = count;
-            let result = store.edit_sidebar_until(&edit, deadline, || access.authorize_registered())?;
-            access.authorize()?;
+            let result = store.edit_sidebar_until(&edit, deadline, || access.registered_json())?;
+            access.authorize_json()?;
             Ok::<_, ApiError>(result)
         })
         .await

@@ -51,8 +51,12 @@ impl From<&serde_json::Error> for JsonProblem {
 /// The client only gets text, so it's logged here.
 pub(crate) fn internal(message: impl Into<String>) -> ApiError {
     let message = message.into();
-    error!(name: "hub.internal_error", error = message, "Something happened that shouldn't");
+    log_internal(&message);
     ApiError::new(ErrorCode::Internal, message)
+}
+
+pub(crate) fn log_internal(error: &impl std::fmt::Display) {
+    error!(name: "hub.internal_error", %error, "Something happened that shouldn't");
 }
 
 /// A client would read the provider protocol's `NotFound` as a file that has gone, and its `Unsupported` as a hub

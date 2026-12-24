@@ -44,7 +44,7 @@ impl AgentCatalog for Service {
 
     async fn save_preferences(&self, cx: Context, preferences: ModelPreferences) -> HandlerResult<ModelPreferences> {
         let count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|e| failure(e.code))?;
+        self.access.authorize()?;
         let (hub, access, deadline) = (self.hub.clone(), self.access.clone(), cx.deadline());
         let saved = crate::hub::off_thread(move || {
             let _count = count;
@@ -58,9 +58,7 @@ impl AgentCatalog for Service {
 
     async fn refresh(&self, cx: Context, key: ModelListKey) -> HandlerResult<RefreshOutcome> {
         let _count = Counted::request(&self.hub);
-        if self.access.authorize().is_err() {
-            return Err(Error::Unauthorized);
-        }
+        self.access.authorize()?;
         let outcome = self.hub.refresh_model_catalog(key).await.map_err(|e| failure(e.code))?;
         cx.reply(outcome)
     }

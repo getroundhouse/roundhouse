@@ -25,7 +25,7 @@ impl GithubLogins for Service {
             Ok((owner, token)) => self.hub.github_account_connect_gh(owner, token).await,
             Err(e) => Err(e),
         };
-        self.access.authorize().map_err(|e| failure(e.code))?;
+        self.access.authorize()?;
         cx.reply(match result {
             Ok(_) => ConnectGh::Connected,
             Err(e) if e.code == ErrorCode::Conflict => ConnectGh::Conflict(e.message),

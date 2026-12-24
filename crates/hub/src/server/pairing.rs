@@ -1,7 +1,7 @@
 use protocol::client::pairing::{Pairing, PairingId, StartOutcome, Status, StatusRefusal};
 use protocol::model::DeviceId;
 use protocol::pairing::Device;
-use rrpc::{Admission, Change, Context, Error, Feed, HandlerResult, Result};
+use rrpc::{Admission, Change, Context, Feed, HandlerResult, Result};
 
 use super::lists::failure;
 use super::rpc::Service;
@@ -33,7 +33,7 @@ type StatusFeed = Admission<Feed<Status, Status>, StatusRefusal>;
 impl Service {
     fn pairing_status(&self, cx: &Context, id: &PairingId) -> Result<StatusFeed> {
         let count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let Some((current, waiting)) = self.hub.pairing_status(id) else {
             return Ok(Admission::Refused(StatusRefusal::UnknownOrExpired));
         };
@@ -54,7 +54,7 @@ impl Service {
             async move {
                 let Some((waiting, access, _count)) = next else { return std::future::pending().await };
                 let value = waiting.finish().await;
-                access.authorize().map_err(|_| Error::Unauthorized)?;
+                access.authorize()?;
                 Ok(Change::Value { value, through: 1 })
             }
         })))
@@ -65,7 +65,7 @@ impl Service {
 mod tests {
     use protocol::client::pairing::Invitation;
     use protocol::client::v7::ClientToHub;
-    use rrpc::{Delivery, Response};
+    use rrpc::{Delivery, Error, Response};
     use tokio::sync::watch;
 
     use super::*;

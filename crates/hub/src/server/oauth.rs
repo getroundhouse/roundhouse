@@ -11,33 +11,33 @@ use crate::hub::Counted;
 impl McpOAuth for Service {
     async fn clients(&self, cx: Context, project: ProjectId) -> HandlerResult<Clients> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let result = self.hub.oauth_clients(project).await.map(Clients::List);
         cx.reply(outcome(result, Clients::Failed, Problem::ProjectMissing)?)
     }
 
     async fn inspect(&self, cx: Context, target: Target) -> HandlerResult<Review> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         cx.reply(outcome(self.hub.oauth_inspect(target).await, Review::Failed, Problem::CheckServer)?)
     }
 
     async fn begin(&self, cx: Context, request: Begin) -> HandlerResult<Started> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let result = self.hub.oauth_begin(self.access.clone(), request).await;
         cx.reply(outcome(result, Started::Failed, Problem::CheckServer)?)
     }
 
     async fn finish(&self, cx: Context, request: Finish) -> HandlerResult<Finished> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let result = self.hub.oauth_finish(&self.access, request).await;
         cx.reply(outcome(result, |why| Finished::Failed(why, None), Problem::StartAgain)?)
     }
 
     fn cancel(&self, cx: Context, id: ToolSignInId) -> impl Future<Output = HandlerResult<()>> {
-        std::future::ready(self.access.authorize().map_err(|_| Error::Unauthorized).and_then(|()| {
+        std::future::ready(self.access.authorize().and_then(|()| {
             self.hub.oauth_cancel(&self.access, &id);
             cx.reply(())
         }))
@@ -45,7 +45,7 @@ impl McpOAuth for Service {
 
     async fn manage(&self, cx: Context, request: Manage) -> HandlerResult<Clients> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.authorize()?;
         let check = match request.change {
             Change::Rename(_) => Problem::CheckName,
             Change::Replace { .. } => Problem::CheckSecret,

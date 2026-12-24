@@ -1,11 +1,11 @@
-use client_core::ClientError;
+use client_core::refusals::{couldnt_because, couldnt_call};
 use client_core::transcripts::Matches;
 use client_ui::{QueryTask, replace_query};
 use gpui_kit::{Context, Window};
 use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
 use protocol::client::transcripts::{PreviewOutcome, Search as Lookup, SearchOutcome};
 use protocol::find::Needle;
-use rrpc::Query;
+use rrpc::{Error, Query};
 
 use super::{Choice, Palette};
 
@@ -30,6 +30,7 @@ pub(super) struct Search {
 }
 
 const UNAVAILABLE: &str = "This match is no longer available.";
+const ACTION: &str = "search transcripts";
 
 /// Wraps at either end. A match that went since the last preview can have left `offset` past the last one.
 pub(super) fn step(offset: u64, count: u64, forward: bool) -> Option<u64> {
@@ -49,13 +50,13 @@ impl Search {
 
     pub(super) fn rows(&self) -> Vec<Choice> {
         let Some(found) = &self.matches else { return Vec::new() };
-        found.groups.iter().map(|g| Choice::Workspace(g.workspace.clone())).collect()
+        found.groups().iter().map(|g| Choice::Workspace(g.workspace.clone())).collect()
     }
 }
 
 impl Palette {
     pub(super) fn group(&self, index: usize) -> Option<&TranscriptGroup> {
-        self.search.as_ref()?.matches.as_ref()?.groups.get(index)
+        self.search.as_ref()?.matches.as_ref()?.groups().get(index)
     }
 
     pub(super) fn showing_preview(&self, window: &Window) -> bool {
@@ -120,16 +121,17 @@ impl Palette {
         replace_query(&mut search.task, lookup, cx, move |p, answer, cx| {
             let Some(search) = &mut p.search else { return };
             cx.notify();
-            match answer.map_err(ClientError::from).and_then(|result| Matches::new(request, result)) {
-                Ok(mut found) if search.current() => {
+            match answer.and_then(|result| Matches::new(request, result)) {
+                Ok(Ok(mut found)) if search.current() => {
                     // A workspace created after the palette opened has no row in its snapshot.
-                    found.groups.retain(|g| p.records.workspace(&g.workspace).is_some());
+                    found.retain_groups(|g| p.records.workspace(&g.workspace).is_some());
                     search.matches = Some(found);
                     let keep = search.keep.take();
                     p.rebuild(keep.as_ref(), cx);
                 }
-                Ok(_) => {}
-                Err(e) => search.error = Some(failure(&e)),
+                Ok(Ok(_)) => {}
+                Ok(Err(why)) => search.error = Some(couldnt_because(ACTION, &why.to_string())),
+                Err(error) => search.error = Some(failure(error)),
             }
         });
     }
@@ -141,15 +143,16 @@ impl Palette {
             return;
         }
         let Some(found) = &mut search.matches else { return };
-        match answer.map_err(ClientError::from).and_then(|result| found.apply(self.at, search.offset, result)) {
-            Ok(Some(exchange)) => {
+        match answer.and_then(|result| found.apply(self.at, search.offset, result)) {
+            Ok(PreviewOutcome::Found { exchange, .. }) => {
                 search.exchange = Some(exchange);
                 if search.open_when_ready {
                     self.open_match(cx);
                 }
             }
-            Ok(None) => search.error = Some(UNAVAILABLE.into()),
-            Err(e) => search.error = Some(failure(&e)),
+            Ok(PreviewOutcome::OutOfRange { .. }) => search.error = Some(UNAVAILABLE.into()),
+            Ok(PreviewOutcome::Invalid(why)) => search.error = Some(couldnt_because(ACTION, &why.to_string())),
+            Err(error) => search.error = Some(failure(error)),
         }
     }
 
@@ -170,10 +173,10 @@ impl Palette {
     }
 }
 
-fn failure(e: &ClientError) -> String {
-    if e.is_unsupported() {
+fn failure(error: Error) -> String {
+    if matches!(error, Error::Unsupported | Error::Incompatible) {
         "Update this hub to search transcripts.".into()
     } else {
-        client_core::refusals::couldnt("search transcripts", e)
+        couldnt_call(ACTION, error)
     }
 }

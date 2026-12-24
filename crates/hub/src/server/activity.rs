@@ -11,9 +11,7 @@ impl Connection for Service {
     )]
     async fn set_activity(&self, cx: Context, activity: Activity) -> HandlerResult<ActivityOutcome> {
         let _count = Counted::request(&self.hub);
-        if self.access.authorize().is_err() {
-            return Err(Error::Unauthorized);
-        }
+        self.access.authorize()?;
         // Keeps the real rRPC ordered command ticket open before applying so tests see cancellations.
         #[cfg(feature = "testing")]
         self.wait_reply("Connection.set_activity").await;

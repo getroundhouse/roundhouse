@@ -1,7 +1,9 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::client::transcripts::{Search, Spelling};
+use protocol::client::log::TranscriptGroup;
+use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling};
 use protocol::event::EventBody;
+use protocol::find::NeedleError;
 use protocol::model::{ArchiveFilter, RevisionNumber, Seq, SessionStatus, WorkspaceId, WorkspaceStatus};
 use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
@@ -271,6 +273,41 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
         ui.view().selected() == Some(&archived) && ui.pane().is_some() && ui.is_free()
     });
     assert!(!ui.has("restore-workspace"));
+}
+
+#[gpui_kit::test]
+fn transcript_search_explains_call_failures_and_an_invalid_preview(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let chat = sidebar_chat(&hub);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let wire = hub.wire();
+    ui.press("secondary-shift-k");
+    let says = |ui: &mut Ui<'_>, message: &str| {
+        ui.wait(message, |ui| ui.shows_label("transcript-search-status", message));
+    };
+
+    wire.omit_next_seven("Transcripts.search");
+    ui.input("s");
+    says(&mut ui, "Update this hub to search transcripts.");
+
+    wire.disconnect_after_next_seven("Transcripts.search");
+    ui.input("i");
+    says(&mut ui, "Tried to search transcripts, but the hub didn't respond.");
+
+    wire.respond_seven("Transcripts.preview", PreviewOutcome::Invalid(NeedleError::TooLong));
+    ui.input("debar");
+    says(&mut ui, "Couldn't search transcripts: that's longer than can be looked for");
+
+    wire.respond_seven(
+        "Transcripts.search",
+        SearchOutcome::Found {
+            mode: Spelling::AsTyped,
+            groups: vec![TranscriptGroup { workspace: "oak".into(), count: 0, newest_ms: 0 }],
+        },
+    );
+    ui.input("s");
+    says(&mut ui, "Couldn't search transcripts: malformed message");
+    assert!(!ui.has("go-to-message"));
 }
 
 #[gpui_kit::test]

@@ -19,7 +19,7 @@ use sessions::Sessions;
 use setup::SetupGate;
 use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
-use tracing::{Span, warn};
+use tracing::warn;
 
 use super::agents::{AgentOffer, ModelLists};
 use super::bundles::ArchiveBundles;
@@ -34,7 +34,6 @@ use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
 use crate::clock::Clock;
-use crate::error::internal;
 use crate::gh::{Gh, GhProgram};
 use crate::github_cache::{self, GithubCache};
 use crate::github_logins::GithubLogins;
@@ -47,7 +46,7 @@ use crate::remote::machine::MachineName;
 use crate::remote::{AuthorizedClients, PairingHost, ThisMachine};
 use crate::session::{Item, LiveSession, Starting};
 use crate::ssh::{Ssh, SshProgram};
-use crate::store::{MadeByRequest, Store, StoreError};
+use crate::store::{MadeByRequest, Store};
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
 use crate::versions;
@@ -258,26 +257,6 @@ impl Hub {
         self.providers().shut_down().await;
     }
 
-    pub(crate) async fn blocking<T, F>(&self, f: F) -> Result<T, ApiError>
-    where
-        T: Send + 'static,
-        F: FnOnce(&Store) -> Result<T, StoreError> + Send + 'static,
-    {
-        let store = self.store.clone();
-        off_thread(move || f(&store)).await
-    }
-
-    /// Pass the operation ID only to the write that commits the RPC. Other writes in the same
-    /// handler, such as setting a title after a prompt, must never claim its receipt.
-    pub(crate) async fn committing<T, F>(&self, f: F) -> Result<T, ApiError>
-    where
-        T: Send + 'static,
-        F: FnOnce(&Store) -> Result<T, StoreError> + Send + 'static,
-    {
-        let store = self.store.clone();
-        off_thread(crate::store::operations::on_writer(move || f(&store))).await
-    }
-
     /// Look up a request ID kept on the record itself. Deleting a comment loses this ID. A durable
     /// operation also has a receipt checked before dispatch, which survives the deletion.
     pub(crate) async fn made_earlier<T: MadeByRequest + Send + 'static>(
@@ -369,32 +348,6 @@ impl Hub {
     }
 }
 
-pub(crate) async fn off_thread<T, E>(f: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, ApiError>
-where
-    T: Send + 'static,
-    E: Into<ApiError> + Send + 'static,
-{
-    let span = Span::current();
-    let ran = tokio::task::spawn_blocking(move || span.in_scope(f)).await;
-    ran.map_err(|e| internal(e.to_string()))?.map_err(Into::into)
-}
-
 pub(super) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
-}
-
-#[cfg(test)]
-mod tests {
-    use protocol::client::ApiError;
-    use tracing::Instrument as _;
-
-    #[tokio::test]
-    async fn what_runs_off_the_async_threads_is_in_the_spans_its_asked_for_in() {
-        let _logs = telemetry_sdk::testing::Logs::capture();
-        let named = || Ok::<_, ApiError>(tracing::Span::current().metadata().map(tracing::Metadata::name));
-
-        let within = super::off_thread(named).instrument(crate::spans::request(1, 2)).await.unwrap();
-
-        assert_eq!(within, Some("request"));
-    }
 }

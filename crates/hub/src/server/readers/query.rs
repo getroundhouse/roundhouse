@@ -1,7 +1,6 @@
 use protocol::client::reader::Document;
 use rrpc::{Context, Error, HandlerResult};
 
-use super::super::lists::failure;
 use super::super::rpc::Service;
 use crate::store::{ReaderError, Store};
 
@@ -25,11 +24,7 @@ impl Service {
         let value = self
             .scan_until(cx.deadline(), |_| async {
                 self.resolve_child(&mut document).await?;
-                self.hub
-                    .blocking(move |store| Ok(read(store, document)))
-                    .await
-                    .map_err(|e| failure(e.code))?
-                    .map_err(|e| failed(&e))
+                self.hub.read_store(move |store| Ok(read(store, document))).await?.map_err(|e| failed(&e))
             })
             .await?;
         cx.reply(value)
