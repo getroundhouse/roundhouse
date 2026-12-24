@@ -1,0 +1,6 @@
+version: 1
+images:
+  guide:
+    from: ubuntu-24.04
+    platforms: [linux-arm64]
+    packages: [git-lfs, build-essential, clang]
