@@ -106,6 +106,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::WindowWidth(px(480.0)),
             Step::Hover { on: Target::Id("queued-queued-1"), shows: "edit-queued-queued-1" },
             Step::Click("edit-queued-queued-1"),
+            Step::WaitFor("queued-image-sketch"),
         ],
     },
     Screen {
@@ -114,9 +115,10 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: QUEUE,
         steps: &[
             Step::Select(FOCUS),
-            // The first queued prompt, which carries a file, which stays beside what's changed.
+            // The attached file stays above the text while the prompt is being edited.
             Step::Hover { on: Target::Id("queued-queued-1"), shows: "edit-queued-queued-1" },
             Step::Click("edit-queued-queued-1"),
+            Step::WaitFor("queued-image-sketch"),
             Step::MoveAway,
         ],
     },

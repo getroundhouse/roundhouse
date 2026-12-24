@@ -184,7 +184,7 @@ impl gpui_kit::Render for Speaking {
             .test_support()
             .flex_none()
             .typeset(look::Type::Body, window)
-            .child("When the sidebar gets narrow, shorten the branch name before hiding the badge. ".repeat(3));
+            .child("When the sidebar gets narrow, shorten the branch name before hiding the badge. ".repeat(5));
         let controls = div().id("finish").test_support().h(px(32.0));
         let card = self
             .0
@@ -209,10 +209,10 @@ fn the_last_spoken_line_scrolls_into_view_above_the_controls(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let field = window.find("spoken-answer").bounds();
+        let field = window.find("spoken-draft").bounds();
         let words = window.find("interim").bounds();
         let controls = window.find("finish").bounds();
-        assert!(words.size.height > look::Type::Body.default_lines(window));
+        assert!(words.size.height > field.size.height, "the live answer must exceed the field");
         assert!(words.top() < field.top(), "long speech must scroll");
         assert!(words.bottom() <= field.bottom(), "{words:?} outside {field:?}");
         assert!(field.bottom() <= controls.top());

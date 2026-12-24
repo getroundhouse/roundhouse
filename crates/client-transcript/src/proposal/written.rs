@@ -1,8 +1,8 @@
 //! The answer typed under one question. Switching to a choice keeps the draft but sends only the choice.
 
 use client_ui::{MessageEditor, MessageOptions};
+use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::component::{Size, h_flex};
 use gpui_kit::{
     AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
     TestSupportExt as _, Window, div,
@@ -84,17 +84,14 @@ impl ProposalView {
         let header = &self.proposal.current.proposed.questions.get(at)?.header;
         let input = field
             .editor
-            .writing_area(
+            .writing_field(
                 &self.references.links,
-                Size::default(),
                 None,
                 |input| input.readonly(going).aria_label(format!("Your answer to {header}")),
                 window,
                 cx,
             )
             .id(gpui_kit::ElementId::Name(format!("proposal-written-{at}").into()))
-            .relative()
-            .child(field.editor.dictation.read(cx).edge())
             .test_support();
         let button = field.selected.then(|| {
             super::answering::chosen_button(("written-chosen", at).into())

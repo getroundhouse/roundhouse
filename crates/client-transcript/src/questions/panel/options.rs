@@ -126,12 +126,20 @@ fn other_row(
     window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
-    let dictation = other.dictation();
+    let (words, top) = match other {
+        Other::Text(editor) => (
+            editor.writing_field(links, None, std::convert::identity, window, cx).into_any_element(),
+            look::Space::Medium.size(),
+        ),
+        Other::Secret { input, .. } => {
+            (Input::new(input).appearance(false).xsmall().typeset(look::Type::Body, window).into_any_element(), px(0.0))
+        }
+    };
     // Its own target, so it can take back what's typed without going to the text, which would choose it again.
     let checkbox = div()
         .id("question-other-check")
         .flex_none()
-        .mt((line(window) - px(CHECKBOX)) / 2.0)
+        .mt(top + (line(window) - px(CHECKBOX)) / 2.0)
         .size(px(CHECKBOX))
         .flex()
         .items_center()
@@ -148,40 +156,14 @@ fn other_row(
         .test_support();
     let row = row("question-other", chosen)
         .on_click(cx.listener(|this, _, window, cx| this.type_other(window, cx)))
-        .child(number(0, colors.muted, window))
-        // Its smallest size has the least padding, which leaves its text where the options' labels start.
-        .child(
-            words(window)
-                .ml(px(-TYPING_INSET))
-                .child(match other {
-                    Other::Text(editor) => {
-                        editor.textarea(links, window, cx).xsmall().typeset(look::Type::Body, window).into_any_element()
-                    }
-                    Other::Secret { input, .. } => Input::new(input)
-                        .appearance(false)
-                        .xsmall()
-                        .typeset(look::Type::Body, window)
-                        .into_any_element(),
-                })
-                .children(
-                    dictation
-                        .and_then(|field| field.read(cx).live_line(window, cx))
-                        .map(|line| line.pl(px(TYPING_INSET))),
-                ),
-        )
+        .child(div().pt(top).child(number(0, colors.muted, window)))
+        .child(div().flex_1().min_w_0().ml(px(-TYPING_INSET)).child(words))
         .when(multiple, |d| d.child(checkbox));
-    // Escape and dictation's keys come up from the text to what holds the row, which the line that says it's
-    // listening is drawn over.
-    let holder = div()
-        .relative()
+    div()
         .on_action(cx.listener(|this, _: &Escape, window, cx| {
             let showing = this.showing;
             this.show(showing, window, cx);
         }))
         .child(row)
-        .children(dictation.map(|field| field.read(cx).edge()));
-    match dictation {
-        Some(field) => dictation_ui::Field::keys(holder, field).into_any_element(),
-        None => holder.into_any_element(),
-    }
+        .into_any_element()
 }

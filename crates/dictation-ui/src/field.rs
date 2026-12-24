@@ -74,7 +74,7 @@ impl Field {
                 this.space_down = None;
             }
         });
-        let line = cx.new(|cx| FineLine::new(place.corner(window), cx));
+        let line = cx.new(|cx| FineLine::new(cx));
         Self {
             place,
             line,

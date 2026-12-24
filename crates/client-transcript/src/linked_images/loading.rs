@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use client_core::{Hub, Round};
-use client_ui::attached::bitmap_format;
+use client_ui::attached::{bitmap_format, image_size};
 use client_ui::references::Waiter;
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{
@@ -17,7 +17,6 @@ use protocol::model::FileContents;
 
 use super::drawn;
 use super::sources::{ReadFrom, Source, embedded};
-use crate::attachments::size_of;
 use crate::diagrams::{self, NotDrawn};
 use crate::images_that_open::{Decoded, Picture};
 use crate::videos::{Still, VideoPlayer, VideoSource, still};
@@ -274,7 +273,7 @@ fn read_image(bytes: Vec<u8>, renderer: SvgRenderer) -> Option<Read> {
         ImageKind::Bitmap(bitmap) => {
             let image = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
             // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
-            if let Some(size) = size_of(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
+            if let Some(size) = image_size(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
                 return Decoded::shrunk(&image).map(|image| Read::Image(Picture { image, size }));
             }
             let image = image.to_image_data(renderer).ok()?;

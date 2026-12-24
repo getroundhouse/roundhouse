@@ -43,6 +43,7 @@ fn files(_: Reach) -> Part {
             frame("changed", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").changed(12, 3)),
         ),
         file("Deleted", frame("deleted", look::chip(ChipKind::File, ChipSize::Regular, "src/legacy.rs").gone(true))),
+        file("In a draft", frame("removable", look::on_boards::removable_file("header.tsx"))),
     ])
 }
 
@@ -85,8 +86,8 @@ pub fn chip_kinds() -> Board {
         ])]),
         section("What a chip says").id("says").of([stack().of([
             explained(
-                "A file's lines, what changed, or that it's gone",
-                "Lines and changes are on a regular chip only, since code's type doesn't come as small as a small chip's words.",
+                "File details and actions",
+                "Use a regular chip for line numbers, changes or a remove button. Keep the button visible when a long filename has to give way.",
             )
             .of([each(Reach::ALL).draws(files)]),
             explained("A title follows the number, muted", "On an issue's or a pull request's chip.").of([each(ChipSize::ALL).down(Reach::ALL).draws(titled)]),

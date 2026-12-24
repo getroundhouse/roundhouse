@@ -1,6 +1,6 @@
 use client_ui::MessageEditor;
 use client_ui::references::Links;
-use gpui_kit::{App, Context, EventEmitter, FocusHandle, ScrollHandle, Window};
+use gpui_kit::{App, Context, EventEmitter, FocusHandle, Window};
 use look::Reach;
 use protocol::capability::asking::{QuestionAnswer, TypedAnswer};
 use protocol::model::{ChatQuestion, QuestionProblem};
@@ -30,7 +30,6 @@ pub(super) struct Page {
     pub(super) picked: Vec<u32>,
     pub(super) saved: Option<String>,
     pub(super) writing: Option<MessageEditor>,
-    pub(super) scroll: ScrollHandle,
 }
 
 impl Page {
@@ -67,13 +66,7 @@ impl QuestionPages {
         for (index, item) in questions.into_iter().enumerate() {
             let mut draft = drafts.get(index).cloned().unwrap_or_default();
             draft.picked.sort_unstable();
-            pages.push(Page {
-                item,
-                picked: draft.picked,
-                saved: draft.typed,
-                writing: None,
-                scroll: ScrollHandle::new(),
-            });
+            pages.push(Page { item, picked: draft.picked, saved: draft.typed, writing: None });
         }
         Ok(Self(pages))
     }

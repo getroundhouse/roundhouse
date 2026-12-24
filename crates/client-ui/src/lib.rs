@@ -11,6 +11,7 @@ pub mod build_history;
 pub mod chatgpt;
 pub mod collections;
 mod command;
+mod composer;
 mod composer_tray;
 pub mod dictation_model;
 pub mod dictation_status;
@@ -51,11 +52,14 @@ mod transcript_card;
 pub mod usage_card;
 mod workspace_menu;
 mod workspace_popover;
+mod writing;
 
 pub use agent_picker::{AgentPicker, ChatChoice};
 pub use command::{CommandHandle, use_command};
+pub use composer::{Composer, PromptLayout};
 pub use composer_tray::{
-    StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_prompt_row, queued_prompts, steps_tray,
+    StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_edit_buttons, queued_prompt_row, queued_prompts,
+    steps_tray,
 };
 pub use live_chips::{Destination, LinkedProposal, LiveChip};
 pub use message_editor::{MessageEditor, MessageOptions};

@@ -54,22 +54,24 @@ impl ChatView {
             (false, true) => colors.brand,
             (false, false) => resting,
         };
-        let (live, fine_line) = self.dictation_in_the_field(window, cx);
+        let corner = Corner::Control;
+        let (live, fine_line) = self.dictation_in_the_field(corner, window, cx);
         let this = cx.weak_entity();
-        let tiles = self.kept.files.tiles("attached", window, cx, Self::remove_attached).map(|tiles| {
-            div().id("composer-attachments").px(Space::Small).pt(Space::Small).child(tiles).test_support()
-        });
+        let files =
+            self.kept.files.row("attached", window, cx, Self::remove_attached).map(|row| {
+                div().id("composer-attachments").px(Space::Small).pt(Space::Small).child(row).test_support()
+            });
         let field = div()
             .id("composer")
             .relative()
             .flex_1()
             .min_w_0()
-            .corners(Corner::Control)
+            .corners(corner)
             .border(EDGE)
             .border_color(edge)
             .bg(surface)
-            .when(planning, |field| field.child(plan_mode::texture(Corner::Control, cx)))
-            .children(tiles)
+            .when(planning, |field| field.child(plan_mode::texture(corner, cx)))
+            .children(files)
             .child(
                 // In the body's lines, and with one line as tall as the button beside it, so they line up.
                 self.composer

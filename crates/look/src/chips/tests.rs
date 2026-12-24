@@ -70,6 +70,7 @@ fn a_chip_says_what_it_cant_be_drawn_with() {
     assert_eq!(chip(ChipKind::Issue, ChipSize::Regular, "#1021").state(IssueState::Open).fault(), None);
     assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").lines(12, None).fault().is_some());
     assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").changed(12, 3).fault().is_some());
+    assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").on_remove("remove", |_, _, _| {}).fault().is_some());
     assert!(issue.state(PullRequestState::Open).fault().is_some());
     assert!(small.state(IssueState::Open).fault().is_some());
     let doing = |kind| chip(kind, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::Open);

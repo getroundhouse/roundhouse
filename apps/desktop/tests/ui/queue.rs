@@ -58,9 +58,12 @@ fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: 
     ui.wait("the queued review", |ui| queued(ui).len() == 1);
     assert_eq!(queued(&ui)[0].prompt.selection.as_ref().unwrap().model.as_str(), "sonnet");
     let queued_review = queued(&ui).remove(0);
+    assert!(
+        !ui.has(id("queued-model", &queued_review)),
+        "the queue matches the composer, even during another model's turn"
+    );
     ui.hover(id("queued", &queued_review));
     assert!(ui.off(id("send-queued", &queued_review)));
-    assert!(ui.label(id("queued-model", &queued_review)).unwrap().contains("Sonnet"));
     ui.input("still writing");
     ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
     ui.wait("back to the running model", |ui| {
@@ -106,6 +109,10 @@ fn enter_and_send_now_can_change_effort_after_the_agent_reads_the_previous_promp
     ui.wait("the effort ready to steer", |ui| {
         ui.label("model-picker").as_deref() == Some("Opus Medium") && !ui.has("composer-warning")
     });
+    assert!(
+        ui.label(id("queued-model", &review)).unwrap().contains("Extra high"),
+        "an effort change alone distinguishes the prompt"
+    );
     assert_eq!(effort(), Effort::Xhigh);
     hub.agent().refuse_changes(Some(protocol::client::ApiError::new(protocol::client::ErrorCode::Worker, "refused")));
     ui.paste_text("check");
@@ -171,6 +178,34 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
 }
 
 #[gpui_kit::test]
+fn the_edit_stays_open_when_writing_in_chat_and_only_changes_its_row(cx: &mut TestAppContext) {
+    let (_hub, mut ui, done) = at_work(cx);
+    ui.input("First");
+    ui.press("secondary-enter");
+    ui.wait("the queued prompt", |ui| queued(ui).len() == 1);
+    let first = queued(&ui).remove(0);
+    ui.input("Draft");
+    ui.hover(id("queued", &first));
+    ui.click(id("edit-queued", &first));
+    ui.press("secondary-a");
+    ui.input("Edited");
+    ui.click("composer");
+    ui.input(" in chat");
+    assert_eq!(ui.composer_text(), "Draft in chat");
+    assert!(ui.visible("save-queued-edit"));
+    ui.click("cancel-queued-edit");
+    assert_eq!(queued(&ui)[0].prompt.text, "First");
+    ui.hover(id("queued", &first));
+    ui.click(id("edit-queued", &first));
+    ui.press("secondary-a");
+    ui.input("Second");
+    ui.click("save-queued-edit");
+    ui.wait("only the new text in the row", |ui| queued(ui)[0].prompt.text == "Second");
+    assert_eq!(ui.composer_text(), "Draft in chat");
+    done.open();
+}
+
+#[gpui_kit::test]
 fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop_has_held_the_queue(
     cx: &mut TestAppContext,
 ) {
@@ -228,41 +263,27 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
     cx: &mut TestAppContext,
 ) {
     let (hub, mut ui, done) = at_work(cx);
-    let mut png = std::io::Cursor::new(Vec::new());
-    image::RgbaImage::from_pixel(4, 3, image::Rgba([200, 30, 30, 255]))
-        .write_to(&mut png, image::ImageFormat::Png)
-        .unwrap();
-    let png = png.into_inner();
+    let png = crate::attachments::png();
     let len = png.len();
-    let expected = png.clone();
-    hub.queue_turn(move |mut turn| {
-        let expected = expected.clone();
-        async move {
-            let described: Vec<String> = turn
-                .prompt
-                .files
-                .iter()
-                .map(|file| {
-                    let bytes = turn.attachment_bytes(&file.path).expect("written to worker");
-                    assert_eq!(bytes, expected);
-                    format!(
-                        "{} {} bytes | {}: on disk, {} bytes",
-                        file.attachment.media_type.mime(),
-                        file.attachment.size_bytes,
-                        file.attachment.name,
-                        bytes.len(),
-                    )
-                })
-                .collect();
-            turn.say(format!("attached: {}", described.join(" | ")));
-        }
+    hub.queue_turn(|mut turn| async move {
+        let [file] = turn.prompt.files.as_slice() else { panic!("one queued screenshot") };
+        let bytes = turn.attachment_bytes(&file.path).expect("written to worker");
+        assert_eq!(bytes, crate::attachments::png());
+        let image = &file.attachment;
+        turn.say(format!(
+            "attached: {} {} bytes | {}: on disk, {} bytes",
+            image.media_type.mime(),
+            image.size_bytes,
+            image.name,
+            bytes.len(),
+        ));
     });
     // Hold the upload until the pending row is checked, independently of file size or machine load.
     ui.wait_for_the_sidebar_of_changes();
     hub.wire().held_replies.hold();
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png)));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
-    ui.paste_text("attached");
+    ui.paste_text(&"Review the attached image. ".repeat(12));
 
     ui.press("secondary-enter");
 
@@ -275,10 +296,34 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
         queue.first().is_some_and(|prompt| prompt.prompt.files.len() == 1 && ui.visible(id("queued-files", prompt)))
     });
     assert_eq!(ui.shown("queued-files-").len(), 1, "it shows once, not again as pending");
+    let first = queued(&ui).remove(0);
+    let clip = id("queued-files", &first);
+    let right = ui.bounds(clip.clone()).right();
+    ui.hover(id("queued", &first));
+    let edit = ui.bounds(id("edit-queued", &first));
+    let after = ui.bounds(clip).right();
+    assert!(after <= edit.left(), "hover moved the clip from {right:?} to {after:?} under {edit:?}");
+    assert!(edit.left() < right, "the prompt uses the full row until hover");
+
+    assert_eq!(hub.asked().count("attachment_read"), 0);
+    hub.wire().held_replies.hold();
+    ui.click(id("edit-queued", &first));
+    let file = &first.prompt.files[0].id;
+    assert!(ui.has(SharedString::from(format!("queued-file-{file}"))));
+    ui.press("secondary-a");
+    ui.input("Check the screenshot.");
+    hub.wire().held_replies.let_go();
+    let image = SharedString::from(format!("queued-image-{file}"));
+    ui.wait("the preview to replace the filename", |ui| ui.visible(image.clone()));
+    ui.click("save-queued-edit");
+    ui.wait("the revised prompt", |ui| queued(ui)[0].prompt.text == "Check the screenshot.");
+    assert_eq!(queued(&ui)[0].prompt.files, first.prompt.files);
+
     done.open();
     let said = format!("attached: image/png {len} bytes | Pasted image.png: on disk, {len} bytes");
     ui.wait_idle_with("the agent to get the image", |text| text.ends_with(&said));
     ui.wait("the queue to go", |ui| queued(ui).is_empty() && !ui.has("queue"));
+    assert_eq!(hub.asked().count("attachment_read"), 1, "the sent prompt reuses the preview");
 }
 
 #[gpui_kit::test]

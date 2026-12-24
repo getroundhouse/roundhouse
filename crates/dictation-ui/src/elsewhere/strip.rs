@@ -59,7 +59,7 @@ pub(crate) fn open(
         (apps.float_apart)(window, cx);
         look::Combination::give_the_apps_to(window, cx);
         cx.new(|cx| {
-            let line = cx.new(|cx| FineLine::new(look::Corner::Card, cx));
+            let line = cx.new(|cx| FineLine::new(cx));
             line.update(cx, |line, cx| line.listen(levels, cx));
             Strip { line, words: String::new() }
         })
@@ -100,7 +100,7 @@ impl Strip {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn still(words: &str, cx: &mut Context<Self>) -> Self {
-        let line = cx.new(|cx| FineLine::still(look::Corner::Card, cx));
+        let line = cx.new(|cx| FineLine::still(cx));
         Self { line, words: words.to_string() }
     }
 }
@@ -119,7 +119,9 @@ impl Render for Strip {
             div().typeset(look::Type::Body, window).text_color(colors.text_muted).whitespace_nowrap().child(words),
         );
         div().size_full().flex().items_center().justify_center().child(
-            div().relative().child(card).child(div().absolute().size_full().top_0().left_0().child(self.line.clone())),
+            div().relative().child(card).child(
+                div().absolute().size_full().top_0().left_0().child(FineLine::edge(&self.line, look::Corner::Card)),
+            ),
         )
     }
 }

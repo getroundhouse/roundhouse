@@ -1,14 +1,11 @@
 use client_ui::{Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{Enter, MoveLeft, MoveRight};
-use gpui_kit::component::{Icon, Size, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
-    Styled as _, TestSupportExt as _, Window, div,
+    Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
-use look::{
-    ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, RowSize, Shaped as _, Space, Type, Typeset as _,
-};
+use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, RowSize, Space, Type, Typeset as _};
 
 use super::{Page, QuestionCard};
 
@@ -48,7 +45,8 @@ impl QuestionCard {
         }
         let (live, mut controls) = recording.unzip();
         if let Some(editor) = &page.writing {
-            body = body.child(self.writing_area(editor, page, live, window, cx));
+            body =
+                body.child(editor.writing_field(&self.links, live, |input| input.disabled(self.sending), window, cx));
             let field = &editor.dictation;
             if let Some(buttons) = dictation_ui::Field::controls(field, ControlSize::Regular, window, cx) {
                 controls = Some(h_flex().child(buttons));
@@ -93,51 +91,6 @@ impl QuestionCard {
         } else {
             cx.propagate();
         }
-    }
-
-    fn writing_area(
-        &self,
-        editor: &client_ui::MessageEditor,
-        page: &Page,
-        live: Option<Div>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let text = editor.writing_area(
-            &self.links,
-            Size::default(),
-            None,
-            |input| input.disabled(self.sending).typeset(Type::Body, window),
-            window,
-            cx,
-        );
-        let field = &editor.dictation;
-        let colors = look::colors(cx);
-        let listening = live.is_some() || field.read(cx).is_dictating();
-        let mut area = v_flex()
-            .w_full()
-            .p(Space::XSmall)
-            .corners(look::Corner::Control)
-            .border(look::EDGE)
-            .border_color(if listening { colors.brand } else { colors.control_edge })
-            .bg(colors.raised);
-        if live.is_some() || field.read(cx).has_live_words() {
-            // The input follows the caret. While speech is interim, follow its last line instead.
-            page.scroll.scroll_to_bottom();
-            let height = Type::Body.default_lines(window) * 6.0 + Size::default().input_py() * 2.0;
-            let words = v_flex()
-                .id("spoken-answer")
-                .test_support()
-                .max_h(height)
-                .track_scroll(&page.scroll)
-                .overflow_y_scroll()
-                .child(text.flex_none())
-                .children(live);
-            area = area.child(words);
-        } else {
-            area = area.child(text);
-        }
-        area
     }
 
     fn pager(&self, answered: usize, window: &Window, cx: &Context<Self>) -> Div {
@@ -195,7 +148,11 @@ impl QuestionCard {
             .off(!enabled)
             .on_click(cx.listener(|card, _, _, cx| card.submit(false, cx)));
         if enabled && self.focus.contains_focused(window, cx) {
-            button = button.tooltip_with_action("Send this card", &Self::SEND, Some(Self::KEY_CONTEXT));
+            button = button.after(look::key(look::KeyKind::Plain, "secondary-enter")).tooltip_with_action(
+                "Send this card",
+                &Self::SEND,
+                Some(Self::KEY_CONTEXT),
+            );
         }
         h_flex()
             .gap(Space::Small)

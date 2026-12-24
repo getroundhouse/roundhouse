@@ -2,6 +2,7 @@
 //! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
 
 mod brand;
+mod chips;
 mod layers;
 mod list;
 mod rows;
@@ -11,6 +12,7 @@ mod undecided;
 mod well;
 
 pub use brand::{Lockup, lockup};
+pub use chips::removable_file;
 pub use layers::surface_layers;
 pub use list::{RowState, row_sample};
 pub use rows::{Pictured, Slot, checkbox, doing_row, owned_by, row_failed, row_of, row_warned};

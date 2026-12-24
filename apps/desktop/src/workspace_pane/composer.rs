@@ -1,4 +1,4 @@
-use client_ui::{MessageEditor, MessageOptions, plan_mode};
+use client_ui::{MessageEditor, MessageOptions, PromptLayout, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{AnyElement, App, Context, Div, IntoElement, ParentElement, Styled, Window, div};
@@ -12,7 +12,7 @@ use protocol::prompt::Prompt;
 use super::dictating::Then;
 use super::{PaneEvent, WorkspacePane};
 use crate::StopAgent;
-use crate::composing::{Composer, Layout, ModelHost as _, Plan};
+use crate::composing::{ModelHost as _, NewPrompt, Plan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Hub {
@@ -213,8 +213,8 @@ impl WorkspacePane {
         }
         let planning = self.planning();
         let (surface, border) = plan_mode::colors(planning, look::colors(cx).control_edge, cx);
-        let composer = Composer {
-            layout: Layout::Chat,
+        let composer = NewPrompt {
+            layout: PromptLayout::Chat,
             field: &self.composer,
             files: &self.attached,
             links: &self.composer_references.links,

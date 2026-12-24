@@ -45,6 +45,7 @@ fn a_written_answer_sends_the_link_and_last_words_separately_from_the_note(cx: &
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test. / in hub");
     hearing(&mut ui, "in");
+    assert!(ui.visible(dictation_ui::STOP) && ui.visible(dictation_ui::CANCEL));
     ui.click("send-proposal-answer");
 
     let sent = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat)[0].current.response.clone();

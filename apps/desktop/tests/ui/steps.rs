@@ -121,7 +121,7 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
     assert_eq!(goal.left(), steps.left(), "the goal shares the tray with the steps");
     assert_eq!(steps.left(), queue.left());
     assert!(goal.bottom() <= steps.top() && steps.bottom() <= queue.top());
-    assert!(ui.bounds("queue-rows").left() > queue.left(), "the queue label goes beside its prompts");
+    assert!(ui.bounds("queue-count").bottom() <= ui.bounds("queue-rows").top(), "the count stays above the list");
     ui.click("steps-toggle");
     ui.wait("expanded rows", |ui| ui.visible("steps-rows") && ui.visible("step-row-0"));
 

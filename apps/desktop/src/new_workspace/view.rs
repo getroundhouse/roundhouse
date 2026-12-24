@@ -1,3 +1,4 @@
+use client_ui::PromptLayout;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
@@ -7,14 +8,14 @@ use look::Shaped as _;
 use protocol::client::providers::Configurations;
 
 use super::NewWorkspaceDialog;
-use crate::composing::{Composer, Layout, ModelHost as _, Plan};
+use crate::composing::{ModelHost as _, NewPrompt, Plan};
 
 impl Render for NewWorkspaceDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A second edge inside the dialog's, which shows only while files are dragged over it.
         let target = v_flex().id("new-workspace").w_full().border(look::EDGE).border_color(transparent_black());
-        let composer = Composer {
-            layout: Layout::NewWorkspace,
+        let composer = NewPrompt {
+            layout: PromptLayout::NewWorkspace,
             field: &self.prompt,
             files: &self.attached,
             links: &self.links,

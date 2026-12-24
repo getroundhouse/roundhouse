@@ -130,6 +130,14 @@ fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
         Some(vec![notes.clone(), shot.clone()])
     });
     ui.wait("the files to be attached", |ui| ui.attached() == ["notes.txt", "shot.png"]);
+    let [file, image] = &ui.shown("attached-")[..] else { panic!("a file and an image") };
+    assert_eq!(ui.bounds(file.clone()).top(), ui.bounds(image.clone()).top());
+    ui.click_label("Remove notes.txt");
+    assert_eq!(ui.attached(), ["shot.png"]);
+    let [image] = &ui.shown("attached-")[..] else { panic!("only the image remains") };
+    ui.hover(image.clone());
+    ui.click_label("Remove shot.png");
+    assert!(ui.attached().is_empty());
 }
 
 #[gpui_kit::test]

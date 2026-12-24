@@ -245,6 +245,11 @@ impl Hub {
         self.ready()?.attachment_read(session_id, id)
     }
 
+    /// Starts reading on the current connection. A reconnect makes the reply stale.
+    pub fn start_reading_attachment(&self, session_id: SessionId, id: AttachmentId) -> Reply<Vec<u8>> {
+        self.start_read(move |connection| connection.attachment_read(&session_id, &id))
+    }
+
     pub(crate) fn ready(&self) -> Result<Connection> {
         self.kept.ready().ok_or_else(|| rrpc::Error::Disconnected.into())
     }

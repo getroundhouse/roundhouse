@@ -19,6 +19,8 @@ use super::setting_up::{self, CONVERSATION_RETRY, CONVERSATION_TURN_ON};
 use super::{PaneEvent, WorkspacePane};
 use crate::{ConversationMode, StopAgent};
 
+const BAR_CORNER: look::Corner = look::Corner::Card;
+
 pub const CONVERSATION_MODE: &str = "conversation-mode";
 pub const CONVERSATION_TYPE: &str = "conversation-type";
 pub const CONVERSATION_STOP: &str = "conversation-stop";
@@ -226,7 +228,7 @@ impl WorkspacePane {
         let surface = surface
             .track_focus(&self.composer.input.focus_handle(cx))
             .capture_key_down(cx.listener(Self::key_in_the_bar))
-            .child(self.composer.dictation.read(cx).edge());
+            .child(self.composer.dictation.read(cx).edge(BAR_CORNER));
         surface.into_any_element()
     }
 
@@ -356,7 +358,7 @@ fn bar(
         .gap(look::Space::Medium)
         .px(look::Space::Large)
         .py(look::Space::Medium)
-        .corners(look::Corner::Card)
+        .corners(BAR_CORNER)
         .border(look::EDGE)
         .border_color(colors.control_edge)
         .bg(colors.inset)

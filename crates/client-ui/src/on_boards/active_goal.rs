@@ -64,18 +64,14 @@ fn queue(beside: TrayContents, window: &Window, cx: &App) -> AnyElement {
 }
 
 fn prompt_row(prompt: &'static str, index: usize, pointing: bool, window: &Window, cx: &App) -> Div {
-    let row = crate::queued_prompt_row();
+    let row = crate::queued_prompt_row(window);
     let text = div().min_w_0().flex_1().truncate().typeset(Type::Body, window).child(prompt);
     let mut buttons = h_flex().flex_none().gap(Space::XSmall);
     for (name, icon) in [("Edit", IconName::Pencil), ("Remove", IconName::Trash), ("Steer", IconName::ArrowUp)] {
         buttons =
             buttons.child(look::icon_button((name, index), ButtonKind::Quiet, ControlSize::Small, icon).tooltip(name));
     }
-    if pointing {
-        row.bg(look::colors(cx).inset).child(text).child(buttons)
-    } else {
-        row.child(text).child(buttons.invisible())
-    }
+    if pointing { row.bg(look::colors(cx).inset).child(text).child(buttons) } else { row.child(text) }
 }
 
 fn steps(open: bool, window: &Window, cx: &App) -> Option<AnyElement> {

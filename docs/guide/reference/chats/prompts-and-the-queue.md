@@ -18,7 +18,7 @@ To copy a prompt's text, hover over its row in the chat and click the copy butto
 
 A prompt can carry files, and one with files needs no text.
 
-- **Add them** by pasting an image, dropping files on the composer, or choosing `Attach files…` from the `+`'s menu. Each shows as a tile above what's typed.
+- **Add them** by pasting an image, dropping files on the composer, or choosing `Attach files…` from the `+`'s menu. Images and filenames appear above your text. Use the × to remove a file before sending.
 - **Any kind of file can go,** up to 100 MB, and at most 10 with a prompt.
 - **Each file is saved in the workspace's `.context/attachments/`,** and the agent is told where, so it can open it then or later. Git is told to ignore that folder.
 - **Images go in the prompt itself too,** up to 32 MB between them, and so does a text file up to 32 KB, so the agent sees them without opening anything.
@@ -27,7 +27,7 @@ A prompt can carry files, and one with files needs no text.
 
 In the chat, a prompt's images show small above its text. Click one to [zoom in and move it](what-a-chat-shows.md#an-opened-image).
 
-Other files show their name and size. On desktop, click a sent text file to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files). You see the workspace copy, including any changes since you sent it.
+Other files appear below the images. On desktop, rest the pointer on a file chip to see its full name and size. Click a sent text file to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files). You see the workspace copy, including any changes since you sent it.
 
 The hub keeps each image, so it's still there after the workspace is archived. Other files are only in the worktree, so archiving takes them with it.
 
@@ -57,9 +57,9 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 
 - **Each queued prompt is its own turn,** sent in order once the agent has nothing left to do.
 - **Each prompt keeps its original agent, model, effort and requested speed.** If the hub can't use that choice, the queue holds. You can take the prompt out and queue another with a different choice.
-- **The queue sits above the composer.** On desktop, the model appears beside the prompt. A prompt with files says so after its text.
+- **The queue sits above the composer.** On desktop, the model appears only when the prompt’s settings differ from the composer’s. A paperclip marks a prompt with files.
 - **A prompt's buttons show while the pointer is over it:** change it, take it out, or send it now.
-- **A change is made in place.** `Enter` keeps it, and Escape leaves it as it was. It changes only the text, and the files stay as they were queued.
+- **Edit a prompt in place.** On desktop, images and filenames appear above the text. You can change only the text. **Save** or `Enter` keeps your edits. **Cancel** or Escape restores the original. Your draft in the composer stays as it was.
 - **The arrow sends the prompt now.** During a turn the same steering rules apply. If the agent can’t use that choice, the prompt stays in the queue.
 - **The hub owns the queue,** so it's sent with the app closed, and every client shows the same one.
 - **A compaction waits here too,** typed as `/compact` or from `Compact` on the context's card, as `Compact` and what to keep, and the agent compacts when its turn comes. It can be changed or taken out like a prompt. Its arrow can't steer the agent, since the agent compacts only between turns.

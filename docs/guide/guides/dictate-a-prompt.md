@@ -1,6 +1,6 @@
 # Dictate a prompt
 
-Dictate a prompt, an answer to an agent’s question, a proposal answer or note, or a comment on a file or its diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
+Dictate a new or queued prompt, an answer to an agent’s question, a proposal answer or note, or a comment on a file or its diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
 
 ## Turn it on
 
@@ -34,7 +34,7 @@ What's heard shows dimmed under what you've typed, as you say it. Each sentence 
 
 Dictation hears 25 European languages, and tells which you're speaking. If you speak one of them, choose it as **Dictation language** in Settings, under Dictation: it's heard better, and never comes out in another alphabet, as a short phrase said quickly can, such as English in Cyrillic.
 
-Nothing is sent until you press `Enter`, so you can fix what came out wrong first. Pressing `Enter` while you're still dictating stops it, and sends once the last of what you said has gone in, so none of it is lost.
+In the chat composer, release the key to review your words before sending. If you press `Enter` while dictating, Roundhouse finishes the last words and sends the prompt.
 
 The first time, a Mac asks whether Roundhouse may use the microphone. Allow it, and press again. If you didn't, a message says where in System Settings to allow it. Windows doesn't ask: if the microphone is off for apps, a message says to turn on Microphone access and Let desktop apps access your microphone, in Settings › Privacy & security › Microphone.
 
@@ -46,13 +46,13 @@ The new-workspace prompt uses the same shortcuts. `Enter` finishes the last word
 
 While editing a [queued prompt](steer-or-queue.md#queue), hold Space or `Option-Space` to dictate. `Enter` waits for the last words and saves the edit. Escape cancels dictation and leaves the editor open. Press Escape again to discard the edit.
 
-In a chat card, focus the answer or note and hold Space or `Option-Space`. Release to review your words. `Enter` starts a new line. Your draft in the composer stays separate.
+In a chat card, focus the answer or note and hold Space or `Option-Space`. Release to review your words. `Enter` starts a new line. `Cmd-Enter` sends the answer. Your draft in the composer stays separate.
 
 When a question takes the composer’s place, use the keyboard to dictate. Focus **Other**, a written answer or the feedback field on a tool request, then hold Space or `Option-Space`. Final text selects your written answer and saves it just as typing does. With multiple choices, your selected options stay selected too. `Enter` finishes the live words and keeps its usual behavior of continuing to the next question or sending the answers. Secret inputs and questions that offer only choices do not support dictation.
 
 ![Dictating an answer with the keyboard](../../spec/screens/question-dictation.png)
 
-In a proposal, focus **Write your own answer** under a question or the note at the bottom of the tab. Hold Space or `Option-Space` to dictate. In a written answer, `Enter` starts a new line. Click **Send** or press `Enter` in the note to finish the last words and send your answers and note together. You can send the note by itself.
+In a proposal, focus **Write your own answer** under a question or the note at the bottom of the tab. Hold Space or `Option-Space` to dictate. In a written answer, `Enter` starts a new line. The recording controls stay at the bottom of the tab even when you scroll away from the question. Click **Send** or press `Enter` in the note to finish the last words and send your answers and note together. You can send the note by itself.
 
 ![Dictating a note on an answer to a proposal](../../spec/screens/proposal-dictation.png)
 

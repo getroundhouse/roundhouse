@@ -1,7 +1,12 @@
 use client_core::{ClientError, NotTaken, Written};
-use client_ui::{MessageEditor, MessageOptions};
-use gpui_kit::component::input::InputEvent;
-use gpui_kit::{Context, Window};
+use client_ui::{Composer, MessageEditor, MessageOptions};
+use gpui_kit::component::input::{Escape, InputEvent};
+use gpui_kit::component::{Size, h_flex};
+use gpui_kit::{
+    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Styled,
+    TestSupportExt as _, Window, div,
+};
+use look::{ControlSize, Space};
 use protocol::client::ErrorCode;
 use protocol::client::queue::{SessionChangeQueued, SessionSendQueued, SessionUnqueue};
 use protocol::model::{ClientMessageId, QueuedPrompt, SessionId};
@@ -97,12 +102,53 @@ impl WorkspacePane {
                 InputEvent::Change => cx.notify(),
                 InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
             };
-        let options = MessageOptions::new(dictation_ui::Place::QueuedPrompt, "", 1..=8);
+        // A strip of files takes about two lines in the scrolling tray. Keep the actions in reach.
+        let lines = if queued.prompt.files.is_empty() { 6 } else { 4 };
+        let options = MessageOptions::new(dictation_ui::Place::QueuedPrompt, "", 1..=lines);
         let field = MessageEditor::new(options, Self::queued_about, Self::queued_dictation, changed, window, cx);
         field.restore(queued.prompt.text.clone(), 0, window, cx);
         field.input.update(cx, |input, cx| input.focus(window, cx));
         self.queue_edit = Some(Editing { session_id, was: queued.clone(), field, dictated_in: None });
         cx.notify();
+    }
+
+    pub(super) fn editing_row(
+        &self,
+        edit: &Editing,
+        model: Option<impl IntoElement>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let field = &edit.field;
+        let recording = &field.dictation;
+        let focused = field.focused(window, cx) && !recording.read(cx).is_dictating();
+        let words =
+            field.writing_area(&self.composer_references.links, Size::Small, None, std::convert::identity, window, cx);
+        let words = div().w_full().child(
+            words.id(ElementId::Name(format!("queued-editing-{}", edit.was.client_msg_id).into())).test_support(),
+        );
+        let files = self
+            .transcript()
+            .and_then(|chat| client_transcript::Transcript::queued_files(&chat, &edit.was.prompt.files, window, cx));
+        let actions = if let Some(controls) = dictation_ui::Field::controls(recording, ControlSize::Small, window, cx) {
+            div().flex_none().child(controls)
+        } else {
+            let (cancel, save) = client_ui::queued_edit_buttons(focused);
+            h_flex()
+                .flex_none()
+                .gap(Space::Small)
+                .child(cancel.on_click(cx.listener(|t, _, window, cx| t.cancel_edit(window, cx))))
+                .child(
+                    save.off(self.hub == Hub::Away).on_click(cx.listener(|t, _, window, cx| t.save_edit(window, cx))),
+                )
+        };
+        let footer = h_flex().w_full().gap(Space::Small).children(model).child(div().flex_1()).child(actions);
+        let editor = Composer::new(words, footer)
+            .attachments(files)
+            .recording(recording.read(cx))
+            .compact(focused, cx)
+            .on_action(cx.listener(|t, _: &Escape, window, cx| t.cancel_edit(window, cx)));
+        div().p(Space::XSmall).child(editor).into_any_element()
     }
 
     fn queued_dictation(&mut self, event: &dictation_ui::Event, window: &mut Window, cx: &mut Context<Self>) {

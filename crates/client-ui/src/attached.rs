@@ -1,22 +1,28 @@
 //! Files waiting to go with a prompt, in the composer and in its draft.
 
+use std::io::Cursor;
 use std::sync::Arc;
 
 use client_core::{Drafts, FileToSend, FilesFor, Hub, NotAttached, ReadBack};
-use gpui_kit::component::attachment::{
-    Attachment as Card, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle,
-};
-use gpui_kit::component::{Icon, IconName, Sizable as _};
+use gpui_kit::component::IconName;
+use gpui_kit::component::attachment::AttachmentGroup;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AppContext as _, Axis, Context, ElementId, Image, ImageFormat, ParentElement, Window};
-use look::{IconSizing as _, Shaped as _};
+use gpui_kit::{
+    App, AppContext as _, Context, Div, ElementId, Image, ImageFormat, ImageSource, InteractiveElement as _, ObjectFit,
+    ParentElement, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, TestSupportExt, Window,
+    div, img, px,
+};
+use image::ImageDecoder as _;
+use image::metadata::Orientation;
+use image_view::PixelSize;
+use look::{ButtonKind, ChipKind, ChipSize, ControlSize, Corner, Shaped as _, Space, Tooltipped as _};
 use protocol::attachment::{Attachment, Bitmap, MAX_PER_PROMPT, MediaType, describe_size};
 use protocol::model::AttachmentId;
 use protocol::prompt::PromptProblem;
 
 struct Attached {
     file: FileToSend,
-    preview: Option<Arc<Image>>,
+    preview: Option<(Arc<Image>, PixelSize)>,
     /// `None` until the hub has been given it for a draft.
     kept_for: Option<FilesFor>,
 }
@@ -25,8 +31,11 @@ impl Attached {
     /// Keeps the file's ID, so one handed back after a failed send isn't added to the session twice.
     fn new(file: FileToSend) -> Self {
         // A drawing goes as text, and is a chip in the prompt, so it's one here too.
-        let preview = (file.attachment.media_type.bitmap())
-            .map(|bitmap| Arc::new(Image::from_bytes(bitmap_format(bitmap), file.data.clone())));
+        let preview = file.attachment.media_type.bitmap().and_then(|bitmap| {
+            let size = image_size(&file.data)?;
+            let image = Image::from_bytes(bitmap_format(bitmap), file.data.clone());
+            Some((Arc::new(image), size))
+        });
         Self { file, preview, kept_for: None }
     }
 
@@ -121,8 +130,7 @@ impl Attachments {
         self.0.iter().map(|file| file.name().to_string()).collect()
     }
 
-    /// Each tile's remove button calls `remove` with its file's ID. The caller pads it, to line up with what's typed.
-    pub fn tiles<T: 'static>(
+    pub fn row<T: 'static>(
         &self,
         group: &'static str,
         window: &Window,
@@ -132,24 +140,39 @@ impl Attachments {
         if self.0.is_empty() {
             return None;
         }
-        let tiles = self.0.iter().map(|attached| {
-            let attachment = &attached.file.attachment;
-            let (id, element) = (attachment.id.clone(), ElementId::Name(format!("attached-{}", attachment.id).into()));
-            let remove = remove.clone();
-            let remove = cx.listener(move |t, _, _, cx| remove(t, &id, cx));
-            match &attached.preview {
-                Some(preview) => Card::new()
-                    .id(element)
-                    .small()
-                    .corners(look::Corner::Control)
-                    .when_some(look::tooltip_words(attachment.name.clone(), window), Card::tooltip)
-                    .axis(Axis::Vertical)
-                    .media(AttachmentMedia::new().src(preview.clone()))
-                    .on_remove(remove),
-                None => file_card(element, attachment, window).on_remove(remove),
-            }
-        });
-        Some(AttachmentGroup::new(group).children(tiles))
+        let items = self
+            .0
+            .iter()
+            .map(|attached| {
+                let file = &attached.file.attachment;
+                let id = file.id.clone();
+                let element = ElementId::Name(format!("attached-{id}").into());
+                let button = (element.clone(), "remove");
+                let remove = remove.clone();
+                let remove = cx.listener(move |t, _, _, cx| remove(t, &id, cx));
+                let item = item(element, file, window);
+                if let Some((image, size)) = &attached.preview {
+                    const GROUP: &str = "draft-image";
+                    let preview = preview(image.clone().into(), *size, ChipSize::Regular, window, cx);
+                    let remove = look::icon_button(button, ButtonKind::Edged, ControlSize::Small, IconName::Close)
+                        .accessibility_label(format!("Remove {}", file.name))
+                        .keeps_its_press()
+                        .shown_while_over(GROUP)
+                        .on_click(remove);
+                    item.relative()
+                        .group(GROUP)
+                        // Leave a portrait image visible under a touch button, which never disappears.
+                        .when(look::Input::of(window) == look::Input::Touch, |item| {
+                            item.pr(ControlSize::Small.height(window) - Space::Small.size())
+                        })
+                        .child(preview)
+                        .child(div().absolute().top_0().right_0().child(remove))
+                } else {
+                    item.child(file_chip(file, ChipSize::Regular).on_remove(button, remove))
+                }
+            })
+            .map(TestSupportExt::test_support);
+        Some(AttachmentGroup::new(group).items_start().gap(Space::Small).children(items))
     }
 }
 
@@ -172,19 +195,77 @@ pub fn bitmap_format(bitmap: Bitmap) -> ImageFormat {
     }
 }
 
-pub fn file_card(id: impl Into<ElementId>, attachment: &Attachment, window: &Window) -> Card {
-    let name = attachment.name.clone();
-    Card::new()
-        .id(id)
-        .small()
-        .corners(look::Corner::Control)
-        .when_some(look::tooltip_words(name.clone(), window), Card::tooltip)
-        .media(AttachmentMedia::new().child(Icon::new(IconName::FileText).sized(look::IconSize::Large, window)))
-        .content(
-            AttachmentContent::new()
-                .title(AttachmentTitle::new(name))
-                .description(AttachmentDescription::new(describe_size(attachment.size_bytes))),
-        )
+/// An image's size, which a photo's orientation can turn.
+pub fn image_size(bytes: &[u8]) -> Option<PixelSize> {
+    let mut decoder = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
+    let (width, height) = decoder.dimensions();
+    let turned = matches!(
+        decoder.orientation().unwrap_or(Orientation::NoTransforms),
+        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
+    );
+    (width > 0 && height > 0).then_some(if turned {
+        PixelSize::new(height, width)
+    } else {
+        PixelSize::new(width, height)
+    })
+}
+
+fn item(id: ElementId, file: &Attachment, window: &Window) -> Stateful<Div> {
+    let tooltip = format!("{} · {}", file.name, describe_size(file.size_bytes));
+    div().id(id).flex().flex_none().max_w_full().aria_label(file.name.clone()).says(tooltip, window)
+}
+
+fn file_chip(file: &Attachment, size: ChipSize) -> look::Chip {
+    look::chip(ChipKind::File, size, file.name.clone()).gives_way()
+}
+
+pub fn sent_file(id: ElementId, file: &Attachment, window: &Window) -> Stateful<Div> {
+    item(id, file, window).child(file_chip(file, ChipSize::Regular))
+}
+
+/// Only an open edit needs previews. Keep the file's name visible when its image isn't available.
+pub fn queued_files(
+    files: &[Attachment],
+    mut picture: impl FnMut(&AttachmentId) -> Option<(ImageSource, PixelSize)>,
+    window: &Window,
+    cx: &App,
+) -> Option<AttachmentGroup> {
+    if files.is_empty() {
+        return None;
+    }
+    let items = files
+        .iter()
+        .map(|file| {
+            if let Some((image, size)) = picture(&file.id) {
+                let id = ElementId::Name(format!("queued-image-{}", file.id).into());
+                item(id, file, window).child(preview(image, size, ChipSize::Small, window, cx))
+            } else {
+                let id = ElementId::Name(format!("queued-file-{}", file.id).into());
+                item(id, file, window).child(file_chip(file, ChipSize::Small))
+            }
+        })
+        .map(TestSupportExt::test_support);
+    Some(AttachmentGroup::new("queued-attachments").gap(Space::Small).children(items))
+}
+
+fn preview(image: ImageSource, size: PixelSize, chip: ChipSize, window: &Window, cx: &App) -> Div {
+    const DRAFT_HEIGHT: f32 = 64.0;
+    let (height, width, corner) = match chip {
+        ChipSize::Small => {
+            let height = f32::from(chip.height(window));
+            (height, (height * size.shape()).round().clamp(height, 34.0), Corner::InlineControl)
+        }
+        ChipSize::Regular => (DRAFT_HEIGHT, (DRAFT_HEIGHT * size.shape()).round().clamp(24.0, 160.0), Corner::Control),
+    };
+    div()
+        .flex_none()
+        .w(px(width))
+        .h(px(height))
+        .corners(corner)
+        .border(look::EDGE)
+        .border_color(look::colors(cx).control_edge)
+        .overflow_hidden()
+        .child(img(image).size_full().object_fit(ObjectFit::Contain))
 }
 
 pub fn read_back<T: 'static>(

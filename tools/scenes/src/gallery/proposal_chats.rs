@@ -77,6 +77,23 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
+        name: "proposal-answer-dictation",
+        hub: Some(|| with_proposal(events(), [proposal_chats::short_proposal()])),
+        frame: PROPOSAL,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("open-proposal/8d0c6a5e-proposal"),
+            Step::Click("proposal-written-0"),
+            Step::Type("Keep the wait"),
+            Step::Dictate {
+                with: DictateWith::Keys,
+                said: "on the board until the train arrives",
+                shows: "on the board until the train",
+            },
+            Step::MoveAway,
+        ],
+    },
+    Screen {
         name: "proposal-written",
         hub: Some(|| with_proposal(events(), [proposal_chats::replied_proposal(false)])),
         frame: PROPOSAL,
