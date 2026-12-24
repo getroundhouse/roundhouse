@@ -3,6 +3,7 @@
 use std::ops::Deref;
 use std::path::PathBuf;
 
+use client_core::this_device::{SidebarPreferences, read_json};
 use client_dial::ClientRuntime;
 use desktop::app::HubSource;
 use desktop::checkout::Checkout;
@@ -84,6 +85,12 @@ impl<'a> Ui<'a> {
 
     pub(crate) fn settings_file(&self) -> PathBuf {
         self.hub_source.paths.data_dir.join("settings.json")
+    }
+
+    pub(crate) fn saved_sidebar(&self) -> Option<SidebarPreferences> {
+        let path = self.hub_source.paths.data_dir.join("preferences.json");
+        let mut saved = read_json::<serde_json::Value>(&path).unwrap()?;
+        serde_json::from_value(saved["sidebars"]["this_machine"].take()).unwrap()
     }
 
     /// Opens the app directly on `hub` as a stamped build, with a fresh temporary client directory.

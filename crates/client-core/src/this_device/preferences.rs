@@ -5,6 +5,7 @@ use protocol::model::{HubKey, WorkspaceId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::SidebarPreferences;
 use super::saving::{NotKept, Saver, read_json, write_json};
 
 const FILE: &str = "preferences.json";
@@ -20,8 +21,7 @@ pub enum LongLines {
     RunOn,
 }
 
-/// What an app remembers from how it's used, which it saves as it changes: the workspace it was left on, on each hub it
-/// shows, and what long lines do. A hub is the paired one a key names. With no key, it's this machine's hub.
+/// A paired hub is identified by its key. No key means this machine's hub.
 pub struct Preferences {
     kept: Kept,
     saver: Option<Saver<Kept>>,
@@ -30,7 +30,9 @@ pub struct Preferences {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
-    last_workspaces: LastWorkspaces,
+    last_workspaces: ByHub<WorkspaceId>,
+    #[serde(skip_serializing_if = "ByHub::is_empty")]
+    sidebars: ByHub<Saved<SidebarPreferences>>,
     long_lines: Saved<LongLines>,
     /// What a newer build saved that this one doesn't know, kept so that saving here doesn't lose it.
     #[serde(flatten)]
@@ -52,25 +54,35 @@ impl<T: Default> Default for Saved<T> {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-struct LastWorkspaces {
-    this_machine: Option<WorkspaceId>,
-    paired: HashMap<HubKey, WorkspaceId>,
+struct ByHub<T> {
+    this_machine: Option<T>,
+    paired: HashMap<HubKey, T>,
 }
 
-impl LastWorkspaces {
-    fn on(&self, hub: Option<&HubKey>) -> Option<&WorkspaceId> {
+impl<T> Default for ByHub<T> {
+    fn default() -> Self {
+        Self { this_machine: None, paired: HashMap::new() }
+    }
+}
+
+impl<T> ByHub<T> {
+    fn is_empty(&self) -> bool {
+        self.this_machine.is_none() && self.paired.is_empty()
+    }
+
+    fn on(&self, hub: Option<&HubKey>) -> Option<&T> {
         match hub {
             Some(hub) => self.paired.get(hub),
             None => self.this_machine.as_ref(),
         }
     }
 
-    fn set(&mut self, hub: Option<&HubKey>, workspace: Option<WorkspaceId>) {
-        match (hub, workspace) {
-            (None, workspace) => self.this_machine = workspace,
-            (Some(hub), Some(workspace)) => drop(self.paired.insert(hub.clone(), workspace)),
+    fn set(&mut self, hub: Option<&HubKey>, value: Option<T>) {
+        match (hub, value) {
+            (None, value) => self.this_machine = value,
+            (Some(hub), Some(value)) => drop(self.paired.insert(hub.clone(), value)),
             (Some(hub), None) => drop(self.paired.remove(hub)),
         }
     }
@@ -102,6 +114,32 @@ impl Preferences {
     pub fn left_on(&mut self, hub: Option<&HubKey>, workspace: Option<&WorkspaceId>) {
         if self.kept.last_workspaces.on(hub) != workspace {
             self.kept.last_workspaces.set(hub, workspace.cloned());
+            self.save();
+        }
+    }
+
+    /// Start the hubs already on this device with the arrangement they shared before the app saved one per hub.
+    pub fn import_sidebar(&mut self, sidebar: &SidebarPreferences, paired: impl Iterator<Item = HubKey>) {
+        if !self.kept.sidebars.is_empty() || *sidebar == SidebarPreferences::default() {
+            return;
+        }
+        self.kept.sidebars.this_machine = Some(Saved::Known(sidebar.clone()));
+        self.kept.sidebars.paired = paired.map(|key| (key, Saved::Known(sidebar.clone()))).collect();
+        self.save();
+    }
+
+    pub fn sidebar(&self, hub: Option<&HubKey>) -> Option<&SidebarPreferences> {
+        match self.kept.sidebars.on(hub)? {
+            Saved::Known(sidebar) => Some(sidebar),
+            Saved::NotRead(_) => None,
+        }
+    }
+
+    pub fn change_sidebar(&mut self, hub: Option<&HubKey>, change: impl FnOnce(&mut SidebarPreferences)) {
+        let mut sidebar = self.sidebar(hub).cloned().unwrap_or_default();
+        change(&mut sidebar);
+        if self.sidebar(hub) != Some(&sidebar) {
+            self.kept.sidebars.set(hub, Some(Saved::Known(sidebar)));
             self.save();
         }
     }

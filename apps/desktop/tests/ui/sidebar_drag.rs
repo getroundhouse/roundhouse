@@ -1,9 +1,7 @@
 #![cfg(test)]
 
-use std::path::Path;
 use std::time::Duration;
 
-use desktop::app::AppView;
 use gpui_kit::{
     AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta,
     TestAppContext, point, px, size,
@@ -28,13 +26,6 @@ fn hold_at(ui: &mut Ui, to: Point<Pixels>) {
 
 fn let_go(ui: &mut Ui, at: Point<Pixels>) {
     ui.send(MouseUpEvent { button: MouseButton::Left, position: at, click_count: 1, ..Default::default() });
-}
-
-fn saved_order(settings: &Path) -> Vec<String> {
-    let saved = std::fs::read_to_string(settings).unwrap_or_default();
-    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap_or_default();
-    let order = saved["project_order"].as_array().cloned().unwrap_or_default();
-    order.iter().map(|id| id.as_str().unwrap().to_string()).collect()
 }
 
 fn two_projects(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [ProjectId; 2], [WorkspaceId; 4]) {
@@ -71,7 +62,7 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
     assert_eq!(top(&mut ui, project_row(&second)), was, "dragged within its own project, it's where it was");
     assert!(ui.has(row(&upper)), "dragged within its own project: a drag isn't a press, so it isn't collapsed");
     assert!(
-        ui.cx.read(AppView::saved_project_order).is_empty(),
+        ui.cx.read_entity(&ui.view, |app, cx| app.saved_project_order(cx).is_empty()),
         "dragged within its own project: nor is an order saved"
     );
     ui.click(project_row(&first));
@@ -87,9 +78,10 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
         "dragged past: it's after the other"
     );
     assert!(top(&mut ui, row(&third)) < top(&mut ui, row(&upper)), "dragged past: with its workspaces under it");
-    let saved = [second.to_string(), first.to_string()];
-    let settings = ui.settings_file();
-    ui.wait("the order the drag past left to be saved", |_| saved_order(&settings) == saved);
+    let saved = [second.clone(), first.clone()];
+    ui.wait("the order the drag past left to be saved", |ui| {
+        ui.saved_sidebar().is_some_and(|sidebar| sidebar.project_order == saved)
+    });
     ui.click(row(&last));
     ui.press("alt-secondary-down");
     assert_eq!(ui.view().selected(), Some(&upper), "dragged past: and the keys go in the order shown");
@@ -159,9 +151,8 @@ fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx
     let end = ui.bounds(row(&lower)).bottom();
     assert_eq!(end, area.bottom(), "where it goes no further than the end of the projects, which is in sight");
     let_go(&mut ui, near_the_bottom);
-    let saved = [second.to_string(), first.to_string()];
-    let settings = ui.settings_file();
-    ui.wait("the order to be saved", |_| saved_order(&settings) == saved);
+    let saved = [second.clone(), first.clone()];
+    ui.wait("the order to be saved", |ui| ui.saved_sidebar().is_some_and(|sidebar| sidebar.project_order == saved));
 }
 
 #[gpui_kit::test]
@@ -187,9 +178,8 @@ fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx:
     assert_eq!(top(&mut ui, project_row(&second)), first_was, "as far as its top, and the first project's place");
     assert!(top(&mut ui, project_row(&second)) < top(&mut ui, project_row(&first)), "which it has gone past");
     let_go(&mut ui, near_the_top);
-    let saved = [second.to_string(), first.to_string()];
-    let settings = ui.settings_file();
-    ui.wait("the order to be saved", |_| saved_order(&settings) == saved);
+    let saved = [second.clone(), first.clone()];
+    ui.wait("the order to be saved", |ui| ui.saved_sidebar().is_some_and(|sidebar| sidebar.project_order == saved));
 }
 
 #[gpui_kit::test]
@@ -303,5 +293,5 @@ fn a_section_and_its_rows_follow_the_pointer_and_only_the_drop_changes_the_hub(c
     ui.wait("the section to land", |ui| top(ui, row(&second)) < top(ui, routes.clone()));
     assert_eq!(top(&mut ui, unsorted), end);
     assert_eq!(top(&mut ui, row(&first)) - top(&mut ui, routes), member - start);
-    assert!(ui.cx.read(AppView::saved_project_order).is_empty());
+    assert!(ui.cx.read_entity(&ui.view, |app, cx| app.saved_project_order(cx).is_empty()));
 }

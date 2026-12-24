@@ -106,11 +106,11 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut Context<A
     let current = current.ok().flatten();
     app.sidebar.editable = app.is_connected() && current.as_ref().is_some_and(|data| data.fresh);
     app.sidebar.sections = current.map_or_default(|data| data.value);
-    let settings = crate::settings::get(cx);
-    let order = Order::new(app, &settings);
-    let mut lines = order.lines(app, &settings, cx);
-    grouping::visible(app, &mut lines, &order, &settings, cx);
-    let folds = fold::folds(&lines, |at| order.fold(at, app, &settings));
+    let prefs = app.sidebar_preferences(cx);
+    let order = Order::new(app, prefs);
+    let mut lines = order.lines(app, prefs, cx);
+    grouping::visible(app, &mut lines, &order, prefs, cx);
+    let folds = fold::folds(&lines, |at| order.fold(at, app, prefs));
     let ids: Vec<LineId> = lines.iter().map(|line| line.id(app)).collect();
     // With those on their way under their project's row, so the order they're in holds until they're there.
     let shown = ids.iter().filter_map(|id| if let LineId::Workspace(id) = id { Some(id.clone()) } else { None });
