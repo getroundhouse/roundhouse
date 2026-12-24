@@ -51,18 +51,27 @@ fn served_published(releases: &[String], published: &[&str]) -> UpdateFeed {
     })
 }
 
+pub(super) fn signing_key() -> Ed25519KeyPair {
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap()
+}
+
+pub(super) fn signed(pair: &Ed25519KeyPair, releases: &[String]) -> (Reply, Reply) {
+    let feed = format!(r#"{{"Assets":[{}]}}"#, releases.join(","));
+    let signature = pair.sign(feed.as_bytes()).as_ref().to_vec();
+    (Reply::file(feed), Reply::file(signature))
+}
+
 fn served_signing(
     releases: &[String],
     signed_by: Option<UpdateFeedKey>,
     files: impl FnOnce(&Ed25519KeyPair) -> Vec<(String, Reply)>,
 ) -> UpdateFeed {
-    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-    let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
-    let feed = format!(r#"{{"Assets":[{}]}}"#, releases.join(","));
-    let signature = pair.sign(feed.as_bytes()).as_ref().to_vec();
+    let pair = signing_key();
+    let (feed, signature) = signed(&pair, releases);
     let mut paths = vec![
-        ("channels/edge/macos-arm64.json".to_owned(), vec![Reply::file(feed)]),
-        ("channels/edge/macos-arm64.json.sig".to_owned(), vec![Reply::file(signature)]),
+        ("channels/stable/macos-arm64.json".to_owned(), vec![feed]),
+        ("channels/stable/macos-arm64.json.sig".to_owned(), vec![signature]),
     ];
     paths.extend(files(&pair).into_iter().map(|(name, reply)| (name, vec![reply])));
     let server = serve(paths).unwrap();
@@ -70,7 +79,7 @@ fn served_signing(
     UpdateFeed {
         sources: update_feed::Sources::new(&server.base),
         key: signed_by.unwrap_or(key),
-        channel: "macos-arm64",
+        target: "macos-arm64",
     }
 }
 

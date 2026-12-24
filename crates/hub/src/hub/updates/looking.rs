@@ -3,10 +3,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use protocol::client::updates::{Check, Reading, UpdateAttempt, UpdateOutcome, UpdateStatus};
-use protocol::model::{Rev, WorkerTarget};
+use protocol::client::updates::{Channel, Check, Reading, UpdateAttempt, UpdateOutcome, UpdateStatus};
+use protocol::model::{HubSettings, Rev, WorkerTarget};
 use providers::WorkerBinary;
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::MissedTickBehavior;
 use tracing::{info, warn};
 #[cfg(any(test, feature = "testing"))]
@@ -22,10 +22,13 @@ const RETRY_AFTER: Duration = Duration::from_secs(5);
 pub(crate) struct Updates {
     // An older periodic check mustn't finish after a manual check and replace its result.
     checking: tokio::sync::Mutex<()>,
+    // A blocking fetch can outlive its channel. Leave room for the replacement but bound rapid switches.
+    fetching: Arc<Semaphore>,
     #[cfg(any(test, feature = "testing"))]
     pub(crate) held_reads: watch::Sender<()>,
     found: Mutex<Found>,
     changed: watch::Sender<()>,
+    switched: watch::Sender<()>,
     source: OnceLock<Source>,
     pub(crate) clients: super::by_itself::ClientsInUse,
 }
@@ -38,25 +41,32 @@ pub(crate) struct Source {
     pub(super) service_builds: PathBuf,
 }
 
+struct Selection {
+    ahead: bool,
+    offer: Option<(String, Download)>,
+}
+
 impl Source {
     /// The newest release the hub can update to that published a worker for each of `targets` a machine would fetch
     /// one for, since a platform doesn't publish every release, and a machine's worker is its hub's own build. A
     /// release that's still being published for one of them is found by a later look.
     fn newest_update(
         &self,
+        channel: Channel,
         oldest: u32,
         retry_after: Duration,
         targets: &[WorkerTarget],
         files: &[WorkerBinary],
-    ) -> Result<Option<(String, Download)>, String> {
-        let read = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
+    ) -> Result<Selection, String> {
+        let read = read(&self.feed, channel, retry_after).map_err(|e| e.to_string())?;
         let hubs = self.feed.hubs();
-        let layout = self.feed.sources.target(self.feed.channel);
+        let layout = self.feed.sources.target(self.feed.target);
         for (version, archive) in read.hub_updates(self.running, oldest).map_err(|e| e.to_string())? {
             match hubs.lacking(version, targets, files).map_err(|e| e.to_string())? {
                 None => {
                     let url = layout.hub(version, &archive.file_name).map_err(|e| e.to_string())?;
-                    return Ok(Some((version.to_owned(), Download { url, archive: archive.clone() })));
+                    let offer = Some((version.to_owned(), Download { url, archive: archive.clone() }));
+                    return Ok(Selection { ahead: false, offer });
                 }
                 Some(target) => info!(
                     name: "update.passed_over",
@@ -66,7 +76,7 @@ impl Source {
                 ),
             }
         }
-        Ok(None)
+        Ok(Selection { ahead: read.ahead(self.running), offer: None })
     }
 }
 
@@ -81,14 +91,22 @@ impl Updates {
     pub(crate) fn new() -> Self {
         Self {
             checking: tokio::sync::Mutex::new(()),
+            fetching: Arc::new(Semaphore::new(2)),
             #[cfg(any(test, feature = "testing"))]
             held_reads: watch::Sender::default(),
             found: Mutex::new(Found {
                 automatic: false,
-                status: UpdateStatus { check: Check::NotManaged, through: Rev::default(), attempt: None },
+                status: UpdateStatus {
+                    check: Check::NotManaged,
+                    through: Rev::default(),
+                    attempt: None,
+                    channel: None,
+                    ahead: None,
+                },
                 archive: None,
             }),
             changed: watch::Sender::default(),
+            switched: watch::Sender::default(),
             source: OnceLock::new(),
             clients: super::by_itself::ClientsInUse::default(),
         }
@@ -108,8 +126,17 @@ impl Updates {
         self.changed.receiver_count()
     }
 
-    pub(crate) fn automatic(&self, enabled: bool) {
-        self.found.lock().automatic = enabled;
+    pub(crate) fn configure(&self, settings: &HubSettings) {
+        self.change(|found| {
+            found.automatic = settings.auto_update == Some(true);
+            if self.updates_itself() && found.status.channel != settings.update_channel {
+                found.status.channel = settings.update_channel;
+                found.status.check = Check::NotChecked;
+                found.status.ahead = None;
+                found.archive = None;
+                self.switched.send_replace(());
+            }
+        });
     }
 
     pub(super) fn change<T>(&self, change: impl FnOnce(&mut Found) -> T) -> T {
@@ -127,7 +154,9 @@ impl Updates {
     /// Before any client is served, so none is told the hub doesn't update itself.
     pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str, service_builds: PathBuf) {
         if self.source.set(Source { feed, running, service_builds }).is_ok() {
-            self.found.lock().status.check = Check::NotChecked;
+            let mut found = self.found.lock();
+            found.status.check = Check::NotChecked;
+            found.status.channel = Some(Channel::Stable);
         }
     }
 
@@ -143,15 +172,27 @@ impl Updates {
 
 impl Hub {
     pub(crate) async fn look_for_updates(self: Arc<Self>) {
-        let Some(source) = self.updates.source().cloned() else { return };
+        let Some(source) = self.updates.source() else { return };
+        let mut switched = self.updates.switched.subscribe();
         let mut every = tokio::time::interval(self.timers.look_for_updates_every);
         // Tokio's timers don't count the time a machine sleeps, so a hub that slept reads it 10 minutes after it woke.
         every.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
-            every.tick().await;
+            tokio::select! {
+                _ = every.tick() => {}
+                _ = switched.changed() => {}
+            }
             let _checking = self.updates.checking.lock().await;
-            self.look_for_update(&source, RETRY_AFTER).await;
+            switched.mark_unchanged();
+            self.look_for_update(source, RETRY_AFTER).await;
         }
+    }
+
+    pub(crate) async fn check_for_updates(&self) -> Option<()> {
+        let source = self.updates.source()?;
+        let _checking = self.updates.checking.lock().await;
+        self.look_for_update(source, RETRY_AFTER).await;
+        Some(())
     }
 
     /// Join an active download even if the periodic check is busy. Otherwise refresh before admission.
@@ -174,23 +215,54 @@ impl Hub {
     }
 
     pub(crate) async fn look_for_update(&self, source: &Source, retry_after: Duration) {
+        let mut switched = self.updates.switched.subscribe();
+        let channel = self.updates.found.lock().status.channel.unwrap_or(Channel::Stable);
+        let read = tokio::select! {
+            _ = switched.changed() => return,
+            result = self.read_update_feed(source, channel, retry_after) => result,
+        };
+        let at_ms = self.now_ms();
+        self.updates.change(|found| {
+            // A switch away and back between reading and publishing also invalidates the result.
+            if let Ok(false) = switched.has_changed() {
+                found.read(read, at_ms);
+                self.updates.clients.look_again();
+            }
+        });
+    }
+
+    async fn read_update_feed(
+        &self,
+        source: &Source,
+        channel: Channel,
+        retry_after: Duration,
+    ) -> Result<Selection, String> {
         let (_, oldest) = self.workers_running();
-        // Asked of the providers each time, since the first look can come before any has said which machines it makes.
+        // Ask each time. At the first check a provider may not yet have reported its machines.
         let targets = self.providers().machine_targets().await;
         let files = self.providers().workers().files.clone();
         let source = source.clone();
-        let read = tokio::task::spawn_blocking(move || source.newest_update(oldest, retry_after, &targets, &files))
-            .await
-            .unwrap_or_else(|e| Err(format!("reading the update feed stopped: {e}")));
-        let at_ms = self.now_ms();
-        self.updates.change(|found| found.read(read, at_ms));
-        self.updates.clients.look_again();
+        let permit = self.updates.fetching.clone().acquire_owned().await.map_err(|e| e.to_string())?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            source.newest_update(channel, oldest, retry_after, &targets, &files)
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("reading the update feed stopped: {e}")))
     }
 
     /// Signals when the CLI asks for update status and holds the reply until the receiver drops.
     #[cfg(any(test, feature = "testing"))]
     pub fn hold_update_status(&self) -> watch::Receiver<()> {
         self.updates.held_reads.subscribe()
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn seed_hub_channel(&self, channel: Option<Channel>, ahead: bool) {
+        self.updates.change(|now| {
+            now.status.channel = channel;
+            now.status.ahead = channel.map(|_| ahead);
+        });
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -213,10 +285,11 @@ pub(super) enum Starting {
 }
 
 impl Found {
-    fn read(&mut self, read: Result<Option<(String, Download)>, String>, at_ms: i64) {
+    fn read(&mut self, read: Result<Selection, String>, at_ms: i64) {
         self.status.check = match read {
-            Ok(newer) => {
-                let (version, archive) = newer.unzip();
+            Ok(Selection { ahead, offer }) => {
+                self.status.ahead = Some(ahead);
+                let (version, archive) = offer.unzip();
                 self.archive = archive;
                 Check::Checked(Reading { at_ms, version })
             }

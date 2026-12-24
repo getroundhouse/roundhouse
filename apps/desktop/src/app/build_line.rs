@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui_kit::App;
 use protocol::client::updates::{UpdateAttempt, UpdateOutcome, UpdateStatus};
 use protocol::model::Rev;
@@ -7,28 +9,35 @@ use super::updating_hub::HubUpdateAsk;
 
 impl AppView {
     pub fn build_line(&self, cx: &App) -> BuildLine {
-        let hub = self.is_connected().then(|| self.linked.hub_version());
-        let ready = crate::updates::ready(cx);
+        let restarting = self.restarting_pid.and_then(|_| self.hub_version());
+        // During reconnect the sidebar shows only an update the hub has already confirmed.
+        let offer = self.is_connected().then(|| self.hub_update_offer()).flatten();
+        BuildLine::new(self.hub.build_version, restarting, crate::updates::ready(cx), offer)
+    }
+
+    pub(super) fn hub_update_offer(&self) -> Option<Updating> {
+        self.service_update()?.offer
+    }
+
+    pub(super) fn service_update(&self) -> Option<ServiceUpdate> {
+        let status = self.updates.updates()?;
+        let hub = self.linked.hub_version();
         let restarting =
             self.preparing_restart() || matches!(self.update_question, Some(super::UpdateQuestion::Restart { .. }));
-        let status = if restarting { None } else { self.updates.updates() };
-        BuildLine::new(
-            self.hub.build_version,
-            hub.as_deref(),
-            self.restarting_pid.is_some(),
-            ready,
-            status.as_deref(),
-            self.hub_update_asked.as_ref(),
-        )
+        let offer = hub_update((!restarting).then_some(hub.as_str()), &status, self.hub_update_asked.as_ref());
+        Some(ServiceUpdate { status, offer })
     }
 }
 
-/// One build is all most people need to know about, so the hub only comes up when it isn't the app's build.
+#[derive(Clone)]
+pub(crate) struct ServiceUpdate {
+    pub(crate) status: Arc<UpdateStatus>,
+    pub(crate) offer: Option<Updating>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildLine {
     pub app: String,
-    /// When it's another that the app leaves alone: one someone started themselves, or a newer one.
-    pub other_hub: Option<String>,
     pub update: Option<Updating>,
 }
 
@@ -44,29 +53,20 @@ pub enum Updating {
 
 impl BuildLine {
     /// Keep an active hub update visible even if the app finishes downloading its own update.
-    pub(super) fn new(
-        app: &str,
-        hub: Option<&str>,
-        may_restart: bool,
-        ready: Option<&str>,
-        status: Option<&UpdateStatus>,
-        asked: Option<&HubUpdateAsk>,
-    ) -> Self {
-        let another = hub.filter(|hub| *hub != app).map(str::to_string);
-        let other_hub = another.clone().filter(|_| !may_restart);
-        let service = hub.and_then(|hub| hub_update(hub, status?, asked));
-        let update = match (ready, another) {
+    fn new(app: &str, restarting: Option<String>, ready: Option<&str>, service: Option<Updating>) -> Self {
+        let update = match (ready, restarting) {
             _ if matches!(service, Some(Updating::Hub { updating: true, .. })) => service,
             (Some(next), _) => Some(Updating::Ready { next: next.to_string() }),
-            (None, Some(hub)) if may_restart => Some(Updating::Finishing { hub }),
+            (None, Some(hub)) if hub != app => Some(Updating::Finishing { hub }),
             (None, _) => service,
         };
-        Self { app: app.to_string(), other_hub, update }
+        Self { app: app.to_string(), update }
     }
 }
 
 /// Only the hub knows when a download starts and which release it chose.
-fn hub_update(hub: &str, found: &UpdateStatus, asked: Option<&HubUpdateAsk>) -> Option<Updating> {
+fn hub_update(hub: Option<&str>, found: &UpdateStatus, asked: Option<&HubUpdateAsk>) -> Option<Updating> {
+    let hub = hub?;
     let answer = match asked {
         Some(HubUpdateAsk::Answer { rev, answer }) if *rev == found.through => Some(answer),
         Some(HubUpdateAsk::Pending { .. } | HubUpdateAsk::Answer { .. }) | None => None,
@@ -96,42 +96,22 @@ mod tests {
 
     use super::*;
 
-    fn line(other_hub: Option<&str>, update: Option<Updating>) -> BuildLine {
-        BuildLine { app: "abc".to_string(), other_hub: other_hub.map(str::to_string), update }
-    }
-
-    fn ready() -> Updating {
-        Updating::Ready { next: "ghi".to_string() }
-    }
-
-    /// A case of the line for an app that's `abc`: the hub it's connected to, whether it may restart that hub, an
-    /// update downloaded, and what the line says.
-    type Case = (&'static str, Option<&'static str>, bool, Option<&'static str>, BuildLine);
-
-    fn lines() -> [Case; 6] {
-        let finishing = line(None, Some(Updating::Finishing { hub: "def".to_string() }));
-        let under_the_card = line(Some("def"), Some(ready()));
-        [
-            ("the same build is only named once", Some("abc"), true, None, line(None, None)),
-            ("with no connection there's nothing to compare", None, true, None, line(None, None)),
-            ("an older hub it may restart is finishing the update", Some("def"), true, None, finishing),
-            ("a hub it leaves alone is named", Some("def"), false, None, line(Some("def"), None)),
-            ("a downloaded update comes first", Some("def"), true, Some("ghi"), line(None, Some(ready()))),
-            // The card is over the build line, which still says which hub it is.
-            ("a hub it leaves alone, and an update", Some("def"), false, Some("ghi"), under_the_card),
-        ]
+    fn line(update: Option<Updating>) -> BuildLine {
+        BuildLine { app: "abc".to_string(), update }
     }
 
     #[test]
-    fn the_line_names_the_hub_only_when_its_another_the_app_leaves_alone_and_says_where_an_update_has_got_to() {
-        for (name, hub, may_restart, downloaded, want) in lines() {
-            assert_eq!(BuildLine::new("abc", hub, may_restart, downloaded, None, None), want, "{name}");
-        }
+    fn finishing_shows_only_while_the_app_is_restarting_an_older_hub_and_has_no_download_ready() {
+        let restarting = |hub: &str, ready| BuildLine::new("abc", Some(hub.to_string()), ready, None);
+
+        assert_eq!(restarting("abc", None), line(None));
+        assert_eq!(restarting("def", None), line(Some(Updating::Finishing { hub: "def".to_string() })));
+        assert_eq!(restarting("def", Some("ghi")), line(Some(Updating::Ready { next: "ghi".to_string() })));
     }
 
     fn found(version: Option<&str>, attempt: Option<UpdateAttempt>, rev: u64) -> UpdateStatus {
         let check = Check::Checked(Reading { at_ms: 1, version: version.map(str::to_owned) });
-        UpdateStatus { through: Rev::new(rev), check, attempt }
+        UpdateStatus { through: Rev::new(rev), check, attempt, channel: None, ahead: None }
     }
 
     fn hub(next: &str, updating: bool, problem: Option<&str>, rev: u64) -> Updating {
@@ -140,27 +120,24 @@ mod tests {
     }
 
     fn line_with(downloaded: Option<&str>, found: &UpdateStatus, asked: Option<&HubUpdateAsk>) -> BuildLine {
-        BuildLine::new("abc", Some("def"), false, downloaded, Some(found), asked)
+        let service = hub_update(Some("def"), found, asked);
+        BuildLine::new("abc", None, downloaded, service)
     }
 
     #[test]
     fn an_active_hub_update_stays_visible_when_the_app_update_is_ready() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
 
-        assert_eq!(
-            line_with(None, &found(Some("ghi"), None, 1), None),
-            line(Some("def"), Some(hub("ghi", false, None, 1)))
-        );
+        assert_eq!(line_with(None, &found(Some("ghi"), None, 1), None), line(Some(hub("ghi", false, None, 1))));
         assert_eq!(
             line_with(Some("jkl"), &found(Some("ghi"), under_way, 1), None),
-            line(Some("def"), Some(hub("ghi", true, None, 1)))
+            line(Some(hub("ghi", true, None, 1)))
         );
         let ready = Some(Updating::Ready { next: "jkl".to_string() });
-        assert_eq!(line_with(Some("jkl"), &found(Some("ghi"), None, 1), None), line(Some("def"), ready));
-        assert_eq!(line_with(None, &found(None, None, 1), None), line(Some("def"), None), "nothing newer");
+        assert_eq!(line_with(Some("jkl"), &found(Some("ghi"), None, 1), None), line(ready));
+        assert_eq!(line_with(None, &found(None, None, 1), None), line(None), "nothing newer");
         let status = found(Some("ghi"), None, 1);
-        let unconnected = BuildLine::new("abc", None, false, None, Some(&status), None);
-        assert_eq!(unconnected, line(None, None));
+        assert_eq!(hub_update(None, &status, None), None, "not connected");
     }
 
     #[test]
@@ -171,21 +148,21 @@ mod tests {
         let current = feedback(UpdateOutcome::Current);
         let failed = || Some(UpdateAttempt::Failed { to: "ghi".to_string(), why: "offline".to_string() });
         let offer = found(Some("ghi"), None, 2);
-        assert_eq!(line_with(None, &offer, Some(&accepted)), line(Some("def"), Some(hub("jkl", true, None, 2))));
-        assert_eq!(line_with(None, &offer, Some(&current)), line(Some("def"), Some(hub("ghi", false, None, 2))));
+        assert_eq!(line_with(None, &offer, Some(&accepted)), line(Some(hub("jkl", true, None, 2))));
+        assert_eq!(line_with(None, &offer, Some(&current)), line(Some(hub("ghi", false, None, 2))));
         assert_eq!(
             line_with(None, &found(Some("ghi"), failed(), 3), Some(&accepted)),
-            line(Some("def"), Some(hub("ghi", false, Some("offline"), 3)))
+            line(Some(hub("ghi", false, Some("offline"), 3)))
         );
 
         let was_refused = line_with(None, &found(Some("ghi"), None, 2), Some(&refused));
         let other = |attempt| line_with(None, &found(Some("jkl"), attempt, 3), Some(&refused));
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
 
-        assert_eq!(was_refused, line(Some("def"), Some(hub("ghi", false, Some("busy"), 2))));
-        let offered = line(Some("def"), Some(hub("jkl", false, None, 3)));
+        assert_eq!(was_refused, line(Some(hub("ghi", false, Some("busy"), 2))));
+        let offered = line(Some(hub("jkl", false, None, 3)));
         assert_eq!(other(None), offered);
-        assert_eq!(other(under_way), line(Some("def"), Some(hub("ghi", true, None, 3))));
+        assert_eq!(other(under_way), line(Some(hub("ghi", true, None, 3))));
         assert_eq!(other(failed()), offered);
     }
 }

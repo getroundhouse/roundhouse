@@ -46,12 +46,6 @@ pub(super) fn hub(enabled: bool, switches: Option<&Switches>) -> Page {
         control: control(Some(setting)),
         status_box: None,
     });
-    let updates_itself = switches.and_then(|s| s.updates.as_ref()).map(|setting| Setting {
-        name: "Update automatically",
-        does: "Once there's a newer release, the hub updates and restarts as soon as nobody is using the app or a command with it. Agents at work keep going.",
-        control: control(Some(setting)),
-        status_box: None,
-    });
-    let settings = [keep_awake].into_iter().chain(browser).chain(updates_itself).collect();
+    let settings = [keep_awake].into_iter().chain(browser).collect();
     Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
 }

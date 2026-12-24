@@ -106,16 +106,14 @@ fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
     }
 }
 
-fn version(line: &BuildLine, cx: &App) -> AnyElement {
-    let text = div().id("version").truncate().text_color(look::colors(cx).text_faint);
-    let BuildLine { app, other_hub, .. } = line;
-    let Some(hub) = other_hub else { return text.child(app.clone()).test_support().into_any_element() };
-    let says = vec![
-        "The app leaves a hub someone started themselves for them to update, and never restarts a newer one."
-            .to_string(),
-    ];
-    let heading = format!("The hub is {hub}, and this app is {app}");
-    over_the_line(text.child(format!("{app} · hub {hub}")).test_support(), Some(heading), says)
+fn version(line: &BuildLine, cx: &mut Context<AppView>) -> look::Button {
+    look::button("version", look::ButtonKind::Faint, look::ControlSize::Small, line.app.clone())
+        .stands_out(&[look::Side::Left])
+        .gives_way()
+        .tooltip("App updates")
+        .on_click(cx.listener(|app, _, window, cx| {
+            app.open_settings_at(Some(crate::settings::PageId::Updates), window, cx);
+        }))
 }
 
 fn checkout_card(checkout: &Checkout, data_dir: &Path, window: &Window, cx: &App) -> AnyElement {
@@ -143,7 +141,10 @@ fn checkout_card(checkout: &Checkout, data_dir: &Path, window: &Window, cx: &App
 
 /// The two buttons are kept apart by their own room, so they read as a pair.
 fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, window, cx));
+    let said = match crate::updates::said(cx) {
+        Some(said) => div().child(about_updating(said, window, cx)),
+        None => h_flex().child(version(line, cx)),
+    };
     h_flex()
         .id("build-line")
         .w_full()
@@ -151,7 +152,7 @@ fn build_line(line: &BuildLine, window: &Window, cx: &mut Context<AppView>) -> i
         .pl(look::Space::Small)
         .gap(look::Space::XSmall)
         .typeset(look::Type::Detail, window)
-        .child(div().flex_1().min_w_0().child(said))
+        .child(said.flex_1().min_w_0())
         .child(h_flex().flex_none().child(controls::help()).child(controls::settings(cx)))
         .test_support()
 }

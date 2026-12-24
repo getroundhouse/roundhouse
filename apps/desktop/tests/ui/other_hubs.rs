@@ -90,27 +90,34 @@ fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: 
 }
 
 pub(crate) fn on_its_own_build(line: &BuildLine) -> bool {
-    line.other_hub.is_none() && line.update.is_none()
+    line.update.is_none()
 }
 
 /// The older hub going, and then the app on its own hub, apart, so a test that times out says which never came.
 pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub) {
     ui.wait("the older hub to go", |_| older.0.try_wait().unwrap().is_some());
-    // The build line also shows only the app's build while it connects.
     ui.wait("the app's own hub", |ui| {
-        matches!(ui.view().linking(), Linking::Ready) && on_its_own_build(&ui.build_line())
+        let line = ui.build_line();
+        ui.view().is_connected() && ui.view().hub().hub_version() == line.app && on_its_own_build(&line)
     });
 }
 
 #[gpui_kit::test]
-fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext) {
+fn an_older_hub_started_by_hand_leaves_the_app_version_shortcut_and_offers_no_restart(cx: &mut TestAppContext) {
     let hub = TestHub::builder().build_info(HubBuild::older("0.9.0", test_hub::BUILD_NUMBER - 1, false)).build();
 
     let mut ui = Ui::open_on(cx, &hub);
 
-    ui.wait("the build line to name the older hub", |ui| ui.build_line().other_hub.is_some());
+    ui.wait("the app to see the older hub", |ui| ui.view().hub().hub_version() == "0.9.0");
+    assert!(ui.shows_label("version", test_hub::BUILD));
     assert!(!ui.has("finish-update"));
+
+    ui.click("version");
+
+    ui.wait("Updates in app settings", |ui| ui.has("settings-page-updates") && ui.has("installed-version"));
+    assert!(ui.texts_shown().contains(&format!("Version {}", test_hub::BUILD)));
 }
+
 #[gpui_kit::test]
 fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();

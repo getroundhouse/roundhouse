@@ -69,9 +69,19 @@ pub(in super::super) fn conversation() -> TestHub {
     hub
 }
 
-/// A hub installed as a service, whose General page has the switch for whether it updates itself.
+pub(in super::super) fn device() -> TestHub {
+    let hub = TestHub::builder().build_info(HubBuild::on_demand()).build();
+    conversation_on(&hub);
+    hub
+}
+
+/// A hub installed as a service with its own release channel.
 pub(in super::super) fn updates_itself() -> TestHub {
+    use protocol::client::updates::{Channel, Check, Reading};
+
     let hub = TestHub::builder().build_info(HubBuild::as_service()).build();
+    hub.set_hub_channel(Some(Channel::Edge), false);
+    hub.set_hub_update(Check::Checked(Reading { at_ms: NOW_MS - 120_000, version: None }), None);
     conversation_on(&hub);
     hub
 }

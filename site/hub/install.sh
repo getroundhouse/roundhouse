@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs a hub on a Mac or a Linux machine as a service that starts at boot. It downloads the
-# newest release's hub for this machine, checks that Roundhouse released it, and runs its `roundhouse hub install`,
+# newest Stable hub for this machine, checks that Roundhouse released it, and runs its `roundhouse hub install`,
 # which takes an administrator, so `sudo` may ask for a password. What's typed after `sh -s --` goes to `hub install`.
 # It asks nothing itself, so a script can run it with nobody at a terminal: as root, naming who the hub runs as, or as
 # someone whose `sudo` asks for no password.
@@ -76,7 +76,7 @@ download_what_the_feed_lists() {
     "OpenSSL "[3-9].* | "OpenSSL "[1-9][0-9].*) ;;
     *) die "checking the download takes OpenSSL 3 or newer, and this machine's is: $(openssl version 2>&1)" ;;
   esac
-  feed=channels/edge/$target.json
+  feed=channels/stable/$target.json
   fetch "$feed" "$work/feed"
   fetch "$feed.sig" "$work/feed.sig"
   # The key as OpenSSL reads one: what says it's an Ed25519 public key, then the key.
@@ -124,7 +124,7 @@ $(uname -m)" ;;
 
   echo "downloading the hub for $target"
   if [ "$target" = macos-arm64 ]; then
-    fetch "channels/edge/Roundhouse-$target-hub.tar.gz" "$work/hub.tar.gz"
+    fetch "channels/stable/Roundhouse-$target-hub.tar.gz" "$work/hub.tar.gz"
     unpack
     require_the_teams_signature
   else

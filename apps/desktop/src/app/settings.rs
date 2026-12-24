@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui_kit::{AppContext as _, Context, Entity, EntityId, FocusHandle, Window};
 
 use super::AppView;
-use crate::settings::{Asking, OfHub, PageId};
+use crate::settings::{Asking, OfHub, PageId, Releases};
 
 /// One session for the window. Each hub keeps its own page only until Back closes the session.
 #[derive(Clone, Default)]
@@ -39,7 +39,34 @@ impl AppView {
                 });
             },
         );
-        OfHub { opened, manage, records: self.records.clone(), asking, tool_sign_in: self.tool_sign_in.clone() }
+        let this = cx.weak_entity();
+        let restart = Rc::new(move |window: &mut Window, cx: &mut gpui_kit::App| {
+            let _ = this.update(cx, |view, cx| {
+                // The sidebar holds the confirmation if restarting could lose work.
+                view.close_settings(window, cx);
+                view.restart_to_update(cx);
+            });
+        });
+        let this = cx.weak_entity();
+        let update = Rc::new(move |cx: &mut gpui_kit::App| {
+            let _ = this.update(cx, Self::update_hub);
+        });
+        let releases = Releases {
+            app: self.hub.build_version,
+            local_start: self.local_start,
+            hub_version: self.hub_version(),
+            service: self.service_update(),
+            restart,
+            update,
+        };
+        OfHub {
+            releases,
+            opened,
+            manage,
+            records: self.records.clone(),
+            asking,
+            tool_sign_in: self.tool_sign_in.clone(),
+        }
     }
 
     pub(super) fn settings_open(&self) -> bool {

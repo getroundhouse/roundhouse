@@ -175,6 +175,12 @@ impl Feed {
         Ok(past.then_some(Stranded::PastTheWorkerStep(last.map(|(_, release)| release))))
     }
 
+    /// A missing or invalid version cannot tell the user that their channel is behind.
+    pub fn ahead(&self, running: &str) -> bool {
+        let (Ok(current), Ok(Some(latest))) = (order_of(running), self.newest()) else { return false };
+        order_of(latest.version).is_ok_and(|version| current > version)
+    }
+
     fn newest(&self) -> Result<Option<Release<'_>>, BadVersion> {
         let mut newest: Option<([u64; 3], Release<'_>)> = None;
         for release in self.releases() {

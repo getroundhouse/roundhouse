@@ -109,6 +109,33 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
+        name: "settings-updates",
+        hub: Some(super::worlds::scenarios::device),
+        frame: Frame::Layout,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::Click("version"),
+            Step::UpToDate,
+            Step::UpdateChannel(desktop::updates::Channel::Stable, false),
+            Step::WaitFor("release-channel"),
+        ],
+    },
+    Screen {
+        name: "settings-hub-updates",
+        hub: Some(updates_itself),
+        frame: Frame::Layout,
+        steps: &[
+            Step::ClientSeven,
+            Step::Select(FOCUS),
+            Step::OnAPairedHub("Mac Studio"),
+            Step::OpenSettings,
+            Step::Click("settings-page-hub-updates"),
+            Step::WaitFor("Update automatically"),
+            Step::WaitFor("release-channel"),
+        ],
+    },
+    Screen {
         name: "settings-hub-general",
         hub: Some(updates_itself),
         frame: Frame::Layout,
@@ -117,7 +144,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             Step::Click("settings-page-hub-general"),
-            Step::WaitFor("Update automatically"),
+            Step::WaitFor("Keep computer awake while agents are working"),
         ],
     },
     Screen {

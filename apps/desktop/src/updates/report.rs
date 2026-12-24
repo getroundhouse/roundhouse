@@ -1,15 +1,17 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use velopack::UpdateInfo;
 
 use super::Problem;
+use super::source::Keeping;
 
 pub(super) type Found = Result<Option<Box<UpdateInfo>>, Problem>;
 
 /// The source and the worker report in order, so a late percentage can't hide a refusal or the ready card.
 pub(super) enum Report {
+    AheadOfStable,
     Download(Download),
-    Finished { found: Found, out_of_reach: Duration },
+    Finished { found: Found, out_of_reach: Duration, checked_at: SystemTime, keeping: Keeping },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

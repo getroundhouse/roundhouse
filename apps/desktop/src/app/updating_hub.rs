@@ -42,7 +42,7 @@ impl AppView {
     }
 
     pub(crate) fn update_hub(&mut self, cx: &mut Context<Self>) {
-        let Some(Updating::Hub { rev, updating: false, .. }) = self.build_line(cx).update else { return };
+        let Some(Updating::Hub { rev, updating: false, .. }) = self.hub_update_offer() else { return };
         if matches!(self.hub_update_asked, Some(HubUpdateAsk::Pending { .. })) {
             return;
         }

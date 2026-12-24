@@ -5,7 +5,7 @@ use crate::OpenSettings;
 use crate::app::AppView;
 
 /// The history of `main`, newest first, since each merge to it is published as the next version.
-const CHANGELOG: &str = "https://github.com/getroundhouse/roundhouse/commits/main";
+pub(crate) const CHANGELOG: &str = "https://github.com/getroundhouse/roundhouse/commits/main";
 
 fn faint_button(id: &'static str, icon: Lucide, name: &'static str) -> look::Button {
     look::icon_button(id, look::ButtonKind::Faint, look::ControlSize::Small, icon).accessibility_label(name)

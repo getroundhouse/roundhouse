@@ -17,11 +17,14 @@ use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::client::github_accounts::GithubLoginsClient;
 use protocol::client::machines::MachinesClient;
 use protocol::client::providers::ProvidersClient;
+use protocol::client::updates::HubUpdatesClient;
 
 use super::navigation::Navigation;
 use super::panel::OpenPanel;
 use super::rows::Setting;
-use super::{agents, general, git, hub_lists, layout, notifications, permissions, providers, rows, sidebar, voice};
+use super::{
+    agents, general, git, hub_lists, layout, notifications, permissions, providers, rows, sidebar, updates, voice,
+};
 use crate::app::TOP_STRIP;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::{CloseSettingsPanel, FindSetting};
@@ -31,6 +34,7 @@ pub(crate) const KEY_CONTEXT: &str = "Settings";
 pub(crate) const FIND_KEY: &str = "secondary-f";
 
 pub(crate) struct OfHub {
+    pub(crate) releases: updates::Releases,
     pub(crate) opened: super::machines::Opened,
     pub(crate) manage: super::project::Manage,
     /// Kept while the hub is out of reach, and empty until they've arrived.
@@ -128,6 +132,7 @@ impl RenderOnce for SettingsView {
                 catalog: self.linked.client(),
                 limits: self.linked.client(),
                 github_logins: self.linked.client(),
+                updates: self.linked.client(),
                 hub_name: self.hub_name.clone(),
                 here: self.here,
                 chosen: self.chosen,
@@ -206,6 +211,8 @@ fn matches(search: &str, said: &[&str]) -> bool {
 pub(crate) enum PageId {
     General,
     HubGeneral,
+    Updates,
+    HubUpdates,
     ArchivedProjects,
     Voice,
     Notifications,
@@ -232,6 +239,8 @@ impl PageId {
                 return format!("settings-page-project-{id}").into();
             }
             PageId::ArchivedProjects => "settings-archived-projects",
+            PageId::Updates => "settings-page-updates",
+            PageId::HubUpdates => "settings-page-hub-updates",
             PageId::HubGeneral => "settings-page-hub-general",
             PageId::General => "settings-page-general",
             PageId::Voice => "settings-page-voice",
@@ -270,6 +279,7 @@ pub(super) struct Within {
     pub(super) catalog: AgentCatalogClient,
     pub(super) limits: AccountLimitsClient,
     pub(super) github_logins: GithubLoginsClient,
+    pub(super) updates: HubUpdatesClient,
     pub(super) hub_name: String,
     pub(super) here: bool,
     pub(super) chosen: Entity<Option<PageId>>,
@@ -303,13 +313,16 @@ pub(super) struct Section {
 pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>, switches: Option<hub_lists::Switches>) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page()];
     pages.extend(permissions::page());
+    pages.push(updates::app(&hub.releases));
     let mut sections = vec![Section { heading: "This device", pages }];
-    let pages = vec![
+    let updates = updates::hub(&hub.releases, switches.as_ref().and_then(|s| s.updates.clone()));
+    let mut pages = vec![
         general::hub(hub.asking.is_some(), switches.as_ref()),
         agents::page(hub, switches.as_ref()),
         git::page(hub),
         providers::page(hub, switches.and_then(|s| s.local_github)),
     ];
+    pages.extend(updates);
     sections.push(Section { heading: "Hub settings", pages });
     let mut pages = super::project::pages(hub);
     pages.extend(super::archive::page(hub, chosen));

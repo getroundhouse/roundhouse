@@ -69,9 +69,9 @@ staging/
 
 Mac and Windows builds include `portable.zip`. Windows also includes `setup.exe`. The signed build manifest records each object’s key, public filename, size and checksums. It also records the upgrade requirements and the previous version a delta needs.
 
-The signed Edge feed under `channels/edge/` selects one version per target by manifest path and SHA-256. It includes the Velopack `Assets` list so an update check needs just this file and its signature. The publisher derives new entries and the signed hub record from the build manifest. Earlier entries come from the last verified channel. The provider list advances independently.
+Each signed app feed under `channels/edge/` or `channels/stable/` selects one version per target by manifest path and SHA-256. It includes the Velopack `Assets` list so an update check needs just this file and its signature. The publisher derives new entries and the signed hub record from the build manifest. Earlier entries come from the last verified channel. The provider list advances independently.
 
-Clients use `https://releases.getroundhouse.dev`. They resolve signed filenames to versioned paths and keep the original basenames locally. The website links to copies of the latest installers and hub archives under `channels/edge/`. The publisher copies them within the bucket.
+Clients use `https://releases.getroundhouse.dev`. They resolve signed filenames to versioned paths and keep the original basenames locally. The website and service installer use Stable. The desktop and service hub each default to Stable and can follow Edge independently. Provider lists stay on Edge. The publisher copies them within the bucket.
 
 The publisher stages each signed channel or provider list before replacing the public pair. If a job stops during replacement, the next job verifies the staged pair and finishes publishing it before reusing staging.
 

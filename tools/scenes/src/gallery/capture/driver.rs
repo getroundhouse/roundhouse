@@ -20,9 +20,8 @@ use crate::support::{first_labelled_in, sidebar_loaded};
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
 /// A tooltip, or the update card's details, shows once the pointer has rested on it for half a second.
 const LONGER_THAN_A_TOOLTIP_WAITS: Duration = Duration::from_secs(1);
-/// It has no hover effect. It isn't drawn while what a check for updates says is in its place, so a screen with
-/// one can't [`Step::Open`] a line or [`Step::MoveAway`].
-const AWAY: &str = "version";
+/// The middle of the footer is clear of the version shortcut and the buttons.
+const AWAY: &str = "build-line";
 
 pub(super) struct Driver {
     pub(super) cx: HeadlessAppContext,
@@ -141,6 +140,10 @@ impl Driver {
             Step::UpdateChecking => self.cx.update(desktop::updates::show_checking),
             Step::UpdateDownload(step) => self.cx.update(|cx| desktop::updates::show_download(*step, cx)),
             Step::UpToDate => self.cx.update(desktop::updates::show_up_to_date),
+            Step::UpdateChannel(channel, ahead) => self.cx.update(|cx| {
+                let checked = std::time::UNIX_EPOCH + Duration::from_millis(test_hub::NOW_MS.unsigned_abs() - 120_000);
+                desktop::updates::show_channel(*channel, *ahead, Some(checked), cx);
+            }),
             Step::PreparingRestart => self.cx.update(|cx| {
                 self.view.update(cx, |view, cx| {
                     view.quitting = desktop::app::Quitting::Restarting;

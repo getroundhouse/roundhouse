@@ -28,7 +28,6 @@ Open **Repositories** to see where each repository is kept. Choose **Manage repo
 | Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. On Windows it's Keep running in the system tray, and does the same there. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
 | Let agents use a browser | Lets agents open the pages a fetch can't read, and click and type in them, in a Chrome the hub downloads from Google and runs on its computer. See [The browser](#the-browser) | Off |
-| Update automatically | Once there's a newer release, the hub updates and restarts as soon as nobody is using the app or a command with it, and agents at work keep going. Only a hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) has it. See [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) | On |
 
 Work is a turn, something an agent left running in the background, or a workspace being set up. An agent that's only waiting on you isn't, since it could wait all night. The display still sleeps, and closing the lid or a low battery still puts the Mac to sleep.
 
@@ -97,6 +96,15 @@ Only on a Mac. Each system permission Roundhouse uses, what it's for, and whethe
 ![The Permissions page](../../spec/screens/settings-permissions.png)
 
 Your Mac says only whether Full Disk Access and Screen Recording are allowed, so they show Off until they are. Their button lists Roundhouse in System Settings, switched off, and opens it there for you to switch on. The page reads them all again each time you come back to the app.
+
+## Updates
+
+Click the app version at the bottom of the sidebar to open **App settings → Updates**. A service has a separate **Updates** page under **Hub settings**.
+
+| Setting | What it does | Starts |
+|---|---|---|
+| Release channel | Choose [Stable or Edge](updates.md#choose-a-release-channel) for the app or for everyone who uses the selected service | Stable |
+| Update automatically | Let a [service](../guides/keep-a-servers-hub-up-to-date.md) install updates when nobody is using it. Agents keep working | On |
 
 ## Agents
 

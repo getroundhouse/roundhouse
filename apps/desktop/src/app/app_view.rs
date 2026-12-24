@@ -64,6 +64,7 @@ pub struct AppView {
     /// As of when the panes were last told whether they're drawn.
     pub(super) in_front: bool,
     pub(super) conversations: Entity<conversation::Conversations>,
+    pub(super) local_start: Option<protocol::client::HubStart>,
     pub(super) restarting_pid: Option<u32>,
     /// As of client-core's last change to them.
     pub(super) records: Snapshot,
@@ -147,7 +148,6 @@ impl AppView {
         let progress = super::progress::Progress::start(&hub, cx);
         let (link, following) = Self::start_link(&mut hub, cx);
         let linked = link.hub();
-        quitting::wait_for(&linked, cx);
         Self {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
@@ -165,6 +165,7 @@ impl AppView {
             progress,
             // Until the window says it's in front, so nothing is read that may not have been seen.
             in_front: false,
+            local_start: None,
             restarting_pid: None,
             records: Snapshot::default(),
             selection: Selection::default(),

@@ -1,5 +1,6 @@
 use fetching::serving::{Reply, Server, serve};
-use update_feed::{Feed, HubRelease, Running, UpdateFeedKey, fixture};
+use tokio::sync::mpsc;
+use update_feed::{Channel, Feed, HubRelease, Running, UpdateFeedKey, fixture};
 
 use super::*;
 use crate::updates::signing::{key_pair, public};
@@ -23,10 +24,11 @@ fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
 fn read_feed(server: &Server, key: UpdateFeedKey) -> Result<VelopackAssetFeed, velopack::Error> {
     let source = SignedSource::waiting(
         update_feed::Sources::new(&server.base),
+        Channel::Edge,
         key,
         ToKeep::oldest_at(None),
         Duration::ZERO,
-        flume::unbounded().0,
+        mpsc::channel(1).0,
     );
     source.get_release_feed("macos-arm64", &Manifest::default(), "")
 }
@@ -151,16 +153,21 @@ fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::
     ])
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let (reports, reported) = flume::unbounded();
-    let source = SignedSource::new(update_feed::Sources::new(&server.base), key, ToKeep::oldest_at(None), reports);
+    let (reports, mut reported) = mpsc::channel(128);
+    let source = SignedSource::new(
+        update_feed::Sources::new(&server.base),
+        Channel::Edge,
+        key,
+        ToKeep::oldest_at(None),
+        reports,
+    );
     let releases = source.get_release_feed("macos-arm64", &Manifest::default(), "").unwrap();
     let asset = &releases.Assets[0];
     let result = source.download_release_entry(asset, &dir.path().join("package.partial"), None);
-    let steps = reported
-        .try_iter()
+    let steps = std::iter::from_fn(|| reported.try_recv().ok())
         .map(|report| match report {
             Report::Download(step) => step,
-            Report::Finished { .. } => panic!("only the worker finishes a check"),
+            Report::AheadOfStable | Report::Finished { .. } => panic!("expected progress on Edge"),
         })
         .collect();
     (result, dir, steps)
@@ -283,10 +290,11 @@ fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
     }
     let source = SignedSource::waiting(
         update_feed::Sources::new(&server.base),
+        Channel::Edge,
         key,
         keeping,
         Duration::ZERO,
-        flume::unbounded().0,
+        mpsc::channel(1).0,
     );
     let app = Manifest { version: app.parse().unwrap(), ..Manifest::default() };
     let releases = source.get_release_feed("macos-arm64", &app, "").unwrap();

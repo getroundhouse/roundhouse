@@ -87,6 +87,14 @@ fn real(cx: &mut TestAppContext) -> Vec<Section> {
         manage: std::rc::Rc::new(|_, _, _| {}),
         records: Snapshot::default(),
         asking: None,
+        releases: super::Releases {
+            app: "1.0.0",
+            local_start: None,
+            hub_version: None,
+            service: None,
+            restart: Rc::new(|_, _| {}),
+            update: Rc::new(|_| {}),
+        },
         tool_sign_in,
     };
     super::sections(&hub, None, None)

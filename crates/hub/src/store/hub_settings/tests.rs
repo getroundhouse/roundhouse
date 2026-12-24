@@ -1,3 +1,4 @@
+use protocol::client::updates::Channel;
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use crate::store::tests::store_with_session;
@@ -116,6 +117,21 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     }
 }
 
+#[test]
+fn migrating_to_channels_selects_stable_and_leaves_automatic_updates_off_when_disabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("hub.db");
+    let mut db = schema::open_connection(&path).unwrap();
+    schema::migrate_to(&mut db, None, schema::BEFORE_LOCAL_PROJECT_GITHUB).unwrap();
+    db.execute("UPDATE hub_settings SET auto_update = 0", []).unwrap();
+    drop(db);
+
+    let settings = reopened(dir.path()).hub_settings().unwrap();
+
+    assert_eq!(settings.update_channel, Some(Channel::Stable));
+    assert_eq!(settings.auto_update, Some(false));
+}
+
 /// A hub from before Settings' Providers kept the `gh` login it found on each provider's machines, which the hub that
 /// starts forgets, table and all. And it hadn't said which providers GitHub is set up on.
 #[test]
@@ -145,4 +161,17 @@ fn a_hub_is_given_an_id_once_and_keeps_it() {
     drop(store);
     assert_eq!(open(first.path()).hub_id().unwrap(), id);
     assert_ne!(open(second.path()).hub_id().unwrap(), id, "another hub is another");
+}
+
+#[test]
+fn changing_other_settings_preserves_a_newer_hubs_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    lock(&store.writer).execute("UPDATE hub_settings SET update_channel = 'beta'", []).unwrap();
+
+    let changed = store.change_hub_settings(&auto_update(false)).unwrap();
+    assert_eq!(changed.update_channel, Some(Channel::Unknown));
+    let saved: String =
+        lock(&store.reader).query_row("SELECT update_channel FROM hub_settings", [], OneValue::read).unwrap();
+    assert_eq!(saved, "beta");
 }

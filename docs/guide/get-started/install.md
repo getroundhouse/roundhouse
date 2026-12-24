@@ -10,16 +10,16 @@ Roundhouse runs on a Mac with Apple silicon. Windows and Linux have first previe
 
 ## On a Mac
 
-1. [Download Roundhouse](https://releases.getroundhouse.dev/channels/edge/Roundhouse-macos-arm64-Portable.zip) and unzip it.
+1. [Download Roundhouse](https://releases.getroundhouse.dev/channels/stable/Roundhouse-macos-arm64-Portable.zip) and unzip it.
 2. Move it to Applications, and open it.
 
-It's signed and notarized, and it updates itself as changes are published. [Updates](../reference/updates.md) says what an update does to running agents, which is nothing.
+It's signed and notarized, and it updates itself on [Stable](../reference/updates.md#choose-a-release-channel). [Updates](../reference/updates.md) says what an update does to running agents, which is nothing.
 
 The first time an agent needs you while you're elsewhere, macOS asks whether Roundhouse may show notifications.
 
 ## On Windows
 
-A first preview. Download the installer for [amd64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-win-amd64-Setup.exe) or [ARM64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-win-arm64-Setup.exe) and run it. It installs only for you, and updates itself from then on. On a Windows without Microsoft's Visual C++ runtime, it installs that first, which asks for an administrator.
+A first preview. Download the installer for [amd64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-win-amd64-Setup.exe) or [ARM64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-win-arm64-Setup.exe) and run it. It installs only for you, and updates itself from then on. On a Windows without Microsoft's Visual C++ runtime, it installs that first, which asks for an administrator.
 
 > [!WARNING]
 > The installer isn't signed, so Windows warns before it runs. The only checks that run on Windows are a lint, a hub starting and stopping, and a workspace's agent carrying on as the hub restarts.
@@ -36,7 +36,7 @@ What differs from the Mac:
 
 ## On Linux
 
-A first preview. Download the AppImage for [amd64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-linux-amd64.AppImage) or [ARM64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-linux-arm64.AppImage), make it executable, and open it:
+A first preview. Download the AppImage for [amd64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-linux-amd64.AppImage) or [ARM64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-linux-arm64.AppImage), make it executable, and open it:
 
 ```sh
 chmod +x Roundhouse-linux-amd64.AppImage
@@ -80,7 +80,7 @@ The install asks nothing, so a script can run it with nobody at a terminal, such
 
 It says how to pair a device with it once it's running. It looks for a newer release every 10 minutes, and [updates itself](../guides/keep-a-servers-hub-up-to-date.md) once nobody is using the app or a command with it. Agents at work keep going. Meanwhile the app on a device connected to it shows a card, whose `Update hub` [updates it](../reference/updates.md#a-hub-installed-as-a-service) at once. On its machine, run `roundhouse hub update` as the hub's user with the build the hub is running. Rerunning the install command also installs the update. Stop an incompatible hub with its matching CLI before reinstalling. Add `--auto-update=false` to the line for a hub that waits for you to update it. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
 
-To install it without the script, download the hub for a [Mac](https://releases.getroundhouse.dev/channels/edge/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://releases.getroundhouse.dev/channels/edge/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and run `sudo ./roundhouse hub install` where you unpacked it. On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.
+To install it without the script, download the hub for a [Mac](https://releases.getroundhouse.dev/channels/stable/Roundhouse-macos-arm64-hub.tar.gz), or for Linux on [amd64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-linux-amd64-hub.tar.gz) or [ARM64](https://releases.getroundhouse.dev/channels/stable/Roundhouse-linux-arm64-hub.tar.gz), unpack it, and run `sudo ./roundhouse hub install` where you unpacked it. On a Mac, the download holds the hub's program as `Roundhouse Hub.app`, beside `roundhouse`, which installs it. It isn't an app to open.
 
 The app on that machine, opened as the hub's user, uses the service's hub, with its workspaces and chats, and never starts another. If someone stops the hub, the app says it's stopped, in a strip along the top of the window, and on a Mac its **Start** there, Start the hub in the hub switcher's menu, or Start Hub in its item in the menu bar, starts the service again. If the service is already stopped when you open the app, choose **Start the hub** in the middle of the window on a Mac.
 

@@ -2,10 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use protocol::client::ApiError;
-#[cfg(test)]
-use protocol::client::ErrorCode;
 use protocol::client::switches::{SetOutcome, Switch, Switches};
+use protocol::client::updates::Channel;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use super::{Counted, Hub, off_thread};
@@ -17,7 +16,7 @@ impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
     pub(crate) fn carry_out(&self, settings: &HubSettings) {
         self.awake.want(settings.keep_awake);
-        self.updates.automatic(settings.auto_update == Some(true));
+        self.updates.configure(settings);
         let allows = settings.allow_asked_in_full_access == Some(true);
         self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));
@@ -33,6 +32,7 @@ impl Hub {
         HubSettings {
             browser_on: settings.browser_on.filter(|_| self.offers(Switch::Browser)),
             auto_update: settings.auto_update.filter(|_| self.offers(Switch::AutomaticUpdates)),
+            update_channel: settings.update_channel.filter(|_| self.updates.updates_itself()),
             ..settings
         }
     }
@@ -75,20 +75,44 @@ impl Hub {
         setting: Switch,
         on: bool,
     ) -> Result<Option<SetOutcome>, ApiError> {
-        access.authorize_registered()?;
+        self.set_preference(access, deadline, setting.change(on), self.offers(setting)).await
+    }
 
-        let change = setting.change(on);
+    pub(crate) async fn set_update_channel(
+        self: &Arc<Self>,
+        access: ClientAccess,
+        deadline: Instant,
+        channel: Channel,
+    ) -> Result<Option<()>, ApiError> {
+        if channel == Channel::Unknown {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "Unknown update channel"));
+        }
+        let change = HubSettingsChange { update_channel: Some(channel), ..HubSettingsChange::default() };
+        match self.set_preference(access, deadline, change, self.updates.updates_itself()).await? {
+            Some(SetOutcome::Applied) => Ok(Some(())),
+            Some(SetOutcome::Unavailable) => {
+                Err(ApiError::new(ErrorCode::Unavailable, "This hub doesn't read the update feed"))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn set_preference(
+        self: &Arc<Self>,
+        access: ClientAccess,
+        deadline: Instant,
+        change: HubSettingsChange,
+        available: bool,
+    ) -> Result<Option<SetOutcome>, ApiError> {
+        access.authorize_registered()?;
         let hub = self.clone();
         let count = Counted::request(self);
         off_thread(move || {
             let _count = count;
             // Order edits through publication, without holding the database writer during effects.
             let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(None) };
-            let edit = hub.store.set_switch(
-                deadline,
-                || access.authorize_registered(),
-                hub.offers(setting).then_some(&change),
-            )?;
+            let edit =
+                hub.store.set_preference(deadline, || access.authorize_registered(), available.then_some(&change))?;
             let outcome = match edit {
                 SwitchEdit::TimedOut => return Ok(None),
                 SwitchEdit::Unavailable => SetOutcome::Unavailable,
@@ -116,6 +140,12 @@ impl Hub {
     #[cfg(test)]
     pub(crate) async fn hub_configure(self: &Arc<Self>, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
         let (access, _registration) = ClientAccess::for_test("settings");
+        if let Some(channel) = change.update_channel {
+            let deadline = Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
+            self.set_update_channel(access.clone(), deadline, channel)
+                .await?
+                .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "Update channel unavailable"))?;
+        }
         for (setting, value) in [
             (Switch::KeepAwake, change.keep_awake),
             (Switch::AllowAskedInFullAccess, change.allow_asked_in_full_access),

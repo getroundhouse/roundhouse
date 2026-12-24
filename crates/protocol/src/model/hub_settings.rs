@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{AccountId, AgentKind, GithubAccountId, ProviderName, Rev, SentCredential};
+use crate::client::updates::Channel;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubSettings {
@@ -32,6 +33,8 @@ pub struct HubSettings {
     /// as one a client started, or from before it could, which a client shows no switch for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<Channel>,
     /// Local workers take their project's GitHub login at startup. Older hubs omit this choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_project_github: Option<bool>,
@@ -82,6 +85,8 @@ pub struct HubSettingsChange {
     pub codex_apps_on: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<Channel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_project_github: Option<bool>,
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
+use protocol::client::updates::Channel;
 use update_feed::{Archive, BadChecksum, Document, Feed, Unsigned, UpdateFeedKey};
 
 use crate::published_workers::ReleasedHubs;
@@ -23,23 +24,23 @@ pub struct UpdateFeed {
     pub sources: update_feed::Sources,
     pub key: UpdateFeedKey,
     /// Which platform's feed, as `tools/publish` names it.
-    pub channel: &'static str,
+    pub target: &'static str,
 }
 
 impl UpdateFeed {
     /// `None` where no hub is published, as on Windows.
     pub fn published() -> Option<Self> {
-        let channel = update_feed::HUB_CHANNEL?;
-        Some(Self { sources: update_feed::Sources::published(), key: update_feed::KEY, channel })
+        let target = update_feed::HUB_CHANNEL?;
+        Some(Self { sources: update_feed::Sources::published(), key: update_feed::KEY, target })
     }
 
-    /// At an address nothing serves, for an in-memory hub, which never looks at its feed.
+    /// Keeps explicit checks on an in-memory hub off the public update feed.
     #[cfg(any(test, feature = "testing"))]
     pub fn unserved() -> Self {
         Self {
             sources: update_feed::Sources::new("http://127.0.0.1:9"),
             key: update_feed::UpdateFeedKey([0; 32]),
-            channel: "macos-arm64",
+            target: "macos-arm64",
         }
     }
 
@@ -50,6 +51,8 @@ impl UpdateFeed {
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum ReadError {
+    #[error("This hub doesn't recognize its saved update channel")]
+    UnknownChannel,
     #[error(transparent)]
     Fetch(#[from] FetchError),
     #[error(transparent)]
@@ -61,9 +64,13 @@ pub(super) enum ReadError {
 /// The release workflow uploads the feed and its signature one after the other, so a read can land between them, and
 /// one whose signature doesn't match is read again after `retry_after`.
 #[expect(clippy::disallowed_methods, reason = "the pause before a feed whose signature didn't match is read again")]
-pub(super) fn read(feed: &UpdateFeed, retry_after: Duration) -> Result<Feed, ReadError> {
+pub(super) fn read(feed: &UpdateFeed, channel: Channel, retry_after: Duration) -> Result<Feed, ReadError> {
     let fetcher = Fetcher::new(FEED_TIMEOUT);
-    let url = feed.sources.target(feed.channel).app();
+    let url = feed.sources.target(feed.target).app_on(match channel {
+        Channel::Edge => update_feed::Channel::Edge,
+        Channel::Stable => update_feed::Channel::Stable,
+        Channel::Unknown => return Err(ReadError::UnknownChannel),
+    });
     let mut document = Document::read(&fetcher, &url, FEED_LIMIT_BYTES)?;
     if feed.key.verify(&document.bytes, &document.signature).is_err() {
         std::thread::sleep(retry_after);

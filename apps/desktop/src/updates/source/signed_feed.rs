@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use fetching::Fetcher;
 use parking_lot::Mutex;
-use update_feed::{Document, Feed, Sources, UnexpectedFile, Unsigned, UpdateFeedKey};
+use tokio::sync::mpsc;
+use update_feed::{Channel, Document, Feed, Sources, UnexpectedFile, Unsigned, UpdateFeedKey};
 use velopack::bundle::Manifest;
 use velopack::sources::UpdateSource;
 use velopack::{VelopackAsset, VelopackAssetFeed};
@@ -51,6 +52,7 @@ pub(crate) fn verified(feed: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Re
 /// gives Velopack leaves out each release an update from this app's can't take, as `keeping` says.
 pub(crate) struct SignedSource {
     sources: Sources,
+    channel: Channel,
     // Velopack keeps basenames locally and asks for the bytes later, after choosing an update.
     downloads: Mutex<HashMap<String, String>>,
     key: UpdateFeedKey,
@@ -58,32 +60,39 @@ pub(crate) struct SignedSource {
     feeds: Fetcher,
     packages: Fetcher,
     retry_after: Duration,
-    reports: flume::Sender<Report>,
+    reports: mpsc::Sender<Report>,
 }
 
 impl SignedSource {
-    pub(crate) fn new(sources: Sources, key: UpdateFeedKey, keeping: ToKeep, reports: flume::Sender<Report>) -> Self {
-        Self::waiting(sources, key, keeping, RETRY_AFTER, reports)
+    pub(crate) fn new(
+        sources: Sources,
+        channel: Channel,
+        key: UpdateFeedKey,
+        keeping: ToKeep,
+        reports: mpsc::Sender<Report>,
+    ) -> Self {
+        Self::waiting(sources, channel, key, keeping, RETRY_AFTER, reports)
     }
 
     pub(crate) fn waiting(
         sources: Sources,
+        channel: Channel,
         key: UpdateFeedKey,
         keeping: ToKeep,
         retry_after: Duration,
-        reports: flume::Sender<Report>,
+        reports: mpsc::Sender<Report>,
     ) -> Self {
         let (feeds, packages) = (Fetcher::new(FEED_TIMEOUT), Fetcher::new(PACKAGE_TIMEOUT));
-        Self { sources, downloads: Mutex::default(), key, keeping, feeds, packages, retry_after, reports }
+        Self { sources, channel, downloads: Mutex::default(), key, keeping, feeds, packages, retry_after, reports }
     }
 
     #[expect(
         clippy::disallowed_methods,
         reason = "the pause before a feed whose signature didn't match is read again, as one being published can be"
     )]
-    fn signed_feed(&self, channel: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
-        let layout = self.sources.target(channel);
-        let url = layout.app();
+    fn signed_feed(&self, target: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
+        let layout = self.sources.target(target);
+        let url = layout.app_on(self.channel);
         let mut document = Document::read(&self.feeds, &url, FEED_LIMIT_BYTES)?;
         let releases = match verified(&document.bytes, &document.signature, &self.key) {
             Err(SourceError::Unsigned(_)) => {
@@ -101,6 +110,9 @@ impl SignedSource {
             let url = layout.package(&asset.Version, &asset.Type, &asset.FileName)?;
             urls.insert(asset.FileName.clone(), url);
         }
+        if self.channel == Channel::Stable && feed.ahead(version) {
+            let _ = self.reports.blocking_send(Report::AheadOfStable);
+        }
         *self.downloads.lock() = urls;
         Ok(releases)
     }
@@ -112,7 +124,8 @@ impl SignedSource {
             let step = Download::received(bytes, asset.Size);
             if last != Some(step) {
                 last = Some(step);
-                let _ = self.reports.send(Report::Download(step));
+                // A slow window can skip percentages. Verification and completion stay in order.
+                let _ = self.reports.try_send(Report::Download(step));
             }
         };
         progress(0);
@@ -123,7 +136,7 @@ impl SignedSource {
             .cloned()
             .ok_or_else(|| UnexpectedFile(asset.FileName.clone()))?;
         self.packages.to_file(&url, path, asset.Size, progress)?;
-        let _ = self.reports.send(Report::Download(Download::Verifying));
+        let _ = self.reports.blocking_send(Report::Download(Download::Verifying));
         Ok(())
     }
 }

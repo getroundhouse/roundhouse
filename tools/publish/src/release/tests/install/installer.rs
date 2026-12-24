@@ -12,10 +12,13 @@ use distributions::Target;
 use fetching::serving::Server;
 use process::Detached;
 use process::testing::write_program;
+use update_feed::Channel;
 
 use super::script::{published, script};
-use crate::release::Run;
+use crate::release::candidate::SourceFeed;
 use crate::release::tests::bench::{Bench, SPEAKS, floors};
+use crate::release::{Run, channel};
+use crate::signed::write;
 
 /// Stands in for the daemon's role that starts a program in a new session, which has no terminal.
 const STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
@@ -69,6 +72,17 @@ pub(super) fn release(bench: &Bench, version: &str) {
         fs::write(run.releases().join(bench.hub_name(version)), made).unwrap();
     };
     bench.release_packed(&bench.bucket(), version, 10, &floors(SPEAKS, None), unpacks).unwrap();
+
+    // The installer reads the promoted selection on Linux and the public archive on Mac.
+    let plan = bench.target.app_on(version, Channel::Stable);
+    let edge = SourceFeed::read(&bench.bucket(), bench.key(), bench.target, Channel::Edge).unwrap().unwrap();
+    let manifest = fs::read(bench.in_bucket(&plan.manifest)).unwrap();
+    let selected = channel::selection(&plan, &manifest, &edge.steps(version).unwrap(), Some(Channel::Edge)).unwrap();
+    let feed = bench.in_bucket(&plan.current);
+    write(&feed, &selected).unwrap();
+    bench.sign_file(&feed);
+    let hub = plan.hub.unwrap();
+    fs::copy(bench.in_bucket(&hub.archive.key), bench.in_bucket(&hub.download)).unwrap();
 }
 
 /// What a run of the script came to: how it ended, which is nothing where a signal ended it, and what it wrote to
