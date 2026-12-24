@@ -26,11 +26,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on:
-      - homelab-macos=${{ github.run_id }}
-      - cpu=12
-      - ram=16
-      - sticky=testflight:80gb:work
+    runs-on: homelab-macos=${{ github.run_id }}/cpu=12/ram=16/sticky=testflight:80gb:work
     timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always

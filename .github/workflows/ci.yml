@@ -518,11 +518,7 @@ jobs:
   macos:
     needs: changes
     if: needs.changes.outputs.macos == 'true'
-    runs-on:
-      - homelab-macos=${{ github.run_id }}
-      - cpu=12
-      - ram=16
-      - sticky=cargo:100gb:work
+    runs-on: homelab-macos=${{ github.run_id }}/cpu=12/ram=16/sticky=cargo:100gb:work
     timeout-minutes: 60
     env:
       # GitHub's CI=true turns off incremental compilation.
