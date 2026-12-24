@@ -1,4 +1,4 @@
-name: Release Mac
+name: Build and publish the macOS app
 
 on:
   workflow_call:
@@ -12,10 +12,12 @@ on:
       B2_BUILDS_KEY_ID: { required: true }
       B2_BUILDS_KEY: { required: true }
     outputs:
+      verified:
+        value: ${{ jobs.publish.outputs.verified }}
       sizes:
-        value: ${{ jobs.release-macos.outputs.sizes || jobs.build-macos.outputs.sizes }}
+        value: ${{ jobs.publish.outputs.sizes || jobs.build.outputs.sizes }}
       state:
-        value: ${{ jobs.release-macos.outputs.state || jobs.build-macos.outputs.state }}
+        value: ${{ jobs.publish.outputs.state || jobs.build.outputs.state }}
 
 permissions:
   contents: read
@@ -25,9 +27,10 @@ env:
   CARGO_RESOLVER_FEATURE_UNIFICATION: selected
 
 jobs:
-  build-macos:
+  build:
+    name: Build
     # Only measure the ad hoc Mac package on branches. On main the signed package takes its place.
-    outputs: &mac-sizes
+    outputs:
       sizes: ${{ steps.sizes.outputs.sizes }}
       state: ${{ steps.sizes.outputs.state }}
     # Keep release builds on a separate disk since each job prunes unused Cargo outputs, including CI's test builds.
@@ -110,13 +113,13 @@ jobs:
           if [[ "${{ steps.package.outcome }}" != success ]]; then exit 0; fi
           sizes="$("$PUBLISH" sizes --target "$TARGET" --version "$("$PUBLISH" version)" --work "$RUNNER_TEMP/package")"
           echo "sizes=$sizes" >> "$GITHUB_OUTPUT"
-      - name: Keep the binaries for release-macos
+      - name: Keep the binaries for signing
         if: github.ref == 'refs/heads/main'
         run: tar -cf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries" .
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: macos-binaries
+          name: binaries-macos-arm64
           path: ${{ runner.temp }}/binaries.tar
           if-no-files-found: error
           retention-days: 7
@@ -129,9 +132,13 @@ jobs:
           retention-days: 7
 
   # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun.
-  release-macos:
-    outputs: *mac-sizes
-    needs: build-macos
+  publish:
+    name: Publish
+    outputs:
+      verified: ${{ steps.verified.outputs.target }}
+      sizes: ${{ steps.sizes.outputs.sizes }}
+      state: ${{ steps.sizes.outputs.state }}
+    needs: build
     if: github.ref == 'refs/heads/main'
     environment: release
     runs-on: macos-26
@@ -151,20 +158,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: macos-binaries
+          name: binaries-macos-arm64
           path: ${{ runner.temp }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-macos-arm64
-          path: ${{ runner.temp }}/publisher
+      - uses: ./.github/actions/release-publisher
       # PACKAGE is outside the checkout, and empty, as roundhouse-publish needs.
       - run: |
-          chmod +x "$RUNNER_TEMP/publisher/roundhouse-publish"
-          echo "PUBLISH=$RUNNER_TEMP/publisher/roundhouse-publish" >> "$GITHUB_ENV"
           echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
           echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
-          version="$("$RUNNER_TEMP/publisher/roundhouse-publish" version)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/binaries"
           tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
 
@@ -203,7 +203,6 @@ jobs:
         if: always()
         run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
       # Before the feed is signed, so a hub this Mac won't run stops the release rather than reaching installed apps.
-      # build-macos starts one only from a package signed ad hoc.
       - name: Run the notarized CLI, hub and worker
         if: steps.feed.outputs.state == 'new'
         timeout-minutes: 5
@@ -226,8 +225,10 @@ jobs:
         run: |
           "$PUBLISH" release upload --channel edge --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
       - name: Check what apps read
+        id: verified
         run: |
           "$PUBLISH" check-channel --channel edge --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
+          echo "target=app/$TARGET" >> "$GITHUB_OUTPUT"
       - name: Record publication and measure new packages
         id: sizes
         if: always()

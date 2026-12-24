@@ -1,0 +1,16 @@
+name: Set up the publisher
+description: Download the release tool for this runner and set PUBLISH and VERSION
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: publisher-${{ runner.os == 'macOS' && 'macos-arm64' || 'linux-amd64' }}
+        path: ${{ runner.temp }}/publisher
+    - shell: bash
+      run: |
+        publish="$RUNNER_TEMP/publisher/roundhouse-publish"
+        chmod +x "$publish"
+        version="$("$publish" version)"
+        echo "PUBLISH=$publish" >> "$GITHUB_ENV"
+        echo "VERSION=$version" >> "$GITHUB_ENV"

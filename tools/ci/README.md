@@ -8,7 +8,7 @@ The merge queue requires `checks`. A PR that passes the required code checks lea
 
 For Rust and build input changes, `checks` requires the Linux `shipping` job. It runs [`cargo rh check`](../publish/README.md#build-and-check) alongside lint and tests. Pushes to `main` refresh a separate cache for each job. If the queue cannot reuse a passing result for the same tree, it runs the checks selected by the merge group’s diff.
 
-[Release](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
+[Release · Edge](../../.github/workflows/release.yml) rehearses packaging on PRs that change packaging or build tools. Each Linux and Windows target needs its native build and the shared publisher. The Mac builds its publisher on the Studio. Provider publication runs independently. Only jobs on `main` use the release environment.
 
 ## Comparing build memory and time
 
@@ -54,11 +54,11 @@ Measure the wait for testers from workflow creation to the upload job's `App Sto
 
 Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
-Count [Release's `macos-arm64 / build-macos`](../../.github/workflows/release-macos.yml) and TestFlight's `build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+Count [Edge’s `App / macos-arm64 / Build`](../../.github/workflows/release-macos.yml) and TestFlight’s `App / iOS / Build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
 
 Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 
-For `build-macos`, check the `setup-dotnet` log for `Skipping download`. Each build checks which SDK patch the channel offers. The release disk keeps a separate install per patch, so a new patch costs a download even on a warm disk.
+For the macOS app build, check the `setup-dotnet` log for `Skipping download`. Each build checks which SDK patch the channel offers. The release disk keeps a separate install per patch, so a new patch costs a download even on a warm disk.
 
 - Two VMs give 7,200 slot seconds per hour. Subtract the time spent refreshing main and divide by the **mean** occupancy of a PR or merge group to estimate capacity. Include startup and teardown. GitHub's job time alone misses both.
 - A refresh pays for itself when the time it saves across jobs that use it exceeds its full occupancy. Count jobs from the time the new disk becomes available. A queued job can check out code older than the disk.

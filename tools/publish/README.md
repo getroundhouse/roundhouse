@@ -34,7 +34,7 @@ Run the prebuilt publisher with the same `--target`, `--version` and `--work` th
 
 ## Promote an app build to Stable
 
-The [Stable workflow](../../.github/workflows/stable.yml) runs nightly at 09:37 UTC. A manual run on `main` uses the same checks. Only one promotion runs at a time. New builds still publish to Edge independently for each target.
+[Promote · Stable apps](../../.github/workflows/stable.yml) runs nightly at 09:37 UTC. A manual run on `main` uses the same checks. Only one promotion runs at a time. New builds still publish to Edge independently for each target.
 
 1. `cargo rh promote prepare --from edge --to stable --hold --store STORE --work WORK` selects the newest version ahead of Stable with a full package on every live Edge feed. Empty output ends the run. Pass `--version VERSION` to inspect a particular release locally. Use a fresh directory. It holds the signed inputs and a `candidate.json` with both channels and the exact version.
 2. `cargo rh qualify --version VERSION` finds the commit in a full checkout of `main` and reads GitHub Actions results with `gh`. Main CI and its required `checks` job must have passed on that commit. All five app publication jobs must have passed their public download checks. A missing, skipped or failed result stops promotion. Provider jobs and the advisory Windows suite are independent. The Actions summary links the runs and lists the results.
@@ -94,10 +94,10 @@ Each signed record in `channels/providers/NAME/TARGET.json` selects releases for
 
 Use `--target TARGET --work WORK` with each command. Start with a fresh directory containing the package for Edge or an empty directory for promotion. Run `providers read --store STORE` first. It verifies the current selections and can finish an interrupted publication from staging.
 
-- **Publish Edge.** Run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check`, each with `--version VERSION`. Empty output from `list` means there is nothing to publish. Omit `--sign` to inspect the files locally.
+- **Publish Edge.** Run `providers list --built FILE --sign`, `providers upload --store STORE` and `providers check`, each with `--version VERSION`. If `list` prints nothing, skip the upload. On a retry, `check` verifies the existing signed release. Empty output means a newer release superseded it. Omit `--sign` to inspect the files locally.
 - **Promote Stable.** Add `--name NAME` to `providers qualify`, `providers promote --sign`, `providers advance --store STORE` and `providers verify`. Empty output from `promote` means Stable is current. Only the signing step needs `FEED_SIGNING_KEY`.
 
-The first promotion creates the provider record from the signed Edge list. The [Stable providers workflow](../../.github/workflows/stable-providers.yml) runs nightly at 09:27 UTC or on demand on `main`. It qualifies each provider target independently of app promotion. It checks main CI, the native packaged provider smoke test, Mac signing and notarization where applicable, and publication for the exact commit. It verifies archive checksums before promotion and checks the public downloads afterwards.
+The first promotion creates the provider record from the signed Edge list. [Promote · Stable providers](../../.github/workflows/stable-providers.yml) runs nightly at 09:27 UTC or on demand on `main`. It qualifies each provider target independently of app promotion. It checks main CI, the native packaged provider smoke test, Mac signing and notarization where applicable, and publication for the exact commit. It verifies archive checksums before promotion and checks the public downloads afterwards.
 
 ## Try a local release
 
@@ -132,7 +132,9 @@ Serve the store locally and run `"$rh" check-channel --channel edge --target "$t
 
 ## Read a release report
 
-The [Release workflow](../../.github/workflows/release.yml) compares download and installed sizes by package and target. Each change is relative to an earlier successful push to `main`. A dash means there is no measurement or comparison. The `release-report` artifact keeps the summary and `report.json` for 90 days.
+On a push to `main`, the report job saves `release-checks` before comparing sizes. Its `checks.json` records the commit, run attempt and targets whose publication jobs passed their public checks. Stable reads this artifact from the latest attempt for that commit. Release job and step labels can change independently. GitHub keeps the artifact for 90 days.
+
+[Release · Edge](../../.github/workflows/release.yml) compares download and installed sizes by package and target. Each change is relative to an earlier successful push to `main`. A dash means there is no measurement or comparison. The `release-report` artifact keeps the summary and `report.json` for 90 days.
 
 The status table separates the app and its archives from providers. A PR checks test packages, including the Mac app signed ad hoc. On `main`, a retry can verify an existing release without building another package. A newer merge can supersede one target while the others publish.
 

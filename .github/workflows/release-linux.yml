@@ -20,6 +20,7 @@ env:
 jobs:
   # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
   build:
+    name: Build
     runs-on: ${{ inputs.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-26.04-arm' }}
     container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     concurrency:
@@ -77,6 +78,7 @@ jobs:
           cargo rh build --providers "$RUNNER_TEMP/built"
           cargo rh package --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers"
       - name: Check the packaged providers
+        id: providers
         if: inputs.providers
         run: |
           version="$(cargo rh version)"
@@ -104,6 +106,7 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
       # The native smoke test packs and extracts both archives before launching their programs.
       - name: Run the built CLI, hub and worker
+        id: binaries
         if: ${{ !inputs.providers }}
         timeout-minutes: 5
         env:
@@ -116,7 +119,9 @@ jobs:
       - id: tar
         env:
           DIR: ${{ inputs.providers && 'providers' || 'binaries' }}
+          CHECKED: ${{ inputs.providers && steps.providers.outcome || steps.binaries.outcome }}
         run: |
+          test "$CHECKED" = success
           tar -cf "$RUNNER_TEMP/$DIR.tar" -C "$RUNNER_TEMP/$DIR" .
           echo "path=$RUNNER_TEMP/$DIR.tar" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

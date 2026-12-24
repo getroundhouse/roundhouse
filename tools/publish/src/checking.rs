@@ -6,6 +6,7 @@ use anyhow::Context as _;
 use fetching::Fetcher;
 
 use crate::providers::described;
+use crate::signed::read_pair;
 use crate::work::Work;
 
 /// How many times a host gets to serve what this run uploaded, since one with a cache can take a while to.
@@ -54,8 +55,7 @@ impl<'a> Host<'a> {
     }
 }
 
-/// Checks that `url` serves the list this run signed, and `version`'s providers as the list describes them, and
-/// returns a line for each provider listed.
+/// A retry may find the same list already published. Empty output means a newer build superseded this one.
 pub(crate) fn check(
     url: &str,
     work: &Work,
@@ -63,15 +63,28 @@ pub(crate) fn check(
     tries: u32,
     between: Duration,
 ) -> anyhow::Result<Vec<String>> {
-    let (pair, providers) = work.signed()?;
+    let (pair, providers) = if work.to_publish().try_exists()? {
+        work.signed()?
+    } else {
+        let pair = read_pair(&work.base(), &work.current())?.context("no provider list to verify")?;
+        (pair, work.published()?)
+    };
+    if !providers.listed.iter().any(|provider| provider.version == version) {
+        return Ok(Vec::new());
+    }
     let host = Host::new(url, tries, between);
     host.serves(&work.current(), &pair.file, &pair.signature, "list of providers")?;
     for name in crate::provider_channels::names(&providers) {
-        if let Some(record) = crate::provider_channels::edge(work, &providers, name)? {
-            let signed = crate::provider_channels::checked_pair(work, &record)?;
-            let path = update_feed::ProviderChannels::path(name, work.target());
-            host.serves(&path, &signed.file, &signed.signature, "provider channels")?;
-        }
+        let path = update_feed::ProviderChannels::path(name, work.target());
+        let signed = if let Some(record) = crate::provider_channels::edge(work, &providers, name)? {
+            crate::provider_channels::checked_pair(work, &record)?
+        } else if let Some(current) = read_pair(&work.base(), &path)? {
+            current
+        } else {
+            // Stable promotion creates the first channel record.
+            continue;
+        };
+        host.serves(&path, &signed.file, &signed.signature, "provider channels")?;
     }
     for provider in providers.listed.iter().filter(|provider| provider.version == version) {
         check_archive(&host, work, provider)?;

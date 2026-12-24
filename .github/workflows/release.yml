@@ -9,7 +9,7 @@
 #   B2_BUILDS_KEY_ID, B2_BUILDS_KEY                          A Backblaze key that can read and write the bucket
 # The repository's variables, which infra/github.tf sets:
 #   BUILDS_BUCKET, RELEASES_S3_ENDPOINT, RELEASES_REGION     The bucket, through its S3 API
-name: Release
+name: Release · Edge
 
 on:
   push:
@@ -36,7 +36,7 @@ on:
       - apps/desktop/icons/**
       - crates/update-feed/update-feed.*
       - .github/workflows/release*.yml
-      - .github/actions/release-cache/**
+      - .github/actions/release-*/**
       - .github/actions/mac-signing-keys/**
       - .github/actions/nasm/**
       - .github/actions/zig/**
@@ -53,18 +53,15 @@ concurrency:
   group: release-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  CARGO_TERM_COLOR: always
-  # Releases ship only the features their packages select, not workspace test features.
-  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
-
 jobs:
-  # All builders start together. Signing jobs use the publisher built here or on the Mac.
+  # App builds start alongside the publisher. The Mac builds a native copy for signing.
   build-publisher:
+    name: Publisher
     uses: ./.github/workflows/release-publisher.yml
 
   # GitHub supplies empty strings for environment secrets unless the caller passes them too.
   macos-arm64:
+    name: App / macos-arm64
     uses: ./.github/workflows/release-macos.yml
     secrets:
       APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
@@ -78,11 +75,13 @@ jobs:
 
   # A matrix dependency would wait for both architectures. Each target needs just its native build and the publisher.
   build-linux-amd64:
+    name: App / linux-amd64
     uses: ./.github/workflows/release-linux.yml
     with:
       arch: amd64
 
   linux-amd64:
+    name: App / linux-amd64
     needs: [build-linux-amd64, build-publisher]
     concurrency: release-publish-linux-amd64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
@@ -94,11 +93,13 @@ jobs:
       target: linux-amd64
 
   build-linux-arm64:
+    name: App / linux-arm64
     uses: ./.github/workflows/release-linux.yml
     with:
       arch: arm64
 
   linux-arm64:
+    name: App / linux-arm64
     needs: [build-linux-arm64, build-publisher]
     concurrency: release-publish-linux-arm64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
@@ -107,12 +108,14 @@ jobs:
       target: linux-arm64
 
   build-win-amd64:
+    name: App / win-amd64
     uses: ./.github/workflows/release-windows.yml
     with:
       arch: amd64
       runner: windows-2025-vs2026
 
   win-amd64:
+    name: App / win-amd64
     needs: [build-win-amd64, build-publisher]
     concurrency: release-publish-windows-amd64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
@@ -121,12 +124,14 @@ jobs:
       target: win-amd64
 
   build-win-arm64:
+    name: App / win-arm64
     uses: ./.github/workflows/release-windows.yml
     with:
       arch: arm64
       runner: windows-11-vs2026-arm
 
   win-arm64:
+    name: App / win-arm64
     needs: [build-win-arm64, build-publisher]
     concurrency: release-publish-windows-arm64-${{ github.ref }}
     uses: ./.github/workflows/release-package.yml
@@ -134,8 +139,9 @@ jobs:
     with:
       target: win-arm64
 
-  # Keep input discovery off the app's critical path. PRs and manual releases exercise every platform.
+  # Only pushes wait for the plan. PRs and manual runs start every native build immediately.
   plan-providers:
+    name: Providers / Plan
     if: github.event_name == 'push'
     needs: build-publisher
     runs-on: ubuntu-latest
@@ -147,25 +153,63 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
+      - uses: ./.github/actions/release-publisher
       - id: plan
+        env:
+          CARGO_RESOLVER_FEATURE_UNIFICATION: selected
         run: |
-          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publish"
-          builds="$("$publish" providers changed)"
+          builds="$("$PUBLISH" providers changed)"
           echo "builds=$builds" >> "$GITHUB_OUTPUT"
 
-  build-providers:
+  build-providers-linux-amd64:
+    name: Providers / linux-amd64
     needs: plan-providers
     if: >-
       !cancelled() && (github.event_name != 'push' ||
-      (needs.plan-providers.result == 'success' && needs.plan-providers.outputs.builds != '{}'))
-    uses: ./.github/workflows/release-providers.yml
+      (needs.plan-providers.result == 'success' && contains(fromJSON(needs.plan-providers.outputs.builds).linux, 'amd64')))
+    uses: ./.github/workflows/release-linux.yml
     with:
-      builds: ${{ needs.plan-providers.outputs.builds || '{"linux":["amd64","arm64"],"macos":true}' }}
+      arch: amd64
+      providers: true
+
+  providers-linux-amd64:
+    name: Providers / linux-amd64
+    needs: [build-providers-linux-amd64, build-publisher]
+    if: >-
+      !cancelled() && needs.build-providers-linux-amd64.result == 'success' && needs.build-publisher.result == 'success'
+    uses: ./.github/workflows/release-providers.yml
+    secrets: *package-secrets
+    with:
+      target: linux-amd64
+
+  build-providers-linux-arm64:
+    name: Providers / linux-arm64
+    needs: plan-providers
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (needs.plan-providers.result == 'success' && contains(fromJSON(needs.plan-providers.outputs.builds).linux, 'arm64')))
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      arch: arm64
+      providers: true
+
+  providers-linux-arm64:
+    name: Providers / linux-arm64
+    needs: [build-providers-linux-arm64, build-publisher]
+    if: >-
+      !cancelled() && needs.build-providers-linux-arm64.result == 'success' && needs.build-publisher.result == 'success'
+    uses: ./.github/workflows/release-providers.yml
+    secrets: *package-secrets
+    with:
+      target: linux-arm64
+
+  build-providers-macos-arm64:
+    name: Providers / macos-arm64
+    needs: plan-providers
+    if: >-
+      !cancelled() && (github.event_name != 'push' ||
+      (needs.plan-providers.result == 'success' && fromJSON(needs.plan-providers.outputs.builds).macos))
+    uses: ./.github/workflows/release-providers-macos.yml
     secrets:
       APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
       APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
@@ -173,127 +217,18 @@ jobs:
       APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
 
-  # Publish whichever providers arrived, even if another platform failed or a waiting Mac job was replaced.
-  publish-providers:
-    outputs:
-      macos-arm64: ${{ steps.sizes.outputs.macos-arm64 }}
-      linux-amd64: ${{ steps.sizes.outputs.linux-amd64 }}
-      linux-arm64: ${{ steps.sizes.outputs.linux-arm64 }}
-      state-macos-arm64: ${{ steps.checked.outputs.macos-arm64 || steps.uploaded.outputs.macos-arm64 || steps.listed.outputs.macos-arm64 || steps.dry-run.outputs.macos-arm64 }}
-      state-linux-amd64: ${{ steps.checked.outputs.linux-amd64 || steps.uploaded.outputs.linux-amd64 || steps.listed.outputs.linux-amd64 || steps.dry-run.outputs.linux-amd64 }}
-      state-linux-arm64: ${{ steps.checked.outputs.linux-arm64 || steps.uploaded.outputs.linux-arm64 || steps.listed.outputs.linux-arm64 || steps.dry-run.outputs.linux-arm64 }}
-    needs: [build-publisher, build-providers]
-    if: ${{ !cancelled() && needs.build-publisher.result == 'success' && needs.build-providers.result != 'skipped' }}
-    environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: release-publish-providers-${{ github.ref }}
-      queue: max
-    env:
-      BUCKET: ${{ vars.BUILDS_BUCKET }}
-      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
-      S3_REGION: ${{ vars.RELEASES_REGION }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
-      # Each platform's package, in a folder named as its artifact is, providers-TARGET.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: providers-*
-          path: ${{ runner.temp }}/packages
-      # A folder for each target, as the tool takes one, with its package: providers.json and releases/.
-      - name: Unpack each platform's providers
-        id: unpack
-        run: |
-          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publish"
-          echo "PUBLISH=$publish" >> "$GITHUB_ENV"
-          version="$("$publish" version)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            echo "STORE=s3://$BUCKET" >> "$GITHUB_ENV"
-          else
-            mkdir "$RUNNER_TEMP/bucket"
-            echo "STORE=$RUNNER_TEMP/bucket" >> "$GITHUB_ENV"
-          fi
-          for package in "$RUNNER_TEMP"/packages/providers-*/providers.tar; do
-            [ -f "$package" ] || { echo "::error::No platform's providers arrived"; exit 1; }
-            target="$(basename "$(dirname "$package")")"
-            target="${target#providers-}"
-            mkdir -p "$RUNNER_TEMP/work/$target"
-            tar -xf "$package" -C "$RUNNER_TEMP/work/$target"
-          done
-      - name: Read and verify the published lists
-        env: &store-credentials
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_BUILDS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_BUILDS_KEY }}
-        run: |
-          for work in "$RUNNER_TEMP"/work/*; do
-            "$PUBLISH" providers read --target "${work##*/}" --store "$STORE" --work "$work"
-          done
-      - name: Check the provider lists against an empty store
-        id: dry-run
-        if: github.ref != 'refs/heads/main'
-        run: |
-          for work in "$RUNNER_TEMP"/work/*; do
-            list="$("$PUBLISH" providers list --target "${work##*/}" --version "$VERSION" \
-              --built "$work/providers.json" --work "$work")"
-            test -n "$list"
-            echo "${work##*/}=packaged" >> "$GITHUB_OUTPUT"
-            cat "$list"
-            echo
-          done
-      # A newer build may already be listed for some targets. Only publish the lists this run made.
-      - name: Write and sign the provider lists
-        id: listed
-        if: github.ref == 'refs/heads/main'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          for work in "$RUNNER_TEMP"/work/*; do
-            list="$("$PUBLISH" providers list --sign --target "${work##*/}" --version "$VERSION" \
-              --built "$work/providers.json" --work "$work")"
-            if [ -n "$list" ]; then
-              echo "$work"
-            else
-              echo "${work##*/}=already current or newer" >> "$GITHUB_OUTPUT"
-            fi
-          done > "$RUNNER_TEMP/listed"
-      - name: Publish
-        id: uploaded
-        if: github.ref == 'refs/heads/main'
-        env: *store-credentials
-        run: |
-          while read -r work; do
-            "$PUBLISH" providers upload --target "${work##*/}" --store "$STORE" --version "$VERSION" --work "$work"
-            echo "${work##*/}=uploaded" >> "$GITHUB_OUTPUT"
-          done < "$RUNNER_TEMP/listed"
-      - name: Check what hubs read
-        id: checked
-        if: github.ref == 'refs/heads/main'
-        run: |
-          while read -r work; do
-            "$PUBLISH" providers check --target "${work##*/}" --version "$VERSION" --work "$work"
-            echo "${work##*/}=verified" >> "$GITHUB_OUTPUT"
-          done < "$RUNNER_TEMP/listed"
-      - name: Measure the providers
-        id: sizes
-        if: always() && steps.unpack.outcome == 'success'
-        continue-on-error: true
-        run: |
-          for work in "$RUNNER_TEMP"/work/*; do
-            sizes="$("$PUBLISH" sizes --providers --target "${work##*/}" --version "$VERSION" --work "$work")"
-            echo "${work##*/}=$sizes" >> "$GITHUB_OUTPUT"
-          done
+  providers-macos-arm64:
+    name: Providers / macos-arm64
+    needs: [build-providers-macos-arm64, build-publisher]
+    if: >-
+      !cancelled() && needs.build-providers-macos-arm64.result == 'success' && needs.build-publisher.result == 'success'
+    uses: ./.github/workflows/release-providers.yml
+    secrets: *package-secrets
+    with:
+      target: macos-arm64
 
   report:
+    name: Report
     needs:
       - build-publisher
       - macos-arm64
@@ -305,13 +240,36 @@ jobs:
       - win-amd64
       - build-win-arm64
       - win-arm64
-      - publish-providers
+      - build-providers-linux-amd64
+      - providers-linux-amd64
+      - build-providers-linux-arm64
+      - providers-linux-arm64
+      - build-providers-macos-arm64
+      - providers-macos-arm64
     if: always() && needs.build-publisher.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
+    env:
+      NEEDS: ${{ toJSON(needs) }}
     steps:
+      # A retry can reuse successful jobs. Only the latest attempt's set of verified targets counts.
+      - name: Record verified targets
+        if: github.event_name == 'push'
+        run: |
+          jq --arg commit "$GITHUB_SHA" --argjson attempt "$GITHUB_RUN_ATTEMPT" '
+            {commit: $commit, attempt: $attempt,
+             verified: [.[] | select(.result == "success") | .outputs.verified | select(. != null and . != "")]}
+          ' <<< "$NEEDS" > checks.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: release-checks
+          path: checks.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: publisher-linux-amd64
@@ -327,8 +285,6 @@ jobs:
             if gh run download "$run" --name release-report --dir previous; then break; fi
           done < runs
       - name: Compare package sizes
-        env:
-          NEEDS: ${{ toJSON(needs) }}
         run: |
           printf '%s' "$NEEDS" > needs.json
           chmod +x roundhouse-publish
