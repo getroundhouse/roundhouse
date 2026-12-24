@@ -39,6 +39,8 @@ impl Layer {
 
     /// As many sides as `count`, the first still where it was, and any after it new.
     pub(crate) fn reshaped(&mut self, count: usize) {
+        // A row can wrap in one column even when the viewer is still the same width.
+        self.measured.clear();
         self.scrolled.truncate(1);
         self.scrolled.resize(count, None);
         self.drawn.truncate(1);

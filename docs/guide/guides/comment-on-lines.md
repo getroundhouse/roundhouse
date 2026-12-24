@@ -14,7 +14,7 @@ Press `Escape`, click in the code or move the caret to clear the highlight. If F
 2. Drag up or down from the `+` beside the line number. That `+` stays where you started. A second `+` follows the pointer. A copper bar connects them beside the line numbers. Press `Escape` to cancel the drag.
 3. Release to open the comment box below the block. Check the line numbers, write your comment and press `Enter` to save it.
 
-Saving clears the bar and leaves the line numbers beside the comment. **Edit** brings the bar back.
+Saving clears the bar and leaves the line numbers beside the comment. To bring the bar back, open the **…** menu beside **Add to chat** and choose **Edit**.
 
 Click the `+` for a single line. You can comment even if the file hasn’t changed. **All files** shows the comment count beside the file or its closed folder.
 
@@ -22,7 +22,7 @@ Click the `+` for a single line. You can comment even if the file hasn’t chang
 
 In a diff, click the arrows to expand folded lines before you drag.
 
-In one column, you can drag across a replacement to comment on what changed. The comment shows both ranges, such as **Removed 23–25 · Added 23–27**. Side by side, the range stays in the column where you started.
+In one column, you can drag across a replacement to comment on what changed. The comment shows both ranges, such as **Removed 23–25 · Added 23–27**. Side by side, the range stays in the column where you started. The comment sits below that column when it fits. It spans both columns if space is tight or the range covers both versions.
 
 ## Give the comment to the agent
 

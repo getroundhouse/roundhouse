@@ -99,7 +99,7 @@ impl Comments {
         if let Some(draft) = &self.draft {
             draft.editor.dictation.update(cx, dictation_ui::Field::end);
         }
-        let options = MessageOptions::new(dictation_ui::Place::DiffComment, "Add a comment for the agent", 2..=6)
+        let options = MessageOptions::new(dictation_ui::Place::DiffComment, "Add a comment for the agent", 3..=6)
             .dictation_enabled(self.dictation_is_shown(&position));
         let changed =
             |this: &mut Self, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>| match event {
@@ -109,7 +109,8 @@ impl Comments {
                     cx.emit(CommentsEvent::Writing { at_once: false });
                     cx.notify();
                 }
-                InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
+                InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                InputEvent::PressEnter { shift: true, .. } => {}
             };
         let editor = MessageEditor::new(options, Self::about, Self::dictated, changed, window, cx);
         editor.restore_at_end(text, window, cx);

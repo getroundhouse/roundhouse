@@ -9,17 +9,17 @@ use crate::file_comments::Comments;
 
 const BETWEEN_ARROWS: look::Space = look::Space::XSmall;
 
-/// The band `band` between lines, filling the room the viewer keeps for it, whose numbers' column is `gutter` wide.
+/// The band between lines fills the room the viewer keeps for it.
 pub(in super::super) fn between(
     band: Option<&Band>,
-    gutter: Pixels,
+    room: code_view::RowSpace,
     view: &WeakEntity<FileDiff>,
-    window: &Window,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
     match (band, view.upgrade()) {
-        (Some(Band::Fold(fold)), _) => fold_row(fold, gutter, view, window, cx),
-        (Some(band), Some(diff)) => Comments::card(band, diff.read(cx).comments.downgrade(), window, cx),
+        (Some(Band::Fold(fold)), _) => fold_row(fold, room.gutter, view, window, cx),
+        (Some(band), Some(diff)) => Comments::card(band, room, diff.read(cx).comments.downgrade(), window, cx),
         _ => div().into_any_element(),
     }
 }

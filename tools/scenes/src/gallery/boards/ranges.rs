@@ -47,7 +47,7 @@ pub(crate) const RANGE_SCREENS: &[Screen] = &[
     tab(
         "file-comment-saved",
         saved,
-        &[SELECT, OPEN, SOURCE, SHOWN, Step::WaitFor("edit-timetable"), Step::Press("escape"), AWAY],
+        &[SELECT, OPEN, SOURCE, SHOWN, Step::WaitFor("comment-actions-timetable"), Step::Press("escape"), AWAY],
     ),
     tab("range-hover", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: START, dragging: true }]),
     tab("range-drag", example, &[SELECT, OPEN, AWAY, Step::CommentLines { from: START, to: END, dragging: true }]),
@@ -75,7 +75,17 @@ pub(crate) const RANGE_SCREENS: &[Screen] = &[
     tab(
         "range-removed",
         removed,
-        &[SELECT, WIDE, OPEN, SPLIT, Step::WaitFor("edit-timetable"), Step::Click("edit-timetable"), READY, AWAY],
+        &[
+            SELECT,
+            WIDE,
+            OPEN,
+            SPLIT,
+            Step::WaitFor("comment-actions-timetable"),
+            Step::Click("comment-actions-timetable"),
+            Step::ClickItem("Edit"),
+            READY,
+            AWAY,
+        ],
     ),
     Screen {
         name: "range-chat",

@@ -48,7 +48,7 @@ Click a file to see its diff in the workspace's file tab, the leftmost tab. Clic
 
 ![Writing a comment on a changed line](../../spec/screens/writing-a-comment.png)
 
-A comment stays where you wrote it, with `Edit`, `Delete` and `Add to chat` beside it. In the sidebar, the file's row shows a comment's icon and how many it has, so you can find it again.
+A comment stays where you wrote it. Open the **…** menu beside **Add to chat** to edit or delete it. The sidebar shows how many comments the file has.
 
 ## Give the comments to the agent
 

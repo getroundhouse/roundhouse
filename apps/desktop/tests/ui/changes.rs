@@ -206,7 +206,7 @@ fn comment_on_a_txt(ui: &mut Ui<'_>, client: &Connection, diff: &Diff, text: &st
         !saved.is_empty()
     });
     let comment = saved.remove(0);
-    ui.wait("the comment to show", |ui| ui.has(SharedString::from(format!("edit-{}", comment.id))));
+    ui.wait("the comment to show", |ui| ui.has(SharedString::from(format!("comment-actions-{}", comment.id))));
     comment
 }
 
@@ -226,7 +226,7 @@ fn a_file_with_comments_is_marked_in_the_list_until_theyre_deleted(cx: &mut Test
     assert!(!ui.has("comments-src"), "an open folder leaves it to its files");
     ui.click("folder-src");
     assert!(ui.has("comments-src"), "a closed folder says it holds one");
-    ui.click(SharedString::from(format!("delete-{}", comment.id)));
+    ui.pick_item(&format!("comment-actions-{}", comment.id), "Delete");
     ui.wait("the mark to go with the comment", |ui| !ui.has("comments-a.txt"));
 }
 
@@ -248,7 +248,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     assert_eq!(showing(&ui), Showing::Chat, "Ctrl-Tab moved on from the file tab once the comment was saved");
     ui.click("show-file-tab");
 
-    ui.click(SharedString::from(format!("edit-{}", comment.id)));
+    ui.pick_item(&format!("comment-actions-{}", comment.id), "Edit");
     let editing = ui.cx.read_entity(&diff.comments, |f, cx| f.draft.as_ref().map(|d| d.editor.text(cx)));
     assert_eq!(editing.as_deref(), Some("Why two?"), "the comment's text, to edit");
     ui.input(" And not three?");

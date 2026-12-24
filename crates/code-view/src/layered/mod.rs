@@ -8,6 +8,6 @@ mod layer;
 #[cfg(test)]
 mod tests;
 
-pub use drawers::{DrawRows, LineControl};
+pub use drawers::{DrawRows, LineControl, RowSpace};
 pub(crate) use element::{Drawn, Layered};
 pub(crate) use layer::Layer;

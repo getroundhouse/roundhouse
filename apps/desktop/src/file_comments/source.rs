@@ -23,10 +23,12 @@ impl Comments {
         Self::install(comments, viewer, cx);
         let view = comments.downgrade();
         viewer.draw_rows_with(
-            Rc::new(move |key, _, window, cx| {
+            Rc::new(move |key, room, window, cx| {
                 let Some(comments) = view.upgrade() else { return div().into_any_element() };
-                let Some(band) = comments.read(cx).file_bands.get(&key) else { return div().into_any_element() };
-                Self::card(band, view.clone(), window, cx)
+                let Some(band) = comments.read(cx).file_bands.get(&key).cloned() else {
+                    return div().into_any_element();
+                };
+                Self::card(&band, room, view.clone(), window, cx)
             }),
             cx,
         );
